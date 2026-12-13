@@ -2946,6 +2946,69 @@ fn main() {
 }
 "#;
 
+/// A debug build's panic prints the stack (spec §9.8, T-0577): each Dazzle function running,
+/// innermost first, at the line it had reached, `std`'s too. An optimised build prints none.
+/// A loop's statement writes its line each time round, so `main`'s line is the call's.
+#[test]
+fn a_debug_panic_prints_each_function_and_its_line() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = "[module]\nname = \"traced\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let source = "fn deepest(xs: &List<i32>, i: usize) -> i32 {
+    let n = xs.len()
+    return xs[i + n]
+}
+
+fn middle(xs: &List<i32>) -> i32 {
+    let a = 1
+    let b = deepest(xs, 2)
+    return a + b
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    for i in 0..2 {
+        if i == 1 {
+            println!(\"{}\", middle(&xs))
+        }
+        xs.push(2)
+    }
+}
+";
+    let dir = scratch("dz_traced", manifest, source);
+    let run = |release: bool| {
+        let mut args = vec!["run"];
+        if release {
+            args.push("--release");
+        }
+        args.push(dir.to_str().unwrap());
+        let out = Command::new(dz()).args(&args).output().unwrap();
+        assert!(!out.status.success(), "it panics");
+        String::from_utf8_lossy(&out.stderr).replace('\r', "")
+    };
+    let debug = run(false);
+    let stack =
+        &debug[debug.find("stack, innermost first:\n").unwrap_or_else(|| panic!("{debug}"))..];
+    let ours: Vec<&str> = stack.lines().filter(|l| l.contains("traced::")).collect();
+    assert_eq!(
+        ours,
+        [
+            "  traced::deepest at src/main.dz:3",
+            "  traced::middle at src/main.dz:8",
+            "  traced::main at src/main.dz:17",
+        ],
+        "{debug}"
+    );
+    assert!(stack.contains("  std::List::index at <std>/collections/list.dz:"), "{debug}");
+    let release = run(true);
+    assert!(release.contains("panic: index 4 is out of bounds"), "{release}");
+    assert!(!release.contains("stack"), "{release}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A condition made only of compile-time queries is decided per instance, and only the
 /// branch it takes is in the C (spec §8.3, T-0630): `tests/run/folded_branches`' dead text is
 /// nowhere in its build, and a comparison of `size`, the C compiler's to know, stays.

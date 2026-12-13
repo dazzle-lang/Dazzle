@@ -302,6 +302,10 @@ struct Lower<'g, 'a> {
     /// A method's `self`, which is a pointer to the object (`self_behind_pointer`).
     self_ptr: Option<LocalId>,
     last_line: u32,
+    /// This body links a frame for the stack a panic prints, a debug build's (T-0577): each
+    /// statement writes its line to it. Off while a block is lowered into a C function lifted
+    /// out of this one, which has no such frame.
+    trace: bool,
     file_name: String,
     /// The file as a location names it, relative to the root project (T-0188).
     location_file: String,
@@ -460,6 +464,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         error_rehome: false,
         in_error: false,
         last_line: 0,
+        trace: false,
         file_name,
         location_file,
         out_loop_labels: None,
@@ -484,53 +489,66 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
 }
 
 /// Times a function's body for the profiler (T-0510, spec §16.7): `dz_prof_enter` first, and
-/// `dz_prof_exit` before every way out, each `return` and the end of the body. A returned
-/// value is computed first, into a temporary of the function's return type `ret`, so a call
-/// it makes is this function's time, not its caller's.
+/// `dz_prof_exit` before every way out, each `return` and the end of the body.
 fn time_body(stmts: &mut Vec<Stmt>, site: &str, ret: Option<&str>) {
-    fn exits(stmts: &mut [Stmt], ret: Option<&str>) {
+    let enter = vec![Stmt::Expr(Expr::raw(format!("dz_prof_enter(&{site})")))];
+    wrap_exits(stmts, enter, "dz_prof_exit()", "dz_prof_r", ret);
+}
+
+/// `enter` first, and `exit` before every way out, each `return` and the end of the body, as
+/// the profiler's timing (T-0510) and a debug build's frame (T-0577) are kept. A returned value
+/// is computed first, into a temporary `temp` of the function's return type `ret`, so a call
+/// it makes is still inside: in the function's time, and on its stack if it panics. A body
+/// that ends in a `return`, or in one never returning, gets no `exit` at its end, which C
+/// compilers would call unreachable.
+fn wrap_exits(stmts: &mut Vec<Stmt>, enter: Vec<Stmt>, exit: &str, temp: &str, ret: Option<&str>) {
+    fn exits(stmts: &mut [Stmt], exit: &str, temp: &str, ret: Option<&str>) {
         for s in stmts {
             match s {
                 Stmt::Return(value) => {
-                    let exit = Stmt::Expr(Expr::raw("dz_prof_exit()"));
+                    let leave = Stmt::Expr(Expr::raw(exit));
                     *s = Stmt::Block(match (value.take(), ret) {
                         (Some(v), Some(ty)) => vec![
-                            Stmt::Decl {
-                                ty: ty.to_owned(),
-                                name: "dz_prof_r".to_owned(),
-                                init: Some(v),
-                            },
-                            exit,
-                            Stmt::Return(Some(Expr::raw("dz_prof_r"))),
+                            Stmt::Decl { ty: ty.to_owned(), name: temp.to_owned(), init: Some(v) },
+                            leave,
+                            Stmt::Return(Some(Expr::raw(temp))),
                         ],
-                        (v, _) => vec![exit, Stmt::Return(v)],
+                        (v, _) => vec![leave, Stmt::Return(v)],
                     });
                 }
                 Stmt::If { then, els, .. } => {
-                    exits(then, ret);
-                    exits(els, ret);
+                    exits(then, exit, temp, ret);
+                    exits(els, exit, temp, ret);
                 }
                 Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => {
-                    exits(body, ret);
+                    exits(body, exit, temp, ret);
                 }
                 Stmt::Switch { cases, default, .. } => {
                     for (_, b) in cases {
-                        exits(b, ret);
+                        exits(b, exit, temp, ret);
                     }
                     if let Some(d) = default {
-                        exits(d, ret);
+                        exits(d, exit, temp, ret);
                     }
                 }
                 _ => {}
             }
         }
     }
-    let falls_off = !matches!(stmts.last(), Some(Stmt::Return(_)));
-    exits(stmts, ret);
-    if falls_off {
-        stmts.push(Stmt::Expr(Expr::raw("dz_prof_exit()")));
+    fn ends(stmts: &[Stmt]) -> bool {
+        match stmts.last() {
+            Some(Stmt::Return(_)) => true,
+            Some(Stmt::Block(b)) => ends(b),
+            Some(Stmt::Expr(Expr::Raw(r))) => r == "dz_unreachable()",
+            _ => false,
+        }
     }
-    stmts.insert(0, Stmt::Expr(Expr::raw(format!("dz_prof_enter(&{site})"))));
+    let falls_off = !ends(stmts);
+    exits(stmts, exit, temp, ret);
+    if falls_off {
+        stmts.push(Stmt::Expr(Expr::raw(exit)));
+    }
+    stmts.splice(0..0, enter);
 }
 
 /// A body the C compiler inlines on its own in an optimised build, which the profiler leaves
@@ -729,6 +747,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let saved_mark = std::mem::replace(&mut self.stmt_mark, 0);
         let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
         let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let saved_trace = std::mem::replace(&mut self.trace, false);
         let stmts = self.nested(|l| {
             l.stmt_out_depth = l.out.len();
             l.stmt_scope_depth = 0;
@@ -740,6 +759,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.stmt_mark = saved_mark;
         (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
         self.c_switches = saved_switches;
+        self.trace = saved_trace;
         let params = if decls.is_empty() { "void".to_owned() } else { decls.join(", ") };
         let mut def = format!("static DZ_COLD DZ_NORETURN void {fname}({params}) {{\n");
         print_block(&stmts, 1, &mut def);
@@ -794,6 +814,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let saved_mark = std::mem::replace(&mut self.stmt_mark, 0);
         let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
         let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let saved_trace = std::mem::replace(&mut self.trace, false);
         let stmts = self.nested(|l| {
             l.stmt_out_depth = l.out.len();
             l.stmt_scope_depth = 0;
@@ -805,6 +826,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.stmt_mark = saved_mark;
         (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
         self.c_switches = saved_switches;
+        self.trace = saved_trace;
         let params = decls.join(", ");
         let mut def =
             format!("static DZ_COLD void {fname}({params}) {{\n    (void){RESULT_PLACEMENT};\n");
@@ -834,6 +856,14 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn line_of(&mut self, span: dz_span::Span) {
+        // The statement's line in the function's frame (T-0577), written each time, not once
+        // a change of line as `#line` is: a loop comes back to a line already written.
+        if self.trace {
+            if let Some(f) = self.g.map.try_get(self.body.file) {
+                let line = f.location(span.start as usize).line;
+                self.push(Stmt::Expr(Expr::raw(format!("dz_tf.line = {line}"))));
+            }
+        }
         if !self.g.line_directives || self.file_name.is_empty() {
             return;
         }
@@ -869,6 +899,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 | BodyOwner::Static(_)
                 | BodyOwner::AssocConst { .. }
         ) || self.g.value_fns.contains(name);
+        // A debug build's function is on the stack a panic prints (T-0577); a value's body is
+        // not a function the program calls.
+        self.trace = !self.g.optimized && !value_body;
         let kind = if value_body { None } else { out_kind(self.g, body) };
         self.out_form = kind == Some(OutKind::Fallible);
         self.out_value = kind == Some(OutKind::Value);
@@ -1145,6 +1178,37 @@ impl<'g, 'a> Lower<'g, 'a> {
         if !crate::moved::makes_pointers_by_cast(body) {
             let slot = self.nrv.map(|_| OUT_VALUE);
             crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot, self.g.scrub);
+        }
+        // A debug build's frame (T-0577), linked first and unlinked at each way out.
+        if self.trace {
+            let ret = if self.out_form {
+                Some("bool".to_owned())
+            } else if self.out_value || self.ret_c == "void" {
+                None
+            } else {
+                Some(self.ret_c.clone())
+            };
+            let site = format!("dz_ts_{name}");
+            let line = self
+                .g
+                .map
+                .try_get(body.file)
+                .map_or(0, |f| f.location(body.span.start as usize).line);
+            let enter = vec![
+                Stmt::Decl {
+                    ty: "dz_trace_frame".to_owned(),
+                    name: "dz_tf".to_owned(),
+                    init: Some(Expr::raw(format!("{{&{site}, dz_trace_top, {line}}}"))),
+                },
+                Stmt::Expr(Expr::raw("dz_trace_top = &dz_tf")),
+            ];
+            wrap_exits(&mut stmts, enter, "dz_trace_top = dz_tf.prev", "dz_tr_r", ret.as_deref());
+            let label = profile_name(self.g, &body.owner).unwrap_or_else(|| name.to_owned());
+            self.lifted.push_str(&format!(
+                "static const dz_trace_site {site} = {{\"{}\", \"{}\"}};\n",
+                crate::c_string_text(&label),
+                crate::c_string_text(&self.location_file),
+            ));
         }
         // `dz build --profile` times the function (T-0510): not a value's body, nor one that
         // never returns, nor an `#[inline]` one, whose time is its caller's, as it is when the
@@ -2709,6 +2773,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.stmt_mark = 0;
         let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
         let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let saved_trace = std::mem::replace(&mut self.trace, false);
         let n_captured = captured.len();
         let stmts = self.nested(|l| {
             l.stmt_out_depth = l.out.len();
@@ -2807,6 +2872,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.stmt_mark = saved_mark;
         (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
         self.c_switches = saved_switches;
+        self.trace = saved_trace;
 
         let mut stmts = stmts;
         // A pass reads what the subject left only as far as it needs: not a range's end.

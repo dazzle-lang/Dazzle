@@ -359,9 +359,11 @@ anyone did.
 ## 9.8 What is *not* an error: panics
 
 Most things that go wrong in a game are not recoverable, and should not be modelled as
-errors. `panic!("...")` aborts with a message, a `SourceLocation`, and a stack trace in debug
-builds. It formats as `println!` does (§12.9), but without allocating, since the allocators
-panic too; so a message longer than a few hundred bytes is cut.
+errors. `panic!("...")` aborts with a message, a `SourceLocation`, and, in a debug build, the
+stack: each function running on the thread, innermost first, with the line it had reached,
+`std`'s functions among them. An optimised build prints no stack, and pays nothing for one.
+It formats as `println!` does (§12.9), but without allocating, since the allocators panic too;
+so a message longer than a few hundred bytes is cut.
 
 The location is the `panic!`'s own line, unless a `SourceLocation` is passed as the **last
 argument**, after the format arguments: `panic!("missing {}", what, loc)`. That is how a

@@ -10,8 +10,13 @@ DZ_HOT void hello__main_(void);
 void dz_native_stream_write(int32_t which, dz_str text);
 static const char dz_s_23f615e78f1ab09a[] = "Hello, world!\n";
 
+static const dz_trace_site dz_ts_hello__main_ = {"hello::main", "src/main.dz"};
 #line 1 "main.dz"
 void hello__main_(void) {
+    dz_trace_frame dz_tf = {&dz_ts_hello__main_, dz_trace_top, 1};
+    dz_trace_top = &dz_tf;
+    dz_tf.line = 2;
 #line 2 "main.dz"
     dz_native_stream_write(0, dz_str_of(dz_s_23f615e78f1ab09a, 14));
+    dz_trace_top = dz_tf.prev;
 }

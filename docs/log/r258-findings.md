@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A debug build's panic prints the stack (T-0577; 2026-12-13)
+
+§9.8 and §16.4 promised a stack trace in debug, and a panic printed its message and location
+alone. The user wanted it built, printed always, each frame by its Dazzle function and line.
+A shadow stack does it: a frame linked at each function's entry, unlinked at each way out, and
+each statement's line stored, in a debug build only, so it needs no debug information and
+works under every C compiler. An optimised build is unchanged.
+
 ## An identifier not in NFC form is a warning, with a fix (T-0631; 2026-12-13)
 
 §2.4 said the formatter warns, which it cannot: it only changes layout (invariant 10). The

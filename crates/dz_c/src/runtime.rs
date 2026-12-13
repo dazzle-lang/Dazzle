@@ -196,6 +196,17 @@ DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLoc
 DZ_NORETURN void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
+/* A debug build's record of the Dazzle functions running on a thread, for the stack a panic
+   prints (spec §9.8, T-0577): each function links a frame on entry and unlinks it on each
+   way out, and each of its statements writes its line there. An optimised build links none,
+   so its panics print no stack. */
+typedef struct dz_trace_site { const char* name; const char* file; } dz_trace_site;
+typedef struct dz_trace_frame {
+    const dz_trace_site* site;
+    struct dz_trace_frame* prev;
+    uint32_t line;
+} dz_trace_frame;
+extern _Thread_local dz_trace_frame* dz_trace_top;
 void* dz_cpp_anchor(void* obj);
 /* An enum from C or C++ holding a value none of its variants has, reaching an exhaustive
    `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
@@ -566,9 +577,38 @@ __declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
 static size_t g_arg_count;
 static dz_str* g_args;
 
-// How a panic ends the program: with the profile's report written first, when there is one
-// (T-0510), so the run that crashed is the one an agent can read.
+_Thread_local dz_trace_frame* dz_trace_top;
+
+/* The functions running on this thread when it panicked, innermost first, each at the line
+   it had reached (T-0577). Deep recursion, as a stack overflow is, prints its innermost
+   frames and how many more there were. */
+static void dz_write_trace(void) {
+    const dz_trace_frame* f = dz_trace_top;
+    if (f == NULL) {
+        return;
+    }
+    fprintf(stderr, "stack, innermost first:\n");
+    unsigned shown = 0;
+    unsigned more = 0;
+    for (; f != NULL; f = f->prev) {
+        if (shown < 64) {
+            fprintf(stderr, "  %s at %s:%u\n", f->site->name, f->site->file, (unsigned)f->line);
+            shown++;
+        } else {
+            more++;
+        }
+    }
+    if (more > 0) {
+        fprintf(stderr, "  and %u more\n", more);
+    }
+}
+
+// How a panic ends the program: with the stack a debug build keeps (T-0577), and the
+// profile's report written first, when there is one (T-0510), so the run that crashed is the
+// one an agent can read.
 static DZ_NORETURN void dz_abort(void) {
+    dz_write_trace();
+    fflush(stderr);
 #if DZ_PROFILE
     dz_prof_finish();
 #endif
