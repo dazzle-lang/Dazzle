@@ -1592,3 +1592,36 @@ only through a method's `sends v to self`, and now reads a function's `sends v t
 `staying_across_modules`' list given to `report::file` is built where the list it is filed in
 lives. `DZ0590`, a generic `let x: T` instanced with a type that has no defaults, looked for a
 `let` with no value; `take`'s has one now, and `dz_mono` reads it as none.
+
+## A value assigned to a field of a local lives where the local does (T-0398 item 1, r274; 2026-12-13)
+
+Found by LangArena's `Binarytrees::Obj`, ported line for line from the C version:
+`node.left = Box<TreeNode>(tree_new(…))` went to the heap, "only a `let` gets a region",
+so each of a tree's two million nodes was a `malloc` and a `free`, as in C, and each box's
+allocator word made a 24-byte node a 48-byte glibc block. Written as one struct literal the
+same program ran 6.5x faster, so the cost was where the compiler put the boxes, not the work.
+
+`held_target` already placed a value assigned to a whole local where the local lives, outside
+a loop the local outlives (T-0146). `field_root` now follows a target through fields and tuple
+parts held by value to its local, as the region check's `local_root` does, and the same rule
+places it there: in the local's block, or with the caller when the local is returned. The
+region check needed nothing: `region_assign` already accepted a region value assigned under a
+local declared at or outside the region's frame. Outside a loop the local outlives a field is
+assigned at most once in the local's life, so what it replaces stays only that long; on every
+pass of such a loop, and through a reference, `self` or a parameter, it is the heap as before.
+The refusal left says "which is not a local of this body nor a field of one".
+
+| `Binarytrees::Obj`, unchanged | time | peak |
+|---|---:|---:|
+| before | 4.88 s | 97.8 MiB |
+| after | 0.73 s | 67.7 MiB |
+| C (clang) | 2.13 s | 66.6 MiB |
+| Rust | 2.35 s | 67.7 MiB |
+
+Four sites of `tests/run` left the heap (`h.inner`, `store.saved`, `shelf.slot` and
+`shelf.slot.asset`) and none moved to it; no bench program assigns this way, and
+`bench_ab --instructions` counts the same instructions for every one. `tests/run/field_assigned`
+is clean under valgrind with regions on and off. `no_heap_function_value.dz` needed a heap
+allocation through a function value, which its `grow` made by assigning a field: it now
+assigns on every pass of a loop.
+

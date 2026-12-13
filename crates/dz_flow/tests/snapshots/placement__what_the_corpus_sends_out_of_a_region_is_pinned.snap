@@ -32,7 +32,7 @@ tests/run/error_owned
   src/main.dz:44:28 String::from  heap: not kept by `let`
   src/main.dz:60:32 a copy of `kept[…]`  heap: passed to `spawn`
 tests/run/error_ring
-  src/main.dz:19:23 String::from  heap: assigned to `errs[…].message`; only a `let` gets a region
+  src/main.dz:19:23 String::from  heap: assigned to `errs[…].message`, which is not a local of this body nor a field of one
 tests/run/files
   src/main.dz:19:42 Path  heap: passed to `….eq`
   src/main.dz:19:69 Path  heap: passed to `….eq`
@@ -115,7 +115,6 @@ tests/run/hazards_region_moves
   src/main.dz:43:16 String::from  heap: stored in `g`, which is stored in turn
   src/main.dz:45:35 String::from  heap: stored in `h.inner` (line 46)
   src/main.dz:45:98 List<String>  heap: stored in `h.inner` (line 46)
-  src/main.dz:46:19 Box<Holder>  heap: assigned to `h.inner`; only a `let` gets a region
 tests/run/hazards_threads
   src/main.dz:45:21 List<Cell>  shared region: `main`, lent to another thread
   src/main.dz:47:33 List<String>  shared region: `main`, lent to another thread
@@ -213,7 +212,7 @@ tests/run/region_defaults
   src/main.dz:54:22 String::from  heap: passed to `b.names.push`
   src/main.dz:69:26 Store{…}  heap: stored in `stores` on every pass of a loop
 tests/run/region_skipped_drops
-  src/main.dz:38:10 List<i32>  heap: assigned to `xs`; only a `let` gets a region
+  src/main.dz:38:10 List<i32>  heap: assigned to `xs`, which is not a local of this body nor a field of one
   src/main.dz:191:43 String  heap: passed to `gathered`
 tests/run/region_temporaries
   src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
@@ -222,7 +221,6 @@ tests/run/region_temporaries
   src/main.dz:97:13 item.label  heap: assigned to `last` on every pass of a loop (line 96)
   src/main.dz:99:13 String  heap: assigned to `last` on every pass of a loop (line 96)
 tests/run/regions
-  src/main.dz:357:19 squares  heap: assigned to `store.saved`; only a `let` gets a region
   src/main.dz:379:18 String::from  heap: passed to a function value
   src/main.dz:429:16 String::from  heap: handed on by `names.append` from `other` (line 432)
   src/main.dz:565:16 String::from  heap: given to `store.names`, once taken out of `names` (line 566)
@@ -345,10 +343,7 @@ tests/run/transfers
   src/main.dz:173:16 String::from  heap: handed on by `move_one` from `names` (line 174)
   src/main.dz:182:21 Shelf  heap: lent to `shelf.put`, which may build in it, and taken out by `shelf.take` and moved on (line 184)
   src/main.dz:183:15 String::from  heap: given to `store.names`, once taken out of `shelf` (line 184)
-  src/main.dz:267:12 List<String>  heap: assigned to `KEPT`; only a `let` gets a region
-tests/run/unions
-  src/main.dz:147:24 load  heap: assigned to `shelf.slot.asset`; only a `let` gets a region
-  src/main.dz:150:31 load  heap: assigned to `shelf.slot`; only a `let` gets a region
+  src/main.dz:267:12 List<String>  heap: assigned to `KEPT`, which is not a local of this body nor a field of one
 tests/run/utf8
   src/main.dz:62:49 String::from_utf8  heap: used by an operator
 tests/run/value_shapes
@@ -386,4 +381,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-185 programs, 30 importing C++ left out
+186 programs, 30 importing C++ left out

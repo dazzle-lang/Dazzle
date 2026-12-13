@@ -1,7 +1,7 @@
 // expect: DZ0437, DZ0437
 // A function value a `#[no_heap]` function calls must be one known by name, and allocate
 // nothing on the heap (spec §14.6, D-0144). `twice` is handed `grow`, which assigns a string
-// to a field; a function kept in a field could be any.
+// to a field on every pass of a loop; a function kept in a field could be any.
 
 struct Holder {
     pub name: String = String()
@@ -17,7 +17,9 @@ fn twice(f: fn(i32) -> i32, x: i32) -> i32 {
 
 fn grow(x: i32) -> i32 {
     let mut h = Holder{}
-    h.name = format!("{}", x)
+    for i in 0..x {
+        h.name = format!("{}", i)
+    }
     return h.name.len() as i32
 }
 

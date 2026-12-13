@@ -29,6 +29,18 @@ itself; what follows is every site that is.
    `world = World(…)` on a new game): a value assigned to a field or to a local already
    declared, outside any loop. By the user's model (a value goes at birth to the biggest
    scope that can use it), it goes to the region the field's owner, or the local, lives in.
+   **Built for a field of a local (r274, 2026-12-13):** a value assigned to a field or a
+   tuple part of a local, held by value, outside any loop the local outlives, goes where the
+   local does, as a whole local's did since T-0146; a field assigned that way is assigned at
+   most once in the local's life. Found by LangArena's `Binarytrees::Obj`, whose
+   `node.left = Box(tree_new(…))` went to the heap: 4.88 s to 0.73 s, 98 to 68 MiB. Four
+   sites of `tests/run` left the heap, none of the bench programs'. Left: a field of
+   `self` or of a parameter (where the referent lives is not the body's), and a value
+   assigned on every pass of a loop, which is the replaced-values question below.
+   `bench_ab --instructions` (Linux, clang, 7 runs a side, against 4b961ba9; not measured on
+   Windows): every bench program the same instruction count, 1.0000x (`short_threads`
+   1.0002x), and time within noise; no bench program assigns this way. `bench_pins` has no
+   Linux pins to hold; Windows' are CI's.
 2. *"passed to `self.actors` on only some paths"* (5; `shop.dz:60`, `world.dz:112`): built,
    then stored into a container on one branch and dropped on the other. The same model
    says: built in the container's home even if only one branch moves it there; the branch
@@ -98,6 +110,7 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 | What | Where |
 |---|---|
 | The proposer, and each heap reason's text | `crates/dz_flow/src/placement.rs` (`kept_in`, `stored_target`, `held_target`, `Refusal` texts) |
+| A value assigned to a local or a field of one (reason 1) | `placement.rs`'s `held_target` (the `Assign` arm), `assigned_local`, `field_root`; the check's `region_assign` and `local_root` in `ties/body.rs` |
 | The region check | `crates/dz_flow/src/ties/body.rs` |
 | Field defaults placed (reason 6) | `placement.rs`'s `result_functions` and `placed_literal`; `dz_c/src/glue.rs`'s `default_except_in` and `field_default_in`; the constructor prologue and `struct_lit` in `dz_c/src/lower.rs` |
 | A value at its default written as `T()` or `T{}` (reason 7) | `dz_check/src/check.rs`: `default_ctor`, `default_literal`, `Body::default_built`, the `let` with no value and `MemberKind::Field` |

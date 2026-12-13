@@ -2308,10 +2308,23 @@ impl<'a> Cx<'a> {
                             };
                         }
                     }
+                    // A field of a local of the body, reached through fields and parts by
+                    // value: the value lives where the local does, under the same rule.
+                    // Outside a loop the local outlives, it is assigned at most once in
+                    // the local's life, so what it replaces stays only that long.
+                    if let (Some(y), hir::AssignOp::Assign) = (self.field_root(*target), op) {
+                        let outer = self.declared_in(y).unwrap_or(self.body.root);
+                        if self.loop_between(block, outer) == Some(false) {
+                            return match self.escape_of(y, 1) {
+                                Escape::Stays => Ok(Target::Block(outer)),
+                                other => self.kept_in(other, block, top),
+                            };
+                        }
+                    }
                     let why = if self.in_loop(block) {
                         format!("assigned to `{name}` on every pass of a loop")
                     } else {
-                        format!("assigned to `{name}`; only a `let` gets a region")
+                        format!("assigned to `{name}`, which is not a local of this body nor a field of one")
                     };
                     Err((why, Some(self.body.stmt(*s).span)))
                 }
@@ -2911,6 +2924,35 @@ impl<'a> Cx<'a> {
         let by_value =
             !matches!(self.body.local(y).ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
         (by_value && self.declared_in(y).is_some()).then_some(y)
+    }
+
+    /// The local of the body whose field or part `target` is, through fields and parts by
+    /// value, as the region check's `local_root` follows it.
+    fn field_root(&self, target: ExprId) -> Option<LocalId> {
+        let mut e = target;
+        let mut through = false;
+        loop {
+            match self.body.expr(e).kind {
+                hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } => {
+                    if matches!(
+                        self.body.ty(base),
+                        Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }
+                    ) {
+                        return None;
+                    }
+                    through = true;
+                    e = base;
+                }
+                hir::ExprKind::Local(y) if through => {
+                    let l = self.body.local(y);
+                    if l.name == "self" || self.body.params.contains(&y) {
+                        return None;
+                    }
+                    return self.assigned_local(e);
+                }
+                _ => return None,
+            }
+        }
     }
 
     /// Where a value stored into `container` is proposed to go (T-0145): where the

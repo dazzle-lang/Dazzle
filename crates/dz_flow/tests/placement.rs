@@ -307,6 +307,96 @@ fn values_that_leave_their_scope_keep_the_heap_and_say_why() {
     );
 }
 
+/// A value assigned to a field of a local lives where the local does, as one assigned to
+/// the whole local does, once no loop the local outlives is between them (T-0398). Each
+/// decision is the region check's, not only the proposer's.
+#[test]
+fn a_value_assigned_to_a_field_of_a_local_lives_where_the_local_does() {
+    let a = analyse(
+        r#"
+struct Node {
+    pub left: Box<Node>
+    pub right: Box<Node>
+    pub item: i32
+}
+
+struct Pair {
+    pub inner: Node
+    pub names: List<String>
+}
+
+// `node` is returned, so its boxes are built where the caller keeps it.
+fn tree(item: i32, depth: i32) -> Node {
+    let mut node = Node{ item: item }
+    if depth > 0 {
+        node.left = Box<Node>(tree(item - 1, depth - 1))
+        node.right = Box<Node>(tree(item + 1, depth - 1))
+    }
+    return node
+}
+
+fn count(node: &Node) -> i32 {
+    let mut n = 1
+    if let &l = node.left {
+        n += count(l)
+    }
+    if let &r = node.right {
+        n += count(r)
+    }
+    return n
+}
+
+// Through a field of a field, and a part of a tuple: the local's region.
+fn nested() -> i32 {
+    let mut p = Pair{ inner: Node{ item: 1 }, names: List<String>() }
+    p.inner.left = Box<Node>(Node{ item: 2 })
+    p.names = List<String>()
+    let mut t = (0, List<i32>())
+    t.1 = List<i32>()
+    return count(&p.inner) + p.names.len() as i32 + t.1.len() as i32
+}
+
+// On every pass of a loop the local outlives, each would stay until the region ends.
+fn replaced(n: i32) -> i32 {
+    let mut node = Node{ item: 0 }
+    for i in 0..n {
+        node.left = Box<Node>(Node{ item: i })
+    }
+    return count(&node)
+}
+
+// Through a reference: where the referent lives is not this body's to say.
+fn lent(node: &mut Node) kills node.left {
+    node.left = Box<Node>(Node{ item: 3 })
+}
+
+fn main() {
+    let root = tree(0, 3)
+    let mut other = Node{ item: 0 }
+    lent(&mut other)
+    println!("{} {} {} {}", count(&root), nested(), replaced(3), count(&other))
+}
+"#,
+    );
+    let p = a.placements.as_ref().unwrap();
+    assert_eq!(
+        decisions(&a, p, "tree"),
+        [
+            "Box<Node>: result: where `tree`'s caller keeps it",
+            "tree: result: where `tree`'s caller keeps it",
+            "Box<Node>: result: where `tree`'s caller keeps it",
+            "tree: result: where `tree`'s caller keeps it",
+        ]
+    );
+    let nested = decisions(&a, p, "nested");
+    assert!(nested.iter().all(|d| d.contains("region: `nested`")), "{nested:?}");
+    let replaced = decisions(&a, p, "replaced");
+    assert!(replaced[0].contains("heap: assigned to `node.left` on every pass"), "{replaced:?}");
+    let lent = decisions(&a, p, "lent");
+    assert!(lent[0].contains("heap"), "{lent:?}");
+    assert_eq!(decisions(&a, p, "main")[0], "tree: region: `main`");
+}
+
 /// A trait's symbol, by name, in the program's own module.
 fn trait_sym(a: &Analysis, name: &str) -> dz_resolve::SymbolId {
     let res = a.resolution.as_ref().unwrap();
@@ -550,10 +640,11 @@ fn main() {
     };
     assert!(trait_methods("make"), "the trait's own slot");
 
-    // Each caller says where: kept and borrowed, its region; stored, the heap.
+    // Each caller says where: kept, borrowed and assigned to a field of a local, its
+    // region (T-0398).
     let main = decisions(&a, &p, "main");
     assert_eq!(main[0], "evens: region: `main`");
-    assert!(main.contains(&"again: heap: assigned to `k.saved`; only a `let` gets a region".into()));
+    assert!(main.contains(&"again: region: `main`".into()), "{main:?}");
     assert!(main.contains(&"k.fresh: region: `main`".into()), "{main:?}");
     // Through a trait method and a function value, as by name.
     assert!(main.contains(&"k.make: region: `main`".into()), "{main:?}");
@@ -1241,7 +1332,7 @@ fn main() {
     assert_eq!(decisions(&a, &p, "pushed"), ["String: home: where `names` lives"]);
     assert_eq!(
         decisions(&a, &p, "named"),
-        ["String: heap: assigned to `store.name`; only a `let` gets a region"]
+        ["String: heap: assigned to `store.name`, which is not a local of this body nor a field of one"]
     );
     assert_eq!(
         decisions(&a, &p, "reassigned")[1],

@@ -1,0 +1,82 @@
+// A value assigned to a field of a local lives where the local does (T-0398): a tree built
+// by assigning its children, a field replaced while the value it held owns memory, and a
+// part of a tuple. The same output with regions off.
+
+struct Node {
+    pub left:  Box<Node>
+    pub right: Box<Node>
+    pub item:  i32
+}
+
+struct Shelf {
+    pub top:   Node
+    pub names: List<String>
+}
+
+// `node` is returned, so its boxes are built where the caller keeps it.
+fn tree(item: i32, depth: i32) -> Node {
+    let mut node = Node{ item: item }
+    if depth > 0 {
+        let shift: i32 = 1 << (depth - 1)
+        node.left = Box<Node>(tree(item - shift, depth - 1))
+        node.right = Box<Node>(tree(item + shift, depth - 1))
+    }
+    return node
+}
+
+fn sum(node: &Node) -> i64 {
+    let mut total = node.item as i64
+    if let &l = node.left {
+        total += sum(l)
+    }
+    if let &r = node.right {
+        total += sum(r)
+    }
+    return total
+}
+
+fn count(node: &Node) -> i32 {
+    let mut n = 1
+    if let &l = node.left {
+        n += count(l)
+    }
+    if let &r = node.right {
+        n += count(r)
+    }
+    return n
+}
+
+fn names(n: i32) -> List<String> {
+    let mut out = List<String>()
+    for i in 0..n {
+        out.push(format!("name number {}, long enough to own memory", i))
+    }
+    return out
+}
+
+fn main() {
+    for depth in 0..4 {
+        let root = tree(100, depth)
+        println!("depth {}: {} nodes, sum {}", depth, count(&root), sum(&root))
+    }
+
+    // Replaced twice outside any loop: the first value is dropped, the second kept.
+    let mut shelf = Shelf{ top: Node{ item: 1 }, names: names(2) }
+    shelf.names = names(3)
+    shelf.top.left = Box<Node>(tree(5, 2))
+    shelf.top.left = Box<Node>(tree(7, 1))
+    println!("shelf: {} names, last `{}`, {} nodes, sum {}", shelf.names.len(), shelf.names[2],
+        count(&shelf.top), sum(&shelf.top))
+
+    let mut pair = (0, names(1))
+    pair.1 = names(4)
+    println!("pair: {} names, first `{}`", pair.1.len(), pair.1[0])
+
+    // Built many times over, each tree dropped as its pass ends.
+    let mut total: i64 = 0
+    for i in 0..200 {
+        let t = tree(i, 6)
+        total += sum(&t)
+    }
+    println!("total {}", total)
+}

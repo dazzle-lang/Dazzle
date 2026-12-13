@@ -999,7 +999,7 @@ fn dz_placements_prints_each_site() {
     );
     assert_eq!(
         lines.last().copied(),
-        Some("113 allocations, 77 in a region, 4 in a lent container's home"),
+        Some("113 allocations, 78 in a region, 4 in a lent container's home"),
         "{text}"
     );
 
@@ -1023,7 +1023,7 @@ fn dz_placements_prints_each_site() {
     assert_eq!(sites[10]["container"], "store.names");
     assert_eq!(sites[10]["label"], "home: where `store.names` lives");
     assert_eq!(sites[10]["drop_skipped"], false);
-    let why = "assigned to `store.saved`; only a `let` gets a region";
+    let why = "handed on by `names.append` from `other`";
     let heap = sites.iter().find(|s| s["why"] == why).expect("a heap site");
     assert_eq!(heap["placement"], "heap");
     assert_eq!(heap["label"], format!("heap: {why}"));
@@ -1047,28 +1047,22 @@ fn dz_placements_heap_lists_only_what_leaves_a_region() {
     };
     let text = placements(&run_dir("regions"), false);
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 6, "{text}");
-    assert!(
-        lines[0].ends_with(
-            "src/main.dz:357:19: squares  heap: assigned to `store.saved`; only a `let` gets a region"
-        ),
-        "{text}"
-    );
+    assert_eq!(lines.len(), 5, "{text}");
     // A call through a function value is named in words, not quoted as if it were code.
-    assert!(lines[1].ends_with("heap: passed to a function value"), "{text}");
+    assert!(lines[0].ends_with("heap: passed to a function value"), "{text}");
     // Decided by `names.append`, three lines below the string it hands on.
     assert!(
-        lines[2].ends_with(
+        lines[1].ends_with(
             "src/main.dz:429:16: String::from  heap: handed on by `names.append` from `other` (line 432)"
         ),
         "{text}"
     );
-    assert_eq!(lines[5], "113 allocations: 5 on the heap, 0 in a shared region", "{text}");
+    assert_eq!(lines[4], "113 allocations: 4 on the heap, 0 in a shared region", "{text}");
 
     let doc: serde_json::Value =
         serde_json::from_str(&placements(&run_dir("regions"), true)).expect("JSON on stdout");
     let sites = doc["sites"].as_array().unwrap();
-    assert_eq!(sites.len(), 5);
+    assert_eq!(sites.len(), 4);
     assert!(sites.iter().all(|s| s["placement"] == "heap"), "{doc}");
 
     let text = placements(&run_dir("branch_temporaries"), false);
