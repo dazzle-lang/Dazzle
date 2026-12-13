@@ -20,6 +20,9 @@
 //     shop <keeper's place among the actors, or -1> <x> <y> <width> <height>
 //     traps <count>
 //     trap <x> <y> <what> <found>
+//     fixtures <count>
+//     fixture <what> <x> <y> <uses> <detail>                   a chest's `contents <count>`
+//                                                              and its `item` lines follow
 //     quests <count>
 //     quest <what> <a> <b> <progress> <done> <reward>          a `name <text>` line follows
 //                                                              one that asks for a thing or
@@ -31,9 +34,9 @@
 // effects where version 1 had its turns of poison, and added the rest. Version 4 added the
 // quests. Version 5 names a creature by its breed's id, `goblin`, where the breeds were
 // numbered before they were data. Version 6 added war bands: the bands, each actor's, and a
-// quest to break one.
+// quest to break one. Version 7 added fixtures, after each level's traps.
 
-const SAVE_VERSION: i64 = 6
+const SAVE_VERSION: i64 = 7
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -201,6 +204,16 @@ fn write_traps(out: &mut String, traps: &List<Trap>) kills out@text {
     }
 }
 
+/// A level's fixtures: each writes what it keeps beyond its kind, place and uses itself.
+fn write_fixtures(out: &mut String, fixtures: &List<Box<Fixture>>) kills out@text {
+    out += format!("fixtures {}\n", fixtures.len())
+    for &b in fixtures {
+        let f = b or unreachable
+        out += format!("fixture {} {} {} {} {}\n", f.sort() as i32, f.at.x, f.at.y, f.uses, f.detail())
+        f.write_more(out)
+    }
+}
+
 fn write_quest(out: &mut String, q: &Quest) kills out@text {
     let (what, a, b) = switch q.goal {
         case Slay(&s) {
@@ -277,6 +290,7 @@ impl World {
             out.push_str("shop -1 0 0 0 0\n")
         }
         write_traps(&mut out, &self.traps)
+        write_fixtures(&mut out, &self.fixtures)
         // The levels left behind, each as it was, by depth (T-0138).
         let mut left = 0
         for &k in self.kept {
@@ -303,6 +317,7 @@ impl World {
                     out.push_str("shop -1 0 0 0 0\n")
                 }
                 write_traps(&mut out, &level.traps)
+                write_fixtures(&mut out, &level.fixtures)
             }
         }
         out += format!("quests {}\n", self.quests.len())
@@ -542,6 +557,44 @@ fn read_traps(lines: &mut Lines) !-> List<Trap> {
     return traps
 }
 
+/// A level's fixtures, each made as the kind it was.
+fn read_fixtures(lines: &mut Lines, map: &Map) !-> List<Box<Fixture>> {
+    let head = numbers(next_line(lines) or return, "fixtures", 1) or return
+    let mut out = List<Box<Fixture>>()
+    for _ in 0..head[0] {
+        let f = numbers(next_line(lines) or return, "fixture", 5) or return
+        let at = Point{ x: f[1] as i32, y: f[2] as i32 }
+        if !map.walkable(at) {
+            return error("a fixture is built into rock")
+        }
+        let uses = f[3] as i32
+        let kind = FixtureKind::from_value(f[0]) or return error("no fixture is numbered {}", f[0])
+        switch kind {
+            case Fountain {
+                out.push(Box<Fountain>(Fountain(at, uses)))
+            }
+            case Altar {
+                out.push(Box<Altar>(Altar(at, uses, f[4] as i32)))
+            }
+            case Chest {
+                let mut chest = Chest(at, f[4] != 0)
+                chest.uses = uses
+                let count = numbers(next_line(lines) or return, "contents", 1) or return
+                for _ in 0..count[0] {
+                    chest.contents.push(read_item(next_line(lines) or return) or return)
+                }
+                out.push(Box<Chest>(chest))
+            }
+            case Obelisk {
+                let mut obelisk = Obelisk(at)
+                obelisk.uses = uses
+                out.push(Box<Obelisk>(obelisk))
+            }
+        }
+    }
+    return out
+}
+
 fn read_quest(lines: &mut Lines, bestiary: &Bestiary, bands: &List<Rc<Band>>) !-> Quest {
     let q = numbers(next_line(lines) or return, "quest", 6) or return
     let goal = switch q[0] {
@@ -643,6 +696,7 @@ pub fn load_text(text: &str) !-> World {
         world.shop = Shop{ room: room, keeper: keys[s[0] as usize] }
     }
     world.traps = read_traps(&mut lines) or return
+    world.fixtures = read_fixtures(&mut lines, &world.map) or return
     let levels = numbers(next_line(&mut lines) or return, "levels", 1) or return
     for _ in 0..levels[0] {
         let h = numbers(next_line(&mut lines) or return, "level", 5) or return
@@ -674,6 +728,7 @@ pub fn load_text(text: &str) !-> World {
             level.keeper = s[0] as usize
         }
         level.traps = read_traps(&mut lines) or return
+        level.fixtures = read_fixtures(&mut lines, &level.map) or return
         let _ = world.kept.remove((h[0] - 1) as usize)
         world.kept.insert((h[0] - 1) as usize, level)
     }

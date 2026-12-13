@@ -309,7 +309,7 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
         finished(file, &breed) or return
         out.breeds.push(Rc<Breed>(breed))
     }
-    for id in ["player", "keeper", "chieftain"] {
+    for id in ["player", "keeper", "chieftain", "mimic"] {
         if out.find(id) == null {
             return error("{}: there is no `{}`", file, id)
         }

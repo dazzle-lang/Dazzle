@@ -29,6 +29,13 @@ impl World {
         if !self.map.walkable(to) {
             return false
         }
+        // What is built there is used by walking into it, and by nobody but the player.
+        if let i = self.fixture_at(to) {
+            if who == self.player {
+                return self.use_fixture(i)
+            }
+            return false
+        }
         me.at = to
         if who != self.player {
             me.remember(to)

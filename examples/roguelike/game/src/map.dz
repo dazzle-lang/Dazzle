@@ -83,6 +83,22 @@ pub struct Map {
         m_seen.set(p, true)
     }
 
+    /// Every cell that may be walked, and the rock around it, remembered as if seen: a scroll
+    /// of mapping, an obelisk, the console's `reveal`.
+    pub fn remember_all(&mut self) {
+        for y in 0..height {
+            for x in 0..width {
+                let p = Point{ x: x, y: y }
+                if self.walkable(p) {
+                    self.remember(p)
+                    for n in NEIGHBOURS {
+                        self.remember(p + n)
+                    }
+                }
+            }
+        }
+    }
+
     pub fn seen_count(&self) -> i32 {
         let mut n = 0
         for _ in m_seen.cells().filter(fn(s) { return s }) {

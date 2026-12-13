@@ -42,9 +42,10 @@ pub union Action {
 pub struct KeptLevel {
     pub map: Map
     /// Everyone on it, in the order they stood among the world's actors.
-    pub actors: List<Actor>
-    pub loot:   List<Loot>
-    pub traps:  List<Trap>
+    pub actors:   List<Actor>
+    pub loot:     List<Loot>
+    pub traps:    List<Trap>
+    pub fixtures: List<Box<Fixture>>
     /// Its shop's room, and its keeper's place in `actors`.
     pub shop_room: Room? = none
     pub keeper:    usize = 0
@@ -77,6 +78,9 @@ pub struct World {
     pub shop: Shop? = none
     /// The level's traps, found and not.
     pub traps: List<Trap>
+    /// What is built into the level: fountains, altars, chests, each of its own kind
+    /// (`fixture.dz`).
+    pub fixtures: List<Box<Fixture>>
     /// The seed the game began from, and every action since: enough to play it again.
     pub seed:    u64 = 0
     pub history: List<Action>
@@ -148,6 +152,7 @@ pub struct World {
                 self.muster(&level.rooms[r], level.stairs)
             }
         }
+        self.place_fixtures(&level.rooms, level.stairs)
         map = level.map
         // The way back up, where the player arrives, below the first level.
         if depth > 1 {
@@ -184,9 +189,9 @@ pub struct World {
         return none
     }
 
-    /// Whether an actor could step onto `p`: floor, and nobody there.
+    /// Whether an actor could step onto `p`: floor, with nobody and nothing built there.
     pub fn is_free(&self, p: Point) -> bool {
-        return map.walkable(p) && self.actor_at(p) == none
+        return map.walkable(p) && self.actor_at(p) == none && self.fixture_at(p) == none
     }
 
     /// A free cell somewhere on the level.
@@ -389,6 +394,7 @@ pub struct World {
         // Moved out, not copied: the world keeps an empty list and a map of one cell until
         // the next level comes in (D-0141).
         level.traps = std::take(&mut traps)
+        level.fixtures = std::take(&mut fixtures)
         level.map = replace(&mut map, Map(1, 1))
         shop = none
         let _ = kept.remove((depth - 1) as usize)
@@ -425,6 +431,7 @@ pub struct World {
             let _ = loot.insert(level.loot.remove(0))
         }
         traps = level.traps
+        fixtures = level.fixtures
         map = level.map
         scent.fill(UNREACHED)
         safety_fresh = false

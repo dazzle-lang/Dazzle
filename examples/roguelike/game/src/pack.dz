@@ -213,17 +213,7 @@ impl World {
                 say!(self.log, "The world lurches, and you are elsewhere.")
             }
             case Mapping {
-                for y in 0..self.map.height {
-                    for x in 0..self.map.width {
-                        let p = Point{ x: x, y: y }
-                        if self.map.walkable(p) {
-                            self.map.remember(p)
-                            for n in NEIGHBOURS {
-                                self.map.remember(p + n)
-                            }
-                        }
-                    }
-                }
+                self.map.remember_all()
                 say!(self.log, "The level's shape settles into your mind.")
             }
             case Slumber {

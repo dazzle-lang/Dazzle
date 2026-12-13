@@ -72,6 +72,10 @@ impl World {
     pub fn fly(&self, from: Point, to: Point, range: i32) -> Flight {
         let mut flight = Flight{ stop: from }
         for p in path(&self.map, from, to, range) {
+            // A fountain or a chest stops it, as a wall does.
+            if self.fixture_at(p) != none {
+                return flight
+            }
             flight.stop = p
             if let who = self.actor_at(p) {
                 flight.hit = who
@@ -87,7 +91,7 @@ impl World {
             if p == to {
                 return true
             }
-            if self.actor_at(p) != none {
+            if self.actor_at(p) != none || self.fixture_at(p) != none {
                 return false
             }
         }

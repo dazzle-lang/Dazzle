@@ -1,0 +1,418 @@
+// Fixtures (T-0138): what is built into a level, used by walking into it. A fountain to drink
+// from, an altar that takes gold for a blessing, a chest that may have teeth, an obelisk that
+// shows the level. Each kind is a struct inheriting `Fixture`, whose body-less `virtual`
+// methods make it abstract, and a level keeps them as `List<Box<Fixture>>`: each box holds
+// the kind it was made as, a `Chest` with its contents beside a `Fountain` with none, and
+// dropping one drops the whole of it (spec §7.3, §14.5).
+//
+// A fixture does not reach into the world. Touched, it says what happens as a list of
+// `Boon`s, and the world does them: so a kind needs nothing but the one who touched it and
+// the dice.
+
+/// What kind a fixture is, which a save writes.
+pub enum FixtureKind {
+    Fountain
+    Altar
+    Chest
+    Obelisk
+}
+
+/// One thing that happens when a fixture is used, for the world to do.
+pub union Boon {
+    /// A line for the log.
+    Say { text: String }
+    Heal { amount: i32 }
+    /// Every harm on the player ends.
+    Cure {}
+    Afflict { lasting: Lasting }
+    /// Gold found, or taken when it is less than nothing.
+    Gold { amount: i32 }
+    /// A thing for the pack, or the floor if the pack is full.
+    Give { item: Item }
+    /// More health, for good.
+    Hardy { amount: i32 }
+    /// The whole level, shown.
+    Reveal {}
+    /// It was never what it seemed: a creature of the breed `id` stands where it was, awake,
+    /// and the fixture is gone.
+    Wake { id: String }
+}
+
+/// Something built into a level. Abstract: only its kinds are ever made.
+pub struct Fixture {
+    pub at: Point
+    /// How many more times it may be used.
+    pub uses: i32 = 1
+
+    pub Fixture(at: Point, uses: i32) {
+        self.at = at
+        self.uses = uses
+    }
+
+    pub virtual fn sort(&self) -> FixtureKind
+
+    /// What it is drawn as.
+    pub virtual fn glyph(&self) -> char
+
+    /// What the player reads, looking at it.
+    pub virtual fn describe(&self) -> String
+
+    /// The player uses it, while it has uses left: what happens.
+    pub virtual fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> kills self
+
+    /// Whether the autopilot would use it now.
+    pub virtual fn tempts(&self, _hero: &Actor) -> bool {
+        return uses > 0
+    }
+
+    /// A number a save keeps for it beside its place and its uses: an altar's price, whether
+    /// a chest bites.
+    pub virtual fn detail(&self) -> i32 {
+        return 0
+    }
+
+    /// What else a save keeps for it, on lines after its own.
+    pub virtual fn write_more(&self, _out: &mut String) kills _out@text {}
+
+    pub fn is_spent(&self) -> bool {
+        return uses <= 0
+    }
+}
+
+/// Water that heals, or cures, or quickens, and now and then is foul.
+pub struct Fountain : Fixture {
+    pub Fountain(at: Point, uses: i32) : Fixture(at, uses) {}
+
+    pub override fn sort(&self) -> FixtureKind {
+        return FixtureKind::Fountain
+    }
+
+    pub override fn glyph(&self) -> char {
+        return '{'
+    }
+
+    pub override fn describe(&self) -> String {
+        if uses <= 0 {
+            return String("A dry fountain.")
+        }
+        return format!("A fountain, its water clear: {} draughts left.", uses)
+    }
+
+    pub override fn touch(&mut self, hero: &Actor, rng: &mut Rng) -> List<Boon> {
+        uses -= 1
+        let mut out = List<Boon>()
+        let roll = rng.range(0, 100)
+        if roll < 15 {
+            out.push(Boon::Say{ text: String("The water is foul.") })
+            out.push(Boon::Afflict{ lasting: Lasting{ effect: Effect::Poisoned, turns: 5 } })
+        } else if roll < 35 {
+            out.push(Boon::Say{ text: String("The water is bitter, and clears your blood.") })
+            out.push(Boon::Cure{})
+        } else if roll < 50 {
+            let effect = switch rng.range(0, 3) {
+                case 0 { Effect::Hasted }
+                case 1 { Effect::Mighty }
+                default { Effect::Regenerating }
+            }
+            out.push(Boon::Say{ text: String("The water fizzes on your tongue.") })
+            out.push(Boon::Afflict{ lasting: elixir_effect(effect) })
+        } else {
+            out.push(Boon::Say{ text: String("The water is cold and sweet.") })
+            out.push(Boon::Heal{ amount: rng.roll(2, 6) + hero.level })
+        }
+        if uses == 0 {
+            out.push(Boon::Say{ text: String("The fountain runs dry.") })
+        }
+        return out
+    }
+
+    /// When hurt, or ailing: the autopilot does not gamble on foul water at full health.
+    pub override fn tempts(&self, hero: &Actor) -> bool {
+        if uses <= 0 {
+            return false
+        }
+        if hero.hp * 2 < hero.max_hp {
+            return true
+        }
+        for &l in hero.effects {
+            if is_harm(l.effect) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/// Takes gold, and blesses whoever gives it.
+pub struct Altar : Fixture {
+    /// What it asks.
+    pub price: i32 = 0
+
+    pub Altar(at: Point, uses: i32, price: i32) : Fixture(at, uses) {
+        self.price = price
+    }
+
+    pub override fn sort(&self) -> FixtureKind {
+        return FixtureKind::Altar
+    }
+
+    pub override fn glyph(&self) -> char {
+        return '_'
+    }
+
+    pub override fn describe(&self) -> String {
+        if uses <= 0 {
+            return String("A cold altar.")
+        }
+        return format!("An altar, warm to the touch: it asks {} gold.", price)
+    }
+
+    pub override fn touch(&mut self, hero: &Actor, rng: &mut Rng) -> List<Boon> {
+        let mut out = List<Boon>()
+        if hero.gold < price {
+            out.push(Boon::Say{ text: format!("The altar wants {} gold, and you have {}.", price, hero.gold) })
+            return out
+        }
+        uses -= 1
+        out.push(Boon::Gold{ amount: -price })
+        switch rng.range(0, 3) {
+            case 0 {
+                out.push(Boon::Say{ text: String("You feel hardier.") })
+                out.push(Boon::Hardy{ amount: 4 })
+            }
+            case 1 {
+                out.push(Boon::Say{ text: String("A warmth settles in your skin.") })
+                out.push(Boon::Afflict{ lasting: Lasting{ effect: Effect::Shielded, turns: 80, strength: 2 } })
+            }
+            default {
+                out.push(Boon::Say{ text: String("Your wounds will close by themselves.") })
+                out.push(Boon::Afflict{ lasting: Lasting{ effect: Effect::Regenerating, turns: 60, strength: 1 } })
+            }
+        }
+        return out
+    }
+
+    pub override fn tempts(&self, hero: &Actor) -> bool {
+        return uses > 0 && hero.gold >= price
+    }
+
+    pub override fn detail(&self) -> i32 {
+        return price
+    }
+}
+
+/// Holds what was put in it, unless it is a mimic.
+pub struct Chest : Fixture {
+    pub contents: List<Item>
+    /// Not a chest at all.
+    pub mimic: bool = false
+
+    pub Chest(at: Point, mimic: bool) : Fixture(at, 1) {
+        self.mimic = mimic
+    }
+
+    pub override fn sort(&self) -> FixtureKind {
+        return FixtureKind::Chest
+    }
+
+    pub override fn glyph(&self) -> char {
+        if uses <= 0 {
+            return '~'
+        }
+        return '='
+    }
+
+    pub override fn describe(&self) -> String {
+        if uses <= 0 {
+            return String("An open chest, empty.")
+        }
+        // A mimic looks like any other.
+        return String("A chest, shut.")
+    }
+
+    pub override fn touch(
+        &mut self,
+        _hero: &Actor,
+        _rng: &mut Rng
+    ) -> List<Boon> kills self.contents@items, self.contents[*] {
+        uses = 0
+        let mut out = List<Boon>()
+        if mimic {
+            out.push(Boon::Say{ text: String("The chest grows teeth!") })
+            out.push(Boon::Wake{ id: String("mimic") })
+            return out
+        }
+        if contents.is_empty() {
+            out.push(Boon::Say{ text: String("The chest is empty.") })
+            return out
+        }
+        out.push(Boon::Say{ text: String("You open the chest.") })
+        // Copied out and then let go, not moved: what `touch` gives back would then be in
+        // the chest's home, which `Fixture`'s signature cannot say, since a `Fixture` owns
+        // no memory and so has no home (T-0634).
+        for &item in contents {
+            out.push(Boon::Give{ item: item.clone() })
+        }
+        contents.clear()
+        return out
+    }
+
+    pub override fn detail(&self) -> i32 {
+        return mimic as i32
+    }
+
+    pub override fn write_more(&self, out: &mut String) kills out@text {
+        out += format!("contents {}\n", contents.len())
+        for &item in contents {
+            write_item(out, item)
+        }
+    }
+}
+
+/// Shows the whole level to whoever lays a hand on it, once.
+pub struct Obelisk : Fixture {
+    pub Obelisk(at: Point) : Fixture(at, 1) {}
+
+    pub override fn sort(&self) -> FixtureKind {
+        return FixtureKind::Obelisk
+    }
+
+    pub override fn glyph(&self) -> char {
+        return '|'
+    }
+
+    pub override fn describe(&self) -> String {
+        if uses <= 0 {
+            return String("A dark obelisk.")
+        }
+        return String("An obelisk, carved with a map that shifts as you look.")
+    }
+
+    pub override fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> {
+        uses = 0
+        let mut out = List<Boon>()
+        out.push(Boon::Say{ text: String("The carvings flare, and the level is in your mind.") })
+        out.push(Boon::Reveal{})
+        return out
+    }
+}
+
+/// How often a room has a fixture, in a hundred.
+const FIXTURE_CHANCE: i32 = 22
+
+impl World {
+    /// Which of the level's fixtures stands at `p`.
+    pub fn fixture_at(&self, p: Point) -> usize? {
+        for i, &f in self.fixtures.indexed() {
+            if (f or unreachable).at == p {
+                return i
+            }
+        }
+        return none
+    }
+
+    /// A fixture for some of the rooms of a new level, away from the stairs and anyone there.
+    fn place_fixtures(
+        &mut self,
+        rooms: &List<Room>,
+        stairs: Point
+    ) kills self.fixtures@items, self.fixtures[*] {
+        self.fixtures.clear()
+        for i, &room in rooms.indexed() {
+            if i == 0 || !self.rng.chance(FIXTURE_CHANCE) || self.in_shop(room.center()) {
+                continue
+            }
+            let at = room.random_cell(&mut self.rng)
+            if at == stairs || self.actor_at(at) != none || self.loot_at(at) != none {
+                continue
+            }
+            let pick = self.rng.range(0, 100)
+            if pick < 35 {
+                self.fixtures.push(Box<Fountain>(Fountain(at, self.rng.range(1, 4))))
+            } else if pick < 55 {
+                self.fixtures.push(Box<Altar>(Altar(at, 1, 15 + self.depth * 10)))
+            } else if pick < 90 {
+                let mut chest = Chest(at, self.depth >= 2 && self.rng.chance(25))
+                for _ in 0..self.rng.range(1, 4) {
+                    chest.contents.push(random_item(self.depth + 1, &mut self.rng, &self.armoury))
+                }
+                self.fixtures.push(Box<Chest>(chest))
+            } else {
+                self.fixtures.push(Box<Obelisk>(Obelisk(at)))
+            }
+        }
+    }
+
+    /// The player walks into the fixture at place `i` of the level's: it is used, if it can
+    /// be. `false`, costing no turn, when it is spent.
+    pub(module) fn use_fixture(&mut self, i: usize) -> bool kills self {
+        let hero = self.actors.get(self.player) or unreachable
+        let f = self.fixtures[i] or unreachable
+        if f.is_spent() {
+            say!(self.log, "{}", f.describe())
+            return false
+        }
+        let at = f.at
+        let boons = f.touch(hero, &mut self.rng)
+        for &boon in boons {
+            self.bestow(boon, i, at)
+        }
+        return true
+    }
+
+    /// One thing a fixture at place `i`, at `at`, does for the player.
+    fn bestow(&mut self, boon: &Boon, i: usize, at: Point) kills self {
+        switch boon {
+            case Say(&s) {
+                say!(self.log, "{}", s.text)
+            }
+            case Heal(h) {
+                let healed = self.hero_mut().heal(h.amount)
+                say!(self.log, "You are healed by {}.", healed)
+            }
+            case Cure {
+                let hero = self.hero_mut()
+                for &e in Effect::variants() {
+                    if is_harm(e) {
+                        let _ = hero.cure(e)
+                    }
+                }
+            }
+            case Afflict(a) {
+                self.afflict(self.player, a.lasting)
+            }
+            case Gold(g) {
+                self.hero_mut().gold += g.amount
+                if g.amount > 0 {
+                    say!(self.log, "You find {} gold.", g.amount)
+                }
+            }
+            case Give(&g) {
+                let hero = self.hero_mut()
+                let name = g.item.name.clone()
+                if hero.pack.len() < PACK_SIZE {
+                    hero.pack.push(g.item.clone())
+                    say!(self.log, "You take the {}.", g.item.label())
+                } else {
+                    let _ = self.loot.insert(Loot{ at: self.hero().at, item: g.item.clone() })
+                    say!(self.log, "Your pack is full: the {} falls at your feet.", g.item.label())
+                }
+                self.note_found(name.as_str())
+            }
+            case Hardy(h) {
+                let hero = self.hero_mut()
+                hero.max_hp += h.amount
+                hero.hp += h.amount
+            }
+            case Reveal {
+                self.map.remember_all()
+            }
+            case Wake(&w) {
+                let _ = self.fixtures.remove(i)
+                let mut monster = Actor(self.bestiary.get(w.id.as_str()), at)
+                monster.mind = Mind::Hunting{ last_seen: self.hero().at, patience: 30 }
+                let _ = self.actors.insert(monster)
+            }
+        }
+    }
+}

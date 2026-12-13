@@ -146,6 +146,25 @@ fn draw_map(world: &World) {
             }
         }
     }
+    // What is built into the level, remembered once seen as the walls are.
+    for &b in world.fixtures {
+        let f = b or unreachable
+        if !world.map.is_seen(f.at) {
+            continue
+        }
+        let color = if f.is_spent() {
+            rl::Color{ r: 110, g: 110, b: 110, a: 255 }
+        } else {
+            switch f.sort() {
+                case Fountain { rl::Color{ r: 90, g: 160, b: 240, a: 255 } }
+                case Altar { rl::Color{ r: 240, g: 220, b: 120, a: 255 } }
+                case Chest { rl::Color{ r: 200, g: 140, b: 70, a: 255 } }
+                case Obelisk { rl::Color{ r: 200, g: 120, b: 240, a: 255 } }
+            }
+        }
+        rl::DrawRectangle(f.at.x * CELL, f.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+        glyph(f.glyph(), f.at, shade(color, world.map.is_visible(f.at)))
+    }
     for &l in world.loot.values() {
         if world.map.is_visible(l.at) {
             rl::DrawRectangle(l.at.x * CELL, l.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })

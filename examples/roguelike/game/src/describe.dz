@@ -72,6 +72,9 @@ impl World {
                 }
             }
         }
+        if let i = self.fixture_at(p) {
+            out += format!("{} ", (self.fixtures[i] or unreachable).describe())
+        }
         if let i = self.trap_at(p) {
             if self.traps[i].found {
                 out += format!("A {}. ", trap_name(self.traps[i].kind))

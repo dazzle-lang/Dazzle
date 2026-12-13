@@ -164,6 +164,16 @@ defense  2
 sight    9
 xp       45
 
+# A chest that is not one (fixture.dz): met only when it is opened.
+breed mimic
+name     mimic
+glyph    =
+health   18
+attack   5
+defense  3
+sight    6
+xp       30
+
 breed keeper
 name     shopkeeper
 glyph    &

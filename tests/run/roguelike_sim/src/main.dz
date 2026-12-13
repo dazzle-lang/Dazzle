@@ -76,6 +76,18 @@ fn broken(world: &World) -> String {
             return format!("the {} has a price of {}", l.item.name, l.price)
         }
     }
+    for i, &b in world.fixtures.indexed() {
+        let f = b or unreachable
+        if world.map.tile(f.at) != Tile::Floor {
+            return format!("a fixture stands on {}", world.describe(f.at))
+        }
+        if world.actor_at(f.at) != none || world.loot_at(f.at) != none {
+            return format!("something is on a fixture at ({}, {})", f.at.x, f.at.y)
+        }
+        if world.fixture_at(f.at) != i {
+            return format!("two fixtures at ({}, {})", f.at.x, f.at.y)
+        }
+    }
     for &t in world.traps {
         if world.map.tile(t.at) != Tile::Floor {
             return format!("a {} is not in the floor", trap_name(t.kind))

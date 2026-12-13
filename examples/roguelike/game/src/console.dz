@@ -210,17 +210,7 @@ fn reveal(w: &mut World, args: &str) !-> String {
         return error("`reveal` takes nothing, not `{}`", args.trim())
     }
     let before = w.map.seen_count()
-    for y in 0..w.map.height {
-        for x in 0..w.map.width {
-            let p = Point{ x: x, y: y }
-            if w.map.walkable(p) {
-                w.map.remember(p)
-                for n in NEIGHBOURS {
-                    w.map.remember(p + n)
-                }
-            }
-        }
-    }
+    w.map.remember_all()
     return format!("The level lies open to you: {} places more.", w.map.seen_count() - before)
 }
 

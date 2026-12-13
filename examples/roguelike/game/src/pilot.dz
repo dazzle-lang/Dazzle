@@ -4,7 +4,7 @@
 impl World {
     /// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
     fn is_frontier(&self, p: Point) -> bool {
-        if !self.map.is_seen(p) || !self.map.walkable(p) {
+        if !self.map.is_seen(p) || !self.map.walkable(p) || self.fixture_at(p) != none {
             return false
         }
         for n in NEIGHBOURS {
@@ -59,11 +59,12 @@ impl World {
                 if !self.map.is_seen(q) || !self.map.walkable(q) || from.get(q) >= 0 {
                     continue
                 }
-                // Someone standing in the way is walked around, unless they stand on the goal.
+                // Someone standing in the way is walked around, unless they stand on the goal,
+                // and so is a fountain or a chest.
                 // So is a trap it knows of, unless that is where it is going, or there is no
                 // other way on (`over_traps`).
                 let trap = !over_traps && self.known_trap(q)
-                if (self.actor_at(q) != none || trap) && !wanted(q) {
+                if (self.actor_at(q) != none || trap || self.fixture_at(q) != none) && !wanted(q) {
                     continue
                 }
                 from.set(q, p.y * from.width + p.x)
@@ -305,6 +306,14 @@ impl World {
         let room = hero.pack.len() < PACK_SIZE
         if room && self.has_loot(hero.at) {
             return Action::PickUp{}
+        }
+        // A fountain when hurt, an altar it can pay, a chest not yet opened, which may bite.
+        let tempting = fn(p: Point) -> bool {
+            let i = self.fixture_at(p) or return false
+            return self.map.is_seen(p) && (self.fixtures[i] or unreachable).tempts(hero)
+        }
+        if let dir = self.first_step_to(tempting, false) {
+            return Action::Step{ dir: dir }
         }
         // What a quest asks for, before anything else lying about.
         if room {

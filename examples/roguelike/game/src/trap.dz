@@ -50,7 +50,7 @@ impl World {
         let count = self.rng.range(0, 2 + self.depth)
         for _ in 0..count {
             let at = Point{ x: self.rng.range(1, self.map.width - 1), y: self.rng.range(1, self.map.height - 1) }
-            if self.map.tile(at) != Tile::Floor || at.distance(start) < 3 || at == stairs || self.trap_at(at) != none || self.in_shop(at) {
+            if self.map.tile(at) != Tile::Floor || at.distance(start) < 3 || at == stairs || self.trap_at(at) != none || self.in_shop(at) || self.fixture_at(at) != none {
                 continue
             }
             let kind = switch self.rng.range(0, 4) {
