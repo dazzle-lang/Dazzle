@@ -1,0 +1,62 @@
+// Drafts (T-0138): a level is drafted several times, each draft on a core of its own in a
+// `parallel for`, and the best kept. Each draft has random numbers of its own, seeded from
+// the world's before the loop, so which one wins is the same however many cores there are
+// and whichever finishes first: a seed still plays the same game.
+
+/// How many drafts of a level are made.
+const DRAFTS: i32 = 4
+
+/// A draft of a level: its own random numbers, the level made with them, and how good it is.
+struct Draft {
+    pub rng:   Rng
+    pub halls: bool = false
+    pub level: Level? = none
+    pub score: i32 = 0
+}
+
+/// How good a level is to play: more rooms, and stairs that are a walk from where the
+/// player arrives but not a maze away. A level whose stairs cannot be reached scores
+/// nothing, and is never kept while another can be.
+fn score_level(level: &Level) -> i32 {
+    let mut steps = Grid<i32>(level.map.width, level.map.height, UNREACHED)
+    flood_open(&mut steps, &level.map, level.start, UNREACHED - 1)
+    let walk = steps.get(level.stairs)
+    if walk == UNREACHED {
+        return 0
+    }
+    // The walk counts up to 60 steps; past 90 it counts against the level.
+    let mut score = level.rooms.len() as i32 * 10 + walk.min(60)
+    if walk > 90 {
+        score -= walk - 90
+    }
+    return score.max(1)
+}
+
+impl World {
+    /// The next level: the best of `DRAFTS` drafts, made at once. From level 3 down, half
+    /// the levels are halls, cut rather than dug (`bsp.dz`), and every draft of one is.
+    pub fn draft_level(&mut self) -> Level kills self.rng {
+        let halls = self.depth >= 3 && self.rng.chance(50)
+        let mut drafts = List<Draft>()
+        for _ in 0..DRAFTS {
+            drafts.push(Draft{ rng: Rng(self.rng.next()), halls: halls })
+        }
+        parallel for &mut d in drafts {
+            let level = if d.halls {
+                generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut d.rng)
+            } else {
+                generate(MAP_WIDTH, MAP_HEIGHT, &mut d.rng)
+            }
+            d.score = score_level(&level)
+            d.level = level
+        }
+        // The first of the best, so a tie goes the same way every time.
+        let mut best = 0
+        for i, &d in drafts.indexed() {
+            if d.score > drafts[best].score {
+                best = i
+            }
+        }
+        return std::take(&mut drafts[best].level) or unreachable
+    }
+}

@@ -1,14 +1,6 @@
 const SCENT_REACH: i32 = 24
 
 impl World {
-    /// Work out how many steps each cell is from the player, as far as `SCENT_REACH`, by
-    /// spreading outward from where they stand. The safety map, made from it, is out of date.
-    pub fn spread_scent(&mut self) {
-        let origin = self.hero().at
-        flood(&mut self.scent, [origin], SCENT_REACH, fn(p) { return self.map.walkable(p) })
-        self.safety_fresh = false
-    }
-
     /// The safety map, made from the scent the first time a monster asks for it this round:
     /// most rounds nobody is afraid.
     fn ensure_safety(&mut self) {
@@ -34,8 +26,8 @@ impl World {
     }
 
     /// Every monster's turn, in the order they were made.
-    pub fn run_monsters(&mut self) kills self {
-        self.spread_scent()
+    pub fn run_monsters(&mut self) kills self lends self {
+        self.spread_scent_and_noise()
         let mut movers = List<Key<Actor>>()
         for i in 0..self.actors.len() {
             let key = self.actors.key_at(i)
@@ -91,6 +83,12 @@ impl World {
         let apart = me.at.distance(hero_at)
         let sees = apart <= b.sight && self.map.is_visible(me.at)
         me.mind = next_mind(me, hero_at, sees, &mut self.rng)
+        // What it hears of the player's din, when it does not see them (`noise.dz`).
+        if !sees {
+            if let heard = hear(me, self.loudness_at(me.at), hero_at, &mut self.rng) {
+                me.mind = heard
+            }
+        }
         if me.band != null {
             rally(me, sees, hero_at)
         }

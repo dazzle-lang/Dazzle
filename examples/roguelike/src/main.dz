@@ -85,8 +85,9 @@ struct Ui {
     pub aiming: Aiming = Aiming::Bow{}
     /// Which of the targets the mark is on, when cycling with Tab.
     pub target: usize = 0
-    /// Whether the map shows the scent monsters follow (F3).
-    pub fields: bool = false
+    /// What the map shows over itself (F3): nothing, the scent monsters follow, or how far
+    /// the player's last din carried.
+    pub fields: Field = Field::Off
     /// The console's line as typed so far, and the last one run, which Up brings back.
     pub line: String
     pub last: String
@@ -191,19 +192,49 @@ fn draw_map(world: &World) {
     }
 }
 
+/// What F3 shows over the map, in turn.
+enum Field {
+    Off
+    Scent
+    Noise
+}
+
+/// The field after `f`, as F3 steps through them.
+fn next_field(f: Field) -> Field {
+    return switch f {
+        case Off { Field::Scent }
+        case Scent { Field::Noise }
+        case Noise { Field::Off }
+    }
+}
+
 /// The scent monsters walk down, over the cells the player has seen: the nearer the player, the
-/// stronger the tint. What `flood` worked out for the monsters' last round.
+/// stronger the tint; or, in amber, where the player's last din was heard, the louder the
+/// brighter. What `flood` worked out for the monsters' last round.
 #[main_thread]
-fn draw_fields(world: &World) {
+fn draw_fields(world: &World, field: Field) {
     for y in 0..world.scent.height {
         for x in 0..world.scent.width {
             let p = Point{ x: x, y: y }
-            let d = world.scent.get(p)
-            if d == UNREACHED || !world.map.is_seen(p) {
+            if !world.map.is_seen(p) {
                 continue
             }
-            let strength = (24 - d).max(0) * 6
-            rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 60, g: 200, b: 120, a: strength as u8 })
+            switch field {
+                case Off {}
+                case Scent {
+                    let d = world.scent.get(p)
+                    if d != UNREACHED {
+                        let strength = (24 - d).max(0) * 6
+                        rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 60, g: 200, b: 120, a: strength as u8 })
+                    }
+                }
+                case Noise {
+                    let loud = world.loudness_at(p)
+                    if loud > 0 {
+                        rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 240, g: 170, b: 40, a: (40 + loud * 18).min(200) as u8 })
+                    }
+                }
+            }
         }
     }
 }
@@ -521,8 +552,8 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
         }
         case Playing {
             draw_game(world)
-            if ui.fields {
-                draw_fields(world)
+            if ui.fields != Field::Off {
+                draw_fields(world, ui.fields)
             }
             switch ui.mode {
                 case Look, Aim {
@@ -883,7 +914,7 @@ fn update(
     ui: &mut Ui,
     seed: &mut u64,
     save_path: &Path
-) -> bool kills world, ui, screen lends screen {
+) -> bool kills world, ui, screen lends screen, world {
     let mut next: Screen? = none
     switch screen {
         case Title {
@@ -914,7 +945,7 @@ fn update(
                 ui = Ui{}
             }
             if rl::IsKeyPressed(rl::KEY_F3) {
-                ui.fields = !ui.fields
+                ui.fields = next_field(ui.fields)
             }
             if let action = read_action(world, ui, &mut next) {
                 world.act(action)

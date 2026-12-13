@@ -159,7 +159,7 @@ fn type_command(
     text: &str,
     frames: i64,
     clock: &mut Frames
-) -> (usize, i64) kills world {
+) -> (usize, i64) kills world lends world {
     let mut line = String()
     let mut sum: usize = 0
     let mut drawn: i64 = 0

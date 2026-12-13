@@ -228,7 +228,7 @@ fn play(seed: u64, turns: i32) -> String {
 }
 
 /// Up to `turns` more turns of the autopilot; the turn it got to.
-fn advance(world: &mut World, turns: i32) -> i32 kills world {
+fn advance(world: &mut World, turns: i32) -> i32 kills world lends world {
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn
@@ -554,6 +554,70 @@ fn powers() {
     }
 }
 
+/// A level's walls and floors as text, a character a cell.
+fn tiles_text(map: &rogue::Map) -> String {
+    let mut out = String()
+    for y in 0..map.height {
+        for x in 0..map.width {
+            out.push(if map.walkable(Point{ x: x, y: y }) {
+                '.'
+            } else {
+                '#'
+            })
+        }
+    }
+    return out
+}
+
+/// Where the stairs down are.
+fn stairs_of(map: &rogue::Map) -> Point {
+    for y in 0..map.height {
+        for x in 0..map.width {
+            if map.tile(Point{ x: x, y: y }) == Tile::Stairs {
+                return Point{ x: x, y: y }
+            }
+        }
+    }
+    return Point{}
+}
+
+/// Drafts (`drafts.dz`): ten worlds' first levels, each drafted on as many cores as there
+/// are, are the same drafted again from the same seed, and every one's stairs are reached.
+fn drafts() {
+    let mut same = true
+    let mut reached = true
+    for seed in 1..11 {
+        let a = World(seed as u64)
+        let b = World(seed as u64)
+        same = same && tiles_text(&a.map).as_str() == tiles_text(&b.map).as_str()
+        let mut steps = Grid<i32>(a.map.width, a.map.height, UNREACHED)
+        flood_open(&mut steps, &a.map, a.hero().at, UNREACHED - 1)
+        reached = reached && steps.get(stairs_of(&a.map)) != UNREACHED
+    }
+    println!("drafts: 10 first levels, the same from the same seed {}, every stairs reached {}", same, reached)
+}
+
+/// Noise (`noise.dz`): how many cells a blow and a spell are heard on, from where the
+/// player of seed 2 arrives, flooded beside the scent.
+fn noise() {
+    let mut world = World(2)
+    let mut heard = List<i32>()
+    for din in [DIN_SHOT, DIN_BLOW, DIN_SPELL] {
+        world.din = din
+        world.spread_scent_and_noise()
+        let mut n = 0
+        for y in 0..world.map.height {
+            for x in 0..world.map.width {
+                if world.loudness_at(Point{ x: x, y: y }) > 0 {
+                    n += 1
+                }
+            }
+        }
+        heard.push(n)
+    }
+    println!("noise: a shot is heard on {} cells, a blow on {}, a spell on {}", heard[0], heard[1], heard[2])
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -582,15 +646,17 @@ fn main() {
     fields()
     halls()
     powers()
-    // Which seeds climb and are saved deep changes as the game does (T-0138): since some
-    // monsters fight with tactics (`tactics.dz`), seeds 5 to 8 die and the rest win.
+    drafts()
+    noise()
+    // Which seeds climb and are saved deep changes as the game does (T-0138): since a
+    // fight's din wakes the level (`noise.dz`), seeds 1, 3 and 7 win and the rest die.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
     // Deeper, where there are shops, traps and more on the go.
     saves(7, 900)
     saves(1, 1300)
-    saves(4, 1700)
+    saves(3, 1700)
     console(3)
     let mut world = World(6)
     advance(&mut world, 50)

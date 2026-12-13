@@ -1,0 +1,90 @@
+// Noise (T-0138): what the player does makes a din, a blow more than a step, a spell most
+// of all, and it carries through the open cells of the level as far as it is loud. A
+// sleeper it reaches may wake, and a wanderer comes looking. Before the monsters move, the
+// world floods two maps from the player, the scent they follow and the noise they hear;
+// the two floods read the map and write a grid each, so they run side by side, in a
+// `parallel` block.
+
+/// How far a blow carries, in steps.
+pub const DIN_BLOW: i32 = 4
+
+/// How far a shot carries: a bowstring is quiet.
+pub const DIN_SHOT: i32 = 3
+
+/// How far a spell or a wand carries.
+pub const DIN_SPELL: i32 = 8
+
+/// In a hundred, how likely a sleeper the noise reaches wakes, for each step it has left.
+const WAKE_PER_STEP: i32 = 6
+
+/// How many steps each cell is from `origin` over open cells, as far as `reach`.
+pub fn flood_open(steps: &mut Grid<i32>, map: &Map, origin: Point, reach: i32) {
+    flood(steps, [origin], reach, fn(p) { return map.walkable(p) })
+}
+
+impl World {
+    /// The din the player's `action` makes, worked out before it is done: walking into a
+    /// monster is a blow.
+    pub fn din_of(&self, action: &Action) -> i32 {
+        return switch action {
+            case Step(s) {
+                let to = self.hero().at + s.dir
+                if let who = self.actor_at(to) {
+                    if who != self.player {
+                        DIN_BLOW
+                    } else {
+                        0
+                    }
+                } else {
+                    0
+                }
+            }
+            case Fire { DIN_SHOT }
+            case Zap, Cast { DIN_SPELL }
+            default { 0 }
+        }
+    }
+
+    /// The scent and the noise, flooded from the player at once: two calls that each write
+    /// a grid of their own and read the map, so the checker lets them run side by side
+    /// (spec §22.3). The safety map, made from the scent, is out of date.
+    pub fn spread_scent_and_noise(&mut self) lends self {
+        let origin = self.hero().at
+        parallel {
+            flood_open(&mut self.scent, &self.map, origin, SCENT_REACH)
+            flood_open(&mut self.noise, &self.map, origin, self.din)
+        }
+        self.safety_fresh = false
+    }
+
+    /// Whether `me` hears the player this round, and how loud: the steps the noise had left
+    /// when it reached them, 0 when it did not.
+    pub fn loudness_at(&self, at: Point) -> i32 {
+        if self.din == 0 {
+            return 0
+        }
+        let steps = self.noise.get(at)
+        if steps == UNREACHED || steps > self.din {
+            return 0
+        }
+        return self.din - steps + 1
+    }
+}
+
+/// What a monster's mind becomes when it hears the player `loud` steps' worth, if it does.
+pub fn hear(me: &Actor, loud: i32, hero_at: Point, rng: &mut Rng) -> Mind? {
+    if loud <= 0 || me.is_peaceful() {
+        return none
+    }
+    return switch me.mind {
+        case Asleep {
+            if rng.chance(loud * WAKE_PER_STEP) {
+                Mind::Hunting{ last_seen: hero_at, patience: 8 }
+            } else {
+                none
+            }
+        }
+        case Wandering { Mind::Hunting{ last_seen: hero_at, patience: 8 } }
+        default { none }
+    }
+}

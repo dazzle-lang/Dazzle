@@ -1,6 +1,16 @@
 // A player that plays by itself, knowing only what the player has seen: the test plays
 // whole games with it, and the front end's `A` key hands it the turn.
 
+/// What a search for the way on walks around.
+enum Caution {
+    /// Monsters, fixtures and the traps it knows of.
+    Wary
+    /// Monsters and fixtures: a trap in the only way on is walked over.
+    OverTraps
+    /// Fixtures alone: a monster asleep in the only way on is walked into, which is a blow.
+    Through
+}
+
 impl World {
     /// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
     fn is_frontier(&self, p: Point) -> bool {
@@ -32,8 +42,9 @@ impl World {
     }
 
     /// The first step of the shortest way, over cells the player has seen, to the nearest cell
-    /// `wanted` says yes to; `none` when there is none to reach. Monsters are walked around.
-    fn first_step_to(&self, wanted: view fn(Point) -> bool, over_traps: bool) -> Point? {
+    /// `wanted` says yes to; `none` when there is none to reach. What is walked around is as
+    /// `caution` says.
+    fn first_step_to(&self, wanted: view fn(Point) -> bool, caution: Caution) -> Point? {
         let origin = self.hero().at
         // For each cell, the cell it was reached from, as a place in the grid's order; -1 not
         // reached. Made at the map's size once: grown a push at a time it would double past the
@@ -59,12 +70,13 @@ impl World {
                 if !self.map.is_seen(q) || !self.map.walkable(q) || from.get(q) >= 0 {
                     continue
                 }
-                // Someone standing in the way is walked around, unless they stand on the goal,
-                // and so is a fountain or a chest.
+                // Someone standing in the way is walked around, unless they stand on the goal
+                // or there is no other way on (`Through`), and so is a fountain or a chest.
                 // So is a trap it knows of, unless that is where it is going, or there is no
-                // other way on (`over_traps`).
-                let trap = !over_traps && self.known_trap(q)
-                if (self.actor_at(q) != none || trap || self.fixture_at(q) != none) && !wanted(q) {
+                // other way on.
+                let trap = caution == Caution::Wary && self.known_trap(q)
+                let someone = caution != Caution::Through && self.actor_at(q) != none
+                if (someone || trap || self.fixture_at(q) != none) && !wanted(q) {
                     continue
                 }
                 from.set(q, p.y * from.width + p.x)
@@ -187,7 +199,7 @@ impl World {
                         let b = a.breed or return false
                         return b.id == wanted.id && self.map.is_visible(p)
                     }
-                    if let dir = self.first_step_to(quarry, false) {
+                    if let dir = self.first_step_to(quarry, Caution::Wary) {
                         return dir
                     }
                 }
@@ -198,7 +210,7 @@ impl World {
                         let l = self.loot.get(key) or return false
                         return self.map.is_seen(p) && l.item.name.as_str() == name && self.affordable(key)
                     }
-                    if let dir = self.first_step_to(wanted, false) {
+                    if let dir = self.first_step_to(wanted, Caution::Wary) {
                         return dir
                     }
                 }
@@ -299,7 +311,7 @@ impl World {
                 let b = a.breed or unreachable
                 return !a.is_peaceful() && self.map.is_visible(p) && (b.reach > 1 || b.bolt != none)
             }
-            if let dir = self.first_step_to(shooter, false) {
+            if let dir = self.first_step_to(shooter, Caution::Wary) {
                 return Action::Step{ dir: dir }
             }
         }
@@ -312,7 +324,7 @@ impl World {
             let i = self.fixture_at(p) or return false
             return self.map.is_seen(p) && (self.fixtures[i] or unreachable).tempts(hero)
         }
-        if let dir = self.first_step_to(tempting, false) {
+        if let dir = self.first_step_to(tempting, Caution::Wary) {
             return Action::Step{ dir: dir }
         }
         // What a quest asks for, before anything else lying about.
@@ -325,25 +337,38 @@ impl World {
         let frontier = fn(p: Point) -> bool { return self.is_frontier(p) }
         let stairs = fn(p: Point) -> bool { return self.map.is_seen(p) && self.map.tile(p) == Tile::Stairs }
         if room {
-            if let dir = self.first_step_to(loot, false) {
+            if let dir = self.first_step_to(loot, Caution::Wary) {
                 return Action::Step{ dir: dir }
             }
         }
-        if let dir = self.first_step_to(frontier, false) {
+        if let dir = self.first_step_to(frontier, Caution::Wary) {
             return Action::Step{ dir: dir }
         }
         if self.map.tile(hero.at) == Tile::Stairs {
             return Action::Descend{}
         }
-        if let dir = self.first_step_to(stairs, false) {
+        if let dir = self.first_step_to(stairs, Caution::Wary) {
             return Action::Step{ dir: dir }
         }
         // A trap it knows of stands in the only way on: over it, rather than waiting for ever.
-        if let dir = self.first_step_to(frontier, true) {
+        if let dir = self.first_step_to(frontier, Caution::OverTraps) {
             return Action::Step{ dir: dir }
         }
-        if let dir = self.first_step_to(stairs, true) {
+        if let dir = self.first_step_to(stairs, Caution::OverTraps) {
             return Action::Step{ dir: dir }
+        }
+        // A monster asleep in the only way on, which the din of a fight did not wake: through
+        // it, with a blow, rather than waiting for ever. A shopkeeper is never walked into.
+        if let dir = self.first_step_to(stairs, Caution::Through) {
+            let to = hero.at + dir
+            let peaceful = if let who = self.actor_at(to) {
+                (self.actors.get(who) or unreachable).is_peaceful()
+            } else {
+                false
+            }
+            if !peaceful {
+                return Action::Step{ dir: dir }
+            }
         }
         return Action::Wait{}
     }

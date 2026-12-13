@@ -74,6 +74,10 @@ pub struct World {
     /// one first asks in a round (`fresh`).
     pub safety:       Grid<i32> = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
     pub safety_fresh: bool = false
+    /// Steps from the player to each cell their din reached this round (`noise.dz`).
+    pub noise: Grid<i32> = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
+    /// How far the player's last action carried: 0 for a quiet one.
+    pub din: i32 = 0
     /// The level's shop, if it has one.
     pub shop: Shop? = none
     /// The level's traps, found and not.
@@ -118,12 +122,7 @@ pub struct World {
 
     /// A new level at the current depth, with `hero` at its start.
     fn build_level(&mut self, hero: Actor) kills self sends hero to self {
-        // From level 3 down, half the levels are halls, cut rather than dug (`bsp.dz`).
-        let level = if depth >= 3 && rng.chance(50) {
-            generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut rng)
-        } else {
-            generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
-        }
+        let level = self.draft_level()
         actors.clear()
         loot.clear()
         let mut arriving = hero
@@ -215,10 +214,11 @@ pub struct World {
 
     /// The player's turn, then everyone else's. An action that cannot be done, such as
     /// walking into a wall, takes no time.
-    pub fn act(&mut self, action: Action) kills self sends action to self {
+    pub fn act(&mut self, action: Action) kills self sends action to self lends self {
         if phase != Phase::Playing {
             return
         }
+        din = self.din_of(&action)
         let spent = switch action {
             case Step(s) {
                 self.step(player, s.dir)

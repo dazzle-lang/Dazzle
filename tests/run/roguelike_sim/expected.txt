@@ -1,30 +1,30 @@
-seed 1: won on level 6 after 2565 turns, 129 slain, level 14, 41 gold, 1 cast, 911 lines
-  quests done: slay 4 of the goblin; reach level 5; see 2900 places; find a potion of speed; break the Split Skull
-  bands: 1 mustered, 0 with someone left, 0 of them broken
-seed 2: won on level 6 after 2937 turns, 102 slain, level 12, 163 gold, 4 cast, 935 lines
-  quests done: reach level 3; see 2400 places; find a potion of speed; break the Howling Pit; break the Rotten Teeth
+seed 1: won on level 6 after 2463 turns, 143 slain, level 14, 61 gold, 2 cast, 967 lines
+  quests done: slay 4 of the goblin; reach level 5; see 2900 places; find a potion of speed; break the Split Skull; break the Black Banner
+  bands: 2 mustered, 1 with someone left, 1 of them broken
+seed 2: died on level 5 after 1967 turns, 97 slain, level 10, 226 gold, 1 cast, 890 lines
+  quests done: slay 6 of the bat; reach level 3; see 2400 places
+  bands: 0 mustered, 0 with someone left, 0 of them broken
+seed 3: won on level 6 after 2095 turns, 126 slain, level 13, 33 gold, 0 cast, 888 lines
+  quests done: slay 5 of the cave spider; reach level 6; see 2400 places; find a healing potion; break the Red Hand; break the Burning Eye
   bands: 2 mustered, 0 with someone left, 0 of them broken
-seed 3: won on level 6 after 2292 turns, 121 slain, level 13, 198 gold, 2 cast, 853 lines
-  quests done: slay 5 of the cave spider; reach level 6; see 2400 places; find a healing potion
+seed 4: died on level 1 after 34 turns, 1 slain, level 1, 30 gold, 0 cast, 23 lines
+  quests done: find a potion of speed
   bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 4: won on level 6 after 2558 turns, 120 slain, level 13, 245 gold, 2 cast, 1169 lines
-  quests done: slay 6 of the goblin; reach level 4; see 2900 places; find a potion of speed; break the Broken Tusk; break the Split Skull; break the Black Banner
-  bands: 3 mustered, 0 with someone left, 0 of them broken
-seed 5: died on level 2 after 250 turns, 8 slain, level 2, 52 gold, 1 cast, 64 lines
-  quests done: find a potion of might
+seed 5: died on level 2 after 362 turns, 15 slain, level 3, 55 gold, 0 cast, 97 lines
+  quests done: slay 4 of the rat
   bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 6: died on level 1 after 49 turns, 1 slain, level 1, 0 gold, 0 cast, 31 lines
-  quests done: none
-  bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 7: died on level 5 after 1701 turns, 67 slain, level 9, 99 gold, 2 cast, 735 lines
-  quests done: slay 4 of the goblin; reach level 5; see 3000 places; find a scroll of fire
-  bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 8: died on level 6 after 1819 turns, 89 slain, level 10, 47 gold, 5 cast, 931 lines
-  quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion; break the Black Banner; break the Grey Wolves
-  bands: 3 mustered, 2 with someone left, 1 of them broken
-seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 250
-seed 6: saved on level 1 at turn 49 with 1 effects, 0 traps, a shop false, 2 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 49
-seed 7: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 6: died on level 4 after 1163 turns, 32 slain, level 5, 149 gold, 0 cast, 288 lines
+  quests done: slay 4 of the goblin; see 2800 places; find a scroll of fire; break the Bloody Moon; break the Red Hand
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+seed 7: won on level 6 after 2188 turns, 145 slain, level 14, 55 gold, 5 cast, 945 lines
+  quests done: slay 4 of the goblin; reach level 5; see 3000 places; break the Iron Jaw; break the Broken Tusk
+  bands: 3 mustered, 1 with someone left, 0 of them broken
+seed 8: died on level 4 after 884 turns, 52 slain, level 6, 140 gold, 1 cast, 322 lines
+  quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
+  bands: 1 mustered, 1 with someone left, 0 of them broken
+seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
 field:    1    1    1    2    #    9    9    9    9    9   10   11   12   13     -16  -16  -16  -24    # -108 -108 -108 -108 -116 -126 -136 -146 -156
 field:    1    0    1    2    #    8    8    8    8    9   10   11   12   13     -26  -26  -26  -26    #  -98  -98  -98 -106 -116 -126 -136 -146 -156
 field:    1    1    1    2    #    7    7    7    8    9   10   11   12   13     -26  -36  -36  -36    #  -88  -88  -96 -106 -116 -126 -136 -146 -156
@@ -54,12 +54,14 @@ powers: powers.txt, line 1: a power is written `name = formula`
 powers: powers.txt, line 2: a second formula for `dart`
 powers: powers.txt, line 2: no power is called `bolt`
 powers: powers.txt, line 1, column 15: nothing is called `dpth`: a formula knows `level`, `depth`, `min` and `max`
+drafts: 10 first levels, the same from the same seed true, every stairs reached true
+noise: a shot is heard on 29 cells, a blow on 38, a spell on 42
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 6: never reached level 2
+seed 6: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop true, 4 quests begun, 2 cast: reads back the same true, replays true, plays on the same true to turn 1100
-seed 1: saved on level 3 at turn 1300 with 0 effects, 1 traps, a shop true, 4 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1500
-seed 4: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop false, 6 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
+seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop true, 3 quests begun, 4 cast: reads back the same true, replays true, plays on the same true to turn 1100
+seed 1: saved on level 4 at turn 1300 with 1 effects, 1 traps, a shop true, 5 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
+seed 3: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 6 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1900
 console: help: give <thing> [count]: puts a thing in the pack, or so much gold or so many arrows
 console: help: goto <level> | goto <x> <y>: takes you to a level, as it was left, or to a place on this one
 console: help: reveal: shows the whole level
@@ -70,32 +72,32 @@ console: help: power [name] [= formula]: lists how hard each spell, bolt and tra
 console: help: tactics [creature]: lists who fights with tactics, or shows a creature's behaviour tree
 console: help: help [command]: lists the commands, or says what one does
 console: help summon: summon <creature> [count]: calls up creatures beside you, awake
-console: give arrows 20: 20 arrows appear in your pack.
+console: give arrows 20: 20 arrows appear in your quiver.
 console: give healing potion 2: Quest done: find a healing potion. You are paid 30 gold.
 console: give healing potion 2: Your pack holds 2 more: healing potion.
 console: give gold 50: 50 gold appears in your purse.
 console: give wand of frost: A wand of frost appears in your pack.
-console: reveal: The level lies open to you: 1028 places more.
-console: heal: You are healed by 4, to 30 of 30, and 0 harms cured.
+console: reveal: The level lies open to you: 860 places more.
+console: heal: You are healed by 0, to 36 of 36, and 0 harms cured.
 console: summon rat 3: 3 answer the call: rat.
-console: quest: 1. slay 5 of the cave spider: 0 of 5, for 40 gold
+console: quest: 1. slay 5 of the cave spider: 1 of 5, for 40 gold
 console: quest: 2. reach level 6: 1 of 6, for 60 gold
-console: quest: 3. see 2400 places: 263 of 2400, for 48 gold
+console: quest: 3. see 2400 places: 275 of 2400, for 48 gold
 console: quest: 4. find a healing potion: done
 console: quest done 2: Quest done: reach level 6. You are paid 60 gold.
 console: quest done 2: Quest 2 is done.
 console: goto 4: You are on level 4.
 console: goto 1: You are on level 1.
 console: goto 3: You are on level 3.
-console: heal 5: You are healed by 0, to 30 of 30, and 0 harms cured.
-console: power: lightning = 10 + 2d6 + level / 2 (12 to 22)
+console: heal 5: You are healed by 0, to 36 of 36, and 0 harms cured.
+console: power: lightning = 10 + 2d6 + level / 2 (13 to 23)
 console: power: fireball = 3d6 + level / 3 (3 to 18)
 console: power: firestorm = 3d6 + level / 3 (3 to 18)
 console: power: fire_bolt = 2d6 + depth / 2 (3 to 13)
 console: power: frost_bolt = 3d4 + depth / 3 (4 to 13)
 console: power: dart = 1d4 (1 to 4)
 console: power: flame = 2d4 + depth / 2 (3 to 9)
-console: power: draught = 2d6 + level (3 to 13)
+console: power: draught = 2d6 + level (4 to 14)
 console: power: mending = 2d4 + depth (5 to 11)
 console: power fire_bolt: fire_bolt = 2d6 + depth / 2 (3 to 13)
 console: power dart = 2d6 + depth: From now on, dart = 2d6 + depth (5 to 15)
@@ -126,7 +128,7 @@ console: goto x 4: goto: `x` is not a number, for a column
 console: summon dragon: summon: no creature is called `dragon`
 console: summon rat 20: summon: at most 8 at once, not 20
 console: heal some: heal: `some` is not a number, for an amount
-console: quest done 9: quest: a quest's number must be from 1 to 4, not 9
+console: quest done 9: quest: a quest's number must be from 1 to 5, not 9
 console: quest finish 1: quest: `quest finish 1`: write `quest` or `quest done <number>`
 console: reveal now: reveal: `reveal` takes nothing, not `now`
 console: power unicorn: power: no power is called `unicorn`: `power` lists them
@@ -139,14 +141,14 @@ console: frobnicate: No command is called `frobnicate`: `help` lists them.
 console: help frobnicate: help: no command is called `frobnicate`
 console: : An empty line does nothing: `help` lists the commands.
 console: up from level 6 to 5, on its stairs down true
-console: 47 commands, level 5 at turn 1223: replays true, reads back the same true, plays on the same true
+console: 47 commands, level 5 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
-looked: You, poisoned. On a doorway.
-looked: You see rock.
+looked: You. On floor.
 looked: You see floor.
+looked: You see rock.
 looked: You have not seen there.
 quest: slay 4 of the goblin: 0 of 4, for 32 gold
 quest: reach level 6: 1 of 6, for 60 gold
-quest: see 2800 places: 336 of 2800, for 56 gold
+quest: see 2800 places: 474 of 2800, for 56 gold
 quest: find a scroll of fire: 0 of 1, for 30 gold

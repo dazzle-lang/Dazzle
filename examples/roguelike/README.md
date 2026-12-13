@@ -2,16 +2,16 @@
 
 ![The dungeon, half explored](screenshot.png)
 
-A dungeon crawler: six generated levels, of rooms dug at random or halls cut in a tree, a field of view, monsters that sleep, hunt, flee
-and wander, some that poison, burn, slow or cast from afar, some with tactics of their own
-(shamans that mend their kin, wargs that howl up the level, trolls whose wounds close,
-necromancers that raise the dead), goblin war bands that hunt as one under a chieftain and
-break when it falls, fountains, altars, chests and obelisks to walk
-into, though a chest may bite, a pack of potions, elixirs,
-scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
-stairs that lead down and at last out, and back up to a level just as it was left, and
-quests that pay in gold. When a game ends, it is played again from its seed under how it
-ended.
+A dungeon crawler: six generated levels, of rooms dug at random or halls cut in a tree, a
+field of view, monsters that sleep, hunt, flee and wander, some that poison, burn, slow or
+cast from afar, some with tactics of their own (shamans that mend their kin, wargs that howl
+up the level, trolls whose wounds close, necromancers that raise the dead), goblin war bands
+that hunt as one under a chieftain and break when it falls, a din that carries, so that a
+fight wakes the rooms around it, fountains, altars, chests and obelisks to walk into, though
+a chest may bite, a pack of potions, elixirs, scrolls, wands, bows, weapons and armour,
+shops whose keeper buys and sells, hidden traps, stairs that lead down and at last out, and
+back up to a level just as it was left, and quests that pay in gold. When a game ends, it is
+played again from its seed under how it ended.
 
 ```bash
 dz run examples/roguelike
@@ -36,7 +36,7 @@ autopilot play eight games at once with `w`, and quits with Escape. In play:
 | Escape | put the pack, the quests or the mark away |
 | Tab, held | let the autopilot play |
 | F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
-| F3 | show the scent monsters follow, the nearer the player the brighter |
+| F3 | show the scent monsters follow, the nearer the player the brighter; again, how far the last blow, shot or spell was heard; again, neither |
 | `:` | the console: a line of commands, `help` to list them. Enter runs the line, Up brings back the one before, Escape closes it |
 
 The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give`
