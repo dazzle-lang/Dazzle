@@ -1,6 +1,7 @@
 # 10. Statements and control flow
 
-This section covers `if`, the loops (`while`, `loop`, `for`), `switch`, `defer` and casts.
+This section covers `if`, the loops (`while`, `loop`, `for`), `switch`, `defer`, casts and
+blocks as values.
 Each avoids a trap of C's: a condition is always a `bool`, braces are always written, a
 `switch` never falls through, a loop over a container says on its binding whether it copies
 an element or refers to it, and a cast never has undefined behaviour.
@@ -365,3 +366,28 @@ through `^void`. (D-0160)
 function returning `T?`, or marked `!->` when it has something to say about the failure.
 For the same reason there is no `as ref` for `^T` → `&T`: that conversion is an `or` clause
 (§5.2), precisely because it is partial.
+
+## 10.7 Blocks
+
+**A block is a value where one is wanted**, as an `if`'s arm is (§10.1): its last
+expression, after the statements before it have run.
+
+```dz
+let total = {
+    let base = price * count
+    base + base / 10
+}
+println!("{}", { let w = 3; w * w })
+```
+
+- **Its locals die at its end**, so the value is moved out of them, as `return` moves one:
+  `{ let mut t = String::from(a); t.push_str(b); t }` hands `t` on without a copy. A
+  reference into one of them is no value it can give: `{ let q = 4; &q }`, used after the
+  block, is `DZ0413` (§6.7).
+- **A block that ends in a statement has no value**; where one of a type is wanted, it is
+  `DZ0501`, as is a last expression of another type.
+- **A `{` that begins a statement is a block statement**, not a value: its last expression,
+  if any, is a statement like the others. A block is a value only where an expression is
+  read: after `=`, as an argument, as an operand.
+- An `expr` macro's expansion is such a block (§12.1): its `let`s, then its value. (T-0626)
+

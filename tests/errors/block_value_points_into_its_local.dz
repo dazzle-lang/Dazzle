@@ -1,0 +1,23 @@
+// expect: DZ0413
+// A block's locals die at its end, so a reference into one is no value the block can give
+// (spec §10.7, §6.7, T-0626); a reference it was given, it can.
+
+fn dangling() -> i32 {
+    let r = {
+        let q = 4
+        &q
+    }
+    return r
+}
+
+fn passed_on(q: &i32) -> i32 {
+    let r = {
+        let _scratch = 1
+        q
+    }
+    return r
+}
+
+fn main() {
+    println!("{} {}", dangling(), passed_on(&5))
+}

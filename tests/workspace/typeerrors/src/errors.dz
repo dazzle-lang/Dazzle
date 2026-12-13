@@ -2637,3 +2637,18 @@ struct Plane : Flat {
 fn planes_compared(a: &Plane, b: &Plane) -> bool {
     return a == b
 }
+
+// A block whose value is wanted ends in an expression of the type wanted (spec §10.7, DZ0501,
+// T-0626).
+fn block_without_value() -> i32 {
+    let x: i32 = {
+        let q = 4
+    }
+    return x
+}
+
+fn block_of_another_type() -> i32 {
+    let x: i32 = { let s = "a"; s }
+    return x
+}
+

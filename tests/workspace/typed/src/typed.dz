@@ -3838,3 +3838,17 @@ pub view struct TextCursor {
 fn cursor_over(text: &str into @text, opts: &CursorOptions) -> TextCursor {
     return TextCursor(text, opts)
 }
+
+// A block is a value where one is wanted: its last expression, its locals dying at its end
+// (spec §10.7, T-0626).
+fn block_values(word: &str) -> usize {
+    let n = { let q = 4; q + 1 }
+    let owned: String = {
+        let mut t = String::from(word)
+        t.push_str("!")
+        t
+    }
+    let nested = { let a = { 1 + 1 }; a * 10 }
+    return owned.byte_len() + n as usize + nested as usize + { let w: usize = 2; w }
+}
+

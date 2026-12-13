@@ -5,6 +5,15 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A block is a value (T-0626, r275; 2026-12-13)
+
+The user's call: keep `{ … }` as a value in ordinary code, which the parser and the checker
+already allowed, and which T-0621's `expr` expansions are, and say so in §10.7. No compiler
+change. The rule's cases are pinned in the `typed` and `typeerrors` pair (a value, a moved
+`String`, a nested block; no last expression and a wrong type, `DZ0501`) and in the errors
+corpus (a reference into the block's own local, `DZ0413`). The task records one gap seen on
+the way: a literal `let` in a block does not take the type the block's value is wanted as.
+
 ## An error owns its message (T-0617; 2026-12-13)
 
 `Error` was a built-in type, `dz_Error`, whose message `error(...)` formatted into one of four

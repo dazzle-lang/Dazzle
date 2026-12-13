@@ -3108,3 +3108,18 @@ error[DZ0531]: `==` cannot be applied to `Plane`
      │            ^^^^^^ `Plane` does not implement `Eq`
      │
      = help: `Plane` adds fields to `Flat`, so it does not inherit `Flat`'s `Eq`, which would ignore them (spec §7.3): write its own: `impl Eq for Plane { fn eq(&self, rhs: &Plane) -> bool { return Flat::eq(self, rhs) && z == rhs.z } }`
+
+error[DZ0501]: expected `i32`, found `void`
+     ┌─ typeerrors/src/errors.dz:2644:18
+     │  
+2644 │       let x: i32 = {
+     │ ╭──────────────────^
+2645 │ │         let q = 4
+2646 │ │     }
+     │ ╰─────^ this is `void`
+
+error[DZ0501]: expected `i32`, found `&str`
+     ┌─ typeerrors/src/errors.dz:2651:18
+     │
+2651 │     let x: i32 = { let s = "a"; s }
+     │                  ^^^^^^^^^^^^^^^^^^ this is `&str`
