@@ -5,6 +5,17 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A free function's clauses place what it is given (T-0579; 2026-12-13)
+
+§6.7 said a caller places by a function's `sends` and by a result `in` a parameter's home;
+only a method's `sends v to self` did. A value given to `keep(&mut names, name)` (`sends name to
+names`) or to `longer(a, b) -> String in (a@home, b@home)` went to the heap, "passed to". The
+proposer now stores the first in the local lent `&mut` and sends the second where the
+result goes; the region check, which sank every by-value argument it could not follow, now
+follows those two. Through `longer` neither argument is stored directly, since one is
+dropped: in a loop that would leave a dropped string in the region on every pass, which the
+corpus check caught on the first cut.
+
 ## An `or` only read is not a write (T-0561; 2026-12-13)
 
 `guard_writes` read only types: an `or` on a handle reached through `&mut` gives a `&mut`

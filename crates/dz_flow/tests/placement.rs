@@ -397,6 +397,84 @@ fn main() {
     assert_eq!(decisions(&a, p, "main")[0], "tree: region: `main`");
 }
 
+/// A value given by value to a function whose clauses say where it goes lives there, as a
+/// method's `sends v to self` does (T-0579): `sends name to names`, into the local lent
+/// `&mut` as `names`, and `-> String in (a@home, b@home)`, where the result goes. Each
+/// decision is the region check's, not only the proposer's.
+#[test]
+fn a_free_functions_clauses_place_what_it_is_given() {
+    let a = analyse(
+        r#"
+fn keep(names: &mut List<String>, name: String) kills names@items sends name to names {
+    names.push(name)
+}
+
+fn longer(a: String, b: String) -> String in (a@home, b@home) {
+    if a.len() >= b.len() {
+        return a
+    }
+    return b
+}
+
+// Returned: where the caller keeps the result.
+fn pick() -> String {
+    return longer(String("one"), String("three"))
+}
+
+// Stored by `keep` on every pass. `push`'s body says it keeps what it is given on every
+// call; `keep`'s `sends` says only that it may, so its value is not left in the region
+// on each pass (D-0097).
+fn many(n: i32) -> usize {
+    let mut names = List<String>()
+    let mut pushed = List<String>()
+    for i in 0..n {
+        keep(&mut names, String("a name"))
+        pushed.push(String("a name"))
+    }
+    return names.len() + pushed.len()
+}
+
+// Made in an inner block, but `longer`'s result is stored in `names`: where `names` is.
+fn outlived() -> usize {
+    let mut names = List<String>()
+    {
+        let first = String("first")
+        names.push(longer(first, String("second")))
+    }
+    return names.len()
+}
+
+fn main() {
+    let mut names = List<String>()
+    let name = String("Ada Lovelace, the first programmer")
+    keep(&mut names, name)
+    let first = String("Ada Lovelace, the first programmer")
+    let second = String("Grace Hopper, who wrote the first compiler")
+    let kept = longer(first, second)
+    println!("{} {} {} {} {}", names.len(), kept, pick(), many(2), outlived())
+}
+"#,
+    );
+    let p = a.placements.as_ref().unwrap();
+    assert_eq!(
+        decisions(&a, p, "main")[..4],
+        [
+            "List<String>: region: `main`",
+            "String: region: `main`",
+            "String: region: `main`",
+            "String: region: `main`",
+        ]
+    );
+    let pick = decisions(&a, p, "pick");
+    assert!(pick.iter().all(|d| d.contains("result: where `pick`'s caller keeps it")), "{pick:?}");
+    assert_eq!(
+        decisions(&a, p, "many")[2..],
+        ["String: heap: stored in `names` on every pass of a loop", "String: region: `many`"]
+    );
+    let outlived = decisions(&a, p, "outlived");
+    assert!(outlived.iter().all(|d| d.ends_with("region: `outlived`")), "{outlived:?}");
+}
+
 /// A trait's symbol, by name, in the program's own module.
 fn trait_sym(a: &Analysis, name: &str) -> dz_resolve::SymbolId {
     let res = a.resolution.as_ref().unwrap();
@@ -1453,7 +1531,8 @@ fn main() {
             "List<i32>: region: `caller`",
             "List<i32>: region: `caller`",
             "List<i32>: region: `caller`",
-            "List<i32>: heap: passed to `relay`",
+            // Sent by `relay` into `lists`, as its `sends` says (T-0579).
+            "List<i32>: region: `caller`",
             "List<List<i32>>: region: `caller`",
             "List<i32>: home: where `h` lives",
             // Lent to `total`, which keeps nothing: a temporary of `caller`'s (T-0334).
@@ -1606,7 +1685,8 @@ fn main() {
             "List<i32>: region: `caller`",
             "List<i32>: region: `caller`",
             "List<i32>: region: `caller`",
-            "List<i32>: heap: passed to `hoard`",
+            // Sent by `hoard` into `lists`, a module's function as this one's (T-0579).
+            "List<i32>: region: `caller`",
             "List<List<i32>>: region: `caller`",
             "List<i32>: heap: passed to `through_value`",
             "Bag: region: `caller`",
@@ -2880,12 +2960,13 @@ fn main() {
     assert_eq!(skipped("kept"), ["List<i32>"], "{:?}", decisions(&a, p, "kept"));
     // Each of them is in the region all the same, the copy of `key` too: it is the drop that
     // is kept, not the heap. `Half{…}` is a site of its own, since its omitted field's
-    // default is built where the literal is placed (T-0398).
+    // default is built where the literal is placed (T-0398), and so is each string given to
+    // `pass_on`, whose result is in its argument's home (T-0579).
     let regions = sites(&a, p, "kept")
         .iter()
         .filter(|s| matches!(s.decision, Decision::Region { .. }))
         .count();
-    assert_eq!(regions, 15, "{:?}", decisions(&a, p, "kept"));
+    assert_eq!(regions, 17, "{:?}", decisions(&a, p, "kept"));
     let labels: Vec<String> = sites(&a, p, "skipped").iter().map(|s| s.label()).collect();
     assert_eq!(labels[0], "region: `skipped`; drop skipped");
 }

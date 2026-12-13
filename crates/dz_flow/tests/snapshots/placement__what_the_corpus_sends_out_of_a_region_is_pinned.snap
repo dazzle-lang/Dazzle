@@ -16,6 +16,9 @@ tests/run/channels
   src/main.dz:28:18 String  heap: passed to `out.send`
   src/main.dz:69:44 String::from  heap: passed to `spawn`
   src/main.dz:70:44 String::from  heap: passed to `spawn`
+tests/run/clauses_place
+  src/main.dz:24:21 String  heap: stored in `names` on every pass of a loop
+  src/main.dz:25:34 String  heap: stored in `names` on every pass of a loop
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
@@ -55,8 +58,6 @@ tests/run/hash_map_churn
   src/main.dz:131:22 String  heap: stored in `words` on every pass of a loop
 tests/run/hazards_drops
   src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
-  src/main.dz:136:23 res  heap: passed to `fallible`
-  src/main.dz:138:24 res  heap: passed to `fallible`
   src/main.dz:160:26 res  heap: kept as `Res?`
 tests/run/hazards_handles
   src/main.dz:43:17 Rc<Node>  heap: a `Weak` can outlive the scope
@@ -79,7 +80,6 @@ tests/run/hazards_region_escapes
   src/main.dz:83:12 Rc<String>  heap: a `Weak` can outlive the scope
   src/main.dz:95:21 make  heap: moved to `acc` on every pass of a loop
   src/main.dz:114:17 make3  heap: handed on by `swap_out` from `store` (line 130)
-  src/main.dz:125:17 make  heap: passed to `generic_keep` (line 126)
 tests/run/hazards_region_homes
   src/main.dz:24:17 String::from  heap: moved on, once taken out of `xs` (line 25)
   src/main.dz:29:23 String::from  heap: lent to `mine`, which may build in it, and taken out by `mine` and moved on (line 30)
@@ -96,7 +96,7 @@ tests/run/hazards_region_homes
   src/main.dz:68:40 String::from  heap: passed to `replace`
   src/main.dz:72:23 String::from  heap: taken out by `take` and moved on (line 73)
   src/main.dz:76:23 String::from  heap: taken out by `replace` and moved on (line 77)
-  src/main.dz:77:38 String::from  heap: passed to `replace`
+  src/main.dz:77:38 String::from  heap: handed on by `replace` from `tmp`
   src/main.dz:80:21 Box<String>  heap: taken out by `take` and moved on (line 82)
   src/main.dz:80:33 String::from  heap: taken out by `take` and moved on (line 82)
   src/main.dz:86:40 String::from  heap: taken out by `take` and moved on (line 89)
@@ -323,7 +323,7 @@ tests/run/trait_generic_methods
 tests/run/transfers
   src/main.dz:33:16 String::from  heap: handed on by `store.names.append` from `names` (line 34)
   src/main.dz:43:20 String::from  heap: moved on, once taken out of `inner` (line 44)
-  src/main.dz:59:16 String::from  heap: passed to `id`, once taken out of `names` (line 61)
+  src/main.dz:59:16 String::from  heap: given to `store.names`, once taken out of `names` (line 60)
   src/main.dz:68:16 String::from  heap: given to `store.names`, once taken out of `names` (line 70)
   src/main.dz:69:16 String::from  heap: given to `store.names`, once taken out of `names` (line 70)
   src/main.dz:78:17 String::from  heap: given to `store.names`, once taken out of `m` (line 80)
@@ -381,4 +381,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-187 programs, 30 importing C++ left out
+188 programs, 30 importing C++ left out

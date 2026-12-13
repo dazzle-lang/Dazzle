@@ -1,0 +1,7 @@
+2 Grace Hopper, who wrote the first compiler
+Ada Lovelace, the first programmer
+Grace Hopper
+three
+first 0
+first 1
+first 2

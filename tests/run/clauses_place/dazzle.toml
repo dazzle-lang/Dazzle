@@ -1,0 +1,9 @@
+[module]
+name    = "clauses_place"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

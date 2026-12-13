@@ -2122,6 +2122,9 @@ impl Analysis<'_> {
                 self.region_store(container, *arg, value, expression);
                 continue;
             }
+            if self.placed_by_clauses(callee, args, i, value, expression) {
+                continue;
+            }
             // A value in a lent container's home, handed to that container by a call whose
             // `sends` says so, is where it belongs (D-0097): a copy made there too.
             let roots = self.home_sent_roots(callee, args, i);
@@ -3872,6 +3875,59 @@ impl Analysis<'_> {
         }
         let Callee::Method { recv, .. } = callee else { return None };
         self.local_root(*recv)
+    }
+
+    /// Whether the callee's clauses say all that a by-value argument `i` can become, and it
+    /// is followed there (T-0579): stored in each local container a `sends` hands it to,
+    /// lent `&mut` (`keep(&mut names, name)`, `sends name to names`), or the call's result,
+    /// `-> String in (a@home, b@home)`, which [`Self::region_clauses`] gives the regions
+    /// of. A function's body keeps an argument past the call only where its clauses say
+    /// (D-0097), so what is not one of those is dropped in the call.
+    fn placed_by_clauses(
+        &mut self,
+        callee: &Callee,
+        args: &[ExprId],
+        i: usize,
+        value: &Value,
+        expression: ExprId,
+    ) -> bool {
+        let arg = args[i];
+        if self.is_copy(arg) {
+            return false;
+        }
+        let Some(signature) = self.signature_at(callee, args, expression) else { return false };
+        let sig = &signature.sig;
+        let Some(param) = sig.params.get(i) else { return false };
+        if matches!(
+            param.ty,
+            Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Slice { .. }
+        ) {
+            return false;
+        }
+        let in_result =
+            sig.ret_home.iter().any(|t| t.module.is_empty() && t.root.name == param.name);
+        let mut stores = Vec::new();
+        for send in sig.sends.iter().filter(|s| s.what.root.name == param.name) {
+            if !send.what.steps.is_empty() || !send.what.module.is_empty() {
+                return false;
+            }
+            let Some(j) = sig.params.iter().position(|p| p.name == send.to.root.name) else {
+                return false;
+            };
+            let Some(&to) = args.get(j) else { return false };
+            let hir::ExprKind::Ref { mutable: true, place, .. } = self.body.expr(to).kind else {
+                return false;
+            };
+            let Some(container) = self.local_root(place) else { return false };
+            stores.push(container);
+        }
+        if !in_result && stores.is_empty() {
+            return false;
+        }
+        for container in stores {
+            self.region_store(container, arg, value, expression);
+        }
+        true
     }
 
     /// `value`, argument `arg` of `call`, stored into the container in `container`: it may

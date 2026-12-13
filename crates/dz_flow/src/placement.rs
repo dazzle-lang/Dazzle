@@ -2909,12 +2909,17 @@ impl<'a> Cx<'a> {
     /// `let mut path = List(); …; paths.push(move(path))`, then goes where `paths` lives,
     /// as `paths.push(List())` would. A `return` ends every pass, so it does not count.
     fn surely_stored(&self, top: ExprId, container: LocalId) -> bool {
-        let Some((call, _)) = crate::storing::stored_after_let(self.body, top) else {
+        let Some((call, arg)) = crate::storing::stored_after_let(self.body, top) else {
             return false;
         };
-        matches!(&self.body.expr(call).kind,
-            hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. }
-            if self.receiver_local(*recv) == Some(container))
+        let hir::ExprKind::Call { callee, args } = &self.body.expr(call).kind else {
+            return false;
+        };
+        match callee {
+            Callee::Method { recv, .. } if self.receiver_local(*recv) == Some(container) => true,
+            // `keep(&mut names, name)`, `sends name to names` (T-0579).
+            _ => self.sends_into(callee, args, arg) == Some(container),
+        }
     }
 
     /// The local `target` is, when it is a whole local this body declares by value with a
@@ -3024,11 +3029,59 @@ impl<'a> Cx<'a> {
         let kept = match self.staying.stores(self.res, self.module, callee, i) {
             Some(kept) => kept,
             None if crate::ties::sends_to_self(self.table, callee, i) => false,
-            None => return None,
+            None => return self.sent_to_argument(call, callee, args, i, depth),
         } || crate::storing::adds_new(self.body, self.res, call);
         let Callee::Method { recv, .. } = callee else { return None };
         let container = self.receiver_local(*recv)?;
         Some(Escape::Into { container, direct: depth == 0, kept, call, arg: i })
+    }
+
+    /// Where argument `i` goes when the callee's `sends` hands it to another argument, a
+    /// local of this body lent `&mut`: `keep(&mut names, name)` with `sends name to names`
+    /// stores `name` in `names` (spec §6.7, D-0097, T-0579). Stored, as a method's `sends v
+    /// to self` is, but not said to be kept on every call.
+    fn sent_to_argument(
+        &self,
+        call: ExprId,
+        callee: &Callee,
+        args: &[ExprId],
+        i: usize,
+        depth: u32,
+    ) -> Option<Escape> {
+        let container = self.sends_into(callee, args, i)?;
+        let kept = crate::storing::adds_new(self.body, self.res, call);
+        Some(Escape::Into { container, direct: depth == 0, kept, call, arg: i })
+    }
+
+    /// The local of this body that the callee's `sends` hands argument `i` to: the one the
+    /// argument it names is `&mut` of. Only a whole parameter sent to a whole one, `sends
+    /// name to names` or `to names@items`, whose memory is all the local's.
+    fn sends_into(&self, callee: &Callee, args: &[ExprId], i: usize) -> Option<LocalId> {
+        let sig = self.callee_sig(callee)?;
+        let param = sig.params.get(i)?.name.as_str();
+        let to = sig.sends.iter().find_map(|s| {
+            let whole = s.what.module.is_empty() && s.what.steps.is_empty();
+            let into = s.to.module.is_empty()
+                && s.to.steps.iter().all(|t| matches!(t, dz_ast::TieStep::Tie(_)));
+            (whole && into && s.what.root.name == param).then_some(s.to.root.name.as_str())
+        })?;
+        let j = sig.params.iter().position(|p| p.name == to)?;
+        let hir::ExprKind::Ref { mutable: true, place, .. } = self.body.expr(*args.get(j)?).kind
+        else {
+            return None;
+        };
+        self.receiver_local(place)
+    }
+
+    /// Whether the call's result is `in` the memory of the parameter `e` is given to by
+    /// value: `longer(a, b) -> String in (a@home, b@home)` returns one of them, so each
+    /// goes where the result does (spec §6.7, T-0579).
+    fn result_in(&self, callee: &Callee, args: &[ExprId], e: ExprId) -> bool {
+        let Some(i) = args.iter().position(|a| *a == e) else { return false };
+        let Some(sig) = self.callee_sig(callee) else { return false };
+        let Some(param) = sig.params.get(i) else { return false };
+        let by_value = !matches!(param.ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        by_value && sig.ret_home.iter().any(|t| t.module.is_empty() && t.root.name == param.name)
     }
 
     /// A value stored into a container whose owner keeps an arena for it (T-0120): built
@@ -3639,6 +3692,9 @@ impl<'a> Cx<'a> {
                         {
                             Escape::Stays
                         }
+                        // Not stored directly: the callee may keep another argument instead,
+                        // and drop this one.
+                        _ if !copy && self.result_in(callee, args, e) => self.fate(p, depth + 1),
                         _ => match self.stored_by(p, callee, args, e, depth) {
                             Some(into) if !copy => into,
                             _ => leaves(format!("passed to {}", self.call_quoted(p)), span(p)),

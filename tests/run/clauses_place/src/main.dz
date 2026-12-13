@@ -1,0 +1,47 @@
+// A value given by value to a function whose clauses say where it goes lives there
+// (spec §6.7, T-0579): `sends name to names` into the list lent `&mut`, and a result `in`
+// its arguments' homes where the result goes. Each one is read after the call that placed
+// it, so memory freed too soon shows.
+
+fn keep(names: &mut List<String>, name: String) kills names@items sends name to names {
+    names.push(name)
+}
+
+fn longer(a: String, b: String) -> String in (a@home, b@home) {
+    if a.len() >= b.len() {
+        return a
+    }
+    return b
+}
+
+fn pick() -> String {
+    return longer(String("one"), String("three"))
+}
+
+fn outlived() -> List<String> {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let first = format!("first {}", i)
+        names.push(longer(first, String("second")))
+    }
+    return names
+}
+
+fn main() {
+    let mut names = List<String>()
+    let name = String("Ada Lovelace, the first programmer")
+    keep(&mut names, name)
+    keep(&mut names, String("Grace Hopper"))
+    let first = String("Ada Lovelace, the first programmer")
+    let second = String("Grace Hopper, who wrote the first compiler")
+    let kept = longer(first, second)
+    println!("{} {}", names.len(), kept)
+    for &n in names {
+        println!("{}", n)
+    }
+    println!("{}", pick())
+    let all = outlived()
+    for &n in all {
+        println!("{}", n)
+    }
+}
