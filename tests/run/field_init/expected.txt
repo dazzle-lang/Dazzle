@@ -76,12 +76,8 @@ a generic move
 end
   2
   drop HoldsShape Round 1 8
-  drop HoldsShape Round 0 3
   drop Nested 1 1 true
-  drop Nested 0 0 false
   drop Constant kept=1 c.n=5
-  drop Constant kept=42 c.n=0
   drop Owner 8
   drop Holder 1 inner.n=7
   drop Holder 2 inner.n=1
-  drop Holder 0 inner.n=0

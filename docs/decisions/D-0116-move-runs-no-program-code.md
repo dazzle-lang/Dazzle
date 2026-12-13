@@ -2,7 +2,15 @@
 id: D-0116
 title: A move runs no code of the program's
 status: decided
+revised: r269 (T-0618)
 ---
+
+**Revised since, by r269 (T-0618, the user's call, 2026-12-13):** a move still runs none of the
+program's code and still resets its source, but a moved-from value is no longer dropped: a
+program's `drop` never runs on one, so this decision's promise that dropping it is "always a
+no-op for the resource" is no longer what makes it safe. A guard with no fields, a counter, or
+a handle whose reset value is a real one (fd 0) ran its `drop` twice. The rest is the
+decision as it was made; the spec is what the language is now.
 
 **Decided by the user on 2026-11-23**, when fixing a field's zero-argument constructor running
 for nothing showed that resetting a moved-from value evaluated the field's declared default.

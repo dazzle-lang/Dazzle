@@ -139,18 +139,16 @@ fn returned_local(b: &Body) -> Option<LocalId> {
 }
 
 /// The local every `return` of `b` returns, built where its caller wants the value: one
-/// declared in the body's own top-level block, so it is made once a call, whose type is the
-/// one returned, and whose drop runs none of the program's code, since it is never dropped
-/// here (D-0143 runs a program's own `drop` on a returned local). `None` where any `return`
+/// declared in the body's own top-level block, so it is made once a call, and whose type is
+/// the one returned. It is never dropped here: it is the caller's (spec §6.5). `None` where
+/// any `return`
 /// returns anything else, or the body ends in a value. A `!->` body's local is there before
 /// the body knows it will succeed: where it fails it drops the local in that place, which
 /// no caller reads after a failure (an `or` gives a fresh local or temporary, and writes its
 /// fallback there afterwards).
 fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
     let l = returned_local(b)?;
-    let ty = &b.local(l).ty;
-    let quiet = g.drop_glue(ty).is_none() || g.drop_is_std_only(ty);
-    (quiet && g.mangle(ty) == g.mangle(&b.ret)).then_some(l)
+    (g.mangle(&b.local(l).ty) == g.mangle(&b.ret)).then_some(l)
 }
 
 /// Where a call in its out form writes its value or its error: an existing place, or a
@@ -280,6 +278,14 @@ struct Lower<'g, 'a> {
     out_value: bool,
     /// The local this body returns, which is `*dz_out` itself ([`nrv_local`]).
     nrv: Option<LocalId>,
+    /// The locals a move takes on some path, whose type has a `drop` of the program's in it:
+    /// each part moved, `[]` for the whole, with the flag that says it is still there. A
+    /// program's `drop` never runs on a moved-from value (spec §6.5, T-0618).
+    moves: HashMap<LocalId, Vec<(Vec<usize>, String)>>,
+    /// The locals of `moves` whose flags are declared: a move clears one only then.
+    live_on: HashSet<LocalId>,
+    /// What each `PARTS` entry of a scope runs.
+    part_drops: Vec<Vec<Stmt>>,
     /// The locals a `parallel` block's calls wrote their results into, whose drops are in
     /// their scope until the `let` after the block moves each out (T-0267).
     parallel_results: Vec<LocalId>,
@@ -346,6 +352,27 @@ const DEFER: &str = "\u{1}defer";
 /// name, `HELD_GLUE`, then the drop function's.
 const HELD: &str = "\u{2}held";
 const HELD_GLUE: char = '\u{3}';
+/// The mark of a scope entry whose drop is `Lower::part_drops[n]`, written `PARTS` then `n`:
+/// a local a move takes on some path, dropped only where it, or each part, is still there.
+const PARTS: &str = "\u{4}parts";
+
+/// The local a move takes, and the fields it takes from it: `x` is `(x, [])`, `x.a.b` is
+/// `(x, [a, b])` by field index. `None` for anything reached through a reference or pointer,
+/// which is not moved out of (spec §6.4).
+fn moved_path(b: &Body, e: ExprId) -> Option<(LocalId, Vec<usize>)> {
+    match b.expr(e).kind {
+        ExprKind::Local(l) => Some((l, Vec::new())),
+        ExprKind::Field { base, index } | ExprKind::TupleIndex { base, index } => {
+            if matches!(b.ty(base), Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. }) {
+                return None;
+            }
+            let (l, mut path) = moved_path(b, base)?;
+            path.push(index);
+            Some((l, path))
+        }
+        _ => None,
+    }
+}
 
 #[derive(Clone)]
 struct CallDefaults<'a> {
@@ -387,6 +414,9 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out_form: false,
         out_value: false,
         nrv: None,
+        moves: HashMap::new(),
+        live_on: HashSet::new(),
+        part_drops: Vec::new(),
         parallel_results: Vec::new(),
         out_req: None,
         out_used: false,
@@ -767,6 +797,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if in_place_constant(body).is_some() {
             self.ret_c = format!("{}*", self.ret_c);
         }
+        self.find_moves();
         let mut params = Vec::new();
         // The parameters' names, which the out form's wrapper passes on.
         let mut args = Vec::new();
@@ -816,7 +847,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             if let Some(glue) = self.g.drop_glue(&local.ty) {
                 let n = self.names[p.index()].clone();
                 owned.push(n.clone());
-                self.scopes.last_mut().unwrap().drops.push((Expr::raw(n).addr(), glue));
+                self.drop_local(p, Expr::raw(n).addr(), glue);
             }
         }
         // Where the caller wants the result built, past the parameters it writes (spec §14.6).
@@ -1112,6 +1143,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(k) = glue.strip_prefix(DEFER) {
             return Stmt::Block(self.defers[k.parse::<usize>().unwrap_or(0)].clone());
         }
+        if let Some(k) = glue.strip_prefix(PARTS) {
+            return Stmt::Block(self.part_drops[k.parse::<usize>().unwrap_or(0)].clone());
+        }
         if let Some((flag, glue)) = glue.strip_prefix(HELD).and_then(|g| g.split_once(HELD_GLUE)) {
             return Stmt::If {
                 cond: Expr::raw(flag),
@@ -1307,7 +1341,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let init = if by_ref { part.addr() } else { part };
                     self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(init) });
                     if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(*l)) {
-                        self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+                        self.drop_local(*l, Expr::raw(name).addr(), glue);
                     }
                 }
             }
@@ -1729,7 +1763,132 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let place = if nrv { Expr::raw(OUT_VALUE) } else { Expr::raw(name).addr() };
         if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(l)) {
-            self.scopes.last_mut().unwrap().drops.push((place, glue));
+            self.drop_local(l, place, glue);
+        }
+    }
+
+    /// The locals a move takes on some path (`moves`), each part with its flag: every `move`
+    /// of a local, or of a field of one, whose type has a `drop` of the program's in it.
+    fn find_moves(&mut self) {
+        let body = self.body;
+        let mut found: Vec<(LocalId, Vec<usize>)> = Vec::new();
+        for x in &body.exprs {
+            let ExprKind::Move(inner) = x.kind else { continue };
+            let ty = body.ty(inner);
+            // A pack's elements are still parameters here, each lowered on its own.
+            if ty.has_params() || self.g.drop_glue(ty).is_none() || self.g.drop_is_std_only(ty) {
+                continue;
+            }
+            if let Some(m) = moved_path(body, inner) {
+                if !found.contains(&m) {
+                    found.push(m);
+                }
+            }
+        }
+        // Counted apart from `fresh`'s temporaries, so a body's other names are as they were.
+        let mut n = 0;
+        for (l, path) in found {
+            let flag = loop {
+                n += 1;
+                let name = format!("live_{n}");
+                if !self.local_set.contains(&name) {
+                    break name;
+                }
+            };
+            // Taken, so no temporary is ever given the same name.
+            self.local_set.insert(flag.clone());
+            self.moves.entry(l).or_default().push((path, flag));
+        }
+    }
+
+    /// Puts the drop of local `l`, whose address is `place`, in the innermost scope. Where a
+    /// move takes it, or a part of it, on some path, each such part has a flag, declared
+    /// here as set and cleared by the move, and the drop runs on what is still there
+    /// (spec §6.5, T-0618).
+    fn drop_local(&mut self, l: LocalId, place: Expr, glue: String) {
+        let entry = match self.moves.get(&l).cloned() {
+            Some(parts) => {
+                for (_, flag) in &parts {
+                    self.push(Stmt::Decl {
+                        ty: "bool".into(),
+                        name: flag.clone(),
+                        init: Some(Expr::raw("true")),
+                    });
+                    // Read by the drop, which a path that ends in a panic never reaches.
+                    self.push(Stmt::Expr(Expr::raw(format!("(void){flag}"))));
+                }
+                self.live_on.insert(l);
+                let ty = self.body.local(l).ty.clone();
+                let stmts = self.drop_parts(place.clone().deref(), &ty, &parts);
+                self.part_drops.push(stmts);
+                format!("{PARTS}{}", self.part_drops.len() - 1)
+            }
+            None => glue,
+        };
+        self.scopes.last_mut().unwrap().drops.push((place, entry));
+    }
+
+    /// The drop of `place`, a `ty` from which a move may have taken the parts `paths`, each
+    /// with the flag that says it is still there: what is there is dropped, in the order the
+    /// type's drop would (`Gen::drop_order`), and what was moved is not.
+    fn drop_parts(&mut self, place: Expr, ty: &Ty, paths: &[(Vec<usize>, String)]) -> Vec<Stmt> {
+        let Some(glue) = self.g.drop_glue(ty) else { return Vec::new() };
+        let whole = |place: Expr| vec![Stmt::Expr(Expr::call(glue.clone(), vec![place.addr()]))];
+        let (here, deeper): (Vec<_>, Vec<_>) =
+            paths.iter().cloned().partition(|(p, _)| p.is_empty());
+        let mut out = if deeper.is_empty() {
+            whole(place)
+        } else {
+            match self.g.drop_order(ty) {
+                Some(order) => {
+                    let mut out = Vec::new();
+                    for (i, name, part) in order {
+                        let sub: Vec<(Vec<usize>, String)> = deeper
+                            .iter()
+                            .filter(|(p, _)| p[0] == i)
+                            .map(|(p, f)| (p[1..].to_vec(), f.clone()))
+                            .collect();
+                        out.extend(self.drop_parts(place.clone().field(name), &part, &sub));
+                    }
+                    out
+                }
+                // A type whose drop does more than drop its parts has none moved out of it
+                // (`DZ0440`).
+                None => whole(place),
+            }
+        };
+        for (_, flag) in here {
+            out = vec![Stmt::If { cond: Expr::raw(flag), then: out, els: Vec::new() }];
+        }
+        out
+    }
+
+    /// The flags of the parts of `moves` at or under `target`, as paths from it: what a move
+    /// may have taken from the place an assignment is about to write.
+    fn flags_under(&self, target: ExprId) -> Option<Vec<(Vec<usize>, String)>> {
+        let (l, at) = moved_path(self.body, target)?;
+        if !self.live_on.contains(&l) {
+            return None;
+        }
+        let parts: Vec<(Vec<usize>, String)> = self
+            .moves
+            .get(&l)?
+            .iter()
+            .filter(|(p, _)| p.starts_with(&at))
+            .map(|(p, f)| (p[at.len()..].to_vec(), f.clone()))
+            .collect();
+        (!parts.is_empty()).then_some(parts)
+    }
+
+    /// Clears the flag of what the move of `inner` takes, if it has one.
+    fn clear_moved_flag(&mut self, inner: ExprId) {
+        let Some((l, at)) = moved_path(self.body, inner) else { return };
+        if !self.live_on.contains(&l) {
+            return;
+        }
+        let flag = self.moves.get(&l).and_then(|m| m.iter().find(|(p, _)| *p == at));
+        if let Some((_, flag)) = flag.cloned() {
+            self.push(Stmt::Assign { place: Expr::raw(flag), op: "=", value: Expr::raw("false") });
         }
     }
 
@@ -1840,6 +1999,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let place = self.place(target);
         self.writing = outer;
         let place = if through { place.deref() } else { place };
+        let flags = if through { None } else { self.flags_under(target) };
         match op {
             AssignOp::Assign => {
                 // The old value is dropped before the new one takes its place (spec §6.6),
@@ -1866,8 +2026,23 @@ impl<'g, 'a> Lower<'g, 'a> {
                     } else {
                         self.pointer_temp(&ty, place.clone()).deref()
                     };
-                    self.push(Stmt::Expr(Expr::call(glue, vec![p.clone().addr()])));
+                    match &flags {
+                        // What a move took is not dropped again (spec §6.5, T-0618).
+                        Some(parts) => {
+                            for s in self.drop_parts(p.clone(), &ty, parts) {
+                                self.push(s);
+                            }
+                        }
+                        None => self.push(Stmt::Expr(Expr::call(glue, vec![p.clone().addr()]))),
+                    }
                     self.push(Stmt::Assign { place: p, op: "=", value: v });
+                    for (_, flag) in flags.iter().flatten() {
+                        self.push(Stmt::Assign {
+                            place: Expr::raw(flag.clone()),
+                            op: "=",
+                            value: Expr::raw("true"),
+                        });
+                    }
                 } else {
                     self.push(Stmt::Assign { place, op: "=", value: v });
                 }
@@ -3164,15 +3339,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return self.expr(e);
             }
             // A local of this body is returned as it is: not moved into a temporary, reset
-            // and dropped. Its reset value's drop is left out of what the `return` drops,
-            // which is only allowed where no code of the program's would run: D-0143 has a
-            // program's `drop` run on it.
+            // and dropped. It is handed to the caller, so its drop is left out of what the
+            // `return` drops (spec §6.5, T-0618).
             let name = &self.names[l.index()];
             if !self.body.is_clone(e)
                 && self.self_ptr != Some(l)
                 && !name.starts_with(DEREF)
                 && self.g.drop_glue(&ty).is_some()
-                && self.g.drop_is_std_only(&ty)
             {
                 self.returned_local = Some(Expr::raw(name.clone()).addr().text());
                 return Expr::raw(name.clone());
@@ -3582,7 +3755,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     l.scopes.push(Scope { drops: Vec::new(), lp: None });
                     l.push(Stmt::Decl { ty: bc, name: name.clone(), init: Some(value) });
                     if let Some(glue) = drop {
-                        l.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+                        l.drop_local(binding, Expr::raw(name).addr(), glue);
                     }
                     l.block_into(then, dest.clone());
                     l.end_scope();
@@ -4740,10 +4913,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if !is_lvalue(&p) {
                     return p;
                 }
-                // A move takes the value and leaves the place reset (spec §6.4).
+                // A move takes the value and leaves the place reset (spec §6.4), and no
+                // longer there to be dropped (spec §6.5).
                 let t = self.temp_of(&ity, p.clone());
                 let c = self.g.c_ty(&ity);
                 self.reset(p, &ity, &c);
+                self.clear_moved_flag(inner);
                 t
             }
             ExprKind::Block(_)

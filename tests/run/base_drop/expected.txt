@@ -10,11 +10,8 @@ drop label 12
 drop plain 11
 took sub 4
 drop plain 13
-drop plain 0
-drop plain 0
 2 subs
 drop plain 15
 drop plain 14
 kept 7
 drop plain 16
-drop plain 0

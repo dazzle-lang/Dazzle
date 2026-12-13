@@ -234,6 +234,49 @@ impl<'a> Gen<'a> {
         go(self, t, 0)
     }
 
+    /// The parts a `t`'s drop drops, in the order it drops them, where that is all it does:
+    /// each part's index, its C member's name and its type. A struct qualifies when no
+    /// `drop` of its own runs, in it or a base, and it is neither polymorphic, a C++ class,
+    /// nor the owner of an arena; and a tuple. `None` for anything else, whose drop is only
+    /// ever called whole. This is how a value with a field moved out of it is dropped: part
+    /// by part, the moved one left out (spec §6.5, T-0618).
+    pub fn drop_order(&mut self, t: &Ty) -> Option<Vec<(usize, String, Ty)>> {
+        match t {
+            Ty::Named { sym, args } => {
+                if self.is_poly(*sym) || self.wrapped(*sym).is_some() {
+                    return None;
+                }
+                let Some(ItemSig::Struct(s)) = self.table.get(*sym) else { return None };
+                if s.cpp_owned {
+                    return None;
+                }
+                let fields = self.table.field_types(*sym, args, &s.fields);
+                let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+                let mut out = Vec::new();
+                let mut end = fields.len();
+                // In `make_drop_glue`'s order: its own fields, last declared first, then each
+                // base's, nearest first.
+                for x in self.table.with_bases(*sym) {
+                    let own_drop = self.hir.find(&BodyOwner::Drop(x)).is_some()
+                        || self.table.drop_impl(x).is_some();
+                    if own_drop || !self.arena_fields(x).is_empty() {
+                        return None;
+                    }
+                    let start = self.table.struct_sig(x).map_or(0, |s| s.inherited).min(end);
+                    for i in (start..end).rev() {
+                        out.push((i, names[i].clone(), fields[i].clone()));
+                    }
+                    end = start;
+                }
+                Some(out)
+            }
+            Ty::Tuple(ts) => Some(
+                ts.iter().enumerate().rev().map(|(i, t)| (i, format!("v{i}"), t.clone())).collect(),
+            ),
+            _ => None,
+        }
+    }
+
     /// Whether dropping a `t` runs none of the program's own code: every `drop` in it is
     /// `std`'s, which on a reset value frees nothing and says nothing (spec §6.4). A trait
     /// object owned may be anything, so it is not; one pointed to is never dropped, as

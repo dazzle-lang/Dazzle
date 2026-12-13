@@ -1271,6 +1271,71 @@ fn main() {
 }
 ```
 
+## DZ0440
+
+A value is dropped once, whole, and never after it is moved (spec §6.5). A type with a
+`drop` of its own gets the whole value in that `drop`, so a field moved out of it would
+leave the `drop` a value missing a part. Take the field with `take(&mut …)`, which leaves its
+defaults in its place, or `replace(&mut …, value)`, and the value stays whole. A struct with
+no `drop` of its own lends its fields out freely: each field is dropped on its own, and the
+one moved out is not. Rust's rule is the same (E0509).
+
+```dz
+struct Log {
+    pub id: i32
+}
+
+impl Drop for Log {
+    fn drop(&mut self) {
+        println!("closing log {}", id)
+    }
+}
+
+struct Session {
+    pub log: Log
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        println!("ending session with log {}", log.id)
+    }
+}
+
+fn main() {
+    let s = Session{ log: Log{ id: 1 } }
+    let kept = s.log
+    println!("{}", kept.id)
+}
+```
+
+```dz
+struct Log {
+    pub id: i32
+}
+
+impl Drop for Log {
+    fn drop(&mut self) {
+        println!("closing log {}", id)
+    }
+}
+
+struct Session {
+    pub log: Log
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        println!("ending session with log {}", log.id)
+    }
+}
+
+fn main() {
+    let mut s = Session{ log: Log{ id: 1 } }
+    let kept = take(&mut s.log)
+    println!("{}", kept.id)
+}
+```
+
 ## DZ0437
 
 A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec §14.6,

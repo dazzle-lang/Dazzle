@@ -1,0 +1,47 @@
+returned local:
+returned one of two:
+  drop 22
+let b = a:
+moved on one path:
+  sink 4
+  drop 4
+moved parameter:
+  sink 5
+  drop 5
+written after a move:
+  sink 8
+  drop 8
+loop variable moved on odd passes:
+  drop 10
+  sink 11
+  drop 11
+  drop 12
+field moved on one path, then written:
+  sink 30
+  drop 30
+nested field moved:
+  sink 34
+  drop 34
+tuple part moved:
+  sink 60
+  drop 60
+if let binding moved:
+  sink 50
+  drop 50
+failing after a move:
+  sink 40
+  drop 40
+  drop 41
+succeeding:
+  got 40
+end of main: 21 3 9 35
+  drop 40
+  drop 61
+  drop 35
+  drop 33
+  drop 31
+  drop 32
+  drop 9
+  drop 3
+  drop 21
+  drop 1

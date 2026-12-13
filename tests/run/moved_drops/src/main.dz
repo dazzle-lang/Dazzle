@@ -1,0 +1,112 @@
+// A program's `drop` never runs on a moved-from value (spec §6.5, T-0618). Every value here
+// prints its id when it is dropped, so each line of the output is a drop that ran, and
+// nothing moved is dropped twice: a moved part is left out, a returned local is its caller's,
+// and a value moved on one path only is dropped on the others.
+
+struct Zone {
+    pub id: i32
+}
+
+impl Drop for Zone {
+    fn drop(&mut self) {
+        println!("  drop {}", id)
+    }
+}
+
+struct Pair {
+    pub a: Zone
+    pub b: Zone
+}
+
+struct Nest {
+    pub p: Pair
+    pub c: Zone
+}
+
+fn sink(z: Zone) {
+    println!("  sink {}", z.id)
+}
+
+fn pass_on(z: Zone) {
+    sink(z)
+}
+
+fn made(id: i32) -> Zone {
+    let z = Zone{ id: id }
+    return z
+}
+
+fn one_of(c: bool) -> Zone {
+    let x = Zone{ id: 21 }
+    let y = Zone{ id: 22 }
+    if c {
+        return x
+    }
+    return y
+}
+
+fn failing(fail: bool) !-> Zone {
+    let z = Zone{ id: 40 }
+    if fail {
+        sink(z)
+        return error(1, "failed")
+    }
+    return z
+}
+
+fn maybe(c: bool) -> Zone? {
+    if c {
+        return Zone{ id: 50 }
+    }
+    return none
+}
+
+fn main() {
+    println!("returned local:")
+    let r = made(1)
+    println!("returned one of two:")
+    let s = one_of(true)
+    println!("let b = a:")
+    let a = Zone{ id: 3 }
+    let b = a
+    println!("moved on one path:")
+    let c = Zone{ id: 4 }
+    if r.id == 1 {
+        sink(c)
+    }
+    println!("moved parameter:")
+    pass_on(Zone{ id: 5 })
+    println!("written after a move:")
+    let mut m = Zone{ id: 8 }
+    sink(m)
+    m = Zone{ id: 9 }
+    println!("loop variable moved on odd passes:")
+    for i in 0..3 {
+        let z = Zone{ id: 10 + i }
+        if i % 2 == 1 {
+            sink(z)
+        }
+    }
+    println!("field moved on one path, then written:")
+    let mut p = Pair{ a: Zone{ id: 30 }, b: Zone{ id: 31 } }
+    if p.b.id == 31 {
+        sink(p.a)
+    }
+    p.a = Zone{ id: 32 }
+    println!("nested field moved:")
+    let n = Nest{ p: Pair{ a: Zone{ id: 33 }, b: Zone{ id: 34 } }, c: Zone{ id: 35 } }
+    sink(n.p.b)
+    println!("tuple part moved:")
+    let t = (Zone{ id: 60 }, Zone{ id: 61 })
+    sink(t.0)
+    println!("if let binding moved:")
+    if let z = maybe(true) {
+        sink(z)
+    }
+    println!("failing after a move:")
+    let _ = failing(true) or Zone{ id: 41 }
+    println!("succeeding:")
+    let ok = failing(false) or Zone{ id: 42 }
+    println!("  got {}", ok.id)
+    println!("end of main: {} {} {} {}", s.id, b.id, m.id, n.c.id)
+}

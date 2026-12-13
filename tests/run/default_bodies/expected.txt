@@ -1,12 +1,10 @@
 zero 7 7 15
 drop zero
-drop 
 drop zero
 drop zero
 drop zero
 drop zero
 wide zero 304 608
-drop 
 drop zero
 drop zero
 drop zero

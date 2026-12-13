@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (32 open)
+## none — not scheduled (31 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -537,7 +537,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0617](tasks/T-0617-error-message-copied-from-another-error.md)** An error message copied from another error changes once its slot is reused · design, runtime
-- **[T-0618](tasks/T-0618-program-own-drop-runs-on-moved.md)** A program's own drop runs on a moved-from value, so a guard with no fields runs twice · design, ownership
 - **[T-0619](tasks/T-0619-inherited-eq-hash-ord-format-ignore.md)** Inherited Eq, Hash, Ord and Format ignore the derived struct's fields · design, language
 - **[T-0620](tasks/T-0620-floats-are-eq-ord-though-nan.md)** Floats are Eq and Ord though NaN breaks both, as it breaks Hash · design, language
 - **[T-0621](tasks/T-0621-macro-expr-capture-written-twice-evaluated.md)** A macro's expr capture written twice is evaluated twice · design, language

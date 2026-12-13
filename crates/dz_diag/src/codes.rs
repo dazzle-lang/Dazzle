@@ -301,6 +301,10 @@ pub const CLOSURE_KILLS_CAPTURE: &str = "DZ0438";
 /// points. `dz fix` writes the narrowest place the body returns, and `@*` for a method with
 /// no body (spec §6.7, D-0155).
 pub const RESULT_IN_MISSING: &str = "DZ0439";
+/// A field moved out of a value whose type has a `drop` of its own, which would run on a
+/// value missing a part: `take(&mut h.f)` or `replace(&mut h.f, …)` leaves the field in place
+/// (spec §6.4, T-0618).
+pub const MOVE_OUT_OF_DROP: &str = "DZ0440";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 

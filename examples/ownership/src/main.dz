@@ -89,9 +89,8 @@ struct Shelf<T> {
     }
 }
 
-// The destructor. It runs at the end of the owner's scope, in reverse declaration order,
-// and on a moved-from Shelf too, which is harmless: a move resets its source to defaults,
-// so `m_data` is null and `m_len` is 0.
+// The destructor. It runs once for each shelf, at the end of its owner's scope, in reverse
+// declaration order. A moved-from Shelf is not dropped: its books went with the move.
 impl<T> Drop for Shelf<T> {
     fn drop(&mut self) {
         if m_data != null {

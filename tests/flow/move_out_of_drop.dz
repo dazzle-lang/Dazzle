@@ -1,0 +1,33 @@
+// A field moved out of a struct whose type has a `drop`: that `drop` needs the whole value
+// and never runs on a moved-from one, so the field is taken with `take` or `replace` instead
+// (spec §6.4, T-0618).
+// expect: DZ0440
+
+pub struct Res {
+    pub id: i32
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {}
+}
+
+pub struct Holder {
+    pub a: Res
+    pub b: Res
+}
+
+impl Drop for Holder {
+    fn drop(&mut self) {}
+}
+
+fn keep(r: Res) -> i32 {
+    return r.id
+}
+
+fn moved_out(h: Holder) -> i32 {
+    return keep(h.a)
+}
+
+fn taken_out(mut h: Holder) -> i32 {
+    return keep(take(&mut h.a))
+}

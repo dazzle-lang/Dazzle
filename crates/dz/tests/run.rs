@@ -1476,9 +1476,9 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
 /// `drop 0` more for each value a literal of a type with a `drop`, a variant literal, an
 /// aggregate literal with a field left out, a move of a copyable value or a static built,
 /// where the C++ compiler did not elide a copy; C has no such choice to make, and these are
-/// the lines the language says. The `drop 0` expected at the end is `a`'s, moved from
-/// (§6.5). A local a function returns is moved too, in a function with one `return` and
-/// with two (D-0143): each `drop 0` before the first line is a returned local's.
+/// the lines the language says. A moved-from value is never dropped (§6.5, T-0618): not `a`,
+/// moved from, and not a local a function returns, in a function with one `return` or with
+/// two, so no `drop 0` is printed at all.
 #[test]
 fn drops_do_not_depend_on_copy_elision() {
     if c_compiler().is_none() {
@@ -1499,7 +1499,7 @@ fn drops_do_not_depend_on_copy_elision() {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(
             normalise(&String::from_utf8_lossy(&out.stdout)),
-            "drop 0\ndrop 7\ndrop 0\n1 5 2 3 4 9 5 6\ndrop 6\ndrop 5\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9"
+            "drop 7\n1 5 2 3 4 9 5 6\ndrop 6\ndrop 5\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 9"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2766,12 +2766,11 @@ fn main() {
 }
 ";
 
-/// What a move leaves behind is dropped where the program can see it, and nothing else of
-/// it (spec §6.4, §6.5; T-0231): of `Noisy`, whose `drop` prints, the local `n` moved into
-/// `push`, and `push`'s parameter moved into the list, each at its defaults; not a `!->`
-/// result a value was taken out of, which no program names. A failing call's result holds
-/// a default value, which the failing branch destroys: `Pre`'s allocates, and nothing
-/// leaks; nor does a `continue` that leaves before the move.
+/// What a move leaves behind is never dropped (spec §6.4, §6.5; T-0231, T-0618): of `Noisy`,
+/// whose `drop` prints, neither the local `n` moved into `push` nor `push`'s parameter moved
+/// into the list; nor a `!->` result a value was taken out of, which no program names. A
+/// failing call's result holds a default value, which the failing branch destroys: `Pre`'s
+/// allocates, and nothing leaks; nor does a `continue` that leaves before the move.
 #[test]
 fn a_moved_out_value_leaves_no_husk_to_destroy() {
     if c_compiler().is_none() {
@@ -2789,10 +2788,7 @@ fn a_moved_out_value_leaves_no_husk_to_destroy() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
-    assert_eq!(
-        stdout,
-        "3 2 a tag long enough to be on the heap\n1 0\ndrop 0\ndrop 0\nshelved 1\ndrop 5"
-    );
+    assert_eq!(stdout, "3 2 a tag long enough to be on the heap\n1 0\nshelved 1\ndrop 5");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

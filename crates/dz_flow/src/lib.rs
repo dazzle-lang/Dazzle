@@ -878,6 +878,7 @@ impl<'a> Flow<'a> {
                         // same expression (invariant 6 in CLAUDE.md).
                         self.check_live(&p, span);
                         self.walk_place_bases(inner);
+                        self.refuse_move_out_of_drop(&p, span);
                         // A move ends its source whatever the type: a copyable value is
                         // moved-from afterwards like any other (spec §6.4, §18.33).
                         self.moved.insert(p, span);
@@ -1312,6 +1313,51 @@ impl<'a> Flow<'a> {
     }
 
     /// What an expression denotes: an owned place, a borrow, or a temporary.
+    /// A field moved out of a value whose type has a `drop` of its own: that `drop` runs on
+    /// the whole value, which would be missing a part, and never runs on a moved-from one,
+    /// so it cannot be given the value without it (spec §6.4, T-0618). Rust's E0509.
+    fn refuse_move_out_of_drop(&mut self, p: &Place, span: Span) {
+        let mut ty = self.body.local(p.local).ty.clone();
+        for &i in &p.path {
+            if let Ty::Named { sym, .. } = &ty {
+                let own =
+                    self.table.struct_sig(*sym).is_some_and(|s| s.drop.is_some() || s.cpp_owned)
+                        || self.table.base_has_drop(*sym);
+                if own {
+                    let name = self.type_name(&ty);
+                    self.error(
+                        Diagnostic::error(
+                            codes::MOVE_OUT_OF_DROP,
+                            format!("cannot move a field out of a `{name}`, which has a `drop`"),
+                        )
+                        .at(self.file, span, format!("`{name}`'s `drop` needs this field"))
+                        .with_help(
+                            "a value whose type has a `drop` is dropped whole, so a field moves \
+                             out of it only by leaving something in its place: write \
+                             `take(&mut …)`, which leaves the field's defaults, or \
+                             `replace(&mut …, value)` (spec §6.4)",
+                        ),
+                    );
+                    return;
+                }
+            }
+            ty = match &ty {
+                Ty::Named { sym, args } => match self.table.struct_sig(*sym) {
+                    Some(s) => match self.table.field_types(*sym, args, &s.fields).get(i) {
+                        Some(t) => t.clone(),
+                        None => return,
+                    },
+                    None => return,
+                },
+                Ty::Tuple(ts) => match ts.get(i) {
+                    Some(t) => t.clone(),
+                    None => return,
+                },
+                _ => return,
+            };
+        }
+    }
+
     fn denotes(&self, e: ExprId) -> Denotes {
         match &self.body.expr(e).kind {
             hir::ExprKind::Local(l) => {

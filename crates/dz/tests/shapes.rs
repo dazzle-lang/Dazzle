@@ -456,8 +456,8 @@ fn drop_types(n: usize, own: Own, bases: Bases) -> String {
 
 /// What a value of cell `n` prints as it dies (spec §6.5, §7.3): its own `drop`, then its
 /// fields in reverse order of declaration, then its base, which is laid out first, the same
-/// way. `fresh` is a value as `make` builds it; otherwise one reset to its defaults by a move
-/// (spec §6.4), whose `drop` still runs (D-0143).
+/// way. `fresh` is a value as `make` builds it; otherwise one at its defaults, as `take`
+/// leaves the place it took from (spec §6.4).
 fn drop_events(n: usize, own: Own, bases: Bases, fresh: bool) -> Vec<String> {
     let id = |k: usize| if fresh { (n * 10 + k).to_string() } else { "0".to_owned() };
     let one = if fresh { 1 } else { 0 };
@@ -564,17 +564,16 @@ fn took@N() {
             let dies = drop_events(n, *own, *bases, true);
             let reset = drop_events(n, *own, *bases, false);
             // Each way's lines: what it prints, and the values that die, in order. A local or
-            // parameter a value was moved out of is dropped too, at its defaults, at the end
-            // of its scope (spec §6.4, §6.5, D-0143); a temporary moved on is not.
+            // parameter a value was moved out of is not dropped, nor is a temporary moved on:
+            // each value dies once, where it ends up (spec §6.5, T-0618).
             let line = |s: String| vec![s];
             let ways: [Vec<Vec<String>>; 7] = [
                 vec![line(format!("scope {n}")), dies.clone(), line(format!("after scope {n}"))],
-                // Moved into the call, it dies there; the local it left dies reset.
+                // Moved into the call, it dies there, and the local it left is not dropped.
                 vec![
                     line(format!("consumed {n} 1")),
                     dies.clone(),
                     line(format!("after call {n}")),
-                    reset.clone(),
                 ],
                 // The old value dies before the assignment, the new one at the end of the scope.
                 vec![
@@ -583,22 +582,16 @@ fn took@N() {
                     line(format!("assigned {n} 1")),
                     dies.clone(),
                 ],
-                // `push`'s parameter, moved into the list, dies reset as `push` returns.
-                vec![reset.clone(), line(format!("list {n} 1")), dies.clone()],
+                // `push`'s parameter, moved into the list, is not dropped as `push` returns.
+                vec![line(format!("list {n} 1")), dies.clone()],
                 vec![line(format!("held {n}")), dies.clone()],
-                // `pass`'s parameter, returned, dies reset.
-                vec![reset.clone(), line(format!("returned {n} 1")), dies.clone()],
+                // `pass`'s parameter, returned, is the caller's.
+                vec![line(format!("returned {n} 1")), dies.clone()],
                 // In `std`'s body, `replace` moves `v` into place and returns `old`, and `take`
-                // moves `fresh` into `replace`: three reset locals. Then `t`, declared after
-                // `v`, dies first, and `v` holds the defaults `take` left (§6.4).
-                vec![
-                    reset.clone(),
-                    reset.clone(),
-                    reset.clone(),
-                    line(format!("took {n} 1 0")),
-                    dies.clone(),
-                    reset.clone(),
-                ],
+                // moves `fresh` into `replace`: none of those locals is dropped. Then `t`,
+                // declared after `v`, dies first, and `v` holds the defaults `take` left
+                // (§6.4), a value like any other.
+                vec![line(format!("took {n} 1 0")), dies.clone(), reset.clone()],
             ];
             expected.extend(ways.into_iter().flatten().flatten());
         }
@@ -654,8 +647,8 @@ const WAYS: &[(&str, Way)] = &[
 
 const PLACE_DECLS: &str = "\
 // What leaves: it owns memory, so it has a home (D-0097), and its text is longer than a
-// short string keeps inline. Its `drop` says which value died, and nothing for a reset one,
-// whose text is empty: how many reset values a body drops is its own business (D-0143).
+// short string keeps inline. Its `drop` says which value died, and nothing for an empty one,
+// such as what `take` leaves behind.
 struct Item {
     pub name: String
 }

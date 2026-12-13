@@ -2,7 +2,14 @@
 id: D-0143
 title: A local a function returns is moved, and its drop runs at its defaults
 status: decided
+revised: r269 (T-0618)
 ---
+
+**Reversed since, by r269 (T-0618, the user's call, 2026-12-13):** a returned local is handed
+to the caller and not dropped, which was option 2. What ruled it out, that C++17 could not
+promise it for every shape, went with the C++ backend: the C is the compiler's own, so a
+returned local is never dropped on any compiler. The rest is the decision as it was made;
+the spec is what the language is now.
 
 **Decided, 2026-12-01, by the user: spec §6.4, §6.5, r184.** The question left open by
 [T-0260](../tasks/T-0260-program-drops-depend-on-whether-c.md), met building with MSVC.

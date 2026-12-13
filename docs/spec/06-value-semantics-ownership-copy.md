@@ -217,15 +217,46 @@ an iterator moves the iterator into the loop. (D-0106)
   optional `none`, and a struct's fields by this same rule;
 - a union whose default runs code keeps its variant, with its payload emptied.
 
-**A move runs none of the program's code.** So running the moved-from value's `drop` is always
-safe, and always a no-op for the resource. A move costs a few stores, and removes a whole
-category of bug. (D-0116)
+**A move runs none of the program's code**, and costs a few stores. (D-0116)
 
-**A local a function returns is moved too**, like any other value used by value. `return l`
-hands `l`'s value to the caller, and `l`, now reset, is dropped as the function ends, so a
-`drop` that prints shows it at its defaults. This holds in every shape of function and on
-every C compiler: whether a returned local is dropped is never left to the compiler. Plain
-data has no `drop`, so there is nothing to see. (D-0143)
+**A moved-from value is never dropped** (§6.5). Its `drop` ran for the value it held, which
+now lives elsewhere and is dropped there, once. So a guard with no fields, a counter, or a
+handle whose reset value is a real one runs its `drop` once, as Rust's and Swift's do. A
+value moved on some paths and not on others is dropped only where it was not, which the
+compiler keeps track of. (T-0618)
+
+**A local a function returns is handed to the caller**, like any other value used by value,
+and is not dropped as the function ends. This holds in every shape of function and on every C
+compiler. (T-0618)
+
+**A field moves out of a value only if its type has no `drop` of its own** (`DZ0440`). That
+`drop` gets the whole value, so it cannot be given one missing a part. Take the field with
+`take(&mut s.log)`, which leaves its defaults in its place, or `replace(&mut s.log, value)`.
+A struct with no `drop` lets its fields move out one by one: each is then dropped on its
+own, and the moved one is not. (T-0618)
+
+```dz error=DZ0440
+struct Log {
+    pub id: i32
+}
+
+impl Drop for Log {
+    fn drop(&mut self) {}
+}
+
+struct Session {
+    pub log: Log
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {}
+}
+
+fn main() {
+    let s = Session{ log: Log{ id: 1 } }
+    let kept = s.log            // error: `Session`'s `drop` needs this field
+}
+```
 
 **A generic body always moves a `T`**, since `T` may not be plain. `let b = a` in a
 `Buffer<T>` moves `a` for `Buffer<i32>` as for `Buffer<File>`, and the body writes
@@ -276,9 +307,10 @@ A type's `drop` runs deterministically, at these points:
 
 - at the end of the enclosing scope, in **reverse declaration order**;
 - before a value is overwritten by assignment;
-- when the value's owner is dropped, its fields in reverse declaration order;
-- on a moved-from value, harmlessly, since the value has been reset (§6.4). A local a
-  function returned is one (D-0143).
+- when the value's owner is dropped, its fields in reverse declaration order.
+
+It never runs on a moved-from value, a returned local included, nor on a field moved out of
+its owner (§6.4). (T-0618)
 
 **`defer { ... }` runs a block at scope exit**, for what RAII does not cover
 (`defer profiler::end_zone()`). A scope's drops and its `defer`s run together, in reverse
@@ -346,19 +378,22 @@ functions, mapped back to Dazzle lines (§16.3). In the table, `Buffer` is a str
 | `a.clone()` of a type with no `impl Clone` | a function that copies field by field, cloning each field that is not plain; of plain data, a C struct assignment |
 | plain data used by value | a C struct assignment, nothing more |
 | a move | a C struct assignment that takes the bytes, then a reset of the source: all zero (`memset`), or the type's reset function where a default is a constant or a table pointer must stay (§6.4) |
-| `b = v`, for a `b` with a drop | `v` into a temporary, then `b`'s drop, then the store. `b = a.clone()` is the same, so assigning a value to itself needs no guard |
-| the end of a scope | a call of each local's drop function, last declared first, with the scope's `defer`s among them; `return`, `break` and `continue` drop every scope they leave |
+| `b = v`, for a `b` with a drop | `v` into a temporary, then `b`'s drop, then the store. `b = a.clone()` is the same, so assigning a value to itself needs no guard. A `b` a move may have taken is dropped only if its flag says it is there, and the flag is set again |
+| the end of a scope | a call of each local's drop function, last declared first, with the scope's `defer`s among them, each under its flag where a move may have taken it; `return`, `break` and `continue` drop every scope they leave |
 | a temporary | a named C local, dropped at the end of its statement |
 | a move-only type | no copy function: nothing in the program copies one |
 
-**A drop needs no flags.** A moved-from value is reset, and every drop treats a reset value as
-empty, so a scope drops all its locals on every exit, whatever was moved out of them.
+**A drop is flagged only where a move is.** A local that a move takes on some path, whole
+or a field of it, has a `bool` beside it for each part moved, set where it is declared and
+cleared by the move, and its drop at the end of the scope, or before it is assigned again,
+runs only on what is still there: a part moved out is left out of it, the rest dropped in
+the usual order. Where the move is not conditional, the C compiler folds the flag away. A
+local returned is not dropped, and may be built directly in its caller's place.
 
 **Where nothing could see it, a reset or a drop may be left out.** `std`'s drops free nothing
-and say nothing on a reset value. So where a moved-from value's drop runs only `std`'s code,
-the compiler may skip the reset and the drop, and it may build a returned local directly in
-its caller's place. A type with a `drop` of the program's always gets both, at its defaults
-(D-0143).
+and say nothing on a reset value. So a value whose drop runs only `std`'s code needs no flag:
+it is reset by the move and dropped at the end of its scope, and where nothing reads it in
+between, the compiler skips the reset and the drop.
 
 **A large result is built in its caller's place.** A function returning a large value, or a
 fallible one (§9), takes a pointer to where its caller keeps the result and writes it there.
