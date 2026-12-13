@@ -1,0 +1,545 @@
+// How hard things strike (T-0138): every spell's, bolt's, trap's and drink's strength is a
+// formula in `data/powers.txt`, `lightning = 10 + 2d6 + level / 2`, read into a tree of
+// `Box<Expr>` when it is first asked for. The file is read once for the whole program, in a
+// `Once`, whichever of the sim's eight games on eight cores asks first; each world starts
+// from a copy of it, which the console's `power` command may change for that world alone.
+
+const POWERS_TEXT: &str = #load("../data/powers.txt")
+
+/// What a formula in `powers.txt` is for.
+pub enum Power {
+    /// A scroll of lightning, on the nearest monster in sight.
+    Lightning
+    /// A scroll of fire, on everything within two cells of the reader.
+    Fireball
+    /// A scroll of firestorm, on everything within two cells of a place.
+    Firestorm
+    /// A bolt of fire, from a wand or a caster.
+    FireBolt
+    /// A bolt of frost.
+    FrostBolt
+    /// A dart trap's dart.
+    Dart
+    /// A flame trap's jet.
+    Flame
+    /// A fountain's cold, sweet water, healed.
+    Draught
+    /// A shaman's healing of one of its band.
+    Mending
+}
+
+#table power_word(Power) -> const &str {
+    Lightning => "lightning",
+    Fireball => "fireball",
+    Firestorm => "firestorm",
+    FireBolt => "fire_bolt",
+    FrostBolt => "frost_bolt",
+    Dart => "dart",
+    Flame => "flame",
+    Draught => "draught",
+    Mending => "mending",
+}
+
+/// The power `powers.txt` and the console call `word`.
+pub fn power_named(word: &str) -> Power? {
+    for &p in Power::variants() {
+        if power_word(p) == word {
+            return p
+        }
+    }
+    return none
+}
+
+/// What a formula reads of whoever it is worked out for.
+pub enum Var {
+    /// The caster's experience level.
+    Level
+    /// How deep the level is.
+    Depth
+}
+
+pub enum Op {
+    Add
+    Sub
+    Mul
+    Div
+    Min
+    Max
+}
+
+#table op_text(Op) -> const &str {
+    Add => "+",
+    Sub => "-",
+    Mul => "*",
+    Div => "/",
+    Min => "min",
+    Max => "max",
+}
+
+/// A formula, as a tree: a number, dice, a name, or an operation on two smaller ones, each
+/// owned through a `Box` since a union cannot hold itself.
+pub union Expr {
+    Number { value: i32 }
+    /// `count` dice of `sides` faces, thrown each time it is worked out.
+    Dice { count: i32, sides: i32 }
+    Name { var: Var }
+    Binary { op: Op, left: Box<Expr>, right: Box<Expr> }
+    /// `-x`.
+    Negate { inner: Box<Expr> }
+}
+
+/// What a formula is worked out for.
+pub struct Caster {
+    pub level: i32 = 1
+    pub depth: i32 = 1
+}
+
+/// The value of `e` for `caster`, throwing what dice it has.
+fn eval(e: &Expr, caster: &Caster, rng: &mut Rng) -> i32 {
+    return switch e {
+        case Number(n) { n.value }
+        case Dice(d) {
+            rng.roll(d.count, d.sides)
+        }
+        case Name(n) {
+            switch n.var {
+                case Level { caster.level }
+                case Depth { caster.depth }
+            }
+        }
+        case Binary(&b) {
+            let l = eval(b.left or unreachable, caster, rng)
+            let r = eval(b.right or unreachable, caster, rng)
+            switch b.op {
+                case Add { l + r }
+                case Sub { l - r }
+                case Mul { l * r }
+                // A formula that divides by nothing gives nothing, rather than ending the game.
+                case Div {
+                    if r == 0 {
+                        0
+                    } else {
+                        l / r
+                    }
+                }
+                case Min {
+                    l.min(r)
+                }
+                case Max {
+                    l.max(r)
+                }
+            }
+        }
+        case Negate(&n) {
+            -eval(n.inner or unreachable, caster, rng)
+        }
+    }
+}
+
+/// The least and the most `e` can be, for `caster`: what the console says of a formula.
+fn bounds(e: &Expr, caster: &Caster) -> (i32, i32) {
+    return switch e {
+        case Number(n) {
+            (n.value, n.value)
+        }
+        case Dice(d) {
+            (d.count, d.count * d.sides)
+        }
+        case Name(n) {
+            let v = switch n.var {
+                case Level { caster.level }
+                case Depth { caster.depth }
+            }
+            (v, v)
+        }
+        case Binary(&b) {
+            let (llo, lhi) = bounds(b.left or unreachable, caster)
+            let (rlo, rhi) = bounds(b.right or unreachable, caster)
+            switch b.op {
+                case Add {
+                    (llo + rlo, lhi + rhi)
+                }
+                case Sub {
+                    (llo - rhi, lhi - rlo)
+                }
+                case Mul {
+                    let a = llo * rlo
+                    let c = lhi * rhi
+                    (a.min(c).min(llo * rhi).min(lhi * rlo), a.max(c).max(llo * rhi).max(lhi * rlo))
+                }
+                case Div {
+                    if rlo <= 0 {
+                        (llo.min(0), lhi.max(0))
+                    } else {
+                        (llo / rhi, lhi / rlo)
+                    }
+                }
+                case Min {
+                    (llo.min(rlo), lhi.min(rhi))
+                }
+                case Max {
+                    (llo.max(rlo), lhi.max(rhi))
+                }
+            }
+        }
+        case Negate(&n) {
+            let (lo, hi) = bounds(n.inner or unreachable, caster)
+            (-hi, -lo)
+        }
+    }
+}
+
+/// A copy of the tree under `e`, a node at a time: a `Box` is never copied, so a tree of
+/// them is copied by building another.
+fn copy_expr(e: &Expr) -> Box<Expr> {
+    let copy = switch e {
+        case Number(n) { Expr::Number{ value: n.value } }
+        case Dice(d) { Expr::Dice{ count: d.count, sides: d.sides } }
+        case Name(n) { Expr::Name{ var: n.var } }
+        case Binary(&b) {
+            Expr::Binary{ op: b.op, left: copy_expr(b.left or unreachable), right: copy_expr(b.right or unreachable) }
+        }
+        case Negate(&n) {
+            Expr::Negate{ inner: copy_expr(n.inner or unreachable) }
+        }
+    }
+    return Box<Expr>(copy)
+}
+
+/// A formula: its tree, and the text it was read from, which a save and the console write.
+pub struct Formula {
+    m_root:   Box<Expr>
+    pub text: String
+
+    pub Formula(root: Box<Expr>, text: String) {
+        m_root = root
+        self.text = text
+    }
+
+    /// Its value for `caster`, never less than 0.
+    pub fn roll(&self, caster: &Caster, rng: &mut Rng) -> i32 {
+        let root = m_root or return 0
+        return eval(root, caster, rng).max(0)
+    }
+
+    /// The least and the most it gives `caster`.
+    pub fn range(&self, caster: &Caster) -> (i32, i32) {
+        let root = m_root or return (0, 0)
+        let (lo, hi) = bounds(root, caster)
+        return (lo.max(0), hi.max(0))
+    }
+}
+
+/// A formula is copied whole: the tree is built again, and the text copied.
+impl Clone for Formula {
+    fn clone(&mut self, other: &Self) {
+        if let &root = other.m_root {
+            m_root = copy_expr(root)
+        }
+        text = other.text.clone()
+    }
+}
+
+// --- Reading a formula ---------------------------------------------------------------------
+
+/// A formula being read: its text and how far along it is, and what an error calls it.
+struct Reader {
+    pub text:   String
+    pub at:     usize = 0
+    pub where_: String
+    /// How far into its line the text begins, so that an error's column is the line's.
+    pub shift: usize = 0
+
+    pub fn done(&self) -> bool {
+        return at >= text.len()
+    }
+
+    /// The byte at the reading place, past the spaces before it; 0 at the end.
+    pub fn peek(&mut self) -> u8 {
+        while at < text.len() && text.byte(at) == ' ' as u8 {
+            at += 1
+        }
+        if at >= text.len() {
+            return 0
+        }
+        return text.byte(at)
+    }
+
+    /// An error at the reading place: `powers.txt, line 3, column 9: …`.
+    pub fn wrong(&self, what: String) -> String {
+        return format!("{}, column {}: {}", where_, shift + at + 1, what)
+    }
+
+    /// The whole number at the reading place.
+    pub fn number(&mut self) !-> i32 {
+        let from = at
+        while at < text.len() && is_digit(text.byte(at)) {
+            at += 1
+        }
+        if at == from {
+            return error("{}", self.wrong(String("a number is wanted here")))
+        }
+        let digits = text.cut_bytes(from, at)
+        let v = digits.parse_i64() or return error("{}", self.wrong(format!("`{}` is too big", digits)))
+        if v > 10000 {
+            return error("{}", self.wrong(format!("`{}` is too big", digits)))
+        }
+        return v as i32
+    }
+
+    /// The word at the reading place.
+    pub fn word(&mut self) -> String {
+        let from = at
+        while at < text.len() && is_letter(text.byte(at)) {
+            at += 1
+        }
+        return String(text.cut_bytes(from, at))
+    }
+}
+
+fn is_digit(b: u8) -> bool {
+    return b >= '0' as u8 && b <= '9' as u8
+}
+
+fn is_letter(b: u8) -> bool {
+    return b >= 'a' as u8 && b <= 'z' as u8 || b == '_' as u8
+}
+
+/// A sum: terms joined by `+` and `-`, read left to right.
+fn read_sum(r: &mut Reader) !-> Box<Expr> {
+    let mut left = read_product(r) or return
+    loop {
+        let c = r.peek()
+        let op = if c == '+' as u8 {
+            Op::Add
+        } else if c == '-' as u8 {
+            Op::Sub
+        } else {
+            break
+        }
+        r.at += 1
+        let right = read_product(r) or return
+        left = Box<Expr>(Expr::Binary{ op: op, left: left, right: right })
+    }
+    return left
+}
+
+/// A product: factors joined by `*` and `/`.
+fn read_product(r: &mut Reader) !-> Box<Expr> {
+    let mut left = read_factor(r) or return
+    loop {
+        let c = r.peek()
+        let op = if c == '*' as u8 {
+            Op::Mul
+        } else if c == '/' as u8 {
+            Op::Div
+        } else {
+            break
+        }
+        r.at += 1
+        let right = read_factor(r) or return
+        left = Box<Expr>(Expr::Binary{ op: op, left: left, right: right })
+    }
+    return left
+}
+
+/// A number, dice, a name, `min(a, b)` or `max(a, b)`, a sum in brackets, or `-` before
+/// any of them.
+fn read_factor(r: &mut Reader) !-> Box<Expr> {
+    let c = r.peek()
+    if c == 0 {
+        return error("{}", r.wrong(String("the formula ends where a number is wanted")))
+    }
+    if c == '-' as u8 {
+        r.at += 1
+        let inner = read_factor(r) or return
+        return Box<Expr>(Expr::Negate{ inner: inner })
+    }
+    if c == '(' as u8 {
+        r.at += 1
+        let inner = read_sum(r) or return
+        if r.peek() != ')' as u8 {
+            return error("{}", r.wrong(String("a `)` is wanted here")))
+        }
+        r.at += 1
+        return inner
+    }
+    if is_digit(c) {
+        let n = r.number() or return
+        // `3d6`: dice, the number before the `d` how many.
+        if r.at < r.text.len() && r.text.byte(r.at) == 'd' as u8 {
+            r.at += 1
+            let sides = r.number() or return
+            if n < 1 || sides < 1 {
+                return error("{}", r.wrong(format!("{}d{} is no dice", n, sides)))
+            }
+            return Box<Expr>(Expr::Dice{ count: n, sides: sides })
+        }
+        return Box<Expr>(Expr::Number{ value: n })
+    }
+    if is_letter(c) {
+        let start = r.at
+        let name = r.word()
+        let op = switch name.as_str() {
+            case "level" {
+                return Box<Expr>(Expr::Name{ var: Var::Level })
+            }
+            case "depth" {
+                return Box<Expr>(Expr::Name{ var: Var::Depth })
+            }
+            case "min" { Op::Min }
+            case "max" { Op::Max }
+            default {
+                r.at = start
+                return error("{}", r.wrong(format!("nothing is called `{}`: a formula knows `level`, `depth`, `min` and `max`", name)))
+            }
+        }
+        if r.peek() != '(' as u8 {
+            return error("{}", r.wrong(format!("`{}` takes two values in brackets", name)))
+        }
+        r.at += 1
+        let a = read_sum(r) or return
+        if r.peek() != ',' as u8 {
+            return error("{}", r.wrong(format!("`{}` takes two values, and a `,` is wanted here", name)))
+        }
+        r.at += 1
+        let b = read_sum(r) or return
+        if r.peek() != ')' as u8 {
+            return error("{}", r.wrong(String("a `)` is wanted here")))
+        }
+        r.at += 1
+        return Box<Expr>(Expr::Binary{ op: op, left: a, right: b })
+    }
+    return error("{}", r.wrong(format!("`{}` cannot begin a value", text_of(c))))
+}
+
+fn text_of(b: u8) -> String {
+    let mut s = String()
+    s.push(b as char)
+    return s
+}
+
+/// The formula `text`; `where_` is what an error calls the place it was written, and
+/// `shift` how far into that line `text` begins.
+pub fn read_formula(text: &str, where_: &str, shift: usize) !-> Formula {
+    let mut r = Reader{ text: String(text), where_: String(where_), shift: shift }
+    let root = read_sum(&mut r) or return
+    let c = r.peek()
+    if c != 0 {
+        let what = if is_letter(c) {
+            let start = r.at
+            let w = r.word()
+            r.at = start
+            w
+        } else {
+            text_of(c)
+        }
+        return error("{}", r.wrong(format!("`{}` is not part of a formula here", what)))
+    }
+    return Formula(root, String(text.trim()))
+}
+
+// --- The formulas of every power -------------------------------------------------------------
+
+/// A formula for every power, by the power's number.
+pub struct Powers {
+    pub formulas: List<Formula>
+
+    pub fn of(&self, p: Power) -> &Formula in self.formulas[*] {
+        return &formulas[p as usize]
+    }
+
+    /// `p`'s formula is `f` from now on.
+    pub fn set(&mut self, p: Power, f: Formula) kills self.formulas[*] {
+        formulas[p as usize] = f
+    }
+
+    /// `p`'s formula worked out for `caster`.
+    pub fn roll(&self, p: Power, caster: &Caster, rng: &mut Rng) -> i32 {
+        return formulas[p as usize].roll(caster, rng)
+    }
+}
+
+impl Clone for Powers {
+    fn clone(&mut self, other: &Self) {
+        formulas = other.formulas.clone()
+    }
+}
+
+/// The powers in `text`, as `data/powers.txt` writes them: one `name = formula` to a line,
+/// every power once. `file` is what an error calls it.
+pub fn read_powers(text: &str, file: &str) !-> Powers {
+    let mut found = List<Formula?>()
+    for _ in Power::variants() {
+        found.push(none)
+    }
+    let mut n = 0
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let eq = raw.find("=") or return error("{}, line {}: a power is written `name = formula`", file, n)
+        let name = raw.cut_bytes(0, eq)
+        let formula = raw.cut_bytes(eq + 1, raw.len())
+        let power = power_named(name.trim()) or return error("{}, line {}: no power is called `{}`", file, n, name.trim())
+        if found[power as usize] != none {
+            return error("{}, line {}: a second formula for `{}`", file, n, name.trim())
+        }
+        let place = format!("{}, line {}", file, n)
+        let f = read_formula(formula, place.as_str(), eq + 1) or return
+        found[power as usize] = f
+    }
+    let mut out = Powers{}
+    for &p in Power::variants() {
+        let f = found[p as usize] or return error("{}: there is no formula for `{}`", file, power_word(p))
+        out.formulas.push(f.clone())
+    }
+    return out
+}
+
+fn the_powers() -> Powers {
+    return read_powers(POWERS_TEXT, "powers.txt") or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// The game's own formulas, read the first time any thread asks.
+static POWERS: Once<Powers> = Once<Powers>(the_powers)
+
+/// The formulas as the game's data gives them: a copy, which a world may change.
+pub fn game_powers() -> Powers {
+    return POWERS.get().clone()
+}
+
+impl World {
+    /// What a formula is worked out for: the player.
+    pub fn hero_caster(&self) -> Caster {
+        return Caster{ level: self.hero().level, depth: self.depth }
+    }
+
+    /// What a formula is worked out for: a monster, as strong as the level it is met on.
+    pub fn monster_caster(&self) -> Caster {
+        return Caster{ level: self.depth, depth: self.depth }
+    }
+
+    /// Who `p` is worked out for: the player, for what they read, drink or zap, and a
+    /// monster as strong as the level, for a trap's or a shaman's.
+    pub fn caster_of(&self, p: Power) -> Caster {
+        return switch p {
+            case Dart, Flame, Mending {
+                self.monster_caster()
+            }
+            default {
+                self.hero_caster()
+            }
+        }
+    }
+
+    /// `p`'s formula worked out for the player.
+    pub fn hero_power(&mut self, p: Power) -> i32 {
+        let caster = self.hero_caster()
+        return self.powers.roll(p, &caster, &mut self.rng)
+    }
+}

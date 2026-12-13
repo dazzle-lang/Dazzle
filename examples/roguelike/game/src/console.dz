@@ -55,6 +55,12 @@ pub fn commands() -> List<Command> {
         run: quest,
     })
     out.push(Command{
+        name: "power",
+        usage: "power [name] [= formula]",
+        help: "lists how hard each spell, bolt and trap strikes, or changes one: `power dart = 3d6`",
+        run: power,
+    })
+    out.push(Command{
         name: "help",
         usage: "help [command]",
         help: "lists the commands, or says what one does",
@@ -280,6 +286,33 @@ fn quest(w: &mut World, args: &str) !-> String kills w.log@lines {
     q.progress = quest_target(q)
     w.pay_quests()
     return format!("Quest {} is done.", i)
+}
+
+/// One power as the console writes it: `dart = 1d4 (1 to 4)`.
+fn power_line(w: &World, p: Power) -> String {
+    let f = w.powers.of(p)
+    let (lo, hi) = f.range(&w.caster_of(p))
+    return format!("{} = {} ({} to {})", power_word(p), f.text, lo, hi)
+}
+
+/// `power`, `power <name>`, or `power <name> = <formula>`.
+fn power(w: &mut World, args: &str) !-> String kills w.powers.formulas[*] {
+    let text = args.trim()
+    if text.len() == 0 {
+        let mut out = String()
+        for &p in Power::variants() {
+            out += format!("{}\n", power_line(w, p))
+        }
+        return out
+    }
+    let (name, formula) = text.split_once("=") or (text, "")
+    let p = power_named(name.trim()) or return error("no power is called `{}`: `power` lists them", name.trim())
+    if formula.trim().len() == 0 {
+        return power_line(w, p)
+    }
+    let f = read_formula(formula.trim(), "the formula", 0) or return
+    w.powers.set(p, f)
+    return format!("From now on, {}", power_line(w, p))
 }
 
 /// `help`, or `help <command>`.

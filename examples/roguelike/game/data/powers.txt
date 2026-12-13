@@ -1,0 +1,24 @@
+# How hard each thing strikes or heals, read when the game first asks (`read_powers`,
+# powers.dz): one `name = formula` to a line, every power once.
+#
+# A formula is whole numbers, dice (`3d6` is three six-sided dice, thrown each time),
+# `level` (the experience level of whoever casts it; for a monster, how deep it is met) and
+# `depth` (how deep the level is), joined by + - * /, in brackets, and min(a, b) and
+# max(a, b). Division rounds down, and what a formula gives is never less than nothing.
+
+# Scrolls.
+lightning  = 10 + 2d6 + level / 2
+fireball   = 3d6 + level / 3
+firestorm  = 3d6 + level / 3
+
+# Bolts, from a wand or from a caster.
+fire_bolt  = 2d6 + depth / 2
+frost_bolt = 3d4 + depth / 3
+
+# Traps.
+dart       = 1d4
+flame      = 2d4 + depth / 2
+
+# Healing: a fountain's water, and a shaman's spell on one of its band.
+draught    = 2d6 + level
+mending    = 2d4 + depth

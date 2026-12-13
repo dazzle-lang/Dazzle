@@ -83,11 +83,13 @@ impl World {
         switch kind {
             case Dart {
                 self.afflict(self.player, Lasting{ effect: Effect::Poisoned, turns: 8 })
-                self.hurt(self.player, self.rng.roll(1, 4), none)
+                let damage = self.powers.roll(Power::Dart, &self.monster_caster(), &mut self.rng)
+                self.hurt(self.player, damage, none)
             }
             case Flame {
                 self.afflict(self.player, Lasting{ effect: Effect::Burning, turns: 2, strength: 2 })
-                self.hurt(self.player, self.rng.roll(2, 4), none)
+                let damage = self.powers.roll(Power::Flame, &self.monster_caster(), &mut self.rng)
+                self.hurt(self.player, damage, none)
             }
             case Rune {
                 let to = self.random_free_cell()

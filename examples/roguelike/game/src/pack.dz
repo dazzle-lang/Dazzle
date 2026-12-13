@@ -197,13 +197,15 @@ impl World {
                     return
                 }
                 say!(self.log, "Lightning leaps from your hand.")
-                self.hurt(seen[0], 10 + self.rng.roll(2, 6), self.player)
+                let damage = self.hero_power(Power::Lightning)
+                self.hurt(seen[0], damage, self.player)
             }
             case Fireball {
                 say!(self.log, "Fire bursts around you.")
                 for who in self.monsters_in_sight() {
                     if self.distance_to(who, at) <= 2 {
-                        self.hurt(who, self.rng.roll(3, 6), self.player)
+                        let damage = self.hero_power(Power::Fireball)
+                        self.hurt(who, damage, self.player)
                     }
                 }
             }
@@ -276,7 +278,8 @@ impl World {
         say!(self.log, "Fire storms down.")
         for who in self.monsters_in_sight() {
             if self.distance_to(who, at) <= 2 {
-                self.hurt(who, self.rng.roll(3, 6), self.player)
+                let damage = self.hero_power(Power::Firestorm)
+                self.hurt(who, damage, self.player)
             }
         }
         return true

@@ -39,7 +39,9 @@ autopilot play eight games at once with `w`, and quits with Escape. In play:
 
 The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give`
 a thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
-creatures, `quest` to list the quests or finish one, and `help`. A line that does not parse
+creatures, `quest` to list the quests or finish one, `power` to see how hard each spell,
+bolt and trap strikes or change one (`power dart = 3d6`; the formulas are
+[`game/data/powers.txt`](game/data/powers.txt)), and `help`. A line that does not parse
 says why in the log and changes nothing. Each line is an action like any other, so a saved
 game and a replay carry it.
 

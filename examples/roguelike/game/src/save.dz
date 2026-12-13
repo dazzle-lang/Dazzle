@@ -6,6 +6,9 @@
 //     world <random state> <depth> <turn> <phase> <slain>
 //     bands <count> <the next band's number>
 //     band <number> <morale> <chief alive> <broken> <alarm or not> <x> <y>   then its name
+//     powers <count>                                           then that many lines
+//     power <name> <formula>                                   of the formulas the console
+//                                                              changed
 //     map <width> <height>
 //     <height rows of tiles>
 //     <height rows of 0 and 1: what has been seen>
@@ -34,9 +37,10 @@
 // effects where version 1 had its turns of poison, and added the rest. Version 4 added the
 // quests. Version 5 names a creature by its breed's id, `goblin`, where the breeds were
 // numbered before they were data. Version 6 added war bands: the bands, each actor's, and a
-// quest to break one. Version 7 added fixtures, after each level's traps.
+// quest to break one. Version 7 added fixtures, after each level's traps. Version 8 added the
+// powers the console changed.
 
-const SAVE_VERSION: i64 = 7
+const SAVE_VERSION: i64 = 8
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -214,6 +218,34 @@ fn write_fixtures(out: &mut String, fixtures: &List<Box<Fixture>>) kills out@tex
     }
 }
 
+/// The formulas that are not the game's own: what the console's `power` changed.
+fn write_powers(out: &mut String, powers: &Powers) kills out@text {
+    let game = game_powers()
+    let mut changed = List<Power>()
+    for &p in Power::variants() {
+        if powers.of(p).text != game.of(p).text {
+            changed.push(p)
+        }
+    }
+    out += format!("powers {}\n", changed.len())
+    for &p in changed {
+        out += format!("power {} {}\n", power_word(p), powers.of(p).text)
+    }
+}
+
+/// The game's own formulas, with what a save's `power` lines changed.
+fn read_powers_changed(lines: &mut Lines) !-> Powers {
+    let head = numbers(next_line(lines) or return, "powers", 1) or return
+    let mut powers = game_powers()
+    for _ in 0..head[0] {
+        let line = (next_line(lines) or return).strip_prefix("power ") or return error("a `power` line is wanted")
+        let (name, text) = line.split_once(" ") or return error("a power without a formula")
+        let p = power_named(name) or return error("no power is called `{}`", name)
+        powers.set(p, read_formula(text, "a saved power", 0) or return)
+    }
+    return powers
+}
+
 fn write_quest(out: &mut String, q: &Quest) kills out@text {
     let (what, a, b) = switch q.goal {
         case Slay(&s) {
@@ -267,6 +299,7 @@ impl World {
             let alarm = s.alarm or Point{}
             out += format!("band {} {} {} {} {} {} {}\nname {}\n", b.id, s.morale, s.chief_alive as i32, s.broken as i32, (s.alarm != none) as i32, alarm.x, alarm.y, b.name)
         }
+        write_powers(&mut out, &self.powers)
         write_map(&mut out, &self.map)
         out += format!("actors {}\n", self.actors.len())
         for i, &a in self.actors.values().indexed() {
@@ -656,6 +689,7 @@ pub fn load_text(text: &str) !-> World {
     for &r in bands {
         world.bands.push(Weak<Band>(r))
     }
+    world.powers = read_powers_changed(&mut lines) or return
 
     world.map = read_map(&mut lines) or return
 

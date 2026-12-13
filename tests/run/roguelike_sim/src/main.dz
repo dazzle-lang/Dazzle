@@ -377,7 +377,7 @@ fn fields() {
 
 /// What the console takes (T-0138): each line typed among the autopilot's turns, as the
 /// window's console runs it, and what the log says of it.
-const TYPED: [33]const &str = [
+const TYPED: [40]const &str = [
     "help",
     "help summon",
     "give arrows 20",
@@ -393,6 +393,9 @@ const TYPED: [33]const &str = [
     "goto 1",
     "goto 3",
     "heal 5",
+    "power",
+    "power fire_bolt",
+    "power dart = 2d6 + depth",
     // And those refused, each with its reason, leaving the world as it was.
     "give",
     "give unicorn",
@@ -409,6 +412,10 @@ const TYPED: [33]const &str = [
     "quest done 9",
     "quest finish 1",
     "reveal now",
+    "power unicorn",
+    "power dart = 2d",
+    "power flame = max(level)",
+    "power flame = (1 + 2",
     "frobnicate",
     "help frobnicate",
     "",
@@ -494,6 +501,54 @@ fn halls() {
     println!("halls: 20 levels, {} rooms, every one reached {}", rooms, all)
 }
 
+/// The formulas (`powers.dz`): each one's range for a player of level 3 on level 5, a
+/// thousand throws of each inside it, and what the reader says of formulas and files that
+/// are wrong, at the column where they go wrong.
+fn powers() {
+    let game = game_powers()
+    let caster = Caster{ level: 3, depth: 5 }
+    let mut rng = Rng(5)
+    let mut inside = true
+    for &p in Power::variants() {
+        let f = game.of(p)
+        let (lo, hi) = f.range(&caster)
+        for _ in 0..1000 {
+            let v = f.roll(&caster, &mut rng)
+            inside = inside && v >= lo && v <= hi
+        }
+        println!("powers: {} = {}: {} to {}", power_word(p), f.text, lo, hi)
+    }
+    println!("powers: every throw inside its range {}", inside)
+    for text in [
+        "-(2d6 - 20) * 2",
+        "max(1, min(level, depth)) / 0",
+        "3d0",
+        "level level",
+        "2 * * 3",
+        "dept + 1",
+    ] {
+        let f = read_formula(text, "sim", 0) or { e ->
+            println!("powers: `{}`: {}", text, e.message)
+            continue
+        }
+        let (lo, hi) = f.range(&caster)
+        println!("powers: `{}`: {} to {}", text, lo, hi)
+    }
+    for file in [
+        "dart = 1d4\n",
+        "lightning 2\n",
+        "dart = 1\ndart = 2\n",
+        "# no such\nbolt = 1\n",
+        "flame = 2d4 + dpth\n",
+    ] {
+        let _ = read_powers(file, "powers.txt") or { e ->
+            println!("powers: {}", e.message)
+            continue
+        }
+        println!("powers: a wrong file was read")
+    }
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -521,15 +576,16 @@ fn main() {
     }
     fields()
     halls()
-    // Which seeds climb and are saved deep changes as the game does (T-0138): since the
-    // autopilot goes after what shoots at it, seed 1 wins and seeds 2 and 6 do not.
+    powers()
+    // Which seeds climb and are saved deep changes as the game does (T-0138): since bolts
+    // strike harder deeper down (`powers.txt`), seeds 1, 6 and 8 die and the rest win.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
     // Deeper, where there are shops, traps and more on the go.
     saves(7, 900)
     saves(1, 1300)
-    saves(8, 1700)
+    saves(4, 1700)
     console(3)
     let mut world = World(6)
     advance(&mut world, 50)

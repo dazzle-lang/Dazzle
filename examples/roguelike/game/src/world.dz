@@ -92,6 +92,9 @@ pub struct World {
     /// Every kind of creature, and every piece of gear, as the game's data gives them.
     pub bestiary: Bestiary
     pub armoury:  Armoury
+    /// How hard every spell, bolt and trap strikes (`powers.dz`): the game's own formulas,
+    /// copied, which the console's `power` may change for this world.
+    pub powers: Powers
     /// Every war band mustered so far that has a member left, on any level (`band.dz`): by
     /// `Weak`, so a band goes with its last member, and the next one's number.
     pub bands:     List<Weak<Band>>
@@ -106,6 +109,7 @@ pub struct World {
         self.seed = seed
         bestiary = the_bestiary()
         armoury = the_armoury()
+        powers = game_powers()
         quests = quests_for(seed, &bestiary)
         self.build_level(Actor(bestiary.get("player"), Point{}))
         say!(log, "You enter the dungeon.")

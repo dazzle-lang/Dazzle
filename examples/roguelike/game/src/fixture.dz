@@ -21,7 +21,8 @@ pub enum FixtureKind {
 pub union Boon {
     /// A line for the log.
     Say { text: String }
-    Heal { amount: i32 }
+    /// Health back, by the `draught` formula (`powers.txt`).
+    Draught {}
     /// Every harm on the player ends.
     Cure {}
     Afflict { lasting: Lasting }
@@ -98,7 +99,7 @@ pub struct Fountain : Fixture {
         return format!("A fountain, its water clear: {} draughts left.", uses)
     }
 
-    pub override fn touch(&mut self, hero: &Actor, rng: &mut Rng) -> List<Boon> {
+    pub override fn touch(&mut self, _hero: &Actor, rng: &mut Rng) -> List<Boon> {
         uses -= 1
         let mut out = List<Boon>()
         let roll = rng.range(0, 100)
@@ -118,7 +119,7 @@ pub struct Fountain : Fixture {
             out.push(Boon::Afflict{ lasting: elixir_effect(effect) })
         } else {
             out.push(Boon::Say{ text: String("The water is cold and sweet.") })
-            out.push(Boon::Heal{ amount: rng.roll(2, 6) + hero.level })
+            out.push(Boon::Draught{})
         }
         if uses == 0 {
             out.push(Boon::Say{ text: String("The fountain runs dry.") })
@@ -366,8 +367,9 @@ impl World {
             case Say(&s) {
                 say!(self.log, "{}", s.text)
             }
-            case Heal(h) {
-                let healed = self.hero_mut().heal(h.amount)
+            case Draught {
+                let amount = self.hero_power(Power::Draught)
+                let healed = self.hero_mut().heal(amount)
                 say!(self.log, "You are healed by {}.", healed)
             }
             case Cure {
