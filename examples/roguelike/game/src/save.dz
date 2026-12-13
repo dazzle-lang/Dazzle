@@ -4,12 +4,15 @@
 //
 //     rogue 2
 //     world <random state> <depth> <turn> <phase> <slain>
+//     bands <count> <the next band's number>
+//     band <number> <morale> <chief alive> <broken> <alarm or not> <x> <y>   then its name
 //     map <width> <height>
 //     <height rows of tiles>
 //     <height rows of 0 and 1: what has been seen>
 //     actors <count>
-//     actor <breed> <x> <y> <health> … <items in its pack>     then that many `item` lines,
-//                                                              then its `effect` lines
+//     actor <breed> <x> <y> <health> … <items in its pack> …   then that many `item` lines,
+//                                                              then its `effect` lines; a
+//                                                              band's number, or -1, ends it
 //     loot <count>
 //     loot <x> <y> <price>                                     then one `item` line
 //     item <what> <how much> <and more> <name>
@@ -27,9 +30,10 @@
 // Version 2 (effects, ranged attacks, shops and traps) put the number of an actor's
 // effects where version 1 had its turns of poison, and added the rest. Version 4 added the
 // quests. Version 5 names a creature by its breed's id, `goblin`, where the breeds were
-// numbered before they were data.
+// numbered before they were data. Version 6 added war bands: the bands, each actor's, and a
+// quest to break one.
 
-const SAVE_VERSION: i64 = 5
+const SAVE_VERSION: i64 = 6
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -121,6 +125,15 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
             mind = 4
             goal = k.post
         }
+        case Routed(r) {
+            mind = 5
+            patience = r.turns
+        }
+    }
+    let band = if let &b = a.band {
+        b.id
+    } else {
+        -1
     }
     let wielded = if let i = a.wielded {
         i as i64
@@ -144,7 +157,7 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     }
     out += format!("actor {} {} {} {} {} {} {} {} ", (a.breed or unreachable).id, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
     out += format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn)
-    out += format!("{} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len())
+    out += format!("{} {} {} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len(), band, a.chief as i32)
     for &item in a.pack {
         write_item(out, item)
     }
@@ -202,6 +215,14 @@ fn write_quest(out: &mut String, q: &Quest) kills out@text {
         case Find {
             (3, 0, 0)
         }
+        case Break(&b) {
+            let id = if let &band = b.band {
+                band.id
+            } else {
+                -1
+            }
+            (4, id, 0)
+        }
     }
     out += format!("quest {} {} {} {} {} {}\n", what, a, b, q.progress, q.done as i32, q.reward)
     switch q.goal {
@@ -211,6 +232,9 @@ fn write_quest(out: &mut String, q: &Quest) kills out@text {
         case Slay(&s) {
             let b = s.breed or unreachable
             out += format!("name {}\n", b.id)
+        }
+        case Break(&b) {
+            out += format!("name {}\n", b.name)
         }
         default {}
     }
@@ -222,6 +246,14 @@ impl World {
         let mut out = String()
         out += format!("rogue {}\n", SAVE_VERSION)
         out += format!("world {} {} {} {} {}\n", self.rng.state as i64, self.depth, self.turn, self.phase as i32, self.slain)
+        let bands = self.living_bands()
+        out += format!("bands {} {}\n", bands.len(), self.next_band)
+        for &r in bands {
+            let b = r or unreachable
+            let s = b.state()
+            let alarm = s.alarm or Point{}
+            out += format!("band {} {} {} {} {} {} {}\nname {}\n", b.id, s.morale, s.chief_alive as i32, s.broken as i32, (s.alarm != none) as i32, alarm.x, alarm.y, b.name)
+        }
         write_map(&mut out, &self.map)
         out += format!("actors {}\n", self.actors.len())
         for i, &a in self.actors.values().indexed() {
@@ -357,9 +389,41 @@ fn actor_breed(line: &str, bestiary: &Bestiary) !-> (Rc<Breed>, String) {
     return (breed, format!("actor 0 {}", numbers))
 }
 
-fn read_actor(line: &str, lines: &mut Lines, bestiary: &Bestiary) !-> Actor {
+/// The band numbered `id` among those a save has read.
+fn band_numbered(bands: &List<Rc<Band>>, id: i64) !-> Rc<Band> {
+    for &r in bands {
+        if let &b = r {
+            if b.id as i64 == id {
+                return r.clone()
+            }
+        }
+    }
+    return error("no band is numbered {}", id)
+}
+
+fn read_bands(lines: &mut Lines) !-> (List<Rc<Band>>, i32) {
+    let head = numbers(next_line(lines) or return, "bands", 2) or return
+    let mut out = List<Rc<Band>>()
+    for _ in 0..head[0] {
+        let b = numbers(next_line(lines) or return, "band", 7) or return
+        let rest = (next_line(lines) or return).strip_prefix("name ") or return error("a band has no name")
+        let mut state = BandState{ morale: b[1] as i32, chief_alive: b[2] != 0, broken: b[3] != 0 }
+        if b[4] != 0 {
+            state.alarm = Point{ x: b[5] as i32, y: b[6] as i32 }
+        }
+        out.push(Rc<Band>(Band(b[0] as i32, String(rest), state)))
+    }
+    return (out, head[1] as i32)
+}
+
+fn read_actor(
+    line: &str,
+    lines: &mut Lines,
+    bestiary: &Bestiary,
+    bands: &List<Rc<Band>>
+) !-> Actor {
     let (breed, rest) = actor_breed(line, bestiary) or return
-    let a = numbers(rest.as_str(), "actor", 21) or return
+    let a = numbers(rest.as_str(), "actor", 23) or return
     let mut actor = Actor(breed, Point{ x: a[1] as i32, y: a[2] as i32 })
     actor.hp = a[3] as i32
     actor.max_hp = a[4] as i32
@@ -377,9 +441,16 @@ fn read_actor(line: &str, lines: &mut Lines, bestiary: &Bestiary) !-> Actor {
         }
         case 3 { Mind::Fleeing{} }
         case 4 { Mind::Keeping{ post: goal } }
+        case 5 {
+            Mind::Routed{ turns: a[16] as i32 }
+        }
         default {
             return error("no mind is numbered {}", a[13])
         }
+    }
+    if a[21] >= 0 {
+        actor.band = band_numbered(bands, a[21]) or return
+        actor.chief = a[22] != 0
     }
     for _ in 0..a[18] {
         let item_line = next_line(lines) or return
@@ -471,7 +542,7 @@ fn read_traps(lines: &mut Lines) !-> List<Trap> {
     return traps
 }
 
-fn read_quest(lines: &mut Lines, bestiary: &Bestiary) !-> Quest {
+fn read_quest(lines: &mut Lines, bestiary: &Bestiary, bands: &List<Rc<Band>>) !-> Quest {
     let q = numbers(next_line(lines) or return, "quest", 6) or return
     let goal = switch q[0] {
         case 0 {
@@ -494,6 +565,17 @@ fn read_quest(lines: &mut Lines, bestiary: &Bestiary) !-> Quest {
             let name = line.strip_prefix("name ") or return error("a quest for a thing names none")
             Goal::Find{ name: String(name) }
         }
+        case 4 {
+            let line = next_line(lines) or return
+            let name = line.strip_prefix("name ") or return error("a quest to break a band names none")
+            // A band that is gone is written as -1, and read as a `Weak` to nothing.
+            let mut band: Weak<Band> = null
+            if q[1] >= 0 {
+                let r = band_numbered(bands, q[1]) or return
+                band = Weak<Band>(&r)
+            }
+            Goal::Break{ band: band, name: String(name) }
+        }
         default {
             return error("no quest is of kind {}", q[0])
         }
@@ -514,6 +596,13 @@ pub fn load_text(text: &str) !-> World {
     world.turn = w[2] as i32
     world.phase = Phase::from_value(w[3]) or return error("no phase is numbered {}", w[3])
     world.slain = w[4] as i32
+    // Held here until the end, so a band lives until its members do and the quests are read.
+    let (bands, next_band) = read_bands(&mut lines) or return
+    world.next_band = next_band
+    world.bands.clear()
+    for &r in bands {
+        world.bands.push(Weak<Band>(r))
+    }
 
     world.map = read_map(&mut lines) or return
 
@@ -526,7 +615,7 @@ pub fn load_text(text: &str) !-> World {
         let line = next_line(&mut lines) or return
         let (_, rest) = actor_breed(line, &world.bestiary) or return
         let is_player = (numbers(rest.as_str(), "actor", 20) or return)[17] == 1
-        let actor = read_actor(line, &mut lines, &world.bestiary) or return
+        let actor = read_actor(line, &mut lines, &world.bestiary, &bands) or return
         if !world.map.walkable(actor.at) {
             return error("a save has someone standing in rock")
         }
@@ -566,7 +655,7 @@ pub fn load_text(text: &str) !-> World {
         let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
         for _ in 0..actors[0] {
             let line = next_line(&mut lines) or return
-            let actor = read_actor(line, &mut lines, &world.bestiary) or return
+            let actor = read_actor(line, &mut lines, &world.bestiary, &bands) or return
             if !level.map.walkable(actor.at) {
                 return error("a save has someone standing in rock on level {}", h[0])
             }
@@ -591,7 +680,7 @@ pub fn load_text(text: &str) !-> World {
     let quests = numbers(next_line(&mut lines) or return, "quests", 1) or return
     world.quests.clear()
     for _ in 0..quests[0] {
-        world.quests.push(read_quest(&mut lines, &world.bestiary) or return)
+        world.quests.push(read_quest(&mut lines, &world.bestiary, &bands) or return)
     }
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return
     world.seed = h[0] as u64

@@ -34,6 +34,8 @@ pub struct Breed {
     pub arrows: (i32, i32)? = none
     /// How deep it is met (`Bestiary::random`); `none` for one never drawn.
     pub rank: i32? = none
+    /// Follows a chief in a war band (`band.dz`).
+    pub follower: bool = false
 
     /// Whether it is the player's.
     pub fn is_player(&self) -> bool {
@@ -76,6 +78,22 @@ pub struct Bestiary {
             panic!("the bestiary has no `{}`", id)
         }
         return r
+    }
+
+    /// The breeds that follow a chief and are met as deep as `depth`: those whose rank a
+    /// monster drawn there could reach.
+    pub fn followers(&self, depth: i32) -> List<Rc<Breed>> {
+        let mut out = List<Rc<Breed>>()
+        for &r in breeds {
+            if let &b = r {
+                if let rank = b.rank {
+                    if b.follower && rank <= 12 + depth * 2 {
+                        out.push(r.clone())
+                    }
+                }
+            }
+        }
+        return out
     }
 
     /// A kind of monster fit for `depth`: a number from 0 to 11 plus twice the depth, and the
@@ -263,6 +281,9 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
             case "erratic" {
                 breed.erratic = true
             }
+            case "follower" {
+                breed.follower = true
+            }
             case "bite" {
                 let (name, after) = word_of(rest)
                 let (turns, strength) = word_of(after)
@@ -288,7 +309,7 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
         finished(file, &breed) or return
         out.breeds.push(Rc<Breed>(breed))
     }
-    for id in ["player", "keeper"] {
+    for id in ["player", "keeper", "chieftain"] {
         if out.find(id) == null {
             return error("{}: there is no `{}`", file, id)
         }

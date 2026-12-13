@@ -46,6 +46,7 @@ too.
 | The window, with raylib: a pack screen, a look command, aiming, eight games watched at once, the console on `:` | `examples/roguelike/src/main.dz` |
 | Whole games played headless, eight at once in a `parallel for`, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down; the console typed into a game (`console`) | `tests/run/roguelike_sim/` |
 | The window's loop without the window, for `tools/bench_regions.py`; each game begins with two lines typed at the console | `tests/bench_programs/roguelike_frames/` |
+| War bands: an `Rc<Band>` each member holds, its state behind a `Mutex`, the world's list of them by `Weak`, a quest to break one; a chief's death routs them | `examples/roguelike/game/src/band.dz`; `Mind::Routed` in `actor.dz`, `rally` called from `think` in `ai.dz`, `mourn` from `slay` in `combat.dz`, `Goal::Break` in `quest.dz`, the `bands` section of a save in `save.dz` |
 | The game's macros: `say!` for a log line, `#table` for a function that is a table of an enum's variants | `examples/roguelike/game/src/macros.dz` |
 
 ## Every feature, where a game wants it (from 2026-12-13)
@@ -68,6 +69,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | Feature | Where in the game | Commit |
 |---|---|---|
 | `macro … -> stmt` with a format string handed on, a `decl` macro with a `syntax` row, `#for` and `#if` | `say!(self.log, "You hit the {}.", name)`, 72 log lines; `#table effect_name(Effect) -> const &str { Poisoned => "poisoned", … }` for the seven enum-to-text functions | macros |
+| `Rc` shared and written through a `Mutex`, `Weak` that keeps nothing alive, `Weak::guard`, `Rc` counts, a closure `view fn(s: &mut BandState) kills s.alarm` | war bands (`band.dz`): a goblin chieftain and followers share an `Rc<Band>`, call each other when one sees the player, fight harder while the chief lives and run when it dies or enough of them have; the world lists its bands by `Weak`, a quest to break one holds a `Weak`; saved (version 6) | bands |
 
 ## Next, from 2026-12-06: six features toward 10,000 lines
 

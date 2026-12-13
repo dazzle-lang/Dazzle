@@ -14,6 +14,8 @@
 #   bite     what its bite leaves on whoever it hurts: an effect, its turns, its strength
 #   bolt     what it casts from afar, now and then
 #   arrows   carries a quiver of arrows: from the first number up to the second
+#   follower follows a chief in a war band (band.dz), once the levels are deep enough
+#            for its rank
 #   rank     how deep it is met: a monster is drawn as a number from 0 to 11 plus twice the
 #            depth, and the first breed, in this file's order, whose rank is above it
 #            appears. A breed with no rank is never drawn.
@@ -58,6 +60,7 @@ defense  1
 sight    7
 xp       5
 coward
+follower
 rank     10
 
 breed archer
@@ -71,6 +74,7 @@ reach    5
 xp       7
 coward
 arrows   2 7
+follower
 rank     12
 
 breed spider
@@ -94,6 +98,7 @@ sight    8
 xp       16
 coward
 bolt     frost
+follower
 rank     15
 
 breed orc
@@ -104,6 +109,7 @@ attack   5
 defense  2
 sight    7
 xp       12
+follower
 rank     16
 
 breed beetle
@@ -147,6 +153,16 @@ defense  4
 sight    10
 xp       40
 rank     1000
+
+# A war band's chief, never met alone: `rank` is left out.
+breed chieftain
+name     goblin chieftain
+glyph    G
+health   20
+attack   5
+defense  2
+sight    9
+xp       45
 
 breed keeper
 name     shopkeeper

@@ -210,6 +210,10 @@ fn draw_panel(world: &World) {
         rl::DrawText(line.as_cstr(), x, y, 16, effect_color(l.effect))
         y += 18
     }
+    for &line in world.bands_in_sight() {
+        rl::DrawText(line.as_cstr(), x, y, 16, rl::ORANGE)
+        y += 18
+    }
     y += 6
     for i, &item in hero.pack.indexed() {
         let held = hero.wielded == i || hero.worn == i || hero.launcher == i

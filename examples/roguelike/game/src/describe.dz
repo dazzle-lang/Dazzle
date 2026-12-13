@@ -21,6 +21,7 @@ fn mind_word(a: &Actor) -> const &str {
         case Hunting { "hunting you" }
         case Fleeing { "fleeing" }
         case Keeping { "minding the shop" }
+        case Routed { "running for its life" }
     }
 }
 
@@ -48,6 +49,14 @@ impl World {
                     out.push_str("You")
                 } else {
                     out += format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a))
+                    if let &band = a.band {
+                        let role = if a.chief {
+                            "chief"
+                        } else {
+                            "one"
+                        }
+                        out += format!(", {} of {}", role, band.title())
+                    }
                 }
                 for &l in a.effects {
                     out += format!(", {}", effect_name(l.effect))

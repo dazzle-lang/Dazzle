@@ -1,22 +1,30 @@
-seed 1: won on level 6 after 2327 turns, 137 slain, level 15, 79 gold, 1 cast, 999 lines
-  quests done: slay 4 of the goblin; reach level 5; see 2900 places
-seed 2: died on level 4 after 1160 turns, 44 slain, level 6, 56 gold, 1 cast, 342 lines
-  quests done: slay 6 of the bat; reach level 3; see 2400 places; find a potion of speed
-seed 3: died on level 5 after 1453 turns, 77 slain, level 9, 35 gold, 1 cast, 640 lines
-  quests done: slay 5 of the cave spider; see 2400 places; find a healing potion
-seed 4: died on level 1 after 121 turns, 3 slain, level 1, 0 gold, 0 cast, 31 lines
+seed 1: died on level 2 after 466 turns, 18 slain, level 3, 82 gold, 0 cast, 147 lines
+  quests done: slay 4 of the goblin
+  bands: 0 mustered, 0 with someone left, 0 of them broken
+seed 2: died on level 4 after 1352 turns, 52 slain, level 7, 265 gold, 1 cast, 489 lines
+  quests done: slay 6 of the bat; reach level 3; see 2400 places; find a potion of speed; break the Howling Pit; break the Rotten Teeth
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+seed 3: won on level 6 after 2324 turns, 101 slain, level 12, 294 gold, 0 cast, 702 lines
+  quests done: slay 5 of the cave spider; reach level 6; see 2400 places; find a healing potion; break the Red Hand; break the Burning Eye
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+seed 4: died on level 2 after 411 turns, 17 slain, level 3, 10 gold, 0 cast, 143 lines
   quests done: none
-seed 5: died on level 2 after 300 turns, 10 slain, level 2, 52 gold, 1 cast, 78 lines
-  quests done: find a potion of might
-seed 6: died on level 3 after 865 turns, 42 slain, level 5, 132 gold, 0 cast, 283 lines
-  quests done: slay 4 of the goblin; see 2800 places; find a scroll of fire
-seed 7: won on level 6 after 2234 turns, 119 slain, level 13, 145 gold, 1 cast, 833 lines
+  bands: 0 mustered, 0 with someone left, 0 of them broken
+seed 5: won on level 6 after 2320 turns, 101 slain, level 12, 452 gold, 3 cast, 693 lines
+  quests done: reach level 6; see 2500 places; find a potion of might; break the Grey Wolves; break the Howling Pit
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+seed 6: won on level 6 after 1945 turns, 97 slain, level 11, 285 gold, 4 cast, 655 lines
+  quests done: slay 4 of the goblin; reach level 6; see 2800 places; find a scroll of fire; break the Bloody Moon; break the Red Hand
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+seed 7: won on level 6 after 2082 turns, 103 slain, level 12, 275 gold, 1 cast, 776 lines
   quests done: slay 4 of the goblin; reach level 5; see 3000 places
-seed 8: won on level 6 after 2227 turns, 116 slain, level 13, 143 gold, 1 cast, 852 lines
-  quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
-seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 300
-seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
-seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+  bands: 0 mustered, 0 with someone left, 0 of them broken
+seed 8: won on level 6 after 2371 turns, 128 slain, level 14, 182 gold, 2 cast, 1013 lines
+  quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion; break the Black Banner
+  bands: 1 mustered, 0 with someone left, 0 of them broken
+seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 6: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 7: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
 field:    1    1    1    2    #    9    9    9    9    9   10   11   12   13     -16  -16  -16  -24    # -108 -108 -108 -108 -116 -126 -136 -146 -156
 field:    1    0    1    2    #    8    8    8    8    9   10   11   12   13     -26  -26  -26  -26    #  -98  -98  -98 -106 -116 -126 -136 -146 -156
 field:    1    1    1    2    #    7    7    7    8    9   10   11   12   13     -26  -36  -36  -36    #  -88  -88  -96 -106 -116 -126 -136 -146 -156
@@ -27,9 +35,9 @@ flees: (2, 2) (2, 3) (3, 4) (4, 5) (5, 5) (6, 5) (7, 5) (8, 5) (9, 5) (10, 5) (1
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 6: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop false, 3 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1100
-seed 1: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
-seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 4 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
+seed 7: saved on level 3 at turn 900 with 0 effects, 2 traps, a shop false, 3 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1100
+seed 1: saved on level 2 at turn 466 with 1 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 466
+seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 5 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
 console: help: give <thing> [count]: puts a thing in the pack, or so much gold or so many arrows
 console: help: goto <level> | goto <x> <y>: takes you to a level, as it was left, or to a place on this one
 console: help: reveal: shows the whole level
@@ -44,7 +52,7 @@ console: give healing potion 2: Your pack holds 2 more: healing potion.
 console: give gold 50: 50 gold appears in your purse.
 console: give wand of frost: A wand of frost appears in your pack.
 console: reveal: The level lies open to you: 1039 places more.
-console: heal: You are healed by 4, to 30 of 30, and 0 harms cured.
+console: heal: You are healed by 3, to 30 of 30, and 0 harms cured.
 console: summon rat 3: 3 answer the call: rat.
 console: quest: 1. slay 5 of the cave spider: 0 of 5, for 40 gold
 console: quest: 2. reach level 6: 1 of 6, for 60 gold
@@ -68,14 +76,14 @@ console: goto x 4: goto: `x` is not a number, for a column
 console: summon dragon: summon: no creature is called `dragon`
 console: summon rat 20: summon: at most 8 at once, not 20
 console: heal some: heal: `some` is not a number, for an amount
-console: quest done 9: quest: a quest's number must be from 1 to 4, not 9
+console: quest done 9: quest: a quest's number must be from 1 to 6, not 9
 console: quest finish 1: quest: `quest finish 1`: write `quest` or `quest done <number>`
 console: reveal now: reveal: `reveal` takes nothing, not `now`
 console: frobnicate: No command is called `frobnicate`: `help` lists them.
 console: help frobnicate: help: no command is called `frobnicate`
 console: : An empty line does nothing: `help` lists the commands.
 console: up from level 6 to 5, on its stairs down true
-console: 35 commands, level 5 at turn 1700: replays true, reads back the same true, plays on the same true
+console: 35 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On a doorway.

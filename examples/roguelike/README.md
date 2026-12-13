@@ -3,7 +3,8 @@
 ![The dungeon, half explored](screenshot.png)
 
 A dungeon crawler: six generated levels, a field of view, monsters that sleep, hunt, flee
-and wander, some that poison, burn, slow or cast from afar, a pack of potions, elixirs,
+and wander, some that poison, burn, slow or cast from afar, goblin war bands that hunt as
+one under a chieftain and break when it falls, a pack of potions, elixirs,
 scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
 stairs that lead down and at last out, and back up to a level just as it was left, and
 quests that pay in gold. When a game ends, it is played again from its seed under how it

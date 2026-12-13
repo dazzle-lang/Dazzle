@@ -91,6 +91,9 @@ impl World {
         let apart = me.at.distance(hero_at)
         let sees = apart <= b.sight && self.map.is_visible(me.at)
         me.mind = next_mind(me, hero_at, sees, &mut self.rng)
+        if me.band != null {
+            rally(me, sees, hero_at)
+        }
 
         switch me.mind {
             case Asleep {}
@@ -128,7 +131,7 @@ impl World {
                 }
                 let _ = self.step(who, dir)
             }
-            case Fleeing {
+            case Fleeing, Routed {
                 let dir = self.flee_step(me.at)
                 if dir.is_zero() {
                     // Cornered: it turns and bites.
@@ -181,6 +184,12 @@ fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
         }
         case Keeping(k) {
             return Mind::Keeping{ post: k.post }
+        }
+        case Routed(r) {
+            if r.turns <= 0 {
+                return Mind::Wandering{ goal: me.at }
+            }
+            return Mind::Routed{ turns: r.turns - 1 }
         }
     }
 }

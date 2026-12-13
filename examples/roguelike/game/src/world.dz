@@ -88,6 +88,10 @@ pub struct World {
     /// Every kind of creature, and every piece of gear, as the game's data gives them.
     pub bestiary: Bestiary
     pub armoury:  Armoury
+    /// Every war band mustered so far that has a member left, on any level (`band.dz`): by
+    /// `Weak`, so a band goes with its last member, and the next one's number.
+    pub bands:     List<Weak<Band>>
+    pub next_band: i32 = 0
 
     pub World(seed: u64) {
         map = Map(1, 1)
@@ -135,6 +139,13 @@ pub struct World {
                 if at != level.stairs {
                     let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng, &armoury) })
                 }
+            }
+        }
+        // A war band camps in a room of its own, not where the player arrives or a shop is.
+        if level.rooms.len() > 2 {
+            let r = rng.range(1, level.rooms.len() as i32) as usize
+            if shop_room != r {
+                self.muster(&level.rooms[r], level.stairs)
             }
         }
         map = level.map

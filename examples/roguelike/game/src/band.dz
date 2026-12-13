@@ -1,0 +1,257 @@
+// War bands (T-0138): goblins and their kin who came to a level together under a chief. Each
+// member holds the band's `Rc`, so a band lasts while any of them lives, on the level the
+// player is on or on one kept behind. The world knows the bands it has mustered only by
+// `Weak`, which keeps none of them alive: a band whose last member dies is gone from the list
+// without anyone taking it out. A quest to break a band holds a `Weak` too.
+//
+// What a band knows changes as it fights, and is behind a `Mutex`, changed through `&Band`:
+// nothing writes through an `Rc<Band>` itself. The checker takes every `Rc<Band>` made by
+// `muster` as one value (spec §14.5, §22.4), so a write through one in one world would be a
+// write in every other, and the sim's eight games, each with bands of its own, could not be
+// played side by side (DZ0430). A lock is what makes a value shared between threads safe to
+// change, and an uncontended one costs a few nanoseconds.
+
+/// The first level a band may be met on.
+const BAND_FROM: i32 = 3
+
+/// The chance in a hundred that a level has a band, from `BAND_FROM` down.
+const BAND_CHANCE: i32 = 40
+
+/// How long a broken band's members run before each fends for itself.
+pub const ROUT_TURNS: i32 = 15
+
+const BAND_NAMES: [10]const &str = [
+    "Red Hand",
+    "Broken Tusk",
+    "Grey Wolves",
+    "Bloody Moon",
+    "Iron Jaw",
+    "Black Banner",
+    "Rotten Teeth",
+    "Burning Eye",
+    "Split Skull",
+    "Howling Pit",
+]
+
+/// What a band knows, which changes as it fights. Plain data: `Band::state` hands out a copy.
+pub struct BandState {
+    /// Whether the chief still lives: a band holds while it does.
+    pub chief_alive: bool = true
+    /// How many of its members it can lose before it breaks: one for each follower.
+    pub morale: i32 = 0
+    /// Broken: whoever is left fends for themselves, and no longer calls the others.
+    pub broken: bool = false
+    /// Where a member last saw the player: every member hears it, and the band hunts as one.
+    pub alarm: Point? = none
+}
+
+/// Creatures that came together, and fight together while their chief lives.
+pub struct Band {
+    /// The band's number in its world, which a save writes for each member.
+    pub id:   i32 = 0
+    pub name: String
+    m_state:  Mutex<BandState> = Mutex<BandState>(BandState{})
+
+    pub Band(id: i32, name: String, state: BandState) {
+        self.id = id
+        self.name = name
+        m_state = Mutex<BandState>(state)
+    }
+
+    /// What the player reads: `the Red Hand`.
+    pub fn title(&self) -> String {
+        return format!("the {}", name)
+    }
+
+    /// What it knows now, a copy.
+    pub fn state(&self) -> BandState {
+        let held = m_state.lock()
+        return held.get()
+    }
+
+    /// Change what it knows, under its lock.
+    pub fn update(&self, change: view fn(s: &mut BandState) kills s.alarm) {
+        let mut held = m_state.lock()
+        change(held.get_mut())
+    }
+}
+
+/// Whether `a` is a member of a band that has not broken.
+pub fn in_band(a: &Actor) -> bool {
+    if let &b = a.band {
+        return !b.state().broken
+    }
+    return false
+}
+
+/// What `me`, a member of a band, makes of what it sees: it calls the others when it sees
+/// the player at `hero_at`, and answers when another has called.
+pub fn rally(me: &mut Actor, sees: bool, hero_at: Point) kills me.mind {
+    let mut alarm: Point? = none
+    if let &b = me.band {
+        let state = b.state()
+        if state.broken {
+            return
+        }
+        if sees {
+            b.update(fn(s) { s.alarm = hero_at })
+            return
+        }
+        alarm = state.alarm
+    }
+    let at = alarm or return
+    switch me.mind {
+        case Asleep, Wandering {
+            me.mind = Mind::Hunting{ last_seen: at, patience: 20 }
+        }
+        default {}
+    }
+}
+
+impl World {
+    /// Every band the world has mustered that has a member left, on any level, in the order
+    /// they were mustered: each a strong `Rc` for as long as the caller holds it.
+    pub fn living_bands(&self) -> List<Rc<Band>> {
+        let mut out = List<Rc<Band>>()
+        for &w in self.bands {
+            // What `or` and `if let` hold while they look: a strong `Rc`, null once the
+            // band is gone.
+            let r = w.guard()
+            if r != null {
+                out.push(r)
+            }
+        }
+        return out
+    }
+
+    /// The bands on this level the player has seen a member of, in words for the panel:
+    /// `the Red Hand: 3, chief` while the chief lives, `broken` once it has run.
+    pub fn bands_in_sight(&self) -> List<String> {
+        let mut out = List<String>()
+        for &r in self.living_bands() {
+            let b = r or unreachable
+            let mut here = 0
+            let mut seen = false
+            for &a in self.actors.values() {
+                if let &mine = a.band {
+                    if mine.id == b.id {
+                        here += 1
+                        seen = seen || self.map.is_visible(a.at)
+                    }
+                }
+            }
+            if !seen {
+                continue
+            }
+            let state = b.state()
+            let how = if state.broken {
+                "broken"
+            } else if state.chief_alive {
+                "chief"
+            } else {
+                "leaderless"
+            }
+            out.push(format!("{}: {}, {}", b.title(), here, how))
+        }
+        return out
+    }
+
+    /// Forget the bands nobody is left in.
+    fn prune_bands(&mut self) kills self.bands@items {
+        let mut i: usize = 0
+        while i < self.bands.len() {
+            if self.bands[i].is_null() {
+                let _ = self.bands.remove(i)
+            } else {
+                i += 1
+            }
+        }
+    }
+
+    /// A band for `room`, if this level has one: a chief and its followers, asleep where they
+    /// stand, sharing one `Band`; and a quest to break it.
+    fn muster(
+        &mut self,
+        room: &Room,
+        stairs: Point
+    ) kills self.actors@items, self.bands@items, self.quests@items {
+        if self.depth < BAND_FROM || !self.rng.chance(BAND_CHANCE) {
+            return
+        }
+        let followers = self.bestiary.followers(self.depth)
+        if followers.is_empty() {
+            return
+        }
+        self.next_band += 1
+        // Seven is prime to ten, so no two of a game's first ten bands share a name.
+        let name = BAND_NAMES[((self.seed % 10) as i32 + self.next_band * 7) as usize % BAND_NAMES.len]
+        let count = 1 + self.rng.range(0, self.depth / 2)
+        let band = Rc<Band>(Band(self.next_band, String(name), BandState{ morale: count }))
+        let mut placed = 0
+        for i in 0..count + 1 {
+            let at = room.random_cell(&mut self.rng)
+            if at == stairs || self.actor_at(at) != none {
+                continue
+            }
+            let breed = if i == 0 {
+                self.bestiary.get("chieftain")
+            } else {
+                followers[self.rng.range(0, followers.len() as i32) as usize].clone()
+            }
+            let mut member = Actor(breed, at)
+            member.band = band.clone()
+            member.chief = i == 0
+            if let (from, to) = (member.breed or unreachable).arrows {
+                member.pack.push(arrows(self.rng.range(from, to)))
+            }
+            if i == 0 {
+                member.gold = self.rng.roll(self.depth, 10)
+            }
+            let _ = self.actors.insert(member)
+            placed += 1
+        }
+        if placed == 0 {
+            return
+        }
+        self.bands.push(Weak<Band>(&band))
+        let title = (band or unreachable).title()
+        self.quests.push(Quest{ goal: Goal::Break{ band: Weak<Band>(&band), name: title }, reward: 25 + self.depth * 10 })
+    }
+
+    /// A member of a band has died, `chief` if it led it: the band loses heart, and breaks
+    /// when it has none left or its chief is dead. Those of it on this level run.
+    fn mourn(&mut self, band: Rc<Band>, chief: bool) kills self.actors[*].mind, self.log@lines {
+        let b = band or return
+        if b.state().broken {
+            return
+        }
+        b.update(fn(s) {
+            s.morale -= 1
+            if chief {
+                s.chief_alive = false
+            }
+            if !s.chief_alive || s.morale <= 0 {
+                s.broken = true
+                s.alarm = none
+            }
+        })
+        if !b.state().broken {
+            return
+        }
+        let mut routed = 0
+        for &mut a in self.actors.values_mut() {
+            if let &mine = a.band {
+                if mine.id == b.id {
+                    a.mind = Mind::Routed{ turns: ROUT_TURNS }
+                    routed += 1
+                }
+            }
+        }
+        if chief {
+            say!(self.log, "With its chief dead, {} breaks: {} flee.", b.title(), routed)
+        } else {
+            say!(self.log, "{} has lost heart: {} flee.", b.title(), routed)
+        }
+        self.note_broken()
+    }
+}

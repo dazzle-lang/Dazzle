@@ -42,7 +42,14 @@ impl World {
     /// One blow from `attacker` at `target`, which may miss, and may kill.
     pub fn strike(&mut self, attacker: Key<Actor>, target: Key<Actor>) kills self {
         let by = self.actors.get(attacker) or return
-        let power = by.power()
+        let mut power = by.power()
+        // A band whose chief lives fights the harder for it.
+        if let &band = by.band {
+            let state = band.state()
+            if state.chief_alive && !state.broken {
+                power += 1
+            }
+        }
         let by_name = by.name()
         let victim = self.actors.get_mut(target) or return
         let name = victim.name()
@@ -107,6 +114,10 @@ impl World {
         self.slain += 1
         let b = dead.breed or unreachable
         self.note_slain(b)
+        if dead.band != null {
+            self.mourn(std::take(&mut dead.band), dead.chief)
+            self.prune_bands()
+        }
         loop {
             let item = dead.pack.pop() or break
             let _ = self.loot.insert(Loot{ at: dead.at, item: item })

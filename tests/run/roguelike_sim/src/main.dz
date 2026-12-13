@@ -49,6 +49,18 @@ fn broken(world: &World) -> String {
                 }
             }
         }
+        // Only a band that has broken runs as one.
+        switch a.mind {
+            case Routed {
+                if in_band(a) || a.band == null {
+                    return format!("the {} is routed, and its band holds", a.name())
+                }
+            }
+            default {}
+        }
+        if a.chief && a.band == null {
+            return format!("the {} leads no band", a.name())
+        }
         if a.is("keeper") && a.is_peaceful() {
             let shop = world.shop or return String("a shopkeeper keeps no shop")
             if !shop.room.contains(a.at) {
@@ -87,7 +99,14 @@ fn quest_state(world: &World) -> List<(i32, bool)> {
 /// What is wrong with the quests since `before`, or an empty text: progress never goes down,
 /// a quest done stays done, and no `Slay` quest counts more than have been slain.
 fn quests_broken(before: &List<(i32, bool)>, world: &World) -> String {
+    if world.quests.len() < before.len() {
+        return String("a quest is gone")
+    }
     for i, &q in world.quests.indexed() {
+        // A quest begun this turn, to break a band met on a new level.
+        if i >= before.len() {
+            continue
+        }
         let (progress, done) = before[i]
         if q.progress < progress {
             return format!("the quest to {} went back", goal_text(&q.goal))
@@ -179,6 +198,14 @@ fn play(seed: u64, turns: i32) -> String {
     let hero = world.hero()
     let mut said = format!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} cast, {} lines\n", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, casts(&world), world.log.total())
     said += format!("  quests done: {}\n", quests_done(&world))
+    let bands = world.living_bands()
+    let mut broken_bands = 0
+    for &r in bands {
+        if (r or unreachable).state().broken {
+            broken_bands += 1
+        }
+    }
+    said += format!("  bands: {} mustered, {} with someone left, {} of them broken\n", world.next_band, bands.len(), broken_bands)
     if !fault.is_empty() {
         said += format!("  broken: {}\n", fault)
     }

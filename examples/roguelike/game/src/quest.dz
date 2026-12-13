@@ -12,6 +12,9 @@ pub union Goal {
     Explore { cells: i32 }
     /// Pick up a thing of this name.
     Find { name: String }
+    /// Break a war band: kill its chief, or enough of it that it loses heart. The quest
+    /// does not keep the band alive, so a band killed to the last is broken too.
+    Break { band: Weak<Band>, name: String }
 }
 
 pub struct Quest {
@@ -53,7 +56,7 @@ pub fn quest_target(q: &Quest) -> i32 {
         case Slay(&s) { s.wanted }
         case Reach(r) { r.depth }
         case Explore(e) { e.cells }
-        case Find { 1 }
+        case Find, Break { 1 }
     }
 }
 
@@ -72,6 +75,9 @@ pub fn goal_text(goal: &Goal) -> String {
         }
         case Find(&f) {
             format!("find a {}", f.name)
+        }
+        case Break(&b) {
+            format!("break {}", b.name)
         }
     }
 }
@@ -140,6 +146,26 @@ impl World {
             switch quests[i].goal {
                 case Find(&f) {
                     if f.name.as_str() == name {
+                        quests[i].progress = 1
+                    }
+                }
+                default {}
+            }
+        }
+        self.pay_quests()
+    }
+
+    /// A war band has broken: each quest to break a band that is broken, or gone, is done.
+    fn note_broken(&mut self) kills self.log@lines {
+        for i in 0..quests.len() {
+            switch quests[i].goal {
+                case Break(&b) {
+                    let broken = if let &band = b.band {
+                        band.state().broken
+                    } else {
+                        true
+                    }
+                    if broken {
                         quests[i].progress = 1
                     }
                 }

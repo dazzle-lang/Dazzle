@@ -6,7 +6,7 @@ pub enum TrapKind {
     Dart
     /// A jet of flame.
     Flame
-    /// A rune that throws the player elsewhere on the level.
+    /// A rune that throws the player elsewhere on the level, once.
     Rune
     /// A bell that wakes every monster on the level and tells it where the player is.
     Bell
@@ -92,7 +92,10 @@ impl World {
             case Rune {
                 let to = self.random_free_cell()
                 self.hero_mut().at = to
-                say!(self.log, "The rune flares, and you are elsewhere.")
+                // Spent, it fades: a rune in the only way on would otherwise throw the
+                // player back for ever.
+                let _ = self.traps.remove(i)
+                say!(self.log, "The rune flares and fades, and you are elsewhere.")
             }
             case Bell {
                 let mut woken = 0

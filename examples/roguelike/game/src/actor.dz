@@ -13,6 +13,8 @@ pub union Mind {
     Fleeing {}
     /// Minding a shop from `post`, at peace with everyone until someone hurts it.
     Keeping { post: Point }
+    /// One of a broken band, running for `turns` more whatever its health.
+    Routed { turns: i32 }
 }
 
 /// The player or a monster.
@@ -42,6 +44,11 @@ pub struct Actor {
     pub gold:  i32 = 0
     pub xp:    i32 = 0
     pub level: i32 = 1
+    /// The war band it came with, shared with every other member (`band.dz`); null for a
+    /// creature on its own.
+    pub band: Rc<Band>
+    /// Whether it leads its band.
+    pub chief: bool = false
 
     pub Actor(breed: Rc<Breed>, at: Point) {
         let b = breed or panic!("an actor of no breed")
