@@ -16,7 +16,9 @@ struct Shelf<T> {
     // The constructor: named after the struct, no return type.
     pub Shelf(label: const &str, cap: usize) {
         self.label = label
-        m_data = unsafe { self.take(cap) }
+        m_data = unsafe {
+            self.take(cap)
+        }
         m_cap = cap
     }
 
@@ -58,7 +60,9 @@ struct Shelf<T> {
             }
         }
         self.give_back()
-        m_data = unsafe { data }
+        m_data = unsafe {
+            data
+        }
         m_cap = cap
     }
 
@@ -110,7 +114,9 @@ impl<T> Drop for Shelf<T> {
 impl<T: Clone> Clone for Shelf<T> {
     fn clone(&mut self, other: &Self) {
         label = other.label
-        m_data = unsafe { self.take(other.m_cap) }
+        m_data = unsafe {
+            self.take(other.m_cap)
+        }
         unsafe {
             for i in 0..other.m_len {
                 construct(m_data[i], other.m_data[i].clone())
