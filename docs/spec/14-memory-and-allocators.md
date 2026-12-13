@@ -862,14 +862,16 @@ decide whether a program compiles.
   check, and the value goes to the heap.
 - **What code running at the same time receives** is never in a region another thread may
   be growing (§22.6). What it is lent `&mut` is in a shared region. What it is given by
-  value, and what a pass of a `parallel for` makes, is on the heap. What a worker makes and
-  keeps is in its own region pool. (D-0096, D-0161)
+  value, and what a pass of a `parallel for` makes in its own body, is on the heap. A
+  function the pass calls places what it makes in the worker's own regions, as on any thread.
+  (D-0096, D-0161)
 - **A value's owned parts live where the value lives.** A constructor and `clone` build into
   wherever `self` is placed.
 - **A clone is a value of its own**, placed like any other, never where the value it copies
   lives: `let names = other.names.clone()` builds its copy in a region when it outlives
-  none. A clone made by assignment, or by C or C++ code the compiler does not see, is on the
-  heap. (D-0091)
+  none, and `names = other.names.clone()` builds it where `names` lives, as any value
+  assigned to a local is. One made by C or C++ code the compiler does not see is on the heap.
+  (D-0091)
 - **A value stored into a container lives where the container lives**: what `names.push(…)`
   or `map.insert(…)` is given, when the container is a local of the function. It goes to the
   heap instead when it is taken back out (`pop`, `remove`) and kept somewhere the region

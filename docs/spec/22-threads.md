@@ -399,9 +399,11 @@ it**: its memory is that thread's (§14.6). So what another thread may grow is n
   opened and ended with it, which any thread may grow, each allocation taking a lock.
 - **The heap.** What a parallel call is given by value, and what it builds there, is placed as
   for code the compiler cannot see (§14.6): on the heap. So is what a pass of a `parallel for`
-  makes, since a pass runs on a worker, and a value `spawn` takes, since it outlives every
-  region.
-- **The worker's pool.** Each worker has its own region pool for what it makes and keeps.
+  makes in its own body, even what dies with the pass, since the pass runs on a worker, and a
+  value `spawn` takes, since it outlives every region.
+- **The worker's regions.** Each worker has its own region stack, which only it grows. A
+  function a pass calls places what it makes there, as a function does on any thread: in its
+  own region when the value dies with the call.
 
 A container that reaches a `parallel` call or a `parallel for` from further out, through a
 parameter, is placed by a caller that cannot see the block. `lends` in the signature tells it

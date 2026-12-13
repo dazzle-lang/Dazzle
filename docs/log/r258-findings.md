@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A clone assigned to a local; where a pass's values go (T-0604; 2026-12-13)
+
+`kept = other.clone()` was copied to the heap, unlisted. A copy assigned to a local is now a
+placement site, as one a `let` takes is, so it goes where the local lives, and to the heap
+only when the placement rules send it there (a loop, a result). §22.6 now says where a
+`parallel for` pass's values go: its own body's on the heap, its callees' in the worker's
+regions.
+
 ## `a & b == c` needs parentheses; the built rules settled (T-0599; 2026-12-12)
 
 The rules the spec had proposed and the compiler built are settled as built (D-0168, with

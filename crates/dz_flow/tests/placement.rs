@@ -1037,10 +1037,15 @@ fn main() {
     refused("into_element", 0, "stored in `lists[…]`");
     refused("condition", 0, "made on every pass of a loop");
     refused("optional", 0, "returned");
-    // A copy carries no region: `h.items` copied into `outer` leaves both in place.
+    // A copy carries no region: `h.items` copied into `outer` leaves both in place, and the
+    // copy is built where `outer` lives, as a value assigned to it is (T-0604).
     assert_eq!(
         decisions(&a, &p, "kept_inside"),
-        ["List<i32>: region: `kept_inside`", "List<i32>: region: `kept_inside`"]
+        [
+            "List<i32>: region: `kept_inside`",
+            "List<i32>: region: `kept_inside`",
+            "a copy of `h.items`: region: `kept_inside`"
+        ]
     );
 }
 

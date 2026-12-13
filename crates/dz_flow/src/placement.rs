@@ -2253,10 +2253,13 @@ impl<'a> Cx<'a> {
         match self.up.get(&e) {
             Some(Up::Stmt(s)) => match self.body.stmt(*s).kind {
                 hir::StmtKind::Let { init: Some(init), .. } => init == e,
+                // `kept = other.clone()`: a value assigned to a local lives where the local
+                // lives, a copy as much as a call's result (spec §14.6, T-0604).
                 hir::StmtKind::Assign { target, value, op: hir::AssignOp::Assign, .. } => {
                     value == e
-                        && matches!(self.body.owner, BodyOwner::Copy(_))
-                        && self_field(self.body, target)
+                        && (matches!(self.body.expr(target).kind, hir::ExprKind::Local(_))
+                            || matches!(self.body.owner, BodyOwner::Copy(_))
+                                && self_field(self.body, target))
                 }
                 _ => false,
             },
