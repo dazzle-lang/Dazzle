@@ -145,10 +145,31 @@ a pointer and nothing else. What is move-only is the struct that declares the fi
 that is the thing with a `drop` to run. Otherwise `if handle != null` inside `File`'s `drop`
 would move out of `self`.
 
-**Acquiring ownership is an ordinary assignment.** A plain `^T` may be stored into an
-`own ^T` field: that is what keeping the pointer a C library's create function or `malloc`
-returned (§14, §15) means. The reverse is allowed too, since an `own ^T` satisfies a `^T`,
-so `own` narrows nothing where the pointer is used.
+**An `own` field takes only a pointer nothing else owns.** Its `drop` frees what it holds, so
+a pointer stored in two owners is freed twice. With no `unsafe`, an `own ^T` field takes
+`null`, the result of a C function its recipe lists in `owns` (a create function, or
+`malloc`: §15.1), or another `own` handed over by `take(&mut …)` or `replace(&mut …, …)`,
+which leave the place they took it from empty. Anything else stored into one, a copy of
+another owner's pointer or a getter's result its library still owns, needs `unsafe`
+(`DZ0528`): that is where the program takes ownership on its own word, as Rust's
+`Box::from_raw` does. A pointer that is not the program's to free is kept as a plain `^T`,
+which has no `drop`. The other way is free: an `own ^T` satisfies a `^T`, so `own` narrows
+nothing where the pointer is used. (T-0616)
+
+```dz error=DZ0528
+struct Buffer {
+    pub data: own ^mut u8 = null
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {}
+}
+
+fn main() {
+    let a = Buffer{}
+    let b = Buffer{ data: a.data }   // error: `a` owns this pointer too
+}
+```
 
 ## 6.4 Move semantics
 

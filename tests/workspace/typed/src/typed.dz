@@ -439,8 +439,17 @@ pub struct Owner {
     m_slot: own ^mut i32
     pub tag: i32
 
+    // §6.3: an `own` field takes a pointer nothing else owns. A parameter's may be anyone's,
+    // so the constructor takes it over on its caller's word.
     pub Owner(slot: ^mut i32) {
-        m_slot = slot
+        m_slot = unsafe { slot }
+    }
+
+    // An `own` handed over by `take` leaves the other owner empty, so it needs no `unsafe`.
+    pub fn from(other: &mut Owner) -> Owner {
+        let mut o = Owner(null)
+        o.m_slot = take(&mut other.m_slot)
+        return o
     }
 
     pub fn live(&self) -> bool {

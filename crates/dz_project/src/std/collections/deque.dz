@@ -225,7 +225,8 @@ pub struct Deque<view T> {
                 m_data as ^mut u8
             }, m_cap * sizeof(T), alignof(T), loc)
         }
-        m_data = fresh
+        // `fresh` is the allocator's, handed to this deque alone (spec §6.3).
+        m_data = unsafe { fresh }
         m_cap = cap
         m_head = 0
         self.hide(m_len, m_cap - m_len)

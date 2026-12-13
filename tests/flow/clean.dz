@@ -5,8 +5,9 @@
 pub struct Res {
     m_p: own ^mut i32
 
+    // The caller hands its pointer over, so the store says so (spec §6.3).
     pub Res(p: ^mut i32) {
-        m_p = p
+        m_p = unsafe { p }
     }
 
     pub fn live(&self) -> bool {

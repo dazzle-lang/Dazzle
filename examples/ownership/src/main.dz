@@ -7,7 +7,8 @@
 struct Shelf<T> {
     pub label: const &str
     // `own`: a Shelf frees this pointer itself. That makes Shelf move-only unless it says
-    // how to copy, and it is a compile error for Shelf not to have a `drop`.
+    // how to copy, and it is a compile error for Shelf not to have a `drop`. Storing a
+    // pointer here says it is the shelf's alone, so that store is `unsafe` (spec §6.3).
     m_data:    own ^mut T
     m_len:     usize
     m_cap:     usize
@@ -15,7 +16,7 @@ struct Shelf<T> {
     // The constructor: named after the struct, no return type.
     pub Shelf(label: const &str, cap: usize) {
         self.label = label
-        m_data = self.take(cap)
+        m_data = unsafe { self.take(cap) }
         m_cap = cap
     }
 
@@ -57,12 +58,13 @@ struct Shelf<T> {
             }
         }
         self.give_back()
-        m_data = data
+        m_data = unsafe { data }
         m_cap = cap
     }
 
     /// Room for `cap` books, from C's `malloc`. Dazzle code names no allocator, so a
-    /// container written outside `std` takes its raw memory from C (spec §14.6).
+    /// container written outside `std` takes its raw memory from C (spec §14.6). Nothing
+    /// else holds what it returns, so the shelf may take it as its own.
     fn take(&mut self, cap: usize) -> ^mut T in self@* {
         if cap == 0 {
             return null
@@ -109,7 +111,7 @@ impl<T> Drop for Shelf<T> {
 impl<T: Clone> Clone for Shelf<T> {
     fn clone(&mut self, other: &Self) {
         label = other.label
-        m_data = self.take(other.m_cap)
+        m_data = unsafe { self.take(other.m_cap) }
         unsafe {
             for i in 0..other.m_len {
                 construct(m_data[i], other.m_data[i].clone())

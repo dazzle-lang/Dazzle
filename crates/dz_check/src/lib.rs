@@ -222,6 +222,10 @@ pub struct FnSig {
     /// as a `String`'s: C may keep the pointer, and no recipe says it does not (spec §15.2,
     /// T-0615). Checked at each call, against each argument.
     pub text_unsafe: Option<ForeignUnsafe>,
+    /// An imported function its recipe lists in `owns`: the pointer it returns is the
+    /// caller's to free, so an `own` field takes it with no `unsafe` (spec §6.3, §15.1,
+    /// T-0616).
+    pub owns_result: bool,
     /// The statics its tie paths name, as written (`["world", "SCORES"]`), resolved where
     /// the function is declared: a caller in another file reads the same clause (spec §6.7).
     pub statics: Vec<(Vec<String>, SymbolId)>,
@@ -567,7 +571,7 @@ pub struct TypeTable {
     handles: Vec<SymbolId>,
     /// The standard library's module, whose implementations of `Send` and `Share` are the
     /// only ones that count (spec §22.2).
-    std_module: Option<dz_project::ModuleId>,
+    pub(crate) std_module: Option<dz_project::ModuleId>,
     /// The statics written `#[thread_local]`, of which each thread has its own (spec §7.7).
     thread_locals: HashSet<SymbolId>,
     /// Every `impl Trait for Type`, in declaration order (spec §7.6).
@@ -2055,6 +2059,7 @@ impl Ctx<'_> {
                         is_unsafe: foreign.is_some(),
                         foreign_unsafe: foreign,
                         text_unsafe: text,
+                        owns_result: f.trust.owns.contains(&d.qualified()),
                         statics: Vec::new(),
                         vis: Vis::Public,
                         span: span(d.loc),
@@ -2370,6 +2375,7 @@ impl Ctx<'_> {
                     unsafe_why.is_some(),
                 ),
                 foreign_unsafe: unsafe_why,
+                owns_result: foreign.trust.owns.contains(&format!("{owner}::{}", m.name)),
                 statics: Vec::new(),
                 vis: Vis::Public,
                 span,
@@ -5603,6 +5609,7 @@ impl<'a> Ctx<'a> {
             is_unsafe: f.is_unsafe,
             foreign_unsafe: None,
             text_unsafe: None,
+            owns_result: false,
             statics,
             vis,
             span: f.name.span,

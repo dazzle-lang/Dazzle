@@ -1327,7 +1327,9 @@ body method Deque::grow_to -> void
     assign =
       field #0: own ^mut T
         local _0 self: Deque<T>
-      local _6 fresh: ^mut T
+      block-value: ^mut T
+        block
+          local _6 fresh: ^mut T
     assign =
       field #3: usize
         local _0 self: Deque<T>
@@ -6442,7 +6444,9 @@ body method List::move_to -> void
                     assign =
                       field #0: own ^mut T
                         local _0 self: List<T>
-                      local _5 fresh: ^mut T
+                      block-value: ^mut T
+                        block
+                          local _5 fresh: ^mut T
     assign =
       field #2: usize
         local _0 self: List<T>
@@ -29138,7 +29142,24 @@ body ctor Owner#0 -> void
     assign =
       field #0: own ^mut i32
         local _0 self: Owner
-      local _1 slot: ^mut i32
+      block-value: ^mut i32
+        block
+          local _1 slot: ^mut i32
+body method Owner::from -> Owner
+  param _0 other: &mut Owner
+  block
+    let _1 o: Owner
+      call-ctor Owner#0: Owner
+        null: ^mut i32
+    assign =
+      field #0: own ^mut i32
+        local _1 o: Owner
+      call take: own ^mut i32
+        ref mut: &mut own ^mut i32
+          field #0: own ^mut i32
+            local _0 other: &mut Owner
+    return: !
+      local _1 o: Owner
 body method Owner::live -> bool
   param _0 self: Owner
   block

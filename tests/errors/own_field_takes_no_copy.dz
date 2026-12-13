@@ -1,0 +1,21 @@
+// expect: DZ0528, DZ0528
+// spec §6.3 (T-0616): an `own` field frees what it holds, so it takes only a pointer nothing
+// else owns. Another owner's pointer, copied into a literal or assigned, would be freed by
+// both. `null`, and an `own` handed over by `take`, are fine.
+
+struct Buffer {
+    pub data: own ^mut u8 = null
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {}
+}
+
+fn main() {
+    let mut a = Buffer{}
+    let b = Buffer{ data: a.data }           // a's pointer, in a second owner
+    let mut c = Buffer{ data: null }
+    c.data = b.data                          // and in a third
+    let d = Buffer{ data: take(&mut a.data) } // handed over: a's is null now
+    c.data = null
+}

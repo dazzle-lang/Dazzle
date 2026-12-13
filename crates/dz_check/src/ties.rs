@@ -1549,6 +1549,7 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         is_unsafe: false,
         foreign_unsafe: None,
         text_unsafe: None,
+        owns_result: false,
         statics: statics.to_vec(),
         // A type's clause names what anyone holding the type can see.
         vis: Vis::Public,

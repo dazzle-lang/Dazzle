@@ -11,7 +11,8 @@ pub struct Handle {
     pub label: const &str
 
     pub Handle(slot: ^mut i32, label: const &str) {
-        m_slot = slot
+        // The caller hands its slot over, so the handle takes it on that word (spec §6.3).
+        m_slot = unsafe { slot }
         self.label = label
         unsafe {
             slot^ = 1

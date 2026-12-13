@@ -4374,6 +4374,68 @@ fn keeps_vouches_for_the_calls_that_take_a_pointer() {
     assert_eq!(found("keeps = [\"scael\"]").unwrap(), [("DZ0004".to_owned(), 11)]);
 }
 
+/// Spec §6.3, §15.1 (T-0616): an `own` field takes the result of a C function only when the
+/// recipe lists it in `owns`. A getter's result is its library's, and stored as an owner it
+/// would be freed twice, so it needs `unsafe`, listed or not. An `owns` entry must name a
+/// function the header declares, returning a pointer.
+#[test]
+fn an_own_field_takes_what_owns_lists() {
+    // Line 9 stores a creator's result, line 10 a getter's.
+    let source = "struct Person {\n    pub h: own ^mut api::Person = null\n}\n\n\
+                  impl Drop for Person {\n    fn drop(&mut self) {}\n}\n\
+                  fn main() {\n    let a = Person{ h: api::make_person() }\n    \
+                  let b = Person{ h: api::partner(a.h) }\n}\n";
+    let header = "#pragma once\ntypedef struct Person Person;\n\
+                  extern \"C\" Person *make_person(void);\n\
+                  extern \"C\" Person *partner(Person *p);\n\
+                  extern \"C\" void free_person(Person *p);\n";
+    let found = |owns: &str| -> Option<Vec<(String, u32)>> {
+        let dir = scratch(
+            "dz_import_owns",
+            &format!(
+                "[module]\nname = \"k\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+                 std = {{ open = true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\n\
+                 import = [\"api.h\"]\nkeeps = []\nthread_safe = true\n{owns}\n"
+            ),
+            source,
+        );
+        std::fs::write(dir.join("api.h"), header).unwrap();
+        let out = Command::new(dz())
+            .args(["check", "--format=json", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let json = String::from_utf8_lossy(&out.stdout).into_owned();
+        let field = |line: &str, key: &str| {
+            let rest = &line[line.find(key)? + key.len()..];
+            Some(rest.trim_start_matches([' ', '"']).split(['"', ',']).next()?.to_owned())
+        };
+        let found: Vec<(String, u32)> = json
+            .lines()
+            .filter_map(|l| Some((field(l, "\"code\":")?, field(l, "\"line\":")?.parse().ok()?)))
+            .filter(|(c, _)| c != "DZ0406")
+            .collect();
+        (!found.iter().any(|(c, _)| c == "DZ0703")).then_some(found)
+    };
+    let Some(unlisted) = found("") else { return };
+    let at = |code: &str, lines: &[u32]| -> Vec<(String, u32)> {
+        lines.iter().map(|l| (code.to_owned(), *l)).collect()
+    };
+    assert_eq!(unlisted, at("DZ0528", &[9, 10]), "nothing in `owns`: both stores refused");
+    assert_eq!(
+        found("owns = [\"make_person\"]").unwrap(),
+        at("DZ0528", &[10]),
+        "the creator's result is taken, and the getter's still refused"
+    );
+    // The recipe's `owns` is on line 14 of the manifest.
+    assert_eq!(
+        found("owns = [\"free_person\"]").unwrap(),
+        at("DZ0004", &[14]),
+        "returns no pointer"
+    );
+    assert_eq!(found("owns = [\"make_persn\"]").unwrap(), at("DZ0004", &[14]), "not in the header");
+}
+
 /// Spec §15.2 (T-0615): a C string is a pointer C may keep, so text from a `String` given to
 /// a library no recipe vouches for, or to a function `keeps` lists, is `unsafe`, checked
 /// argument by argument. A literal lives as long as the program and is safe to give either.

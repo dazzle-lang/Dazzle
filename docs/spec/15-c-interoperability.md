@@ -279,6 +279,13 @@ not declare is an error.
   next error, so that text is copied into a `String`, `String(e as &str)`. An entry must
   return `const char *` or a pointer to bytes, as OpenGL's `const GLubyte *` is; one
   returning anything else is an error.
+- **`owns`** names the functions whose pointer result is the caller's, to free: a create
+  function, `SDL_CreateWindow`, or `malloc`. An `own` field takes their result with no
+  `unsafe` (§6.3). A function not named returns a pointer its library may still own, a
+  getter such as `SDL_GetWindowSurface`, which is kept as a plain `^T`; stored in an `own`
+  field it would be freed twice, so storing it there needs `unsafe`. A header cannot tell
+  the two apart, which is why the recipe says. An entry must return a pointer; one
+  returning anything else is an error. (T-0616)
 
 ```toml
 [cpp.libs.people]
@@ -287,6 +294,7 @@ sources      = ["people.c"]
 include_dirs = ["."]
 import       = ["people.h"]
 keeps        = ["people_watch"]           # void people_watch(Person*); keeps it
+owns         = ["make_person"]            # Person* make_person(const char*, int);
 frees        = ["free_person"]            # void free_person(Person*);
 spans        = ["fill_n(out, n)"]         # void fill_n(int* out, size_t n, int v);
 same_thread  = ["people_desc.on_tick"]    # people_run calls it before it returns
@@ -294,10 +302,23 @@ static_text  = ["people_version"]         # const char* people_version(void);
 ```
 
 ```dz
+struct Owned {
+    p: own ^mut c::Person = null
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        if p != null {
+            c::free_person(p)
+        }
+    }
+}
+
 #[main_thread]
 fn demo() -> const &str {
     let p = c::make_person("Ada", 36)
     c::free_person(p)                     // `frees`: `p` is gone from here on
+    let kept = Owned{ p: c::make_person("Grace", 45) }  // `owns`: `kept` frees it
 
     let mut xs: [4]i32
     c::fill_n(&mut xs, 1)                 // `spans`: one slice, its length checked

@@ -518,6 +518,21 @@ unsafe fn raw_write_unblocked(p: ^mut i32) {
     p^ = 1
 }
 
+// An `own` field takes only a pointer nothing else owns: another owner's, copied in, would
+// be freed by both (spec §6.3, T-0616).
+pub struct TwoOwners {
+    m_first: own ^mut i32 = null
+    m_second: own ^mut i32 = null
+
+    pub fn share(&mut self) {
+        m_second = m_first
+    }
+}
+
+impl Drop for TwoOwners {
+    fn drop(&mut self) {}
+}
+
 fn deref_outside_unsafe(p: ^i32) -> i32 {
     return p^
 }

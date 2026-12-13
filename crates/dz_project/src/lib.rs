@@ -198,6 +198,11 @@ pub struct CppLib {
     /// §15.1, T-0421). A function not named returns `^cstr`: SDL overwrites
     /// `SDL_GetError`'s text on the next error, and nothing in the header says which is which.
     pub static_text: Vec<(String, Span)>,
+    /// `owns = ["make_person", "SDL_CreateWindow"]`: functions whose pointer result is the
+    /// caller's, to free, so an `own` field may take it with no `unsafe` (spec §6.3, §15.1,
+    /// T-0616). Nothing in a header tells a creator from a getter, whose result its library
+    /// still owns, and a getter's stored as an owner is freed twice.
+    pub owns: Vec<(String, Span)>,
     /// `uses = ["sdl3"]`: recipes of the same manifest whose headers this library's sources
     /// include, so they are compiled with those recipes' include dirs and shared defines.
     /// ImGui's SDL3 backend includes `SDL3/SDL.h`, which only SDL's CMake install provides,
@@ -609,6 +614,9 @@ pub struct Trust {
     /// `static_text`: functions as `keeps` names them, whose text result is a `const &str`
     /// (spec §15.1, T-0421).
     pub static_text: Vec<String>,
+    /// `owns`: functions as `keeps` names them, whose pointer result is the caller's
+    /// (spec §6.3, §15.1, T-0616).
+    pub owns: Vec<String>,
 }
 
 /// A recipe's `thread_safe` (spec §15.1): none of the library's functions, every one, or the
@@ -694,6 +702,11 @@ impl Workspace {
                 for f in foreign.trust.static_text {
                     if !shared.trust.static_text.contains(&f) {
                         shared.trust.static_text.push(f);
+                    }
+                }
+                for f in foreign.trust.owns {
+                    if !shared.trust.owns.contains(&f) {
+                        shared.trust.owns.push(f);
                     }
                 }
                 id
@@ -1234,6 +1247,39 @@ fn not_text(
     }
 }
 
+/// An `owns` entry names a function, as `keeps` names one, that returns a pointer: what it
+/// makes, which an `own` field takes as the caller's to free. A misspelt one would leave its
+/// result refused, and one returning anything else has nothing to own (spec §15.1, T-0616).
+fn not_pointer(
+    header: &dz_cppimport::Header,
+    entries: &[(String, Span)],
+    file: FileId,
+    diags: &mut Diagnostics,
+) {
+    use dz_cppimport::{CType, DeclKind};
+    unknown_names(header, "owns", entries, file, diags);
+    for (name, span) in entries {
+        let ret = header.decls.iter().find_map(|d| match &d.kind {
+            DeclKind::Fn { ret, .. } if d.qualified() == *name => Some(ret),
+            _ => None,
+        });
+        let Some(ret) = ret else { continue };
+        if !matches!(ret, CType::Ptr { .. }) {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("`owns` names `{name}`, which does not return a pointer"),
+                )
+                .at(file, *span, "not a function returning a pointer")
+                .with_help(
+                    "`owns` names functions whose pointer result is the caller's to free, such \
+                     as a create function or `malloc` (spec §15.1)",
+                ),
+            );
+        }
+    }
+}
+
 /// Whether a C type is a pointer to C's text: `const char *`, or a pointer to bytes, `const
 /// unsigned char *` or `char *` (spec §15.1, T-0421).
 pub fn text_pointer(ty: &dz_cppimport::CType) -> bool {
@@ -1626,9 +1672,11 @@ fn import_headers(
                         if first {
                             unknown_callbacks(&h, &recipe.same_thread, pf_file, diags);
                             not_text(&h, &recipe.static_text, pf_file, diags);
+                            not_pointer(&h, &recipe.owns, pf_file, diags);
                         }
                         let static_text =
                             recipe.static_text.iter().map(|(n, _)| n.clone()).collect();
+                        let owns = recipe.owns.iter().map(|(n, _)| n.clone()).collect();
                         let same_thread =
                             recipe.same_thread.iter().map(|(n, _)| n.clone()).collect();
                         let trust = Trust {
@@ -1639,6 +1687,7 @@ fn import_headers(
                             spans,
                             same_thread,
                             static_text,
+                            owns,
                         };
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust });
                     }
@@ -2038,6 +2087,7 @@ impl<'a> Loader<'a> {
                     spans: Vec::new(),
                     same_thread: Vec::new(),
                     static_text: Vec::new(),
+                    owns: Vec::new(),
                     uses: Vec::new(),
                     cmake: None,
                     shared_defines: Vec::new(),
@@ -3108,6 +3158,7 @@ impl<'a> Loader<'a> {
             "spans",
             "same_thread",
             "static_text",
+            "owns",
             "cmake",
             "options",
             "uses",
@@ -3371,6 +3422,7 @@ impl<'a> Loader<'a> {
                     spans: l.spans,
                     same_thread: l.same_thread,
                     static_text: l.static_text,
+                    owns: l.owns,
                     uses: l.uses.into_iter().map(|(n, _)| n).collect(),
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
@@ -3611,6 +3663,8 @@ impl<'a> Loader<'a> {
                     "same_thread" => out.same_thread.push((s.clone(), *span)),
                     // Checked against the header once it is read (`not_text`).
                     "static_text" => out.static_text.push((s.clone(), *span)),
+                    // Checked against the header once it is read (`not_pointer`).
+                    "owns" => out.owns.push((s.clone(), *span)),
                     // Checked against the manifest's other recipes once all are read.
                     "uses" => out.uses.push((s.clone(), *span)),
                     "sources" => {
@@ -3761,6 +3815,7 @@ struct Lists {
     spans: Vec<(String, Span)>,
     same_thread: Vec<(String, Span)>,
     static_text: Vec<(String, Span)>,
+    owns: Vec<(String, Span)>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,
     options: Vec<(String, String)>,

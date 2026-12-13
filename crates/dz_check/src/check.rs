@@ -1370,6 +1370,7 @@ fn check_member(
                     is_unsafe: false,
                     foreign_unsafe: None,
                     text_unsafe: None,
+                    owns_result: false,
                     statics: Vec::new(),
                     vis: m.vis,
                     span: f.name.span,
@@ -4147,6 +4148,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 if *op == AssignOp::Assign {
                     self.expect(&t.ty, &v.ty, value.span);
+                    self.own_store(&t.ty, value, v.id);
                     self.reject_temporary_slice(&t.ty, value, &v.ty);
                     if let Some(field) = self.bitfield_of(target) {
                         self.check_bitfield_constant(&field, value);
@@ -10548,6 +10550,56 @@ impl<'a, 'c> Body<'a, 'c> {
         ids
     }
 
+    /// A value stored into an `own` field, which frees what it holds: it must be a pointer
+    /// nothing else owns, or two owners free it. That is `null`, the result of a function its
+    /// recipe lists in `owns`, or another `own` handed over by a call, `take(&mut …)` or
+    /// `replace(&mut …, …)`. Anything else, a copy of another owner or a getter's result
+    /// its library still owns, needs `unsafe` (spec §6.3, T-0616).
+    fn own_store(&mut self, want: &Ty, value: &Expr, id: hir::ExprId) {
+        if !matches!(want, Ty::OwnPtr { .. }) || self.owned_value(value, id) {
+            return;
+        }
+        self.require_unsafe_because(
+            value.span,
+            "storing this pointer in an `own` field",
+            "an `own` field frees what it holds, so it takes only a pointer nothing else owns: \
+             `null`, the result of a function its recipe lists in `owns`, or another `own` \
+             handed over with `take(&mut …)` or `replace(&mut …, …)`. A pointer something else \
+             still owns, such as another owner's or a getter's result, would be freed twice: \
+             keep it as a plain `^T`, which frees nothing, or write the store in `unsafe { … }` \
+             where you take ownership yourself (spec §6.3)"
+                .to_owned(),
+        );
+    }
+
+    /// Whether `value`, checked as `id`, is a pointer nothing else owns (`own_store`).
+    fn owned_value(&self, value: &Expr, id: hir::ExprId) -> bool {
+        // What an `unsafe { … }` gives is taken on its writer's word.
+        if matches!(value.kind, ExprKind::Null | ExprKind::Unsafe(_)) {
+            return true;
+        }
+        self.owned_hir(id)
+    }
+
+    fn owned_hir(&self, id: hir::ExprId) -> bool {
+        match self.hir.kind(id) {
+            hir::ExprKind::Null => true,
+            // A conversion the checker put in changes the pointer's type, not its owner.
+            hir::ExprKind::Cast { operand, explicit: false } => self.owned_hir(*operand),
+            // `take` and `replace` hand over an `own` and leave its place empty, and a C
+            // function `owns` lists makes what it returns.
+            hir::ExprKind::Call { callee: hir::Callee::Fn { sym, .. }, .. } => {
+                let s = self.cx.res.symbol(*sym);
+                let handed_over = Some(s.module) == self.cx.table.std_module
+                    && matches!(s.name.as_str(), "take" | "replace")
+                    && matches!(self.hir.ty(id), Ty::OwnPtr { .. });
+                handed_over
+                    || matches!(self.cx.table.get(*sym), Some(ItemSig::Fn(sig)) if sig.owns_result)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether the text passed as `a`, checked as `id`, lives as long as the program: a
     /// literal, or a `const &cstr` or `const &str`, which a recipe's `static_text` returns
     /// (spec §5.3, §15.1). Text from a `String` or a `&cstr` view does not (T-0615).
@@ -12379,6 +12431,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 let want = self.subst(&d.ty);
                 let c = self.expr(&f.value, Some(&want));
                 self.expect(&want, &c.ty, f.value.span);
+                self.own_store(&want, &f.value, c.id);
                 values[i] = Some(c.id);
             }
             return values;
@@ -12424,6 +12477,7 @@ impl<'a, 'c> Body<'a, 'c> {
             let want = self.subst(&decl_ty);
             let c = self.expr(&f.value, Some(&want));
             self.expect(&want, &c.ty, f.value.span);
+            self.own_store(&want, &f.value, c.id);
             if let Some(i) = found {
                 values[i] = Some(c.id);
             }

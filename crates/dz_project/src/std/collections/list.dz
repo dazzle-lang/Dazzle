@@ -677,7 +677,8 @@ pub struct List<view T> {
             if m_data != null {
                 a.free(unsafe { m_data as ^mut u8 }, m_cap * sizeof(T), alignof(T), loc)
             }
-            m_data = fresh
+            // `fresh` is the allocator's, handed to this list alone (spec §6.3).
+            m_data = unsafe { fresh }
         }
         m_cap = cap
         self.hide_from(m_len)
