@@ -133,6 +133,7 @@ impl World {
         }
         spend_ammo(hero, slot)
         let flight = self.fly(from, target, aim.range)
+        self.note(Event::Flew{ from: from, to: flight.stop, bolt: none })
         let who = flight.hit or {
             say!(self.log, "Your arrow clatters to the floor.")
             self.drop_arrow(flight.stop)
@@ -180,6 +181,7 @@ impl World {
         }
         hero.pack[slot].kind = ItemKind::Wand{ bolt: bolt, charges: charges - 1 }
         let flight = self.fly(hero.at, target, WAND_RANGE)
+        self.note(Event::Flew{ from: hero.at, to: flight.stop, bolt: bolt })
         let who = flight.hit or {
             say!(self.log, "The bolt of {} fades away.", bolt_name(bolt))
             return true

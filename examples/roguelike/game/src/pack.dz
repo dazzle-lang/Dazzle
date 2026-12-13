@@ -105,6 +105,7 @@ impl World {
             case Potion(p) {
                 let item = take(hero, slot)
                 let healed = hero.heal(p.heal)
+                self.note_healed(self.player, healed)
                 let _ = hero.cure(Effect::Poisoned)
                 say!(self.log, "You drink the {} and recover {}.", item.name, healed)
             }

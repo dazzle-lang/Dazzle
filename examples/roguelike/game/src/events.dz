@@ -1,0 +1,58 @@
+// Events (T-0138): what happened in the last action, a blow, a miss, a death, a healing, a
+// missile's flight, as a list of a `union`'s values, for a front end to show. The rules
+// write them as they go and never read them; the list is emptied as each action begins, so
+// it is never saved, and a replay makes the same.
+
+/// One thing that happened, where it happened.
+pub union Event {
+    /// Someone was hurt by `amount`: one of the player's side if `ours`.
+    Hit { at: Point, amount: i32, ours: bool }
+    /// A blow went wide of whoever stood at `at`.
+    Missed { at: Point }
+    /// Someone died there: one of the player's side if `ours`.
+    Died { at: Point, ours: bool }
+    /// Someone was healed by `amount`.
+    Healed { at: Point, amount: i32 }
+    /// A missile flew from `from` to `to`: an arrow, or a bolt of `bolt`.
+    Flew { from: Point, to: Point, bolt: Bolt? }
+}
+
+impl World {
+    /// That `e` happened in this action.
+    pub fn note(&mut self, e: Event) kills self.events@items {
+        self.events.push(e)
+    }
+
+    /// That the actor `who` was hurt by `amount`, where it stands.
+    pub fn note_hit(&mut self, who: Key<Actor>, amount: i32) kills self.events@items {
+        let a = self.actors.get(who) or return
+        let ours = self.on_our_side(a)
+        self.note(Event::Hit{ at: a.at, amount: amount, ours: ours })
+    }
+
+    /// That the actor `who` was healed by `amount`, if it was by anything.
+    pub fn note_healed(&mut self, who: Key<Actor>, amount: i32) kills self.events@items {
+        if amount <= 0 {
+            return
+        }
+        let a = self.actors.get(who) or return
+        self.note(Event::Healed{ at: a.at, amount: amount })
+    }
+}
+
+/// How many of `events` are hits, misses, deaths, healings and flights: what the sim prints of
+/// a turn's.
+pub fn event_counts(events: &List<Event>) -> [5]i32 {
+    let mut out = [0, 0, 0, 0, 0]
+    for &e in events {
+        let i = switch e {
+            case Hit { 0 }
+            case Missed { 1 }
+            case Died { 2 }
+            case Healed { 3 }
+            case Flew { 4 }
+        }
+        out[i] += 1
+    }
+    return out
+}

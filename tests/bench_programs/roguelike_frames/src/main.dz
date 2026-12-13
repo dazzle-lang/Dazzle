@@ -66,6 +66,48 @@ const CONSOLE_LINES: usize = 16
 /// commands, which the log then lists.
 const TYPED: [2]const &str = ["give arrows 12", "help"]
 
+/// How many frames an event is shown for, as the window shows it.
+const SPARK_FRAMES: i32 = 30
+
+/// An event being shown, as the window's are: what the last actions did.
+struct Spark {
+    pub event: Event
+    pub age:   i32 = 0
+}
+
+fn still_shown(s: &Spark) -> bool {
+    return s.age < SPARK_FRAMES
+}
+
+/// A frame's ageing of the sparks, as the window's `age_sparks`.
+fn age_sparks(sparks: &mut List<Spark>) kills sparks@items, sparks[*] {
+    for &mut s in sparks {
+        s.age += 1
+    }
+    sparks.retain(still_shown)
+}
+
+/// The sparks over the map, as the window's `draw_sparks` makes their words, and in no
+/// more memory than it may.
+#[no_heap]
+fn draw_sparks(sparks: &List<Spark>) -> usize {
+    let mut sum: usize = 0
+    for &s in sparks {
+        sum += switch s.event {
+            case Hit(h) {
+                format!("-{}", h.amount).len()
+            }
+            case Missed { 4 }
+            case Died { 2 }
+            case Healed(h) {
+                format!("+{}", h.amount).len()
+            }
+            case Flew(f) { (f.from.x + f.to.y) as usize % 3 }
+        }
+    }
+    return sum
+}
+
 fn glyph(ch: char) -> usize {
     let text = format!("{}", ch)
     return text.len()
@@ -283,6 +325,7 @@ fn main() {
     let mut sum: usize = 0
     let mut replays: i64 = 0
     let mut clock = Frames{ last: Instant::now() }
+    let mut sparks = List<Spark>()
     for _ in 0..frames {
         sum += draw_title(false)
         drawn += 1
@@ -317,8 +360,12 @@ fn main() {
             world = World(seed)
         }
         played += 1
+        for &e in world.events {
+            sparks.push(Spark{ event: e })
+        }
         for _ in 0..frames {
-            sum += draw_map(&world) + draw_panel(&world)
+            age_sparks(&mut sparks)
+            sum += draw_map(&world) + draw_panel(&world) + draw_sparks(&sparks)
             drawn += 1
             clock.tick()
         }

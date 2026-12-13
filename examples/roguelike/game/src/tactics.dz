@@ -153,6 +153,7 @@ fn mend(w: &mut World, s: &Sense) -> bool kills w {
     let healer = (w.actors.get(s.who) or return false).name()
     let other = w.actors.get_mut(kin) or return false
     let healed = other.heal(amount)
+    w.note_healed(kin, healed)
     if w.map.is_visible(s.at) {
         say!(w.log, "The {} mends the {}, by {}.", healer, other.name(), healed)
     }

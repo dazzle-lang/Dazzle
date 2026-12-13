@@ -1,34 +1,42 @@
 seed 1: died on level 4 after 1370 turns, 68 slain, level 8, 50 gold, 1 cast, 553 lines
   quests done: slay 4 of the goblin; see 2900 places; find a potion of speed; break the Split Skull
   bands: 1 mustered, 0 with someone left, 0 of them broken
+  events: 224 hits, 36 misses, 70 deaths, 7 healings, 43 flights
   allies: 2 let out, 19 bites, 0 at your side at the end
 seed 2: died on level 4 after 1146 turns, 51 slain, level 6, 161 gold, 1 cast, 419 lines
   quests done: slay 6 of the bat; reach level 3; see 2400 places
   bands: 0 mustered, 0 with someone left, 0 of them broken
+  events: 191 hits, 19 misses, 52 deaths, 5 healings, 27 flights
   allies: 0 let out, 0 bites, 0 at your side at the end
 seed 3: won on level 6 after 2401 turns, 131 slain, level 13, 15 gold, 1 cast, 1159 lines
   quests done: slay 5 of the cave spider; reach level 6; see 2400 places; find a healing potion; break the Red Hand; break the Burning Eye
   bands: 3 mustered, 1 with someone left, 0 of them broken
+  events: 551 hits, 84 misses, 135 deaths, 22 healings, 260 flights
   allies: 4 let out, 37 bites, 0 at your side at the end
 seed 4: died on level 1 after 34 turns, 1 slain, level 1, 30 gold, 0 cast, 23 lines
   quests done: find a potion of speed
   bands: 0 mustered, 0 with someone left, 0 of them broken
+  events: 11 hits, 2 misses, 2 deaths, 0 healings, 0 flights
   allies: 0 let out, 0 bites, 0 at your side at the end
 seed 5: died on level 2 after 362 turns, 15 slain, level 3, 55 gold, 0 cast, 97 lines
   quests done: slay 4 of the rat
   bands: 0 mustered, 0 with someone left, 0 of them broken
+  events: 42 hits, 12 misses, 16 deaths, 0 healings, 2 flights
   allies: 0 let out, 0 bites, 0 at your side at the end
 seed 6: won on level 6 after 2303 turns, 118 slain, level 14, 212 gold, 1 cast, 894 lines
   quests done: slay 4 of the goblin; reach level 6; see 2800 places; find a scroll of fire; break the Bloody Moon; break the Red Hand
   bands: 2 mustered, 0 with someone left, 0 of them broken
+  events: 407 hits, 67 misses, 119 deaths, 13 healings, 98 flights
   allies: 2 let out, 23 bites, 1 at your side at the end
 seed 7: won on level 6 after 2099 turns, 144 slain, level 14, 359 gold, 7 cast, 1019 lines
   quests done: slay 4 of the goblin; reach level 5; see 3000 places; break the Iron Jaw; break the Broken Tusk
   bands: 2 mustered, 0 with someone left, 0 of them broken
+  events: 421 hits, 51 misses, 144 deaths, 32 healings, 189 flights
   allies: 0 let out, 0 bites, 0 at your side at the end
 seed 8: died on level 4 after 884 turns, 52 slain, level 6, 140 gold, 1 cast, 322 lines
   quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
   bands: 1 mustered, 1 with someone left, 0 of them broken
+  events: 148 hits, 25 misses, 53 deaths, 9 healings, 16 flights
   allies: 0 let out, 0 bites, 0 at your side at the end
 seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 0 allies, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
 seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 0 allies, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320

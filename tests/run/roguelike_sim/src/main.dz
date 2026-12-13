@@ -186,6 +186,22 @@ fn casts(world: &World) -> usize {
     return count
 }
 
+/// How many of `events` are deaths of the player's foes.
+fn foes_died(events: &List<Event>) -> i32 {
+    let mut n = 0
+    for &e in events {
+        switch e {
+            case Died(d) {
+                if !d.ours {
+                    n += 1
+                }
+            }
+            default {}
+        }
+    }
+    return n
+}
+
 /// A game the autopilot plays on a thread of its own, and how it went, to print in order.
 struct Game {
     pub seed: u64
@@ -200,11 +216,22 @@ fn play(seed: u64, turns: i32) -> String {
     // Allies let out of cages, and bites they gave, read off the log as it is written.
     let mut freed = 0
     let mut bites = 0
+    // Every event of every action, by kind (`events.dz`).
+    let mut events = [0, 0, 0, 0, 0]
     while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
         let before = world.turn
         let quests = quest_state(&world)
         let lines = world.log.total()
+        let slain = world.slain
         world.act(world.autopilot())
+        let counts = event_counts(&world.events)
+        for i in 0..5 {
+            events[i] += counts[i]
+        }
+        // A foe's death is an event as it is counted.
+        if foes_died(&world.events) != world.slain - slain && fault.is_empty() {
+            fault = format!("{} slain, and {} deaths among the events", world.slain - slain, foes_died(&world.events))
+        }
         for &l in world.log.recent(world.log.total() - lines) {
             if l.as_str().contains("bounds out") {
                 freed += 1
@@ -237,6 +264,7 @@ fn play(seed: u64, turns: i32) -> String {
         }
     }
     said += format!("  bands: {} mustered, {} with someone left, {} of them broken\n", world.next_band, bands.len(), broken_bands)
+    said += format!("  events: {} hits, {} misses, {} deaths, {} healings, {} flights\n", events[0], events[1], events[2], events[3], events[4])
     said += format!("  allies: {} let out, {} bites, {} at your side at the end\n", freed, bites, world.allies())
     if !fault.is_empty() {
         said += format!("  broken: {}\n", fault)

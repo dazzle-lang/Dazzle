@@ -376,6 +376,7 @@ impl World {
             case Draught {
                 let amount = self.hero_power(Power::Draught)
                 let healed = self.hero_mut().heal(amount)
+                self.note_healed(self.player, healed)
                 say!(self.log, "You are healed by {}.", healed)
             }
             case Cure {

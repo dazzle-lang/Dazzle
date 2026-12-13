@@ -49,6 +49,10 @@ tree, and `help`. A line that does not parse
 says why in the log and changes nothing. Each line is an action like any other, so a saved
 game and a replay carry it.
 
+Over the map, what each action did is shown for half a second: a number rising from whoever
+was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and
+bolts in flight, each bolt the colour of its kind.
+
 Once the game is over, Space pauses its replay, the left and right arrows step it back and
 on, `R` starts a new game and Enter goes back to the title.
 

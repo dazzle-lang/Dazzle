@@ -136,6 +136,10 @@ impl World {
             }
             case Hunting(h) {
                 if sees && apart <= b.reach && (apart == 1 || clear_line(&self.map, me.at, hero_at)) {
+                    // From afar, an arrow.
+                    if apart > 1 {
+                        self.note(Event::Flew{ from: me.at, to: hero_at, bolt: none })
+                    }
                     self.strike(who, self.player)
                     return
                 }
@@ -148,6 +152,7 @@ impl World {
                 if let bolt = b.bolt {
                     if sees && apart > 1 && apart <= WAND_RANGE && self.in_line_of_fire(me.at, hero_at, WAND_RANGE) && self.rng.chance(40) {
                         say!(self.log, "The {} casts a bolt of {}.", me.name(), bolt_name(bolt))
+                        self.note(Event::Flew{ from: me.at, to: hero_at, bolt: bolt })
                         self.bolt_hits(self.player, bolt, who)
                         return
                     }

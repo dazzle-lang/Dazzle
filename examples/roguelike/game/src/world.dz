@@ -81,6 +81,8 @@ pub struct World {
     /// The allies going with the player from one level to the next, while they go
     /// (`allies.dz`): empty between actions.
     pub party: List<Actor>
+    /// What happened in the last action, for a front end to show (`events.dz`).
+    pub events: List<Event>
     /// The level's shop, if it has one.
     pub shop: Shop? = none
     /// The level's traps, found and not.
@@ -224,6 +226,7 @@ pub struct World {
             return
         }
         din = self.din_of(&action)
+        events.clear()
         let spent = switch action {
             case Step(s) {
                 self.step(player, s.dir)

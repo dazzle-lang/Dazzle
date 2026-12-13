@@ -70,6 +70,8 @@ impl World {
         let victim = self.actors.get_mut(target) or return
         let name = victim.name()
         if !self.rng.chance(85) {
+            let at = victim.at
+            self.note(Event::Missed{ at: at })
             if attacker == self.player {
                 say!(self.log, "You miss the {}.", name)
             } else if target == self.player {
@@ -85,6 +87,7 @@ impl World {
 
     /// Take `damage` off `target`, by `from`'s hand or by a trap's, and see whether it lives.
     pub fn hurt(&mut self, target: Key<Actor>, damage: i32, from: Key<Actor>?) kills self {
+        self.note_hit(target, damage)
         let victim = self.actors.get_mut(target) or return
         victim.hp -= damage
         let name = victim.name()
@@ -136,6 +139,7 @@ impl World {
         }
         if target == self.player {
             say!(self.log, "You die.")
+            self.note(Event::Died{ at: victim.at, ours: true })
             self.phase = Phase::Dead
             return
         }
@@ -145,6 +149,7 @@ impl World {
     /// A monster dies: what it carried falls where it stood, and the player learns from it.
     fn slay(&mut self, target: Key<Actor>) kills self {
         let mut dead = self.actors.remove(target) or return
+        self.note(Event::Died{ at: dead.at, ours: dead.ally })
         if dead.ally {
             say!(self.log, "Your {} dies.", dead.name())
             return
