@@ -118,6 +118,26 @@ Each arithmetic implementation has `Rhs = Self` and no other, since there are no
 numeric conversions (§5.1). The operators on these types are still the machine's own: the
 implementations exist to satisfy bounds, not to put a call where an `add` instruction was.
 
+**A float's `cmp` puts NaN last, and its `eq` calls NaN equal to NaN** (T-0620). Every NaN
+is after every number and equal to every other NaN, and `-0.0` equals `0.0`, so `cmp` and
+`eq` agree with `<` and `==` everywhere but on NaN. That makes `Ord` a total order on
+floats: `xs.sort()`, `max`, a `BinaryHeap` and every `T: Ord` body order a list holding a
+NaN the same wherever the NaN started, and a `T: Eq` body finds a NaN it was given. The
+operators on a float are still IEEE 754's, where a NaN is not equal to itself and is neither
+below nor above anything; `x.is_nan()` asks.
+
+```dz
+let zero: f64 = 0.0
+let nan = zero / zero
+println!("{}", nan == nan)          // false: the operator is IEEE's
+println!("{}", nan.eq(&nan))        // true: the trait's
+println!("{}", nan.cmp(&1.0) == Ordering::Greater)   // true: NaN sorts last
+```
+
+Rust makes floats only `PartialEq` and `PartialOrd` and has `total_cmp` beside them, so a
+`Vec<f64>` does not `sort()`; here it does, and the cost is one test for NaN where two
+values are not ordered.
+
 ### One operator, several right-hand types
 
 A type may implement one operator trait at several arguments, one `impl` each. The right

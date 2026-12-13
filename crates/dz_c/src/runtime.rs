@@ -56,6 +56,12 @@ static inline uint64_t dz_hash_str(dz_str s) {
     }
     return dz_hash_mix(h);
 }
+// A float's `Ord::cmp` and `Eq::eq` (spec §11.2, T-0620): IEEE's order, with every NaN after
+// every number and equal to every other NaN, so `sort` and every `T: Ord` body get a total
+// order. The terms on NaN are 0 for two numbers, and `-0.0` equals `0.0` as `==` says. A
+// float widens to `double` exactly, NaN included, so one pair serves `f32` and `f64`.
+static inline int32_t dz_float_cmp(double a, double b) { return (b < a) - (a < b) + (a != a) - (b != b); }
+static inline bool dz_float_eq(double a, double b) { return a == b || (a != a && b != b); }
 static inline bool dz_str_eq(dz_str a, dz_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, a.len) == 0); }
 static inline dz_str dz_str_bytes(const uint8_t* p, size_t n) { dz_str s; s.ptr = p; s.len = n; return s; }
 // `str::from_utf8` (spec §5.3): well-formed UTF-8, shortest encodings, no surrogates.

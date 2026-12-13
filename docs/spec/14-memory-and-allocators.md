@@ -369,7 +369,8 @@ fn fire(t: &Turret, enemies: &mut SlotMap<Enemy>) {
 **`Hash`** is the `std` trait a key needs: `fn hash(&self) -> u64`, equal values hashing
 equally. Integers, `bool`, `char` and `&str` implement it, and `Eq`, without an `impl`, and
 the methods can be called on them directly — `id.hash()`, `name.eq(&other)`, `a.cmp(&b)`.
-Floats do not implement `Hash`, since `NaN != NaN` would break that promise. `String`
+Floats do not implement `Hash`: `-0.0` and `0.0` are equal with different bits, and a float
+key computed again is rarely the one stored. `String`
 hashes as its text. A struct combines its fields' hashes with `hash_combine(seed, h)`.
 
 A reference to a value that is not a place — `m.get(&7)`, `&make()` — refers to a

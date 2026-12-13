@@ -1,0 +1,81 @@
+// A float's `cmp` and `eq` (spec §11.2, T-0620): every NaN after every number and equal to
+// every other NaN, and `-0.0` equal to `0.0`; its operators stay IEEE's. So a sort, a heap
+// and a `T: Ord` body order floats the same wherever a NaN starts.
+
+fn nan() -> f64 {
+    let zero: f64 = 0.0
+    return zero / zero
+}
+
+fn largest<T: Ord>(xs: &[]T) -> usize {
+    let mut best: usize = 0
+    for i in 1..xs.len {
+        if xs[i] > xs[best] {
+            best = i
+        }
+    }
+    return best
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool {
+    return a == b
+}
+
+fn below<T: Ord>(a: T, b: T) -> bool {
+    return a < b
+}
+
+fn show(xs: &List<f64>) -> String {
+    let mut out = String()
+    for x in xs {
+        if x.is_nan() {
+            out.push_str("nan ")
+        } else {
+            out.push_str(format!("{} ", x))
+        }
+    }
+    return out
+}
+
+fn sorted(first: [5]f64) -> String {
+    let mut xs = List<f64>()
+    for x in first {
+        xs.push(x)
+    }
+    xs.sort()
+    return show(&xs)
+}
+
+fn main() {
+    let n = nan()
+    // The operators: IEEE's.
+    println!("n == n {}, n < 1 {}, 1 < n {}, -0 == 0 {}", n == n, n < 1.0, 1.0 < n, -0.0 == 0.0)
+    // The traits: NaN last, and equal to itself.
+    let last = n.cmp(&1.0) == Ordering::Greater && 1.0.cmp(&n) == Ordering::Less
+    println!("cmp {} {} {}", n.cmp(&n) == Ordering::Equal, last, (-0.0).cmp(&0.0) == Ordering::Equal)
+    println!("eq {} {} {}", n.eq(&n), same(n, n), same(-0.0, 0.0))
+    println!("below {} {} {}", below(1.0, n), below(n, 1.0), below(n, n))
+
+    // Wherever the NaN starts, it sorts last, and the rest in order.
+    println!("{}", sorted([n, 3.0, -1.0, 2.0, 0.5]))
+    println!("{}", sorted([3.0, n, -1.0, n, 0.5]))
+    println!("{}", sorted([3.0, -1.0, 2.0, 0.5, n]))
+
+    // The largest is the NaN, wherever it is: its index.
+    let a: [4]f64 = [n, 1.0, 5.0, 2.0]
+    let b: [4]f64 = [1.0, 5.0, 2.0, n]
+    let c: [3]f32 = [1.5, 0.5, 2.5]
+    println!("largest {} {} {}", largest(&a), largest(&b), largest(&c))
+
+    // A heap of floats pops the NaN first, then the rest largest first.
+    let mut heap = BinaryHeap<f64>()
+    for x in [2.0, n, 7.0, -3.0, 4.0] {
+        heap.push(x)
+    }
+    let mut popped = List<f64>()
+    loop {
+        let x = heap.pop() or break
+        popped.push(x)
+    }
+    println!("heap {}", show(&popped))
+}

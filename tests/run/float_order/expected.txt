@@ -1,0 +1,9 @@
+n == n false, n < 1 false, 1 < n false, -0 == 0 true
+cmp true true true
+eq true true true
+below true false false
+-1 0.5 2 3 nan 
+-1 0.5 3 nan nan 
+-1 0.5 2 3 nan 
+largest 0 3 2
+heap nan 7 4 2 -3 

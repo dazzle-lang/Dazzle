@@ -5,6 +5,19 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A float's `cmp` puts NaN last (T-0620; 2026-12-13)
+
+A float's `cmp` was `(b < a) - (a < b)`, which calls a NaN equal to every number, and its
+`eq` C's `==`, so `sort`, `BinaryHeap` and a `T: Ord` body ordered a list holding a NaN by
+where the NaN was. `primitive_trait_call` in `dz_c`'s lowering now calls two runtime
+functions, `dz_float_cmp`, the same expression plus `(a != a) - (b != b)`, which is 0 unless
+exactly one side is NaN and needs no branch, and `dz_float_eq`, `a == b || (a != a && b !=
+b)`. A `<` on a `T: Ord` was already a `cmp` (`comparison_through_trait`), so the heap's
+`m_items[parent] < m_items[at]` takes the new order in an `f64` instance; the operators on a
+float are untouched. `tests/run/float_order` sorts five floats with the NaN first, in the
+middle twice and last, pops a heap, finds the largest by `>` on a `T: Ord`, and prints the
+operators beside the traits. §11.2 says it, r270.
+
 ## A moved-from value is never dropped (T-0618; 2026-12-13)
 
 D-0116 made a moved-from value's `drop` "always safe" because the move reset it, and D-0143 moved and dropped a returned local so that no C++ compiler's copy elision could change a program's output. Both held only for a `drop` that tests a field; a guard with no fields, `struct Zone {}` whose `drop` ends a profiler zone, ran it twice when returned from the function that made it. The user chose Rust's rule (r269): a program's `drop` never runs on a moved-from value.

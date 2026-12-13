@@ -3398,7 +3398,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if !(text || scalar) || !matches!(name, "hash" | "cmp" | "eq") {
             return None;
         }
-        if name == "eq" && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
+        if name == "eq" && matches!(recv_ty, Ty::Int(_)) {
             return None;
         }
         let operands: Vec<ExprId> = std::iter::once(recv).chain(args.iter().copied()).collect();
@@ -3424,12 +3424,20 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let b = vals.pop().unwrap();
         let a = vals.pop().unwrap();
+        // A float's `eq` and `cmp` call NaN equal to NaN and put it last, where its
+        // operators are IEEE's (spec §11.2, T-0620).
+        let float = matches!(self.ty(recv).peeled_refs(), Ty::Float(_));
         if name == "eq" {
             return Some(if text {
                 Expr::call("dz_str_eq", vec![a, b])
+            } else if float {
+                Expr::call("dz_float_eq", vec![a, b])
             } else {
                 Expr::binary("==", a, b)
             });
+        }
+        if float {
+            return Some(Expr::call("dz_float_cmp", vec![a, b]));
         }
         // `cmp`: -1, 0 or 1, which is the prelude's `Ordering`; each operand read once.
         let (a, b) = if text {
