@@ -114,7 +114,12 @@ pub struct World {
 
     /// A new level at the current depth, with `hero` at its start.
     fn build_level(&mut self, hero: Actor) kills self sends hero to self {
-        let level = generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        // From level 3 down, half the levels are halls, cut rather than dug (`bsp.dz`).
+        let level = if depth >= 3 && rng.chance(50) {
+            generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        } else {
+            generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        }
         actors.clear()
         loot.clear()
         let mut arriving = hero

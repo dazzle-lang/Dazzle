@@ -475,6 +475,25 @@ fn console(seed: u64) {
     println!("console: {} commands, level {} at turn {}: replays {}, reads back the same {}, plays on the same {}", commands, world.depth, world.turn, replayed, reads, same)
 }
 
+/// Levels of halls (`bsp.dz`), each flooded from where the player arrives: every room's
+/// middle is reached, and so are the stairs.
+fn halls() {
+    let mut rng = Rng(11)
+    let mut rooms = 0
+    let mut all = true
+    for _ in 0..20 {
+        let level = generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        let mut steps = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
+        flood(&mut steps, [level.start], UNREACHED, fn(p) { return level.map.walkable(p) })
+        for &r in level.rooms {
+            rooms += 1
+            all = all && steps.get(r.center()) != UNREACHED
+        }
+        all = all && steps.get(level.stairs) != UNREACHED
+    }
+    println!("halls: 20 levels, {} rooms, every one reached {}", rooms, all)
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -501,6 +520,7 @@ fn main() {
         saves(seed as u64, 120)
     }
     fields()
+    halls()
     // Which seeds climb and are saved deep changes as the game does (T-0138): since the
     // autopilot goes after what shoots at it, seed 1 wins and seeds 2 and 6 do not.
     for seed in [2, 6, 8] {

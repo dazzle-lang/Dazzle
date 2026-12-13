@@ -2,7 +2,7 @@
 
 ![The dungeon, half explored](screenshot.png)
 
-A dungeon crawler: six generated levels, a field of view, monsters that sleep, hunt, flee
+A dungeon crawler: six generated levels, of rooms dug at random or halls cut in a tree, a field of view, monsters that sleep, hunt, flee
 and wander, some that poison, burn, slow or cast from afar, goblin war bands that hunt as
 one under a chieftain and break when it falls, fountains, altars, chests and obelisks to walk
 into, though a chest may bite, a pack of potions, elixirs,

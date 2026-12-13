@@ -1,0 +1,142 @@
+// Halls (T-0138): from level 3 down some levels are cut, not dug. The map is split in two,
+// across or down, and each half split again, until the pieces are small enough to hold one
+// room each: a binary tree, each node owning its two halves in `Box`es (spec §14.5). A room is
+// carved in each leaf, and each node joins a room of its front half to one of its back half,
+// so every room can be reached and the corridors follow the cuts, as a building's do.
+
+/// A piece is not split again below this size, across or down.
+const HALL_MIN: i32 = 9
+
+/// A piece of the map, split in two or holding a room.
+pub struct Split {
+    /// What it covers.
+    pub area: Room
+    /// Its two halves, both null in a leaf.
+    pub front: Box<Split> = null
+    pub back:  Box<Split> = null
+    /// A leaf's room, inside its area.
+    pub room: Room? = none
+
+    pub fn is_leaf(&self) -> bool {
+        return front == null && back == null
+    }
+
+    /// How many rooms are under it.
+    pub fn rooms(&self) -> i32 {
+        if self.is_leaf() {
+            return if room != none {
+                1
+            } else {
+                0
+            }
+        }
+        let mut n = 0
+        if let &f = front {
+            n += f.rooms()
+        }
+        if let &b = back {
+            n += b.rooms()
+        }
+        return n
+    }
+
+    /// The middle of a room under it: the first, front half first, so the corridor a node
+    /// digs lands in a room.
+    pub fn some_room(&self) -> Point? {
+        if let r = room {
+            return r.center()
+        }
+        if let &f = front {
+            if let p = f.some_room() {
+                return p
+            }
+        }
+        if let &b = back {
+            return b.some_room()
+        }
+        return none
+    }
+
+    /// The rooms under it, front half first, as `generate`'s rooms are in the order dug.
+    pub fn gather(&self, out: &mut List<Room>) kills out@items {
+        if let r = room {
+            out.push(r)
+        }
+        if let &f = front {
+            f.gather(out)
+        }
+        if let &b = back {
+            b.gather(out)
+        }
+    }
+}
+
+/// `area` split in two and each half again, as long as a piece can be cut into two of at
+/// least `HALL_MIN` each way; `depth` cuts at most.
+pub fn divide(area: Room, depth: i32, rng: &mut Rng) -> Box<Split> {
+    let mut node = Split{ area: area }
+    let can_across = area.w >= HALL_MIN * 2
+    let can_down = area.h >= HALL_MIN * 2
+    if depth > 0 && (can_across || can_down) {
+        // The longer way, or either when it is square, so the pieces stay near square.
+        let across = if can_across && can_down {
+            if area.w == area.h {
+                rng.chance(50)
+            } else {
+                area.w > area.h
+            }
+        } else {
+            can_across
+        }
+        if across {
+            let cut = rng.range(area.x + HALL_MIN, area.x + area.w - HALL_MIN + 1)
+            node.front = divide(Room{ x: area.x, y: area.y, w: cut - area.x, h: area.h }, depth - 1, rng)
+            node.back = divide(Room{ x: cut, y: area.y, w: area.x + area.w - cut, h: area.h }, depth - 1, rng)
+        } else {
+            let cut = rng.range(area.y + HALL_MIN, area.y + area.h - HALL_MIN + 1)
+            node.front = divide(Room{ x: area.x, y: area.y, w: area.w, h: cut - area.y }, depth - 1, rng)
+            node.back = divide(Room{ x: area.x, y: cut, w: area.w, h: area.y + area.h - cut }, depth - 1, rng)
+        }
+        return Box<Split>(node)
+    }
+    // A leaf: a room inside it, a wall's width in from every side so two never touch.
+    let w = rng.range(ROOM_MIN, (area.w - 2).min(ROOM_MAX) + 1)
+    let h = rng.range(ROOM_MIN, (area.h - 2).min(ROOM_MAX - 2) + 1)
+    let x = rng.range(area.x + 1, area.x + area.w - w)
+    let y = rng.range(area.y + 1, area.y + area.h - h)
+    node.room = Room{ x: x, y: y, w: w, h: h }
+    return Box<Split>(node)
+}
+
+/// Each room of the tree carved into `map`, and each node's halves joined.
+fn carve(node: &Split, map: &mut Map, rng: &mut Rng) {
+    if let r = node.room {
+        dig_room(map, &r)
+    }
+    let f = node.front or return
+    let b = node.back or return
+    carve(f, map, rng)
+    carve(b, map, rng)
+    let from = f.some_room() or return
+    let to = b.some_room() or return
+    dig_corridor(map, from, to, rng)
+}
+
+/// A level of halls: the whole map cut into pieces, a room in each.
+pub fn generate_halls(width: i32, height: i32, rng: &mut Rng) -> Level {
+    let mut level = Level{ map: Map(width, height), rooms: List<Room>(), start: Point{}, stairs: Point{} }
+    let root = divide(Room{ x: 1, y: 1, w: width - 2, h: height - 2 }, 5, rng)
+    let tree = root or unreachable
+    carve(tree, &mut level.map, rng)
+    tree.gather(&mut level.rooms)
+    hang_doors(&mut level.map, &level.rooms, rng)
+    // In at one end of the tree and out at the other, so the way down crosses the level.
+    if let &first = level.rooms.first() {
+        level.start = first.center()
+    }
+    if let &last = level.rooms.last() {
+        level.stairs = last.center()
+        level.map.set(level.stairs, Tile::Stairs)
+    }
+    return level
+}
