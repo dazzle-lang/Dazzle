@@ -110,7 +110,9 @@ type from its first use, in source order, that wants a number type:
 
 - an argument, a `return`, an annotated `let`, or an assignment to or from it;
 - the other side of an operator;
-- arithmetic of such bindings and numbers alone, as in `take(t + 1)`.
+- arithmetic of such bindings and numbers alone, as in `take(t + 1)`;
+- the value of a block that ends in it, or in such arithmetic: `{ let w = 2; w }` added to a
+  `usize` is a `usize`, as the block is wanted (§10.7).
 
 The number is then that type, as if it were written there (`let k: u64 = 7`,
 `for t in 1u64..20`), so it must fit it. A later use that wants another type is a mismatch,

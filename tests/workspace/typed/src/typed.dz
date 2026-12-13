@@ -3849,6 +3849,8 @@ fn block_values(word: &str) -> usize {
         t
     }
     let nested = { let a = { 1 + 1 }; a * 10 }
-    return owned.byte_len() + n as usize + nested as usize + { let w: usize = 2; w }
+    // A literal `let` in a block takes the type the block's value is wanted as (T-0627).
+    let wide = { let k = 3; k * 2 } + owned.byte_len()
+    return owned.byte_len() + n as usize + nested as usize + { let w = 2; w } + wide
 }
 

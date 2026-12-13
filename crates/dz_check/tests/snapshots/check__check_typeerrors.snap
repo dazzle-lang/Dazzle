@@ -3123,3 +3123,11 @@ error[DZ0501]: expected `i32`, found `&str`
      │
 2651 │     let x: i32 = { let s = "a"; s }
      │                  ^^^^^^^^^^^^^^^^^^ this is `&str`
+
+error[DZ0514]: `+` cannot mix `u8` and `usize`
+     ┌─ typeerrors/src/errors.dz:2658:12
+     │
+2658 │     return { let w = 2; let b: u8 = w; w + b } + n
+     │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ operands have different types
+     │
+     = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — cast one side with `as`

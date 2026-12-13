@@ -6312,6 +6312,15 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Block(b) => {
                 let wanted = self.value_wanted(expected);
                 let c = self.block_valued(b, expected, wanted);
+                // `{ let w = 2; w }`: the block's value stands for the literal-typed bindings
+                // its last expression reads, so a type wanted of the block is wanted of them,
+                // as of arithmetic (T-0627).
+                if let Some(StmtKind::Expr(tail)) = b.stmts.last().map(|s| &s.kind) {
+                    let reads = self.literal_reads_at(tail.span, false);
+                    if wanted && !reads.is_empty() {
+                        self.operand_reads.insert((e.span.start, e.span.end), reads);
+                    }
+                }
                 let block = self.mk(e, c.ty, hir::ExprKind::Block(c.id));
                 // `else { none }`: the block's value waits for its type with the `none`.
                 if ty::is_pending_none(&block.ty) {

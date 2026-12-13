@@ -2652,3 +2652,9 @@ fn block_of_another_type() -> i32 {
     return x
 }
 
+// A literal `let` takes one type, its first use's: here a `u8`, so the block that ends in it
+// is one, and adding it to a `usize` is DZ0514 (T-0627).
+fn block_literal_wanted_twice(n: usize) -> usize {
+    return { let w = 2; let b: u8 = w; w + b } + n
+}
+

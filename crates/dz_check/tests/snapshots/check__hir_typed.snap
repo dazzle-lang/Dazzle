@@ -37342,18 +37342,31 @@ body fn block_values -> usize
           binary *: i32
             local _5 a: i32
             int 10: i32
+    let _8 wide: usize
+      binary +: usize
+        block-value: usize
+          block
+            let _7 k: usize
+              int 3: usize
+            binary *: usize
+              local _7 k: usize
+              int 2: usize
+        call-method String::byte_len: usize
+          local _4 owned: String
     return: !
       binary +: usize
         binary +: usize
           binary +: usize
-            call-method String::byte_len: usize
-              local _4 owned: String
+            binary +: usize
+              call-method String::byte_len: usize
+                local _4 owned: String
+              cast: usize
+                local _2 n: i32
             cast: usize
-              local _2 n: i32
-          cast: usize
-            local _6 nested: i32
-        block-value: usize
-          block
-            let _7 w: usize
-              int 2: usize
-            local _7 w: usize
+              local _6 nested: i32
+          block-value: usize
+            block
+              let _9 w: usize
+                int 2: usize
+              local _9 w: usize
+        local _8 wide: usize

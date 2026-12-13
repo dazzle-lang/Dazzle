@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A literal `let` in a block takes the block's type (T-0627, r276; 2026-12-13)
+
+T-0475 typed `let w = 2` by its first use, and a block's value was not one: `{ let w = 2; w }`
+beside a `usize` was DZ0514, found while T-0626 was written. The block now stands for the
+bindings its value reads, as `t + 1` already did, so the type wanted of it reaches them on the
+body's second check.
+
 ## A free function's clauses place what it is given (T-0579; 2026-12-13)
 
 §6.7 said a caller places by a function's `sends` and by a result `in` a parameter's home;
