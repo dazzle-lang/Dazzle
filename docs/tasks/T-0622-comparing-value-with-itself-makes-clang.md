@@ -30,3 +30,7 @@ linux, macos and windows rows do not build with `-Werror` (T-0607).
 | Where | |
 |---|---|
 | `crates/dz_c/src/lower.rs` | where a comparison of two values is lowered, `Ty::Int(_)` and the rest to `Expr::binary` |
+
+**Settled (2026-12-13, the user):** the first way. Dazzle warns on the Dazzle line, as
+Clippy's `eq_op` does (rustc says nothing); for a float, the help says `x.is_nan()`, since
+`x != x` is C's way to ask. The C is written so the C compiler does not warn.

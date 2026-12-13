@@ -2,7 +2,7 @@
 id: T-0599
 title: Rules marked [PROPOSED] that are already built
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -71,3 +71,8 @@ certain fix that parenthesises the operand as Dazzle already read it, applied to
 | `crates/dz_parse/src/expr.rs`, `parse_expr_bp` | `DZ0222`, and `bare_op`, what tells `a & b` from `(a & b)` |
 | `crates/dz_fmt/src/lib.rs`, `ExprKind::Binary` | keeps the parentheses, which the tree does not hold |
 | `docs/decisions/D-0168-*.md` | the rules settled as built |
+
+**Split (2026-12-13, the user's calls on each):** `try_alloc` becomes `try_reserve`
+(T-0628), the double `DZ0526` (T-0629), the folded branch not emitted (T-0630), the NFC
+warning in `dz check` (T-0631), `@(...)` said to be unbuilt (T-0632); hot reload is M13's.
+

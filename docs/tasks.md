@@ -456,9 +456,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0538](tasks/T-0538-windows-program-can-be-gui-app.md)** A Windows program can be a GUI app, with no console window · feature, build
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
 
-## M13 — Hot reload (§17.6) (1 open)
+## M13 — Hot reload (§17.6) (2 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
+- **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
 
 ## M14 — `dz test` — tests as a language feature (8 open)
 
@@ -509,7 +510,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (26 open)
+## none — not scheduled (30 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -530,10 +531,14 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0573](tasks/T-0573-t-two-words-in-c-where.md)** A `(&T)?` is two words in C where the spec makes it one pointer · bug, codegen
 - **[T-0577](tasks/T-0577-panic-prints-no-stack-trace-in.md)** A panic prints no stack trace in a debug build, as §9.8 and §16.4 say it does · feature, runtime
 - **[T-0579](tasks/T-0579-value-passed-program-own-free-function.md)** A value passed to a program's own free function with `sends` or `in` is placed on the heap · bug, memory
-- **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
-- **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
 - **[T-0605](tasks/T-0605-hover-note-for-fat-trait-pointers.md)** Hover's note for fat trait pointers and `own` fields is not built · feature, editor
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0622](tasks/T-0622-comparing-value-with-itself-makes-clang.md)** Comparing a value with itself makes clang and gcc warn in the generated C · bug, codegen
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
+- **[T-0627](tasks/T-0627-literal-let-inside-block-takes-type.md)** A literal let inside a block takes the type the block's value is wanted as · bug, check
+- **[T-0628](tasks/T-0628-try-reserve-on-list-string-hashmap.md)** try_reserve on List, String and HashMap, in place of try_alloc · feature, std
+- **[T-0629](tasks/T-0629-println-x-gives-two-dz0526-for.md)** println!("{x}", …) gives two DZ0526 for one mistake · bug, check
+- **[T-0630](tasks/T-0630-branch-compile-time-query-decides-not.md)** A branch a compile-time query decides is not emitted · feature, codegen
+- **[T-0631](tasks/T-0631-dz-check-warns-on-identifier-not.md)** dz check warns on an identifier not in NFC form, with a fix · feature, lex
+- **[T-0632](tasks/T-0632-say-in-15-3-that-not.md)** Say in §15.3 that @(...) is not built · feature, language
