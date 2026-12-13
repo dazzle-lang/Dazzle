@@ -5,6 +5,15 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An `or` only read is not a write (T-0561; 2026-12-13)
+
+`guard_writes` read only types: an `or` on a handle reached through `&mut` gives a `&mut`
+(§14.5), so it counted as writing the `Rc`'s value, and the roguelike's `parallel for` over
+its games refused `g.act` until five `(&me.breed or unreachable)` borrows said otherwise. It
+now follows each such `or`'s uses, through a `let` too, and counts only a use that can write.
+The five `&` are gone. Not a language change: §22.4 already said a write is one made through
+a handle.
+
 ## An optional reference is one pointer (T-0573; 2026-12-13)
 
 §9.3 and D-0138 said `(&T)?` is one pointer, null for none; the C wrote `{ bool has; T* value; }`.

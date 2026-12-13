@@ -1,0 +1,26 @@
+// expect: DZ0424
+// An `or` on a handle reached through `&mut` gives a `&mut`; one written through writes the
+// value every handle of its type may hold (spec §14.5, §22.4), so two such calls cannot run
+// side by side. Read only, they can (T-0561, `typed`'s `parallel_handles.dz`).
+
+struct Skin {
+    pub hue: i32
+}
+
+struct Puppet {
+    pub skin: Rc<Skin>
+}
+
+fn tint(p: &mut Puppet) {
+    let s = p.skin or unreachable
+    s.hue += 1
+}
+
+fn main() {
+    let mut a = Puppet{ skin: Rc<Skin>(Skin{ hue: 1 }) }
+    let mut b = Puppet{ skin: Rc<Skin>(Skin{ hue: 2 }) }
+    parallel {
+        tint(&mut a)
+        tint(&mut b)
+    }
+}

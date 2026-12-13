@@ -3,7 +3,8 @@
 // side by side, and so do passes that do it to their own elements: that only counts.
 
 struct Skin {
-    pub hue: i32
+    pub hue:  i32
+    pub tint: i32?
 }
 
 struct Puppet {
@@ -33,4 +34,30 @@ fn typed_passes_with_handles(puppets: &mut List<Puppet>) lends puppets {
             p.steps += s.hue
         }
     }
+}
+
+// An `or` on a handle reached through `&mut` gives a `&mut`, and only reads the value when
+// nothing writes through what it gives (T-0561): a field read, a `let` read in turn, an
+// `if let`, a call taking `&`. Two such calls run side by side.
+fn skin_hue(s: &Skin) -> i32 {
+    return s.hue
+}
+
+fn puppet_look(p: &mut Puppet) {
+    let hue = (p.skin or unreachable).hue
+    let s = p.skin or unreachable
+    if let t = (p.skin or unreachable).tint {
+        p.steps += t
+    }
+    p.steps += hue + s.hue + skin_hue(p.skin or unreachable)
+}
+
+fn typed_handles_only_read(skin: &Rc<Skin>) -> i32 {
+    let mut a = Puppet{ skin: skin.clone(), steps: 0 }
+    let mut b = Puppet{ skin: skin.clone(), steps: 0 }
+    parallel {
+        puppet_look(&mut a)
+        puppet_look(&mut b)
+    }
+    return a.steps + b.steps
 }

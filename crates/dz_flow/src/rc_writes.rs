@@ -22,7 +22,7 @@ use std::hash::{Hash, Hasher};
 
 use dz_check::TypeTable;
 use dz_hir::ty::{assignable, Ty};
-use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir};
+use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId};
 use dz_resolve::{Resolution, SymbolId};
 
 use crate::births::{BirthSet, Births};
@@ -127,7 +127,7 @@ impl RcWrites {
         let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
         for body in &program {
             let mut node = Node::default();
-            for (guarded, rc) in guard_writes(body, rc_sym) {
+            for (guarded, rc) in guard_writes(body, table, rc_sym) {
                 let ExprKind::Guarded { guard, .. } = body.expr(guarded).kind else { continue };
                 match rc {
                     Some(rc) if !rc.has_params() => {
@@ -452,7 +452,11 @@ fn drops_in(
 /// the `Rc<T>` that value is of: `None` when the target's type cannot be read. An `if let`
 /// whose binding is a copy or a `&`, and an `or` read as a value or through `&`, only read;
 /// any other use of a writable target is taken to write.
-pub fn guard_writes(body: &Body, rc_sym: Option<SymbolId>) -> Vec<(ExprId, Option<Ty>)> {
+pub fn guard_writes(
+    body: &Body,
+    table: &TypeTable,
+    rc_sym: Option<SymbolId>,
+) -> Vec<(ExprId, Option<Ty>)> {
     let Some(rc_sym) = rc_sym else { return Vec::new() };
     let mut reads: HashSet<ExprId> = HashSet::new();
     for e in &body.exprs {
@@ -464,6 +468,17 @@ pub fn guard_writes(body: &Body, rc_sym: Option<SymbolId>) -> Vec<(ExprId, Optio
                 reads.insert(unwrap(body, *operand));
             }
             _ => {}
+        }
+    }
+    // An `or` that gives a `&mut`, because its handle is in a writable place (§14.5), only
+    // reads the value when nothing writes through what it gives: `(me.breed or
+    // unreachable).erratic` (T-0561).
+    let parent = parents(body);
+    for (i, e) in body.exprs.iter().enumerate() {
+        if let ExprKind::Or { operand, .. } = &e.kind {
+            if writable(&e.ty) && only_read(body, table, &parent, ExprId(i as u32), 0) {
+                reads.insert(unwrap(body, *operand));
+            }
         }
     }
     let mut out = Vec::new();
@@ -482,6 +497,111 @@ pub fn guard_writes(body: &Body, rc_sym: Option<SymbolId>) -> Vec<(ExprId, Optio
         out.push((id, rc));
     }
     out
+}
+
+/// What holds each expression of `body`.
+fn parents(body: &Body) -> HashMap<ExprId, ExprId> {
+    let mut parent = HashMap::new();
+    for i in 0..body.exprs.len() as u32 {
+        for c in crate::release::children(body, ExprId(i)) {
+            parent.insert(c, ExprId(i));
+        }
+    }
+    parent
+}
+
+/// Whether the reference `e` gives is only read through: each use, up through the fields,
+/// parts, elements and dereferences of what it refers to, reads a value, compares or
+/// computes with it, or borrows it `&`. A `&mut` taken, an assignment, a method called
+/// on it, a call it is passed to by reference, or anything else is taken as a write, as
+/// every such `or` was before.
+fn only_read(
+    body: &Body,
+    table: &TypeTable,
+    parent: &HashMap<ExprId, ExprId>,
+    e: ExprId,
+    depth: u32,
+) -> bool {
+    let mut cur = e;
+    loop {
+        let Some(&p) = parent.get(&cur) else {
+            return body.stmts.iter().any(|s| match &s.kind {
+                // `let b = me.breed or unreachable`: a `&mut` local, only read where each of
+                // its uses is.
+                dz_hir::StmtKind::Let { init: Some(init), local } if *init == cur => match local {
+                    Some(l) if writable(&body.local(*l).ty) => {
+                        depth < 4 && local_only_read(body, table, parent, *l, depth + 1)
+                    }
+                    _ => true,
+                },
+                dz_hir::StmtKind::Assign { value, .. } if *value == cur => !writable(body.ty(cur)),
+                dz_hir::StmtKind::Expr(x) => *x == cur,
+                _ => false,
+            });
+        };
+        match &body.expr(p).kind {
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. }
+                if *base == cur =>
+            {
+                cur = p;
+            }
+            ExprKind::Deref(_) => cur = p,
+            // The index, not the base: a number.
+            ExprKind::Index { .. } => return true,
+            ExprKind::Ref { mutable, .. } => return !mutable,
+            ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::Formatted { .. } => {
+                return !writable(body.ty(cur));
+            }
+            // Bound by value, or as `&`: `if let (from, to) = (b or unreachable).arrows`.
+            ExprKind::IfLet { binding, operand, .. } if *operand == cur => {
+                return !writable(&body.local(*binding).ty);
+            }
+            // An argument a `&` parameter takes, or a value that refers to nothing.
+            ExprKind::Call { callee, args } => {
+                let recv = matches!(callee, Callee::Method { recv, .. } if *recv == cur);
+                let Some(i) = args.iter().position(|a| *a == cur).filter(|_| !recv) else {
+                    return false;
+                };
+                let lent_to_read = param_ty(table, callee, i)
+                    .is_some_and(|t| matches!(t, Ty::Ref { mutable: false, .. }));
+                return lent_to_read || !writable(body.ty(cur));
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// The type of the parameter a call's argument `i` is given to, when the callee is one the
+/// table knows.
+fn param_ty<'t>(table: &'t TypeTable, callee: &Callee, i: usize) -> Option<&'t Ty> {
+    let sig = match callee {
+        Callee::Fn { sym, .. } => match table.get(*sym)? {
+            dz_check::ItemSig::Fn(sig) => sig,
+            _ => return None,
+        },
+        Callee::Method { owner, name, .. }
+        | Callee::BaseMethod { owner, name, .. }
+        | Callee::Assoc { owner, name, .. } => table.methods_sig(*owner)?.methods.get(name)?,
+        _ => return None,
+    };
+    sig.params.get(i).map(|p| &p.ty)
+}
+
+/// Whether every use of the local `l` only reads through it; assigning it again counts as a
+/// write, as any use the walk does not know does.
+fn local_only_read(
+    body: &Body,
+    table: &TypeTable,
+    parent: &HashMap<ExprId, ExprId>,
+    l: LocalId,
+    depth: u32,
+) -> bool {
+    body.exprs.iter().enumerate().all(|(i, e)| {
+        !matches!(e.kind, ExprKind::Local(x) if x == l)
+            || only_read(body, table, parent, ExprId(i as u32), depth)
+    })
 }
 
 /// Whether a binding or a value of `ty` can write what it was read from.

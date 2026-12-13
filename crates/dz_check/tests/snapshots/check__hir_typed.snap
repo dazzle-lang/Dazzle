@@ -28753,6 +28753,101 @@ body fn typed_passes_with_handles -> void
                 local _1 p: &mut Puppet
               field #0: i32
                 local _3 s: &Skin
+body fn skin_hue -> i32
+  param _0 s: &Skin
+  block
+    return: !
+      field #0: i32
+        local _0 s: &Skin
+body fn puppet_look -> void
+  param _0 p: &mut Puppet
+  block
+    let _2 hue: i32
+      field #0: i32
+        or: &mut Skin
+          guarded: ^mut Skin
+            guard _1 _guard
+            call-method Nullable::guard: Rc<Skin>
+              field #0: Rc<Skin>
+                local _0 p: &mut Puppet
+            call-method Nullable::ptr: ^mut Skin
+              local _1 _guard: Rc<Skin>
+          unreachable
+    let _4 s: &mut Skin
+      or: &mut Skin
+        guarded: ^mut Skin
+          guard _3 _guard
+          call-method Nullable::guard: Rc<Skin>
+            field #0: Rc<Skin>
+              local _0 p: &mut Puppet
+          call-method Nullable::ptr: ^mut Skin
+            local _3 _guard: Rc<Skin>
+        unreachable
+    if-let: void
+      field #1: i32?
+        or: &mut Skin
+          guarded: ^mut Skin
+            guard _5 _guard
+            call-method Nullable::guard: Rc<Skin>
+              field #0: Rc<Skin>
+                local _0 p: &mut Puppet
+            call-method Nullable::ptr: ^mut Skin
+              local _5 _guard: Rc<Skin>
+          unreachable
+      bind _6 t
+      block
+        assign +=
+          field #1: i32
+            local _0 p: &mut Puppet
+          local _6 t: i32
+    assign +=
+      field #1: i32
+        local _0 p: &mut Puppet
+      binary +: i32
+        binary +: i32
+          local _2 hue: i32
+          field #0: i32
+            local _4 s: &mut Skin
+        call skin_hue: i32
+          or: &mut Skin
+            guarded: ^mut Skin
+              guard _7 _guard
+              call-method Nullable::guard: Rc<Skin>
+                field #0: Rc<Skin>
+                  local _0 p: &mut Puppet
+              call-method Nullable::ptr: ^mut Skin
+                local _7 _guard: Rc<Skin>
+            unreachable
+body fn typed_handles_only_read -> i32
+  param _0 skin: &Rc<Skin>
+  block
+    let _1 a: Puppet
+      struct-lit Puppet: Puppet
+        #0
+          deref: Rc<Skin>
+            local _0 skin: &Rc<Skin>
+        #1
+          int 0: i32
+    let _2 b: Puppet
+      struct-lit Puppet: Puppet
+        #0
+          deref: Rc<Skin>
+            local _0 skin: &Rc<Skin>
+        #1
+          int 0: i32
+    parallel
+      call puppet_look: void
+        ref mut: &mut Puppet
+          local _1 a: Puppet
+      call puppet_look: void
+        ref mut: &mut Puppet
+          local _2 b: Puppet
+    return: !
+      binary +: i32
+        field #1: i32
+          local _1 a: Puppet
+        field #1: i32
+          local _2 b: Puppet
 body field-default Ticket.0 -> void
   block
     call-ctor String#0: String

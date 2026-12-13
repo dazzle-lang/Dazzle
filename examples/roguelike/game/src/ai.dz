@@ -87,7 +87,7 @@ impl World {
         // It may have died earlier this turn.
         let me = self.actors.get_mut(who) or return
         let hero_at = self.hero().at
-        let b = &me.breed or unreachable
+        let b = me.breed or unreachable
         let apart = me.at.distance(hero_at)
         let sees = apart <= b.sight && self.map.is_visible(me.at)
         me.mind = next_mind(me, hero_at, sees, &mut self.rng)

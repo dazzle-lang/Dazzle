@@ -1137,7 +1137,7 @@ fn analyse_assuming(
     };
     if cx.assumed.writes.is_some() {
         let rc = res.lookup(res.prelude, "Rc");
-        cx.rc_guard_writes = crate::rc_writes::guard_writes(body, rc).into_iter().collect();
+        cx.rc_guard_writes = crate::rc_writes::guard_writes(body, table, rc).into_iter().collect();
     }
     // An `unsafe fn`'s body starts outside `unsafe`, like any other: what it vouches for is
     // written in `unsafe { … }` blocks of its own (spec §5.2, T-0613).

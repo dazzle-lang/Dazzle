@@ -124,7 +124,7 @@ pub struct World {
                 if at != level.stairs && self.actor_at(at) == none {
                     let mut monster = Actor(bestiary.random(depth, &mut rng), at)
                     // A quiver is what an archer leaves when it dies.
-                    if let (from, to) = (&monster.breed or unreachable).arrows {
+                    if let (from, to) = (monster.breed or unreachable).arrows {
                         monster.pack.push(arrows(rng.range(from, to)))
                     }
                     let _ = actors.insert(monster)

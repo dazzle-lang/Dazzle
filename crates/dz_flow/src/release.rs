@@ -1493,7 +1493,7 @@ fn climb_place(body: &Body, parent: &HashMap<ExprId, ExprId>, u: ExprId) -> Expr
 }
 
 /// The expressions directly under `e`.
-fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
+pub(crate) fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
     use hir::ExprKind as K;
     match &body.expr(e).kind {
         K::Field { base, .. }

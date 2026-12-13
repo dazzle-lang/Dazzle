@@ -5,7 +5,7 @@ impl World {
         let me = self.actors.get_mut(who) or return false
         // A confused or a flitting creature does not always go where it means to.
         let mut dir = dir
-        let erratic = (&me.breed or unreachable).erratic
+        let erratic = (me.breed or unreachable).erratic
         if (me.has(Effect::Confused) || erratic) && self.rng.chance(50) {
             dir = NEIGHBOURS[self.rng.range(0, 8) as usize]
         }
@@ -82,7 +82,7 @@ impl World {
         } else {
             self.log.add(format!("You hit the {} for {}.", name, damage))
             // Whatever it was doing, it knows where its enemy is now.
-            let coward = (&victim.breed or unreachable).coward
+            let coward = (victim.breed or unreachable).coward
             if coward && victim.hp * 4 < victim.max_hp {
                 victim.mind = Mind::Fleeing{}
             } else {
@@ -105,7 +105,7 @@ impl World {
         let mut dead = self.actors.remove(target) or return
         self.log.add(format!("The {} dies.", dead.name()))
         self.slain += 1
-        let b = &dead.breed or unreachable
+        let b = dead.breed or unreachable
         self.note_slain(b)
         loop {
             let item = dead.pack.pop() or break
