@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A struct's hidden fields named (T-0602; 2026-12-13)
+
+§7.3 promised C's layout and was silent about the owner-arena pointer a struct may hold. It
+now names both hidden fields (r264). Keeping that pointer out of a struct C sees waits for
+`#[export]` (T-0083), before which nothing the compiler can see crosses; the padding warning
+is T-0623.
+
 ## A clone assigned to a local; where a pass's values go (T-0604; 2026-12-13)
 
 `kept = other.clone()` was copied to the heap, unlisted. A copy assigned to a local is now a

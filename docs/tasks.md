@@ -533,7 +533,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
 - **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
 - **[T-0600](tasks/T-0600-export-reads-as-decided-but-not.md)** `#[export]` reads as decided but is not built and has no marker · design, interop
-- **[T-0602](tasks/T-0602-struct-with-owner-arena-field-not.md)** A struct with an owner-arena field is not laid out like the C struct of its fields · design, codegen
 - **[T-0605](tasks/T-0605-hover-note-for-fat-trait-pointers.md)** Hover's note for fat trait pointers and `own` fields is not built · feature, editor
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
@@ -546,3 +545,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0620](tasks/T-0620-floats-are-eq-ord-though-nan.md)** Floats are Eq and Ord though NaN breaks both, as it breaks Hash · design, language
 - **[T-0621](tasks/T-0621-macro-expr-capture-written-twice-evaluated.md)** A macro's expr capture written twice is evaluated twice · design, language
 - **[T-0622](tasks/T-0622-comparing-value-with-itself-makes-clang.md)** Comparing a value with itself makes clang and gcc warn in the generated C · bug, codegen
+- **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
