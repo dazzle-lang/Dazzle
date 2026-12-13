@@ -18,3 +18,5 @@ Found on 2026-12-12, while the website's tour was rewritten and the specificatio
 
 **Moved to M13 (2026-12-13, the user):** hot reload is what needs it, so it is built with
 hot reload. §7.6 and §17.6 say it is not built yet.
+
+§7.6 and §17.6 say it is not built yet (2026-12-13); the task stays open for M13.

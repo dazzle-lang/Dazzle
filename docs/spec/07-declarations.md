@@ -801,7 +801,8 @@ which on hover.
 
 **Each vtable is also reachable by a stable, deterministic id**, a hash of the implementing
 type's and the trait's fully qualified names, rather than only by its address. That is what
-lets dynamic dispatch be re-resolved after a hot-reload swap (§17.6).
+lets dynamic dispatch be re-resolved after a hot-reload swap (§17.6). **The id is not built
+yet**: it comes with hot reload, which is what needs it (T-0587).
 
 **A method with type parameters of its own has no slot in the vtable.** It is one function
 per type argument, so it is called on a value whose type is known, or through a bound, and

@@ -236,7 +236,8 @@ reload needs, and must stay that way:
    reload points into the unloaded library. **Constraint on §7.6:** a vtable must be
    addressable by a stable, deterministic id (a hash of the type and trait names), not only
    by its address, so it can be found again after a swap. That is cheap to guarantee now
-   and expensive to add later.
+   and expensive to add later. The id is not built yet: it is built with hot reload
+   (T-0587).
 3. **Persistent state.** `#[persist]` on a module-level binding marks state that survives a
    reload; everything else is rebuilt. Not designed yet.
 4. **Reload safety.** A swap may happen only where no reloaded code is on the stack: in
