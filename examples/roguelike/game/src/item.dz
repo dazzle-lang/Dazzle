@@ -102,16 +102,14 @@ pub struct Loot {
     pub price: i32 = 0
 }
 
-pub fn spell_name(spell: Spell) -> const &str {
-    return switch spell {
-        case Lightning { "lightning" }
-        case Fireball { "fire" }
-        case Teleport { "teleportation" }
-        case Mapping { "mapping" }
-        case Slumber { "slumber" }
-        case Blink { "blinking" }
-        case Firestorm { "firestorm" }
-    }
+#table spell_name(Spell) -> const &str {
+    Lightning => "lightning",
+    Fireball => "fire",
+    Teleport => "teleportation",
+    Mapping => "mapping",
+    Slumber => "slumber",
+    Blink => "blinking",
+    Firestorm => "firestorm",
 }
 
 fn potion(heal: i32, name: &str) -> Item {
@@ -129,14 +127,12 @@ pub fn elixir_effect(effect: Effect) -> Lasting {
     }
 }
 
-pub fn elixir_name(effect: Effect) -> const &str {
-    return switch effect {
-        case Hasted { "potion of speed" }
-        case Mighty { "potion of might" }
-        case Shielded { "potion of stone skin" }
-        case Regenerating { "potion of regeneration" }
-        default { "murky potion" }
-    }
+#table elixir_name(Effect) -> const &str {
+    Hasted => "potion of speed",
+    Mighty => "potion of might",
+    Shielded => "potion of stone skin",
+    Regenerating => "potion of regeneration",
+    else => "murky potion",
 }
 
 fn elixir(effect: Effect) -> Item {

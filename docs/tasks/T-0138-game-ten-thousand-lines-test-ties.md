@@ -46,6 +46,28 @@ too.
 | The window, with raylib: a pack screen, a look command, aiming, eight games watched at once, the console on `:` | `examples/roguelike/src/main.dz` |
 | Whole games played headless, eight at once in a `parallel for`, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down; the console typed into a game (`console`) | `tests/run/roguelike_sim/` |
 | The window's loop without the window, for `tools/bench_regions.py`; each game begins with two lines typed at the console | `tests/bench_programs/roguelike_frames/` |
+| The game's macros: `say!` for a log line, `#table` for a function that is a table of an enum's variants | `examples/roguelike/game/src/macros.dz` |
+
+## Every feature, where a game wants it (from 2026-12-13)
+
+**The user's call, 2026-12-13:** the game did not use every feature of the language, "things
+like Rc, Box, errors, enums, unions, structs, inheritance, optionals, function pointers,
+parallel execution". So the rest of the way to 10,000 lines is gameplay that needs what the
+game did not use yet, each feature where a game would want it.
+
+**What it used, counted at 5,942 lines** (the game and the window; the sim and the frame
+loop 818 more): `enum` 8, `union` 6, `switch` 94, `if let` 74, `!->` 32 with `error(…)` 81,
+`or` 253, `Rc<Breed>` (12), closures as `view fn` (4) and fallible `fn` values in a table
+(the console), a generic `Grid<T>`, `impl Add`/`Sub`/`Eq`/`Hash` for `Point`, ties on `Log`
+and `Grid`, `#load`, `parallel for` over eight worlds (the window and the sim) and a
+`parallel` block of two (the sim). **What it did not:** `Weak`, `Box`, inheritance
+(`virtual`, `override`, an abstract base), a trait of its own, a generic function of its own
+over a bound, a `Drop` or `Clone` of its own, a macro, `#[no_heap]`, reflection, `Once`,
+channels or atomics, and no `parallel` inside the rules themselves.
+
+| Feature | Where in the game | Commit |
+|---|---|---|
+| `macro … -> stmt` with a format string handed on, a `decl` macro with a `syntax` row, `#for` and `#if` | `say!(self.log, "You hit the {}.", name)`, 72 log lines; `#table effect_name(Effect) -> const &str { Poisoned => "poisoned", … }` for the seven enum-to-text functions | macros |
 
 ## Next, from 2026-12-06: six features toward 10,000 lines
 

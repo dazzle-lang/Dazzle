@@ -330,16 +330,16 @@ impl World {
     pub fn command(&mut self, line: &str) kills self {
         let text = line.trim()
         if text.len() == 0 {
-            log.add(String("An empty line does nothing: `help` lists the commands."))
+            say!(log, "An empty line does nothing: `help` lists the commands.")
             return
         }
         let (name, args) = text.split_once(" ") or (text, "")
         let c = command_named(name) or {
-            log.add(format!("No command is called `{}`: `help` lists them.", name))
+            say!(log, "No command is called `{}`: `help` lists them.", name)
             return
         }
         let said = c.run(&mut self, args) or { e ->
-            log.add(format!("{}: {}", c.name, e.message))
+            say!(log, "{}: {}", c.name, e.message)
             return
         }
         for line in said.lines() {

@@ -33,7 +33,7 @@ impl World {
     pub fn pick_up(&mut self) -> bool kills self {
         let at = self.hero().at
         let key = self.loot_at(at) or {
-            self.log.add(String("There is nothing here to pick up."))
+            say!(self.log, "There is nothing here to pick up.")
             return false
         }
         let for_sale = self.loot.get(key) or unreachable
@@ -45,7 +45,7 @@ impl World {
         switch found.item.kind {
             case Gold(g) {
                 hero.gold += g.amount
-                self.log.add(format!("You pick up {} gold.", g.amount))
+                say!(self.log, "You pick up {} gold.", g.amount)
                 return true
             }
             case Ammo(a) {
@@ -57,18 +57,18 @@ impl World {
                         }
                         default {}
                     }
-                    self.log.add(format!("You pick up {} arrows.", a.count))
+                    say!(self.log, "You pick up {} arrows.", a.count)
                     return true
                 }
             }
             default {}
         }
         if hero.pack.len() >= PACK_SIZE {
-            self.log.add(format!("Your pack is too full for the {}.", found.item.name))
+            say!(self.log, "Your pack is too full for the {}.", found.item.name)
             let _ = self.loot.insert(found)
             return false
         }
-        self.log.add(format!("You pick up the {}.", found.item.name))
+        say!(self.log, "You pick up the {}.", found.item.name)
         let name = found.item.name.clone()
         hero.pack.push(found.item)
         self.note_found(name.as_str())
@@ -90,7 +90,7 @@ impl World {
             self.sell(item, at)
             return true
         }
-        self.log.add(format!("You drop the {}.", item.name))
+        say!(self.log, "You drop the {}.", item.name)
         let _ = self.loot.insert(Loot{ at: at, item: item })
         return true
     }
@@ -106,55 +106,55 @@ impl World {
                 let item = take(hero, slot)
                 let healed = hero.heal(p.heal)
                 let _ = hero.cure(Effect::Poisoned)
-                self.log.add(format!("You drink the {} and recover {}.", item.name, healed))
+                say!(self.log, "You drink the {} and recover {}.", item.name, healed)
             }
             case Elixir(e) {
                 let item = take(hero, slot)
-                self.log.add(format!("You drink the {}.", item.name))
+                say!(self.log, "You drink the {}.", item.name)
                 self.afflict(self.player, elixir_effect(e.effect))
             }
             case Scroll(s) {
                 if is_aimed(s.spell) {
-                    self.log.add(format!("The {} is read at a place: aim it.", hero.pack[slot].name))
+                    say!(self.log, "The {} is read at a place: aim it.", hero.pack[slot].name)
                     return false
                 }
                 let item = take(hero, slot)
-                self.log.add(format!("You read the {}.", item.name))
+                say!(self.log, "You read the {}.", item.name)
                 self.cast_spell(s.spell)
             }
             case Weapon {
                 if hero.wielded == slot {
                     hero.wielded = none
-                    self.log.add(format!("You put away the {}.", hero.pack[slot].name))
+                    say!(self.log, "You put away the {}.", hero.pack[slot].name)
                 } else {
                     hero.wielded = slot
-                    self.log.add(format!("You wield the {}.", hero.pack[slot].name))
+                    say!(self.log, "You wield the {}.", hero.pack[slot].name)
                 }
             }
             case Armor {
                 if hero.worn == slot {
                     hero.worn = none
-                    self.log.add(format!("You take off the {}.", hero.pack[slot].name))
+                    say!(self.log, "You take off the {}.", hero.pack[slot].name)
                 } else {
                     hero.worn = slot
-                    self.log.add(format!("You put on the {}.", hero.pack[slot].name))
+                    say!(self.log, "You put on the {}.", hero.pack[slot].name)
                 }
             }
             case Launcher {
                 if hero.launcher == slot {
                     hero.launcher = none
-                    self.log.add(format!("You sling the {} over your back.", hero.pack[slot].name))
+                    say!(self.log, "You sling the {} over your back.", hero.pack[slot].name)
                 } else {
                     hero.launcher = slot
-                    self.log.add(format!("You ready the {}.", hero.pack[slot].name))
+                    say!(self.log, "You ready the {}.", hero.pack[slot].name)
                 }
             }
             case Ammo {
-                self.log.add(String("Arrows are shot from a bow: ready one, and fire."))
+                say!(self.log, "Arrows are shot from a bow: ready one, and fire.")
                 return false
             }
             case Wand {
-                self.log.add(String("A wand is zapped at something."))
+                say!(self.log, "A wand is zapped at something.")
                 return false
             }
             case Gold {}
@@ -193,14 +193,14 @@ impl World {
             case Lightning {
                 let seen = self.monsters_in_sight()
                 if seen.is_empty() {
-                    self.log.add(String("Lightning cracks against the wall."))
+                    say!(self.log, "Lightning cracks against the wall.")
                     return
                 }
-                self.log.add(String("Lightning leaps from your hand."))
+                say!(self.log, "Lightning leaps from your hand.")
                 self.hurt(seen[0], 10 + self.rng.roll(2, 6), self.player)
             }
             case Fireball {
-                self.log.add(String("Fire bursts around you."))
+                say!(self.log, "Fire bursts around you.")
                 for who in self.monsters_in_sight() {
                     if self.distance_to(who, at) <= 2 {
                         self.hurt(who, self.rng.roll(3, 6), self.player)
@@ -210,7 +210,7 @@ impl World {
             case Teleport {
                 let to = self.random_free_cell()
                 self.hero_mut().at = to
-                self.log.add(String("The world lurches, and you are elsewhere."))
+                say!(self.log, "The world lurches, and you are elsewhere.")
             }
             case Mapping {
                 for y in 0..self.map.height {
@@ -224,7 +224,7 @@ impl World {
                         }
                     }
                 }
-                self.log.add(String("The level's shape settles into your mind."))
+                say!(self.log, "The level's shape settles into your mind.")
             }
             case Slumber {
                 let mut count = 0
@@ -234,7 +234,7 @@ impl World {
                         count += 1
                     }
                 }
-                self.log.add(format!("{} of them slump to the floor.", count))
+                say!(self.log, "{} of them slump to the floor.", count)
             }
             // Read at a place, by `cast_at`: `use_item` never gets here with one.
             case Blink, Firestorm {}
@@ -254,36 +254,36 @@ impl World {
                 spell = s.spell
             }
             default {
-                self.log.add(format!("The {} is not a scroll.", hero.pack[slot].name))
+                say!(self.log, "The {} is not a scroll.", hero.pack[slot].name)
                 return false
             }
         }
         if !is_aimed(spell) {
-            self.log.add(format!("The {} is read where you stand.", hero.pack[slot].name))
+            say!(self.log, "The {} is read where you stand.", hero.pack[slot].name)
             return false
         }
         if !self.map.is_visible(at) {
-            self.log.add(String("You cannot see that place."))
+            say!(self.log, "You cannot see that place.")
             return false
         }
         if spell == Spell::Blink {
             if at.distance(hero.at) > BLINK_RANGE {
-                self.log.add(String("That is too far to blink to."))
+                say!(self.log, "That is too far to blink to.")
                 return false
             }
             if !self.map.walkable(at) || self.actor_at(at) != none {
-                self.log.add(String("There is no room to stand there."))
+                say!(self.log, "There is no room to stand there.")
                 return false
             }
         }
         let item = take(hero, slot)
-        self.log.add(format!("You read the {}.", item.name))
+        say!(self.log, "You read the {}.", item.name)
         if spell == Spell::Blink {
             self.hero_mut().at = at
-            self.log.add(String("You blink, and stand elsewhere."))
+            say!(self.log, "You blink, and stand elsewhere.")
             return true
         }
-        self.log.add(String("Fire storms down."))
+        say!(self.log, "Fire storms down.")
         for who in self.monsters_in_sight() {
             if self.distance_to(who, at) <= 2 {
                 self.hurt(who, self.rng.roll(3, 6), self.player)

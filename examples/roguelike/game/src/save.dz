@@ -596,7 +596,7 @@ pub fn load_text(text: &str) !-> World {
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return
     world.seed = h[0] as u64
     world.history = read_actions(&mut lines, h[1]) or return
-    world.log.add(String("You take up where you left off."))
+    say!(world.log, "You take up where you left off.")
     world.look()
     return world
 }

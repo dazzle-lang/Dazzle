@@ -100,7 +100,7 @@ pub struct World {
         armoury = the_armoury()
         quests = quests_for(seed, &bestiary)
         self.build_level(Actor(bestiary.get("player"), Point{}))
-        log.add(String("You enter the dungeon."))
+        say!(log, "You enter the dungeon.")
         self.look()
     }
 
@@ -263,11 +263,11 @@ pub struct World {
 
     fn descend(&mut self) -> bool kills self {
         if map.tile(self.hero().at) != Tile::Stairs {
-            log.add(String("There are no stairs here."))
+            say!(log, "There are no stairs here.")
             return false
         }
         if depth == LAST_DEPTH {
-            log.add(String("You climb out into daylight, alive."))
+            say!(log, "You climb out into daylight, alive.")
             phase = Phase::Won
             return true
         }
@@ -276,10 +276,10 @@ pub struct World {
         if let level = self.take_kept(depth) {
             let at = level.up
             self.enter_kept(level, hero, at)
-            log.add(format!("You descend to level {} again.", depth))
+            say!(log, "You descend to level {} again.", depth)
         } else {
             self.build_level(hero)
-            log.add(format!("You descend to level {}.", depth))
+            say!(log, "You descend to level {}.", depth)
         }
         self.note_depth()
         self.look()
@@ -288,13 +288,13 @@ pub struct World {
 
     fn ascend(&mut self) -> bool kills self {
         if map.tile(self.hero().at) != Tile::Upstairs {
-            log.add(String("There are no stairs up here."))
+            say!(log, "There are no stairs up here.")
             return false
         }
         let hero = self.leave_level()
         depth -= 1
         self.arrive(hero, false)
-        log.add(format!("You climb back up to level {}.", depth))
+        say!(log, "You climb back up to level {}.", depth)
         self.look()
         return true
     }

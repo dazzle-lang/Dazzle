@@ -27,45 +27,40 @@ pub struct Lasting {
     pub strength: i32 = 1
 }
 
-pub fn effect_name(effect: Effect) -> const &str {
-    return switch effect {
-        case Poisoned { "poisoned" }
-        case Burning { "burning" }
-        case Hasted { "hasted" }
-        case Slowed { "slowed" }
-        case Mighty { "mighty" }
-        case Shielded { "shielded" }
-        case Regenerating { "regenerating" }
-        case Confused { "confused" }
-    }
+// What an effect is called: `effect_name`, and what the data files write (`bite poisoned 6`).
+#table effect_name(Effect) -> const &str {
+    Poisoned => "poisoned",
+    Burning => "burning",
+    Hasted => "hasted",
+    Slowed => "slowed",
+    Mighty => "mighty",
+    Shielded => "shielded",
+    Regenerating => "regenerating",
+    Confused => "confused",
 }
 
-/// What the player is told when `effect` comes on.
-pub fn onset_text(effect: Effect) -> const &str {
-    return switch effect {
-        case Poisoned { "You are poisoned." }
-        case Burning { "You catch fire!" }
-        case Hasted { "The world slows around you." }
-        case Slowed { "Your limbs turn to lead." }
-        case Mighty { "Strength floods your arms." }
-        case Shielded { "Your skin hardens like stone." }
-        case Regenerating { "Your wounds begin to close by themselves." }
-        case Confused { "Your head spins." }
-    }
+// What the player is told when an effect comes on.
+#table onset_text(Effect) -> const &str {
+    Poisoned => "You are poisoned.",
+    Burning => "You catch fire!",
+    Hasted => "The world slows around you.",
+    Slowed => "Your limbs turn to lead.",
+    Mighty => "Strength floods your arms.",
+    Shielded => "Your skin hardens like stone.",
+    Regenerating => "Your wounds begin to close by themselves.",
+    Confused => "Your head spins.",
 }
 
-/// What the player is told when `effect` wears off.
-pub fn end_text(effect: Effect) -> const &str {
-    return switch effect {
-        case Poisoned { "The poison has run its course." }
-        case Burning { "The flames go out." }
-        case Hasted { "The world speeds up again." }
-        case Slowed { "You can move freely again." }
-        case Mighty { "Your strength ebbs." }
-        case Shielded { "Your skin softens." }
-        case Regenerating { "Your wounds stop closing." }
-        case Confused { "Your head clears." }
-    }
+// What the player is told when an effect wears off.
+#table end_text(Effect) -> const &str {
+    Poisoned => "The poison has run its course.",
+    Burning => "The flames go out.",
+    Hasted => "The world speeds up again.",
+    Slowed => "You can move freely again.",
+    Mighty => "Your strength ebbs.",
+    Shielded => "Your skin softens.",
+    Regenerating => "Your wounds stop closing.",
+    Confused => "Your head clears.",
 }
 
 /// Whether `effect` is something nobody would want.
@@ -138,7 +133,7 @@ impl World {
                 continue
             }
             if who == self.player {
-                self.log.add(format!("The {} finishes you.", killer))
+                say!(self.log, "The {} finishes you.", killer)
                 self.phase = Phase::Dead
                 return
             }

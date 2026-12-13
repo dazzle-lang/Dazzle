@@ -159,7 +159,7 @@ impl World {
             quests[i].done = true
             let reward = quests[i].reward
             self.hero_mut().gold += reward
-            log.add(format!("Quest done: {}. You are paid {} gold.", goal_text(&quests[i].goal), reward))
+            say!(log, "Quest done: {}. You are paid {} gold.", goal_text(&quests[i].goal), reward)
         }
     }
 }

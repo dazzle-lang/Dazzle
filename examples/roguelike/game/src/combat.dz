@@ -48,9 +48,9 @@ impl World {
         let name = victim.name()
         if !self.rng.chance(85) {
             if attacker == self.player {
-                self.log.add(format!("You miss the {}.", name))
+                say!(self.log, "You miss the {}.", name)
             } else {
-                self.log.add(format!("The {} misses you.", by_name))
+                say!(self.log, "The {} misses you.", by_name)
             }
             return
         }
@@ -72,7 +72,7 @@ impl World {
                     bite = (striker.breed or unreachable).bite
                 }
             }
-            self.log.add(format!("The {} hits you for {}.", by, damage))
+            say!(self.log, "The {} hits you for {}.", by, damage)
             if let b = bite {
                 if victim.hp > 0 {
                     victim.afflict(b)
@@ -80,7 +80,7 @@ impl World {
                 }
             }
         } else {
-            self.log.add(format!("You hit the {} for {}.", name, damage))
+            say!(self.log, "You hit the {} for {}.", name, damage)
             // Whatever it was doing, it knows where its enemy is now.
             let coward = (victim.breed or unreachable).coward
             if coward && victim.hp * 4 < victim.max_hp {
@@ -93,7 +93,7 @@ impl World {
             return
         }
         if target == self.player {
-            self.log.add(String("You die."))
+            say!(self.log, "You die.")
             self.phase = Phase::Dead
             return
         }
@@ -103,7 +103,7 @@ impl World {
     /// A monster dies: what it carried falls where it stood, and the player learns from it.
     fn slay(&mut self, target: Key<Actor>) kills self {
         let mut dead = self.actors.remove(target) or return
-        self.log.add(format!("The {} dies.", dead.name()))
+        say!(self.log, "The {} dies.", dead.name())
         self.slain += 1
         let b = dead.breed or unreachable
         self.note_slain(b)
@@ -114,7 +114,7 @@ impl World {
         let hero = self.hero_mut()
         hero.gold += dead.gold
         if hero.gain_xp(b.xp) {
-            self.log.add(format!("You feel stronger: level {}.", hero.level))
+            say!(self.log, "You feel stronger: level {}.", hero.level)
         }
     }
 }

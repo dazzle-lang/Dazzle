@@ -103,11 +103,11 @@ impl World {
         let name = l.item.label()
         let hero = self.hero_mut()
         if hero.gold < price {
-            self.log.add(format!("The {} costs {} gold, and you have {}.", name, price, hero.gold))
+            say!(self.log, "The {} costs {} gold, and you have {}.", name, price, hero.gold)
             return false
         }
         hero.gold -= price
-        self.log.add(format!("You buy the {} for {} gold.", name, price))
+        say!(self.log, "You buy the {} for {} gold.", name, price)
         let bought = self.loot.get_mut(key) or unreachable
         bought.price = 0
         return true
@@ -123,7 +123,7 @@ impl World {
         let worth = value(&item).max(2)
         let paid = worth / 2
         self.hero_mut().gold += paid
-        self.log.add(format!("The shopkeeper pays you {} gold for the {}.", paid, item.label()))
+        say!(self.log, "The shopkeeper pays you {} gold for the {}.", paid, item.label())
         let _ = self.loot.insert(Loot{ at: at, item: item, price: worth })
     }
 }

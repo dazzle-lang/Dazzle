@@ -16,13 +16,11 @@ pub enum Bolt {
     Sleep
 }
 
-pub fn bolt_name(bolt: Bolt) -> const &str {
-    return switch bolt {
-        case Fire { "fire" }
-        case Frost { "frost" }
-        case Confusion { "confusion" }
-        case Sleep { "sleep" }
-    }
+#table bolt_name(Bolt) -> const &str {
+    Fire => "fire",
+    Frost => "frost",
+    Confusion => "confusion",
+    Sleep => "sleep",
 }
 
 /// Where something shot or zapped goes: the first creature on its way, if any, and the last
@@ -118,11 +116,11 @@ impl World {
     pub fn shoot(&mut self, target: Point) -> bool kills self {
         let hero = self.hero_mut()
         let aim = launcher_aim(hero) or {
-            self.log.add(String("You have nothing ready to shoot with."))
+            say!(self.log, "You have nothing ready to shoot with.")
             return false
         }
         let slot = ammo_slot(hero) or {
-            self.log.add(String("You have no arrows."))
+            say!(self.log, "You have no arrows.")
             return false
         }
         let from = hero.at
@@ -132,7 +130,7 @@ impl World {
         spend_ammo(hero, slot)
         let flight = self.fly(from, target, aim.range)
         let who = flight.hit or {
-            self.log.add(String("Your arrow clatters to the floor."))
+            say!(self.log, "Your arrow clatters to the floor.")
             self.drop_arrow(flight.stop)
             return true
         }
@@ -141,7 +139,7 @@ impl World {
         let at = victim.at
         // Harder the further it flies.
         if !self.rng.chance(95 - from.distance(at) * 5) {
-            self.log.add(format!("Your arrow misses the {}.", name))
+            say!(self.log, "Your arrow misses the {}.", name)
             self.drop_arrow(at)
             return true
         }
@@ -168,18 +166,18 @@ impl World {
                 charges = w.charges
             }
             default {
-                self.log.add(format!("The {} is not a wand.", hero.pack[slot].name))
+                say!(self.log, "The {} is not a wand.", hero.pack[slot].name)
                 return false
             }
         }
         if charges <= 0 {
-            self.log.add(String("The wand sputters: it is spent."))
+            say!(self.log, "The wand sputters: it is spent.")
             return true
         }
         hero.pack[slot].kind = ItemKind::Wand{ bolt: bolt, charges: charges - 1 }
         let flight = self.fly(hero.at, target, WAND_RANGE)
         let who = flight.hit or {
-            self.log.add(format!("The bolt of {} fades away.", bolt_name(bolt)))
+            say!(self.log, "The bolt of {} fades away.", bolt_name(bolt))
             return true
         }
         self.bolt_hits(who, bolt, self.player)
@@ -196,27 +194,27 @@ impl World {
         }
         switch bolt {
             case Fire {
-                self.log.add(format!("Fire engulfs {}.", name))
+                say!(self.log, "Fire engulfs {}.", name)
                 self.afflict(who, Lasting{ effect: Effect::Burning, turns: 3, strength: 2 })
                 self.hurt(who, self.rng.roll(2, 6), from)
             }
             case Frost {
-                self.log.add(format!("Frost bites into {}.", name))
+                say!(self.log, "Frost bites into {}.", name)
                 self.afflict(who, Lasting{ effect: Effect::Slowed, turns: 6 })
                 self.hurt(who, self.rng.roll(3, 4), from)
             }
             case Confusion {
-                self.log.add(format!("A shimmer washes over {}.", name))
+                say!(self.log, "A shimmer washes over {}.", name)
                 self.afflict(who, Lasting{ effect: Effect::Confused, turns: 8 })
             }
             case Sleep {
                 let a = self.actors.get_mut(who) or return
                 if a.is_player() {
-                    self.log.add(String("You shake off a wave of drowsiness."))
+                    say!(self.log, "You shake off a wave of drowsiness.")
                     return
                 }
                 a.mind = Mind::Asleep{}
-                self.log.add(format!("{} falls asleep.", name))
+                say!(self.log, "{} falls asleep.", name)
             }
         }
     }

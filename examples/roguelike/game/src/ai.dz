@@ -115,7 +115,7 @@ impl World {
                 // A caster casts from afar when it has a clear shot, now and then.
                 if let bolt = b.bolt {
                     if sees && apart > 1 && apart <= WAND_RANGE && self.in_line_of_fire(me.at, hero_at, WAND_RANGE) && self.rng.chance(40) {
-                        self.log.add(format!("The {} casts a bolt of {}.", me.name(), bolt_name(bolt)))
+                        say!(self.log, "The {} casts a bolt of {}.", me.name(), bolt_name(bolt))
                         self.bolt_hits(self.player, bolt, who)
                         return
                     }

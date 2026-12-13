@@ -1,0 +1,48 @@
+// The game's macros (spec §12, T-0138): what it wrote out by hand dozens of times.
+
+/// A line for the log, `say!(self.log, "You hit the {}.", name)`: the format string is
+/// checked where it is written, against the arguments written there (spec §12.9). With no
+/// arguments the text is the line as it is.
+macro say -> stmt {
+    syntax Arg { $value: expr }
+    pattern { ( $log: expr , $fmt: literal $( , $args: [,]Arg )? ) }
+    expand {
+        #if $args {
+            $log.add(format!($fmt #for a in $args { , $a.value }))
+        } #else {
+            $log.add(String($fmt))
+        }
+    }
+}
+
+/// A public function that is a table: each variant of an enum and what it gives, one to a
+/// line, in place of a `switch` written out with a `case` and braces for each. A last row
+/// `else => …` gives what every variant not listed does.
+///
+/// ```dz
+/// #table effect_name(Effect) -> const &str {
+///     Poisoned => "poisoned",
+///     Burning => "burning",
+/// }
+/// ```
+macro table -> decl {
+    syntax Row { $variant: ident => $value: expr }
+    pattern {
+        $name: ident ( $of: type ) -> $out: type {
+            $rows: [,]Row
+            $( else => $fallback: expr $( , )? )?
+        }
+    }
+    expand {
+        pub fn $name(v: $of) -> $out {
+            return switch v {
+                #for r in $rows {
+                    case $r.variant { $r.value }
+                }
+                #if $fallback {
+                    default { $fallback }
+                }
+            }
+        }
+    }
+}
