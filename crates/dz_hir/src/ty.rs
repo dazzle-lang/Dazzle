@@ -85,16 +85,14 @@ impl FloatTy {
     }
 }
 
-/// A struct the language provides rather than the stdlib (spec §9.2, §12.7).
+/// A struct the language provides rather than the stdlib (spec §12.7).
 ///
-/// They are not `Ty::Named`, because a `Named` is a `SymbolId` and these are declared
-/// nowhere: synthesising fake symbols for them would put two kinds of thing in the symbol
-/// table and make every consumer ask which it had. When the stdlib arrives (M12) they
-/// become ordinary declarations and this enum goes away.
+/// It is not `Ty::Named`, because a `Named` is a `SymbolId` and this is declared
+/// nowhere: synthesising a fake symbol for it would put two kinds of thing in the symbol
+/// table and make every consumer ask which it had. `Error` was one too, until it came to
+/// own its message and became `std`'s struct (T-0617).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BuiltinTy {
-    /// `Error` — what a `!->` call carries when it fails (spec §9.2).
-    Error,
     /// `SourceLocation` — where an error or a panic came from (spec §12.7).
     SourceLocation,
 }
@@ -102,36 +100,20 @@ pub enum BuiltinTy {
 impl BuiltinTy {
     pub fn name(&self) -> &'static str {
         match self {
-            BuiltinTy::Error => "Error",
             BuiltinTy::SourceLocation => "SourceLocation",
         }
     }
 
     pub fn from_name(name: &str) -> Option<BuiltinTy> {
         match name {
-            "Error" => Some(BuiltinTy::Error),
             "SourceLocation" => Some(BuiltinTy::SourceLocation),
             _ => None,
         }
     }
 
-    /// The fields, in declaration order, exactly as spec §9.2 and §12.7 write them.
+    /// The fields, in declaration order, exactly as spec §12.7 writes them.
     pub fn fields(&self) -> Vec<(&'static str, Ty)> {
         match self {
-            BuiltinTy::Error => vec![
-                ("code", Ty::Int(IntTy::U32)),
-                ("message", Ty::Str),
-                // A reference, not a pointer: it points into static storage for the whole
-                // run, so it can neither be null nor dangle — the one stored reference the
-                // language has (spec §9.2, §18.30).
-                (
-                    "location",
-                    Ty::Ref {
-                        mutable: false,
-                        inner: Rc::new(Ty::Builtin(BuiltinTy::SourceLocation)),
-                    },
-                ),
-            ],
             BuiltinTy::SourceLocation => vec![
                 ("file", Ty::ConstCStr),
                 ("function", Ty::ConstCStr),

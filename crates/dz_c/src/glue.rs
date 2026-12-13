@@ -541,13 +541,18 @@ impl<'a> Gen<'a> {
                 Expr::call(f, vec![])
             }
             Ty::Named { sym, .. } if self.is_enum(*sym) => Expr::raw("0"),
+            Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation) => Expr::raw("(&dz_loc_none)"),
             Ty::Named { sym, args }
                 if matches!(self.table.get(*sym), Some(ItemSig::Union { .. })) =>
             {
                 let f = self.union_default_fn(*sym, args);
                 Expr::call(f, vec![])
             }
-            Ty::Array { len, elem } if matches!(&**elem, Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Struct(_)))) =>
+            // An element that is not zero at its default, a struct or a location, is set one
+            // by one.
+            Ty::Array { len, elem }
+                if matches!(&**elem, Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation))
+                    || matches!(&**elem, Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Struct(_)))) =>
             {
                 let c = self.c_ty(t);
                 let e = self.default_value(elem);
@@ -1367,6 +1372,7 @@ fn zero_elem(t: &Ty) -> String {
         Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr => {
             "0".to_owned()
         }
+        Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation) => "&dz_loc_none".to_owned(),
         _ => "{ 0 }".to_owned(),
     }
 }

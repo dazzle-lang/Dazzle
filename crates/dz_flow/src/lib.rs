@@ -1087,6 +1087,11 @@ impl<'a> Flow<'a> {
             }
             hir::ExprKind::Or { operand, clause } => {
                 self.consumed(operand);
+                // `{ e -> … }` binds a new error each time the clause runs, so a loop's
+                // second pass finds one there even if the first moved it (T-0617).
+                if let hir::OrClause::Block { binding: Some(b), .. } = &clause {
+                    self.revive(&Place { local: *b, path: Vec::new() });
+                }
                 let fail = match &clause {
                     hir::OrClause::Value(v) => Branch::Expr(*v),
                     hir::OrClause::Block { body, .. } => Branch::Block(*body),

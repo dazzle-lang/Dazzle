@@ -3258,6 +3258,12 @@ impl<'a> Ctx<'a> {
         (self.res.symbol(sym).kind == kind).then_some(sym)
     }
 
+    /// `std`'s `Error`, what a failed `!->` call carries (spec §9.2): a struct of the
+    /// prelude, named `Error` everywhere with no import (T-0617).
+    pub(crate) fn error_ty(&self) -> Ty {
+        self.prelude_decl("Error", SymbolKind::Struct).map_or(Ty::Error, Ty::plain)
+    }
+
     /// What `Self` means inside `sym`'s body: the declaration applied to its own
     /// parameters, so `Self` inside `Buffer<T>` is `Buffer<T>` and not a bare `Buffer`.
     pub(crate) fn self_type_of(&self, sym: SymbolId) -> Ty {
@@ -4051,6 +4057,10 @@ impl<'a> Ctx<'a> {
             }
             if let Some(sym) = self.res.lookup_in_file(self.module, self.file, name) {
                 return self.named_or_error(sym, first, span);
+            }
+            // In scope everywhere, as a built-in type's name is, though `std` declares it.
+            if name == "Error" {
+                return self.error_ty();
             }
             // Name resolution already reported anything genuinely missing.
             return Ty::Error;
@@ -5844,8 +5854,8 @@ pub(crate) fn builtin_type(name: &str) -> Option<Ty> {
         "cstr" => Ty::CStr,
         "void" => Ty::Void,
         "Self" => Ty::SelfTy,
-        // `Error` and `SourceLocation` are provided by the language, not the stdlib
-        // (spec §9.2, §12.7), so they are spellable without an import.
+        // `SourceLocation` is provided by the language, not the stdlib (spec §12.7), so it is
+        // spellable without an import. `Error` is `std`'s (`error_ty`).
         other => Ty::Builtin(ty::BuiltinTy::from_name(other)?),
     })
 }

@@ -10326,6 +10326,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 ) {
                     self.require_unsafe(span, &format!("`{name}`"));
                 }
+                if name == "error" {
+                    return self.error_call(e, args, span);
+                }
                 let checked: Vec<Checked> = args.iter().map(|a| self.expr(a, None)).collect();
                 // What they write has to be writable: a `^T` promises its pointee is only
                 // read (spec §5.2).
@@ -10351,7 +10354,6 @@ impl<'a, 'c> Body<'a, 'c> {
                         }
                     }
                 }
-                self.check_format(&name, args, &checked, span);
                 let ids = checked.iter().map(|c| c.id).collect();
                 // `blackbox` hands back exactly what it was given (spec §19 M15). Its type
                 // cannot come from the fixed table: the whole point is that the value
@@ -11163,75 +11165,73 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
-    /// §9.1, §12.9: `error(code?, fmt, args…)`'s format string is a literal, parsed here, so
-    /// a wrong argument count or an unknown `{:spec}` is an ordinary compile error pointing
-    /// into the literal. An `Error` keeps its message in static storage (§9.2), so it writes
-    /// the built-in kinds only, through the runtime rather than through `Format`.
-    fn check_format(&mut self, name: &str, args: &[Expr], checked: &[Checked], call: Span) {
-        if name != "error" {
-            return;
-        }
-        // The code is optional and comes first (§9.1).
-        let at = usize::from(
-            checked.len() > 1
-                && (checked[0].ty.is_integral() || matches!(checked[0].ty, Ty::Named { .. })),
-        );
-        let Some(fmt) = args.get(at) else {
-            self.cx.error_help(
-                codes::BAD_FORMAT_STRING,
-                call,
-                "`error` needs a format string",
-                "no format string",
-                "write `error(\"…\")` (spec §9.1)",
-            );
-            return;
+    /// `error(code?, "…", args…)` (spec §9.1, §9.2): the `Error` it builds, a literal of
+    /// `std`'s struct — its code, its message formatted as `format!` formats one, so any
+    /// `Format` argument is written, and its `#location` — handed to `error`, which fails
+    /// with it. The message is placed as `format!`'s `String` is, where the caller keeps
+    /// the error (§14.6, T-0617).
+    fn error_call(&mut self, e: &Expr, args: &[Expr], span: Span) -> Checked {
+        let fails = Ty::Fallible(Rc::new(Ty::Never));
+        // The code is optional and comes first: a first argument that is not the format
+        // string is the code (§9.1).
+        let has_code = args.len() > 1 && format_literal(&args[0]).is_none();
+        let at = usize::from(has_code);
+        let error = self.cx.prelude_decl("Error", SymbolKind::Struct);
+        let (Some(error), true) = (error, args.len() > at) else {
+            if args.len() <= at {
+                self.cx.error_help(
+                    codes::BAD_FORMAT_STRING,
+                    span,
+                    "`error` needs a format string",
+                    "no format string",
+                    "write `error(\"…\")` (spec §9.1)",
+                );
+            }
+            for a in args {
+                self.expr(a, None);
+            }
+            return self.mk(e, fails, hir::ExprKind::Error);
         };
-        let Some(raw) = format_literal(fmt) else {
-            self.not_a_format_literal(fmt);
-            return;
+        let code = if has_code {
+            let c = self.expr(&args[0], None);
+            let integral = c.ty.is_integral() || self.cx.table.is_enum(&c.ty);
+            if !integral && !c.ty.is_wildcard() && !c.ty.mentions_error() {
+                let shown = self.cx.name_of(&c.ty);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    args[0].span,
+                    format!("an error's code is a `u32`, and this is a `{shown}`"),
+                    "not an integer or an enum",
+                    "give a number, or a variant of an enum of your own (spec §9.2)",
+                );
+            }
+            let cast = hir::ExprKind::Cast { operand: c.id, explicit: false };
+            Some(self.hir.expr(args[0].span, Ty::Int(IntTy::U32), cast).id)
+        } else {
+            None
         };
-        let Some(holes) = self.format_holes(fmt, raw) else { return };
-        let values: Vec<(Span, Ty)> = checked[(at + 1).min(checked.len())..]
+        let format = Ident { span, name: "format".to_owned() };
+        let message = self.format_macro(e, &format, &args[at..]);
+        let location = hir::ExprKind::Intrinsic { name: "location".into(), args: Vec::new() };
+        let location = self.hir.expr(span, Ty::Builtin(ty::BuiltinTy::SourceLocation), location);
+        let names: Vec<String> = self
+            .cx
+            .table
+            .struct_sig(error)
+            .map(|s| s.fields.iter().map(|f| f.name.clone()).collect())
+            .unwrap_or_default();
+        let fields = names
             .iter()
-            .zip(&args[at + 1..])
-            .map(|(v, a)| (a.span, self.subst(&v.ty).defaulted()))
+            .map(|n| match n.as_str() {
+                "code" => code,
+                "message" => Some(message.id),
+                "location" => Some(location.id),
+                _ => None,
+            })
             .collect();
-        for (hole, (at, t)) in holes.iter().zip(&values) {
-            let Some(spec) = &hole.spec else { continue };
-            // An argument already reported has nothing more to say about itself.
-            if t.peeled().is_wildcard() || t.mentions_error() {
-                continue;
-            }
-            // `{}` writes what a pointer points at, which takes its `Format`; an address
-            // takes nothing.
-            if matches!(t, Ty::Ptr { .. } | Ty::OwnPtr { .. }) && spec_kind(spec) != "p" {
-                let shown = self.cx.name_of(t);
-                self.cx.error_help(
-                    codes::NOT_FORMATTABLE,
-                    *at,
-                    format!("`{shown}` cannot be written into an `Error`"),
-                    "what this points at has no way to be written here",
-                    "an error's message writes a pointer's address with `{:p}`; for what it \
-                     points at, write `p^` (spec §9.2, §12.9)",
-                );
-                continue;
-            }
-            if !formattable(t) {
-                let shown = self.cx.name_of(t);
-                self.cx.error_help(
-                    codes::NOT_FORMATTABLE,
-                    *at,
-                    format!("`{shown}` cannot be written into an `Error`"),
-                    "no way to write this here",
-                    "an error's message holds numbers, `bool`, `char`, `str` and `cstr`, \
-                     since it is built without allocating (spec §9.2); for anything else, \
-                     write the value you mean",
-                );
-                continue;
-            }
-            self.check_spec(spec, hole.span, t);
-        }
-        self.check_format_count(holes.len(), values.len(), fmt.span);
+        let value = hir::ExprKind::StructLit { ty: error, fields };
+        let value = self.hir.expr(span, Ty::plain(error), value).id;
+        self.mk(e, fails, hir::ExprKind::Builtin { name: "error".into(), args: vec![value] })
     }
 
     /// `println!("…", args)` and the rest of the formatting macros (spec §12.9).
@@ -11442,13 +11442,98 @@ impl<'a, 'c> Body<'a, 'c> {
                 let empty = self.hir.expr(span, Ty::Str, hir::ExprKind::Str(String::new())).id;
                 let callee = hir::Callee::Ctor { owner: string, index: 0 };
                 let call = hir::ExprKind::Call { callee, args: vec![empty] };
-                let init = self.hir.expr(span, string_ty, call).id;
+                let init = self.hir.expr(span, string_ty.clone(), call).id;
                 let local = Some(text);
                 outer.push(self.hir.stmt(span, hir::StmtKind::Let { local, init: Some(init) }));
                 Some(text)
             }
             _ => None,
         };
+        let usize_ty = Ty::Int(IntTy::Usize);
+        let string_call = |this: &mut Self, recv: hir::ExprId, name: &str, args, ty: Ty| {
+            let owner = string.expect("only `format!` makes a `String`");
+            let callee =
+                hir::Callee::Method { recv, owner, name: name.into(), method_args: Vec::new() };
+            this.hir.expr(span, ty, hir::ExprKind::Call { callee, args }).id
+        };
+        // Text made only of text, every placeholder a `str` or a `String` with no spec, is
+        // appended piece by piece into a string sized once from their lengths, with no
+        // `Formatter`: an error's message is most often this, and is made on a failing path
+        // that may run on every pass of a loop (T-0617).
+        let value_ty = |this: &Self, p: LocalId| match this.hir_local_ty(p) {
+            Ty::Ref { inner, .. } => (*inner).clone(),
+            t => t,
+        };
+        let plain = |t: &Ty| *t == Ty::Str || string.is_some_and(|s| *t == Ty::plain(s));
+        if let Some(text) = text.filter(|_| {
+            holes.iter().all(|h| h.spec.as_deref().map_or(true, str::is_empty))
+                && writes.iter().all(|w| matches!(w, FormatWrite::Value))
+                && params.iter().all(|&p| plain(&value_ty(self, p)))
+        }) {
+            let string_ty = self.hir_local_ty(text);
+            // The value `p` holds, as a `str`: read anew at each use, so no node of the
+            // tree is in it twice.
+            let read = |this: &mut Self, i: usize, p: LocalId, len: bool| {
+                let (at, ty, value_ty) = (typed[i].0, this.hir_local_ty(p), value_ty(this, p));
+                let arg = this.hir.expr(at, ty.clone(), hir::ExprKind::Local(p)).id;
+                let value = match ty {
+                    Ty::Ref { .. } => {
+                        this.hir.expr(at, value_ty.clone(), hir::ExprKind::Deref(arg)).id
+                    }
+                    _ => arg,
+                };
+                match (value_ty == Ty::Str, len) {
+                    (true, false) => value,
+                    (true, true) => {
+                        this.hir.expr(at, usize_ty.clone(), hir::ExprKind::Len(value)).id
+                    }
+                    (false, false) => string_call(this, value, "as_str", Vec::new(), Ty::Str),
+                    (false, true) => {
+                        string_call(this, value, "byte_len", Vec::new(), usize_ty.clone())
+                    }
+                }
+            };
+            // Its length: the pieces' and the values'.
+            let fixed: usize = pieces.iter().map(String::len).sum();
+            let mut room = (fixed > 0).then(|| {
+                self.hir.expr(span, usize_ty.clone(), hir::ExprKind::Int(fixed as i128)).id
+            });
+            for (i, &p) in params.iter().enumerate() {
+                let n = read(self, i, p, true);
+                room = Some(match room {
+                    None => n,
+                    Some(lhs) => {
+                        let sum = hir::ExprKind::Binary { op: BinaryOp::Add, lhs, rhs: n };
+                        self.hir.expr(span, usize_ty.clone(), sum).id
+                    }
+                });
+            }
+            let mut parts = Vec::with_capacity(pieces.len() + params.len());
+            for (i, piece) in pieces.iter().enumerate() {
+                if !piece.is_empty() {
+                    let piece = hir::ExprKind::Str(piece.clone());
+                    parts.push(self.hir.expr(fmt.span, Ty::Str, piece).id);
+                }
+                if let Some(&p) = params.get(i) {
+                    parts.push(read(self, i, p, false));
+                }
+            }
+            if let Some(room) = room {
+                let recv = self.hir.expr(span, string_ty.clone(), hir::ExprKind::Local(text)).id;
+                let call = string_call(self, recv, "reserve", vec![room], Ty::Void);
+                outer.push(self.hir.stmt(span, hir::StmtKind::Expr(call)));
+            }
+            for part in parts {
+                let recv = self.hir.expr(span, string_ty.clone(), hir::ExprKind::Local(text)).id;
+                let call = string_call(self, recv, "push_str", vec![part], Ty::Void);
+                outer.push(self.hir.stmt(span, hir::StmtKind::Expr(call)));
+            }
+            let local = self.hir.expr(span, string_ty.clone(), hir::ExprKind::Local(text)).id;
+            let moved = self.hir.expr(span, string_ty, hir::ExprKind::Move(local)).id;
+            outer.push(self.hir.stmt(span, hir::StmtKind::Expr(moved)));
+            let body = self.hir.block(span, outer);
+            return self.mk(e, result, hir::ExprKind::Formatted { args, params, body });
+        }
         let assoc = |name: &str| hir::Callee::Assoc {
             owner: formatter,
             type_args: Vec::new(),
@@ -11658,8 +11743,9 @@ impl<'a, 'c> Body<'a, 'c> {
     ) -> bool {
         let mut ok = holes.iter().all(|h| h.spec.is_some());
         for (i, (at, t)) in values.iter().enumerate() {
-            // An argument already reported has nothing more to say about itself.
-            if t.peeled().is_wildcard() {
+            // An argument already reported has nothing more to say about itself, nor one
+            // whose type has a refused part, `parts.peek()` of a refused `BinaryHeap<&str>`.
+            if t.peeled().is_wildcard() || t.mentions_error() {
                 ok = false;
                 continue;
             }
@@ -12419,13 +12505,10 @@ impl<'a, 'c> Body<'a, 'c> {
         fields: &[FieldInit],
         span: Span,
     ) -> hir::ExprKind {
-        // The two structs the language provides are built by it: an error's message and
-        // location are in static slots `error(…)` fills, and a location is `#location`'s.
+        // The struct the language provides is built by it: a location is `#location`'s.
+        // An `Error` is `std`'s, and a literal of it is an ordinary one (T-0617).
         if let Ty::Builtin(b) = ty {
             let (name, how) = match b {
-                ty::BuiltinTy::Error => {
-                    ("Error", "build one with `error(code, \"…\")` (spec §9.2)")
-                }
                 ty::BuiltinTy::SourceLocation => {
                     ("SourceLocation", "take one with `#location` (spec §12.7)")
                 }
@@ -13963,9 +14046,7 @@ impl<'a, 'c> Body<'a, 'c> {
         };
         let (success, payload) = match &subject_ty {
             // A fallible call is the only shape that carries an `Error` to bind.
-            Ty::Fallible(inner) => {
-                ((**inner).clone(), Some(Ty::Builtin(crate::ty::BuiltinTy::Error)))
-            }
+            Ty::Fallible(inner) => ((**inner).clone(), Some(self.cx.error_ty())),
             Ty::Optional(inner) => ((**inner).clone(), None),
             // `^T or …` is the checked pointer-to-reference conversion of §5.2: the
             // failure case is null, and the success case is the reference it becomes — as
@@ -14473,15 +14554,6 @@ fn format_piece(raw: &str, raw_string: bool) -> String {
         }
     }
     out
-}
-
-fn formattable(t: &Ty) -> bool {
-    match t {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::ConstStr | Ty::CStr => true,
-        Ty::Ptr { .. } | Ty::OwnPtr { .. } => true,
-        Ty::Ref { inner, .. } => formattable(inner),
-        _ => false,
-    }
 }
 
 /// Does a `{:spec}` suit its argument? `Err` carries the label for the diagnostic.

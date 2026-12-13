@@ -284,9 +284,9 @@ pub const PARALLEL_LOOP_READS_WRITTEN: &str = "DZ0433";
 /// that argument does: another thread writes it while the function may read it through the
 /// other (spec §22.12, T-0268).
 pub const LENT_ARGUMENT_REACHED: &str = "DZ0434";
-/// An `Error`'s `message` set to text that is not static: an error outlives the call that
-/// made it, carried up by `or return`, so its message must outlive everything (spec §9.2).
-pub const ERROR_MESSAGE_NOT_STATIC: &str = "DZ0435";
+// DZ0435 was an `Error`'s `message` set to text that is not static, while messages were
+// kept in four static slots. Since r273 (T-0617) an error owns its message, a `String`, so
+// it cannot occur; codes are not reused, so the number is retired rather than reassigned.
 /// Safe code the ownership check cannot follow: where a view points, or what a call kills,
 /// is unknown, so a use of freed memory could pass unseen (spec §6.7, T-0275). `unsafe` and
 /// a C or C++ call are left to what vouches for them.
@@ -710,8 +710,8 @@ pub const BAD_SPREAD: &str = "DZ0903";
 // DZ0904, a tuple longer than sixteen elements, was retired unreleased (T-0269): the
 // runtime's `Tuple` nests past sixteen, so a tuple of any length reaches C++. It is not
 // reused: `BUILTIN_LITERAL` took it for a while, before 0.3, and moved to DZ0905.
-/// A literal of `Error` or `SourceLocation`, which the language builds itself: an error with
-/// `error(…)`, a location with `#location` (spec §9.2, §12.7).
+/// A literal of `SourceLocation`, which the language builds itself with `#location` (spec
+/// §12.7). Until r273 an `Error` too, built by `error(…)` into a static slot.
 pub const BUILTIN_LITERAL: &str = "DZ0905";
 /// A warning: `while true { … }`, which is `loop { … }` written so that the compiler cannot
 /// see it never ends, so a function ending in one needs a `return` after it that cannot run

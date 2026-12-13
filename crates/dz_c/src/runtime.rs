@@ -20,10 +20,12 @@ typedef struct dz_SourceLocation { const char* file; const char* function; uint3
 // call that passed one on, `index`'s to the panic it may make, wrote all of them out on
 // every pass of a loop with g++, though the panic is never taken (T-0625).
 typedef const dz_SourceLocation* dz_loc;
+// A `SourceLocation` no `#location` made: a field's or a literal's default, which safe
+// code may read, so it points at a location that names nothing rather than at null.
+extern const dz_SourceLocation dz_loc_none;
 // The head of every polymorphic struct's table (`poly.rs`): what the type it was made as
 // is, for `dyn_sizeof`, and how to drop it.
 typedef struct dz_ptable_head { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); } dz_ptable_head;
-typedef struct dz_Error { uint32_t code; uint32_t stamp; dz_str message; dz_loc* location; } dz_Error;
 // A `view fn` of any signature (spec §7.8): a closure's function, which takes `env` first,
 // or with `env` null, a plain function converted, which takes only its own parameters. A
 // call casts `code` to whichever it is. Function pointers convert to one another in C, so
@@ -67,34 +69,10 @@ static inline dz_str dz_str_bytes(const uint8_t* p, size_t n) { dz_str s; s.ptr 
 // `str::from_utf8` (spec §5.3): well-formed UTF-8, shortest encodings, no surrogates.
 bool dz_utf8_valid(const uint8_t* p, size_t n);
 
-// An argument of `error(...)`, which C cannot pass as a pack (spec §9.1): its kind and value.
-enum { DZ_FA_INT, DZ_FA_UINT, DZ_FA_F64, DZ_FA_F32, DZ_FA_STR, DZ_FA_CHAR, DZ_FA_BOOL, DZ_FA_PTR };
-typedef struct dz_fmt_arg { int kind; int64_t i; uint64_t u; double f; dz_str s; } dz_fmt_arg;
 // `c as str` (spec §5.3): a C string, measured; a null one is empty.
 static inline dz_str dz_cstr_as_str(const char* s) {
     return dz_str_bytes((const uint8_t*)s, s ? strlen(s) : 0);
 }
-static inline dz_fmt_arg dz_fa(int kind, int64_t i, uint64_t u, double f, dz_str s) {
-    dz_fmt_arg a; a.kind = kind; a.i = i; a.u = u; a.f = f; a.s = s; return a;
-}
-#define dz_fa_i(v) dz_fa(DZ_FA_INT, (int64_t)(v), (uint64_t)(v), 0.0, dz_str_bytes(NULL, 0))
-// A signed integer with its bits as its own width's unsigned type, which `{:x}` writes.
-#define dz_fa_ib(v, U) dz_fa(DZ_FA_INT, (int64_t)(v), (uint64_t)(U)(v), 0.0, dz_str_bytes(NULL, 0))
-#define dz_fa_p(v) dz_fa(DZ_FA_PTR, 0, (uint64_t)(uintptr_t)(v), 0.0, dz_str_bytes(NULL, 0))
-#define dz_fa_u(v) dz_fa(DZ_FA_UINT, 0, (uint64_t)(v), 0.0, dz_str_bytes(NULL, 0))
-#define dz_fa_f64(v) dz_fa(DZ_FA_F64, 0, 0, (double)(v), dz_str_bytes(NULL, 0))
-#define dz_fa_f32(v) dz_fa(DZ_FA_F32, 0, 0, (double)(v), dz_str_bytes(NULL, 0))
-#define dz_fa_s(v) dz_fa(DZ_FA_STR, 0, 0, 0.0, (v))
-#define dz_fa_c(v) dz_fa(DZ_FA_CHAR, 0, (uint64_t)(v), 0.0, dz_str_bytes(NULL, 0))
-#define dz_fa_b(v) dz_fa(DZ_FA_BOOL, 0, (v) ? 1u : 0u, 0.0, dz_str_bytes(NULL, 0))
-// `error(code, "…", args…)` (spec §9.1): the message written into one of four slots, so it
-// outlives the call and nothing is allocated (spec §9.2, T-0053).
-dz_Error dz_make_error(uint32_t code, dz_loc where, dz_str fmt, size_t n, const dz_fmt_arg* args);
-/* `e` itself, once what it points at is known to be its own still: reading the message
-   (`message`) or location of an error whose slot a newer one took panics, outside a shipping
-   build (T-0053, spec §9.2). Only while it still points into that slot: a message the
-   program assigned since is its own. */
-dz_Error* dz_checked_error(dz_Error* e, bool message, dz_loc at);
 
 /* A body written `#[inline]` that cannot reach itself: every call inlines it in an optimised
    build (spec §12.8, r137). A debug build forces nothing. GCC and clang define `__OPTIMIZE__`
@@ -1518,6 +1496,8 @@ size_t dz_native_format_float(double value, int32_t precision, bool single, stru
 
 // --- text and errors (spec §5.3, §9.1) --------------------------------------------
 
+const dz_SourceLocation dz_loc_none = { "", "", 0, 0 };
+
 bool dz_utf8_valid(const uint8_t* p, size_t len) {
     static const uint32_t smallest[4] = {0, 0x80, 0x800, 0x10000};
     size_t i = 0;
@@ -1542,204 +1522,6 @@ bool dz_utf8_valid(const uint8_t* p, size_t len) {
     return true;
 }
 
-typedef struct dz_sink { char* buf; size_t cap; size_t n; } dz_sink;
-static void dz_sink_put(dz_sink* s, char c) { if (s->n + 1 < s->cap) { s->buf[s->n++] = c; } }
-static void dz_sink_write(dz_sink* s, const char* p, size_t k) {
-    for (size_t i = 0; i < k; ++i) { dz_sink_put(s, p[i]); }
-}
-
-static void dz_write_arg(dz_sink* s, const dz_fmt_arg* a) {
-    char tmp[64];
-    int k = 0;
-    switch (a->kind) {
-        case DZ_FA_INT: k = snprintf(tmp, sizeof tmp, "%lld", (long long)a->i); break;
-        case DZ_FA_UINT: k = snprintf(tmp, sizeof tmp, "%llu", (unsigned long long)a->u); break;
-        case DZ_FA_F64:
-        case DZ_FA_F32: {
-            struct sl_u8 out;
-            out.ptr = (uint8_t*)tmp;
-            out.len = sizeof tmp;
-            k = (int)dz_native_format_float(a->f, -1, a->kind == DZ_FA_F32, out);
-            break;
-        }
-        case DZ_FA_STR: dz_sink_write(s, (const char*)a->s.ptr, a->s.len); return;
-        case DZ_FA_BOOL: dz_sink_write(s, a->u ? "true" : "false", a->u ? 4 : 5); return;
-        case DZ_FA_CHAR: {
-            uint32_t c = (uint32_t)a->u;
-            if (c < 0x80) { tmp[k++] = (char)c; }
-            else if (c < 0x800) { tmp[k++] = (char)(0xC0 | (c >> 6)); tmp[k++] = (char)(0x80 | (c & 0x3F)); }
-            else if (c < 0x10000) {
-                tmp[k++] = (char)(0xE0 | (c >> 12));
-                tmp[k++] = (char)(0x80 | ((c >> 6) & 0x3F));
-                tmp[k++] = (char)(0x80 | (c & 0x3F));
-            } else {
-                tmp[k++] = (char)(0xF0 | (c >> 18));
-                tmp[k++] = (char)(0x80 | ((c >> 12) & 0x3F));
-                tmp[k++] = (char)(0x80 | ((c >> 6) & 0x3F));
-                tmp[k++] = (char)(0x80 | (c & 0x3F));
-            }
-            break;
-        }
-        case DZ_FA_PTR: k = snprintf(tmp, sizeof tmp, "0x%llx", (unsigned long long)a->u); break;
-        default: break;
-    }
-    if (k > 0) { dz_sink_write(s, tmp, (size_t)k < sizeof tmp ? (size_t)k : sizeof tmp - 1); }
-}
-
-// One argument as its spec writes it, the width aside (the C++ shim's `write_kind`): `p` an
-// address, `x`/`X` an integer's bits in hex, `.N` a float to N places.
-static void dz_write_kind(dz_sink* s, const dz_fmt_arg* a, const uint8_t* spec, size_t n) {
-    char tmp[64];
-    int k = 0;
-    const bool number = a->kind == DZ_FA_INT || a->kind == DZ_FA_UINT;
-    if (n == 1 && (spec[0] == 'x' || spec[0] == 'X') && number) {
-        k = snprintf(tmp, sizeof tmp, spec[0] == 'X' ? "%llX" : "%llx", (unsigned long long)a->u);
-    } else if (n > 1 && spec[0] == '.' && (a->kind == DZ_FA_F64 || a->kind == DZ_FA_F32)) {
-        int p = 0;
-        for (size_t i = 1; i < n; ++i) { p = p * 10 + (spec[i] - '0'); }
-        struct sl_u8 out;
-        out.ptr = (uint8_t*)tmp;
-        out.len = sizeof tmp;
-        k = (int)dz_native_format_float(a->f, p, a->kind == DZ_FA_F32, out);
-    } else {
-        dz_write_arg(s, a);
-        return;
-    }
-    if (k > 0) { dz_sink_write(s, tmp, (size_t)k < sizeof tmp ? (size_t)k : sizeof tmp - 1); }
-}
-
-// One argument with its spec (the C++ shim's `write_spec`): an optional width, `N` or `0N`,
-// then the kind. A number is right-aligned in the width, with zeros after its sign for `0N`;
-// anything else is left-aligned (spec §12.9).
-static void dz_write_spec(dz_sink* s, const dz_fmt_arg* a, const uint8_t* spec, size_t n) {
-    const bool zero = n > 1 && spec[0] == '0';
-    size_t i = zero ? 1 : 0;
-    size_t width = 0;
-    for (; i < n && spec[i] >= '0' && spec[i] <= '9'; ++i) {
-        width = width * 10 + (size_t)(spec[i] - '0');
-    }
-    spec += i;
-    n -= i;
-    if (width == 0) {
-        dz_write_kind(s, a, spec, n);
-        return;
-    }
-    char tmp[64];
-    dz_sink b;
-    b.buf = tmp;
-    b.cap = sizeof tmp;
-    b.n = 0;
-    dz_write_kind(&b, a, spec, n);
-    const bool number = a->kind == DZ_FA_INT || a->kind == DZ_FA_UINT || a->kind == DZ_FA_F64
-        || a->kind == DZ_FA_F32 || a->kind == DZ_FA_PTR;
-    if (number) {
-        const size_t sign = b.n > 0 && (tmp[0] == '-' || tmp[0] == '+') ? 1 : 0;
-        const size_t pad = b.n < width ? width - b.n : 0;
-        // `inf` and `nan` have no digits to put zeros before, and are padded with spaces.
-        const char c = sign < b.n ? (char)(tmp[sign] | 0x20) : 'n';
-        if (zero && c != 'i' && c != 'n') {
-            dz_sink_write(s, tmp, sign);
-            for (size_t j = 0; j < pad; ++j) { dz_sink_put(s, '0'); }
-            dz_sink_write(s, tmp + sign, b.n - sign);
-        } else {
-            for (size_t j = 0; j < pad; ++j) { dz_sink_put(s, ' '); }
-            dz_sink_write(s, tmp, b.n);
-        }
-        return;
-    }
-    // Text is counted in characters, not bytes: a UTF-8 continuation byte counts for none.
-    size_t chars = 0;
-    for (size_t j = 0; j < b.n; ++j) {
-        if (((unsigned char)tmp[j] & 0xC0) != 0x80) { ++chars; }
-    }
-    if (a->kind == DZ_FA_STR) {
-        // Written straight from the text, which may be longer than the buffer.
-        chars = 0;
-        for (size_t j = 0; j < a->s.len; ++j) {
-            if ((a->s.ptr[j] & 0xC0) != 0x80) { ++chars; }
-        }
-        dz_sink_write(s, (const char*)a->s.ptr, a->s.len);
-    } else {
-        dz_sink_write(s, tmp, b.n);
-    }
-    for (size_t j = chars; j < width; ++j) { dz_sink_put(s, ' '); }
-}
-
-// Each thread's own, since a pass of a `parallel for` or a call in `parallel` makes errors on
-// a worker while another thread makes its own. An `Error` a worker made and a `parallel`
-// block hands back reads the worker's slot, which nothing overwrites until that worker has
-// made four more, as on one thread.
-static _Thread_local char g_error_text[4][256];
-static _Thread_local dz_loc g_error_where[4];
-// Which error last took each slot, as the error remembers its stamp, so reading an older one
-// is caught rather than answered with another's text. Stamps count from 1: an `Error` with
-// stamp 0 was not built here and is never checked.
-static _Thread_local uint32_t g_error_stamps[4];
-static _Thread_local uint32_t g_error_taken;
-
-dz_Error* dz_checked_error(dz_Error* e, bool message, dz_loc at) {
-#ifndef NDEBUG
-    if (e->stamp != 0) {
-        const uint32_t slot = (e->stamp - 1) % 4;
-        // As integers: `<` between pointers into different arrays is undefined.
-        const uintptr_t p = (uintptr_t)e->message.ptr;
-        const uintptr_t text = (uintptr_t)g_error_text[slot];
-        const bool points =
-            message ? p >= text && p < text + 256 : e->location == &g_error_where[slot];
-        if (points && g_error_stamps[slot] != e->stamp) {
-            dz_panic_str(dz_cstr_as_str("this error's message was overwritten: error(...) keeps the "
-                                    "last four errors' messages and locations, and this one is "
-                                    "older (spec §9.2)"),
-                         at);
-        }
-    }
-#else
-    (void)message;
-    (void)at;
-#endif
-    return e;
-}
-
-// As the C++ shim's `make_error`: `{{` and `}}` are braces, and each `{…}` the next argument.
-// A `{:spec}` is written as the C++ shim's `write_spec` writes it.
-dz_Error dz_make_error(uint32_t code, dz_loc where, dz_str fmt, size_t n, const dz_fmt_arg* args) {
-    const uint32_t slot = g_error_taken % 4;
-    g_error_taken += 1;
-    dz_sink s;
-    s.buf = g_error_text[slot];
-    s.cap = 256;
-    s.n = 0;
-    size_t i = 0, next = 0;
-    while (i < fmt.len) {
-        uint8_t c = fmt.ptr[i];
-        if ((c == '{' || c == '}') && i + 1 < fmt.len && fmt.ptr[i + 1] == c) {
-            dz_sink_put(&s, (char)c);
-            i += 2;
-            continue;
-        }
-        if (c == '{') {
-            if (next >= n) { break; }
-            size_t close = i + 1;
-            while (close < fmt.len && fmt.ptr[close] != '}') { ++close; }
-            const uint8_t* spec = fmt.ptr + i + 1;
-            size_t sn = close - i - 1;
-            if (sn > 0 && spec[0] == ':') { ++spec; --sn; }
-            dz_write_spec(&s, &args[next++], spec, sn);
-            i = close < fmt.len ? close + 1 : fmt.len;
-            continue;
-        }
-        dz_sink_put(&s, (char)c);
-        ++i;
-    }
-    g_error_where[slot] = where;
-    g_error_stamps[slot] = g_error_taken;
-    dz_Error e;
-    e.code = code;
-    e.stamp = g_error_taken;
-    e.message = dz_str_bytes((const uint8_t*)s.buf, s.n);
-    e.location = &g_error_where[slot];
-    return e;
-}
 
 // --- files and directories (spec §14.4) --------------------------------------------
 //

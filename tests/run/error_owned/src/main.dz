@@ -1,0 +1,63 @@
+// An error is a value that owns its message (spec §9.2, T-0617): messages longer than a
+// `String` keeps inside itself, made on every pass of a loop, kept, propagated through two
+// calls, built from a `String`, stored in a struct, built as a literal, and handed to another
+// thread.
+
+enum Why : u32 { Short = 1, Long }
+
+fn word(n: i32) !-> String {
+    if n % 3 == 0 {
+        let what = String::from("a String argument, copied into the message")
+        return error(Why::Long, "{} for {}", what, n)
+    }
+    return format!("word {} of a text long enough to be kept outside the String", n)
+}
+
+fn twice(n: i32) !-> usize {
+    let w = word(n) or return
+    return w.byte_len() * 2
+}
+
+fn outer(n: i32) !-> usize {
+    let v = twice(n) or return
+    return v + 1
+}
+
+fn measure(e: Error, out: Sender<usize>) {
+    out.send(e.message.byte_len())
+}
+
+struct Report {
+    pub first: Error
+    pub count: i32
+}
+
+fn main() {
+    let mut kept = List<Error>()
+    let mut total: usize = 0
+    for i in 0..9 {
+        total += outer(i) or { e ->
+            kept.push(e)
+            0
+        }
+        // Dropped here, every pass: never kept.
+        let _ = word(i) or String::from("none")
+    }
+    println!("{} kept, total {}", kept.len(), total)
+    for &e in kept {
+        println!("{} ({}) at line {}", e.message, e.code, e.location.line)
+    }
+
+    let mut report = Report{ first: kept[0].clone(), count: kept.len() as i32 }
+    report.first.message.push_str(", reported")
+    println!("{}: {}", report.count, report.first.message)
+    println!("{}", kept[0].message)
+
+    let made = Error{ code: 7, message: format!("made by hand, {} of {}", 1, 2), location: #location }
+    println!("{} {} line {}", made.code, made.message, made.location.line)
+
+    let (tx, rx) = channel<usize>()
+    let mut t = spawn(measure, kept[2].clone(), tx.clone())
+    t.join()
+    println!("the other thread read {} bytes", rx.recv() or 0)
+}

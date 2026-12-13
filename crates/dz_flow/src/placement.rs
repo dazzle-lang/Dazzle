@@ -205,6 +205,9 @@ pub(crate) fn holds_part(body: &Body, res: &Resolution, parent: ExprId, e: ExprI
         hir::ExprKind::Call { callee, args } => {
             args.first() == Some(&e) && boxes_argument(res, callee)
         }
+        // `error(…)` fails with the `Error` the checker built, which goes where the
+        // `return` it is in sends it (spec §9.2, T-0617).
+        hir::ExprKind::Builtin { name, .. } => name == "error",
         _ => false,
     }
 }
@@ -287,6 +290,28 @@ pub(crate) fn self_field(body: &Body, e: ExprId) -> bool {
         }
     }
     matches!(body.expr(e).kind, hir::ExprKind::Field { base, .. } if root(body, base))
+}
+
+/// Whether `call` is a fallible call whose value owns no memory under `or return`: it
+/// builds only its error, and only on the path that hands it on and leaves the body, so it
+/// adds to its placement at most once however many passes its loop has run (T-0617). Asked
+/// by the proposer and by the region check alike, so the two agree.
+pub(crate) fn error_returned_at_once(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    call: ExprId,
+) -> bool {
+    let Ty::Fallible(inner) = body.ty(call) else { return false };
+    if keeps_allocator(table, res, inner) {
+        return false;
+    }
+    body.exprs.iter().any(|x| match &x.kind {
+        hir::ExprKind::Or { operand, clause: hir::OrClause::Value(v) } => {
+            *operand == call && matches!(body.expr(*v).kind, hir::ExprKind::Return(None))
+        }
+        _ => false,
+    })
 }
 
 /// Whether the site `call` is the value of a `return`, or a part of that value: made at most
@@ -416,7 +441,7 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
     for t in traits {
         let Some(s) = table.methods_sig(t) else { continue };
         for (name, sig) in &s.methods {
-            if !holds(&sig.ret) {
+            if !(sig.fallible && keeps.error.is_some()) && !holds(&sig.ret) {
                 continue;
             }
             out.insert(BodyOwner::TraitDefaults { owner: t, name: name.clone() });
@@ -482,8 +507,9 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
             _ => continue,
         };
         // A `virtual` method and its overrides are decided below, together.
+        let fails = sig.fallible && keeps.error.is_some();
         if sig.dispatch != Dispatch::Static
-            || !holds(&body.ret)
+            || !(fails || holds(&body.ret))
             || allocator_param(res, body).is_some()
         {
             continue;
@@ -511,7 +537,10 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
                 continue;
             }
             let Some(root) = virtual_root(table, sym, key, m) else { continue };
-            if holds(&root.ret) && !root.params.iter().any(|p| p.has_default && allocator(&p.ty)) {
+            let fails = root.fallible && keeps.error.is_some();
+            if (fails || holds(&root.ret))
+                && !root.params.iter().any(|p| p.has_default && allocator(&p.ty))
+            {
                 out.insert(BodyOwner::Method { owner: sym, name: key.clone() });
             }
         }
@@ -904,6 +933,8 @@ pub fn keeps_allocator(table: &TypeTable, res: &Resolution, ty: &Ty) -> bool {
 struct Keeps {
     allocator: Option<SymbolId>,
     boxed: Option<SymbolId>,
+    /// `std`'s `Error`, which a fallible function's failure is.
+    error: Option<SymbolId>,
 }
 
 impl Keeps {
@@ -911,6 +942,7 @@ impl Keeps {
         Keeps {
             allocator: res.lookup(res.prelude, "Allocator"),
             boxed: res.lookup(res.prelude, "Box"),
+            error: res.lookup(res.prelude, "Error"),
         }
     }
 }
@@ -947,7 +979,9 @@ fn holds_allocator(table: &TypeTable, keeps: Keeps, ty: &Ty, seen: &mut Vec<Ty>)
             matches!(&**inner, Ty::Named { sym, .. } if Some(*sym) == keeps.allocator)
         }
         Ty::Named { sym, .. } if Some(*sym) == keeps.boxed => true,
-        Ty::Optional(inner) | Ty::Fallible(inner) => holds_allocator(table, keeps, inner, seen),
+        Ty::Optional(inner) => holds_allocator(table, keeps, inner, seen),
+        // Its failure is an `Error`, whose message keeps one (spec §9.2, T-0617).
+        Ty::Fallible(inner) => keeps.error.is_some() || holds_allocator(table, keeps, inner, seen),
         Ty::Array { elem, .. } => holds_allocator(table, keeps, elem, seen),
         Ty::Tuple(parts) => parts.iter().any(|t| holds_allocator(table, keeps, t, seen)),
         Ty::Named { sym, args } => {
@@ -1871,6 +1905,19 @@ enum Escape {
     Leaves((String, Option<Span>)),
 }
 
+/// Where a value goes that is both `a` and `b`: a failed call's value and the error its
+/// `or` binds, built together (T-0617). Whichever stays where it is lets the other decide;
+/// two that go somewhere must go to the same place, or the value keeps the heap.
+fn both(a: Escape, b: Escape, at: Option<Span>) -> Escape {
+    match (a, b) {
+        (Escape::Leaves(why), _) | (_, Escape::Leaves(why)) => Escape::Leaves(why),
+        (Escape::Stays, other) | (other, Escape::Stays) => other,
+        (Escape::Returned, Escape::Returned) => Escape::Returned,
+        (Escape::Held(x), Escape::Held(y)) if x == y => Escape::Held(x),
+        _ => Escape::Leaves(("its value and its error go to different places".to_owned(), at)),
+    }
+}
+
 impl<'a> Cx<'a> {
     fn new(
         table: &'a TypeTable,
@@ -2187,6 +2234,26 @@ impl<'a> Cx<'a> {
         if proposer == Proposer::Everything {
             return Ok(Target::Block(block));
         }
+        // A fallible call whose value owns nothing builds only its `Error` (T-0617).
+        if let Some((error, binding)) = self.error_fate(e) {
+            return match error {
+                Escape::Returned => self.result_target(block, e),
+                // Stored by the clause's first statements, as surely as an error is made.
+                Escape::Into { container, kept, call, arg, .. } => {
+                    let direct = binding.is_some_and(|(b, clause)| {
+                        crate::storing::stored_in_order(
+                            self.body,
+                            b,
+                            &self.body.block(clause).stmts,
+                        )
+                        .is_some_and(|(c, _)| c == call)
+                    });
+                    let arena = self.arena_target(container, call, arg, block, e);
+                    self.or_arena(arena, self.stored_target(container, block, direct, kept))
+                }
+                other => self.kept_in(other, block, e),
+            };
+        }
         // What holds the site's value — `make() or …`, `Store{ names: List() }`,
         // `Box(Node{ … })` — places it: a value's owned parts live where it lives. So does
         // the `switch` or `if` it is the value of (T-0334).
@@ -2423,13 +2490,16 @@ impl<'a> Cx<'a> {
     /// Where a value made in `block`, kept by a local and returned, goes: where the caller
     /// keeps the result, which outlives every loop of this body. So a value made on every
     /// pass of one goes there only when the pass that makes it returns it
-    /// ([`returned_at_once`]), or when the local holding it grows from it
+    /// ([`returned_at_once`], [`error_returned_at_once`]), or when the local holding it grows from it
     /// ([`crate::storing::grown_by`]) and is declared outside every loop, so each pass's
     /// value is still held at the next; otherwise the passes that do not return it drop it
     /// with the caller's region still growing. The region check's rule
     /// (`Refusal::EveryPass`), asked here so the proposer offers nothing it refuses (T-0397).
     fn result_target(&self, block: BlockId, top: ExprId) -> Proposal {
-        if !self.in_loop(block) || returned_at_once(self.body, self.res, top) {
+        if !self.in_loop(block)
+            || returned_at_once(self.body, self.res, top)
+            || error_returned_at_once(self.body, self.table, self.res, top)
+        {
             return Ok(Target::Result);
         }
         let grown = crate::storing::grown_by(self.body, self.table, self.res, top)
@@ -3310,6 +3380,36 @@ impl<'a> Cx<'a> {
         None
     }
 
+    /// Where the `Error` of `e` goes, when `e` is a fallible call whose value owns no
+    /// memory, so the error is all it builds (spec §9.2, T-0617): where `{ e -> … }`'s
+    /// binding goes, or nowhere, a temporary the clause drops. With `or return`, to the
+    /// caller, in a loop too: it is built only as the body leaves
+    /// ([`error_returned_at_once`]).
+    fn error_fate(&self, e: ExprId) -> Option<(Escape, Option<(LocalId, BlockId)>)> {
+        let Ty::Fallible(inner) = self.body.ty(e) else { return None };
+        if keeps_allocator(self.table, self.res, inner) {
+            return None;
+        }
+        let Some(Up::Expr(p)) = self.up.get(&e) else { return None };
+        let hir::ExprKind::Or { operand, clause } = &self.body.expr(*p).kind else {
+            return None;
+        };
+        if *operand != e {
+            return None;
+        }
+        if let hir::OrClause::Value(v) = clause {
+            if matches!(self.body.expr(*v).kind, hir::ExprKind::Return(None)) {
+                return Some((Escape::Returned, None));
+            }
+        }
+        Some(match clause {
+            hir::OrClause::Block { binding: Some(b), body } => {
+                (self.escape_of(*b, 1), Some((*b, *body)))
+            }
+            _ => (Escape::Stays, None),
+        })
+    }
+
     /// The outermost value holding `e`'s, through what moves it whole into another: a
     /// `move`, an `or` (its operand or its fallback), a struct or union literal, a tuple, an
     /// array, and the value a `Box` is made of.
@@ -3445,7 +3545,19 @@ impl<'a> Cx<'a> {
                 // copy holds a copy, which leaves `x` where it is.
                 let moved = matches!(self.body.expr(p).kind, hir::ExprKind::Move(_));
                 if (moved || !copy) && self.holds(p, e) {
-                    return self.fate(p, depth);
+                    let value = self.fate(p, depth);
+                    // The error a failed call gives `{ e -> … }` is built where the call's
+                    // result goes, so the result goes where `e` does too (T-0617).
+                    if let hir::ExprKind::Or {
+                        operand,
+                        clause: hir::OrClause::Block { binding: Some(b), .. },
+                    } = &self.body.expr(p).kind
+                    {
+                        if *operand == e && depth < 8 {
+                            return both(value, self.escape_of(*b, depth + 1), span(p));
+                        }
+                    }
+                    return value;
                 }
                 let parent = self.body.expr(p);
                 match &parent.kind {

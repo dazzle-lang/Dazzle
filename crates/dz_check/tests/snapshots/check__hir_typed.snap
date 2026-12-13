@@ -10440,6 +10440,19 @@ body impl#74 method slice_mut -> (&mut []T)?
         local _0 self: &mut []T
         local _1 from: usize
         local _2 to: usize
+body field-default Error.0 -> void
+  block
+    int 0: u32
+body field-default Error.1 -> void
+  block
+    call-ctor String#0: String
+body fn passed_message -> String
+  param _0 message: &String
+  block
+    return: !
+      call-assoc String::from: String
+        call-method String::as_str: &str
+          local _0 message: &String
 body fn replace -> T
   param _0 x: &mut T
   param _1 v: T
@@ -10539,10 +10552,38 @@ body method Directory::create !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot create the directory {}": &str
-            call-method Path::as_str: &str
-              local _0 path: &Path
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 path: &Path
+                  block
+                    let _4 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _4 text·: String
+                      binary +: usize
+                        int 28: usize
+                        len: usize
+                          deref: &str
+                            local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str "cannot create the directory ": &str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      deref: &str
+                        local _2 arg·: &&str
+                    move: String
+                      local _4 text·: String
+              #2
+                intrinsic #location: SourceLocation
 body method Directory::remove !-> void
   param _0 path: &Path
   block
@@ -10554,10 +10595,38 @@ body method Directory::remove !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot remove the directory {}": &str
-            call-method Path::as_str: &str
-              local _0 path: &Path
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _1 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 path: &Path
+                  block
+                    let _3 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _3 text·: String
+                      binary +: usize
+                        int 28: usize
+                        len: usize
+                          deref: &str
+                            local _1 arg·: &&str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      str "cannot remove the directory ": &str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      deref: &str
+                        local _1 arg·: &&str
+                    move: String
+                      local _3 text·: String
+              #2
+                intrinsic #location: SourceLocation
 body method Directory::list !-> List<Path>
   param _0 path: &Path
   block
@@ -10572,16 +10641,44 @@ body method Directory::list !-> List<Path>
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot list the directory {}": &str
-            call-method Path::as_str: &str
-              local _0 path: &Path
-    let _2 entries: List<Path>
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 path: &Path
+                  block
+                    let _4 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _4 text·: String
+                      binary +: usize
+                        int 26: usize
+                        len: usize
+                          deref: &str
+                            local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str "cannot list the directory ": &str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      deref: &str
+                        local _2 arg·: &&str
+                    move: String
+                      local _4 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    let _5 entries: List<Path>
       call-ctor List#0: List<Path>
     while
       bool true: bool
       block
-        let _3 name: &str
+        let _6 name: &str
           block-value: &str
             block
               or: &str
@@ -10589,16 +10686,16 @@ body method Directory::list !-> List<Path>
                   local _1 handle: usize
                 break: !
         call-method List::push: void
-          local _2 entries: List<Path>
+          local _5 entries: List<Path>
           call-method Path::join: Path
             local _0 path: &Path
-            local _3 name: &str
+            local _6 name: &str
     call dir_close: void
       local _1 handle: usize
     call-method Sort::sort: void
-      local _2 entries: List<Path>
+      local _5 entries: List<Path>
     return: !
-      local _2 entries: List<Path>
+      local _5 entries: List<Path>
 body field-default File.0 -> void
   block
     int 0: usize
@@ -10619,10 +10716,38 @@ body method File::open !-> File
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot open {}": &str
-            call-method Path::as_str: &str
-              local _0 path: &Path
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _3 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 path: &Path
+                  block
+                    let _5 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _5 text·: String
+                      binary +: usize
+                        int 12: usize
+                        len: usize
+                          deref: &str
+                            local _3 arg·: &&str
+                    call-method String::push_str: void
+                      local _5 text·: String
+                      str "cannot open ": &str
+                    call-method String::push_str: void
+                      local _5 text·: String
+                      deref: &str
+                        local _3 arg·: &&str
+                    move: String
+                      local _5 text·: String
+              #2
+                intrinsic #location: SourceLocation
     return: !
       struct-lit File: File
         #0
@@ -10648,8 +10773,15 @@ body method File::read !-> usize
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot read from the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot read from the file": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       local _2 n: usize
 body method File::write !-> void
@@ -10667,8 +10799,15 @@ body method File::write !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot write to the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot write to the file": &str
+              #2
+                intrinsic #location: SourceLocation
 body method File::seek !-> void
   param _0 self: File
   param _1 position: u64
@@ -10682,8 +10821,15 @@ body method File::seek !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot seek in the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot seek in the file": &str
+              #2
+                intrinsic #location: SourceLocation
 body method File::position !-> u64
   param _0 self: File
   block
@@ -10698,8 +10844,15 @@ body method File::position !-> u64
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot tell the position in the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot tell the position in the file": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       local _1 at: u64
 body method File::size !-> u64
@@ -10716,8 +10869,15 @@ body method File::size !-> u64
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot tell the size of the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot tell the size of the file": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       local _1 n: u64
 body method File::flush !-> void
@@ -10731,8 +10891,15 @@ body method File::flush !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot flush the file": &str
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                call-ctor String#0: String
+                  str "cannot flush the file": &str
+              #2
+                intrinsic #location: SourceLocation
 body method File::read_bytes !-> List<u8>
   param _0 path: &Path
   block
@@ -10794,7 +10961,7 @@ body method File::read_text !-> String
         call-assoc File::read_bytes: !-> List<u8>
           local _0 path: &Path
         return: !
-    let _2 text: &str
+    let _5 text: &str
       or: &str
         builtin str_from_utf8: (&str)?
           call-method List::as_slice: &[]u8
@@ -10803,13 +10970,41 @@ body method File::read_text !-> String
           block
             return: !
               builtin error: !-> !
-                enum-variant IoError#3: IoError
-                str "{} is not UTF-8 text": &str
-                call-method Path::as_str: &str
-                  local _0 path: &Path
+                struct-lit Error: Error
+                  #0
+                    cast: u32
+                      enum-variant IoError#3: IoError
+                  #1
+                    formatted: String
+                      bind _2 arg·
+                        ref: &&str
+                          call-method Path::as_str: &str
+                            local _0 path: &Path
+                      block
+                        let _4 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        call-method String::reserve: void
+                          local _4 text·: String
+                          binary +: usize
+                            int 18: usize
+                            len: usize
+                              deref: &str
+                                local _2 arg·: &&str
+                        call-method String::push_str: void
+                          local _4 text·: String
+                          deref: &str
+                            local _2 arg·: &&str
+                        call-method String::push_str: void
+                          local _4 text·: String
+                          str " is not UTF-8 text": &str
+                        move: String
+                          local _4 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
     return: !
       call-assoc String::from: String
-        local _2 text: &str
+        local _5 text: &str
 body method File::write_bytes !-> void
   param _0 path: &Path
   param _1 data: &[]u8
@@ -10850,10 +11045,38 @@ body method File::remove !-> void
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot remove {}": &str
-            call-method Path::as_str: &str
-              local _0 path: &Path
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _1 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 path: &Path
+                  block
+                    let _3 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _3 text·: String
+                      binary +: usize
+                        int 14: usize
+                        len: usize
+                          deref: &str
+                            local _1 arg·: &&str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      str "cannot remove ": &str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      deref: &str
+                        local _1 arg·: &&str
+                    move: String
+                      local _3 text·: String
+              #2
+                intrinsic #location: SourceLocation
 body drop File -> void
   param _0 self: File
   block
@@ -11326,10 +11549,41 @@ body method Path::modified !-> Duration
       block
         return: !
           builtin error: !-> !
-            call io_last_error: u32
-            str "cannot read when {} was modified": &str
-            call-method Path::as_str: &str
-              local _0 self: Path
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 self: Path
+                  block
+                    let _4 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _4 text·: String
+                      binary +: usize
+                        int 30: usize
+                        len: usize
+                          deref: &str
+                            local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str "cannot read when ": &str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      deref: &str
+                        local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str " was modified": &str
+                    move: String
+                      local _4 text·: String
+              #2
+                intrinsic #location: SourceLocation
     return: !
       call-assoc Duration::from_nanos: Duration
         local _1 nanos: u64
@@ -27834,6 +28088,146 @@ body fn literal_arm_fits -> i8
                 int 128: i8
     return: !
       local _2 s: i8
+body fn not_found !-> i32
+  param _0 name: &String
+  param _1 at: ^i32
+  block
+    return: !
+      builtin error: !-> !
+        struct-lit Error: Error
+          #0
+            cast: u32
+              int 1: i32
+          #1
+            formatted: String
+              bind _2 arg·
+                local _0 name: &String
+              bind _3 arg·
+                local _1 at: ^i32
+              block
+                let _5 text·: String
+                  call-ctor String#0: String
+                    str "": &str
+                block-value: void
+                  block
+                    let _4 fmt·: Formatter
+                      call-assoc Formatter::string: Formatter
+                        ref mut: &mut String
+                          local _5 text·: String
+                    call-method Formatter::begin_arg: void
+                      local _4 fmt·: Formatter
+                      str "no ": &str
+                      str "": &str
+                    call-method Format::format: void
+                      deref: String
+                        local _2 arg·: &String
+                      ref mut: &mut Formatter
+                        local _4 fmt·: Formatter
+                    call-method Formatter::begin_arg: void
+                      local _4 fmt·: Formatter
+                      str " at ": &str
+                      str "": &str
+                    call-method Formatter::write_pointee<i32>: void
+                      local _4 fmt·: Formatter
+                      local _3 arg·: ^i32
+                    call-method Formatter::finish: void
+                      local _4 fmt·: Formatter
+                      str "": &str
+                move: String
+                  local _5 text·: String
+          #2
+            intrinsic #location: SourceLocation
+body fn keep_failures -> List<Error>
+  param _0 names: &List<String>
+  block
+    let _1 kept: List<Error>
+      call-ctor List#0: List<Error>
+    for _2 name
+      call-method Iterable::iter: SliceIter<String>
+        local _0 names: &List<String>
+      block
+        or: i32
+          call not_found: !-> i32
+            local _2 name: &String
+            null: ^i32
+          clause _3 e
+            block
+              call-method List::push: void
+                local _1 kept: List<Error>
+                move: Error
+                  local _3 e: Error
+              int 0: i32
+    return: !
+      local _1 kept: List<Error>
+body fn renamed -> Error
+  param _0 e: Error
+  block
+    let _1 k: Error
+      move: Error
+        local _0 e: Error
+    assign =
+      field #1: String
+        local _1 k: Error
+      call-assoc String::from: String
+        str "renamed": &str
+    return: !
+      local _1 k: Error
+body fn by_hand -> Error
+  block
+    let _0 e: Error
+      struct-lit Error: Error
+        #0
+          int 3: u32
+        #1 (default)
+        #2 (default)
+    return: !
+      struct-lit Error: Error
+        #0
+          field #0: u32
+            local _0 e: Error
+        #1
+          formatted: String
+            bind _1 arg·
+              ref: &i32
+                int 1: i32
+            bind _2 arg·
+              ref: &i32
+                int 2: i32
+            block
+              let _4 text·: String
+                call-ctor String#0: String
+                  str "": &str
+              block-value: void
+                block
+                  let _3 fmt·: Formatter
+                    call-assoc Formatter::string: Formatter
+                      ref mut: &mut String
+                        local _4 text·: String
+                  call-method Formatter::begin_arg: void
+                    local _3 fmt·: Formatter
+                    str "": &str
+                    str "": &str
+                  call-method Format::format: void
+                    deref: i32
+                      local _1 arg·: &i32
+                    ref mut: &mut Formatter
+                      local _3 fmt·: Formatter
+                  call-method Formatter::begin_arg: void
+                    local _3 fmt·: Formatter
+                    str " of ": &str
+                    str "": &str
+                  call-method Format::format: void
+                    deref: i32
+                      local _2 arg·: &i32
+                    ref mut: &mut Formatter
+                      local _3 fmt·: Formatter
+                  call-method Formatter::finish: void
+                    local _3 fmt·: Formatter
+                    str "": &str
+              move: String
+                local _4 text·: String
+        #2
+          intrinsic #location: SourceLocation
 body field-default Docket.0 -> void
   block
     call-ctor List#0: List<T>
@@ -29055,7 +29449,13 @@ body fn may_fail !-> i32
       block
         return: !
           builtin error: !-> !
-            str "negative": &str
+            struct-lit Error: Error
+              #0 (default)
+              #1
+                call-ctor String#0: String
+                  str "negative": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       local _0 n: i32
 body fn maybe_find -> i32?
@@ -29166,8 +29566,8 @@ body fn ignored_in_a_block !-> i32
           block
             formatted: void
               bind _2 arg·
-                ref: &&str
-                  field #1: &str
+                ref: &String
+                  field #1: String
                     local _1 e: Error
               block
                 let _3 fmt·: Formatter
@@ -29178,8 +29578,8 @@ body fn ignored_in_a_block !-> i32
                   str "": &str
                   str "": &str
                 call-method Format::format: void
-                  deref: &str
-                    local _2 arg·: &&str
+                  deref: String
+                    local _2 arg·: &String
                   ref mut: &mut Formatter
                     local _3 fmt·: Formatter
                 call-method Formatter::finish: void
@@ -29507,7 +29907,7 @@ body fn reads_the_error -> i32
           block
             let _1 where_from: u32
               field #2: u32
-                field #2: &SourceLocation
+                field #2: SourceLocation
                   local _0 e: Error
             binary +: i32
               cast: i32
@@ -32185,9 +32585,49 @@ body fn pointed !-> usize
       block
         return: !
           builtin error: !-> !
-            str "nothing at {:p} [{:12p}]": &str
-            local _2 n: ^i32
-            local _0 h: ^Heading
+            struct-lit Error: Error
+              #0 (default)
+              #1
+                formatted: String
+                  bind _14 arg·
+                    cast: usize
+                      local _2 n: ^i32
+                  bind _15 arg·
+                    cast: usize
+                      local _0 h: ^Heading
+                  block
+                    let _17 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    block-value: void
+                      block
+                        let _16 fmt·: Formatter
+                          call-assoc Formatter::string: Formatter
+                            ref mut: &mut String
+                              local _17 text·: String
+                        call-method Formatter::begin_arg: void
+                          local _16 fmt·: Formatter
+                          str "nothing at ": &str
+                          str "p": &str
+                        call-method Formatter::write_address: void
+                          local _16 fmt·: Formatter
+                          local _14 arg·: usize
+                        call-method Formatter::begin_arg: void
+                          local _16 fmt·: Formatter
+                          str " [": &str
+                          str "12p": &str
+                        call-method Formatter::write_address: void
+                          local _16 fmt·: Formatter
+                          local _15 arg·: usize
+                        call-method Formatter::end_arg: void
+                          local _16 fmt·: Formatter
+                        call-method Formatter::finish: void
+                          local _16 fmt·: Formatter
+                          str "]": &str
+                    move: String
+                      local _17 text·: String
+              #2
+                intrinsic #location: SourceLocation
     return: !
       call-method String::byte_len: usize
         local _13 s: String
@@ -34980,7 +35420,13 @@ body fn typed_parse !-> i32
       block
         return: !
           builtin error: !-> !
-            str "empty": &str
+            struct-lit Error: Error
+              #0 (default)
+              #1
+                call-ctor String#0: String
+                  str "empty": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       int 1: i32
 body fn typed_names -> List<String>
@@ -36531,7 +36977,13 @@ body fn fallible_value_halve !-> i64
       block
         return: !
           builtin error: !-> !
-            str "odd": &str
+            struct-lit Error: Error
+              #0 (default)
+              #1
+                call-ctor String#0: String
+                  str "odd": &str
+              #2
+                intrinsic #location: SourceLocation
     return: !
       binary /: i64
         local _0 r: i64

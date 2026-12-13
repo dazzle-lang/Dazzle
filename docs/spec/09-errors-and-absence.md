@@ -57,7 +57,9 @@ fn checked_hp(hp: i32) !-> i32 {
   `T` without `or`. (D-0053)
 - `none` is a keyword literal, valid only where a `T?` is expected (`DZ0521` elsewhere).
 - `error(...)` builds an `Error`, and is valid only in a `!->` function (`DZ0516` elsewhere).
-  It takes an optional code, a format string, and arguments (§12.9). **It never allocates.**
+  It takes an optional code, a format string, and arguments (§12.9), which it formats into
+  the error's message as `format!` would. The message is placed where the caller keeps the
+  error (§9.2), and one that fits inside a `String`, fifteen bytes, allocates nothing.
 - A lookup that returns "the thing or nothing" returns `(&T)?`, a reference or nothing, tied
   to what it looked in. It is an optional like any other (§5.6, D-0138). `^T` is C's pointer.
 
@@ -67,39 +69,37 @@ What a failed `!->` call carries:
 
 ```dz
 pub struct Error {
-    pub code:     u32                // 0 = unspecified; use your own enum `as u32`
-    pub message:  &str               // static storage, or a formatted temp
-    pub location: &SourceLocation    // where the error was created; static storage
+    pub code:     u32 = 0            // 0 = unspecified; use your own enum `as u32`
+    pub message:  String             // what went wrong, as `error(...)` formatted it
+    pub location: SourceLocation     // where the error was created
 }
 ```
 
-It is 32 bytes, with no allocation, no heap and no vtable. The location is a reference into
-static storage, filled in by `#location` (§12.7), and `e.location.line` reads it directly. So
-an error tells you where it came from at no run-time cost, which is most of what a stack trace
-would have given you. `location` is the one reference the language stores in a struct. D-0003
-bans stored references because one could outlive what it points at, and a location lives in
-static storage for the whole run of the program. User structs still cannot store one. (D-0030)
+It is the standard library's struct, `std::Error`, and like `String` it is in scope
+everywhere with no import, because `or { e -> … }` binds one. It is 40 bytes on a 64-bit
+target and 24 on a 32-bit one, with no vtable. The location is `#location`'s constant
+(§12.7), held as its address, so `e.location.line` reads it directly: an error tells you where
+it came from at no run-time cost, which is most of what a stack trace would have given you.
 
-**`error(...)` keeps four errors' messages at once.** It never allocates, so the text it
-formats and the location it records go into one of four static slots, and the fifth error
-built takes the oldest one's slot. An `Error` held while four newer ones are built no longer
-has its own message or location. Reading either then panics, in every build but a shipping
-one, which reads whatever the slot now holds. `code` is always the error's own.
+**An error owns its message, as any struct owns a `String` field** (T-0617). An error is a
+value like any other: it can be kept in a `List<Error>`, moved, assigned, and handed to
+another thread, and its message is always its own. The message is placed by the rules that
+place any value (§14.6): where the caller keeps the error, so an error made and handled on
+each pass of a loop is in that pass's region, an error propagated with `or return` goes where
+the caller's caller keeps it, and one pushed into a list goes where the list's elements are.
+An error the program does not keep is dropped with its message; a program that makes no
+error pays nothing. A call is placed where its value goes, so one whose value stays in the
+body while `or return` hands its error on, `let text = File::read_text(path) or return` in
+a loop, has its message copied out, once, where the caller keeps the error.
 
-**What is assigned to `message` is static text**: a literal, a `const`, a `const &str`, or
-another error's message. An error outlives the call that made it and may be held anywhere, so
-text in a `String`, or a `&str` a caller passed, is refused (`DZ0435`). A message the program
-assigned is its own and is never checked against the slots. Other text goes in through
-`error(code, "{}", text)`, which copies it into the slot. Since it formats without
-allocating, it writes only the built-in kinds (§12.9), and a `String` argument is `DZ0527`:
-pass `s.as_str()`. Code that
-collects errors to report later copies what it needs out of each as it goes,
-`String::from(e.message)` say.
+`error(...)` takes any argument with a `Format` (§12.9), and the message is a `String` the
+program may assign to, `e.message = String::from("…")`, or build an `Error` with a literal of
+its own: `Error{ code: 3, message: format!("{} of {}", n, total), location: #location }`.
+A location left out names no place (§12.7).
 
-**`Error` and `SourceLocation` are provided by the language, not by the standard library.**
-Both names are in scope everywhere with no import, like `bool` and `i32`, because `or { e ->
-… }` binds one and there is nowhere for an import to come from. They are the only two structs
-with that status.
+`SourceLocation` is provided by the language, not by the standard library: its name is in
+scope everywhere with no import, like `bool` and `i32`, and it is the only struct with that
+status.
 
 Domain-specific codes are ordinary enums, and `error(...)` takes one as its code:
 
@@ -124,7 +124,7 @@ What each shape costs at run time:
 | Shape | Size | Note |
 |---|---|---|
 | `T?` | `sizeof(T)` + 1, padded | `{ bool has; T value; }` |
-| `!-> T` | a `bool` returned | the function returns whether it succeeded, and writes the `T`, or the 32-byte `Error`, into storage the caller passes |
+| `!-> T` | a `bool` returned | the function returns whether it succeeded, and writes the `T`, or the 40-byte `Error`, into storage the caller passes |
 | `(&T)?` | one pointer | absence is the null bit pattern; nothing added |
 | `^T` | one pointer | C's pointer: absence is the null bit pattern |
 

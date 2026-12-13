@@ -1,0 +1,13 @@
+/// What a failed `!->` call carries (spec §9.2): built by `error(code, "…", args…)`, and in
+/// scope everywhere with no import, like `bool`.
+///
+/// Its message is its own, a `String` placed where the error is kept, by the rules that
+/// place any value (§14.6): an error held in a list keeps its message as long as the list
+/// keeps the error (T-0617).
+pub struct Error {
+    /// 0 is unspecified; an enum of your own `as u32` names the rest.
+    pub code: u32 = 0
+    pub message: String
+    /// Where `error(...)` was called: its `#location`, which costs nothing to keep.
+    pub location: SourceLocation
+}

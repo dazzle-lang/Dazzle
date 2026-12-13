@@ -1250,6 +1250,20 @@ impl<'a> Gen<'a> {
         Some(self.request(name, body))
     }
 
+    /// `std`'s `Error`, what a failed `!->` call carries (spec §9.2, T-0617).
+    pub(crate) fn error_ty(&self) -> Ty {
+        match self.res.lookup(self.res.prelude, "Error") {
+            Some(sym) => Ty::plain(sym),
+            None => Ty::Error,
+        }
+    }
+
+    /// The C type of `std`'s `Error`.
+    pub(crate) fn error_c(&mut self) -> String {
+        let t = self.error_ty();
+        self.c_ty(&t)
+    }
+
     /// Whether the function `owner` takes a hidden result placement, its last parameter
     /// (spec §14.6, T-0117 stage 2). None does with regions off.
     fn takes_result(&self, owner: &BodyOwner) -> bool {

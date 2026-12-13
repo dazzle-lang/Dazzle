@@ -2122,29 +2122,30 @@ fn main() {
 
 ## DZ0905
 
-`Error` and `SourceLocation` are provided by the language, and it builds them itself: an
-error's message and location go into the static slots `error(…)` fills, and a location is
-what `#location` records where it is written (spec §9.2, §12.7). A literal would build one
-with no slot behind it, so neither is written with braces.
+`SourceLocation` is provided by the language, and it builds one itself: a location is a
+constant of the program, recorded by `#location` where it is written (spec §12.7), and held
+as that constant's address. A literal would make a location of no place in the program, so
+one is never written with braces. An `Error` is a struct of `std`'s and is built with one
+as any struct is (spec §9.2).
 
 ```dz
-fn failed() -> u32 {
-    let e = Error{ code: 3 }
-    return e.code
+fn line_of() -> u32 {
+    let l = SourceLocation{ line: 3 }
+    return l.line
 }
 
 fn main() {
-    let _ = failed()
+    let _ = line_of()
 }
 ```
 
 ```dz
-fn failed() !-> u32 {
-    return error(3, "it failed")
+fn line_of(l: SourceLocation = #location) -> u32 {
+    return l.line
 }
 
 fn main() {
-    let _ = failed() or 0
+    let _ = line_of()
 }
 ```
 

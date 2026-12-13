@@ -54,7 +54,7 @@ const CLOSURE_ENV: &str = "dz_env";
 /// How a body in its out form returns ([`out_kind`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum OutKind {
-    /// `bool f__o(…, T* dz_out, dz_Error* dz_err)`, for a `!->` body.
+    /// `bool f__o(…, T* dz_out, std_Error* dz_err)`, for a `!->` body.
     Fallible,
     /// `void f__o(…, T* dz_out)`, for a body returning a large value.
     Value,
@@ -65,7 +65,7 @@ pub enum OutKind {
 pub const LARGE_RETURN: u64 = 64;
 
 /// Whether `b` is emitted in its out form, and which. A `!->` function or method returns
-/// `bool`, its value written through `T* dz_out` and its error through `dz_Error* dz_err`,
+/// `bool`, its value written through `T* dz_out` and its error through `std_Error* dz_err`,
 /// which the caller passes. The caller of `let x = f() or return` gives `&x` and its own
 /// `dz_err`, so the value is built where it goes and the error passed on where it is: a
 /// result struct returned by value was built in the callee, copied into the caller's, then
@@ -109,10 +109,7 @@ fn returned_local(b: &Body) -> Option<LocalId> {
         found = Some(l);
         true
     };
-    let error = |v: ExprId| {
-        matches!(b.ty(v), Ty::Builtin(_))
-            || matches!(b.ty(v), Ty::Fallible(i) if matches!(**i, Ty::Never))
-    };
+    let error = |v: ExprId| matches!(b.ty(v), Ty::Fallible(i) if matches!(**i, Ty::Never));
     for e in &b.exprs {
         if let ExprKind::Return(v) = e.kind {
             match v {
@@ -293,6 +290,15 @@ struct Lower<'g, 'a> {
     out_req: Option<OutReq>,
     /// Whether the call took `out_req` and is in the out form, a `bool`.
     out_used: bool,
+    /// Set by an `or` on a failed call placed in a region that frees its error whole, for
+    /// the clause that binds it (T-0617).
+    error_freed: bool,
+    /// Set by an `or` on a failed call placed in memory this body frees, for the `or
+    /// return` that hands its error on, which copies the message out first (T-0617).
+    error_rehome: bool,
+    /// Set while `error(…)`'s value is lowered: the `format!` of its message goes into a
+    /// cold function (T-0617).
+    in_error: bool,
     /// A method's `self`, which is a pointer to the object (`self_behind_pointer`).
     self_ptr: Option<LocalId>,
     last_line: u32,
@@ -316,8 +322,6 @@ struct Lower<'g, 'a> {
     defers: Vec<Vec<Stmt>>,
     /// The C `switch`es open around what is being lowered.
     c_switches: usize,
-    /// The base of the field an assignment is writing, while its target is lowered.
-    writing: Option<ExprId>,
     /// The C name of the function being lowered, which names what is lifted out of it.
     fn_c_name: String,
     /// Functions lifted out of this one, a `parallel for`'s passes: written before it.
@@ -374,6 +378,38 @@ fn moved_path(b: &Body, e: ExprId) -> Option<(LocalId, Vec<usize>)> {
     }
 }
 
+/// Whether `b` writes the local `l` or a part of it anywhere: an assignment, a `&mut` taken,
+/// or a method that takes `&mut self`. A bound error nothing writes still holds only what
+/// its call built, so a region that call was placed in frees it whole (T-0617).
+fn writes_local(g: &Gen<'_>, b: &Body, l: LocalId) -> bool {
+    let rooted = |mut e: ExprId| loop {
+        match b.expr(e).kind {
+            ExprKind::Local(x) => return x == l,
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. }
+            | ExprKind::Deref(base) => e = base,
+            _ => return false,
+        }
+    };
+    let assigned = b
+        .stmts
+        .iter()
+        .any(|s| matches!(s.kind, hir::StmtKind::Assign { target, .. } if rooted(target)));
+    assigned
+        || b.exprs.iter().any(|x| match &x.kind {
+            ExprKind::Ref { mutable: true, place, .. } => rooted(*place),
+            ExprKind::Call { callee: hir::Callee::Method { recv, owner, name, .. }, .. } => {
+                rooted(*recv)
+                    && g.table
+                        .methods_sig(*owner)
+                        .and_then(|s| s.methods.get(name))
+                        .map_or(true, |sig| sig.is_mut)
+            }
+            _ => false,
+        })
+}
+
 #[derive(Clone)]
 struct CallDefaults<'a> {
     callee: Option<(crate::BodyRef<'a>, String)>,
@@ -420,6 +456,9 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         parallel_results: Vec::new(),
         out_req: None,
         out_used: false,
+        error_freed: false,
+        error_rehome: false,
+        in_error: false,
         last_line: 0,
         file_name,
         location_file,
@@ -437,7 +476,6 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         ctor_init_targets: Vec::new(),
         stmt_out_depth: 1,
         stmt_scope_depth: 0,
-        writing: None,
         fn_c_name: name.to_owned(),
         lifted: String::new(),
         lifted_count: 0,
@@ -626,14 +664,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.out.pop().expect("the list just pushed")
     }
 
-    /// Whether block `b` names no local but `params` and its own, holds no block of its own
-    /// and jumps nowhere: what a failure's message is, `panic!("… {}", x)`, its arguments
-    /// already evaluated into `params`. Anything else is answered no.
+    /// Whether block `b` names no local but `params` and its own, holds no block but a plain
+    /// one of the same kind, and jumps nowhere: what a failure's message is, `panic!("… {}",
+    /// x)` or `error("… {}", x)`, its arguments already evaluated into `params`. Anything
+    /// else is answered no.
     fn self_contained(&self, b: BlockId, params: &[LocalId]) -> bool {
         fn expr(body: &Body, e: ExprId, known: &HashSet<LocalId>) -> bool {
             let kind = &body.expr(e).kind;
             if let ExprKind::Local(l) = kind {
                 return known.contains(l);
+            }
+            // `format!`'s `Formatter` is in a block of its own, done before the text is.
+            if let ExprKind::Block(inner) = kind {
+                return block(body, *inner, &mut known.clone());
             }
             if hir::is_jump(kind) {
                 return false;
@@ -645,20 +688,22 @@ impl<'g, 'a> Lower<'g, 'a> {
             });
             mapped.is_some() && ok
         }
-        let mut known: HashSet<LocalId> = params.iter().copied().collect();
-        for s in &self.body.block(b).stmts {
-            match &self.body.stmt(*s).kind {
-                StmtKind::Let { local, init } => {
-                    if init.is_some_and(|i| !expr(self.body, i, &known)) {
-                        return false;
+        fn block(body: &Body, b: BlockId, known: &mut HashSet<LocalId>) -> bool {
+            for s in &body.block(b).stmts {
+                match &body.stmt(*s).kind {
+                    StmtKind::Let { local, init } => {
+                        if init.is_some_and(|i| !expr(body, i, known)) {
+                            return false;
+                        }
+                        known.extend(*local);
                     }
-                    known.extend(*local);
+                    StmtKind::Expr(e) if expr(body, *e, known) => {}
+                    _ => return false,
                 }
-                StmtKind::Expr(e) if expr(self.body, *e, &known) => {}
-                _ => return false,
             }
+            true
         }
-        true
+        block(self.body, b, &mut params.iter().copied().collect())
     }
 
     /// A message built only to fail with, as a cold function of its own that never returns,
@@ -697,6 +742,72 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.c_switches = saved_switches;
         let params = if decls.is_empty() { "void".to_owned() } else { decls.join(", ") };
         let mut def = format!("static DZ_COLD DZ_NORETURN void {fname}({params}) {{\n");
+        print_block(&stmts, 1, &mut def);
+        def.push_str("}\n\n");
+        self.lifted.push_str(&def);
+        self.push(Stmt::Expr(Expr::call(fname, addrs)));
+    }
+
+    /// Whether the `String` a `format!` body makes, its first `let`, is placed in memory
+    /// this body frees, which a function lifted out of it could not name.
+    fn text_placed_here(&self, body: BlockId) -> bool {
+        self.body.block(body).stmts.iter().any(|s| match self.body.stmt(*s).kind {
+            StmtKind::Let { init: Some(init), .. } => self.placed_here(init),
+            _ => false,
+        })
+    }
+
+    /// An error's message as a cold function of its own, `text` written through a pointer:
+    /// the failing path of a function that may fail, `expect` in a parser, otherwise held a
+    /// 600-byte `Formatter` and its calls, which made it too large to inline where it is
+    /// called; `json` ran 3% more instructions (T-0617). As [`Self::cold_message`], with
+    /// this body's result placement passed on, where the text is built.
+    fn cold_text(&mut self, params: &[LocalId], body: BlockId, text: String) {
+        let string = self.g.res.lookup(self.g.res.prelude, "String");
+        let Some(string) = string.map(|s| Ty::Named { sym: s, args: Vec::new() }) else { return };
+        let fname = format!("{}__message{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let mut decls = Vec::new();
+        let mut addrs = Vec::new();
+        let saved_names = self.names.clone();
+        for (i, p) in params.iter().enumerate() {
+            let c = self.g.c_ty(&self.body.local(*p).ty.clone());
+            decls.push(format!("{c}* dz_c{i}"));
+            addrs.push(match self.names[p.index()].strip_prefix(DEREF) {
+                Some(ptr) => Expr::raw(ptr.to_owned()),
+                None => Expr::raw(self.names[p.index()].clone()).addr(),
+            });
+            self.names[p.index()] = format!("{DEREF}dz_c{i}");
+        }
+        // Where the text is built: the heap, with regions off.
+        let alloc = self.g.allocator_ptr();
+        decls.push(format!("{} {RESULT_PLACEMENT}", self.g.c_ty(&alloc)));
+        addrs.push(if self.g.takes_result(&self.body.owner) {
+            Expr::raw(RESULT_PLACEMENT)
+        } else {
+            self.heap_placement()
+        });
+        decls.push(format!("{}* dz_text", self.g.c_ty(&string)));
+        addrs.push(Expr::raw(text).addr());
+        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_drops = std::mem::take(&mut self.stmt_drops);
+        let saved_mark = std::mem::replace(&mut self.stmt_mark, 0);
+        let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
+        let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let stmts = self.nested(|l| {
+            l.stmt_out_depth = l.out.len();
+            l.stmt_scope_depth = 0;
+            l.block_into(body, Dest::Var("(*dz_text)".to_owned(), string.clone()));
+        });
+        self.names = saved_names;
+        self.scopes = saved_scopes;
+        self.stmt_drops = saved_drops;
+        self.stmt_mark = saved_mark;
+        (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
+        self.c_switches = saved_switches;
+        let params = decls.join(", ");
+        let mut def =
+            format!("static DZ_COLD void {fname}({params}) {{\n    (void){RESULT_PLACEMENT};\n");
         print_block(&stmts, 1, &mut def);
         def.push_str("}\n\n");
         self.lifted.push_str(&def);
@@ -872,7 +983,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&body.ret);
                 params.push(format!("{c}* {OUT_VALUE}"));
             }
-            params.push(format!("dz_Error* {OUT_ERROR}"));
+            let err = self.g.error_c();
+            params.push(format!("{err}* {OUT_ERROR}"));
         }
         if self.out_value {
             params.push(format!("{}* {OUT_VALUE}", self.ret_c));
@@ -1990,14 +2102,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             && matches!(&ty, Ty::Optional(inner) if **inner == vt && !crate::types::niche(inner))
             && !self.ctor_init_targets.contains(&target);
         let v = if op == AssignOp::Assign && !in_place { self.coerce(v, &vt, &ty) } else { v };
-        // An error's message written is not read, so it skips `dz_checked_error` (T-0053).
-        let writing = match self.body.expr(target).kind {
-            ExprKind::Field { base, .. } => Some(base),
-            _ => None,
-        };
-        let outer = std::mem::replace(&mut self.writing, writing);
         let place = self.place(target);
-        self.writing = outer;
         let place = if through { place.deref() } else { place };
         let flags = if through { None } else { self.flags_under(target) };
         match op {
@@ -2937,8 +3042,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return;
                 }
                 let ret = self.body.ret.clone();
-                let is_error = matches!(vty, Ty::Builtin(_))
-                    || matches!(&vty, Ty::Fallible(i) if matches!(**i, Ty::Never));
+                let is_error = matches!(&vty, Ty::Fallible(i) if matches!(**i, Ty::Never));
                 let x = if is_error { x } else { self.coerce(x, &vty, &ret) };
                 if self.body.fallible {
                     // `return error(…)` is the error.
@@ -3792,6 +3896,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.cold_message(&params, body);
                     return;
                 }
+                if let (true, Dest::Var(text, _)) = (std::mem::take(&mut self.in_error), &dest) {
+                    if self.self_contained(body, &params) && !self.text_placed_here(body) {
+                        self.cold_text(&params, body, text.clone());
+                        return;
+                    }
+                }
                 self.block_into(body, dest);
             }
             _ => {
@@ -4016,7 +4126,27 @@ impl<'g, 'a> Lower<'g, 'a> {
             });
             let error = plan.error.clone();
             let at = self.body.expr(operand).span;
-            let bad = self.nested(|l| l.or_failure(clause, at, &dest, Some(error), true));
+            // The error owns its message (T-0617): a clause that neither keeps it nor passes
+            // it on drops it first, unless the region the call was placed in frees it whole.
+            let freed = self
+                .placement
+                .and_then(|p| p.region_for(operand))
+                .is_some_and(|(_, b)| self.regions.contains(&b));
+            let rehome = self.placed_here(operand);
+            let bad = self.nested(|l| {
+                l.error_freed = freed;
+                l.error_rehome = rehome;
+                if let OutError::Local(name) = &error {
+                    if !freed && l.drops_error(clause) {
+                        let ty = l.g.error_ty();
+                        if let Some(glue) = l.g.drop_glue(&ty) {
+                            let place = Expr::raw(name.clone()).addr();
+                            l.push(Stmt::Expr(Expr::call(glue, vec![place])));
+                        }
+                    }
+                }
+                l.or_failure(clause, at, &dest, Some(error), true)
+            });
             self.push(Stmt::If { cond: o, then: good, els: bad });
             return;
         }
@@ -4053,8 +4183,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         });
         let at = self.body.expr(operand).span;
-        let bad =
-            self.nested(|l| l.or_failure(clause, at, &dest, error.map(OutError::Field), false));
+        let rehome = self.placed_here(operand);
+        let bad = self.nested(|l| {
+            l.error_rehome = rehome;
+            l.or_failure(clause, at, &dest, error.map(OutError::Field), false)
+        });
         self.push(Stmt::If { cond: ok, then: good, els: bad });
     }
 
@@ -4102,6 +4235,39 @@ impl<'g, 'a> Lower<'g, 'a> {
         Some(o.field("value").text())
     }
 
+    /// Whether `call` was placed in memory this body frees, or may: a region or a shared one
+    /// it opens, or a container's home or arena. The heap and the result placement outlive
+    /// it.
+    fn placed_here(&self, call: ExprId) -> bool {
+        use dz_flow::placement::Placed;
+        match self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p) {
+            Some(Placed::Region(b)) => self.regions.contains(&b),
+            Some(Placed::Shared(b)) => self.shared.contains(&b),
+            Some(Placed::Home(_) | Placed::Arena { .. }) => true,
+            _ => false,
+        }
+    }
+
+    /// The error at `place`, its message copied into this body's result placement, where
+    /// the caller keeps the error `or return` hands it, and the one in memory this body frees
+    /// dropped (spec §9.2, T-0617).
+    fn rehome_error(&mut self, place: Expr) {
+        let Some(sym) = self.g.res.lookup(self.g.res.prelude, "passed_message") else { return };
+        let Some(copy) = self.g.fn_name(sym, &[]) else { return };
+        let string = self.g.res.lookup(self.g.res.prelude, "String");
+        let Some(string) = string.map(|s| Ty::Named { sym: s, args: Vec::new() }) else { return };
+        let message = place.field("message");
+        let copied = Expr::call(copy, vec![message.clone().addr(), Expr::raw(RESULT_PLACEMENT)]);
+        let t = self.fresh("t");
+        let c = self.g.c_ty(&string);
+        let mut stmts = vec![Stmt::Decl { ty: c, name: t.clone(), init: Some(copied) }];
+        if let Some(glue) = self.g.drop_glue(&string) {
+            stmts.push(Stmt::Expr(Expr::call(glue, vec![message.clone().addr()])));
+        }
+        stmts.push(Stmt::Assign { place: message, op: "=", value: Expr::raw(t) });
+        self.push(Stmt::Block(stmts));
+    }
+
     /// Where a call in its out form under `or` writes (`or_expr`), and what it is asked. The
     /// value goes straight to a `let`'s local, or to this body's own caller's place when the
     /// `or` is what it returns, where no conversion is wanted, and to a temporary otherwise.
@@ -4143,7 +4309,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 hir::OrClause::Block { binding: Some(b), .. } => self.names[b.index()].clone(),
                 _ => self.fresh("e"),
             };
-            (OutError::Local(n.clone()), OutSlot::Decl("dz_Error".to_owned(), n))
+            (OutError::Local(n.clone()), OutSlot::Decl(self.g.error_c(), n))
         };
         (OutPlan { value, error }, OutReq { value: value_slot, error: Some(error_slot) })
     }
@@ -4152,6 +4318,19 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// when it has one. With `out`, the operand was a call in its out form, and the error is
     /// where `out_plan` put it.
     /// `at` is the operand's span, which `or unreachable` names when it panics.
+    /// Whether `clause`, run on a failed `!->` call, leaves the error to be dropped where it
+    /// starts: it neither binds it, `{ e -> … }`, nor passes it on, `or return`, nor panics.
+    fn drops_error(&self, clause: &hir::OrClause) -> bool {
+        match clause {
+            hir::OrClause::Block { binding, .. } => binding.is_none(),
+            hir::OrClause::Value(v) => {
+                !(self.body.fallible && matches!(self.body.expr(*v).kind, ExprKind::Return(None)))
+            }
+            hir::OrClause::Ignore => true,
+            hir::OrClause::Unreachable => false,
+        }
+    }
+
     fn or_failure(
         &mut self,
         clause: &hir::OrClause,
@@ -4172,6 +4351,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     // `or return` on a `!->` call passes its error on (spec §9.4).
                     if let (ExprKind::Return(None), Some(err)) = (&self.body.expr(v).kind, &error) {
                         if self.body.fallible {
+                            if std::mem::take(&mut self.error_rehome) {
+                                let place = match err {
+                                    OutError::Passed => Expr::raw(OUT_ERROR).deref(),
+                                    OutError::Local(e) => Expr::raw(e.clone()),
+                                    OutError::Field(e) => e.clone(),
+                                };
+                                self.rehome_error(place);
+                            }
                             match err {
                                 OutError::Passed => {
                                     self.drop_temps_on_exit(0);
@@ -4195,9 +4382,30 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // In the out form the call wrote the error into the binding itself.
                 if let (Some(b), Some(OutError::Field(err)), false) = (binding, &error, out) {
                     let name = self.names[b.index()].clone();
-                    self.push(Stmt::Decl { ty: "dz_Error".into(), name, init: Some(err.clone()) });
+                    let ty = self.g.error_c();
+                    self.push(Stmt::Decl { ty, name, init: Some(err.clone()) });
                 }
-                self.block_into(*body, dest.clone());
+                // The error owns its message, and the binding owns the error: dropped as the
+                // clause ends, unless it was moved (T-0617).
+                let Some(b) = binding else {
+                    self.block_into(*body, dest.clone());
+                    return;
+                };
+                let (b, body) = (*b, *body);
+                // Placed in a region and never written, it is freed with the region.
+                let freed =
+                    std::mem::take(&mut self.error_freed) && !writes_local(self.g, self.body, b);
+                let stmts = self.nested(|l| {
+                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    let ty = l.body.local(b).ty.clone();
+                    if let (false, Some(glue)) = (freed, l.g.drop_glue(&ty)) {
+                        let place = Expr::raw(l.names[b.index()].clone()).addr();
+                        l.drop_local(b, place, glue);
+                    }
+                    l.block_stmts(body, dest.clone());
+                    l.end_scope();
+                });
+                self.push(Stmt::Block(stmts));
             }
             hir::OrClause::Ignore => {}
             // Every build panics with the location. Only inside `unsafe` may an optimised
@@ -5220,19 +5428,6 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return Expr::cast(format!("{c}*"), at).deref();
             }
         }
-        // What an error points at is in one of `error(...)`'s four slots, which a newer error
-        // may have taken: read through a check (T-0053, spec §9.2). An assignment's target is
-        // written, not read, so it goes unchecked.
-        let error = matches!(bty.peeled(), Ty::Builtin(dz_hir::ty::BuiltinTy::Error));
-        if error && name != "code" && self.writing != Some(base) {
-            let at = self.location(self.body.expr(base).span).addr();
-            let ptr = if through { b } else { b.addr() };
-            let checked = Expr::call(
-                "dz_checked_error".to_owned(),
-                vec![ptr, Expr::raw(if name == "message" { "true" } else { "false" }), at],
-            );
-            return checked.arrow(name);
-        }
         // A `SourceLocation` is its constant's address (`dz_loc`, T-0625).
         // Its fields are read-only (spec §12.7), and read as values: the constant is `const`,
         // so a field lent, `println!`'s `&here.line`, is a copy's address.
@@ -5972,7 +6167,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
         }
+        // An error's message is written by a cold function of its own (T-0617).
+        let outer = std::mem::replace(&mut self.in_error, name == "error");
         let vals = self.args_in_order(args);
+        self.in_error = outer;
         match name {
             // A `SourceLocation` given after the message is where the panic says it
             // happened: `assert` passes its caller's (spec §9.8, §12.7).
@@ -6050,60 +6248,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&target);
                 Expr::raw(if size { format!("sizeof({c})") } else { format!("_Alignof({c})") })
             }
-            // `error(code?, fmt, args…)`: the code is optional and comes first (spec §9.1).
-            "error" => {
-                let loc = self.location(span).addr();
-                let tys: Vec<Ty> = args.iter().map(|a| self.ty(*a).clone()).collect();
-                let has_code = args.len() > 1
-                    && tys
-                        .first()
-                        .is_some_and(|t| t.is_integral() || matches!(t, Ty::Named { .. }));
-                let mut vals = vals.into_iter();
-                let mut tys = tys.into_iter();
-                let code = if has_code {
-                    tys.next();
-                    Expr::cast("uint32_t", vals.next().unwrap_or(Expr::raw("0")))
-                } else {
-                    Expr::raw("0u")
-                };
-                tys.next();
-                let fmt = vals.next().unwrap_or(Expr::raw("dz_str_of(\"\", 0)"));
-                let mut fa = Vec::new();
-                for (v, t) in vals.zip(tys) {
-                    let (v, t) = self.referred(v, t);
-                    // A signed integer carries its own width's bits too, for `{:x}`.
-                    if let Ty::Int(i) = &t {
-                        if i.is_signed() {
-                            let u = unsigned_of(*i);
-                            fa.push(Expr::call("dz_fa_ib", vec![v, Expr::raw(u)]));
-                            continue;
-                        }
-                    }
-                    let f = match &t {
-                        Ty::Int(i) if !i.is_signed() => "dz_fa_u",
-                        Ty::Int(_) | Ty::IntLit => "dz_fa_i",
-                        Ty::Ptr { .. } | Ty::OwnPtr { .. } => "dz_fa_p",
-                        Ty::Float(dz_hir::ty::FloatTy::F32) => "dz_fa_f32",
-                        Ty::Float(_) | Ty::FloatLit => "dz_fa_f64",
-                        Ty::Str | Ty::ConstStr => "dz_fa_s",
-                        Ty::Char => "dz_fa_c",
-                        Ty::Bool => "dz_fa_b",
-                        Ty::Named { sym, .. } if self.g.is_enum(*sym) => "dz_fa_i",
-                        other => {
-                            return self
-                                .unsupported(format!("an `error(...)` argument of {other:?}"))
-                        }
-                    };
-                    fa.push(Expr::call(f, vec![v]));
-                }
-                let n = fa.len();
-                let list = if n == 0 {
-                    Expr::raw("NULL")
-                } else {
-                    Expr::Compound(format!("dz_fmt_arg[{n}]"), fa)
-                };
-                Expr::call("dz_make_error", vec![code, loc, fmt, Expr::raw(format!("{n}")), list])
-            }
+            // `error(…)`: the checker built its `Error`, whose message is placed as any
+            // `String` is (spec §9.2, T-0617); failing with it is the `return`'s.
+            "error" => vals.into_iter().next().unwrap_or(Expr::raw("0")),
             // `str::from_utf8(bytes)`: the bytes as text when they are UTF-8 (spec §5.3).
             "str_from_utf8" => {
                 let Some(&first) = args.first() else {

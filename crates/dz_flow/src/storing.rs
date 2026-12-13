@@ -838,7 +838,18 @@ pub(crate) fn stored_after_let(body: &Body, top: ExprId) -> Option<(ExprId, usiz
     let hir::StmtKind::Let { local: Some(x), .. } = body.stmt(s).kind else { return None };
     let block = body.blocks.iter().find(|b| b.stmts.contains(&s))?;
     let at = block.stmts.iter().position(|t| *t == s)?;
-    for &t in &block.stmts[at + 1..] {
+    stored_in_order(body, x, &block.stmts[at + 1..])
+}
+
+/// The call among `stmts`, run in order, that `move(x)` is given to, as its argument by
+/// index, before any of them ends the pass or replaces `x`: what [`stored_after_let`]
+/// looks for after a `let`, and the placement after an `or`'s error binding (T-0617).
+pub(crate) fn stored_in_order(
+    body: &Body,
+    x: LocalId,
+    stmts: &[StmtId],
+) -> Option<(ExprId, usize)> {
+    for &t in stmts {
         if let hir::StmtKind::Expr(e) = body.stmt(t).kind {
             let e = match body.expr(e).kind {
                 hir::ExprKind::Return(Some(v)) => v,

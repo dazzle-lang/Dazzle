@@ -1840,6 +1840,8 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/core/ops.dz", include_str!("std/core/ops.dz")),
     ("<std>/core/elements.dz", include_str!("std/core/elements.dz")),
     ("<std>/core/enum.dz", include_str!("std/core/enum.dz")),
+    ("<std>/core/error.dz", include_str!("std/core/error.dz")),
+    ("<std>/core/passed_message.dz", include_str!("std/core/passed_message.dz")),
     ("<std>/core/ordering.dz", include_str!("std/core/ordering.dz")),
     ("<std>/core/ownership.dz", include_str!("std/core/ownership.dz")),
     ("<std>/core/replace.dz", include_str!("std/core/replace.dz")),

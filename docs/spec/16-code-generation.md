@@ -224,8 +224,7 @@ the command line, else `optimize` in the manifest's `[build]` table (§3.1), els
 
 - **A debug build is for the edit loop**: it compiles fast and is debuggable by Dazzle line.
 - **A release build** optimises, and keeps an edit's rebuild short.
-- **A shipping build** optimises the most, and leaves out one check: reading the message or
-  location of an `Error` whose slot a newer one has taken (§9.2).
+- **A shipping build** optimises the most.
 
 Release and shipping builds are the **optimised** builds. In both, `or unreachable` inside
 `unsafe` is assumed never to fail (§9.4), and every call of an `#[inline]` function is inlined

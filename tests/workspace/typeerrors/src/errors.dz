@@ -1151,8 +1151,7 @@ fn bad_format_calls(fmt: &str, h: Unwritten) -> usize {
 }
 
 // §12.9: an enum, an optional and a pointer to a pointer have no `Format`; `{:p}` suits
-// only a pointer, and is not filled with zeros; `error(…)` writes a pointer only by its
-// address; no formatting macro takes an argument by name, `format!` no `allocator`
+// only a pointer, and is not filled with zeros; no formatting macro takes an argument by name, `format!` no `allocator`
 // either, since the compiler places its text (§14.6); every formatting macro needs its
 // string; and a spread has no count to check the string against.
 enum Shade {
@@ -1162,7 +1161,7 @@ enum Shade {
 
 fn bad_pointer_formats(n: i32, p: ^i32) !-> i32 {
     println!("{:p} {:08p}", n, p)
-    return error("{}", p)
+    return n
 }
 
 fn bad_print_calls(s: Shade, o: i32?, p: ^^i32, xs: &[]i32) {
@@ -2252,11 +2251,11 @@ fn count_of_a_type() -> usize {
     return countof(i32)
 }
 
-// §9.2, §12.7: DZ0905 — `Error` and `SourceLocation` are the language's own, built by
-// `error(…)` and `#location`, never with a literal.
-fn error_literal() -> u32 {
-    let e = Error{ code: 3 }
-    return e.code
+// §9.2, §12.7: DZ0905 — `SourceLocation` is the language's own, built by `#location`,
+// never with a literal. An `Error` is a struct of `std`'s, and is (T-0617).
+fn location_literal() -> u32 {
+    let l = SourceLocation{ line: 3 }
+    return l.line
 }
 
 // §8.1, T-0261: DZ0501 — a method as a value takes its receiver as the method does, so a

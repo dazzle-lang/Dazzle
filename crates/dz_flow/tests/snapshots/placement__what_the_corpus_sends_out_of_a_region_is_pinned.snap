@@ -27,6 +27,12 @@ tests/run/deque
 tests/run/ecs_side_by_side
   src/main.dz:48:21 World  shared region: `main`, lent to another thread
 tests/run/elements_guard: regions are off
+tests/run/error_owned
+  src/main.dz:44:17 word  heap: not kept by `let`
+  src/main.dz:44:28 String::from  heap: not kept by `let`
+  src/main.dz:60:32 a copy of `kept[…]`  heap: passed to `spawn`
+tests/run/error_ring
+  src/main.dz:19:23 String::from  heap: assigned to `errs[…].message`; only a `let` gets a region
 tests/run/files
   src/main.dz:19:42 Path  heap: passed to `….eq`
   src/main.dz:19:69 Path  heap: passed to `….eq`
@@ -175,8 +181,16 @@ tests/run/parallel_rc
   src/main.dz:151:21 List<Sprite>  shared region: `main`, lent to another thread
 tests/run/parallel_results
   src/main.dz:76:26 build  heap: given to a call in `parallel`
+  src/main.dz:84:17 parse  heap: given to a call in `parallel`
+  src/main.dz:85:17 parse  heap: given to a call in `parallel`
+  src/main.dz:86:17 parse  heap: given to a call in `parallel`
   src/main.dz:95:20 noisy  heap: given to a call in `parallel`
+  src/main.dz:96:17 parse  heap: given to a call in `parallel`
+  src/main.dz:97:17 parse  heap: given to a call in `parallel`
+  src/main.dz:98:17 parse  heap: given to a call in `parallel`
   src/main.dz:99:21 noisy  heap: given to a call in `parallel`
+  src/main.dz:107:17 parse  heap: given to a call in `parallel`
+  src/main.dz:108:17 parse  heap: given to a call in `parallel`
   src/main.dz:119:21 pass_name  heap: given to a call in `parallel`
   src/main.dz:120:24 label  heap: given to a call in `parallel`
 tests/run/parallel_systems
@@ -372,4 +386,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-184 programs, 30 importing C++ left out
+185 programs, 30 importing C++ left out

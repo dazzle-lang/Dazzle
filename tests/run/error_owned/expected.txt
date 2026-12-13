@@ -1,0 +1,8 @@
+3 kept, total 702
+a String argument, copied into the message for 0 (2) at line 11
+a String argument, copied into the message for 3 (2) at line 11
+a String argument, copied into the message for 6 (2) at line 11
+3: a String argument, copied into the message for 0, reported
+a String argument, copied into the message for 0
+7 made by hand, 1 of 2 line 56
+the other thread read 48 bytes

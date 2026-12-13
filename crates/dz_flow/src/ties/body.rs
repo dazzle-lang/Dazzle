@@ -332,9 +332,6 @@ pub struct BodyAnalysis {
     /// it lives in kills the handle's place, so the handle's own count keeps the value alive
     /// for as long as the reference is used (spec §14.5, T-0002).
     pub unguarded: Vec<ExprId>,
-    /// `e.message = …` given text that is not static, with the assigned value's span: an
-    /// `Error` may travel anywhere, so every message is static (spec §9.2).
-    pub dynamic_messages: Vec<Span>,
     /// What the walk could not follow in safe code, outside `unsafe` and C calls: refused,
     /// since nothing else checks it (spec §6.7, T-0275).
     pub unfollowed: Vec<Incomplete>,
@@ -3962,14 +3959,25 @@ impl Analysis<'_> {
         let from = crate::placement::formatted_by(body, call).unwrap_or(call);
         let top = crate::placement::held_top(body, self.res, &parent, from);
         // The argument itself, or a `let`'s value moved into the call as surely
-        // ([`crate::storing::stored_after_let`]).
-        let (p, i) = match parent.get(&top) {
-            Some(&(p, _)) => {
+        // ([`crate::storing::stored_after_let`]), or a failed call's error, bound by
+        // `{ e -> … }` and stored by the clause's first statements (T-0617).
+        let bound = match parent.get(&call).map(|(p, _)| &body.expr(*p).kind) {
+            Some(hir::ExprKind::Or {
+                operand,
+                clause: hir::OrClause::Block { binding: Some(b), body: clause },
+            }) if *operand == call => {
+                crate::storing::stored_in_order(body, *b, &body.block(*clause).stmts)
+            }
+            _ => None,
+        };
+        let (p, i) = match (bound, parent.get(&top)) {
+            (Some(found), _) => found,
+            (None, Some(&(p, _))) => {
                 let hir::ExprKind::Call { args, .. } = &body.expr(p).kind else { return false };
                 let Some(i) = args.iter().position(|a| *a == top) else { return false };
                 (p, i)
             }
-            None => match crate::storing::stored_after_let(body, top) {
+            (None, None) => match crate::storing::stored_after_let(body, top) {
                 Some(found) => found,
                 None => return false,
             },
@@ -4059,6 +4067,9 @@ impl Analysis<'_> {
                     && !self.kept_each_pass(call)
                     && !self.grown_each_pass(call, frame)
                     && !crate::placement::returned_at_once(self.body, self.res, call)
+                    && !crate::placement::error_returned_at_once(
+                        self.body, self.table, self.res, call,
+                    )
                 {
                     self.refuse(&[site], Refusal::EveryPass, span);
                 }
@@ -4685,16 +4696,6 @@ impl Analysis<'_> {
         self.refuse(&found, Refusal::Outlives(block), span);
     }
 
-    /// Whether `target` is `e.message` for some `Error` `e`, through a reference or not.
-    fn sets_error_message(&self, target: ExprId) -> bool {
-        let hir::ExprKind::Field { base, index } = self.body.expr(target).kind else {
-            return false;
-        };
-        let error = ty::BuiltinTy::Error;
-        matches!(self.body.ty(base).peeled_refs(), Ty::Builtin(b) if *b == error)
-            && error.fields().get(index).is_some_and(|(name, _)| *name == "message")
-    }
-
     /// Whether `subject` is a method call made, through any chain of methods, on a value no
     /// place holds that owns memory: `format!(…).split_whitespace()`. What it hands out is in
     /// that temporary, which lives until the statement ends (spec §6.5).
@@ -4775,14 +4776,6 @@ impl Analysis<'_> {
             }
         }
         any
-    }
-
-    /// Whether `value`, the value of `id`, is text that lives for the whole run: `const &str`
-    /// by type, or a view of nothing but statics, as a literal is.
-    fn static_text(&self, id: ExprId, value: &Value) -> bool {
-        matches!(self.body.ty(id), Ty::ConstStr)
-            || !value.unknown
-                && value.held_views().iter().all(|o| super::static_of(o.target.local).is_some())
     }
 
     /// A give-up in safe code: outside `unsafe`, and not at a call to C or C++, which §1.1
@@ -5652,9 +5645,6 @@ impl Analysis<'_> {
                 // The emitter evaluates the RHS before the destination.
                 let value = self.expr(value_expr);
                 let value = self.passed(value_expr, value);
-                if self.sets_error_message(target) && !self.static_text(value_expr, &value) {
-                    self.result.dynamic_messages.push(self.body.expr(value_expr).span);
-                }
                 self.kept_in_field(target, &value, node.span);
                 // A constructor binding a reference field: nothing was there to kill, and the
                 // struct being built is in what the constructor's elided result names
@@ -6283,16 +6273,28 @@ impl Analysis<'_> {
                 let entry = self.state.clone();
                 let held_entry = self.held.clone();
                 let scope_entry = self.scopes.clone();
+                // A failed call's error is built where its result is (T-0617), and `{ e -> … }`
+                // binds that memory. `or return` hands the error on with its message copied
+                // into the result placement when the call was placed anywhere else, so the
+                // call is checked as its value is used.
+                let error = matches!(self.body.ty(operand), Ty::Fallible(_));
                 let fallback = match clause {
                     hir::OrClause::Value(e) => self.expr(e),
                     hir::OrClause::Block { binding, body } => {
                         if let Some(binding) = binding {
-                            self.bind(binding, Value::default());
+                            let owned = if error { value.owned.clone() } else { Vec::new() };
+                            self.bind(binding, Value { owned, ..Value::default() });
                         }
                         self.block(body)
                     }
                     hir::OrClause::Ignore | hir::OrClause::Unreachable => Value::default(),
                 };
+                // A value that owns nothing carries none of the error's memory on.
+                if let Ty::Fallible(inner) = self.body.ty(operand) {
+                    if !crate::placement::keeps_allocator(self.table, self.res, inner) {
+                        value.owned.clear();
+                    }
+                }
                 if self.live {
                     merge_value(&mut value, &fallback);
                     merge_state(&mut self.state, &entry);
@@ -6736,6 +6738,12 @@ impl Analysis<'_> {
             | hir::ExprKind::FnItem { .. }
             | hir::ExprKind::MethodItem { .. } => Value { exact: true, ..Value::default() },
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args } => {
+                // `error(…)` fails with the `Error` the checker built: its value is that
+                // error's, which the `return` it is in hands to the caller (T-0617).
+                if let ("error", [value_expr]) = (name.as_str(), args.as_slice()) {
+                    let value = self.expr(*value_expr);
+                    return self.passed(*value_expr, value);
+                }
                 // In the homes walk, `construct(dst, value)` stores `value`'s memory under
                 // `dst`, as an assignment does, and `move_out(src)`'s value is in what `src`
                 // is under: how `std`'s containers keep and hand back an element (D-0097).

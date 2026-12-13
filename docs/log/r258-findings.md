@@ -5,6 +5,72 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An error owns its message (T-0617; 2026-12-13)
+
+`Error` was a built-in type, `dz_Error`, whose message `error(...)` formatted into one of four
+`_Thread_local` slots in the C runtime, with a stamp the read checked: the fifth error took
+the oldest slot, so a `List<Error>` read back the wrong text, and a message copied into
+another error was never checked. It is now `std`'s struct, `core/error.dz`, `{ code: u32,
+message: String, location: SourceLocation }`, found by `lower_path_type` as a prelude
+declaration when nothing in scope is named `Error`; `BuiltinTy::Error`, the slots,
+`dz_make_error`, `dz_checked_error`, the runtime's own formatter for them (`dz_sink`,
+`dz_fmt_arg`, `dz_write_spec`) and DZ0435 are gone.
+
+- **Checking** (`error_call` in `dz_check`): `error(code?, "…", args…)` is a struct literal
+  of `Error`, its message `format!`'s expansion of the rest, its location `#location`, inside
+  the `error` builtin, so the message takes any `Format` argument.
+- **Placing** (`dz_flow`'s `placement.rs`): `holds_allocator` says a fallible type holds one,
+  so every `!->` function takes a result placement (`result_functions`). A call is placed
+  where its value goes. For a value that owns nothing, `error_fate` places it by where its
+  error goes: where `{ e -> … }`'s binding goes, the pass's region for an error the clause
+  drops, and with `or return` the caller's placement, in a loop too: such a call builds its
+  error only as the body leaves, so the proposer and the region check both let it be made
+  on every pass (`error_returned_at_once`). Placed in the pass's region instead, as a first
+  version did, `json` opened four regions it had not, one each pass. `fate_as` joins a
+  value's and a bound error's fates (`both`). The ties walk follows the builtin's value
+  instead of sinking it, and counts an error the clause stores first as kept on each pass
+  (`stored_in_order`, split out of `stored_after_let`).
+- **`or return` from memory the body frees** (`rehome_error` in `dz_c`): a call placed in a
+  region, a shared region, a home or an arena of the body, because its value went there,
+  hands its error on with the message copied into the result placement by
+  `std::passed_message` (`core/passed_message.dz`), once, on the failing path. Placing
+  such a call in the caller's placement instead, as a first version did, sent each pass's
+  value of `let v = self.value() or return` in a loop to the heap, in `json` and `expr`.
+- **Lowering** (`dz_c`): the out form's error is `std_Error*`. An `or` drops an error its
+  clause does not bind or pass on, and a bound one at the clause's end, except where the
+  call was placed in a region that frees it whole and nothing writes the binding
+  (`writes_local`). The moves check revives an `or`'s binding, so a loop's second pass is
+  not a use after a move.
+- **An error's message is a cold function** (`cold_text` in `dz_c`): `error(…)`'s
+  `format!` is lifted, as a cold `panic!` message already was (`cold_message`), into a
+  `DZ_COLD` function given its arguments by pointer, this body's result placement and
+  where the text goes. Written inline, the failing path of `json`'s `Parser::expect` held
+  a 600-byte `Formatter` and its calls, clang stopped inlining `expect` and `text_of`, and
+  `json` ran 3% more instructions. `self_contained` now follows the block the `Formatter`
+  is in.
+- **A location no `#location` made** (`default_value` in `dz_c`'s `glue.rs`): a field's
+  default was a null pointer, so `S{}.loc.line` crashed in safe code, on `master` before
+  this too; it is now `&dz_loc_none`, the runtime's location of no place. `Error{ code: 3
+  }` made it easy to reach.
+- **A refused type is not reported again by a format string** (`check_format_args`): a
+  value whose type has a refused part, `parts.peek()` of a refused `BinaryHeap<&str>`, is
+  passed over, as `error(…)`'s own check did (`tests/errors/refused_type_reported_once_in_error.dz`).
+- **`format!` of text alone** (`format_macro`): when every placeholder is a `str` or a
+  `String` with no spec, the text is reserved once at its length and appended piece by
+  piece, with no `Formatter`, which zeroes 600 bytes and makes three calls. Every such
+  `format!` gains, not only an error's.
+
+Measured on Linux (x86-64, optimised, median of 7 alternating runs; not measured on Windows),
+a loop of 5,000,000 passes, nine in ten making an error naming the bad text: the slots 70.7
+ms, 1.95 G instructions; placed, 90.3 ms (+26%), 1.71 G instructions, faster than Rust's
+98.0 ms with a `malloc` each. Over the bench suite (`bench_ab --instructions`, table in the
+task) nothing is worse: `json` runs 0.7% fewer instructions, and `expr`, which fails on
+purpose, 0.6% more. Peak 9.2 MiB in every version. `tests/run/error_ring` keeps six
+errors in a list and reads them all, where it panicked; `tests/run/error_owned` keeps long
+messages made on every pass, propagates them through two calls, builds one from a `String`,
+stores one in a struct, writes one by hand and hands one to another thread; both are clean
+under valgrind, as are scratch programs for each `or` form.
+
 ## A derived struct that adds fields implements Eq itself (T-0619; 2026-12-13)
 
 `impls_of` in `dz_check`'s `impls.rs` took a base's implementations for a derived type with

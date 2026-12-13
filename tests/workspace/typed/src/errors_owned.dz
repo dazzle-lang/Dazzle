@@ -1,0 +1,30 @@
+// Spec §9.2, T-0617: an `Error` is a value that owns its message. `error(…)` formats any
+// argument with a `Format`, what it points at for a pointer as `format!` does, errors are
+// kept in a list, a message is assigned a `String`, and an `Error` is built as a literal,
+// its location naming nothing when left out.
+
+fn not_found(name: &String, at: ^i32) !-> i32 {
+    return error(1, "no {} at {}", name, at)
+}
+
+fn keep_failures(names: &List<String>) -> List<Error> {
+    let mut kept = List<Error>()
+    for &name in names {
+        not_found(name, null) or { e ->
+            kept.push(e)
+            0
+        }
+    }
+    return kept
+}
+
+fn renamed(e: Error) -> Error in e@home {
+    let mut k = e
+    k.message = String::from("renamed")
+    return k
+}
+
+fn by_hand() -> Error {
+    let e = Error{ code: 3 }
+    return Error{ code: e.code, message: format!("{} of {}", 1, 2), location: #location }
+}

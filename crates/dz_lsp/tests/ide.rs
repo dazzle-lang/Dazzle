@@ -937,14 +937,15 @@ fn semantic_tokens_classify_names_by_what_they_are() {
 }
 
 #[test]
-fn members_of_builtin_types_still_hover_and_colour() {
-    // `Error` is provided by the language (spec §9.2): `e.message` has no declaration.
+fn members_of_std_error_hover_and_colour() {
+    // `Error` is `std`'s struct (spec §9.2, T-0617), in scope with no import: `e.message`
+    // is its field, a `String`.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/failure");
     let a = analyse(&root);
     assert!(!a.diags.has_errors(), "the fixture must check cleanly");
     let f = main_file(&a);
     let hover = info(&a, f, "e.message)", 3).hover.unwrap();
-    assert!(hover.contains("message: &str"), "{hover}");
+    assert!(hover.contains("message: String"), "{hover}");
     let off = at(&a, f, "e.message)", 3);
     let tokens = ide::semantic_tokens(&a, f);
     let message = tokens.iter().find(|t| t.span.start <= off && off < t.span.end);

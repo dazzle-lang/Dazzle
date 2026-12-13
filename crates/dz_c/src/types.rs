@@ -174,7 +174,6 @@ impl Gen<'_> {
                 }
             }
             Ty::Builtin(b) => match format!("{b:?}").as_str() {
-                "Error" => "dz_Error".into(),
                 // Its constant's address (`dz_loc`, T-0625).
                 "SourceLocation" => "dz_loc".into(),
                 other => {
@@ -287,12 +286,12 @@ impl Gen<'_> {
                 );
             }
             Ty::Fallible(inner) => {
+                let err = self.error_c();
                 if matches!(**inner, Ty::Void) {
-                    let _ = writeln!(def, "struct {name} {{ dz_Error error; bool ok; }};");
+                    let _ = writeln!(def, "struct {name} {{ {err} error; bool ok; }};");
                 } else {
                     let v = self.c_ty(inner);
-                    let _ =
-                        writeln!(def, "struct {name} {{ {v} value; dz_Error error; bool ok; }};");
+                    let _ = writeln!(def, "struct {name} {{ {v} value; {err} error; bool ok; }};");
                 }
             }
             Ty::Array { len, elem } => {

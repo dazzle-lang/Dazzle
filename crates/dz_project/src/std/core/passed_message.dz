@@ -1,0 +1,6 @@
+/// A copy of `message` where the caller keeps its result. `or return` hands a failed call's
+/// error on with its message copied by this, when the call was placed in memory the body
+/// frees, a region or a container's home, because its value went there (spec §9.2, T-0617).
+fn passed_message(message: &String) -> String {
+    return String::from(message.as_str())
+}

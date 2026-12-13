@@ -372,7 +372,9 @@ fn update() {
 is built in advance, and the generated C holds one as that constant's address, so a
 location costs nothing at run time: passing one on, as `index` does to the panic it may
 make, is a pointer in a register. Assigning to one of its fields, `l.line = 5`, is an
-error (`DZ0507`); `#location` takes another.
+error (`DZ0507`); `#location` takes another. A location no `#location` made, a field's
+default, names no place: its `file` and `function` are empty, and its `line` and `column`
+are 0.
 
 **`#load` and `#load_bytes` put a file in the program**, as Rust's `include_str!` and
 `include_bytes!` and Zig's `@embedFile` do: a level, a table of creatures, a shader, an
@@ -658,9 +660,8 @@ text before it, its spec, and a direct call to the argument's own `Format::forma
 no vtable, so a generic implementation serves as well as any, and `print!` writes straight to
 the stream, with no `String` in between. (D-0073, D-0080, D-0082)
 
-`error(…)` (§9.1) checks its format string the same way, but keeps its message in static
-storage (§9.2). So it writes only the built-in kinds, and a pointer only by its address,
-`{:p}`.
+`error(…)` (§9.1) checks its format string the same way, and formats its message as
+`format!` does, into a `String` placed where the caller keeps the error (§9.2).
 
 Interpolation (`"hp is {hp}"`) is deliberately absent for now. It hides a name lookup inside
 a literal, which complicates the lexer, the editor's rename, and macro capture. It can be
