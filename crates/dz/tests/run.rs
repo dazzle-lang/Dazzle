@@ -2946,11 +2946,35 @@ fn main() {
 }
 "#;
 
+/// A condition made only of compile-time queries is decided per instance, and only the
+/// branch it takes is in the C (spec §8.3, T-0630): `tests/run/folded_branches`' dead text is
+/// nowhere in its build, and a comparison of `size`, the C compiler's to know, stays.
+#[test]
+fn a_branch_a_compile_time_query_rules_out_is_not_emitted() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let copy = copy_fixture("folded_branches", "dz_folded_branches");
+    let out = Command::new(dz()).args(["build", copy.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c: String = std::fs::read_dir(copy.join("build/c"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "c"))
+        .map(|e| std::fs::read_to_string(e.path()).unwrap())
+        .collect();
+    assert!(!c.contains("never written"), "a dead branch was emitted");
+    assert!(c.contains("written for a copyable type"));
+    assert!(c.contains("sizeof(std_String) >"), "the size comparison is the C compiler's");
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
 /// An `Rc`'s counts are atomic only for a type whose values parallel code reaches (spec
 /// §22.4, T-0278): through a pass's own reads, and through another `Rc`'s value, but not a
 /// type used on one thread only. A generic body's pass reaching a type parameter makes every
 /// count atomic, since what each instance holds is not worked out. Read from the C, where
-/// each instance's `counted_across_threads(T)` is a literal; ThreadSanitizer's run of
+/// each instance has only the branch its `counted_across_threads(T)` takes; ThreadSanitizer's run of
 /// `tests/run/parallel_rc` is what shows the atomic ones are enough.
 #[test]
 fn rc_counts_are_atomic_only_for_what_parallel_code_reaches() {
@@ -2972,12 +2996,10 @@ fn rc_counts_are_atomic_only_for_what_parallel_code_reaches() {
             .map(|e| std::fs::read_to_string(e.path()).unwrap())
             .collect();
         let at = c.find(&head).unwrap_or_else(|| panic!("no {head}"));
-        let branch = c[at..].lines().find(|l| l.trim_start().starts_with("if (")).unwrap();
-        match branch.trim() {
-            "if (true) {" => true,
-            "if (false) {" => false,
-            other => panic!("{ty}: {other}"),
-        }
+        // Only the branch the instance takes is emitted (spec §8.3, T-0630): the atomic
+        // release, or the plain one.
+        let body = &c[at..at + c[at..].find("\n}\n").unwrap_or_else(|| panic!("{ty}: no end"))];
+        body.contains("rc_count_release")
     };
     let run = |name: &str, source: &str, expected: &str| -> PathBuf {
         let dir = scratch(&format!("dz_{name}"), &manifest(name), source);

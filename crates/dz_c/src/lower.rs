@@ -3785,6 +3785,16 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Block(b) => self.block_into(*b, dest),
             ExprKind::If { cond, then, else_branch } => {
                 let (cond, then, else_branch) = (*cond, *then, *else_branch);
+                // A condition made of compile-time queries alone, decided for this instance:
+                // only the branch it takes is emitted. Both were checked (spec §8.3, T-0630).
+                if let Some(taken) = self.folded_cond(cond) {
+                    let live = if taken { Some(then) } else { else_branch };
+                    if let Some(b) = live {
+                        let stmts = self.nested(|l| l.block_into(b, dest.clone()));
+                        self.push(Stmt::Block(stmts));
+                    }
+                    return;
+                }
                 let c = self.expr(cond);
                 let t = self.nested(|l| l.block_into(then, dest.clone()));
                 let f = match else_branch {
@@ -5922,6 +5932,70 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let what = format!("a conversion from {from:?} to {to:?}");
                 self.unsupported(what)
             }
+        }
+    }
+
+    /// The answer of a condition made only of what is known at compile time (spec §8.3):
+    /// `bool` literals and type queries, `!`, and `&&` and `||` of two such, and a comparison
+    /// of two numbers so known, `T::count` and literals. `T::size` and `T::align` are the C
+    /// compiler's to know, so a comparison of them is emitted, and the C compiler folds it.
+    fn folded_cond(&self, e: ExprId) -> Option<bool> {
+        match &self.body.expr(e).kind {
+            ExprKind::Bool(b) => Some(*b),
+            ExprKind::TypeQuery { ty, query } => {
+                let table = self.g.table;
+                match query {
+                    hir::TypeQuery::IsTriviallyCopyable => Some(table.trivially_copyable(ty)),
+                    hir::TypeQuery::IsRelocatable => Some(table.relocatable(ty)),
+                    hir::TypeQuery::IsCopyable => Some(table.copyable(ty)),
+                    hir::TypeQuery::HasDrop => Some(table.needs_drop(ty)),
+                    hir::TypeQuery::CountedAcrossThreads => {
+                        Some(self.g.shared_counts.counted_across_threads(table, ty))
+                    }
+                    _ => None,
+                }
+            }
+            ExprKind::Unary { op: UnaryOp::Not, operand } => Some(!self.folded_cond(*operand)?),
+            ExprKind::Binary { op: BinaryOp::And, lhs, rhs } => {
+                Some(self.folded_cond(*lhs)? & self.folded_cond(*rhs)?)
+            }
+            ExprKind::Binary { op: BinaryOp::Or, lhs, rhs } => {
+                Some(self.folded_cond(*lhs)? | self.folded_cond(*rhs)?)
+            }
+            ExprKind::Binary { op, lhs, rhs } => {
+                let ordered = |a: i128, b: i128| match op {
+                    BinaryOp::Eq => Some(a == b),
+                    BinaryOp::Ne => Some(a != b),
+                    BinaryOp::Lt => Some(a < b),
+                    BinaryOp::Gt => Some(a > b),
+                    BinaryOp::Le => Some(a <= b),
+                    BinaryOp::Ge => Some(a >= b),
+                    _ => None,
+                };
+                match (self.folded_number(*lhs), self.folded_number(*rhs)) {
+                    (Some(a), Some(b)) => ordered(a, b),
+                    _ => {
+                        let (a, b) = (self.folded_cond(*lhs)?, self.folded_cond(*rhs)?);
+                        match op {
+                            BinaryOp::Eq => Some(a == b),
+                            BinaryOp::Ne => Some(a != b),
+                            _ => None,
+                        }
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// A number known at compile time: a literal, arithmetic of literals, or `T::count`.
+    fn folded_number(&self, e: ExprId) -> Option<i128> {
+        match &self.body.expr(e).kind {
+            ExprKind::TypeQuery { ty, query: hir::TypeQuery::Count } => match ty {
+                Ty::Tuple(ts) => Some(ts.len() as i128),
+                _ => Some(1),
+            },
+            _ => folded_int(self.body, e),
         }
     }
 

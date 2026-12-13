@@ -1,0 +1,9 @@
+[module]
+name    = "folded_branches"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

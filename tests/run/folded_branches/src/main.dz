@@ -1,0 +1,28 @@
+// A condition made only of compile-time queries is decided for each instance, and only the
+// branch it takes is emitted (spec §8.3, T-0630). Both are checked, for every `T`.
+// `crates/dz/tests/run.rs` reads the C: the text of a branch no instance takes is not in it.
+
+fn kind<T>() -> i32 {
+    if T::is_copyable && !T::has_drop {
+        println!("written for a copyable type")
+        return 1
+    } else if T::is_relocatable == T::has_drop {
+        println!("written for a relocatable type with a drop")
+        return 2
+    }
+    // Neither instance takes it: `i32` and `String` are both relocatable.
+    if !T::is_relocatable && T::is_copyable {
+        println!("never written")
+    }
+    // The C compiler's to fold: Dazzle does not know a type's size.
+    let n = if T::size > 4 {
+        8
+    } else {
+        4
+    }
+    return n
+}
+
+fn main() {
+    println!("{} {}", kind<i32>(), kind<String>())
+}

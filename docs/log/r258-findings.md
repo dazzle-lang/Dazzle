@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A branch a compile-time query rules out is not emitted (T-0630; 2026-12-13)
+
+§8.3 said so; the C had `if (true)` and both branches, which TCC keeps. The lowering now
+decides such a condition for each instance and writes only the branch it takes. A comparison
+of `size` stays the C compiler's, since `dz_c` has no layout of its own; §8.3 says which
+conditions fold.
+
 ## A name in a format string is one error, with a fix (T-0629; 2026-12-13)
 
 `println!("{x}")` was two `DZ0526`, the name and the count it threw off, against invariant 6.

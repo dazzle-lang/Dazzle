@@ -171,8 +171,11 @@ impl<T: Clone> Clone for Buffer<T> {
 
 **A condition made only of compile-time queries is folded during monomorphization**: the
 dead branch is not emitted and is not in the C output. "Only" means type queries (§5.5),
-`bool` constants, and `!`, `&&` and `||` over them. A condition that also reads a value at run
-time is an ordinary `if`, and both branches are emitted.
+`bool` constants, `!`, `&&` and `||` over them, and a comparison of two of them, or of two
+numbers known so: a pack's `count` and number literals. `size` and `align` are the C
+compiler's to know, so a comparison of them, `T::size > 4`, is emitted as it is, for the C
+compiler to fold. A condition that also reads a value at run time is an ordinary `if`, and
+both branches are emitted.
 
 **Folding happens after checking, not instead of it.** Both branches are checked against the
 bounds, for every `T`, exactly as the rest of the body is (§8.1), so a branch that only makes
