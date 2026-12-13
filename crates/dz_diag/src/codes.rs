@@ -98,6 +98,9 @@ pub const METHOD_NAMED_DROP: &str = "DZ0221";
 /// `a & b == c`: a bitwise `&`, `|` or `^^` as a comparison's operand, unparenthesised.
 /// Dazzle and C group it differently (spec §11.1, T-0599).
 pub const BITWISE_IN_COMPARISON: &str = "DZ0222";
+/// `f@(i32)(7)`: §15.3's choice of a C++ overload by its signature, which is not built. The
+/// signature is stepped over, so nothing after it is out of step (T-0632).
+pub const OVERLOAD_SIGNATURE_NOT_BUILT: &str = "DZ0223";
 
 // --- DZ00xx: projects and manifests --------------------------------------------
 

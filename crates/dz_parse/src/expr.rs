@@ -450,6 +450,39 @@ impl<'a> Parser<'a> {
                         kind: ExprKind::Field { base: Box::new(lhs), name, generics: Vec::new() },
                     };
                 }
+                // `describe@(i32)(7)`: §15.3's choice of a C++ overload by its signature,
+                // which is not built (T-0632). Said once, and the signature stepped over to
+                // its closing `)`, so the call after it is read as a call and nothing after
+                // it is out of step.
+                TokenKind::At if self.peek_at(1) == TokenKind::LParen => {
+                    let from = self.peek_token().span.start;
+                    self.bump();
+                    let mut depth = 0u32;
+                    loop {
+                        match self.peek() {
+                            TokenKind::LParen => depth += 1,
+                            TokenKind::RParen => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    self.bump();
+                                    break;
+                                }
+                            }
+                            TokenKind::Eof => break,
+                            _ => {}
+                        }
+                        self.bump();
+                    }
+                    let span = self.span_from(from);
+                    self.report_help(
+                        codes::OVERLOAD_SIGNATURE_NOT_BUILT,
+                        span,
+                        "choosing a C++ overload by its signature, `@(…)`, is not built yet",
+                        "a signature to choose an overload by",
+                        "pass arguments whose types pick one overload, or give the one you mean a \
+                         name of its own in a C++ wrapper (spec §15.3)",
+                    );
+                }
                 // `seed ^ 0x9e37`: xor written as C writes it, left to the infix loop.
                 TokenKind::Caret if self.caret_is_xor() => break,
                 // Postfix `^` is dereference; xor is `^^`, so there is no ambiguity.

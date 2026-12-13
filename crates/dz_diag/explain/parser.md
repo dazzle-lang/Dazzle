@@ -571,3 +571,30 @@ fn main() {
     }
 }
 ```
+
+## DZ0223
+
+`f@(i32, f32)(…)`, which chooses one of a C++ function's overloads by its parameter types,
+is not built yet (spec 15.3). Pass arguments whose types pick one overload, as a call does;
+where they cannot, give the overload you mean a name of its own in a C++ wrapper and import
+that.
+
+```dz
+fn describe(x: i32) -> i32 {
+    return x
+}
+
+fn main() {
+    println!("{}", describe@(i32)(7))
+}
+```
+
+```dz
+fn describe(x: i32) -> i32 {
+    return x
+}
+
+fn main() {
+    println!("{}", describe(7))
+}
+```

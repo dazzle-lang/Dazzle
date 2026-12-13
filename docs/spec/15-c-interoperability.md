@@ -703,7 +703,9 @@ rl::DrawTextureEx@(Texture2D, Vector2, f32, f32, Color)(tex, pos, 0, 1, tint)
 ```
 
 The `@(...)` suffix names a specific signature. It is rarely needed, and exists so that no
-header is ever uncallable.
+header is ever uncallable. **It is not built yet** (`DZ0223`), and will be when a library
+needs it: until then, arguments whose types pick one overload choose it, and a C++ wrapper
+can give the one meant a name of its own.
 
 ## 15.4 Templates
 

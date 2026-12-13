@@ -1,0 +1,14 @@
+// expect: DZ0223, DZ0223
+//
+// §15.3's `@(…)`, which chooses a C++ overload by its signature, is not built (T-0632). It is
+// one error, and nothing after it is out of step: inside a macro's arguments it once left a
+// `)` unmatched and the block open to the end of the file.
+
+fn describe(x: i32) -> i32 {
+    return x
+}
+
+fn main() {
+    let a = describe@(i32)(7)
+    println!("{} {}", a, describe@(i32)(8))
+}

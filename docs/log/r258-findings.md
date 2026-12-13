@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `@(...)` is said to be unbuilt, in one error (T-0632; 2026-12-13)
+
+§15.3's choice of a C++ overload by signature was never built, and `describe@(i32)(7)` was
+`DZ0201` at the `@`, plus a cascade to the end of the file inside a macro's arguments. The user
+left it unbuilt until a library needs it; §15.3 says so, and the parser says it once, DZ0223,
+stepping over the signature.
+
 ## A branch a compile-time query rules out is not emitted (T-0630; 2026-12-13)
 
 §8.3 said so; the C had `if (true)` and both branches, which TCC keeps. The lowering now
