@@ -391,11 +391,14 @@ too large: `panic: stack overflow`, on the main thread and on any thread `spawn`
 thread's has run out. **Errors are for** I/O, parsing, user-supplied data, and anything
 crossing a boundary you do not control.
 
-**Allocation failure is a panic by default.** An allocator's `alloc` returns `^mut u8` and
-panics on failure (§14). `fn try_alloc(n: usize) !-> ^mut u8` covers the rare code (console
-memory budgets, streaming) that genuinely handles running out of memory. Making every
+**Running out of memory is a panic.** An allocator's `alloc` returns `^mut u8` and panics
+when it cannot have the memory (§14), so a `push` that has to grow, a `String` that has to
+grow, and a `Box` all panic then too. There is no fallible allocation: making every
 allocation fallible would put `or return` on every line of `Buffer` for a case that, on a PC
-game, means the process is already dead.
+game, means the process is already dead, and on a system that promises memory before it has
+it, as Linux does, the failure comes at a write, where no check can see it. A program that
+reads a size from outside, as a file's header, checks it against what it will spend before
+allocating.
 
 A panic is a call into the Dazzle runtime (§16.4), which ends the process. There is no
 unwinding, so nothing a program calls needs exceptions.
