@@ -1,0 +1,13 @@
+// expect: DZ0315
+// `#[not_inherited]` goes on a trait, which describes a whole value (spec §7.3, §12.8,
+// T-0619): on a struct it says nothing, and is refused.
+
+#[not_inherited]
+struct Point {
+    pub x: i32 = 0
+}
+
+fn main() {
+    let p = Point{ x: 1 }
+    println!("{}", p.x)
+}

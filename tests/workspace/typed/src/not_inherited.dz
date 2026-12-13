@@ -1,0 +1,72 @@
+// A trait that describes the whole value, `#[not_inherited]`, and a derived struct (spec §7.3,
+// T-0619): one that adds no fields inherits its base's `Eq` and `Format`; one that adds
+// fields writes its own, through its base's for the base's part. A trait that is not marked
+// is inherited either way. Everything here must type-check.
+
+pub struct Point2 {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+impl Eq for Point2 {
+    fn eq(&self, rhs: &Point2) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+/// Adds no fields: `Point2`'s `Eq` sees all of it.
+pub struct Named2 : Point2 {
+}
+
+/// Adds `z`, so it writes its own `Eq`, which compares `Point2`'s part through `Point2`'s.
+pub struct Point3 : Point2 {
+    pub z: i32 = 0
+}
+
+impl Eq for Point3 {
+    fn eq(&self, rhs: &Point3) -> bool {
+        return Point2::eq(self, rhs) && z == rhs.z
+    }
+}
+
+/// A trait of the program's own, not marked: inherited by a struct that adds fields.
+pub trait Surface {
+    fn surface(&self) -> i32
+}
+
+impl Surface for Point2 {
+    fn surface(&self) -> i32 {
+        return x * y
+    }
+}
+
+/// A program's own whole-value trait, marked as `std`'s are.
+#[not_inherited]
+pub trait WholeSum {
+    fn whole_sum(&self) -> i32
+}
+
+impl WholeSum for Point2 {
+    fn whole_sum(&self) -> i32 {
+        return x + y
+    }
+}
+
+impl WholeSum for Point3 {
+    fn whole_sum(&self) -> i32 {
+        return Point2::whole_sum(self) + z
+    }
+}
+
+fn same<T: Eq>(a: &T, b: &T) -> bool {
+    return a == b
+}
+
+pub fn whole_values() -> bool {
+    let a = Named2{ x: 1, y: 2 }
+    let b = Named2{ x: 1, y: 2 }
+    let c = Point3{ x: 1, y: 2, z: 3 }
+    let d = Point3{ x: 1, y: 2, z: 4 }
+    let inherited = a == b && same(&a, &b) && c.surface() == 2
+    return inherited && c != d && !same(&c, &d) && c.whole_sum() == 6
+}

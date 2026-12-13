@@ -4804,6 +4804,18 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Cast { operand, .. } => {
                 let operand = *operand;
                 let from = self.ty(operand).clone();
+                // `&Vec3` as `&Vec2`, which it begins with: the same address as the base's
+                // pointer, how `Vec2::eq(self, rhs)` reaches the base's implementation (spec
+                // §7.3, T-0619).
+                if let (Ty::Ref { inner: have, .. }, Ty::Ref { inner: want, .. }) = (&from, &ty) {
+                    if matches!((&**have, &**want), (Ty::Named { .. }, Ty::Named { .. }))
+                        && self.g.mangle(have) != self.g.mangle(want)
+                    {
+                        let v = self.expr(operand);
+                        let c = format!("{}*", self.g.c_ty(want));
+                        return Expr::Cast(c, Box::new(v));
+                    }
+                }
                 let v = self.expr(operand);
                 // `xs[i] as i32` on a container whose `Index` gives a reference: the value.
                 let (v, from) = self.referred(v, from);

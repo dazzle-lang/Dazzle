@@ -2618,3 +2618,23 @@ fn written_location() {
     let mut l = #location
     l.line = 5
 }
+
+// `Eq` is `#[not_inherited]`: `Plane` adds `z` to `Flat`, so `Flat`'s `Eq`, which would
+// ignore it, is not `Plane`'s, and `==` on two of them is DZ0531 (spec §7.3, T-0619).
+struct Flat {
+    pub x: i32 = 0
+}
+
+impl Eq for Flat {
+    fn eq(&self, rhs: &Flat) -> bool {
+        return x == rhs.x
+    }
+}
+
+struct Plane : Flat {
+    pub z: i32 = 0
+}
+
+fn planes_compared(a: &Plane, b: &Plane) -> bool {
+    return a == b
+}

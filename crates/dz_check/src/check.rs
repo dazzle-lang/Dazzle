@@ -8324,8 +8324,14 @@ impl<'a, 'c> Body<'a, 'c> {
 
     fn operator_needs_trait(&mut self, op: &str, t: &Ty, trait_name: &str, span: Span) {
         let shown = self.cx.name_of(t);
+        let skipped = self
+            .cx
+            .prelude_trait(trait_name)
+            .and_then(|tr| Some((tr, self.cx.table.not_inherited_from(t, tr)?)));
         // A type parameter is given a trait by its bound, not by an `impl` (T-0593).
-        let help = if matches!(t, Ty::Param(_)) {
+        let help = if let Some((tr, base)) = skipped {
+            self.not_inherited_help(t, tr, base)
+        } else if matches!(t, Ty::Param(_)) {
             format!(
                 "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \
                  {trait_name}`, and the body may use `{op}` on it (spec §8.2)"
@@ -8343,6 +8349,31 @@ impl<'a, 'c> Body<'a, 'c> {
             format!("`{shown}` does not implement `{trait_name}`"),
             help,
         );
+    }
+
+    /// The help for `t`, which does not inherit `base`'s implementation of a
+    /// `#[not_inherited]` trait because it adds fields (spec §7.3, T-0619): the
+    /// implementation to write, with the base's part through the base's own.
+    fn not_inherited_help(&self, t: &Ty, trait_sym: SymbolId, base: SymbolId) -> String {
+        let shown = self.cx.name_of(t);
+        let base_name = self.cx.res.symbol(base).name.clone();
+        let tr = self.cx.res.symbol(trait_sym).name.clone();
+        let field = t
+            .named()
+            .and_then(|sym| self.cx.table.struct_sig(sym))
+            .and_then(|s| s.fields.get(s.inherited))
+            .map(|f| f.name.clone());
+        let example = match (self.cx.table.prelude_names_of(trait_sym), field) {
+            (Some("Eq"), Some(f)) => format!(
+                ": `impl Eq for {shown} {{ fn eq(&self, rhs: &{shown}) -> bool {{ return \
+                 {base_name}::eq(self, rhs) && {f} == rhs.{f} }} }}`"
+            ),
+            _ => format!(", `impl {tr} for {shown} {{ … }}`, reaching the base's part through `{base_name}`'s"),
+        };
+        format!(
+            "`{shown}` adds fields to `{base_name}`, so it does not inherit `{base_name}`'s \
+             `{tr}`, which would ignore them (spec §7.3): write its own{example}"
+        )
     }
 
     // --- calling a generic (spec §8.1, §8.4) -------------------------------
@@ -8676,7 +8707,10 @@ impl<'a, 'c> Body<'a, 'c> {
             }
             // A type the language provides has no module for an `impl` to live in, so the
             // way to give it a trait is a struct around it (spec §7.6).
-            let help = if self.trait_out_of_reach(bound.trait_sym) {
+            let help = if let Some(base) = self.cx.table.not_inherited_from(chosen, bound.trait_sym)
+            {
+                self.not_inherited_help(chosen, bound.trait_sym, base)
+            } else if self.trait_out_of_reach(bound.trait_sym) {
                 self.out_of_reach_help(bound.trait_sym)
             } else if let Some(which) = self.cx.table.crossing_of(bound.trait_sym) {
                 // Worked out from the fields, so no `impl` gives it: say what stands in the way.
@@ -9098,6 +9132,11 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         }
         let shown = self.cx.name_of(&ty);
+        if found.is_empty() && concrete_type.is_some() {
+            if let Some(c) = self.type_trait_method_call(&ty, &refs, seg, args, e) {
+                return Some(c);
+            }
+        }
         if found.is_empty() {
             // A builtin's own functions, `str::from_utf8`, are found where they always were.
             if is_param || builtin {
@@ -9138,6 +9177,120 @@ impl<'a, 'c> Body<'a, 'c> {
         let ret = fallible_result(&sig, self.subst(&sig.ret));
         let callee =
             hir::Callee::TraitFn { trait_sym, self_ty: ty, name: name.name.clone(), method_args };
+        Some(self.mk(e, ret, hir::ExprKind::Call { callee, args: checked_args }))
+    }
+
+    /// `Vec2::eq(self, rhs)`: a trait's method with a receiver, named through a concrete
+    /// type, is that type's implementation, called on a receiver that is one or inherits
+    /// from one, as `Base::method(self, …)` is a base's own method (spec §7.3, T-0619). It is
+    /// how a derived struct that adds fields writes `Eq`, which it does not inherit, on its
+    /// base's. The receiver is converted to the type, so the base's implementation runs, not
+    /// the derived one that is calling it. `None` when no trait the type has gives it one.
+    fn type_trait_method_call(
+        &mut self,
+        ty: &Ty,
+        refs: &[TraitRef],
+        seg: &PathSegment,
+        args: &[Expr],
+        e: &Expr,
+    ) -> Option<Checked> {
+        let name = &seg.name;
+        let span = e.span;
+        let mut found: Vec<(SymbolId, FnSig)> = Vec::new();
+        for r in refs {
+            let takes_self = self
+                .cx
+                .table
+                .struct_sig(r.trait_sym)
+                .and_then(|s| s.methods.get(&name.name))
+                .is_some_and(|m| m.takes_self.is_some());
+            if !takes_self || found.iter().any(|(t, _)| *t == r.trait_sym) {
+                continue;
+            }
+            if let Some(sig) = self.cx.table.trait_method(r, ty, &name.name) {
+                found.push((r.trait_sym, sig));
+            }
+        }
+        if found.len() != 1 {
+            return None;
+        }
+        let (trait_sym, sig) = found.swap_remove(0);
+        let shown = format!("{}::{}", self.cx.name_of(ty), name.name);
+        let Some((first, rest)) = args.split_first() else {
+            self.cx.error_help(
+                codes::WRONG_ARG_COUNT,
+                span,
+                format!("`{shown}` needs the value to call it on"),
+                "no receiver",
+                format!("pass it first: `{shown}(self, …)` (spec §7.3)"),
+            );
+            return Some(self.mk(e, Ty::Error, hir::ExprKind::Error));
+        };
+        let recv_expr = match &first.kind {
+            ExprKind::Ref { expr, .. } => expr.as_ref(),
+            _ => first,
+        };
+        let recv = self.expr(recv_expr, None);
+        let peeled = recv.ty.peeled().clone();
+        let fits = peeled == *ty
+            || match (ty, &peeled) {
+                (Ty::Named { sym: b, args: ba }, Ty::Named { sym: d, args: da }) => {
+                    self.is_base_of(*b, ba, *d, da)
+                }
+                _ => false,
+            };
+        if !fits {
+            if !peeled.is_wildcard() {
+                let have = self.cx.name_of(&recv.ty);
+                let want = self.cx.name_of(ty);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    first.span,
+                    format!("`{have}` is not a `{want}`"),
+                    format!("not a `{want}`"),
+                    format!(
+                        "`{shown}` is called on a `{want}` or on something that inherits from \
+                         one (spec §7.3)"
+                    ),
+                );
+            }
+            for a in rest {
+                self.expr(a, None);
+            }
+            return Some(self.mk(e, Ty::Error, hir::ExprKind::Error));
+        }
+        if sig.is_mut {
+            self.require_mutable_receiver(recv_expr, &recv.ty, &name.name);
+        }
+        if sig.is_unsafe {
+            self.require_unsafe_call(span, &sig, &name.name);
+        }
+        // As `ty` itself, so the call reaches its implementation: a reference to the
+        // derived value, converted to one to its base, which it begins with.
+        let recv_id = if peeled == *ty {
+            recv.id
+        } else {
+            let mutable = sig.is_mut;
+            let reference = if matches!(recv.ty, Ty::Ref { .. }) {
+                recv.id
+            } else {
+                let r = Ty::reference(mutable, peeled.clone());
+                let kind = hir::ExprKind::Ref { mutable, place: recv.id, temporary: false };
+                self.hir.expr(first.span, r, kind).id
+            };
+            let as_base = Ty::reference(mutable, ty.clone());
+            let cast = hir::ExprKind::Cast { operand: reference, explicit: false };
+            self.hir.expr(first.span, as_base, cast).id
+        };
+        let (sig, method_args) = self.solve_method(sig, Some(seg), rest, span, &shown);
+        let checked_args = self.check_args(&sig, rest, span, &name.name);
+        let ret = fallible_result(&sig, self.subst(&sig.ret));
+        let callee = hir::Callee::Method {
+            recv: recv_id,
+            owner: trait_sym,
+            name: name.name.clone(),
+            method_args,
+        };
         Some(self.mk(e, ret, hir::ExprKind::Call { callee, args: checked_args }))
     }
 
@@ -11554,7 +11707,15 @@ impl<'a, 'c> Body<'a, 'c> {
             return;
         }
         let shown = self.cx.name_of(t);
+        let skipped = self
+            .cx
+            .prelude_trait("Format")
+            .and_then(|tr| Some((tr, self.cx.table.not_inherited_from(t, tr)?)));
         let help = match t {
+            _ if skipped.is_some() => {
+                let (tr, base) = skipped.expect("tested");
+                self.not_inherited_help(t, tr, base)
+            }
             Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Enum => {
                 "an enum is written through its backing integer: `x as i32` (spec §7.4)".to_owned()
             }

@@ -572,6 +572,9 @@ pub struct TypeTable {
     /// The standard library's module, whose implementations of `Send` and `Share` are the
     /// only ones that count (spec §22.2).
     pub(crate) std_module: Option<dz_project::ModuleId>,
+    /// The traits written `#[not_inherited]`, which describe a whole value, so a derived
+    /// struct that adds fields implements them itself (spec §7.3, T-0619).
+    pub(crate) not_inherited: HashSet<SymbolId>,
     /// The statics written `#[thread_local]`, of which each thread has its own (spec §7.7).
     thread_locals: HashSet<SymbolId>,
     /// Every `impl Trait for Type`, in declaration order (spec §7.6).
@@ -1817,6 +1820,7 @@ impl<'a> Ctx<'a> {
                 handles: Vec::new(),
                 std_module: None,
                 thread_locals: HashSet::new(),
+                not_inherited: HashSet::new(),
                 impls: Vec::new(),
                 impls_by_head: HashMap::new(),
                 drop_impls: HashMap::new(),
@@ -4953,6 +4957,9 @@ impl<'a> Ctx<'a> {
                 self.pop_params();
             }
             ItemKind::Trait(t) => {
+                if item.attrs.iter().any(|a| a.name.name == "not_inherited") {
+                    self.table.not_inherited.insert(sym);
+                }
                 self.push_declared_params(sym);
                 let sig = self.collect_struct(sym, &t.items);
                 self.table.sigs.insert(sym, ItemSig::Trait(sig));

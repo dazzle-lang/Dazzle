@@ -615,13 +615,19 @@ impl TypeTable {
             _ => Vec::new(),
         };
         let mut out = direct;
+        let own_fields = self.struct_sig(sym).map_or(0, |s| s.fields.len());
         for base in chain.into_iter().skip(1) {
             // A generic base is the instance this type inherits (T-0035).
             let base_ty = Ty::Named { sym: base, args: self.args_as(sym, &args, base) };
+            // A trait that describes the whole value, `#[not_inherited]`, is not taken from a
+            // base the type adds fields to: `Eq` on `Vec2` would call two `Vec3`s equal
+            // whatever their `z` (spec §7.3, T-0619). Fields are flat, the base's first.
+            let adds_fields = self.struct_sig(base).map_or(0, |s| s.fields.len()) < own_fields;
             for i in self.impls_that_might_apply(&base_ty).into_iter().filter(wanted) {
                 let imp = &self.impls[i];
                 if Some(imp.trait_ref.trait_sym) == self.drop_trait
                     || Some(imp.trait_ref.trait_sym) == self.copy_trait
+                    || (adds_fields && self.not_inherited.contains(&imp.trait_ref.trait_sym))
                 {
                     continue;
                 }
@@ -636,6 +642,24 @@ impl TypeTable {
             }
         }
         out
+    }
+
+    /// The nearest base of `ty` that implements `trait_sym`, where `ty` does not inherit it
+    /// because the trait is `#[not_inherited]` and `ty` adds fields to that base (spec §7.3,
+    /// T-0619): what an error asking for the trait says the program writes instead.
+    pub fn not_inherited_from(&self, ty: &Ty, trait_sym: SymbolId) -> Option<SymbolId> {
+        if !self.not_inherited.contains(&trait_sym) {
+            return None;
+        }
+        let sym = ty.named()?;
+        let args = match ty {
+            Ty::Named { args, .. } => args.clone(),
+            _ => Vec::new(),
+        };
+        self.with_bases(sym).into_iter().skip(1).find(|&base| {
+            let base_ty = Ty::Named { sym: base, args: self.args_as(sym, &args, base) };
+            !self.impls_of(&base_ty, Some(trait_sym)).is_empty()
+        })
     }
 
     /// The implementations whose type has `ty`'s head, and the ones for a bare parameter, in

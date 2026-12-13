@@ -3108,3 +3108,11 @@ error[DZ0507]: cannot assign to a field of a `SourceLocation`
      │     ^^^^^^ a location's fields are read-only
      │
      = help: a `SourceLocation` names where code is, a constant of the program: take another with `#location` (spec §12.7)
+
+error[DZ0531]: `==` cannot be applied to `Plane`
+     ┌─ typeerrors/src/errors.dz:2639:12
+     │
+2639 │     return a == b
+     │            ^^^^^^ `Plane` does not implement `Eq`
+     │
+     = help: `Plane` adds fields to `Flat`, so it does not inherit `Flat`'s `Eq`, which would ignore them (spec §7.3): write its own: `impl Eq for Plane { fn eq(&self, rhs: &Plane) -> bool { return Flat::eq(self, rhs) && z == rhs.z } }`

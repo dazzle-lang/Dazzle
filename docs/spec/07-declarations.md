@@ -394,7 +394,9 @@ name means one thing in a type, whichever declaration it came from.
   overriding every body-less `virtual` it inherits.
 
 **`Base::method(self, …)` calls the base's version without virtual dispatch.** That is how an
-override builds on what it replaces rather than discarding it.
+override builds on what it replaces rather than discarding it. It reaches the base's
+implementation of a trait's method the same way, `Vec2::eq(self, rhs)`, on a receiver that
+is a `Vec2` or inherits from one (T-0619).
 
 **`drop` becomes virtual automatically** as soon as a type or one of its bases has a
 `virtual` method, so a value destroyed through a base reference runs the right one.
@@ -403,6 +405,47 @@ override builds on what it replaces rather than discarding it.
 specific `impl Inspect for Button` replaces the inherited one. Dispatch stays static (§7.6):
 through a `&UiElement` it is `UiElement`'s implementation that runs. Reaching the derived
 behaviour from there is what a `virtual` method is for.
+
+**Except a trait that describes the whole value, to a struct that adds fields** (T-0619).
+`Eq`, `Ord`, `Hash`, `Clone` and `Format` are written `#[not_inherited]` (§12.8): a base's
+implementation sees only the base's fields, so a `Vec3` inheriting `Vec2`'s `Eq` would be
+equal to another whatever their `z`, a `HashSet<Vec3>` would merge distinct values, and
+`println!` would print it as a `Vec2`. A derived struct that adds fields implements such a
+trait itself, reaching the base's part through the base's implementation; one that adds none
+inherits it as any other. A trait of a program's own may be written `#[not_inherited]` too.
+
+```dz
+struct Vec2 {
+    pub x: f32
+    pub y: f32
+}
+
+impl Eq for Vec2 {
+    fn eq(&self, rhs: &Vec2) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+struct Vec3 : Vec2 {
+    pub z: f32
+}
+
+impl Eq for Vec3 {
+    fn eq(&self, rhs: &Vec3) -> bool {
+        return Vec2::eq(self, rhs) && z == rhs.z
+    }
+}
+
+fn main() {
+    let a = Vec3{ x: 1, y: 2, z: 3 }
+    let b = Vec3{ x: 1, y: 2, z: 99 }
+    println!("{}", a == b)   // false; without `impl Eq for Vec3`, `==` is DZ0531
+}
+```
+
+Rust has no struct inheritance, so each type derives or implements these on its own. Java's
+`equals` across subclasses has this trouble, which C#'s records answer with an
+`EqualityContract`.
 
 ## 7.4 Enums
 

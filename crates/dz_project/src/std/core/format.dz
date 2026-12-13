@@ -1,6 +1,8 @@
 /// What `format!("{}", x)` and `println!("{}", x)` need of `x`: a way to write itself into a `Formatter`
 /// (spec §12.9). Numbers, `bool`, `char`, `str`, `cstr` and `String` implement it here; a
 /// type of your own implements it to be formatted too.
+/// A derived struct that adds fields implements it itself (`#[not_inherited]`, §7.3).
+#[not_inherited]
 pub trait Format {
     fn format(&self, f: &mut Formatter)
 }

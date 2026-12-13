@@ -1,0 +1,69 @@
+// A derived struct and the traits that describe a whole value (spec §7.3, T-0619): one that
+// adds fields writes its own `Eq`, `Hash` and `Format`, through its base's for the base's
+// part, so a set keeps two values that differ only in the field it added; one that adds no
+// fields inherits them.
+
+struct Vec2 {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+impl Eq for Vec2 {
+    fn eq(&self, rhs: &Vec2) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+impl Hash for Vec2 {
+    fn hash(&self) -> u64 {
+        return hash_combine(x.hash(), y.hash())
+    }
+}
+
+impl Format for Vec2 {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(format!("({}, {})", x, y))
+    }
+}
+
+/// Adds nothing: `Vec2`'s implementations are its own.
+struct Tagged : Vec2 {
+}
+
+struct Vec3 : Vec2 {
+    pub z: i32 = 0
+}
+
+impl Eq for Vec3 {
+    fn eq(&self, rhs: &Vec3) -> bool {
+        return Vec2::eq(self, rhs) && z == rhs.z
+    }
+}
+
+impl Hash for Vec3 {
+    fn hash(&self) -> u64 {
+        return hash_combine(Vec2::hash(self), z.hash())
+    }
+}
+
+impl Format for Vec3 {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(format!("({}, {}, {})", x, y, z))
+    }
+}
+
+fn main() {
+    let a = Vec3{ x: 1, y: 2, z: 3 }
+    let b = Vec3{ x: 1, y: 2, z: 99 }
+    println!("{} {} equal {}", a, b, a == b)
+
+    let mut set = HashSet<Vec3>()
+    set.insert(a)
+    set.insert(b)
+    set.insert(Vec3{ x: 1, y: 2, z: 3 })
+    println!("set of {}", set.len())
+
+    let t = Tagged{ x: 4, y: 5 }
+    let u = Tagged{ x: 4, y: 5 }
+    println!("{} equal {}", t, t == u)
+}

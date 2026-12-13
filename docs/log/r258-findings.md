@@ -5,6 +5,26 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A derived struct that adds fields implements Eq itself (T-0619; 2026-12-13)
+
+`impls_of` in `dz_check`'s `impls.rs` took a base's implementations for a derived type with
+only `Drop` and `Copy` left out, so `Vec2`'s `Eq` answered for a `Vec3` without seeing `z`.
+`#[not_inherited]` is now an attribute on a trait (`dz_resolve`'s attribute list, which
+refuses it anywhere else, DZ0315), kept in `TypeTable::not_inherited`, and a marked trait's
+implementation is skipped for a base the type adds fields to, which is when the type's flat
+field list is longer than the base's. `std` marks `Eq`, `Ord`, `Hash`, `Clone` and `Format`.
+The errors that ask for the trait, `==` (DZ0531), a bound (DZ0531) and `{}` (DZ0527), say
+the base's was not inherited and why, through `not_inherited_from` and
+`not_inherited_help`, and for `Eq` show the implementation to write. That one calls
+`Vec2::eq(self, rhs)`, which needed `trait_fn_call` to take a trait method with a receiver
+on a concrete type (`type_trait_method_call`): the receiver is converted to a reference to
+the named type, an implicit `Cast` the C lowering writes as a pointer cast, so the base's
+implementation runs and not the derived one calling it. `Hash`'s doc comment no longer says
+floats fail it because `NaN != NaN`, which T-0620 changed. `tests/run/not_inherited` holds
+a set of two `Vec3`s that differ only in `z`; `tests/workspace/typed/src/not_inherited.dz`
+the struct that adds no fields, a program's own marked trait and an unmarked one; the
+typeerrors file `==` on a struct that adds a field, and the attribute on a struct.
+
 ## An `expr` macro's expansion binds its captures (T-0621; 2026-12-13)
 
 `dz_parse::parse_expr`, which reads an `expr` macro's expansion and nothing else, now takes
