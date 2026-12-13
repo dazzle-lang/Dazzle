@@ -469,7 +469,7 @@ fn tag_of(h: u64) -> u8 {
 #[inline]
 unsafe fn load_group(ctrl: ^mut u8, at: usize) -> u64 {
     let mut group: u64 = 0
-    memcpy(&mut group, &ctrl[at], CTRL_GROUP)
+    unsafe { memcpy(&mut group, &ctrl[at], CTRL_GROUP) }
     if little_endian() {
         return group
     }

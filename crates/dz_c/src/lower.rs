@@ -268,7 +268,8 @@ struct Lower<'g, 'a> {
     regions: Vec<BlockId>,
     /// The blocks that declare a shared region (T-0521).
     shared: Vec<BlockId>,
-    /// How many `unsafe` blocks, or an `unsafe` function, the code being lowered is inside.
+    /// How many `unsafe` blocks the code being lowered is inside. An `unsafe fn`'s body
+    /// starts at zero, like any other (spec §5.2, T-0613).
     unsafe_depth: u32,
     temp: usize,
     /// The C return type of the function, a result struct for a `!->` one.
@@ -362,7 +363,6 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .unwrap_or_default();
     let location_file = g.location_path(body.file);
     let placement = g.placements.and_then(|p| p.body(&body.owner));
-    let unsafe_depth = u32::from(g.owner_is_unsafe(&body.owner));
     let unguarded = dz_flow::ties::unguarded(body, g.table, g.res);
     let mut l = Lower {
         g,
@@ -381,7 +381,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
             .map(dz_flow::placement::BodyPlacement::region_blocks)
             .unwrap_or_default(),
         shared: placement.map(dz_flow::placement::BodyPlacement::shared_blocks).unwrap_or_default(),
-        unsafe_depth,
+        unsafe_depth: 0,
         temp: 0,
         ret_c: String::new(),
         out_form: false,

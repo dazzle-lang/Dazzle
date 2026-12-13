@@ -510,6 +510,11 @@ fn format_interpolation(hp: i32) {
 // --- r12: `unsafe` (spec §5.2) ---------------------------------------------------------
 
 unsafe fn raw_write(p: ^mut i32) {
+    unsafe { p^ = 1 }
+}
+
+// An `unsafe fn`'s body is checked like any other: its raw write needs a block (T-0613).
+unsafe fn raw_write_unblocked(p: ^mut i32) {
     p^ = 1
 }
 

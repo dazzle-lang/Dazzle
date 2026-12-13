@@ -3195,14 +3195,16 @@ body fn load_group -> u64
   block
     let _2 group: u64
       int 0: u64
-    builtin memcpy: void
-      ref mut: &mut u64
-        local _2 group: u64
-      ref: &u8
-        index: u8
-          local _0 ctrl: ^mut u8
-          local _1 at: usize
-      const CTRL_GROUP: usize
+    block-value: void
+      block
+        builtin memcpy: void
+          ref mut: &mut u64
+            local _2 group: u64
+          ref: &u8
+            index: u8
+              local _0 ctrl: ^mut u8
+              local _1 at: usize
+          const CTRL_GROUP: usize
     if: void
       call little_endian: bool
       block
@@ -16291,11 +16293,13 @@ body fn rc_add -> void
       block
         block-value: void
           block
-            assign +=
-              index: usize
-                local _0 count: ^mut usize
-                int 0: usize
-              int 1: usize
+            block-value: void
+              block
+                assign +=
+                  index: usize
+                    local _0 count: ^mut usize
+                    int 0: usize
+                  int 1: usize
 body fn rc_release -> bool
   param _0 count: ^mut usize
   block
@@ -16305,16 +16309,20 @@ body fn rc_release -> bool
         return: !
           call rc_count_release: bool
             local _0 count: ^mut usize
-    assign -=
-      index: usize
-        local _0 count: ^mut usize
-        int 0: usize
-      int 1: usize
+    block-value: void
+      block
+        assign -=
+          index: usize
+            local _0 count: ^mut usize
+            int 0: usize
+          int 1: usize
     return: !
       binary ==: bool
-        index: usize
-          local _0 count: ^mut usize
-          int 0: usize
+        block-value: usize
+          block
+            index: usize
+              local _0 count: ^mut usize
+              int 0: usize
         int 0: usize
 body fn rc_load -> usize
   param _0 count: ^usize
@@ -16326,9 +16334,11 @@ body fn rc_load -> usize
           call rc_count_load: usize
             local _0 count: ^usize
     return: !
-      index: usize
-        local _0 count: ^usize
-        int 0: usize
+      block-value: usize
+        block
+          index: usize
+            local _0 count: ^usize
+            int 0: usize
 body fn rc_add_unless_zero -> bool
   param _0 count: ^mut usize
   block
@@ -16340,18 +16350,22 @@ body fn rc_add_unless_zero -> bool
             local _0 count: ^mut usize
     if: void
       binary ==: bool
-        index: usize
-          local _0 count: ^mut usize
-          int 0: usize
+        block-value: usize
+          block
+            index: usize
+              local _0 count: ^mut usize
+              int 0: usize
         int 0: usize
       block
         return: !
           bool false: bool
-    assign +=
-      index: usize
-        local _0 count: ^mut usize
-        int 0: usize
-      int 1: usize
+    block-value: void
+      block
+        assign +=
+          index: usize
+            local _0 count: ^mut usize
+            int 0: usize
+          int 1: usize
     return: !
       bool true: bool
 body fn drop_value_as -> void
@@ -22454,10 +22468,12 @@ body method Type::count -> usize
                     local _6 fmt·: Formatter
                   local _5 arg·: SourceLocation
     return: !
-      call reflect_word: usize
-        local _1 value: ^u8
-        field #17: usize
-          local _3 row: &TypeRow
+      block-value: usize
+        block
+          call reflect_word: usize
+            local _1 value: ^u8
+            field #17: usize
+              local _3 row: &TypeRow
 body method Type::element -> ^u8
   param _0 self: Type
   param _1 value: ^u8
@@ -22465,10 +22481,12 @@ body method Type::element -> ^u8
   param _3 loc: SourceLocation
   block
     let _4 n: usize
-      call-method Type::count: usize
-        local _0 self: Type
-        local _1 value: ^u8
-        local _3 loc: SourceLocation
+      block-value: usize
+        block
+          call-method Type::count: usize
+            local _0 self: Type
+            local _1 value: ^u8
+            local _3 loc: SourceLocation
     if: void
       binary >=: bool
         local _2 i: usize
@@ -22529,19 +22547,23 @@ body method Type::element -> ^u8
         block
           block-value: usize
             block
-              call reflect_word: usize
-                local _1 value: ^u8
-                field #16: usize
-                  local _9 row: &TypeRow
+              block-value: usize
+                block
+                  call reflect_word: usize
+                    local _1 value: ^u8
+                    field #16: usize
+                      local _9 row: &TypeRow
     return: !
-      cast: ^u8
-        binary +: usize
-          local _10 start: usize
-          binary *: usize
-            local _2 i: usize
-            call-method Type::size: usize
-              field #8: Type
-                local _9 row: &TypeRow
+      block-value: ^u8
+        block
+          cast: ^u8
+            binary +: usize
+              local _10 start: usize
+              binary *: usize
+                local _2 i: usize
+                call-method Type::size: usize
+                  field #8: Type
+                    local _9 row: &TypeRow
 body method Type::has_value -> bool
   param _0 self: Type
   param _1 value: ^u8
@@ -22586,16 +22608,18 @@ body method Type::has_value -> bool
                     local _6 fmt·: Formatter
                   local _5 arg·: SourceLocation
     return: !
-      deref: bool
-        cast: ^bool
-          binary +: usize
-            cast: usize
-              local _1 value: ^u8
-            call-method FieldInfo::offset: usize
-              index: FieldInfo
-                field #5: &[]FieldInfo
-                  local _3 row: &TypeRow
-                int 1: usize
+      block-value: bool
+        block
+          deref: bool
+            cast: ^bool
+              binary +: usize
+                cast: usize
+                  local _1 value: ^u8
+                call-method FieldInfo::offset: usize
+                  index: FieldInfo
+                    field #5: &[]FieldInfo
+                      local _3 row: &TypeRow
+                    int 1: usize
 body method Type::value_of -> ^u8
   param _0 self: Type
   param _1 value: ^u8
@@ -22640,15 +22664,17 @@ body method Type::value_of -> ^u8
                     local _6 fmt·: Formatter
                   local _5 arg·: SourceLocation
     return: !
-      cast: ^u8
-        binary +: usize
-          cast: usize
-            local _1 value: ^u8
-          call-method FieldInfo::offset: usize
-            index: FieldInfo
-              field #5: &[]FieldInfo
-                local _3 row: &TypeRow
-              int 0: usize
+      block-value: ^u8
+        block
+          cast: ^u8
+            binary +: usize
+              cast: usize
+                local _1 value: ^u8
+              call-method FieldInfo::offset: usize
+                index: FieldInfo
+                  field #5: &[]FieldInfo
+                    local _3 row: &TypeRow
+                  int 0: usize
 body impl#136 method eq -> bool
   param _0 self: Type
   param _1 rhs: &Type
@@ -22671,12 +22697,14 @@ body fn reflect_word -> usize
   param _1 offset: usize
   block
     return: !
-      deref: usize
-        cast: ^usize
-          binary +: usize
-            cast: usize
-              local _0 value: ^u8
-            local _1 offset: usize
+      block-value: usize
+        block
+          deref: usize
+            cast: ^usize
+              binary +: usize
+                cast: usize
+                  local _0 value: ^u8
+                local _1 offset: usize
 body method VariantInfo::name -> const &str
   param _0 self: VariantInfo
   block
@@ -30006,10 +30034,12 @@ body fn poke -> void
   param _0 p: ^mut i32
   param _1 v: i32
   block
-    assign =
-      deref: i32
-        local _0 p: ^mut i32
-      local _1 v: i32
+    block-value: void
+      block
+        assign =
+          deref: i32
+            local _0 p: ^mut i32
+          local _1 v: i32
 body fn pointer_rules -> bool
   param _0 p: ^mut i32
   block

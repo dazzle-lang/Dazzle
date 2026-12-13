@@ -819,9 +819,10 @@ fn inherited(c: Crate) -> bool {
 
 // --- r12 ------------------------------------------------------------------------------
 
-// §5.2: an `unsafe fn` may touch raw memory in its body, and is called from `unsafe`.
+// §5.2: an `unsafe fn` is called from `unsafe`, and touches raw memory in an `unsafe` block
+// of its own, since its body is checked like any other (T-0613).
 unsafe fn poke(p: ^mut i32, v: i32) {
-    p^ = v
+    unsafe { p^ = v }
 }
 
 // §5.2: forming, copying and comparing a pointer are all safe; only using one is not.

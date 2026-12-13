@@ -46,7 +46,7 @@ unsafe fn rc_add<T>(count: ^mut usize) {
     if counted_across_threads(T) {
         rc_count_add(count)
     } else {
-        count[0] += 1
+        unsafe { count[0] += 1 }
     }
 }
 
@@ -55,8 +55,8 @@ unsafe fn rc_release<T>(count: ^mut usize) -> bool {
     if counted_across_threads(T) {
         return rc_count_release(count)
     }
-    count[0] -= 1
-    return count[0] == 0
+    unsafe { count[0] -= 1 }
+    return unsafe { count[0] } == 0
 }
 
 /// What `count` holds.
@@ -64,7 +64,7 @@ unsafe fn rc_load<T>(count: ^usize) -> usize {
     if counted_across_threads(T) {
         return rc_count_load(count)
     }
-    return count[0]
+    return unsafe { count[0] }
 }
 
 /// One more owner in `count` unless it is zero; whether it was.
@@ -72,10 +72,10 @@ unsafe fn rc_add_unless_zero<T>(count: ^mut usize) -> bool {
     if counted_across_threads(T) {
         return rc_count_add_unless_zero(count)
     }
-    if count[0] == 0 {
+    if unsafe { count[0] } == 0 {
         return false
     }
-    count[0] += 1
+    unsafe { count[0] += 1 }
     return true
 }
 

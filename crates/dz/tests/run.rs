@@ -1386,8 +1386,8 @@ fn cpp_hazards_panic_where_each_flag_says() {
 
 /// Integer overflow wraps in every build (spec §5.1, 18.63), including at `-O2`, where an
 /// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`. And
-/// `or unreachable` panics in every build; only inside `unsafe`, a block or an `unsafe fn`,
-/// may an optimised build assume success (§9.4, D-0020, D-0094 point 4). The assumption is
+/// `or unreachable` panics in every build; only inside an `unsafe` block, which an `unsafe
+/// fn`'s body is not (T-0613), may an optimised build assume success (§9.4, D-0020, D-0094 point 4). The assumption is
 /// checked in the generated C, since the behaviour is undefined when it is wrong.
 #[test]
 fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
@@ -1398,7 +1398,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     let dir = scratch(
         "dz_overflow",
         "[module]\nname = \"overflow\"\nsources = [\"src/**/*.dz\"]\n",
-        "fn grows(x: i32) -> bool {\n    return x + 1 > x\n}\n\nfn find(n: i32) -> i32? {\n    if n > 0 {\n        return n\n    }\n    return none\n}\n\nunsafe fn first(n: i32) -> i32 {\n    return find(n) or unreachable\n}\n\nfn main() {\n    let max: i32 = 2147483647\n    let small = 250u8\n    let v = find(3) or unreachable\n    let w = unsafe { find(4) or unreachable }\n    let f = unsafe { first(5) }\n    println!(\"{} {} {} {} {} {}\", max + 1, grows(max), small + 10, v, w, f)\n}\n",
+        "fn grows(x: i32) -> bool {\n    return x + 1 > x\n}\n\nfn find(n: i32) -> i32? {\n    if n > 0 {\n        return n\n    }\n    return none\n}\n\nunsafe fn first(n: i32) -> i32 {\n    return unsafe { find(n) or unreachable }\n}\n\nunsafe fn checked(n: i32) -> i32 {\n    return find(n) or unreachable\n}\n\nfn main() {\n    let max: i32 = 2147483647\n    let small = 250u8\n    let v = find(3) or unreachable\n    let w = unsafe { find(4) or unreachable }\n    let f = unsafe { first(5) }\n    let g = unsafe { checked(6) }\n    println!(\"{} {} {} {} {} {} {}\", max + 1, grows(max), small + 10, v, w, f, g)\n}\n",
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
@@ -1408,11 +1408,12 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(
             normalise(&String::from_utf8_lossy(&out.stdout)),
-            "-2147483648 false 4 3 4 5",
+            "-2147483648 false 4 3 4 5 6",
             "{mode}"
         );
-        // Two assumptions in an optimised build, the block's and the `unsafe fn`'s; the
-        // safe one in `main` panics in every build.
+        // Two assumptions in an optimised build, `main`'s block's and `first`'s. The bare
+        // ones, in `main` and in `checked`, an `unsafe fn` whose body is checked code
+        // (T-0613), panic in every build.
         let c = std::fs::read_to_string(dir.join("build/c/overflow.c")).unwrap();
         let assumed = if mode == "--debug" { 0 } else { 2 };
         assert_eq!(

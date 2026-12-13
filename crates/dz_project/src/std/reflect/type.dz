@@ -117,7 +117,7 @@ pub struct Type {
         if !row.is_sequence {
             panic!("`count` of `{}`, which is no array, slice or `List`", row.name, loc)
         }
-        return reflect_word(value, row.count_offset)
+        return unsafe { reflect_word(value, row.count_offset) }
     }
 
     /// Where element `i` of the array, slice or `List` at `value` is.
@@ -125,7 +125,7 @@ pub struct Type {
     /// `unsafe`: `value` must point at a value of this type.
     #[inline]
     pub unsafe fn element(&self, value: ^u8, i: usize, loc: SourceLocation = #location) -> ^u8 in value {
-        let n = self.count(value, loc)
+        let n = unsafe { self.count(value, loc) }
         if i >= n {
             panic!("element {} of a value holding {}", i, n, loc)
         }
@@ -133,9 +133,9 @@ pub struct Type {
         let start = if row.kind == TypeKind::Array {
             value as usize
         } else {
-            reflect_word(value, row.data_offset)
+            unsafe { reflect_word(value, row.data_offset) }
         }
-        return (start + i * row.element.size()) as ^u8
+        return unsafe { (start + i * row.element.size()) as ^u8 }
     }
 
     /// Whether the optional at `value` holds a value.
@@ -147,7 +147,7 @@ pub struct Type {
         if row.kind != TypeKind::Optional {
             panic!("`has_value` of `{}`, which is no optional", row.name, loc)
         }
-        return ((value as usize + row.fields[1].offset()) as ^bool)^
+        return unsafe { ((value as usize + row.fields[1].offset()) as ^bool)^ }
     }
 
     /// Where the value inside the optional at `value` is, when it holds one.
@@ -159,7 +159,7 @@ pub struct Type {
         if row.kind != TypeKind::Optional {
             panic!("`value_of` of `{}`, which is no optional", row.name, loc)
         }
-        return (value as usize + row.fields[0].offset()) as ^u8
+        return unsafe { (value as usize + row.fields[0].offset()) as ^u8 }
     }
 }
 
@@ -178,5 +178,5 @@ impl Hash for Type {
 /// The `usize` `offset` bytes into `value`: a slice's or a `List`'s length or data.
 #[inline]
 unsafe fn reflect_word(value: ^u8, offset: usize) -> usize {
-    return ((value as usize + offset) as ^usize)^
+    return unsafe { ((value as usize + offset) as ^usize)^ }
 }

@@ -1,0 +1,18 @@
+// expect: DZ0528, DZ0528
+//
+// An `unsafe fn`'s body is checked like any other (spec §5.2, T-0613): the `unsafe` on its
+// signature is what its callers must uphold, and each unsafe operation inside is written in
+// an `unsafe { … }` of its own. A raw dereference and a call to another `unsafe fn` are each
+// refused here; the same operations inside a block are not.
+
+unsafe fn poke(p: ^mut i32, v: i32) {
+    unsafe { p^ = v }
+}
+
+unsafe fn twice(p: ^mut i32) {
+    p^ = 1
+    poke(p, 2)
+    unsafe { poke(p, 3) }
+}
+
+fn main() {}

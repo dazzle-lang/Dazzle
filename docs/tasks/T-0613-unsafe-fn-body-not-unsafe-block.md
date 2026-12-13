@@ -2,7 +2,7 @@
 id: T-0613
 title: An unsafe fn's body is not an unsafe block: unsafe operations in it need their own
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -34,7 +34,12 @@ lint, and edition 2024 made it warn by default. Raised in a Reddit review of the
 
 **The proposal:** an `unsafe fn` means only "callers must uphold something". Its body is
 checked code like any other, and an unsafe operation in it needs its own `unsafe { }`, the
-same as anywhere else. Not decided: the user settles it before it is built. If taken, it is a
+same as anywhere else.
+
+**Decided, 2026-12-13, by the user: the proposal, as an error, not a warning.** Rust's
+edition 2024 makes it a lint that warns; Dazzle has no editions to keep code compatible
+with, and the cost is 18 functions. An `or unreachable` in an `unsafe fn`'s body is an
+assumption only inside an `unsafe { }` of its own. It is a
 language change, with a §21 row, and a new diagnostic or an existing one (`DZ0528` and the
 other "needs `unsafe`" codes) firing inside `unsafe fn` bodies; `dz fix` could wrap each
 offending operation in its own block.

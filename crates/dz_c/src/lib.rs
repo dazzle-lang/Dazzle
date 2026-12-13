@@ -1250,24 +1250,6 @@ impl<'a> Gen<'a> {
         Some(self.request(name, body))
     }
 
-    /// Whether `owner` is a function declared `unsafe`, whose whole body is unsafe code.
-    fn owner_is_unsafe(&self, owner: &BodyOwner) -> bool {
-        let sig = match owner {
-            BodyOwner::Fn(sym) => match self.table.get(*sym) {
-                Some(ItemSig::Fn(sig)) => Some(sig),
-                _ => None,
-            },
-            BodyOwner::Method { owner, name } | BodyOwner::TraitDefaults { owner, name } => {
-                self.table.methods_sig(*owner).and_then(|s| s.methods.get(name))
-            }
-            BodyOwner::ImplMethod { imp, name } => {
-                self.table.impls().get(*imp as usize).and_then(|i| i.methods.get(name))
-            }
-            _ => None,
-        };
-        sig.is_some_and(|s| s.is_unsafe)
-    }
-
     /// Whether the function `owner` takes a hidden result placement, its last parameter
     /// (spec §14.6, T-0117 stage 2). None does with regions off.
     fn takes_result(&self, owner: &BodyOwner) -> bool {

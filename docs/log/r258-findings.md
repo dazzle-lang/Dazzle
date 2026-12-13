@@ -5,6 +5,10 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An `unsafe fn`'s body is checked like any other (T-0613; 2026-12-13)
+
+From the review of the spec for safety holes after the Reddit review of the 0.4 docs. An `unsafe fn`'s body was an `unsafe` block, so nothing marked which of its lines vouched for something, a raw dereference added by mistake was accepted, and every `or unreachable` in it was an assumption in optimised builds. The checker, the ties check and the C backend now start such a body at no level of `unsafe`, and `DZ0528` there carries a note saying why (r266, the user's call: an error, not Rust 2024's warning). `std`'s ten `unsafe fn`s, in `rc_block`, `hash_map` and `reflect/type`, wrap each operation; the C they make is unchanged, a block being a scope. `overflow_wraps_and_unreachable_is_assumed_only_in_unsafe` now has an `unsafe fn` whose bare `or unreachable` stays checked.
+
 ## A location is its constant's address (T-0625; 2026-12-13)
 
 T-0576 gave `index` a `loc: SourceLocation = #location`, and with g++ `ecs` ran 61% slower: a location was a 24-byte struct, and `List::index`, inlined into a hot loop, passing it on to the panic it may make had g++ write it into the call's argument area on every pass. A location is now held in the C as its constant's address, `dz_loc`, and its fields are read-only (r265, the user's call). With g++ `ecs` is back to 2,751 million instructions, and most programs run 1 to 11% fewer; `words` and `load_once` run 2% more from g++ allocating registers differently, accepted as exceptions.

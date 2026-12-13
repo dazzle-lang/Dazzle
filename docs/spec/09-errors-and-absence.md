@@ -190,7 +190,7 @@ than silently misread.
 
 `or unreachable` asserts that the failure cannot happen. If it does, the program panics with a
 `#location`, in every build: the cost is a predictable branch, about what a bounds check
-costs. Inside `unsafe` (a block, or an `unsafe fn`'s body), release and shipping builds
+costs. Inside an `unsafe` block, release and shipping builds
 instead tell the C compiler the failure path is never taken, and reaching it there is
 undefined behaviour. That is the escape hatch for hot paths where the check is provably
 redundant, and like every unchecked thing it is written where `grep` finds it:

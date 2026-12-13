@@ -69,7 +69,7 @@ The principles, in priority order. When two conflict, the earlier one wins.
   (§14.5, D-0122).
 
   The promise ends where these rules do, and that is where to look for a bug:
-  - **`unsafe`**, a block or an `unsafe fn`'s body, which vouches for what it does;
+  - **`unsafe`**, a block, which vouches for what it does;
   - **`std`'s trusted bodies**: its containers' `kills` clauses are written by hand over
     `unsafe` code, and checked at run time in debug builds (§6.7, §14.2);
   - **the C and C++ a program calls**, the `keeps` list a recipe vouches for (§15.1), and a

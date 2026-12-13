@@ -1582,9 +1582,12 @@ struct Body<'a, 'c> {
     self_mutable: bool,
     /// The `self` parameter's local, for expanding unqualified field access.
     self_local: Option<LocalId>,
-    /// How many `unsafe` blocks enclose the expression being checked; an `unsafe fn`'s
-    /// body starts at one (spec §5.2).
+    /// How many `unsafe` blocks enclose the expression being checked. An `unsafe fn`'s body
+    /// starts at zero, like any other (spec §5.2, T-0613).
     unsafe_depth: u32,
+    /// Whether the body checked is an `unsafe fn`'s, for the note on what that `unsafe`
+    /// means.
+    in_unsafe_fn: bool,
     /// Set while checking what is indexed, iterated, or asked for its `.len`/`.ptr` — the
     /// places that reach *into* a sequence rather than take it as a value. An imported C
     /// array member may only be used there, since C++ cannot copy one (spec §15.2).
@@ -1827,6 +1830,7 @@ impl<'a, 'c> Body<'a, 'c> {
             self_mutable: false,
             self_local: None,
             unsafe_depth: 0,
+            in_unsafe_fn: false,
             reaching_into: false,
             method_callee: None,
             endless_head: None,
@@ -1937,13 +1941,19 @@ impl<'a, 'c> Body<'a, 'c> {
             return;
         }
         self.unsafe_reported.push(span);
-        self.cx.error_help(
-            codes::UNSAFE_OPERATION,
-            span,
-            format!("{what} is unsafe"),
-            "outside an `unsafe` block",
-            help,
-        );
+        let mut d =
+            dz_diag::Diagnostic::error(codes::UNSAFE_OPERATION, format!("{what} is unsafe"))
+                .at(self.cx.file, span, "outside an `unsafe` block")
+                .with_help(help);
+        // Rust before edition 2024, and Dazzle before T-0613, made the whole body unsafe.
+        if self.in_unsafe_fn {
+            d = d.with_note(
+                "this is inside an `unsafe fn`, whose body is checked like any other: the \
+                 `unsafe` on its signature says what callers must uphold, and each unsafe \
+                 operation in it is written in an `unsafe { … }` of its own (spec §5.2)",
+            );
+        }
+        self.cx.diags.push(d);
     }
 
     /// `#placement`: where the value the function makes is placed — a constructor's own, or
@@ -3208,9 +3218,7 @@ impl<'a, 'c> Body<'a, 'c> {
             self.self_full.clone().or_else(|| self.self_ty.map(|s| self.cx.self_type_of(s)));
         self.cx.check_ties(f, sig, self_type, self.self_ty);
         self.fallible = sig.fallible;
-        if sig.is_unsafe {
-            self.unsafe_depth = 1;
-        }
+        self.in_unsafe_fn = sig.is_unsafe;
         // Signatures are collected before any `Self` is known, so `copy(other: &Self)`
         // arrives here still spelled `Self`. Substituting at the binding is what makes
         // `other.n` resolve to the enclosing struct's field.

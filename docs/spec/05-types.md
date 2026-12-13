@@ -223,8 +223,8 @@ enters scope, rather than on every function entry downstream. (D-0016, D-0037)
 ### `unsafe`
 
 **Using a pointer is `unsafe`.** Nothing can check that a `^T` still points at something, so
-the operations that assume it does are allowed only inside an `unsafe` block, or in the body
-of an `unsafe fn` (`DZ0528` elsewhere). Dereference is postfix `^`, and `.` reaches through a
+the operations that assume it does are allowed only inside an `unsafe` block (`DZ0528`
+elsewhere). Dereference is postfix `^`, and `.` reaches through a
 pointer on its own; both count:
 
 ```dz
@@ -262,11 +262,16 @@ C's pointers are untied:
 So a context struct's `^mut World` needs `unsafe` to use, which is honest: that aliasing is
 what §6.7 cannot check. With this rule, everything unchecked is written `unsafe`.
 
-**An `unsafe fn`** is one whose callers must uphold something the compiler cannot see. Its
-body is an `unsafe` block, and calling it needs one:
+**An `unsafe fn`** is one whose callers must uphold something the compiler cannot see, and
+calling it needs an `unsafe` block. Its body is checked like any other: an unsafe operation
+in it is written in an `unsafe { … }` of its own, so a reader sees which lines vouch for
+something, and one added by mistake is refused (`DZ0528`). The `unsafe` on the signature
+says what callers promise; a block says what its author does. A function unsafe to call may
+do nothing unsafe itself, as one that only wraps bytes later code trusts to be UTF-8.
+(T-0613)
 
 ```dz
-unsafe fn poke(p: ^mut i32, v: i32) { p^ = v }
+unsafe fn poke(p: ^mut i32, v: i32) { unsafe { p^ = v } }
 
 fn main() {
     let mut slot = 0

@@ -1142,10 +1142,9 @@ fn analyse_assuming(
         let rc = res.lookup(res.prelude, "Rc");
         cx.rc_guard_writes = crate::rc_writes::guard_writes(body, rc).into_iter().collect();
     }
+    // An `unsafe fn`'s body starts outside `unsafe`, like any other: what it vouches for is
+    // written in `unsafe { … }` blocks of its own (spec §5.2, T-0613).
     let signature = body_signature(body, table, res);
-    if signature.as_ref().is_some_and(|s| s.sig.is_unsafe) {
-        cx.unsafe_depth = 1;
-    }
     let mut external = HashSet::new();
     // Views taken by value: of what is ended through one, only what it views is the
     // caller's; its own fields, and the view itself, are this body's.
