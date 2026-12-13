@@ -1672,8 +1672,8 @@ fn main() {
 
 /// `parallel for` (spec §22.3, §22.6): a list whose elements the passes grow is lent to the
 /// loop's threads, so it and its elements' lists are in the shared region (D-0161); a list a
-/// pass makes is on the heap, since a pass runs on a worker; a list only read by the passes,
-/// and one the loop does not touch, stay in the region.
+/// pass makes and drops is in the pass's region, which the worker running it opens (T-0624);
+/// a list only read by the passes, and one the loop does not touch, stay in the region.
 #[test]
 fn what_a_parallel_for_grows_is_built_in_a_shared_region() {
     let a = analyse(
@@ -1707,7 +1707,7 @@ fn main() {
         2,
         "the units and their lists: {ds:?}"
     );
-    assert!(ds.iter().any(|d| d.contains("heap: made in a pass of `parallel for`")), "{ds:?}");
+    assert!(ds.iter().any(|d| d == "List<i32>: region: each pass of a loop in `start`"), "{ds:?}");
     assert_eq!(ds.iter().filter(|d| d.contains(": region: `start`")).count(), 2, "{ds:?}");
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }

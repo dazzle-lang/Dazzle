@@ -1952,10 +1952,12 @@ impl<'a> Cx<'a> {
     }
 
     /// The `parallel for` whose pass the block `b` is in, if it is in one, by the loop's span.
-    fn pass_of(&self, mut b: BlockId) -> Option<Span> {
+    /// The body of the innermost `parallel for` that block `b` is in, or is, and where the
+    /// loop is.
+    fn pass_block(&self, mut b: BlockId) -> Option<(BlockId, Span)> {
         loop {
             if let Some(at) = self.passes.get(&b) {
-                return Some(*at);
+                return Some((b, *at));
             }
             b = self.blocks.get(&b)?.1?;
         }
@@ -2122,7 +2124,26 @@ impl<'a> Cx<'a> {
 
     /// Where `e` is proposed to go — a block's region, or the body's result placement when
     /// it is returned — or why it keeps the heap.
+    ///
+    /// What a pass of a `parallel for` makes runs on a worker, which grows only its own
+    /// regions: those of the blocks inside the pass, opened by the worker for each pass and
+    /// freed as it ends (spec §22.6, T-0624). Anything kept further out, in a region of the
+    /// thread that started the loop or of an outer pass's worker, in the function's result
+    /// or in a container's home, keeps the heap.
     fn propose(&self, e: ExprId, c: &Callable, proposer: Proposer) -> Proposal {
+        let proposal = self.propose_anywhere(e, c, proposer);
+        let Some(&block) = self.expr_block.get(&e) else { return proposal };
+        let Some((pass, at)) = self.pass_block(block) else { return proposal };
+        match proposal {
+            Ok(Target::Block(b)) if self.pass_block(b).map(|(p, _)| p) == Some(pass) => {
+                Ok(Target::Block(b))
+            }
+            Ok(_) => Err(("kept outside a pass of `parallel for`".to_owned(), Some(at))),
+            Err(why) => Err(why),
+        }
+    }
+
+    fn propose_anywhere(&self, e: ExprId, c: &Callable, proposer: Proposer) -> Proposal {
         if !c.std && !c.result {
             return Err((format!("made inside `{}`", c.name), None));
         }
@@ -2155,11 +2176,6 @@ impl<'a> Cx<'a> {
         if let Some(call) = self.parallel_call(e) {
             let at = Some(self.body.expr(call).span);
             return Err(("given to a call in `parallel`".to_owned(), at));
-        }
-        // Made by a pass of a `parallel for`, on a worker, which must not grow a region of
-        // the thread that started the loop (spec §22.6).
-        if let Some(at) = self.pass_of(block) {
-            return Err(("made in a pass of `parallel for`".to_owned(), Some(at)));
         }
         // `format!`'s text is the macro's value, so it goes where that value goes. The
         // lambda C++ gets captures by reference, so it reaches the region outside it.

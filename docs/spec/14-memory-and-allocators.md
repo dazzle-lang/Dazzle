@@ -862,9 +862,9 @@ decide whether a program compiles.
   check, and the value goes to the heap.
 - **What code running at the same time receives** is never in a region another thread may
   be growing (§22.6). What it is lent `&mut` is in a shared region. What it is given by
-  value, and what a pass of a `parallel for` makes in its own body, is on the heap. A
-  function the pass calls places what it makes in the worker's own regions, as on any thread.
-  (D-0096, D-0161)
+  value is on the heap. A pass of a `parallel for` places what dies with it in a region of
+  the worker that runs it, and a function the pass calls places what it makes in that
+  worker's regions too, as on any thread. (D-0096, D-0161)
 - **A value's owned parts live where the value lives.** A constructor and `clone` build into
   wherever `self` is placed.
 - **A clone is a value of its own**, placed like any other, never where the value it copies

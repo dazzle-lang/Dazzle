@@ -5,6 +5,10 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A pass's own values in its worker's region (T-0624; 2026-12-13)
+
+What a `parallel for` pass made in its own body went to the heap, even what died with the pass, while what its callees made went to the worker's regions. It is now placed as any loop pass's, in a region the worker opens per pass; only what is kept past the pass keeps the heap. No bench program moved.
+
 ## A struct's hidden fields named (T-0602; 2026-12-13)
 
 §7.3 promised C's layout and was silent about the owner-arena pointer a struct may hold. It

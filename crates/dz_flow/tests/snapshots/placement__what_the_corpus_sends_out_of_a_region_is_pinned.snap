@@ -113,8 +113,7 @@ tests/run/hazards_region_moves
 tests/run/hazards_threads
   src/main.dz:45:21 List<Cell>  shared region: `main`, lent to another thread
   src/main.dz:47:33 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:51:26 String  heap: made in a pass of `parallel for` (line 49)
-  src/main.dz:53:27 List<i64>  heap: made in a pass of `parallel for` (line 49)
+  src/main.dz:51:26 String  heap: passed to `c.items.push`
   src/main.dz:69:17 List<String>  shared region: `main`, lent to another thread
   src/main.dz:70:17 List<String>  shared region: `main`, lent to another thread
   src/main.dz:77:15 Rc<Tex>  heap: a `Weak` can outlive the scope
@@ -169,7 +168,6 @@ tests/run/parallel
 tests/run/parallel_for
   src/main.dz:128:23 List<Enemy>  shared region: `main`, lent to another thread
   src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
-  src/main.dz:167:24 List<i32>  heap: made in a pass of `parallel for` (line 166)
 tests/run/parallel_rc
   src/main.dz:96:15 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:101:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
@@ -244,7 +242,7 @@ tests/run/roguelike_sim
   src/main.dz:445:13 replay  heap: not kept by `let`
   src/main.dz:451:21 List<Game>  shared region: `main`, lent to another thread
   src/main.dz:453:51 String  shared region: `main`, lent to another thread
-  src/main.dz:456:18 play  heap: made in a pass of `parallel for` (line 455)
+  src/main.dz:456:18 play  heap: assigned to `g.said` on every pass of a loop
 tests/run/shared_reads
   src/main.dz:77:17 World  shared region: `main`, lent to another thread
   src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
