@@ -47,7 +47,7 @@ pub fn int_max(i: IntTy) -> &'static str {
 /// function's pointer is never null, so `fn(…)?` is a C function pointer, as a C header's
 /// is, and a struct field or a parameter C declares one of is the same type (spec §15.2,
 /// T-0381). A `view fn` carries its captures beside its code, and is an optional as any.
-pub fn niche(inner: &Ty) -> bool {
+fn fn_niche(inner: &Ty) -> bool {
     matches!(inner, Ty::Fn { view: false, .. })
 }
 
@@ -125,6 +125,24 @@ impl Gen<'_> {
     /// the element itself (T-0449). Not a `&mut` one, which would write the referent where
     /// `xs[i] = r` on a `List<&Unit>` means the slot: that stays a C error, not a wrong
     /// write. Nor one to a trait object, which C holds by value, so `&` of one is its address.
+    /// Whether an optional holding `inner` is `inner`'s own bits, with null for `none`: a
+    /// function pointer (`fn_niche`), or a reference C holds as one pointer, which is never
+    /// null, so `(&T)?` is a `T*` (spec §9.3, D-0138, T-0573). Not `&str` or `&[]T`, which
+    /// C holds as the view itself, nor a trait object, which is two words.
+    pub fn niche(&self, inner: &Ty) -> bool {
+        if fn_niche(inner) {
+            return true;
+        }
+        let mut t = inner;
+        while self.ref_to_ref(t) {
+            let Ty::Ref { inner, .. } = t else { break };
+            t = inner;
+        }
+        let Ty::Ref { inner: referent, .. } = t else { return false };
+        self.trait_object(t).is_none()
+            && !matches!(**referent, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)
+    }
+
     pub fn ref_to_ref(&self, t: &Ty) -> bool {
         matches!(t, Ty::Ref { mutable: false, inner }
             if matches!(**inner, Ty::Ref { .. }) && self.trait_object(inner).is_none())
@@ -254,7 +272,7 @@ impl Gen<'_> {
         if !self.types.declared.contains(name) {
             self.types.declared.insert(name.to_owned());
             if !matches!(t, Ty::Fn { .. })
-                && !matches!(t, Ty::Optional(inner) if niche(inner))
+                && !matches!(t, Ty::Optional(inner) if self.niche(inner))
                 && !matches!(t, Ty::Named { sym, .. } if self.is_enum(*sym))
             {
                 self.types.entry(name).forward = Some(format!("typedef struct {name} {name};"));
@@ -264,7 +282,7 @@ impl Gen<'_> {
         self.types.holding.push(Vec::new());
         let mut def = String::new();
         match t {
-            Ty::Optional(inner) if niche(inner) => {
+            Ty::Optional(inner) if self.niche(inner) => {
                 let v = self.c_ty(inner);
                 let _ = writeln!(def, "typedef {v} {name};");
                 let _ = writeln!(
@@ -358,13 +376,14 @@ impl Gen<'_> {
             }
         }
         let held = self.types.holding.pop().unwrap_or_default();
+        // A function pointer's parameters and result need only be declared, and a struct may
+        // hold a pointer to a function taking itself; so may a reference's referent.
+        let declares_only =
+            matches!(t, Ty::Fn { .. }) || matches!(t, Ty::Optional(inner) if self.niche(inner));
         let entry = self.types.entry(name);
         entry.def = def;
         entry.holds = held;
-        // A function pointer's parameters and result need only be declared, and a struct may
-        // hold a pointer to a function taking itself.
-        entry.declares_only =
-            matches!(t, Ty::Fn { .. }) || matches!(t, Ty::Optional(inner) if niche(inner));
+        entry.declares_only = declares_only;
     }
 
     pub fn is_enum(&self, sym: dz_resolve::SymbolId) -> bool {

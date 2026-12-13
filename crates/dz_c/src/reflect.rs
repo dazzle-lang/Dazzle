@@ -430,7 +430,16 @@ fn describe(g: &mut Gen<'_>, ty: &Ty) -> TypeRow {
         }
         // A function pointer is its own optional, with no `has` to point at (T-0381): a
         // function, which `has_value` and `value_of` refuse rather than read wrongly.
-        Ty::Optional(inner) if crate::types::niche(inner) => {
+        Ty::Optional(inner) if g.niche(inner) => {
+            // A reference is its own optional too (T-0573): still an optional, whose one
+            // field is the reference at offset 0, null when it holds none; `has_value`
+            // reads a row with no `has` that way.
+            if matches!(**inner, Ty::Ref { .. }) {
+                let element = g.reflect_id(inner);
+                row.element = Some(element);
+                row.fields = vec![field("value", element, "0".to_owned())];
+                return TypeRow { kind: "Optional", ..row };
+            }
             row.element = Some(g.reflect_id(inner));
             "Function"
         }

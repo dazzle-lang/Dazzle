@@ -1,0 +1,70 @@
+// An optional reference is one pointer, null for `none` (spec §9.3, D-0138, T-0573): its size,
+// found and not found, `or`, `== none`, `if let` through a `&mut`, and a list of them.
+
+struct Unit {
+    pub hp: i32
+}
+
+fn size<view T>() -> usize {
+    return T::size
+}
+
+fn find(units: &List<Unit>, hp: i32) -> (&Unit)? in units@items {
+    for &u in units {
+        if u.hp == hp {
+            return u
+        }
+    }
+    return none
+}
+
+fn strongest(units: &mut List<Unit>) -> (&mut Unit)? in units@items {
+    let mut best: usize? = none
+    for i in 0..units.len() {
+        if best == none || units[i].hp > units[best or 0].hp {
+            best = i
+        }
+    }
+    let i = best or return none
+    return &mut units[i]
+}
+
+// Reflection still sees an optional, though it is the pointer alone.
+fn reflected(o: &(&Unit)?) -> bool {
+    let t = typeof<(&Unit)?>()
+    let p: ^(&Unit)? = o
+    return t.kind() == TypeKind::Optional && unsafe { t.has_value(p as ^u8) }
+}
+
+fn hp_of(u: (&Unit)?) -> i32 {
+    if let &x = u {
+        return x.hp
+    }
+    return -1
+}
+
+fn main() {
+    let mut units = List<Unit>()
+    units.push(Unit{ hp: 3 })
+    units.push(Unit{ hp: 9 })
+    println!("sizes {} {} {}", size<(&Unit)?>(), size<(&mut Unit)?>(), size<i32?>())
+    let a = find(&units, 9)
+    let b = find(&units, 4)
+    println!("found {} {}", hp_of(a), hp_of(b))
+    println!("none? {} {}", a == none, b == none)
+    println!("reflected {} {}", reflected(&a), reflected(&b))
+    let hp = (find(&units, 3) or return).hp
+    println!("or {}", hp)
+    if let &mut s = strongest(&mut units) {
+        s.hp += 100
+    }
+    println!("after {} {}", units[0].hp, units[1].hp)
+    let mut empty = List<Unit>()
+    println!("empty {}", strongest(&mut empty) == none)
+    let mut slots: List<(&Unit)?> = List<(&Unit)?>()
+    slots.push(find(&units, 3))
+    slots.push(none)
+    for s in slots {
+        println!("slot {}", hp_of(s))
+    }
+}

@@ -147,6 +147,10 @@ pub struct Type {
         if row.kind != TypeKind::Optional {
             panic!("`has_value` of `{}`, which is no optional", row.name, loc)
         }
+        // An optional reference is the pointer alone, null for none (T-0573).
+        if row.fields.len == 1 {
+            return unsafe { reflect_word(value, 0) != 0 }
+        }
         return unsafe { ((value as usize + row.fields[1].offset()) as ^bool)^ }
     }
 

@@ -2099,7 +2099,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // as the C++ output's `Opt::set` does (T-0222), rather than built as an optional of
         // its own and copied in whole, which GCC moved through the stack twice.
         let in_place = op == AssignOp::Assign
-            && matches!(&ty, Ty::Optional(inner) if **inner == vt && !crate::types::niche(inner))
+            && matches!(&ty, Ty::Optional(inner) if **inner == vt && !self.g.niche(inner))
             && !self.ctor_init_targets.contains(&target);
         let v = if op == AssignOp::Assign && !in_place { self.coerce(v, &vt, &ty) } else { v };
         let place = self.place(target);
@@ -3295,8 +3295,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                     || self.g.mangle(from) == self.g.mangle(inner) =>
             {
                 let v = self.coerce(v, from, inner);
-                // A function pointer is its own optional (T-0381).
-                if crate::types::niche(inner) {
+                // A function pointer is its own optional (T-0381), and so is a reference
+                // (T-0573), which is never null: the C compiler is told, so that `if let`
+                // on what a map's `get_mut` gave folds as the `has` it replaced did.
+                if self.g.niche(inner) {
+                    if !matches!(inner.as_ref(), Ty::Ref { .. }) {
+                        return v;
+                    }
+                    let v = if v.is_simple() { v } else { self.temp_of(inner, v) };
+                    self.push(Stmt::Expr(Expr::call(
+                        "DZ_ASSUME",
+                        vec![Expr::binary("!=", v.clone(), Expr::raw("NULL"))],
+                    )));
                     return v;
                 }
                 let c = self.g.c_ty(to);
@@ -3821,7 +3831,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     // holds it.
                     Ty::Optional(inner) => {
                         let bt = self.body.local(binding).ty.clone();
-                        let (has, v) = opt_parts(o.clone(), inner);
+                        let (has, v) = opt_parts(o.clone(), self.g.niche(inner));
                         let points = matches!(&bt, Ty::Ref { inner: b, .. } if !is_view(b))
                             && self.g.trait_object(&bt).is_none()
                             && !matches!(**inner, Ty::Ref { .. });
@@ -3845,7 +3855,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     // reference itself, the value otherwise.
                     Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
                         let Ty::Optional(held) = &**inner else { unreachable!() };
-                        let (has, v) = opt_parts(o.clone().deref(), held);
+                        let (has, v) = opt_parts(o.clone().deref(), self.g.niche(held));
                         let by_ref = matches!(self.body.local(binding).ty, Ty::Ref { .. });
                         (has, if by_ref { v.addr() } else { v })
                     }
@@ -4153,14 +4163,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         let o = if o.is_simple() { o } else { self.temp_of(&oty, o) };
         let (ok, value, error) = match &oty {
             Ty::Optional(inner) => {
-                let (has, value) = opt_parts(o.clone(), inner);
+                let (has, value) = opt_parts(o.clone(), self.g.niche(inner));
                 (has, value, None)
             }
             // A `&T?` is read through: the checker allows it only for a copyable optional,
             // so the value is copied out (18.35).
             Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
                 let Ty::Optional(held) = &**inner else { unreachable!() };
-                let (has, value) = opt_parts(o.clone().deref(), held);
+                let (has, value) = opt_parts(o.clone().deref(), self.g.niche(held));
                 (has, value, None)
             }
             Ty::Fallible(_) => {
@@ -5627,7 +5637,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             }
                             _ => o,
                         };
-                        let (has, _) = opt_parts(o, inner);
+                        let (has, _) = opt_parts(o, self.g.niche(inner));
                         if op == BinaryOp::Eq {
                             Expr::Unary("!", Box::new(has))
                         } else {
@@ -8146,9 +8156,9 @@ fn shared_name(id: BlockId) -> String {
 
 /// Whether the optional `o`, holding an `inner`, holds one, and the value it holds: its
 /// `has` and `value`, or for a function pointer, which is its own optional, whether it is
-/// null and itself (`types::niche`, T-0381).
-fn opt_parts(o: Expr, inner: &Ty) -> (Expr, Expr) {
-    if crate::types::niche(inner) {
+/// null and itself (`Gen::niche`, T-0381, T-0573).
+fn opt_parts(o: Expr, niche: bool) -> (Expr, Expr) {
+    if niche {
         (Expr::binary("!=", o.clone(), Expr::raw("NULL")), o)
     } else {
         (o.clone().field("has"), o.field("value"))

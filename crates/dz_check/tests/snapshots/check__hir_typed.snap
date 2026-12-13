@@ -22865,6 +22865,21 @@ body method Type::has_value -> bool
                   call-method Formatter::message_text: &str
                     local _6 fmt·: Formatter
                   local _5 arg·: SourceLocation
+    if: void
+      binary ==: bool
+        len: usize
+          field #5: &[]FieldInfo
+            local _3 row: &TypeRow
+        int 1: usize
+      block
+        return: !
+          block-value: bool
+            block
+              binary !=: bool
+                call reflect_word: usize
+                  local _1 value: ^u8
+                  int 0: usize
+                int 0: usize
     return: !
       block-value: bool
         block

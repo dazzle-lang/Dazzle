@@ -222,6 +222,23 @@ static inline size_t dz_passes_inclusive(uint64_t apart) {
 #else
 #define DZ_UNREACHABLE() dz_unreachable()
 #endif
+/* What the compiler knows and C cannot see: a reference is never null, so one made an
+   optional reference, which is the pointer itself (T-0573), tells the C compiler so; else a
+   map's `get_mut` inlined into `if let` tested `&values[slot]` against null, which `has`
+   had folded away. */
+#if defined(__TINYC__)
+#define DZ_ASSUME(c) ((void)0)
+#elif defined(__clang__)
+#define DZ_ASSUME(c) __builtin_assume(c)
+#elif defined(__GNUC__) && __GNUC__ >= 13
+#define DZ_ASSUME(c) __attribute__((assume(c)))
+#elif defined(__GNUC__)
+#define DZ_ASSUME(c) do { if (!(c)) __builtin_unreachable(); } while (0)
+#elif defined(_MSC_VER)
+#define DZ_ASSUME(c) __assume(c)
+#else
+#define DZ_ASSUME(c) ((void)0)
+#endif
 void dz_process_start(int argc, char** argv);
 
 /// The bounds checks every `xs[i]` and `xs[lo..hi]` goes through, inlined in every build,

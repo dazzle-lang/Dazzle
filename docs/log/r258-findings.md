@@ -5,6 +5,17 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An optional reference is one pointer (T-0573; 2026-12-13)
+
+§9.3 and D-0138 said `(&T)?` is one pointer, null for none; the C wrote `{ bool has; T* value; }`.
+The niche T-0381 made for function pointers now covers a reference C holds as one pointer
+(`Gen::niche`), so every optional reference in a struct, a list or a map's `get` is half the
+size. The first cut cost `words` and `ecs_frames` 1% in instructions with clang: the flag
+had been a constant `true` that clang folded after inlining `get_mut_str`, and a pointer
+built as `&m_values[slot]` it could not prove non-null. `DZ_ASSUME(p != NULL)` where a
+reference becomes an optional one says what the compiler knows, and clang is back to the same
+count on every program. Reflection keeps calling it an optional. Measurements in the task.
+
 ## A block is a value (T-0626, r275; 2026-12-13)
 
 The user's call: keep `{ … }` as a value in ordinary code, which the parser and the checker

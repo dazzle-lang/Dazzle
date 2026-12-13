@@ -1,0 +1,9 @@
+sizes 8 8 8
+found 9 -1
+none? false true
+reflected true false
+or 3
+after 3 109
+empty true
+slot 3
+slot -1
