@@ -7305,7 +7305,66 @@ impl<'a, 'c> Body<'a, 'c> {
                 (ty, a, b)
             }
         };
+        if matches!(op, Eq | Ne | Lt | Gt | Le | Ge) && self.same_place(a.id, b.id) {
+            self.warn_self_compared(op, lhs, &a.ty, span);
+        }
         self.mk(e, ty, hir::ExprKind::Binary { op, lhs: a.id, rhs: b.id })
+    }
+
+    /// Whether `a` and `b` read one place: a local, or a path of fields and dereferences
+    /// from it (T-0622). An index is not one, since it may fail.
+    fn same_place(&self, a: hir::ExprId, b: hir::ExprId) -> bool {
+        use hir::ExprKind as K;
+        match (self.hir.kind(a), self.hir.kind(b)) {
+            (K::Local(x), K::Local(y)) => x == y,
+            (K::Field { base: x, index: i }, K::Field { base: y, index: j })
+            | (K::TupleIndex { base: x, index: i }, K::TupleIndex { base: y, index: j }) => {
+                let (x, y, same) = (*x, *y, i == j);
+                same && self.same_place(x, y)
+            }
+            (K::Deref(x), K::Deref(y)) => {
+                let (x, y) = (*x, *y);
+                self.same_place(x, y)
+            }
+            _ => false,
+        }
+    }
+
+    /// `x == x`: a comparison whose answer does not depend on the value, as Clippy's
+    /// `eq_op` warns (T-0622). On a float, `x != x` is how C asks for a NaN, and Dazzle
+    /// asks with `x.is_nan()`.
+    fn warn_self_compared(&mut self, op: BinaryOp, lhs: &Expr, ty: &Ty, span: Span) {
+        use BinaryOp::*;
+        let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
+        let Some(text) = file.text().get(lhs.span.start as usize..lhs.span.end as usize) else {
+            return;
+        };
+        let text = text.to_owned();
+        let o = op.as_str();
+        let float = matches!(self.subst(ty).peeled_refs(), Ty::Float(_));
+        let label = match (float, op) {
+            (true, Eq | Le | Ge) => "`true` unless it is NaN".to_owned(),
+            (true, Ne) => "`true` only when it is NaN".to_owned(),
+            (_, Eq | Le | Ge) => "always `true`".to_owned(),
+            _ => "always `false`".to_owned(),
+        };
+        let mut d = dz_diag::Diagnostic::warning(
+            codes::SELF_COMPARED,
+            format!("`{text}` is compared with itself"),
+        )
+        .at(self.cx.file, span, label);
+        d = match (float, op) {
+            (true, Eq | Ne) => {
+                let ask =
+                    if op == Eq { format!("!{text}.is_nan()") } else { format!("{text}.is_nan()") };
+                d.with_help(format!("to ask whether it is NaN, write `{ask}`"))
+            }
+            _ => d.with_help(format!(
+                "`{o}` with the same value on both sides does not depend on it: compare it with \
+                 another value, or write the answer"
+            )),
+        };
+        self.cx.diags.push(d);
     }
 
     /// `0.5 * x`: a number written on the left of an operator, with nothing else to type it,

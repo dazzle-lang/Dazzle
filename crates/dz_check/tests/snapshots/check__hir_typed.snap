@@ -36978,7 +36978,7 @@ body fn last_word -> &str
             str "m": &str
           binary <=: bool
             local _3 first: &str
-            local _3 first: &str
+            local _0 line: &str
         block
           call larger: &str
             local _3 first: &str

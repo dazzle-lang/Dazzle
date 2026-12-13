@@ -1,0 +1,28 @@
+// expect: DZ0923, DZ0923, DZ0923, DZ0923, DZ0923
+//
+// A value compared with itself, whose answer does not depend on it (T-0622): a local, a
+// field, a part through a reference, a function value, and a float, where the help says
+// `x.is_nan()`. A warning each. Two different values, an element read twice (an index may
+// fail), and a call made twice, which may answer differently, are not.
+
+struct P {
+    pub hp: i32
+    pub at: (i32, i32)
+}
+
+fn id(x: i32) -> i32 {
+    return x
+}
+
+fn main() {
+    let x = 3
+    let y = 4
+    let f = 0.5
+    let p = P{ hp: 1, at: (2, 3) }
+    let r = &p
+    let g = id
+    let mut xs = List<i32>()
+    xs.push(1)
+    println!("{} {} {} {} {}", x == x, p.hp < p.hp, r.at.1 >= r.at.1, g == g, f != f)
+    println!("{} {} {}", x == y, xs[0] == xs[0], xs.len() == xs.len())
+}

@@ -769,3 +769,6 @@ pub const DEFAULT_NOT_TRAILING: &str = "DZ0921";
 /// "the same" has no one meaning. Two plain `fn` values compare as the functions they name
 /// (spec §5.4, T-0612).
 pub const VIEW_FN_COMPARED: &str = "DZ0922";
+/// A warning: a value compared with itself, `x == x`, whose answer does not depend on it. On
+/// a float, `x != x` asks whether it is NaN, which `x.is_nan()` says (T-0622).
+pub const SELF_COMPARED: &str = "DZ0923";

@@ -3705,7 +3705,7 @@ fn last_word(line: &str) -> &str in line {
     }
     words.sort()
     let first: &str = words[0]
-    return if first < "m" && first <= first { larger(first, line) } else { words[words.len() - 1] }
+    return if first < "m" && first <= line { larger(first, line) } else { words[words.len() - 1] }
 }
 
 // Closures (spec §7.8): parameters typed from the `view fn` they are passed as, or written;

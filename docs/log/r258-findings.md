@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A value compared with itself is a warning (T-0622, DZ0923; 2026-12-13)
+
+`x == x` went to C as written, and clang and gcc warned through `#line` at the Dazzle line,
+which invariant 7 forbids. The user chose Clippy's way (`eq_op`): Dazzle warns, DZ0923, with
+`x.is_nan()` as the help on a float, and the C is the answer, `true` or `false`, wherever C
+would have compared with its operator. A float is compared as written: `f == f` is false for a
+NaN, and neither compiler warns about it.
+
 ## A literal `let` in a block takes the block's type (T-0627, r276; 2026-12-13)
 
 T-0475 typed `let w = 2` by its first use, and a block's value was not one: `{ let w = 2; w }`

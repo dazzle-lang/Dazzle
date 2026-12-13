@@ -2686,3 +2686,28 @@ fn main() {
     println!("{}", same(id, id))
 }
 ```
+
+## DZ0923
+
+A value is compared with itself, so the answer does not depend on it: `x == x` is always
+`true` and `x < x` always `false`. It is a warning, since it is most often another
+variable meant on one side. On a float, `x == x` is `false` for a NaN, and `x != x` is how C
+asks whether a value is one: Dazzle asks with `x.is_nan()`.
+
+```dz
+fn main() {
+    let total = 0.0 / 0.0
+    if total != total {
+        println!("not a number")
+    }
+}
+```
+
+```dz
+fn main() {
+    let total = 0.0 / 0.0
+    if total.is_nan() {
+        println!("not a number")
+    }
+}
+```

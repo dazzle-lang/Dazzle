@@ -29,6 +29,12 @@ Operators bind in this order, highest first:
 **Comparison does not chain.** `a < b < c` is an error (DZ0205), where C reads it as
 `(a < b) < c`, a silent bug.
 
+**A value compared with itself is a warning**, `DZ0923`: `x == x`, `p.hp < p.hp` or `f == f`
+does not depend on the value, and is most often another variable meant on one side. The
+operands are one local, or one path of fields and dereferences from it; an element read twice
+is not, nor a call made twice. A float's `x != x` is how C asks whether `x` is NaN, which
+Dazzle asks with `x.is_nan()`, and the warning says so.
+
 **A bitwise operator mixed with a comparison needs parentheses.** `(a & b) == c`
 says what it means; `a & b == c` is refused (DZ0222), and so are `|` and `^^` beside any
 comparison, on either side. Dazzle binds `&` tighter than `==`, as the table says, so the

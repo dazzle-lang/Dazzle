@@ -5575,6 +5575,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                     BinaryOp::Le => "<=",
                     _ => ">=",
                 };
+                // `x == x` where C compares with its own operator: its answer, which Dazzle
+                // warned about (DZ0923), so the C compiler has nothing to warn of (T-0622).
+                // Not a float's, whose `x == x` is false for a NaN, and which C does not warn
+                // about; nor a type whose `==` is a function, which may say anything.
+                let itself = !matches!(peeled, Ty::Float(_)) && same_place(self.body, lhs, rhs);
+                let sym_or_answer = |a: Expr, b: Expr| {
+                    if itself {
+                        let always = matches!(op, BinaryOp::Eq | BinaryOp::Le | BinaryOp::Ge);
+                        Expr::raw(if always { "true" } else { "false" })
+                    } else {
+                        Expr::binary(sym, a, b)
+                    }
+                };
                 match &peeled {
                     // Equality is the lengths first, then one `memcmp`: no three-way order,
                     // which costs a call and the comparison of lengths after it (T-0341).
@@ -5594,7 +5607,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Ptr { .. } | Ty::OwnPtr { .. }
                         if self.g.trait_object(&peeled).is_some() =>
                     {
-                        Expr::binary(sym, a.field("data"), b.field("data"))
+                        sym_or_answer(a.field("data"), b.field("data"))
                     }
                     Ty::Int(_)
                     | Ty::Float(_)
@@ -5602,11 +5615,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     | Ty::Char
                     | Ty::Ptr { .. }
                     | Ty::OwnPtr { .. }
-                    | Ty::RawCStr => Expr::binary(sym, a, b),
-                    Ty::Named { sym: s, .. } if self.g.is_enum(*s) => Expr::binary(sym, a, b),
+                    | Ty::RawCStr => sym_or_answer(a, b),
+                    Ty::Named { sym: s, .. } if self.g.is_enum(*s) => sym_or_answer(a, b),
                     // Two plain functions, as the C pointers they are: the same function or
                     // not (spec §5.4, T-0612). The checker refuses a `view fn` and an order.
-                    Ty::Fn { view: false, .. } => Expr::binary(sym, a, b),
+                    Ty::Fn { view: false, .. } => sym_or_answer(a, b),
                     Ty::Optional(inner)
                         if matches!(self.body.expr(rhs).kind, ExprKind::NoneOpt)
                             || matches!(self.body.expr(lhs).kind, ExprKind::NoneOpt) =>
@@ -8269,5 +8282,21 @@ fn builtin_field(t: &Ty, index: usize) -> &'static str {
     match format!("{:?}", t.peeled()).as_str() {
         "Builtin(Error)" => ["code", "message", "location"].get(index).copied().unwrap_or("code"),
         _ => ["file", "function", "line", "column"].get(index).copied().unwrap_or("line"),
+    }
+}
+
+/// Whether `a` and `b` read one place, a local or a path of fields and dereferences from it,
+/// which reading twice gives one value: `x == x`, `p.hp < p.hp` (T-0622). An index is not
+/// one, since it may fail.
+pub(crate) fn same_place(body: &dz_hir::Body, a: dz_hir::ExprId, b: dz_hir::ExprId) -> bool {
+    use dz_hir::ExprKind as K;
+    match (&body.expr(a).kind, &body.expr(b).kind) {
+        (K::Local(x), K::Local(y)) => x == y,
+        (K::Field { base: x, index: i }, K::Field { base: y, index: j })
+        | (K::TupleIndex { base: x, index: i }, K::TupleIndex { base: y, index: j }) => {
+            i == j && same_place(body, *x, *y)
+        }
+        (K::Deref(x), K::Deref(y)) => same_place(body, *x, *y),
+        _ => false,
     }
 }

@@ -1,0 +1,23 @@
+// A value compared with itself: Dazzle warns (DZ0923, T-0622), and the C is written so that
+// neither clang nor gcc does, which this test's build checks. A float is compared as written,
+// since `f == f` is false for a NaN.
+
+struct P {
+    pub hp: i32
+    pub at: (i32, i32)
+}
+
+fn id(x: i32) -> i32 {
+    return x
+}
+
+fn main() {
+    let x = 3
+    let f = 0.0 / 0.0
+    let p = P{ hp: 1, at: (2, 3) }
+    let r = &p
+    let g = id
+    let xs = List<i32>()
+    println!("{} {} {} {} {} {}", x == x, f != f, p.hp < p.hp, r.at.1 >= r.at.1, g == g, f == f)
+    println!("{}", xs.len() == xs.len())
+}
