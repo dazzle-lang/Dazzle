@@ -46,9 +46,10 @@ creatures, `quest` to list the quests or finish one, `power` to see how hard eac
 bolt and trap strikes or change one (`power dart = 3d6`; the formulas are
 [`game/data/powers.txt`](game/data/powers.txt)), `tactics` to show a creature's behaviour
 tree, `odds` for how likely each treasure and each thing standing in a room is at a depth
-(they are [`game/data/odds.txt`](game/data/odds.txt)), and `help`. A line that does not
-parse says why in the log and changes nothing. Each line is an action like any other, so a
-saved game and a replay carry it.
+(they are [`game/data/odds.txt`](game/data/odds.txt)), `inspect` to show yourself, the
+nearest creature of a kind, or the odds, field by field, read through the type table, and
+`help`. A line that does not parse says why in the log and changes nothing. Each line is an
+action like any other, so a saved game and a replay carry it.
 
 Over the map, what each action did is shown for half a second: a number rising from whoever
 was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and

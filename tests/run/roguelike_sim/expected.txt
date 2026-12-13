@@ -98,6 +98,7 @@ console: help: quest | quest done <number>: lists the quests, or finishes one
 console: help: power [name] [= formula]: lists how hard each spell, bolt and trap strikes, or changes one: `power dart = 3d6`
 console: help: tactics [creature]: lists who fights with tactics, or shows a creature's behaviour tree
 console: help: odds [depth]: how likely each treasure and each thing standing in a room is, here or at a depth
+console: help: inspect [creature | odds]: shows yourself, the nearest creature in sight of a kind, or the odds, field by field
 console: help: help [command]: lists the commands, or says what one does
 console: help summon: summon <creature> [count]: calls up creatures beside you, awake
 console: give arrows 20: 20 arrows appear in your quiver.
@@ -108,6 +109,46 @@ console: give wand of frost: A wand of frost appears in your pack.
 console: reveal: The level lies open to you: 848 places more.
 console: heal: You are healed by 0, to 30 of 30, and 0 harms cured.
 console: summon rat 3: 3 answer the call: rat.
+console: inspect rat: the rat (Actor):
+console: inspect rat:   breed: Rc<Breed>
+console: inspect rat:   at: { x: 36, y: 22 }
+console: inspect rat:   hp: 4
+console: inspect rat:   max_hp: 4
+console: inspect rat:   attack: 2
+console: inspect rat:   defense: 0
+console: inspect rat:   mind: Hunting { last_seen: { x: 36, y: 23 }, patience: 12 }
+console: inspect rat:   pack: []
+console: inspect rat:   wielded: none
+console: inspect rat:   worn: none
+console: inspect rat:   launcher: none
+console: inspect rat:   effects: []
+console: inspect rat:   trail: []
+console: inspect rat:   gold: 0
+console: inspect rat:   xp: 0
+console: inspect rat:   level: 1
+console: inspect rat:   band: Rc<Band>
+console: inspect rat:   chief: false
+console: inspect rat:   ally: false
+console: inspect: you (Actor):
+console: inspect:   breed: Rc<Breed>
+console: inspect:   at: { x: 36, y: 23 }
+console: inspect:   hp: 30
+console: inspect:   max_hp: 30
+console: inspect:   attack: 3
+console: inspect:   defense: 1
+console: inspect:   mind: Asleep
+console: inspect:   pack: [{ name: "arrows", kind: Ammo { count: 26 } }, { name: "ring mail", kind: Armor { defense: 2 } }, { name: "healing potion", kind: Potion { heal: 8 } }, { name: "healing potion", kind: Potion { heal: 8 } }, and 1 more]
+console: inspect:   wielded: none
+console: inspect:   worn: 1
+console: inspect:   launcher: none
+console: inspect:   effects: []
+console: inspect:   trail: []
+console: inspect:   gold: 80
+console: inspect:   xp: 13
+console: inspect:   level: 1
+console: inspect:   band: Rc<Band>
+console: inspect:   chief: false
+console: inspect:   ally: false
 console: quest: 1. slay 5 of the cave spider: 0 of 5, for 40 gold
 console: quest: 2. reach level 6: 1 of 6, for 60 gold
 console: quest: 3. see 2400 places: 287 of 2400, for 48 gold
@@ -176,6 +217,9 @@ console: odds 6:   altar 16%
 console: odds 6:   cage 7%
 console: odds 6:   chest 29%
 console: odds 6:   obelisk 18%
+console: inspect odds: the odds (Chances):
+console: inspect odds:   treasure: { rows: [{ what: Gold, base: 30, from: 1, per: -2 }, { what: Healing, base: 15, from: 1, per: 1 }, { what: Elixir, base: 10, from: 2, per: 1 }, { what: Scroll, base: 17, from: 1, per: 0 }, and 5 more] }
+console: inspect odds:   sites: { rows: [{ what: Fountain, base: 32, from: 1, per: 0 }, { what: Altar, base: 18, from: 2, per: 0 }, { what: Cage, base: 8, from: 1, per: 0 }, { what: Chest, base: 32, from: 1, per: 0 }, and 1 more] }
 console: give: give: which thing?
 console: give unicorn: give: no thing is called `unicorn`
 console: give dagger 0: give: a count must be from 1 to 1000, not 0
@@ -199,11 +243,12 @@ console: tactics rat: tactics: the rat fights as it finds, with no tactics
 console: tactics unicorn: tactics: no creature is called `unicorn`
 console: odds 9: odds: the levels go from 1 to 6
 console: odds deep: odds: `deep` is not a depth
+console: inspect unicorn: inspect: you see no unicorn here
 console: frobnicate: No command is called `frobnicate`: `help` lists them.
 console: help frobnicate: help: no command is called `frobnicate`
 console: : An empty line does nothing: `help` lists the commands.
 console: up from level 6 to 5, on its stairs down true
-console: 51 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
+console: 55 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On floor.

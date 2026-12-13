@@ -1,0 +1,248 @@
+// Inspect (T-0138): the console's `inspect` shows a creature, the player, or the odds, field
+// by field, the way an editor's inspector does. Nothing here knows an `Actor`: it walks any
+// value through the type table (spec §13), so a field added to a creature shows up with no
+// change here. The pointer and its `Type` travel together; reading through them is `unsafe`,
+// and each function that does says why it is sound.
+
+/// How deep into a value's fields the inspector goes before it writes `…` for a struct, a
+/// union's fields or a list: a number or a name is always written.
+const INSPECT_DEPTH: i32 = 3
+
+/// The most of a list's elements written out; the rest are counted.
+const INSPECT_ITEMS: usize = 4
+
+/// `value` + `offset`: where a field of the value at `value` is.
+fn field_at(value: ^u8, offset: usize) -> ^u8 in value@* {
+    // An offset the type table gave for this value's type, so it is inside the value.
+    return unsafe {
+        (value as usize + offset) as ^u8
+    }
+}
+
+/// The integer of kind `kind` at `value`.
+fn integer_at(value: ^u8, kind: TypeKind) -> i64 {
+    // The caller read `kind` from the value's own type.
+    return unsafe {
+        switch kind {
+            case I8 {
+                (value as ^i8)^ as i64
+            }
+            case I16 {
+                (value as ^i16)^ as i64
+            }
+            case I32 {
+                (value as ^i32)^ as i64
+            }
+            case I64, Isize {
+                (value as ^i64)^
+            }
+            case U8 {
+                (value as ^u8)^ as i64
+            }
+            case U16 {
+                (value as ^u16)^ as i64
+            }
+            case U32 {
+                (value as ^u32)^ as i64
+            }
+            default {
+                (value as ^u64)^ as i64
+            }
+        }
+    }
+}
+
+/// The public fields of a value as `{ name: value, … }`, or its type's name if it has none
+/// a reader may name, as a `Weak` has not.
+fn inspect_fields(
+    out: &mut String,
+    value: ^u8,
+    t: Type,
+    all: &[]FieldInfo,
+    depth: i32
+) kills out@text {
+    if depth > INSPECT_DEPTH {
+        out += "{…}"
+        return
+    }
+    let mut first = true
+    for &f in all {
+        if !f.is_public() {
+            continue
+        }
+        out += if first {
+            "{ "
+        } else {
+            ", "
+        }
+        first = false
+        out += format!("{}: ", f.name())
+        inspect_value(out, field_at(value, f.offset()), f.field_type(), depth + 1)
+    }
+    if first {
+        out += t.name()
+    } else {
+        out += " }"
+    }
+}
+
+/// The elements of a list or an array, the first few of them.
+fn inspect_items(out: &mut String, value: ^u8, t: Type, depth: i32) kills out@text {
+    // `t` is the value's own type, a list or an array, which `count` and `element` read.
+    let n = unsafe {
+        t.count(value)
+    }
+    if depth > INSPECT_DEPTH && n > 0 {
+        out += format!("[{} …]", n)
+        return
+    }
+    out += "["
+    for i in 0..n.min(INSPECT_ITEMS) {
+        if i > 0 {
+            out += ", "
+        }
+        inspect_value(out, unsafe {
+            t.element(value, i)
+        }, t.element_type(), depth + 1)
+    }
+    if n > INSPECT_ITEMS {
+        out += format!(", and {} more", n - INSPECT_ITEMS)
+    }
+    out += "]"
+}
+
+/// The value of type `t` at `value`, on one line.
+pub fn inspect_value(out: &mut String, value: ^u8, t: Type, depth: i32) kills out@text {
+    switch t.kind() {
+        case Struct {
+            if t == typeof<String>() {
+                // A `String` is shown as its text: the type says it is one.
+                let text: &String = unsafe {
+                    &(value as ^String)^
+                }
+                out += format!("\"{}\"", text)
+            } else if t.generic_type() == typeof<List>() {
+                inspect_items(out, value, t, depth)
+            } else if t.generic_type() == typeof<Rc>() {
+                // Shared, and not walked: what it points to is another's to show.
+                out += t.name()
+            } else {
+                inspect_fields(out, value, t, t.fields(), depth)
+            }
+        }
+        case Bool {
+            out += if unsafe {
+                (value as ^bool)^
+            } {
+                "true"
+            } else {
+                "false"
+            }
+        }
+        case Char {
+            out += format!("'{}'", unsafe {
+                (value as ^char)^
+            })
+        }
+        case F32 {
+            out += format!("{}", unsafe {
+                (value as ^f32)^
+            })
+        }
+        case F64 {
+            out += format!("{}", unsafe {
+                (value as ^f64)^
+            })
+        }
+        case Str {
+            out += format!("\"{}\"", unsafe {
+                (value as ^const &str)^
+            })
+        }
+        case Enum {
+            let n = integer_at(value, t.element_type().kind())
+            for &v in t.variants() {
+                if v.value() == n {
+                    out += v.name()
+                }
+            }
+        }
+        case Union {
+            // Which variant is held is the `u32` at the tag's offset.
+            let tag = unsafe {
+                (field_at(value, t.tag_offset()) as ^u32)^
+            } as i64
+            for &v in t.variants() {
+                if v.value() == tag {
+                    out += v.name()
+                    if v.fields().len() > 0 {
+                        out += " "
+                        inspect_fields(out, value, t, v.fields(), depth)
+                    }
+                }
+            }
+        }
+        case Optional {
+            // `t` is the optional's own type, which says whether it holds a value.
+            if unsafe {
+                t.has_value(value)
+            } {
+                inspect_value(out, unsafe {
+                    t.value_of(value)
+                }, t.element_type(), depth)
+            } else {
+                out += "none"
+            }
+        }
+        case Array, Slice {
+            inspect_items(out, value, t, depth)
+        }
+        case I8, I16, I32, I64, Isize, U8, U16, U32, U64, Usize {
+            out += format!("{}", integer_at(value, t.kind()))
+        }
+        default {
+            out += t.name()
+        }
+    }
+}
+
+/// Any value as an inspector shows it: its type, then each public field on a line of its own.
+pub fn inspect<view T>(value: &T, what: &str) -> String {
+    let t = typeof<T>()
+    let p: ^T = value
+    let start = unsafe {
+        p as ^u8
+    }
+    let mut out = format!("{} ({}):\n", what, t.name())
+    for &f in t.fields() {
+        if !f.is_public() {
+            continue
+        }
+        out += format!("  {}: ", f.name())
+        inspect_value(&mut out, field_at(start, f.offset()), f.field_type(), 1)
+        out += "\n"
+    }
+    return out
+}
+
+impl World {
+    /// The living creature called `name` nearest the player, among those they can see.
+    pub fn nearest_named(&self, name: &str) -> Key<Actor>? {
+        let hero_at = self.hero().at
+        let mut best: Key<Actor>? = none
+        let mut best_apart = 0
+        for i in 0..actors.len() {
+            let key = actors.key_at(i)
+            let a = actors.get(key) or continue
+            if key == player || a.name().as_str() != name || !map.is_visible(a.at) {
+                continue
+            }
+            let apart = a.at.distance(hero_at)
+            if best == none || apart < best_apart {
+                best = key
+                best_apart = apart
+            }
+        }
+        return best
+    }
+}

@@ -73,6 +73,12 @@ pub fn commands() -> List<Command> {
         run: odds,
     })
     out.push(Command{
+        name: "inspect",
+        usage: "inspect [creature | odds]",
+        help: "shows yourself, the nearest creature in sight of a kind, or the odds, field by field",
+        run: inspect_command,
+    })
+    out.push(Command{
         name: "help",
         usage: "help [command]",
         help: "lists the commands, or says what one does",
@@ -360,6 +366,21 @@ fn odds(w: &mut World, args: &str) !-> String {
     let treasure = odds_text(&w.odds.treasure, depth, treasure_word)
     let sites = odds_text(&w.odds.sites, depth, site_word)
     return format!("On level {}, what is found:\n{}and what stands in a room:\n{}", depth, treasure, sites)
+}
+
+/// `inspect`, `inspect <creature>` or `inspect odds`: read through the type table
+/// (`inspect.dz`), which knows no more of an actor than of anything else.
+fn inspect_command(w: &mut World, args: &str) !-> String {
+    let text = args.trim()
+    if text.len() == 0 {
+        return inspect(w.hero(), "you")
+    }
+    if text == "odds" {
+        return inspect(&w.odds, "the odds")
+    }
+    let key = w.nearest_named(text) or return error("you see no {} here", text)
+    let a = w.actors.get(key) or unreachable
+    return inspect(a, format!("the {}", text).as_str())
 }
 
 /// `help`, or `help <command>`.
