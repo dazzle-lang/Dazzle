@@ -150,57 +150,66 @@ fn wand(bolt: Bolt, charges: i32) -> Item {
     }
 }
 
-/// Something to find at `depth`: better gear, and more gold, the deeper it lies. The gear
-/// is the armoury's (`data/gear.txt`).
-pub fn random_item(depth: i32, rng: &mut Rng, armoury: &Armoury) -> Item {
-    let pick = rng.range(0, 100)
-    if pick < 30 {
-        return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: rng.roll(depth + 1, 8) } }
-    }
-    if pick < 45 {
-        if depth >= 3 && rng.chance(40) {
-            return potion(20, "strong healing potion")
-        }
-        return potion(8, "healing potion")
-    }
-    if pick < 55 {
-        return elixir(switch rng.range(0, 4) {
-            case 0 { Effect::Hasted }
-            case 1 { Effect::Mighty }
-            case 2 { Effect::Shielded }
-            default { Effect::Regenerating }
-        })
-    }
-    if pick < 72 {
-        let spell = switch rng.range(0, 7) {
-            case 0 { Spell::Lightning }
-            case 1 { Spell::Fireball }
-            case 2 { Spell::Teleport }
-            case 3 { Spell::Mapping }
-            case 4 { Spell::Slumber }
-            case 5 { Spell::Blink }
-            default { Spell::Firestorm }
-        }
-        return scroll(spell)
-    }
-    if pick < 78 {
-        return arrows(rng.range(4, 12))
-    }
+/// Something to find at `depth`, of a kind drawn from `treasure` (`data/odds.txt`): better
+/// gear, and more gold, the deeper it lies. The gear is the armoury's (`data/gear.txt`).
+pub fn random_item(
+    depth: i32,
+    rng: &mut Rng,
+    armoury: &Armoury,
+    treasure: &Odds<OddsRow<Treasure>>
+) -> Item {
+    let i = treasure.draw(depth, rng) or return arrows(rng.range(4, 12))
     let grade = (depth + rng.range(0, 3)) / 2
-    if pick < 82 {
-        return armoury.pick(GearKind::Bow, grade)
-    }
-    if pick < 86 {
-        let bolt = switch rng.range(0, 4) {
-            case 0 { Bolt::Fire }
-            case 1 { Bolt::Frost }
-            case 2 { Bolt::Confusion }
-            default { Bolt::Sleep }
+    return switch treasure.rows[i].what {
+        case Gold {
+            Item{ name: String("gold"), kind: ItemKind::Gold{ amount: rng.roll(depth + 1, 8) } }
         }
-        return wand(bolt, rng.range(3, 7))
+        case Healing {
+            if depth >= 3 && rng.chance(40) {
+                potion(20, "strong healing potion")
+            } else {
+                potion(8, "healing potion")
+            }
+        }
+        case Elixir {
+            elixir(switch rng.range(0, 4) {
+                case 0 { Effect::Hasted }
+                case 1 { Effect::Mighty }
+                case 2 { Effect::Shielded }
+                default { Effect::Regenerating }
+            })
+        }
+        case Scroll {
+            scroll(switch rng.range(0, 7) {
+                case 0 { Spell::Lightning }
+                case 1 { Spell::Fireball }
+                case 2 { Spell::Teleport }
+                case 3 { Spell::Mapping }
+                case 4 { Spell::Slumber }
+                case 5 { Spell::Blink }
+                default { Spell::Firestorm }
+            })
+        }
+        case Arrows {
+            arrows(rng.range(4, 12))
+        }
+        case Bow {
+            armoury.pick(GearKind::Bow, grade)
+        }
+        case Wand {
+            let bolt = switch rng.range(0, 4) {
+                case 0 { Bolt::Fire }
+                case 1 { Bolt::Frost }
+                case 2 { Bolt::Confusion }
+                default { Bolt::Sleep }
+            }
+            wand(bolt, rng.range(3, 7))
+        }
+        case Weapon {
+            armoury.pick(GearKind::Weapon, grade)
+        }
+        case Armour {
+            armoury.pick(GearKind::Armour, grade)
+        }
     }
-    if pick < 93 {
-        return armoury.pick(GearKind::Weapon, grade)
-    }
-    return armoury.pick(GearKind::Armour, grade)
 }

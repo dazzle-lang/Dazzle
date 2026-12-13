@@ -1,0 +1,235 @@
+// Odds (T-0138): what is found lying about a level, and what stands in its rooms, drawn by
+// weight from tables in `data/odds.txt` whose weights shift with the depth. A table is
+// `Odds<T: Weighed>`, generic over its rows, which need only say what they weigh at a depth;
+// both tables' rows are one generic `OddsRow<K>`, over the kind of thing each draws.
+
+const ODDS_TEXT: &str = #load("../data/odds.txt")
+
+/// Something with a weight in a table of odds, which may be heavier or lighter by the depth
+/// it is drawn at, or weigh nothing there.
+pub trait Weighed {
+    fn weight(&self, depth: i32) -> i32
+}
+
+/// A table to draw rows from, each as likely as its weight against the rest's at the depth.
+pub struct Odds<T: Weighed> {
+    pub rows: List<T>
+
+    /// What every row weighs at `depth`, together.
+    pub fn total(&self, depth: i32) -> i32 {
+        let mut sum = 0
+        for &r in rows {
+            sum += r.weight(depth).max(0)
+        }
+        return sum
+    }
+
+    /// A row drawn at `depth`, its place in the table: `none` when nothing weighs anything
+    /// there.
+    pub fn draw(&self, depth: i32, rng: &mut Rng) -> usize? {
+        let total = self.total(depth)
+        if total <= 0 {
+            return none
+        }
+        let mut pick = rng.range(0, total)
+        for i, &r in rows.indexed() {
+            let w = r.weight(depth).max(0)
+            if pick < w {
+                return i
+            }
+            pick -= w
+        }
+        return none
+    }
+
+    /// How likely the row at `i` is at `depth`, in hundredths, rounded down.
+    pub fn percent(&self, i: usize, depth: i32) -> i32 {
+        let total = self.total(depth)
+        if total <= 0 {
+            return 0
+        }
+        return rows[i].weight(depth).max(0) * 100 / total
+    }
+}
+
+/// A row of either table: a kind of thing, its weight, the depth it is first drawn at, and
+/// how much it gains, or loses, each level deeper.
+pub struct OddsRow<K> {
+    pub what: K
+    /// What it weighs at `from`.
+    pub base: i32
+    pub from: i32 = 1
+    pub per:  i32 = 0
+}
+
+impl<K> Weighed for OddsRow<K> {
+    fn weight(&self, depth: i32) -> i32 {
+        if depth < from {
+            return 0
+        }
+        return (base + per * (depth - from)).max(0)
+    }
+}
+
+/// What lies about a level to be found: `random_item` (item.dz) makes the thing.
+pub enum Treasure {
+    Gold
+    Healing
+    Elixir
+    Scroll
+    Arrows
+    Bow
+    Wand
+    Weapon
+    Armour
+}
+
+#table treasure_word(Treasure) -> const &str {
+    Gold => "gold",
+    Healing => "healing",
+    Elixir => "elixir",
+    Scroll => "scroll",
+    Arrows => "arrows",
+    Bow => "bow",
+    Wand => "wand",
+    Weapon => "weapon",
+    Armour => "armour",
+}
+
+/// What stands in a room: `place_fixtures` (fixture.dz) builds it.
+pub enum Site {
+    Fountain
+    Altar
+    Cage
+    Chest
+    Obelisk
+}
+
+#table site_word(Site) -> const &str {
+    Fountain => "fountain",
+    Altar => "altar",
+    Cage => "cage",
+    Chest => "chest",
+    Obelisk => "obelisk",
+}
+
+/// Both tables, as the game's data gives them.
+pub struct Chances {
+    pub treasure: Odds<OddsRow<Treasure>>
+    pub sites:    Odds<OddsRow<Site>>
+}
+
+/// The game's own odds. Its data is in the game, so a mistake in it is the game's.
+pub fn the_odds() -> Chances {
+    return read_odds(ODDS_TEXT, "odds.txt") or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// The weight, and the `from` and `per` after it, of a line whose kind has been read: `rest`
+/// is what follows the kind.
+fn odds_numbers(file: &str, n: i32, rest: &str) !-> (i32, i32, i32) {
+    let (first, more) = word_of(rest)
+    let weight = number(file, n, "weight", first) or return
+    if weight < 0 {
+        return error("{}, line {}: a weight below nothing, {}", file, n, weight)
+    }
+    let mut from = 1
+    let mut per = 0
+    let mut left = more
+    while !left.is_empty() {
+        let (word, after) = word_of(left)
+        let (value, next) = word_of(after)
+        switch word {
+            case "from" {
+                from = number(file, n, word, value) or return
+            }
+            case "per" {
+                per = number(file, n, word, value) or return
+            }
+            default {
+                return error("{}, line {}: `{}` is neither `from` nor `per`", file, n, word)
+            }
+        }
+        left = next
+    }
+    return (weight, from, per)
+}
+
+/// The odds in `text`, as `data/odds.txt` writes them; `file` is what an error calls it.
+/// Every kind of both tables must have its line, and one line only.
+pub fn read_odds(text: &str, file: &str) !-> Chances {
+    let mut out = Chances{}
+    let mut n = 0
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let (table, rest) = word_of(line)
+        let (kind, numbers) = word_of(rest)
+        switch table {
+            case "treasure" {
+                let mut found: Treasure? = none
+                for &t in Treasure::variants() {
+                    if treasure_word(t) == kind {
+                        found = t
+                    }
+                }
+                let what = found or return error("{}, line {}: no treasure is called `{}`", file, n, kind)
+                for &r in out.treasure.rows {
+                    if r.what == what {
+                        return error("{}, line {}: `{}` again", file, n, kind)
+                    }
+                }
+                let (weight, from, per) = odds_numbers(file, n, numbers) or return
+                out.treasure.rows.push(OddsRow<Treasure>{ what: what, base: weight, from: from, per: per })
+            }
+            case "site" {
+                let mut found: Site? = none
+                for &s in Site::variants() {
+                    if site_word(s) == kind {
+                        found = s
+                    }
+                }
+                let what = found or return error("{}, line {}: no site is called `{}`", file, n, kind)
+                for &r in out.sites.rows {
+                    if r.what == what {
+                        return error("{}, line {}: `{}` again", file, n, kind)
+                    }
+                }
+                let (weight, from, per) = odds_numbers(file, n, numbers) or return
+                out.sites.rows.push(OddsRow<Site>{ what: what, base: weight, from: from, per: per })
+            }
+            default {
+                return error("{}, line {}: `{}` is neither `treasure` nor `site`", file, n, table)
+            }
+        }
+    }
+    if out.treasure.rows.len() != Treasure::variants().len() {
+        return error("{}: {} kinds of treasure of {}", file, out.treasure.rows.len(), Treasure::variants().len())
+    }
+    if out.sites.rows.len() != Site::variants().len() {
+        return error("{}: {} kinds of site of {}", file, out.sites.rows.len(), Site::variants().len())
+    }
+    return out
+}
+
+/// What a table's rows say at `depth`, one to a line: each kind and how likely it is.
+pub fn odds_text<K: Clone>(
+    odds: &Odds<OddsRow<K>>,
+    depth: i32,
+    word: fn(k: K) -> const &str
+) -> String {
+    let mut out = String()
+    for i, &r in odds.rows.indexed() {
+        let p = odds.percent(i, depth)
+        if p > 0 {
+            out += format!("  {} {}%\n", word(r.what.clone()), p)
+        } else if r.weight(depth) > 0 {
+            out += format!("  {} under 1%\n", word(r.what.clone()))
+        }
+    }
+    return out
+}

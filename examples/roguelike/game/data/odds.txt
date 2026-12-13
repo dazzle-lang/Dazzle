@@ -1,0 +1,25 @@
+# How likely each thing is, read when a game begins (`read_odds`, odds.dz): what lies about
+# a level to be found (`treasure`), and what stands in a room (`site`). A line is
+#
+#   treasure <kind> <weight> [from <depth>] [per <n>]
+#   site <kind> <weight> [from <depth>] [per <n>]
+#
+# A kind is drawn as often as its weight against the rest of its table's at that depth:
+# nothing before `from` (1 if not said), and `per` more each level deeper, or less if it is
+# below zero, never below nothing. The console's `odds` shows them at any depth.
+
+treasure gold     30 per -2
+treasure healing  15 per 1
+treasure elixir   10 from 2 per 1
+treasure scroll   17
+treasure arrows    6
+treasure bow       4
+treasure wand      4 from 2 per 1
+treasure weapon    7
+treasure armour    7
+
+site fountain 32
+site altar    18 from 2
+site cage      8
+site chest    32
+site obelisk  10 per 2

@@ -331,21 +331,27 @@ impl World {
             if at == stairs || self.actor_at(at) != none || self.loot_at(at) != none {
                 continue
             }
-            let pick = self.rng.range(0, 100)
-            if pick < 32 {
-                self.fixtures.push(Box<Fountain>(Fountain(at, self.rng.range(1, 4))))
-            } else if pick < 50 {
-                self.fixtures.push(Box<Altar>(Altar(at, 1, 15 + self.depth * 10)))
-            } else if pick < 58 {
-                self.fixtures.push(Box<Cage>(Cage(at, 1)))
-            } else if pick < 90 {
-                let mut chest = Chest(at, self.depth >= 2 && self.rng.chance(25))
-                for _ in 0..self.rng.range(1, 4) {
-                    chest.contents.push(random_item(self.depth + 1, &mut self.rng, &self.armoury))
+            let pick = self.odds.sites.draw(self.depth, &mut self.rng) or continue
+            switch self.odds.sites.rows[pick].what {
+                case Fountain {
+                    self.fixtures.push(Box<Fountain>(Fountain(at, self.rng.range(1, 4))))
                 }
-                self.fixtures.push(Box<Chest>(chest))
-            } else {
-                self.fixtures.push(Box<Obelisk>(Obelisk(at)))
+                case Altar {
+                    self.fixtures.push(Box<Altar>(Altar(at, 1, 15 + self.depth * 10)))
+                }
+                case Cage {
+                    self.fixtures.push(Box<Cage>(Cage(at, 1)))
+                }
+                case Chest {
+                    let mut chest = Chest(at, self.depth >= 2 && self.rng.chance(25))
+                    for _ in 0..self.rng.range(1, 4) {
+                        chest.contents.push(random_item(self.depth + 1, &mut self.rng, &self.armoury, &self.odds.treasure))
+                    }
+                    self.fixtures.push(Box<Chest>(chest))
+                }
+                case Obelisk {
+                    self.fixtures.push(Box<Obelisk>(Obelisk(at)))
+                }
             }
         }
     }

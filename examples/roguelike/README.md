@@ -40,14 +40,15 @@ autopilot play eight games at once with `w`, and quits with Escape. In play:
 | F3 | show the scent monsters follow, the nearer the player the brighter; again, how far the last blow, shot or spell was heard; again, neither |
 | `:` | the console: a line of commands, `help` to list them. Enter runs the line, Up brings back the one before, Escape closes it |
 
-The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give`
-a thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
+The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give` a
+thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
 creatures, `quest` to list the quests or finish one, `power` to see how hard each spell,
 bolt and trap strikes or change one (`power dart = 3d6`; the formulas are
 [`game/data/powers.txt`](game/data/powers.txt)), `tactics` to show a creature's behaviour
-tree, and `help`. A line that does not parse
-says why in the log and changes nothing. Each line is an action like any other, so a saved
-game and a replay carry it.
+tree, `odds` for how likely each treasure and each thing standing in a room is at a depth
+(they are [`game/data/odds.txt`](game/data/odds.txt)), and `help`. A line that does not
+parse says why in the log and changes nothing. Each line is an action like any other, so a
+saved game and a replay carry it.
 
 Over the map, what each action did is shown for half a second: a number rising from whoever
 was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and

@@ -101,6 +101,8 @@ pub struct World {
     /// Every kind of creature, and every piece of gear, as the game's data gives them.
     pub bestiary: Bestiary
     pub armoury:  Armoury
+    /// What is found, and what stands in a room, by weight at each depth (`odds.dz`).
+    pub odds: Chances
     /// How hard every spell, bolt and trap strikes (`powers.dz`): the game's own formulas,
     /// copied, which the console's `power` may change for this world.
     pub powers: Powers
@@ -118,6 +120,7 @@ pub struct World {
         self.seed = seed
         bestiary = the_bestiary()
         armoury = the_armoury()
+        odds = the_odds()
         powers = game_powers()
         quests = quests_for(seed, &bestiary)
         self.build_level(Actor(bestiary.get("player"), Point{}))
@@ -154,7 +157,7 @@ pub struct World {
             if rng.chance(55) {
                 let at = room.random_cell(&mut rng)
                 if at != level.stairs {
-                    let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng, &armoury) })
+                    let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng, &armoury, &odds.treasure) })
                 }
             }
         }

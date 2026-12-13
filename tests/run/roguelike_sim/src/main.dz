@@ -426,7 +426,7 @@ fn fields() {
 
 /// What the console takes (T-0138): each line typed among the autopilot's turns, as the
 /// window's console runs it, and what the log says of it.
-const TYPED: [45]const &str = [
+const TYPED: [49]const &str = [
     "help",
     "help summon",
     "give arrows 20",
@@ -448,6 +448,8 @@ const TYPED: [45]const &str = [
     "tactics",
     "tactics necromancer",
     "summon necromancer",
+    "odds",
+    "odds 6",
     // And those refused, each with its reason, leaving the world as it was.
     "give",
     "give unicorn",
@@ -470,6 +472,8 @@ const TYPED: [45]const &str = [
     "power flame = (1 + 2",
     "tactics rat",
     "tactics unicorn",
+    "odds 9",
+    "odds deep",
     "frobnicate",
     "help frobnicate",
     "",
@@ -667,6 +671,59 @@ fn noise() {
     println!("noise: a shot is heard on {} cells, a blow on {}, a spell on {}", heard[0], heard[1], heard[2])
 }
 
+/// The odds (`odds.dz`): ten thousand draws of each table at the first depth and the last,
+/// each kind drawn about as often as its weight says and none that weighs nothing; and
+/// wrong tables refused, each with its reason.
+fn odds() {
+    let chances = the_odds()
+    let mut rng = Rng(11)
+    let draws = 10000
+    for depth in [1, LAST_DEPTH] {
+        let mut drawn = List<i32>()
+        for _ in 0..chances.treasure.rows.len() {
+            drawn.push(0)
+        }
+        for _ in 0..draws {
+            let i = chances.treasure.draw(depth, &mut rng) or unreachable
+            drawn[i] += 1
+        }
+        let mut fair = true
+        let mut shown = String()
+        for i, &r in chances.treasure.rows.indexed() {
+            let p = chances.treasure.percent(i, depth)
+            let seen = drawn[i] * 100 / draws
+            // Rounded down on both sides, and ten thousand draws are near enough.
+            if (seen - p).abs() > 2 || (r.weight(depth) == 0) != (drawn[i] == 0) {
+                fair = false
+            }
+            shown += format!(" {} {}%", treasure_word(r.what), seen)
+        }
+        println!("odds: on level {}, drawn{}: as weighed {}", depth, shown, fair)
+    }
+    let mut sites = String()
+    for i, &r in chances.sites.rows.indexed() {
+        sites += format!(" {} {}%", site_word(r.what), chances.sites.percent(i, 1))
+    }
+    println!("odds: a room's on level 1:{}", sites)
+    let wrong = [
+        "treasure gold",
+        "treasure gold 30 per",
+        "treasure gold -1",
+        "treasure gold 30 often 2",
+        "treasure diamonds 5",
+        "treasure gold 30\ntreasure gold 20",
+        "loot gold 30",
+        "site fountain 10",
+    ]
+    for &text in wrong {
+        let _ = read_odds(text, "odds.txt") or { e ->
+            println!("odds refused: {}", e.message)
+            continue
+        }
+        println!("odds refused: no, read")
+    }
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -697,8 +754,10 @@ fn main() {
     powers()
     drafts()
     noise()
+    odds()
     // Which seeds climb and are saved deep changes as the game does (T-0138): since hounds
-    // fight at the player's side (`allies.dz`), seeds 3, 6 and 7 win and the rest die.
+    // fight at the player's side and treasure is drawn by weight (`odds.dz`), seeds 1, 3 and 7
+    // win and the rest die.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
@@ -710,7 +769,7 @@ fn main() {
     let mut world = World(6)
     advance(&mut world, 50)
     let text = world.save_text()
-    println!("refused: nothing {}, another version {}, half a save {}, a whole one {}", refused(""), refused("rogue 9"), refused(text.cut_chars(0, text.len() / 2)), refused(text.as_str()))
+    println!("refused: nothing {}, another version {}, half a save {}, a whole one {}", refused(""), refused("rogue 99"), refused(text.cut_chars(0, text.len() / 2)), refused(text.as_str()))
     println!("replays refused: nothing {}, a wrong action {}, a short one {}", replay_refused(""), replay_refused("replay 1\nseed 1\nactions 1\nleap 1 1\n"), replay_refused("replay 1\nseed 1\nactions 1\nzap 1 1\n"))
     // What the front end's look command says, where the player stands and around them.
     let at = world.hero().at

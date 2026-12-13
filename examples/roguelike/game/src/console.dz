@@ -67,6 +67,12 @@ pub fn commands() -> List<Command> {
         run: tactics,
     })
     out.push(Command{
+        name: "odds",
+        usage: "odds [depth]",
+        help: "how likely each treasure and each thing standing in a room is, here or at a depth",
+        run: odds,
+    })
+    out.push(Command{
         name: "help",
         usage: "help [command]",
         help: "lists the commands, or says what one does",
@@ -338,6 +344,22 @@ fn tactics(w: &mut World, args: &str) !-> String {
     let b = breed or return error("no creature is called `{}`", text)
     let t = b.tactics or return error("the {} fights as it finds, with no tactics", text)
     return format!("the {}, {}:\n{}", text, tactics_word(t), tree_text(t))
+}
+
+/// `odds`, or `odds <depth>`.
+fn odds(w: &mut World, args: &str) !-> String {
+    let text = args.trim()
+    let mut depth = w.depth
+    if text.len() > 0 {
+        let d = text.parse_i64() or return error("`{}` is not a depth", text)
+        if d < 1 || d > LAST_DEPTH as i64 {
+            return error("the levels go from 1 to {}", LAST_DEPTH)
+        }
+        depth = d as i32
+    }
+    let treasure = odds_text(&w.odds.treasure, depth, treasure_word)
+    let sites = odds_text(&w.odds.sites, depth, site_word)
+    return format!("On level {}, what is found:\n{}and what stands in a room:\n{}", depth, treasure, sites)
 }
 
 /// `help`, or `help <command>`.
