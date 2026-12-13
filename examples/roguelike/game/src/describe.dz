@@ -57,6 +57,10 @@ impl World {
                         }
                         out += format!(", {} of {}", role, band.title())
                     }
+                    let b = a.breed or unreachable
+                    if let t = b.tactics {
+                        out += format!(", {}", tactics_note(t))
+                    }
                 }
                 for &l in a.effects {
                     out += format!(", {}", effect_name(l.effect))

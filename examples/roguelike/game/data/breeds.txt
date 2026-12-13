@@ -16,6 +16,8 @@
 #   arrows   carries a quiver of arrows: from the first number up to the second
 #   follower follows a chief in a war band (band.dz), once the levels are deep enough
 #            for its rank
+#   tactics  how it fights past striking and casting, a behaviour tree (tactics.dz):
+#            healer, howler, knitter, skirmisher or raiser
 #   rank     how deep it is met: a monster is drawn as a number from 0 to 11 plus twice the
 #            depth, and the first breed, in this file's order, whose rank is above it
 #            appears. A breed with no rank is never drawn.
@@ -75,6 +77,7 @@ xp       7
 coward
 arrows   2 7
 follower
+tactics  skirmisher
 rank     12
 
 breed spider
@@ -99,6 +102,7 @@ xp       16
 coward
 bolt     frost
 follower
+tactics  healer
 rank     15
 
 breed orc
@@ -111,6 +115,17 @@ sight    7
 xp       12
 follower
 rank     16
+
+breed warg
+name     warg
+glyph    w
+health   14
+attack   4
+defense  1
+sight    9
+xp       15
+tactics  howler
+rank     17
 
 breed beetle
 name     fire beetle
@@ -142,7 +157,21 @@ attack   8
 defense  3
 sight    6
 xp       30
+tactics  knitter
 rank     22
+
+breed necromancer
+name     necromancer
+glyph    N
+health   18
+attack   3
+defense  2
+sight    9
+xp       50
+coward
+bolt     fire
+tactics  raiser
+rank     23
 
 breed wraith
 name     wraith
@@ -163,6 +192,16 @@ attack   5
 defense  2
 sight    9
 xp       45
+
+# The dead a necromancer raises (tactics.dz): met only beside one.
+breed skeleton
+name     skeleton
+glyph    S
+health   9
+attack   4
+defense  2
+sight    7
+xp       6
 
 # A chest that is not one (fixture.dz): met only when it is opened.
 breed mimic

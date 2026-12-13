@@ -28,7 +28,7 @@ impl World {
 
     /// The step down the safety map, away from the player towards open ground. A zero step
     /// when every free neighbour is worse.
-    fn flee_step(&mut self, from: Point) -> Point {
+    pub fn flee_step(&mut self, from: Point) -> Point {
         self.ensure_safety()
         return downhill(&self.safety, from, fn(q) { return self.is_free(q) })
     }
@@ -94,7 +94,28 @@ impl World {
         if me.band != null {
             rally(me, sees, hero_at)
         }
+        // A hunter with tactics runs its tree first (`tactics.dz`); what the tree did not
+        // end its turn with, it fights as the rest do, from where the tree left it.
+        let hunting = switch me.mind {
+            case Hunting { true }
+            default { false }
+        }
+        if hunting {
+            if let t = b.tactics {
+                let s = Sense{ who: who, at: me.at, hero_at: hero_at, apart: apart, sees: sees }
+                if self.use_tactics(t, &s) {
+                    return
+                }
+            }
+        }
+        self.follow_mind(who, hero_at, sees)
+    }
 
+    /// What a monster does as its mind says, once it has made it up.
+    fn follow_mind(&mut self, who: Key<Actor>, hero_at: Point, sees: bool) kills self {
+        let me = self.actors.get_mut(who) or return
+        let b = me.breed or unreachable
+        let apart = me.at.distance(hero_at)
         switch me.mind {
             case Asleep {}
             case Keeping(k) {

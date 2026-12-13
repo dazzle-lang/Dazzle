@@ -36,6 +36,8 @@ pub struct Breed {
     pub rank: i32? = none
     /// Follows a chief in a war band (`band.dz`).
     pub follower: bool = false
+    /// How it fights, past striking and casting (`tactics.dz`).
+    pub tactics: Tactics? = none
 
     /// Whether it is the player's.
     pub fn is_player(&self) -> bool {
@@ -296,6 +298,9 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
             case "bolt" {
                 breed.bolt = bolt_named(file, n, rest) or return
             }
+            case "tactics" {
+                breed.tactics = tactics_named(rest) or return error("{}, line {}: no tactics are called `{}`", file, n, rest)
+            }
             case "arrows" {
                 let (from, to) = word_of(rest)
                 breed.arrows = (number(file, n, word, from) or return, number(file, n, word, to) or return)
@@ -309,7 +314,7 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
         finished(file, &breed) or return
         out.breeds.push(Rc<Breed>(breed))
     }
-    for id in ["player", "keeper", "chieftain", "mimic"] {
+    for id in ["player", "keeper", "chieftain", "mimic", "skeleton"] {
         if out.find(id) == null {
             return error("{}: there is no `{}`", file, id)
         }

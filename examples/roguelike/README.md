@@ -3,8 +3,10 @@
 ![The dungeon, half explored](screenshot.png)
 
 A dungeon crawler: six generated levels, of rooms dug at random or halls cut in a tree, a field of view, monsters that sleep, hunt, flee
-and wander, some that poison, burn, slow or cast from afar, goblin war bands that hunt as
-one under a chieftain and break when it falls, fountains, altars, chests and obelisks to walk
+and wander, some that poison, burn, slow or cast from afar, some with tactics of their own
+(shamans that mend their kin, wargs that howl up the level, trolls whose wounds close,
+necromancers that raise the dead), goblin war bands that hunt as one under a chieftain and
+break when it falls, fountains, altars, chests and obelisks to walk
 into, though a chest may bite, a pack of potions, elixirs,
 scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
 stairs that lead down and at last out, and back up to a level just as it was left, and
@@ -41,7 +43,8 @@ The console's commands are a table in [`game/src/console.dz`](game/src/console.d
 a thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
 creatures, `quest` to list the quests or finish one, `power` to see how hard each spell,
 bolt and trap strikes or change one (`power dart = 3d6`; the formulas are
-[`game/data/powers.txt`](game/data/powers.txt)), and `help`. A line that does not parse
+[`game/data/powers.txt`](game/data/powers.txt)), `tactics` to show a creature's behaviour
+tree, and `help`. A line that does not parse
 says why in the log and changes nothing. Each line is an action like any other, so a saved
 game and a replay carry it.
 

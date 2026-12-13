@@ -61,6 +61,12 @@ pub fn commands() -> List<Command> {
         run: power,
     })
     out.push(Command{
+        name: "tactics",
+        usage: "tactics [creature]",
+        help: "lists who fights with tactics, or shows a creature's behaviour tree",
+        run: tactics,
+    })
+    out.push(Command{
         name: "help",
         usage: "help [command]",
         help: "lists the commands, or says what one does",
@@ -313,6 +319,25 @@ fn power(w: &mut World, args: &str) !-> String kills w.powers.formulas[*] {
     let f = read_formula(formula.trim(), "the formula", 0) or return
     w.powers.set(p, f)
     return format!("From now on, {}", power_line(w, p))
+}
+
+/// `tactics`, or `tactics <creature>`.
+fn tactics(w: &mut World, args: &str) !-> String {
+    let text = args.trim()
+    if text.len() == 0 {
+        let mut out = String()
+        for &r in w.bestiary.breeds {
+            let b = r or unreachable
+            if let t = b.tactics {
+                out += format!("{}: {}, {}\n", b.name, tactics_word(t), tactics_note(t))
+            }
+        }
+        return out
+    }
+    let breed = w.bestiary.named(text)
+    let b = breed or return error("no creature is called `{}`", text)
+    let t = b.tactics or return error("the {} fights as it finds, with no tactics", text)
+    return format!("the {}, {}:\n{}", text, tactics_word(t), tree_text(t))
 }
 
 /// `help`, or `help <command>`.

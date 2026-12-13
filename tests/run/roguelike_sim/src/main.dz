@@ -377,7 +377,7 @@ fn fields() {
 
 /// What the console takes (T-0138): each line typed among the autopilot's turns, as the
 /// window's console runs it, and what the log says of it.
-const TYPED: [40]const &str = [
+const TYPED: [45]const &str = [
     "help",
     "help summon",
     "give arrows 20",
@@ -396,6 +396,9 @@ const TYPED: [40]const &str = [
     "power",
     "power fire_bolt",
     "power dart = 2d6 + depth",
+    "tactics",
+    "tactics necromancer",
+    "summon necromancer",
     // And those refused, each with its reason, leaving the world as it was.
     "give",
     "give unicorn",
@@ -416,6 +419,8 @@ const TYPED: [40]const &str = [
     "power dart = 2d",
     "power flame = max(level)",
     "power flame = (1 + 2",
+    "tactics rat",
+    "tactics unicorn",
     "frobnicate",
     "help frobnicate",
     "",
@@ -577,8 +582,8 @@ fn main() {
     fields()
     halls()
     powers()
-    // Which seeds climb and are saved deep changes as the game does (T-0138): since bolts
-    // strike harder deeper down (`powers.txt`), seeds 1, 6 and 8 die and the rest win.
+    // Which seeds climb and are saved deep changes as the game does (T-0138): since some
+    // monsters fight with tactics (`tactics.dz`), seeds 5 to 8 die and the rest win.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }

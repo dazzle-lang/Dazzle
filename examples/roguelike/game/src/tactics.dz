@@ -1,0 +1,384 @@
+// Tactics (T-0138): what some monsters do that the rest do not, a shaman mending its kin, a
+// warg howling up the level, a troll backing off to knit, a necromancer raising the dead.
+// Each way of fighting is a behaviour tree: a `union Node` whose inner nodes own their
+// children through `Box`, and whose leaves are plain functions, a test of what the
+// monster sees and a deed it may do. A breed names its tactics in `breeds.txt`; the trees
+// are planted once for the whole program, in a `Once`, and a hunting monster with tactics
+// runs its tree before it fights as the others do. A deed says whether it took the turn:
+// one that did not, a troll's knitting, lets the tree, and then the fight, go on.
+
+/// A way of fighting, as `breeds.txt` names it after `tactics`.
+pub enum Tactics {
+    /// Mends the hurt of its kind around it, keeps out of reach, and casts.
+    Healer
+    /// Howls when it sees the player, and wakes what sleeps near.
+    Howler
+    /// Knits its wounds as it fights, and backs off to do it when badly hurt.
+    Knitter
+    /// Steps back from a blow now and then, to shoot again.
+    Skirmisher
+    /// Raises the dead about it, keeps out of reach, and casts.
+    Raiser
+}
+
+#table tactics_word(Tactics) -> const &str {
+    Healer => "healer",
+    Howler => "howler",
+    Knitter => "knitter",
+    Skirmisher => "skirmisher",
+    Raiser => "raiser",
+}
+
+/// What looking at one with these tactics says of it.
+#table tactics_note(Tactics) -> const &str {
+    Healer => "that mends its kin",
+    Howler => "that howls up the level",
+    Knitter => "whose wounds close as it fights",
+    Skirmisher => "that keeps its distance",
+    Raiser => "that raises the dead",
+}
+
+/// The tactics `breeds.txt` calls `word`.
+pub fn tactics_named(word: &str) -> Tactics? {
+    for &t in Tactics::variants() {
+        if tactics_word(t) == word {
+            return t
+        }
+    }
+    return none
+}
+
+/// What a monster knows when its tree is run: which it is, where it and the player are, and
+/// whether it sees them.
+pub struct Sense {
+    pub who:     Key<Actor>
+    pub at:      Point
+    pub hero_at: Point
+    pub apart:   i32
+    pub sees:    bool
+}
+
+/// A node of a behaviour tree. Running one says whether the monster has had its turn.
+pub union Node {
+    /// Runs `then` if `test` holds.
+    When { name: const &str, test: fn(w: &World, s: &Sense) -> bool, then: Box<Node> }
+    /// Does `deed`, which says whether it took the turn.
+    Do { name: const &str, deed: fn(w: &mut World, s: &Sense) -> bool kills w }
+    /// Runs `then` so many times in a hundred.
+    Sometimes { percent: i32, then: Box<Node> }
+    /// Runs each child in turn until one takes the turn.
+    First { kids: List<Box<Node>> }
+}
+
+fn when(
+    name: const &str,
+    test: fn(w: &World, s: &Sense) -> bool,
+    then: Box<Node>
+) -> Box<Node> in then@home {
+    return Box<Node>(Node::When{ name: name, test: test, then: then })
+}
+
+fn deed(name: const &str, deed: fn(w: &mut World, s: &Sense) -> bool kills w) -> Box<Node> {
+    return Box<Node>(Node::Do{ name: name, deed: deed })
+}
+
+fn sometimes(percent: i32, then: Box<Node>) -> Box<Node> in then@home {
+    return Box<Node>(Node::Sometimes{ percent: percent, then: then })
+}
+
+/// The first of two children that takes the turn. (One `first` whose later children
+/// default to `null` is what was meant: a `null` default is C's `NULL`, T-0636.)
+fn first(a: Box<Node>, b: Box<Node>) -> Box<Node> in (a@home, b@home) {
+    let mut kids = List<Box<Node>>()
+    kids.push(a)
+    kids.push(b)
+    return Box<Node>(Node::First{ kids: kids })
+}
+
+// --- What a monster can tell -----------------------------------------------------------------
+
+/// How near a hurt one of its kind must be for a healer to mend it.
+const MEND_REACH: i32 = 6
+
+/// How far a howl carries.
+const HOWL_REACH: i32 = 12
+
+/// The most of the dead a raiser keeps about it.
+const MOST_RAISED: i32 = 3
+
+fn sees_hero(_w: &World, s: &Sense) -> bool {
+    return s.sees
+}
+
+fn hero_beside(_w: &World, s: &Sense) -> bool {
+    return s.apart == 1
+}
+
+fn hero_near(_w: &World, s: &Sense) -> bool {
+    return s.sees && s.apart <= 2
+}
+
+fn hero_not_beside(_w: &World, s: &Sense) -> bool {
+    return s.apart > 1
+}
+
+fn badly_hurt(w: &World, s: &Sense) -> bool {
+    let me = w.actors.get(s.who) or return false
+    return me.hp * 2 < me.max_hp
+}
+
+fn hurt(w: &World, s: &Sense) -> bool {
+    let me = w.actors.get(s.who) or return false
+    return me.hp < me.max_hp
+}
+
+fn kin_hurt(w: &World, s: &Sense) -> bool {
+    return w.hurt_kin(s) != none
+}
+
+fn sleepers_near(w: &World, s: &Sense) -> bool {
+    return w.sleepers_about(s.at).len() > 0
+}
+
+fn few_raised(w: &World, s: &Sense) -> bool {
+    return w.raised_about(s.at) < MOST_RAISED
+}
+
+// --- What a monster can do -------------------------------------------------------------------
+
+/// Heals the hurt one of its kind nearest, by the `mending` formula.
+fn mend(w: &mut World, s: &Sense) -> bool kills w {
+    let kin = w.hurt_kin(s) or return false
+    let amount = w.powers.roll(Power::Mending, &w.monster_caster(), &mut w.rng)
+    let healer = (w.actors.get(s.who) or return false).name()
+    let other = w.actors.get_mut(kin) or return false
+    let healed = other.heal(amount)
+    if w.map.is_visible(s.at) {
+        say!(w.log, "The {} mends the {}, by {}.", healer, other.name(), healed)
+    }
+    return true
+}
+
+/// A step away from the player, if there is one to take.
+fn back_off(w: &mut World, s: &Sense) -> bool kills w {
+    let dir = w.flee_step(s.at)
+    if dir.is_zero() {
+        return false
+    }
+    return w.step(s.who, dir)
+}
+
+/// Every sleeper and wanderer in earshot hunts the player.
+fn howl(w: &mut World, s: &Sense) -> bool kills w.actors[*].mind, w.log@lines {
+    let woken = w.sleepers_about(s.at)
+    for &k in woken {
+        if let other = w.actors.get_mut(k) {
+            other.mind = Mind::Hunting{ last_seen: s.hero_at, patience: 20 }
+        }
+    }
+    // It howls only at a player it sees, so the player hears it.
+    let me = w.actors.get(s.who) or return true
+    say!(w.log, "The {} howls, and {} more answer.", me.name(), woken.len())
+    return true
+}
+
+/// A wound closes: a point of health back, and the turn not spent.
+fn knit(w: &mut World, s: &Sense) -> bool {
+    let me = w.actors.get_mut(s.who) or return false
+    if w.turn % 2 == 0 {
+        let _ = me.heal(1)
+    }
+    return false
+}
+
+/// One of the dead stands up beside it, hunting the player.
+fn raise(w: &mut World, s: &Sense) -> bool kills w {
+    let at = w.free_cell_near(s.at) or return false
+    let breed = w.bestiary.get("skeleton")
+    let mut dead = Actor(breed, at)
+    dead.mind = Mind::Hunting{ last_seen: s.hero_at, patience: 20 }
+    let _ = w.actors.insert(dead)
+    let me = w.actors.get(s.who) or return true
+    if w.map.is_visible(s.at) {
+        say!(w.log, "The {} speaks a word, and the dead rise.", me.name())
+    }
+    return true
+}
+
+// --- The trees -------------------------------------------------------------------------------
+
+/// The tree for `t`.
+fn tree_for(t: Tactics) -> Box<Node> {
+    // Casting is left out of every tree: a breed with a bolt casts as it fights, after.
+    return switch t {
+        case Healer {
+            let mending = when("one of its kind is hurt", kin_hurt, deed("mend it", mend))
+            first(mending, when("the player is near", hero_near, sometimes(30, deed("back off", back_off))))
+        }
+        case Howler {
+            when("it sees the player", sees_hero, when("something sleeps in earshot", sleepers_near, sometimes(60, deed("howl", howl))))
+        }
+        case Knitter {
+            let knitting = when("it is hurt", hurt, deed("knit", knit))
+            let wary = when("the player is not beside it", hero_not_beside, deed("back off", back_off))
+            first(knitting, when("it is badly hurt", badly_hurt, wary))
+        }
+        case Skirmisher {
+            when("the player is beside it", hero_beside, sometimes(30, deed("back off", back_off)))
+        }
+        case Raiser {
+            let wary = when("the player is near", hero_near, sometimes(40, deed("back off", back_off)))
+            let raising = when("it sees the player", sees_hero, sometimes(25, deed("raise the dead", raise)))
+            first(wary, when("it has few of the dead about it", few_raised, raising))
+        }
+    }
+}
+
+fn plant_trees() -> List<Box<Node>> {
+    let mut out = List<Box<Node>>()
+    for &t in Tactics::variants() {
+        out.push(tree_for(t))
+    }
+    return out
+}
+
+/// Every tactics' tree, by its number, planted the first time any thread asks.
+static TREES: Once<List<Box<Node>>> = Once<List<Box<Node>>>(plant_trees)
+
+/// `node` and what is under it, an indented line to a node, as the console shows a tree.
+fn write_node(out: &mut String, node: &Node, indent: i32) kills out@text {
+    for _ in 0..indent {
+        out += "  "
+    }
+    switch node {
+        case When(&n) {
+            out += format!("when {}:\n", n.name)
+            write_node(out, n.then or unreachable, indent + 1)
+        }
+        case Do(&n) {
+            out += format!("{}\n", n.name)
+        }
+        case Sometimes(&n) {
+            out += format!("{} times in 100:\n", n.percent)
+            write_node(out, n.then or unreachable, indent + 1)
+        }
+        case First(&n) {
+            out += "the first of:\n"
+            for &kid in n.kids {
+                write_node(out, kid or unreachable, indent + 1)
+            }
+        }
+    }
+}
+
+/// `t`'s tree, as text.
+pub fn tree_text(t: Tactics) -> String {
+    let mut out = String()
+    write_node(&mut out, TREES.get()[t as usize] or unreachable, 0)
+    return out
+}
+
+impl World {
+    /// The hurt one of `s.who`'s kind nearest it, in its sight and within `MEND_REACH`: one of
+    /// its band before any other.
+    pub fn hurt_kin(&self, s: &Sense) -> Key<Actor>? {
+        let me = self.actors.get(s.who) or return none
+        let mut best: Key<Actor>? = none
+        let mut best_score = 0
+        for i in 0..self.actors.len() {
+            let key = self.actors.key_at(i)
+            if key == s.who || key == self.player {
+                continue
+            }
+            let other = self.actors.get(key) or continue
+            if other.is_peaceful() || other.hp * 3 > other.max_hp * 2 {
+                continue
+            }
+            let apart = other.at.distance(s.at)
+            if apart > MEND_REACH || !clear_line(&self.map, s.at, other.at) {
+                continue
+            }
+            // Nearer is better, and one of its own band better still.
+            let mut score = 100 - apart
+            if let &mine = me.band {
+                if let &theirs = other.band {
+                    if mine.id == theirs.id {
+                        score += 50
+                    }
+                }
+            }
+            if best == none || score > best_score {
+                best = key
+                best_score = score
+            }
+        }
+        return best
+    }
+
+    /// The monsters within `HOWL_REACH` of `at` that sleep or wander.
+    pub fn sleepers_about(&self, at: Point) -> List<Key<Actor>> {
+        let mut out = List<Key<Actor>>()
+        for i in 0..self.actors.len() {
+            let key = self.actors.key_at(i)
+            if key == self.player {
+                continue
+            }
+            let other = self.actors.get(key) or continue
+            if other.at.distance(at) > HOWL_REACH || other.is_peaceful() {
+                continue
+            }
+            switch other.mind {
+                case Asleep, Wandering {
+                    out.push(key)
+                }
+                default {}
+            }
+        }
+        return out
+    }
+
+    /// How many of the raised dead stand within `HOWL_REACH` of `at`.
+    pub fn raised_about(&self, at: Point) -> i32 {
+        let mut n = 0
+        for &a in self.actors.values() {
+            if a.is("skeleton") && a.at.distance(at) <= HOWL_REACH {
+                n += 1
+            }
+        }
+        return n
+    }
+
+    /// Runs `node` for the monster `s` tells of, and says whether it took its turn.
+    pub fn run_node(&mut self, node: &Node, s: &Sense) -> bool kills self {
+        switch node {
+            case When(&n) {
+                if !n.test(&self, s) {
+                    return false
+                }
+                return self.run_node(n.then or unreachable, s)
+            }
+            case Do(&n) {
+                return n.deed(&mut self, s)
+            }
+            case Sometimes(&n) {
+                if !self.rng.chance(n.percent) {
+                    return false
+                }
+                return self.run_node(n.then or unreachable, s)
+            }
+            case First(&n) {
+                for &kid in n.kids {
+                    if self.run_node(kid or unreachable, s) {
+                        return true
+                    }
+                }
+                return false
+            }
+        }
+    }
+
+    /// Runs the tree of `t` for the monster `s` tells of, and says whether it took its turn.
+    pub fn use_tactics(&mut self, t: Tactics, s: &Sense) -> bool kills self {
+        return self.run_node(TREES.get()[t as usize] or unreachable, s)
+    }
+}

@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (23 open)
+## none — not scheduled (24 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -534,3 +534,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0633](tasks/T-0633-two-worlds-each-writing-through-rcs.md)** Two worlds each writing through Rcs of their own cannot be played side by side · design, language
 - **[T-0634](tasks/T-0634-virtual-method-base-that-owns-no.md)** A virtual method of a base that owns no memory cannot say its result is in self@home · bug, language
 - **[T-0635](tasks/T-0635-function-cannot-return-reference-into-static.md)** A function cannot return a reference into a static Once with `in STATIC` · bug, flow
+- **[T-0636](tasks/T-0636-null-default-argument-for-box-or.md)** A `null` default argument for a Box or Rc parameter is emitted as C NULL · bug, backend
