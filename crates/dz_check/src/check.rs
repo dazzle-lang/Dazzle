@@ -1369,6 +1369,7 @@ fn check_member(
                     is_mut: true,
                     is_unsafe: false,
                     foreign_unsafe: None,
+                    text_unsafe: None,
                     statics: Vec::new(),
                     vis: m.vis,
                     span: f.name.span,
@@ -10510,12 +10511,49 @@ impl<'a, 'c> Body<'a, 'c> {
                 );
             }
             let want = self.subst(&p.ty);
-            ids.push(self.argument(a, &want));
+            let id = self.argument(a, &want);
+            if let Some(why) = &sig.text_unsafe {
+                if matches!(want, Ty::CStr | Ty::RawCStr) && !self.static_text(a, id) {
+                    let lives = "A literal, a `const &cstr` or a recipe's `static_text` lives as \
+                                 long as the program and is safe to pass";
+                    let help = match why {
+                        ForeignUnsafe::Unvouched { recipe } => format!(
+                            "C is given a pointer to the text, and `[cpp.libs.{recipe}]` does \
+                             not say whether `{name}` keeps it past the call; this text dies \
+                             before the program does. Once you know, write `keeps = […]` in \
+                             that recipe naming the functions that keep a pointer, `keeps = []` \
+                             if none do; or wrap this call in `unsafe {{ … }}`. {lives} \
+                             (spec §15.2)"
+                        ),
+                        ForeignUnsafe::Keeps { recipe } => format!(
+                            "`[cpp.libs.{recipe}]` lists `{name}` in `keeps`: it holds the \
+                             pointer to this text past the call, and the text dies before the \
+                             program does. Pass text that lives as long as the program, or \
+                             wrap the call in `unsafe {{ … }}` and keep the text alive as long \
+                             as C uses it. {lives} (spec §15.2)"
+                        ),
+                    };
+                    self.require_unsafe_because(
+                        a.span,
+                        &format!("passing this text to `{name}`"),
+                        help,
+                    );
+                }
+            }
+            ids.push(id);
         }
         for a in args.iter().skip(sig.params.len()) {
             ids.push(self.expr(a, None).id);
         }
         ids
+    }
+
+    /// Whether the text passed as `a`, checked as `id`, lives as long as the program: a
+    /// literal, or a `const &cstr` or `const &str`, which a recipe's `static_text` returns
+    /// (spec §5.3, §15.1). Text from a `String` or a `&cstr` view does not (T-0615).
+    fn static_text(&self, a: &Expr, id: hir::ExprId) -> bool {
+        matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_))
+            || matches!(self.hir.ty(id), Ty::ConstCStr | Ty::ConstStr)
     }
 
     /// One argument, checked against its parameter's type: as it is when it is one, and

@@ -246,7 +246,9 @@ not declare is an error.
 - **`keeps`** vouches for the library's functions, and lists the ones that keep a pointer
   past the call, which stay `unsafe` to call. `keeps = []` says none do. Without `keeps`, a
   function that takes a pointer is `unsafe` to call; one that takes only values is safe
-  either way (§15.2). (D-0094)
+  either way (§15.2). A C string counts as a pointer unless its text lives as long as the
+  program, so a function whose only pointer is text is checked argument by argument, listed
+  or not: raylib's `InitWindow` keeps its title, and is given a literal. (D-0094, T-0615)
 - **`thread_safe`** vouches that the library's functions may be called from any thread, at
   the same time. `thread_safe = true` says it of the whole library; `thread_safe = ["f",
   "g"]` of the functions listed. Without it, every function the library declares is
@@ -608,10 +610,18 @@ call it names, `InitWindow(1280, 720, "Dazzle")`, and one into a C++ header as a
 wrapper (§15.6). **Whether it is safe to call depends on what it can be handed, and on what
 its recipe vouches for** (§15.1). (D-0094)
 
-- **A function that takes only values is safe to call.** Numbers, enums, a C string, a
-  callback, a handle, and a struct by value with no pointer inside it, checked through every
-  field, cannot carry a pointer to Dazzle memory for C to keep. Most of raylib is like this:
-  `InitWindow(1280, 720, "Dazzle")`, `DrawText(…, DARKGRAY)`.
+- **A function that takes only values is safe to call.** Numbers, enums, a callback, a
+  handle, and a struct by value with no pointer inside it, checked through every field,
+  cannot carry a pointer to Dazzle memory for C to keep: `InitWindow(1280, 720, "Dazzle")`,
+  `DrawText("Ready", …, DARKGRAY)`.
+- **A C string is a pointer to the text, checked where it is passed.** Text that lives as long
+  as the program is safe to give C, which may keep it: a literal, a `const &cstr`, or what a
+  recipe's `static_text` returns. Text that dies sooner, a `String`'s or a `&cstr` taken from
+  one, needs `unsafe` where it is passed (`DZ0528`), until the recipe vouches for the
+  library with `keeps`; and a function `keeps` lists takes only text that lives as long as
+  the program. So `DrawText(format!("Score {}", s), …)` is safe once raylib's recipe has
+  `keeps`. A struct passed by value with a C string inside counts as a pointer, since its
+  text cannot be told apart where it is passed. (T-0615)
 - **A function that takes a pointer, a reference, or a struct with one inside it is
   `unsafe` to call** (`DZ0528`), until the recipe vouches for the library with `keeps`. So
   is a C++ method or constructor, which C++ hands `this`. Why: C could keep the pointer

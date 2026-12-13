@@ -164,10 +164,12 @@ impl Header {
 
     /// Whether a call can hand C or C++ a pointer to Dazzle memory, which it might keep:
     /// some parameter is a pointer, a reference, or a struct by value with one inside it.
-    /// Numbers, enums, C strings, callbacks and handles are values (spec §15.2, D-0094
-    /// point 6). A handle points at what the library made, never at a Dazzle value.
+    /// Numbers, enums, callbacks and handles are values (spec §15.2, D-0094 point 6). A
+    /// handle points at what the library made, never at a Dazzle value. A C string parameter
+    /// is checked at each call instead, since text that lives as long as the program is safe
+    /// to give it; one inside a struct, or named through an alias, is a pointer (T-0615).
     pub fn takes_pointer(&self, params: &[Param]) -> bool {
-        params.iter().any(|p| !self.is_value(&p.ty, &mut Vec::new()))
+        params.iter().any(|p| !self.is_value(&p.ty, &mut Vec::new(), true))
     }
 
     /// A [`CType::Named`] or an alias's target is the C++ path, `::MiniVec2`.
@@ -177,15 +179,16 @@ impl Header {
         })
     }
 
-    fn is_value(&self, ty: &CType, seen: &mut Vec<String>) -> bool {
+    /// `param`: `ty` is a parameter's own type, not a field's, an element's or an alias's.
+    fn is_value(&self, ty: &CType, seen: &mut Vec<String>, param: bool) -> bool {
         match ty {
             CType::Void
             | CType::Bool
             | CType::Int(_)
             | CType::Size { .. }
             | CType::Float { .. }
-            | CType::CStr
             | CType::Fn { .. } => true,
+            CType::CStr => param,
             CType::Ptr { pointee, .. } => self.is_handle(pointee),
             // A view is a pointer and a length (D-0147), which C++ may keep as it may keep
             // any pointer (spec §15.2).
@@ -195,7 +198,7 @@ impl Header {
             | CType::Span { .. }
             | CType::Std(_)
             | CType::Instance { .. } => false,
-            CType::Array { elem, .. } => self.is_value(elem, seen),
+            CType::Array { elem, .. } => self.is_value(elem, seen, false),
             CType::Named(name) => {
                 if seen.contains(name) {
                     return true;
@@ -203,10 +206,10 @@ impl Header {
                 seen.push(name.clone());
                 match self.decl_by_cpp(name).map(|d| &d.kind) {
                     Some(DeclKind::Struct { fields, .. }) => {
-                        fields.iter().all(|f| self.is_value(&f.ty, seen))
+                        fields.iter().all(|f| self.is_value(&f.ty, seen, false))
                     }
                     Some(DeclKind::Alias { target }) => {
-                        self.is_value(&CType::Named(target.clone()), seen)
+                        self.is_value(&CType::Named(target.clone()), seen, false)
                     }
                     Some(DeclKind::Enum { .. } | DeclKind::Const { .. }) => true,
                     Some(

@@ -212,10 +212,16 @@ pub struct FnSig {
     /// `None` for a free function or a constructor.
     pub takes_self: Option<bool>,
     pub is_mut: bool,
-    /// `unsafe fn`: a call needs an `unsafe` block, and the body is one (spec §5.2).
+    /// `unsafe fn`: a call needs an `unsafe` block (spec §5.2). The body is checked like any
+    /// other (T-0613).
     pub is_unsafe: bool,
     /// Why an imported function is `unsafe` to call, which the refusal says (spec §15.2).
     pub foreign_unsafe: Option<ForeignUnsafe>,
+    /// Why an imported function that is otherwise safe needs `unsafe` when one of its C
+    /// string parameters is given text that does not live as long as the program, such
+    /// as a `String`'s: C may keep the pointer, and no recipe says it does not (spec §15.2,
+    /// T-0615). Checked at each call, against each argument.
+    pub text_unsafe: Option<ForeignUnsafe>,
     /// The statics its tie paths name, as written (`["world", "SCORES"]`), resolved where
     /// the function is declared: a caller in another file reads the same clause (spec §6.7).
     pub statics: Vec<(Vec<String>, SymbolId)>,
@@ -2008,8 +2014,17 @@ impl Ctx<'_> {
                 let span =
                     |l: dz_project::cppimport::Loc| Span::new(l.start as usize, l.end as usize);
                 let foreign = match &d.kind {
+                    DeclKind::Fn { params, .. } => foreign_unsafe(
+                        &f.trust,
+                        &d.qualified(),
+                        f.header.takes_pointer(params),
+                        params,
+                    ),
+                    _ => None,
+                };
+                let text = match &d.kind {
                     DeclKind::Fn { params, .. } => {
-                        foreign_unsafe(&f.trust, &d.qualified(), f.header.takes_pointer(params))
+                        text_unsafe(&f.trust, &d.qualified(), params, foreign.is_some())
                     }
                     _ => None,
                 };
@@ -2039,6 +2054,7 @@ impl Ctx<'_> {
                         is_mut: false,
                         is_unsafe: foreign.is_some(),
                         foreign_unsafe: foreign,
+                        text_unsafe: text,
                         statics: Vec::new(),
                         vis: Vis::Public,
                         span: span(d.loc),
@@ -2310,6 +2326,7 @@ impl Ctx<'_> {
                 &foreign.trust,
                 &format!("{owner}::{}", m.name),
                 receives || foreign.header.takes_pointer(&m.params),
+                &m.params,
             );
             FnSig {
                 tie_keys: Vec::new(),
@@ -2346,6 +2363,12 @@ impl Ctx<'_> {
                 takes_self: m.receiver.map(|r| matches!(r, Receiver::Ref | Receiver::MutRef)),
                 is_mut: matches!(m.receiver, Some(Receiver::MutRef)),
                 is_unsafe: unsafe_why.is_some(),
+                text_unsafe: text_unsafe(
+                    &foreign.trust,
+                    &format!("{owner}::{}", m.name),
+                    &m.params,
+                    unsafe_why.is_some(),
+                ),
                 foreign_unsafe: unsafe_why,
                 statics: Vec::new(),
                 vis: Vis::Public,
@@ -2563,13 +2586,46 @@ fn foreign_unsafe(
     trust: &dz_project::Trust,
     name: &str,
     takes_pointer: bool,
+    params: &[dz_project::cppimport::Param],
 ) -> Option<ForeignUnsafe> {
     let recipe = trust.recipe.clone();
+    // One whose only pointers are C strings is checked argument by argument instead
+    // (`text_unsafe`): a literal title is safe to give `InitWindow`, which keeps it.
+    let only_text = !takes_pointer && takes_text(params);
     match &trust.keeps {
-        Some(keeps) if keeps.iter().any(|k| k == name) => Some(ForeignUnsafe::Keeps { recipe }),
+        Some(keeps) if !only_text && keeps.iter().any(|k| k == name) => {
+            Some(ForeignUnsafe::Keeps { recipe })
+        }
         None if takes_pointer => Some(ForeignUnsafe::Unvouched { recipe }),
         _ => None,
     }
+}
+
+/// A C string is a pointer to the text, which C may keep like any pointer. Text that lives as
+/// long as the program is safe to hand it, so the call is not unsafe as a whole: each
+/// argument is checked where it is passed, when no recipe vouches for the library with
+/// `keeps`, or when it lists the function as one that keeps a pointer. A function unsafe to
+/// call already needs nothing more (spec §15.2, T-0615).
+fn text_unsafe(
+    trust: &dz_project::Trust,
+    name: &str,
+    params: &[dz_project::cppimport::Param],
+    already: bool,
+) -> Option<ForeignUnsafe> {
+    if !takes_text(params) || already {
+        return None;
+    }
+    let recipe = trust.recipe.clone();
+    match &trust.keeps {
+        None => Some(ForeignUnsafe::Unvouched { recipe }),
+        Some(keeps) if keeps.iter().any(|k| k == name) => Some(ForeignUnsafe::Keeps { recipe }),
+        Some(_) => None,
+    }
+}
+
+/// Whether a parameter is a C string, `const char*` (spec §15.2).
+fn takes_text(params: &[dz_project::cppimport::Param]) -> bool {
+    params.iter().any(|p| matches!(p.ty, dz_project::cppimport::CType::CStr))
 }
 
 fn foreign_int(i: dz_project::cppimport::CInt) -> IntTy {
@@ -5546,6 +5602,7 @@ impl<'a> Ctx<'a> {
             is_mut: f.self_param.is_some_and(|s| s.is_mut),
             is_unsafe: f.is_unsafe,
             foreign_unsafe: None,
+            text_unsafe: None,
             statics,
             vis,
             span: f.name.span,

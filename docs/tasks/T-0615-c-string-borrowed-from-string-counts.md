@@ -2,7 +2,7 @@
 id: T-0615
 title: A C string borrowed from a String counts as a value, so C may keep a pointer into it
 milestone: none
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -27,6 +27,11 @@ function makes it `unsafe` too. A `const &cstr`, a literal or `static_text`, liv
 whole program and stays a value. Language change: a §21 row. Every example's recipe is
 checked: one that calls C with text from a `String` and has no `keeps` list gets one, so the
 examples build unchanged.
+
+**Decided, 2026-12-13, by the user: the fix as written.** It is the argument that decides,
+not the parameter: `InitWindow(1280, 720, "Dazzle")` stays safe with no recipe, and the same
+call with text from a `String` needs `unsafe` or a recipe with `keeps`. Rust has no such
+hole only because every foreign call there is `unsafe`.
 
 Found on 2026-12-12 by a review of the spec for safety holes, after a Reddit review of the
 0.4 docs.

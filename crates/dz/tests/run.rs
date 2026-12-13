@@ -4374,6 +4374,62 @@ fn keeps_vouches_for_the_calls_that_take_a_pointer() {
     assert_eq!(found("keeps = [\"scael\"]").unwrap(), [("DZ0004".to_owned(), 11)]);
 }
 
+/// Spec §15.2 (T-0615): a C string is a pointer C may keep, so text from a `String` given to
+/// a library no recipe vouches for, or to a function `keeps` lists, is `unsafe`, checked
+/// argument by argument. A literal lives as long as the program and is safe to give either.
+/// A struct passed by value with a C string inside counts as a pointer as a whole.
+#[test]
+fn text_from_a_string_is_a_pointer_c_may_keep() {
+    // Lines 3 to 6: a literal, then a `String` to each function, then a struct holding text.
+    let source =
+        "fn main() {\n    let name = String(\"Ada\")\n    api::remember(\"literal\")\n    \
+                  api::remember(name)\n    let _ = api::len(name)\n    \
+                  api::show(api::Label{ t: \"x\" })\n}\n";
+    let header = "#pragma once\nextern \"C\" void remember(const char *t);\n\
+                  extern \"C\" int len(const char *t);\n\
+                  typedef struct Label { const char *t; } Label;\n\
+                  extern \"C\" void show(Label l);\n";
+    let found = |keeps: &str| -> Option<Vec<(String, u32)>> {
+        let dir = scratch(
+            "dz_import_text",
+            &format!(
+                "[module]\nname = \"k\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+                 std = {{ open = true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api]\n\
+                 include_dirs = [\".\"]\nimport = [\"api.h\"]\nthread_safe = true\n{keeps}\n"
+            ),
+            source,
+        );
+        std::fs::write(dir.join("api.h"), header).unwrap();
+        let out = Command::new(dz())
+            .args(["check", "--format=json", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let json = String::from_utf8_lossy(&out.stdout).into_owned();
+        let field = |line: &str, key: &str| {
+            let rest = &line[line.find(key)? + key.len()..];
+            Some(rest.trim_start_matches([' ', '"']).split(['"', ',']).next()?.to_owned())
+        };
+        let found: Vec<(String, u32)> = json
+            .lines()
+            .filter_map(|l| Some((field(l, "\"code\":")?, field(l, "\"line\":")?.parse().ok()?)))
+            .filter(|(c, _)| c != "DZ0406")
+            .collect();
+        (!found.iter().any(|(c, _)| c == "DZ0703")).then_some(found)
+    };
+    let Some(unvouched) = found("") else { return };
+    let unsafe_at = |lines: &[u32]| -> Vec<(String, u32)> {
+        lines.iter().map(|l| ("DZ0528".to_owned(), *l)).collect()
+    };
+    assert_eq!(unvouched, unsafe_at(&[4, 5, 6]), "a `String`'s text and the struct are refused");
+    assert_eq!(found("keeps = []").unwrap(), [], "vouched for, every call is safe");
+    assert_eq!(
+        found("keeps = [\"remember\"]").unwrap(),
+        unsafe_at(&[4]),
+        "a function `keeps` lists takes a literal, and refuses a `String`'s text"
+    );
+}
+
 /// Spec §6.7, §7.7 (D-0094 point 7, T-0136): a clause names a static in another module as
 /// an expression does, `world::SCORES`, and a caller that leaves its callee's kill out is
 /// told to add it, spelt that way, which `dz fix` writes; the program then checks clean.

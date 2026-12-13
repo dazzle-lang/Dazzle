@@ -16,6 +16,12 @@ sources      = ["*.c"]
 include_dirs = [".", "external/glfw/include"]
 defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
 import       = ["raylib.h"]
+# Vouches for raylib: a call that takes a pointer is safe, except these, which keep one past
+# the call: `InitWindow` and `SetWindowTitle` the title (`CORE.Window.title`, read again by
+# some backends), `SetAutomationEventList` the list it records into, and
+# `LoadMusicStreamFromMemory` the data it streams from. Text that lives as long as the
+# program, a literal, is still safe to give them (spec §15.1, §15.2, T-0615).
+keeps        = ["InitWindow", "SetWindowTitle", "SetAutomationEventList", "LoadMusicStreamFromMemory"]
 
 [cpp.libs.raylib.target.windows]
 link_libs = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
