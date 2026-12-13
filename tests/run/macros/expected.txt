@@ -1,7 +1,12 @@
 9 4
+bound 10 after 1 call
+twice 30 after 3 calls
+7 9
+in an operand
+34 long enough to be kept on the heap short
 4
 2 1
-trace start at line 111
+trace start at line 151
 failed: a > b in macros
 [info] 3 and 9
 [warn] nothing to say

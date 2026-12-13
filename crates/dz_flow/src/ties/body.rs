@@ -5568,6 +5568,11 @@ impl Analysis<'_> {
                     self.drop_reads(local, self.body.local(local).span);
                     self.kill(Place::local(local), self.body.block(block).span, KillKind::Drop);
                     self.state.remove(&local);
+                    // The block's value is copied or moved out before its locals drop, so a
+                    // local it was read from is not where it lives: `{ let q = 4  q }` is a
+                    // temporary, as `&{ … }` of it is a reference to one. A view into the
+                    // local still dies with it, below.
+                    value.places.retain(|o| !o.ended_by(&Place::local(local), Reach::All));
                     for origin in value.origins_mut() {
                         if origin.dead.is_none()
                             && origin.ended_by(&Place::local(local), Reach::All)

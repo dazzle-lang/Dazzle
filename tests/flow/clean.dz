@@ -262,3 +262,13 @@ fn element_as_number() -> usize {
     let v = xs[0]
     return xs[0] as usize + v as usize
 }
+
+// A block's value is copied out before its locals drop, so a reference to it refers to a
+// temporary, not to the local it was read from (T-0621).
+fn block_value_is_a_temporary() -> i32 {
+    let r = &{
+        let w = 5
+        w
+    }
+    return r + 1
+}

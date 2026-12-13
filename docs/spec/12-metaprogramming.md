@@ -30,7 +30,9 @@ of an invocation, and an `expand`, the code an invocation becomes:
 macro max -> expr {
     pattern { ( $a: expr , $b: expr ) }
     expand {
-        if $a > $b { $a } else { $b }
+        let a = $a                  // each capture evaluated once
+        let b = $b
+        if a > b { a } else { b }   // the last expression is the macro's value
     }
 }
 
@@ -43,6 +45,10 @@ fn main() {
 - `macro NAME -> KIND` says where the macro may be invoked: `decl` where a declaration may
   be, `stmt` where a statement may be, or `expr` where an expression may be, which includes
   a statement. A `type` macro is reserved and not yet available (DZ0606).
+- An `expr` macro's `expand` is one expression, or `let` statements and then one
+  expression, which is its value. The `let`s are the expansion's own locals (§12.4), and
+  evaluate what they bind once, before the value: that is how an expansion uses a capture
+  twice and evaluates it once (T-0621).
 - `pattern { … }` is the grammar of everything after the macro's name in an invocation.
 - `expand { … }` is the output: Dazzle source with `$` holes, and `#for`, `#if` and
   `#error` to shape it (§12.3).
@@ -176,7 +182,10 @@ the grammar it is in. An invocation that does not fit is an error (DZ0602, §12.
 In `expand`:
 
 - `$x` emits a capture exactly as it was written. A repeated capture emits all of its
-  elements, with the separators between them; an absent one emits nothing.
+  elements, with the separators between them; an absent one emits nothing. So an `expr`
+  capture written twice is evaluated twice, as in C's macros and Rust's: `if $a > $b { $a }
+  else { $b }` calls `next_id()` twice in `max!(next_id(), 3)`. An `expr` macro binds one
+  it uses twice, `let a = $a`, as §12.1's `max!` does.
 - `$x.field` is a capture inside a `syntax` capture. Inside `#for`, `$v` and `$v.field` are
   the current element.
 - `#for v in $xs { … }` emits its body once for each element of `$xs`.
@@ -199,7 +208,8 @@ reading its body. (D-0076)
 **Locals the expansion introduces are its own.** A `let`, a parameter, a `for` or `case`
 binding, or an `or { e -> … }` name written in `expand` cannot be seen by captured code, and
 cannot capture a name of the caller's. In `machine`, `next`, `n` and `st` would not collide
-with a parameter of the machine named `next`:
+with a parameter of the machine named `next`, and `max!(a, 7)` reads the caller's `a` into
+§12.1's own:
 
 ```dz
 macro twice -> stmt {

@@ -118,10 +118,27 @@ pub fn parse_stmts(file: FileId, tokens: &[Token], texts: &[String]) -> (Vec<Stm
 }
 
 /// One expression that must use every token, from an expansion's tokens.
+///
+/// An `expr` macro's expansion may bind first: `let` statements, then the expression that is
+/// its value (spec §12.4, T-0621), so `let a = $a` evaluates a capture once. It is read as a
+/// block whose last expression is its value; only an expansion is read this way.
 pub fn parse_expr(file: FileId, tokens: &[Token], texts: &[String]) -> (Expr, Diagnostics) {
     let mut p = Parser::new(file, "", tokens, Some(texts));
     p.skip_terminators();
-    let e = p.parse_expr();
+    let e = if p.at(TokenKind::Let) {
+        let start = p.start();
+        let mut stmts = Vec::new();
+        while p.at(TokenKind::Let) {
+            stmts.push(p.parse_stmt());
+            p.skip_terminators();
+        }
+        let value = p.parse_expr();
+        stmts.push(Stmt { span: value.span, docs: Vec::new(), kind: StmtKind::Expr(value) });
+        let span = p.span_from(start);
+        Expr { span, kind: ExprKind::Block(Block { span, stmts }) }
+    } else {
+        p.parse_expr()
+    };
     p.skip_terminators();
     if !p.at_end() {
         let found = p.describe_current();

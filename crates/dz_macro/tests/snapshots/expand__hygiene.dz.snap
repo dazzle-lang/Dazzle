@@ -4,7 +4,9 @@ expression: out
 ---
 // Hygiene (spec §12.4): `swap`'s `tmp` is its own and is renamed `tmp·N`; the caller's
 // `tmp` and `other` are captured and keep their names. A struct literal's shorthand field
-// keeps its field name when the local behind it is renamed.
+// keeps its field name when the local behind it is renamed. `max`'s expansion binds each
+// capture once without braces of its own, and is read as a block whose value is its last
+// expression (spec §12.1, T-0621); its `a` is its own, so `max!(a, 3)` reads the caller's.
 
 struct Pair {
     pub left:  i32
@@ -31,6 +33,15 @@ macro pair -> expr {
     }
 }
 
+macro max -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand {
+        let a = $a
+        let b = $b
+        if a > b { a } else { b }
+    }
+}
+
 fn main() {
     let mut tmp = 1
     let mut other = 2
@@ -43,4 +54,14 @@ fn main() {
         Pair{ left: left·2, right: right·2 }
     }
     println!("{} {}", p.left, p.right)
+    let a = 7
+    println!("{}", {
+        let a·3 = a
+        let b·3 = 3
+        if a·3 > b·3 {
+            a·3
+        } else {
+            b·3
+        }
+    })
 }

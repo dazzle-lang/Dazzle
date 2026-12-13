@@ -5,6 +5,21 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An `expr` macro's expansion binds its captures (T-0621; 2026-12-13)
+
+`dz_parse::parse_expr`, which reads an `expr` macro's expansion and nothing else, now takes
+`let` statements before the expression and makes them a block whose last expression is the
+value, the `ExprKind::Block` an `if` arm already is; the expander's hygiene keeps the
+`let`s apart from the caller's names, as it does a `stmt` macro's. The checker already gave
+such a block a value. The flow pass did not let it go: a block's value read from one of its
+own locals, `{ let q = 4  q }`, kept that local as its place, so `&` of it, which
+`println!` takes, was `DZ0413` as the local dropped. `block_scope` in `ties/body.rs` now
+drops a dying local from the value's places, since the value is copied or moved out first;
+a view into the local still dies with it. That was a bug in ordinary code too, where a
+`{ … }` block is a value though §10 does not say so. `tests/run/macros` binds `max!`'s
+captures and counts the calls, keeps `max_twice!` evaluating twice, reads a caller's `a`,
+uses an expansion as an operand, and binds two `String`s by reference.
+
 ## A float's `cmp` puts NaN last (T-0620; 2026-12-13)
 
 A float's `cmp` was `(b < a) - (a < b)`, which calls a NaN equal to every number, and its
