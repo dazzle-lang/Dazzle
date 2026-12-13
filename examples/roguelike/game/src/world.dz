@@ -78,6 +78,9 @@ pub struct World {
     pub noise: Grid<i32> = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
     /// How far the player's last action carried: 0 for a quiet one.
     pub din: i32 = 0
+    /// The allies going with the player from one level to the next, while they go
+    /// (`allies.dz`): empty between actions.
+    pub party: List<Actor>
     /// The level's shop, if it has one.
     pub shop: Shop? = none
     /// The level's traps, found and not.
@@ -169,6 +172,8 @@ pub struct World {
         self.lay_traps(level.start, level.stairs)
         scent.fill(UNREACHED)
         safety_fresh = false
+        // Last, on the level as it is now: who came down with the player, beside them.
+        self.bring_party()
     }
 
     pub fn hero(&self) -> &Actor in self.actors@items {
@@ -370,6 +375,7 @@ pub struct World {
     /// Put the level the player is on away in `kept`, with everyone on it, and hand back the
     /// player, who goes on to another.
     fn leave_level(&mut self) -> Actor in self@home kills self {
+        self.gather_party()
         let up = map.find(Tile::Upstairs) or Point{}
         let down = map.find(Tile::Stairs) or Point{}
         let mut level = KeptLevel{ map: Map(1, 1), up: up, down: down }
@@ -444,5 +450,6 @@ pub struct World {
         map = level.map
         scent.fill(UNREACHED)
         safety_fresh = false
+        self.bring_party()
     }
 }

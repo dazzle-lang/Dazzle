@@ -1,30 +1,38 @@
-seed 1: won on level 6 after 2463 turns, 143 slain, level 14, 61 gold, 2 cast, 967 lines
-  quests done: slay 4 of the goblin; reach level 5; see 2900 places; find a potion of speed; break the Split Skull; break the Black Banner
-  bands: 2 mustered, 1 with someone left, 1 of them broken
-seed 2: died on level 5 after 1967 turns, 97 slain, level 10, 226 gold, 1 cast, 890 lines
+seed 1: died on level 4 after 1370 turns, 68 slain, level 8, 50 gold, 1 cast, 553 lines
+  quests done: slay 4 of the goblin; see 2900 places; find a potion of speed; break the Split Skull
+  bands: 1 mustered, 0 with someone left, 0 of them broken
+  allies: 2 let out, 19 bites, 0 at your side at the end
+seed 2: died on level 4 after 1146 turns, 51 slain, level 6, 161 gold, 1 cast, 419 lines
   quests done: slay 6 of the bat; reach level 3; see 2400 places
   bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 3: won on level 6 after 2095 turns, 126 slain, level 13, 33 gold, 0 cast, 888 lines
+  allies: 0 let out, 0 bites, 0 at your side at the end
+seed 3: won on level 6 after 2401 turns, 131 slain, level 13, 15 gold, 1 cast, 1159 lines
   quests done: slay 5 of the cave spider; reach level 6; see 2400 places; find a healing potion; break the Red Hand; break the Burning Eye
-  bands: 2 mustered, 0 with someone left, 0 of them broken
+  bands: 3 mustered, 1 with someone left, 0 of them broken
+  allies: 4 let out, 37 bites, 0 at your side at the end
 seed 4: died on level 1 after 34 turns, 1 slain, level 1, 30 gold, 0 cast, 23 lines
   quests done: find a potion of speed
   bands: 0 mustered, 0 with someone left, 0 of them broken
+  allies: 0 let out, 0 bites, 0 at your side at the end
 seed 5: died on level 2 after 362 turns, 15 slain, level 3, 55 gold, 0 cast, 97 lines
   quests done: slay 4 of the rat
   bands: 0 mustered, 0 with someone left, 0 of them broken
-seed 6: died on level 4 after 1163 turns, 32 slain, level 5, 149 gold, 0 cast, 288 lines
-  quests done: slay 4 of the goblin; see 2800 places; find a scroll of fire; break the Bloody Moon; break the Red Hand
+  allies: 0 let out, 0 bites, 0 at your side at the end
+seed 6: won on level 6 after 2303 turns, 118 slain, level 14, 212 gold, 1 cast, 894 lines
+  quests done: slay 4 of the goblin; reach level 6; see 2800 places; find a scroll of fire; break the Bloody Moon; break the Red Hand
   bands: 2 mustered, 0 with someone left, 0 of them broken
-seed 7: won on level 6 after 2188 turns, 145 slain, level 14, 55 gold, 5 cast, 945 lines
+  allies: 2 let out, 23 bites, 1 at your side at the end
+seed 7: won on level 6 after 2099 turns, 144 slain, level 14, 359 gold, 7 cast, 1019 lines
   quests done: slay 4 of the goblin; reach level 5; see 3000 places; break the Iron Jaw; break the Broken Tusk
-  bands: 3 mustered, 1 with someone left, 0 of them broken
+  bands: 2 mustered, 0 with someone left, 0 of them broken
+  allies: 0 let out, 0 bites, 0 at your side at the end
 seed 8: died on level 4 after 884 turns, 52 slain, level 6, 140 gold, 1 cast, 322 lines
   quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
   bands: 1 mustered, 1 with someone left, 0 of them broken
-seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
-seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
-seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+  allies: 0 let out, 0 bites, 0 at your side at the end
+seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 0 allies, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 0 allies, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 0 allies, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
 field:    1    1    1    2    #    9    9    9    9    9   10   11   12   13     -16  -16  -16  -24    # -108 -108 -108 -108 -116 -126 -136 -146 -156
 field:    1    0    1    2    #    8    8    8    8    9   10   11   12   13     -26  -26  -26  -26    #  -98  -98  -98 -106 -116 -126 -136 -146 -156
 field:    1    1    1    2    #    7    7    7    8    9   10   11   12   13     -26  -36  -36  -36    #  -88  -88  -96 -106 -116 -126 -136 -146 -156
@@ -59,9 +67,9 @@ noise: a shot is heard on 29 cells, a blow on 38, a spell on 42
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 6: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop true, 3 quests begun, 4 cast: reads back the same true, replays true, plays on the same true to turn 1100
-seed 1: saved on level 4 at turn 1300 with 1 effects, 1 traps, a shop true, 5 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
-seed 3: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 6 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1900
+seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop true, 0 allies, 3 quests begun, 4 cast: reads back the same true, replays true, plays on the same true to turn 1100
+seed 1: saved on level 4 at turn 1300 with 0 effects, 1 traps, a shop true, 0 allies, 5 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1370
+seed 3: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 1 allies, 6 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
 console: help: give <thing> [count]: puts a thing in the pack, or so much gold or so many arrows
 console: help: goto <level> | goto <x> <y>: takes you to a level, as it was left, or to a place on this one
 console: help: reveal: shows the whole level
@@ -141,7 +149,7 @@ console: frobnicate: No command is called `frobnicate`: `help` lists them.
 console: help frobnicate: help: no command is called `frobnicate`
 console: : An empty line does nothing: `help` lists the commands.
 console: up from level 6 to 5, on its stairs down true
-console: 47 commands, level 5 at turn 1700: replays true, reads back the same true, plays on the same true
+console: 47 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On floor.

@@ -38,9 +38,10 @@
 // quests. Version 5 names a creature by its breed's id, `goblin`, where the breeds were
 // numbered before they were data. Version 6 added war bands: the bands, each actor's, and a
 // quest to break one. Version 7 added fixtures, after each level's traps. Version 8 added the
-// powers the console changed.
+// powers the console changed. Version 9 added allies: whether an actor is one, its mind
+// numbered 6, and cages among the fixtures.
 
-const SAVE_VERSION: i64 = 8
+const SAVE_VERSION: i64 = 9
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -136,6 +137,9 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
             mind = 5
             patience = r.turns
         }
+        case Following {
+            mind = 6
+        }
     }
     let band = if let &b = a.band {
         b.id
@@ -164,7 +168,7 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     }
     out += format!("actor {} {} {} {} {} {} {} {} ", (a.breed or unreachable).id, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
     out += format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn)
-    out += format!("{} {} {} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len(), band, a.chief as i32)
+    out += format!("{} {} {} {} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len(), band, a.chief as i32, a.ally as i32)
     for &item in a.pack {
         write_item(out, item)
     }
@@ -471,7 +475,7 @@ fn read_actor(
     bands: &List<Rc<Band>>
 ) !-> Actor {
     let (breed, rest) = actor_breed(line, bestiary) or return
-    let a = numbers(rest.as_str(), "actor", 23) or return
+    let a = numbers(rest.as_str(), "actor", 24) or return
     let mut actor = Actor(breed, Point{ x: a[1] as i32, y: a[2] as i32 })
     actor.hp = a[3] as i32
     actor.max_hp = a[4] as i32
@@ -489,6 +493,7 @@ fn read_actor(
         }
         case 3 { Mind::Fleeing{} }
         case 4 { Mind::Keeping{ post: goal } }
+        case 6 { Mind::Following{} }
         case 5 {
             Mind::Routed{ turns: a[16] as i32 }
         }
@@ -500,6 +505,7 @@ fn read_actor(
         actor.band = band_numbered(bands, a[21]) or return
         actor.chief = a[22] != 0
     }
+    actor.ally = a[23] != 0
     for _ in 0..a[18] {
         let item_line = next_line(lines) or return
         actor.pack.push(read_item(item_line) or return)
@@ -622,6 +628,9 @@ fn read_fixtures(lines: &mut Lines, map: &Map) !-> List<Box<Fixture>> {
                 let mut obelisk = Obelisk(at)
                 obelisk.uses = uses
                 out.push(Box<Obelisk>(obelisk))
+            }
+            case Cage {
+                out.push(Box<Cage>(Cage(at, uses)))
             }
         }
     }

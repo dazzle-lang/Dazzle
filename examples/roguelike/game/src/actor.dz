@@ -15,6 +15,8 @@ pub union Mind {
     Keeping { post: Point }
     /// One of a broken band, running for `turns` more whatever its health.
     Routed { turns: i32 }
+    /// At the player's side, an ally (`allies.dz`).
+    Following {}
 }
 
 /// The player or a monster.
@@ -49,6 +51,8 @@ pub struct Actor {
     pub band: Rc<Band>
     /// Whether it leads its band.
     pub chief: bool = false
+    /// Fights on the player's side (`allies.dz`).
+    pub ally: bool = false
 
     pub Actor(breed: Rc<Breed>, at: Point) {
         let b = breed or panic!("an actor of no breed")
@@ -89,10 +93,11 @@ pub struct Actor {
         return hp > 0
     }
 
-    /// Whether it is at peace with everyone: a shopkeeper nobody has hurt.
+    /// Whether it is at peace with the player: a shopkeeper nobody has hurt, or an ally. No
+    /// spell of the player's is aimed at it, and it is no foe of the autopilot's.
     pub fn is_peaceful(&self) -> bool {
         return switch mind {
-            case Keeping { true }
+            case Keeping, Following { true }
             default { false }
         }
     }

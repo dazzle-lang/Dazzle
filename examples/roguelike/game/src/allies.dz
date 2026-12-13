@@ -1,0 +1,192 @@
+// Allies (T-0138): a hound kept in a cage, a fixture like the others, which the player
+// lets out by walking into it. It follows the player, bites what comes at them, goes down
+// the stairs with them if it is near enough, and is left on the level if not, to follow
+// again when they come back. Monsters fight it as they fight the player; the player walks
+// through it, trading places, and never strikes it.
+
+/// How many steps from the player an ally may be and still go with them to another level:
+/// it follows them down the stairs.
+const PARTY_REACH: i32 = 6
+
+/// How far from itself an ally goes after a foe.
+const ALLY_REACH: i32 = 5
+
+/// How far from the player an ally lets itself be before it comes back.
+const ALLY_LEASH: i32 = 2
+
+/// A cage with a captive in it, which walks out at the player's side once it is opened.
+pub struct Cage : Fixture {
+    pub Cage(at: Point, uses: i32) : Fixture(at, uses) {}
+
+    pub override fn sort(&self) -> FixtureKind {
+        return FixtureKind::Cage
+    }
+
+    pub override fn glyph(&self) -> char {
+        return '%'
+    }
+
+    pub override fn describe(&self) -> String {
+        if uses <= 0 {
+            return String("An empty cage, its door hanging open.")
+        }
+        return String("A cage, and in it a hound, its eyes on you.")
+    }
+
+    pub override fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> {
+        uses = 0
+        let mut out = List<Boon>()
+        out.push(Boon::Say{ text: String("You lift the latch.") })
+        out.push(Boon::Free{ id: String("hound") })
+        return out
+    }
+}
+
+impl World {
+    /// Whether `a` fights on the player's side: the player, or an ally.
+    pub fn on_our_side(&self, a: &Actor) -> bool {
+        return a.is_player() || a.ally
+    }
+
+    /// The captive of the breed `id` walks out of its cage, to the player's side.
+    pub fn free_captive(&mut self, id: &str) kills self.actors@items, self.log@lines {
+        // Beside the player, who opened it, rather than the cage: the cage may close off a
+        // corner it would come out into.
+        let near = self.free_cell_near(self.hero().at) or {
+            say!(self.log, "The cage is wedged against the rock, and nothing can get out.")
+            return
+        }
+        let mut ally = Actor(self.bestiary.get(id), near)
+        ally.ally = true
+        ally.mind = Mind::Following{}
+        // Kept deeper down, it grew the stronger for it.
+        ally.max_hp += self.depth * 4
+        ally.hp = ally.max_hp
+        ally.attack += self.depth / 2
+        say!(self.log, "The {} bounds out, and falls in at your heel.", ally.name())
+        let _ = self.actors.insert(ally)
+    }
+
+    /// A foe beside `at`: a monster, not a shopkeeper at peace.
+    fn foe_beside(&self, at: Point) -> Key<Actor>? {
+        for &dir in NEIGHBOURS {
+            let who = self.actor_at(at + dir) or continue
+            let a = self.actors.get(who) or continue
+            if !self.on_our_side(a) && !a.is_peaceful() {
+                return who
+            }
+        }
+        return none
+    }
+
+    /// The nearest foe within `ALLY_REACH` of `at` that is after the player and that the
+    /// player sees: a sleeper is let lie.
+    fn foe_near(&self, at: Point) -> Point? {
+        let mut best: Point? = none
+        let mut nearest = 0
+        for &a in self.actors.values() {
+            if self.on_our_side(a) || a.is_peaceful() || !self.map.is_visible(a.at) {
+                continue
+            }
+            let hunting = switch a.mind {
+                case Hunting { true }
+                default { false }
+            }
+            let apart = a.at.distance(at)
+            if !hunting || apart > ALLY_REACH {
+                continue
+            }
+            if best == none || apart < nearest {
+                best = a.at
+                nearest = apart
+            }
+        }
+        return best
+    }
+
+    /// An ally beside `at`, for a monster to strike when the player is not in reach.
+    pub fn ally_beside(&self, at: Point) -> Key<Actor>? {
+        for &dir in NEIGHBOURS {
+            let who = self.actor_at(at + dir) or continue
+            let a = self.actors.get(who) or continue
+            if a.ally {
+                return who
+            }
+        }
+        return none
+    }
+
+    /// An ally's turn: a bite at a foe beside it, else after a foe near, else back to the
+    /// player's side, down the scent.
+    pub fn ally_turn(&mut self, who: Key<Actor>) kills self {
+        let me = self.actors.get(who) or return
+        if let foe = self.foe_beside(me.at) {
+            self.strike(who, foe)
+            return
+        }
+        if let foe_at = self.foe_near(me.at) {
+            let _ = self.step(who, self.fresh_step(me, foe_at))
+            return
+        }
+        if me.at.distance(self.hero().at) > ALLY_LEASH {
+            let mut dir = downhill(&self.scent, me.at, fn(q) { return self.is_free(q) })
+            if dir.is_zero() {
+                // Nothing nearer down the scent is free: any way towards the player.
+                dir = self.fresh_step(me, self.hero().at)
+            }
+            let _ = self.step(who, dir)
+        }
+    }
+
+    /// The allies near enough the player to go with them, taken off the level.
+    pub fn gather_party(
+        &mut self
+    ) kills self.actors@items, self.actors[*], self.party@items, self.log@lines {
+        let mut going = List<Key<Actor>>()
+        for i in 0..self.actors.len() {
+            let key = self.actors.key_at(i)
+            let a = self.actors.get(key) or continue
+            if !a.ally {
+                continue
+            }
+            // By the scent, the steps it would walk: not through a wall.
+            if self.scent.get(a.at) <= PARTY_REACH {
+                going.push(key)
+            } else {
+                say!(self.log, "Your {} is too far behind, and stays on level {}.", a.name(), self.depth)
+            }
+        }
+        for key in going {
+            self.party.push(self.actors.remove(key) or unreachable)
+        }
+    }
+
+    /// The allies that came along, beside the player on the level they arrive on; one with
+    /// no room left near them is lost.
+    pub fn bring_party(
+        &mut self
+    ) kills self.actors@items, self.party@items, self.party[*], self.log@lines {
+        let near = self.hero().at
+        while self.party.len() > 0 {
+            let mut ally = self.party.remove(0)
+            let at = self.free_cell_near(near) or {
+                say!(self.log, "There is no room for the {} beside you, and it is lost.", ally.name())
+                continue
+            }
+            ally.at = at
+            ally.trail.clear()
+            let _ = self.actors.insert(ally)
+        }
+    }
+
+    /// How many allies are on the level.
+    pub fn allies(&self) -> i32 {
+        let mut n = 0
+        for &a in self.actors.values() {
+            if a.ally {
+                n += 1
+            }
+        }
+        return n
+    }
+}

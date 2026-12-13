@@ -161,6 +161,7 @@ fn draw_map(world: &World) {
                 case Altar { rl::Color{ r: 240, g: 220, b: 120, a: 255 } }
                 case Chest { rl::Color{ r: 200, g: 140, b: 70, a: 255 } }
                 case Obelisk { rl::Color{ r: 200, g: 120, b: 240, a: 255 } }
+                case Cage { rl::Color{ r: 170, g: 170, b: 180, a: 255 } }
             }
         }
         rl::DrawRectangle(f.at.x * CELL, f.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
@@ -180,6 +181,8 @@ fn draw_map(world: &World) {
         if world.map.is_visible(a.at) {
             let color = if a.is_player() {
                 rl::RAYWHITE
+            } else if a.ally {
+                rl::Color{ r: 110, g: 220, b: 120, a: 255 }
             } else if a.is_peaceful() {
                 rl::Color{ r: 120, g: 170, b: 230, a: 255 }
             } else {
@@ -432,6 +435,8 @@ fn draw_small(world: &World, left: i32, top: i32) {
         if world.map.is_visible(a.at) {
             let color = if a.is_player() {
                 rl::RAYWHITE
+            } else if a.ally {
+                rl::Color{ r: 110, g: 220, b: 120, a: 255 }
             } else if a.is_peaceful() {
                 rl::Color{ r: 120, g: 170, b: 230, a: 255 }
             } else {

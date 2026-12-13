@@ -22,6 +22,7 @@ fn mind_word(a: &Actor) -> const &str {
         case Fleeing { "fleeing" }
         case Keeping { "minding the shop" }
         case Routed { "running for its life" }
+        case Following { "at your side" }
     }
 }
 

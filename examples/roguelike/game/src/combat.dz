@@ -10,13 +10,22 @@ impl World {
             dir = NEIGHBOURS[self.rng.range(0, 8) as usize]
         }
         let to = me.at + dir
+        let from = me.at
+        let ours = self.on_our_side(me)
         if let other = self.actor_at(to) {
-            // Monsters do not fight each other.
-            if who != self.player && other != self.player {
+            let them = self.actors.get(other) or return false
+            // The player walks through an ally, the two trading places.
+            if who == self.player && them.ally {
+                (self.actors.get_mut(other) or unreachable).at = from
+                (self.actors.get_mut(who) or unreachable).at = to
+                self.spring(to)
+                return true
+            }
+            // Monsters do not fight each other, nor the player's side its own.
+            if ours == self.on_our_side(them) {
                 return false
             }
             // Nor does anyone fight a shopkeeper by walking into it.
-            let them = self.actors.get(other) or return false
             if them.is_peaceful() {
                 if who == self.player {
                     self.greet()
@@ -63,8 +72,10 @@ impl World {
         if !self.rng.chance(85) {
             if attacker == self.player {
                 say!(self.log, "You miss the {}.", name)
-            } else {
+            } else if target == self.player {
                 say!(self.log, "The {} misses you.", by_name)
+            } else {
+                say!(self.log, "The {} misses the {}.", by_name, name)
             }
             return
         }
@@ -94,10 +105,27 @@ impl World {
                 }
             }
         } else {
-            say!(self.log, "You hit the {} for {}.", name, damage)
-            // Whatever it was doing, it knows where its enemy is now.
+            let striker = if let f = from {
+                if f == self.player {
+                    none
+                } else if let &s = self.actors.get(f) {
+                    s.name()
+                } else {
+                    none
+                }
+            } else {
+                none
+            }
+            if let s = striker {
+                say!(self.log, "The {} hits the {} for {}.", s, name, damage)
+            } else {
+                say!(self.log, "You hit the {} for {}.", name, damage)
+            }
+            // Whatever it was doing, it knows where its enemy is now; an ally keeps its place.
             let coward = (victim.breed or unreachable).coward
-            if coward && victim.hp * 4 < victim.max_hp {
+            if victim.ally {
+                // Nothing turns it.
+            } else if coward && victim.hp * 4 < victim.max_hp {
                 victim.mind = Mind::Fleeing{}
             } else {
                 victim.mind = Mind::Hunting{ last_seen: self.hero().at, patience: 12 }
@@ -117,6 +145,10 @@ impl World {
     /// A monster dies: what it carried falls where it stood, and the player learns from it.
     fn slay(&mut self, target: Key<Actor>) kills self {
         let mut dead = self.actors.remove(target) or return
+        if dead.ally {
+            say!(self.log, "Your {} dies.", dead.name())
+            return
+        }
         say!(self.log, "The {} dies.", dead.name())
         self.slain += 1
         let b = dead.breed or unreachable

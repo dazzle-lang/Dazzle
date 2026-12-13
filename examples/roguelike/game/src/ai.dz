@@ -58,7 +58,7 @@ impl World {
 
     /// The step from `me` towards `goal` onto a cell it can enter and has not just been on,
     /// the one nearest the goal; straight at the goal where every open cell is on its trail.
-    fn fresh_step(&self, me: &Actor, goal: Point) -> Point {
+    pub fn fresh_step(&self, me: &Actor, goal: Point) -> Point {
         let mut best: Point? = none
         let mut nearest = 0
         for &dir in NEIGHBOURS {
@@ -78,6 +78,10 @@ impl World {
     fn think(&mut self, who: Key<Actor>) kills self {
         // It may have died earlier this turn.
         let me = self.actors.get_mut(who) or return
+        if me.ally {
+            self.ally_turn(who)
+            return
+        }
         let hero_at = self.hero().at
         let b = me.breed or unreachable
         let apart = me.at.distance(hero_at)
@@ -115,7 +119,8 @@ impl World {
         let b = me.breed or unreachable
         let apart = me.at.distance(hero_at)
         switch me.mind {
-            case Asleep {}
+            // An ally's turn is `ally_turn`'s, and never comes here.
+            case Asleep, Following {}
             case Keeping(k) {
                 // Back to its post, if something moved it.
                 if me.at != k.post {
@@ -132,6 +137,11 @@ impl World {
             case Hunting(h) {
                 if sees && apart <= b.reach && (apart == 1 || clear_line(&self.map, me.at, hero_at)) {
                     self.strike(who, self.player)
+                    return
+                }
+                // Out of the player's reach, it bites the ally at hand (`allies.dz`).
+                if let ally = self.ally_beside(me.at) {
+                    self.strike(who, ally)
                     return
                 }
                 // A caster casts from afar when it has a clear shot, now and then.
@@ -156,6 +166,8 @@ impl World {
                     // Cornered: it turns and bites.
                     if apart == 1 {
                         self.strike(who, self.player)
+                    } else if let ally = self.ally_beside(me.at) {
+                        self.strike(who, ally)
                     }
                     return
                 }
@@ -209,6 +221,9 @@ fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
                 return Mind::Wandering{ goal: me.at }
             }
             return Mind::Routed{ turns: r.turns - 1 }
+        }
+        case Following {
+            return Mind::Following{}
         }
     }
 }

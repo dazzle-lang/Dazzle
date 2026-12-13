@@ -12,6 +12,13 @@ enum Caution {
 }
 
 impl World {
+    /// Whether someone stands at `p` whom the player cannot walk through: anyone but an ally,
+    /// who trades places.
+    fn in_the_way(&self, p: Point) -> bool {
+        let who = self.actor_at(p) or return false
+        return !(self.actors.get(who) or unreachable).ally
+    }
+
     /// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
     fn is_frontier(&self, p: Point) -> bool {
         if !self.map.is_seen(p) || !self.map.walkable(p) || self.fixture_at(p) != none {
@@ -75,7 +82,7 @@ impl World {
                 // So is a trap it knows of, unless that is where it is going, or there is no
                 // other way on.
                 let trap = caution == Caution::Wary && self.known_trap(q)
-                let someone = caution != Caution::Through && self.actor_at(q) != none
+                let someone = caution != Caution::Through && self.in_the_way(q)
                 if (someone || trap || self.fixture_at(q) != none) && !wanted(q) {
                     continue
                 }
@@ -362,7 +369,8 @@ impl World {
         if let dir = self.first_step_to(stairs, Caution::Through) {
             let to = hero.at + dir
             let peaceful = if let who = self.actor_at(to) {
-                (self.actors.get(who) or unreachable).is_peaceful()
+                let a = self.actors.get(who) or unreachable
+                a.is_peaceful() && !a.ally
             } else {
                 false
             }

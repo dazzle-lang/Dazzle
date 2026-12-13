@@ -61,6 +61,14 @@ fn broken(world: &World) -> String {
         if a.chief && a.band == null {
             return format!("the {} leads no band", a.name())
         }
+        // An ally follows, and only an ally does (`allies.dz`).
+        let following = switch a.mind {
+            case Following { true }
+            default { false }
+        }
+        if a.ally != following {
+            return format!("the {} is an ally {} but following {}", a.name(), a.ally, following)
+        }
         if a.is("keeper") && a.is_peaceful() {
             let shop = world.shop or return String("a shopkeeper keeps no shop")
             if !shop.room.contains(a.at) {
@@ -189,10 +197,21 @@ struct Game {
 fn play(seed: u64, turns: i32) -> String {
     let mut world = World(seed)
     let mut fault = broken(&world)
+    // Allies let out of cages, and bites they gave, read off the log as it is written.
+    let mut freed = 0
+    let mut bites = 0
     while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
         let before = world.turn
         let quests = quest_state(&world)
+        let lines = world.log.total()
         world.act(world.autopilot())
+        for &l in world.log.recent(world.log.total() - lines) {
+            if l.as_str().contains("bounds out") {
+                freed += 1
+            } else if l.as_str().starts_with("The hound hits") {
+                bites += 1
+            }
+        }
         fault = broken(&world)
         if fault.is_empty() {
             fault = quests_broken(&quests, &world)
@@ -218,6 +237,7 @@ fn play(seed: u64, turns: i32) -> String {
         }
     }
     said += format!("  bands: {} mustered, {} with someone left, {} of them broken\n", world.next_band, bands.len(), broken_bands)
+    said += format!("  allies: {} let out, {} bites, {} at your side at the end\n", freed, bites, world.allies())
     if !fault.is_empty() {
         said += format!("  broken: {}\n", fault)
     }
@@ -251,6 +271,7 @@ fn saves(seed: u64, at: i32) {
     let effects = first.hero().effects.len()
     let traps = first.traps.len()
     let shop = first.shop != none
+    let allies = first.allies()
     let cast = casts(&first)
     let mut quests = 0
     for &q in first.quests {
@@ -271,7 +292,7 @@ fn saves(seed: u64, at: i32) {
         let back = advance(&mut second, 200)
     }
     let same_game = on == back && first.save_text().as_str() == second.save_text().as_str()
-    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} quests begun, {} cast: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, quests, cast, same_text, replayed, same_game, first.turn)
+    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} allies, {} quests begun, {} cast: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, allies, quests, cast, same_text, replayed, same_game, first.turn)
 }
 
 /// What lies on the level the player is on, in order: where, and what.
@@ -648,8 +669,8 @@ fn main() {
     powers()
     drafts()
     noise()
-    // Which seeds climb and are saved deep changes as the game does (T-0138): since a
-    // fight's din wakes the level (`noise.dz`), seeds 1, 3 and 7 win and the rest die.
+    // Which seeds climb and are saved deep changes as the game does (T-0138): since hounds
+    // fight at the player's side (`allies.dz`), seeds 3, 6 and 7 win and the rest die.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
