@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (26 open)
+## none — not scheduled (25 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -533,7 +533,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0628](tasks/T-0628-try-reserve-on-list-string-hashmap.md)** try_reserve on List, String and HashMap, in place of try_alloc · feature, std
-- **[T-0629](tasks/T-0629-println-x-gives-two-dz0526-for.md)** println!("{x}", …) gives two DZ0526 for one mistake · bug, check
 - **[T-0630](tasks/T-0630-branch-compile-time-query-decides-not.md)** A branch a compile-time query decides is not emitted · feature, codegen
 - **[T-0631](tasks/T-0631-dz-check-warns-on-identifier-not.md)** dz check warns on an identifier not in NFC form, with a fix · feature, lex
 - **[T-0632](tasks/T-0632-say-in-15-3-that-not.md)** Say in §15.3 that @(...) is not built · feature, language

@@ -587,7 +587,7 @@ error[DZ0526]: format strings do not interpolate names
 507 │     println!("hp is {hp}", hp)
     │                     ^^^^ not a placeholder
     │
-    = help: write `{}` and pass `hp` as an argument — interpolation is deliberately absent (spec §12.9)
+    = help: write `{}` and pass `hp` as an argument: `println!("{}", hp)` — interpolation is deliberately absent (spec §12.9)
 
 error[DZ0528]: dereferencing a `^T` is unsafe
     ┌─ typeerrors/src/errors.dz:518:5

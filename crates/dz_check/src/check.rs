@@ -11372,6 +11372,11 @@ impl<'a, 'c> Body<'a, 'c> {
         let Some(holes) = self.format_holes(fmt, raw) else {
             return self.mk(e, result, hir::ExprKind::Error);
         };
+        if holes.iter().any(|h| h.spec.is_none()) {
+            let args: Vec<Span> = value_args.iter().map(|a| a.span).collect();
+            self.names_in_format(which, fmt, raw, &holes, &args, loc.is_some());
+            return self.mk(e, result, hir::ExprKind::Error);
+        }
         let typed: Vec<(Span, Ty)> = values
             .iter()
             .zip(value_args)
@@ -11952,6 +11957,106 @@ impl<'a, 'c> Body<'a, 'c> {
         );
     }
 
+    /// `println!("{x}")`: a format string that names what it would write, which Dazzle does
+    /// not do (spec §12.9). One error for the whole string, whatever its placeholders and
+    /// arguments then count (T-0629), with a fix that writes `{}` for each name and passes
+    /// the names as arguments, in order: certain when each name is a path of fields, and
+    /// the arguments given are those of the other placeholders, or all of them already.
+    fn names_in_format(
+        &mut self,
+        which: &str,
+        fmt: &Expr,
+        raw: &str,
+        holes: &[Hole],
+        args: &[Span],
+        has_loc: bool,
+    ) {
+        let named: Vec<&Hole> = holes.iter().filter(|h| h.spec.is_none()).collect();
+        // `x` and its spec, `>5`, from `{x:>5}`.
+        let parts = |h: &Hole| {
+            let inner = &raw[h.start + 1..h.end - 1];
+            match inner.split_once(':') {
+                Some((name, spec)) => (name.to_owned(), Some(spec.to_owned())),
+                None => (inner.to_owned(), None),
+            }
+        };
+        let names: Vec<String> = named.iter().map(|h| parts(h).0).collect();
+        let quoted = names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
+        let first = named[0].span;
+        let mut d = dz_diag::Diagnostic::error(
+            codes::BAD_FORMAT_STRING,
+            "format strings do not interpolate names",
+        )
+        .at(self.cx.file, first, "not a placeholder");
+        for h in &named[1..] {
+            d = d.with_secondary(self.cx.file, h.span, "nor this");
+        }
+        let help = if holes.len() == 1 {
+            format!(
+                "write `{{}}` and pass {quoted} as an argument: `{which}!(\"{{}}\", {})` — \
+                 interpolation is deliberately absent (spec §12.9)",
+                names[0]
+            )
+        } else {
+            format!(
+                "write `{{}}` for each and pass {quoted} as arguments, where they come among \
+                 the placeholders — interpolation is deliberately absent (spec §12.9)"
+            )
+        };
+        d = d.with_help(help);
+        let path = |n: &str| {
+            !n.is_empty()
+                && n.split('.').all(|w| {
+                    let mut c = w.chars();
+                    c.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                        && c.all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
+        };
+        let text = self.cx.map.try_get(self.cx.file).map(|f| f.text().to_owned());
+        let given = args.len();
+        let fits = given == holes.len() - named.len() || given == holes.len();
+        if let (Some(text), true, false, true) =
+            (text, fits, has_loc, names.iter().all(|n| path(n)))
+        {
+            let file = self.cx.file;
+            let mut edits: Vec<dz_diag::Edit> = named
+                .iter()
+                .map(|h| {
+                    let spec = parts(h).1.map(|sp| format!(":{sp}")).unwrap_or_default();
+                    dz_diag::Edit { file, span: h.span, text: format!("{{{spec}}}") }
+                })
+                .collect();
+            if given < holes.len() {
+                // Every argument, in the order of the placeholders: the given ones for `{}`,
+                // the names for the rest.
+                let src = |s: Span| text[s.start as usize..s.end as usize].to_owned();
+                let mut given_args = args.iter();
+                let list: Vec<String> = holes
+                    .iter()
+                    .map(|h| match h.spec {
+                        Some(_) => given_args.next().map(|s| src(*s)).unwrap_or_default(),
+                        None => parts(h).0,
+                    })
+                    .collect();
+                let span = match (args.first(), args.last()) {
+                    (Some(a), Some(b)) => Span { start: a.start, end: b.end },
+                    _ => Span { start: fmt.span.end, end: fmt.span.end },
+                };
+                let joined = list.join(", ");
+                let text = if args.is_empty() { format!(", {joined}") } else { joined };
+                edits.push(dz_diag::Edit { file, span, text });
+            }
+            d = d.with_fix(
+                format!(
+                    "pass {quoted} as {}",
+                    if names.len() == 1 { "an argument" } else { "arguments" }
+                ),
+                edits,
+            );
+        }
+        self.cx.diags.push(d);
+    }
+
     /// The `{}` and `{:spec}` placeholders of a format string literal, each with where it
     /// is in the file and its spec — `None` for a name written where a spec goes, which is
     /// reported here. `None` altogether for an unbalanced brace, also reported.
@@ -11988,22 +12093,12 @@ impl<'a, 'c> Body<'a, 'c> {
                     };
                     let here = span_of(i, i + 2 + rel);
                     let inner = &raw[i + 1..i + 1 + rel];
+                    // `None` for a name, `{x}` or `{x:5}`: reported by the caller, once for
+                    // the whole string, where the arguments are known (T-0629).
                     let spec = if inner.is_empty() {
                         Some(String::new())
-                    } else if let Some(sp) = inner.strip_prefix(':') {
-                        Some(sp.to_owned())
                     } else {
-                        self.cx.error_help(
-                            codes::BAD_FORMAT_STRING,
-                            here,
-                            "format strings do not interpolate names",
-                            "not a placeholder",
-                            format!(
-                                "write `{{}}` and pass `{inner}` as an argument — interpolation \
-                                 is deliberately absent (spec §12.9)"
-                            ),
-                        );
-                        None
+                        inner.strip_prefix(':').map(str::to_owned)
                     };
                     holes.push(Hole { span: here, spec, start: i, end: i + 2 + rel });
                     i += 2 + rel;

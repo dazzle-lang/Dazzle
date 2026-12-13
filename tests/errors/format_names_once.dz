@@ -1,0 +1,13 @@
+// expect: DZ0526, DZ0526, DZ0526
+//
+// A format string that names what it writes is one error, whatever the count of its
+// placeholders and arguments then says (spec §12.9, T-0629): `{x}` with no argument was a
+// second error for the count, and two names in one string were two.
+
+fn main() {
+    let x = 3
+    let y = 4
+    println!("{x}")
+    println!("{x} {}", x)
+    println!("{x} and {y}")
+}

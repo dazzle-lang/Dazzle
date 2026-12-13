@@ -426,6 +426,28 @@ fn fix_removes_the_bang_from_a_builtin() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+/// `println!("{x}")` is one error for the string, whose fix writes `{}` for each name and
+/// passes the names in order among the other arguments (spec §12.9, T-0629). A name that is
+/// not a path of fields, `{x + 1}`, has no fix.
+#[test]
+fn fix_passes_the_names_a_format_string_wrote() {
+    let dir = project(
+        "format_names",
+        "struct P {\n    pub hp: i32\n}\n\nfn main() {\n    let x = 3\n    let p = P{ hp: 4 }\n    println!(\"{x}\")\n    println!(\"a {x} b\", x)\n    println!(\"{x:5} {} {p.hp}\", 7)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for line in [
+        "    println!(\"{}\", x)\n",
+        "    println!(\"a {} b\", x)\n",
+        "    println!(\"{:5} {} {}\", x, 7, p.hp)\n",
+    ] {
+        assert!(text.contains(line), "{line:?} in\n{text}");
+    }
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}
+
 /// Take a diagnostic's offered fix, as an editor would: its edits written into the file.
 fn take(dir: &Path, fix: &serde_json::Value) {
     // Last first, so each edit's offsets still hold.

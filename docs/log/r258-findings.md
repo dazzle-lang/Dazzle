@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A name in a format string is one error, with a fix (T-0629; 2026-12-13)
+
+`println!("{x}")` was two `DZ0526`, the name and the count it threw off, against invariant 6.
+The user kept interpolation out (§12.9); the name is now reported once for the string, and its
+certain fix writes `println!("{}", x)`, passing every name in its placeholder's place.
+
 ## A value compared with itself is a warning (T-0622, DZ0923; 2026-12-13)
 
 `x == x` went to C as written, and clang and gcc warned through `#line` at the Dazzle line,
