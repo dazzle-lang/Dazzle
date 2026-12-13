@@ -188,3 +188,29 @@ fn a_raw_string_between_hashes_holds_a_backtick() {
     assert_eq!(dz_lex::raw_string_body("`plain`"), "plain");
     assert_eq!(dz_lex::raw_string_body("#``#"), "");
 }
+
+/// §2.4: an identifier not in NFC form is a warning, and its fix writes the NFC form; one in
+/// NFC, or ASCII, is nothing. The two `café`s stay two names (T-0631).
+#[test]
+fn an_identifier_not_in_nfc_form_is_a_warning_with_its_nfc_as_the_fix() {
+    let nfd = "let cafe\u{301} = 1";
+    assert_eq!(error_codes(nfd), vec!["DZ0113"]);
+    let mut map = SourceMap::new();
+    let id = map.add("t.dz", nfd.to_owned());
+    let lexed = dz_lex::lex(id, map.get(id).text());
+    let d = lexed.diagnostics.iter().next().unwrap();
+    assert_eq!(d.severity, dz_diag::Severity::Warning);
+    let fix = d.fix.as_ref().expect("a fix");
+    assert!(fix.certain);
+    assert_eq!(fix.edits[0].text, "caf\u{e9}");
+    assert_eq!((fix.edits[0].span.start, fix.edits[0].span.end), (4, 10));
+    // One warning a name, its fix writing every use.
+    let twice = "let cafe\u{301} = 1\nlet b = cafe\u{301}";
+    assert_eq!(error_codes(twice), vec!["DZ0113"]);
+    let id = map.add("u.dz", twice.to_owned());
+    let lexed = dz_lex::lex(id, map.get(id).text());
+    let fix = lexed.diagnostics.iter().next().unwrap().fix.clone().unwrap();
+    assert_eq!(fix.edits.len(), 2);
+    assert!(error_codes("let caf\u{e9} = 1").is_empty());
+    assert!(error_codes("let cafe = 1").is_empty());
+}

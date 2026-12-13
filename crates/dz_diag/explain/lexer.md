@@ -221,3 +221,28 @@ fn main() {
     println!("{}", big)
 }
 ```
+
+## DZ0113
+
+A warning: an identifier is not in NFC form. A character in it, such as `é`, is written as
+more than one code point, `e` and a combining accent, where editors and most input methods
+write it as one. Dazzle compares names by their exact code points (spec 2.4), so it is a
+different name from the one written the usual way, and a use spelled the other way does not
+find it. `dz fix` writes it in NFC form.
+
+The wrong program writes each `é` as `e` and U+0301; the right one writes it as U+00E9.
+
+```dz
+fn main() {
+    let café = 1
+    println!("{}", café)
+}
+```
+
+```dz
+fn main() {
+    let café = 1
+    println!("{}", café)
+}
+```
+

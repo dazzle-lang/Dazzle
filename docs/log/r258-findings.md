@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An identifier not in NFC form is a warning, with a fix (T-0631; 2026-12-13)
+
+§2.4 said the formatter warns, which it cannot: it only changes layout (invariant 10). The
+user kept names compared by exact code points, and the warning is the lexer's, `DZ0113`,
+with the NFC form as a certain fix. `unicode-normalization` is new in `dz_lex`.
+
 ## `@(...)` is said to be unbuilt, in one error (T-0632; 2026-12-13)
 
 §15.3's choice of a C++ overload by signature was never built, and `describe@(i32)(7)` was

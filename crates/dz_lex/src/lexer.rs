@@ -50,6 +50,7 @@ pub fn lex(file: FileId, src: &str) -> LexResult {
         tokens: Vec::new(),
         diags: Diagnostics::new(),
         comments: Vec::new(),
+        not_nfc: Vec::new(),
     };
     lexer.run();
     let tokens = apply_terminator_rules(lexer.tokens);
@@ -57,6 +58,9 @@ pub fn lex(file: FileId, src: &str) -> LexResult {
 }
 
 struct Lexer<'a> {
+    /// Each name not in NFC form met so far, with the index of its one warning in `diags`
+    /// (T-0631). Rare, so a list.
+    not_nfc: Vec<(String, usize)>,
     file: FileId,
     src: &'a str,
     pos: usize,
@@ -282,7 +286,43 @@ impl<'a> Lexer<'a> {
         }
         let text = &self.src[start..self.pos];
         let kind = keyword(text).unwrap_or(TokenKind::Ident);
+        if !text.is_ascii() && !unicode_normalization::is_nfc(text) {
+            self.not_nfc(start, text);
+        }
         self.push(kind, start);
+    }
+
+    /// An identifier not in NFC form (spec §2.4). Names compare by exact code points, so the
+    /// NFD `café` is not the NFC one; the warning says so, and its fix writes the NFC form,
+    /// which is how editors and most input methods write it (T-0631). One warning for each
+    /// such name in a file, at its first use, whose fix writes every use: a file pasted in
+    /// NFD is a warning a name, not one a use.
+    fn not_nfc(&mut self, start: usize, text: &str) {
+        use unicode_normalization::UnicodeNormalization;
+        let nfc: String = text.nfc().collect();
+        let span = Span::new(start, self.pos);
+        let edit = dz_diag::Edit { file: self.file, span, text: nfc.clone() };
+        if let Some(&(_, at)) = self.not_nfc.iter().find(|(n, _)| *n == text) {
+            if let Some(fix) = self.diags.iter_mut().nth(at).and_then(|d| d.fix.as_mut()) {
+                fix.edits.push(edit);
+            }
+            return;
+        }
+        self.not_nfc.push((text.to_owned(), self.diags.len()));
+        let mut d = Diagnostic::warning(
+            codes::IDENT_NOT_NFC,
+            format!("`{nfc}` is not written in NFC form"),
+        )
+        .at(self.file, span, "a character here is written as more than one code point")
+        .with_help(
+            "names are compared by their exact code points, so this is not the same name as \
+             one written the usual way, in NFC form (spec §2.4)",
+        );
+        // A keyword made by normalising is a change of meaning, not of spelling.
+        if keyword(&nfc).is_none() {
+            d = d.with_fix(format!("write `{nfc}` in NFC form"), vec![edit]);
+        }
+        self.diags.push(d);
     }
 
     // --- numbers ----------------------------------------------------------

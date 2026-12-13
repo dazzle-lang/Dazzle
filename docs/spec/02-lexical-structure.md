@@ -64,8 +64,9 @@ An identifier begins with a Unicode `XID_Start` character or `_`, and continues 
 `XID_Continue` characters or `_`. A keyword or a reserved word is not an identifier (§2.7).
 
 Identifiers are compared by exact code points, with no normalisation. So `á` written as one
-code point and `á` written as `a` plus a combining accent are two different identifiers. The
-formatter warns on an identifier that is not in NFC form.
+code point and `á` written as `a` plus a combining accent are two different identifiers.
+`dz check` warns on an identifier that is not in NFC form (`DZ0113`), and its fix, which `dz
+fix` applies, writes it in NFC.
 
 ## 2.5 Literals
 

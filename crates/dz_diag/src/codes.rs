@@ -41,6 +41,9 @@ pub const INVALID_SUFFIX: &str = "DZ0110";
 pub const INVALID_CHAR_LITERAL: &str = "DZ0111";
 /// A `_` separator at the end of a numeric literal.
 pub const TRAILING_UNDERSCORE: &str = "DZ0112";
+/// A warning: an identifier not in NFC form, which names compare by exact code points
+/// (spec §2.4, T-0631). Its fix writes it in NFC.
+pub const IDENT_NOT_NFC: &str = "DZ0113";
 
 // --- DZ02xx: parser ------------------------------------------------------------
 
