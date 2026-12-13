@@ -175,7 +175,8 @@ impl Gen<'_> {
             }
             Ty::Builtin(b) => match format!("{b:?}").as_str() {
                 "Error" => "dz_Error".into(),
-                "SourceLocation" => "dz_SourceLocation".into(),
+                // Its constant's address (`dz_loc`, T-0625).
+                "SourceLocation" => "dz_loc".into(),
                 other => {
                     self.unsupported(format!("builtin type {other}"));
                     "int".into()

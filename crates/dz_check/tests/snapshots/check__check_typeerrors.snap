@@ -3083,3 +3083,11 @@ error[DZ0920]: `../data/not_text.bin` is not UTF-8 text
      │
      = note: looked for at typeerrors/src/../data/not_text.bin
      = help: `#load_bytes` reads any file, as a `const &[]u8` (spec §12.7)
+
+error[DZ0507]: cannot assign to a field of a `SourceLocation`
+     ┌─ typeerrors/src/errors.dz:2599:5
+     │
+2599 │     l.line = 5
+     │     ^^^^^^ a location's fields are read-only
+     │
+     = help: a `SourceLocation` names where code is, a constant of the program: take another with `#location` (spec §12.7)

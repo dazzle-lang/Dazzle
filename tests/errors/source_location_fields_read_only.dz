@@ -1,0 +1,11 @@
+// expect: DZ0507, DZ0507
+//
+// A `SourceLocation` is a constant of the program, and its fields are read-only (spec
+// §12.7, T-0625): neither assigned nor lent as `&mut`. Reading one is fine.
+
+fn main() {
+    let mut l = #location
+    l.line = 5
+    let c = &mut l.column
+    println!("{} {}", l.line, l.file)
+}

@@ -5059,6 +5059,19 @@ impl<'a, 'c> Body<'a, 'c> {
         if self.refuse_const_member(e) {
             return;
         }
+        if let ExprKind::Field { base, .. } = &e.kind {
+            if is_source_location(&self.expr_quiet(base)) {
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    "cannot assign to a field of a `SourceLocation`",
+                    "a location's fields are read-only",
+                    "a `SourceLocation` names where code is, a constant of the program: take \
+                     another with `#location` (spec §12.7)",
+                );
+                return;
+            }
+        }
         match self.place_mutability(e) {
             Some(true) => {}
             Some(false) => {
@@ -5119,6 +5132,10 @@ impl<'a, 'c> Body<'a, 'c> {
                     return Some(mutable);
                 }
                 let base_ty = self.expr_quiet(base);
+                // A location is a constant of the program (spec §12.7).
+                if is_source_location(&base_ty) {
+                    return Some(false);
+                }
                 match &base_ty {
                     Ty::Ptr { mutable, .. }
                     | Ty::OwnPtr { mutable, .. }

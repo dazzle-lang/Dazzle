@@ -2592,3 +2592,9 @@ fn load_what_is_not_there() -> const &[]u8 {
 fn load_bytes_as_text() -> const &str {
     return #load("../data/not_text.bin")
 }
+
+// A `SourceLocation`'s fields are read-only: DZ0507 (spec §12.7, T-0625).
+fn written_location() {
+    let mut l = #location
+    l.line = 5
+}

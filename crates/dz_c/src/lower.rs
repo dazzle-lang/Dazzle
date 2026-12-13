@@ -4027,7 +4027,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Expr::call("DZ_UNREACHABLE", vec![])
                 } else {
                     // Naming the line of what failed (spec §9.4, T-0575).
-                    let loc = self.location(at);
+                    let loc = self.location(at).addr();
                     Expr::call("dz_panic_unreachable", vec![loc])
                 };
                 self.push(Stmt::Expr(call));
@@ -4846,7 +4846,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Intrinsic { name, .. } => {
                 let name = name.clone();
                 match name.as_str() {
-                    "location" => self.location(ex.span),
+                    "location" => self.location(ex.span).addr(),
                     // Where this body's own value goes: the placement its caller passed, or
                     // the heap where it takes none, and with regions off (spec §14.6).
                     "placement" => {
@@ -5030,13 +5030,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         // written, not read, so it goes unchecked.
         let error = matches!(bty.peeled(), Ty::Builtin(dz_hir::ty::BuiltinTy::Error));
         if error && name != "code" && self.writing != Some(base) {
-            let at = self.location(self.body.expr(base).span);
+            let at = self.location(self.body.expr(base).span).addr();
             let ptr = if through { b } else { b.addr() };
             let checked = Expr::call(
                 "dz_checked_error".to_owned(),
                 vec![ptr, Expr::raw(if name == "message" { "true" } else { "false" }), at],
             );
             return checked.arrow(name);
+        }
+        // A `SourceLocation` is its constant's address (`dz_loc`, T-0625).
+        // Its fields are read-only (spec §12.7), and read as values: the constant is `const`,
+        // so a field lent, `println!`'s `&here.line`, is a copy's address.
+        if matches!(bty.peeled(), Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation)) {
+            let c =
+                if matches!(name.as_str(), "line" | "column") { "uint32_t" } else { "const char*" };
+            return Expr::cast(c, if through { b.deref() } else { b }.arrow(name));
         }
         let member = if through { b.arrow(name) } else { b.field(name) };
         // A C header's struct holds an array as C does, bare; the C output's `[N]T` is a
@@ -5778,12 +5786,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let msg = vals.next().unwrap_or(Expr::raw("dz_str_of(\"\", 0)"));
                 let loc = match vals.next() {
                     Some(loc) => loc,
-                    None => self.location(span),
+                    None => self.location(span).addr(),
                 };
                 Expr::call("dz_panic_str", vec![msg, loc])
             }
             "unreachable" => {
-                let loc = self.location(span);
+                let loc = self.location(span).addr();
                 Expr::call("dz_panic_unreachable", vec![loc])
             }
             "memcpy" | "memmove" => {
@@ -5849,7 +5857,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             // `error(code?, fmt, args…)`: the code is optional and comes first (spec §9.1).
             "error" => {
-                let loc = self.location(span);
+                let loc = self.location(span).addr();
                 let tys: Vec<Ty> = args.iter().map(|a| self.ty(*a).clone()).collect();
                 let has_code = args.len() > 1
                     && tys
@@ -7244,7 +7252,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Intrinsic { name, args } if args.is_empty() => {
                 let span = self.call_span.unwrap_or(self.body.span);
                 match name.as_str() {
-                    "location" => self.location(span),
+                    "location" => self.location(span).addr(),
                     "line" | "column" => {
                         let (line, col) = self.line_column(span);
                         Expr::raw(format!("{}u", if name == "line" { line } else { col }))

@@ -358,8 +358,11 @@ fn update() {
 }
 ```
 
-The generated C passes a static `SourceLocation` built in advance at each call site, so a
-location costs nothing at run time.
+**A location is a constant of the program, and its fields are read-only** (T-0625). Each
+is built in advance, and the generated C holds one as that constant's address, so a
+location costs nothing at run time: passing one on, as `index` does to the panic it may
+make, is a pointer in a register. Assigning to one of its fields, `l.line = 5`, is an
+error (`DZ0507`); `#location` takes another.
 
 **`#load` and `#load_bytes` put a file in the program**, as Rust's `include_str!` and
 `include_bytes!` and Zig's `@embedFile` do: a level, a table of creatures, a shader, an

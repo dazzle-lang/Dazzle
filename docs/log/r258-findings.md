@@ -5,6 +5,10 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A location is its constant's address (T-0625; 2026-12-13)
+
+T-0576 gave `index` a `loc: SourceLocation = #location`, and with g++ `ecs` ran 61% slower: a location was a 24-byte struct, and `List::index`, inlined into a hot loop, passing it on to the panic it may make had g++ write it into the call's argument area on every pass. A location is now held in the C as its constant's address, `dz_loc`, and its fields are read-only (r265, the user's call). With g++ `ecs` is back to 2,751 million instructions, and most programs run 1 to 11% fewer; `words` and `load_once` run 2% more from g++ allocating registers differently, accepted as exceptions.
+
 ## A pass's own values in its worker's region (T-0624; 2026-12-13)
 
 What a `parallel for` pass made in its own body went to the heap, even what died with the pass, while what its callees made went to the worker's regions. It is now placed as any loop pass's, in a region the worker opens per pass; only what is kept past the pass keeps the heap. No bench program moved.

@@ -1421,7 +1421,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
             "{mode}: `or unreachable` lowering\n{c}"
         );
         // With the location it names (T-0575).
-        assert!(c.contains("dz_panic_unreachable(dz_l_"), "{mode}: safe `or unreachable`\n{c}");
+        assert!(c.contains("dz_panic_unreachable(&dz_l_"), "{mode}: safe `or unreachable`\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
