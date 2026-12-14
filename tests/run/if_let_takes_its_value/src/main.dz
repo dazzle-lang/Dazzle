@@ -1,0 +1,44 @@
+// An `if let` binding by value out of a local it moves owns what it takes, and drops it where
+// the `if let` ends (T-0640). The move lowers to a temporary whose C is a bare name, as a
+// place's is, so the binding was taken for a view of a place and never dropped: the
+// roguelike leaked the name of every goblin chieftain an ally struck. A name past 15 bytes is
+// not kept inside the `String`, and a `String?` an `if let` makes is on the heap, so a leak
+// shows under `every_program_frees_everything_it_allocates`.
+
+struct Actor {
+    pub breed: String
+
+    pub fn name(&self) -> String {
+        return format!("{}", breed)
+    }
+}
+
+fn striker(actors: &List<Actor>, i: usize) -> String? {
+    return if let &a = actors.get(i) {
+        a.name()
+    } else {
+        none
+    }
+}
+
+fn main() {
+    let mut actors = List<Actor>()
+    actors.push(Actor{ breed: String("goblin chieftain") })
+    actors.push(Actor{ breed: String("rat") })
+    let first = if let &s = actors.get(0) {
+        s.name()
+    } else {
+        none
+    }
+    if let s = first {
+        println!("The {} hits.", s)
+    }
+    for i in 0..3 {
+        let who = striker(&actors, i)
+        if let s = who {
+            println!("The {} hits.", s)
+        } else {
+            println!("No one hits.")
+        }
+    }
+}

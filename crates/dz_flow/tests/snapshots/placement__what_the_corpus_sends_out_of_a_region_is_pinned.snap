@@ -131,6 +131,9 @@ tests/run/homes_through_calls
   src/main.dz:103:21 List<String>  heap: lent to a function value, which may build in it, and taken out by a function value and moved on (line 104)
   src/main.dz:117:14 String::from  heap: passed to a function value
   src/main.dz:123:14 String::from  heap: passed to `bag.keep`
+tests/run/if_let_takes_its_value
+  src/main.dz:29:9 s.name  heap: taken out by `if let` (line 33)
+  src/main.dz:37:19 striker  heap: taken out by `if let` (line 38)
 tests/run/indexed
   src/main.dz:106:28 String  heap: passed to `Indexed<Letters>` (line 107)
 tests/run/method_values
@@ -393,4 +396,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-191 programs, 30 importing C++ left out
+192 programs, 30 importing C++ left out

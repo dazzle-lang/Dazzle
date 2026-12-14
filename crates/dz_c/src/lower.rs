@@ -3891,8 +3891,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let oty = self.ty(operand).clone();
                 let o = self.expr(operand);
                 // An optional made here, not a place's, is the `if let`'s own: a binding by
-                // value takes what it holds, and drops it where the `if let` ends.
-                let made = !is_lvalue(&o);
+                // value takes what it holds, and drops it where the `if let` ends. Asked of the
+                // Dazzle expression too: `if let s = striker` moves `striker` out, into a
+                // temporary whose C is a bare name, as a place's is (T-0640).
+                let made = !is_lvalue(&o) || !names_place(self.body, operand);
                 // A place is held by its address, so a binding by reference refers into it
                 // rather than into a copy: `if let &mut kept = STATIC`.
                 let o = if o.is_simple() {
@@ -4022,18 +4024,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A value the switch owns, not a place it reads: `switch rx.recv() or unreachable`,
         // whose C is the temporary the `or` filled, as simple as a local's name. Asked of the
         // Dazzle expression, since its C cannot tell the two apart (T-0639).
-        let owned = !by_pointer
-            && !matches!(
-                self.body.expr(subject).kind,
-                ExprKind::Local(_)
-                    | ExprKind::Static(_)
-                    | ExprKind::Const(_)
-                    | ExprKind::AssocConst { .. }
-                    | ExprKind::Field { .. }
-                    | ExprKind::TupleIndex { .. }
-                    | ExprKind::Index { .. }
-                    | ExprKind::Deref(_)
-            );
+        let owned = !by_pointer && !names_place(self.body, subject);
         let s = if s.is_simple() {
             if owned {
                 if let Some(glue) = self.g.drop_glue(&sty) {
@@ -8332,6 +8323,24 @@ fn never_returns(body: &Body) -> bool {
 /// The C name of a function's hidden result placement: where its caller wants its result
 /// built (spec §14.6, T-0117 stage 2).
 const RESULT_PLACEMENT: &str = "dz_result";
+
+/// Whether `e` names a place, which reading leaves where it is: a local, a static, a constant,
+/// a field, a tuple part, an element or a dereference. Anything else is a value, owned by what
+/// takes it, even when its C is a bare name, as the temporary an `or` or a move fills is: a
+/// `switch` on one and an `if let` binding out of one drop it (T-0639, T-0640).
+fn names_place(body: &Body, e: ExprId) -> bool {
+    matches!(
+        body.expr(e).kind,
+        ExprKind::Local(_)
+            | ExprKind::Static(_)
+            | ExprKind::Const(_)
+            | ExprKind::AssocConst { .. }
+            | ExprKind::Field { .. }
+            | ExprKind::TupleIndex { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::Deref(_)
+    )
+}
 
 /// How many of a container's parts `home_placement` looks through for its home (T-0564).
 const HOME_PARTS: usize = 4;

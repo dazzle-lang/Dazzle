@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An `if let` binding drops what it moves out of a local (T-0640; 2026-12-14)
+
+The roguelike leaked the name of a goblin chieftain an ally struck. `if let s = striker`
+moved the optional out of its local into a temporary, and the binding was dropped only for
+an optional whose C is not a bare name, the same mistake as T-0639's `switch`. Both ask the
+Dazzle expression now, through one `names_place`.
+
 ## An error passed on from a call on the heap is moved where the caller keeps it (T-0638; 2026-12-14)
 
 The roguelike's formula reader leaked the message of every error it passed on with `or

@@ -1,0 +1,9 @@
+[module]
+name    = "if_let_takes_its_value"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
