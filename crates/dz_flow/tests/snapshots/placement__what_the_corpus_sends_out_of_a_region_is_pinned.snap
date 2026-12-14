@@ -139,6 +139,8 @@ tests/run/indexed
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
+tests/run/null_defaults
+  src/main.dz:30:40 Rc<i32>  heap: a `Weak` can outlive the scope
 tests/run/optional_owned
   src/main.dz:49:17 String::from  heap: moved to `_`, once taken out of `source` (line 52)
   src/main.dz:64:69 Rc<i32>  heap: a `Weak` can outlive the scope
@@ -396,4 +398,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-192 programs, 30 importing C++ left out
+193 programs, 30 importing C++ left out

@@ -2,7 +2,7 @@
 id: T-0636
 title: A `null` default argument for a Box or Rc parameter is emitted as C NULL
 milestone: none
-status: open
+status: done
 kind: bug
 area: backend
 ---
@@ -37,9 +37,15 @@ null` default is likely the same.
 The roguelike works around it: `first` in `examples/roguelike/game/src/tactics.dz` takes
 exactly two children, where one taking up to four, the last three `= null`, was meant.
 
+**Fixed (2026-12-14).** A written `null` was lowered by `null_of` from its type, a `Box`'s
+or an `Rc`'s struct zeroed; a default argument inlined at a call that leaves it out
+(`default_arg`) wrote C's `NULL` whatever the type. It asks `null_of` too now.
+`tests/run/null_defaults` holds a `Box`, an `Rc` and four children of which three default,
+and the game's tactics `first` takes two to four children, the last two `= null`.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| A `null` lowered from its type | `ExprKind::Null` in `crates/dz_c/src/lower.rs`, `null_of` in `crates/dz_c/src/glue.rs` |
+| A `null` lowered from its type | `ExprKind::Null` in `crates/dz_c/src/lower.rs`, in the body and in `default_arg`; `null_of` in `crates/dz_c/src/glue.rs` |
 | A parameter's default, recorded | `param_default` in `crates/dz_check/src/build.rs` |

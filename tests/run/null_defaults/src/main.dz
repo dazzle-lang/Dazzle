@@ -1,0 +1,32 @@
+// A parameter whose default is `null` takes the null of its own type when a call leaves it
+// out (T-0636): a `Box`'s or an `Rc`'s is its struct zeroed, as a written `null` is. The
+// default was written as `NULL` whatever the type, a pointer where the function takes the
+// Box's struct, and the C compiler refused it.
+
+fn value(a: Box<i32> = null) -> i32 {
+    let v = a or return 0
+    return v
+}
+
+fn shared(a: Rc<i32> = null) -> i32 {
+    let v = a or return -1
+    return v
+}
+
+/// The roguelike's `first`: up to four children, the last three left out.
+fn first(a: Box<i32>, b: Box<i32> = null, c: Box<i32> = null, d: Box<i32> = null) -> i32 {
+    return part(&a) + part(&b) + part(&c) + part(&d)
+}
+
+fn part(b: &Box<i32>) -> i32 {
+    if let &v = b {
+        return v
+    }
+    return 0
+}
+
+fn main() {
+    println!("{} {}", value(), value(Box<i32>(7)))
+    println!("{} {}", shared(), shared(Rc<i32>(8)))
+    println!("{} {}", first(Box<i32>(1)), first(Box<i32>(1), Box<i32>(2), Box<i32>(3)))
+}

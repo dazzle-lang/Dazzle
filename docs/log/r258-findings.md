@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A `null` default for a `Box` or an `Rc` is its null (T-0636; 2026-12-14)
+
+A default argument inlined at a call wrote C's `NULL` for `null`, a pointer where a `Box`'s
+struct is taken, and the C did not compile. It is lowered from its type, as a written `null`
+is.
+
 ## An `if let` binding drops what it moves out of a local (T-0640; 2026-12-14)
 
 The roguelike leaked the name of a goblin chieftain an ally struck. `if let s = striker`

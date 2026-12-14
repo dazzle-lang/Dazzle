@@ -7823,7 +7823,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&ex.ty);
                 Expr::call(format!("dz_none__{c}"), vec![])
             }
-            ExprKind::Null => Expr::raw("NULL"),
+            // A handle's null is its struct zeroed, as a written `null` is: C's `NULL` is a
+            // pointer, which a `Box` or an `Rc` parameter is not (T-0636).
+            ExprKind::Null => {
+                let ty = ex.ty.clone();
+                self.g.null_of(&ty)
+            }
             _ => {
                 if !self.g.value_fns.contains(fn_name) {
                     self.g.value_fns.insert(fn_name.to_owned());

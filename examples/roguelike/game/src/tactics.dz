@@ -86,12 +86,22 @@ fn sometimes(percent: i32, then: Box<Node>) -> Box<Node> in then@home {
     return Box<Node>(Node::Sometimes{ percent: percent, then: then })
 }
 
-/// The first of two children that takes the turn. (One `first` whose later children
-/// default to `null` is what was meant: a `null` default is C's `NULL`, T-0636.)
-fn first(a: Box<Node>, b: Box<Node>) -> Box<Node> in (a@home, b@home) {
+/// The first of its children that takes the turn: two, three or four of them.
+fn first(
+    a: Box<Node>,
+    b: Box<Node>,
+    c: Box<Node> = null,
+    d: Box<Node> = null
+) -> Box<Node> in (a@home, b@home, c@home, d@home) {
     let mut kids = List<Box<Node>>()
     kids.push(a)
     kids.push(b)
+    if c != null {
+        kids.push(c)
+    }
+    if d != null {
+        kids.push(d)
+    }
     return Box<Node>(Node::First{ kids: kids })
 }
 
