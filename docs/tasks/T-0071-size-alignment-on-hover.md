@@ -2,7 +2,7 @@
 id: T-0071
 title: Size and alignment on hover
 milestone: M9
-status: open
+status: done
 kind: feature
 area: editor
 ---
@@ -47,3 +47,38 @@ Compiler and editor work only, for `docs/log/`.
 |---|---|
 | Hover | `crates/dz_lsp/src/ide.rs`, `hover` |
 | `T::size`, `T::align` | checked in `crates/dz_check/src/check.rs`; emitted by `crates/dz_c` as `sizeof`/`_Alignof` |
+
+## Done (2026-12-14)
+
+The first way, with the C the output writes as its input rather than a second model of it.
+`dz_c::sizes::layout_of` asks a generator (`Gen::new`, now split out of `lower`, with nothing
+read of the program's bodies) for the C of the type and everything it holds, `Gen::c_ty`, and
+lays those definitions out by C's rule (`sizes::Reader`): each field at the next multiple of
+its alignment, the whole rounded up, `#pragma pack(push, 1)` and `_Alignas` as the mirrored
+C++ classes write them. So an allocator's table, a polymorphic struct's `dz_vt`, an owner
+arena's slot and a union's tag are where the C puts them, as the editor computes nothing the
+output does not write. An imported C struct is laid out as libclang said when the header was
+read (`Header::layouts`). A type parameter, `Self` or anything the generator cannot write has
+no layout, and says nothing.
+
+Hover shows `size 24, align 8` on a struct, union or enum that is not generic, on a local or a
+parameter (a `List<u8>`'s instance), and `offset 8, size 8` on a field of a struct that is not
+generic; a field of a generic one shows its type's size where that type is concrete. A
+pointer to a trait says it is two words, the value's address and its trait's table, and a
+thin trait's, as `^Allocator`, that it is one (T-0605 has the `own` note beside it). Target:
+the machine the editor runs on (`Target::host`); a project's target, T-0499's, is not read yet.
+
+`crates/dz/tests/sizes.rs` holds the reader to the C compiler: fifteen run-corpus programs
+(unions, trait objects, polymorphic structs, closures, packs, optionals, mirrored C++ classes)
+are generated, every struct each file defines is laid out, and the answers are written into
+that file as `_Static_assert`s on its size, alignment and each field's offset, which the C
+compiler checks: 2,149 types, on gcc and clang. Spec §17.4 item 2 says what hover
+shows; the tour's tooling page says it too.
+
+| What | Where |
+|---|---|
+| The layout of a type, and the reader of C definitions | `crates/dz_c/src/sizes.rs`: `layout_of`, `Reader`, `Layout::field` |
+| A generator with nothing read of the bodies | `crates/dz_c/src/lib.rs`: `Gen::new` |
+| What hover says | `crates/dz_lsp/src/ide.rs`: `Query::memory_notes`, `size_note`, `pointer_note`, `own_note`, `decl_ref` |
+| The reader against C compilers | `crates/dz/tests/sizes.rs` |
+| Hover's tests | `crates/dz_lsp/tests/ide.rs`: `hover_on_a_struct_shows_its_size_and_a_field_its_offset` and the three after it |

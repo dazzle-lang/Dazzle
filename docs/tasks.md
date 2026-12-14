@@ -428,11 +428,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (4 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
-- **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 
@@ -504,7 +503,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 
-## none — not scheduled (20 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -520,7 +519,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
-- **[T-0605](tasks/T-0605-hover-note-for-fat-trait-pointers.md)** Hover's note for fat trait pointers and `own` fields is not built · feature, editor
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling

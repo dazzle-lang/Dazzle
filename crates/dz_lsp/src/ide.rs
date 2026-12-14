@@ -1570,8 +1570,38 @@ impl<'a> Query<'a> {
 
     fn target_hover(&self, t: &Target<'a>) -> Option<String> {
         match t {
-            Target::Decl(_, d) => Some(render(d)),
+            Target::Decl(file, d) => {
+                let shown = render(d);
+                Some(match self.decl_ref(*file, d).and_then(|r| self.memory_notes(&r)) {
+                    Some(notes) => format!("{shown}\n\n{notes}"),
+                    None => shown,
+                })
+            }
             Target::Ref(r) => self.hover(r),
+        }
+    }
+
+    /// What a declaration's own name means, as a use of it would: a type, or a field of the
+    /// struct around it.
+    fn decl_ref(&self, file: FileId, d: &Decl) -> Option<Ref<'a>> {
+        let symbol_at = |span: Span| {
+            (0..self.res.symbols.len() as u32).map(SymbolId).find(|s| {
+                let sym = self.res.symbol(*s);
+                sym.file == file && sym.span == span
+            })
+        };
+        match d.kind {
+            DeclKind::Struct | DeclKind::Union | DeclKind::Enum => {
+                Some(Ref::Symbol(symbol_at(d.name_span)?))
+            }
+            DeclKind::Field => {
+                let decls = self.decls(file);
+                let (_, parent) = named_with_parent(&decls, d.name_span)?;
+                let owner = symbol_at(parent?.name_span)?;
+                let i = self.fields(owner)?.iter().position(|f| f.name == d.name)?;
+                Some(Ref::Field(owner, i))
+            }
+            _ => None,
         }
     }
 
@@ -1729,6 +1759,101 @@ impl<'a> Query<'a> {
     }
 
     fn hover(&self, r: &Ref<'a>) -> Option<String> {
+        let shown = self.declared_hover(r)?;
+        Some(match self.memory_notes(r) {
+            Some(notes) => format!("{shown}\n\n{notes}"),
+            None => shown,
+        })
+    }
+
+    /// What hover says of where a value is (T-0071, T-0605): a type's size and alignment as
+    /// the C output lays it out, a field's offset in its struct, that a pointer to a trait is
+    /// two words, and that an `own` field makes its struct the owner of what it points at.
+    fn memory_notes(&self, r: &Ref<'a>) -> Option<String> {
+        let mut notes = Vec::new();
+        match r {
+            // A name a closure captured is held by reference, which its hover says.
+            Ref::Local(b, l) if !b.params[..b.captures].contains(l) => {
+                let ty = &b.local(*l).ty;
+                notes.extend(self.pointer_note(ty));
+                notes.extend(self.size_note(ty));
+            }
+            Ref::Symbol(s) => {
+                let kind = self.res.symbol(*s).kind;
+                let typed =
+                    matches!(kind, SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum);
+                // A generic type has a size only once its arguments are given: its uses say it.
+                if typed && self.table?.type_params(*s).is_empty() {
+                    notes.extend(self.size_note(&Ty::plain(*s)));
+                }
+            }
+            Ref::Field(s, i) => {
+                let f = self.fields(*s)?.get(*i)?;
+                notes.extend(self.own_note(*s, &f.ty));
+                notes.extend(self.pointer_note(&f.ty));
+                let at = (self.table?.type_params(*s).is_empty())
+                    .then(|| self.layout(&Ty::plain(*s)))
+                    .flatten()
+                    .and_then(|l| l.field(&f.name).cloned());
+                match at {
+                    Some(at) => notes.push(format!("offset {}, size {}", at.offset, at.size)),
+                    None => notes.extend(self.size_note(&f.ty)),
+                }
+            }
+            _ => {}
+        }
+        (!notes.is_empty()).then(|| notes.join("\n\n"))
+    }
+
+    /// `ty` as the C output lays it out, for the machine the editor runs on (T-0071).
+    fn layout(&self, ty: &Ty) -> Option<dz_c::sizes::Layout> {
+        let a = self.a;
+        let target = dz_c::sizes::Target::host();
+        let (ws, table, hir, mono) = (a.ws.as_ref()?, self.table?, self.hir?, a.mono.as_ref()?);
+        dz_c::sizes::layout_of(ws, self.res, table, hir, mono, &a.map, placed(a), ty, target)
+    }
+
+    fn size_note(&self, ty: &Ty) -> Option<String> {
+        let l = self.layout(ty)?;
+        Some(format!("size {}, align {}", l.size, l.align))
+    }
+
+    /// A pointer to a trait is the value's address and its trait's table, two words, where a
+    /// pointer to a type is one (spec §7.6); a thin trait's, as `^Allocator`, is one word, its
+    /// table the first thing in the value (D-0103).
+    fn pointer_note(&self, ty: &Ty) -> Option<String> {
+        let (Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } | Ty::Ref { inner, .. }) = ty else {
+            return None;
+        };
+        let Ty::Named { sym, args } = &**inner else { return None };
+        if !args.is_empty() || self.res.symbol(*sym).kind != SymbolKind::Trait {
+            return None;
+        }
+        let pointer = dz_c::sizes::Target::host().pointer;
+        Some(match self.layout(ty) {
+            Some(l) if l.size == pointer => {
+                "one word: the value's address; its trait's table is the first thing in the value"
+                    .to_owned()
+            }
+            _ => "two words: the value's address and its trait's table".to_owned(),
+        })
+    }
+
+    /// An `own` field is one pointer; what it says is that the struct holding it owns what
+    /// it points at, frees it in its `drop`, and so moves rather than copies (spec §6.2).
+    fn own_note(&self, owner: SymbolId, ty: &Ty) -> Option<String> {
+        if !matches!(ty, Ty::OwnPtr { .. }) {
+            return None;
+        }
+        let name = &self.res.symbol(owner).name;
+        Some(format!(
+            "own: one pointer, and `{name}` owns what it points at: its `drop` frees it, so \
+             the struct moves and is not copied"
+        ))
+    }
+
+    /// The hover as the declaration reads: a local's type, or what the declaration says.
+    fn declared_hover(&self, r: &Ref<'a>) -> Option<String> {
         if let Ref::Local(b, l) = r {
             let local = b.local(*l);
             // A name a closure captured is the binding around it, held by reference.

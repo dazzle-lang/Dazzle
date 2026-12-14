@@ -251,6 +251,7 @@ name = "dz_lsp"
 version = "0.4.1"
 dependencies = [
  "dz_ast",
+ "dz_c",
  "dz_check",
  "dz_diag",
  "dz_driver",

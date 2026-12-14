@@ -45,6 +45,7 @@ mod pieces;
 mod poly;
 mod reflect;
 mod runtime;
+pub mod sizes;
 mod types;
 mod wrap;
 
@@ -283,6 +284,92 @@ fn c_string_text(text: &str) -> String {
     out
 }
 
+impl<'a> Gen<'a> {
+    /// A generator that has read nothing of the program's bodies: what [`lower`] starts
+    /// from, and all that laying out a type needs (`sizes`, T-0071).
+    fn new(
+        ws: &'a Workspace,
+        res: &'a Resolution,
+        table: &'a TypeTable,
+        hir: &'a Hir,
+        mono: &'a dz_mono::Mono,
+        map: &'a SourceMap,
+        placements: Option<&'a dz_flow::placement::Placements>,
+    ) -> Gen<'a> {
+        // The checker lets only a plain struct implement `Allocator` (DZ0587): never generic,
+        // with no base and no `virtual`.
+        let thin = res.lookup(res.prelude, "Allocator");
+        let thin_impls = table
+            .impls()
+            .iter()
+            .filter(|imp| Some(imp.trait_ref.trait_sym) == thin)
+            .filter_map(|imp| match &imp.self_ty {
+                Ty::Named { sym, args } if args.is_empty() => Some(*sym),
+                _ => None,
+            })
+            .collect();
+        Gen {
+            ws,
+            res,
+            table,
+            hir,
+            mono,
+            map,
+            types: Types::default(),
+            queue: VecDeque::new(),
+            requested: HashSet::new(),
+            bodies: HashMap::new(),
+            protos: Vec::new(),
+            defs: Vec::new(),
+            inline_spans: HashSet::new(),
+            inline_names: HashSet::new(),
+            forced_spans: HashSet::new(),
+            forced_names: HashSet::new(),
+            small_spans: HashSet::new(),
+            optimized: false,
+            copy_instances: false,
+            placements,
+            natives: HashSet::new(),
+            shared_counts: Default::default(),
+            helpers: HashSet::new(),
+            silent_drops: HashSet::new(),
+            in_place_defaults: HashSet::new(),
+            value_fns: HashSet::new(),
+            helper_protos: String::new(),
+            helper_defs: String::new(),
+            vtable_defs: String::new(),
+            unsupported: Vec::new(),
+            no_main: None,
+            strings: HashMap::new(),
+            location_paths: HashMap::new(),
+            string_texts: HashMap::new(),
+            locations: HashMap::new(),
+            location_names: HashMap::new(),
+            line_directives: false,
+            statics: String::new(),
+            static_list: Vec::new(),
+            constant_statics: HashSet::new(),
+            static_globals: String::new(),
+            static_externs: Vec::new(),
+            reflect: Default::default(),
+            resets_zero: HashSet::new(),
+            thin,
+            thin_impls,
+            wrapped: wrap::wrapped_symbols(ws, res),
+            excluded: HashSet::new(),
+            lower_only: None,
+            // `std` declares its tracker only under `TRACK_MEMORY` (spec §14.2), the one sign
+            // here that the build tracks memory: a flag on the command line or the manifest.
+            scrub: if res.lookup(res.prelude, "TRACKER").is_some() {
+                "DZ_SCRUB_TRACKED"
+            } else {
+                "DZ_SCRUB"
+            },
+            profile: None,
+        }
+    }
+}
+
 /// Lowers the modules `lower_only` holds, or every module, to pieces (T-0349); the files
 /// are put together from them by [`put_together`] or [`Lowered::spliced`].
 #[allow(clippy::too_many_arguments)]
@@ -314,90 +401,29 @@ pub fn lower(
         .filter(|s| !harnessed.contains(s))
         .copied()
         .collect();
-    // The checker lets only a plain struct implement `Allocator` (DZ0587): never generic,
-    // with no base and no `virtual`.
-    let thin = res.lookup(res.prelude, "Allocator");
-    let thin_impls = table
-        .impls()
-        .iter()
-        .filter(|imp| Some(imp.trait_ref.trait_sym) == thin)
-        .filter_map(|imp| match &imp.self_ty {
-            Ty::Named { sym, args } if args.is_empty() => Some(*sym),
-            _ => None,
+    let mut g = Gen::new(ws, res, table, hir, mono, map, placements);
+    g.excluded = excluded;
+    g.line_directives = line_directives;
+    g.optimized = optimized;
+    g.copy_instances = copy_instances;
+    g.lower_only = lower_only.cloned();
+    g.profile = profile.map(str::to_owned);
+    g.inline_spans = inline_fns(files.values().flatten());
+    g.small_spans = hir
+        .bodies()
+        .filter(|(_, b)| {
+            lower::small_body(b)
+                && matches!(
+                    b.owner,
+                    BodyOwner::Fn(_)
+                        | BodyOwner::Method { .. }
+                        | BodyOwner::Ctor { .. }
+                        | BodyOwner::ImplMethod { .. }
+                )
         })
+        .map(|(_, b)| (b.file, b.span))
         .collect();
-    let mut g = Gen {
-        ws,
-        res,
-        table,
-        hir,
-        mono,
-        map,
-        types: Types::default(),
-        queue: VecDeque::new(),
-        requested: HashSet::new(),
-        bodies: HashMap::new(),
-        protos: Vec::new(),
-        defs: Vec::new(),
-        inline_spans: inline_fns(files.values().flatten()),
-        inline_names: HashSet::new(),
-        forced_spans: HashSet::new(),
-        forced_names: HashSet::new(),
-        small_spans: hir
-            .bodies()
-            .filter(|(_, b)| {
-                lower::small_body(b)
-                    && matches!(
-                        b.owner,
-                        BodyOwner::Fn(_)
-                            | BodyOwner::Method { .. }
-                            | BodyOwner::Ctor { .. }
-                            | BodyOwner::ImplMethod { .. }
-                    )
-            })
-            .map(|(_, b)| (b.file, b.span))
-            .collect(),
-        optimized,
-        copy_instances,
-        placements,
-        natives: HashSet::new(),
-        shared_counts: dz_check::SharedCounts::of(table, hir),
-        helpers: HashSet::new(),
-        silent_drops: HashSet::new(),
-        in_place_defaults: HashSet::new(),
-        value_fns: HashSet::new(),
-        helper_protos: String::new(),
-        helper_defs: String::new(),
-        vtable_defs: String::new(),
-        unsupported: Vec::new(),
-        no_main: None,
-        strings: HashMap::new(),
-        location_paths: HashMap::new(),
-        string_texts: HashMap::new(),
-        locations: HashMap::new(),
-        location_names: HashMap::new(),
-        line_directives,
-        statics: String::new(),
-        static_list: Vec::new(),
-        constant_statics: HashSet::new(),
-        static_globals: String::new(),
-        static_externs: Vec::new(),
-        reflect: Default::default(),
-        resets_zero: HashSet::new(),
-        thin,
-        thin_impls,
-        wrapped: wrap::wrapped_symbols(ws, res),
-        excluded,
-        lower_only: lower_only.cloned(),
-        // `std` declares its tracker only under `TRACK_MEMORY` (spec §14.2), the one sign
-        // here that the build tracks memory: a flag on the command line or the manifest.
-        scrub: if res.lookup(res.prelude, "TRACKER").is_some() {
-            "DZ_SCRUB_TRACKED"
-        } else {
-            "DZ_SCRUB"
-        },
-        profile: profile.map(str::to_owned),
-    };
+    g.shared_counts = dz_check::SharedCounts::of(table, hir);
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
     reflect::read_facts(&mut g, files, all_types);

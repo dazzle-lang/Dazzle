@@ -764,9 +764,11 @@ fn hover_says_which_by_value_parameters_stay_in_the_call() {
     ] {
         assert!(hover.contains(&says("xs")), "{hover}");
     }
-    // Under the signature or the parameter's type, as a section of its own.
+    // Under the parameter's type and its size (T-0071), as a section of its own.
     let on_param = hover_nth(&a, f, &text, "fn weigh(xs", 0, 9);
-    assert!(on_param.starts_with("```dazzle\nxs: List<i32>\n```\n\n---\n\n"), "{on_param}");
+    let head = "```dazzle\nxs: List<i32>\n```\n\nsize ";
+    assert!(on_param.starts_with(head), "{on_param}");
+    assert!(on_param.contains(&format!("\n\n---\n\n{}", says("xs"))), "{on_param}");
 
     // A function that keeps what it is given says so in its clauses, and nothing more.
     let keep_some = hover_nth(&a, f, &text, "fn keep_some", 0, 3);
@@ -1569,4 +1571,61 @@ fn hover_on_a_left_out_member_says_why() {
         hover.starts_with("`stats` is in the header, but was left out of the import: it uses"),
         "{hover}"
     );
+}
+
+// --- where a value is in memory (T-0071, T-0605) ----------------------------------------
+
+/// A program with a struct, a trait, a reference to it, an `own` field and a generic instance.
+fn laid_out() -> (Analysis, FileId) {
+    let dir = std::env::temp_dir().join(format!("dz_ide_sizes_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(dir.join("src"));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+    std::fs::write(dir.join("src/main.dz"), SIZES).unwrap();
+    let a = analyse(&dir);
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly: {:?}", a.diags);
+    let file = main_file(&a);
+    (a, file)
+}
+
+const SIZES: &str = "trait Drawable {\n    fn draw(&self) -> i32\n}\n\nstruct Sprite {\n    pub id: u8\n    pub pos: i64\n    pub tag: u16\n}\n\nimpl Drawable for Sprite {\n    fn draw(&self) -> i32 {\n        return id as i32\n    }\n}\n\nstruct Owner {\n    pub n: i32\n    m_held: own ^mut i32 = null\n}\n\nimpl Drop for Owner {\n    fn drop(&mut self) {}\n}\n\nfn measure(shape: &Drawable, sprite: &Sprite) -> i32 {\n    return shape.draw() + sprite.draw()\n}\n\nfn main() {\n    let s = Sprite{ id: 1, pos: 2, tag: 3 }\n    let bytes = List<u8>()\n    let o = Owner{ n: 4 }\n    println!(\"{} {} {}\", measure(&s, &s), bytes.len(), o.n)\n}\n";
+
+#[test]
+fn hover_on_a_struct_shows_its_size_and_a_field_its_offset() {
+    let (a, f) = laid_out();
+    let hover = info(&a, f, "struct Sprite", 8).hover.unwrap();
+    assert!(hover.contains("size 24, align 8"), "{hover}");
+    let hover = info(&a, f, "pub pos", 5).hover.unwrap();
+    assert!(hover.contains("offset 8, size 8"), "{hover}");
+    let hover = info(&a, f, "pub tag", 5).hover.unwrap();
+    assert!(hover.contains("offset 16, size 2"), "{hover}");
+}
+
+/// A generic type has a size only as an instance: the local holding one says it.
+#[test]
+fn hover_on_a_local_shows_the_size_of_its_instance() {
+    let (a, f) = laid_out();
+    let hover = info(&a, f, "bytes = List", 0).hover.unwrap();
+    assert!(hover.contains("let bytes: List<u8>"), "{hover}");
+    assert!(hover.contains("size "), "{hover}");
+}
+
+#[test]
+fn hover_on_a_reference_to_a_trait_says_it_is_two_words() {
+    let (a, f) = laid_out();
+    let hover = info(&a, f, "shape: &Drawable", 0).hover.unwrap();
+    assert!(hover.contains("two words: the value's address and its trait's table"), "{hover}");
+    assert!(hover.contains("size 16, align 8"), "{hover}");
+    let hover = info(&a, f, "sprite: &Sprite", 0).hover.unwrap();
+    assert!(!hover.contains("two words"), "{hover}");
+    assert!(hover.contains("size 8, align 8"), "{hover}");
+}
+
+#[test]
+fn hover_on_an_own_field_says_its_struct_owns_what_it_points_at() {
+    let (a, f) = laid_out();
+    let hover = info(&a, f, "m_held: own", 0).hover.unwrap();
+    assert!(hover.contains("own: one pointer, and `Owner` owns what it points at"), "{hover}");
+    assert!(hover.contains("offset 8, size 8"), "{hover}");
 }

@@ -155,7 +155,10 @@ Its features, in priority order:
 
 1. Diagnostics as you type, a short pause after the last keystroke, and on save.
 2. Hover: the type and the doc comment; at an allocation, where its memory goes (§14.6); at
-   a closure, what it captures (§7.8).
+   a closure, what it captures (§7.8). A type's size and alignment, and a field's offset, as
+   the C output lays them out on the machine the editor runs on (§5.5); a generic type's,
+   where an instance is written. A pointer to a trait says it is two words (§7.6), and an
+   `own` field that its struct owns what it points at (§6.2).
 3. Go to definition, find references, highlight, go to implementation, call hierarchy, and
    rename. Rename is safe because there is no overloading: one name, one symbol.
 4. Completion: members after `.`, module members after `::`, struct-literal field names,
@@ -176,8 +179,7 @@ Its features, in priority order:
    inserts an implicit `drop`.
 8. Semantic tokens, document symbols, workspace symbols, formatting.
 
-Not built yet: item 5, the planned parts of items 6 and 7, and a note on hover for a fat
-trait pointer or an `own` field.
+Not built yet: item 5, and the planned parts of items 6 and 7.
 
 ## 17.5 Testing strategy
 
