@@ -14190,10 +14190,12 @@ impl<'a, 'c> Body<'a, 'c> {
     ) -> Checked {
         // `b or 5` with `b: &u32?` — what `^u32? or return` gives — reads the optional the
         // reference refers to, as a reference reads as its value wherever one is wanted
-        // (18.35). Only a copy: taking a move-only payload out would move out of a borrow.
+        // (18.35). Only plain data, as any read through a reference (D-0106): anything else
+        // would be moved out of a borrow, and the C would copy its bytes and drop it twice,
+        // as `found[i] or return` on a `List<Formula?>` did (T-0641).
         let subject_ty = match &subject.ty {
             Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
-                if !self.cx.table.copyable(inner) {
+                if !self.cx.table.plain(inner) && !inner.is_wildcard() {
                     let n = self.cx.name_of(inner);
                     self.cx.error_help(
                         codes::MOVE_OUT_OF_BORROW,

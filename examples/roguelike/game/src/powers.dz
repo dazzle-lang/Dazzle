@@ -497,8 +497,8 @@ pub fn read_powers(text: &str, file: &str) !-> Powers {
     }
     let mut out = Powers{}
     for &p in Power::variants() {
-        // By reference: `found[…] or …` copies the formula out, and it is freed twice
-        // (T-0641).
+        // By reference: the element is the list's, and a `Formula` is not plain data to
+        // copy out of it (DZ0402).
         if let &f = found[p as usize] {
             out.formulas.push(f.clone())
         } else {

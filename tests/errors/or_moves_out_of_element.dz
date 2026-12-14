@@ -1,0 +1,21 @@
+// expect: DZ0402
+//
+// `or` reads a reference to an optional as the optional only when its value is plain data
+// (spec §9.4, D-0106), and a list's element is a reference to it (D-0141). A `Formula` holds
+// a `String`: taking it out of the element would move it out of a borrow, and the C once
+// copied its bytes and freed the string twice, once as `f` and once with the list (T-0641).
+// Plain data, `nums[0] or 0`, is read as before.
+
+struct Formula {
+    pub text: String
+}
+
+fn main() {
+    let mut found = List<Formula?>()
+    found.push(Formula{ text: String("a formula long enough for the heap") })
+    let f = found[0] or return
+    let mut nums = List<i32?>()
+    nums.push(3)
+    let n = nums[0] or 0
+    println!("{} {}", f.text, n)
+}

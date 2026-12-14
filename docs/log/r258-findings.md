@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `or` on a list's element of a value that is not plain is refused (T-0641; 2026-12-14)
+
+The roguelike found a double free in safe code: `let f = found[i] or return` on a
+`List<Formula?>` copied the formula's bytes out and dropped them twice, hidden whenever regions
+are on. §9.4's rule was right; the checker asked whether `Formula` can be copied, which its
+`String`'s own `copy` made true, rather than whether it is plain data, which D-0106 made the
+only kind read through a reference. Now `DZ0402`, as `let f = found[i]` already was.
+
 ## A debug build's panic prints the stack (T-0577; 2026-12-13)
 
 §9.8 and §16.4 promised a stack trace in debug, and a panic printed its message and location

@@ -2,7 +2,7 @@
 id: T-0641
 title: "`let x = list[i] or return` copies a value out of a list of optionals, and both drop it"
 milestone: none
-status: open
+status: done
 kind: bug
 area: flow
 ---
@@ -53,10 +53,20 @@ the backend copies.
 The game binds the element by reference, `if let &f = found[i]`, in `read_powers`
 (`examples/roguelike/game/src/powers.dz`), with a comment naming this task.
 
+**Fixed (2026-12-14).** §9.4 already said it: `or` reads a `&T?` as the optional only when
+`T` can be copied (D-0035), and D-0106 made a copy through a reference plain data's alone. The
+checker asked `copyable`, which a `Formula` is, since a `String` has a `copy` of its own, so
+`found[i] or return` was let through and the C copied its bytes. It asks `plain` now, as a
+plain read of an element does (`read_element`): `DZ0402`, with `if let &v = …` as the help. A
+field through a reference, `shelf.kept or return`, was already `dz_flow`'s DZ0402. The game's
+`read_powers` keeps `if let &f = found[…]`, which is the form the rule asks for.
+`tests/errors/or_moves_out_of_element.dz` holds it, with `nums[0] or 0` on plain data beside.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | What `or` on an indexed optional place yields, its type and whether it moves | `or` in `crates/dz_check/src/` (the `Or` expression), and moves out of places in `crates/dz_flow/src/` (DZ0402) |
-| The copy: `f = (*t).value` | `or_expr` in `crates/dz_c/src/lower.rs` |
+| The rule, a `&T?` read by `or` only when `T` is plain | `or_on` in `crates/dz_check/src/check.rs` |
+| The copy it made: `f = (*t).value` | `or_expr` in `crates/dz_c/src/lower.rs` |
 | A mode that shows it: every allocation on the heap | `DZ_REGIONS=0`, `regions_run_without_their_stack` in `crates/dz/tests/run.rs` |
