@@ -130,7 +130,9 @@ for the parameters. "Covered" means at or under a path the clause names, within 
   Substitution is sound because the event's place is reachable from `g`'s parameter, so
   from `c`'s argument, so (Lemma 1) from `f`'s roots. An argument whose provenance the
   analysis lost is refused in safe code (`DZ0436`, T-0275); it is never assumed to point
-  nowhere.
+  nowhere. A value is taken to point nowhere only where the analysis knows it holds no view
+  that dies (`exact`): a literal, a `const`, an aggregate of them, or what a call given only
+  such returns, whose parts, a tuple taken apart, point nowhere too (T-0531).
 
 The induction runs over the run-time stack, not over the call graph. That is why a
 recursive function may assume its own clause while its body is checked: every actual event

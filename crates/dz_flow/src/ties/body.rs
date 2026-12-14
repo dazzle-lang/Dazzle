@@ -5765,7 +5765,15 @@ impl Analysis<'_> {
                 // A tuple a call returns is in the call's tie as a whole (§6.7), so each
                 // part that can hold a view may point anywhere the whole does.
                 let whole = !known && !value.unknown && !value.views.is_empty();
-                if !known && !whole && super::contains_views(self.body.ty(init), self.table) {
+                // One that holds exactly no view, as a call given only literals returns, is a
+                // whole that points at nothing that dies, and so is each part (T-0531). An
+                // empty value the walk lost track of is not `exact`, and is unknown (T-0275).
+                let nothing = !known && !value.unknown && value.views.is_empty() && value.exact;
+                if !known
+                    && !whole
+                    && !nothing
+                    && super::contains_views(self.body.ty(init), self.table)
+                {
                     self.unchecked(node.span, "tuple view destructuring is not modeled yet");
                 }
                 for (i, local) in locals.into_iter().enumerate() {
@@ -5774,6 +5782,8 @@ impl Analysis<'_> {
                             value.part(i)
                         } else if whole {
                             Value { views: value.views.clone(), ..Value::default() }
+                        } else if nothing {
+                            Value { exact: true, ..Value::default() }
                         } else {
                             Value { unknown: true, ..Value::default() }
                         };

@@ -1,0 +1,36 @@
+// Spec §6.7, T-0531: a tuple a call returns, taken apart, gives each name the views the whole
+// holds. A call given only literals returns one that holds exactly nothing that dies, so its
+// parts point at nothing either, in a `let` and an `if let` alike, and kills after it end
+// none of them. A tuple whose views the walk cannot follow, read through a raw pointer, is
+// still refused as code the check cannot follow (DZ0436).
+// expect: DZ0436
+
+fn literal_split() {
+    let (name, rest) = "nothing here".split_once(" ") or return
+    let mut s = String::from("a b")
+    s.push('c')
+    println!("{} {}", name, rest)
+}
+
+fn literal_split_if_let() {
+    if let (key, value) = "k=v".split_once("=") {
+        println!("{} {}", key, value)
+    }
+}
+
+fn owned_split() {
+    let w = String::from("a b")
+    let (p, q) = w.split_once(" ") or return
+    println!("{} {}", p, q)
+}
+
+fn through_a_pointer(t: ^(&str, &str)) {
+    let (a, b) = unsafe { t^ }
+    println!("{} {}", a, b)
+}
+
+fn main() {
+    literal_split()
+    literal_split_if_let()
+    owned_split()
+}

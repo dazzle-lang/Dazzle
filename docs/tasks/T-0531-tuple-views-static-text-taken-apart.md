@@ -2,7 +2,7 @@
 id: T-0531
 title: A tuple of views of static text taken apart is refused as not followed
 milestone: M12
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -36,9 +36,22 @@ Check it against `docs/soundness-ties.md` first, since this is the ties check: t
 whether "no views, not unknown" can ever mean "not computed" rather than "static". Add the
 literal case above to `tests/flow/` (accepted) and keep a case whose views are unknown refused.
 
+**Done on 2026-12-14.** The task's question, whether "no views, not unknown" can mean "not
+computed", has an answer in the walk: an empty value the walk lost track of is not `exact`
+(T-0275), and a tuple with no parts, no views and no `exact` is made `unknown` where the
+expression's value is finished (`passed`). So the arm takes an `exact` value with no views as a
+whole that points at nothing, and each part as `exact` too; anything else with no views is
+refused as before. `tests/flow/tuple_of_static_views_taken_apart.dz` holds a literal split in
+a `let` and an `if let` (refused before, accepted now), a `String`'s split, and a tuple read
+through a raw pointer, still `DZ0436`. `docs/soundness-ties.md` says when a value is taken to
+point nowhere.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| The refusal | `crates/dz_flow/src/ties/body.rs`, `stmt`, the `LetTuple` arm |
-| Why ties are sound | `docs/soundness-ties.md` |
+| The arm | `crates/dz_flow/src/ties/body.rs`, `stmt`, the `LetTuple` arm (`nothing`) |
+| An empty tuple that was not followed made unknown | the same file, `passed` |
+| What `exact` means | `Value::exact`, the same file |
+| Test | `tests/flow/tuple_of_static_views_taken_apart.dz` |
+| Why ties are sound | `docs/soundness-ties.md`, the induction's depth k + 1 |
