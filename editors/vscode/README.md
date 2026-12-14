@@ -68,16 +68,21 @@ and `debugger` (`auto`, `vsdbg`, `gdb` or `lldb`). The project must build in `de
 
 Stepping into `List`, `String` or `HashMap` opens the standard library: `dz` writes it to
 its cache for the debugger (`~/.cache/dazzle` on Linux, `%LOCALAPPDATA%\dazzle` on
-Windows), since it is otherwise compiled into `dz`. With
-the Visual Studio debugger, `str` shows as text (`dazzle.natvis`); a slice shows as its `ptr`
-and `len`, and `T?` as `has` and `value`.
+Windows), since it is otherwise compiled into `dz`.
+
+With gdb, values show as Dazzle's: a `String` and a `&str` as their text, a `List` and a
+slice as their elements, and `T?` as its value or `none` (`dazzle_gdb.py`, which the
+extension loads). With the Visual Studio debugger, `str` shows as text (`dazzle.natvis`); a
+slice shows as its `ptr` and `len`, and `T?` as `has` and `value`.
 
 What still shows through:
 
-- Variables named `_dz_arg3`, `_dz_ok6` and similar are temporaries the compiler introduced;
-  they are not in your code.
+- Variables named `t_4`, `recv_1`, `a_11` and similar are temporaries the compiler
+  introduced; they are not in your code. A name C keeps for itself has a `_` after it:
+  `short_`.
 - Types appear under their C names: `game_Player`, `std_List_1_i32` for `List<i32>`,
-  `opt_i32` for `i32?`. A `List`'s elements are behind `m_data`, with `m_len` of them.
+  `opt_i32` for `i32?`. Outside gdb, a `List`'s elements are behind `m_data`, with `m_len`
+  of them.
 - Watch expressions are evaluated as C, not Dazzle.
 - Step Into on a line that indexes or calls a small runtime helper can land in
   `build/c/dz_rt.h`; Step Out returns.

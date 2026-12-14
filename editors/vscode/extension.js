@@ -330,7 +330,11 @@ function nativeConfiguration(context, config, exe, project) {
         MIMode: 'gdb',
         miDebuggerPath: config.miDebuggerPath ?? onPath('gdb'),
         externalConsole: false,
-        setupCommands: [{ text: '-enable-pretty-printing', ignoreFailures: true }],
+        setupCommands: [
+          { text: '-enable-pretty-printing', ignoreFailures: true },
+          // Dazzle's types as their values: a `String` as its text, a `List` as its elements.
+          { text: `source ${path.join(context.extensionPath, 'dazzle_gdb.py')}`, ignoreFailures: true },
+        ],
       };
     case 'lldb-cpptools':
       return { ...common, type: 'cppdbg', MIMode: 'lldb', externalConsole: false };

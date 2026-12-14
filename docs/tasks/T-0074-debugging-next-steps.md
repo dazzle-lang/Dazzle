@@ -28,9 +28,10 @@ shim, has no C equivalent.
   `std` container, optional, slice and range the program has (the C output knows them all
   when it lowers). Natvis is what Visual Studio and the VS Code C/C++ debugger read on
   Windows.
-- **gdb and lldb pretty-printers** for the same: both match type names by regular
-  expression (gdb's Python printers, lldb's `type summary add -x`), so one script per
-  debugger covers every instance, shipped with `dz` and loaded by the extension.
+- **lldb pretty-printers** for the same: lldb matches type names by regular expression
+  (`type summary add -x`), so one script covers every instance, loaded by the extension
+  as gdb's is. gdb's is built (T-0657, `editors/vscode/dazzle_gdb.py`); read it for how
+  each type is laid out, a `String` above all.
 - **Temporaries out of the locals list.** The C names its temporaries `t_N`, `recv_N`,
   `it_N` and `a_N` (thousands of them in `rogue.c`). Scoping each in a block of its own
   hides most; the rest need a naming a debugger's filter can match.
@@ -44,6 +45,7 @@ Compiler and editor work only, for `docs/log/`.
 | Piece | Location |
 |---|---|
 | The natvis the extension hands the debugger | `editors/vscode/dazzle.natvis`, `editors/vscode/extension.js` |
+| gdb's printers, and their test | `editors/vscode/dazzle_gdb.py`, `crates/dz/tests/gdb_printers.rs` |
 | The runtime's C types (`dz_str`, …) | `crates/dz_c/src/runtime.rs` |
 | How an instance's C name is made | `mangle` in `crates/dz_c/src/lib.rs` |
 | The `#line` directives and temporaries | `crates/dz_c/src/lower.rs` |
