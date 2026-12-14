@@ -66,8 +66,8 @@ struct SparseSet<T> {
 
     pub fn remove(&mut self, entity: Key<Entity>) -> bool kills self@items, self@values {
         let row = self.row_of(entity) or return false
-        let _ = m_values.swap_remove(row)
-        let _ = m_entities.swap_remove(row)
+        let _ = m_values.swap_remove_at(row)
+        let _ = m_entities.swap_remove_at(row)
         m_sparse[entity.index() as usize] = 0
         if row < m_entities.len() {
             let moved = m_entities[row]

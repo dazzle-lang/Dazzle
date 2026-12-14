@@ -455,7 +455,7 @@ fn collide(world: &mut World, rng: &mut Rng, frame: i64) kills world {
             }
             world.feed.push(format!("frame {}: unit {} of army {} falls to army {}", frame, u.id, u.army, shot.army))
             if world.feed.len() > 8 {
-                world.feed.remove(0)
+                world.feed.remove_at(0)
             }
             break
         }

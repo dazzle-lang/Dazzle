@@ -259,7 +259,7 @@ pub struct Chest : Fixture {
         // Moved out, not copied: what `touch` gives back is in the chest's home, which
         // `Fixture`'s `touch` says for it (D-0170).
         while !contents.is_empty() {
-            out.push(Boon::Give{ item: contents.remove(0) })
+            out.push(Boon::Give{ item: contents.remove_at(0) })
         }
         return out
     }
@@ -425,7 +425,7 @@ impl World {
                 self.map.remember_all()
             }
             case Wake(&w) {
-                let _ = self.fixtures.remove(i)
+                let _ = self.fixtures.remove_at(i)
                 let mut monster = Actor(self.bestiary.get(w.id.as_str()), at)
                 monster.mind = Mind::Hunting{ last_seen: self.hero().at, patience: 30 }
                 let _ = self.actors.insert(monster)

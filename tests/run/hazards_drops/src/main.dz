@@ -149,7 +149,7 @@ fn main() {
     xs.push(res("x2"))
     let last = xs.pop() or res("none")
     println!("popped {}", last.name)
-    let mid = xs.swap_remove(0)
+    let mid = xs.swap_remove_at(0)
     println!("swap_removed {}", mid.name)
     xs.clear()
     println!("cleared")

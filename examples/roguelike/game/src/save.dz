@@ -772,8 +772,8 @@ pub fn load_text(text: &str) !-> World {
         }
         level.traps = read_traps(&mut lines) or return
         level.fixtures = read_fixtures(&mut lines, &level.map) or return
-        let _ = world.kept.remove((h[0] - 1) as usize)
-        world.kept.insert((h[0] - 1) as usize, level)
+        let _ = world.kept.remove_at((h[0] - 1) as usize)
+        world.kept.insert_at((h[0] - 1) as usize, level)
     }
     let quests = numbers(next_line(&mut lines) or return, "quests", 1) or return
     world.quests.clear()

@@ -1879,17 +1879,22 @@ fn a_bad_position_panics_at_the_callers_line() {
     }
     let list = "let mut xs = List<i32>()\n    xs.push(1)";
     let cases = [
-        ("remove", list, "let v = xs.remove(5)\n    println!(\"{}\", v)", "List::remove at 5"),
         (
-            "swap_remove",
+            "remove_at",
             list,
-            "let v = xs.swap_remove(5)\n    println!(\"{}\", v)",
-            "List::swap_remove at 5",
+            "let v = xs.remove_at(5)\n    println!(\"{}\", v)",
+            "List::remove_at 5",
         ),
-        ("insert", list, "xs.insert(5, 2)", "List::insert at 5"),
+        (
+            "swap_remove_at",
+            list,
+            "let v = xs.swap_remove_at(5)\n    println!(\"{}\", v)",
+            "List::swap_remove_at 5",
+        ),
+        ("insert_at", list, "xs.insert_at(5, 2)", "List::insert_at 5"),
         ("remove_range", list, "xs.remove_range(0, 5)", "List::remove_range of 0..5"),
         ("swap", list, "xs.swap(0, 5)", "List::swap of 0 and 5"),
-        ("insert_slice", list, "xs.insert_slice(5, &[2, 3])", "List::insert_slice at 5"),
+        ("insert_slice_at", list, "xs.insert_slice_at(5, &[2, 3])", "List::insert_slice_at 5"),
         (
             "map_key_at",
             "let mut m = HashMap<i32, i32>()\n    m.insert(1, 2)",

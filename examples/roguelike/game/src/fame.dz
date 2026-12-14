@@ -63,7 +63,7 @@ pub struct Fame {
         if at >= FAME_PLACES {
             return none
         }
-        runs.insert(at, run)
+        runs.insert_at(at, run)
         while runs.len() > FAME_PLACES {
             let _ = runs.pop()
         }

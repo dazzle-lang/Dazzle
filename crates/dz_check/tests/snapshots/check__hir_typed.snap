@@ -1666,7 +1666,7 @@ body impl#10 method advance -> void
       field #1: usize
         local _0 self: DequeIter<T>
       int 1: usize
-body defaults Extend::insert_slice -> void
+body defaults Extend::insert_slice_at -> void
   param _0 self: Extend<T>
   param _1 i: usize
   param _2 xs: &[]T
@@ -1677,12 +1677,12 @@ body impl#11 method extend -> void
   param _0 self: List<T>
   param _1 xs: &[]T
   block
-    call-method Extend::insert_slice: void
+    call-method Extend::insert_slice_at: void
       local _0 self: List<T>
       field #1: usize
         local _0 self: List<T>
       local _1 xs: &[]T
-body impl#11 method insert_slice -> void
+body impl#11 method insert_slice_at -> void
   param _0 self: List<T>
   param _1 i: usize
   param _2 xs: &[]T
@@ -1711,7 +1711,7 @@ body impl#11 method insert_slice -> void
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
                   local _7 fmt·: Formatter
-                  str "List::insert_slice at ": &str
+                  str "List::insert_slice_at ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
@@ -4531,7 +4531,7 @@ body method List::pop -> T?
         local _0 self: List<T>
     return: !
       local _1 v: T
-body method List::insert -> void
+body method List::insert_at -> void
   param _0 self: List<T>
   param _1 i: usize
   param _2 v: T
@@ -4560,7 +4560,7 @@ body method List::insert -> void
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
                   local _7 fmt·: Formatter
-                  str "List::insert at ": &str
+                  str "List::insert_at ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
@@ -4622,7 +4622,7 @@ body method List::insert -> void
       field #1: usize
         local _0 self: List<T>
       int 1: usize
-body method List::remove -> T
+body method List::remove_at -> T
   param _0 self: List<T>
   param _1 i: usize
   param _2 loc: SourceLocation
@@ -4650,7 +4650,7 @@ body method List::remove -> T
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
                   local _6 fmt·: Formatter
-                  str "List::remove at ": &str
+                  str "List::remove_at ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
@@ -5108,7 +5108,7 @@ body method List::shift_down -> void
                   field #0: own ^mut T
                     local _0 self: List<T>
                   local _3 j: usize
-body method List::swap_remove -> T
+body method List::swap_remove_at -> T
   param _0 self: List<T>
   param _1 i: usize
   param _2 loc: SourceLocation
@@ -5136,7 +5136,7 @@ body method List::swap_remove -> T
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
                   local _6 fmt·: Formatter
-                  str "List::swap_remove at ": &str
+                  str "List::swap_remove_at ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
@@ -8187,12 +8187,12 @@ body method SlotMap::remove -> T?
       call-method Key::index: u32
         local _1 k: Key<T>
     let _3 v: T
-      call-method List::swap_remove: T
+      call-method List::swap_remove_at: T
         field #0: List<T>
           local _0 self: SlotMap<T>
         local _2 place: usize
     let _: _
-      call-method List::swap_remove: u32
+      call-method List::swap_remove_at: u32
         field #1: List<u32>
           local _0 self: SlotMap<T>
         local _2 place: usize
@@ -24842,7 +24842,7 @@ body method String::push_encoded -> void
       local _0 self: String
       local _5 text: &str
       local _2 loc: SourceLocation
-body method String::insert_str -> void
+body method String::insert_str_at -> void
   param _0 self: String
   param _1 at: usize
   param _2 s: &str
@@ -24947,7 +24947,7 @@ body method String::insert_str -> void
         local _7 len: usize
         len: usize
           local _2 s: &str
-body method String::insert -> void
+body method String::insert_at -> void
   param _0 self: String
   param _1 at: usize
   param _2 c: char
@@ -24964,7 +24964,7 @@ body method String::insert -> void
         local _2 c: char
         ref mut: &mut [4]u8
           local _4 encoded: [4]u8
-    call-method String::insert_str: void
+    call-method String::insert_str_at: void
       local _0 self: String
       local _1 at: usize
       block-value: &str
@@ -24975,7 +24975,7 @@ body method String::insert -> void
               int 0: usize
               local _5 n: usize
       local _3 loc: SourceLocation
-body method String::remove -> char
+body method String::remove_at -> char
   param _0 self: String
   param _1 at: usize
   param _2 loc: SourceLocation
@@ -33534,7 +33534,7 @@ body fn collections_pass -> usize
         local _3 more: [2]i32
         int 0: usize
         int 2: usize
-    call-method Extend::insert_slice: void
+    call-method Extend::insert_slice_at: void
       local _2 xs: List<i32>
       int 0: usize
       slice: &[]i32
@@ -33612,12 +33612,12 @@ body fn collections_pass -> usize
     let _14 s: String
       call-assoc String::from: String
         local _13 tail: &str
-    call-method String::insert: void
+    call-method String::insert_at: void
       local _14 s: String
       int 0: usize
       char 'x': char
     let _15 removed: char
-      call-method String::remove: char
+      call-method String::remove_at: char
         local _14 s: String
         int 0: usize
     let _16 comma: usize
@@ -34844,7 +34844,7 @@ body fn oldest -> String
   param _0 letters: &mut List<String>
   block
     return: !
-      call-method List::remove: String
+      call-method List::remove_at: String
         local _0 letters: &mut List<String>
         int 0: usize
 body fn dispatch -> void

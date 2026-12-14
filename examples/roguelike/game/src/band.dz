@@ -161,7 +161,7 @@ impl World {
         let mut i: usize = 0
         while i < self.bands.len() {
             if self.bands[i].is_null() {
-                let _ = self.bands.remove(i)
+                let _ = self.bands.remove_at(i)
             } else {
                 i += 1
             }

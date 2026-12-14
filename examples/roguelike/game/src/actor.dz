@@ -79,7 +79,7 @@ pub struct Actor {
     /// That it stood on `p`, forgetting the oldest cell it remembers past `TRAIL`.
     pub fn remember(&mut self, p: Point) kills self.trail@items {
         if trail.len() == TRAIL {
-            let _ = trail.remove(0)
+            let _ = trail.remove_at(0)
         }
         trail.push(p)
     }
@@ -145,7 +145,7 @@ pub struct Actor {
     pub fn cure(&mut self, effect: Effect) -> bool kills self.effects@items {
         for i, &l in effects.indexed() {
             if l.effect == effect {
-                let _ = effects.remove(i)
+                let _ = effects.remove_at(i)
                 return true
             }
         }

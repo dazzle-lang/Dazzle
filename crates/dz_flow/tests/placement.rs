@@ -2138,7 +2138,7 @@ fn std_containers_store_what_they_are_given() {
     // (type, method, parameter, stored, kept)
     for (ty, name, index, stored, kept) in [
         ("List", "push", 0, true, true),
-        ("List", "insert", 1, true, true),
+        ("List", "insert_at", 1, true, true),
         ("SlotMap", "insert", 0, true, true),
         ("BinaryHeap", "push", 0, true, true),
         // It may drop the key it already had, or the value it replaces.

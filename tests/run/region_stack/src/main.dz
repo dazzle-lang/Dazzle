@@ -320,7 +320,7 @@ struct Enemy {
 fn churn(enemies: &mut List<Box<Enemy>>, i: i64) -> i64 kills enemies@items, enemies[*] {
     let mut scratch = List<i64>()
     scratch.push(i)
-    enemies.remove(0)
+    enemies.remove_at(0)
     enemies.push(Box(Enemy{ hp: i }))
     return scratch.len() as i64
 }
@@ -383,9 +383,9 @@ fn step(
     let mut scratch = List<u64>()
     scratch.push(frame as u64)
     seen.push(snapshot(55000 + frame * 7 % 300, frame))
-    seen.remove(0)
+    seen.remove_at(0)
     names.push(labels(frame))
-    names.remove(0)
+    names.remove_at(0)
     return scratch.len()
 }
 

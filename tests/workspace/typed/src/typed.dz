@@ -1959,7 +1959,7 @@ fn collections_pass(names: &mut HashMap<String, i32>, words: &List<String>) -> u
     let mut xs = List<i32>()
     let more: [2]i32 = [1, 2]
     xs.extend(more[0..2])
-    xs.insert_slice(0, more[0..1])
+    xs.insert_slice_at(0, more[0..1])
     let at = xs.index_of(&2) or 0
     let first = xs.first() or return 0
     let mut by_cells = HashMap<List<i32>, bool>()
@@ -1974,8 +1974,8 @@ fn collections_pass(names: &mut HashMap<String, i32>, words: &List<String>) -> u
     let (k, _) = line.split_once(",") or ("", "")
     let tail = line.strip_prefix(k) or ""
     let mut s = String::from(tail)
-    s.insert(0, 'x')
-    let removed = s.remove(0)
+    s.insert_at(0, 'x')
+    let removed = s.remove_at(0)
     let comma = tail.rfind(",") or 0
     return at + k.byte_len + comma + (if fresh && removed == 'x' && first == 1 { 1 } else { 0 })
 }
@@ -2610,7 +2610,7 @@ fn forward<T>(from: &mut List<T>, to: &mut List<T>) kills from@items, from[*], t
 }
 
 fn oldest(letters: &mut List<String>) -> String in letters@home kills letters@items, letters[*] {
-    return letters.remove(0)
+    return letters.remove_at(0)
 }
 
 #[main_thread]

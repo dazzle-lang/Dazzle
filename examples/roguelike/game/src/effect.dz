@@ -120,7 +120,7 @@ impl World {
                     i += 1
                     continue
                 }
-                let ended = a.effects.remove(i)
+                let ended = a.effects.remove_at(i)
                 if who == self.player {
                     self.log.add(String(end_text(ended.effect)))
                 }

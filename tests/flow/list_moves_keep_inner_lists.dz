@@ -20,7 +20,7 @@ fn moved_within() -> i32 {
         g.push(List<i32>())
     }
     g.swap(0, 1)
-    g.insert(0, List<i32>())
+    g.insert_at(0, List<i32>())
     g.reverse()
     return first[0]
 }

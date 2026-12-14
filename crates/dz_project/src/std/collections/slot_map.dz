@@ -90,8 +90,8 @@ pub struct SlotMap<view T> {
     pub fn remove(&mut self, k: Key<T>) -> T? in self@home kills self@items, self[*] {
         let place = self.place_of(k) or return none
         self.free_slot(k.index())
-        let v = m_values.swap_remove(place)
-        let _ = m_slot_of.swap_remove(place)
+        let v = m_values.swap_remove_at(place)
+        let _ = m_slot_of.swap_remove_at(place)
         if place < m_slot_of.len() {
             // The last value moved into the gap; its slot follows it.
             let moved = m_slot_of[place]

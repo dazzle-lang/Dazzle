@@ -36,9 +36,9 @@ fn main() {
     for i in 0..10 {
         shapes.push(Shape::Dot{ x: i })
         let blank: Shape
-        shapes.insert(0, blank)
+        shapes.insert_at(0, blank)
     }
-    shapes.remove(3)
+    shapes.remove_at(3)
     let mut total: f32 = 0.0
     for s in shapes.iter() {
         total += area(&s)

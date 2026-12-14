@@ -182,7 +182,7 @@ itself: the runtime's `dz_rt.h` sees `__SANITIZE_ADDRESS__` (GCC, MSVC) or
   to the thread's pool, so a value read after its region ended is a use after free. An owner
   arena does the same, and keeps nothing over a reset.
 - **A container poisons the room it gave up**: a `List`'s past its length (`clear`, `pop`,
-  `truncate`, `remove`, `retain`, `swap_remove`, `append`'s source), a long `String`'s past
+  `truncate`, `remove_at`, `retain`, `swap_remove_at`, `append`'s source), a long `String`'s past
   its zero, a `Deque`'s empty slots, and a `HashMap`'s keys and values in slots with no
   entry. Each is unpoisoned before an element is written there or the array is copied as it
   grows; a drop frees it poisoned, which every allocator takes (memory tracking's `0xDD` fill

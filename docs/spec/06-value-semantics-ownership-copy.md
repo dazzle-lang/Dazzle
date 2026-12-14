@@ -1088,8 +1088,8 @@ in debug builds (§14.2).
 
 | | `self@items` | `self[*]` |
 |---|---|---|
-| `push`, `insert`, `reserve` | kills | — |
-| `pop`, `remove`, `swap_remove` | kills | kills |
+| `push`, `insert_at`, `reserve` | kills | — |
+| `pop`, `remove_at`, `swap_remove_at` | kills | kills |
 | `clear`, `truncate`; assigning or dropping the container | kills | kills |
 | `sort_by`, `swap`, `reverse` | kills | — |
 | `len`, `get`, `first`, indexing | — | — |
@@ -1100,7 +1100,7 @@ and nothing can follow the view to that value and end it when the value is dropp
 
 ```dz
 let s = names[0].as_str()
-let x = names.swap_remove(0)    // kills `names[*]`: `s` may point into `x`'s text
+let x = names.swap_remove_at(0) // kills `names[*]`: `s` may point into `x`'s text
 println!("{}", s)               // error DZ0413, though `x` still lives; it may not by then
 ```
 
@@ -1199,9 +1199,9 @@ fn put(f: fn(xs: &mut List<String>, s: String) kills xs@items sends s to xs, xs:
 
 See D-0097.
 
-`std` says this for every container: `sends` on `List`'s `push`, `insert` and `append`, on
+`std` says this for every container: `sends` on `List`'s `push`, `insert_at` and `append`, on
 `HashMap`'s `insert`, `replace` and `get_or_insert`, and on `HashSet`'s and `SlotMap`'s
-`insert`; `in self@home` on `List`'s `pop`, `remove` and `swap_remove`, `HashMap`'s `replace`
+`insert`; `in self@home` on `List`'s `pop`, `remove_at` and `swap_remove_at`, `HashMap`'s `replace`
 and `remove`, and `SlotMap`'s `remove`. `Box(…)` needs none: a constructor's value holds what
 it is given.
 

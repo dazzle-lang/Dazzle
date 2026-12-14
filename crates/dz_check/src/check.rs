@@ -10167,6 +10167,26 @@ impl<'a, 'c> Body<'a, 'c> {
                             // An imported class's member the header has and the import left
                             // out: its reason, and no "did you mean" (T-0015).
                             d = dz_resolve::explain_left_out(d, &name.name, found);
+                        } else if let Some(new) = (self.cx.res.symbol(sym).module
+                            == self.cx.res.prelude)
+                            .then(|| renamed_positional(&owner, &name.name))
+                            .flatten()
+                        {
+                            // A name `std` gave up when its positional methods took `_at`:
+                            // the new name takes the same arguments, so the rename is certain.
+                            d = d
+                                .with_help(format!(
+                                    "a method that takes a position ends in `_at`: this is \
+                                     `{new}` (spec §14.4)"
+                                ))
+                                .with_fix(
+                                    format!("rename to `{new}`"),
+                                    vec![dz_diag::Edit {
+                                        file: self.cx.file,
+                                        span: name.span,
+                                        text: new.to_owned(),
+                                    }],
+                                );
                         } else if let Some(s) = suggestion {
                             d = d.did_you_mean(&s);
                         }
@@ -14820,6 +14840,22 @@ fn spec_fits(spec: &str, t: &Ty) -> Result<(), &'static str> {
 /// `SourceLocation`, read through a reference as `.` would.
 pub(crate) fn is_source_location(t: &Ty) -> bool {
     matches!(t.peeled_refs(), Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation))
+}
+
+/// The `_at` name of a `std` method that takes a position, for the name it had before
+/// (spec §14.4, T-0649): `List::remove(i)` is `remove_at(i)`, so it cannot be read as a
+/// map's `remove(key)`, which gives `none` when the key is missing.
+fn renamed_positional(owner: &str, name: &str) -> Option<&'static str> {
+    Some(match (owner, name) {
+        ("List", "insert") => "insert_at",
+        ("List", "remove") => "remove_at",
+        ("List", "swap_remove") => "swap_remove_at",
+        ("List", "insert_slice") => "insert_slice_at",
+        ("String", "insert") => "insert_at",
+        ("String", "insert_str") => "insert_str_at",
+        ("String", "remove") => "remove_at",
+        _ => return None,
+    })
 }
 
 /// How many arguments a builtin takes, where codegen depends on the count. `None` for the

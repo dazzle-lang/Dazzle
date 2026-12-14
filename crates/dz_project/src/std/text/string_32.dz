@@ -133,7 +133,7 @@
         }
 
         /// Put `s` in at byte `at`, which must be where a character starts or the end.
-        pub fn insert_str(&mut self, at: usize, s: &str, loc: SourceLocation = #location) kills self@text {
+        pub fn insert_str_at(&mut self, at: usize, s: &str, loc: SourceLocation = #location) kills self@text {
             if !self.is_char_boundary(at) {
                 panic!("insert at byte {}, inside a character or past the end", at, loc)
             }
@@ -152,15 +152,15 @@
         }
 
         /// Put one character in at byte `at`, encoded as UTF-8.
-        pub fn insert(&mut self, at: usize, c: char, loc: SourceLocation = #location) kills self@text {
+        pub fn insert_at(&mut self, at: usize, c: char, loc: SourceLocation = #location) kills self@text {
             let mut encoded: [4]u8 = [0, 0, 0, 0]
             let n = encode_utf8(c, &mut encoded)
-            self.insert_str(at, unsafe { encoded[0..n] as &str }, loc)
+            self.insert_str_at(at, unsafe { encoded[0..n] as &str }, loc)
         }
 
         /// Take out the character starting at byte `at` and hand it back. Panics when `at` is
         /// not where a character starts.
-        pub fn remove(&mut self, at: usize, loc: SourceLocation = #location) -> char kills self@text {
+        pub fn remove_at(&mut self, at: usize, loc: SourceLocation = #location) -> char kills self@text {
             let len = self.byte_len()
             if at >= len || !self.is_char_boundary(at) {
                 panic!("remove at byte {}, not the start of a character", at, loc)

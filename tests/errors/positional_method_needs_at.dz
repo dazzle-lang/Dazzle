@@ -1,0 +1,12 @@
+// expect: DZ0520
+//
+// A `std` method that takes a position ends in `_at` (spec §14.4, r280): `List::remove(i)`
+// is `remove_at(i)`, so it is never read as a map's `remove(key)`, which gives `none` when
+// the key is missing. The old name is an unknown method, and `dz fix` renames it.
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let v = xs.remove(0)
+    println!("{}", v)
+}

@@ -39,9 +39,9 @@ fn main() {
     b[0] = 100
     b[1] += 5
     let last = b.pop() or -1
-    b.insert(2, 7)
-    let removed = b.remove(3)
-    let swapped = b.swap_remove(0)
+    b.insert_at(2, 7)
+    let removed = b.remove_at(3)
+    let swapped = b.swap_remove_at(0)
     println!("{} {} {} {} {} {}", b.len(), last, removed, swapped, b[0], sum(b.as_slice()))
     let c = b.clone()
     b.clear()
@@ -51,7 +51,7 @@ fn main() {
     for i in 0..5 {
         tokens.push(Token(i))
     }
-    let t = tokens.remove(1)
+    let t = tokens.remove_at(1)
     let u = tokens.pop() or Token(-1)
     println!("{} {} {} {}", tokens.len(), t.id, u.id, tokens[1].id)
     tokens.truncate(1)

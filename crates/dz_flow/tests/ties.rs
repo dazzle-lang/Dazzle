@@ -1111,7 +1111,7 @@ fn use_str(s: &str) {}
 fn dropped(xs: &mut List<String>) kills xs@items, xs[*] {
     let s = xs[0].as_str()
     {
-        let x = xs.swap_remove(0)
+        let x = xs.swap_remove_at(0)
     }
     use_str(s)
 }

@@ -76,10 +76,10 @@ fn lists() {
     for i in 0..10 {
         xs.push(i)
     }
-    xs.insert(0, 100)
-    xs.insert(5, 200)
-    xs.insert(xs.len(), 300)
-    let removed = xs.remove(1)
+    xs.insert_at(0, 100)
+    xs.insert_at(5, 200)
+    xs.insert_at(xs.len(), 300)
+    let removed = xs.remove_at(1)
     println!("{} | removed {}", ints(&xs), removed)
     xs.remove_range(2, 5)
     println!("{}", ints(&xs))
@@ -100,8 +100,8 @@ fn lists() {
     for i in 0..8 {
         tokens.push(Token(i))
     }
-    tokens.insert(2, Token(20))
-    let t = tokens.remove(0)
+    tokens.insert_at(2, Token(20))
+    let t = tokens.remove_at(0)
     tokens.remove_range(1, 3)
     println!("{} | removed {} | drops {}", ids(&tokens), t.id, unsafe { DROPS })
     tokens.retain(is_odd_token)
@@ -131,7 +131,7 @@ fn lists() {
     let mut ys = List<i32>()
     let some: [3]i32 = [5, 6, 7]
     ys.extend(some[0..3])
-    ys.insert_slice(1, some[1..3])
+    ys.insert_slice_at(1, some[1..3])
     println!("{} | has 6 {} | 7 at {} | 9 at {}", ints(&ys), ys.contains(&6), ys.index_of(&7) or 99, ys.index_of(&9) or 99)
     ys.fill(4)
     println!("{}", ints(&ys))
@@ -241,10 +241,10 @@ fn sets() {
 
 fn strings() {
     let mut s = String("héllo")
-    s.insert(0, '¡')
-    s.insert_str(s.byte_len(), " world")
-    s.insert(s.find(" ") or 0, ',')
-    let e = s.remove(3)
+    s.insert_at(0, '¡')
+    s.insert_str_at(s.byte_len(), " world")
+    s.insert_at(s.find(" ") or 0, ',')
+    let e = s.remove_at(3)
     println!("{} | removed {} | {} bytes", s, e, s.byte_len())
 
     let parts: [3]&str = ["a", "b", "c"]

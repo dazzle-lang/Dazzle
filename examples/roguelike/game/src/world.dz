@@ -373,8 +373,8 @@ pub struct World {
         depth: i32
     ) -> KeptLevel? in self@home kills self.kept@items, self.kept[*] {
         let i = (depth - 1) as usize
-        let level = kept.remove(i)
-        kept.insert(i, none)
+        let level = kept.remove_at(i)
+        kept.insert_at(i, none)
         return level
     }
 
@@ -418,8 +418,8 @@ pub struct World {
         level.fixtures = std::take(&mut fixtures)
         level.map = replace(&mut map, Map(1, 1))
         shop = none
-        let _ = kept.remove((depth - 1) as usize)
-        kept.insert((depth - 1) as usize, level)
+        let _ = kept.remove_at((depth - 1) as usize)
+        kept.insert_at((depth - 1) as usize, level)
         return hero
     }
 
@@ -440,7 +440,7 @@ pub struct World {
         let keeper = level.keeper
         let mut i: usize = 0
         while level.actors.len() > 0 {
-            let key = actors.insert(level.actors.remove(0))
+            let key = actors.insert(level.actors.remove_at(0))
             if let r = room {
                 if i == keeper {
                     shop = Shop{ room: r, keeper: key }
@@ -449,7 +449,7 @@ pub struct World {
             i += 1
         }
         while level.loot.len() > 0 {
-            let _ = loot.insert(level.loot.remove(0))
+            let _ = loot.insert(level.loot.remove_at(0))
         }
         traps = level.traps
         fixtures = level.fixtures

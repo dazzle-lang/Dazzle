@@ -168,7 +168,7 @@ impl World {
     ) kills self.actors@items, self.party@items, self.party[*], self.log@lines {
         let near = self.hero().at
         while self.party.len() > 0 {
-            let mut ally = self.party.remove(0)
+            let mut ally = self.party.remove_at(0)
             let at = self.free_cell_near(near) or {
                 say!(self.log, "There is no room for the {} beside you, and it is lost.", ally.name())
                 continue

@@ -181,7 +181,7 @@ checker (§6.7) trusts them. Two checks test those clauses at run time.
 words split from a line, `List<&str>`, is a list too, and a view itself, kept in a local
 (§6.7); so are `Deque`, `HashMap`, `HashSet` and `SlotMap`. `List<i32>()` is empty and
 allocates nothing; `List<T>(capacity)` has room for `capacity` elements. It doubles when it grows;
-`push`, `pop` (a `T?`), `insert`, `remove`, `swap_remove`, `remove_range(from, to)`, `clear`,
+`push`, `pop` (a `T?`), `insert_at`, `remove_at`, `swap_remove_at`, `remove_range(from, to)`, `clear`,
 `truncate`, `resize` (new elements at their defaults), `reserve`, `shrink_to_fit`, `len`,
 `capacity`, `is_empty`; `retain(keep)` keeps the elements a `fn(&T) -> bool` says yes to,
 in order, and drops the rest; `append(&mut other)` moves `other`'s elements onto the end;
@@ -195,15 +195,22 @@ panic (§5.3);
 A list is cloneable when `T` is, and move-only otherwise (§6.3). A clone copies the elements
 into a new allocation, wherever the clone is placed (§14.6). Every call that may allocate
 takes `loc = #location`, so tracking names the line that pushed. So does every call that
-panics on a position it was given, as `b[i]` does (§11.2): `insert`, `remove`, `swap_remove`,
-`remove_range`, `swap` and `insert_slice` on a list, `key_at`, `value_at` and `value_at_mut`
-on a `HashMap`, `key_at` on a `SlotMap` and `row` on a `Mat4` panic naming the line that
-called them, not a line in `std`.
+panics on a position it was given, as `b[i]` does (§11.2): `insert_at`, `remove_at`,
+`swap_remove_at`, `remove_range`, `swap` and `insert_slice_at` on a list, `key_at`,
+`value_at` and `value_at_mut` on a `HashMap`, `key_at` on a `SlotMap` and `row` on a `Mat4`
+panic naming the line that called them, not a line in `std`.
+
+**A method that takes a position ends in `_at`**, where a method of the same verb takes a key
+or a value: `xs.remove_at(i)` on a list panics when there is no element `i`, as `xs[i]`
+does, and `m.remove(&k)` on a map gives `none` when there is no key `k`. So `List`'s and
+`String`'s `insert_at`, `remove_at`, `swap_remove_at`, `insert_slice_at` and
+`insert_str_at`, beside the maps' and sets' `insert` and `remove`. The old names are
+`DZ0520`, and `dz fix` renames them.
 
 What needs more of the element than the list does is a trait implemented for `List<T>`
 with that bound, since a method cannot require more of `T` than its type does — as `sort`
 is (§14.4). **`Search<T>`**, for an `Eq` element: `contains(&v)`, and `index_of(&v)`, a
-`usize?`. **`Extend<T>`**, for a `Clone` one: `extend(xs)` and `insert_slice(i, xs)` copy a
+`usize?`. **`Extend<T>`**, for a `Clone` one: `extend(xs)` and `insert_slice_at(i, xs)` copy a
 slice in, and `fill(v)` overwrites every element. The first two grow the list, `kills
 self@items` as `push` does, so a view of an element ends there and a slice of the list
 itself is refused (`DZ0413`), which growing would free mid-copy; `fill` `kills self[*]`,
@@ -211,8 +218,8 @@ ending a view into what an element owned (§6.7). A list of `Eq` elements is `Eq
 `Hash` elements `Hash`, so a list can key a map. (D-0081)
 
 **`String`** is owned UTF-8 text, in `std`. `String("x")` or `String::from("x")` copy a
-`&str`. It has `push_str`, `push` (a `char`, encoded), `insert(at, c)`, `insert_str(at, s)`,
-`remove(at)` (the character there), `clear`, `reserve`, `byte_len` and `len()` (bytes and
+`&str`. It has `push_str`, `push` (a `char`, encoded), `insert_at(at, c)`, `insert_str_at(at, s)`,
+`remove_at(at)` (the character there), `clear`, `reserve`, `byte_len` and `len()` (bytes and
 characters, §5.3), `capacity` and `is_empty`. `as_str()` borrows the text, and `as_cstr()`
 borrows it as a C string, since the bytes are always followed by a zero. `==` compares
 text, and a clone copies it. `format!("…", args)` builds one from a format string (§12.9).
@@ -574,7 +581,7 @@ Characters are decoded as they are read:
 - `pop()` (the last character, a `char?`), `is_char_boundary(i)`, the cuts by bytes (a
   panic, or `none`, when an end falls inside a character) and `truncate(len)` (a panic
   inside one), so text is never cut into invalid bytes.
-- `insert(at, c)`, `insert_str(at, s)` and `remove(at)` (the character starting there)
+- `insert_at(at, c)`, `insert_str_at(at, s)` and `remove_at(at)` (the character starting there)
   change a `String` in place, and panic when `at` is not where a character starts.
 - `String::from_utf8(bytes)` copies bytes that are valid UTF-8, `none` otherwise.
 - A `char` formatted with `{}` is written as UTF-8, as a `&str` is.

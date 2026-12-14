@@ -13,7 +13,7 @@ pub struct Log {
 
     pub fn add(&mut self, line: String) kills self@lines sends line to self {
         if m_lines.len() == LOG_KEPT {
-            let _ = m_lines.remove(0)
+            let _ = m_lines.remove_at(0)
         }
         m_lines.push(line)
         m_total += 1

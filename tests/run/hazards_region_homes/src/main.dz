@@ -40,8 +40,8 @@ fn main() {
         let mut xs = List<String>()
         xs.push(String::from("removed, long enough for the heap"))
         xs.push(String::from("swap-removed, long enough for the heap"))
-        names.push(xs.remove(0))
-        names.push(xs.swap_remove(0))
+        names.push(xs.remove_at(0))
+        names.push(xs.swap_remove_at(0))
     }
     {
         let mut m = HashMap<i32, String>()

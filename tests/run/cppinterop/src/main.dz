@@ -95,7 +95,7 @@ fn main() {
     for i in 1..8 {
         anchors.push(shp::shapes::Anchored(i))
     }
-    anchors.insert(0, shp::shapes::Anchored(100))
+    anchors.insert_at(0, shp::shapes::Anchored(100))
     let mut ids = 0
     for &x in anchors {
         ids += x.id()

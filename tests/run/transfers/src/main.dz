@@ -67,8 +67,8 @@ fn removed(store: &mut Store) -> i32 kills store.names@items {
     let mut names = List<String>()
     names.push(String::from("p4 removed, long enough to need memory"))
     names.push(String::from("p4 swap removed, long enough to need memory"))
-    store.names.push(names.swap_remove(1))
-    store.names.push(names.remove(0))
+    store.names.push(names.swap_remove_at(1))
+    store.names.push(names.remove_at(0))
     return churn()
 }
 
@@ -223,7 +223,7 @@ fn swapped_out() -> usize {
     let mut names = List<String>()
     names.push(String::from("k4 a"))
     names.push(String::from("k4 bb"))
-    let s = names.swap_remove(0)
+    let s = names.swap_remove_at(0)
     return s.byte_len() + names.len()
 }
 

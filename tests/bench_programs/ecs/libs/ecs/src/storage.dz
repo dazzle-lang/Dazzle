@@ -86,8 +86,8 @@ pub struct Storage<T> {
 
     pub fn remove(&mut self, entity: Entity) kills self@items, self@values {
         let row = self.row_of(entity) or return
-        let _ = m_values.swap_remove(row)
-        let _ = m_entities.swap_remove(row)
+        let _ = m_values.swap_remove_at(row)
+        let _ = m_entities.swap_remove_at(row)
         m_sparse[entity.index as usize] = 0
         if row < m_entities.len() {
             m_sparse[m_entities[row].index as usize] = (row + 1) as u32

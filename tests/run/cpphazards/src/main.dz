@@ -70,8 +70,8 @@ fn lifetimes() {
         for i in 0..20 {
             xs.push(hz::Counted(i))
         }
-        xs.insert(0, hz::Counted(100))
-        let gone = xs.remove(5)
+        xs.insert_at(0, hz::Counted(100))
+        let gone = xs.remove_at(5)
         let t = take(b)
         println!(
             "counted {} {} {} {} {} {} {} {}",
@@ -108,9 +108,9 @@ fn lifetimes() {
         for i in 0..20 {
             xs.push(hz::Owner(i))
         }
-        let a = xs.remove(3)
+        let a = xs.remove_at(3)
         let b = a
-        xs.swap_remove(0)
+        xs.swap_remove_at(0)
         xs.truncate(5)
         println!("owner {} {} {}", b.value(), xs[0].value(), xs.len())
     }
@@ -121,7 +121,7 @@ fn lifetimes() {
     for i in 0..20 {
         names.push(hz::Named(i))
     }
-    let first = names.remove(0)
+    let first = names.remove_at(0)
     let mut good = 0
     for i in 1..20 {
         if names[(i - 1) as usize].ok(i) {
@@ -282,7 +282,7 @@ fn relocation() {
     for &x in xs {
         all = all && x.ok()
     }
-    let h = HoldsSelf{ s: xs.remove(0) }
+    let h = HoldsSelf{ s: xs.remove_at(0) }
     let p = hz::Pinned()
     let q = p
     let mut ps = List<hz::Pinned>()

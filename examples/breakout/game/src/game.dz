@@ -175,7 +175,7 @@ pub struct Game {
                 }
                 bricks[i].hits -= 1
                 if bricks[i].hits == 0 {
-                    let broken = bricks.swap_remove(i)
+                    let broken = bricks.swap_remove_at(i)
                     score += broken.points
                     broken_points += broken.points
                 }

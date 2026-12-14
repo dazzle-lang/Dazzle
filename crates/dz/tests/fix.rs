@@ -205,6 +205,34 @@ fn renaming_an_unread_variable_renames_its_assignments() {
     assert_eq!(v["diagnostics"].as_array().map(Vec::len), Some(0), "{v}");
 }
 
+/// T-0649: a positional method's old name is renamed to its `_at` one, every one of them,
+/// while a map's `insert` and `remove`, which take a key, are left as they are.
+#[test]
+fn a_positional_methods_old_name_is_renamed_to_at() {
+    let dir = project(
+        "positional",
+        "fn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.insert(0, 2)\n    xs.insert_slice(1, &[3, 4])\n    let a = xs.remove(0)\n    let b = xs.swap_remove(0)\n    let mut s = String::from(\"ac\")\n    s.insert(1, s.char(0))\n    s.insert_str(0, \"x\")\n    let c = s.remove(0)\n    let mut m = HashMap<i32, i32>()\n    m.insert(1, 2)\n    let d = m.remove(&1) or 0\n    println!(\"{} {} {} {} {} {}\", a, b, c, d, xs.len(), s)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for renamed in [
+        "xs.insert_at(0, 2)",
+        "xs.insert_slice_at(1, ",
+        "xs.remove_at(0)",
+        "xs.swap_remove_at(0)",
+        "s.insert_at(1, ",
+        "s.insert_str_at(0, ",
+        "s.remove_at(0)",
+        "m.insert(1, 2)",
+        "m.remove(&1)",
+    ] {
+        assert!(text.contains(renamed), "{renamed}:\n{text}");
+    }
+    let v = json(&dir);
+    assert_eq!(v["diagnostics"].as_array().map(Vec::len), Some(0), "{v}");
+}
+
 /// T-0204: a result whose `in` names one home, from a body that also returns what another
 /// parameter owns, has its `in` rewritten to name both, however the one was written.
 #[test]

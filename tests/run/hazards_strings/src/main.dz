@@ -20,9 +20,9 @@ fn main() {
     println!("boundary {} {} {}", s.is_char_boundary(2), s.is_char_boundary(3), s.is_char_boundary(4))
     println!("pop {}", s.pop() or '?')
     println!("after pop {} {}", s, s.byte_len())
-    s.insert(1, 'é')
+    s.insert_at(1, 'é')
     println!("insert {}", s)
-    println!("remove {}", s.remove(1))
+    println!("remove {}", s.remove_at(1))
     println!("removed {}", s)
     let bytes = [0xff as u8, 0xfe, 0x41]
     let bad = String::from_utf8(bytes) or String::from("invalid")
