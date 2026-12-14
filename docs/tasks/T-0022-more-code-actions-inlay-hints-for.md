@@ -1,8 +1,8 @@
 ---
 id: T-0022
-title: More code actions, and inlay hints for implicit `drop`s
+title: Inlay hints for implicit `drop`s
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: editor
 where: `dz_lsp/src/ide.rs`
@@ -49,3 +49,31 @@ returning drop sites with their spans and the locals dropped in order, then the 
 `textDocument/inlayHint` over it, and a setting in the VS Code extension since inlay hints
 are the kind of thing people want off as often as on. `ide.rs`'s queries take an `Analysis`
 and an offset and are tested without a client, so the test is a unit test over positions.
+
+## Done (2026-12-14)
+
+The inlay hints, split from the code actions, which are T-0655 (and where `move()` is gone:
+D-0106 made moves implicit).
+
+After a block's `}`, `drop snd, tex`: the values declared in the block whose type has a
+`drop` (`TypeTable::needs_drop`), the last declared first, a function's by-value
+parameters at its end, and each `defer` where it runs among them. Which values a move took
+comes from the flow pass itself: `dz_flow::moved_at_block_ends` runs `Flow` on one body with
+a recorder at each block end it reaches, and says which locals were moved on some path
+there. A value moved on every path by the block's own statements (not inside a branch, a
+loop, a closure, an `or`'s clause or the right of `&&` and `||`) is left out; one moved on
+some path only is `x?`, and the tip says its drop runs on what is left. A block that ends
+in a `return` or a jump shows nothing, as it drops there. It is the language's rule
+(§6.5): a drop placement skips, freeing a region whole, no program can tell.
+
+On the roguelike, `main`'s end reads `drop screen, ui, world, hall, defer, keeper,
+save_path, defer`, which is the order its C drops them in. The setting
+`dazzle.inlayHints.drops` (on by default) goes to the server as `initializationOptions`,
+and changing it restarts the server. Spec §17.4 item 7 lists the hint as built.
+
+| What | Where |
+|---|---|
+| What a block end has moved | `crates/dz_flow/src/lib.rs`: `moved_at_block_ends`, `Flow::ends` |
+| The hints | `crates/dz_lsp/src/ide.rs`: `drop_hints`, `surely_moved`, `HintsShown`, `inlay_hints_shown` |
+| The setting, read at start-up | `crates/dz_lsp/src/lib.rs`: `hints_shown`; `editors/vscode/package.json`, `extension.js` |
+| Tests | `crates/dz_lsp/tests/ide.rs`: `drop_hints_*`; `crates/dz_lsp/src/lib.rs`: `the_editor_turns_drop_hints_off_at_start_up` |

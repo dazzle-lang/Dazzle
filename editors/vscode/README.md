@@ -11,7 +11,10 @@ own language server, `dz lsp` (spec §17.4), so everything it knows comes from t
   syntax errors are shown; type errors come back once it parses.
 - **Unused bindings** get a warning and are drawn faded. Name one `_x` to say it's unused
   on purpose, for example a guard kept only for its `drop`.
-- **Hover**: the type of a local or expression, or a declaration's signature and `///` docs.
+- **Hover**: the type of a local or expression, or a declaration's signature and `///` docs;
+  at an allocation, where its memory goes; a type's size and alignment and a field's offset,
+  as the C compiler lays them out; that a pointer to a trait is two words, and what an `own`
+  field owns.
 - **Go to definition, find references, highlight**: locals, functions, types, fields,
   methods (including `impl` methods and inherited trait defaults), variants, constructors.
 - **Rename** across the project. A struct is renamed together with its constructors, and a
@@ -28,7 +31,8 @@ own language server, `dz lsp` (spec §17.4), so everything it knows comes from t
 - **Signature help** inside a call, and **inlay hints** showing inferred types on `let`,
   `for` and `case` bindings, the `kills` clause a body needs where none is written, what a
   body kills where its clause says more (`kills self`, then `body kills self.log@lines`),
-  and where each allocation's memory goes.
+  and what dies at the end of each block, last declared first (`drop snd, tex`; the
+  `dazzle.inlayHints.drops` setting turns these off).
 - Outline, **Go to Symbol in Workspace**, and Format Document.
 - **Run**: the ▷ button in the editor's title bar (or Ctrl+F5) saves everything and runs
   `dz run` on the file's project, the nearest folder above it holding a `dazzle.toml`. **Check
@@ -115,7 +119,4 @@ These are open tasks in the backlog, `docs/tasks.md`, under M9:
 
 - Rename waits until the project parses, because code that doesn't parse could hide uses
   of the name.
-- Not yet available: code actions (quick fixes), or hints for where the compiler inserts a
-  `drop`.
-- The whole project is re-checked after each pause in typing. That's fast at today's sizes,
-  but it isn't incremental yet.
+- Not yet available: code actions where there is no error, such as adding an `impl Drop`.

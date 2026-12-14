@@ -82,10 +82,23 @@ struct ManifestLink {
 /// Serve the protocol on stdin and stdout until the client says to stop.
 pub fn run() -> Result<(), BoxError> {
     let (connection, io_threads) = Connection::stdio();
-    connection.initialize(serde_json::to_value(capabilities())?)?;
-    Server::new(connection).main_loop()?;
+    let params = connection.initialize(serde_json::to_value(capabilities())?)?;
+    let shown = hints_shown(&params);
+    Server { shown, ..Server::new(connection) }.main_loop()?;
     io_threads.join()?;
     Ok(())
+}
+
+/// Which inlay hints the editor asked for, in its `initializationOptions`: `{"inlayHints":
+/// {"drops": false}}` turns the drop hints off. The VS Code extension sends its
+/// `dazzle.inlayHints.drops` setting there, and starts the server again when it changes.
+fn hints_shown(initialize: &Value) -> ide::HintsShown {
+    let mut shown = ide::HintsShown::default();
+    let options = initialize.get("initializationOptions").and_then(|o| o.get("inlayHints"));
+    if let Some(drops) = options.and_then(|h| h.get("drops")).and_then(Value::as_bool) {
+        shown.drops = drops;
+    }
+    shown
 }
 
 fn capabilities() -> ServerCapabilities {
@@ -184,6 +197,8 @@ struct Server {
     /// the editor asks again on every scroll, and the walk only changes with the program.
     /// The analysis is held weakly, so a newer one is never kept from replacing it.
     body_kills: Option<(Weak<Analysis>, dz_flow::ties::BodyKillsCache)>,
+    /// Which inlay hints the editor wants.
+    shown: ide::HintsShown,
 }
 
 type Answer = Result<Value, (i32, String)>;
@@ -196,6 +211,7 @@ impl Server {
             projects: HashMap::new(),
             loose: HashSet::new(),
             body_kills: None,
+            shown: ide::HintsShown::default(),
         }
     }
 
@@ -941,12 +957,13 @@ impl Server {
         }
         let cache = &mut self.body_kills.as_mut()?.1;
         Some(
-            ide::inlay_hints_with(&analysis, file, range, cache)
+            ide::inlay_hints_shown(&analysis, file, range, cache, self.shown)
                 .into_iter()
                 .map(|h| {
                     let position = convert::position(source, h.offset);
                     // `kills self  body kills …`, apart from the clause it follows.
-                    let after_call = h.kind == ide::HintKind::BodyKills;
+                    let after_call =
+                        matches!(h.kind, ide::HintKind::BodyKills | ide::HintKind::Drop);
                     let tip = h.tip.map(InlayHintTooltip::String);
                     let (kind, before, tooltip, text_edits) = match h.kind {
                         // `id: 1`, not `id:1`: the hint sits before the value it names.
@@ -969,6 +986,8 @@ impl Server {
                         // is only valid with those of the functions it calls, which is the
                         // fix `DZ0413` offers where a caller needs it.
                         ide::HintKind::BodyKills => (None, false, tip, None),
+                        // After the `}`, apart from it.
+                        ide::HintKind::Drop => (None, false, tip, None),
                     };
                     InlayHint {
                         position,
@@ -1257,6 +1276,18 @@ fn completion_item(c: ide::Completion) -> CompletionItem {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// The drop hints are on unless the editor's `initializationOptions` turn them off.
+    #[test]
+    fn the_editor_turns_drop_hints_off_at_start_up() {
+        assert!(hints_shown(&serde_json::json!({})).drops);
+        let off =
+            serde_json::json!({ "initializationOptions": { "inlayHints": { "drops": false } } });
+        assert!(!hints_shown(&off).drops);
+        let on =
+            serde_json::json!({ "initializationOptions": { "inlayHints": { "drops": true } } });
+        assert!(hints_shown(&on).drops);
+    }
 
     /// The server on one end of an in-memory connection, as an editor would see it.
     struct Client {

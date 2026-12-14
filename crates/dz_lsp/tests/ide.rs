@@ -1575,18 +1575,23 @@ fn hover_on_a_left_out_member_says_why() {
 
 // --- where a value is in memory (T-0071, T-0605) ----------------------------------------
 
-/// A program with a struct, a trait, a reference to it, an `own` field and a generic instance.
-fn laid_out() -> (Analysis, FileId) {
-    let dir = std::env::temp_dir().join(format!("dz_ide_sizes_{}", std::process::id()));
+/// `src` as the one file of a project of its own, which must check cleanly.
+fn program(name: &str, src: &str) -> (Analysis, FileId) {
+    let dir = std::env::temp_dir().join(format!("dz_ide_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(dir.join("src"));
     std::fs::create_dir_all(dir.join("src")).unwrap();
     let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
-    std::fs::write(dir.join("src/main.dz"), SIZES).unwrap();
+    std::fs::write(dir.join("src/main.dz"), src).unwrap();
     let a = analyse(&dir);
     assert!(!a.diags.has_errors(), "the fixture must check cleanly: {:?}", a.diags);
     let file = main_file(&a);
     (a, file)
+}
+
+/// A program with a struct, a trait, a reference to it, an `own` field and a generic instance.
+fn laid_out() -> (Analysis, FileId) {
+    program("sizes", SIZES)
 }
 
 const SIZES: &str = "trait Drawable {\n    fn draw(&self) -> i32\n}\n\nstruct Sprite {\n    pub id: u8\n    pub pos: i64\n    pub tag: u16\n}\n\nimpl Drawable for Sprite {\n    fn draw(&self) -> i32 {\n        return id as i32\n    }\n}\n\nstruct Owner {\n    pub n: i32\n    m_held: own ^mut i32 = null\n}\n\nimpl Drop for Owner {\n    fn drop(&mut self) {}\n}\n\nfn measure(shape: &Drawable, sprite: &Sprite) -> i32 {\n    return shape.draw() + sprite.draw()\n}\n\nfn main() {\n    let s = Sprite{ id: 1, pos: 2, tag: 3 }\n    let bytes = List<u8>()\n    let o = Owner{ n: 4 }\n    println!(\"{} {} {}\", measure(&s, &s), bytes.len(), o.n)\n}\n";
@@ -1628,4 +1633,114 @@ fn hover_on_an_own_field_says_its_struct_owns_what_it_points_at() {
     let hover = info(&a, f, "m_held: own", 0).hover.unwrap();
     assert!(hover.contains("own: one pointer, and `Owner` owns what it points at"), "{hover}");
     assert!(hover.contains("offset 8, size 8"), "{hover}");
+}
+
+// --- what dies where (T-0022) ---------------------------------------------------------------
+
+const DROPS: &str = "struct Res {
+    pub n: i32
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {}
+}
+
+fn consume(r: Res) -> i32 {
+    return r.n
+}
+
+fn discard(r: Res) {
+    println!(\"{}\", r.n)
+} // discard
+
+fn load(flag: bool) -> i32 {
+    let tex = Res{ n: 1 }
+    let count = 2
+    let snd = Res{ n: 3 }
+    let taken = Res{ n: 4 }
+    let total = consume(taken)
+    defer println!(\"done\")
+    let maybe = Res{ n: 5 }
+    if flag {
+        let inner = Res{ n: 6 }
+        consume(maybe)
+        println!(\"{}\", inner.n)
+    } // inner
+    return total + count + tex.n + snd.n
+} // load
+
+fn make() -> Res {
+    let r = Res{ n: 7 }
+    return r
+} // make
+
+fn walk(xs: List<Res>) {
+    let mut sum = 0
+    for &x in xs {
+        let copy = Res{ n: x.n }
+        sum += copy.n
+    } // pass
+    println!(\"{}\", sum)
+} // walk
+
+fn main() {
+    println!(\"{} {} \", load(true), make().n)
+    discard(Res{ n: 9 })
+    let mut xs = List<Res>()
+    xs.push(Res{ n: 8 })
+    walk(xs)
+} // main
+";
+
+fn drop_hint(a: &Analysis, f: FileId, end: &str) -> Option<ide::Hint> {
+    let text = a.map.get(f).text();
+    let at = offset_in(text, &format!("}} // {end}"), 1);
+    ide::inlay_hints(a, f, dz_span::Span::new(0, text.len()))
+        .into_iter()
+        .find(|h| h.offset == at && h.kind == ide::HintKind::Drop)
+}
+
+#[test]
+fn drop_hints_say_what_dies_at_a_blocks_end_last_first() {
+    let (a, f) = program("drops", DROPS);
+    // `inner` is the `if` block's own; what it took of the function's is not its to drop.
+    let inner = drop_hint(&a, f, "inner").expect("a hint after the `if`'s block");
+    assert_eq!(inner.label, "drop inner");
+    // `load` ends in a `return`, which drops there, so its `}` says nothing.
+    assert!(drop_hint(&a, f, "load").is_none());
+    // A parameter by value is the function's to drop.
+    assert_eq!(drop_hint(&a, f, "discard").unwrap().label, "drop r");
+    // What a `return` hands on is not dropped, and the rest is dropped at the `return`.
+    assert!(drop_hint(&a, f, "make").is_none());
+    // What a pass declares dies at the end of each pass, the list at the function's end.
+    assert_eq!(drop_hint(&a, f, "pass").unwrap().label, "drop copy");
+    assert_eq!(drop_hint(&a, f, "walk").unwrap().label, "drop xs");
+    // Moved on every path, by `walk(xs)`.
+    assert!(drop_hint(&a, f, "main").is_none());
+}
+
+/// Where a function falls off its end, what was taken on some path is shown with a `?`,
+/// and the tip says why.
+#[test]
+fn drop_hints_mark_what_a_move_may_have_taken() {
+    let text = DROPS.replace(
+        "    return total + count + tex.n + snd.n\n} // load",
+        "    println!(\"{}\", total + count + tex.n + snd.n)\n    return 0\n}\n\nfn falls(flag: bool) {\n    let tex = Res{ n: 1 }\n    let taken = Res{ n: 4 }\n    consume(taken)\n    defer println!(\"done\")\n    let maybe = Res{ n: 5 }\n    if flag {\n        consume(maybe)\n    }\n    println!(\"{}\", tex.n)\n} // falls",
+    );
+    assert_ne!(text, DROPS);
+    let (a, f) = program("drops_maybe", &text);
+    let hint = drop_hint(&a, f, "falls").expect("a hint after `falls`");
+    assert_eq!(hint.label, "drop maybe?, defer, tex");
+    assert!(hint.tip.unwrap().contains("`maybe` may have been moved"));
+}
+
+/// The editor's setting turns them off.
+#[test]
+fn drop_hints_can_be_turned_off() {
+    let (a, f) = program("drops_off", DROPS);
+    let text = a.map.get(f).text();
+    let shown = ide::HintsShown { drops: false };
+    let mut cache = Default::default();
+    let hints = ide::inlay_hints_shown(&a, f, dz_span::Span::new(0, text.len()), &mut cache, shown);
+    assert!(hints.iter().all(|h| h.kind != ide::HintKind::Drop), "{hints:?}");
 }

@@ -175,11 +175,11 @@ Its features, in priority order:
    diagnostic, such as adding an `impl Drop`, are planned.
 7. Inlay hints: inferred types on `let`, `for` and `case` bindings; field names in a
    positional struct literal; the `kills` clause a function that writes none needs, and
-   what a body kills when its clause says more (§6.7). Planned: a marker where the compiler
-   inserts an implicit `drop`.
+   what a body kills when its clause says more (§6.7); after a block's `}`, what dies there,
+   in the order it does (§6.5).
 8. Semantic tokens, document symbols, workspace symbols, formatting.
 
-Not built yet: item 5, and the planned parts of items 6 and 7.
+Not built yet: item 5, and the planned part of item 6.
 
 ## 17.5 Testing strategy
 

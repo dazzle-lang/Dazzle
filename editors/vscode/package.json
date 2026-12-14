@@ -233,6 +233,11 @@
           "type": "boolean",
           "default": true,
           "description": "Restart the language server when the dz executable changes, e.g. after `cargo build` of the compiler."
+        },
+        "dazzle.inlayHints.drops": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show what dies at the end of each block, after its `}`: `drop snd, tex`, the last declared first, with `?` on a value a move may have taken. VS Code's own `editor.inlayHints.enabled` turns every hint off."
         }
       }
     }

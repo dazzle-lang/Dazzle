@@ -29,7 +29,9 @@ use dz_driver::Analysis;
 use dz_flow::placement::{Decision, Site};
 use dz_flow::ties::BodyKillsCache;
 use dz_hir::ty::Ty;
-use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind};
+use dz_hir::{
+    BlockId, Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind, StmtKind,
+};
 use dz_lex::{Comment, Token, TokenKind};
 use dz_project::ModuleId;
 use dz_resolve::{
@@ -2799,6 +2801,9 @@ pub enum HintKind {
     /// is the most a function may kill, so `kills self` alone does not say what does die
     /// (spec §6.7, T-0320).
     BodyKills,
+    /// `drop b, a` after a block's `}`: what dies there, in the order it does (spec §6.5,
+    /// T-0022).
+    Drop,
 }
 
 /// `: T` after every `let`, `for` and `case` binding in `range` that leaves its type to
@@ -2809,6 +2814,19 @@ pub fn inlay_hints(a: &Analysis, file: FileId, range: Span) -> Vec<Hint> {
     inlay_hints_with(a, file, range, &mut BodyKillsCache::default())
 }
 
+/// Which hints [`inlay_hints_shown`] gives: the editor's settings.
+#[derive(Clone, Copy, Debug)]
+pub struct HintsShown {
+    /// `drop …` where a block ends ([`HintKind::Drop`]).
+    pub drops: bool,
+}
+
+impl Default for HintsShown {
+    fn default() -> Self {
+        HintsShown { drops: true }
+    }
+}
+
 /// [`inlay_hints`], with what the body-kills hints walked before for this same analysis
 /// kept in `cache`, and what they walk now left there (T-0330, row 4).
 pub fn inlay_hints_with(
@@ -2816,6 +2834,17 @@ pub fn inlay_hints_with(
     file: FileId,
     range: Span,
     cache: &mut BodyKillsCache,
+) -> Vec<Hint> {
+    inlay_hints_shown(a, file, range, cache, HintsShown::default())
+}
+
+/// [`inlay_hints_with`], giving only the hints `shown` asks for.
+pub fn inlay_hints_shown(
+    a: &Analysis,
+    file: FileId,
+    range: Span,
+    cache: &mut BodyKillsCache,
+    shown: HintsShown,
 ) -> Vec<Hint> {
     let (Some(hir), Some(res)) = (a.hir.as_ref(), a.resolution.as_ref()) else { return Vec::new() };
     let text = a.map.get(file).text();
@@ -2855,6 +2884,11 @@ pub fn inlay_hints_with(
         }
         if let Some(table) = a.table.as_ref() {
             field_hints(body, table, text, range, &mut out);
+            // Ownership runs only on a program that checked, and what a body with a type
+            // error moves is a guess.
+            if shown.drops && !a.diags.has_errors() {
+                drop_hints(body, table, res, text, range, &mut out);
+            }
         }
     }
     clause_hints(a, file, range, &mut seen, &mut out);
@@ -2936,6 +2970,182 @@ fn body_kills_hints(
         );
         out.push(Hint { offset: k.at, label, kind: HintKind::BodyKills, tip: Some(tip) });
     }
+}
+
+/// What each block's end drops, after its `}` (spec §6.5, T-0022): the values declared in
+/// it whose type has a `drop`, last declared first, and a `defer`'s statement where it runs
+/// among them. A value a move took on every path is not dropped there and not shown; one a
+/// move may have taken, on some path, is shown with a `?`, as the drop runs only on what is
+/// left. A block left only by a `return` or a jump drops at those instead, and shows nothing.
+///
+/// This is the language's rule, not the C's: where placement put a value in a region whose
+/// end frees it, and its `drop` only frees, the output skips that drop (§14.6), which no
+/// program can tell.
+fn drop_hints(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    text: &str,
+    range: Span,
+    out: &mut Vec<Hint>,
+) {
+    // Locals the compiler made for itself, as a `parallel` result's `result·`, have no name
+    // the reader wrote.
+    let named = |l: LocalId| {
+        let name = &body.local(l).name;
+        name != "_" && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+    };
+    let owned = |l: LocalId| named(l) && table.needs_drop(&body.local(l).ty);
+    // What each loop's pass binds, which its body's end drops.
+    let mut bound: HashMap<BlockId, Vec<LocalId>> = HashMap::new();
+    for st in &body.stmts {
+        if let StmtKind::For { bindings, body: pass, .. } = &st.kind {
+            bound.entry(*pass).or_default().extend(bindings.iter().flatten().copied());
+        }
+    }
+    let ends = dz_flow::moved_at_block_ends(body, table, res);
+    for (&id, moved) in &ends {
+        let block = body.block(id);
+        let at = block.span.end;
+        if at < range.start || at > range.end || !text[..at as usize].ends_with('}') {
+            continue;
+        }
+        // In the order they begin to hold something: a function's parameters before its
+        // body's own, then each statement's.
+        enum Dies {
+            Value(LocalId),
+            Defer,
+        }
+        let mut held: Vec<Dies> = Vec::new();
+        if id == body.root {
+            held.extend(body.params[body.captures..].iter().map(|l| Dies::Value(*l)));
+        }
+        held.extend(bound.get(&id).into_iter().flatten().map(|l| Dies::Value(*l)));
+        for &st in &block.stmts {
+            match &body.stmt(st).kind {
+                StmtKind::Let { local: Some(l), .. } => held.push(Dies::Value(*l)),
+                StmtKind::LetTuple { locals, .. } => {
+                    held.extend(locals.iter().flatten().map(|l| Dies::Value(*l)))
+                }
+                StmtKind::Parallel { results, .. } => {
+                    held.extend(results.iter().flatten().map(|l| Dies::Value(*l)))
+                }
+                StmtKind::Defer(_) => held.push(Dies::Defer),
+                _ => {}
+            }
+        }
+        let taken = surely_moved(body, id);
+        let mut names = Vec::new();
+        let mut maybe = Vec::new();
+        for d in held.iter().rev() {
+            match d {
+                Dies::Defer => names.push("defer".to_owned()),
+                Dies::Value(l) if !owned(*l) || taken.contains(l) => {}
+                Dies::Value(l) if moved.contains(l) => {
+                    let name = &body.local(*l).name;
+                    names.push(format!("{name}?"));
+                    maybe.push(format!("`{name}`"));
+                }
+                Dies::Value(l) => names.push(body.local(*l).name.clone()),
+            }
+        }
+        if !names.iter().any(|n| n != "defer") {
+            continue;
+        }
+        let mut tip = "What dies here, in the order it does: each value's `drop` runs as its \
+                       scope ends, the last declared first, and a `defer` runs among them \
+                       (spec §6.5)."
+            .to_owned();
+        if !maybe.is_empty() {
+            tip.push_str(&format!(
+                " {} may have been moved on the way here: what a move took is not dropped, \
+                 and what is left is.",
+                maybe.join(", ")
+            ));
+        }
+        out.push(Hint {
+            offset: at,
+            label: format!("drop {}", names.join(", ")),
+            kind: HintKind::Drop,
+            tip: Some(tip),
+        });
+    }
+}
+
+/// The locals block `id`'s own statements move on every path through them: a whole local
+/// in `move(…)`, or handed on as the block's value, anywhere a statement's evaluation
+/// always reaches. Not inside a branch, a loop, a closure, an `or`'s clause or the right of
+/// `&&` and `||`, which may not run; what those move is "may have", from the flow pass.
+fn surely_moved(body: &Body, id: BlockId) -> HashSet<LocalId> {
+    fn walk(body: &Body, e: ExprId, out: &mut HashSet<LocalId>) {
+        let each = |es: &[ExprId], out: &mut HashSet<LocalId>| {
+            for x in es {
+                walk(body, *x, out);
+            }
+        };
+        match &body.expr(e).kind {
+            ExprKind::Move(inner) => match body.expr(*inner).kind {
+                ExprKind::Local(l) => {
+                    out.insert(l);
+                }
+                _ => walk(body, *inner, out),
+            },
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Deref(base)
+            | ExprKind::Ref { place: base, .. }
+            | ExprKind::Unary { operand: base, .. }
+            | ExprKind::Cast { operand: base, .. }
+            | ExprKind::Or { operand: base, .. } => walk(body, *base, out),
+            ExprKind::Index { base, index } => each(&[*base, *index], out),
+            ExprKind::Binary { op, lhs, rhs } => {
+                walk(body, *lhs, out);
+                if !matches!(op, dz_hir::BinaryOp::And | dz_hir::BinaryOp::Or) {
+                    walk(body, *rhs, out);
+                }
+            }
+            ExprKind::StructLit { fields, .. } | ExprKind::UnionVariant { payload: fields, .. } => {
+                for f in fields.iter().flatten() {
+                    walk(body, *f, out);
+                }
+            }
+            ExprKind::Tuple(parts) | ExprKind::ArrayLit(parts) => each(parts, out),
+            ExprKind::Call { callee, args } => {
+                match callee {
+                    Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
+                        walk(body, *recv, out)
+                    }
+                    Callee::Value(f) => walk(body, *f, out),
+                    _ => {}
+                }
+                each(args, out);
+            }
+            _ => {}
+        }
+    }
+    let mut out = HashSet::new();
+    let stmts = &body.block(id).stmts;
+    for (i, &st) in stmts.iter().enumerate() {
+        match &body.stmt(st).kind {
+            StmtKind::Let { init: Some(e), .. } | StmtKind::LetTuple { init: e, .. } => {
+                walk(body, *e, &mut out)
+            }
+            StmtKind::Assign { value, .. } => walk(body, *value, &mut out),
+            StmtKind::Expr(e) => {
+                walk(body, *e, &mut out);
+                // The block's value, handed on whole: `{ let s = make(); s }`.
+                if i + 1 == stmts.len() {
+                    if let ExprKind::Local(l) = body.expr(*e).kind {
+                        if !matches!(body.ty(*e), Ty::Void) {
+                            out.insert(l);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// The field each positional value of a struct literal or union payload lands in.

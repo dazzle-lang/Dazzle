@@ -86,6 +86,10 @@ async function start(context) {
     {
       documentSelector: [{ scheme: 'file', language: 'dazzle' }],
       outputChannel: output,
+      // Read once by the server as it starts, which is why changing one restarts it.
+      initializationOptions: {
+        inlayHints: { drops: vscode.workspace.getConfiguration('dazzle').get('inlayHints.drops', true) },
+      },
       synchronize: {
         // A new file or a changed manifest can change what a project contains.
         fileEvents: vscode.workspace.createFileSystemWatcher('**/{dazzle.toml,*.dz}'),
@@ -411,7 +415,9 @@ function activate(context) {
     vscode.commands.registerCommand('dazzle.restartServer', () => restart(context)),
     vscode.languages.registerDocumentLinkProvider({ scheme: 'file', pattern: '**/dazzle.toml' }, manifestLinks()),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('dazzle.server')) restart(context);
+      if (e.affectsConfiguration('dazzle.server') || e.affectsConfiguration('dazzle.inlayHints')) {
+        restart(context);
+      }
     }),
   );
   return start(context);

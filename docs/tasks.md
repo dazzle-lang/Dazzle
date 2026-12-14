@@ -430,11 +430,11 @@ section, in its order. Other milestones' open tasks come after.
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
-- **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
+- **[T-0655](tasks/T-0655-code-actions-where-there-no-error.md)** "Code actions where there is no error: add impl Drop, fill a complete switch" · feature, editor
 
 ## M10 — Macros (4 open)
 

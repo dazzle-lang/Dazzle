@@ -160,6 +160,37 @@ fn prelude_files(res: &Resolution) -> std::collections::HashSet<FileId> {
 
 /// Every check of one body but the unread bindings, which are gathered over all of them.
 /// `hir` is read only for a help line: a body is still checked against signatures alone.
+/// Each block of `body` whose end is reached, with the locals a move may have taken, wholly
+/// or in part, on some path there: what the editor's drop hints read (T-0022). A local not
+/// named is still whole at that end, so its `drop` runs there if it has one (spec §6.5); one
+/// named is dropped only if, and as far as, nothing took it. A block no path leaves by its
+/// end, ending in a `return` or a jump, is not named.
+pub fn moved_at_block_ends(
+    body: &hir::Body,
+    table: &TypeTable,
+    res: &Resolution,
+) -> HashMap<hir::BlockId, std::collections::HashSet<LocalId>> {
+    let mut unheard = Diagnostics::new();
+    let mut cx = Flow {
+        body,
+        table,
+        res,
+        file: body.file,
+        diags: &mut unheard,
+        moved: HashMap::new(),
+        cloneable: std::collections::HashSet::new(),
+        freed: std::collections::HashSet::new(),
+        quiet: true,
+        loops: Vec::new(),
+        defers: Vec::new(),
+        in_defer: false,
+        deferred: std::collections::HashSet::new(),
+        ends: Some(HashMap::new()),
+    };
+    cx.body();
+    cx.ends.unwrap_or_default()
+}
+
 fn check_body(
     hir: &Hir,
     body: &hir::Body,
@@ -183,6 +214,7 @@ fn check_body(
         defers: Vec::new(),
         in_defer: false,
         deferred: std::collections::HashSet::new(),
+        ends: None,
     };
     cx.body();
     // References used after their memory was killed, and clauses that do not say what
@@ -369,6 +401,9 @@ struct Flow<'a> {
     /// What a deferred statement was already refused for, by where: it is walked at every
     /// way out of its scope, and one mistake in it is one error.
     deferred: std::collections::HashSet<(&'static str, Span)>,
+    /// For [`moved_at_block_ends`]: what was moved at each block end reached, over every
+    /// pass of a loop.
+    ends: Option<HashMap<hir::BlockId, std::collections::HashSet<LocalId>>>,
 }
 
 /// One loop being walked: its label's id, when a nested loop names it, and the moved set at
@@ -558,6 +593,9 @@ impl<'a> Flow<'a> {
         // a `return` or a jump, which ran them, or by a panic, which runs none.
         if !diverges {
             self.run_defers(self.defers.len() - 1);
+            if let Some(ends) = &mut self.ends {
+                ends.entry(id).or_default().extend(self.moved.keys().map(|p| p.local));
+            }
         }
         self.defers.pop();
         diverges
