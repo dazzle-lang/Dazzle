@@ -4019,7 +4019,27 @@ impl<'g, 'a> Lower<'g, 'a> {
         let by_pointer = matches!(sty, Ty::Ref { .. });
         let peeled = sty.peeled_refs().clone();
         let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
+        // A value the switch owns, not a place it reads: `switch rx.recv() or unreachable`,
+        // whose C is the temporary the `or` filled, as simple as a local's name. Asked of the
+        // Dazzle expression, since its C cannot tell the two apart (T-0639).
+        let owned = !by_pointer
+            && !matches!(
+                self.body.expr(subject).kind,
+                ExprKind::Local(_)
+                    | ExprKind::Static(_)
+                    | ExprKind::Const(_)
+                    | ExprKind::AssocConst { .. }
+                    | ExprKind::Field { .. }
+                    | ExprKind::TupleIndex { .. }
+                    | ExprKind::Index { .. }
+                    | ExprKind::Deref(_)
+            );
         let s = if s.is_simple() {
+            if owned {
+                if let Some(glue) = self.g.drop_glue(&sty) {
+                    self.stmt_drops.push((s.clone().addr(), glue));
+                }
+            }
             s
         } else if !by_pointer && is_union && is_lvalue(&s) {
             // A union in a place, `g->item.kind`: an arm's `&mut` binding writes its payload,

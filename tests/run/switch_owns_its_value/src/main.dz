@@ -1,0 +1,55 @@
+// A `switch` on a value it owns drops it when the statement ends (T-0639): a value got with
+// `or`, whose C is the temporary the `or` filled, as simple as a local's name, once leaked
+// every `News` a channel sent, since the switch took it for a place. As a statement and as a
+// value, by reference and on a payload with none. `every_program_frees_everything_it_allocates`
+// runs this with memory tracked; the channel puts each list on the heap, where a leak shows.
+
+union News {
+    Standing { names: List<i32> }
+    Trouble {}
+}
+
+fn standing(n: i32) -> News {
+    let mut names = List<i32>()
+    for i in 0..n {
+        names.push(i)
+    }
+    return News::Standing{ names: names }
+}
+
+fn main() {
+    let (tx, rx) = channel<News>()
+    for n in 1..4 {
+        let _ = tx.send(standing(n))
+    }
+    let _ = tx.send(News::Trouble{})
+    switch rx.recv() or unreachable {
+        case Standing(&s) {
+            println!("standing of {}", s.names.len())
+        }
+        case Trouble {
+            println!("trouble")
+        }
+    }
+    let n = switch rx.recv() or unreachable {
+        case Standing(&s) {
+            s.names.len()
+        }
+        case Trouble { 0 }
+    }
+    println!("then {}", n)
+    switch rx.recv() or unreachable {
+        case Standing(&s) {
+            println!("standing of {}", s.names.len())
+        }
+        case Trouble {}
+    }
+    switch rx.recv() or unreachable {
+        case Standing(&s) {
+            println!("standing of {}", s.names.len())
+        }
+        case Trouble {
+            println!("trouble")
+        }
+    }
+}

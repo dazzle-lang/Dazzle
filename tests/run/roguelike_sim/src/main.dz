@@ -743,10 +743,7 @@ fn fame(games: &List<Game>) !-> void {
     let written = fame_written()
     let mut keeper = Keeper(path.clone())
     // First, the hall as the file had it: none yet.
-    // Each piece of news is bound before it is matched: a `switch` on `… or unreachable`
-    // itself never drops it (T-0639).
-    let opening = keeper.wait_news() or unreachable
-    let first = switch opening {
+    let first = switch keeper.wait_news() or unreachable {
         case Standing(&s) {
             s.fame.runs.len() as i32
         }
@@ -760,8 +757,7 @@ fn fame(games: &List<Game>) !-> void {
             run.score -= round * 7
             keeper.record(run)
             sent += 1
-            let news = keeper.wait_news() or unreachable
-            switch news {
+            switch keeper.wait_news() or unreachable {
                 case Standing(&s) {
                     if s.place != none {
                         placed += 1

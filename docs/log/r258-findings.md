@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A `switch` drops a value it owns (T-0639; 2026-12-14)
+
+The roguelike's hall of fame leaked every piece of news its keeper's thread sent:
+`switch rx.recv() or unreachable` took the `or`'s temporary, a bare name in the C, for a place,
+and never dropped it. The switch now asks the Dazzle expression whether it is a place.
+
 ## `or` on a list's element of a value that is not plain is refused (T-0641; 2026-12-14)
 
 The roguelike found a double free in safe code: `let f = found[i] or return` on a

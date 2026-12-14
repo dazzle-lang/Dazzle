@@ -1,0 +1,4 @@
+standing of 1
+then 2
+standing of 3
+trouble

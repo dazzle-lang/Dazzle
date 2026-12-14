@@ -256,13 +256,13 @@ tests/run/roguelike_sim
   src/main.dz:608:17 read_powers  heap: not kept by `let`
   src/main.dz:725:17 read_odds  heap: not kept by `let`
   src/main.dz:744:29 a copy of `path`  heap: passed to `Keeper`
-  src/main.dz:805:17 read_fame  heap: not kept by `let`
-  src/main.dz:814:13 load_text  heap: not kept by `let`
-  src/main.dz:819:13 replay  heap: not kept by `let`
-  src/main.dz:825:21 List<Game>  shared region: `main`, lent to another thread
-  src/main.dz:827:51 String  shared region: `main`, lent to another thread
-  src/main.dz:830:27 play  heap: stored in `g.said` (line 831)
-  src/main.dz:860:21 World  shared region: `main`, lent to another thread
+  src/main.dz:801:17 read_fame  heap: not kept by `let`
+  src/main.dz:810:13 load_text  heap: not kept by `let`
+  src/main.dz:815:13 replay  heap: not kept by `let`
+  src/main.dz:821:21 List<Game>  shared region: `main`, lent to another thread
+  src/main.dz:823:51 String  shared region: `main`, lent to another thread
+  src/main.dz:826:27 play  heap: stored in `g.said` (line 827)
+  src/main.dz:856:21 World  shared region: `main`, lent to another thread
 tests/run/shared_reads
   src/main.dz:77:17 World  shared region: `main`, lent to another thread
   src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
@@ -321,6 +321,8 @@ tests/run/staying_across_modules
   src/main.dz:41:15 String::from  heap: stored in `kept`, which is stored in turn
   src/main.dz:49:21 List<String>  heap: passed to `through_value` (line 51)
   src/main.dz:50:16 String::from  heap: stored in `given`: passed to `through_value` (line 51)
+tests/run/switch_owns_its_value
+  src/main.dz:23:25 standing  heap: passed to `tx.send`
 tests/run/take_replace
   src/main.dz:39:39 String  heap: passed to `replace`
 tests/run/threads
@@ -391,4 +393,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-190 programs, 30 importing C++ left out
+191 programs, 30 importing C++ left out
