@@ -1252,10 +1252,11 @@ impl<'a> Gen<'a> {
             let _ = writeln!(self.helper_protos, "static void {get}_slow(void);");
             // The getter gives the static's own address whichever way it goes, so a body
             // reading the static several times sees one place, and the check after the
-            // first folds away.
+            // first folds away. At the static's own line, not the last one written (T-0410).
+            let line = self.decl_line(body.file, body.span).unwrap_or_default();
             let _ = write!(
                 self.helper_defs,
-                "static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\nstatic {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
+                "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
             );
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(

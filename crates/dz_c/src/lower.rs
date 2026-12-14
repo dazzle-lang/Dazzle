@@ -850,12 +850,10 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// `#line` for the function's own declaration, as [`Lower::line_of`] writes one for a
     /// statement; `None` where line directives are off.
     fn decl_line(&self) -> Option<String> {
-        if !self.g.line_directives || self.file_name.is_empty() {
+        if self.file_name.is_empty() {
             return None;
         }
-        let f = self.g.map.try_get(self.body.file)?;
-        let line = f.location(self.body.span.start as usize).line;
-        Some(format!("#line {line} \"{}\"\n", self.file_name))
+        self.g.decl_line(self.body.file, self.body.span)
     }
 
     fn line_of(&mut self, span: dz_span::Span) {
@@ -1277,14 +1275,26 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             format!("{linkage}{noreturn}{} {name}({params})", self.ret_c)
         };
-        // What was lifted out of the body comes first, so the body can name it.
-        let mut def = std::mem::take(&mut self.lifted);
+        // What was lifted out of the body comes first, so the body can name it, at the
+        // declaration's line too: it is this function's C (T-0410).
+        let lifted = std::mem::take(&mut self.lifted);
+        let line = self.decl_line();
+        let mut def = String::new();
+        if let (Some(line), false) = (&line, lifted.is_empty()) {
+            def.push_str(line);
+        }
+        def.push_str(&lifted);
         // The signature at the declaration's line, or it is at whatever line came last, the
         // previous function's last statement, in another file as often as not, and so is
         // what a C compiler says of the function as a whole (T-0458).
-        if let Some(line) = self.decl_line() {
-            def.push_str(&line);
+        if let Some(line) = &line {
+            def.push_str(line);
         }
+        // Its out form's wrapper is written after the body's last statement: the same line.
+        let wrapper = wrapper.map(|(proto, def)| match &line {
+            Some(line) => (proto, format!("{line}{def}")),
+            None => (proto, def),
+        });
         def.push_str(&format!("{proto} {{\n"));
         def.push_str(&text);
         def.push_str("}\n");

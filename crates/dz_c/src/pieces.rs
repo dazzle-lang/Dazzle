@@ -395,7 +395,16 @@ pub fn assemble<'p>(
     glue.push('\n');
     let mut inline_defs: BTreeMap<&str, (String, String)> = BTreeMap::new();
     for (name, h) in &p.helpers {
-        let (head, rest) = h.def.split_once('\n').unwrap_or((h.def.as_str(), ""));
+        // A `#line` before the head, naming the declaration the helper is for (T-0410),
+        // stays in front of it.
+        let (line, def) = match h.def.strip_prefix("#line ") {
+            Some(after) => {
+                let end = after.find('\n').map_or(h.def.len(), |i| "#line ".len() + i + 1);
+                h.def.split_at(end)
+            }
+            None => ("", h.def.as_str()),
+        };
+        let (head, rest) = def.split_once('\n').unwrap_or((def, ""));
         // A function of the glue is called from every file, so it is not `static`.
         let head = match head.strip_prefix("static ") {
             Some(s) if head.ends_with('{') => s,
@@ -406,11 +415,14 @@ pub fn assemble<'p>(
             // `noinline` on the same function.
             let inline = if head.starts_with("DZ_COLD ") { "" } else { "inline " };
             let proto = format!("static {inline}{};", head.trim_end_matches(" {"));
-            inline_defs.insert(name, (proto, format!("static {inline}{head}\n{rest}")));
+            inline_defs.insert(name, (proto, format!("{line}static {inline}{head}\n{rest}")));
         } else if !h.def.is_empty() {
-            let _ = write!(glue, "{head}\n{rest}\n");
+            let _ = write!(glue, "{line}{head}\n{rest}\n");
         }
     }
+    // What follows is the glue's own, with no Dazzle declaration to name, after helpers that
+    // name theirs: back to the glue file's own lines (T-0410).
+    glue.push_str(HERE);
     for t in p.tables.values() {
         let _ = writeln!(glue, "{t}");
     }
@@ -659,9 +671,40 @@ pub fn assemble<'p>(
         files.push((file.clone(), text));
         sources.push(file);
     }
-    files.push(("dz_glue.c".to_owned(), assemble_file(&glue, words_of(&[&glue]))));
+    let glue = here_lines(&assemble_file(&glue, words_of(&[&glue])), "dz_glue.c");
+    files.push(("dz_glue.c".to_owned(), glue));
     sources.push("dz_glue.c".to_owned());
     (files, sources)
+}
+
+/// A line that [`here_lines`] makes a `#line` naming the file's own next line.
+const HERE: &str = "#line DZ_HERE\n";
+
+/// `text` with each [`HERE`] line a `#line` to the line after it in `file` itself: C with no
+/// Dazzle source of its own, after C that has, is placed in the generated file again rather
+/// than at the last `#line` before it. Written once the file is whole, since that is when
+/// its line numbers are known; `#line` renames later keep every line where it is. A marker
+/// with no `#line` before it, as where line directives are off, is dropped.
+fn here_lines(text: &str, file: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut line = 1;
+    while let Some(i) = text[copied..].find(HERE) {
+        let at = copied + i;
+        let before = &text[copied..at];
+        out.push_str(before);
+        if text[..at].contains("#line ") {
+            line += before.bytes().filter(|&b| b == b'\n').count();
+            // The directive is line `line`; it numbers the one after it.
+            let _ = writeln!(out, "#line {} \"{file}\"", line + 1);
+            line += 1;
+        } else {
+            line += before.bytes().filter(|&b| b == b'\n').count();
+        }
+        copied = at + HERE.len();
+    }
+    out.push_str(&text[copied..]);
+    out
 }
 
 /// `f` of each of `items`, in order, on up to eight threads, each taking every n-th item so

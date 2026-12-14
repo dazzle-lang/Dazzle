@@ -781,14 +781,19 @@ fn split_helpers(text: &str, statics: &str) -> Vec<(String, String, bool)> {
         .collect();
     let mut out: Vec<(String, String, bool)> = Vec::new();
     let mut current: Option<(String, String)> = None;
+    // A `#line` before a function's head is that function's (T-0410).
+    let mut pending = String::new();
     for line in text.lines() {
         if let Some((name, mut body)) = current.take() {
             body.push_str(line);
             body.push('\n');
             if line == "}" {
-                let own_static =
-                    body.lines().skip(1).any(|l| l.trim_start().starts_with("static "))
-                        || idents(&body).any(|w| declared.contains(w));
+                let own_static = body
+                    .lines()
+                    .skip_while(|l| l.starts_with("#line "))
+                    .skip(1)
+                    .any(|l| l.trim_start().starts_with("static "))
+                    || idents(&body).any(|w| declared.contains(w));
                 out.push((name, body, !own_static));
             } else {
                 current = Some((name, body));
@@ -799,7 +804,12 @@ fn split_helpers(text: &str, statics: &str) -> Vec<(String, String, bool)> {
             !line.starts_with([' ', '\t', '#', '/']) && line.ends_with('{') && line.contains('(');
         let name = line.split('(').next().and_then(|h| idents(h).last()).map(str::to_owned);
         match (head, name) {
-            (true, Some(name)) => current = Some((name, format!("{line}\n"))),
+            (true, Some(name)) => {
+                current = Some((name, format!("{}{line}\n", std::mem::take(&mut pending))))
+            }
+            _ if line.starts_with("#line ") => {
+                pending = format!("{line}\n");
+            }
             _ => {
                 debug_assert!(line.trim().is_empty(), "a helper's text outside a function: {line}")
             }
@@ -1478,6 +1488,20 @@ impl<'a> Gen<'a> {
         } else {
             Vec::new()
         }
+    }
+
+    /// `#line` for a declaration at `span` of `file`, as a statement's is written; `None`
+    /// where line directives are off. C written for the declaration but outside its body (a
+    /// helper lifted out of it, its out form's wrapper, a static's getter) carries it too, or
+    /// it takes the last `#line` before it, another function's (T-0410).
+    pub(crate) fn decl_line(&self, file: dz_span::FileId, span: dz_span::Span) -> Option<String> {
+        if !self.line_directives {
+            return None;
+        }
+        let f = self.map.try_get(file)?;
+        let line = f.location(span.start as usize).line;
+        let path = f.path().display().to_string().replace('\\', "/");
+        Some(format!("#line {line} \"{path}\"\n"))
     }
 
     /// `^mut Allocator`: what `#placement` is, and a result placement.

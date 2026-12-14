@@ -10,6 +10,7 @@ DZ_HOT void hello__main_(void);
 void dz_native_stream_write(int32_t which, dz_str text);
 static const char dz_s_23f615e78f1ab09a[] = "Hello, world!\n";
 
+#line 1 "main.dz"
 static const dz_trace_site dz_ts_hello__main_ = {"hello::main", "src/main.dz"};
 #line 1 "main.dz"
 void hello__main_(void) {

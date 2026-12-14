@@ -3533,6 +3533,39 @@ fn generated_c_carries_line_directives_back_to_dazzle() {
         "main's signature has no #line of its own:\n{}",
         lines[main.saturating_sub(3)..=main].join("\n")
     );
+    // So does every function written for a declaration outside its body, once any `#line`
+    // has been written in its file: a helper lifted out of a body, an out form's wrapper,
+    // a static's getters, and the glue's own functions, which go back to the glue's lines
+    // (T-0410). `std.c` has all but the last; `std`'s getters are copied into the glue.
+    for file in ["hello.c", "std.c", "std.inst.c", "dz_glue.c"] {
+        let c = std::fs::read_to_string(dir.join("build/c").join(file)).expect(file);
+        let lines: Vec<&str> = c.lines().collect();
+        let mut seen = false;
+        for (i, l) in lines.iter().enumerate() {
+            if l.starts_with("#line ") {
+                // A `#line` back to the generated file itself places what follows rightly.
+                seen = !l.ends_with(&format!(" \"{file}\""));
+                continue;
+            }
+            let head = !l.starts_with([' ', '\t', '#', '/', '}'])
+                && l.ends_with('{')
+                && l.contains('(')
+                && !l.contains('=');
+            assert!(
+                !(seen && head) || lines[i - 1].starts_with("#line "),
+                "{file}:{}: a function with no #line of its own:\n{}",
+                i + 1,
+                lines[i.saturating_sub(3)..=i].join("\n")
+            );
+        }
+    }
+    // The glue's own `#line` names the line after it in the glue itself.
+    let glue = std::fs::read_to_string(dir.join("build/c/dz_glue.c")).unwrap();
+    for (i, l) in glue.lines().enumerate() {
+        if let Some(n) = l.strip_prefix("#line ").and_then(|r| r.strip_suffix(" \"dz_glue.c\"")) {
+            assert_eq!(n.parse::<usize>().unwrap(), i + 2, "dz_glue.c:{}: {l}", i + 1);
+        }
+    }
 }
 
 #[test]
