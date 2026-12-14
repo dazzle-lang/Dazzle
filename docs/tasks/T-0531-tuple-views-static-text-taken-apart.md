@@ -3,7 +3,7 @@ id: T-0531
 title: A tuple of views of static text taken apart is refused as not followed
 milestone: M12
 status: open
-kind: feature
+kind: bug
 area: ownership
 ---
 

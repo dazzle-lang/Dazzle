@@ -69,7 +69,12 @@ Each is a folder of small files, so read the one you need rather than all of it.
   one `D-NNNN` file each. `D-00NN` is what older text cites as `18.NN`.
 - **`docs/tasks.md`** — **the backlog: read it first.** What is next, then every open task,
   one line each, grouped by milestone. **When asked what there is to work on, answer from
-  it**: the 0.5 plan first, in its order, then the other milestones. It is generated from
+  it**: any open bug filed more than three days ago first, which a SessionStart hook
+  (`tools/hooks/old_bugs.py`) lists, then the 0.5 plan, in its order, then the other
+  milestones (the user's rule, 2026-12-14: seven bugs found while doing other work sat four
+  to nine days, and 0.4.1 was released over them, because five were in no plan). A defect is
+  `kind: bug` even when its fix is speed or a refusal lifted: a regression, or valid code
+  refused, is a bug, never a feature. It is generated from
   `docs/tasks/`, so it is always current: **never edit it by hand.**
 - **`docs/tasks/`** — open and done work, one `T-NNNN` file each with a `milestone`, `status`,
   `kind` and `area` header; deferrals are `kind: deferral`. Add a task with `python

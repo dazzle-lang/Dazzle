@@ -3,7 +3,7 @@ id: T-0509
 title: "json is 14% slower than 0.4 on Windows: find why and fix it"
 milestone: M22
 status: open
-kind: feature
+kind: bug
 area: memory
 ---
 

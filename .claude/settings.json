@@ -19,6 +19,12 @@
             "command": "r=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$r/tools/hooks/ci_status.py\" ] || r=\"$(git rev-parse --show-toplevel)\"; \"$(command -v python || command -v python3)\" \"$r/tools/hooks/ci_status.py\"",
             "timeout": 30,
             "statusMessage": "CI status of master"
+          },
+          {
+            "type": "command",
+            "command": "r=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$r/tools/hooks/old_bugs.py\" ] || r=\"$(git rev-parse --show-toplevel)\"; \"$(command -v python || command -v python3)\" \"$r/tools/hooks/old_bugs.py\"",
+            "timeout": 30,
+            "statusMessage": "Old open bugs"
           }
         ]
       }
