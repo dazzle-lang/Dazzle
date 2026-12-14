@@ -136,7 +136,7 @@ pub struct List<view T> {
     /// Put `v` at index `i`, moving the elements from `i` on up by one. `i` may be `len()`.
     pub fn insert(&mut self, i: usize, v: T, loc: SourceLocation = #location) kills self@items sends v to self {
         if i > m_len {
-            panic!("List::insert at {} past the length {}", i, m_len)
+            panic!("List::insert at {} past the length {}", i, m_len, loc)
         }
         if m_len == m_cap {
             self.grow_to(m_len + 1, loc)
@@ -148,9 +148,9 @@ pub struct List<view T> {
     }
 
     /// Take the element at `i` out, moving the ones after it down by one.
-    pub fn remove(&mut self, i: usize) -> T in self@home kills self@items, self[*] {
+    pub fn remove(&mut self, i: usize, loc: SourceLocation = #location) -> T in self@home kills self@items, self[*] {
         if i >= m_len {
-            panic!("List::remove at {} for a length of {}", i, m_len)
+            panic!("List::remove at {} for a length of {}", i, m_len, loc)
         }
         let v = unsafe { move_out(m_data[i]) }
         self.shift_down(i + 1, 1)
@@ -161,9 +161,9 @@ pub struct List<view T> {
 
     /// Drop the elements `from..to`, moving the ones after them down. Panics when the range
     /// is backwards or runs past the length.
-    pub fn remove_range(&mut self, from: usize, to: usize) kills self@items, self[*] {
+    pub fn remove_range(&mut self, from: usize, to: usize, loc: SourceLocation = #location) kills self@items, self[*] {
         if from > to || to > m_len {
-            panic!("List::remove_range of {}..{} for a length of {}", from, to, m_len)
+            panic!("List::remove_range of {}..{} for a length of {}", from, to, m_len, loc)
         }
         if from == to {
             return
@@ -275,9 +275,9 @@ pub struct List<view T> {
 
     /// Take the element at `i` out and put the last one in its place: no shifting, and the
     /// order is not kept.
-    pub fn swap_remove(&mut self, i: usize) -> T in self@home kills self@items, self[*] {
+    pub fn swap_remove(&mut self, i: usize, loc: SourceLocation = #location) -> T in self@home kills self@items, self[*] {
         if i >= m_len {
-            panic!("List::swap_remove at {} for a length of {}", i, m_len)
+            panic!("List::swap_remove at {} for a length of {}", i, m_len, loc)
         }
         let v = unsafe { move_out(m_data[i]) }
         m_len -= 1
@@ -289,9 +289,9 @@ pub struct List<view T> {
     }
 
     /// Exchange the elements at `i` and `j`.
-    pub fn swap(&mut self, i: usize, j: usize) kills self@items {
+    pub fn swap(&mut self, i: usize, j: usize, loc: SourceLocation = #location) kills self@items {
         if i >= m_len || j >= m_len {
-            list_swap_out_of_bounds(i, j, m_len)
+            list_swap_out_of_bounds(i, j, m_len, loc)
         }
         if i == j {
             return
@@ -829,8 +829,8 @@ fn list_index_out_of_bounds(i: usize, len: usize, loc: SourceLocation) {
     panic!("index {} is out of bounds for a List of length {}", i, len, loc)
 }
 
-fn list_swap_out_of_bounds(i: usize, j: usize, len: usize) {
-    panic!("List::swap of {} and {} for a length of {}", i, j, len)
+fn list_swap_out_of_bounds(i: usize, j: usize, len: usize, loc: SourceLocation) {
+    panic!("List::swap of {} and {} for a length of {}", i, j, len, loc)
 }
 
 // `index`, `index_mut`, `len`, `as_slice` and the iterators are `#[inline]`: an instance's

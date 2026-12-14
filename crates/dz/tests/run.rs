@@ -1869,6 +1869,64 @@ fn a_viewed_list_is_still_bounds_checked() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A `std` method given a position that does not exist panics naming the line that called
+/// it, as `b[i]` does (spec §14.4, T-0648): each call is on line 4 of its program.
+#[test]
+fn a_bad_position_panics_at_the_callers_line() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let list = "let mut xs = List<i32>()\n    xs.push(1)";
+    let cases = [
+        ("remove", list, "let v = xs.remove(5)\n    println!(\"{}\", v)", "List::remove at 5"),
+        (
+            "swap_remove",
+            list,
+            "let v = xs.swap_remove(5)\n    println!(\"{}\", v)",
+            "List::swap_remove at 5",
+        ),
+        ("insert", list, "xs.insert(5, 2)", "List::insert at 5"),
+        ("remove_range", list, "xs.remove_range(0, 5)", "List::remove_range of 0..5"),
+        ("swap", list, "xs.swap(0, 5)", "List::swap of 0 and 5"),
+        ("insert_slice", list, "xs.insert_slice(5, &[2, 3])", "List::insert_slice at 5"),
+        (
+            "map_key_at",
+            "let mut m = HashMap<i32, i32>()\n    m.insert(1, 2)",
+            "println!(\"{}\", m.key_at(999) == none)",
+            "slot 999 is out of bounds",
+        ),
+        (
+            "slot_key_at",
+            "let mut m = SlotMap<i32>()\n    m.insert(1)",
+            "let k = m.key_at(5)\n    println!(\"{}\", k.index())",
+            "SlotMap::key_at 5",
+        ),
+        (
+            "mat4_row",
+            "let m = Mat4::identity()\n    let r = 7",
+            "println!(\"{}\", m.row(r).x)",
+            "row 7 of a Mat4",
+        ),
+    ];
+    for (name, setup, call, message) in cases {
+        let dir = scratch(
+            &format!("dz_bad_position_{name}"),
+            "[module]\nname = \"position\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+            &format!("fn main() {{\n    {setup}\n    {call}\n}}\n"),
+        );
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap(), "--debug"])
+            .output()
+            .expect("failed to run dz");
+        let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
+        assert!(!out.status.success(), "{name}: expected a panic\n{stderr}");
+        assert!(stderr.contains(message), "{name}: {stderr}");
+        assert!(stderr.contains("at src/main.dz:4:"), "{name}: {stderr}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// A field of a temporary is not a place (spec §12.9). When an earlier argument makes a
 /// formatting call hoist its arguments into variables, `v.lerp(w, t).x` has to be hoisted
 /// as its value: hoisted as an address it pointed into a `Vec3` that died with the

@@ -194,7 +194,11 @@ panic (§5.3);
 
 A list is cloneable when `T` is, and move-only otherwise (§6.3). A clone copies the elements
 into a new allocation, wherever the clone is placed (§14.6). Every call that may allocate
-takes `loc = #location`, so tracking names the line that pushed.
+takes `loc = #location`, so tracking names the line that pushed. So does every call that
+panics on a position it was given, as `b[i]` does (§11.2): `insert`, `remove`, `swap_remove`,
+`remove_range`, `swap` and `insert_slice` on a list, `key_at`, `value_at` and `value_at_mut`
+on a `HashMap`, `key_at` on a `SlotMap` and `row` on a `Mat4` panic naming the line that
+called them, not a line in `std`.
 
 What needs more of the element than the list does is a trait implemented for `List<T>`
 with that bound, since a method cannot require more of `T` than its type does — as `sort`

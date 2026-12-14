@@ -201,34 +201,36 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return m_slots
     }
 
-    /// The key in `slot`, or `null` when the slot is empty.
-    pub fn key_at(&self, slot: usize) -> (&K)? in self@items {
-        if !self.checked_full(slot) {
+    /// The key in `slot`, or `none` when the slot is empty. Panics when there is no such slot.
+    pub fn key_at(&self, slot: usize, loc: SourceLocation = #location) -> (&K)? in self@items {
+        if !self.checked_full(slot, loc) {
             return none
         }
         return unsafe { &m_keys[slot] }
     }
 
-    /// The value in `slot`, or `null` when the slot is empty.
-    pub fn value_at(&self, slot: usize) -> (&V)? in self@items {
-        if !self.checked_full(slot) {
+    /// The value in `slot`, or `none` when the slot is empty. Panics when there is no such
+    /// slot.
+    pub fn value_at(&self, slot: usize, loc: SourceLocation = #location) -> (&V)? in self@items {
+        if !self.checked_full(slot, loc) {
             return none
         }
         return unsafe { &m_values[slot] }
     }
 
-    /// The value in `slot`, to change in place, or `null` when the slot is empty.
-    pub fn value_at_mut(&mut self, slot: usize) -> (&mut V)? in self@items {
-        if !self.checked_full(slot) {
+    /// The value in `slot`, to change in place, or `none` when the slot is empty. Panics when
+    /// there is no such slot.
+    pub fn value_at_mut(&mut self, slot: usize, loc: SourceLocation = #location) -> (&mut V)? in self@items {
+        if !self.checked_full(slot, loc) {
             return none
         }
         return unsafe { &mut m_values[slot] }
     }
 
     /// Whether `slot` holds an entry, after checking the slot exists.
-    fn checked_full(&self, slot: usize) -> bool {
+    fn checked_full(&self, slot: usize, loc: SourceLocation) -> bool {
         if slot >= m_slots {
-            panic!("slot {} is out of bounds for a HashMap of {} slots", slot, m_slots)
+            panic!("slot {} is out of bounds for a HashMap of {} slots", slot, m_slots, loc)
         }
         return self.full(slot)
     }

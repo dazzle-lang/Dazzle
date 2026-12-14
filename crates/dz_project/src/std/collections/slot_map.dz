@@ -142,7 +142,10 @@ pub struct SlotMap<view T> {
 
     /// The key of `values()[i]`: `for i in 0..m.len()` visits keys and values together, as
     /// `for k, &v in m` does.
-    pub fn key_at(&self, i: usize) -> Key<T> {
+    pub fn key_at(&self, i: usize, loc: SourceLocation = #location) -> Key<T> {
+        if i >= m_slot_of.len() {
+            panic!("SlotMap::key_at {} for a length of {}", i, m_slot_of.len(), loc)
+        }
         let slot = m_slot_of[i]
         return Key<T>(slot, m_slots[slot as usize].version)
     }

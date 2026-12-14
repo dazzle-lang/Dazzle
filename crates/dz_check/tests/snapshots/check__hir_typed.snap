@@ -1666,6 +1666,13 @@ body impl#10 method advance -> void
       field #1: usize
         local _0 self: DequeIter<T>
       int 1: usize
+body defaults Extend::insert_slice -> void
+  param _0 self: Extend<T>
+  param _1 i: usize
+  param _2 xs: &[]T
+  param _3 loc: SourceLocation
+  block
+    (empty)
 body impl#11 method extend -> void
   param _0 self: List<T>
   param _1 xs: &[]T
@@ -1679,6 +1686,7 @@ body impl#11 method insert_slice -> void
   param _0 self: List<T>
   param _1 i: usize
   param _2 xs: &[]T
+  param _3 loc: SourceLocation
   block
     if: void
       binary >: bool
@@ -1689,40 +1697,43 @@ body impl#11 method insert_slice -> void
         block-value: !
           block
             formatted: !
-              bind _3 arg·
+              bind _4 arg·
                 ref: &usize
                   local _1 i: usize
-              bind _4 arg·
+              bind _5 arg·
                 ref: &usize
                   field #1: usize
                     local _0 self: List<T>
+              bind _6 arg·
+                local _3 loc: SourceLocation
               block
-                let _5 fmt·: Formatter
+                let _7 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _5 fmt·: Formatter
+                  local _7 fmt·: Formatter
                   str "List::insert_slice at ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _3 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _5 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _5 fmt·: Formatter
-                  str " past the length ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _4 arg·: &usize
                   ref mut: &mut Formatter
-                    local _5 fmt·: Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str " past the length ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _5 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _5 fmt·: Formatter
+                  local _7 fmt·: Formatter
                   str "": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _5 fmt·: Formatter
+                    local _7 fmt·: Formatter
+                  local _6 arg·: SourceLocation
     if: void
       binary ==: bool
         len: usize
@@ -1734,6 +1745,7 @@ body impl#11 method insert_slice -> void
       local _0 self: List<T>
       len: usize
         local _2 xs: &[]T
+      local _3 loc: SourceLocation
     call-method List::show: void
       local _0 self: List<T>
       field #1: usize
@@ -1770,7 +1782,7 @@ body impl#11 method insert_slice -> void
       block
         block-value: void
           block
-            for _6 k
+            for _8 k
               range: usize..usize
                 int 0: i32
                 len: usize
@@ -1784,10 +1796,10 @@ body impl#11 method insert_slice -> void
                           local _0 self: List<T>
                         binary +: usize
                           local _1 i: usize
-                          local _6 k: usize
+                          local _8 k: usize
                       index: T
                         local _2 xs: &[]T
-                        local _6 k: usize
+                        local _8 k: usize
     assign +=
       field #1: usize
         local _0 self: List<T>
@@ -2302,12 +2314,14 @@ body method HashMap::slot_count -> usize
 body method HashMap::key_at -> (&K)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
+  param _2 loc: SourceLocation
   block
     if: void
       unary !: bool
         call-method HashMap::checked_full: bool
           local _0 self: HashMap<K, V>
           local _1 slot: usize
+          local _2 loc: SourceLocation
       block
         return: !
           none: (&K)?
@@ -2322,12 +2336,14 @@ body method HashMap::key_at -> (&K)?
 body method HashMap::value_at -> (&V)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
+  param _2 loc: SourceLocation
   block
     if: void
       unary !: bool
         call-method HashMap::checked_full: bool
           local _0 self: HashMap<K, V>
           local _1 slot: usize
+          local _2 loc: SourceLocation
       block
         return: !
           none: (&V)?
@@ -2342,12 +2358,14 @@ body method HashMap::value_at -> (&V)?
 body method HashMap::value_at_mut -> (&mut V)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
+  param _2 loc: SourceLocation
   block
     if: void
       unary !: bool
         call-method HashMap::checked_full: bool
           local _0 self: HashMap<K, V>
           local _1 slot: usize
+          local _2 loc: SourceLocation
       block
         return: !
           none: (&mut V)?
@@ -2362,6 +2380,7 @@ body method HashMap::value_at_mut -> (&mut V)?
 body method HashMap::checked_full -> bool
   param _0 self: HashMap<K, V>
   param _1 slot: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -2372,40 +2391,43 @@ body method HashMap::checked_full -> bool
         block-value: !
           block
             formatted: !
-              bind _2 arg·
+              bind _3 arg·
                 ref: &usize
                   local _1 slot: usize
-              bind _3 arg·
+              bind _4 arg·
                 ref: &usize
                   field #4: usize
                     local _0 self: HashMap<K, V>
+              bind _5 arg·
+                local _2 loc: SourceLocation
               block
-                let _4 fmt·: Formatter
+                let _6 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "slot ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _2 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
-                  str " is out of bounds for a HashMap of ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _3 arg·: &usize
                   ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str " is out of bounds for a HashMap of ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _4 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str " slots": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _4 fmt·: Formatter
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
     return: !
       call-method HashMap::full: bool
         local _0 self: HashMap<K, V>
@@ -4531,33 +4553,36 @@ body method List::insert -> void
                 ref: &usize
                   field #1: usize
                     local _0 self: List<T>
+              bind _6 arg·
+                local _3 loc: SourceLocation
               block
-                let _6 fmt·: Formatter
+                let _7 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
+                  local _7 fmt·: Formatter
                   str "List::insert at ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _4 arg·: &usize
                   ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
+                    local _7 fmt·: Formatter
                 call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
+                  local _7 fmt·: Formatter
                   str " past the length ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _5 arg·: &usize
                   ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
+                    local _7 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _6 fmt·: Formatter
+                  local _7 fmt·: Formatter
                   str "": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _6 fmt·: Formatter
+                    local _7 fmt·: Formatter
+                  local _6 arg·: SourceLocation
     if: void
       binary ==: bool
         field #1: usize
@@ -4600,6 +4625,7 @@ body method List::insert -> void
 body method List::remove -> T
   param _0 self: List<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -4610,41 +4636,44 @@ body method List::remove -> T
         block-value: !
           block
             formatted: !
-              bind _2 arg·
+              bind _3 arg·
                 ref: &usize
                   local _1 i: usize
-              bind _3 arg·
+              bind _4 arg·
                 ref: &usize
                   field #1: usize
                     local _0 self: List<T>
+              bind _5 arg·
+                local _2 loc: SourceLocation
               block
-                let _4 fmt·: Formatter
+                let _6 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "List::remove at ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _2 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
-                  str " for a length of ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _3 arg·: &usize
                   ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str " for a length of ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _4 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _4 fmt·: Formatter
-    let _5 v: T
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    let _7 v: T
       block-value: T
         block
           builtin move_out: T
@@ -4667,11 +4696,12 @@ body method List::remove -> T
       field #1: usize
         local _0 self: List<T>
     return: !
-      local _5 v: T
+      local _7 v: T
 body method List::remove_range -> void
   param _0 self: List<T>
   param _1 from: usize
   param _2 to: usize
+  param _3 loc: SourceLocation
   block
     if: void
       binary ||: bool
@@ -4686,59 +4716,62 @@ body method List::remove_range -> void
         block-value: !
           block
             formatted: !
-              bind _3 arg·
-                ref: &usize
-                  local _1 from: usize
               bind _4 arg·
                 ref: &usize
-                  local _2 to: usize
+                  local _1 from: usize
               bind _5 arg·
+                ref: &usize
+                  local _2 to: usize
+              bind _6 arg·
                 ref: &usize
                   field #1: usize
                     local _0 self: List<T>
+              bind _7 arg·
+                local _3 loc: SourceLocation
               block
-                let _6 fmt·: Formatter
+                let _8 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
+                  local _8 fmt·: Formatter
                   str "List::remove_range of ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _3 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
-                  str "..": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _4 arg·: &usize
                   ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
+                    local _8 fmt·: Formatter
                 call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
-                  str " for a length of ": &str
+                  local _8 fmt·: Formatter
+                  str "..": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _5 arg·: &usize
                   ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
+                    local _8 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _8 fmt·: Formatter
+                  str " for a length of ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _6 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _8 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _6 fmt·: Formatter
+                  local _8 fmt·: Formatter
                   str "": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _6 fmt·: Formatter
+                    local _8 fmt·: Formatter
+                  local _7 arg·: SourceLocation
     if: void
       binary ==: bool
         local _1 from: usize
         local _2 to: usize
       block
         return: !
-    for _7 i
+    for _9 i
       range: usize..usize
         local _1 from: usize
         local _2 to: usize
@@ -4749,7 +4782,7 @@ body method List::remove_range -> void
               index: T
                 field #0: own ^mut T
                   local _0 self: List<T>
-                local _7 i: usize
+                local _9 i: usize
     call-method List::shift_down: void
       local _0 self: List<T>
       local _2 to: usize
@@ -5078,6 +5111,7 @@ body method List::shift_down -> void
 body method List::swap_remove -> T
   param _0 self: List<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -5088,41 +5122,44 @@ body method List::swap_remove -> T
         block-value: !
           block
             formatted: !
-              bind _2 arg·
+              bind _3 arg·
                 ref: &usize
                   local _1 i: usize
-              bind _3 arg·
+              bind _4 arg·
                 ref: &usize
                   field #1: usize
                     local _0 self: List<T>
+              bind _5 arg·
+                local _2 loc: SourceLocation
               block
-                let _4 fmt·: Formatter
+                let _6 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "List::swap_remove at ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _2 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _4 fmt·: Formatter
-                  str " for a length of ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
                     local _3 arg·: &usize
                   ref mut: &mut Formatter
-                    local _4 fmt·: Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str " for a length of ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _4 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _4 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _4 fmt·: Formatter
-    let _5 v: T
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    let _7 v: T
       block-value: T
         block
           builtin move_out: T
@@ -5158,11 +5195,12 @@ body method List::swap_remove -> T
       field #1: usize
         local _0 self: List<T>
     return: !
-      local _5 v: T
+      local _7 v: T
 body method List::swap -> void
   param _0 self: List<T>
   param _1 i: usize
   param _2 j: usize
+  param _3 loc: SourceLocation
   block
     if: void
       binary ||: bool
@@ -5180,6 +5218,7 @@ body method List::swap -> void
           local _2 j: usize
           field #1: usize
             local _0 self: List<T>
+          local _3 loc: SourceLocation
     if: void
       binary ==: bool
         local _1 i: usize
@@ -5188,7 +5227,7 @@ body method List::swap -> void
         return: !
     block-value: void
       block
-        let _3 held: T
+        let _4 held: T
           builtin move_out: T
             index: T
               field #0: own ^mut T
@@ -5210,7 +5249,7 @@ body method List::swap -> void
               local _0 self: List<T>
             local _2 j: usize
           move: T
-            local _3 held: T
+            local _4 held: T
 body method List::sort_by -> void
   param _0 self: List<T>
   param _1 before: view fn(&T, &T) -> bool
@@ -7635,55 +7674,59 @@ body fn list_swap_out_of_bounds -> void
   param _0 i: usize
   param _1 j: usize
   param _2 len: usize
+  param _3 loc: SourceLocation
   block
     block-value: !
       block
         formatted: !
-          bind _3 arg·
-            ref: &usize
-              local _0 i: usize
           bind _4 arg·
             ref: &usize
-              local _1 j: usize
+              local _0 i: usize
           bind _5 arg·
             ref: &usize
+              local _1 j: usize
+          bind _6 arg·
+            ref: &usize
               local _2 len: usize
+          bind _7 arg·
+            local _3 loc: SourceLocation
           block
-            let _6 fmt·: Formatter
+            let _8 fmt·: Formatter
               call-assoc Formatter::message: Formatter
             call-method Formatter::begin_arg: void
-              local _6 fmt·: Formatter
+              local _8 fmt·: Formatter
               str "List::swap of ": &str
-              str "": &str
-            call-method Format::format: void
-              deref: usize
-                local _3 arg·: &usize
-              ref mut: &mut Formatter
-                local _6 fmt·: Formatter
-            call-method Formatter::begin_arg: void
-              local _6 fmt·: Formatter
-              str " and ": &str
               str "": &str
             call-method Format::format: void
               deref: usize
                 local _4 arg·: &usize
               ref mut: &mut Formatter
-                local _6 fmt·: Formatter
+                local _8 fmt·: Formatter
             call-method Formatter::begin_arg: void
-              local _6 fmt·: Formatter
-              str " for a length of ": &str
+              local _8 fmt·: Formatter
+              str " and ": &str
               str "": &str
             call-method Format::format: void
               deref: usize
                 local _5 arg·: &usize
               ref mut: &mut Formatter
-                local _6 fmt·: Formatter
+                local _8 fmt·: Formatter
+            call-method Formatter::begin_arg: void
+              local _8 fmt·: Formatter
+              str " for a length of ": &str
+              str "": &str
+            call-method Format::format: void
+              deref: usize
+                local _6 arg·: &usize
+              ref mut: &mut Formatter
+                local _8 fmt·: Formatter
             call-method Formatter::finish: void
-              local _6 fmt·: Formatter
+              local _8 fmt·: Formatter
               str "": &str
             builtin panic: !
               call-method Formatter::message_text: &str
-                local _6 fmt·: Formatter
+                local _8 fmt·: Formatter
+              local _7 arg·: SourceLocation
 body impl#34 method index -> &T
   param _0 self: List<T>
   param _1 i: usize
@@ -8274,21 +8317,70 @@ body method SlotMap::values_mut -> &mut []T
 body method SlotMap::key_at -> Key<T>
   param _0 self: SlotMap<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
-    let _2 slot: u32
+    if: void
+      binary >=: bool
+        local _1 i: usize
+        call-method List::len: usize
+          field #1: List<u32>
+            local _0 self: SlotMap<T>
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _3 arg·
+                ref: &usize
+                  local _1 i: usize
+              bind _4 arg·
+                ref: &usize
+                  call-method List::len: usize
+                    field #1: List<u32>
+                      local _0 self: SlotMap<T>
+              bind _5 arg·
+                local _2 loc: SourceLocation
+              block
+                let _6 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str "SlotMap::key_at ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _3 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str " for a length of ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _4 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _6 fmt·: Formatter
+                  str "": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    let _7 slot: u32
       call-method Index::index: &u32
         field #1: List<u32>
           local _0 self: SlotMap<T>
         local _1 i: usize
     return: !
       call-ctor Key#0: Key<T>
-        local _2 slot: u32
+        local _7 slot: u32
         field #0: u32
           call-method Index::index: &SlotMapSlot
             field #2: List<SlotMapSlot>
               local _0 self: SlotMap<T>
             cast: usize
-              local _2 slot: u32
+              local _7 slot: u32
 body method SlotMap::place_of -> usize?
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
@@ -12305,6 +12397,7 @@ body method Mat4::look_at -> Mat4
 body method Mat4::row -> Vec4
   param _0 self: Mat4
   param _1 row: usize
+  param _2 loc: SourceLocation
   block
     return: !
       switch: Vec4
@@ -12426,27 +12519,30 @@ body method Mat4::row -> Vec4
             block-value: !
               block
                 formatted: !
-                  bind _2 arg·
+                  bind _3 arg·
                     ref: &usize
                       local _1 row: usize
+                  bind _4 arg·
+                    local _2 loc: SourceLocation
                   block
-                    let _3 fmt·: Formatter
+                    let _5 fmt·: Formatter
                       call-assoc Formatter::message: Formatter
                     call-method Formatter::begin_arg: void
-                      local _3 fmt·: Formatter
+                      local _5 fmt·: Formatter
                       str "row ": &str
                       str "": &str
                     call-method Format::format: void
                       deref: usize
-                        local _2 arg·: &usize
+                        local _3 arg·: &usize
                       ref mut: &mut Formatter
-                        local _3 fmt·: Formatter
+                        local _5 fmt·: Formatter
                     call-method Formatter::finish: void
-                      local _3 fmt·: Formatter
+                      local _5 fmt·: Formatter
                       str " of a Mat4, which has 4": &str
                     builtin panic: !
                       call-method Formatter::message_text: &str
-                        local _3 fmt·: Formatter
+                        local _5 fmt·: Formatter
+                      local _4 arg·: SourceLocation
 body method Mat4::transpose -> Mat4
   param _0 self: Mat4
   block

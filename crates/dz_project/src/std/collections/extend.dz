@@ -9,7 +9,7 @@ pub trait Extend<T> {
 
     /// Copy every element of `xs` in at `i`, moving the elements from `i` on up. `i` may be
     /// `len()`.
-    fn insert_slice(&mut self, i: usize, xs: &[]T) kills self
+    fn insert_slice(&mut self, i: usize, xs: &[]T, loc: SourceLocation = #location) kills self
 
     /// Make every element a copy of `v`; the length stays as it is.
     fn fill(&mut self, v: T) kills self
@@ -20,14 +20,14 @@ impl<T: Clone> Extend<T> for List<T> {
         self.insert_slice(m_len, xs)
     }
 
-    fn insert_slice(&mut self, i: usize, xs: &[]T) kills self@items {
+    fn insert_slice(&mut self, i: usize, xs: &[]T, loc: SourceLocation = #location) kills self@items {
         if i > m_len {
-            panic!("List::insert_slice at {} past the length {}", i, m_len)
+            panic!("List::insert_slice at {} past the length {}", i, m_len, loc)
         }
         if xs.len == 0 {
             return
         }
-        self.reserve(xs.len)
+        self.reserve(xs.len, loc)
         self.show(m_len, m_len + xs.len)
         self.shift_up(i, xs.len)
         if T::is_trivially_copyable {
