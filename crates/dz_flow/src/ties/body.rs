@@ -99,6 +99,10 @@ pub struct InvalidReturn {
     /// Every place the signature's `in` names; one when elided.
     pub expected: Vec<Place>,
     pub actual: Place,
+    /// The view may be anywhere under `actual`, into what it owns, as a call's result of
+    /// another type than its place is: `in actual` names only its own bytes, and `@*` says
+    /// anywhere under it (D-0155, T-0635).
+    pub anywhere: bool,
 }
 
 /// A view a view struct's constructor keeps in one of its fields, from one of its parameters
@@ -6497,6 +6501,7 @@ impl Analysis<'_> {
                                         span: node.span,
                                         expected: expected.to_vec(),
                                         actual: origin.tie.clone(),
+                                        anywhere: origin.anywhere(),
                                     });
                                     self.reported.insert(node.span);
                                 }

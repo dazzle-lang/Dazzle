@@ -1,0 +1,27 @@
+// expect: DZ0414
+//
+// A signature's `in TABLE` names the static's own bytes, and `in TABLE@*` anywhere under it
+// (spec §6.7, D-0155). What `Once::get` gives, `-> &T in self`, is a `&T` of another type
+// than the `Once` it is in, so it is anywhere under `TABLE`, in what the `Once` owns: `in
+// TABLE` is refused, and the message says to write `@*`, since the two places print alike
+// (T-0635). `table_anywhere`, saying so, checks.
+
+static TABLE: Once<List<i32>> = Once<List<i32>>(build)
+
+fn build() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(4)
+    return xs
+}
+
+fn table() -> &List<i32> in TABLE {
+    return TABLE.get()
+}
+
+fn table_anywhere() -> &List<i32> in TABLE@* {
+    return TABLE.get()
+}
+
+fn main() {
+    println!("{} {}", table()[0], table_anywhere()[0])
+}

@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## DZ0414 names `@*` for a result anywhere under its place (T-0635; 2026-12-14)
+
+`fn table() -> &List<i32> in TABLE { return TABLE.get() }` was refused with "this points into
+`TABLE`, and the signature says `in TABLE`". The refusal is D-0155's: `in TABLE` is its own
+bytes, and a `Once`'s `get` is anywhere under it. The message now says that and gives `in
+TABLE@*`.
+
 ## A `for` over an array it made drops it (T-0642; 2026-12-14)
 
 `for &child in [a, b]` walked the array a temporary held and never dropped it; only a

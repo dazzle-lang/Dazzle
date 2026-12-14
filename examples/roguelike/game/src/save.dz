@@ -240,7 +240,7 @@ fn write_powers(out: &mut String, powers: &Powers) kills out@text {
 /// The game's own formulas, with what a save's `power` lines changed.
 fn read_powers_changed(lines: &mut Lines) !-> Powers {
     let head = numbers(next_line(lines) or return, "powers", 1) or return
-    let mut powers = game_powers()
+    let mut powers = game_powers().clone()
     for _ in 0..head[0] {
         let line = (next_line(lines) or return).strip_prefix("power ") or return error("a `power` line is wanted")
         let (name, text) = line.split_once(" ") or return error("a power without a formula")

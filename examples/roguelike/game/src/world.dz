@@ -121,7 +121,7 @@ pub struct World {
         bestiary = the_bestiary()
         armoury = the_armoury()
         odds = the_odds()
-        powers = game_powers()
+        powers = game_powers().clone()
         quests = quests_for(seed, &bestiary)
         self.build_level(Actor(bestiary.get("player"), Point{}))
         say!(log, "You enter the dungeon.")

@@ -484,27 +484,51 @@ pub fn report(
         // A path to one type's part is spelt as the memory it is in, so where the type is
         // what is wrong, the message has to say so.
         let part = r.expected.iter().any(|e| e.local == r.actual.local && e.names_a_part());
-        let (message, help) = if part {
+        // Anywhere under a place the signature names, into what it owns, where `in` names
+        // only the place's own bytes: `Once::get` of a static, `-> &T in self`, is a `&T`
+        // anywhere in it. The words are `@*`, which the message has to give, since the two
+        // places print alike (T-0635).
+        let under = r
+            .anywhere
+            .then(|| r.expected.iter().find(|e| e.covers(&r.actual) && !e.names_a_part()))
+            .flatten();
+        let (message, help) = if let Some(e) = under {
+            let e = show(e);
+            (
+                format!(
+                    "this may point anywhere under `{actual}`, into what it owns, and `in {e}` \
+                     names only its own bytes"
+                ),
+                format!(
+                    "a call's result of another type than the place it is `in` may be anywhere \
+                     under it: write `in {e}@*` to say the result is anywhere under `{e}` \
+                     (spec §6.7)"
+                ),
+            )
+        } else if part {
             (
                 format!(
                     "this is not shown to be in the type's part the signature names in `{expected}`"
                 ),
                 "the signature's `in` names one type's part, which callers keep apart from \
                  every other's: return memory of that type's part itself, as `get<T>` gives \
-                 for `self@[T]` (spec §22.8)",
+                 for `self@[T]` (spec §22.8)"
+                    .to_owned(),
             )
         } else if filled {
             (
                 format!("this points into `{actual}`, which no `into` fills"),
                 "the struct this returns is tied to the arguments written `into @t`, and to \
                  nothing else, and a caller would let this die while it lives. Write `into \
-                 @t` on the parameter it views, or build it from one that says so (spec §6.7)",
+                 @t` on the parameter it views, or build it from one that says so (spec §6.7)"
+                    .to_owned(),
             )
         } else {
             (
                 format!("this points into `{actual}`, and the signature says `in {expected}`"),
                 "a returned reference must point where its signature's `in` says, since \
-                 that is what a caller trusts it to survive (spec §6.7)",
+                 that is what a caller trusts it to survive (spec §6.7)"
+                    .to_owned(),
             )
         };
         diags.push(

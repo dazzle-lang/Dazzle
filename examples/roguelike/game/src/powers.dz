@@ -511,11 +511,12 @@ fn the_powers() -> Powers {
 }
 
 /// The game's own formulas, read the first time any thread asks.
-static POWERS: Once<Powers> = Once<Powers>(the_powers)
+pub static POWERS: Once<Powers> = Once<Powers>(the_powers)
 
-/// The formulas as the game's data gives them: a copy, which a world may change.
-pub fn game_powers() -> Powers {
-    return POWERS.get().clone()
+/// The formulas as the game's data gives them, read once for every world and thread; a
+/// world that may change its own keeps a copy.
+pub fn game_powers() -> &Powers in POWERS@* {
+    return POWERS.get()
 }
 
 impl World {
