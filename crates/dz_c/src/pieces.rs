@@ -61,6 +61,19 @@ pub struct Helper {
     pub proto: String,
     pub def: String,
     pub copied: bool,
+    /// Every word its prototype and definition hold, each once, sorted, as [`FnPiece::words`]: found when
+    /// it is made and kept in the store, so a build that keeps it scans it no more (T-0424).
+    pub words: String,
+}
+
+impl Helper {
+    pub fn new(proto: String, def: String, copied: bool) -> Self {
+        let mut found: Vec<&str> =
+            idents(&proto).chain(idents(&def)).collect::<FastSet<&str>>().into_iter().collect();
+        found.sort_unstable();
+        let words = found.join(" ");
+        Helper { proto, def, copied, words }
+    }
 }
 
 /// Everything files are put together from, by C name.
@@ -204,18 +217,60 @@ impl Pieces {
     /// own functions reach, but a lowered module's own functions, which are lowered again, and
     /// what only those name. Not a function copied into its callers: a kept module above one
     /// whose copied functions changed is lowered too (`Emitted::facts`).
-    pub fn kept(self, lowered: &HashSet<&str>) -> Pieces {
-        let roots = self
-            .fns
-            .iter()
-            .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
-            .map(|(n, _)| n.as_str());
-        let names: FastSet<String> = self
-            .reach(roots, &|f| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str()))
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        self.only(&names.iter().map(String::as_str).collect())
+    pub fn kept(mut self, lowered: &HashSet<&str>) -> Pieces {
+        // Whether each piece, in each map's order, is kept: found while `reach` borrows the
+        // names, then applied in place, so neither the names nor the maps are copied (T-0424).
+        let flags = {
+            let roots = self
+                .fns
+                .iter()
+                .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
+                .map(|(n, _)| n.as_str());
+            let skip =
+                |f: &FnPiece| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str());
+            let names = self.reach(roots, &skip);
+            let of = |keys: &mut dyn Iterator<Item = &String>| -> Vec<bool> {
+                keys.map(|k| names.contains(k.as_str())).collect()
+            };
+            [
+                of(&mut self.fns.keys()),
+                of(&mut self.helpers.keys()),
+                of(&mut self.tables.keys()),
+                of(&mut self.natives.keys()),
+                of(&mut self.types.keys()),
+                of(&mut self.strings.keys()),
+                of(&mut self.locations.keys()),
+            ]
+        };
+        fn apply<V>(map: &mut BTreeMap<String, V>, flags: &[bool]) {
+            let mut at = flags.iter();
+            map.retain(|_, _| *at.next().unwrap_or(&false));
+        }
+        let [fns, helpers, tables, natives, types, strings, locations] = &flags;
+        apply(&mut self.fns, fns);
+        apply(&mut self.helpers, helpers);
+        apply(&mut self.tables, tables);
+        apply(&mut self.natives, natives);
+        apply(&mut self.types, types);
+        apply(&mut self.strings, strings);
+        apply(&mut self.locations, locations);
+        self
+    }
+
+    /// `newer`'s pieces put in this, each replacing one of the same name: what `newer.merge(self)`
+    /// makes, inserting only `newer`'s few rather than every one of this store's (T-0424).
+    pub fn overlaid(mut self, newer: Pieces) -> Pieces {
+        fn put<V>(into: &mut BTreeMap<String, V>, from: BTreeMap<String, V>) {
+            into.extend(from);
+        }
+        put(&mut self.fns, newer.fns);
+        put(&mut self.helpers, newer.helpers);
+        put(&mut self.tables, newer.tables);
+        put(&mut self.natives, newer.natives);
+        put(&mut self.types, newer.types);
+        put(&mut self.strings, newer.strings);
+        put(&mut self.locations, newer.locations);
+        self
     }
 
     /// As text, for the store: each piece a line of its kind, name and field count,
@@ -237,7 +292,7 @@ impl Pieces {
         }
         for (n, h) in &self.helpers {
             let copied = if h.copied { "1" } else { "0" };
-            piece(&mut out, "helper", n, &[copied, &h.proto, &h.def]);
+            piece(&mut out, "helper", n, &[copied, &h.proto, &h.def, &h.words]);
         }
         for (n, t) in &self.tables {
             piece(&mut out, "table", n, &[t]);
@@ -265,72 +320,74 @@ impl Pieces {
         out
     }
 
-    /// What [`Pieces::to_text`] wrote; `None` for anything else.
+    /// What [`Pieces::to_text`] wrote; `None` for anything else. Each field is read as a slice
+    /// of `text` and copied once, into the piece that keeps it: the store is tens of megabytes
+    /// at a hundred modules, read on every edit (T-0424).
     pub fn from_text(text: &str) -> Option<Pieces> {
         let mut out = Pieces::default();
         let mut rest = text;
-        let line = |rest: &mut &str| -> Option<String> {
+        fn line<'t>(rest: &mut &'t str) -> Option<&'t str> {
             let (l, r) = rest.split_once('\n')?;
             *rest = r;
-            Some(l.to_owned())
-        };
+            Some(l)
+        }
+        let mut fields: Vec<&str> = Vec::with_capacity(5);
         while !rest.is_empty() {
             let head = line(&mut rest)?;
             let mut parts = head.split(' ');
             let (kind, name, count) = (parts.next()?, parts.next()?, parts.next()?);
             let count: usize = count.parse().ok()?;
-            let mut fields = Vec::with_capacity(count);
+            fields.clear();
             for _ in 0..count {
                 let len: usize = line(&mut rest)?.parse().ok()?;
-                let f = rest.get(..len)?.to_owned();
+                fields.push(rest.get(..len)?);
                 rest = rest.get(len..)?.strip_prefix('\n')?;
-                fields.push(f);
             }
             let name = name.to_owned();
             let flag = |s: &str, i: usize| s.as_bytes().get(i).map(|b| *b == b'1');
             match (kind, fields.as_slice()) {
                 ("fn", [module, flags, proto, def, words]) => {
                     let inline = flags.as_bytes().get(1).map(|b| b.wrapping_sub(b'0'))?;
+                    let instance = flag(flags, 0)?;
                     out.fns.insert(
                         name,
                         FnPiece {
-                            module: module.clone(),
-                            instance: flag(flags, 0)?,
-                            proto: proto.clone(),
-                            def: def.clone(),
+                            module: (*module).to_owned(),
+                            instance,
+                            proto: (*proto).to_owned(),
+                            def: (*def).to_owned(),
                             inline,
-                            words: words.clone(),
+                            words: (*words).to_owned(),
                         },
                     );
                 }
-                ("helper", [copied, proto, def]) => {
-                    let copied = copied == "1";
-                    out.helpers
-                        .insert(name, Helper { proto: proto.clone(), def: def.clone(), copied });
+                ("helper", [copied, proto, def, words]) => {
+                    let copied = *copied == "1";
+                    let (proto, def, words) =
+                        ((*proto).to_owned(), (*def).to_owned(), (*words).to_owned());
+                    out.helpers.insert(name, Helper { proto, def, copied, words });
                 }
                 ("table", [t]) => {
-                    out.tables.insert(name, t.clone());
+                    out.tables.insert(name, (*t).to_owned());
                 }
                 ("native", [p]) => {
-                    out.natives.insert(name, p.clone());
+                    out.natives.insert(name, (*p).to_owned());
                 }
                 ("type", [flags, forward, def, holds]) => {
-                    out.types.insert(
-                        name,
-                        TypeDef {
-                            forward: flag(flags, 0)?.then(|| forward.clone()),
-                            def: def.clone(),
-                            holds: holds.split_whitespace().map(str::to_owned).collect(),
-                            late: flag(flags, 1)?,
-                            declares_only: flag(flags, 2)?,
-                        },
-                    );
+                    let def = TypeDef {
+                        forward: flag(flags, 0)?.then(|| (*forward).to_owned()),
+                        def: (*def).to_owned(),
+                        holds: holds.split_whitespace().map(str::to_owned).collect(),
+                        late: flag(flags, 1)?,
+                        declares_only: flag(flags, 2)?,
+                    };
+                    out.types.insert(name, def);
                 }
                 ("string", [s]) => {
-                    out.strings.insert(name, s.clone());
+                    out.strings.insert(name, (*s).to_owned());
                 }
                 ("location", [l]) => {
-                    out.locations.insert(name, l.clone());
+                    out.locations.insert(name, (*l).to_owned());
                 }
                 _ => return None,
             }
@@ -393,7 +450,9 @@ pub fn assemble<'p>(
     let mut glue = String::from("// --- statics\n");
     glue.push_str(&program.globals);
     glue.push('\n');
-    let mut inline_defs: BTreeMap<&str, (String, String)> = BTreeMap::new();
+    // By name, looked up for every word of every file; a file takes what it needs of it in
+    // name order (`needed` below), so the map's own order is never seen (T-0424).
+    let mut inline_defs: FastMap<&str, (String, String)> = FastMap::default();
     for (name, h) in &p.helpers {
         // A `#line` before the head, naming the declaration the helper is for (T-0410),
         // stays in front of it.
@@ -466,7 +525,13 @@ pub fn assemble<'p>(
         .iter()
         .filter(|(n, _)| !words.contains_key(**n))
         .map(|(n, (proto, def))| {
-            (*n, words_of(&[proto, def]).into_iter().collect::<Vec<_>>().join(" "))
+            // A helper's own words, found when it was made: its copy adds only `static` and
+            // `inline` to them, which name nothing.
+            let found = match p.helpers.get(*n) {
+                Some(h) => format!("{} inline static", h.words),
+                None => words_of(&[proto, def]).into_iter().collect::<Vec<_>>().join(" "),
+            };
+            (*n, found)
         })
         .collect();
     // Every word of each copy, for the declarations and types of a file that holds it.
@@ -578,12 +643,18 @@ pub fn assemble<'p>(
             (n.as_str(), Line { text, strings: Vec::new(), types })
         })
         .collect();
+    // The words around a location's name and value are the same in every line, so their
+    // types are found once, and only the name and value scanned (T-0424).
+    let location_types = type_words("static const dz_SourceLocation");
     let locations: FastMap<&str, Line> = (p.locations.iter())
         .map(|(n, l)| {
             let text = format!("static const dz_SourceLocation {n} = {l};\n");
             let names: Vec<&str> =
                 idents(l).filter_map(|w| strings.get_key_value(w).map(|(k, _)| *k)).collect();
-            let types = type_words(&text);
+            let mut types = location_types.clone();
+            types.extend(idents(n).chain(idents(l)).filter_map(|w| type_deps.key(w)));
+            types.sort_unstable();
+            types.dedup();
             (n.as_str(), Line { text, strings: names, types })
         })
         .collect();
@@ -769,11 +840,7 @@ mod tests {
         assert_eq!(p.fns["m__f"].words, "dz_s_1 int32_t m__f return void");
         p.helpers.insert(
             "dz_drop__T".into(),
-            Helper {
-                proto: "static void dz_drop__T(T* v);".into(),
-                def: String::new(),
-                copied: true,
-            },
+            Helper::new("static void dz_drop__T(T* v);".into(), String::new(), true),
         );
         p.types.insert(
             "T".into(),

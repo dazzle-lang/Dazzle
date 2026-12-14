@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use dz_project::{ModuleId, Optimize};
 
@@ -855,8 +855,9 @@ pub fn write(
     // relative path has its sources named absolutely, so the C is the same however `dz` was
     // run and a debugger started elsewhere finds them. Only the directives change: a panic
     // still says `<std>/collections/list.dz`.
+    let mut renames = HashMap::new();
     if line_directives {
-        let mut renames = crate::shared::c_std_sources(c_dir);
+        renames = crate::shared::c_std_sources(c_dir);
         if let Ok(cwd) = std::env::current_dir() {
             for file in analysis.map.iter() {
                 let name = file.name().replace('\\', "/");
@@ -866,8 +867,33 @@ pub fn write(
                 }
             }
         }
-        for (_, text) in &mut out.files {
-            *text = crate::build::with_embedded_lines(text, &renames);
+    }
+    // A `.c` file whose text, before its `#line`s are renamed, is the last build's, renamed
+    // the same way, is the file on disk, if nothing has changed that since: it is neither
+    // renamed, compared nor written again (T-0424). Most of an edit's files are. What is
+    // compiled is read from disk, so its text here is not needed.
+    let written_path = c_dir.join("obj").join("dz").join("files");
+    let before = Written::read(&written_path);
+    let renamed = {
+        let mut pairs: Vec<(&String, &String)> = renames.iter().collect();
+        pairs.sort();
+        let mut h = std::hash::DefaultHasher::new();
+        pairs.hash(&mut h);
+        line_directives.hash(&mut h);
+        h.finish()
+    };
+    let keys = Written::keys(&out.files, renamed);
+    let kept: Vec<bool> = out
+        .files
+        .iter()
+        .zip(&keys)
+        .map(|((name, _), key)| name.ends_with(".c") && before.current(c_dir, name, *key))
+        .collect();
+    if line_directives {
+        for ((_, text), kept) in out.files.iter_mut().zip(&kept) {
+            if !kept {
+                *text = crate::build::with_embedded_lines(text, &renames);
+            }
         }
     }
     let obj_dir = c_dir.join("obj");
@@ -875,16 +901,23 @@ pub fn write(
         eprintln!("error: cannot create {}: {e}", c_dir.display());
         return Err(ExitCode::FAILURE);
     }
-    for (name, text) in &out.files {
+    let mut after = Written::default();
+    for (((name, text), key), kept) in out.files.iter().zip(&keys).zip(&kept) {
         let path = c_dir.join(name);
-        let same = std::fs::read_to_string(&path).is_ok_and(|old| old == *text);
-        if !same {
-            if let Err(e) = std::fs::write(&path, text) {
-                eprintln!("error: cannot write {}: {e}", path.display());
-                return Err(ExitCode::FAILURE);
+        if !kept {
+            let same = std::fs::read_to_string(&path).is_ok_and(|old| old == *text);
+            if !same {
+                if let Err(e) = std::fs::write(&path, text) {
+                    eprintln!("error: cannot write {}: {e}", path.display());
+                    return Err(ExitCode::FAILURE);
+                }
             }
         }
+        if name.ends_with(".c") {
+            after.note(&path, name, *key);
+        }
     }
+    after.write(&written_path);
     // A module deleted or renamed, or one left with no instances to hold, leaves its files from
     // an earlier build: never compiled or linked again, but taken away with their objects so
     // that `build/c` holds this program's C and nothing else.
@@ -912,6 +945,92 @@ pub fn write(
         return Err(crate::failure(&out.diagnostics));
     }
     Ok((out, started, full.into_inner()))
+}
+
+/// What [`write`] last wrote of each `.c` file: a key of its text before its `#line`s were
+/// renamed, with the renames, and the size and time the file on disk had once written, so
+/// that a file changed since, by anything, is not taken for it (T-0424).
+#[derive(Default)]
+struct Written {
+    files: HashMap<String, (u64, u64, u128)>,
+}
+
+impl Written {
+    /// Each file's key: SipHash, the standard library's, of its text and the renames. A key
+    /// that matched another text would leave a wrong file on disk, so not the fast hash files
+    /// are put together with. Tens of megabytes, so on every core.
+    fn keys(files: &[(String, String)], renamed: u64) -> Vec<u64> {
+        let key = |text: &str| {
+            let mut h = std::hash::DefaultHasher::new();
+            text.hash(&mut h);
+            renamed.hash(&mut h);
+            h.finish()
+        };
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        let per = files.len().div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            let parts: Vec<_> = files
+                .chunks(per)
+                .map(|part| s.spawn(move || part.iter().map(|(_, t)| key(t)).collect::<Vec<_>>()))
+                .collect();
+            parts.into_iter().flat_map(|p| p.join().unwrap_or_default()).collect()
+        })
+    }
+
+    /// The size and modification time of the file at `path`, in nanoseconds.
+    fn stamp(path: &Path) -> Option<(u64, u128)> {
+        let meta = std::fs::metadata(path).ok()?;
+        let time = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some((meta.len(), time.as_nanos()))
+    }
+
+    fn read(path: &Path) -> Written {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let mut files = HashMap::new();
+        for line in text.lines() {
+            let mut parts = line.split('\t');
+            let (Some(name), Some(key), Some(len), Some(time)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                return Written::default();
+            };
+            let (Ok(key), Ok(len), Ok(time)) = (key.parse(), len.parse(), time.parse()) else {
+                return Written::default();
+            };
+            files.insert(name.to_owned(), (key, len, time));
+        }
+        Written { files }
+    }
+
+    /// Whether `c_dir/name` is still what was written for `key`.
+    fn current(&self, c_dir: &Path, name: &str, key: u64) -> bool {
+        let Some(&(k, len, time)) = self.files.get(name) else { return false };
+        k == key && Written::stamp(&c_dir.join(name)) == Some((len, time))
+    }
+
+    fn note(&mut self, path: &Path, name: &str, key: u64) {
+        if let Some((len, time)) = Written::stamp(path) {
+            self.files.insert(name.to_owned(), (key, len, time));
+        }
+    }
+
+    /// Written whole each build; one that cannot be written leaves the next build writing
+    /// every file, which is always right.
+    fn write(&self, path: &Path) {
+        let mut names: Vec<&String> = self.files.keys().collect();
+        names.sort();
+        let mut out = String::new();
+        for n in names {
+            let (k, len, time) = self.files[n];
+            out.push_str(&format!("{n}\t{k}\t{len}\t{time}\n"));
+        }
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if std::fs::write(path, out).is_err() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output

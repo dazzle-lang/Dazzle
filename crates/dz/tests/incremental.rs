@@ -102,6 +102,18 @@ const SCENARIOS: &[Scenario] = &[
         setup: &[],
         edit: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003")],
     },
+    // A generated file changed since the build wrote it, by hand or by another tool, is
+    // written again, though the edit cannot reach it and its text is the last build's: the
+    // build keeps a file it wrote only while the file is as it left it (T-0424).
+    Scenario {
+        name: "generated_file_changed_by_hand",
+        project: Scale,
+        setup: &[],
+        edit: &[
+            Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003"),
+            Replace("build/c/m005.c", "Do not edit.", "Edited by hand."),
+        ],
+    },
     // A body edit in a leaf that makes the first call of a generic struct's method: every
     // module's header with an instance of it changes, though no interface did (T-0199).
     Scenario {

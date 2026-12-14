@@ -332,8 +332,15 @@ pub(crate) fn with_embedded_lines(
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
     let mut from = 0;
-    while let Some(i) = text[from..].find("#line ") {
+    // By its `#` alone, which is a byte search, and then its word: a search for the whole
+    // `"#line "` set up for each of an edit's hundred thousand directives was most of this
+    // (T-0424). A `#` is rare in C that is not a directive.
+    while let Some(i) = text[from..].find('#') {
         let at = from + i;
+        if !text[at..].starts_with("#line ") {
+            from = at + 1;
+            continue;
+        }
         let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
         let end = text[at..].find('\n').map_or(text.len(), |n| at + n + 1);
         from = end;

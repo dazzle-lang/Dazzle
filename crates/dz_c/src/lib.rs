@@ -460,10 +460,10 @@ pub fn emit(
     }
     for (name, def, copied) in split_helpers(&g.helper_defs, &g.statics) {
         let proto = helper_protos.remove(&name).unwrap_or_default();
-        fresh.helpers.insert(name, Helper { proto, def, copied });
+        fresh.helpers.insert(name, Helper::new(proto, def, copied));
     }
     for (name, proto) in helper_protos {
-        fresh.helpers.insert(name, Helper { proto, def: String::new(), copied: false });
+        fresh.helpers.insert(name, Helper::new(proto, String::new(), false));
     }
     for line in g.vtable_defs.lines() {
         let line = line.strip_prefix("static ").unwrap_or(line);
@@ -557,7 +557,7 @@ pub fn emit(
     if let Some(earlier) = kept {
         let stems: Vec<String> =
             lowered.iter().map(|m| ws.module(*m).name.replace("::", "_")).collect();
-        fresh.merge(earlier.kept(&stems.iter().map(String::as_str).collect()));
+        fresh = earlier.kept(&stems.iter().map(String::as_str).collect()).overlaid(fresh);
     }
     let (mut files, sources) = pieces::assemble(ws, &module_order(ws), &fresh, &program);
     // The profiler's runtime is in every profiled program's header, and in no other (T-0510).

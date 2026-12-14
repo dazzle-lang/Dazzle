@@ -4327,3 +4327,18 @@ about 70 ms against 22 ms for 0.4's arenas. Those functions stay out of line, so
 link optimises them once more, as it does every module. The user accepted it as the region
 stack's cost; keeping its slow paths out of link-time optimisation, or a ThinLTO cache shared
 between builds, are recorded in the task should release builds' time come to matter.
+
+## An edit's emit C a quarter faster; the files it did not change left alone (T-0424; 2026-12-14)
+
+After a leaf edit at 100 modules, `emit C` went from 199 to 149 ms (median of five). The
+largest part was writing: every file was given its `#line` renames again and compared with
+the one on disk. `cbuild::write` now keeps, in `build/c/obj/dz/files`, each `.c` file's key
+(SipHash of its text before the renames, and of the renames) and the size and time it had
+once written, and leaves a file whose key and stamp are the last build's alone: of 206
+files, the edited module's two are written. The rest is smaller: the pieces store read with
+one copy per field, `kept` dropping what is unreached in place instead of rebuilding every
+map, a helper's words found when it is made and stored, as a function's are, and
+`with_embedded_lines` searching for `#` rather than for `"#line "`. The C is the same byte
+for byte, held by the edit corpus. What is left, about 130 ms, is the whole program's each
+build: reading the store, `kept`, and putting every file together in memory. Making that
+per edit is a design, written in the task, which stays open.
