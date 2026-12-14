@@ -1,0 +1,47 @@
+// A function with no value whose last statement is a call that returns one drops that value
+// (T-0637): a `!-> void` body's out form has no `dz_out` to write it to, and the C did not
+// compile. In a plain `void` function, a `!-> void` one, and one ending in an `if` whose arms
+// end in such calls. The roguelike met it with an `Atomic`'s `add` ending `save_fame`.
+
+fn seven() -> i32 {
+    return 7
+}
+
+fn last(fail: bool) !-> void {
+    if fail {
+        return error("no")
+    }
+    seven()
+}
+
+fn plain() {
+    println!("plain")
+    seven()
+}
+
+fn either(left: bool) !-> void {
+    if left {
+        seven()
+    } else {
+        seven() + 1
+    }
+}
+
+fn main() {
+    last(false) or { e ->
+        println!("{}", e.message)
+    }
+    last(true) or { e ->
+        println!("{}", e.message)
+    }
+    plain()
+    either(true) or { e ->
+        println!("{}", e.message)
+    }
+    either(false) or { e ->
+        println!("{}", e.message)
+    }
+    let count = Atomic<i32>(0)
+    count.add(1)
+    println!("done {}", count.load())
+}

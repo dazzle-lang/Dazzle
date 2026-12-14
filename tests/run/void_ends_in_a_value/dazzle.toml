@@ -1,0 +1,9 @@
+[module]
+name    = "void_ends_in_a_value"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

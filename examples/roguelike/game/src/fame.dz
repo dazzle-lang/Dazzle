@@ -168,9 +168,7 @@ pub fn load_fame(path: &Path) !-> Fame {
 pub fn save_fame(path: &Path, fame: &Fame) !-> void {
     Directory::create(&path.parent()) or return
     File::write_text(path, fame.text().as_str()) or return
-    // `let _ =`: a call returning a value as a `!-> void` body's last line does not
-    // compile (T-0637).
-    let _ = FAME_WRITTEN.add(1)
+    FAME_WRITTEN.add(1)
 }
 
 /// How many games the keepers of this program have written to their files.

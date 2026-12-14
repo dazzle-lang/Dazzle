@@ -306,6 +306,8 @@ struct Lower<'g, 'a> {
     /// statement writes its line to it. Off while a block is lowered into a C function lifted
     /// out of this one, which has no such frame.
     trace: bool,
+    /// A default's, a constant's or a static's body, whose root is its value (spec §7.1).
+    value_body: bool,
     file_name: String,
     /// The file as a location names it, relative to the root project (T-0188).
     location_file: String,
@@ -465,6 +467,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         in_error: false,
         last_line: 0,
         trace: false,
+        value_body: false,
         file_name,
         location_file,
         out_loop_labels: None,
@@ -902,6 +905,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A debug build's function is on the stack a panic prints (T-0577); a value's body is
         // not a function the program calls.
         self.trace = !self.g.optimized && !value_body;
+        self.value_body = value_body;
         let kind = if value_body { None } else { out_kind(self.g, body) };
         self.out_form = kind == Some(OutKind::Fallible);
         self.out_value = kind == Some(OutKind::Value);
@@ -1370,7 +1374,17 @@ impl<'g, 'a> Lower<'g, 'a> {
         let n = block.stmts.len();
         for (i, &s) in block.stmts.iter().enumerate() {
             let last = i + 1 == n;
-            if last && !matches!(dest, Dest::None) {
+            // A `void` function's last expression that has a value, `COUNT.add(1)`, is a
+            // statement whose value is dropped, not the body's value: in a `!-> void` body's
+            // out form there is no `dz_out` to write it to (T-0637).
+            // A constant's or a default's body is its value, whatever `ret` says: its C returns
+            // it.
+            let discarded = matches!(dest, Dest::Return)
+                && matches!(self.body.ret, Ty::Void)
+                && !self.value_body
+                && matches!(&self.body.stmt(s).kind, StmtKind::Expr(e)
+                    if !matches!(self.ty(*e), Ty::Void | Ty::Never));
+            if last && !matches!(dest, Dest::None) && !discarded {
                 if let StmtKind::Expr(e) = &self.body.stmt(s).kind {
                     if !matches!(self.ty(*e), Ty::Never) {
                         let void = matches!(self.ty(*e), Ty::Void);
