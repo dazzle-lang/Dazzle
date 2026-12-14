@@ -1,0 +1,62 @@
+// A struct lent to another thread, which grows one of its lists and writes the other in
+// place (spec §22.12, T-0529). Only the list that may grow there, as the callee's `kills`
+// says, is built where another thread can grow it: `units` stays in `main`'s region, and so
+// does a world whose units a `parallel` block in `main` itself only writes. Run under
+// ThreadSanitizer in CI with the other threaded programs.
+
+struct Unit {
+    pub hp: i32
+}
+
+struct World {
+    pub units: List<Unit>
+    pub names: List<String>
+}
+
+fn add_names(names: &mut List<String>, n: i32) kills names@items {
+    for i in 0..n {
+        names.push(format!("unit {}", i))
+    }
+}
+
+fn age(units: &mut List<Unit>) {
+    for &mut u in units {
+        u.hp -= 1
+    }
+}
+
+fn frame(w: &mut World) kills w.names@items lends w {
+    parallel {
+        add_names(&mut w.names, 100)
+        age(&mut w.units)
+    }
+}
+
+fn total(units: &List<Unit>) -> i32 {
+    let mut sum = 0
+    for &u in units {
+        sum += u.hp
+    }
+    return sum
+}
+
+fn main() {
+    let mut w = World{ units: List<Unit>(), names: List<String>() }
+    for _ in 0..50 {
+        w.units.push(Unit{ hp: 10 })
+    }
+    for _ in 0..3 {
+        frame(&mut w)
+    }
+    println!("lent {} {} {}", w.names.len(), total(&w.units), w.names[299])
+
+    let mut v = World{ units: List<Unit>(), names: List<String>() }
+    for _ in 0..20 {
+        v.units.push(Unit{ hp: 5 })
+    }
+    parallel {
+        add_names(&mut v.names, 10)
+        age(&mut v.units)
+    }
+    println!("block {} {} {}", v.names.len(), total(&v.units), v.names[0])
+}

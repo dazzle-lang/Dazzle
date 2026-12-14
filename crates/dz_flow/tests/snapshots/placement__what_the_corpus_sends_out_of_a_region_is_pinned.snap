@@ -2,8 +2,6 @@
 source: crates/dz_flow/tests/placement.rs
 expression: out
 ---
-examples/ecs
-  src/main.dz:120:21 World  shared region: `main`, lent to another thread
 tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
   src/main.dz:69:21 List<i32>  heap: passed to `BinaryHeap<i32>` (line 73)
@@ -27,8 +25,6 @@ tests/run/default_bodies
   src/main.dz:160:40 String  heap: returned
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
-tests/run/ecs_side_by_side
-  src/main.dz:48:21 World  shared region: `main`, lent to another thread
 tests/run/elements_guard: regions are off
 tests/run/error_owned
   src/main.dz:44:17 word  heap: not kept by `let`
@@ -136,6 +132,9 @@ tests/run/if_let_takes_its_value
   src/main.dz:37:19 striker  heap: taken out by `if let` (line 38)
 tests/run/indexed
   src/main.dz:106:28 String  heap: passed to `Indexed<Letters>` (line 107)
+tests/run/lent_part
+  src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
@@ -151,7 +150,6 @@ tests/run/pack_patterns
   src/main.dz:113:31 Word  heap: passed to `total_size`
   src/main.dz:113:59 Word  heap: passed to `total_size`
 tests/run/pack_query
-  src/main.dz:173:17 World  shared region: `main`, lent to another thread
   src/main.dz:174:18 List<Position>  shared region: `main`, lent to another thread
   src/main.dz:175:18 List<Velocity>  shared region: `main`, lent to another thread
   src/main.dz:176:18 List<Health>  shared region: `main`, lent to another thread
@@ -182,7 +180,6 @@ tests/run/parallel_rc
   src/main.dz:96:15 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:101:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
   src/main.dz:150:20 List<Sprite>  shared region: `main`, lent to another thread
-  src/main.dz:151:21 List<Sprite>  shared region: `main`, lent to another thread
 tests/run/parallel_results
   src/main.dz:76:26 build  heap: given to a call in `parallel`
   src/main.dz:84:17 parse  heap: given to a call in `parallel`
@@ -269,7 +266,6 @@ tests/run/roguelike_sim
   src/main.dz:826:27 play  heap: stored in `g.said` (line 827)
   src/main.dz:856:21 World  shared region: `main`, lent to another thread
 tests/run/shared_reads
-  src/main.dz:77:17 World  shared region: `main`, lent to another thread
   src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
   src/main.dz:79:18 List<Velocity>  shared region: `main`, lent to another thread
   src/main.dz:80:18 List<Heading>  shared region: `main`, lent to another thread
@@ -376,8 +372,6 @@ tests/run/virtual_home
   src/main.dz:46:25 String  heap: stored in `boxed`, which is stored in turn
 tests/run/workers
   src/main.dz:14:21 Seen{…}  heap: a static's value
-  src/main.dz:90:20 List<u64>  shared region: `main`, lent to another thread
-  src/main.dz:91:21 List<u64>  shared region: `main`, lent to another thread
 tests/bench_programs/ecs_frames
   src/main.dz:358:21 World  shared region: `run_lent`, lent to another thread
 tests/bench_programs/game_frames
@@ -400,4 +394,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-196 programs, 30 importing C++ left out
+197 programs, 30 importing C++ left out

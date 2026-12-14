@@ -199,6 +199,29 @@ struct Handles {
 /// [`TypeTable::handles_reached`], kept with the table for each struct or union instance: it
 /// is asked of every argument of every call each walk makes, and walks the type's fields
 /// each time (T-0291). Any other type is a reference to one, or answered as it comes.
+/// The fields a place goes through before its first step of another kind: what placement
+/// can compare with where a value is stored (T-0529).
+fn leading_fields(steps: &[Step]) -> Vec<String> {
+    steps
+        .iter()
+        .map_while(|s| match s {
+            Step::Field(f) => Some(f.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// [`leading_fields`] of a path as a signature writes it, `w.names@items`.
+fn check_fields(steps: &[dz_check::ties::Step]) -> Vec<String> {
+    steps
+        .iter()
+        .map_while(|s| match s {
+            dz_check::ties::Step::Field(f) => Some(f.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn handles_reached(table: &TypeTable, ty: &Ty) -> Vec<Ty> {
     let named = match ty {
         Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => &**inner,
@@ -314,6 +337,11 @@ pub struct BodyAnalysis {
     /// argument (spec §22.12). A parameter among them is what the body's `lends` says; any
     /// other local, placement puts on the heap.
     pub lent: Vec<(LocalId, Span)>,
+    /// What of each local in [`Self::lent`] another thread may grow, by the fields that lead
+    /// to it from the local: `w.names` where the lending call's `kills` names `w.names@items`
+    /// (spec §22.12, T-0529). Empty fields for the whole local. Placement sends to the heap
+    /// only what is stored under one of these.
+    pub lent_places: Vec<(LocalId, Vec<String>, Span)>,
     /// The parameters another thread writes through while this body runs, though it may not
     /// grow what they reach: in the body's `lends` too, so its callers keep them apart from
     /// their other arguments (spec §22.12, T-0268). Placement does not read these: nothing
@@ -2301,20 +2329,34 @@ impl Analysis<'_> {
                 }
                 out
             };
+        let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
+        // The callee grows an input only where its `kills` clause says, growing killing
+        // `@items` (§6.7), and a clause is the most it may kill (T-0137): `age(&mut w.units)`
+        // that kills nothing grows nothing, however its parameter's type could grow
+        // (T-0529). With no signature, or its kills unknown, it may grow anything.
+        let killed: Option<Vec<dz_check::ties::Root>> = signature.as_ref().and_then(|s| {
+            if s.sig.kills_unknown {
+                return None;
+            }
+            let scope = s.scope(self.table, self.res);
+            let roots = s.sig.kills.iter().filter_map(|k| dz_check::ties::resolve(&scope, k).ok());
+            Some(roots.map(|t| t.root).collect())
+        });
+        let may_kill =
+            |root: dz_check::ties::Root| killed.as_ref().map_or(true, |k| k.contains(&root));
         if let (Some(value), Callee::Method { recv: r, .. } | Callee::BaseMethod { recv: r, .. }) =
             (recv, callee)
         {
-            let write = call_signature(self.body, callee, args, expression, self.table, self.res)
-                .map_or(true, |s| s.sig.takes_self != Some(false));
+            let write = signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false));
             let origins = if value.places.is_empty() { &value.views } else { &value.places };
-            let grows = may_grow(self.table, self.body.ty(*r));
+            let grows =
+                may_grow(self.table, self.body.ty(*r)) && may_kill(dz_check::ties::Root::SelfValue);
             let at = self.body.expr(*r).span;
             found.extend(reach(self, origins, value.unknown, write, grows, at));
             // Its handles are read here; what the method writes through them, or any other
             // handle, is its body's, below (spec §22.4, D-0165).
             found.extend(self.handle_accesses(*r, false, at));
         }
-        let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
         // A closure given to the call is each of its captures given to it: a `&mut` capture
         // writes its place and a `&` one reads it, as such an argument would (spec §22.7,
         // T-0470). Taken as one value, a closure reached its captures' views but wrote none.
@@ -2392,7 +2434,9 @@ impl Analysis<'_> {
                     None => (&value.places, false),
                 },
             };
-            let grows = may_grow(self.table, ty);
+            // A closure's capture, with no parameter of its own, may be grown by any.
+            let grows = may_grow(self.table, ty)
+                && i.map_or(true, |i| may_kill(dz_check::ties::Root::Param(i)));
             let at = *span;
             let mut reached = reach(self, origins, value.unknown, write, grows, at);
             // A view given by value reaches each type's part as what it holds of it says: a
@@ -2430,6 +2474,7 @@ impl Analysis<'_> {
         for a in &found {
             if let (true, false, true, Some(place)) = (a.write, a.moves, a.grows, &a.place) {
                 self.lend_to_thread(place.local, a.at);
+                self.lend_place(place.local, leading_fields(&place.steps), a.at);
             }
             // Written there at all, a parameter is in `lends`, so callers keep it apart from
             // what else they give this function (T-0268).
@@ -2446,6 +2491,13 @@ impl Analysis<'_> {
     fn lend_to_thread(&mut self, local: LocalId, at: Span) {
         if !self.result.lent.iter().any(|(l, _)| *l == local) {
             self.result.lent.push((local, at));
+        }
+    }
+
+    /// Record that another thread may grow what is under `fields` of `local` (T-0529).
+    fn lend_place(&mut self, local: LocalId, fields: Vec<String>, at: Span) {
+        if !self.result.lent_places.iter().any(|(l, f, _)| *l == local && *f == fields) {
+            self.result.lent_places.push((local, fields, at));
         }
     }
 
@@ -2475,18 +2527,54 @@ impl Analysis<'_> {
             };
             let at = at.unwrap_or(signature.sig.span);
             // The callee may grow what it lends only where its clause kills it: growing
-            // kills `@items` (§6.7). Only then does its memory need the heap.
+            // kills `@items` (§6.7). Only then does its memory need the heap, and only what
+            // the kill names, by the fields it goes through below the lent path: `kills
+            // w.names@items lends w` grows `w.names`, not `w.units` (T-0529). Fields that
+            // part from the lent path name nothing lent.
+            let lent_fields = check_fields(&tie.steps);
+            let grown: Vec<Vec<String>> = if signature.sig.kills_unknown {
+                vec![lent_fields.clone()]
+            } else {
+                signature
+                    .sig
+                    .kills
+                    .iter()
+                    .filter_map(|k| dz_check::ties::resolve(&scope, k).ok())
+                    .filter(|t| t.root == tie.root)
+                    .filter_map(|t| {
+                        let killed = check_fields(&t.steps);
+                        if killed.starts_with(&lent_fields) {
+                            Some(killed)
+                        } else if lent_fields.starts_with(&killed) {
+                            Some(lent_fields.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            };
             let grows =
                 signature.sig.kills_unknown
                     || signature.sig.kills.iter().any(|k| {
                         dz_check::ties::resolve(&scope, k).is_ok_and(|t| t.root == tie.root)
                     });
             for o in value {
-                let local = self.canonical(o).target.local;
+                let target = self.canonical(o).target;
                 if grows {
-                    self.lend_to_thread(local, at);
+                    self.lend_to_thread(target.local, at);
                 }
-                self.written_on_thread(local, at);
+                // Below the argument's own place, when that is a path of fields: `&mut
+                // w.inner` lent, and `inner.names` killed, is `w.inner.names`.
+                let own = leading_fields(&target.steps);
+                let whole = own.len() == target.steps.len();
+                for fields in &grown {
+                    let mut place = own.clone();
+                    if whole {
+                        place.extend(fields.iter().cloned());
+                    }
+                    self.lend_place(target.local, place, at);
+                }
+                self.written_on_thread(target.local, at);
             }
         }
     }
@@ -5928,8 +6016,9 @@ impl Analysis<'_> {
                     if writes_growing {
                         let at = self.body.expr(subject).span;
                         for o in element.clone() {
-                            let local = self.canonical(o).target.local;
-                            self.lend_to_thread(local, at);
+                            let target = self.canonical(o).target;
+                            self.lend_to_thread(target.local, at);
+                            self.lend_place(target.local, leading_fields(&target.steps), at);
                         }
                     }
                     let writes = bindings

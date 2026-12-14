@@ -1431,3 +1431,27 @@ two games played side by side were refused though nothing writes a `Breed`.
 `tests/run/parallel_rc` swaps handles sharing one value from two calls and from every pass, and
 its counts come back exact under ThreadSanitizer. The one-thread rule, a call given `&mut` ends
 views into every value of the type, is unchanged.
+
+## Only the part a lending call may grow is lent (T-0529; 2026-12-14)
+
+A struct lent to another thread was built in the shared region whole: in `fn frame(w: &mut
+World) kills w.names@items lends w`, `main`'s `World{ units: List<Unit>(), names:
+List<String>() }` put both lists there, though only `names` may grow on the other thread.
+Spec §22.12 lends only what the function may grow, which its `kills` clause says. The ties
+walk now records the place under the local, `BodyAnalysis::lent_places`: for a lending call,
+each kill of the lent root, below the argument's own fields; for a `parallel` call, what an
+argument reaches where its callee's `kills` names that parameter, or names `self` for the
+receiver. Placement follows a site into its `let` through the struct literals that hold it
+(`fields_within`), so it knows the site is under `w.units`, and only a lent place that meets
+that path sends it on. A `parallel` call in the body takes the same answer
+(`not_grown_by`) wherever the walk followed the whole body. A local the walk lent with no
+place, or a body it gave up on, is lent whole, as before.
+
+The `parallel` rule is new. It used to count every `&mut` or view argument of a type that
+could own memory as grown. By §6.7 a function with no clause kills nothing, and growing kills
+`@items`, so `scale(&mut left, 2)` writing `x *= by` grows nothing. Seven sites of the corpus
+left the shared region for `main`'s: `examples/ecs`'s world, `ecs_side_by_side`'s,
+`pack_query`'s, `shared_reads`'s, one of `parallel_rc`'s lists and both of `workers`'s.
+Each is written in place on another thread and never grown there.
+`tests/run/lent_part` is the task's program and runs under ThreadSanitizer with the rest.
+An assignment into a field, `w.units = List()`, still lends the whole local.

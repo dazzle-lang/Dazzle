@@ -1,0 +1,9 @@
+[module]
+name    = "lent_part"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

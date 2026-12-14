@@ -1841,6 +1841,64 @@ fn main() {
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
 
+/// Only what a lending call may grow is lent: its `kills` clause says which part, here
+/// `w.names`, not `w.units`, which `age` writes in place (spec §22.12, T-0529). So is what a
+/// `parallel` block in the body grows itself. A list stored where nothing grows it stays in
+/// the body's own region.
+#[test]
+fn only_the_part_a_lending_call_grows_is_lent() {
+    let a = analyse(
+        r#"
+struct Unit {
+    pub hp: i32
+}
+struct World {
+    pub units: List<Unit>
+    pub names: List<String>
+}
+fn add_names(names: &mut List<String>) kills names@items {
+    names.push(String::from("new"))
+}
+fn age(units: &mut List<Unit>) {
+    for &mut u in units {
+        u.hp -= 1
+    }
+}
+fn frame(w: &mut World) kills w.names@items lends w {
+    parallel {
+        add_names(&mut w.names)
+        age(&mut w.units)
+    }
+}
+fn start() {
+    let mut w = World{ units: List<Unit>(), names: List<String>() }
+    frame(&mut w)
+    let mut v = World{ units: List<Unit>(), names: List<String>() }
+    parallel {
+        add_names(&mut v.names)
+        age(&mut v.units)
+    }
+}
+fn main() {
+    start()
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    let ds = decisions(&a, &p, "start");
+    let shared = ": shared region: `start`, lent to another thread";
+    assert_eq!(
+        ds,
+        [
+            "List<Unit>: region: `start`".to_owned(),
+            format!("List<String>{shared}"),
+            "List<Unit>: region: `start`".to_owned(),
+            format!("List<String>{shared}"),
+        ],
+    );
+    assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
+}
+
 /// `parallel for` (spec §22.3, §22.6): a list whose elements the passes grow is lent to the
 /// loop's threads, so it and its elements' lists are in the shared region (D-0161); a list a
 /// pass makes and drops is in the pass's region, which the worker running it opens (T-0624);

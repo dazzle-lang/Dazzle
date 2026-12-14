@@ -1456,7 +1456,14 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
     // a body that has a `parallel` block or calls a function that `lends`.
     if lends_anything(table, body) {
         let a = crate::ties::analyse_body(body, table, res);
-        cx.lent = a.lent.iter().map(|(l, at)| (*l, *at)).collect();
+        cx.lent_complete = a.incomplete.is_empty();
+        for (l, fields, at) in a.lent_places {
+            cx.lent.entry(l).or_default().push((fields, at));
+        }
+        // A local lent where the walk said only that, not where in it: all of it.
+        for (l, at) in a.lent {
+            cx.lent.entry(l).or_insert_with(|| vec![(Vec::new(), at)]);
+        }
     }
     // A copy is a site when it is taken by value somewhere a placement can follow it
     // (T-0140): what it builds is its own, wherever the value it copies lives.
@@ -1863,9 +1870,23 @@ struct Cx<'a> {
     module: ModuleId,
     /// The fields whose owner keeps an arena for them (T-0120).
     arenas: &'a crate::arenas::OwnerArenas,
-    /// The locals this body lets another thread change, with where (spec §22.12): empty
-    /// unless [`place_body`] walked the body's ties for them.
-    lent: HashMap<LocalId, Span>,
+    /// The locals this body lets another thread change, each with the places under it that
+    /// thread may grow, by the fields that lead there (empty for the whole local), and where
+    /// (spec §22.12, T-0529): empty unless [`place_body`] walked the body's ties for them.
+    lent: HashMap<LocalId, Vec<(Vec<String>, Span)>>,
+    /// The struct literals the site being followed went up through, each as the field it is
+    /// in, the value and the literal, innermost first: so a `let` of the outermost literal
+    /// knows where under its local the site is (T-0529).
+    fields_up: RefCell<Vec<(String, ExprId, ExprId)>>,
+    /// Where under the local being followed the site is, by fields, set by the `let` that
+    /// binds it for [`Self::escape_of_all`] to take: `None` where that is not known.
+    site_under: RefCell<Option<Vec<String>>>,
+    /// For each local being followed, innermost last, where under it the site is, as
+    /// [`Self::site_under`] said: so a use of it in a `parallel` call knows (T-0529).
+    following: RefCell<Vec<Option<Vec<String>>>>,
+    /// Whether the tie walk that filled [`Self::lent`] followed the whole body, so that a
+    /// place it does not name lent is not lent.
+    lent_complete: bool,
     /// Whether a site is being proposed, and whether its value was found lent to another
     /// thread on the way, and where: a lent value goes where it would otherwise if that is a
     /// block's region, but into that block's shared region, which any thread may grow
@@ -1940,6 +1961,10 @@ impl<'a> Cx<'a> {
             stmt_block: ById::default(),
             blocks: ById::default(),
             lent: HashMap::new(),
+            fields_up: RefCell::new(Vec::new()),
+            site_under: RefCell::new(None),
+            following: RefCell::new(Vec::new()),
+            lent_complete: false,
             proposing: std::cell::Cell::new(false),
             lent_seen: std::cell::Cell::new(None),
             passes: HashMap::new(),
@@ -2020,6 +2045,49 @@ impl<'a> Cx<'a> {
                     return matches!(self.body.stmt(*s).kind, hir::StmtKind::Parallel { .. })
                         .then_some(at);
                 }
+            }
+        }
+    }
+
+    /// Whether the use `e` of a local, lent `&mut` to the `parallel` call `call`, leaves the
+    /// site being followed alone: the tie walk, which reads the call's `kills` clause, names
+    /// nothing under the local that the call's thread may grow where the site is (spec
+    /// §22.12, T-0529). `age(&mut w.units)` that kills nothing, or `add_names(&mut w.names)`
+    /// for a site in `w.units`. Not for a value given by value, which the call then owns,
+    /// nor where the walk gave up or the site's place in the local is not known.
+    fn not_grown_by(&self, e: ExprId, call: ExprId) -> bool {
+        let Some((x, used)) = self.fields_of_local(e) else { return false };
+        if !self.lent_complete || self.up.get(&e) == Some(&Up::Expr(call)) {
+            return false;
+        }
+        let following = self.following.borrow();
+        let Some(Some(under)) = following.last() else { return false };
+        let meets = |a: &[String], b: &[String]| a.starts_with(b) || b.starts_with(a);
+        // `&mut w.names` does not reach a site in `w.units` at all.
+        if !meets(&used, under) {
+            return true;
+        }
+        let grown = self.lent.get(&x).map_or(&[][..], Vec::as_slice);
+        !grown.iter().any(|(g, _)| meets(g, under))
+    }
+
+    /// The local `e` reads and the fields it goes through, `w.units`, by value: not through
+    /// a reference or pointer, nor a tuple's element, which a path of fields cannot name.
+    fn fields_of_local(&self, e: ExprId) -> Option<(LocalId, Vec<String>)> {
+        let mut fields = Vec::new();
+        let mut at = e;
+        loop {
+            match self.body.expr(at).kind {
+                hir::ExprKind::Field { base, index } => {
+                    let Ty::Named { sym, .. } = self.body.ty(base) else { return None };
+                    fields.push(self.table.struct_sig(*sym)?.fields.get(index)?.name.clone());
+                    at = base;
+                }
+                hir::ExprKind::Local(x) => {
+                    fields.reverse();
+                    return Some((x, fields));
+                }
+                _ => return None,
             }
         }
     }
@@ -2271,6 +2339,9 @@ impl<'a> Cx<'a> {
                         return Err((format!("kept as `{ty}`"), Some(local.span)));
                     }
                     let block = self.stmt_block.get(s).copied().unwrap_or(block);
+                    // Where in `x` the site is, so only what is lent there sends it on
+                    // (T-0529). An arm's value is the whole of what `top` gives.
+                    *self.site_under.borrow_mut() = Some(self.fields_within(e, held));
                     self.kept_in(self.escape_of(*x, 0), block, top)
                 }
                 hir::StmtKind::Let { .. } => Err(("not kept by `let`".to_owned(), None)),
@@ -2570,13 +2641,31 @@ impl<'a> Cx<'a> {
     /// tuple: where the first that leaves takes it, or else where they all go.
     fn escape_of_all(&self, xs: &[LocalId], depth: u32) -> Escape {
         // Lent to another thread, through a `parallel` block or a function that `lends` it,
-        // however it got there: two threads may grow it at once (spec §22.12).
-        if let Some(at) = xs.iter().find_map(|x| self.lent.get(x)) {
+        // however it got there: two threads may grow it at once (spec §22.12). Only where it
+        // is under what that thread may grow, when the `let` that bound it said where it is
+        // in the local: `w.units` stays when only `w.names` is grown there (T-0529).
+        let under = self.site_under.borrow_mut().take();
+        let meets = |grown: &Vec<String>| match &under {
+            Some(at) => at.starts_with(grown) || grown.starts_with(at),
+            None => true,
+        };
+        let lent = xs.iter().find_map(|x| {
+            self.lent.get(x)?.iter().find(|(grown, _)| meets(grown)).map(|(_, at)| *at)
+        });
+        if let Some(at) = lent {
             if !self.proposing.get() {
-                return Escape::Leaves(("lent to another thread".to_owned(), Some(*at)));
+                return Escape::Leaves(("lent to another thread".to_owned(), Some(at)));
             }
-            self.lent_seen.set(Some(*at));
+            self.lent_seen.set(Some(at));
         }
+        self.following.borrow_mut().push(under);
+        let fate = self.escape_of_uses(xs, depth);
+        self.following.borrow_mut().pop();
+        fate
+    }
+
+    /// Where the uses of `xs` take the value they hold, for [`Self::escape_of_all`].
+    fn escape_of_uses(&self, xs: &[LocalId], depth: u32) -> Escape {
         let mut uses: Vec<ExprId> = self.uses_of_all(xs);
         uses.sort_by_key(|e| (self.body.expr(*e).span.start, e.0));
         let mut returned = false;
@@ -3519,6 +3608,21 @@ impl<'a> Cx<'a> {
         e
     }
 
+    /// The fields under which `held`, which [`Self::holder`] climbed to from `e`, holds
+    /// `e`: those of the struct literals on the way, from `held` down, as far as the first
+    /// holder of another kind, a `Box` or a tuple, whose contents are somewhere under the
+    /// fields so far (T-0529).
+    fn fields_within(&self, e: ExprId, held: ExprId) -> Vec<String> {
+        let mut steps = Vec::new();
+        let mut at = e;
+        while at != held {
+            let Some(Up::Expr(p)) = self.up.get(&at) else { return Vec::new() };
+            steps.push(self.literal_field(*p, at));
+            at = *p;
+        }
+        steps.into_iter().rev().map_while(|f| f).collect()
+    }
+
     /// Whether `parent` holds `e`'s value as its own: what [`Self::holder`] climbs.
     fn holds(&self, parent: ExprId, e: ExprId) -> bool {
         holds_part(self.body, self.res, parent, e)
@@ -3541,6 +3645,33 @@ impl<'a> Cx<'a> {
     /// assigned to, dropped with its block), it is returned, or it leaves, and why and
     /// where. A return is [`Escape::Returned`] only in a result function; elsewhere the
     /// value leaves with it. `depth` bounds following one local into the next.
+    /// The field of struct literal `lit` whose value `e` is, when `lit` is one.
+    fn literal_field(&self, lit: ExprId, e: ExprId) -> Option<String> {
+        let hir::ExprKind::StructLit { ty, fields } = &self.body.expr(lit).kind else {
+            return None;
+        };
+        let i = fields.iter().position(|f| *f == Some(e))?;
+        Some(self.table.struct_sig(*ty)?.fields.get(i)?.name.clone())
+    }
+
+    /// The fields under which the value `top` holds the site being followed, outermost
+    /// first: those of the struct literals it came up through, as long as each holds the
+    /// one before and the last is `top`. Empty when it came up through none, or the chain
+    /// breaks before `top`, which says only that it is somewhere in `top`.
+    fn fields_to(&self, top: ExprId) -> Vec<String> {
+        let chain = self.fields_up.borrow();
+        let mut out = Vec::new();
+        let mut want = top;
+        for (field, child, lit) in chain.iter().rev() {
+            if *lit != want {
+                break;
+            }
+            out.push(field.clone());
+            want = *child;
+        }
+        out
+    }
+
     fn fate(&self, e: ExprId, depth: u32) -> Escape {
         self.fate_as(e, depth, self.is_copy(e))
     }
@@ -3567,7 +3698,7 @@ impl<'a> Cx<'a> {
         // Lent `&mut`, it may be in the shared region of the block it would be in
         // (spec §22.12, D-0161): a site being proposed notes it and follows it on.
         if let Some(call) = self.parallel_call(e) {
-            if !self.lent_shared_to(e, call) {
+            if !self.lent_shared_to(e, call) && !self.not_grown_by(e, call) {
                 let why = ("given to a call in `parallel`".to_owned(), span(call));
                 let by_value = *up == Up::Expr(call);
                 if by_value && copy {
@@ -3586,7 +3717,9 @@ impl<'a> Cx<'a> {
                     hir::StmtKind::Let { local: Some(y), init: Some(init) }
                         if *init == e && !copy && depth < 8 =>
                     {
-                        // Moved into another local, which holds it from here on.
+                        // Moved into another local, which holds it from here on, under the
+                        // fields of the literals it came up through (T-0529).
+                        *self.site_under.borrow_mut() = Some(self.fields_to(e));
                         self.escape_of(*y, depth + 1)
                     }
                     hir::StmtKind::Let { local, .. } => {
@@ -3640,7 +3773,14 @@ impl<'a> Cx<'a> {
                 // copy holds a copy, which leaves `x` where it is.
                 let moved = matches!(self.body.expr(p).kind, hir::ExprKind::Move(_));
                 if (moved || !copy) && self.holds(p, e) {
+                    let field = self.literal_field(p, e);
+                    if let Some(f) = &field {
+                        self.fields_up.borrow_mut().push((f.clone(), e, p));
+                    }
                     let value = self.fate(p, depth);
+                    if field.is_some() {
+                        self.fields_up.borrow_mut().pop();
+                    }
                     // The error a failed call gives `{ e -> … }` is built where the call's
                     // result goes, so the result goes where `e` does too (T-0617).
                     if let hir::ExprKind::Or {
