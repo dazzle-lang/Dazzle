@@ -4342,3 +4342,22 @@ map, a helper's words found when it is made and stored, as a function's are, and
 for byte, held by the edit corpus. What is left, about 130 ms, is the whole program's each
 build: reading the store, `kept`, and putting every file together in memory. Making that
 per edit is a design, written in the task, which stays open.
+
+## An edit puts only its texts into the files: emit C 149 to 12 ms (T-0424; 2026-12-14)
+
+A second edit to the same module now emits C in 12 ms at 100 modules (149 before; the
+build, 0.79 to 0.63 s). Most edits are inside bodies. They leave every piece's name and
+shape as they were, and change only texts: a body, a literal's bytes, a location's value.
+`assemble` decides what goes in which file from shapes alone, so such an edit's files are
+the last build's with those texts replaced. A build that puts the files together records,
+in `modules-<key>/layout`, where each lowered piece's text went, with what that is
+conditional on: the lowered modules, a hash of the rest of `assemble`'s inputs, the renames,
+and each file's stamp. The next build checks those and the shapes, and then finds each old
+text exactly once in each of its files and puts the new one there. Reading the store,
+`kept` and `assemble` are not done at all. A store is only safe to reuse this way once it
+is closed (`kept` keeps all of it), which the first edit after a whole build is not, so
+that build takes the slow way and records it. The store is split, so a fast build rewrites
+only the pieces it lowered. `DZ_INCREMENTAL=verify` puts the files together as well and
+compares, and the edit corpus has second-edit scenarios that say whether the fast way must
+run. An edit that moves lines changes location names and takes the slow way, and above a
+generic item it also lowers far more than its module: T-0650.

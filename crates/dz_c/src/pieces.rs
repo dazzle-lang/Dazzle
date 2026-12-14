@@ -40,11 +40,7 @@ pub struct FnPiece {
 
 impl FnPiece {
     pub fn new(module: String, instance: bool, proto: String, def: String, inline: u8) -> Self {
-        // Each once, then sorted: a body repeats its words many times over.
-        let mut found: Vec<&str> =
-            idents(&proto).chain(idents(&def)).collect::<FastSet<&str>>().into_iter().collect();
-        found.sort_unstable();
-        let words = found.join(" ");
+        let words = words_of(&proto, &def);
         FnPiece { module, instance, proto, def, inline, words }
     }
 
@@ -68,12 +64,23 @@ pub struct Helper {
 
 impl Helper {
     pub fn new(proto: String, def: String, copied: bool) -> Self {
-        let mut found: Vec<&str> =
-            idents(&proto).chain(idents(&def)).collect::<FastSet<&str>>().into_iter().collect();
-        found.sort_unstable();
-        let words = found.join(" ");
+        let words = words_of(&proto, &def);
         Helper { proto, def, copied, words }
     }
+}
+
+/// The words of a prototype and a definition that can name a piece, each once, sorted,
+/// separated by spaces. Not a number: a constant edited leaves what a body names as it was,
+/// and so its files' structure (T-0424, `layout`).
+fn words_of(proto: &str, def: &str) -> String {
+    // Each once, then sorted: a body repeats its words many times over.
+    let mut found: Vec<&str> = crate::layout::names(proto)
+        .chain(crate::layout::names(def))
+        .collect::<FastSet<&str>>()
+        .into_iter()
+        .collect();
+    found.sort_unstable();
+    found.join(" ")
 }
 
 /// Everything files are put together from, by C name.
@@ -257,6 +264,34 @@ impl Pieces {
         self
     }
 
+    /// The name of every piece, whatever its kind.
+    pub(crate) fn names(&self) -> FastSet<&str> {
+        (self.fns.keys())
+            .chain(self.helpers.keys())
+            .chain(self.tables.keys())
+            .chain(self.natives.keys())
+            .chain(self.types.keys())
+            .chain(self.strings.keys())
+            .chain(self.locations.keys())
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// These pieces but those of `other`'s kinds and names.
+    pub(crate) fn without(mut self, other: &Pieces) -> Pieces {
+        fn drop<V, W>(map: &mut BTreeMap<String, V>, other: &BTreeMap<String, W>) {
+            map.retain(|k, _| !other.contains_key(k));
+        }
+        drop(&mut self.fns, &other.fns);
+        drop(&mut self.helpers, &other.helpers);
+        drop(&mut self.tables, &other.tables);
+        drop(&mut self.natives, &other.natives);
+        drop(&mut self.types, &other.types);
+        drop(&mut self.strings, &other.strings);
+        drop(&mut self.locations, &other.locations);
+        self
+    }
+
     /// `newer`'s pieces put in this, each replacing one of the same name: what `newer.merge(self)`
     /// makes, inserting only `newer`'s few rather than every one of this store's (T-0424).
     pub fn overlaid(mut self, newer: Pieces) -> Pieces {
@@ -396,6 +431,127 @@ impl Pieces {
     }
 }
 
+/// A text of a piece's own in a file, which an edit inside a body changes while the file's
+/// structure stays as it was (T-0424): a function's definition, in its module's file or the
+/// instance file that owns it; a copy of an `#[inline]` function or a helper; a literal's
+/// line; a location's line. Each is whole lines, so a file's `#line` renames rename it as
+/// they would alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Text {
+    Def,
+    Copy,
+    String,
+    Location,
+}
+
+/// Where [`assemble`] put each piece it was asked to track: its name, which of its texts, and
+/// the index of the file in the list it gave back.
+pub type Places<'p> = Vec<(&'p str, Text, usize)>;
+
+/// A copied helper as each file that names it holds it: its declaration, and its definition.
+pub(crate) fn helper_copy(h: &Helper) -> (String, String) {
+    let (line, head, rest) = helper_parts(h);
+    // A cold path is kept out of line on purpose, and gcc warns at `inline` with `noinline`
+    // on the same function.
+    let inline = if head.starts_with("DZ_COLD ") { "" } else { "inline " };
+    let proto = format!("static {inline}{};", head.trim_end_matches(" {"));
+    (proto, format!("{line}static {inline}{head}\n{rest}"))
+}
+
+/// A helper that keeps a `static` of its own, as the glue holds it.
+fn helper_in_glue(h: &Helper) -> String {
+    let (line, head, rest) = helper_parts(h);
+    format!("{line}{head}\n{rest}\n")
+}
+
+/// A helper's definition as its `#line`, its head and the rest.
+fn helper_parts(h: &Helper) -> (&str, &str, &str) {
+    // A `#line` before the head, naming the declaration the helper is for (T-0410), stays in
+    // front of it.
+    let (line, def) = match h.def.strip_prefix("#line ") {
+        Some(after) => {
+            let end = after.find('\n').map_or(h.def.len(), |i| "#line ".len() + i + 1);
+            h.def.split_at(end)
+        }
+        None => ("", h.def.as_str()),
+    };
+    let (head, rest) = def.split_once('\n').unwrap_or((def, ""));
+    // A function of the glue is called from every file, so it is not `static`.
+    let head = match head.strip_prefix("static ") {
+        Some(s) if head.ends_with('{') => s,
+        _ => head,
+    };
+    (line, head, rest)
+}
+
+/// An `#[inline]` function as each file that names it holds it.
+fn fn_copy(f: &FnPiece) -> (String, String) {
+    let kw = if f.inline == 2 { "DZ_INLINE" } else { "inline" };
+    let head = format!("{} {{", f.proto);
+    let def = f.def.replacen(&head, &format!("static {kw} {head}"), 1);
+    (format!("static {kw} {};", f.proto), def)
+}
+
+fn string_line(name: &str, text: &str) -> String {
+    format!("static const char {name}[] = {text};\n")
+}
+
+fn location_line(name: &str, value: &str) -> String {
+    format!("static const dz_SourceLocation {name} = {value};\n")
+}
+
+/// The runtime's two files, the same in every program.
+pub(crate) fn runtime_files() -> Vec<(String, String)> {
+    vec![
+        ("dz_rt.h".to_owned(), crate::runtime::RT_H.to_owned()),
+        ("dz_rt.c".to_owned(), crate::runtime::RT_C.to_owned()),
+    ]
+}
+
+/// What every file starts with: every C header the program imports. What a file names of
+/// them is decided by the program's imports, not by which bodies were lowered (spec §15.1).
+pub(crate) fn prelude(ws: &Workspace) -> String {
+    let mut prelude = String::from(
+        "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_rt.h\"\n",
+    );
+    let mut headers: BTreeSet<&str> = BTreeSet::new();
+    let mut tags: BTreeSet<String> = BTreeSet::new();
+    for m in ws.modules() {
+        if let Some(f) = &m.foreign {
+            // A C++ header is C++'s alone: the C reaches it through wrappers, laying out its
+            // classes itself, and declares the tags of the handles it passes (T-0352).
+            if f.header.cpp {
+                tags.extend(crate::wrap::handle_tags(&f.header));
+            } else {
+                headers.extend(f.header.requested.iter().map(String::as_str));
+            }
+        }
+    }
+    for h in headers {
+        let _ = writeln!(prelude, "#include <{h}>");
+    }
+    for t in tags {
+        let _ = writeln!(prelude, "{t}");
+    }
+    prelude
+}
+
+impl Pieces {
+    /// `which` of `name`'s texts, as [`assemble`] puts it in a file; `None` if it has none.
+    pub(crate) fn text(&self, which: Text, name: &str) -> Option<String> {
+        match which {
+            Text::Def => self.fns.get(name).map(|f| format!("{}\n", f.def)),
+            // As `assemble` makes them: a helper's copy, unless a function has its name.
+            Text::Copy => match self.fns.get(name) {
+                Some(f) => Some(format!("{}\n", fn_copy(f).1)),
+                None => self.helpers.get(name).map(|h| format!("{}\n", helper_copy(h).1)),
+            },
+            Text::String => self.strings.get(name).map(|s| string_line(name, s)),
+            Text::Location => self.locations.get(name).map(|l| location_line(name, l)),
+        }
+    }
+}
+
 /// The files the program's C is: the runtime, each module's own functions in `<module>.c`,
 /// each instance in the `.inst.c` of the first module, in `order`, whose code needs it, and
 /// the glue. Each file declares and defines what it names, and nothing else, so each module's
@@ -405,7 +561,8 @@ pub fn assemble<'p>(
     order: &[ModuleId],
     p: &'p Pieces,
     program: &Program,
-) -> (Vec<(String, String)>, Vec<String>) {
+    track: &FastSet<&str>,
+) -> (Vec<(String, String)>, Vec<String>, Places<'p>) {
     // The functions, trait tables and statics a file can name are declared in the file
     // itself, only those it names, as are the types it names; there is no header.
     let mut decls: Vec<String> = Vec::new();
@@ -452,31 +609,14 @@ pub fn assemble<'p>(
     glue.push('\n');
     // By name, looked up for every word of every file; a file takes what it needs of it in
     // name order (`needed` below), so the map's own order is never seen (T-0424).
-    let mut inline_defs: FastMap<&str, (String, String)> = FastMap::default();
+    let mut inline_defs: FastMap<&'p str, (String, String)> = FastMap::default();
+    let mut glue_helpers: Vec<&'p str> = Vec::new();
     for (name, h) in &p.helpers {
-        // A `#line` before the head, naming the declaration the helper is for (T-0410),
-        // stays in front of it.
-        let (line, def) = match h.def.strip_prefix("#line ") {
-            Some(after) => {
-                let end = after.find('\n').map_or(h.def.len(), |i| "#line ".len() + i + 1);
-                h.def.split_at(end)
-            }
-            None => ("", h.def.as_str()),
-        };
-        let (head, rest) = def.split_once('\n').unwrap_or((def, ""));
-        // A function of the glue is called from every file, so it is not `static`.
-        let head = match head.strip_prefix("static ") {
-            Some(s) if head.ends_with('{') => s,
-            _ => head,
-        };
         if h.copied {
-            // A cold path is kept out of line on purpose, and gcc warns at `inline` with
-            // `noinline` on the same function.
-            let inline = if head.starts_with("DZ_COLD ") { "" } else { "inline " };
-            let proto = format!("static {inline}{};", head.trim_end_matches(" {"));
-            inline_defs.insert(name, (proto, format!("{line}static {inline}{head}\n{rest}")));
+            inline_defs.insert(name, helper_copy(h));
         } else if !h.def.is_empty() {
-            let _ = write!(glue, "{line}{head}\n{rest}\n");
+            glue.push_str(&helper_in_glue(h));
+            glue_helpers.push(name);
         }
     }
     // What follows is the glue's own, with no Dazzle declaration to name, after helpers that
@@ -499,10 +639,7 @@ pub fn assemble<'p>(
     let mut instances: FastMap<&str, &str> = FastMap::default();
     for (name, f) in &p.fns {
         if f.inline != 0 {
-            let kw = if f.inline == 2 { "DZ_INLINE" } else { "inline" };
-            let head = format!("{} {{", f.proto);
-            let def = f.def.replacen(&head, &format!("static {kw} {head}"), 1);
-            inline_defs.insert(name, (format!("static {kw} {};", f.proto), def));
+            inline_defs.insert(name, fn_copy(f));
         } else if f.instance {
             instances.insert(name, &f.def);
         } else {
@@ -539,7 +676,7 @@ pub fn assemble<'p>(
         let text = words.get(n).copied().or_else(|| helper_words.get(n).map(String::as_str));
         text.unwrap_or("").split(' ').filter(|w| !w.is_empty())
     };
-    let links: FastMap<&str, Vec<&str>> = (instances.keys().copied())
+    let links: FastMap<&'p str, Vec<&'p str>> = (instances.keys().copied())
         .chain(inline_defs.keys().copied())
         .map(|n| (n, inline_words(n).filter_map(link_of).collect()))
         .collect();
@@ -590,34 +727,9 @@ pub fn assemble<'p>(
         glue.push_str(def);
     }
 
-    let rt_c = crate::runtime::RT_C.to_owned();
-    let mut files =
-        vec![("dz_rt.h".to_owned(), crate::runtime::RT_H.to_owned()), ("dz_rt.c".to_owned(), rt_c)];
+    let mut files = runtime_files();
     let mut sources = vec!["dz_rt.c".to_owned()];
-    // Every C header the program imports, in every file: what it names of them is decided by
-    // the program's imports, not by which bodies were lowered (spec §15.1).
-    let mut prelude = String::from(
-        "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_rt.h\"\n",
-    );
-    let mut headers: BTreeSet<&str> = BTreeSet::new();
-    let mut tags: BTreeSet<String> = BTreeSet::new();
-    for m in ws.modules() {
-        if let Some(f) = &m.foreign {
-            // A C++ header is C++'s alone: the C reaches it through wrappers, laying out its
-            // classes itself, and declares the tags of the handles it passes (T-0352).
-            if f.header.cpp {
-                tags.extend(crate::wrap::handle_tags(&f.header));
-            } else {
-                headers.extend(f.header.requested.iter().map(String::as_str));
-            }
-        }
-    }
-    for h in headers {
-        let _ = writeln!(prelude, "#include <{h}>");
-    }
-    for t in tags {
-        let _ = writeln!(prelude, "{t}");
-    }
+    let prelude = prelude(ws);
     // Each declaration by the name it declares, so a file finds those it names by its names
     // rather than by asking every declaration of the program; those with no name found go in
     // every file.
@@ -636,9 +748,9 @@ pub fn assemble<'p>(
         strings: Vec<&'t str>,
         types: Vec<&'t str>,
     }
-    let strings: FastMap<&str, Line> = (p.strings.iter())
+    let strings: FastMap<&'p str, Line<'p>> = (p.strings.iter())
         .map(|(n, s)| {
-            let text = format!("static const char {n}[] = {s};\n");
+            let text = string_line(n, s);
             let types = type_words(&text);
             (n.as_str(), Line { text, strings: Vec::new(), types })
         })
@@ -646,9 +758,9 @@ pub fn assemble<'p>(
     // The words around a location's name and value are the same in every line, so their
     // types are found once, and only the name and value scanned (T-0424).
     let location_types = type_words("static const dz_SourceLocation");
-    let locations: FastMap<&str, Line> = (p.locations.iter())
+    let locations: FastMap<&'p str, Line<'p>> = (p.locations.iter())
         .map(|(n, l)| {
-            let text = format!("static const dz_SourceLocation {n} = {l};\n");
+            let text = location_line(n, l);
             let names: Vec<&str> =
                 idents(l).filter_map(|w| strings.get_key_value(w).map(|(k, _)| *k)).collect();
             let mut types = location_types.clone();
@@ -658,72 +770,88 @@ pub fn assemble<'p>(
             (n.as_str(), Line { text, strings: names, types })
         })
         .collect();
-    // A file: `body`, whose words are `names`.
-    let assemble_file = one_lifetime(|body: &str, mut names: FastSet<&str>| -> String {
-        // The copies the file's text needs, declared, then defined, ahead of the rest of it.
-        let mut needed: BTreeSet<&str> = BTreeSet::new();
-        let mut todo: Vec<&str> =
-            names.iter().filter_map(|&w| inline_defs.get_key_value(w).map(|(k, _)| *k)).collect();
-        while let Some(n) = todo.pop() {
-            if needed.insert(n) {
-                todo.extend(links[n].iter().copied().filter(|w| inline_defs.contains_key(w)));
+    // A file: `body`, whose words are `names`, and where in it each piece `track` holds put
+    // text of its own: a literal, a location or a copy (the body's are its caller's to say).
+    let assemble_file = one_lifetime(
+        |body: &str, mut names: FastSet<&str>, placed: &mut Vec<(Text, &'p str)>| -> String {
+            // The copies the file's text needs, declared, then defined, ahead of the rest of it.
+            let mut needed: BTreeSet<&'p str> = BTreeSet::new();
+            let mut todo: Vec<&'p str> = names
+                .iter()
+                .filter_map(|&w| inline_defs.get_key_value(w).map(|(k, _)| *k))
+                .collect();
+            while let Some(n) = todo.pop() {
+                if needed.insert(n) {
+                    todo.extend(links[n].iter().copied().filter(|w| inline_defs.contains_key(w)));
+                }
             }
-        }
-        for n in &needed {
-            names.extend(inline_words(n));
-        }
-        let mut text = String::new();
-        let mut types: Vec<&str> = names.iter().filter_map(|w| type_deps.key(w)).collect();
-        // The declarations the file names, in the order sorted above.
-        let mut named_decls: Vec<usize> = everywhere.clone();
-        for n in &names {
-            if let Some(at) = decl_at.get(n) {
-                named_decls.extend(at.iter().copied());
+            for n in &needed {
+                names.extend(inline_words(n));
             }
-        }
-        named_decls.sort_unstable();
-        named_decls.dedup();
-        for i in named_decls {
-            text.push_str(decls[i].1);
+            let mut text = String::new();
+            let mut types: Vec<&str> = names.iter().filter_map(|w| type_deps.key(w)).collect();
+            // The declarations the file names, in the order sorted above.
+            let mut named_decls: Vec<usize> = everywhere.clone();
+            for n in &names {
+                if let Some(at) = decl_at.get(n) {
+                    named_decls.extend(at.iter().copied());
+                }
+            }
+            named_decls.sort_unstable();
+            named_decls.dedup();
+            for i in named_decls {
+                text.push_str(decls[i].1);
+                text.push('\n');
+                types.extend(decl_types[i].iter().copied());
+            }
+            // The source locations this file names, each defined once in it, after the strings
+            // they point at (`Gen::location`).
+            let mut locs: Vec<(&'p str, &Line)> = names
+                .iter()
+                .filter_map(|w| locations.get_key_value(*w).map(|(k, l)| (*k, l)))
+                .collect();
+            locs.sort_unstable_by_key(|(n, _)| *n);
+            // The literals this file names, each defined once in it.
+            let mut used: Vec<(&'p str, &Line)> = (names.iter().copied())
+                .chain(locs.iter().flat_map(|(_, l)| l.strings.iter().copied()))
+                .filter_map(|w| strings.get_key_value(w).map(|(k, l)| (*k, l)))
+                .collect();
+            used.sort_unstable_by_key(|(n, _)| *n);
+            used.dedup_by_key(|(n, _)| *n);
+            for (n, l) in &used {
+                text.push_str(&l.text);
+                types.extend(l.types.iter().copied());
+                if track.contains(n) {
+                    placed.push((Text::String, n));
+                }
+            }
+            for (n, l) in &locs {
+                text.push_str(&l.text);
+                types.extend(l.types.iter().copied());
+                if track.contains(n) {
+                    placed.push((Text::Location, n));
+                }
+            }
             text.push('\n');
-            types.extend(decl_types[i].iter().copied());
-        }
-        // The source locations this file names, each defined once in it, after the strings
-        // they point at (`Gen::location`).
-        let mut locs: Vec<(&str, &Line)> =
-            names.iter().filter_map(|w| locations.get_key_value(w).map(|(k, l)| (*k, l))).collect();
-        locs.sort_unstable_by_key(|(n, _)| *n);
-        // The literals this file names, each defined once in it.
-        let mut used: Vec<(&str, &Line)> = (names.iter().copied())
-            .chain(locs.iter().flat_map(|(_, l)| l.strings.iter().copied()))
-            .filter_map(|w| strings.get_key_value(w).map(|(k, l)| (*k, l)))
-            .collect();
-        used.sort_unstable_by_key(|(n, _)| *n);
-        used.dedup_by_key(|(n, _)| *n);
-        for (_, l) in &used {
-            text.push_str(&l.text);
-            types.extend(l.types.iter().copied());
-        }
-        for (_, l) in &locs {
-            text.push_str(&l.text);
-            types.extend(l.types.iter().copied());
-        }
-        text.push('\n');
-        for n in &needed {
-            text.push_str(&inline_defs[*n].0);
-            text.push('\n');
-        }
-        if !needed.is_empty() {
-            text.push('\n');
-        }
-        for n in &needed {
-            text.push_str(&inline_defs[*n].1);
-            text.push('\n');
-        }
-        text.push_str(body);
-        // Then the types all of that names, ahead of it.
-        format!("{prelude}{}\n{text}", section(&type_deps, types))
-    });
+            for n in &needed {
+                text.push_str(&inline_defs[*n].0);
+                text.push('\n');
+            }
+            if !needed.is_empty() {
+                text.push('\n');
+            }
+            for n in &needed {
+                text.push_str(&inline_defs[*n].1);
+                text.push('\n');
+                if track.contains(n) {
+                    placed.push((Text::Copy, n));
+                }
+            }
+            text.push_str(body);
+            // Then the types all of that names, ahead of it.
+            format!("{prelude}{}\n{text}", section(&type_deps, types))
+        },
+    );
     // Each file is put together on its own, from what is above, so the files are made on
     // every core: they are tens of megabytes of C in a large program (T-0403).
     let mut by_file: Vec<(String, Vec<(&str, &str)>)> = by_file.into_iter().collect();
@@ -732,20 +860,37 @@ pub fn assemble<'p>(
     }
     let made = in_parallel(&by_file, |(_, fns)| {
         let mut body = String::new();
-        for (_, def) in fns {
+        let mut placed = Vec::new();
+        for (name, def) in fns {
             body.push_str(def);
             body.push('\n');
+            if track.contains(name) {
+                placed.push((Text::Def, *name));
+            }
         }
-        assemble_file(&body, file_words(fns))
+        let text = assemble_file(&body, file_words(fns), &mut placed);
+        (text, placed)
     });
-    for ((file, _), text) in by_file.into_iter().zip(made) {
+    let mut places: Places<'p> = Vec::new();
+    for ((file, _), (text, placed)) in by_file.into_iter().zip(made) {
+        places.extend(placed.into_iter().map(|(t, n)| (n, t, files.len())));
         files.push((file.clone(), text));
         sources.push(file);
     }
-    let glue = here_lines(&assemble_file(&glue, words_of(&[&glue])), "dz_glue.c");
+    // The glue's own texts are never put in again alone (its `#line`s count its lines), so
+    // what of `track` it holds is only noted as there.
+    let mut placed: Vec<(Text, &'p str)> = Vec::new();
+    for n in glue_helpers.iter().chain(glue_instances.iter().map(|(n, _)| n)) {
+        if track.contains(n) {
+            placed.push((Text::Def, n));
+        }
+    }
+    let glue = assemble_file(&glue, words_of(&[&glue]), &mut placed);
+    let glue = here_lines(&glue, "dz_glue.c");
+    places.extend(placed.into_iter().map(|(t, n)| (n, t, files.len())));
     files.push(("dz_glue.c".to_owned(), glue));
     sources.push("dz_glue.c".to_owned());
-    (files, sources)
+    (files, sources, places)
 }
 
 /// A line that [`here_lines`] makes a `#line` naming the file's own next line.
@@ -816,7 +961,9 @@ fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
 
 /// `f`, its names all of one lifetime: a closure's parameters are each of any lifetime
 /// otherwise, which the names a file gathers from the pieces and from its own text are not.
-fn one_lifetime<'a, F: Fn(&str, FastSet<&'a str>) -> String>(f: F) -> F {
+fn one_lifetime<'a, 'p, F: Fn(&str, FastSet<&'a str>, &mut Vec<(Text, &'p str)>) -> String>(
+    f: F,
+) -> F {
     f
 }
 

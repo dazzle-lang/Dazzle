@@ -58,19 +58,27 @@ fn dz(dir: &Path, incremental: Option<&str>) -> Output {
 }
 
 /// The store of the pieces the last build's C was put together from, with the library's
-/// `* 2` made `* 3`, the same length.
+/// `* 2` made `* 3`, the same length. The store is in two parts, the pieces the build lowered
+/// and the rest (T-0424), and the library's is in whichever the last build left it in.
 fn tamper(dir: &Path) {
     let objects = dir.join("build/c/obj/dz");
     let store = std::fs::read_dir(&objects)
         .unwrap()
         .flatten()
-        .map(|e| e.path().join("pieces"))
-        .find(|p| p.is_file())
-        .expect("the store of pieces");
-    let text = std::fs::read_to_string(&store).unwrap();
-    let changed = text.replacen("((uint32_t)2)", "((uint32_t)3)", 1);
-    assert_ne!(text, changed, "the library's piece multiplies by two");
-    std::fs::write(&store, changed).unwrap();
+        .find(|e| e.path().join("pieces").is_file())
+        .expect("the store of pieces")
+        .path();
+    let mut found = false;
+    for part in ["pieces", "pieces.lowered"] {
+        let Ok(text) = std::fs::read_to_string(store.join(part)) else { continue };
+        let changed = text.replacen("((uint32_t)2)", "((uint32_t)3)", 1);
+        if changed != text {
+            std::fs::write(store.join(part), changed).unwrap();
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "the library's piece multiplies by two");
 }
 
 #[test]

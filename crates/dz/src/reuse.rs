@@ -178,9 +178,20 @@ impl Records {
         Some(dz_driver::Plan { modules, whole })
     }
 
-    /// The store of every piece the last build's files were put together from (T-0349).
+    /// The store of every piece the last build's files were put together from (T-0349), in
+    /// two parts: those it lowered, and the rest, which a build that puts only its texts into
+    /// the files leaves as they were (T-0424).
     fn store_path(&self) -> PathBuf {
         self.dir.join("pieces")
+    }
+
+    fn lowered_path(&self) -> PathBuf {
+        self.dir.join("pieces.lowered")
+    }
+
+    /// Where the last build put the pieces it lowered in its files (`dz_c::Layout`).
+    fn layout_path(&self) -> PathBuf {
+        self.dir.join("layout")
     }
 
     /// The modules whose ownership, instances and C this build must work out again, or
@@ -216,7 +227,8 @@ impl Records {
                 continue;
             };
             // A foreign module has no pieces; every other one's are in the store.
-            let pieces_hold = m.foreign.is_some() || self.store_path().is_file();
+            let pieces_hold = m.foreign.is_some()
+                || (self.store_path().is_file() && self.lowered_path().is_file());
             if record.interface != self.interface(ws, map, files, m.id) {
                 reached.insert(m.id);
             }
@@ -300,7 +312,7 @@ impl Records {
         analysis: &crate::build::Analysis,
         placements: &dz_flow::placement::Placements,
         placed: Option<&HashSet<ModuleId>>,
-        pieces: &dz_c::Pieces,
+        (store, layout): (&dz_c::Store, Option<&dz_c::Layout>),
         lowered: &[(ModuleId, u64)],
         reflects: bool,
     ) -> Option<()> {
@@ -318,7 +330,16 @@ impl Records {
         let answered: HashSet<ModuleId> = written.keys().copied().collect();
         let answers = Answers::of(&analysis.files, res, hir, table, placements, &answered);
         std::fs::create_dir_all(&self.dir).ok()?;
-        crate::shared::write(&self.store_path(), pieces.to_text().as_bytes()).ok()?;
+        // The layout goes first and comes back last: one beside a store it does not describe
+        // would be taken for it.
+        let _ = std::fs::remove_file(self.layout_path());
+        if let Some(rest) = &store.rest {
+            crate::shared::write(&self.store_path(), rest.to_text().as_bytes()).ok()?;
+        }
+        crate::shared::write(&self.lowered_path(), store.lowered.to_text().as_bytes()).ok()?;
+        if let Some(layout) = layout {
+            crate::shared::write(&self.layout_path(), layout.to_text().as_bytes()).ok()?;
+        }
         for m in ws.modules().filter(|m| m.foreign.is_some()) {
             let text = self.head(analysis, &facts, &answers, m.id, false);
             self.finish(analysis, m.id, text)?;
@@ -400,7 +421,18 @@ impl Records {
     /// Every piece the last C build's files were put together from; `None` if it cannot be
     /// read, and the whole program must be lowered.
     pub fn store(&self) -> Option<dz_c::Pieces> {
-        dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)
+        let rest = dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)?;
+        Some(rest.overlaid(self.lowered_store()?))
+    }
+
+    /// The pieces the last build lowered, which a splice compares this build's with.
+    pub fn lowered_store(&self) -> Option<dz_c::Pieces> {
+        dz_c::Pieces::from_text(&std::fs::read_to_string(self.lowered_path()).ok()?)
+    }
+
+    /// Where the last build put the pieces it lowered, if it could say.
+    pub fn layout(&self) -> Option<dz_c::Layout> {
+        dz_c::Layout::from_text(&std::fs::read_to_string(self.layout_path()).ok()?)
     }
 
     /// The kept modules that must be lowered too, as what their callees' C says of them

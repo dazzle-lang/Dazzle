@@ -516,7 +516,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
-- **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
@@ -525,3 +524,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
+- **[T-0650](tasks/T-0650-edit-that-moves-lines-in-one.md)** An edit that moves lines in a leaf module costs an incremental build 2.1 s where a constant's edit costs 0.6 s · bug, incremental

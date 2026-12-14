@@ -37,6 +37,7 @@ mod effects;
 mod fast;
 mod glue;
 mod ir;
+mod layout;
 mod lower;
 mod moved;
 mod num;
@@ -47,6 +48,7 @@ mod runtime;
 mod types;
 mod wrap;
 
+pub use layout::Layout;
 pub use pieces::Pieces;
 use pieces::{FnPiece, Helper, Program};
 use types::{sanitize, Types};
@@ -73,13 +75,23 @@ pub struct Emitted {
     pub diagnostics: dz_diag::Diagnostics,
     /// Every piece the files were put together from, which the next build that lowers only
     /// some modules takes the others' from (T-0349).
-    pub pieces: Pieces,
+    pub store: Store,
     /// Each module lowered, and a fingerprint of what its callers' C reads of it beyond its
     /// signatures.
     pub facts: Vec<(ModuleId, u64)>,
     /// The program reads the type table, whose numbering is the whole program's: a build
     /// lowers every module of it.
     pub reflects: bool,
+    /// Where each piece lowered is in the files, for the next build to put its texts in alone
+    /// (T-0424); none when the next build could not.
+    pub layout: Option<Layout>,
+}
+
+/// The pieces as the store keeps them (T-0424): those lowered, and the rest, which a build
+/// that put only its texts in leaves as the last build wrote them (`None`).
+pub struct Store {
+    pub rest: Option<Pieces>,
+    pub lowered: Pieces,
 }
 
 /// What is being built (spec §19 M14, M15): the program, or the binary `dz test` or
@@ -269,8 +281,10 @@ fn c_string_text(text: &str) -> String {
     out
 }
 
+/// Lowers the modules `lower_only` holds, or every module, to pieces (T-0349); the files
+/// are put together from them by [`put_together`] or [`Lowered::spliced`].
 #[allow(clippy::too_many_arguments)]
-pub fn emit(
+pub fn lower(
     ws: &Workspace,
     res: &Resolution,
     table: &TypeTable,
@@ -284,9 +298,8 @@ pub fn emit(
     placements: Option<&dz_flow::placement::Placements>,
     mode: Mode,
     lower_only: Option<&HashSet<ModuleId>>,
-    kept: Option<Pieces>,
     profile: Option<&str>,
-) -> Emitted {
+) -> Lowered {
     let harnessed: &[SymbolId] = match mode {
         Mode::Program => &[],
         Mode::Tests => &table.tests,
@@ -553,20 +566,6 @@ pub fn emit(
         tail,
     };
 
-    // What the modules not lowered now are made of, from the last build's pieces (T-0349).
-    if let Some(earlier) = kept {
-        let stems: Vec<String> =
-            lowered.iter().map(|m| ws.module(*m).name.replace("::", "_")).collect();
-        fresh = earlier.kept(&stems.iter().map(String::as_str).collect()).overlaid(fresh);
-    }
-    let (mut files, sources) = pieces::assemble(ws, &module_order(ws), &fresh, &program);
-    // The profiler's runtime is in every profiled program's header, and in no other (T-0510).
-    if let Some(path) = &g.profile {
-        if let Some((_, h)) = files.iter_mut().find(|(n, _)| n == "dz_rt.h") {
-            let path = c_string_text(path);
-            *h = format!("#define DZ_PROFILE 1\n#define DZ_PROFILE_PATH \"{path}\"\n{h}");
-        }
-    }
     let reflects = !g.reflect.is_empty();
     let mut diagnostics = dz_diag::Diagnostics::new();
     if let Some(m) = g.no_main {
@@ -595,7 +594,175 @@ pub fn emit(
             "this is a gap in the compiler, not a mistake in the program: please report it",
         ));
     }
-    Emitted { files, sources, diagnostics, pieces: fresh, facts: records, reflects }
+    let mut stems: Vec<String> =
+        lowered.iter().map(|m| ws.module(*m).name.replace("::", "_")).collect();
+    stems.sort();
+    let order = module_order(ws);
+    // Everything the files are put together from that is not a piece (T-0424).
+    let context = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        for m in &order {
+            ws.module(*m).name.hash(&mut h);
+        }
+        pieces::prelude(ws).hash(&mut h);
+        (&program.entry, &program.globals, &program.externs).hash(&mut h);
+        (&program.type_table, &program.tail, &g.profile).hash(&mut h);
+        h.finish()
+    };
+    Lowered {
+        fresh,
+        program,
+        profile: g.profile,
+        diagnostics,
+        facts: records,
+        reflects,
+        whole: lower_only.is_none(),
+        stems,
+        order,
+        context,
+    }
+}
+
+/// What lowering made of the modules it lowered, before the files are put together from it
+/// (T-0424): [`put_together`] does, with the last build's pieces of the others, or
+/// [`Lowered::spliced`] puts only its texts into the files of the last build.
+pub struct Lowered {
+    fresh: Pieces,
+    program: Program,
+    profile: Option<String>,
+    diagnostics: dz_diag::Diagnostics,
+    facts: Vec<(ModuleId, u64)>,
+    reflects: bool,
+    /// Every module was lowered.
+    whole: bool,
+    /// The modules lowered, as their files' stems, sorted.
+    stems: Vec<String>,
+    order: Vec<ModuleId>,
+    /// A hash of everything else the files are made of: the modules' order, the headers
+    /// they include, the program's statics, type table and entry, the profiler.
+    context: u64,
+}
+
+impl Lowered {
+    /// Each module lowered, and a fingerprint of what its callers' C reads of it beyond its
+    /// signatures.
+    pub fn facts(&self) -> &[(ModuleId, u64)] {
+        &self.facts
+    }
+
+    /// The program reads the type table, whose numbering is the whole program's.
+    pub fn reflects(&self) -> bool {
+        self.reflects
+    }
+
+    /// The runtime's header, with the profiler's settings in a profiled program (T-0510).
+    fn header(&self) -> (String, String) {
+        let (name, mut text) = pieces::runtime_files().swap_remove(0);
+        if let Some(path) = &self.profile {
+            let path = c_string_text(path);
+            text = format!("#define DZ_PROFILE 1\n#define DZ_PROFILE_PATH \"{path}\"\n{text}");
+        }
+        (name, text)
+    }
+
+    /// The files of the build `layout` describes with only this lowering's texts put in, if
+    /// that is what putting them together again would make (T-0424): `layout` lowered the same
+    /// modules, around pieces closed under [`Pieces::kept`], from the same context, and
+    /// `earlier` is what it lowered, each piece the same as one here but for its texts. Each
+    /// changed text is put in for the one before it in every file that holds it, `read` giving
+    /// a file's text on disk and `rename` its `#line`s' renames; a file of the glue, or a text
+    /// that is not there once, and nothing is. What is given back is every file changed, by
+    /// its index in `layout`, as it is to be written, and the build's files with the header's
+    /// text, for the objects' keys.
+    pub fn spliced(
+        &self,
+        layout: &Layout,
+        earlier: &Pieces,
+        read: &dyn Fn(&str) -> Option<String>,
+        rename: &dyn Fn(&str) -> String,
+    ) -> Option<(Emitted, Vec<(usize, String)>)> {
+        if self.whole
+            || !layout.closed
+            || layout.stems != self.stems
+            || layout.context != self.context
+        {
+            return None;
+        }
+        let changed = layout::splice(layout, earlier, &self.fresh, read, rename)?;
+        let header = self.header();
+        let files = layout
+            .files
+            .iter()
+            .map(
+                |(n, _, _)| {
+                    if *n == header.0 {
+                        header.clone()
+                    } else {
+                        (n.clone(), String::new())
+                    }
+                },
+            )
+            .collect();
+        let mut next = layout.clone();
+        next.files.iter_mut().for_each(|f| (f.1, f.2) = (0, 0));
+        let emitted = Emitted {
+            files,
+            sources: layout.sources.clone(),
+            diagnostics: self.diagnostics.clone(),
+            store: Store { rest: None, lowered: self.fresh.clone() },
+            facts: self.facts.clone(),
+            reflects: self.reflects,
+            layout: Some(next),
+        };
+        Some((emitted, changed))
+    }
+}
+
+/// The files put together from what `lowered` made and, when it lowered only some modules,
+/// what the last build's pieces, `earlier`, keep of the others (T-0349).
+pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -> Emitted {
+    let header = lowered.header();
+    let Lowered {
+        fresh, program, diagnostics, facts, reflects, whole, stems, order, context, ..
+    } = lowered;
+    // What the modules not lowered now are made of, from the last build's pieces (T-0349).
+    // They are closed under `kept` when what was lowered has the shape it had in them (the
+    // same names, each naming the same pieces): `kept` then reaches what it did (T-0424).
+    let mut closed = whole;
+    let merged = match earlier {
+        Some(earlier) => {
+            closed = layout::changed_texts(&earlier, &fresh, false).is_some();
+            let only: HashSet<&str> = stems.iter().map(String::as_str).collect();
+            earlier.kept(&only).overlaid(fresh.clone())
+        }
+        None => fresh.clone(),
+    };
+    // Where each piece lowered is in the files: what the next build splices its texts into.
+    let track = fresh.names();
+    let (mut files, sources, places) = pieces::assemble(ws, &order, &merged, &program, &track);
+    if let Some((_, h)) = files.iter_mut().find(|(n, _)| *n == header.0) {
+        *h = header.1;
+    }
+    let layout = (closed && !whole).then(|| Layout {
+        stems: stems.clone(),
+        context,
+        closed,
+        renames: 0,
+        files: files.iter().map(|(n, _)| (n.clone(), 0, 0)).collect(),
+        sources: sources.clone(),
+        places: places.iter().map(|(n, t, f)| ((*n).to_owned(), *t, *f)).collect(),
+    });
+    let rest = merged.without(&fresh);
+    Emitted {
+        files,
+        sources,
+        diagnostics,
+        store: Store { rest: Some(rest), lowered: fresh },
+        facts,
+        reflects,
+        layout,
+    }
 }
 
 /// The entry point of a test or benchmark binary (spec §19 M14, M15): each of `tests` (the

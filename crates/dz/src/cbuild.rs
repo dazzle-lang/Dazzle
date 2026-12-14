@@ -157,7 +157,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
                 (None, p) => (p.as_ref(), analysis.placed.as_ref()),
             };
             if let Some(placements) = placements {
-                r.write(&analysis, placements, placed, &b.pieces, &b.facts, b.reflects);
+                let store = (&b.store, b.layout.as_ref());
+                r.write(&analysis, placements, placed, store, &b.facts, b.reflects);
             }
         }
         timings.lap("build stamp", started);
@@ -237,8 +238,10 @@ pub struct Built {
     pub cc: String,
     pub libs: Vec<PathBuf>,
     /// Every piece the files were put together from, and each module lowered with its facts,
-    /// for the records (`reuse::Records::write`).
-    pub pieces: dz_c::Pieces,
+    /// for the records (`reuse::Records::write`), with where the pieces lowered are in the
+    /// files (T-0424).
+    pub store: dz_c::Store,
+    pub layout: Option<dz_c::Layout>,
     pub facts: Vec<(dz_project::ModuleId, u64)>,
     pub reflects: bool,
     /// Every body placed, when analysis placed only some modules and lowering needed more
@@ -577,7 +580,8 @@ pub fn build(
             exe,
             cc,
             libs: lib_objects,
-            pieces: out.pieces,
+            store: out.store,
+            layout: out.layout,
             facts: out.facts,
             reflects: out.reflects,
             placements,
@@ -691,7 +695,8 @@ pub fn build(
             exe,
             cc,
             libs: lib_objects,
-            pieces: out.pieces,
+            store: out.store,
+            layout: out.layout,
             facts: out.facts,
             reflects: out.reflects,
             placements,
@@ -702,7 +707,8 @@ pub fn build(
         exe,
         cc,
         libs: lib_objects,
-        pieces: out.pieces,
+        store: out.store,
+        layout: out.layout,
         facts: out.facts,
         reflects: out.reflects,
         placements,
@@ -762,71 +768,122 @@ pub fn write(
             (Some(_), _) => Some(full.get_or_init(|| dz_flow::placement::place(hir, table, res))),
         }
     };
-    let emit =
-        |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>, kept: Option<dz_c::Pieces>| {
-            dz_c::emit(
-                ws,
-                res,
-                table,
-                hir,
-                mono,
-                &analysis.map,
-                &analysis.files,
-                line_directives,
-                optimize != Optimize::Debug,
-                // Generic instances copied into each file that calls them, as C++ templates are
-                // compiled in each: a shipping build's. A release build leaves them in their
-                // module's instances file, so an edit compiles only its own code again
-                // (`dz_c::copied_body` has the measurements).
-                optimize == Optimize::Shipping,
-                // Memory is placed as the C++ build places it: unless the root manifest says
-                // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
-                placements_for(lower).filter(|_| {
-                    ws.module(ws.root).build.regions
-                        && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
-                }),
-                mode,
-                lower,
-                kept,
-                profile.as_deref(),
-            )
-        };
+    let lower_with = |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>| {
+        dz_c::lower(
+            ws,
+            res,
+            table,
+            hir,
+            mono,
+            &analysis.map,
+            &analysis.files,
+            line_directives,
+            optimize != Optimize::Debug,
+            // Generic instances copied into each file that calls them, as C++ templates are
+            // compiled in each: a shipping build's. A release build leaves them in their
+            // module's instances file, so an edit compiles only its own code again
+            // (`dz_c::copied_body` has the measurements).
+            optimize == Optimize::Shipping,
+            // Memory is placed as the C++ build places it: unless the root manifest says
+            // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
+            placements_for(lower).filter(|_| {
+                ws.module(ws.root).build.regions
+                    && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
+            }),
+            mode,
+            lower,
+            profile.as_deref(),
+        )
+    };
+    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
+    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
+    // relative path has its sources named absolutely, so the C is the same however `dz` was
+    // run and a debugger started elsewhere finds them. Only the directives change: a panic
+    // still says `<std>/collections/list.dz`.
+    let mut renames = HashMap::new();
+    if line_directives {
+        renames = crate::shared::c_std_sources(c_dir);
+        if let Ok(cwd) = std::env::current_dir() {
+            for file in analysis.map.iter() {
+                let name = file.name().replace('\\', "/");
+                if !name.starts_with('<') && Path::new(&name).is_relative() {
+                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
+                    renames.insert(name, absolute);
+                }
+            }
+        }
+    }
+    let renamed = {
+        let mut pairs: Vec<(&String, &String)> = renames.iter().collect();
+        pairs.sort();
+        let mut h = std::hash::DefaultHasher::new();
+        pairs.hash(&mut h);
+        line_directives.hash(&mut h);
+        h.finish()
+    };
+    let rename = |text: &str| match line_directives {
+        true => crate::build::with_embedded_lines(text, &renames),
+        false => text.to_owned(),
+    };
+    let read = |name: &str| std::fs::read_to_string(c_dir.join(name)).ok();
     // Only the modules analysis finished are lowered, around the others' recorded pieces;
     // a kept module above one whose facts changed is lowered too, instantiated again for it,
-    // and a program that reads the type table is lowered whole (T-0349).
+    // and a program that reads the type table is lowered whole (T-0349). An edit inside
+    // bodies puts only its texts into the last build's files (T-0424, `dz_c::layout`).
     let mut lower: Option<HashSet<ModuleId>> =
         analysis.finished.clone().filter(|_| reusing.is_some());
     let mut again: Option<dz_mono::Mono> = None;
+    // The files a splice changed, by index, renamed; in a build that verifies, what it would
+    // have made, to compare with the files put together whole.
+    let mut spliced: Option<Vec<(usize, String)>> = None;
+    let mut check: Option<(dz_c::Emitted, Vec<(usize, String)>)> = None;
     let mut out = loop {
         let mono = again.as_ref().unwrap_or(mono);
         let (Some(chosen), Some(r)) = (&lower, reusing) else {
-            break emit(mono, None, None);
+            break dz_c::put_together(ws, lower_with(mono, None), None);
         };
+        let lowered = lower_with(mono, Some(chosen));
+        if lowered.reflects() {
+            lower = None;
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        }
+        let extra = r.records.facts_changed(ws, chosen, lowered.facts());
+        if !extra.is_empty() {
+            let mut more = chosen.clone();
+            more.extend(extra);
+            let mut instantiate = more.clone();
+            instantiate.insert(ws.prelude);
+            again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
+            lower = Some(more);
+            continue;
+        }
+        if let (Some(layout), Some(earlier)) = (r.records.layout(), r.records.lowered_store()) {
+            if layout.renames == renamed && layout.files.iter().all(|f| on_disk(c_dir, f)) {
+                if let Some((fast, changed)) = lowered.spliced(&layout, &earlier, &read, &rename) {
+                    if !r.verify {
+                        spliced = Some(changed);
+                        break fast;
+                    }
+                    check = Some((fast, changed));
+                }
+            }
+        }
         let Some(store) = r.records.store() else {
             lower = None;
+            check = None;
             again = Some(dz_mono::monomorphize_only(res, table, hir, None));
             continue;
         };
-        let out = emit(mono, Some(chosen), Some(store));
-        if out.reflects {
-            lower = None;
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
-        }
-        let extra = r.records.facts_changed(ws, chosen, &out.facts);
-        if extra.is_empty() {
-            break out;
-        }
-        let mut more = chosen.clone();
-        more.extend(extra);
-        let mut instantiate = more.clone();
-        instantiate.insert(ws.prelude);
-        again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
-        lower = Some(more);
+        break dz_c::put_together(ws, lowered, Some(store));
     };
-    if let (Some(r), true) = (reusing, lower.is_some()) {
+    if let (Some(r), true, None) = (reusing, lower.is_some(), &spliced) {
         if r.verify {
-            let whole = emit(&dz_mono::monomorphize_only(res, table, hir, None), None, None);
+            let whole = dz_c::put_together(
+                ws,
+                lower_with(&dz_mono::monomorphize_only(res, table, hir, None), None),
+                None,
+            );
             let differing: Vec<&str> = whole
                 .files
                 .iter()
@@ -850,74 +907,117 @@ pub fn write(
             }
         }
     }
-    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
-    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
-    // relative path has its sources named absolutely, so the C is the same however `dz` was
-    // run and a debugger started elsewhere finds them. Only the directives change: a panic
-    // still says `<std>/collections/list.dz`.
-    let mut renames = HashMap::new();
-    if line_directives {
-        renames = crate::shared::c_std_sources(c_dir);
-        if let Ok(cwd) = std::env::current_dir() {
-            for file in analysis.map.iter() {
-                let name = file.name().replace('\\', "/");
-                if !name.starts_with('<') && Path::new(&name).is_relative() {
-                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
-                    renames.insert(name, absolute);
-                }
-            }
-        }
-    }
     // A `.c` file whose text, before its `#line`s are renamed, is the last build's, renamed
     // the same way, is the file on disk, if nothing has changed that since: it is neither
     // renamed, compared nor written again (T-0424). Most of an edit's files are. What is
-    // compiled is read from disk, so its text here is not needed.
+    // compiled is read from disk, so its text here is not needed. A splice's files are
+    // renamed already, and every other file is as the last build wrote it.
     let written_path = c_dir.join("obj").join("dz").join("files");
     let before = Written::read(&written_path);
-    let renamed = {
-        let mut pairs: Vec<(&String, &String)> = renames.iter().collect();
-        pairs.sort();
-        let mut h = std::hash::DefaultHasher::new();
-        pairs.hash(&mut h);
-        line_directives.hash(&mut h);
-        h.finish()
+    let keys = match &spliced {
+        Some(_) => vec![0; out.files.len()],
+        None => Written::keys(&out.files, renamed),
     };
-    let keys = Written::keys(&out.files, renamed);
     let kept: Vec<bool> = out
         .files
         .iter()
         .zip(&keys)
-        .map(|((name, _), key)| name.ends_with(".c") && before.current(c_dir, name, *key))
+        .map(|((name, _), key)| match &spliced {
+            Some(_) => name.ends_with(".c"),
+            None => name.ends_with(".c") && before.current(c_dir, name, *key),
+        })
         .collect();
-    if line_directives {
+    if line_directives && spliced.is_none() {
         for ((_, text), kept) in out.files.iter_mut().zip(&kept) {
             if !kept {
                 *text = crate::build::with_embedded_lines(text, &renames);
             }
         }
     }
+    // A splice made where the files were put together whole as well: the two must agree,
+    // file for file, every file the splice left as it was being as the last build wrote it.
+    if let Some((fast, changed)) = &check {
+        let names = |e: &dz_c::Emitted| e.files.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
+        let mut differing: Vec<String> = Vec::new();
+        if names(fast) != names(&out) || fast.sources != out.sources {
+            differing.push("the list of files".to_owned());
+        }
+        for (i, ((name, text), kept)) in out.files.iter().zip(&kept).enumerate() {
+            if !name.ends_with(".c") || differing.len() > 1 {
+                continue;
+            }
+            let whole = if *kept { rename(text) } else { text.clone() };
+            let made = match changed.iter().find(|(f, _)| *f == i) {
+                Some((_, t)) => Some(t.clone()),
+                None => read(name),
+            };
+            if made.as_deref() != Some(whole.as_str()) {
+                differing.push(name.clone());
+            }
+        }
+        if !differing.is_empty() {
+            eprintln!(
+                "error: DZ_INCREMENTAL=verify: putting only the edit's texts into the files made files putting them together does not: {}",
+                differing.join(", ")
+            );
+            return Err(ExitCode::FAILURE);
+        }
+        eprintln!(
+            "note: DZ_INCREMENTAL=verify: the edit's texts put into {} of the files made what putting them together whole does",
+            changed.len()
+        );
+    }
     let obj_dir = c_dir.join("obj");
     if let Err(e) = std::fs::create_dir_all(c_dir) {
         eprintln!("error: cannot create {}: {e}", c_dir.display());
         return Err(ExitCode::FAILURE);
     }
+    let write_file = |path: &Path, text: &str| {
+        let same = std::fs::read_to_string(path).is_ok_and(|old| old == text);
+        if !same {
+            if let Err(e) = std::fs::write(path, text) {
+                eprintln!("error: cannot write {}: {e}", path.display());
+                return Err(ExitCode::FAILURE);
+            }
+        }
+        Ok(())
+    };
     let mut after = Written::default();
-    for (((name, text), key), kept) in out.files.iter().zip(&keys).zip(&kept) {
-        let path = c_dir.join(name);
-        if !kept {
-            let same = std::fs::read_to_string(&path).is_ok_and(|old| old == *text);
-            if !same {
-                if let Err(e) = std::fs::write(&path, text) {
-                    eprintln!("error: cannot write {}: {e}", path.display());
-                    return Err(ExitCode::FAILURE);
+    match &spliced {
+        // What the last build wrote stays, a file spliced now with no key: the next build
+        // that puts the files together whole compares it with the one on disk.
+        Some(changed) => {
+            after.files = before.files.clone();
+            for (i, text) in changed {
+                let name = &out.files[*i].0;
+                let path = c_dir.join(name);
+                write_file(&path, text)?;
+                after.note(&path, name, 0);
+            }
+            for (name, text) in out.files.iter().filter(|(n, _)| !n.ends_with(".c")) {
+                write_file(&c_dir.join(name), text)?;
+            }
+        }
+        None => {
+            for (((name, text), key), kept) in out.files.iter().zip(&keys).zip(&kept) {
+                let path = c_dir.join(name);
+                if !kept {
+                    write_file(&path, text)?;
+                }
+                if name.ends_with(".c") {
+                    after.note(&path, name, *key);
                 }
             }
         }
-        if name.ends_with(".c") {
-            after.note(&path, name, *key);
-        }
     }
     after.write(&written_path);
+    // What the next build splices into: the files as they are now on disk.
+    if let Some(layout) = &mut out.layout {
+        layout.renames = renamed;
+        for f in &mut layout.files {
+            (f.1, f.2) = Written::stamp(&c_dir.join(&f.0)).unwrap_or_default();
+        }
+    }
     // A module deleted or renamed, or one left with no instances to hold, leaves its files from
     // an earlier build: never compiled or linked again, but taken away with their objects so
     // that `build/c` holds this program's C and nothing else.
@@ -945,6 +1045,11 @@ pub fn write(
         return Err(crate::failure(&out.diagnostics));
     }
     Ok((out, started, full.into_inner()))
+}
+
+/// Whether a file is on disk as a layout recorded it, by its size and modification time.
+fn on_disk(c_dir: &Path, (name, len, time): &(String, u64, u128)) -> bool {
+    Written::stamp(&c_dir.join(name)) == Some((*len, *time))
 }
 
 /// What [`write`] last wrote of each `.c` file: a key of its text before its `#line`s were

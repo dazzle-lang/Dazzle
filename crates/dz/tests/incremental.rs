@@ -77,7 +77,19 @@ struct Scenario {
     setup: &'static [Edit],
     /// Applied between the first build and the incremental one.
     edit: &'static [Edit],
+    /// Applied after the first build and built incrementally before `edit` is: the build of
+    /// `edit` is then the second in a row to lower the same modules, which may put only its
+    /// texts into the files (T-0424).
+    warm: &'static [Edit],
+    /// Whether the build of `edit` puts only its texts into the files, as verify mode says;
+    /// `None` where either is right.
+    fast: Option<bool>,
 }
+
+/// One edit after a whole build, which never puts only texts in: no layout is written by a
+/// build that lowered every module.
+const ONE_EDIT: Scenario =
+    Scenario { name: "", project: Scale, setup: &[], edit: &[], warm: &[], fast: Some(false) };
 
 const M000: &str = "m000/src/m000.dz";
 const M001: &str = "m001/src/m001.dz";
@@ -101,6 +113,7 @@ const SCENARIOS: &[Scenario] = &[
         project: Scale,
         setup: &[],
         edit: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003")],
+        ..ONE_EDIT
     },
     // A generated file changed since the build wrote it, by hand or by another tool, is
     // written again, though the edit cannot reach it and its text is the last build's: the
@@ -113,6 +126,85 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003"),
             Replace("build/c/m005.c", "Do not edit.", "Edited by hand."),
         ],
+        ..ONE_EDIT
+    },
+    // The same kind of edit a second time: the first after a whole build puts the files
+    // together and writes where each lowered piece is in them; this one puts only its texts
+    // in (T-0424).
+    Scenario {
+        name: "leaf_body_again",
+        project: Scale,
+        setup: &[],
+        warm: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 2) % 1000003")],
+        edit: &[Replace(M009, "return (p.score() + 2) % 1000003", "return (p.score() + 1) % 1000003")],
+        fast: Some(true),
+    },
+    Scenario {
+        name: "root_body_again",
+        project: Scale,
+        setup: &[],
+        warm: &[Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + 2) % 1000003")],
+        edit: &[Replace(M000, "return (p.score() + 2) % 1000003", "return (p.score() + 1) % 1000003")],
+        fast: Some(true),
+    },
+    // A body that grows a line, twice: every location and `#line` after it moves, in the
+    // module's file and in each file that holds a copy of what is declared below it.
+    Scenario {
+        name: "root_body_grows_again",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub fn pick0<T: Clone>(x: T) -> T in x@home {\n    let y = x\n    return y\n}\n\npub fn touch0(",
+            ),
+            Replace(M001, M001_CALL, "touch0(pick0(seed + 1))"),
+        ],
+        warm: &[Replace(
+            M000,
+            "weight = (id * 3 + 1) % 1009",
+            "weight = (id * 3 + 1) % 1009\n        weight = weight % 1009",
+        )],
+        edit: &[Replace(
+            M000,
+            "weight = weight % 1009",
+            "weight = weight % 1009\n        weight = weight % 1013",
+        )],
+        fast: None,
+    },
+    // A body edit that makes the first call of a method, after one that did not: a piece is
+    // added, so the files are put together whole.
+    Scenario {
+        name: "first_call_of_a_method_again",
+        project: Scale,
+        setup: &[],
+        warm: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 2) % 1000003")],
+        edit: &[Replace(M009, M009_SHELF, M009_SHELF_REVERSED)],
+        fast: Some(false),
+    },
+    // A file changed by hand where an edit could put only its texts in: in one the edit does
+    // not change, and in the one it does. The files are put together whole.
+    Scenario {
+        name: "generated_file_changed_by_hand_again",
+        project: Scale,
+        setup: &[],
+        warm: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 2) % 1000003")],
+        edit: &[
+            Replace(M009, "return (p.score() + 2) % 1000003", "return (p.score() + 1) % 1000003"),
+            Replace("build/c/m005.c", "Do not edit.", "Edited by hand."),
+        ],
+        fast: Some(false),
+    },
+    Scenario {
+        name: "spliced_file_changed_by_hand",
+        project: Scale,
+        setup: &[],
+        warm: &[Replace(M009, "return (p.score() + 0) % 1000003", "return (p.score() + 2) % 1000003")],
+        edit: &[
+            Replace(M009, "return (p.score() + 2) % 1000003", "return (p.score() + 1) % 1000003"),
+            Replace("build/c/m009.c", "Do not edit.", "Edited by hand."),
+        ],
+        fast: Some(false),
     },
     // A body edit in a leaf that makes the first call of a generic struct's method: every
     // module's header with an instance of it changes, though no interface did (T-0199).
@@ -121,6 +213,7 @@ const SCENARIOS: &[Scenario] = &[
         project: Scale,
         setup: &[],
         edit: &[Replace(M009, M009_SHELF, M009_SHELF_REVERSED)],
+        ..ONE_EDIT
     },
     // And the last call gone: the method leaves every instance again.
     Scenario {
@@ -128,12 +221,14 @@ const SCENARIOS: &[Scenario] = &[
         project: Scale,
         setup: &[Replace(M009, M009_SHELF, M009_SHELF_REVERSED)],
         edit: &[Replace(M009, M009_SHELF_REVERSED, M009_SHELF)],
+        ..ONE_EDIT
     },
     Scenario {
         name: "root_body",
         project: Scale,
         setup: &[],
         edit: &[Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003")],
+        ..ONE_EDIT
     },
     // A body edit to a module every other depends on, which leaves its interface as it was
     // (T-0198): the modules above keep their C.
@@ -142,6 +237,7 @@ const SCENARIOS: &[Scenario] = &[
         project: Scale,
         setup: &[],
         edit: &[Replace(M000, "label = format!(\"p0_0_{}\", id)", "label = format!(\"q0_0_{}\", id)")],
+        ..ONE_EDIT
     },
     // A body that grows a line moves everything after it, and `pick0<T>`, a generic only
     // `m001` instantiates, is further down: its instance is in `m001`'s C and names its
@@ -162,6 +258,7 @@ const SCENARIOS: &[Scenario] = &[
             "weight = (id * 3 + 1) % 1009",
             "weight = (id * 3 + 1) % 1009\n        weight = weight % 1009",
         )],
+        ..ONE_EDIT
     },
     Scenario {
         name: "root_signature",
@@ -172,6 +269,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + k) % 1000003"),
             Replace(M001, M001_CALL, "touch0(seed + 1, 2)"),
         ],
+        ..ONE_EDIT
     },
     Scenario {
         name: "module_added",
@@ -190,6 +288,7 @@ const SCENARIOS: &[Scenario] = &[
                 "    total = (total + run10(7)) % 1000003\n    println!(",
             ),
         ],
+        ..ONE_EDIT
     },
     Scenario {
         name: "module_removed",
@@ -200,6 +299,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace("dazzle.toml", "m009 = { path = \"m009\", open = true }\n", ""),
             Replace("src/main.dz", "    total = (total + run9(7)) % 1000003\n", ""),
         ],
+        ..ONE_EDIT
     },
     Scenario {
         name: "constant",
@@ -209,6 +309,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M001, M001_CALL, "touch0(seed + BIAS0)"),
         ],
         edit: &[Replace(M000, "BIAS0: i64 = 3", "BIAS0: i64 = 4")],
+        ..ONE_EDIT
     },
     Scenario {
         name: "default_argument",
@@ -218,6 +319,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + k) % 1000003"),
         ],
         edit: &[Replace(M000, "k: i64 = 0", "k: i64 = 5")],
+        ..ONE_EDIT
     },
     Scenario {
         name: "field_default",
@@ -227,6 +329,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M001, M001_CALL, "touch0(seed + Knob0{}.v)"),
         ],
         edit: &[Replace(M000, "pub v: i64 = 1", "pub v: i64 = 2")],
+        ..ONE_EDIT
     },
     Scenario {
         name: "drop_body",
@@ -240,6 +343,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M001, M001_END, "    acc = (acc + Bell0{ n: 1 }.ring()) % 1000003\n    return acc\n}"),
         ],
         edit: &[Replace(M000, "println!(\"bell {}\", n)", "println!(\"bell {} rung\", n)")],
+        ..ONE_EDIT
     },
     // A body edit in `m000` after which `listed0` no longer builds its result whole, as
     // `reset0` replaces the list with one on the heap: `m001`, which skipped the drop of what
@@ -265,6 +369,7 @@ const SCENARIOS: &[Scenario] = &[
             "    let mut xs = List<i64>()\n    xs.push(n)",
             "    let mut xs = List<i64>()\n    reset0(&mut xs)\n    xs.push(n)",
         )],
+        ..ONE_EDIT
     },
     // And `fill0` no longer keeps the list it is lent where it was built: `m001`'s list,
     // filled by it, keeps its drop.
@@ -284,6 +389,7 @@ const SCENARIOS: &[Scenario] = &[
             ),
         ],
         edit: &[Replace(M000, "    xs.push(n)\n}", "    xs = List<i64>()\n    xs.push(n)\n}")],
+        ..ONE_EDIT
     },
     // And `Note0::reword`, which left its text alone, now replaces it with a `String` built
     // on the heap: `m001`'s note, whose drop a region made unnecessary, must run it. What
@@ -309,6 +415,7 @@ const SCENARIOS: &[Scenario] = &[
             "    pub fn reword(&mut self) kills self.text {\n    }",
             "    pub fn reword(&mut self) kills self.text {\n        text = String::from(\"reworded\")\n    }",
         )],
+        ..ONE_EDIT
     },
     // And `keep0`, which only read the text it is given, now keeps it in a list of its own:
     // the argument `m001` built for it no longer stays in the call, and goes to the heap.
@@ -333,6 +440,7 @@ const SCENARIOS: &[Scenario] = &[
             "    return s.byte_len() as i64\n}",
             "    let mut l = List<String>()\n    l.push(s)\n    return l[0].byte_len() as i64\n}",
         )],
+        ..ONE_EDIT
     },
     Scenario {
         name: "reflected_type",
@@ -346,6 +454,7 @@ const SCENARIOS: &[Scenario] = &[
             ),
         ],
         edit: &[Replace(M000, "    pub a: i64 = 1\n", "    pub a: i64 = 1\n    pub b: i64 = 2\n")],
+        ..ONE_EDIT
     },
     // The same kinds of edit in hand-written projects, where the edited module is a library
     // the program depends on.
@@ -354,12 +463,14 @@ const SCENARIOS: &[Scenario] = &[
         project: Run("generic_methods"),
         setup: &[],
         edit: &[Replace("shapes/src/grid.dz", "while i < n {", "while i < n + 1 {")],
+        ..ONE_EDIT
     },
     Scenario {
         name: "dependency_field_default",
         project: Run("dynamic"),
         setup: &[],
         edit: &[Replace("libs/shapes/src/dot.dz", "pub r: f32 = 0.5", "pub r: f32 = 0.25")],
+        ..ONE_EDIT
     },
     Scenario {
         name: "reflected_field_added",
@@ -370,6 +481,7 @@ const SCENARIOS: &[Scenario] = &[
             "    pub agility:  f32 = 0 `json:\"agi\"`\n",
             "    pub agility:  f32 = 0 `json:\"agi\"`\n    pub luck:     i32 = 2\n",
         )],
+        ..ONE_EDIT
     },
     // The first `parallel` that reaches an `Rc<Texture>` makes its counts atomic, in `std` and
     // in every module with an instance of one (spec §22.4), though no module's own code
@@ -387,6 +499,7 @@ const SCENARIOS: &[Scenario] = &[
             "    println!(\"end\")\n}",
             "    let mut ticks = 0\n    let mut tocks = 0\n    parallel {\n        look(&s, &mut ticks)\n        look(&s, &mut tocks)\n    }\n    println!(\"end {} {}\", ticks, tocks)\n}",
         )],
+        ..ONE_EDIT
     },
 ];
 
@@ -582,8 +695,27 @@ fn verify(
         return Err(format!("the first build generated no {lang} in build/{}", backend.dir()));
     }
 
+    if !s.warm.is_empty() {
+        apply(s.warm, &inc, scale11)?;
+        let warm = dz_cmd("build", &inc, backend, "verify");
+        if !warm.status.success() {
+            return Err(format!(
+                "the build of the warming edit failed\n{}",
+                String::from_utf8_lossy(&warm.stderr)
+            ));
+        }
+    }
     apply(s.edit, &inc, scale11)?;
     let again = dz_cmd("run", &inc, backend, "verify");
+    // Verify mode says when it put only the edit's texts in, and that they agreed.
+    let spliced = String::from_utf8_lossy(&again.stderr).contains("texts put into");
+    if s.fast.is_some_and(|fast| fast != spliced) {
+        return Err(format!(
+            "the build of the edit {} only the edit's texts into the files\n{}",
+            if spliced { "put" } else { "did not put" },
+            String::from_utf8_lossy(&again.stderr)
+        ));
+    }
     // A removed module's files included: the build deletes them (T-0194).
     let after = generated(&inc, backend);
     // The clean build is of the same folder, its `build/` gone: the C output names a string
