@@ -108,19 +108,18 @@ impl World {
                 }
             }
         } else {
-            let striker = if let f = from {
-                if f == self.player {
-                    none
-                } else if let &s = self.actors.get(f) {
-                    s.name()
-                } else {
-                    none
+            // Assigned inside the `if let`, not made by it as a `String?`, which leaks a
+            // name too long to be kept inside the string (T-0640).
+            let mut striker = String()
+            if let f = from {
+                if f != self.player {
+                    if let &s = self.actors.get(f) {
+                        striker = s.name()
+                    }
                 }
-            } else {
-                none
             }
-            if let s = striker {
-                say!(self.log, "The {} hits the {} for {}.", s, name, damage)
+            if !striker.is_empty() {
+                say!(self.log, "The {} hits the {} for {}.", striker, name, damage)
             } else {
                 say!(self.log, "You hit the {} for {}.", name, damage)
             }

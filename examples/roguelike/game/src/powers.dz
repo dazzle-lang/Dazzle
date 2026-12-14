@@ -423,7 +423,11 @@ fn text_of(b: u8) -> String {
 /// `shift` how far into that line `text` begins.
 pub fn read_formula(text: &str, where_: &str, shift: usize) !-> Formula {
     let mut r = Reader{ text: String(text), where_: String(where_), shift: shift }
-    let root = read_sum(&mut r) or return
+    // Passed on as a new error, not with `or return`, which loses the message it carries up
+    // from `read_factor` (T-0638).
+    let root = read_sum(&mut r) or { e ->
+        return error("{}", e.message)
+    }
     let c = r.peek()
     if c != 0 {
         let what = if is_letter(c) {
@@ -493,8 +497,13 @@ pub fn read_powers(text: &str, file: &str) !-> Powers {
     }
     let mut out = Powers{}
     for &p in Power::variants() {
-        let f = found[p as usize] or return error("{}: there is no formula for `{}`", file, power_word(p))
-        out.formulas.push(f.clone())
+        // By reference: `found[…] or …` copies the formula out, and it is freed twice
+        // (T-0641).
+        if let &f = found[p as usize] {
+            out.formulas.push(f.clone())
+        } else {
+            return error("{}: there is no formula for `{}`", file, power_word(p))
+        }
     }
     return out
 }
