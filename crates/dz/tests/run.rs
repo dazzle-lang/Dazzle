@@ -1354,17 +1354,17 @@ fn cpp_hazards_panic_where_each_flag_says() {
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            Some("src/main.dz:298"),
+            Some("src/main.dz:305"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            Some("src/main.dz:302"),
+            Some("src/main.dz:309"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            Some("src/main.dz:305"),
+            Some("src/main.dz:312"),
         ),
         (
             "THROWS_IN_DTOR",
@@ -1378,7 +1378,7 @@ fn cpp_hazards_panic_where_each_flag_says() {
         ),
         // T-0379: a value none of the enum's variants has panics at the `switch`, where it
         // would fall through every case and leave the result unset.
-        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:317")),
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:324")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {
@@ -4872,6 +4872,8 @@ struct Packed {
     char c;
     int i;
 };
+struct Inner { int v; int get() const { return v; } };
+struct Outer { char c; Inner nested; int xs[2]; };
 #pragma pack(pop)
 class PrivateInit {
 public:
@@ -4961,6 +4963,36 @@ struct HoldsOwner {
             "packed_member_address",
             "    let p = hz::Packed{ c: 1, i: 2 }\n    let r = &p.i\n    println!(\"{}\", r)\n",
             "DZ0706",
+        ),
+        // Nor a method call on one, which is handed its address, nor a reference to a place
+        // inside one: an element of an array member, or a member of a class member (T-0399).
+        (
+            "packed_member_method",
+            "    let o = hz::Outer{ c: 1, nested: hz::Inner{ v: 2 }, xs: [3, 4] }\n    \
+             println!(\"{}\", o.nested.get())\n",
+            "DZ0706",
+        ),
+        (
+            "packed_member_element_address",
+            "    let o = hz::Outer{ c: 1, nested: hz::Inner{ v: 2 }, xs: [3, 4] }\n    \
+             let r = &o.xs[1]\n    println!(\"{}\", r)\n",
+            "DZ0706",
+        ),
+        (
+            "packed_member_member_address",
+            "    let o = hz::Outer{ c: 1, nested: hz::Inner{ v: 2 }, xs: [3, 4] }\n    \
+             let r = &o.nested.v\n    println!(\"{}\", r)\n",
+            "DZ0706",
+        ),
+        // Read by value, each is fine: C reads a packed struct's members where they are, and
+        // a format argument is copied first. A method is called on a copy.
+        (
+            "packed_member_read_by_value",
+            "    let mut o = hz::Outer{ c: 1, nested: hz::Inner{ v: 2 }, xs: [3, 4] }\n    \
+             o.xs[0] = 9\n    let inner = o.nested\n    let x = o.xs[1]\n    \
+             println!(\"{} {} {} {}\", inner.get(), x, o.xs[0], o.nested.v)\n    \
+             for e in o.xs {\n        println!(\"{}\", e)\n    }\n",
+            "",
         ),
         // A private member, a member with a vtable, and a member with no default
         // constructor: each class is no aggregate a literal builds as C++ would (T-0375).

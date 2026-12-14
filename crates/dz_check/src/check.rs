@@ -5423,15 +5423,61 @@ impl<'a, 'c> Body<'a, 'c> {
 
     /// The name of the imported member with no address `e` reads, when it reads one: a C
     /// bit-field, or any member of a packed C++ class (spec §15.2, T-0383).
+    ///
+    /// A place inside such a member by value has no address either, and is named by it: an
+    /// element of a packed array member, `o.xs[1]`, or a member of a packed class member,
+    /// `o.inner.v`, at the same byte (T-0399). Not through a reference or pointer, whose
+    /// pointee is aligned.
     fn bitfield_name(&mut self, e: &Expr) -> Option<String> {
-        let ExprKind::Field { base, name, .. } = &e.kind else { return None };
+        let (base, name) = match &e.kind {
+            ExprKind::Field { base, name, .. } => (base, Some(name)),
+            ExprKind::Index { base, .. } => (base, None),
+            _ => return None,
+        };
         let base_ty = self.expr_quiet(base);
-        let sym = base_ty.peeled().named()?;
-        let sig = self.cx.table.struct_sig(sym)?;
-        sig.fields
-            .iter()
-            .find(|f| f.name == name.name && (f.bitfield || sig.packed))
-            .map(|f| f.name.clone())
+        if let Some(name) = name {
+            let own = base_ty.peeled().named().and_then(|sym| self.cx.table.struct_sig(sym));
+            if let Some(sig) = own {
+                let hit = sig
+                    .fields
+                    .iter()
+                    .find(|f| f.name == name.name && (f.bitfield || sig.packed))
+                    .map(|f| f.name.clone());
+                if hit.is_some() {
+                    return hit;
+                }
+            }
+        }
+        if matches!(base_ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            return None;
+        }
+        self.bitfield_name(base)
+    }
+
+    /// `DZ0706` where `recv`, a method call's receiver, is a member with no address: a
+    /// bit-field, or a member of a packed C++ class, or a place inside one. A method is handed
+    /// its receiver's address, `self` being a reference (T-0399). Reading the member by
+    /// value stays allowed, so the help says to copy it out.
+    fn refuse_unaddressable_receiver(&mut self, place: &Expr) {
+        let Some(name) = self.bitfield_name(place) else { return };
+        let (what, why) = if self.bitfield_of(place).is_some() {
+            ("is a C bit-field", "what it names is a few bits inside another member")
+        } else {
+            (
+                "is a member of a packed C++ class",
+                "it may sit at a byte its type's alignment does not allow, which no reference \
+                 may point at",
+            )
+        };
+        self.cx.error_help(
+            codes::BITFIELD_ADDRESS,
+            place.span,
+            format!("`{name}` {what}, so it has no address"),
+            "a method call takes its address",
+            format!(
+                "copy it into a local first and call the method on the local; {why} (spec §15.2)"
+            ),
+        );
     }
 
     /// A write through a `^T`, which promises its pointee is only read (spec §5.2, §18.37).
@@ -9798,6 +9844,8 @@ impl<'a, 'c> Body<'a, 'c> {
             if matches!(base_ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                 self.require_unsafe(callee.span, "calling a method through a `^T`");
             }
+            // A member with no address has none to hand a method (T-0399).
+            self.refuse_unaddressable_receiver(base);
             // `a.clone()`: every `Clone` type has it, plain data included, and nothing
             // declares it as a method — the `clone` an `impl Clone` writes fills a value in
             // from `other` (spec §6.3, D-0106). A type with a `clone` method of its own

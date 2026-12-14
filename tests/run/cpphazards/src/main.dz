@@ -252,6 +252,13 @@ fn boundary() {
         b.s,
         hz::bits_u(&b),
     )
+    // A packed class's class member is copied out before a method is called on it, which
+    // takes its address; an element of its array member is read where it is, and a format
+    // argument is a copy (T-0399).
+    let po = hz::PackedOuter{ c: 1, nested: hz::PackedInner{ v: 2 }, xs: [3, 4] }
+    let inner = po.nested
+    let second = po.xs[1]
+    println!("packed members {} {} {} {}", inner.get(), second, po.xs[0], po.nested.v)
     // A destructor that does not throw this time.
     let t = hz::ThrowsInDtor(1)
     println!("destroyed {}", t.v)

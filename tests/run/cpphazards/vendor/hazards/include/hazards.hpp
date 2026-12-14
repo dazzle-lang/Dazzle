@@ -225,6 +225,17 @@ struct Packed {
     int i;
     int sum() const { return c + i; }
 };
+// A class and an array as packed members, at offset 1 and 5: a method on `nested`, or a
+// reference to an element of `xs`, would be a misaligned address (T-0399).
+struct PackedInner {
+    int v;
+    int get() const { return v; }
+};
+struct PackedOuter {
+    char c;
+    PackedInner nested;
+    int xs[2];
+};
 #pragma pack(pop)
 
 // A `const` member, which a literal sets and nothing writes after (T-0384).
