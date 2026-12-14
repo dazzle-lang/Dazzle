@@ -110,9 +110,27 @@ pub fn any_marked(hir: &Hir, table: &TypeTable) -> bool {
     hir.bodies().any(|(_, b)| sig_of(table, &b.owner).is_some_and(|s| s.no_heap.is_some()))
 }
 
+/// The bodies [`check`] reads the placement of: the `#[no_heap]` ones and every body they
+/// may call. A command that places nothing otherwise, as the editor on each keystroke,
+/// places only these (T-0653). Found without placing: what placement decided changes what
+/// a body is said to allocate, never which calls it makes, so the walk follows the same
+/// calls either way.
+pub fn reached(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashSet<BodyOwner> {
+    let unplaced = Placements::default();
+    let allocator = res.lookup(res.prelude, "Allocator");
+    let cx = Cx { hir, table, res, placements: &unplaced, allocator };
+    let marked = hir
+        .bodies()
+        .filter(|(_, b)| sig_of(table, &b.owner).is_some_and(|s| s.no_heap.is_some()))
+        .map(|(_, b)| b.owner.clone())
+        .collect();
+    cx.walk(marked).1.into_iter().collect()
+}
+
 /// Every `#[no_heap]` function's body checked: an error at each allocation that would be
 /// the heap, its own or in something it calls. `regions` is the project's `[build]
-/// regions`: with it off every value is the heap's.
+/// regions`: with it off every value is the heap's. `placements` holds at least the
+/// bodies [`reached`] names.
 pub fn check(
     hir: &Hir,
     table: &TypeTable,
@@ -151,27 +169,7 @@ pub fn check(
     }
 
     let cx = Cx { hir, table, res, placements, allocator: res.lookup(res.prelude, "Allocator") };
-    // The bodies the marked ones reach, each read once.
-    let mut facts: HashMap<BodyOwner, Facts> = HashMap::new();
-    let mut order: Vec<BodyOwner> = Vec::new();
-    let mut todo: Vec<BodyOwner> = marked.iter().map(|(b, _)| b.owner.clone()).collect();
-    while let Some(owner) = todo.pop() {
-        if facts.contains_key(&owner) {
-            continue;
-        }
-        let Some(body) = hir.find(&owner) else { continue };
-        let f = cx.facts(body);
-        for e in &f.edges {
-            if let Ok(targets) = &e.targets {
-                todo.extend(targets.iter().filter(|t| !facts.contains_key(*t)).cloned());
-            }
-            for (bodies, _) in e.fns.iter().flatten().flatten() {
-                todo.extend(bodies.iter().filter(|t| !facts.contains_key(*t)).cloned());
-            }
-        }
-        order.push(owner.clone());
-        facts.insert(owner, f);
-    }
+    let (facts, order) = cx.walk(marked.iter().map(|(b, _)| b.owner.clone()).collect());
 
     // Summaries only grow, from nothing, so this ends.
     let mut sums: HashMap<BodyOwner, Summary> =
@@ -429,6 +427,31 @@ struct Reader<'a, 'b> {
 }
 
 impl<'a> Cx<'a> {
+    /// The bodies `from` reach, each read once, and the order they were read in.
+    fn walk(&self, from: Vec<BodyOwner>) -> (HashMap<BodyOwner, Facts>, Vec<BodyOwner>) {
+        let mut facts: HashMap<BodyOwner, Facts> = HashMap::new();
+        let mut order: Vec<BodyOwner> = Vec::new();
+        let mut todo = from;
+        while let Some(owner) = todo.pop() {
+            if facts.contains_key(&owner) {
+                continue;
+            }
+            let Some(body) = self.hir.find(&owner) else { continue };
+            let f = self.facts(body);
+            for e in &f.edges {
+                if let Ok(targets) = &e.targets {
+                    todo.extend(targets.iter().filter(|t| !facts.contains_key(*t)).cloned());
+                }
+                for (bodies, _) in e.fns.iter().flatten().flatten() {
+                    todo.extend(bodies.iter().filter(|t| !facts.contains_key(*t)).cloned());
+                }
+            }
+            order.push(owner.clone());
+            facts.insert(owner, f);
+        }
+        (facts, order)
+    }
+
     fn facts(&self, body: &Body) -> Facts {
         let sites = self
             .placements

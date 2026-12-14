@@ -550,8 +550,16 @@ pub fn analyse_selecting(
                 let placed_here;
                 let placed = match &placements {
                     Some(p) => p,
+                    // Only the bodies the check reads: placing every body took the
+                    // roguelike's keystroke from 25 ms to 155 ms (T-0653).
                     None => {
-                        placed_here = dz_flow::placement::place(hir, table, &r);
+                        let reached = dz_flow::no_heap::reached(hir, table, &r);
+                        let places = |b: &dz_hir::Body| reached.contains(&b.owner);
+                        // The check reads no body's drops, which is all `whole` decides.
+                        let whole = |_: &dz_hir::BodyOwner| false;
+                        let partly = dz_flow::placement::Partly { places: &places, whole: &whole };
+                        placed_here =
+                            dz_flow::placement::place_partly(hir, table, &r, Some(&partly));
                         &placed_here
                     }
                 };

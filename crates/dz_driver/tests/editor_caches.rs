@@ -425,3 +425,37 @@ fn kept_instantiation_is_what_afresh_makes() {
     same_as_afresh(&dir, &edited);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// With one function `#[no_heap]`, the editor places only the bodies it reaches, not the
+/// whole program (T-0653): what that says is what a build, which places every body, says.
+#[test]
+fn no_heap_in_the_editor_is_what_a_build_says() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut programs: Vec<PathBuf> = std::fs::read_dir(root.join("tests/errors"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("no_heap"))
+        .collect();
+    programs.sort();
+    programs.push(root.join("tests/run/no_heap/src/main.dz"));
+    let mut refused = 0;
+    for program in &programs {
+        let text = std::fs::read_to_string(program).unwrap();
+        let dir = std::env::temp_dir().join(format!("dz_no_heap_editor_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("dazzle.toml"), "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n").unwrap();
+        std::fs::write(dir.join("src/main.dz"), &text).unwrap();
+        let no_heap = |a: &Analysis| -> Vec<String> {
+            let code = Some(dz_diag::codes::NO_HEAP_ALLOCATES);
+            a.diags.iter().filter(|d| d.code == code).map(|d| said(a, d)).collect()
+        };
+        forget_editor_caches();
+        let editor = no_heap(&analyse(&dir, &text));
+        let build = no_heap(&dz_driver::analyse(&dir));
+        assert_eq!(editor, build, "{}", program.display());
+        refused += build.len();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert!(refused >= 4, "the corpus no longer refuses anything: {refused}");
+}
