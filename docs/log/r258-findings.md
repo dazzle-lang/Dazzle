@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A `for` over an array it made drops it (T-0642; 2026-12-14)
+
+`for &child in [a, b]` walked the array a temporary held and never dropped it; only a
+consuming loop did. The loop owns an array that is no place's now. Found by running a fixture
+with `DZ_REGIONS=0`, where the boxes the array held are on the heap.
+
 ## A `void` function's last call drops its value (T-0637; 2026-12-14)
 
 `fn f() !-> void { …; seven() }` did not compile: the block's last expression was lowered as

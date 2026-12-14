@@ -108,7 +108,8 @@ fn normalise(s: &str) -> String {
 }
 
 /// Every program here that does not panic, built with `--track-memory` (spec §14.2), prints
-/// what it does untracked and reports no leak (T-0211). A drop a region makes unnecessary and
+/// what it does untracked and reports no leak (T-0211), with regions on and off (T-0642;
+/// `regions_change_nothing` runs them off untracked). A drop a region makes unnecessary and
 /// skipped wrongly (T-0118) is a leak and nothing else, so this is where one shows: the
 /// sanitizer job runs with leak detection off. A program that panics leaks by design. Each
 /// runs on a copy, since a tracked build beside the untracked one would race in `build/`.
@@ -128,21 +129,33 @@ fn every_program_frees_everything_it_allocates() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
-        let copy = copy_fixture(name, &format!("dz_tracked_all_{name}"));
-        let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap(), "--track-memory"])
-            .env_remove("DZ_REGIONS")
-            .output()
-            .expect("failed to run dz");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{name}: dz run --track-memory failed\n{stderr}");
-        assert!(!stderr.contains("leak"), "{name}: memory leaked\n{stderr}");
-        assert_eq!(
-            normalise(&String::from_utf8_lossy(&out.stdout)),
-            expected,
-            "{name}: a tracked build printed something else"
-        );
-        let _ = std::fs::remove_dir_all(&copy);
+        // With regions and without: a region frees what it holds whole, so a drop the
+        // program never makes shows only once everything is on the heap (T-0642). The
+        // roguelike's leaks, T-0638 to T-0641, were found that way.
+        for regions in [true, false] {
+            let mode = if regions { "regions" } else { "heap" };
+            let copy = copy_fixture(name, &format!("dz_tracked_all_{mode}_{name}"));
+            let mut run = Command::new(dz());
+            run.args(["run", copy.to_str().unwrap(), "--track-memory"]);
+            if regions {
+                run.env_remove("DZ_REGIONS");
+            } else {
+                run.env("DZ_REGIONS", "0");
+            }
+            let out = run.output().expect("failed to run dz");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                out.status.success(),
+                "{name} ({mode}): dz run --track-memory failed\n{stderr}"
+            );
+            assert!(!stderr.contains("leak"), "{name} ({mode}): memory leaked\n{stderr}");
+            assert_eq!(
+                normalise(&String::from_utf8_lossy(&out.stdout)),
+                expected,
+                "{name} ({mode}): a tracked build printed something else"
+            );
+            let _ = std::fs::remove_dir_all(&copy);
+        }
     });
 }
 

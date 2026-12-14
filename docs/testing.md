@@ -45,6 +45,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/workers` | " | **The pool of workers** (§22.3, r154) that runs blocks and loops: a `parallel for` run 2000 times, a `parallel` block inside every pass of a loop, `parallel for` loops inside a block's calls, and a `#[thread_local]` list each worker grows, which the tracked build (`every_program_frees_everything_it_allocates`) finds freed only if the workers are joined at exit |
 | `tests/run/mutex` | " | `Mutex<T>` (§22.10): eight native threads on a counter, a two-field invariant and a growing `List`, with an atomic that sees two threads inside at once; guards released at scope end, and an owned value dropped with its mutex |
 | `tests/run/error_ring` | " | an error owns its message (§9.2, T-0617): six errors kept in a list read as built, and a message assigned since is the error's own |
+| `tests/run/for_over_a_made_array` | " | a `for` by reference over an array literal or a call's result drops it (T-0642) |
 | `tests/run/void_ends_in_a_value` | " | a `void` or `!-> void` function whose last statement is a call with a value (T-0637) |
 | `tests/run/null_defaults` | " | a `null` default for a `Box` or an `Rc` parameter, left out by a call (T-0636) |
 | `tests/run/if_let_takes_its_value` | " | an `if let` binding by value drops what it moved out of a local (T-0640); tracked by `every_program_frees_everything_it_allocates` |

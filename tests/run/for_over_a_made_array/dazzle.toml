@@ -1,0 +1,9 @@
+[module]
+name    = "for_over_a_made_array"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,36 @@
+// A `for` by reference over an array no place holds, a literal or a call's result, owns the
+// array and drops it where the loop ends (T-0642). Only a consuming loop did, so the boxes
+// moved into `[a, b]` were never freed; regions hid it, and `DZ_REGIONS=0` shows it.
+
+fn sum(a: Box<i32>, b: Box<i32>) -> i32 {
+    let mut n = 0
+    for &child in [a, b] {
+        if let &v = child {
+            n += v
+        }
+    }
+    return n
+}
+
+fn pair() -> [2]Box<i32> {
+    return [Box<i32>(3), Box<i32>(4)]
+}
+
+fn main() {
+    println!("{}", sum(Box<i32>(1), Box<i32>(2)))
+    let mut n = 0
+    for &b in pair() {
+        if let &v = b {
+            n += v
+        }
+    }
+    println!("{}", n)
+    // A place's array is the place's, and dropped with it.
+    let kept = pair()
+    for &b in kept {
+        if let &v = b {
+            n += v
+        }
+    }
+    println!("{}", n)
+}

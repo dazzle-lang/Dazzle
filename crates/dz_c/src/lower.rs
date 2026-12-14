@@ -2474,7 +2474,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // it: each pass moves its element out, leaving it empty, so the drop at the
                 // end of the scope around the loop drops only what a `break` or a `return`
                 // left (spec §10.4, §6.5; T-0440).
-                if consuming && !in_place {
+                // A loop by reference over an array that is no place's, `[a, b]` or a call's,
+                // owns it as well: nothing else will drop it (T-0642).
+                let made = is_array && !behind && !names_place(self.body, subject);
+                if (consuming || made) && !in_place {
                     if let Some(glue) = self.g.drop_glue(&looked) {
                         let at = s.clone().addr();
                         self.scopes.last_mut().expect("a scope").drops.push((at, glue));
