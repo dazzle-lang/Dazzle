@@ -453,6 +453,25 @@ fn main() {
 bytes are not well-formed UTF-8. `bytes as &str` skips the check and is `unsafe`, as is `p as
 &cstr` for a `^u8`. (D-0050)
 
+**Which form panics, by name.** Every sequence, and every container of `std`, reads a
+position two ways: the program reads one it computed and knows is valid with the form that
+panics, and one that came from input with the form that gives `none`.
+
+| | panics | `none` instead |
+|---|---|---|
+| one element | `xs[i]` | `xs.get(i)` |
+| a range | `xs[a..b]` | `xs.slice(a, b)` |
+| a byte or a character of text | `s.byte(i)`, `s.char(n)` | `s.get_byte(i)`, `s.get_char(n)` |
+| a range of bytes or characters, as text | `s.cut_bytes(a, b)`, `s.cut_chars(a, b)` | `s.slice_bytes(a, b)`, `s.slice_chars(a, b)` |
+
+`get` and `slice` always mean "or `none`", and `cut` is always the range that panics: it is
+the method `xs[a..b]` calls (`Slice::cut`, §11.2). Text has no brackets, so its panicking
+forms have names, and they are the short ones for the reason brackets are short: they are
+what a program writes for a position it already has, from `find` or `split`. Code that works
+on bytes views the text as `s as &[]u8` and uses brackets. A method that takes a position
+ends in `_at` and panics as brackets do, where one that takes a key gives `none` (§14.4).
+(D-0100)
+
 ### Static text: `const &str`
 
 **A `const &str` is text that never dies**: its bytes are in static storage, a literal's or a
