@@ -1,13 +1,13 @@
 ---
 id: D-0158
 title: A handle says it shares its value with a marker trait, not by its name
-status: open
+status: decided
 ---
 
 **Where it stands.** Proposed on 2026-12-10, after T-0527. **The user chose** the approach,
 the name `SharedHandle`, that the handle conversion moves onto a trait too, and that only
-`std` may implement that one for now. The conversion trait's name, `ConvertsToBase` here,
-is proposed and not yet chosen. On review (same day) three points of the first draft were
+`std` may implement that one for now. The conversion trait's name, `ConvertsToBase`,
+was confirmed on 2026-12-14, so the whole of it is decided. On review (same day) three points of the first draft were
 dropped or narrowed, below, with the user's agreement: the marker means nothing for threads,
 a `Nullable` type gets no default by it, and it covers what a guard reaches only. To be
 built after the 0.5 plan (T-0528): no hole in safe code waits on it, T-0527 having closed
@@ -65,8 +65,7 @@ impl<T> SharedHandle for Rc<T> {}
   assume more aliasing, so it can refuse more programs and never accept one more. A wrong
   `impl` costs refusals, not safety.
 - **Converting to a base moves too** (the user's choice): `Rc<Button>` as `Rc<UiElement>`
-  (§14.5, 18.64) is allowed for a type implementing a second trait, `ConvertsToBase` (a
-  proposed name), not for the names `Box`, `Rc` and `Weak`. Only `std` implements it for
+  (§14.5, 18.64) is allowed for a type implementing a second trait, `ConvertsToBase`, not for the names `Box`, `Rc` and `Weak`. Only `std` implements it for
   now (below); `Box`'s implementation keeps its `virtual` rule (`DZ0588`).
 - **What stays on the names**, speed only: leaving an `Rc`'s guard out (T-0002), and
   `Rc(…)` taken as allocating on the heap by placement. These are like `List`'s and

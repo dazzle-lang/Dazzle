@@ -7,8 +7,7 @@ kind: feature
 area: ownership
 ---
 
-**D-0158 is chosen** but for the conversion trait's name (`ConvertsToBase` proposed, to
-confirm when built): the marker is `SharedHandle`, anyone may implement it, and it covers
+**D-0158 is decided**, the conversion trait's name `ConvertsToBase` confirmed on 2026-12-14: the marker is `SharedHandle`, anyone may implement it, and it covers
 what a guard reaches only; the conversion moves onto a second trait that only `std`
 implements, `Box`, `Rc` and `Weak`, as `Send` and `Share` are `std`'s. **After the 0.5
 plan** (the user, 2026-12-10): no hole in safe code waits on it.
