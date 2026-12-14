@@ -344,8 +344,9 @@ pub fn report(
         diags.push(d);
     }
     for w in &a.pass_handle_writes {
-        let rc = match &w.rc {
-            Some(rc) => format!("an `{}`", dz_check::type_name_in_file(res, file, rc)),
+        let name = w.rc.as_ref().map(|rc| dz_check::type_name_in_file(res, file, rc));
+        let rc = match &name {
+            Some(n) => format!("an `{n}`"),
             None => "an `Rc`".to_owned(),
         };
         let label = if w.call {
@@ -360,15 +361,12 @@ pub fn report(
         .at(file, w.at, label)
         .with_secondary(file, w.subject, "the passes run at the same time")
         .with_help(
-            "any two handles of one type may hold one value, so two passes may write the same \
-             one at once: write it before or after the loop, or keep what each pass writes in \
-             its own element (spec §22.3, §22.4)",
+            "two passes may write one value through two handles at once: write it before or \
+             after the loop, keep what each pass writes in its own element, reached by an index \
+             into a list the element holds rather than through an `Rc`, or put it behind a \
+             `Mutex` in the value (spec §22.3, §22.4)",
         );
-        d.notes.push(
-            "note: a handle the pass clones, makes or keeps counts as much as one it is given: \
-             the check takes every `Rc` of a type as one value (spec §14.5, §22.4)"
-                .to_owned(),
-        );
+        d.notes.push(format!("note: {}", shared_note(name.as_deref().unwrap_or("Rc"))));
         diags.push(d);
     }
     for r in &a.pass_alias_reads {
@@ -1016,7 +1014,8 @@ fn parallel_handle_conflict(
             "the calls in `parallel` run at the same time, so a value one of them writes is \
              touched by no other. This call writes through an `Rc`, one it is given or one it \
              reaches itself, which may hold the same value: call these two one after the other, \
-             or keep what they write out of `Rc`s (spec §22.3, §22.4)",
+             keep what they write out of `Rc`s, reached by an index into a list each holds, or \
+             put it behind a `Mutex` in the value (spec §22.3, §22.4)",
         )
     } else {
         (
@@ -1036,12 +1035,16 @@ fn parallel_handle_conflict(
 
 /// Why two `Rc`s of one type are taken as one value: they may come from one `Rc<T>(…)`,
 /// which the check follows through locals, fields and calls by name, and not through a
-/// container, a tuple, a type parameter or a function value (spec §14.5, D-0164).
+/// container, a tuple, a type parameter or a function value (spec §14.5, D-0164). One
+/// `Rc<T>(…)` that runs for two values, as a constructor's does for two worlds, is one
+/// birthplace, and the note says so, since that is the case a program meets (T-0633).
 fn shared_note(rc: &str) -> String {
     format!(
         "two `{rc}`s hold one value only if they may come from one `{rc}(…)`, and these may: \
-         one may be a clone of the other, or both kept where every handle is taken as any other \
-         kept there, one field of a struct, a container, a tuple or a type parameter (spec §14.5)"
+         one may be a clone of the other, both may be made by one `{rc}(…)` that runs for each, \
+         as one constructor's does for two values, or both kept where every handle is taken as \
+         any other kept there, one field of a struct, a container, a tuple or a type parameter \
+         (spec §14.5)"
     )
 }
 

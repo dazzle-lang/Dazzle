@@ -2,7 +2,7 @@
 id: T-0633
 title: Two worlds each writing through Rcs of their own cannot be played side by side
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -63,6 +63,14 @@ sent out or put in a static, could be taken as that parameter's own, so two pass
 elements write two values. It is the birthplace analysis of D-0164 given a root to belong
 to. Or whether the lock is the right answer and the help of DZ0430 should name it ("keep
 what they write out of `Rc`s, or behind a `Mutex`").
+
+**Settled (2026-12-14), the user's call: the rule stays.** The ownership idea is recorded,
+open, as D-0169, with why it was not taken: it is a property of the whole program, so one
+line anywhere moving a handle between two worlds would refuse a `parallel for` far from it.
+DZ0430's and DZ0424's help now names the two ways out, an index into a list the element
+holds, as Rust code does, or a `Mutex` in the value, and their note, which still said every
+`Rc` of a type is one value, says D-0164's rule and this case: one `Rc<Band>(…)` that runs
+for each world. The game's lock stays.
 
 | Where | |
 |---|---|

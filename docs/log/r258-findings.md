@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## DZ0430 and DZ0424 name an index or a lock (T-0633; 2026-12-14)
+
+Two worlds each writing through `Rc`s of their own are refused side by side, as D-0164 has
+it: one constructor's `Rc<Band>(…)` is one birthplace for both. The user kept the rule and
+left the ownership idea open (D-0169). The help names the ways out, and DZ0430's note, which
+was older than D-0164, says its rule.
+
 ## DZ0414 names `@*` for a result anywhere under its place (T-0635; 2026-12-14)
 
 `fn table() -> &List<i32> in TABLE { return TABLE.get() }` was refused with "this points into
