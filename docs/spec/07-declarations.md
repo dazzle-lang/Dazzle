@@ -384,7 +384,9 @@ name means one thing in a type, whichever declaration it came from.
 - **`virtual fn` opts a method into runtime dispatch.**
 - **`override fn` replaces a base's `virtual` method**, and must match its signature exactly
   (`DZ0544`). Its `kills`, `sends` and result `in` may say less than the base's, never more
-  (`DZ0909`), since a call through the base relies on the base's (§6.7).
+  (`DZ0909`), since a call through the base relies on the base's (§6.7). A base that owns no
+  memory may still say `in self@home` on a `virtual` method, for an override whose type owns
+  some (D-0170).
 - **Both are checked in both directions.** An `override` with nothing to override is an error
   (`DZ0544`), and so is a method that redeclares a base's without saying `override`
   (`DZ0542`).

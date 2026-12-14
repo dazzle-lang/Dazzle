@@ -140,7 +140,10 @@ sits at some finite depth.
 values and closures, the analysis reads the declared clause. Every body such a call can
 reach has a clause covered by it: an implementation by its trait's (`DZ0573`), an override
 by the method it overrides (`DZ0909`), a stored function by its function type (`DZ0568`).
-Covering is transitive. A clause cannot be widened by passing through a container, because
+Covering is transitive. A result's `in self@home` in such a clause is the receiver's home,
+which the caller knows from where it placed the value, never from the value's fields, so a
+base that owns no memory may name it for an override that does (D-0170), as a trait may for
+an implementation; placement (A4) is held to it at both ends. A clause cannot be widened by passing through a container, because
 a function type inside a generic argument or behind `&mut` must match exactly (r169), so
 `List<fn(…) kills l.lines>` is not a `List<fn(…)>`. A call into C reads its recipe, or
 kills everything reachable through its pointers (A2).

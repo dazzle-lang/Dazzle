@@ -1,0 +1,7 @@
+  a sword with a very long name
+  a shield, dented and old
+chest: 2
+again: 0
+  nothing in a plain fixture, which is a long line
+plain: 1
+kept 2: a lantern that never goes out

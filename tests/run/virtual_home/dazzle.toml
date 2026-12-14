@@ -1,0 +1,9 @@
+[module]
+name    = "virtual_home"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

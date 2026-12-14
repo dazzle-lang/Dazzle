@@ -1,0 +1,26 @@
+// A base that owns no memory may say `in self@home` on a virtual method (D-0170, spec §6.7):
+// the value behind a `&mut Fixture` may be a `Chest`, which owns its contents, and through
+// the base the result is wherever that value was placed. The override hands its contents
+// back without copying them, in the chest's home, as it must say; the base says it too, since
+// an override promises no more than its base (§7.3).
+
+pub struct Fixture {
+    pub uses: i32 = 1
+
+    pub virtual fn open(&mut self) -> List<String> in self@home kills self {
+        uses = 0
+        return List<String>()
+    }
+}
+
+pub struct Chest : Fixture {
+    pub contents: List<String>
+
+    pub override fn open(&mut self) -> List<String> in self@home kills self {
+        return std::take(&mut contents)
+    }
+}
+
+pub fn opened(f: &mut Fixture) -> usize {
+    return f.open().len()
+}

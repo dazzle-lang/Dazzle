@@ -37370,3 +37370,33 @@ body fn block_values -> usize
                 int 2: usize
               local _9 w: usize
         local _8 wide: usize
+body field-default Fixture.0 -> void
+  block
+    int 1: i32
+body method Fixture::open -> List<String>
+  param _0 self: Fixture
+  block
+    assign =
+      field #0: i32
+        local _0 self: Fixture
+      int 0: i32
+    return: !
+      call-ctor List#0: List<String>
+body field-default Chest.1 -> void
+  block
+    call-ctor List#0: List<String>
+body method Chest::open -> List<String>
+  param _0 self: Chest
+  block
+    return: !
+      call take: List<String>
+        ref mut: &mut List<String>
+          field #1: List<String>
+            local _0 self: Chest
+body fn opened -> usize
+  param _0 f: &mut Fixture
+  block
+    return: !
+      call-method List::len: usize
+        call-method Fixture::open: List<String>
+          local _0 f: &mut Fixture

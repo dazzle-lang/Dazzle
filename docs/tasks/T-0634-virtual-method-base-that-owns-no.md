@@ -2,7 +2,7 @@
 id: T-0634
 title: A virtual method of a base that owns no memory cannot say its result is in self@home
 milestone: none
-status: open
+status: done
 kind: bug
 area: language
 ---
@@ -48,5 +48,18 @@ already the box's allocation (§14.5). A pair for `tests/workspace/typed` and `t
 the program above, and the same clause on a plain non-virtual method of a type that owns
 nothing, still DZ0582.
 
-**What the game does instead.** `Chest::touch` copies its contents out and clears them, so
+**Settled and built (2026-12-14), the user's call: D-0170, r278.** On a `virtual` or
+`override` method, or a method of an abstract type, `self@home` is accepted whatever the base
+owns (`Walker::dispatched_self` in `crates/dz_check/src/ties.rs`); a plain method of a type
+that owns nothing, and a path past `self`, are DZ0582 as before. Building it found the other
+half: a base *with a body* can return nothing of its own, so DZ0422 ("never returns what
+`self` owns") refused its body. On a `virtual` method `self@home` is a promise for the
+overrides as much as a clause of the body, so the body is not held to it (`promised` in
+`report_homes`, `crates/dz_flow/src/ties/report.rs`); an override still is, and one that does
+not need it leaves it out. `tests/workspace/typed/src/virtual_home.dz` and
+`tests/errors/home_on_plain_method.dz` are the pair; `tests/run/virtual_home` runs a chest
+and a plain fixture through `&mut Fixture` and `Box<Fixture>`, tracked with regions on and
+off. The game's `Chest::touch` moves its contents out instead of copying them.
+
+**What the game did instead.** `Chest::touch` copies its contents out and clears them, so
 the result is the caller's own (`examples/roguelike/game/src/fixture.dz`, citing this task).

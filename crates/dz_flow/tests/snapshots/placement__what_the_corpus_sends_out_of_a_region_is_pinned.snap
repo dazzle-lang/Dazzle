@@ -372,6 +372,8 @@ tests/run/view_struct_ties
   src/main.dz:117:24 String  heap: passed to `e.lines().push`
   src/main.dz:118:24 String  heap: passed to `e.lines().push`
   src/main.dz:124:24 String  heap: passed to `e.lines().push`
+tests/run/virtual_home
+  src/main.dz:46:25 String  heap: stored in `boxed`, which is stored in turn
 tests/run/workers
   src/main.dz:14:21 Seen{…}  heap: a static's value
   src/main.dz:90:20 List<u64>  shared region: `main`, lent to another thread
@@ -398,4 +400,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-195 programs, 30 importing C++ left out
+196 programs, 30 importing C++ left out

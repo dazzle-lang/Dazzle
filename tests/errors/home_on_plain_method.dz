@@ -1,0 +1,18 @@
+// expect: DZ0582
+//
+// `self@home` on a type that owns no memory is accepted only on a method a derived type's
+// value may be behind, a `virtual` or `override` one or one of an abstract type (D-0170). A
+// plain method of `Mark` is only ever called on a `Mark`, which has no home.
+
+struct Mark {
+    pub at: i32 = 0
+
+    pub fn label(&self) -> String in self@home {
+        return String("here")
+    }
+}
+
+fn main() {
+    let m = Mark{}
+    println!("{}", m.label())
+}

@@ -63,7 +63,11 @@ pub struct Fixture {
     pub virtual fn describe(&self) -> String
 
     /// The player uses it, while it has uses left: what happens.
-    pub virtual fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> kills self
+    pub virtual fn touch(
+        &mut self,
+        _hero: &Actor,
+        _rng: &mut Rng
+    ) -> List<Boon> in self@home kills self
 
     /// Whether the autopilot would use it now.
     pub virtual fn tempts(&self, _hero: &Actor) -> bool {
@@ -239,7 +243,7 @@ pub struct Chest : Fixture {
         &mut self,
         _hero: &Actor,
         _rng: &mut Rng
-    ) -> List<Boon> kills self.contents@items, self.contents[*] {
+    ) -> List<Boon> in self@home kills self.contents@items, self.contents[*] {
         uses = 0
         let mut out = List<Boon>()
         if mimic {
@@ -252,13 +256,11 @@ pub struct Chest : Fixture {
             return out
         }
         out.push(Boon::Say{ text: String("You open the chest.") })
-        // Copied out and then let go, not moved: what `touch` gives back would then be in
-        // the chest's home, which `Fixture`'s signature cannot say, since a `Fixture` owns
-        // no memory and so has no home (T-0634).
-        for &item in contents {
-            out.push(Boon::Give{ item: item.clone() })
+        // Moved out, not copied: what `touch` gives back is in the chest's home, which
+        // `Fixture`'s `touch` says for it (D-0170).
+        while !contents.is_empty() {
+            out.push(Boon::Give{ item: contents.remove(0) })
         }
-        contents.clear()
         return out
     }
 

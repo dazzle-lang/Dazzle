@@ -1166,7 +1166,10 @@ A caller keeps such a result where the argument is, not where it keeps results i
 fresh. The body is held to it both ways (`DZ0421`, `DZ0422`), and `dz fix` writes it where no
 `in` is written yet. `@home` names nothing anywhere else: not in a `kills` clause, not on a
 view's or a parameter's `in`, not in a `sends` path, and not on a value that owns no memory
-(`DZ0582`). (D-0097)
+(`DZ0582`). (D-0097) The one exception is `self@home` itself on a `virtual` or `override`
+method, or a method of an abstract type, whatever the base owns: the value behind a base
+reference may be a derived type's, which may own memory, and through the base the result is
+wherever that value was placed, as for a trait's `self` (D-0170).
 
 **Where there is no body, `sends` and `in x@home` are promises**, as `kills` is. A trait
 method's say the most an implementation may send and whose homes its result may be in, and a

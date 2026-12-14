@@ -133,6 +133,11 @@ struct Walker<'t> {
     keys: &'t [(Span, Ty)],
     /// Inside a keyed tie's paths, its key's parameter and the key it is expanded for.
     bound: Option<(u32, Ty)>,
+    /// The path starts at `self` in a method a derived type's value may be behind: a
+    /// `virtual` or `override` one, or one of an abstract type. That value may own memory
+    /// though the base owns none, so `self@home` names wherever it was placed, as a trait's
+    /// `self@home` does (D-0170).
+    dispatched_self: bool,
 }
 
 impl<'t> Walker<'t> {
@@ -152,6 +157,7 @@ impl<'t> Walker<'t> {
             name: scope.name,
             keys: &scope.sig.tie_keys,
             bound: None,
+            dispatched_self: false,
         }
     }
 
@@ -167,6 +173,7 @@ impl<'t> Walker<'t> {
             name: &s.name,
             keys: &[],
             bound: None,
+            dispatched_self: false,
         }
     }
 
@@ -1080,7 +1087,12 @@ pub fn resolve(scope: &Scope<'_>, path: &TiePath) -> Result<Tie, Error> {
             }
         }
     };
-    let (steps, _, _) = Walker::of(scope).walk(ty, &path.steps, 0)?;
+    let mut w = Walker::of(scope);
+    w.dispatched_self = matches!(root, Root::SelfValue)
+        && (scope.sig.dispatch != dz_ast::Dispatch::Static
+            || matches!(ty.peeled(), Ty::Named { sym, .. }
+                if scope.table.abstract_method(*sym).is_some()));
+    let (steps, _, _) = w.walk(ty, &path.steps, 0)?;
     Ok(Tie { root, steps })
 }
 
@@ -1262,7 +1274,8 @@ impl Walker<'_> {
                 // `@home`, which no struct declares (D-0097): whether it may stand where it
                 // does is the caller's to say, from the `Step::Home` it finds.
                 TieStep::Tie(t) if t.name == "home" => {
-                    if !owns_memory(self.table, &ty) {
+                    let dispatched = self.dispatched_self && steps.is_empty();
+                    if !dispatched && !owns_memory(self.table, &ty) {
                         let n = crate::type_name(self.res, ty.peeled());
                         return Err(error(
                             codes::HOME_MISPLACED,

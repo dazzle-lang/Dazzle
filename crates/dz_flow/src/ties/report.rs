@@ -1891,9 +1891,16 @@ pub fn report_homes(
         declared.push((w, t, s.span));
     }
     let mut homes: Vec<(dz_hir::LocalId, Span)> = Vec::new();
+    // `self@home` on a `virtual` method is a promise for its overrides as much as a clause
+    // of its own body: a base that owns no memory says it for one that does (D-0170), and
+    // can return nothing of its own, so its body is not held to returning there.
+    let mut promised: Option<dz_hir::LocalId> = None;
     for p in &sig.ret_home {
         let Ok(tie) = ties::resolve(&scope, p) else { return };
         let Some(l) = local_of(tie.root) else { return };
+        if sig.dispatch == dz_ast::Dispatch::Virtual && matches!(tie.root, ties::Root::SelfValue) {
+            promised = Some(l);
+        }
         homes.push((l, p.span));
     }
     let name = &signature.name;
@@ -2025,7 +2032,10 @@ pub fn report_homes(
         }
         diags.push(d);
     }
-    if let Some((h, at)) = homes.iter().find(|(h, _)| !found.returned.iter().any(|(f, _)| f == h)) {
+    if let Some((h, at)) = homes
+        .iter()
+        .find(|(h, _)| Some(*h) != promised && !found.returned.iter().any(|(f, _)| f == h))
+    {
         diags.push(
             Diagnostic::error(
                 codes::SEND_NEVER_HAPPENS,

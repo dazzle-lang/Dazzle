@@ -1,0 +1,58 @@
+// `in self@home` on a virtual method of a base that owns no memory (D-0170): through the base,
+// the result is wherever the value behind it was placed, a `Chest`'s contents handed back
+// without a copy, or the base's own list for a plain `Fixture`. Called through a `&mut
+// Fixture` and through a `Box<Fixture>` in a list, on the stack and boxed; the results are
+// kept past the call and freed with regions on and off.
+
+struct Fixture {
+    pub uses: i32 = 1
+
+    pub virtual fn open(&mut self) -> List<String> in self@home kills self {
+        uses = 0
+        let mut out = List<String>()
+        out.push(String("nothing in a plain fixture, which is a long line"))
+        return out
+    }
+}
+
+struct Chest : Fixture {
+    pub contents: List<String>
+
+    pub override fn open(&mut self) -> List<String> in self@home kills self {
+        uses = 0
+        return std::take(&mut contents)
+    }
+}
+
+fn opened(f: &mut Fixture) -> usize {
+    let got = f.open()
+    for &s in got {
+        println!("  {}", s)
+    }
+    return got.len()
+}
+
+fn main() {
+    let mut c = Chest{}
+    c.contents.push(String("a sword with a very long name"))
+    c.contents.push(String("a shield, dented and old"))
+    println!("chest: {}", opened(&mut c))
+    println!("again: {}", opened(&mut c))
+    let mut plain = Fixture{}
+    println!("plain: {}", opened(&mut plain))
+
+    let mut all = List<Box<Fixture>>()
+    let mut boxed = Chest{}
+    boxed.contents.push(String("a lantern that never goes out"))
+    all.push(Box<Chest>(boxed))
+    all.push(Box<Fixture>(Fixture{}))
+    let mut kept = List<String>()
+    for &mut f in all {
+        if let &mut inner = f {
+            for &s in inner.open() {
+                kept.push(s.clone())
+            }
+        }
+    }
+    println!("kept {}: {}", kept.len(), kept[0])
+}

@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A virtual method may name its receiver's home (T-0634; 2026-12-14)
+
+D-0170, the user's call: `self@home` on a `virtual`, `override` or abstract type's method is
+accepted whatever the base owns, as a trait's `self@home` is, so a `Fixture` that owns nothing
+can promise it for a `Chest` that does. The base's own body is not held to returning there
+(DZ0422), since it can return nothing of its own.
+
 ## DZ0430 and DZ0424 name an index or a lock (T-0633; 2026-12-14)
 
 Two worlds each writing through `Rc`s of their own are refused side by side, as D-0164 has
