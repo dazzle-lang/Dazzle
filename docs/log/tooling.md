@@ -4361,3 +4361,10 @@ only the pieces it lowered. `DZ_INCREMENTAL=verify` puts the files together as w
 compares, and the edit corpus has second-edit scenarios that say whether the fast way must
 run. An edit that moves lines changes location names and takes the slow way, and above a
 generic item it also lowers far more than its module: T-0650.
+
+Two follow-ups the first CI run found. `Written::keys` hashed the files on threads, which
+WASI has not, so `dz c` trapped in the WebAssembly build; it hashes on one there, as
+`dz_c`'s `in_parallel` does. And the fast way is not taken on Windows, for a reason not
+yet known, so `DZ_INCREMENTAL=verify` now says why the files are put together whole when a
+layout is there; the fast way also declines a layout with a file other than C and the
+runtime header, which it would have written empty.

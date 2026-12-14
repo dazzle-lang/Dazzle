@@ -859,14 +859,26 @@ pub fn write(
             continue;
         }
         if let (Some(layout), Some(earlier)) = (r.records.layout(), r.records.lowered_store()) {
-            if layout.renames == renamed && layout.files.iter().all(|f| on_disk(c_dir, f)) {
-                if let Some((fast, changed)) = lowered.spliced(&layout, &earlier, &read, &rename) {
-                    if !r.verify {
-                        spliced = Some(changed);
-                        break fast;
-                    }
-                    check = Some((fast, changed));
+            let changed_file = layout.files.iter().find(|f| !on_disk(c_dir, f));
+            let attempt = match changed_file {
+                _ if layout.renames != renamed => Err("the `#line` renames changed".to_owned()),
+                Some((name, len, time)) => Err(format!(
+                    "{name} is not as the last build left it (size and time {len} {time}, now {:?})",
+                    Written::stamp(&c_dir.join(name))
+                )),
+                None => lowered.spliced(&layout, &earlier, &read, &rename).map_err(str::to_owned),
+            };
+            match attempt {
+                Ok((fast, changed)) if !r.verify => {
+                    spliced = Some(changed);
+                    break fast;
                 }
+                Ok(both) => check = Some(both),
+                // Said only where the edit corpus can read it: why the files are put together.
+                Err(why) if r.verify => eprintln!(
+                    "note: DZ_INCREMENTAL=verify: the files are put together whole, as {why}"
+                ),
+                Err(_) => {}
             }
         }
         let Some(store) = r.records.store() else {
@@ -1071,6 +1083,10 @@ impl Written {
             renamed.hash(&mut h);
             h.finish()
         };
+        // WASI has no threads: spawning one is a trap there, as `dz_c`'s `in_parallel` knows.
+        if cfg!(target_family = "wasm") {
+            return files.iter().map(|(_, t)| key(t)).collect();
+        }
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
         let per = files.len().div_ceil(threads).max(1);
         std::thread::scope(|s| {

@@ -624,6 +624,10 @@ pub fn lower(
     }
 }
 
+/// A build's files with only an edit's texts put in: what is to be built, and every file the
+/// edit changed, by its index, as it is to be written ([`Lowered::spliced`]).
+pub type Spliced = (Emitted, Vec<(usize, String)>);
+
 /// What lowering made of the modules it lowered, before the files are put together from it
 /// (T-0424): [`put_together`] does, with the last build's pieces of the others, or
 /// [`Lowered::spliced`] puts only its texts into the files of the last build.
@@ -681,16 +685,28 @@ impl Lowered {
         earlier: &Pieces,
         read: &dyn Fn(&str) -> Option<String>,
         rename: &dyn Fn(&str) -> String,
-    ) -> Option<(Emitted, Vec<(usize, String)>)> {
-        if self.whole
-            || !layout.closed
-            || layout.stems != self.stems
-            || layout.context != self.context
-        {
-            return None;
+    ) -> Result<Spliced, &'static str> {
+        if self.whole {
+            return Err("every module was lowered");
         }
-        let changed = layout::splice(layout, earlier, &self.fresh, read, rename)?;
+        if !layout.closed {
+            return Err("the last build's store was not closed");
+        }
+        if layout.stems != self.stems {
+            return Err("other modules were lowered");
+        }
+        if layout.context != self.context {
+            return Err("what is not a piece changed");
+        }
         let header = self.header();
+        // The files handed back hold no text but the header's, which is written whole: a
+        // file other than a `.c` and the header would be written empty.
+        if layout.files.iter().any(|(n, _, _)| !n.ends_with(".c") && *n != header.0) {
+            return Err("a file is neither C nor the header");
+        }
+        let changed = layout::splice(layout, earlier, &self.fresh, read, rename).ok_or(
+            "a piece's shape changed, or a changed text is not once in each file that holds it",
+        )?;
         let files = layout
             .files
             .iter()
@@ -715,7 +731,7 @@ impl Lowered {
             reflects: self.reflects,
             layout: Some(next),
         };
-        Some((emitted, changed))
+        Ok((emitted, changed))
     }
 }
 
