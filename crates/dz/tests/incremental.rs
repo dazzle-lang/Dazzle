@@ -148,7 +148,10 @@ const SCENARIOS: &[Scenario] = &[
         fast: Some(true),
     },
     // A body that grows a line, twice: every location and `#line` after it moves, in the
-    // module's file and in each file that holds a copy of what is declared below it.
+    // module's file and in each file that holds a copy of what is declared below it. Only
+    // the root and `m001`, which instantiates `pick0`, are lowered (T-0650). The files are
+    // put together whole all the same: the new `%` has a location of its own, and the
+    // constructor's temporaries are numbered again.
     Scenario {
         name: "root_body_grows_again",
         project: Scale,
@@ -171,6 +174,28 @@ const SCENARIOS: &[Scenario] = &[
             "weight = weight % 1009\n        weight = weight % 1013",
         )],
         fast: None,
+    },
+    // A line that moves everything below it and adds nothing: a location is named by its
+    // function and its place there, not its line, so only texts change, `pick0`'s instance's
+    // among them, and they are put into the files (T-0650).
+    Scenario {
+        name: "root_body_grows_a_comment",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub fn pick0<T: Clone>(x: T) -> T in x@home {\n    let y = x\n    return y\n}\n\npub fn touch0(",
+            ),
+            Replace(M001, M001_CALL, "touch0(pick0(seed + 1))"),
+        ],
+        warm: &[Replace(
+            M000,
+            "weight = (id * 3 + 1) % 1009",
+            "weight = (id * 3 + 1) % 1009\n        // grown",
+        )],
+        edit: &[Replace(M000, "        // grown", "        // grown\n        // again")],
+        fast: Some(true),
     },
     // A body edit that makes the first call of a method, after one that did not: a piece is
     // added, so the files are put together whole.
@@ -329,6 +354,25 @@ const SCENARIOS: &[Scenario] = &[
             Replace(M001, M001_CALL, "touch0(seed + Knob0{}.v)"),
         ],
         edit: &[Replace(M000, "pub v: i64 = 1", "pub v: i64 = 2")],
+        ..ONE_EDIT
+    },
+    // A default argument, a field's default and a type's constant that can each panic, so
+    // their C names their lines, moved by a line above them. Their functions are written
+    // into the caller's file, but where they are no longer counts for every module above
+    // (T-0650): they are lowered again with their own module.
+    Scenario {
+        name: "defaults_move",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(x: i64) -> i64",
+                "pub fn div0() -> i64 {\n    return 7\n}\n\npub struct Dial0 {\n    pub v: i64 = 1009 / div0()\n    pub const TOP: i64 = 1009 / 7\n}\n\npub fn touch0(x: i64, k: i64 = 1009 / div0()) -> i64",
+            ),
+            Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + k) % 1000003"),
+            Replace(M001, M001_CALL, "touch0(seed + Dial0{}.v + Dial0::TOP)"),
+        ],
+        edit: &[Replace(M000, "pub fn div0() -> i64 {", "// moved\npub fn div0() -> i64 {")],
         ..ONE_EDIT
     },
     Scenario {

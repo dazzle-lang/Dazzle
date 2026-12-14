@@ -223,6 +223,8 @@ pub struct Gen<'a> {
     string_texts: HashMap<String, String>,
     /// Source locations, by name, each as its initialiser (`Gen::location`).
     locations: HashMap<String, String>,
+    /// Each C function's locations so far, by what each says (`Gen::location`).
+    location_names: HashMap<String, HashMap<String, String>>,
     line_directives: bool,
     /// The program's `static`s, and the statements that set them before `main`.
     statics: String,
@@ -373,6 +375,7 @@ pub fn lower(
         location_paths: HashMap::new(),
         string_texts: HashMap::new(),
         locations: HashMap::new(),
+        location_names: HashMap::new(),
         line_directives,
         statics: String::new(),
         static_list: Vec::new(),
@@ -1761,20 +1764,50 @@ impl<'a> Gen<'a> {
         shown
     }
 
-    /// A source location as a constant of each file that names it, `dz_l_…`, named by what
-    /// it says. Written in place, `(dz_SourceLocation){ … }`, each call built it on the
+    /// A source location as a constant of each file that names it, `dz_l_…`, named by the C
+    /// function `within` it is in and its place there. Written in place, `(dz_SourceLocation){ … }`, each call built it on the
     /// stack in three 8-byte stores and copied it out in 16-byte loads no store could
     /// forward: clang's `frame` ran 12% more cycles than reading it from a constant.
-    pub fn location(&mut self, file: &str, function: &str, line: u32, column: u32) -> String {
+    pub fn location(
+        &mut self,
+        within: &str,
+        file: &str,
+        function: &str,
+        line: u32,
+        column: u32,
+    ) -> String {
         let file = self.string_literal(file);
         let function = self.string_literal(function);
         let init = format!("{{ {file}, {function}, {line}, {column} }}");
-        let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-        for b in init.bytes() {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0100_0000_01B3);
+        let fnv = |bytes: &[u8]| {
+            let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+            for &b in bytes {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01B3);
+            }
+            h
+        };
+        // Named by the C function it is in and its place among that function's locations,
+        // not by its line: a line that moves above it then changes its text alone, which an
+        // incremental build puts into the files without putting them together (T-0650).
+        // A location named again in the same function, as a drop's on each path out, is the
+        // one constant.
+        let names = match self.location_names.get_mut(within) {
+            Some(names) => names,
+            None => self.location_names.entry(within.to_owned()).or_default(),
+        };
+        if let Some(n) = names.get(&init) {
+            return n.clone();
         }
-        let name = format!("dz_l_{h:016x}");
+        let mut key = within.as_bytes().to_vec();
+        key.extend_from_slice(format!(" {}", names.len()).as_bytes());
+        let mut name = format!("dz_l_{:016x}", fnv(&key));
+        // Two lowerings of one function that do not agree, which none is known to do, keep
+        // each location right: the second is named by what it says.
+        if self.locations.get(&name).is_some_and(|had| *had != init) {
+            name = format!("dz_l_{:016x}", fnv(init.as_bytes()));
+        }
+        names.insert(init.clone(), name.clone());
         self.locations.insert(name.clone(), init);
         name
     }

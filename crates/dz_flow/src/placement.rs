@@ -1032,10 +1032,26 @@ pub struct BodyPlacement {
 
 impl BodyPlacement {
     /// Every decision, as text, without the file's id, which moves when a file is added
-    /// before it: what a build compares to tell whether this body's C++ could differ from
-    /// the last build's (T-0198).
+    /// before it: what a build compares to tell whether this body's C could differ from
+    /// the last build's (T-0198). Nor where a site is: the C reads a site by its call, and
+    /// a body's lines reach the C through its module's sources and, for a generic one,
+    /// through its module's interface. A generic body is every module's, so a line added
+    /// above one would otherwise redo every module (T-0650).
     pub fn fingerprint(&self) -> String {
-        format!("{:?}\n{:?}\n{:?}\n{:?}", self.sites, self.demoted, self.skipped, self.per_instance)
+        let sites: Vec<String> = self
+            .sites
+            .iter()
+            .map(|s| {
+                let decision = match &s.decision {
+                    Decision::Heap { why, at: _ } => format!("Heap {why:?}"),
+                    d => format!("{d:?}"),
+                };
+                let Site { call, span: _, callee, arg, decision: _, drop_skipped, per_instance } =
+                    s;
+                format!("{call:?} {callee:?} {arg} {decision} {drop_skipped} {per_instance}")
+            })
+            .collect();
+        format!("{sites:?}\n{:?}\n{:?}\n{:?}", self.demoted, self.skipped, self.per_instance)
     }
 
     /// The blocks that declare a region, each once, in id order.

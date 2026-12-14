@@ -504,7 +504,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 
-## none — not scheduled (21 open)
+## none — not scheduled (20 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -526,4 +526,3 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
-- **[T-0650](tasks/T-0650-edit-that-moves-lines-in-one.md)** An edit that moves lines in a leaf module costs an incremental build 2.1 s where a constant's edit costs 0.6 s · bug, incremental

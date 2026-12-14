@@ -4375,3 +4375,24 @@ edit changed every line ending: the module's interface and the templates read as
 the build after it compiled every module, and the fast way began one build later than the
 scenario expects. An edit now keeps its file's line endings, so on Windows the corpus's
 other scenarios also test an edit of one line rather than of a whole file.
+
+## A line that moves above a generic no longer redoes every module: 2.04 to 0.83 s (T-0650; 2026-12-14)
+
+A line added to a body at 100 modules took 2.04 s where a constant's edit takes 0.81: it
+placed, checked and lowered every module. Three causes, each fixed. The hash of every generic
+body's placement held its sites' spans, so every module read as changed; it leaves them out
+now. `Records::plan` placed every body once any interface changed; an interface is now three
+hashes, and a plan needs only the `declared` one, without lines, to match. And a moved line
+reached every module above: it now does so only for what may reach any C (a macro, a `#if`
+among a type's members). The lines of what is lowered into instances (generic items, traits,
+default arguments, field defaults, a type's constants) reach only the modules whose own
+functions reach that module's instances in the last build's pieces (`Pieces::cites`, one walk
+by strongly connected components, done only when such a line moved).
+
+A location constant is named by its C function and its place there, no longer by its line, so
+a line that moves the locations below it changes texts alone and the next build puts only
+those into the files: a comment line's edit takes 0.71 s, its emit C 16 ms instead of 636. A
+generic's instances no longer share their locations: 10% more constants in the roguelike, C
+0.3% larger. A whole build's instructions are as they were (16.339 G before, 16.346 G after);
+the naming's 0.6% is given back by the rest. Measured on Linux only; the numbers are in the
+task.

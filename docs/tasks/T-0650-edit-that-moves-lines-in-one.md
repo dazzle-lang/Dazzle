@@ -2,7 +2,7 @@
 id: T-0650
 title: An edit that moves lines in a leaf module costs an incremental build 2.1 s where a constant's edit costs 0.6 s
 milestone: none
-status: open
+status: done
 kind: bug
 area: incremental
 ---
@@ -47,10 +47,63 @@ The edit corpus's `root_body_grows_again` (`crates/dz/tests/incremental.rs`) is 
 the root. It says `fast: None` because the edit does not put only its texts in today. Once the
 edit lowers only its own module, make it `Some(true)`.
 
+## Done (2026-12-14)
+
+Three things were redone, each for every module:
+
+- **Every module counted as changed.** The hash of every generic body's placement
+  (`templates`) held each site's span, so a moved line changed it. `BodyPlacement::fingerprint`
+  leaves spans out: the C reads a site by its call, and lines reach the C through the sources
+  and the interface.
+- **Every body was placed.** `Records::plan` placed everything once any interface changed.
+  An interface now has three hashes (`Hashed`): `declared`, its text without lines, which must
+  match for a plan at all; `positioned`, with the lines of what may reach any module's C (a
+  macro, a `#if` among a type's members), which reaches every module above; and `copied`, the
+  lines of what is lowered into instances (generic items, traits, default arguments, field
+  defaults, a type's constants). `Records::following` works out who follows from those, once,
+  for planning and choosing.
+- **Every module above was lowered.** A `copied` change reaches only the modules whose own
+  functions reach that module's instances in the last build's pieces (`Pieces::cites`, one
+  walk by strongly connected components over all modules, done only when such a line moved,
+  with the store it reads handed on to the build).
+
+A location is now named by its C function and its place among that function's locations, not
+its line, so a line that moves locations below it changes their texts alone. A location named
+again in one function stays one constant; one that would clash with another value is named by
+its value. `root_body_grows_again` stays `fast: None`, and its comment says why. This task
+expected otherwise, but its edit adds a `%`, which has a location of its own, and the
+constructor's temporaries are numbered again: both change the constructor's shape, whatever
+locations are named by. `root_body_grows_a_comment` is the edit that moves lines and adds
+nothing, held to `Some(true)`, and `defaults_move` moves a default argument, a field default and
+a type's constant that each have a location. With `cites` ignored, the three scenarios with a
+generic that moves fail.
+
+Measured on Linux, release `dz`, `dz build --debug`, the 100-module project, against `a6ef1a69`
+(the machine busy; medians of five, alternating). Not measured on Windows.
+
+| build | before | after |
+|---|---|---|
+| a line added in `m099`'s `Part99_1::score`, above `Shelf99<T>` | 2.04 s | 0.83 s |
+| the same in `m000`, which every module imports | 2.05 s | 0.85 s |
+| a comment line added there (emit C) | 2.04 s (636 ms) | 0.71 s (16 ms) |
+| a constant in `m099` | 0.81 s | 0.82 s |
+| whole, no records | 2.03 s | 2.05 s |
+
+The whole build's `dz c` runs 16.339 G instructions before and 16.346 G after (the roguelike's:
+7.125 and 7.128 G). Naming locations by function costs about 0.6% of that; the rest of the
+change gives it back. There are more location constants, as a generic's instances no longer
+share theirs: 1747 to 1922 in the roguelike (C 0.3% larger) and 13905 to 16412 in the
+100-module project (C 0.8% larger). What is left of a line's edit is placement's 120 ms, the
+store read and `cites` walked, and the root's own work.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| What an interface holds, and the line of a positioned item | `crates/dz/src/reuse.rs`: `interface`, `Interface::item`, `Interface::whole` |
-| Which modules an edit affects; `None` is every module | `crates/dz/src/reuse.rs`: `Records::select`, `depends_on_any` |
+| What an interface holds, its three hashes, and which lines are copied | `crates/dz/src/reuse.rs`: `interface`, `Hashed`, `At`, `Interface::item`, `members`, `signature`, `copied_only` |
+| Which modules an interface's change reaches | `crates/dz/src/reuse.rs`: `Records::following`, used by `Records::plan` and `Records::select` |
+| Which modules reach which modules' instances, in the last build's pieces | `crates/dz_c/src/pieces.rs`: `Pieces::cites`, `Sccs`, `Reach` |
+| A body's placement, compared without its spans | `crates/dz_flow/src/placement.rs`: `BodyPlacement::fingerprint` |
+| A location's name | `crates/dz_c/src/lib.rs`: `Gen::location`; `crates/dz_c/src/lower.rs`: `Lower::location` |
+| The edit corpus's scenarios for it | `crates/dz/tests/incremental.rs`: `root_body_grows_again`, `root_body_grows_a_comment`, `defaults_move` |
 | The project and the edit | `tools/bench_scale.py`: `dz_module`; `Part{i}_1::score`, `Shelf{i}<T>` |

@@ -15,8 +15,9 @@
 //! *facts*, and its ownership warnings.
 //!
 //! **Only the modules whose sources changed are placed** (T-0291), with every generic body,
-//! while every module's interface is as its record says ([`Records::plan`]). Placing a body
-//! reads of other bodies only a few answers (`dz_flow::release::answers`): whether a function
+//! with those an interface's change reaches, while every module's declarations are as its
+//! record says ([`Records::plan`]): its interface, leaving out where its items are, which
+//! moves only the C's `#line`s and locations. Placing a body reads of other bodies only a few answers (`dz_flow::release::answers`): whether a function
 //! builds its result whole, whether it keeps what it is lent, whether a type's drop only
 //! frees and its methods leave its fields alone; and what every build works out from every
 //! body (`shared_answers`). A function not placed builds whole as its record says. When the
@@ -32,8 +33,10 @@
 //!
 //! **A module is affected** when its own record is missing or differs, or what placement
 //! decided for its bodies changed, or what it was decided for any generic body; and when the
-//! *interface* of any module it depends on, however indirectly, changed (T-0198). Everything
-//! else keeps its pieces.
+//! *interface* of any module it depends on, however indirectly, changed (T-0198), unless
+//! only where its items are changed. Then only the modules whose own functions reach that
+//! module's instances in the last build's pieces are affected (`dz_c::Pieces::cites`),
+//! since those instances were kept for them (T-0650). Everything else keeps its pieces.
 //!
 //! **The interface** is what of a module other modules' C can be made from: its
 //! declarations and signatures, constants, statics, macros, field defaults and default
@@ -43,7 +46,10 @@
 //! body's placement depends on in its callees' bodies (whether a call keeps its argument,
 //! whether a function builds its result whole) is caught by comparing every body's placement
 //! instead. Where an item's position can reach another module's C (a generic's `#line`s, a
-//! default's), its line is part of the interface too.
+//! default's), its line is part of the interface too, apart from the rest: what is lowered
+//! into instances, generic items, traits, defaults and a type's constants, is *copied*, and
+//! reaches only the modules that reach those instances; anything else, a macro or a `#if`
+//! among a type's members, is *positioned*, and reaches every module above.
 //!
 //! **Facts** are a hash of what other modules' C reads of a lowered module beyond its
 //! signatures (`dz_c::Emitted::facts`); when they change, the kept modules above it are
@@ -66,13 +72,14 @@ use dz_span::SourceMap;
 
 use crate::native::fnv1a;
 
-const FORMAT: &str = "dz module record 2";
+const FORMAT: &str = "dz module record 3";
 
 /// What one module's last build left.
 #[derive(Default)]
 struct Record {
     source: u64,
-    interface: u64,
+    /// The interface, as its three hashes (T-0650).
+    interface: Hashed,
     /// What placement decided for the module's bodies, and for every generic body.
     placement: u64,
     templates: u64,
@@ -97,9 +104,13 @@ pub struct Records {
     verify: bool,
     /// What verifying found placed differently, to fail the build with.
     failure: std::cell::RefCell<Option<String>>,
-    /// Each module's interface this build, worked out once for planning, choosing and
-    /// recording.
-    interfaces: std::cell::RefCell<HashMap<ModuleId, u64>>,
+    /// Each module's interface this build, and its declarations, worked out once for
+    /// planning, choosing and recording.
+    interfaces: std::cell::RefCell<HashMap<ModuleId, Hashed>>,
+    /// [`Records::following`]'s answer, worked out once.
+    following: std::cell::RefCell<Option<HashSet<ModuleId>>>,
+    /// The store, where [`Records::following`] read it, for [`Records::store`].
+    stored: std::cell::RefCell<Option<dz_c::Pieces>>,
 }
 
 /// Whether this build may reuse, and whether it also checks itself.
@@ -129,17 +140,20 @@ impl Records {
             verify: mode() == Some(true),
             failure: Default::default(),
             interfaces: Default::default(),
+            following: Default::default(),
+            stored: Default::default(),
         }
     }
 
-    /// Module `m`'s interface, worked out the first time it is asked for.
+    /// Module `m`'s interface, and its declarations, worked out the first time they are asked
+    /// for.
     fn interface(
         &self,
         ws: &Workspace,
         map: &SourceMap,
         files: &HashMap<ModuleId, Vec<ParsedFile>>,
         m: ModuleId,
-    ) -> u64 {
+    ) -> Hashed {
         *self.interfaces.borrow_mut().entry(m).or_insert_with(|| interface(ws, map, files, m))
     }
 
@@ -150,32 +164,92 @@ impl Records {
     }
 
     /// Which modules this build places (T-0291): the ones whose sources changed since their
-    /// record, or `None` for every module. Every module's interface must be as its record
+    /// record, or `None` for every module. Every module's declarations must be as its record
     /// says, so the program's declarations, and the ids they are numbered by, are the last
-    /// build's: a record's answers name functions by those ids. A function of a module not
-    /// placed builds whole as its record says.
+    /// build's: a record's answers name functions by those ids. Only where an item is may
+    /// differ, which moves no id and decides nothing placement does (T-0650): a line added
+    /// above a generic. The modules that follow a changed interface ([`Records::following`])
+    /// are placed too, since [`Records::select`] lowers them again, and a module lowered must
+    /// have been placed. A function of a module not placed builds whole as its record says.
     pub fn plan(&self, c: &dz_driver::Planning<'_>) -> Option<dz_driver::Plan> {
         let (ws, map, files) = (c.ws, c.map, c.files);
         if self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
             return None;
         }
         let mut modules = HashSet::new();
-        let mut whole = HashSet::new();
         for m in ws.modules() {
             let record = self.by_name.get(&m.name)?;
-            if record.interface != self.interface(ws, map, files, m.id) {
+            if record.interface.declared != self.interface(ws, map, files, m.id).declared {
                 return None;
             }
-            if m.foreign.is_some() {
-                continue;
-            }
-            if record.source == source_hash(ws, map, files, m.id) {
-                whole.extend(record.whole.iter().cloned());
-            } else {
+            if m.foreign.is_none() && record.source != source_hash(ws, map, files, m.id) {
                 modules.insert(m.id);
             }
         }
+        modules.extend(self.following(ws, map, files));
+        let mut whole = HashSet::new();
+        for m in ws.modules().filter(|m| m.foreign.is_none() && !modules.contains(&m.id)) {
+            whole.extend(self.by_name[&m.name].whole.iter().cloned());
+        }
         Some(dz_driver::Plan { modules, whole })
+    }
+
+    /// The modules whose C an interface's change reaches (T-0198, T-0650), worked out once
+    /// for planning and choosing: every module above one whose declarations changed, or
+    /// where a piece is that may reach any module's C (a macro, a `#if` among a type's
+    /// members); and where only the lines of what is computed by an instance moved (a
+    /// generic item, a trait, a default, a type's constant), the modules whose own functions,
+    /// in the last build's pieces, reach that module's instances (`dz_c::Pieces::cites`): the
+    /// pieces kept for them were written with those lines. With no pieces to read, every
+    /// module above. A module with no record is not here: it is changed.
+    fn following(
+        &self,
+        ws: &Workspace,
+        map: &SourceMap,
+        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    ) -> HashSet<ModuleId> {
+        if let Some(known) = &*self.following.borrow() {
+            return known.clone();
+        }
+        let mut reached = HashSet::new();
+        let mut moved = HashSet::new();
+        for m in ws.modules() {
+            let Some(record) = self.by_name.get(&m.name) else { continue };
+            let now = self.interface(ws, map, files, m.id);
+            if record.interface.positioned != now.positioned {
+                reached.insert(m.id);
+            } else if record.interface.copied != now.copied {
+                moved.insert(m.id);
+            }
+        }
+        let modules: Vec<&dz_project::Module> =
+            ws.modules().filter(|m| m.foreign.is_none()).collect();
+        let mut out: HashSet<ModuleId> = HashSet::new();
+        if !moved.is_empty() {
+            match self.store() {
+                Some(pieces) => {
+                    let stem = |m: &dz_project::Module| m.name.replace("::", "_");
+                    let moved: HashSet<String> =
+                        moved.iter().map(|m| stem(ws.module(*m))).collect();
+                    let stems: Vec<String> = modules.iter().map(|m| stem(m)).collect();
+                    let stems: Vec<&str> = stems.iter().map(String::as_str).collect();
+                    for (m, cites) in modules.iter().zip(pieces.cites(&stems)) {
+                        if cites.iter().any(|c| moved.contains(c)) {
+                            out.insert(m.id);
+                        }
+                    }
+                    *self.stored.borrow_mut() = Some(pieces);
+                }
+                None => reached.extend(moved),
+            }
+        }
+        for m in &modules {
+            if m.deps.iter().any(|d| depends_on_any(ws, d.module, &reached)) {
+                out.insert(m.id);
+            }
+        }
+        *self.following.borrow_mut() = Some(out.clone());
+        out
     }
 
     /// The store of every piece the last build's files were put together from (T-0349), in
@@ -218,8 +292,6 @@ impl Records {
                 c.place_all.set(true);
             }
         }
-        // The modules whose interface changed, which every module above them must follow.
-        let mut reached: HashSet<ModuleId> = HashSet::new();
         let mut changed: HashSet<ModuleId> = HashSet::new();
         for m in ws.modules() {
             let Some(record) = self.by_name.get(&m.name) else {
@@ -229,9 +301,6 @@ impl Records {
             // A foreign module has no pieces; every other one's are in the store.
             let pieces_hold = m.foreign.is_some()
                 || (self.store_path().is_file() && self.lowered_path().is_file());
-            if record.interface != self.interface(ws, map, files, m.id) {
-                reached.insert(m.id);
-            }
             // A module not placed was placed as it was last time.
             let placed = c.placed.map_or(true, |p| p.contains(&m.id));
             if record.source != source_hash(ws, map, files, m.id)
@@ -242,15 +311,10 @@ impl Records {
                 changed.insert(m.id);
             }
         }
-        // A module is affected when it changed, or the interface of anything beneath it did.
+        // A module is affected when it changed, or an interface's change reaches its C.
         // `std` is one like any other.
-        let mut affected = HashSet::new();
-        for m in ws.modules().filter(|m| m.foreign.is_none()) {
-            let beneath: Vec<ModuleId> = ws.module(m.id).deps.iter().map(|d| d.module).collect();
-            if changed.contains(&m.id) || beneath.iter().any(|&d| depends_on_any(ws, d, &reached)) {
-                affected.insert(m.id);
-            }
-        }
+        let mut affected = self.following(ws, map, files);
+        affected.extend(changed.into_iter().filter(|m| ws.module(*m).foreign.is_none()));
         let all = ws.modules().filter(|m| m.foreign.is_none()).count();
         (affected.len() < all).then_some(affected)
     }
@@ -373,7 +437,10 @@ impl Records {
             (analysis.ws.as_ref().expect("a workspace"), &analysis.map, &analysis.files);
         let mut text = format!("{FORMAT}\nname {}\n", ws.module(m).name);
         text.push_str(&format!("source {:016x}\n", source_hash(ws, map, files, m)));
-        text.push_str(&format!("interface {:016x}\n", self.interface(ws, map, files, m)));
+        let interface = self.interface(ws, map, files, m);
+        text.push_str(&format!("declared {:016x}\n", interface.declared));
+        text.push_str(&format!("positioned {:016x}\n", interface.positioned));
+        text.push_str(&format!("copied {:016x}\n", interface.copied));
         text.push_str(&format!("placement {:016x}\n", facts.placement_of(m)));
         text.push_str(&format!("templates {:016x}\n", facts.templates));
         text.push_str(&format!("answers {:016x}\n", answers.of_module(m)));
@@ -419,8 +486,12 @@ impl Records {
     }
 
     /// Every piece the last C build's files were put together from; `None` if it cannot be
-    /// read, and the whole program must be lowered.
+    /// read, and the whole program must be lowered. Read once: [`Records::following`] may
+    /// have read it already.
     pub fn store(&self) -> Option<dz_c::Pieces> {
+        if let Some(read) = self.stored.borrow_mut().take() {
+            return Some(read);
+        }
         let rest = dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)?;
         Some(rest.overlaid(self.lowered_store()?))
     }
@@ -480,7 +551,9 @@ fn parse(text: &str) -> Option<(String, Record)> {
         let (kind, rest) = line.split_once(' ')?;
         match kind {
             "source" => r.source = u64::from_str_radix(rest, 16).ok()?,
-            "interface" => r.interface = u64::from_str_radix(rest, 16).ok()?,
+            "declared" => r.interface.declared = u64::from_str_radix(rest, 16).ok()?,
+            "positioned" => r.interface.positioned = u64::from_str_radix(rest, 16).ok()?,
+            "copied" => r.interface.copied = u64::from_str_radix(rest, 16).ok()?,
             "placement" => r.placement = u64::from_str_radix(rest, 16).ok()?,
             "templates" => r.templates = u64::from_str_radix(rest, 16).ok()?,
             "answers" => r.answers = u64::from_str_radix(rest, 16).ok()?,
@@ -645,60 +718,101 @@ impl Facts {
     }
 }
 
+/// A module's interface, in three hashes (T-0650): what it declares; that and where each
+/// positioned piece is that may reach any module above it; and where each piece is whose
+/// lines reach only the C of the modules that copy its bodies (`dz_c::Lowered::cites`).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Hashed {
+    declared: u64,
+    positioned: u64,
+    copied: u64,
+}
+
 /// What of module `m` other modules' C can be made from (see the module's comment).
 fn interface(
     ws: &Workspace,
     map: &SourceMap,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     m: ModuleId,
-) -> u64 {
+) -> Hashed {
     let module = ws.module(m);
     if module.foreign.is_some() {
-        return source_hash(ws, map, files, m);
+        let source = source_hash(ws, map, files, m);
+        return Hashed { declared: source, positioned: source, copied: source };
     }
-    let mut out = Interface { bytes: Vec::new(), file: map.get(module.manifest) };
-    out.whole(dz_span::Span::new(0, out.file.text().len()), false);
+    let mut out = Interface {
+        bytes: Vec::new(),
+        lines: Vec::new(),
+        copied: Vec::new(),
+        file: map.get(module.manifest),
+    };
+    out.whole(dz_span::Span::new(0, out.file.text().len()), At::Nowhere);
     for pf in files.get(&m).into_iter().flatten() {
         out.file = map.get(pf.file);
         out.bytes.extend_from_slice(out.file.path().to_string_lossy().as_bytes());
         out.bytes.push(0);
         for import in &pf.ast.imports {
-            out.whole(import.span, false);
+            out.whole(import.span, At::Nowhere);
         }
         for item in &pf.ast.items {
             out.item(item);
         }
     }
-    fnv1a(&out.bytes)
+    let declared = fnv1a(&out.bytes);
+    out.bytes.push(0xff);
+    out.bytes.extend_from_slice(&out.lines);
+    Hashed { declared, positioned: fnv1a(&out.bytes), copied: fnv1a(&out.copied) }
+}
+
+/// Whether where a piece of the interface is counts, and for which modules.
+#[derive(Clone, Copy)]
+enum At {
+    Nowhere,
+    /// Its line may reach the C of any module above: what is not known to reach it only
+    /// through an instance, a macro or a `#if` among a type's members.
+    Here,
+    /// Its line reaches only the C of the modules whose functions reach the instances made
+    /// of it (`dz_c::Pieces::cites`): a generic item or a trait, and a default argument, a
+    /// field's default or a type's constant, each computed by a function of its own, an
+    /// instance in its module's file, where it is not a literal.
+    Copied,
 }
 
 /// A module's interface being written down, one piece of source text at a time.
 struct Interface<'a> {
     bytes: Vec<u8>,
+    /// The line of each piece at [`At::Here`], in order.
+    lines: Vec<u8>,
+    /// The line of each piece at [`At::Copied`], in order.
+    copied: Vec<u8>,
     file: &'a dz_span::SourceFile,
 }
 
 impl Interface<'_> {
-    /// The text at `span`, and with `positioned` the line it starts on. A span that is not
-    /// in the file, as an expansion's may not be, is written as its numbers, so anything
-    /// about it that changes still counts.
-    fn whole(&mut self, span: dz_span::Span, positioned: bool) {
+    /// The text at `span`, and where it is as `at` says: the line it starts on. A span that
+    /// is not in the file, as an expansion's may not be, is written as its numbers, so
+    /// anything about it that changes still counts.
+    fn whole(&mut self, span: dz_span::Span, at: At) {
         match self.file.text().get(span.start as usize..span.end as usize) {
             Some(text) => self.bytes.extend_from_slice(text.as_bytes()),
             None => self.bytes.extend_from_slice(format!("{span:?}").as_bytes()),
         }
-        if positioned {
-            let line = self.file.line_index(span.start as usize);
-            self.bytes.extend_from_slice(format!("@{line}").as_bytes());
-        }
         self.bytes.push(0);
+        let lines = match at {
+            At::Nowhere => return,
+            At::Here => &mut self.lines,
+            At::Copied => &mut self.copied,
+        };
+        let line = self.file.line_index(span.start as usize);
+        lines.extend_from_slice(format!("@{line}").as_bytes());
+        lines.push(0);
     }
 
     fn item(&mut self, item: &dz_ast::Item) {
         use dz_ast::ItemKind;
         self.bytes.extend_from_slice(format!("{:?}", item.vis).as_bytes());
         for attr in &item.attrs {
-            self.whole(attr.span, false);
+            self.whole(attr.span, At::Nowhere);
         }
         match &item.kind {
             ItemKind::Fn(f) if f.generics.is_empty() && f.body.is_some() => {
@@ -708,24 +822,28 @@ impl Interface<'_> {
             ItemKind::Union(u) if u.generics.is_empty() => self.members(item.span, &u.methods),
             ItemKind::Impl(i) if i.generics.is_empty() => self.members(item.span, &i.items),
             ItemKind::Enum(_) | ItemKind::Const(_) | ItemKind::Static(_) => {
-                self.whole(item.span, false)
+                self.whole(item.span, At::Nowhere)
             }
             // Generic items and traits, whose bodies other modules instantiate or inherit,
             // and macros: all of it, where it is.
-            _ => self.whole(item.span, true),
+            kind => {
+                let at = if copied_only(kind) { At::Copied } else { At::Here };
+                self.whole(item.span, at)
+            }
         }
     }
 
-    /// A function whose body only its own module's C++ holds: everything before the body.
+    /// A function whose body only its own module's C holds: everything before the body.
     /// A default argument is evaluated where the function is called, so with one, where it
     /// is counts too.
     fn signature(&mut self, outer: dz_span::Span, f: &dz_ast::FnDecl) {
-        let Some(body) = &f.body else { return self.whole(outer, true) };
+        let Some(body) = &f.body else { return self.whole(outer, At::Here) };
         if body.span.start < outer.start || body.span.start > outer.end {
-            return self.whole(outer, true);
+            return self.whole(outer, At::Here);
         }
         let defaults = f.params.iter().any(|p| p.default.is_some());
-        self.whole(dz_span::Span::new(outer.start as usize, body.span.start as usize), defaults);
+        let at = if defaults { At::Copied } else { At::Nowhere };
+        self.whole(dz_span::Span::new(outer.start as usize, body.span.start as usize), at);
     }
 
     /// A struct, union or implementation that is not generic: what is around its members,
@@ -737,24 +855,47 @@ impl Interface<'_> {
         // block, in its own file (spec §7.3, D-0139).
         for m in members.iter().filter(|m| m.file.is_none()) {
             if m.span.start < cursor || m.span.end > outer.end {
-                return self.whole(outer, true);
+                return self.whole(outer, At::Here);
             }
-            self.whole(dz_span::Span::new(cursor as usize, m.span.start as usize), false);
+            self.whole(dz_span::Span::new(cursor as usize, m.span.start as usize), At::Nowhere);
             cursor = m.span.end;
             for attr in &m.attrs {
-                self.whole(attr.span, false);
+                self.whole(attr.span, At::Nowhere);
             }
             self.bytes.extend_from_slice(format!("{:?}", m.vis).as_bytes());
             match &m.kind {
                 MemberKind::Fn(f) | MemberKind::Ctor(f) if f.generics.is_empty() => {
                     self.signature(m.span, f)
                 }
-                // A field's default is written into the C++ of whatever builds the struct.
-                MemberKind::Field(field) => self.whole(m.span, field.default.is_some()),
-                _ => self.whole(m.span, true),
+                // A field's default is computed for whatever builds the struct.
+                MemberKind::Field(field) => {
+                    let at = if field.default.is_some() { At::Copied } else { At::Nowhere };
+                    self.whole(m.span, at)
+                }
+                // A generic method, instantiated where it is called, and a constant.
+                MemberKind::Fn(_) | MemberKind::Ctor(_) | MemberKind::Const(_) => {
+                    self.whole(m.span, At::Copied)
+                }
+                _ => self.whole(m.span, At::Here),
             }
         }
-        self.whole(dz_span::Span::new(cursor as usize, outer.end as usize), false);
+        self.whole(dz_span::Span::new(cursor as usize, outer.end as usize), At::Nowhere);
+    }
+}
+
+/// Whether an item's lines reach only the C of the modules whose functions reach its
+/// instances (T-0650): a generic item, or a trait, with no `#if` among its members.
+fn copied_only(kind: &dz_ast::ItemKind) -> bool {
+    use dz_ast::{ItemKind, MemberKind};
+    let members =
+        |ms: &[dz_ast::Member]| ms.iter().all(|m| !matches!(m.kind, MemberKind::CfgIf(_)));
+    match kind {
+        ItemKind::Fn(f) => !f.generics.is_empty() && f.body.is_some(),
+        ItemKind::Struct(s) => !s.generics.is_empty() && members(&s.members),
+        ItemKind::Union(u) => !u.generics.is_empty() && members(&u.methods),
+        ItemKind::Impl(i) => !i.generics.is_empty() && members(&i.items),
+        ItemKind::Trait(t) => members(&t.items),
+        _ => false,
     }
 }
 

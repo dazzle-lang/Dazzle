@@ -5486,7 +5486,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let (line, col) = self.line_column(span);
         let file = self.location_file.clone();
         let function = self.function_name();
-        Expr::raw(self.g.location(&file, &function, line, col))
+        Expr::raw(self.g.location(&self.fn_c_name, &file, &function, line, col))
     }
 
     fn line_column(&self, span: dz_span::Span) -> (u32, u32) {

@@ -134,64 +134,7 @@ impl Pieces {
         roots: impl IntoIterator<Item = &'a str>,
         skip: &dyn Fn(&FnPiece) -> bool,
     ) -> FastSet<&'a str> {
-        // Every name once, in one set: a store holds megabytes of text, and each identifier in
-        // it is looked up.
-        // Each name with its function, if it is one, and whether another kind of piece has it.
-        let mut known: FastMap<&str, (Option<&FnPiece>, bool)> = FastMap::default();
-        for (n, f) in &self.fns {
-            known.insert(n, (Some(f), false));
-        }
-        for n in (self.helpers.keys())
-            .chain(self.tables.keys())
-            .chain(self.natives.keys())
-            .chain(self.types.keys())
-            .chain(self.strings.keys())
-            .chain(self.locations.keys())
-        {
-            known.entry(n).or_insert((None, true)).1 = true;
-        }
-        let mut seen: FastSet<&str> = FastSet::default();
-        let mut todo: Vec<&str> = roots.into_iter().collect();
-        let mut texts: Vec<&str> = Vec::new();
-        while let Some(n) = todo.pop() {
-            if seen.contains(n) {
-                continue;
-            }
-            let Some(&(f, other)) = known.get(n) else {
-                seen.insert(n);
-                continue;
-            };
-            if let Some(f) = f {
-                if skip(f) {
-                    continue;
-                }
-                // Its words, found when it was lowered: most of the store's text is functions.
-                todo.extend(f.words().filter_map(|w| known.get_key_value(w).map(|(k, _)| *k)));
-            }
-            seen.insert(n);
-            if !other {
-                continue;
-            }
-            texts.clear();
-            if let Some(h) = self.helpers.get(n) {
-                texts.extend([h.proto.as_str(), h.def.as_str()]);
-            }
-            texts.extend(self.tables.get(n).map(String::as_str));
-            texts.extend(self.natives.get(n).map(String::as_str));
-            if let Some(t) = self.types.get(n) {
-                texts.push(&t.def);
-                texts.extend(t.forward.as_deref());
-            }
-            texts.extend(self.locations.get(n).map(String::as_str));
-            for t in &texts {
-                todo.extend(
-                    idents(t)
-                        .filter_map(|w| known.get_key_value(w).map(|(k, _)| *k))
-                        .filter(|w| !seen.contains(w)),
-                );
-            }
-        }
-        seen
+        Reach::of(self).walk(roots, skip)
     }
 
     /// The pieces `roots` reach, as [`Pieces::reach`] finds them.
@@ -262,6 +205,70 @@ impl Pieces {
         apply(&mut self.strings, strings);
         apply(&mut self.locations, locations);
         self
+    }
+
+    /// For each of `stems`, the other modules, as their files' stems, whose instances that
+    /// module's own functions reach, through other instances and every other kind of piece
+    /// but another module's own functions (T-0650). An instance is its generic's module's
+    /// piece, but [`Pieces::kept`] keeps it for the modules that reach it, as it was written
+    /// for them: where the generic's lines are reaches their C, and only theirs, so a line
+    /// that moves in that module makes these modules lowered again, not every module above it.
+    ///
+    /// A walk stops at any module's own function, whose module's roots it is, so what a piece
+    /// reaches is the same whichever module's walk comes to it: it is worked out once for
+    /// each piece the modules reach, a strongly connected component at a time, as instances
+    /// may call each other in a ring.
+    pub fn cites<'p>(&'p self, stems: &[&str]) -> Vec<Vec<String>> {
+        let reach = Reach { calls: true, ..Reach::of(self) };
+        let own = |n: &str| matches!(reach.known.get(n), Some((Some(f), _)) if !f.instance);
+        // The modules that have instances, each as a bit.
+        let mut modules: Vec<&str> = Vec::new();
+        let mut bit: FastMap<&str, usize> = FastMap::default();
+        for f in self.fns.values().filter(|f| f.instance) {
+            bit.entry(f.module.as_str()).or_insert_with(|| {
+                modules.push(f.module.as_str());
+                modules.len() - 1
+            });
+        }
+        let width = modules.len().div_ceil(64);
+        // The pieces a piece names that a walk goes on to.
+        let next = |n: &'p str| -> Vec<&'p str> {
+            let Some(&(f, other)) = reach.known.get(n) else { return Vec::new() };
+            let mut out: Vec<&'p str> = Vec::new();
+            if let Some(f) = f {
+                out.extend(f.words().filter_map(|w| reach.known.get_key_value(w).map(|(k, _)| *k)));
+            }
+            if other {
+                out.extend(reach.other_words(n).iter().copied());
+            }
+            out.retain(|w| !own(w));
+            out
+        };
+        let mut sccs = Sccs::default();
+        let mut out = Vec::with_capacity(stems.len());
+        for &stem in stems {
+            let mut set = vec![0u64; width];
+            for root in (self.fns.iter()).filter(|(_, f)| !f.instance && f.module == stem) {
+                for w in next(root.0) {
+                    let c = sccs.visit(
+                        w,
+                        &next,
+                        &|n| self.fns.get(n).filter(|f| f.instance).map(|f| bit[f.module.as_str()]),
+                        width,
+                    );
+                    for (a, b) in set.iter_mut().zip(&sccs.sets[c]) {
+                        *a |= *b;
+                    }
+                }
+            }
+            let mut of: Vec<String> = (0..modules.len())
+                .filter(|&i| set[i / 64] & (1 << (i % 64)) != 0 && modules[i] != stem)
+                .map(|i| modules[i].to_owned())
+                .collect();
+            of.sort_unstable();
+            out.push(of);
+        }
+        out
     }
 
     /// The name of every piece, whatever its kind.
@@ -428,6 +435,195 @@ impl Pieces {
             }
         }
         Some(out)
+    }
+}
+
+/// [`Pieces::cites`]'s walk: Tarjan's strongly connected components over the pieces, each
+/// found the first time a walk comes to it, with the set of modules, as bits, whose
+/// instances it reaches. A component is finished before any that reaches it.
+#[derive(Default)]
+struct Sccs<'a> {
+    /// Each piece visited, by name: its number.
+    number: FastMap<&'a str, usize>,
+    /// Each piece's name, by number.
+    name: Vec<&'a str>,
+    low: Vec<usize>,
+    on_stack: Vec<bool>,
+    stack: Vec<usize>,
+    /// Each piece's component, once it is finished.
+    component: Vec<Option<usize>>,
+    next: Vec<Vec<&'a str>>,
+    /// Each component's set.
+    sets: Vec<Vec<u64>>,
+}
+
+impl<'a> Sccs<'a> {
+    /// Piece `n` visited: numbered, on the stack, with what it names.
+    fn enter(&mut self, n: &'a str, next: &dyn Fn(&'a str) -> Vec<&'a str>) -> usize {
+        let i = self.name.len();
+        self.number.insert(n, i);
+        self.name.push(n);
+        self.low.push(i);
+        self.on_stack.push(true);
+        self.stack.push(i);
+        self.component.push(None);
+        self.next.push(next(n));
+        i
+    }
+
+    /// The component of `start`, finished: visited now if it was not before.
+    fn visit(
+        &mut self,
+        start: &'a str,
+        next: &dyn Fn(&'a str) -> Vec<&'a str>,
+        bit: &dyn Fn(&'a str) -> Option<usize>,
+        width: usize,
+    ) -> usize {
+        if let Some(c) = self.number.get(start).and_then(|&n| self.component[n]) {
+            return c;
+        }
+        // Each frame: a piece, and how many of the pieces it names have been gone to.
+        let mut frames: Vec<(usize, usize)> = vec![(self.enter(start, next), 0)];
+        while let Some(&mut (v, ref mut k)) = frames.last_mut() {
+            if let Some(&w) = self.next[v].get(*k) {
+                *k += 1;
+                match self.number.get(w) {
+                    None => frames.push((self.enter(w, next), 0)),
+                    Some(&wi) if self.on_stack[wi] => self.low[v] = self.low[v].min(wi),
+                    Some(_) => {}
+                }
+                continue;
+            }
+            frames.pop();
+            if let Some(&(parent, _)) = frames.last() {
+                self.low[parent] = self.low[parent].min(self.low[v]);
+            }
+            if self.low[v] != v {
+                continue;
+            }
+            // `v` is the root of a component: its pieces are on the stack above it.
+            let c = self.sets.len();
+            let mut members = Vec::new();
+            while let Some(x) = self.stack.pop() {
+                self.on_stack[x] = false;
+                self.component[x] = Some(c);
+                members.push(x);
+                if x == v {
+                    break;
+                }
+            }
+            let mut set = vec![0u64; width];
+            for &x in &members {
+                if let Some(b) = bit(self.name[x]) {
+                    set[b / 64] |= 1 << (b % 64);
+                }
+                for w in &self.next[x] {
+                    if let Some(d) = self.number.get(w).and_then(|&wi| self.component[wi]) {
+                        if d != c {
+                            for (a, b) in set.iter_mut().zip(&self.sets[d]) {
+                                *a |= *b;
+                            }
+                        }
+                    }
+                }
+            }
+            self.sets.push(set);
+        }
+        self.component[self.number[start]].expect("a finished walk")
+    }
+}
+
+/// What [`Pieces::reach`] walks, found once for any number of walks: every name, with its
+/// function if it is one and whether another kind of piece has it, and each other piece's
+/// words, found the first time a walk comes to it.
+struct Reach<'a> {
+    pieces: &'a Pieces,
+    known: FastMap<&'a str, (Option<&'a FnPiece>, bool)>,
+    words: std::cell::RefCell<FastMap<&'a str, std::rc::Rc<Vec<&'a str>>>>,
+    /// Only the texts that can name a function are read: a helper's, a table's, a native's.
+    /// A type's definition names types, and a location its file's literal.
+    calls: bool,
+}
+
+impl<'a> Reach<'a> {
+    fn of(pieces: &'a Pieces) -> Reach<'a> {
+        // Every name once, in one set: a store holds megabytes of text, and each identifier in
+        // it is looked up.
+        let mut known: FastMap<&str, (Option<&FnPiece>, bool)> = FastMap::default();
+        for (n, f) in &pieces.fns {
+            known.insert(n, (Some(f), false));
+        }
+        for n in (pieces.helpers.keys())
+            .chain(pieces.tables.keys())
+            .chain(pieces.natives.keys())
+            .chain(pieces.types.keys())
+            .chain(pieces.strings.keys())
+            .chain(pieces.locations.keys())
+        {
+            known.entry(n).or_insert((None, true)).1 = true;
+        }
+        Reach { pieces, known, words: Default::default(), calls: false }
+    }
+
+    /// The names the pieces other than functions called `n` hold that are pieces' names.
+    fn other_words(&self, n: &'a str) -> std::rc::Rc<Vec<&'a str>> {
+        if let Some(w) = self.words.borrow().get(n) {
+            return w.clone();
+        }
+        let p = self.pieces;
+        let mut texts: Vec<&'a str> = Vec::new();
+        if let Some(h) = p.helpers.get(n) {
+            texts.extend([h.proto.as_str(), h.def.as_str()]);
+        }
+        texts.extend(p.tables.get(n).map(String::as_str));
+        texts.extend(p.natives.get(n).map(String::as_str));
+        if !self.calls {
+            if let Some(t) = p.types.get(n) {
+                texts.push(&t.def);
+                texts.extend(t.forward.as_deref());
+            }
+            texts.extend(p.locations.get(n).map(String::as_str));
+        }
+        let words: Vec<&'a str> = texts
+            .iter()
+            .flat_map(|t| idents(t))
+            .filter_map(|w| self.known.get_key_value(w).map(|(k, _)| *k))
+            .collect();
+        let words = std::rc::Rc::new(words);
+        self.words.borrow_mut().insert(n, words.clone());
+        words
+    }
+
+    /// The names of the pieces `roots` reach: themselves, and every piece any of their texts
+    /// names, but the functions `skip` leaves out, and what only they name.
+    fn walk(
+        &self,
+        roots: impl IntoIterator<Item = &'a str>,
+        skip: &dyn Fn(&FnPiece) -> bool,
+    ) -> FastSet<&'a str> {
+        let mut seen: FastSet<&str> = FastSet::default();
+        let mut todo: Vec<&str> = roots.into_iter().collect();
+        while let Some(n) = todo.pop() {
+            if seen.contains(n) {
+                continue;
+            }
+            let Some(&(f, other)) = self.known.get(n) else {
+                seen.insert(n);
+                continue;
+            };
+            if let Some(f) = f {
+                if skip(f) {
+                    continue;
+                }
+                // Its words, found when it was lowered: most of the store's text is functions.
+                todo.extend(f.words().filter_map(|w| self.known.get_key_value(w).map(|(k, _)| *k)));
+            }
+            seen.insert(n);
+            if other {
+                todo.extend(self.other_words(n).iter().filter(|w| !seen.contains(*w)));
+            }
+        }
+        seen
     }
 }
 
