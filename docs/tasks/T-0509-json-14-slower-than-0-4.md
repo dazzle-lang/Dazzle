@@ -73,6 +73,36 @@ memory), that is the user's call: give them the numbers, time and peak against v
 let them choose. A fix that only avoids discarding memory about to be reused at once can
 land without asking.
 
+### Again on the i5-13500, with each phase timed (2026-12-14)
+
+`master` at 75ee39e0 against v040, on the i5-13500 (`bench_memory.py --runs 11`):
+
+| Compiler | v040 | `master` | `master` / v040 |
+|---|---:|---:|---:|
+| `cl` | 0.199 s, 173.7 MiB, 60386 faults | 0.182 s, 149.1 MiB, 38408 | 0.91 |
+| clang 21.1.0 | 0.186 s, 173.7 MiB, 60381 faults | 0.163 s, 149.1 MiB, 38406 | 0.88 |
+
+Each phase timed with `Instant` in a scratch copy of the program (`cl`, median of 11 runs, ms):
+
+| Phase | v040 | `master` |
+|---|---:|---:|
+| generate | 29.1 | 20.9 |
+| parse | 64.0 | 66.5 |
+| `to_records` | 24.1 | 19.4 |
+| `to_json` | 45.7 | 36.2 |
+| checksum | 12.0 | 12.2 |
+| free the tree, records and output (end of scope) | 16.7 | 21.4 |
+| free the input text | 0.6 | 1.0 |
+
+- Only parsing (+2.5 ms) and freeing at the end of the scope (+4.7 ms) are slower than v040.
+- About 26,000 of `master`'s 38,400 faults are taken while parsing (v040: 31,600 of 60,400),
+  counted by stopping the program after each phase.
+- The slower freeing was not profiled. The pages a region gives back when it ends
+  (`VirtualFree`) are the suspect, not confirmed.
+
+This machine did not show the gap on 2026-12-09 either, so this says nothing about the
+i7-7700, and the task stays open for it. Look at these two phases first there.
+
 ## How to work on it
 
 1. `git pull`; build `target/release/dz.exe` from `master`; v040's `dz.exe` is at
