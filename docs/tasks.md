@@ -524,5 +524,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
-- **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A pattern test is an expression, x is pattern · design, language
+- **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
 - **[T-0650](tasks/T-0650-edit-that-moves-lines-in-one.md)** An edit that moves lines in a leaf module costs an incremental build 2.1 s where a constant's edit costs 0.6 s · bug, incremental
