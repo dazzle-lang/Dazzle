@@ -115,6 +115,9 @@ pub struct Births {
     /// [`Self::reached_by_type`]'s answers for structs with no type arguments, asked again at
     /// every call given one.
     by_struct: std::cell::RefCell<HashMap<SymbolId, BirthSet>>,
+    /// The structs whose [`Self::by_struct`] answer is being worked out, so a struct that
+    /// reaches itself again (`Node` holding an `Rc<Node>`) is not started afresh (T-0652).
+    walking: std::cell::RefCell<HashSet<SymbolId>>,
 }
 
 impl Births {
@@ -280,16 +283,24 @@ impl Births {
             }
             Ty::Named { sym, args } if args.is_empty() && table.struct_sig(*sym).is_some() => {
                 let known = self.by_struct.borrow().get(sym).cloned();
-                let found = match known {
-                    Some(f) => f,
-                    None => {
-                        let mut f = BirthSet::default();
-                        self.reached_in_struct(table, *sym, &[], &mut HashSet::new(), &mut f);
-                        self.by_struct.borrow_mut().insert(*sym, f.clone());
-                        f
-                    }
-                };
-                out.union(&found);
+                if let Some(f) = known {
+                    out.union(&f);
+                } else if self.walking.borrow().contains(sym) {
+                    // A cycle back to a struct whose answer is being worked out further up.
+                    // Its fields are walked here, in this walk's own `seen`, rather than
+                    // started afresh, which would never end: what this walk caches must be
+                    // all the struct reaches, so it may not leave out the one it came from.
+                    self.reached_in_struct(table, *sym, &[], seen, out);
+                } else {
+                    // A walk of its own, with its own `seen`, so the answer is complete
+                    // whatever walk asked for it, and can be cached.
+                    self.walking.borrow_mut().insert(*sym);
+                    let mut f = BirthSet::default();
+                    self.reached_in_struct(table, *sym, &[], &mut HashSet::new(), &mut f);
+                    self.walking.borrow_mut().remove(sym);
+                    self.by_struct.borrow_mut().insert(*sym, f.clone());
+                    out.union(&f);
+                }
             }
             Ty::Named { sym, args } => {
                 if self.handle(ty) {

@@ -1455,3 +1455,28 @@ left the shared region for `main`'s: `examples/ecs`'s world, `ecs_side_by_side`'
 Each is written in place on another thread and never grown there.
 `tests/run/lent_part` is the task's program and runs under ThreadSanitizer with the rest.
 An assignment into a field, `w.units = List()`, still lends the whole local.
+
+## A struct that holds an `Rc` of itself no longer overflows the checker (T-0652; 2026-12-14)
+
+`dz check` died with a stack overflow, and no diagnostic, on a `Node` holding an `Rc<Node>`
+lent as `&mut` to a recursive call; a `List<Rc<Node>>` and a tree with a `Weak` parent did the
+same. It came in with T-0543, so 0.4.1 has it. `Births::reached_by_type` worked out what a
+struct with no type arguments reaches in a walk of its own, with a new `seen`, and cached it
+only once the walk returned, so `Node`, met again through `Rc<Node>`'s type argument, started
+another walk, without end.
+
+Passing the outer `seen` on would end it, but then the cache would keep an answer cut short
+where the walk met a struct it was already in, which leaves out that struct's fields: a
+birthplace missing from what an argument reaches is a write let through. So a struct whose
+answer is being worked out is now marked (`Births::walking`). Met again inside its own walk,
+its fields are walked there, in that walk's `seen`, rather than started afresh; any other
+struct still gets a walk of its own, so what is cached is always all a struct reaches.
+`tests/flow/rc_birthplaces_cycle.dz` holds the three shapes, which now check, and the cycle
+that must keep its birthplace: `Right { left: Rc<Left>, sibling: Rc<Right> }` asked about
+before `Left { right: Rc<Right> }`, and a `Left` whose `right.sibling` is the `Right` lent
+beside it is refused (DZ0424), which passing `seen` on and caching accepted. A `Left` beside a
+`Right` made elsewhere is still accepted.
+
+The task's loop `for &mut item in &mut m.items { each(&mut item) }` now checks too, and is
+refused with DZ0413: the recursive call may grow the list it loops over, through an `item`
+that may be `m` itself. The indexed loop is accepted.

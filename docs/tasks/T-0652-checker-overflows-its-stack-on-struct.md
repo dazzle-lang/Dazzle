@@ -2,7 +2,7 @@
 id: T-0652
 title: The checker overflows its stack on a struct that holds an Rc of itself, passed as &mut in a recursive call
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -57,3 +57,21 @@ complete answers.
 **Done when** the program above and the user's tree check without crashing, with a case of
 each shape in `tests/flow` or the workspace corpus, and a case where a cycle must not lose a
 birthplace (two structs that hold each other, one of them holding another handle).
+
+## Done (2026-12-14)
+
+A struct whose answer is being worked out is marked (`Births::walking`). Met again inside its
+own walk, its fields are walked there, in that walk's `seen`, instead of a fresh walk; any
+other struct gets a walk of its own, so `by_struct` only ever caches a complete answer.
+
+`tests/flow/rc_birthplaces_cycle.dz` holds the task's program, a `List<Rc<Many>>` walked by
+index, and a tree with a `Weak` parent (each crashed the compiler before, and checks now), and
+the cycle: `Right { left: Rc<Left>, sibling: Rc<Right> }` asked about before
+`Left { right: Rc<Right> }`, with a `Left` whose `right.sibling` is the `Right` lent beside it
+refused (DZ0424). With `seen` passed on and the cut-short answer cached, that program was
+accepted, so the test holds the hole the task warned of. A `Left` beside a `Right` made
+elsewhere is still accepted.
+
+The `&mut` loop with the recursive call, `for &mut item in &mut m.items { each(&mut item) }`,
+now checks too, and is refused with DZ0413: the call may grow the list it loops over, through
+an `item` that may be `m` itself. That refusal is sound, so it is not in the test.

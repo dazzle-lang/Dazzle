@@ -1,0 +1,113 @@
+// Spec §22.4 (T-0652): what an argument reaches through its handles is followed through
+// structs that hold handles of themselves, or of each other, without going round for ever: a
+// struct holding an `Rc` of itself lent as `&mut` to a recursive call, the same through a
+// `List` of them, and a tree with a `Weak` parent each once overflowed the checker's stack.
+// Following such a cycle loses no birthplace: `Left` reaches `Right`'s `sibling` through its
+// `right`, though `Right` was asked about first, so a `Left` lent beside the `Right` its
+// `right.sibling` holds is refused, and one beside a `Right` made anywhere else is not.
+// expect: DZ0424
+
+struct Node {
+    pub next: Rc<Node>
+}
+
+fn process(node: &mut Rc<Node>) {
+    if let &mut n = node {
+        process(&mut n.next)
+    }
+}
+
+struct Many {
+    pub items: List<Rc<Many>>
+}
+
+fn each(many: &mut Rc<Many>) {
+    if let &mut m = many {
+        for i in 0..m.items.len() {
+            each(&mut m.items[i])
+        }
+    }
+}
+
+struct Tree {
+    pub children: List<Rc<Tree>>
+    pub parent:   Weak<Tree>
+}
+
+fn visit(tree: &mut Rc<Tree>) {
+    if let &mut t = tree {
+        for i in 0..t.children.len() {
+            visit(&mut t.children[i])
+        }
+    }
+}
+
+struct Left {
+    pub right: Rc<Right>
+}
+
+struct Right {
+    pub left:    Rc<Left>
+    pub sibling: Rc<Right>
+}
+
+fn touch_left(l: &mut Left) {
+    l.right = null
+}
+
+fn touch_right(r: &mut Right) {
+    r.left = null
+}
+
+/// `Right` asked about first, so `Left`'s answer is worked out inside `Right`'s walk.
+fn right_first() {
+    let mut one = Rc<Right>(Right{ left: null, sibling: null })
+    let mut two = Rc<Right>(Right{ left: null, sibling: null })
+    if let &mut a = one {
+        if let &mut b = two {
+            parallel {
+                touch_right(a)
+                touch_right(b)
+            }
+        }
+    }
+}
+
+fn round_the_cycle() {
+    let mut target = Rc<Right>(Right{ left: null, sibling: null })
+    let holder = Rc<Right>(Right{ left: null, sibling: target.clone() })
+    let mut left = Rc<Left>(Left{ right: holder })
+    if let &mut t = target {
+        if let &mut l = left {
+            parallel {
+                touch_right(t)
+                touch_left(l)   // `l.right.sibling` is `target`
+            }
+        }
+    }
+}
+
+fn apart_from_the_cycle() {
+    let mut alone = Rc<Right>(Right{ left: null, sibling: null })
+    let mut left = Rc<Left>(Left{ right: null })
+    if let &mut t = alone {
+        if let &mut l = left {
+            parallel {
+                touch_right(t)
+                touch_left(l)
+            }
+        }
+    }
+}
+
+fn main() {
+    let mut root = Rc<Node>(Node{ next: null })
+    process(&mut root)
+    let mut many = Rc<Many>(Many{ items: List<Rc<Many>>() })
+    each(&mut many)
+    let mut tree = Rc<Tree>(Tree{ children: List<Rc<Tree>>(), parent: null })
+    visit(&mut tree)
+    right_first()
+    round_the_cycle()
+    apart_from_the_cycle()
+}
