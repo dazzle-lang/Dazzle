@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## The sanitizer job fits its runner again (T-0643; 2026-12-14)
+
+From T-0577 on, CI's sanitizers job ran its runner out of memory: a debug build's trace frame
+in every function, with full `-g` and `-fno-sanitize-recover=all`, took clang 7.7 GB on one
+program's C. The sanitizer builds take line tables only now, which is all a report needs,
+and the same C takes 324 MiB.
+
 ## A virtual method may name its receiver's home (T-0634; 2026-12-14)
 
 D-0170, the user's call: `self@home` on a `virtual`, `override` or abstract type's method is

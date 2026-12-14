@@ -673,8 +673,7 @@ fn main() {
         ),
     ];
     let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
-    let flags =
-        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
+    let flags = &asan_flags(&cc);
     for (name, report, source) in cases {
         let dir = scratch(&format!("dz_released_{name}"), manifest, source);
         for checking in [true, false] {
@@ -773,8 +772,7 @@ fn stale_bytes_read_as_0xdd_under_sanitizers() {
     let manifest = "[module]\nname = \"stale\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     let dir = scratch("dz_stale_checked", manifest, STALE_BYTES_SRC);
     let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
-    let flags =
-        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
+    let flags = &asan_flags(&cc);
     for checking in [true, false] {
         let flags =
             if checking { flags.to_owned() } else { format!("{flags} -DDZ_CHECK_MEMORY=0") };
@@ -952,11 +950,20 @@ fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
 /// on any report. `regions` is `DZ_REGIONS`: "1" for scope regions, "0" for the heap only.
 /// The checking build (T-0370) is on, as it is in every build under AddressSanitizer;
 /// `checking: false` turns it off.
+/// The flags every AddressSanitizer and UBSan build here is made with. Line tables, not full
+/// debug information: a report needs only a frame's file and line, and full `-g` together
+/// with `-fno-sanitize-recover` made clang take 7.7 GB on one program's C once each function
+/// kept its debug build's stack frame (T-0577), which ran CI's runner out of memory four
+/// programs at a time. GCC spells it `-g1`.
+fn asan_flags(cc: &str) -> String {
+    let gcc = Path::new(cc).file_stem().is_some_and(|s| s.to_string_lossy().contains("gcc"));
+    let debug = if gcc { "-g1" } else { "-gline-tables-only" };
+    format!("-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer {debug} -O1")
+}
+
 fn sanitized_run(what: &str, dir: &Path, regions: &str, checking: bool) -> std::process::Output {
     let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
-    let mut flags =
-        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1"
-            .to_owned();
+    let mut flags = asan_flags(&cc);
     if !checking {
         flags.push_str(" -DDZ_CHECK_MEMORY=0");
     }
