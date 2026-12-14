@@ -23,7 +23,9 @@ own language server, `dz lsp` (spec §17.4), so everything it knows comes from t
   expression comes before it (`a.b().` included); after `::`, module items, variants and
   type queries. Names of a dependency your `dazzle.toml` does not open are offered too, and
   written with its key: typing `DrawLi` inserts `rl::DrawLine`. A name two opened
-  dependencies share is offered once per key, since bare it would not compile.
+  dependencies share is offered once per key, since bare it would not compile. Inside a
+  macro's invocation, the words its pattern may take next: `state` between a `#machine`'s
+  states.
 - **Links in `dazzle.toml`**: Ctrl+click a recipe's `import = ["raylib.h"]`, or a
   dependency's `cpp = "raylib"`, to open the header the compiler found; a dependency's
   `path` opens that project's manifest. In code, going to the definition of a key — `rl` in

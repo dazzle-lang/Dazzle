@@ -1760,6 +1760,27 @@ impl<'a> Query<'a> {
         Some((file, self.name_span(file, span, &self.name(r)?)))
     }
 
+    /// What may come next at `offset` inside a macro's invocation in `text`, the buffer of
+    /// `file` (T-0028). The macro is found by its name among the program's declarations,
+    /// one in the file's own module first.
+    fn macro_next(&self, file: FileId, text: &str, offset: u32) -> Option<dz_macro::next::Next> {
+        let module =
+            self.a.files.iter().find(|(_, fs)| fs.iter().any(|f| f.file == file)).map(|(m, _)| *m);
+        let decl_of = |call: &dz_ast::MacroCall| {
+            let mut found = None;
+            for (m, files) in &self.a.files {
+                for item in files.iter().flat_map(|f| &f.ast.items) {
+                    let ItemKind::Macro(d) = &item.kind else { continue };
+                    if d.name.name == call.name() && (found.is_none() || Some(*m) == module) {
+                        found = Some(d.clone());
+                    }
+                }
+            }
+            found
+        };
+        dz_macro::next::next_at(file, text, offset, &decl_of)
+    }
+
     fn hover(&self, r: &Ref<'a>) -> Option<String> {
         let shown = self.declared_hover(r)?;
         Some(match self.memory_notes(r) {
@@ -2739,6 +2760,19 @@ pub fn completion(
         return CompletionSet { items: out.items, incomplete: false };
     }
 
+    // Inside an invocation, the words its macro's pattern may take next; where it takes code
+    // there, the code's own names too (spec §12.3, T-0028).
+    if let Some((q, file)) = analyses.first() {
+        if let Some(next) = q.macro_next(*file, text, offset as u32) {
+            let detail = format!("in `{}`'s pattern", next.spelled);
+            for w in next.words.iter().filter(|w| w.starts_with(|c: char| c.is_alphabetic())) {
+                out.push(w, CompletionKind::Keyword, Some(detail.clone()));
+            }
+            if !next.takes_code() {
+                return CompletionSet { items: out.items, incomplete: false };
+            }
+        }
+    }
     for (q, file) in &analyses {
         q.complete_scope(*file, offset as u32, &mut out);
     }

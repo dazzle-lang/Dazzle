@@ -63,6 +63,25 @@ pub(crate) struct Matcher<'a> {
     pub texts: &'a [String],
     pub diags: Diagnostics,
     depth: u32,
+    /// For the editor: the position of the `Eof` that stands for the cursor, and what the
+    /// match tested there. Since matching never backtracks, what it tests at the cursor,
+    /// each optional thing it tried and the first one it needed, is what may come next.
+    pub probe: Option<usize>,
+    pub found: std::cell::RefCell<Found>,
+}
+
+/// What a match tested at [`Matcher::probe`].
+#[derive(Default, Debug)]
+pub(crate) struct Found {
+    /// Whether the match got as far as the cursor: a mistake before it says nothing of
+    /// what comes next.
+    pub reached: bool,
+    /// The pattern's own tokens it looked for there, in the order it did.
+    pub words: Vec<String>,
+    /// The fragment kinds that could begin there.
+    pub fragments: Vec<Fragment>,
+    /// A fragment that runs up to the cursor and may go on past it, as a state's `code`.
+    pub inside: Option<Fragment>,
 }
 
 impl<'a> Matcher<'a> {
@@ -77,7 +96,24 @@ impl<'a> Matcher<'a> {
         toks: &'a [Token],
         texts: &'a [String],
     ) -> Matcher<'a> {
-        Matcher { file, decl, toks, texts, diags: Diagnostics::new(), depth: 0 }
+        Matcher {
+            file,
+            decl,
+            toks,
+            texts,
+            diags: Diagnostics::new(),
+            depth: 0,
+            probe: None,
+            found: Default::default(),
+        }
+    }
+
+    fn at_probe(&self, pos: usize) -> bool {
+        let here = self.probe == Some(pos);
+        if here {
+            self.found.borrow_mut().reached = true;
+        }
+        here
     }
 
     /// Match the whole invocation. `Err` means a diagnostic says why not.
@@ -86,6 +122,7 @@ impl<'a> Matcher<'a> {
         let mut caps = Captures::new();
         self.seq(pattern, &mut pos, &mut caps)?;
         self.skip_terms(&mut pos);
+        self.at_probe(pos);
         if self.kind(pos) != TokenKind::Eof {
             let found = self.describe(pos);
             self.fail(
@@ -175,6 +212,12 @@ impl<'a> Matcher<'a> {
     }
 
     fn token_is(&self, pos: usize, t: &MacroToken) -> bool {
+        if self.at_probe(pos) {
+            let mut found = self.found.borrow_mut();
+            if !found.words.contains(&t.text) {
+                found.words.push(t.text.clone());
+            }
+        }
         let Some(tok) = self.toks.get(pos) else { return false };
         if tok.kind != t.kind {
             return false;
@@ -221,7 +264,21 @@ impl<'a> Matcher<'a> {
         let start = *pos;
         match cap_kind(kind, &self.decl.rules) {
             Some(CapKind::Fragment(f)) => {
-                match dz_parse::fragment_len(self.file, self.toks, self.texts, start, f) {
+                let len = dz_parse::fragment_len(self.file, self.toks, self.texts, start, f);
+                if let Some(p) = self.probe.filter(|p| start <= *p) {
+                    if start == p {
+                        self.expect_fragment(f);
+                    } else if len.as_ref().map_or(true, |n| start + n >= p) {
+                        // Cut short by the cursor, or ending at it, where more of it may
+                        // follow: an `expr` can go on with an operator, `code` with a line.
+                        if !matches!(f, Fragment::Ident | Fragment::Literal) {
+                            let mut found = self.found.borrow_mut();
+                            found.reached = true;
+                            found.inside = Some(f);
+                        }
+                    }
+                }
+                match len {
                     Ok(n) => {
                         *pos += n;
                         Ok(Binding::Tokens { start, end: *pos })
@@ -252,10 +309,23 @@ impl<'a> Matcher<'a> {
         }
     }
 
+    fn expect_fragment(&self, f: Fragment) {
+        let mut found = self.found.borrow_mut();
+        found.reached = true;
+        if !found.fragments.contains(&f) {
+            found.fragments.push(f);
+        }
+    }
+
     fn can_start_kind(&self, kind: &Ident, pos: usize) -> bool {
         let p = self.next_real(pos);
         match cap_kind(kind, &self.decl.rules) {
-            Some(CapKind::Fragment(f)) => can_start_fragment(f, self.kind(p)),
+            Some(CapKind::Fragment(f)) => {
+                if self.probe == Some(p) {
+                    self.expect_fragment(f);
+                }
+                can_start_fragment(f, self.kind(p))
+            }
             Some(CapKind::Rule(r)) => self
                 .decl
                 .rules

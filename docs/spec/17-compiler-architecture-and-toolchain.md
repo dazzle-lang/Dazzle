@@ -167,7 +167,9 @@ Its features, in priority order:
    that are not opened, and choosing one writes it with its key: typing `DrawLi` inserts
    `rl::DrawLine` (§3.2). Signature help inside a call's arguments. In `dazzle.toml`, a
    header in a recipe's `import` and a dependency's `path` are links to what they name.
-5. Completion inside macro invocations, from the macro's declared grammar (§12).
+5. Completion inside macro invocations, from the macro's declared grammar (§12): the words
+   its pattern may take at the cursor, and inside a fragment that holds code, the code's
+   own names.
 6. Code actions: every fix a diagnostic carries, the same edits `dz fix` applies when the
    compiler is certain of them. Among them: fill a `switch`'s missing arms, implement a
    missing trait method, write `.clone()` at a move a later use needs kept, remove a
@@ -179,7 +181,7 @@ Its features, in priority order:
    in the order it does (§6.5).
 8. Semantic tokens, document symbols, workspace symbols, formatting.
 
-Not built yet: item 5, and the planned part of item 6.
+Not built yet: the planned part of item 6.
 
 ## 17.5 Testing strategy
 

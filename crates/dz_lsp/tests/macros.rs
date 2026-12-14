@@ -131,3 +131,22 @@ fn a_macro_completes_in_the_spelling_its_kind_takes() {
         );
     }
 }
+
+/// Between states, the macro's grammar says what may come: a `state`, or the machine's
+/// end. Nothing of the language is offered, since no Dazzle code goes there (T-0028).
+#[test]
+fn between_states_completion_offers_the_pattern_s_words() {
+    let got = complete("state DefaultState", "st");
+    assert!(got.iter().any(|l| l == "state"), "{got:?}");
+    assert!(!got.iter().any(|l| l == "let" || l == "input"), "no code goes here: {got:?}");
+}
+
+/// Inside a state's body, a `code` fragment, completion is the language's own.
+#[test]
+fn inside_a_state_body_completion_is_ordinary_code() {
+    let got = complete("if input.mouse_down && input.over", "");
+    for want in ["let", "input", "btn"] {
+        assert!(got.iter().any(|l| l == want), "{want} missing from {got:?}");
+    }
+    assert!(!got.iter().any(|l| l == "state"), "{got:?}");
+}

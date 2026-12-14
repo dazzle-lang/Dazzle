@@ -17,6 +17,7 @@ use dz_span::{FileId, Span};
 
 mod hygiene;
 mod matcher;
+pub mod next;
 mod table;
 mod template;
 mod walk;

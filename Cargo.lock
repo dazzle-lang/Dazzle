@@ -259,6 +259,7 @@ dependencies = [
  "dz_fmt",
  "dz_hir",
  "dz_lex",
+ "dz_macro",
  "dz_parse",
  "dz_project",
  "dz_resolve",

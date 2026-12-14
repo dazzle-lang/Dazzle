@@ -20,6 +20,7 @@ dz_check.workspace = true
 dz_driver.workspace = true
 dz_flow.workspace = true
 dz_c.workspace = true
+dz_macro.workspace = true
 lsp-server.workspace = true
 lsp-types.workspace = true
 serde.workspace = true

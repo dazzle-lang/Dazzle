@@ -2,7 +2,7 @@
 id: T-0028
 title: Completion from a macro's grammar
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: editor
 where: `dz_lsp/src/ide.rs`, `completion`
@@ -49,3 +49,30 @@ invocation is guessing at the grammar, and guessing is where it invents
 
 `ide.rs`'s queries take an `Analysis` and an offset and are tested without a client, so each
 of these is a unit test over positions in a `tests/expand` fixture.
+
+## Done (2026-12-14)
+
+Pieces 1 and 2; signature help, piece 3, is T-0656.
+
+`dz_macro::next::next_at` finds the invocation around the cursor in the buffer as parsed,
+cuts its tokens at the cursor (leaving out the word being typed), and matches them with an
+`Eof` standing for the cursor. The matcher, given that position as its `probe`, records
+what it tests there: each word of the pattern it looks for, each fragment kind that could
+begin there, and a fragment that runs up to the cursor and may go on (`Found`). Matching
+never backtracks, so that is exactly what may come next. No partial-match mode was needed
+beyond the recording: an `Eof` is what the matcher already stops at.
+
+Completion offers the words (`state`, between a machine's states) as keywords, detail "in
+`#machine`'s pattern". Where code may be typed, inside a `code`, `expr` or `type` fragment,
+the language's own completion follows them; where only the macro's words or a new name may
+come, nothing else is offered. A prefix that does not match the pattern offers the usual
+completion. The macro is found by name among the program's declarations, the file's own
+module first.
+
+| What | Where |
+|---|---|
+| What may come next | `crates/dz_macro/src/next.rs`: `next_at`, `Next` |
+| The matcher's probe | `crates/dz_macro/src/matcher.rs`: `Matcher::probe`, `Found` |
+| Completion | `crates/dz_lsp/src/ide.rs`: `completion`, `Query::macro_next` |
+| Tests | `crates/dz_macro/src/next.rs`'s tests; `crates/dz_lsp/tests/macros.rs`: `between_states_completion_offers_the_pattern_s_words`, `inside_a_state_body_completion_is_ordinary_code` |
+
