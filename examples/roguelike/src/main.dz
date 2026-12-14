@@ -97,6 +97,39 @@ struct Ui {
     pub seen:   usize = 0
 }
 
+/// The hall of fame as its keeper last told it (`fame.dz`), the place the last game took in
+/// it, and what went wrong with its file, if anything did. Kept across games.
+struct Hall {
+    pub fame:    Fame
+    pub place:   usize? = none
+    pub trouble: String
+}
+
+/// What the keeper has said since the last frame.
+fn hear_keeper(hall: &mut Hall, keeper: &Keeper) kills hall {
+    loop {
+        let news = keeper.news() or break
+        switch news {
+            case Standing(&s) {
+                hall.fame = s.fame.clone()
+                hall.place = s.place
+            }
+            case Trouble(&t) {
+                hall.trouble = t.why.clone()
+            }
+        }
+    }
+}
+
+/// Where the last game ended up in the hall, as the game-over box says it.
+fn placed(hall: &Hall) -> String {
+    let place = hall.place or return String("")
+    return format!(", place {} in the hall of fame", place)
+}
+
+/// Every turn the watched games have taken, on every core, since the window opened.
+static WATCHED_TURNS: Atomic<u64> = Atomic<u64>(0)
+
 /// How many frames an event is shown for: half a second.
 const SPARK_FRAMES: i32 = 30
 
@@ -507,7 +540,7 @@ fn draw_game(world: &World) {
 
 /// The title: what the game is, and what can be done from here.
 #[main_thread]
-fn draw_title(saved: bool) {
+fn draw_title(saved: bool, hall: &Hall) {
     rl::DrawText("Roguelike", 200, 150, 56, rl::RAYWHITE)
     rl::DrawText("Six levels down, then out by the stairs on the last.", 204, 220, 20, rl::LIGHTGRAY)
     rl::DrawText("n   a new game", 204, 290, 22, rl::RAYWHITE)
@@ -518,6 +551,29 @@ fn draw_title(saved: bool) {
     }
     rl::DrawText("w   watch the autopilot play eight games at once", 204, 354, 22, rl::RAYWHITE)
     rl::DrawText("Escape   quit", 204, 386, 22, rl::RAYWHITE)
+    rl::DrawText("The hall of fame", 760, 150, 24, rl::GOLD)
+    if hall.fame.runs.is_empty() {
+        rl::DrawText("No game has ended yet.", 760, 190, 18, rl::DARKGRAY)
+    }
+    for i, &r in hall.fame.runs.indexed() {
+        if i >= 5 {
+            break
+        }
+        let how = if r.won {
+            String("out alive")
+        } else {
+            format!("died on level {}", r.depth)
+        }
+        let line = format!("{}. {}   {}, {} slain, {} turns", i + 1, r.score, how, r.slain, r.turns)
+        rl::DrawText(line.as_cstr(), 760, 190 + i as i32 * 26, 18, if hall.place == i + 1 {
+            rl::GOLD
+        } else {
+            rl::LIGHTGRAY
+        })
+    }
+    if !hall.trouble.is_empty() {
+        rl::DrawText(hall.trouble.as_cstr(), 204, 440, 16, rl::ORANGE)
+    }
 }
 
 /// A game drawn small, its top left at `left`, `top`: what its hero has seen, and who stands
@@ -617,7 +673,7 @@ fn last_blow(world: &World) -> String {
 
 /// How the game ended, over its replay: `step` of its actions played so far.
 #[main_thread]
-fn draw_over(world: &World, step: usize, paused: bool) {
+fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
     rl::DrawRectangle(40, 30, 700, 230, rl::Color{ r: 10, g: 10, b: 20, a: 225 })
     rl::DrawRectangleLines(40, 30, 700, 230, rl::GRAY)
     let won = world.phase == Phase::Won
@@ -641,7 +697,7 @@ fn draw_over(world: &World, step: usize, paused: bool) {
     }
     let lines = [
         how,
-        format!("{} turns, {} slain, {} gold", world.turn, world.slain, hero.gold),
+        format!("{} turns, {} slain, {} gold: {} points{}", world.turn, world.slain, hero.gold, world.score(), placed(hall)),
         format!("{} of {} quests done", done, world.quests.len()),
         format!("The game again: action {} of {}{}", step, world.history.len(), if paused {
             ", paused"
@@ -656,12 +712,12 @@ fn draw_over(world: &World, step: usize, paused: bool) {
 }
 
 #[main_thread]
-fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
+fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) {
     rl::BeginDrawing()
     rl::ClearBackground(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
     switch screen {
         case Title {
-            draw_title(save_path.exists())
+            draw_title(save_path.exists(), hall)
         }
         case Playing {
             draw_game(world)
@@ -692,10 +748,12 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
         }
         case Over(&o) {
             draw_game(&o.replay)
-            draw_over(world, o.step, o.paused)
+            draw_over(world, o.step, o.paused, hall)
         }
         case Watch(&w) {
             draw_watch(&w.games, w.paused)
+            let turns = format!("{} turns played, on every core", WATCHED_TURNS.load())
+            rl::DrawText(turns.as_cstr(), 40, HEIGHT - 30, 16, rl::GRAY)
         }
     }
     rl::EndDrawing()
@@ -1027,7 +1085,8 @@ fn update(
     world: &mut World,
     ui: &mut Ui,
     seed: &mut u64,
-    save_path: &Path
+    save_path: &Path,
+    keeper: &Keeper
 ) -> bool kills world, ui, screen lends screen, world {
     let mut next: Screen? = none
     switch screen {
@@ -1130,11 +1189,14 @@ fn update(
             if !w.paused {
                 // The games share nothing, so each takes its turns on a core of its own.
                 parallel for &mut g in w.games {
+                    let before = g.turn
                     for _ in 0..WATCH_SPEED {
                         if g.phase == Phase::Playing {
                             g.act(g.autopilot())
                         }
                     }
+                    // Eight cores add to one count, none waiting on another.
+                    WATCHED_TURNS.add((g.turn - before) as u64)
                 }
             }
         }
@@ -1148,6 +1210,7 @@ fn update(
         default { false }
     }
     if in_game && world.phase != Phase::Playing {
+        keeper.record(world.run())
         screen = Screen::Over{ replay: World(world.seed), step: 0, paused: false }
     }
     return true
@@ -1161,15 +1224,20 @@ fn main() {
     rl::SetExitKey(0)
 
     let save_path = Path("saves") / "roguelike.txt"
+    // The hall of fame's file is its keeper's, on a thread of its own.
+    let mut keeper = Keeper(Path("saves") / "fame.txt")
+    defer keeper.stop()
+    let mut hall = Hall{}
     let mut seed = Random::next_u64()
     let mut world = World(seed)
     let mut ui = Ui{}
     let mut screen: Screen = Screen::Title{}
     while !rl::WindowShouldClose() {
-        if !update(&mut screen, &mut world, &mut ui, &mut seed, &save_path) {
+        if !update(&mut screen, &mut world, &mut ui, &mut seed, &save_path, &keeper) {
             break
         }
+        hear_keeper(&mut hall, &keeper)
         age_sparks(&mut ui, &world)
-        draw(&world, &ui, &screen, &save_path)
+        draw(&world, &ui, &screen, &save_path, &hall)
     }
 }

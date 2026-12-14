@@ -206,11 +206,13 @@ fn foes_died(events: &List<Event>) -> i32 {
 struct Game {
     pub seed: u64
     pub said: String
+    /// The game as the hall of fame would keep it.
+    pub run: Run
 }
 
 /// How a whole game went, in lines: the world checked after every turn, and the game
 /// replayed from its seed to the same world. Run on a worker, so it says, and does not print.
-fn play(seed: u64, turns: i32) -> String {
+fn play(seed: u64, turns: i32) -> (String, Run) {
     let mut world = World(seed)
     let mut fault = broken(&world)
     // Allies let out of cages, and bites they gave, read off the log as it is written.
@@ -272,7 +274,7 @@ fn play(seed: u64, turns: i32) -> String {
     if !replays(&world) {
         said += "  the replay ends elsewhere\n"
     }
-    return said
+    return (said, world.run())
 }
 
 /// Up to `turns` more turns of the autopilot; the turn it got to.
@@ -728,6 +730,86 @@ fn odds() {
     }
 }
 
+/// The hall of fame (`fame.dz`): the eight games, and four more of each, sent to a keeper on
+/// its own thread, which writes them to a file; the hall read back from it best first and
+/// no more than ten; and halls that are not, each refused with its reason.
+fn fame(games: &List<Game>) !-> void {
+    // Beside the program, which the tests run from a copy of their own, several at once.
+    let args = Process::args()
+    let path = Path(args[0].as_str()).parent() / "sim_fame.txt"
+    if path.exists() {
+        File::remove(&path) or return
+    }
+    let written = fame_written()
+    let mut keeper = Keeper(path.clone())
+    // First, the hall as the file had it: none yet.
+    // Each piece of news is bound before it is matched: a `switch` on `… or unreachable`
+    // itself never drops it (T-0639).
+    let opening = keeper.wait_news() or unreachable
+    let first = switch opening {
+        case Standing(&s) {
+            s.fame.runs.len() as i32
+        }
+        case Trouble { -1 }
+    }
+    let mut sent = 0
+    let mut placed = 0
+    for round in 0..2 {
+        for &g in games {
+            let mut run = g.run
+            run.score -= round * 7
+            keeper.record(run)
+            sent += 1
+            let news = keeper.wait_news() or unreachable
+            switch news {
+                case Standing(&s) {
+                    if s.place != none {
+                        placed += 1
+                    }
+                }
+                case Trouble(&t) {
+                    println!("fame: {}", t.why)
+                }
+            }
+        }
+    }
+    keeper.stop()
+    let fame = load_fame(&path) or return
+    let mut best_first = true
+    for i in 1..fame.runs.len() {
+        if fame.runs[i].score > fame.runs[i - 1].score {
+            best_first = false
+        }
+    }
+    let mut best = String()
+    if let top = fame.runs.first() {
+        best = format!("seed {}, {} points, {}", top.seed, top.score, if top.won {
+            "out alive"
+        } else {
+            "dead"
+        })
+    }
+    println!("fame: an empty hall {}, {} games sent, {} placed, {} kept best first {}, the best {}, {} written", first == 0, sent, placed, fame.runs.len(), best_first, best, fame_written() - written)
+    File::remove(&path) or return
+    let wrong = [
+        "",
+        "glory 1",
+        "fame x",
+        "fame 1\n1 2 3",
+        "fame 1\n50 1 9 1 1 0",
+        "fame 1\n50 1 2 1 1 two",
+        "fame 2\n50 1 2 1 1 0\n90 1 3 1 1 0",
+        "fame 2\n50 1 2 1 1 0",
+    ]
+    for &text in wrong {
+        let _ = read_fame(text) or { e ->
+            println!("fame refused: {}", e.message)
+            continue
+        }
+        println!("fame refused: no, read")
+    }
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -745,7 +827,9 @@ fn main() {
         games.push(Game{ seed: seed as u64, said: String() })
     }
     parallel for &mut g in games {
-        g.said = play(g.seed, 6000)
+        let (said, run) = play(g.seed, 6000)
+        g.said = said
+        g.run = run
     }
     for &g in games {
         print!("{}", g.said)
@@ -759,6 +843,9 @@ fn main() {
     drafts()
     noise()
     odds()
+    fame(&games) or { e ->
+        println!("fame: {}", e.message)
+    }
     // Which seeds climb and are saved deep changes as the game does (T-0138): since hounds
     // fight at the player's side and treasure is drawn by weight (`odds.dz`), seeds 1, 3 and 7
     // win and the rest die.

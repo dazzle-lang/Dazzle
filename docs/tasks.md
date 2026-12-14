@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (27 open)
+## none — not scheduled (29 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -535,6 +535,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0634](tasks/T-0634-virtual-method-base-that-owns-no.md)** A virtual method of a base that owns no memory cannot say its result is in self@home · bug, language
 - **[T-0635](tasks/T-0635-function-cannot-return-reference-into-static.md)** A function cannot return a reference into a static Once with `in STATIC` · bug, flow
 - **[T-0636](tasks/T-0636-null-default-argument-for-box-or.md)** A `null` default argument for a Box or Rc parameter is emitted as C NULL · bug, backend
+- **[T-0637](tasks/T-0637-void-body-whose-last-statement-call.md)** A `!-> void` body whose last statement is a call returning a value writes `*dz_out`, which it has not got · bug, backend
 - **[T-0638](tasks/T-0638-error-passed-on-with-or-return.md)** An error passed on with `or return` from a call placed on the heap is never freed · bug, backend
+- **[T-0639](tasks/T-0639-switch-on-value-got-with-or.md)** A `switch` on a value got with `or`, matched by reference, never drops it · bug, backend
 - **[T-0640](tasks/T-0640-optional-made-by-if-let-expression.md)** An optional made by an `if let` expression whose branch makes a `String` leaks it · bug, backend
 - **[T-0641](tasks/T-0641-let-x-list-i-or-return.md)** "`let x = list[i] or return` copies a value out of a list of optionals, and both drop it" · bug, flow

@@ -1,0 +1,258 @@
+// The hall of fame (T-0138): the best games played, by score, kept in a file between runs of
+// the program. The file belongs to a keeper, a thread of its own, so a frame never waits on
+// the disk: a finished game is sent to it down a channel, and it sends back the hall as it
+// now stands, or why the file could not be read or written, down another. Reading the file
+// may fail in more ways than one, and each is an `Error` that says which line and why.
+
+/// How many games the hall keeps.
+pub const FAME_PLACES: usize = 10
+
+/// Every game the keepers of this program have written to their files: read by any thread,
+/// written by the keepers'.
+static FAME_WRITTEN: Atomic<u32> = Atomic<u32>(0)
+
+/// One finished game, as the hall keeps it.
+pub struct Run {
+    pub score: i32 = 0
+    pub seed:  u64 = 0
+    /// The deepest level reached, and how many turns it took.
+    pub depth: i32 = 1
+    pub turns: i32 = 0
+    pub slain: i32 = 0
+    pub won:   bool = false
+}
+
+impl World {
+    /// What a game is worth: how deep it went, what it slew and gathered, and a thousand for
+    /// coming out alive.
+    pub fn score(&self) -> i32 {
+        let hero = self.hero()
+        let mut s = depth * 100 + slain * 10 + hero.gold + hero.level * 20
+        if phase == Phase::Won {
+            s += 1000
+        }
+        return s
+    }
+
+    /// This game, as the hall would keep it.
+    pub fn run(&self) -> Run {
+        return Run{
+            score: self.score(),
+            seed: seed,
+            depth: depth,
+            turns: turn,
+            slain: slain,
+            won: phase == Phase::Won,
+        }
+    }
+}
+
+/// The best games, best first.
+pub struct Fame {
+    pub runs: List<Run>
+
+    /// Puts `run` in its place, if it is good enough for one: which, counted from 1.
+    pub fn add(&mut self, run: Run) -> usize? kills self.runs@items {
+        let mut at = runs.len()
+        for i, &r in runs.indexed() {
+            if run.score > r.score {
+                at = i
+                break
+            }
+        }
+        if at >= FAME_PLACES {
+            return none
+        }
+        runs.insert(at, run)
+        while runs.len() > FAME_PLACES {
+            let _ = runs.pop()
+        }
+        return at + 1
+    }
+
+    /// The hall as its file keeps it.
+    pub fn text(&self) -> String {
+        let mut out = format!("fame {}\n", runs.len())
+        for &r in runs {
+            out += format!("{} {} {} {} {} {}\n", r.score, r.seed, r.depth, r.turns, r.slain, if r.won {
+                1
+            } else {
+                0
+            })
+        }
+        return out
+    }
+}
+
+impl Clone for Fame {
+    fn clone(&mut self, other: &Self) {
+        runs = other.runs.clone()
+    }
+}
+
+/// One game's line of the file: six numbers.
+fn read_run(line: &str, n: i32) !-> Run {
+    let mut v = List<i64>()
+    for word in line.split(" ") {
+        if word.is_empty() {
+            continue
+        }
+        let x = word.parse_i64() or return error("line {}: `{}` is not a number", n, word)
+        v.push(x)
+    }
+    if v.len() != 6 {
+        return error("line {}: {} numbers, not 6", n, v.len())
+    }
+    if v[1] < 0 || v[2] < 1 || v[2] > LAST_DEPTH as i64 || v[5] < 0 || v[5] > 1 {
+        return error("line {}: no game ends so", n)
+    }
+    return Run{
+        score: v[0] as i32,
+        seed: v[1] as u64,
+        depth: v[2] as i32,
+        turns: v[3] as i32,
+        slain: v[4] as i32,
+        won: v[5] == 1,
+    }
+}
+
+/// The hall in `text`, as `Fame::text` writes it.
+pub fn read_fame(text: &str) !-> Fame {
+    let mut out = Fame{}
+    let mut n = 0
+    let mut count: i64 = -1
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if count < 0 {
+            let (word, rest) = word_of(line)
+            if word != "fame" {
+                return error("line 1: not a hall of fame")
+            }
+            count = rest.parse_i64() or return error("line 1: `{}` is not a count", rest)
+            continue
+        }
+        if line.is_empty() {
+            continue
+        }
+        let run = read_run(line, n) or return
+        // Best first: a file in another order was not written by `text`.
+        if let last = out.runs.last() {
+            if run.score > last.score {
+                return error("line {}: better than the game above it", n)
+            }
+        }
+        out.runs.push(run)
+    }
+    if count < 0 {
+        return error("it is empty")
+    }
+    if out.runs.len() as i64 != count || count > FAME_PLACES as i64 {
+        return error("it says {} games and holds {}", count, out.runs.len())
+    }
+    return out
+}
+
+/// The hall in the file at `path`: none yet when there is no file.
+pub fn load_fame(path: &Path) !-> Fame {
+    if !path.exists() {
+        return Fame{}
+    }
+    let text = File::read_text(path) or return
+    return read_fame(text.as_str()) or { e ->
+        return error("{}, {}", path.as_str(), e.message)
+    }
+}
+
+/// The hall written to the file at `path`, and the folder it is in made if it is not there.
+pub fn save_fame(path: &Path, fame: &Fame) !-> void {
+    Directory::create(&path.parent()) or return
+    File::write_text(path, fame.text().as_str()) or return
+    // `let _ =`: a call returning a value as a `!-> void` body's last line does not
+    // compile (T-0637).
+    let _ = FAME_WRITTEN.add(1)
+}
+
+/// How many games the keepers of this program have written to their files.
+pub fn fame_written() -> u32 {
+    return FAME_WRITTEN.load()
+}
+
+/// What a keeper is told.
+pub union Order {
+    /// A game is over: put it in its place.
+    Record { run: Run }
+    /// Write nothing more, and end.
+    Stop {}
+}
+
+/// What a keeper says.
+pub union News {
+    /// The hall as it stands, and the place the last game took in it, if any.
+    Standing { fame: Fame, place: usize? }
+    /// The file could not be read, or written, and why; the hall goes on in memory.
+    Trouble { why: String }
+}
+
+/// The keeper's thread: reads the file at `path`, then takes orders until told to stop,
+/// writing the hall after each game.
+fn keep_fame(path: Path, orders: Receiver<Order>, news: Sender<News>) {
+    let mut fame = load_fame(&path) or { e ->
+        let _ = news.send(News::Trouble{ why: format!("the hall of fame could not be read: {}", e.message) })
+        Fame{}
+    }
+    let _ = news.send(News::Standing{ fame: fame.clone(), place: none })
+    loop {
+        let order = orders.recv() or break
+        switch order {
+            case Record(r) {
+                let place = fame.add(r.run)
+                if place != none {
+                    save_fame(&path, &fame) or { e ->
+                        let _ = news.send(News::Trouble{ why: format!("the hall of fame could not be written: {}", e.message) })
+                    }
+                }
+                let _ = news.send(News::Standing{ fame: fame.clone(), place: place })
+            }
+            case Stop {
+                break
+            }
+        }
+    }
+}
+
+/// A hall of fame kept by a thread of its own, in the file at a path.
+pub struct Keeper {
+    m_orders: Sender<Order>
+    m_news:   Receiver<News>
+    m_thread: Thread
+
+    pub Keeper(path: Path) {
+        let (orders, taken) = channel<Order>()
+        let (told, news) = channel<News>()
+        m_thread = spawn(keep_fame, path, taken, told)
+        m_orders = orders
+        m_news = news
+    }
+
+    /// A game is over: the keeper puts it in its place, and says so.
+    pub fn record(&self, run: Run) {
+        let _ = m_orders.send(Order::Record{ run: run })
+    }
+
+    /// What the keeper has said since this was last asked, if anything: never waits.
+    pub fn news(&self) -> News? {
+        return m_news.try_recv()
+    }
+
+    /// What the keeper says next, waiting for it.
+    pub fn wait_news(&self) -> News? {
+        return m_news.recv()
+    }
+
+    /// Tells the keeper to stop, and waits until it has, every game sent to it written.
+    pub fn stop(&mut self) {
+        let _ = m_orders.send(Order::Stop{})
+        m_thread.join()
+    }
+}

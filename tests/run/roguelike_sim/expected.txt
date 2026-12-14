@@ -83,6 +83,15 @@ odds refused: odds.txt, line 1: no treasure is called `diamonds`
 odds refused: odds.txt, line 2: `gold` again
 odds refused: odds.txt, line 1: `loot` is neither `treasure` nor `site`
 odds refused: odds.txt: 0 kinds of treasure of 9
+fame: an empty hall true, 16 games sent, 14 placed, 10 kept best first true, the best seed 3, 3447 points, out alive, 14 written
+fame refused: it is empty
+fame refused: line 1: not a hall of fame
+fame refused: line 1: `x` is not a count
+fame refused: line 2: 3 numbers, not 6
+fame refused: line 2: no game ends so
+fame refused: line 2: `two` is not a number
+fame refused: line 3: better than the game above it
+fame refused: it says 2 games and holds 1
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 6: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: never reached level 2

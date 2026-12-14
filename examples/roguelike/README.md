@@ -19,7 +19,10 @@ dz run examples/roguelike
 ```
 
 The title starts a new game with `n`, takes up the saved one with `c`, watches the
-autopilot play eight games at once with `w`, and quits with Escape. In play:
+autopilot play eight games at once with `w`, and quits with Escape. Beside it is the hall
+of fame, the ten best games played, kept in `saves/fame.txt` by a thread of its own, so a
+frame never waits on the disk; a file it cannot read or write is said under the title, and
+the hall goes on in memory. In play:
 
 | Key | |
 |---|---|
@@ -55,12 +58,13 @@ Over the map, what each action did is shown for half a second: a number rising f
 was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and
 bolts in flight, each bolt the colour of its kind.
 
-Once the game is over, Space pauses its replay, the left and right arrows step it back and
-on, `R` starts a new game and Enter goes back to the title.
+Once the game is over, it says what the game scored and the place it took in the hall, if
+any. Space pauses its replay, the left and right arrows step it back and on, `R` starts a
+new game and Enter goes back to the title.
 
 Watching, the eight games each take a few turns a frame, side by side on as many cores
-(`parallel for`), drawn small: Space pauses, `R` deals eight more, and Enter or Escape goes
-back to the title.
+(`parallel for`), drawn small, with the turns they have played on every core counted in one
+`Atomic`: Space pauses, `R` deals eight more, and Enter or Escape goes back to the title.
 
 The rules are the module `rogue`, in [`game/`](game), plain Dazzle over `std` with no window:
 entities in a `SlotMap`, a monster's mind a `union`, effects that last a list on each actor,
