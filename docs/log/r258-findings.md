@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An error passed on from a call on the heap is moved where the caller keeps it (T-0638; 2026-12-14)
+
+The roguelike's formula reader leaked the message of every error it passed on with `or
+return` from `read_sum`, whose result is on the heap: the error was made there too, and the
+caller, which keeps errors in its region, never freed it. T-0617's rehome now runs whenever
+the call was placed anywhere but the body's own result placement.
+
 ## A `switch` drops a value it owns (T-0639; 2026-12-14)
 
 The roguelike's hall of fame leaked every piece of news its keeper's thread sent:

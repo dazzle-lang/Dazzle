@@ -4238,7 +4238,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 .placement
                 .and_then(|p| p.region_for(operand))
                 .is_some_and(|(_, b)| self.regions.contains(&b));
-            let rehome = self.placed_here(operand);
+            let rehome = self.error_elsewhere(operand);
             let bad = self.nested(|l| {
                 l.error_freed = freed;
                 l.error_rehome = rehome;
@@ -4289,7 +4289,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         });
         let at = self.body.expr(operand).span;
-        let rehome = self.placed_here(operand);
+        let rehome = self.error_elsewhere(operand);
         let bad = self.nested(|l| {
             l.error_rehome = rehome;
             l.or_failure(clause, at, &dest, error.map(OutError::Field), false)
@@ -4354,6 +4354,22 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Whether the error of a failed `call`, handed on by `or return`, is somewhere other than
+    /// where this body's caller keeps it: anywhere but this body's own result placement. In
+    /// memory this body frees ([`Self::placed_here`], T-0617), and on the heap too, where a
+    /// call placed nowhere made it: the caller keeps errors where it placed this body's call,
+    /// a region it frees whole, which never frees the heap's (T-0638). With regions off,
+    /// everything is on the heap, the caller's errors too, and so it is for a body that takes
+    /// no result placement, a closure's: its caller keeps what it returns on the heap.
+    fn error_elsewhere(&self, call: ExprId) -> bool {
+        use dz_flow::placement::Placed;
+        match self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p) {
+            Some(Placed::Result) => false,
+            Some(_) => self.placed_here(call),
+            None => self.g.placements.is_some() && self.g.takes_result(&self.body.owner),
+        }
+    }
+
     /// The error at `place`, its message copied into this body's result placement, where
     /// the caller keeps the error `or return` hands it, and the one in memory this body frees
     /// dropped (spec §9.2, T-0617).
@@ -4363,7 +4379,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         let string = self.g.res.lookup(self.g.res.prelude, "String");
         let Some(string) = string.map(|s| Ty::Named { sym: s, args: Vec::new() }) else { return };
         let message = place.field("message");
-        let copied = Expr::call(copy, vec![message.clone().addr(), Expr::raw(RESULT_PLACEMENT)]);
+        // Where the caller keeps it: the placement it passed, or the heap for a body that
+        // takes none.
+        let to = if self.g.takes_result(&self.body.owner) {
+            Expr::raw(RESULT_PLACEMENT)
+        } else {
+            self.heap_placement()
+        };
+        let copied = Expr::call(copy, vec![message.clone().addr(), to]);
         let t = self.fresh("t");
         let c = self.g.c_ty(&string);
         let mut stmts = vec![Stmt::Decl { ty: c, name: t.clone(), init: Some(copied) }];

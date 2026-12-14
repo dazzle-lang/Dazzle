@@ -423,11 +423,7 @@ fn text_of(b: u8) -> String {
 /// `shift` how far into that line `text` begins.
 pub fn read_formula(text: &str, where_: &str, shift: usize) !-> Formula {
     let mut r = Reader{ text: String(text), where_: String(where_), shift: shift }
-    // Passed on as a new error, not with `or return`, which loses the message it carries up
-    // from `read_factor` (T-0638).
-    let root = read_sum(&mut r) or { e ->
-        return error("{}", e.message)
-    }
+    let root = read_sum(&mut r) or return
     let c = r.peek()
     if c != 0 {
         let what = if is_letter(c) {

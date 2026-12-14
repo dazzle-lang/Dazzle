@@ -2,7 +2,7 @@
 id: T-0638
 title: An error passed on with `or return` from a call placed on the heap is never freed
 milestone: none
-status: open
+status: done
 kind: bug
 area: backend
 ---
@@ -69,10 +69,26 @@ the smallest known.
 The game now catches the error and makes a new one, `or { e -> return error("{}",
 e.message) }`, which frees the first where it is caught; its comment names this task.
 
+**Fixed (2026-12-14).** `or return` already moves an error's message into the body's own
+result placement before handing it on (T-0617), but only when the failed call was placed in
+memory the body frees (`placed_here`). A call placed nowhere is on the heap, and so is its
+error, while the caller keeps errors where it placed this body's call, a region it frees
+whole. The rehome is now asked by `error_elsewhere`: anywhere but this body's own result
+placement, the heap included, while regions are on. `read_sum`'s refusal reaches `main`
+in `main`'s region. The cost is a copy of the message on the error's path only. The game's
+`read_formula` is `read_sum(&mut r) or return` again, and the roguelike sim, which reads
+formulas it refuses, holds it under `every_program_frees_everything_it_allocates`: 3
+allocations leaked without the fix. A body that takes no result placement, a closure's,
+keeps its errors on the heap as its caller does, so the heap case is left alone there, and a
+rehome it does make copies into the heap (`fallible_fn_values` caught the first try).
+`bench_ab.py --instructions`, clang, Linux: every program 1.0000x in instructions, time within
+noise (largest 1.014x, `ecs_frames kept lent`, at the same instruction count). Not measured on
+Windows.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | A call's result allocator, `dz_result`, chosen by where its value goes | placement in `crates/dz_flow`; the `(std_Allocator__dyn){ … Global() }` argument in `crates/dz_c/src/lower.rs` |
 | An error made with `error(…)` placed with the body's `dz_result` | `return_result` and the `error` lowering in `crates/dz_c/src/lower.rs` |
-| `or return` passing a callee's `dz_err` on as it is | `or_expr` in `crates/dz_c/src/lower.rs` |
+| `or return` passing a callee's `dz_err` on, its message moved first when it is elsewhere | `error_elsewhere`, `rehome_error` and `or_failure` in `crates/dz_c/src/lower.rs` |
