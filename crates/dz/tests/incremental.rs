@@ -560,13 +560,20 @@ fn apply(edits: &[Edit], project: &Path, scale11: &Path) -> Result<(), String> {
             Replace(file, from, to) => {
                 let path = project.join(file);
                 let text = std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
-                // Git may check a hand-written fixture out with CRLF; the edits are in LF.
+                // The edits are spelled in LF, but the generator writes CRLF on Windows, as
+                // git may check a fixture out. Each file keeps its own line endings: changing
+                // them would edit every line, and the next build would compile every module.
+                let crlf = text.contains("\r\n");
                 let text = text.replace("\r\n", "\n");
                 let found = text.matches(from).count();
                 if found != 1 {
                     return Err(format!("{file}: {from:?} occurs {found} times, not once"));
                 }
-                std::fs::write(&path, text.replace(from, to)).unwrap();
+                let mut edited = text.replace(from, to);
+                if crlf {
+                    edited = edited.replace('\n', "\r\n");
+                }
+                std::fs::write(&path, edited).unwrap();
             }
             AddModule(dir) => copy_dir(&scale11.join(dir), &project.join(dir)),
             Remove(path) => {

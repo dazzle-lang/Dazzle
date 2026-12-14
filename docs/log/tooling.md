@@ -4368,3 +4368,10 @@ WASI has not, so `dz c` trapped in the WebAssembly build; it hashes on one there
 yet known, so `DZ_INCREMENTAL=verify` now says why the files are put together whole when a
 layout is there; the fast way also declines a layout with a file other than C and the
 runtime header, which it would have written empty.
+
+The reason, found the same day, was in the edit corpus, not the build. `bench_scale.py`
+writes CRLF on Windows and the corpus wrote every file it edited back as LF, so a one-line
+edit changed every line ending: the module's interface and the templates read as changed,
+the build after it compiled every module, and the fast way began one build later than the
+scenario expects. An edit now keeps its file's line endings, so on Windows the corpus's
+other scenarios also test an edit of one line rather than of a whole file.
