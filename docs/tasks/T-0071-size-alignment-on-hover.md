@@ -32,6 +32,13 @@ layout was involved):
    construction, but needs the generated C on disk and libclang installed.
 3. Compile a probe translation unit and read it back: accurate, slower, another process.
 
+**A reference to a trait shows that it is two words** (the user's request, 2026-12-14, with
+T-0644's `&dyn Trait`): hovering `&dyn Drawable` says "two words: the value's address and
+its trait's table", where `&Sprite` is one. Spec §7.6 leans on this ("the editor shows which
+is which on hover"). `crates/dz_c/src/dyns.rs`, `trait_object`, is how a pointer to a trait
+is recognised. A generic struct shows the size of the instance written (`List<u8>`), not of
+its declaration.
+
 Compiler and editor work only, for `docs/log/`.
 
 ## Where the code is
