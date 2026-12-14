@@ -189,11 +189,20 @@ pub(crate) fn thin_lto_link(args: &[String], cache: &Path) -> Vec<String> {
         return Vec::new();
     }
     let cache = cache.display();
+    // `-Xlinker`, not `-Wl,`: `-Wl,` cuts its argument at every comma, so a project in a
+    // folder named `parse, 32 B` handed `ld` ` 32 B/build/c/obj/thinlto` as a file to link,
+    // and the link failed (T-0498). `-Xlinker` passes one argument as it is.
     if cfg!(target_os = "macos") {
-        return vec![format!("-Wl,-cache_path_lto,{cache}")];
+        return xlinker(&["-cache_path_lto".to_owned(), cache.to_string()]);
     }
     // GNU `ld` through LLVM's plugin, and `lld`, which takes the plugin's words too.
-    vec![format!("-Wl,-plugin-opt,cache-dir={cache}")]
+    xlinker(&["-plugin-opt".to_owned(), format!("cache-dir={cache}")])
+}
+
+/// Each of `args` handed to the linker by the compiler driver as one argument, whatever
+/// commas or spaces it holds: `-Xlinker a -Xlinker b`, as `-Wl,a,b` is meant.
+pub(crate) fn xlinker(args: &[String]) -> Vec<String> {
+    args.iter().flat_map(|a| ["-Xlinker".to_owned(), a.clone()]).collect()
 }
 
 /// Does `cxx` link an empty program with `flags`? Tried in a folder of its own under `dir`.

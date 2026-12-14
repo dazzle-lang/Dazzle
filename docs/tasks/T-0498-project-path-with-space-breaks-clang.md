@@ -2,10 +2,23 @@
 id: T-0498
 title: A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project
 milestone: M22
-status: open
+status: done
 kind: bug
 area: build
 ---
+
+**Done 2026-12-14.** The cause was a comma, not a space. The double space in "cannot find
+` 32 B`" is what `-Wl,` leaves when it cuts `…/parse_then_build, 32 B/…` at its comma. On
+this machine a folder with a space alone linked with LTO and its cache filled; one named
+`parse, 32 B` reproduced the failure and the marker. `thin_lto_link` and Windows'
+`/lldltocache:` now pass the cache through `-Xlinker` (`build::xlinker`), one argument
+whatever it holds. The no-LTO marker's key has the project's C folder too, so a link that
+fails for one project's path cannot turn LTO off for another.
+`a_release_build_in_a_folder_with_a_comma_and_a_space_keeps_link_time_optimisation`
+(`crates/dz/tests/run.rs`) builds `hello` in `dz lto, 32 B`. It checks that no note drops LTO
+and no marker is written, and it fails without the fix. Checked on Linux, with clang 19
+through GNU `ld` and with gcc. **Not checked on macOS or Windows**: CI runs the test on
+both, and each system's spelling goes through the same `-Xlinker`.
 
 Found measuring T-0489 (2026-12-09), with copies of the benchmarks in folders named
 `parse_then_build-32 B`. `dz build --release` with clang on Linux failed its link:

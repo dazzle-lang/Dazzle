@@ -2,6 +2,18 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A project's folder cannot turn link-time optimisation off (T-0498; 2026-12-14)
+
+The task said a space broke clang's ThinLTO link. It was a comma: the benchmarks' copies
+were in folders like `parse, 32 B`. The cache's path went to the linker through `-Wl,`,
+which cuts its argument at every comma, so GNU `ld` was handed ` 32 B/build/c/obj/thinlto`
+as a file to link. A space was always passed whole. The cache now goes through `-Xlinker`,
+which passes one argument as it is, on all three spellings: the LLVM plugin's
+`cache-dir=`, macOS's `-cache_path_lto` and `lld-link`'s `/lldltocache:`. The failed link
+had written the `no-lto-…` marker, keyed by the compiler and its flags alone, so every later
+release build with that clang went without LTO. The key now has the project's C folder too,
+the one input of the link that is the project's.
+
 ## A binding of a bare number takes its first use's type (T-0475 part 2, r250; 2026-12-10)
 
 The user chose part 2: `let k = 7` then `take(k)` wanting a `u64` makes `k` a `u64`.

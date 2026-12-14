@@ -356,10 +356,16 @@ pub fn build(
     // one. A link that fails with it is tried once without it, and says so; where that works
     // it is remembered, for this compiler and these flags, so later builds do not compile
     // everything twice for a link known to fail (T-0183). Only then: a missing definition
-    // fails the link without it too, and that says nothing about the toolchain.
+    // fails the link without it too, and that says nothing about the toolchain. Keyed by the
+    // project's folder too, which the link names in its cache's path: a link that failed for
+    // one project's path turned LTO off for every project built with that compiler (T-0498).
+    let project = c_dir.canonicalize().unwrap_or_else(|_| c_dir.to_path_buf());
+    let project = project.display().to_string();
     let no_lto = lto.as_ref().map(|lto| {
         let mut key = Vec::new();
-        for part in [cc.as_str(), lto.as_str()].into_iter().chain(flags.iter().map(String::as_str))
+        for part in [cc.as_str(), lto.as_str(), project.as_str()]
+            .into_iter()
+            .chain(flags.iter().map(String::as_str))
         {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
@@ -635,7 +641,8 @@ pub fn build(
             // one-line edit's release build of a 100-module project linked for 4.7 s.
             if lto == crate::toolchain::THIN_LTO {
                 let cache = c_dir.join("obj").join("thinlto");
-                link.arg(format!("-Wl,/lldltocache:{}", cache.display()));
+                // As one argument: `-Wl,` would cut a path with a comma in it (T-0498).
+                link.args(crate::build::xlinker(&[format!("/lldltocache:{}", cache.display())]));
             }
         }
     }

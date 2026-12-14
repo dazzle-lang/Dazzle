@@ -3569,6 +3569,35 @@ fn generated_c_carries_line_directives_back_to_dazzle() {
 }
 
 #[test]
+fn a_release_build_in_a_folder_with_a_comma_and_a_space_keeps_link_time_optimisation() {
+    // T-0498 — the ThinLTO cache's path went to the linker through `-Wl,`, which cuts at
+    // commas: in a folder named `parse, 32 B` the link failed, was tried again without LTO,
+    // and wrote the marker that turned LTO off for every later project with that compiler.
+    if c_compiler().is_none() {
+        return;
+    }
+    let dir = copy_fixture("hello", "dz lto, 32 B");
+    let cache = std::env::temp_dir().join("dz_lto_comma_cache");
+    let _ = std::fs::remove_dir_all(&cache);
+    let out = Command::new(dz())
+        .args(["build", "--release", dir.to_str().unwrap()])
+        .env("DZ_CACHE_DIR", &cache)
+        .output()
+        .expect("failed to run dz");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("without link-time optimisation"), "LTO was dropped:\n{stderr}");
+    let markers: Vec<_> = std::fs::read_dir(cache.join("obj"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("no-lto-"))
+        .map(|e| e.file_name())
+        .collect();
+    assert!(markers.is_empty(), "a no-LTO marker was written: {markers:?}");
+}
+
+#[test]
 fn a_build_takes_away_c_left_behind_by_a_module_that_is_gone() {
     // T-0087 — `build/c/` keeps the `.c` of a module that has since been renamed or
     // removed. Compiling it fails against a runtime it was not generated for, so a build
