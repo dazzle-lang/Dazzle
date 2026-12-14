@@ -2,10 +2,21 @@
 id: T-0400
 title: A C++ class with an initialised const member is refused a default C++ gives it
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
+
+**Done 2026-12-14.** `implicit_default` skips a field with a default member initialiser,
+which is an expression below the field after its array lengths and bit-field width. That
+covers a `const` member, a reference, and a class member with no default of its own
+(`NoDefault n = NoDefault(1);`), which C++ also builds by its initialiser. On the way: a
+`const` array member with no initialiser, `const int ks[2];`, was given a default, because
+the array's element type, as libclang gives it, loses its `const`; `const` is now looked for
+at every level. `members_and_layouts_say_what_c_must_respect` checks `Limits`, `RefInit`,
+`ConstArrays` and `HoldsInit` have a default, and `ConstArrayBare`, `ConstBits` and
+`HoldsBare` do not. `tests/run/cpphazards` builds `let l: hz::Limits` and prints `limits 1
+0`.
 
 **Needs no input.** Found 2026-12-05 by the agent that closed T-0368. Not unsafe: a valid
 program is refused.

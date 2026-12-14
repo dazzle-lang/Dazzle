@@ -3937,12 +3937,28 @@ unsafe fn implicit_default(decl: CXCursor, ty: CXType, as_base: bool, depth: u32
     // The fields of `ty`, not of `own`: a template's instance has its members' types bound.
     for f in fields_of(ty) {
         let mut ty = clang_getCanonicalType(clang_getCursorType(f));
+        let mut dims = 0;
+        // `const int ks[2]` is an array of `const int`, but the element type libclang gives
+        // has lost its `const`: asked of every level, as it is unwrapped (T-0400).
+        let mut konst = clang_isConstQualifiedType(ty) != 0;
         while ty.kind == CXType_ConstantArray {
-            ty = clang_getCanonicalType(clang_getArrayElementType(ty));
+            let elem = clang_getArrayElementType(ty);
+            ty = clang_getCanonicalType(elem);
+            konst |= clang_isConstQualifiedType(elem) != 0 || clang_isConstQualifiedType(ty) != 0;
+            dims += 1;
         }
-        if matches!(ty.kind, CXType_LValueReference | CXType_RValueReference)
-            || clang_isConstQualifiedType(ty) != 0
-        {
+        // A member with a default member initialiser, `const int k = 1;`, is made by it, so
+        // it does not stop C++ giving the class a default constructor, whatever its type
+        // (T-0400). The initialiser is an expression below the field, after the array's
+        // lengths and the bit-field's width, which are expressions below it too.
+        let exprs = children(f)
+            .into_iter()
+            .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
+            .count();
+        if exprs > dims + usize::from(clang_Cursor_isBitField(f) != 0) {
+            continue;
+        }
+        if matches!(ty.kind, CXType_LValueReference | CXType_RValueReference) || konst {
             return false;
         }
         if ty.kind == CXType_Record {

@@ -259,6 +259,9 @@ fn boundary() {
     let inner = po.nested
     let second = po.xs[1]
     println!("packed members {} {} {} {}", inner.get(), second, po.xs[0], po.nested.v)
+    // A `const` member with an initialiser leaves C++'s default constructor (T-0400).
+    let l: hz::Limits
+    println!("limits {} {}", l.k, l.used)
     // A destructor that does not throw this time.
     let t = hz::ThrowsInDtor(1)
     println!("destroyed {}", t.v)

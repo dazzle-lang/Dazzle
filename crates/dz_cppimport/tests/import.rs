@@ -1276,11 +1276,12 @@ struct OnNoDefault : NoDefault { int m; };
     assert_eq!(class("OnBase"), (true, vec![0]));
     // Its own constructor is all it has.
     assert_eq!(class("Made"), (true, vec![1]));
-    // C++ gives these none: an abstract class, a member with no default constructor, and a
-    // `const` member, which the import does not look into.
+    // C++ gives these none: an abstract class, and a member with no default constructor.
     assert_eq!(class("Abstract"), (true, vec![]));
     assert_eq!(class("Holds"), (true, vec![]));
-    assert_eq!(class("Fixed"), (true, vec![]));
+    // A `const` member with an initialiser is made by it, so C++ gives this class its
+    // default constructor (T-0400).
+    assert_eq!(class("Fixed"), (true, vec![0]));
     // T-0375: a private member, and a member or base that only a constructor makes or that
     // has no default, make a class no aggregate a literal builds; a member that is a plain
     // aggregate does not, nor does a member's initialiser.
@@ -1354,6 +1355,15 @@ struct Bits { int s : 3; unsigned u : 4; };
 struct Inits { int cap = 16; };
 class Abstract { public: virtual int g() const = 0; };
 class Dtor { public: ~Dtor(); int v; };
+int global = 0;
+struct Limits { const int k = 1; int used = 0; };
+struct RefInit { int& r = global; };
+struct ConstArrays { const int ks[2] = {1, 2}; };
+struct ConstBits { const int bits : 3; int v = 0; };
+struct ConstArrayBare { const int ks[2]; };
+class NoDefault { public: explicit NoDefault(int v); };
+struct HoldsInit { NoDefault n = NoDefault(1); };
+struct HoldsBare { NoDefault n; };
 }
 ";
     let Some(h) = import_text("t0376", "probe.hpp", header) else { return };
@@ -1389,6 +1399,15 @@ class Dtor { public: ~Dtor(); int v; };
     assert!(layout("Dtor").constructs && layout("Dtor").default_ctor);
     assert!(layout("Abstract").constructs && !layout("Abstract").default_ctor);
     assert!(!layout("Const").default_ctor);
+    // A member with a default member initialiser is made by it, so a `const` member, a
+    // reference, or a class with no default does not stop the implicit default constructor;
+    // an array's lengths and a bit-field's width are not initialisers (T-0400).
+    for made in ["Limits", "RefInit", "ConstArrays", "HoldsInit"] {
+        assert!(layout(made).default_ctor, "{made} has C++'s implicit default");
+    }
+    for refused in ["ConstArrayBare", "ConstBits", "HoldsBare"] {
+        assert!(!layout(refused).default_ctor, "{refused} has no default");
+    }
 }
 
 /// A function-pointer typedef, as a loader names what it returns (spec §15.2, T-0094): an

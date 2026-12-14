@@ -1354,17 +1354,17 @@ fn cpp_hazards_panic_where_each_flag_says() {
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            Some("src/main.dz:305"),
+            Some("src/main.dz:308"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            Some("src/main.dz:309"),
+            Some("src/main.dz:312"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            Some("src/main.dz:312"),
+            Some("src/main.dz:315"),
         ),
         (
             "THROWS_IN_DTOR",
@@ -1378,7 +1378,7 @@ fn cpp_hazards_panic_where_each_flag_says() {
         ),
         // T-0379: a value none of the enum's variants has panics at the `switch`, where it
         // would fall through every case and leave the result unset.
-        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:324")),
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:327")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {

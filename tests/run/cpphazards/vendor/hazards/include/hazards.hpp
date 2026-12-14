@@ -238,6 +238,13 @@ struct PackedOuter {
 };
 #pragma pack(pop)
 
+// A `const` member with a default member initialiser, and no constructor: C++ gives the
+// class a default constructor, which `let l: hz::Limits` builds it by (T-0400).
+struct Limits {
+    const int k = 1;
+    int used = 0;
+};
+
 // A `const` member, which a literal sets and nothing writes after (T-0384).
 struct ConstMember {
     const int k;
