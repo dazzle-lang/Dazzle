@@ -4314,3 +4314,16 @@ The website records `dz check`'s errors through a pipe and shows them in colour,
 coloured only a terminal since `816b15c7`, so the errors recorded after it were plain. `dz` now
 follows the common conventions: `CLICOLOR_FORCE` colours a pipe, as ANSI codes on Windows too,
 and `NO_COLOR` turns colour off and wins. The capture script sets `CLICOLOR_FORCE`.
+
+## A release link is slower by what the region stack adds, accepted (T-0484; 2026-12-14)
+
+A clean release build's link is 64 ms slower than 0.4's on `nbody` and `frame` (163 → 227 ms,
+192 → 255 ms, clang 19), with every other phase level. The link command is the same; what it
+is given grew: `std.o`'s bitcode 175 → 231 KB, and each program links 33 more functions. The
+LTO plugin's time trace (`-Wl,-plugin-opt,time-trace=<file>`) puts the growth in `std.o`'s
+optimisation, 98 → 161 ms, and inside it in the region stack of T-0476 to T-0482
+(`ScopeArena::release`, `alloc_slow`, `take_big_spare`, `alloc_slot`, `ScopePool::drop`, …):
+about 70 ms against 22 ms for 0.4's arenas. Those functions stay out of line, so a release
+link optimises them once more, as it does every module. The user accepted it as the region
+stack's cost; keeping its slow paths out of link-time optimisation, or a ThinLTO cache shared
+between builds, are recorded in the task should release builds' time come to matter.
