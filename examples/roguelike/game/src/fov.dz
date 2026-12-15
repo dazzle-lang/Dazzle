@@ -19,7 +19,15 @@ const OCTANTS: [8]Octant = [
 
 /// Recursive shadow casting over one octant: walk outward row by row, between two slopes,
 /// and start a narrower scan past each run of walls.
-fn cast(map: &mut Map, origin: Point, radius: i32, row: i32, start: f32, end: f32, o: Octant) {
+fn cast(
+    map: &mut Map,
+    origin: Point,
+    radius: i32,
+    row: i32,
+    start: f32,
+    end: f32,
+    o: Octant
+) kills map@seen {
     if start < end {
         return
     }
@@ -61,7 +69,7 @@ fn cast(map: &mut Map, origin: Point, radius: i32, row: i32, start: f32, end: f3
 }
 
 /// Mark what can be seen from `origin`, out to `radius`.
-pub fn field_of_view(map: &mut Map, origin: Point, radius: i32) {
+pub fn field_of_view(map: &mut Map, origin: Point, radius: i32) kills map@seen {
     map.hide_all()
     map.reveal(origin)
     for o in OCTANTS {
@@ -98,7 +106,7 @@ pub fn clear_line(map: &Map, a: Point, b: Point) -> bool {
 
 impl World {
     /// What the player sees now.
-    pub fn look(&mut self) kills self.log@lines {
+    pub fn look(&mut self) kills self.log@lines, self.map@seen {
         let before = map.seen_count()
         let hero = self.hero()
         let sight = (hero.breed or unreachable).sight

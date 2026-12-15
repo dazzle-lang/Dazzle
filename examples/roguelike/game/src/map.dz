@@ -15,7 +15,13 @@ pub struct Map {
     pub height: i32 = 0
     m_tiles:    Grid<Tile>
     m_visible:  Grid<bool>
-    m_seen:     Grid<bool>
+    /// The cells the player has seen, by place in row-by-row order: a bit each, since a
+    /// level is remembered for the whole game and every level left behind is kept.
+    m_seen: BitSet
+
+    /// The words of the seen cells' bits, which move if the set grows. It never does, made
+    /// for every cell at once, but nothing tells the checker that.
+    tie @seen = m_seen@items
 
     /// A level of solid rock.
     pub Map(width: i32, height: i32) {
@@ -23,7 +29,12 @@ pub struct Map {
         self.height = height
         m_tiles = Grid<Tile>(width, height, Tile::Wall)
         m_visible = Grid<bool>(width, height, false)
-        m_seen = Grid<bool>(width, height, false)
+        m_seen = BitSet((width * height) as usize)
+    }
+
+    /// `p`'s place in row-by-row order, which `m_seen` is kept by.
+    fn slot(&self, p: Point) -> usize {
+        return (p.y * width + p.x) as usize
     }
 
     pub fn contains(&self, p: Point) -> bool {
@@ -64,7 +75,7 @@ pub struct Map {
     }
 
     pub fn is_seen(&self, p: Point) -> bool {
-        return m_seen.get_or(p, false)
+        return self.contains(p) && m_seen.contains(self.slot(p))
     }
 
     /// Nothing is in sight, before a field of view is worked out again.
@@ -73,19 +84,21 @@ pub struct Map {
     }
 
     /// `p` is in sight, and remembered from now on.
-    pub fn reveal(&mut self, p: Point) {
+    pub fn reveal(&mut self, p: Point) kills self@seen {
         m_visible.set(p, true)
-        m_seen.set(p, true)
+        self.remember(p)
     }
 
-    /// Put back what a saved game remembered of `p`.
-    pub fn remember(&mut self, p: Point) {
-        m_seen.set(p, true)
+    /// `p` is remembered, as seen, when it is on the map: what a saved game remembered of it.
+    pub fn remember(&mut self, p: Point) kills self@seen {
+        if self.contains(p) {
+            let _ = m_seen.insert(self.slot(p))
+        }
     }
 
     /// Every cell that may be walked, and the rock around it, remembered as if seen: a scroll
     /// of mapping, an obelisk, the console's `reveal`.
-    pub fn remember_all(&mut self) {
+    pub fn remember_all(&mut self) kills self@seen {
         for y in 0..height {
             for x in 0..width {
                 let p = Point{ x: x, y: y }
@@ -100,10 +113,6 @@ pub struct Map {
     }
 
     pub fn seen_count(&self) -> i32 {
-        let mut n = 0
-        for _ in m_seen.cells().filter(fn(s) { return s }) {
-            n += 1
-        }
-        return n
+        return m_seen.len() as i32
     }
 }

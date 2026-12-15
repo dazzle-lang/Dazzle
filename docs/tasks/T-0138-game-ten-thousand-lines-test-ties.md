@@ -125,6 +125,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a trait implemented by four unrelated types, one of them an abstract base whose implementation calls its `virtual` method, and each passed as a `&Sight`, a trait object, to one function (§7.6) | looking at a cell (`describe.dz`): `Sight` is implemented by `Actor`, `Loot`, `Fixture` (whose `sight` calls the virtual `describe`, so each kind of fixture says its own) and `Trap`, and `describe` hands each thing on the cell to `say_sight(out, thing: &Sight, world)`; the sim looks at cells and checks fixtures through it | trait objects |
 | `#if` on a package's own flag (§12.10), registered under `[flags]` with a `doc`, around statements and around declarations, and turned on by what depends on the package, `flags = ["WIZARD"]` (§3.1) | the console's wizard commands (`console.dz`), `give`, `goto`, `reveal`, `heal` and `summon` and what only they use, are built only with the game's `WIZARD` on: the sim and the frames turn it on, since they type them, and the window leaves it off, so a player's build has none; `dz run --flag rogue::WIZARD examples/roguelike` turns them on for one build (`README.md` says so) | flags |
 | `BinaryHeap` with `Reverse` (§14.2), the smallest first, for a Dijkstra-like search | the safety map (`grid.dz`): `safety_from` settles its cells lowest first from a `BinaryHeap<Reverse<i64>>`, each key a value above a place, where it went round a `Deque` until nothing changed; fleeing monsters walk down it in every game of the sim | heap |
+| `BitSet` (§14.2), made with room for every bit at once, `insert`, `contains` and `len`, a population count, behind a tie of the type's own, `tie @seen = m_seen@items` (§6.7) | the cells the player has seen (`map.dz`): `Map`'s `m_seen` is a bit a cell where it was a `Grid<bool>`, a byte; `seen_count` is the set's `len` where it counted the grid's `true`s. Every game of the sim, its saves and its "see 2900 places" quests read it | bitset |
 
 ## What is left (2026-12-15)
 
@@ -249,7 +250,13 @@ To add:
     brings it within 1.4% of the `Deque` (0.77 s), so the cost is the comparison through
     `Reverse` to a struct's `cmp`, not the heap. Not filed: whether the compiler should make
     the struct's as cheap is a question for when speed is the work.
-22. **`BitSet`** (§14.2): which cells the player has seen.
+22. **`BitSet`** (§14.2): which cells the player has seen. **Done**: one thing: `insert`
+    kills the set's words, since it may grow them, and the map's never grows, made for every
+    cell, which nothing tells the checker. So the map ties `@seen` to them, and `remember`,
+    `reveal`, `remember_all`, the field of view, `look` and the console's `reveal` say
+    `kills …@seen`, written by `dz fix` (the console's only by fixing the sim, which builds
+    the wizard's commands, since `dz fix` on the window leaves inactive `#if`s alone, as it
+    must). The sim prints the same, and is no slower.
 23. **`HashMap`, `HashSet` and `StrSet`** (§14.2): the bestiary found by id, and a breed
     named twice refused.
 24. **A view struct over two entries of one `SlotMap`** (§6.7, "Views in structs and

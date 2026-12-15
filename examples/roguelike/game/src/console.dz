@@ -238,7 +238,7 @@ fn count_from(word: &str, what: &str, most: i32) !-> i32 {
     }
 
     /// `reveal`: every wall, floor and door of the level, as a scroll of mapping shows them.
-    fn reveal(w: &mut World, args: &str) !-> String {
+    fn reveal(w: &mut World, args: &str) !-> String kills w.map@seen {
         if args.trim().len() != 0 {
             return error("`reveal` takes nothing, not `{}`", args.trim())
         }
