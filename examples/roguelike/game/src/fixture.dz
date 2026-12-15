@@ -46,8 +46,9 @@ pub union Boon {
 /// Something built into a level. Abstract: only its kinds are ever made.
 pub struct Fixture {
     pub at: Point
-    /// How many more times it may be used.
-    pub uses: i32 = 1
+    /// How many more times it may be used: each kind spends it as it is used, and nothing
+    /// else changes it.
+    protected uses: i32 = 1
 
     pub Fixture(at: Point, uses: i32) {
         self.at = at
@@ -86,6 +87,20 @@ pub struct Fixture {
     pub fn is_spent(&self) -> bool {
         return uses <= 0
     }
+
+    pub fn uses_left(&self) -> i32 {
+        return uses
+    }
+
+    /// One use is spent, for a kind used a time at a time.
+    protected fn spend(&mut self) {
+        uses -= 1
+    }
+
+    /// Every use is spent, for a kind used once and gone.
+    protected fn spend_all(&mut self) {
+        uses = 0
+    }
 }
 
 /// Water that heals, or cures, or quickens, and now and then is foul.
@@ -108,7 +123,7 @@ pub struct Fountain : Fixture {
     }
 
     pub override fn touch(&mut self, _hero: &Actor, rng: &mut Rng) -> List<Boon> {
-        uses -= 1
+        self.spend()
         let mut out = List<Boon>()
         let roll = rng.range(0, 100)
         if roll < 15 {
@@ -182,7 +197,7 @@ pub struct Altar : Fixture {
             out.push(Boon::Say{ text: format!("The altar wants {} gold, and you have {}.", price, hero.gold) })
             return out
         }
-        uses -= 1
+        self.spend()
         out.push(Boon::Gold{ amount: -price })
         switch rng.range(0, 3) {
             case 0 {
@@ -216,7 +231,7 @@ pub struct Chest : Fixture {
     /// Not a chest at all.
     pub mimic: bool = false
 
-    pub Chest(at: Point, mimic: bool) : Fixture(at, 1) {
+    pub Chest(at: Point, uses: i32, mimic: bool) : Fixture(at, uses) {
         self.mimic = mimic
     }
 
@@ -244,7 +259,7 @@ pub struct Chest : Fixture {
         _hero: &Actor,
         _rng: &mut Rng
     ) -> List<Boon> in self@home kills self.contents@items, self.contents[*] {
-        uses = 0
+        self.spend_all()
         let mut out = List<Boon>()
         if mimic {
             out.push(Boon::Say{ text: String("The chest grows teeth!") })
@@ -278,7 +293,7 @@ pub struct Chest : Fixture {
 
 /// Shows the whole level to whoever lays a hand on it, once.
 pub struct Obelisk : Fixture {
-    pub Obelisk(at: Point) : Fixture(at, 1) {}
+    pub Obelisk(at: Point, uses: i32) : Fixture(at, uses) {}
 
     pub override fn sort(&self) -> FixtureKind {
         return FixtureKind::Obelisk
@@ -296,7 +311,7 @@ pub struct Obelisk : Fixture {
     }
 
     pub override fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> {
-        uses = 0
+        self.spend_all()
         let mut out = List<Boon>()
         out.push(Boon::Say{ text: String("The carvings flare, and the level is in your mind.") })
         out.push(Boon::Reveal{})
@@ -345,14 +360,14 @@ impl World {
                     self.fixtures.push(Box<Cage>(Cage(at, 1)))
                 }
                 case Chest {
-                    let mut chest = Chest(at, self.depth >= 2 && self.rng.chance(25))
+                    let mut chest = Chest(at, 1, self.depth >= 2 && self.rng.chance(25))
                     for _ in 0..self.rng.range(1, 4) {
                         chest.contents.push(random_item(self.depth + 1, &mut self.rng, &self.armoury, &self.odds.treasure))
                     }
                     self.fixtures.push(Box<Chest>(chest))
                 }
                 case Obelisk {
-                    self.fixtures.push(Box<Obelisk>(Obelisk(at)))
+                    self.fixtures.push(Box<Obelisk>(Obelisk(at, 1)))
                 }
             }
         }

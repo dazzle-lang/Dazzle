@@ -217,7 +217,7 @@ fn write_fixtures(out: &mut String, fixtures: &List<Box<Fixture>>) kills out@tex
     out += format!("fixtures {}\n", fixtures.len())
     for &b in fixtures {
         let f = b or unreachable
-        out += format!("fixture {} {} {} {} {}\n", f.sort() as i32, f.at.x, f.at.y, f.uses, f.detail())
+        out += format!("fixture {} {} {} {} {}\n", f.sort() as i32, f.at.x, f.at.y, f.uses_left(), f.detail())
         f.write_more(out)
     }
 }
@@ -616,8 +616,7 @@ fn read_fixtures(lines: &mut Lines, map: &Map) !-> List<Box<Fixture>> {
                 out.push(Box<Altar>(Altar(at, uses, f[4] as i32)))
             }
             case Chest {
-                let mut chest = Chest(at, f[4] != 0)
-                chest.uses = uses
+                let mut chest = Chest(at, uses, f[4] != 0)
                 let count = numbers(next_line(lines) or return, "contents", 1) or return
                 for _ in 0..count[0] {
                     chest.contents.push(read_item(next_line(lines) or return) or return)
@@ -625,9 +624,7 @@ fn read_fixtures(lines: &mut Lines, map: &Map) !-> List<Box<Fixture>> {
                 out.push(Box<Chest>(chest))
             }
             case Obelisk {
-                let mut obelisk = Obelisk(at)
-                obelisk.uses = uses
-                out.push(Box<Obelisk>(obelisk))
+                out.push(Box<Obelisk>(Obelisk(at, uses)))
             }
             case Cage {
                 out.push(Box<Cage>(Cage(at, uses)))

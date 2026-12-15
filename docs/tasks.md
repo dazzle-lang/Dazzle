@@ -417,10 +417,11 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.5 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M2 — Projects, modules, imports, visibility (2 open)
+## M2 — Projects, modules, imports, visibility (3 open)
 
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
+- **[T-0686](tasks/T-0686-dz0506-labels-protected-or-pub-module.md)** DZ0506 labels a protected or pub(module) member "private" · bug, checker
 
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (1 open)
 

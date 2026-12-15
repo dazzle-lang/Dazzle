@@ -34,7 +34,7 @@ pub struct Cage : Fixture {
     }
 
     pub override fn touch(&mut self, _hero: &Actor, _rng: &mut Rng) -> List<Boon> {
-        uses = 0
+        self.spend_all()
         let mut out = List<Boon>()
         out.push(Boon::Say{ text: String("You lift the latch.") })
         out.push(Boon::Free{ id: String("hound") })
