@@ -58,6 +58,10 @@ pub struct BuildConfig {
     /// game that hands the browser its frame function itself (spec §3.1, T-0500). On by
     /// default, so a loop that never returns still lets the page draw. The root's counts.
     pub asyncify: bool,
+    /// `[build.target.web] preload = ["data"]`: files and folders, relative to the manifest,
+    /// that a web page carries, read with `File` at the same relative paths as on the desktop
+    /// (spec §3.1, T-0505). The root's counts.
+    pub preload: Vec<String>,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -96,6 +100,7 @@ impl Default for BuildConfig {
             check_trusted: false,
             regions: true,
             asyncify: true,
+            preload: Vec::new(),
         }
     }
 }
@@ -2271,7 +2276,7 @@ impl<'a> Loader<'a> {
             None => "0.0.0".to_owned(),
         };
         let sources = self.expand_sources(file, &doc, &root_dir, &name);
-        let build = self.build_config(file, &doc);
+        let build = self.build_config(file, &doc, &root_dir);
         let flags = self.flag_decls(file, &doc);
         let cpp = self.cpp_config(file, &doc, &root_dir);
 
@@ -3112,6 +3117,50 @@ impl<'a> Loader<'a> {
         out
     }
 
+    /// `preload`'s entries: paths inside the project that exist, as written.
+    fn preload_paths(&mut self, file: FileId, v: &Value, root_dir: &Path) -> Vec<String> {
+        let what = "build.target.web.preload";
+        let Value::Array(items, _) = v else {
+            self.type_error(file, v, what, "an array of paths");
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for item in items {
+            let Value::Str(text, span) = item else {
+                self.type_error(file, item, &format!("{what} entry"), "a string");
+                continue;
+            };
+            let path = Path::new(text);
+            // The page's files are at the paths the program names on the desktop, so a path
+            // is the project's: one leaving it would have no place there.
+            let inside = !text.is_empty()
+                && path.is_relative()
+                && path.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            let problem = if !inside {
+                Some("not a path inside the project")
+            } else if !root_dir.join(path).exists() {
+                Some("no such file or folder")
+            } else {
+                None
+            };
+            match problem {
+                Some(label) => self.diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("cannot preload `{text}`"),
+                    )
+                    .at(file, *span, label)
+                    .with_help(
+                        "name a file or folder relative to this manifest, such as \
+                             `\"data\"`, which the page carries at the same path (spec §3.1)",
+                    ),
+                ),
+                None => out.push(text.clone()),
+            }
+        }
+        out
+    }
+
     fn dependency_flags(
         &mut self,
         file: FileId,
@@ -3143,7 +3192,7 @@ impl<'a> Loader<'a> {
         out
     }
 
-    fn build_config(&mut self, file: FileId, doc: &Document) -> BuildConfig {
+    fn build_config(&mut self, file: FileId, doc: &Document, root_dir: &Path) -> BuildConfig {
         // `[fmt]` is `dz fmt`'s, read there; checked here, so a wrong key is a project's
         // error and not a setting quietly ignored (D-0133).
         let _ = fmt_config(file, doc, self.diags);
@@ -3228,6 +3277,9 @@ impl<'a> Loader<'a> {
                 Value::Bool(b, _) => cfg.asyncify = *b,
                 other => self.type_error(file, other, "build.target.web.asyncify", "true or false"),
             }
+        }
+        if let Some(v) = doc.table("build.target.web").and_then(|t| t.get("preload")) {
+            cfg.preload = self.preload_paths(file, v, root_dir);
         }
         // What the project is built for when the command names nothing (spec §12.10): only
         // the root's counts, read ahead by `manifest_target`, since a dependency is built

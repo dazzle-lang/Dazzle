@@ -1,0 +1,10 @@
+[module]
+name    = "saves"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+# What the page carries, and what it writes kept in IndexedDB (spec §3.1, T-0505).
+[build.target.web]
+preload = ["data"]

@@ -293,6 +293,24 @@ fn try_write(
             text.push_str(&format!("tree {:016x} {}\n", tree_signature(&dir), dir.display()));
         }
     }
+    // What a web page carries (T-0505): a folder by its files, as a CMake tree is, so one
+    // added counts; a file by its bytes.
+    if ws.target == dz_project::Target::Web {
+        let root = ws.module(ws.root);
+        for p in &root.build.preload {
+            let path = cwd.join(&root.root_dir).join(p);
+            if path.is_dir() {
+                text.push_str(&format!(
+                    "tree {:016x} {}
+",
+                    tree_signature(&path),
+                    path.display()
+                ));
+            } else {
+                inputs.insert(path.clone(), Input::of(&path)?);
+            }
+        }
+    }
     for input in inputs.values() {
         text.push_str("file ");
         text.push_str(&input.line());

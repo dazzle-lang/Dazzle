@@ -1,0 +1,28 @@
+// A preloaded file is read at its path, and what the program writes is there on its next
+// run: run twice in one browser, it prints `runs 1` and then `runs 2` (T-0505).
+fn main() {
+    run() or {
+        println!("an error")
+    }
+}
+
+fn run() !-> void {
+    let greeting = File::read_text(&Path("data/greeting.txt")) or return
+    println!("{}", greeting.trim())
+    let saves = Path("saves")
+    let counted = saves / "runs.txt"
+    let mut runs: i64 = 0
+    if counted.is_file() {
+        let text = File::read_text(&counted) or return
+        runs = text.trim().parse_i64() or 0
+    }
+    runs += 1
+    if !saves.is_dir() {
+        Directory::create(&saves) or return
+    }
+    File::write_text(&counted, format!("{}", runs)) or return
+    let gone = saves / "gone.txt"
+    File::write_text(&gone, "written, then removed") or return
+    File::remove(&gone) or return
+    println!("runs {} gone {}", runs, gone.exists())
+}

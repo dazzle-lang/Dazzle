@@ -633,7 +633,21 @@ pub fn build(
         link.arg("-lm");
     }
     if web {
-        link.args(web_link_flags(optimize, ws.module(ws.root).build.asyncify));
+        let root = ws.module(ws.root);
+        link.args(web_link_flags(optimize, root.build.asyncify));
+        // The files the page carries, at the paths the program names (T-0505): `data` is
+        // `/data` in the page, whose working folder is `/`.
+        for p in &root.build.preload {
+            let from = root.root_dir.join(p);
+            link.arg("--preload-file")
+                .arg(format!("{}@/{p}", from.to_string_lossy().replace('\\', "/")));
+        }
+        // What the program writes, kept in IndexedDB (`web_saves.js`).
+        let saves = c_dir.join("web_saves.js");
+        if std::fs::read_to_string(&saves).ok().as_deref() != Some(WEB_SAVES) {
+            let _ = std::fs::write(&saves, WEB_SAVES);
+        }
+        link.arg("--js-library").arg(&saves);
         // The C++ runtime's catching, which the wrappers' `try` needs (`library_flags`).
         if driver != cc {
             link.arg("-fexceptions");
@@ -1250,6 +1264,9 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
     }
     opt
 }
+
+/// The JavaScript that keeps what a web build writes (T-0505), linked as an Emscripten library.
+const WEB_SAVES: &str = include_str!("web_saves.js");
 
 /// What `emcc`'s link of a web build adds (T-0501), each a setting of Emscripten's own:
 ///

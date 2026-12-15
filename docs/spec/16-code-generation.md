@@ -305,6 +305,15 @@ function's frame against the stack's end, so an overflow is reported. **`dz run 
 serves the page** on `127.0.0.1`, from port 8000, and opens it in the system's browser. The
 page's `.js` runs under Node too, which is how a program's output is tested.
 
+**A page reads and writes files as a desktop program does**, through `File` and `Directory`
+(§14.4), at the same relative paths: its working folder is `/`. What it reads at start is what
+`preload` in `[build.target.web]` names, files and folders relative to the manifest, packed
+beside the page as `<name>.data`. **What it writes outlives the tab**: every file closed or
+flushed after a write, every file and folder removed or made, is kept in the browser's
+IndexedDB and is there again before the next run's `main`, over a preloaded file of the same
+path. Nothing is kept where there is no IndexedDB, under Node, and a write the tab is closed
+during may be lost.
+
 **A header is read for the web** (§15.1): with Emscripten's target and its C library, as
 `emcc` reads it, so an imported struct has the layout the page is built with.
 

@@ -1721,8 +1721,27 @@ static int dz_seek_to(FILE* f, uint64_t position, int whence) { return fseeko(f,
 static int64_t dz_tell(FILE* f) { return (int64_t)ftello(f); }
 #endif
 
+#if defined(__EMSCRIPTEN__)
+// A page has no disk: what the program writes is kept in the browser's IndexedDB and put back
+// before the next run's `main` (T-0505). These are `dz`'s own JavaScript (`web_saves.js`),
+// which the web link passes as a library; under Node, with no IndexedDB, they do nothing.
+extern void dz_web_kept(int fd);
+extern void dz_web_removed(const char* path);
+extern void dz_web_dir_made(const char* path);
+#define DZ_WEB_KEPT(f) (fflush(f), dz_web_kept(fileno(f)))
+#define DZ_WEB_REMOVED(p, done) ((done) ? dz_web_removed(p) : (void)0)
+#define DZ_WEB_DIR_MADE(p, done) ((done) ? dz_web_dir_made(p) : (void)0)
+#else
+#define DZ_WEB_KEPT(f) ((void)0)
+#define DZ_WEB_REMOVED(p, done) ((void)0)
+#define DZ_WEB_DIR_MADE(p, done) ((void)0)
+#endif
+
 void dz_native_file_close(size_t handle) {
-    if (handle != 0) { fclose(dz_as_file(handle)); }
+    if (handle != 0) {
+        DZ_WEB_KEPT(dz_as_file(handle));
+        fclose(dz_as_file(handle));
+    }
 }
 
 size_t dz_native_file_read(size_t handle, struct sl_u8 buf) {
@@ -1777,7 +1796,9 @@ uint64_t dz_native_file_size(size_t handle) {
 
 bool dz_native_file_flush(size_t handle) {
     if (handle == 0) { g_last_error = IO_OTHER; return false; }
-    return fflush(dz_as_file(handle)) == 0 ? dz_io_ok() : dz_io_failed();
+    const bool done = fflush(dz_as_file(handle)) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_KEPT(dz_as_file(handle));
+    return done;
 }
 
 #if defined(_WIN32)
@@ -1889,6 +1910,7 @@ void dz_native_dir_close(size_t handle) {
 bool dz_native_file_remove(dz_str path) {
     DZ_WITH_PATH(path, p);
     const bool done = unlink(p) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_REMOVED(p, done);
     DZ_PATH_DONE(p);
     return done;
 }
@@ -1920,6 +1942,7 @@ bool dz_native_path_is_dir(dz_str path) {
 bool dz_native_dir_create(dz_str path) {
     DZ_WITH_PATH(path, p);
     const bool done = mkdir(p, 0777) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_DIR_MADE(p, done);
     DZ_PATH_DONE(p);
     return done;
 }
@@ -1927,6 +1950,7 @@ bool dz_native_dir_create(dz_str path) {
 bool dz_native_dir_remove(dz_str path) {
     DZ_WITH_PATH(path, p);
     const bool done = rmdir(p) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_REMOVED(p, done);
     DZ_PATH_DONE(p);
     return done;
 }

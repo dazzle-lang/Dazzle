@@ -5940,3 +5940,71 @@ fn a_web_build_without_asyncify_is_smaller() {
     eprintln!("wasm with Asyncify {with} bytes, without {without}");
     assert!(without < with, "without Asyncify {without} bytes, with it {with}");
 }
+
+/// `preload` names files inside the project that exist: the page carries them at the same
+/// paths, which a path out of the project could not have (spec §3.1, T-0505).
+#[test]
+fn preload_names_what_the_project_has() {
+    let dir =
+        web_project("dz_preload_refused", "preload = [\"missing\", \"../elsewhere\", \"src\"]");
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(said.matches("cannot preload").count(), 2, "{said}");
+    assert!(
+        said.contains("`missing`") && said.contains("`../elsewhere`") && !said.contains("`src`"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A web page reads what it preloads at its path, and what it writes is there on its next run
+/// in the same browser (T-0505). Node has no IndexedDB, so `tests/web/indexeddb.js` stands in
+/// for one, kept in a file; without it nothing is kept.
+#[test]
+#[ignore]
+fn a_web_build_keeps_what_it_writes() {
+    let dir = std::env::temp_dir().join("dz_web_saves");
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_tree(&repo_root().join("tests/web/saves"), &dir);
+    let out = Command::new(dz())
+        .args(["build", "--target", "web", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let web = dir.join("build/web");
+    let store = dir.join("indexeddb.json");
+    let shim = repo_root().join("tests/web/indexeddb.js");
+    let run = |kept: bool| {
+        let mut node = Command::new("node");
+        if kept {
+            node.arg("--require").arg(&shim).env("DZ_TEST_IDB", &store);
+        }
+        let out = node.arg("saves.js").current_dir(&web).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        normalise(&String::from_utf8_lossy(&out.stdout))
+    };
+    let first = "hello from a preloaded file\nruns 1 gone false";
+    assert_eq!(run(false), first);
+    assert_eq!(run(false), first, "nothing is kept without IndexedDB");
+    assert_eq!(run(true), first);
+    assert_eq!(run(true), "hello from a preloaded file\nruns 2 gone false");
+    let kept = std::fs::read_to_string(&store).unwrap();
+    assert!(kept.contains("/saves/runs.txt") && !kept.contains("gone.txt"), "{kept}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `from` copied to `to`, leaving out `build/`.
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let p = e.path();
+        if p.file_name().is_some_and(|n| n == "build") {
+            continue;
+        }
+        if p.is_dir() {
+            copy_tree(&p, &to.join(e.file_name()));
+        } else {
+            std::fs::copy(&p, to.join(e.file_name())).unwrap();
+        }
+    }
+}

@@ -3,6 +3,15 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A page carries its files and keeps what it writes (T-0505, r283)
+
+`preload` in `[build.target.web]` packs folders into the page at the paths the program uses;
+everything the program writes is kept in IndexedDB and put back before the next `main`. The
+keeping is `dz`'s own small JavaScript library, called from the runtime's file natives, not
+Emscripten's IDBFS, whose mount over the working folder would hide the preloaded files, and
+whose `syncfs` copies a whole mount. Tested under Node through a stand-in for IndexedDB kept
+in a file, and once by hand in Firefox.
+
 ## Asyncify can be turned off (T-0500, r282)
 
 `asyncify = false` in `[build.target.web]` links a web build without Asyncify, for a game that

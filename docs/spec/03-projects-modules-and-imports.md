@@ -46,6 +46,7 @@ target        = "web"          # what it is built for unless the command says (�
 
 [build.target.web]                 # what changes for a web build (§16.5)
 asyncify      = false          # the program hands the browser its frame; true by default; the root's counts
+preload       = ["data"]       # files and folders the page carries, at the same paths; the root's counts
 
 [fmt]                              # how `dz fmt` lays this project out (§17.3)
 max_width    = 100                 # where lists, literals and arrays break: 40 to 400
