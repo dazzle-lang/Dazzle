@@ -672,15 +672,7 @@ fn noise() {
     for din in [DIN_SHOT, DIN_BLOW, DIN_SPELL] {
         world.din = din
         world.spread_scent_and_noise()
-        let mut n = 0
-        for y in 0..world.map.height {
-            for x in 0..world.map.width {
-                if world.loudness_at(Point{ x: x, y: y }) > 0 {
-                    n += 1
-                }
-            }
-        }
-        heard.push(n)
+        heard.push(world.heard_on())
     }
     println!("noise: a shot is heard on {} cells, a blow on {}, a spell on {}", heard[0], heard[1], heard[2])
 }

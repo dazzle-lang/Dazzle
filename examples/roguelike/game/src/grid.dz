@@ -70,6 +70,15 @@ pub struct Grid<T: Clone> {
     pub fn cells(&self) -> &List<T> in self@* {
         return &m_cells
     }
+
+    /// `start`, then `step` of it and each cell in turn, row by row: what the cells come to.
+    pub fn fold<A: Clone>(&self, start: A, step: view fn(A, &T) -> A) -> A in start@home {
+        let mut out = start
+        for &c in m_cells {
+            out = step(out, c)
+        }
+        return out
+    }
 }
 
 /// `grid[i]`, the cell at place `i` in the row-by-row order (`point_at`), where a loop over

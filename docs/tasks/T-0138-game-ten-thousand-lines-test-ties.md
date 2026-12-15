@@ -118,6 +118,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `Eq` and `Ord` of the game's own (§11.2), `>` between two of its values, `List::sort` through `Ord`, `reverse`, and `==` of two lists of them | a `Run` of the hall of fame ranks by its score (`fame.dz`): `Fame::add` puts a game before the first it beats, `run > r`, and `read_fame` refuses a game better than the one above it, `run > last`; the sim checks the hall is best first by sorting a copy and turning it round | ord |
 | `impl Drop` of the game's own (§6.1, §6.5) on a struct owning a thread and two channels, calling a method of its own from `drop` | the hall of fame's `Keeper` (`fame.dz`) stops its thread and waits for it when it is dropped, unless it was stopped already, so the window no longer stops it by hand (its `defer keeper.stop()` went; `defer` still closes the window); the sim drops a keeper it never stopped, in a block, and reads back the game it was sent | drop |
 | an iterator of the game's own (§8.5): `impl Iterate for RoomCells` choosing its associated `type Item = Point`, and `impl Iterable for Room` choosing `type Iter`, a plain struct where `std`'s are view structs; `for p in room`, and `filter` from `Iterable`'s default methods with no more written | a room's floor cell by cell (`dungeon.dz`): `dig_room` digs `for p in room`, where it had two ranges; the sim walks every cell of the 292 rooms of its twenty halls through the iterator, and `filter`s each room for cells left in rock | iterate |
+| a method with a type parameter of its own (§8.1), `Grid<T>::fold<A: Clone>`, whose `A` is inferred from the call, taking a closure over `self`; a generic function as a value, instantiated where it is named (`drawn_word<Treasure>`) | `World::heard_on` (`noise.dz`) counts the cells the din reached by folding the noise grid, which the sim's `noise` asks where it had a loop over the map; the console's `odds` hands `odds_text` `drawn_word<Treasure>` and `drawn_word<Site>`, a kind's word through `Drawn`, where it named each `#table` function | generics |
 
 ## What is left (2026-12-15)
 
@@ -196,7 +197,10 @@ To add:
     it has a `pub(module)` constructor. Every level is dug the same, so the games are;
     `expected.txt`'s `halls:` line gains `their 10619 cells all dug true`.
 14. **A method with type parameters of its own, and a generic function as a value** (§8.1):
-    `Grid<T>::map<U>`, a grid of one type made from another.
+    `Grid<T>::map<U>`, a grid of one type made from another. **Done**: nothing to say. `dz
+    fix` wrote `fold`'s `in start@home`, which `List::fold` in the spec has too: the result
+    is `start`'s, moved through every step. The sim prints the same, the noise line and the
+    console's `odds` among it.
 15. **Variadic parameters and arguments by name** (§7.2): a creature asked whether it has any
     of several effects.
 16. **Intrinsics `#location`, `#expr_text` and `#function`** (§12.7), with `std::assert`: the

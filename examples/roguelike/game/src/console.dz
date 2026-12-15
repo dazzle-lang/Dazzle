@@ -363,8 +363,8 @@ fn odds(w: &mut World, args: &str) !-> String {
         }
         depth = d as i32
     }
-    let treasure = odds_text(&w.odds.treasure, depth, treasure_word)
-    let sites = odds_text(&w.odds.sites, depth, site_word)
+    let treasure = odds_text(&w.odds.treasure, depth, drawn_word<Treasure>)
+    let sites = odds_text(&w.odds.sites, depth, drawn_word<Site>)
     return format!("On level {}, what is found:\n{}and what stands in a room:\n{}", depth, treasure, sites)
 }
 

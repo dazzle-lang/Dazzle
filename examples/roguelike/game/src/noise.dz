@@ -69,6 +69,20 @@ impl World {
         }
         return self.din - steps + 1
     }
+
+    /// How many cells the din of the player's last action reached.
+    pub fn heard_on(&self) -> i32 {
+        if self.din == 0 {
+            return 0
+        }
+        return self.noise.fold(0, fn(n, steps) {
+            return if steps != UNREACHED && steps <= self.din {
+                n + 1
+            } else {
+                n
+            }
+        })
+    }
 }
 
 /// What a monster's mind becomes when it hears the player `loud` steps' worth, if it does.

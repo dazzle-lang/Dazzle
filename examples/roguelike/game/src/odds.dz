@@ -257,6 +257,12 @@ fn every_kind<K: Drawn>(odds: &Odds<OddsRow<K>>, file: &str) !-> void {
     }
 }
 
+/// What the file calls `k`: `Drawn::word` as a function of a kind by value, which is what
+/// `odds_text` takes, made for each kind where it is named, `drawn_word<Site>`.
+pub fn drawn_word<K: Drawn>(k: K) -> const &str {
+    return k.word()
+}
+
 /// What a table's rows say at `depth`, one to a line: each kind and how likely it is.
 pub fn odds_text<K: Clone>(
     odds: &Odds<OddsRow<K>>,
