@@ -800,9 +800,15 @@ static dz_str dz_lasting_utf8(const wchar_t* text) {
 #define DZ_SANITIZED 1
 #endif
 #endif
+// WebAssembly has no signals and no guard page: a frame past the stack's end is found by the
+// check Emscripten puts in every function of a debug build (`-sSTACK_OVERFLOW_CHECK=2`,
+// T-0501), so no handler is installed there either.
+#if defined(DZ_SANITIZED) || defined(__EMSCRIPTEN__)
+#define DZ_NO_FAULT_HANDLER 1
+#endif
 // Only where a handler writes it: under a sanitizer on POSIX none is installed, and an
 // unread `static const` is a warning (`-Wunused-const-variable`, T-0472).
-#if defined(_WIN32) || !defined(DZ_SANITIZED)
+#if defined(_WIN32) || !defined(DZ_NO_FAULT_HANDLER)
 static const char dz_overflow_text[] = "panic: stack overflow\n";
 #endif
 #if defined(_WIN32)
@@ -829,7 +835,7 @@ static void dz_catch_overflow(void) {
     SetUnhandledExceptionFilter(&dz_on_exception);
     dz_guard_stack(0);
 }
-#elif !defined(DZ_SANITIZED)
+#elif !defined(DZ_NO_FAULT_HANDLER)
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/ucontext.h>

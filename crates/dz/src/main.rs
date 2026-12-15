@@ -18,6 +18,7 @@ mod query;
 mod reuse;
 mod shared;
 mod toolchain;
+mod web;
 mod words;
 mod wrap;
 
@@ -103,8 +104,8 @@ and build flags, which `#if` reads (spec §12.10):
 which `#if` reads too: `OS_WEB` and `POINTER_32` for the web. Without one, the
 manifest's `[build] target`, else this machine (spec §12.10):
 
-    --target web                a browser, through Emscripten: `check` and `c` only
-                                until a web build is built (T-0501)
+    --target web                a browser: `build` makes build/web/<name>.html through
+                                Emscripten's `emcc`, `run` serves it on localhost
     --target <this machine>     `linux`, `windows` or `macos`, over the manifest
 
 The generated C carries a `#line` before each statement, so a debugger, a
@@ -376,11 +377,12 @@ fn cmd_check(
 /// checkout builds with one command. Its point is doing the slow part up front, or in the
 /// background: SDL's first CMake build takes minutes.
 fn cmd_fetch(b: &BuildArgs) -> ExitCode {
-    // Its libraries would be compiled by the host's compiler, for the host.
-    if dz_project::build_target(Path::new(&b.path), b.options.target) == dz_project::Target::Web {
-        eprintln!(
-            "error: `dz fetch` does not build for the web yet: that needs Emscripten (T-0501)"
-        );
+    // A web build's libraries are compiled by `emcc` (T-0501).
+    if dz_project::build_target(Path::new(&b.path), b.options.target) == dz_project::Target::Web
+        && b.compilers().cc.is_none()
+        && web::find_emcc().is_none()
+    {
+        eprintln!("{}", web::NO_EMCC);
         return ExitCode::FAILURE;
     }
     native::FETCHING.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1231,19 +1233,6 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
-        // The C for the web is written, and checked; building it needs Emscripten.
-        Ok(b)
-            if stage != Stage::C
-                && dz_project::build_target(Path::new(&b.path), b.options.target)
-                    == dz_project::Target::Web =>
-        {
-            eprintln!(
-                "error: `dz build` and `dz run` do not build for the web yet: that needs \
-                 Emscripten (T-0501)\n  = help: `dz check --target web` checks the program \
-                 for the web, and `dz c --target web` writes its C"
-            );
-            ExitCode::FAILURE
-        }
         Ok(b) => cbuild::cmd(cbuild::CArgs {
             entry: &b.path,
             options: &b.options,

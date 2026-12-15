@@ -39,6 +39,7 @@ build/
     bench/              `dz bench`'s
     web/                a build for the web's, `--target web` (§12.10)
     profile/            a profiled build's, `--profile` (§16.7)
+  web/                  a web build's page: game.html, game.js and game.wasm (§16.5)
   profile/              the profiler's reports (§16.7)
 ```
 
@@ -280,6 +281,29 @@ either. It is named the same four ways, `--cxx`, `DZ_CXX`, and `cxx` in `[build]
 `clang`, `g++` for `gcc`, `cl` for `cl`), else the first of `clang++`, `g++` and `c++`.
 `cpp_standard` in `[build]` is the C++ standard those are compiled against, `c++17` unless it
 says otherwise.
+
+### The web
+
+**A web build (§12.10) is compiled by Emscripten's `emcc`**, found on the `PATH` or in the SDK
+`EMSDK` names, or named by `--cc`; `DZ_CC`, `DZ_CXX` and `cc` and `cxx` in `[build]` name the
+host's compilers and are not read. `dz` does not carry Emscripten: without it, `dz build`,
+`dz run` and `dz fetch` for the web say how to install it, and `dz check` and `dz c` need
+none. The C++ compiler is `em++`. The flags are clang's above, but for
+`-fstack-clash-protection`, since WebAssembly's stack has no guard page, and for link-time
+optimisation, which a web build does not do yet. A vendored library and the wrappers over a
+C++ header are compiled with `-fexceptions`, so a C++ exception becomes a panic (§15.6) there
+as elsewhere.
+
+**It links into a page**, `build/web/<name>.html` with its `.js` and `.wasm`, which any web
+server can serve as it is. Its memory grows as the program needs it, its stack is 1 MiB, and
+a game's loop that never returns still lets the browser draw, through Emscripten's Asyncify,
+so a desktop game builds for the web unchanged. A debug build checks each
+function's frame against the stack's end, so an overflow is reported. **`dz run --target web`
+serves the page** on `127.0.0.1`, from port 8000, and opens it in the system's browser. The
+page's `.js` runs under Node too, which is how a program's output is tested.
+
+**A header is read for the web** (§15.1): with Emscripten's target and its C library, as
+`emcc` reads it, so an imported struct has the layout the page is built with.
 
 ## 16.6 Incremental builds
 

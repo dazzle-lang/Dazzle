@@ -24,6 +24,38 @@ and `std`'s own `stdlib.h` stopped importing, which the whole suite caught. With
 Emscripten 7's libc++ needs a newer libclang than this machine's 19 (T-0661). C headers read
 fine. The host's half of T-0020, MSVC's headers against mingw's, is T-0663.
 
+## A page built through Emscripten, and served (T-0501)
+
+`dz build --target web` compiles the C with Emscripten's `emcc` and links it into
+`build/web/<name>.html`, with its `.js` and `.wasm`; `dz run --target web` serves that
+folder on `127.0.0.1` and opens it in the system's browser. Breakout, from the same source
+as the desktop's, plays in Firefox: its `while !WindowShouldClose()` loop needs no change,
+because the link has Asyncify (T-0500's default) and raylib's `PLATFORM_WEB` yields in
+`WindowShouldClose`. Only its recipe changed, since a `target.<os>` table adds to the base
+and never takes away: `rglfw.c`, `PLATFORM_DESKTOP`, OpenGL 3.3 and GLFW's headers moved into
+the three desktop tables, and the web's has `PLATFORM_WEB`, OpenGL ES 2 and `link_libs =
+["glfw3"]`, which `emcc` reads as its own GLFW 3. No manifest key was needed for link
+flags.
+
+`emcc` is found on the `PATH`, else in `$EMSDK`, never through `DZ_CC` or `[build] cc`: those
+name the host's compiler, and CI sets `DZ_CC`. Without it, a build says how to install the
+SDK before analysing anything. The compile takes clang's flags but
+`-fstack-clash-protection`, which was chosen by the host's `cfg!` and now by the target; LTO
+and the fast-linker choice are off for the web until measured, since `wasm-ld` spells them
+its own way. The link adds `ALLOW_MEMORY_GROWTH`, a 1 MiB stack (Emscripten's is 64 KiB),
+`ASYNCIFY`, `EXIT_RUNTIME` so Node exits with the program's code, and in a debug build
+`STACK_OVERFLOW_CHECK=2`, since WebAssembly has no guard page; the runtime installs no fault
+handler under `__EMSCRIPTEN__`. A recipe's libraries and the C++ wrappers get `-fexceptions`,
+which Emscripten leaves off, so a C++ throw is the wrappers' panic, not an abort. The server
+answers only from the page's folder, never cached, with the cross-origin isolation headers
+T-0503's `SharedArrayBuffer` will need.
+
+The rest of the runtime's POSIX half compiled under `emcc` unchanged and warning-clean, and
+178 of the run corpus's 196 programs, built for the web and run by Node, print what they print
+on the desktop at the first try. T-0502 lists the rest: threads, outputs that name the
+desktop's pointer sizes or region stack, C++ headers, CMake, and one `usize` literal too big
+for 32 bits that the checker still measures against 64 (T-0660).
+
 ## A build has a target (T-0499, r233, D-0157)
 
 Every build was for the machine `dz` runs on: `#if`'s `OS_` flag was chosen with

@@ -835,23 +835,25 @@ pub(crate) fn cxx_driver_for(cc: &str) -> Option<String> {
     // Either separator on every host: `Path` on Linux and macOS reads a Windows path, which
     // `DZ_CC` may hold, as one file name.
     let file = cc.rsplit(['/', '\\']).next()?;
-    let (stem, ext) = match file.strip_suffix(".exe") {
-        Some(s) => (s, ".exe"),
-        None => (file, ""),
+    // Emscripten's drivers are batch files on Windows, `emcc.bat` and `em++.bat`.
+    let (stem, ext) = match (file.strip_suffix(".exe"), file.strip_suffix(".bat")) {
+        (Some(s), _) => (s, ".exe"),
+        (_, Some(s)) => (s, ".bat"),
+        _ => (file, ""),
     };
     if stem.contains("++") {
         return Some(cc.to_owned());
     }
     // A whole word of the name, between the start or a `-` and the end or a `-`: `tcc` is
-    // not `cc`. `gcc` comes before `cc`, which it ends with.
-    let cxx =
-        [("clang", "clang++"), ("gcc", "g++"), ("cc", "c++")].iter().find_map(|(from, to)| {
-            let i = stem.rfind(from)?;
-            let (before, after) = (&stem[..i], &stem[i + from.len()..]);
-            let whole = (before.is_empty() || before.ends_with('-'))
-                && (after.is_empty() || after.starts_with('-'));
-            whole.then(|| format!("{before}{to}{after}{ext}"))
-        })?;
+    // not `cc`. `gcc` and `emcc` come before `cc`, which they end with.
+    let pairs = [("clang", "clang++"), ("gcc", "g++"), ("emcc", "em++"), ("cc", "c++")];
+    let cxx = pairs.iter().find_map(|(from, to)| {
+        let i = stem.rfind(from)?;
+        let (before, after) = (&stem[..i], &stem[i + from.len()..]);
+        let whole = (before.is_empty() || before.ends_with('-'))
+            && (after.is_empty() || after.starts_with('-'));
+        whole.then(|| format!("{before}{to}{after}{ext}"))
+    })?;
     let folder = cc.strip_suffix(file).unwrap_or("");
     Some(format!("{folder}{cxx}"))
 }
@@ -980,6 +982,15 @@ mod tests {
             Some(r"C:\Program Files\LLVM\bin\clang++.exe")
         );
         assert_eq!(cxx_driver_for("clang++").as_deref(), Some("clang++"));
+        // Emscripten's, for a web build (T-0501).
+        assert_eq!(
+            cxx_driver_for("/opt/emsdk/upstream/emscripten/emcc").as_deref(),
+            Some("/opt/emsdk/upstream/emscripten/em++")
+        );
+        assert_eq!(
+            cxx_driver_for(r"C:\emsdk\upstream\emscripten\emcc.bat").as_deref(),
+            Some(r"C:\emsdk\upstream\emscripten\em++.bat")
+        );
         assert_eq!(cxx_driver_for("tcc"), None);
         assert_eq!(cxx_driver_for(r"C:\dz\lib\tcc\tcc.exe"), None);
     }

@@ -35,8 +35,8 @@ A game written for the desktop runs in a browser, built by `dz build --target we
 | `dz build --target web`: a program built for another machine, and `#if` reading what that machine has | T-0499 |
 | C and C++ headers read for the target, not for the machine `dz` runs on | T-0020, T-0661 |
 | Regions on a 32-bit target | T-0479 |
-| A page built through Emscripten, and `dz run --target web` serving it | T-0501 |
-| Every test program run on the web target, by Node, in CI | T-0502 |
+| A page built through Emscripten, and `dz run --target web` serving it | T-0501, T-0662 |
+| Every test program run on the web target, by Node, in CI | T-0502, T-0660 |
 | A game's frame loop in a browser, which cannot block | T-0500 |
 | Breakout in a browser, from the source that runs on the desktop | T-0504 |
 | Files a page carries, and saves kept in the browser | T-0505 |

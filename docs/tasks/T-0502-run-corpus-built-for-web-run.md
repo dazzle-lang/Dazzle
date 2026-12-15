@@ -26,6 +26,29 @@ window) is listed with the reason, not skipped silently; the job in
 `.github/workflows/`, pinned to an Emscripten version as clippy and rustfmt are pinned to a
 toolchain. Compiler and CI work.
 
+## What a first run found (2026-12-15)
+
+With T-0501 built, every program here was built for the web in a debug build and run by Node
+against its `expected.txt`: 178 of 196 the same, with no warning from `emcc`. The rest:
+
+- **Threads** (T-0503): `atomics`, `channels`, `error_owned`, `hazards_threads`, `mutex`,
+  `thread_statics`, `threads`. Each now panics, "a web build has no threads yet" (T-0659).
+- **What the desktop's output says of the desktop**: `optional_refs` prints pointer sizes, 8
+  where the web's are 4; `region_stack` tests the region stack, which the web has not
+  (T-0479); `flags` has a deliberate mistake in another system's `#if` branch, which the
+  web's flags choose; `cpphazards` prints `SIZE_MAX`. Each needs a second expected output,
+  or to be listed as the host's with its reason.
+- **`hazards_arith`**: a `usize` literal too big for 32 bits, which the checker accepts
+  (T-0660) and `emcc` warns of.
+- **C++**: `cppinterop` and `cpphazards` cannot read their header for the web (T-0661);
+  `cmake` is built by CMake (T-0662).
+- `breakout_sim` and `roguelike_sim` name their game by a path from the repository, so a
+  runner that copies a program elsewhere must keep that path; in place, `breakout_sim`
+  passes and `roguelike_sim` needs threads.
+
+The script that ran it built three at a time, about forty minutes on this machine; a
+release build was not run.
+
 **Where the code is**
 
 | Piece | Where |

@@ -54,9 +54,21 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     if args.emit_only {
         return emit_only(&args, &c_dir);
     }
+    // Said before anything is analysed, as a missing system compiler is not: without
+    // Emscripten nothing a web build does past `dz c` can be done.
+    let web = dz_project::build_target(Path::new(args.entry), args.options.target)
+        == dz_project::Target::Web;
+    if web && args.compilers.cc.is_none() && crate::web::find_emcc().is_none() {
+        eprintln!("{}", crate::web::NO_EMCC);
+        return ExitCode::FAILURE;
+    }
     let done = |exe: &Path| {
         let program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
         let profile = crate::profile::path_for(&crate::project_root(args.entry), program);
+        // A page runs in a browser, served from localhost (T-0501).
+        if args.run && web {
+            return crate::web::serve(exe);
+        }
         if args.run {
             // A profiled run's report, read back as text once it ends, a panic's included
             // (T-0510).
@@ -275,8 +287,12 @@ pub fn build(
     let (out, started, placements) =
         write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
     let ws = analysis.ws.as_ref().expect("written, so analysed");
+    // A web build is compiled by Emscripten's `emcc` and linked into a page, `build/web/
+    // <name>.html` with its `.js` and `.wasm` (T-0501). What below is chosen by the system the
+    // program runs on is chosen by the target, never by the host's `cfg!`.
+    let web = ws.target == dz_project::Target::Web;
     let obj_dir = c_dir.join("obj");
-    let bin_dir = c_dir.join("bin");
+    let bin_dir = if web { crate::web::page_dir(c_dir) } else { c_dir.join("bin") };
     for d in [&obj_dir, &bin_dir] {
         if let Err(e) = std::fs::create_dir_all(d) {
             eprintln!("error: cannot create {}: {e}", d.display());
@@ -334,7 +350,8 @@ pub fn build(
         // stack's end and is reported as an overflow (T-0393), rather than stepping over the
         // guard into whatever is mapped below. GCC and clang have it for Linux and FreeBSD;
         // Apple's clang ignores it with a warning, and `cl.exe` probes by default.
-        if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+        // WebAssembly's stack is in the module's own memory, with no guard page to probe.
+        if cfg!(any(target_os = "linux", target_os = "freebsd")) && !web {
             flags.push("-fstack-clash-protection".into());
         }
         // The generated C compiles warning-clean, as the C++ does under the same flags
@@ -353,7 +370,10 @@ pub fn build(
     // module is a file, and without it a call into `std` is never inlined. The same kind as
     // the C++ build's (`toolchain::lto`): ThinLTO through clang, GCC's own in parallel.
     // Only Dazzle's code: the libraries below stay as their recipes build them. TCC has none.
-    let mut lto = (!tcc && optimize != Optimize::Debug)
+    // Nor, yet, a web build: `emcc` has `-flto`, but links through `wasm-ld`, which takes
+    // ThinLTO's cache and the fast-linker choice in its own spelling; until a web build is
+    // measured with and without it, the link optimises nothing across files (T-0501).
+    let mut lto = (!tcc && !web && optimize != Optimize::Debug)
         .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
     // Not every toolchain links with it: clang whose system linker has no LLVM plugin, for
     // one. A link that fails with it is tried once without it, and says so; where that works
@@ -406,7 +426,9 @@ pub fn build(
     // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let mut lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard) {
+    let lib_opt = library_flags(&opt, web);
+    let mut lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &lib_opt, &standard)
+    {
         Ok(objects) => objects,
         Err(diags) => {
             dz_diag::emit_to_stderr(&analysis.map, &diags);
@@ -420,7 +442,7 @@ pub fn build(
         .map(|s| std::fs::read_to_string(c_dir.join(s)).unwrap_or_default())
         .collect();
     let cxx = cxx_of(&cc, ws, compilers.cxx);
-    let wrapped = match crate::wrap::build(ws, &cxx, c_dir, &opt, &standard, &texts) {
+    let wrapped = match crate::wrap::build(ws, &cxx, c_dir, &lib_opt, &standard, &texts) {
         Ok(Some(objects)) => {
             lib_objects.extend(objects);
             true
@@ -568,7 +590,11 @@ pub fn build(
     }
 
     let name = ws.module(ws.root).name.replace("::", "_");
-    let exe: PathBuf = bin_dir.join(if cfg!(windows) { format!("{name}.exe") } else { name });
+    let exe: PathBuf = bin_dir.join(match () {
+        _ if web => format!("{name}.html"),
+        _ if cfg!(windows) => format!("{name}.exe"),
+        _ => name,
+    });
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
     let inputs = ws.link_inputs();
@@ -603,8 +629,15 @@ pub fn build(
     link.args(&inputs.flags);
     // Windows' C library has its maths in it, and no `m.lib` to name.
     // The runtime splits Windows' command line itself, so nothing needs shell32 (T-0537).
-    if cfg!(not(windows)) {
+    if cfg!(not(windows)) || web {
         link.arg("-lm");
+    }
+    if web {
+        link.args(web_link_flags(optimize));
+        // The C++ runtime's catching, which the wrappers' `try` needs (`library_flags`).
+        if driver != cc {
+            link.arg("-fexceptions");
+        }
     }
     // `DZ_CFLAGS` reach the link too, as `DZ_CXXFLAGS` do the C++ build's: a sanitizer, or
     // what link-time optimisation needs again where it compiles. `DZ_LDFLAGS` reach only the
@@ -654,8 +687,9 @@ pub fn build(
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });
         // `mold` or `lld` where the driver links with one, as the C++ build's (T-0196): GNU
-        // `ld` was most of an edit's link. Not through TCC, which links by itself.
-        if !tcc {
+        // `ld` was most of an edit's link. Not through TCC, which links by itself, nor
+        // `emcc`, which always links with `wasm-ld`.
+        if !tcc && !web {
             let gcc = crate::build::is_gcc(&driver);
             let chosen: Vec<String> = flags.iter().chain(&extra).cloned().collect();
             link.args(crate::build::fast_linker(&driver, gcc, &chosen, &user_obj_dir(c_dir)));
@@ -1217,6 +1251,57 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
     opt
 }
 
+/// What `emcc`'s link of a web build adds (T-0501), each a setting of Emscripten's own:
+///
+/// - `ALLOW_MEMORY_GROWTH`: a module's memory is fixed unless it may grow, and a program's
+///   regions and heap take what they need as it runs, as on any other system.
+/// - `STACK_SIZE`: Emscripten's own is 64 KiB, which a recursion a desktop runs overflows. 1
+///   MiB is Windows' main stack, the smallest of the systems every test program runs on.
+/// - `ASYNCIFY`: a game's loop that never returns still lets the browser draw, so a desktop
+///   game builds for the web unchanged (the user's call, T-0500). A game that hands the
+///   browser its frame function instead will turn it off, for the size and speed back.
+/// - `EXIT_RUNTIME`: what runs as a program ends, its statics' drops and the flush of its
+///   output, runs at the end of `main`, and Node, which runs a page's `.js` too (T-0502),
+///   exits with the program's code.
+/// - In a debug build, `STACK_OVERFLOW_CHECK=2`: WebAssembly has no guard page, so every
+///   function checks its frame, and an overflow is reported, not a corruption of the data
+///   below the stack (spec §1.1).
+fn web_link_flags(optimize: Optimize) -> Vec<String> {
+    let mut flags: Vec<String> =
+        ["-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=1MB", "-sASYNCIFY=1", "-sEXIT_RUNTIME=1"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+    if optimize == Optimize::Debug {
+        flags.push("-sSTACK_OVERFLOW_CHECK=2".into());
+    }
+    flags
+}
+
+/// The flags a recipe's libraries and the wrappers over C++ headers are compiled with: the
+/// build's optimisation, and on the web `-fexceptions`. Emscripten compiles C++ with its
+/// exceptions off unless told, so a throw aborts the page, where a wrapper's `try` must catch
+/// it and make it a panic that names the function (spec §15.6). C has no `try`, and is
+/// compiled the same with it.
+fn library_flags(opt: &[String], web: bool) -> Vec<String> {
+    let mut flags = opt.to_vec();
+    if web {
+        flags.push("-fexceptions".into());
+    }
+    flags
+}
+
+/// The C compiler of a web build: `--cc`, else Emscripten's `emcc` ([`crate::web::find_emcc`]).
+/// Never `DZ_CC` or the manifest's `[build] cc`, which name the host's compiler: a web build
+/// on a machine set up for desktop builds still builds with Emscripten.
+fn web_c_compiler(chosen: Option<&str>) -> String {
+    match chosen.filter(|c| !c.is_empty()) {
+        Some(cc) => cc.to_owned(),
+        None => crate::web::find_emcc()
+            .map_or_else(|| "emcc".to_owned(), |p| p.to_string_lossy().into_owned()),
+    }
+}
+
 /// `dz fetch`: the project's C and C++ libraries built from their recipes' sources, into
 /// `build/c/obj/` with the compiler and flags a build in this mode uses, so the build that
 /// follows compiles none of them again (T-0418). The ones with a CMake build were built
@@ -1228,12 +1313,16 @@ pub fn build_libraries_for(
     compilers: Compilers<'_>,
 ) -> Result<(), dz_diag::Diagnostics> {
     let cc = c_compiler(compilers.cc, optimize, ws);
-    let opt = optimisation_flags(&cc, optimize);
+    let opt =
+        library_flags(&optimisation_flags(&cc, optimize), ws.target == dz_project::Target::Web);
     let standard = ws.module(ws.root).build.cpp_standard.clone();
     crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard).map(|_| ())
 }
 
 fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
+    if ws.target == dz_project::Target::Web {
+        return web_c_compiler(chosen);
+    }
     if let Some(cc) = named_c_compiler(chosen, ws) {
         return cc;
     }
@@ -1303,6 +1392,14 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
 /// C compiler with none, such as TCC, still compiles the C, and the system's C++ compiler
 /// does the rest.
 fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>) -> String {
+    // A web build's is `--cxx`, else `emcc`'s `em++`: `DZ_CXX` and `[build] cxx` name the
+    // host's, as `DZ_CC` does its C compiler ([`web_c_compiler`]).
+    if ws.target == dz_project::Target::Web {
+        let named = chosen.filter(|c| !c.is_empty()).map(str::to_owned);
+        return named
+            .or_else(|| crate::native::cxx_driver_for(cc))
+            .unwrap_or_else(|| cc.to_owned());
+    }
     let named = chosen
         .map(str::to_owned)
         .or_else(|| std::env::var("DZ_CXX").ok())
