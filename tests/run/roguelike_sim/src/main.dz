@@ -789,7 +789,9 @@ fn fame(games: &List<Game>) !-> void {
         })
     }
     println!("fame: an empty hall {}, {} games sent, {} placed, {} kept best first {}, the best {}, {} written", first == 0, sent, placed, fame.runs.len(), best_first, best, fame_written() - written)
-    File::remove(&path) or return
+    // A file left behind is removed before the next run's hall, above, so a failure here
+    // stops nothing: the damaged halls below are checked whether or not it went.
+    File::remove(&path) or ignore
     let wrong = [
         "",
         "glory 1",

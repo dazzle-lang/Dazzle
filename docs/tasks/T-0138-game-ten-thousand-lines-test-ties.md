@@ -108,6 +108,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `import` in a file (§3.2): `import rogue::{ Map }`, a bare name from a dependency in one file where two opened dependencies export it | the sim's `tiles_text` and `stairs_of` take a `&Map`, which `std`'s iterator `Map` made ambiguous (`DZ0310`) and the file wrote `rogue::Map` | import |
 | `#[inline]` (§12.8) on a trait implementation's methods and a generic struct's | `Point`'s `+`, `-` and `==`, and `Grid<T>`'s `contains`, `get` and its private `index`, which every flood, field of view and autopilot search calls in its inner loop, from the sim's module as well as the game's | inline |
 | a labelled loop and `continue` naming it (§10.2), in place of a flag set in the inner loop and read after it | `generate` (`dungeon.dz`): a room that crowds one already dug goes on to the next attempt, `continue attempt` from the loop over the rooms; every level is the same, so the sim prints the same | labels |
+| `or ignore` (§9.4), a failure dropped on purpose, in a statement | the sim's `fame`: the hall's file is removed once it has been read back, `File::remove(&path) or ignore`, since one left behind is removed before the next run's; it was `or return`, which on a failure skipped the eight damaged halls checked after it | ignore |
 
 ## What is left (2026-12-15)
 
@@ -133,6 +134,9 @@ To add:
    label and no `break` to one: its other searches over two loops are in functions that
    `return` what they find.
 4. **`or ignore`** (§9.4): a fallible call whose failure the caller deliberately drops.
+   **Done**: nothing to say of the language. The game itself has no failure to drop: each
+   fallible call it makes is the player's to hear about (a save, the hall of fame) or ends a
+   read with the error.
 5. **A trait's default method, a trait function with no receiver, and an associated
    constant** (§7.3, §7.6): on `Weighed` and the odds' rows.
 6. **`protected`** (§4): what every `Fixture` kind may call on its base and nothing else
