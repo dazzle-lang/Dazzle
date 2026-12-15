@@ -220,8 +220,19 @@ pub struct ModuleNames {
     /// The dependencies with `pub = true`: what a dependent reaches as `key::name`.
     pub public: HashMap<String, ModuleId>,
     /// `export = ["Color"]` on a dependency: its declarations this module exports, which a
-    /// dependent reaches under this module's name as if it were declared here (D-0174).
+    /// dependent reaches under this module's name as if it were declared here (D-0174). An
+    /// export by path, `"JPH::EMotionType"`, puts a namespace of this module's own here,
+    /// `JPH`, which holds only what was exported through it.
     pub exported: HashMap<String, SymbolId>,
+    /// Each export by path, `"JPH::EMotionType"`, and the declaration it names.
+    pub exported_paths: HashMap<String, SymbolId>,
+}
+
+impl ModuleNames {
+    /// Whether this module exports `sym`, by name or by path (D-0174).
+    pub fn exports(&self, sym: SymbolId) -> bool {
+        self.exported.values().chain(self.exported_paths.values()).any(|s| *s == sym)
+    }
 }
 
 /// What a bare name finds among a file's opened modules.
@@ -854,8 +865,11 @@ fn module_names(r: &mut Resolution, ws: &Workspace, module: ModuleId) {
 /// `native = { cpp = "raylib", export = ["Color"] }`: each name is a public declaration of
 /// the dependency, which this module's dependents reach under its name, `rl::Color`, though
 /// the dependency is private (spec §3.2, D-0174). After the dependencies' own names, so what
-/// a dependency exports may be exported again.
+/// a dependency exports may be exported again. A name in a C++ namespace is exported by its
+/// path, `"JPH::EMotionType"`, and reached by it, `jolt::JPH::EMotionType`.
 fn export_names(r: &mut Resolution, m: &dz_project::Module, names: &mut ModuleNames) {
+    // The namespaces this module's exports by path made, by their path: `JPH`.
+    let mut made: HashMap<Vec<String>, SymbolId> = HashMap::new();
     let lists = m
         .deps
         .iter()
@@ -868,7 +882,15 @@ fn export_names(r: &mut Resolution, m: &dz_project::Module, names: &mut ModuleNa
         let Some(&dep) = names.deps.get(&key) else { continue };
         r.used_deps.insert((m.id, key.clone()));
         for (name, span) in export {
-            let sym = r.lookup(dep, &name).filter(|s| {
+            let path: Vec<&str> = name.split("::").map(str::trim).collect();
+            let found = (|| {
+                let mut at = r.lookup(dep, path[0])?;
+                for seg in &path[1..] {
+                    at = r.inner(at, seg)?;
+                }
+                Some(at)
+            })();
+            let sym = found.filter(|s| {
                 let s = r.symbol(*s);
                 visible_from(s.vis, s.module, m.id)
             });
@@ -887,6 +909,10 @@ fn export_names(r: &mut Resolution, m: &dz_project::Module, names: &mut ModuleNa
                 );
                 continue;
             };
+            if path.len() > 1 {
+                export_path(r, m, names, &mut made, &path, sym, span);
+                continue;
+            }
             let own = r.scopes.get(&m.id).is_some_and(|s| s.items.contains_key(&name));
             let twice = names.exported.get(&name).is_some_and(|s| *s != sym);
             if own || twice {
@@ -911,6 +937,94 @@ fn export_names(r: &mut Resolution, m: &dz_project::Module, names: &mut ModuleNa
             names.exported.insert(name, sym);
         }
     }
+}
+
+/// `"JPH::EMotionType"`, found as `sym` in a dependency: this module's own namespace `JPH`,
+/// made the first time, holds it, so a dependent writes `jolt::JPH::EMotionType` and reaches
+/// nothing else of the dependency's `JPH` (D-0174).
+fn export_path(
+    r: &mut Resolution,
+    m: &dz_project::Module,
+    names: &mut ModuleNames,
+    made: &mut HashMap<Vec<String>, SymbolId>,
+    path: &[&str],
+    sym: SymbolId,
+    span: Span,
+) {
+    let full = path.join("::");
+    let taken = |why: String, r: &mut Resolution| {
+        r.diagnostics.push(
+            Diagnostic::error(
+                codes::DUPLICATE_DEFINITION,
+                format!("`{full}` is exported, and the name is taken"),
+            )
+            .at(m.manifest, span, why)
+            .with_help(
+                "a dependent reaches what a module exports under the module's name, beside \
+                 what it declares, so each name is one declaration (spec §3.2)",
+            ),
+        );
+    };
+    if names.exported_paths.get(&full).is_some_and(|s| *s != sym) {
+        return taken(format!("another dependency's `{full}` is already exported"), r);
+    }
+    let first = path[0].to_owned();
+    if r.scopes.get(&m.id).is_some_and(|s| s.items.contains_key(&first)) {
+        return taken(format!("`{}` declares a `{first}` of its own", m.name), r);
+    }
+    if names.exported.get(&first).is_some_and(|s| !made.values().any(|n| n == s)) {
+        return taken(format!("`{first}` is exported already, and is not a namespace"), r);
+    }
+    let mut parent: Option<SymbolId> = None;
+    for depth in 1..path.len() {
+        let key: Vec<String> = path[..depth].iter().map(|s| s.to_string()).collect();
+        let seg = key[depth - 1].clone();
+        let id = match made.get(&key) {
+            Some(id) => *id,
+            None => {
+                let id = SymbolId(r.symbols.len() as u32);
+                r.symbols.push(Symbol {
+                    name: seg.clone(),
+                    kind: SymbolKind::Namespace,
+                    vis: Vis::Public,
+                    module: m.id,
+                    file: m.manifest,
+                    span,
+                    members: Vec::new(),
+                    base: None,
+                    packed: false,
+                });
+                made.insert(key, id);
+                match parent {
+                    Some(p) => add_inner(r, p, &seg, id, span),
+                    None => {
+                        names.exported.insert(seg, id);
+                    }
+                }
+                id
+            }
+        };
+        parent = Some(id);
+    }
+    let last = path[path.len() - 1];
+    let ns = parent.expect("a path has a namespace");
+    if r.inner(ns, last).is_none() {
+        add_inner(r, ns, last, sym, span);
+    }
+    names.exported_paths.insert(full, sym);
+}
+
+/// `name` inside the namespace `ns`, reached by a path through it and listed among its
+/// members for the editor.
+fn add_inner(r: &mut Resolution, ns: SymbolId, name: &str, id: SymbolId, span: Span) {
+    r.inner.insert((ns, name.to_owned()), id);
+    r.symbols[ns.0 as usize].members.push(MemberSymbol {
+        name: name.to_owned(),
+        sort: MemberSort::AssocType,
+        vis: Vis::Public,
+        span,
+        takes_self: false,
+    });
 }
 
 /// `imgui = { cpp = "imgui", namespaces = ["ImGui"] }`: each namespace becomes a bare name

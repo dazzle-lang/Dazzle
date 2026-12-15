@@ -1500,9 +1500,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         let mut reachable: Vec<ModuleId> = Vec::new();
         let mut stack = vec![self.module];
         // What this module, or a public dependency of it, exports (D-0174).
-        let exported = |m: ModuleId| {
-            self.r.names.get(&m).is_some_and(|n| n.exported.values().any(|s| *s == sym))
-        };
+        let exported = |m: ModuleId| self.r.names.get(&m).is_some_and(|n| n.exports(sym));
         if exported(self.module) {
             return;
         }

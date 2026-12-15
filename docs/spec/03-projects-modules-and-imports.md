@@ -242,6 +242,12 @@ library's (§15.2).
 
 - **An entry is a `pub` declaration of the dependency**: a type, a function, a constant or a
   static, by its name there. One it does not have is an error on the entry (`DZ0301`).
+- **A declaration inside a C++ namespace is exported by its path**, `export =
+  ["JPH::EMotionType"]`, and a dependent reaches it by the same path under the module's name,
+  `jolt::JPH::EMotionType`. The module's `JPH` holds what was exported through it and nothing
+  else of the library's namespace, so `jolt::JPH::BodyID` is not found unless it is listed
+  too; it is one of the module's names, as any export is, written `JPH::EMotionType` in the
+  module's own files.
 - **An exported name is one of the module's names**, so it is also seen bare in the module's
   own files. One the module declares itself, or that two dependencies export, is an error on
   the entry (`DZ0302`).

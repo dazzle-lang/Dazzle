@@ -430,13 +430,12 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (5 open)
+## M7b — Full C and C++ interop (4 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
-- **[T-0688](tasks/T-0688-jolt-binding-export-type-inside-c.md)** "Jolt's binding: export a type inside a C++ namespace, and C++ classes with methods kept the library's" · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (4 open)
 

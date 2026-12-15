@@ -33,4 +33,11 @@ The user chose the manifest.
    `open`, `[names]` and `via` like its declarations, and exported again by a module that
    depends on it.
 
+6. **A name in a C++ namespace is exported by its path** (the user's call, 2026-12-15,
+   for Jolt's binding, T-0688): `export = ["JPH::EMotionType"]`, reached as
+   `jolt::JPH::EMotionType`, the user's choice over the last segment alone, `jolt::EMotionType`
+   ("makes more sense"): two namespaces' same names stay apart, and the path reads as the
+   library's documentation writes it. The module's `JPH` holds only what was exported
+   through it.
+
 Renaming on export, `"Rectangle as Rect"`, was not asked for and is not part of it.

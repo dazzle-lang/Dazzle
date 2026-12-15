@@ -5103,10 +5103,12 @@ fn a_binding_follows_its_header() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `dz bind` on a C++ header (T-0683): a function in a namespace is called through it, an
-/// overloaded name is bound once, a struct only a constructor builds is copied through the
-/// one that takes its fields, and a reference result is set apart. The draft checks with
-/// nothing but what awaits review.
+/// `dz bind` on a C++ header (T-0683, T-0688): a function in a namespace is called through
+/// it, an overloaded name is bound once, a struct only a constructor builds is copied through
+/// the one that takes its fields, a class with methods stays the library's, and a reference
+/// result is set apart. A type in a namespace is exported by its path, `"ui::Mode"`, which a
+/// program reaches by it, `b::ui::Mode`, and nothing else of the namespace (D-0174). The
+/// draft checks with nothing but what awaits review.
 #[test]
 fn a_binding_is_generated_from_a_cpp_header() {
     let header = "#pragma once\n\
@@ -5117,6 +5119,10 @@ fn a_binding_is_generated_from_a_cpp_header() {
                   void show(const V2 *v);\n\
                   void show(const V2 &v);\n\
                   int &counter();\n\
+                  enum class Mode { Fast, Slow };\n\
+                  Mode mode_of(int n);\n\
+                  struct Vec3 { float x, y, z; float length() const; };\n\
+                  float len3(Vec3 v);\n\
                   }\n";
     let dir = scratch(
         "dz_bind_cpp",
@@ -5145,10 +5151,42 @@ fn a_binding_is_generated_from_a_cpp_header() {
     assert_eq!(text.matches("pub fn show(").count(), 1, "{text}");
     let at = text.find("pub fn counter(").unwrap();
     assert!(text[..at].contains("a reference to `i32`: into what, and for how long?"), "{text}");
+    let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
+    assert!(manifest.contains("\"ui::Mode\"") && manifest.contains("\"ui::Vec3\""), "{manifest}");
+    assert!(text.contains("pub fn mode_of(n: i32) -> ui::Mode {"), "{text}");
+    // `Vec3` has a method, so it is not copied into a struct of the binding's.
+    assert!(!text.contains("pub struct Vec3"), "{text}");
+    assert!(text.contains("`ui::Vec3` is a C++ class with methods, crossing by value"), "{text}");
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(checked.matches("warning[DZ0328]").count(), 2, "{checked}");
-    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 2);
+    let apart = checked.matches("warning[DZ0328]").count();
+    assert!(apart >= 2, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), apart);
+    // A program on the binding reaches the type by its path; the namespace's other
+    // declarations, never exported, are not there.
+    let program = |name: &str, body: &str| {
+        let app = scratch(
+            name,
+            "[module]\nname = \"user\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\nb = { path = \"../dz_bind_cpp/bindings/ui\" }\n",
+            body,
+        );
+        let out = Command::new(dz()).args(["check", app.to_str().unwrap()]).output().unwrap();
+        let _ = std::fs::remove_dir_all(&app);
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let typed = program(
+        "dz_bind_cpp_user",
+        "fn main() {\n    let m: b::ui::Mode = b::mode_of(1)\n    if m == b::ui::Mode::Slow {\n        \
+         println!(\"{}\", b::area(2, 3))\n    }\n}\n",
+    );
+    assert!(!typed.contains("error[") && !typed.contains("warning["), "{typed}");
+    let refused = program(
+        "dz_bind_cpp_user_bad",
+        "fn main() {\n    println!(\"{}\", b::ui::area(2, 3))\n}\n",
+    );
+    assert_eq!(refused.matches("error[").count(), 1, "{refused}");
+    assert!(refused.contains("has no `area`"), "{refused}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

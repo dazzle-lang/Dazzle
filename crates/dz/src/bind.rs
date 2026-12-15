@@ -260,6 +260,26 @@ impl Gen<'_> {
         &self.res.symbol(sym).name
     }
 
+    /// A C++ class with methods of its own, `JPH::Vec3::Length`, which keeps its meaning in
+    /// them, and whose storage may not be its fields alone (SIMD): it stays the library's.
+    /// Constructors and operators do not count: `ImVec2` is still data.
+    fn has_methods(&self, sym: SymbolId) -> bool {
+        matches!(
+            self.decls.get(self.name(sym)).map(|d| &d.kind),
+            Some(dz_project::cppimport::DeclKind::Struct { methods, .. })
+                if methods.iter().any(|m| !m.is_ctor && m.op.is_none())
+        )
+    }
+
+    /// A library declaration by its path, `JPH::EMotionType` inside a C++ namespace, which is
+    /// how the binding exports it and how its own source writes it (D-0174).
+    fn path(&self, sym: SymbolId) -> String {
+        self.decls
+            .get(self.name(sym))
+            .map(|d| d.qualified())
+            .unwrap_or_else(|| self.name(sym).to_owned())
+    }
+
     /// Plain data, which may be copied into C and back with nothing to free: numbers,
     /// `bool`, enums, fixed arrays of those, and structs of those (D-0173 point 2).
     fn plain(&mut self, t: &Ty) -> bool {
@@ -302,6 +322,9 @@ impl Gen<'_> {
             if fields.iter().any(|f| varies(&f.ty)) {
                 return false;
             }
+            if self.has_methods(sym) {
+                return false;
+            }
         }
         // A C++ struct only a constructor builds is copied only through one that takes its
         // fields, in order: `ImVec2(float x, float y)`.
@@ -330,16 +353,21 @@ impl Gen<'_> {
                 Ok(Pass::Own(self.own[sym].clone()))
             }
             Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Enum { .. })) => {
-                Ok(Pass::Same(self.name(*sym).to_owned()))
+                Ok(Pass::Same(self.path(*sym)))
             }
             Ty::RawCStr if keeps => Ok(Pass::StaticText),
             Ty::RawCStr if !self.vouched => Err("may keep the text past the call, and the \
                  recipe has no `keeps` to say it does not"
                 .to_owned()),
             Ty::RawCStr => Ok(Pass::Text),
+            Ty::Named { sym, .. } if self.has_methods(*sym) => Err(format!(
+                "`{}` is a C++ class with methods, crossing by value: is a copy of it the same \
+                 value, and does Dazzle need its methods?",
+                self.path(*sym)
+            )),
             Ty::Named { sym, .. } => Err(format!(
                 "`{}` holds a pointer: who frees what it points at, and when?",
-                self.name(*sym)
+                self.path(*sym)
             )),
             Ty::Ptr { inner, .. } => Err(format!(
                 "a pointer to `{}`: to one, or to how many? Does the library keep it?",
@@ -402,7 +430,8 @@ impl Gen<'_> {
             Ty::Named { sym, .. } if self.name(*sym).starts_with("__") => {
                 format!("native::{}", self.name(*sym))
             }
-            Ty::Named { sym, .. } => self.name(*sym).to_owned(),
+            Ty::Named { sym, .. } if self.own.contains_key(sym) => self.own[sym].clone(),
+            Ty::Named { sym, .. } => self.path(*sym),
             Ty::Ptr { mutable, inner } => {
                 format!("^{}{}", if *mutable { "mut " } else { "" }, self.shown(inner))
             }
@@ -474,13 +503,13 @@ impl Gen<'_> {
                 SymbolKind::Const | SymbolKind::Static if self.is_function_value(s) => {}
                 SymbolKind::Const => match self.own_const(s) {
                     Some(text) => consts.push_str(&text),
-                    None => exports.push(sym.name.clone()),
+                    None => exports.push(self.path(s)),
                 },
                 SymbolKind::Struct
                 | SymbolKind::Union
                 | SymbolKind::Enum
                 | SymbolKind::Static
-                | SymbolKind::TypeAlias => exports.push(sym.name.clone()),
+                | SymbolKind::TypeAlias => exports.push(self.path(s)),
                 _ => {}
             }
         }
