@@ -20,7 +20,7 @@ freed into itself, would get around both. (D-0047, D-0091)
 
 ```dz error=DZ0301
 fn main() {
-    let heap = Allocators::Global     // error: the allocators are `std`'s
+    let heap = Allocators::Global     // error[DZ0301]: the allocators are `std`'s
 }
 ```
 
@@ -714,9 +714,15 @@ second owner to take, so a reference `or` or `if let` takes to its value is a vi
 memory:
 
 ```dz
-if let &n = self.node {
-    self.node = null           // error DZ0413 below: this write kills `self.node`
-    println!("{}", n.name)     // `n` points into `self.node@value`
+struct Node { pub name: String = String() }
+struct Tree {
+    node: Box<Node> = null
+    fn prune(&mut self) kills self.node {
+        if let &n = self.node {
+            self.node = null           // kills `self.node`, and `n` points into its `@value`
+            println!("{}", n.name)     // error[DZ0413]: `n` died with the write above
+        }
+    }
 }
 ```
 
@@ -744,11 +750,12 @@ birthplace with it. A call given two such, one to change, is refused as a call g
 list twice is (`DZ0420`):
 
 ```dz
+fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {}
 let mut a = Rc<List<String>>(List<String>())
 let mut b = a.clone()
 if let &mut dst = a {
     if let &src = b {
-        append_copy(&mut dst, &src)    // error DZ0420: `src` may be the list `dst` grows
+        append_copy(&mut dst, &src)    // error[DZ0420]: `src` may be the list `dst` grows
     }
 }
 ```
@@ -790,7 +797,7 @@ fn main() {
     if let &n = rc {
         let text = n.name.as_str()
         rename(&mut other)             // `other` is `rc`: it frees what `text` views
-        println!("{}", text)           // error
+        println!("{}", text)           // error[DZ0413]
     }
 }
 ```

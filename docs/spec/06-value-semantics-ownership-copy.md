@@ -124,7 +124,7 @@ impl Drop for File {
 fn main() {
     let f = File{}
     let f2 = f              // moves: `f` is gone
-    let f3 = f2.clone()     // error: `File` cannot be cloned
+    let f3 = f2.clone()     // error[DZ0403]: `File` cannot be cloned
 }
 ```
 
@@ -167,7 +167,7 @@ impl Drop for Buffer {
 
 fn main() {
     let a = Buffer{}
-    let b = Buffer{ data: a.data }   // error: `a` owns this pointer too
+    let b = Buffer{ data: a.data }   // error[DZ0528]: `a` owns this pointer too
 }
 ```
 
@@ -183,7 +183,7 @@ compiler tracks that with flow analysis. A use after a move is `DZ0401`, and its
 fn main() {
     let a = String("hello")
     let b = a
-    println!("{}", a.len())   // error: `a` was moved on line 3 and cannot be used
+    println!("{}", a.len())   // error[DZ0401]: `a` was moved on line 3 and cannot be used
 }                             //   fix: `let b = a.clone()`
 ```
 
@@ -199,7 +199,7 @@ fn main() {
     if s.len() > 0 {
         consume(s)
     }
-    println!("{}", s)           // error: `s` is moved on some paths reaching here
+    println!("{}", s)           // error[DZ0401]: `s` is moved on some paths reaching here
 }
 ```
 
@@ -254,7 +254,7 @@ impl Drop for Session {
 
 fn main() {
     let s = Session{ log: Log{ id: 1 } }
-    let kept = s.log            // error: `Session`'s `drop` needs this field
+    let kept = s.log            // error[DZ0440]: `Session`'s `drop` needs this field
 }
 ```
 
@@ -428,7 +428,7 @@ fn main() {
     let mut counts = HashMap<String, i32>()
     let n = counts.get_or_insert(String("a"), 0)
     counts.insert(String("b"), 1)   // may grow the table
-    n += 1                          // error: `insert` kills `counts@items`, and `n` points into it
+    n += 1                          // error[DZ0413]: `insert` kills `counts@items`, and `n` points into it
 }
 ```
 
@@ -569,7 +569,7 @@ fn main() {
     h.hp = 3                // fine
     let first = &h.pack[0]
     h.pack.push(1)
-    println!("{}", first)   // error: it was in the array that moved
+    println!("{}", first)   // error[DZ0413]: it was in the array that moved
 }
 ```
 
@@ -646,8 +646,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   body never kills or one wider than what dies, and a caller is held to what it says. (D-0135)
 
   ```dz
+  struct World { pub enemies: List<i32> }
   fn fill(xs: &mut List<i32>) {
-      xs.push(1)             // error DZ0415: `push` kills `xs@items`, and `fill` has no `kills xs@items`
+      xs.push(1)             // error[DZ0415]: `push` kills `xs@items`, and `fill` has no `kills xs@items`
   }
   fn look(xs: &mut List<i32>) kills xs@items {
       println!("{}", xs.len())   // fine: a caller's references into `xs` end at the call
@@ -711,7 +712,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   }
 
   pub struct Bookcase : Shelf {
-      pub override fn file(&mut self) kills self.notes@items {   // error: DZ0909
+      pub override fn file(&mut self) kills self.notes@items {   // error[DZ0909]
           notes.push(1)
       }
   }
@@ -742,10 +743,14 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   at the call's arguments:
 
   ```dz
+  struct Ledger { pub lines: List<i32> }
   fn spend(l: &mut Ledger) kills l.lines { l.lines.push(1) }
   fn run(f: fn(l: &mut Ledger), l: &mut Ledger) { f(l) }
-  run(spend, l)                           // error DZ0568: `spend` kills `l.lines`; the type, nothing
-  fn run(f: fn(l: &mut Ledger) kills l.lines, l: &mut Ledger) kills l.lines { f(l) }
+  fn run_spending(f: fn(l: &mut Ledger) kills l.lines, l: &mut Ledger) kills l.lines { f(l) }
+  fn pay(l: &mut Ledger) kills l.lines {
+      run(spend, l)                       // error[DZ0568]: `spend` kills `l.lines`; the type, nothing
+      run_spending(spend, l)              // fine: the type's clause covers `spend`'s
+  }
   ```
 
   The clause is not part of the type's identity: two function types that differ only in it
@@ -799,11 +804,12 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   its neighbour compiles, where the same element, or two indices not known apart, is refused:
 
   ```dz
+  let mut names = List<String>()
   for i in 0..names.len() - 1 {
       let s = &mut names[i]
       s.push_str(names[i + 1].as_str())     // fine: `names[i + 1]` is another element
   }
-  names[0].push_str(names[0].as_str())      // error DZ0413: the text read may move as it grows
+  names[0].push_str(names[0].as_str())      // error[DZ0413]: the text read may move as it grows
   ```
 
   A clause still names elements as `[*]`: a function cannot say which element it kills.
@@ -811,12 +817,19 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   tie that the callee's clause kills is dead afterwards, and using it is an error:
 
   ```dz
+  struct Enemy {
+      pub x: i32 = 0
+      pub hp: i32 = 10
+  }
+  struct World { pub enemies: List<Enemy> = List<Enemy>() }
   fn think(e: &mut Enemy, world: &mut World) kills world.enemies@items {
-      world.enemies.push(Enemy::spawn(e.x))
+      world.enemies.push(Enemy{ x: e.x })
       e.hp -= 1
   }
-  think(&mut world.enemies[i], &mut world)   // error DZ0413: `e` points into `world.enemies@items`
-  think(&mut boss, &mut world)               // fine: `boss` is not in `world`
+  fn turn(world: &mut World, boss: &mut Enemy, i: usize) kills world.enemies@items {
+      think(&mut world.enemies[i], world)    // error[DZ0413]: `e` points into `world.enemies@items`
+      think(boss, world)                     // fine: `boss` is not in `world`
+  }
   ```
 - **A call may reach what it kills through one argument only.** A function is checked once,
   for every caller, with its parameters taken as separate places. So at a call, memory the
@@ -826,12 +839,20 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   that cannot die, such as an `i32` field:
 
   ```dz
-  fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items { … }
-  append_copy(&mut ys, &ys)            // error DZ0420: `ys@items` dies through `dst`, and `src` reaches it
+  struct World {
+      pub names: List<String> = List<String>()
+      pub score: i32 = 0
+  }
+  fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {}
+  fn rebuild(world: &mut World, score: &i32) kills world.names@items {}
+  fn total(a: &List<String>, b: &List<String>) -> usize { return a.len() + b.len() }
+  let mut ys = List<String>()
+  let zs = List<String>()
+  let mut world = World{}
+  append_copy(&mut ys, &ys)            // error[DZ0420]: `ys@items` dies through `dst`, and `src` reaches it
   append_copy(&mut ys, &zs)            // fine
-  fn rebuild(world: &mut World, score: &i32) kills world.names@items { … }
   rebuild(&mut world, &world.score)    // fine: an `i32` owns nothing that can die
-  total(&xs, &xs)                      // fine: `total` kills nothing
+  let n = total(&ys, &ys)              // fine: `total` kills nothing
   ```
 
   A static the function names is one of its places too, kept apart the same way: what its
@@ -851,7 +872,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   fn grow_and_read(xs: &mut List<i32>) kills xs@items {
       let first = &SCORES.list[0]
       xs.push(1)               // `xs` may be `SCORES.list`
-      println!("{}", first)    // error: `first` may point into the array `push` moved
+      println!("{}", first)    // error[DZ0413]: `first` may point into the array `push` moved
   }
 
   #[main_thread]
@@ -889,8 +910,8 @@ impl<view I: Iterate> Iterate for Numbered<I> { … }
 fn count<view T: Iterate>(it: T) -> usize { … }
 count(xs.iter())                    // fine: `T` may be a view
 fn keep<T>(x: T) -> T { … }
-keep(xs.iter())                     // error: `SliceIter<i32>` is a view, and `T` is not `view`
-let its = Box<SliceIter<i32>>(xs.iter())   // error: `Box`'s `T` is not `view`
+keep(xs.iter())                     // error[DZ0517]: `SliceIter<i32>` is a view, and `T` is not `view`
+let its = Box<SliceIter<i32>>(xs.iter())   // error[DZ0517]: `Box`'s `T` is not `view`
 ```
 
 An implementation whose type is a `view struct` takes the struct's `view` parameters as `view`
@@ -904,14 +925,14 @@ through a pointer or another container, and otherwise it is what it always was. 
 kept in a list or counted in a map, in a local:
 
 ```dz
+let line = "the cat saw the dog"
 let mut words = List<&str>()          // a view: it lives where a reference does
 for w in line.split(" ") {
     words.push(w)
 }
-switch words[0] { … }
 let mut counts = HashMap<&str, i32>() // counted without a copy of a word
 struct Parsed {
-    words: List<&str>                 // error: a field holds no view (DZ0517)
+    words: List<&str>                 // error[DZ0517]: a field holds no view
     sizes: List<i32>                  // fine: `List<i32>` is no view
 }
 ```
@@ -1052,11 +1073,16 @@ a view struct whole is in what the struct views, so it outlives the struct, and 
 outlives the iterator it came from:
 
 ```dz
+view struct Peek {
+    pub at: usize = 0
+    pub text: &str = ""
+}
 fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* { return it.get() }
+fn at_of(p: &Peek) -> &usize in p { return &p.at }      // error[DZ0414]: `at` is `p`'s own
+fn at_named(p: &Peek) -> &usize in p.at { return &p.at } // fine: tied to `p` itself
+let xs = List<i32>()
 let mut it = xs.iter()
 let a = first(&mut it)          // in `xs`, not `it`; dies when `xs` grows
-fn at_of(p: &Peek) -> &usize in p { return &p.at }      // error DZ0414: `at` is `p`'s own
-fn at_named(p: &Peek) -> &usize in p.at { return &p.at } // fine: tied to `p` itself
 ```
 
 Here `Peek` is a view struct with a plain field `at`. Such a result may not be the struct's own
@@ -1099,9 +1125,11 @@ valid while the value handed back lives. But a view into it was made through the
 and nothing can follow the view to that value and end it when the value is dropped:
 
 ```dz
+let mut names = List<String>()
+names.push(String("ann"))
 let s = names[0].as_str()
 let x = names.swap_remove_at(0) // kills `names[*]`: `s` may point into `x`'s text
-println!("{}", s)               // error DZ0413, though `x` still lives; it may not by then
+println!("{}", s)               // error[DZ0413]: `x` still lives here, but need not have
 ```
 
 Since every element shares `[*]`, a view into another element's text ends too. Moving elements

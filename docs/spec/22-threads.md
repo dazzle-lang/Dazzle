@@ -224,9 +224,16 @@ is frozen while they run.** A `&` beside a `&` is fine. A `&mut` beside anything
 the same place is an error naming both calls (DZ0424).
 
 ```dz
+struct World {
+    pub positions: List<f32> = List<f32>()
+    pub velocities: List<f32> = List<f32>()
+}
+fn physics(at: &mut List<f32>, by: &List<f32>) {}
+fn render(at: &List<f32>) {}
+let mut w = World{}
 parallel {
     physics(&mut w.positions, &w.velocities)
-    render(&w.positions)               // error: `physics` writes `w.positions`, which `render` reads
+    render(&w.positions)               // error[DZ0424]: `physics` writes `w.positions`, which `render` reads
 }
 ```
 
@@ -434,7 +441,7 @@ fn main() {
     let mut n = 0
     parallel {
         run(fn() { n += 1 })
-        run(fn() { n += 2 })     // error: both calls write `n`
+        run(fn() { n += 2 })     // error[DZ0424]: both calls write `n`
     }
 }
 ```
@@ -450,7 +457,7 @@ fn main() {
     let under = fn() -> bool { return n < limit }
     parallel for _i in 0..100 {
         let _u = under()         // fine: `under` only reads
-        run(fn() { n += 1 })     // error: every pass writes `n`
+        run(fn() { n += 1 })     // error[DZ0430]: every pass writes `n`
     }
 }
 ```

@@ -196,7 +196,7 @@ undefined behaviour. That is the escape hatch for hot paths where the check is p
 redundant, and like every unchecked thing it is written where `grep` finds it:
 
 ```dz
-let i = scores.index_of(&best) or unreachable              // panics, naming this line, if it fails
+let i = scores.index_of(&best) or unreachable              // a panic naming this line, if it fails
 let j = unsafe { scores.index_of(&best) or unreachable }   // checked in debug, free in release
 ```
 
@@ -208,6 +208,7 @@ See D-0020 and D-0094 (point 4).
 and so has nothing to bind:
 
 ```dz
+let path = Path("save.txt")
 File::write_text(&path, "saved") or ignore          // ok
 let x = File::read_text(&path) or ignore            // error[DZ0524]: `ignore` produces no value
 ```
@@ -342,6 +343,7 @@ texture becomes the pink checkerboard, and the frame keeps going.
 no `T!` type, so there is nowhere else for the value to go.
 
 ```dz
+fn report(n: usize) { println!("{}", n) }
 fn save(file: &mut File, data: &[]u8, buf: &mut []u8) !-> void {
     file.write(data)                        // error[DZ0510]: fallible call not consumed
     file.write(data) or ignore              // ok: explicitly dropped

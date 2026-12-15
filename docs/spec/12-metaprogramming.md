@@ -225,9 +225,14 @@ macro twice -> stmt {
 fn main() {
     let n = 10
     twice! {
-        println!("n is {}", n)   // the caller's `n`: prints "n is 10" twice
+        println!("n is {}", n)   // the caller's `n`, not the expansion's
     }
 }
+```
+
+```text output
+n is 10
+n is 10
 ```
 
 **Declarations the expansion introduces are ordinary declarations.** Types, functions,
@@ -309,7 +314,7 @@ macro point -> decl {
 }
 
 #point Vec3(x, y, z)
-#point Origin          // error: DZ0604, "a point needs its fields", reported at `Origin`
+#point Origin          // error[DZ0604]: "a point needs its fields", reported at `Origin`
 
 fn main() {}
 ```

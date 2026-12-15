@@ -9,9 +9,11 @@ was settled so. Questions still open are kept there, with `status: open`, or as 
 `docs/tasks/`, and are not marked in the text.
 
 Every code sample is a valid Dazzle program, or a statement or declaration of one, unless it
-is marked invalid. A line that is an error says so in an `// error:` comment, usually with
-the diagnostic code the compiler gives, such as `DZ0401`. `dz explain DZ0401` prints what a
-code means, with a wrong and a right program.
+is marked invalid. A line that is an error says so in an `// error[DZ0401]: why` comment,
+with the diagnostic code the compiler gives there; nothing else in that sample is an error. A
+program followed by a `text output` block prints exactly that. The compiler's tests hold every
+such claim to what the compiler does. `dz explain DZ0401` prints what a code means, with a
+wrong and a right program.
 
 Sections cite one another as `§6.4`. The numbers never change, so code, commits and other
 documents cite them too.

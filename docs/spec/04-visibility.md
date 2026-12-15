@@ -31,7 +31,7 @@ pub struct Player {
 fn main() {
     let p = Player("Ada")
     println!("{} {}", p.name, p.hp())
-    println!("{}", p.m_hp)          // error DZ0506: `m_hp` is private to `Player`
+    println!("{}", p.m_hp)          // error[DZ0506]: `m_hp` is private to `Player`
 }
 ```
 
@@ -80,7 +80,7 @@ struct Archer : Unit {
 fn main() {
     let mut a = Archer{}
     a.trip()
-    a.hurt(1)                                 // error DZ0506: main does not inherit Unit
+    a.hurt(1)                                 // error[DZ0506]: main does not inherit Unit
 }
 ```
 

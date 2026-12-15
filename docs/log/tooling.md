@@ -4396,3 +4396,21 @@ generic's instances no longer share their locations: 10% more constants in the r
 0.3% larger. A whole build's instructions are as they were (16.339 G before, 16.346 G after);
 the naming's 0.6% is given back by the rest. Measured on Linux only; the numbers are in the
 task.
+
+## The spec's samples carry what they claim, and it is checked (T-0608; 2026-12-15)
+
+`doc_examples` checked that a sample compiled, not what it said. The spec said a line was an
+error in 37 comments, in three spellings, 17 of them with no code, and none was checked. Now
+a claim has one form, `// error[DZ0501]: why`, and a sample that makes one is checked by
+`dz check` as a whole: that code at that line, and no other error, so a line marked `fine`
+is held too. A sample that is statements after declarations is checked with the statements
+in a function opened and closed on their own lines, so every line keeps its number. A
+program can also claim a panic at a line (`// panics`) or its output (a `text output` block),
+and is run. A comment that begins `error` in any other form fails the test.
+
+Fifteen samples used names they never declared or elided a body; each was completed with
+the fewest lines that make it whole (a `struct World`, a `let mut names`). The codes filled in
+were each checked against what the comment says. Two things found on the way: a spec sample
+claimed DZ0517 for a struct the test had taken into a function, where a declaration is
+dropped with no error (T-0667); and `fn take` first, then statements, needed the latest
+split, not the earliest. The test takes about 25 s, one `dz check` per claiming sample.

@@ -151,7 +151,7 @@ let k = 7
 s += take(k + 1)       // `k` is a `u64` too
 let n = 2
 let i: i32 = n
-let m = take(n)        // error: DZ0501, `n` is an `i32` from its first use
+let m = take(n)        // error[DZ0501]: `n` is an `i32` from its first use
 ```
 
 A method called on a literal, or on arithmetic of literals alone, has nothing else to type
