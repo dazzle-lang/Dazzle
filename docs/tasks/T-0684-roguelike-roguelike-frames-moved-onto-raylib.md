@@ -2,7 +2,7 @@
 id: T-0684
 title: The roguelike and roguelike_frames moved onto raylib's binding
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -32,6 +32,14 @@ What to do, as T-0681 did for breakout:
 
 Done means: no example has a `[cpp.libs.raylib]` of its own, and both build and run through
 the binding.
+
+## Done (2026-12-15)
+
+The roguelike's window depends on `dazzle-lang/raylib` 0.1.0 by git, its recipe gone from
+its manifest, and its 96 raylib calls are respelt by the script (every one has a binding
+function that needs no review). It builds, and for the web, and was run on a display: the
+title screen, a new game, the hero moving by the arrows. `roguelike_frames` calls no
+raylib, only the game, so it had nothing to move.
 
 ## Where the code is
 

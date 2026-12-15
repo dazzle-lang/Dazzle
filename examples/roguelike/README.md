@@ -81,7 +81,8 @@ Watching, the eight games each take a few turns a frame, side by side on as many
 The rules are the module `rogue`, in [`game/`](game), plain Dazzle over `std` with no window:
 entities in a `SlotMap`, a monster's mind a `union`, effects that last a list on each actor,
 the game's own random numbers so a seed and the player's actions replay a whole run
-([`game/src/replay.dz`](game/src/replay.dz)). This folder draws them with raylib.
+([`game/src/replay.dz`](game/src/replay.dz)). This folder draws them with raylib, through its binding,
+[`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib): `rl::draw_text`, `rl::is_key_pressed`.
 `tests/run/roguelike_sim` plays whole games headless with the autopilot in
 [`game/src/pilot.dz`](game/src/pilot.dz), checks the world after every turn, and replays
 each game to the same end.
