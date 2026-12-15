@@ -14,6 +14,14 @@ in the 0.3 plan from 2026-11-29, as its seventh part, and carried through 0.4
 `examples/roguelike`: **9,742 lines, the game and the window, and 11,021 with the sim and
 the frame loop** (2026-12-15), so the ten thousand is reached.
 
+**What the game is for (the user's call, 2026-12-15):** to show that Dazzle has no trouble
+with a large project, so it uses nearly every feature of the language, each where a game
+would. It is not to be a good game: no time goes on balance, on tuning creatures or on how
+often the autopilot wins. A feature is finished when the game uses it, the sim covers it, and
+it found what it found about the language; whether it is fun is not asked. What is left is
+the features of the language the game does not use yet, in "What is left" below, and then
+the task closes.
+
 **Where it stands (checked 2026-12-15).** The six features of "Next, from 2026-12-06" are
 built: 1 to 4 from 2026-12-06 to 2026-12-11 as that section planned; 5 (events) and 6
 (allies) on 2026-12-13, inside "Every feature, where a game wants it", each as a feature of
@@ -97,6 +105,93 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a trait of the game's own (`Weighed`), a generic type bounded by it (`Odds<T: Weighed>`), a generic `impl<K> Weighed for OddsRow<K>` making both tables' rows one type, a generic function taking a plain `fn` (`odds_text<K: Clone>`), `Enum::variants()` to read a kind by its `#table` word, `!->` errors that name a data file's line | odds (`odds.dz`): treasure and the things standing in rooms drawn from `data/odds.txt`, whose weights rise or fall with depth (less gold and more healing, wands and elixirs deeper, no altars on the first level), shown by the console's `odds`; the sim draws ten thousand of each table and checks each kind comes about as often as its weight, and refuses eight wrong tables | odds |
 | reflection (§13): `typeof<T>()` in a generic `inspect<view T>`, a value walked by `Type::fields`, `variants`, `tag_offset`, `generic_type() == typeof<List>()`, `count`, `element`, `has_value` and `value_of`, each `unsafe` read with the reason it is sound beside it | the console's `inspect`: yourself, the nearest creature of a kind in sight, or the odds, each public field on a line, a union by the variant it holds, a list by its first few elements; nothing in it names `Actor`, so a field added to a creature shows with no change; the sim inspects a rat, the player and the odds | inspect |
 | a thread of its own (`spawn`) owning a file, spoken to through two channels (`Sender<Order>`, `Receiver<News>`), `try_recv` so a frame never waits and `recv` where the sim does; `!->` file reading and writing (`File`, `Directory`, `Path`) whose every failure is an `Error` naming its line; `Atomic` statics, added to by eight cores in a `parallel for` and by the keepers; `defer` to stop the keeper as the window closes | the hall of fame (`fame.dz`): each game that ends is sent to the keeper, which puts it in its place among the ten best and writes `saves/fame.txt`; the title lists the best five, the game-over box the score and place; watching counts the turns played on every core; the sim sends its sixteen games to a keeper, reads the file back best first, and refuses eight damaged halls | hall of fame |
+| `import` in a file (§3.2): `import rogue::{ Map }`, a bare name from a dependency in one file where two opened dependencies export it | the sim's `tiles_text` and `stairs_of` take a `&Map`, which `std`'s iterator `Map` made ambiguous (`DZ0310`) and the file wrote `rogue::Map` | import |
+
+## What is left (2026-12-15)
+
+The language as the spec has it (§0.1, then §3 to §15 and §22 section by section), against
+the game, the window, the sim and the frame loop, at f312087b. Each line is a feature the
+game did not use, and where in the game it goes; each becomes a row of the table above, one
+commit each, with the sim covering it. Done ones say so.
+
+To add:
+
+1. **`import` in a file** (§3.2): the sim writes `rogue::Map` twice, where `std` has a `Map`
+   too; `import rogue::{ Map }` in its file. **Done**: it cost nothing. `DZ0310`'s help
+   offers `std::Map` or `rogue::Map`, or `[names]` in the manifest for the whole module, and
+   not `import` for one file, which is the narrowest of the three; a note, not a task.
+2. **`#[inline]`** (§12.8): `Point`'s operators and `Grid`'s `get`, called from every
+   flood's inner loop in another module than the one that calls them.
+3. **A labelled `break` and `continue`** (§10.2): a search over two loops that leaves both
+   at once.
+4. **`or ignore`** (§9.4): a fallible call whose failure the caller deliberately drops.
+5. **A trait's default method, a trait function with no receiver, and an associated
+   constant** (§7.3, §7.6): on `Weighed` and the odds' rows.
+6. **`protected`** (§4): what every `Fixture` kind may call on its base and nothing else
+   may.
+7. **A union variant that is an existing struct, and a union's own methods** (§7.5): the
+   keeper's `Order` carrying a `Run` as it is; `Event`'s cell, asked of the union.
+8. **`impl Format` for a type of the game's own** (§12.9): a `Point` written `{}` in the
+   console's and the log's lines.
+9. **`Neg`, `Mul` and a compound assignment of the game's own, `AddAssign`** (§11.2): on
+   `Point`, for a step turned round, a step taken twice, and `at += dir`.
+10. **`Index` and `IndexMut`** (§11.2): `grid[p]` on `Grid<T>`.
+11. **`Ord` of the game's own, and `sort`** (§11.2, §14.4): a `Run` of the hall of fame
+    ordered by score.
+12. **`impl Drop` of the game's own** (§6.1, §6.5): the keeper stops its thread when it is
+    dropped, which the window and the sim did by hand.
+13. **An iterator of the game's own, with an associated type** (§8.5, `Iterate` and
+    `Iterable`): `for p in room`, a room's cells.
+14. **A method with type parameters of its own, and a generic function as a value** (§8.1):
+    `Grid<T>::map<U>`, a grid of one type made from another.
+15. **Variadic parameters and arguments by name** (§7.2): a creature asked whether it has any
+    of several effects.
+16. **Intrinsics `#location`, `#expr_text` and `#function`** (§12.7), with `std::assert`: the
+    sim's checks name the expression and the line that failed.
+17. **Generic packs** (§8.7): the save's lines written by one function of any number of
+    fields, each of its own type.
+18. **Trait objects** (`&Trait`, dynamic dispatch, §7.6): what the look command says of a
+    creature, an item, a fixture and a trap, each through one trait.
+19. **`ImplicitAs`** (§7.2): a type of the game's own handed where a `&str` is wanted.
+20. **`#if` on a package's own flag**, turned on by what depends on it (§12.10, §3.1): the
+    console's wizard commands.
+21. **`BinaryHeap` and `Reverse`** (§14.2): the safety map settled lowest first.
+22. **`BitSet`** (§14.2): which cells the player has seen.
+23. **`HashMap`, `HashSet` and `StrSet`** (§14.2): the bestiary found by id, and a breed
+    named twice refused.
+24. **A view struct over two entries of one `SlotMap`** (§6.7, "Views in structs and
+    containers"): `struct Party`, the player and an ally at once, `&mut` to both, where the
+    two trade places.
+25. **Field tags** (§13.1): a field the console's `inspect` leaves out.
+26. **Declarations in a function body** (§7.9): a local `struct` and `fn` in one function.
+27. **`#[test]`, `#[bench]` and `#[thread_local]`** (§12.8): tests and a benchmark of the
+    rules' own, run by `dz test` and `dz bench`, and a static per thread.
+28. **Type queries** (§5.5): a type's name and size where the console reports one.
+
+Left out, each with why:
+
+- **`own ^mut T` and `^mut T`** (§5.2), and raw memory from C (§14): an owning pointer is
+  for memory a C library hands over, and the window's raylib hands it none: it loads no
+  file, font or texture. The rules are over `std` alone, whose containers own their memory.
+- **`extern fn`** (§7.2): only `std` may write one (`DZ0317`).
+- **`#[export]`, `#[derive]`, `#[raw]`, `#[align]`, `#[packed]`, `#[deprecated]`,
+  `#[persist]`** (§12.8): not built yet (`DZ0316`). **`#[parallel]`** is `std`'s own.
+- **`Allocator` and `#placement`** (§14): `std`'s alone (`DZ0301`, `DZ0917`).
+- **`TypeMap`, queries keyed by type and `ref` parameters** (§22.8): an ECS's; the game's
+  creatures are one type, `Actor`, in a `SlotMap`, with no storage per component to key.
+- **`Send` and `Share` written by hand** (§22.2): only `std` implements them (`DZ0596`); the
+  game's types cross threads by their fields, as the tournament and the drafts show.
+- **Compile-time branches** (§8.3): the game's one generic container, `Grid<T>`, holds plain
+  cells and a `Clone` bound, and has no fast path to take for some `T`.
+- **`std`'s vectors, `Quat` and `Mat4`** (§14.4): the game is cells and the window integer
+  pixels; nothing turns or moves between cells.
+- **`Duration` and `Time`** (§14.4): the rules are turn-based and must replay the same,
+  so nothing reads a clock; the frame loop times its frames with `Instant` already.
+- **C++ classes, overloads and templates** (§15.2 to §15.4, §15.6): raylib is C.
+- **`move` and `copy`**: no longer in the language (`move(x)` is `DZ0423`, `copy` is
+  `.clone()`, r135); the game clones where it copies.
+- **`#[not_inherited]`** (§12.8): for a trait a derived struct must implement itself; the
+  game's one hierarchy, `Fixture`, describes itself through `virtual` methods.
 
 ## Next, from 2026-12-06: six features toward 10,000 lines
 

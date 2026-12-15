@@ -7,6 +7,9 @@
 // floats, each a single division. Every game is then played again from its replay, and must
 // end in the same world.
 
+// `std` opens a `Map` too, the iterator `map` makes; in this file a bare `Map` is a level's.
+import rogue::{ Map }
+
 /// What is wrong with the world, or an empty text.
 fn broken(world: &World) -> String {
     let actors = world.actors.values()
@@ -614,7 +617,7 @@ fn powers() {
 }
 
 /// A level's walls and floors as text, a character a cell.
-fn tiles_text(map: &rogue::Map) -> String {
+fn tiles_text(map: &Map) -> String {
     let mut out = String()
     for y in 0..map.height {
         for x in 0..map.width {
@@ -629,7 +632,7 @@ fn tiles_text(map: &rogue::Map) -> String {
 }
 
 /// Where the stairs down are.
-fn stairs_of(map: &rogue::Map) -> Point {
+fn stairs_of(map: &Map) -> Point {
     for y in 0..map.height {
         for x in 0..map.width {
             if map.tile(Point{ x: x, y: y }) == Tile::Stairs {
