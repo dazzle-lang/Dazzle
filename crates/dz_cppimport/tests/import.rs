@@ -22,6 +22,7 @@ fn import_mini() -> Option<std::sync::Arc<dz_cppimport::Header>> {
         from_dir: &std::env::temp_dir(),
         instantiate: &[],
         cache: None,
+        target: &[],
     };
     match import(&req) {
         Ok(h) => Some(h),
@@ -257,6 +258,7 @@ fn several_headers_are_one_import() {
         from_dir: &std::env::temp_dir(),
         instantiate: &[],
         cache: None,
+        target: &[],
     };
     let h = match import(&req) {
         Ok(h) => h,
@@ -308,6 +310,7 @@ fn every_macro_naming_a_function_pointer_is_imported() {
         from_dir: &std::env::temp_dir(),
         instantiate: &[],
         cache: None,
+        target: &[],
     };
     let h = match import(&req) {
         Ok(h) => h,
@@ -340,6 +343,7 @@ fn a_missing_header_is_reported_with_clang_s_words() {
         from_dir: &std::env::temp_dir(),
         instantiate: &[],
         cache: None,
+        target: &[],
     };
     match import(&req) {
         Err(ImportError::Failed(msgs)) => {
@@ -369,6 +373,7 @@ fn import_shapes(instantiate: &[(String, String)]) -> Option<std::sync::Arc<dz_c
         from_dir: &std::env::temp_dir(),
         instantiate,
         cache: None,
+        target: &[],
     };
     match import(&req) {
         Ok(h) => Some(h),
@@ -610,6 +615,7 @@ fn import_text_with(
         from_dir: &std::env::temp_dir(),
         instantiate,
         cache: None,
+        target: &[],
     };
     match import(&req) {
         Ok(h) => Some(h),

@@ -689,6 +689,11 @@ pub struct Request<'a> {
     /// Where imports are kept between processes (T-0101): the per-user cache `dz` keeps
     /// what every project shares in. `None` keeps them only in this process.
     pub cache: Option<&'a Path>,
+    /// What makes clang read the headers for the machine the program is built for, when that
+    /// is not the one `dz` runs on (T-0020): the triple, and where that target's C library
+    /// headers are, as its compiler says (`--target=…`, `--sysroot=…`). Empty for the host,
+    /// which libclang reads by its own default.
+    pub target: &'a [String],
 }
 
 #[cfg(test)]
@@ -782,6 +787,7 @@ mod tests {
             from_dir: &std::env::temp_dir(),
             instantiate: &[],
             cache: None,
+            target: &[],
         };
         let real = match super::clang::import(&req) {
             Ok(h) => h,

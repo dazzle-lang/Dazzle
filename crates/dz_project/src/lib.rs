@@ -317,6 +317,100 @@ impl Target {
             "POINTER_32"
         }
     }
+
+    /// What makes libclang read a header as this target's compiler does (T-0020): nothing for
+    /// the host, which libclang reads by its own default; for the web, Emscripten's triple
+    /// and the C library it builds against, which `emcc --cflags` names. Without Emscripten,
+    /// as the host: the triple alone would find no C library at all, so `std`'s own
+    /// `stdlib.h` would not import, and `dz check --target web` and `dz c --target web`
+    /// need no Emscripten. Only a build compiles what was read, and a build has Emscripten.
+    /// Asked once a process.
+    pub fn clang_args(self) -> Vec<String> {
+        match self {
+            Target::Host => Vec::new(),
+            Target::Web => {
+                static WEB: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+                WEB.get_or_init(|| {
+                    let asked = find_emcc().and_then(|emcc| {
+                        let out = std::process::Command::new(emcc).arg("--cflags").output().ok()?;
+                        out.status
+                            .success()
+                            .then(|| target_args(&String::from_utf8_lossy(&out.stdout)))
+                    });
+                    asked.filter(|args| !args.is_empty()).unwrap_or_default()
+                })
+                .clone()
+            }
+        }
+    }
+}
+
+/// From what a compiler says it gives clang, the arguments that place a parse on its target:
+/// the triple, the sysroot, and the include folders it adds there (`-Xclang
+/// -iwithsysroot…`). Code generation's options (`-mllvm`, `-fignore-exceptions`) are left
+/// out: libclang only reads.
+fn target_args(cflags: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut words = cflags.split_whitespace();
+    while let Some(w) = words.next() {
+        match w {
+            "-target" | "--target" => {
+                if let Some(t) = words.next() {
+                    out.push(format!("--target={t}"));
+                }
+            }
+            "-Xclang" => {
+                if let Some(a) = words.next().filter(|a| a.starts_with("-i")) {
+                    out.extend(["-Xclang".to_owned(), a.to_owned()]);
+                }
+            }
+            w if w.starts_with("--target=") || w.starts_with("--sysroot=") => {
+                out.push(w.to_owned())
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod target_args_tests {
+    /// What Emscripten 7's `emcc --cflags` printed: libclang gets the triple, the sysroot and
+    /// its include folders, and none of code generation's options.
+    #[test]
+    fn a_header_is_read_with_the_targets_triple_and_c_library() {
+        let cflags = "-target wasm32-unknown-emscripten -fignore-exceptions -mllvm \
+                      -combiner-global-alias-analysis=false -mllvm -enable-emscripten-sjlj \
+                      -mllvm -disable-lsr --sysroot=/sdk/sysroot -Xclang \
+                      -iwithsysroot/include/fakesdl -Xclang -iwithsysroot/include/compat\n";
+        assert_eq!(
+            super::target_args(cflags),
+            [
+                "--target=wasm32-unknown-emscripten",
+                "--sysroot=/sdk/sysroot",
+                "-Xclang",
+                "-iwithsysroot/include/fakesdl",
+                "-Xclang",
+                "-iwithsysroot/include/compat",
+            ]
+        );
+        assert_eq!(super::Target::Host.clang_args(), Vec::<String>::new());
+    }
+}
+
+/// Emscripten's C compiler: `emcc` on the `PATH`, else in the SDK `EMSDK` names, where its
+/// `emsdk_env` script points. `None` when neither has one: `dz` does not ship Emscripten.
+pub fn find_emcc() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &["emcc.bat", "emcc.exe", "emcc"] } else { &["emcc"] };
+    let on_path = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .find_map(|dir| names.iter().map(|n| dir.join(n)).find(|p| p.is_file()))
+    });
+    on_path.or_else(|| {
+        let sdk = PathBuf::from(std::env::var_os("EMSDK").filter(|s| !s.is_empty())?);
+        let dir = sdk.join("upstream").join("emscripten");
+        names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
+    })
 }
 
 /// The root manifest's `[build] target`, the host without one. Read ahead of the manifest
@@ -1492,6 +1586,8 @@ fn import_headers(
     let cpp_standard = root.build.cpp_standard.clone();
     // Imports are kept between processes too (T-0101).
     let cache = user_cache_dir();
+    // Read for the machine the program is built for, not the one `dz` runs on (T-0020).
+    let target_args = ws.target.clang_args();
     // A recipe two modules import is checked once, so a wrong `keeps` entry is one error.
     let mut checked_keeps: std::collections::HashSet<(FileId, Span)> = Default::default();
     let mut checked_params: std::collections::HashSet<(FileId, Span)> = Default::default();
@@ -1598,6 +1694,7 @@ fn import_headers(
                     from_dir: &from_dir,
                     instantiate: &instantiate,
                     cache: cache.as_deref(),
+                    target: &target_args,
                 };
                 let imported = import(&req);
                 match imported {

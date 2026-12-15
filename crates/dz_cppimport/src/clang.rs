@@ -166,6 +166,14 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
     // header's `extern "C"` guard is only visible this way. One C++ refuses is read again
     // as C, which is what includes it (`parse`, T-0405).
     let mut args = vec!["-x".to_owned(), "c++".to_owned(), format!("-std={}", req.cpp_standard)];
+    // Another machine's headers (T-0020): its triple and C library, as its compiler reads
+    // them, in place of the host's SDK or the bundled TCC's headers below.
+    if !req.target.is_empty() {
+        args.extend(req.target.iter().cloned());
+        args.extend(req.include_dirs.iter().map(|d| format!("-I{}", d.display())));
+        args.extend(req.defines.iter().map(|d| format!("-D{d}")));
+        return args;
+    }
     if let Some(sdk) = macos_sysroot() {
         // On macOS the C and C++ standard headers live inside the active SDK rather than
         // in `/usr/include`, and libclang does not run `xcrun` to find it the way the

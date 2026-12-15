@@ -3,6 +3,19 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## Headers read for the target (T-0020)
+
+A header was read by libclang for its own default target whatever the build was for, so a web
+build would have read raylib's structs for 64 bits and compiled them for 32. A request now
+carries `target`, what places a parse on another machine; for the web, `Target::clang_args`
+asks `emcc --cflags` once a process (60 ms) and keeps the triple, the sysroot and the
+`-Xclang -iwithsysroot…` folders, leaving code generation's options out. Without
+Emscripten a header is read as the host's, as before: the triple alone finds no C library,
+and `std`'s own `stdlib.h` stopped importing, which the whole suite caught. With that,
+`cppinterop`'s fields stopped being read from the wrong offsets, and could not be read at all:
+Emscripten 7's libc++ needs a newer libclang than this machine's 19 (T-0661). C headers read
+fine. The host's half of T-0020, MSVC's headers against mingw's, is T-0663.
+
 ## A build has a target (T-0499, r233, D-0157)
 
 Every build was for the machine `dz` runs on: `#if`'s `OS_` flag was chosen with

@@ -2,7 +2,7 @@
 id: T-0020
 title: Libclang parses with its own default target
 milestone: M7b
-status: open
+status: done
 kind: deferral
 area: interop
 where: `dz_cppimport`, the libclang invocation
@@ -53,3 +53,27 @@ enough not to depend on the difference.
    triple passed to libclang matches `DZ_CC`'s `-dumpmachine` output, which catches the
    plumbing breaking even on a single-toolchain machine. Remember invariant: a test must not
    depend on the host, so it clears and sets `DZ_CC` itself.
+
+## Split, and the web's half done (2026-12-15)
+
+The 0.5 plan's row, headers read for the target and not for the machine `dz` runs on, is
+the web's, and is built: `Request::target` carries what places a parse on another machine,
+and a web build gives it Emscripten's triple, sysroot and include folders, as `emcc
+--cflags` names them (`Target::clang_args`; without Emscripten, as the host, so `dz check --target web` and `dz c --target web` still need none). The host's
+own sysroot choices, the macOS SDK and the bundled TCC's headers, give way to it. raylib's
+header is read for wasm32 and breakout builds from it (T-0504).
+
+Not done here, each a task of its own:
+
+- **The host's half**, above: libclang's default (MSVC's headers) against the C compiler's
+  (mingw's): [T-0663](T-0663-libclang-reads-headers-for-its-own.md).
+- **A C++ header that includes the standard library**, for the web: this machine's libclang
+  is too old for Emscripten's libc++: [T-0661](T-0661-c-header-that-includes-standard-library.md).
+
+**Where the code is**
+
+| What | Where |
+|---|---|
+| `Request::target`, and `arguments` giving it way | `crates/dz_cppimport/src/lib.rs`, `crates/dz_cppimport/src/clang.rs` |
+| `Target::clang_args`, `target_args`, `find_emcc` | `crates/dz_project/src/lib.rs` |
+| The request made, per import pass | `crates/dz_project/src/lib.rs` (`import_headers`) |
