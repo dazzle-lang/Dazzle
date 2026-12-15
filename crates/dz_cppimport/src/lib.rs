@@ -527,6 +527,10 @@ pub struct Field {
     /// nothing writes it after, since writing a `const` object is undefined (T-0384).
     #[serde(default)]
     pub read_only: bool,
+    /// The header's spelling of a pointer Dazzle spells as another C type, `char **` for
+    /// `^mut ^mut i8`, as [`Param::c_cast`]: the field is read and written cast to Dazzle's.
+    #[serde(default)]
+    pub c_cast: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

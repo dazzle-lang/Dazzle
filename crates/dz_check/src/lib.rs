@@ -141,6 +141,9 @@ pub struct FieldSig {
     /// validity. A tie whose paths go further into a field leaves this `None`; those are
     /// in [`StructSig::ties`].
     pub tie: Option<String>,
+    /// An imported field the header spells as another C type than Dazzle's, `char **`: the
+    /// C output reads and writes it cast (spec §15.2).
+    pub c_cast: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -2141,6 +2144,7 @@ impl Ctx<'_> {
                                     read_only: x.read_only,
                                     declared_in: None,
                                     tie: None,
+                                    c_cast: x.c_cast.clone(),
                                 })
                                 .collect(),
                             opaque: *opaque,
@@ -5473,6 +5477,7 @@ impl<'a> Ctx<'a> {
             declared_in: None,
             // Filled in from the struct's `tie` declarations, once they are all read.
             tie: None,
+            c_cast: None,
         }
     }
 

@@ -2726,6 +2726,7 @@ impl Walker {
                     bitfield,
                     width,
                     read_only,
+                    c_cast: self.mismatched_spelling(fty),
                 }),
             }
         }

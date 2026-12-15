@@ -108,6 +108,16 @@ fn main() {
     word[0] = 'a' as i8
     mini::mini_upper_all(words.ptr, 2)
     println!("upper all {} {}", word[0] as i32, other[1] as i32)
+    let shout = mini::mini_hey()
+    let mut two = mini::mini_two_words()
+    unsafe {
+        println!("shout {} words {} {}", shout[0] as i32, two.count, two.words[1][0] as i32)
+    }
+    // Written through as Dazzle's type, the field is still the struct's.
+    two.words = words.ptr
+    unsafe {
+        println!("words now {}", two.words[1][0] as i32)
+    }
 
     // A function pointer named through a macro, glad's way (§15.2), taking a `char *`.
     word[0] = 'o' as i8

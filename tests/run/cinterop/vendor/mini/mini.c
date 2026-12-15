@@ -67,6 +67,17 @@ void mini_upper(char *text) {
     }
 }
 
+static char mini_shouted[] = "HEY";
+char *mini_hey(void) { return mini_shouted; }
+
+static char mini_first[] = "one";
+static char mini_second[] = "two";
+static char *mini_both[] = { mini_first, mini_second };
+MiniWords mini_two_words(void) {
+    MiniWords w = { mini_both, 2 };
+    return w;
+}
+
 void mini_upper_all(char **words, int n) {
     for (int i = 0; i < n; ++i) mini_upper(words[i]);
 }

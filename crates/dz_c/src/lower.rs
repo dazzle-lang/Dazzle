@@ -5594,6 +5594,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let c = self.g.c_ty(&ft);
                         return Expr::Cast(format!("{c}*"), Box::new(member.addr())).deref();
                     }
+                    // A pointer the header spells as another C type, `char **` for Dazzle's
+                    // `^mut ^mut i8`, is read and written as Dazzle's, as a parameter is cast
+                    // (spec §15.2): through its address, so it stays a place.
+                    let mismatched = s.fields.get(index).is_some_and(|f| f.c_cast.is_some());
+                    if let (true, Some(ft)) = (mismatched, ft) {
+                        let c = self.g.c_ty(&ft);
+                        return Expr::Cast(format!("{c}*"), Box::new(member.addr())).deref();
+                    }
                 }
             }
         }
@@ -6997,7 +7005,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// A header's function the recipe's `static_text` names returns C's `char *`, and
     /// Dazzle's `const &str` is it measured, once, here (spec §15.1, T-0421). No header's
     /// function returns a `dz_str` of its own, so its result typed `const &str` is one.
-    fn static_text(&self, callee: &hir::Callee, call: Expr) -> Expr {
+    fn static_text(&mut self, callee: &hir::Callee, call: Expr) -> Expr {
         let hir::Callee::Fn { sym, .. } = callee else { return call };
         if self.g.ws.module(self.g.res.symbol(*sym).module).foreign.is_none() {
             return call;
@@ -7005,6 +7013,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         match self.g.table.get(*sym) {
             Some(ItemSig::Fn(sig)) if sig.ret == Ty::ConstStr => {
                 Expr::call("dz_cstr_as_str", vec![Expr::cast("const char*", call)])
+            }
+            // A `char *` result is Dazzle's `^mut i8`, which C spells `int8_t *`, a pointer
+            // to another type: cast as a parameter is (spec §15.2).
+            Some(ItemSig::Fn(sig)) if sig.ret_cast => {
+                let ret = sig.ret.clone();
+                Expr::Cast(self.g.c_ty(&ret), Box::new(call))
             }
             _ => call,
         }

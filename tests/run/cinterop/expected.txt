@@ -20,6 +20,8 @@ picked none -5 15
 stored 6
 upper 72 73
 upper all 65 75
+shout 72 words 2 116
+words now 79
 shout 79 75
 bits 1 5 sample 3 total 10 10
 event 1 5

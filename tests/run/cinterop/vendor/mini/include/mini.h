@@ -51,6 +51,10 @@ typedef struct MiniCounter MiniCounter;
 void mini_upper(char *text);
 /* An array of mutable C strings, raygui's GuiListViewEx's way: char ** against int8_t **. */
 void mini_upper_all(char **words, int n);
+/* A `char *` result, and a struct holding `char **`: read as Dazzle's `int8_t` pointers, cast. */
+char *mini_hey(void);
+typedef struct MiniWords { char **words; int count; } MiniWords;
+MiniWords mini_two_words(void);
 long mini_long_sum(const long *values, int n);
 
 /* A callback: a function pointer, which is Dazzle's `(fn(i32) -> i32)?` (spec §15.2). */
