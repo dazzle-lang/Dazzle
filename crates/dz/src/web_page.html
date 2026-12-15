@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- The page of a Dazzle web build (T-0674): the program's canvas, centred and scaled down to
+     fit the window, and nothing else, so the folder it is in can be uploaded as it is. `dz`
+     writes it as `index.html`, beside the program's `.js` and `.wasm`. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center;
+         font: 15px/1.4 system-ui, sans-serif; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; outline: none; }
+  pre { white-space: pre-wrap; margin: 1em; }
+  #stopped { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+             max-width: 80vw; max-height: 80vh; overflow: auto; padding: 1em 1.5em;
+             background: #1b1b1f; border: 1px solid #555; display: none; }
+  #stopped pre { margin: 0.5em 0 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="stopped"><strong>The program stopped.</strong><pre></pre></div>
+<script>
+  // What the program writes to its error stream stays in the console; its last lines are
+  // shown over the canvas if it stops, a panic's message among them.
+  var dzLastErrors = [];
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    printErr: function (text) {
+      console.error(text);
+      dzLastErrors.push(text);
+      if (dzLastErrors.length > 12) dzLastErrors.shift();
+    },
+    onAbort: function () {
+      var box = document.getElementById('stopped');
+      box.querySelector('pre').textContent = dzLastErrors.join('\n');
+      box.style.display = 'block';
+    },
+  };
+</script>
+<script async src="{{SCRIPT}}"></script>
+</body>
+</html>

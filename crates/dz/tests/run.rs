@@ -1309,7 +1309,7 @@ fn every_web_example_builds_for_the_web() {
             "{name}: dz build --target web failed\n{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let page = dir.join("build/web").join(format!("{name}.html"));
+        let page = dir.join("build/web/index.html");
         assert!(page.is_file(), "{name}: no {}", page.display());
     }
 }
@@ -5869,9 +5869,20 @@ fn web_run(name: &str, dir: &Path) -> Result<(), String> {
         .lines()
         .find_map(|l| l.strip_prefix("built ").filter(|p| p.ends_with(".html")))
         .ok_or_else(|| format!("{name}: the build named no page\n{said}"))?;
-    // Named as `dz` was given it, absolute here; Node runs in the program's folder, where it
-    // reads and writes its files.
-    let script = std::env::current_dir().unwrap().join(Path::new(page.trim()).with_extension("js"));
+    // The program is the one `.js` beside its page, named as `dz` was given it, absolute
+    // here; Node runs in the program's folder, where it reads and writes its files.
+    let folder = std::env::current_dir().unwrap().join(Path::new(page.trim()).parent().unwrap());
+    let script = std::fs::read_dir(&folder)
+        .ok()
+        .and_then(|d| {
+            d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "js"))
+        })
+        .ok_or_else(|| {
+            format!(
+                "{name}: no program beside the page
+{said}"
+            )
+        })?;
     let out =
         Command::new("node").arg(&script).current_dir(&copy).output().expect("failed to run node");
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));

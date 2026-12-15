@@ -22,7 +22,9 @@ dz run --target web examples/roguelike   # the same game in a browser, through E
 In a browser it is the same game with the same keys: the save and the hall of fame are kept
 in the browser and there on the next visit, and the eight games watched at once run on its
 Web Workers. That needs the page served isolated across origins, which `dz run --target
-web` does; `dz build --target web` names the two headers a host must send.
+web` does; `dz build --target web` names the two headers a host must send. The folder it
+builds, `build/web/`, is the whole game: zipped, it uploads to itch.io as it is, with
+"SharedArrayBuffer support" ticked.
 
 The title starts a new game with `n`, takes up the saved one with `c`, watches the
 autopilot play eight games at once with `w`, and quits with Escape. Beside it is the hall

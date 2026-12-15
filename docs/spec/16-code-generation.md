@@ -294,8 +294,10 @@ optimisation, which a web build does not do yet. A vendored library and the wrap
 C++ header are compiled with `-fexceptions`, so a C++ exception becomes a panic (§15.6) there
 as elsewhere.
 
-**It links into a page**, `build/web/<name>.html` with its `.js` and `.wasm`, which any web
-server can serve as it is. Its memory grows as the program needs it, its stack is 1 MiB, and
+**It links into a page**, `build/web/index.html` with the program's `<name>.js` and
+`.wasm`, which any web server can serve as it is and a host such as itch.io takes as the
+folder, zipped: the page shows the program's canvas and nothing else, and says what a panic
+said if the program stops. Its memory grows as the program needs it, its stack is 1 MiB, and
 a game's loop that never returns still lets the browser draw, through Emscripten's Asyncify,
 so a desktop game builds for the web unchanged. A game that hands the browser its frame
 function itself, under `#if OS_WEB`, turns Asyncify off with `asyncify = false` in

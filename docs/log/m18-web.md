@@ -3,6 +3,15 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A web build is a folder to upload as it is (T-0674)
+
+`dz build --target web` writes `build/web/index.html`, a page of `dz`'s own, beside the
+program's `<name>.js` and `.wasm`; it was Emscripten's test page, `<name>.html`, with a logo
+and a log box, and a host such as itch.io opens `index.html`. The page is the canvas alone,
+centred and scaled to the window; a panic's last lines show over it when the program stops.
+`dz run --target web` opens `/`. Checked in Firefox with breakout, the roguelike and a
+panicking program.
+
 ## The roguelike in a browser (T-0506)
 
 The ten-thousand-line game builds for the web with breakout's raylib recipe and plays there:

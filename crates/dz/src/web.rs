@@ -56,8 +56,8 @@ pub fn serve(page: &Path) -> ExitCode {
         }
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
-    let name = page.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let url = format!("http://127.0.0.1:{port}/{name}");
+    // The page is `index.html`, which `/` serves, so the address is the one a host's has.
+    let url = format!("http://127.0.0.1:{port}/");
     println!("serving {} at {url}\npress Ctrl-C to stop", dir.display());
     open_browser(&url);
     let dir = dir.to_path_buf();
@@ -138,7 +138,7 @@ fn respond(dir: &Path, method: &str, target: &str) -> Vec<u8> {
 }
 
 /// The file in `dir` a request's path names: decoded, its query dropped, and never outside
-/// `dir`. `/` is the folder's one page, when it has exactly one.
+/// `dir`. `/` is `index.html`, the page `dz` writes (T-0674), as on any web server.
 fn file_for(dir: &Path, target: &str) -> Option<PathBuf> {
     let path = target.split(['?', '#']).next().unwrap_or("");
     let decoded = percent_decode(path)?;
@@ -146,16 +146,8 @@ fn file_for(dir: &Path, target: &str) -> Option<PathBuf> {
     if relative.components().any(|c| !matches!(c, Component::Normal(_))) {
         return None;
     }
-    if relative.as_os_str().is_empty() {
-        let mut pages = std::fs::read_dir(dir)
-            .ok()?
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "html"));
-        let page = pages.next()?;
-        return pages.next().is_none().then_some(page);
-    }
-    let file = dir.join(relative);
+    let file =
+        if relative.as_os_str().is_empty() { dir.join("index.html") } else { dir.join(relative) };
     file.is_file().then_some(file)
 }
 
@@ -238,7 +230,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dz-web-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("assets")).unwrap();
-        std::fs::write(dir.join("game.html"), "<html></html>").unwrap();
+        std::fs::write(dir.join("index.html"), "<html></html>").unwrap();
         std::fs::write(dir.join("game.wasm"), [0u8, 0x61, 0x73, 0x6d]).unwrap();
         std::fs::write(dir.join("assets").join("a b.txt"), "spaced").unwrap();
         dir
@@ -258,7 +250,7 @@ mod tests {
         assert!(wasm.ends_with(&[0u8, 0x61, 0x73, 0x6d]));
         // The one page, at `/`; a query string is not part of the file's name.
         assert!(String::from_utf8_lossy(&respond(&dir, "GET", "/")).ends_with("<html></html>"));
-        assert!(head_of(&respond(&dir, "GET", "/game.html?v=2")).contains("text/html"));
+        assert!(head_of(&respond(&dir, "GET", "/index.html?v=2")).contains("text/html"));
         assert!(
             String::from_utf8_lossy(&respond(&dir, "GET", "/assets/a%20b.txt")).ends_with("spaced")
         );
@@ -275,7 +267,7 @@ mod tests {
         for target in ["/../secret", "/assets/../../x", "/%2e%2e/x", "/missing.js", "/%zz"] {
             assert!(head_of(&respond(&dir, "GET", target)).starts_with("HTTP/1.1 404"), "{target}");
         }
-        assert!(head_of(&respond(&dir, "POST", "/game.html")).starts_with("HTTP/1.1 405"));
+        assert!(head_of(&respond(&dir, "POST", "/index.html")).starts_with("HTTP/1.1 405"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -292,7 +284,7 @@ mod tests {
         let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
         client
             .write_all(
-                b"GET /game.html HTTP/1.1\r\nHost: x\r\n\r\nHEAD /game.wasm HTTP/1.1\r\n\r\n",
+                b"GET /index.html HTTP/1.1\r\nHost: x\r\n\r\nHEAD /game.wasm HTTP/1.1\r\n\r\n",
             )
             .unwrap();
         client.shutdown(std::net::Shutdown::Write).unwrap();

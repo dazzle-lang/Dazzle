@@ -287,8 +287,9 @@ pub fn build(
     let (out, started, placements) =
         write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
     let ws = analysis.ws.as_ref().expect("written, so analysed");
-    // A web build is compiled by Emscripten's `emcc` and linked into a page, `build/web/
-    // <name>.html` with its `.js` and `.wasm` (T-0501). What below is chosen by the system the
+    // A web build is compiled by Emscripten's `emcc` and linked into `build/web/`: the
+    // program's `<name>.js` and `.wasm` (T-0501), and `index.html`, a page of `dz`'s own
+    // (T-0674). What below is chosen by the system the
     // program runs on is chosen by the target, never by the host's `cfg!`.
     let web = ws.target == dz_project::Target::Web;
     let obj_dir = c_dir.join("obj");
@@ -601,9 +602,10 @@ pub fn build(
 
     let name = ws.module(ws.root).name.replace("::", "_");
     let exe: PathBuf = bin_dir.join(match () {
-        _ if web => format!("{name}.html"),
+        // The program's `.js` and `.wasm`; the page is `index.html` beside them (`web_page`).
+        _ if web => format!("{name}.js"),
         _ if cfg!(windows) => format!("{name}.exe"),
-        _ => name,
+        _ => name.clone(),
     });
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
@@ -774,7 +776,10 @@ pub fn build(
             placements,
         });
     }
-    let exe = link_with(link, &driver, exe, ws, timings, started)?;
+    let mut exe = link_with(link, &driver, exe, ws, timings, started)?;
+    if web {
+        exe = web_page(&exe, &name)?;
+    }
     Ok(Built {
         exe,
         cc,
@@ -1326,6 +1331,27 @@ fn web_thread_flags() -> Vec<String> {
 /// The check a threaded page makes before anything else (T-0503): without isolation across
 /// origins a page has no shared memory, and the program could not start at all.
 const WEB_THREADS: &str = include_str!("web_threads.js");
+
+/// The page of a web build (T-0674): `index.html`, beside the program's `.js` it loads.
+/// Emscripten's own page is its test page (a logo, a log box, buttons), and a host such as
+/// itch.io opens `index.html`, so the folder is uploaded as it is. Written only when it
+/// differs, so a rebuild that changes nothing leaves the folder alone.
+fn web_page(script: &Path, name: &str) -> Result<PathBuf, ExitCode> {
+    let file = script.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let text = WEB_PAGE.replace("{{TITLE}}", name).replace("{{SCRIPT}}", &file);
+    let page = script.with_file_name("index.html");
+    // The page as builds before T-0674 named it, Emscripten's: not the program's any more.
+    let _ = std::fs::remove_file(script.with_file_name(format!("{name}.html")));
+    if std::fs::read_to_string(&page).ok().as_deref() != Some(text.as_str()) {
+        if let Err(e) = std::fs::write(&page, text) {
+            eprintln!("error: cannot write {}: {e}", page.display());
+            return Err(ExitCode::FAILURE);
+        }
+    }
+    Ok(page)
+}
+
+const WEB_PAGE: &str = include_str!("web_page.html");
 
 /// The JavaScript that keeps what a web build writes (T-0505), linked as an Emscripten library.
 const WEB_SAVES: &str = include_str!("web_saves.js");

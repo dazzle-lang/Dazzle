@@ -104,7 +104,7 @@ and build flags, which `#if` reads (spec §12.10):
 which `#if` reads too: `OS_WEB` and `POINTER_32` for the web. Without one, the
 manifest's `[build] target`, else this machine (spec §12.10):
 
-    --target web                a browser: `build` makes build/web/<name>.html through
+    --target web                a browser: `build` makes build/web/index.html through
                                 Emscripten's `emcc`, `run` serves it on localhost
     --target <this machine>     `linux`, `windows` or `macos`, over the manifest
 
