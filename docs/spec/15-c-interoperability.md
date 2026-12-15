@@ -741,6 +741,10 @@ as `native`, and programs depend on the binding in place of the library. (D-0173
   apart, by the type it touches, and suggest, `UnloadTexture` as a `drop`.
 - The library's other declarations, its enums, constants and structs that hold a pointer,
   are exported as they are (§3.2).
+- **What Dazzle spells one way is bound one way.** A C++ overload set is one function of the
+  binding's, the first overload the types show safe. Two functions Dazzle would spell
+  alike, `SDL_Log` and `SDL_log`, keep their C names. A function taking a `va_list`, which
+  Dazzle cannot make, is not bound.
 - **Run again, as the library changes, it keeps what a person wrote.** A function is found by
   the declaration its doc comment names, whatever the review renamed it or wherever it moved
   it. What the header has and the binding does not is written to `src/added.dz`, by the same

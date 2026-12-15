@@ -4838,7 +4838,13 @@ fn a_binding_is_generated_from_a_header() {
                   void fill(int *data, int count);\n\
                   void set_log(LogFn f);\n\
                   long ticks(void);\n\
-                  void wait_for(long ms);\n";
+                  void wait_for(long ms);\n\
+                  typedef struct Event { int type; int view; } Event;\n\
+                  int first_type(Event e);\n\
+                  int Tick(void);\n\
+                  int tick(void);\n\
+                  void vlog(const char *fmt, va_list args);\n\
+                  void each(const char *(*name_of)(int i));\n";
     let source = "#include \"lib.h\"\n#include <stdlib.h>\n#include <string.h>\n\
                   static const char *title;\n\
                   int add(int a, int b) { return a + b; }\n\
@@ -4852,7 +4858,12 @@ fn a_binding_is_generated_from_a_header() {
                   void fill(int *data, int count) { for (int i = 0; i < count; i++) data[i] = i; }\n\
                   void set_log(LogFn f) { (void)f; (void)title; }\n\
                   long ticks(void) { return 7; }\n\
-                  void wait_for(long ms) { (void)ms; }\n";
+                  void wait_for(long ms) { (void)ms; }\n\
+                  int first_type(Event e) { return e.type; }\n\
+                  int Tick(void) { return 1; }\n\
+                  int tick(void) { return 2; }\n\
+                  void vlog(const char *fmt, va_list args) { (void)fmt; (void)args; }\n\
+                  void each(const char *(*name_of)(int i)) { (void)name_of; }\n";
     let dir = scratch(
         "dz_bind_header",
         "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
@@ -4887,7 +4898,21 @@ fn a_binding_is_generated_from_a_header() {
     // A C `long` is 32 bits on Windows and the web, 64 elsewhere: a result is widened to
     // `i64`, which holds either, and an argument is set apart.
     assert!(text.contains("pub fn ticks() -> i64 {\n    return native::ticks() as i64"), "{text}");
-    for apart in ["make_buffer", "free_buffer", "fill", "set_log", "wait_for"] {
+    // A field named as a word Dazzle keeps, or one that begins a member, takes a `_`.
+    assert!(text.contains("pub type_: i32") && text.contains("pub view_: i32"), "{text}");
+    // Two C names Dazzle would spell alike: the second keeps its C name.
+    assert!(
+        text.contains("pub fn tick() -> i32 {") && text.contains("pub fn Tick() -> i32 {")
+            || text.contains("pub fn Tick() -> i32 {") && text.contains("pub fn tick() -> i32 {"),
+        "{text}"
+    );
+    assert!(text.contains("Named as C names it: `tick` is also `Tick`."), "{text}");
+    // A `va_list` is nothing Dazzle can make: not bound, and said so.
+    assert!(text.contains("// Not bound: `vlog`, which takes a `va_list`"), "{text}");
+    assert!(!text.contains("pub fn vlog("), "{text}");
+    // A callback the header gives no name, returning a pointer, held as an address.
+    assert!(text.contains("pub fn each(name_of: ^void) {"), "{text}");
+    for apart in ["make_buffer", "free_buffer", "fill", "set_log", "wait_for", "each"] {
         let at = text.find(&format!("pub fn {apart}(")).unwrap();
         assert!(text[..at].trim_end().lines().last().unwrap().starts_with("#[review("), "{apart}");
     }
@@ -4902,8 +4927,8 @@ fn a_binding_is_generated_from_a_header() {
     // Checking the binding is the list of what awaits review, and nothing else.
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(checked.matches("warning[DZ0328]").count(), 5, "{checked}");
-    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 5);
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 6, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 6);
     // A program on the binding: what is plain runs, warning-clean C included.
     let app = |main: &str| {
         std::fs::write(
@@ -4918,10 +4943,12 @@ fn a_binding_is_generated_from_a_header() {
     let out = app("fn main() {\n    lib::set_title(\"t\")\n    \
                    let v = lib::scale(lib::Vec2{ x: 1, y: 2 }, 3)\n    \
                    println!(\"{} {} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
-                   lib::text_len(\"four\"), lib::ticks())\n}\n");
+                   lib::text_len(\"four\"), lib::ticks())\n    \
+                   println!(\"{} {} {}\", lib::Tick(), lib::tick(), \
+                   lib::first_type(lib::Event{ type_: 9, view_: 0 }))\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{stderr}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4 7");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4 7\n1 2 9");
     assert!(!stderr.contains("warning"), "{stderr}");
     let out = app("fn main() {\n    lib::set_log(none)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -5019,6 +5046,55 @@ fn a_binding_follows_its_header() {
         .unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
     assert_eq!(checked.matches("warning[DZ0328]").count(), 2, "{checked}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz bind` on a C++ header (T-0683): a function in a namespace is called through it, an
+/// overloaded name is bound once, a struct only a constructor builds is copied through the
+/// one that takes its fields, and a reference result is set apart. The draft checks with
+/// nothing but what awaits review.
+#[test]
+fn a_binding_is_generated_from_a_cpp_header() {
+    let header = "#pragma once\n\
+                  struct V2 { float x, y; V2(float x, float y) : x(x), y(y) {} };\n\
+                  namespace ui {\n\
+                  int area(int w, int h);\n\
+                  float length(V2 v);\n\
+                  void show(const V2 *v);\n\
+                  void show(const V2 &v);\n\
+                  int &counter();\n\
+                  }\n";
+    let dir = scratch(
+        "dz_bind_cpp",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nui = { cpp = \"ui\" }\n\n[cpp.libs.ui]\n\
+         sources = [\"ui.cpp\"]\ninclude_dirs = [\".\"]\nimport = [\"ui.hpp\"]\n\
+         thread_safe = true\nkeeps = []\n",
+        "fn main() {\n    println!(\"{}\", ui::ui::area(2, 3))\n}\n",
+    );
+    std::fs::write(dir.join("ui.hpp"), header).unwrap();
+    std::fs::write(dir.join("ui.cpp"), "#include \"ui.hpp\"\n").unwrap();
+    let out =
+        Command::new(dz()).args(["bind", "ui", "--path", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    // No libclang on this machine: there is no header to read.
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(out.status.success(), "{said}");
+    let binding = dir.join("bindings/ui");
+    let text = std::fs::read_to_string(binding.join("src/ui.dz")).unwrap();
+    assert!(text.contains("return native::ui::area(w, h)"), "{text}");
+    assert!(text.contains("return native::V2(v.x, v.y)"), "{text}");
+    assert!(text.contains("return native::ui::length(v2_to_c(v))"), "{text}");
+    assert_eq!(text.matches("pub fn show(").count(), 1, "{text}");
+    let at = text.find("pub fn counter(").unwrap();
+    assert!(text[..at].contains("a reference to `i32`: into what, and for how long?"), "{text}");
+    let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
+    let checked = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 2, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -31,14 +31,6 @@ const USAGE: &str = "usage:
     --path <dir>                 the project that imports the library (default: here)
     --out <dir>                  where to write the binding's module";
 
-/// The names a C header may use that Dazzle keeps for itself.
-const KEYWORDS: &[&str] = &[
-    "as", "break", "const", "continue", "copy", "defer", "else", "enum", "extern", "false", "fn",
-    "for", "if", "impl", "import", "in", "kills", "let", "loop", "macro", "match", "move", "mut",
-    "none", "null", "own", "pub", "return", "self", "static", "struct", "switch", "trait", "true",
-    "type", "union", "unsafe", "view", "where", "while",
-];
-
 pub fn bind(args: &[String]) -> ExitCode {
     let mut key: Option<&str> = None;
     let mut path = ".";
@@ -144,12 +136,28 @@ pub fn bind(args: &[String]) -> ExitCode {
         plain_memo: HashMap::new(),
         map: &a.map,
         have: Have::default(),
+        spelt_as: HashMap::new(),
     };
     if let Err(e) = std::fs::create_dir_all(&out) {
         eprintln!("error: cannot write {}: {e}", out.display());
         return ExitCode::FAILURE;
     }
-    let recipe_text = rooted(&recipe_text, &root_dir, &out);
+    // And each recipe it `uses`, whose headers its sources include (spec §15.1): ImGui's
+    // SDL3 backend builds against SDL's.
+    let mut recipe_text = rooted(&recipe_text, &root_dir, &out);
+    let mut todo = uses(&recipe_text);
+    let mut seen: HashSet<String> = HashSet::from([recipe.clone()]);
+    while let Some(used) = todo.pop() {
+        if !seen.insert(used.clone()) {
+            continue;
+        }
+        if let Some(text) = recipe_tables(&root_dir.join("dazzle.toml"), &used) {
+            let text = rooted(&text, &root_dir, &out);
+            todo.extend(uses(&text));
+            recipe_text.push('\n');
+            recipe_text.push_str(&text);
+        }
+    }
     g.have = have;
     let binding = g.generate(key, &recipe, &recipe_text);
     if g.have.again {
@@ -218,6 +226,9 @@ struct Gen<'a> {
     map: &'a dz_span::SourceMap,
     /// What the binding being written again already has; nothing, for a first draft.
     have: Have,
+    /// The functions Dazzle would spell alike, `SDL_Log` and `SDL_log` as `sdl_log`, each with
+    /// the others: they keep their C names, so neither takes the other's.
+    spelt_as: HashMap<String, String>,
 }
 
 /// What a binding has, read from its source: the C functions it calls, by the doc comment
@@ -292,6 +303,18 @@ impl Gen<'_> {
                 return false;
             }
         }
+        // A C++ struct only a constructor builds is copied only through one that takes its
+        // fields, in order: `ImVec2(float x, float y)`.
+        if let Some(ItemSig::Struct(s)) = self.table.get(sym) {
+            if s.ctor_only
+                && !s.ctors.iter().any(|c| {
+                    c.params.len() == fields.len()
+                        && c.params.iter().zip(&fields).all(|(p, f)| p.ty == f.ty)
+                })
+            {
+                return false;
+            }
+        }
         // A C array field is not a value in Dazzle (DZ0707), so a struct holding one is
         // exported as it is rather than copied.
         self.plain_named(sym) && !fields.iter().any(|f| matches!(f.ty, Ty::Array { .. }))
@@ -331,15 +354,66 @@ impl Gen<'_> {
         }
     }
 
+    /// A function type the header gives no name, returning a pointer: Dazzle writes one only
+    /// with an `in` saying where it points (spec §6.7), which the header does not say.
+    fn unspellable(&self, t: &Ty) -> bool {
+        if self.fn_types.iter().any(|(f, _)| f == t) {
+            return false;
+        }
+        let t = match t {
+            Ty::Optional(inner) => inner,
+            t => t,
+        };
+        match t {
+            Ty::Fn { ret, .. } => {
+                !self.fn_types.iter().any(|(f, _)| f == t)
+                    && matches!(
+                        &**ret,
+                        Ty::Ptr { .. } | Ty::RawCStr | Ty::Ref { .. } | Ty::Optional(_)
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    /// A type the compiler declares, `__va_list_tag`, anywhere in `t`.
+    fn internal(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Named { sym, .. } => self.name(*sym).starts_with("__"),
+            Ty::Ptr { inner, .. } | Ty::Ref { inner, .. } | Ty::Optional(inner) => {
+                self.internal(inner)
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } => self.internal(elem),
+            _ => false,
+        }
+    }
+
     /// A type as the binding's own source writes it: its own structs by their names, the
     /// library's exported ones bare, which an export is in the module's own files (D-0174).
     fn shown(&self, t: &Ty) -> String {
+        // A callback by the header's name for its type, `LoadFileDataCallback`, as a
+        // parameter or a result: spelt out, a function type that returns a pointer would
+        // have to say where it points (spec §6.7), which the header does not.
+        if let Some((_, alias)) = self.fn_types.iter().find(|(f, _)| f == t) {
+            return alias.clone();
+        }
         match t {
+            // The compiler's own, `__va_list_tag`, is not exported: the library's name for it.
+            Ty::Named { sym, .. } if self.name(*sym).starts_with("__") => {
+                format!("native::{}", self.name(*sym))
+            }
             Ty::Named { sym, .. } => self.name(*sym).to_owned(),
             Ty::Ptr { mutable, inner } => {
                 format!("^{}{}", if *mutable { "mut " } else { "" }, self.shown(inner))
             }
             Ty::Array { len, elem } => format!("[{len}]{}", self.shown(elem)),
+            Ty::Ref { mutable, inner } => {
+                format!("&{}{}", if *mutable { "mut " } else { "" }, self.shown(inner))
+            }
+            Ty::Slice { mutable, elem } => {
+                format!("[]{}{}", if *mutable { "mut " } else { "" }, self.shown(elem))
+            }
+            Ty::Optional(inner) => format!("{}?", self.shown(inner)),
             Ty::RawCStr => "^cstr".to_owned(),
             Ty::Void => "void".to_owned(),
             other => dz_check::type_name(self.res, other),
@@ -437,6 +511,26 @@ impl Gen<'_> {
         let mut plain = String::new();
         let mut apart: BTreeMap<String, String> = BTreeMap::new();
         let (mut functions, mut reviews) = (0, 0);
+        let mut spelt: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for &s in &syms {
+            if self.res.symbol(s).kind == SymbolKind::Fn {
+                let c = self.name(s).to_owned();
+                let alike = spelt.entry(field_name(&snake(&c))).or_default();
+                if !alike.contains(&c) {
+                    alike.push(c);
+                }
+            }
+        }
+        for alike in spelt.values().filter(|a| a.len() > 1) {
+            for c in alike {
+                let others: Vec<String> =
+                    alike.iter().filter(|o| *o != c).map(|o| format!("`{o}`")).collect();
+                self.spelt_as.insert(c.clone(), others.join(", "));
+            }
+        }
+        let mut overloads: HashMap<String, Result<String, (String, String)>> = HashMap::new();
+        let mut order: Vec<String> = Vec::new();
+        let mut unbound: Vec<String> = Vec::new();
         for &s in &syms {
             if self.res.symbol(s).kind != SymbolKind::Fn {
                 continue;
@@ -446,8 +540,29 @@ impl Gen<'_> {
                 continue;
             }
             let sig = sig.clone();
+            let name = self.name(s).to_owned();
+            // `ma_log_postv(…, va_list args)`: Dazzle cannot make a `va_list`, and its type
+            // is the compiler's, which no program can name.
+            if sig.params.iter().any(|p| self.internal(&p.ty)) {
+                unbound.push(name);
+                continue;
+            }
+            let made = self.function(s, &sig);
+            // A C++ header's overloads, `sapp_run(const sapp_desc&)` beside the C
+            // `sapp_run(const sapp_desc*)`, are one name, and Dazzle has no overloading: the
+            // binding takes the first the types show safe, else the first.
+            match overloads.get(&name) {
+                Some(Ok(_)) => continue,
+                Some(Err(_)) if made.is_err() => continue,
+                _ => {}
+            }
+            if overloads.insert(name.clone(), made).is_none() {
+                order.push(name);
+            }
+        }
+        for name in &order {
             functions += 1;
-            match self.function(s, &sig) {
+            match overloads.remove(name).unwrap() {
                 Ok(text) => plain.push_str(&text),
                 Err((group, text)) => {
                     reviews += 1;
@@ -456,6 +571,16 @@ impl Gen<'_> {
             }
         }
         src.push_str(&plain);
+        if !unbound.is_empty() {
+            let names: Vec<String> = unbound.iter().map(|n| format!("`{n}`")).collect();
+            let _ = writeln!(
+                src,
+                "\n// Not bound: {}, which take{} a `va_list`. Dazzle cannot make one; call the \
+                 `...`\n// form, where the header has one.",
+                names.join(", "),
+                if names.len() == 1 { "s" } else { "" }
+            );
+        }
         if !apart.is_empty() {
             src.push_str(
                 "\n// --- Awaiting review ------------------------------------------------\n\
@@ -554,6 +679,8 @@ impl Gen<'_> {
         }
         out.push_str("}\n\n");
         let snake = snake(&name);
+        // `JPH::Float3` in a C++ namespace.
+        let native = self.decls.get(name.as_str()).map(|d| d.qualified()).unwrap_or(name.clone());
         let to: Vec<String> = fields
             .iter()
             .map(|f| {
@@ -574,14 +701,27 @@ impl Gen<'_> {
                 )
             })
             .collect();
+        // A C++ struct only a constructor builds, `ImVec2`, is built by the one that takes
+        // its fields in order (`copied` makes sure there is one).
+        let built = if sig.ctor_only {
+            let args: Vec<String> = fields
+                .iter()
+                .map(|f| self.convert(&f.ty, &format!("v.{}", field_name(&f.name)), true))
+                .collect();
+            format!("native::{native}({})", args.join(", "))
+        } else {
+            format!("native::{native}{{ {} }}", to.join(", "))
+        };
+        // A constructor is a call into C++, on the main thread unless the recipe says not.
+        let thread =
+            if sig.ctor_only && !self.thread_safe.covers(&name) { "#[main_thread]\n" } else { "" };
         let _ = writeln!(
             out,
-            "fn {snake}_to_c(v: {name}) -> native::{name} {{\n    return native::{name}{{ {} }}\n}}\n",
-            to.join(", ")
+            "{thread}fn {snake}_to_c(v: {name}) -> native::{native} {{\n    return {built}\n}}\n"
         );
         let _ = writeln!(
             out,
-            "fn {snake}_from_c(v: native::{name}) -> {name} {{\n    return {name}{{ {} }}\n}}\n",
+            "fn {snake}_from_c(v: native::{native}) -> {name} {{\n    return {name}{{ {} }}\n}}\n",
             from.join(", ")
         );
     }
@@ -690,6 +830,17 @@ impl Gen<'_> {
             if matches!(p.ty, Ty::Ptr { .. } | Ty::RawCStr) {
                 views.push(name.clone());
             }
+            if self.unspellable(&p.ty) {
+                group.get_or_insert_with(|| "callbacks".to_owned());
+                why.push(format!(
+                    "`{name}`: a callback, `{}`, which returns a pointer: where does it point, \
+                     and on which thread is it called? (held as an address, `^void`, until then)",
+                    c_spelling_of(&self.decls, &c_name, i)
+                ));
+                params.push(format!("{name}: ^void"));
+                args.push(name);
+                continue;
+            }
             match self.pass(&p.ty, keeps) {
                 Ok(Pass::Same(t)) => {
                     params.push(format!("{name}: {t}"));
@@ -725,16 +876,13 @@ impl Gen<'_> {
                             ));
                         }
                     }
-                    let shown = match self.fn_types.iter().find(|(t, _)| *t == p.ty) {
-                        Some((_, alias)) => alias.clone(),
-                        None => self.shown(&p.ty),
-                    };
-                    params.push(format!("{name}: {shown}"));
+                    params.push(format!("{name}: {}", self.shown(&p.ty)));
                     args.push(name);
                 }
             }
         }
-        let call = format!("native::{c_name}({})", args.join(", "));
+        let path = self.decls.get(c_name.as_str()).map(|d| d.qualified()).unwrap_or(c_name.clone());
+        let call = format!("native::{path}({})", args.join(", "));
         let (ret, body) = match &sig.ret {
             Ty::Void => (String::new(), call.clone()),
             // A C `long` is never wider than 64 bits, so every target's fits in one.
@@ -763,13 +911,31 @@ impl Gen<'_> {
                         }
                         _ => String::new(),
                     };
-                    (format!(" -> {}{within}", self.shown(t)), format!("return {call}"))
+                    // A C++ reference, `ImGuiIO& GetIO()`, is the pointer it is in C until
+                    // the review says what it points into.
+                    let shown = match t {
+                        Ty::Ref { mutable, inner } => {
+                            format!("^{}{}", if *mutable { "mut " } else { "" }, self.shown(inner))
+                        }
+                        t => self.shown(t),
+                    };
+                    (format!(" -> {shown}{within}"), format!("return {call}"))
                 }
             },
         };
-        let name = field_name(&snake(&c_name));
         let mut out = String::new();
         self.doc_line(&mut out, &c_name, "The library's");
+        let name = match self.spelt_as.get(&c_name) {
+            Some(first) => {
+                let _ = writeln!(
+                    out,
+                    "///\n/// Named as C names it: `{}` is also {first}.",
+                    field_name(&snake(&c_name))
+                );
+                c_name.clone()
+            }
+            None => field_name(&snake(&c_name)),
+        };
         if why.is_empty() {
             // Only where it calls: a body awaiting review calls nothing yet, and DZ0592
             // asks for it once the review writes the call.
@@ -811,6 +977,9 @@ impl Gen<'_> {
 
     fn returned(&self, t: &Ty) -> String {
         match t {
+            Ty::Ref { inner, .. } => {
+                format!("a reference to `{}`: into what, and for how long?", self.shown(inner))
+            }
             Ty::Ptr { inner, .. } => format!(
                 "a pointer to `{}`: to one, or to how many, and who frees it?",
                 self.shown(inner)
@@ -846,6 +1015,20 @@ fn frees_hint(c_name: &str, group: &str) -> Option<String> {
 }
 
 /// `a` or `an`, as the name is said: `an Image`, `a Font`.
+/// The C type of a function's `i`th parameter, as C writes it.
+fn c_spelling_of(
+    decls: &HashMap<&str, &dz_project::cppimport::Decl>,
+    c_name: &str,
+    i: usize,
+) -> String {
+    match decls.get(c_name).map(|d| &d.kind) {
+        Some(dz_project::cppimport::DeclKind::Fn { params, .. }) => {
+            params.get(i).map(|p| c_spelling(&p.ty)).unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
 /// `name` declared with type `t`, as C writes it: `const char *text`, `int count`.
 fn c_declared(t: &dz_project::cppimport::CType, name: &str) -> String {
     let t = c_spelling(t);
@@ -949,7 +1132,9 @@ fn snake(name: &str) -> String {
 
 /// A name the binding may use as written, a keyword taking a `_` after it.
 fn field_name(name: &str) -> String {
-    if KEYWORDS.contains(&name) {
+    // The lexer's own list, so a keyword added to the language is never missed, and the
+    // words that begin a struct member without being keywords, `type Item` (spec §8.5).
+    if dz_lex::keyword(name).is_some() || matches!(name, "type" | "view") {
         format!("{name}_")
     } else {
         name.to_owned()
@@ -974,6 +1159,16 @@ fn recipe_tables(manifest: &Path, recipe: &str) -> Option<String> {
         }
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// The recipes a recipe's `uses = ["sdl3"]` names.
+fn uses(recipe: &str) -> Vec<String> {
+    recipe
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("uses"))
+        .filter_map(|l| l.trim_start().strip_prefix('='))
+        .flat_map(|l| l.split('"').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>())
+        .collect()
 }
 
 /// The recipe as the binding's manifest needs it. Its paths are relative to the manifest
