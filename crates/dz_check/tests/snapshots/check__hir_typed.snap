@@ -23544,9 +23544,41 @@ body fn spawn -> Thread
           call thread_start: usize
             local _7 run: fn(^mut u8) -> void
             local _5 block: ^mut u8
+    if: void
+      binary ==: bool
+        local _8 handle: usize
+        int 0: usize
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _9 arg·
+                ref: &&str
+                  const NO_THREAD: &str
+              block
+                let _10 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _10 fmt·: Formatter
+                  str "cannot start a thread: ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _9 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _10 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _10 fmt·: Formatter
+                  str "": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _10 fmt·: Formatter
     return: !
       call-ctor Thread#0: Thread
         local _8 handle: usize
+body const NO_THREAD -> void
+  block
+    str "the system refused one": &str
 body fn start_thread -> void
   param _0 block: ^mut u8
   block

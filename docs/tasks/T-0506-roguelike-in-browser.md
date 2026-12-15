@@ -25,6 +25,11 @@ its data by `#load`); its parallel games as [T-0503](T-0503-threads-on-web.md) s
 `roguelike_frames`' frame loop built for the web and its memory measured there, as
 `tools/bench_regions.py` measures it on the desktop.
 
+**Needs threads (found 2026-12-15).** The game's hall of fame is kept by a thread of its own
+(`game/src/fame.dz`'s `Keeper`), so on the web it stops at the first `spawn` with "a web
+build has no threads yet" (T-0659) until T-0503, or until the game keeps it another way
+under `#if OS_WEB`.
+
 **Where the code is**
 
 | Piece | Where |

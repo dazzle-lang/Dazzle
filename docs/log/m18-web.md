@@ -3,6 +3,14 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A thread the system refuses is a panic (T-0659)
+
+`spawn` made a `Thread` of the runtime's 0, a thread that never started, and the program then
+waited for it forever: on the web, where there are no threads yet, `roguelike_sim` spun for
+ten minutes at its hall of fame. It panics now, saying why, under `#if OS_WEB` that a web
+build has none. The `parallel for` pool already took 0 as "no worker" and runs every job on
+the calling thread, so it works on the web, in order.
+
 ## Headers read for the target (T-0020)
 
 A header was read by libclang for its own default target whatever the build was for, so a web

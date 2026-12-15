@@ -79,7 +79,20 @@ pub fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread {
     }
     let run: fn(^mut u8) = start_thread<..A>
     let handle = unsafe { thread_start(run, block) }
+    // 0 is a thread the system refused to start. A program that went on would wait for it
+    // forever, at its first `recv` or `join`, so it stops here and says why.
+    if handle == 0 {
+        panic!("cannot start a thread: {}", NO_THREAD)
+    }
     return Thread(handle)
+}
+
+#if OS_WEB {
+    // A web build is built without Emscripten's threads, which need Web Workers and a page
+    // isolated across origins (T-0503).
+    const NO_THREAD: &str = "a web build has no threads yet"
+} #else {
+    const NO_THREAD: &str = "the system refused one"
 }
 
 /// The function a new thread runs: take the start block apart, give the memory back, then
