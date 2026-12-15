@@ -726,7 +726,7 @@ of its own: its manifest carries the library's recipe and depends on the library
 as `native`, and programs depend on the binding in place of the library. A binding is
 published as any module is, in a repository of its own that programs fetch with `git`
 (§3.2): raylib's is `rl = { git = "https://github.com/dazzle-lang/raylib", version =
-"0.3.1" }`. (D-0173)
+"0.3.2" }`. (D-0173)
 
 - **Every function of the header gets one of the binding's**, under the name Dazzle spells
   it, `DrawText` as `draw_text`, with the header's comment. Its doc comment ends with the
