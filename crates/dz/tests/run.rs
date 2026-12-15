@@ -3293,8 +3293,12 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
         // `-ffp-contract=off`, without which one compiler may fuse `a * b + c` in one half
         // and not the other, where the target has a fused multiply-add (T-0174).
         let flags_text = std::fs::read_to_string(dir.join("cxx_flags.txt")).unwrap_or_default();
+        // `-pthread` is for the halves that start threads (`nbody`, `short_threads`) where
+        // threads need it; Windows has its own, and clang there warns it unused, which the
+        // CI's `-Werror` refuses (T-0607).
         let flags: Vec<&str> = flags_text
             .split_whitespace()
+            .filter(|flag| !(cfg!(windows) && *flag == "-pthread"))
             .map(|flag| if msvc && flag == "-ffp-contract=off" { "/fp:precise" } else { flag })
             .collect();
         let mut build = Command::new(dz());

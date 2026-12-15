@@ -161,7 +161,10 @@ def program_flags(program):
     half and not the other (T-0174). The Dazzle half gets them through `DZ_CFLAGS`, which
     `crates/dz/tests/run.rs` reads from the same file."""
     path = SUITE / program / "cxx_flags.txt"
-    return path.read_text(encoding="utf-8").split() if path.exists() else []
+    flags = path.read_text(encoding="utf-8").split() if path.exists() else []
+    # `-pthread` is for the halves that start threads where threads need it; Windows has its
+    # own, and clang there warns it unused.
+    return [f for f in flags if not (os.name == "nt" and f == "-pthread")]
 
 
 def module_name(project):

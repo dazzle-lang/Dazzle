@@ -59,3 +59,5 @@ then a bug in the generated C. The tsan job still sets its own flags and is not 
 | The sanitizers' flags take `DZ_CFLAGS` | `crates/dz/tests/run.rs`: `asan_flags` |
 | Where `DZ_CFLAGS` goes | `crates/dz/src/cbuild.rs`, `DZ_CFLAGS` (the generated C and the link) |
 
+
+**Follow-up (2026-12-16).** The first full Windows run under `-Werror` failed `whole_program_benchmarks_agree_with_their_cpp_halves`: `nbody` and `short_threads` give both halves `-pthread`, which clang on Windows warns unused. The test and `tools/bench_programs.py` now leave it out on Windows, whose threads need no flag.
