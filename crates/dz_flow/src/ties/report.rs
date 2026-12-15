@@ -56,18 +56,27 @@ pub fn report(
         .collect();
     let overlaps = |s: Span| refused.iter().any(|r| r.start < s.end && s.start < r.end);
     for i in a.unfollowed.iter().filter(|i| !in_std && !overlaps(i.span)) {
+        // A C library's handle handed through the program's own functions: what the call
+        // does to it is the library's business, which a binding says once (T-0678).
+        let help = if i.reason == super::body::RAW_POINTER_KILLED {
+            "a raw pointer says nothing of what it points at, so the check cannot tell what \
+             this call ends; keep a C library's handle in a struct that owns it (an `own ^T` \
+             field, freed in its `drop`), call C from its methods, and pass the struct by \
+             `&mut` instead (spec §15.2); or put the call in `unsafe { … }` if you vouch \
+             for it"
+        } else {
+            "safe code is checked so that no view outlives what it points into, and this \
+             is a shape the check does not model yet, so it could hide a use of freed \
+             memory; write it another way (bind a temporary to a `let`, say), or put it \
+             in `unsafe { … }` if you vouch for it (spec §6.7)"
+        };
         diags.push(
             Diagnostic::error(
                 codes::UNFOLLOWED,
                 format!("the ownership check cannot follow this: {}", i.reason),
             )
             .at(file, i.span, "not followed")
-            .with_help(
-                "safe code is checked so that no view outlives what it points into, and this \
-                 is a shape the check does not model yet, so it could hide a use of freed \
-                 memory; write it another way (bind a temporary to a `let`, say), or put it \
-                 in `unsafe { … }` if you vouch for it (spec §6.7)",
-            ),
+            .with_help(help),
         );
     }
     for k in &a.aliased_kills {

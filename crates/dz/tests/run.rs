@@ -4752,6 +4752,49 @@ fn text_from_a_string_is_a_pointer_c_may_keep() {
     );
 }
 
+/// Spec §15.2 (T-0678): a C handle passed through the program's own function to one that
+/// kills through it is not followed, and the help names the binding that makes it safe, a
+/// struct that owns the handle. That binding, with its C calls in methods and the handle
+/// passed by `&mut`, checks clean with no `unsafe` but where it takes ownership.
+#[test]
+fn a_c_handle_passed_on_is_told_to_live_in_a_binding() {
+    let header = "#pragma once\nextern \"C\" void *make_handle(void);\n\
+                  extern \"C\" void use_handle(void *h);\nextern \"C\" void free_handle(void *h);\n";
+    let check = |source: &str| -> Option<String> {
+        let dir = scratch(
+            "dz_c_handle_binding",
+            "[module]\nname = \"k\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
+             include_dirs = [\".\"]\nimport = [\"lib.h\"]\nthread_safe = true\nkeeps = []\n",
+            source,
+        );
+        std::fs::write(dir.join("lib.h"), header).unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        // No libclang on this machine: nothing is imported, so nothing can be checked.
+        (!stderr.contains("DZ0703")).then_some(stderr)
+    };
+    let raw = "fn start(h: ^mut void) kills h {\n    lib::use_handle(h)\n}\n\n\
+               fn main() {\n    let h = lib::make_handle()\n    start(h)\n    \
+               lib::free_handle(h)\n}\n";
+    let Some(raw) = check(raw) else { return };
+    assert_eq!(raw.matches("error[").count(), 1, "{raw}");
+    assert!(raw.contains("error[DZ0436]") && raw.contains("main.dz:7:"), "{raw}");
+    assert!(raw.contains("a struct that owns it") && raw.contains("spec §15.2"), "{raw}");
+    let binding = "pub struct Handle {\n    h: own ^mut void = null\n}\n\n\
+                   impl Handle {\n    pub fn new() -> Handle {\n        \
+                   return Handle{ h: unsafe { lib::make_handle() } }\n    }\n\n    \
+                   pub fn use(&mut self) {\n        lib::use_handle(self.h)\n    }\n}\n\n\
+                   impl Drop for Handle {\n    fn drop(&mut self) {\n        \
+                   lib::free_handle(self.h)\n    }\n}\n\n\
+                   fn start(handle: &mut Handle) {\n    handle.use()\n}\n\n\
+                   fn main() {\n    let mut handle = Handle::new()\n    start(&mut handle)\n    \
+                   handle.use()\n}\n";
+    let binding = check(binding).unwrap();
+    assert!(!binding.contains("error"), "{binding}");
+}
+
 /// Spec §6.7, §7.7 (D-0094 point 7, T-0136): a clause names a static in another module as
 /// an expression does, `world::SCORES`, and a caller that leaves its callee's kill out is
 /// told to add it, spelt that way, which `dz fix` writes; the program then checks clean.

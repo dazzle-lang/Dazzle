@@ -278,6 +278,11 @@ fn may_grow(table: &TypeTable, ty: &Ty) -> bool {
     }
 }
 
+/// The reason a call is not followed when a raw pointer it kills through points at memory
+/// the check cannot see; [`super::report`] gives it a help of its own (T-0678).
+pub(crate) const RAW_POINTER_KILLED: &str =
+    "a raw pointer is passed to a function that kills through it";
+
 /// A boundary this implementation cannot yet model. In particular, an incomplete body
 /// must never produce a fix claiming its clause can be removed or narrowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3184,8 +3189,23 @@ impl Analysis<'_> {
                                 || bindings.params.get(i).is_some_and(Option::is_some)
                                 || temporary(args.get(i))
                         });
+                    // A raw pointer given for a parameter the clause kills through, with
+                    // nothing known of what it points at: C's handle, most often. It has
+                    // its own help, which names the binding that makes it safe (T-0678).
+                    let raw = signature.sig.params.iter().enumerate().any(|(i, p)| {
+                        matches!(p.ty, Ty::Ptr { .. })
+                            && bindings.params.get(i).is_some_and(Option::is_none)
+                            && args.get(i).is_some_and(|v| v.views.is_empty() && v.unknown)
+                    });
                     if effects.incomplete && !unbound_are_temporaries {
-                        self.incomplete(span, "a call effect has unknown provenance");
+                        self.incomplete(
+                            span,
+                            if raw {
+                                RAW_POINTER_KILLED
+                            } else {
+                                "a call effect has unknown provenance"
+                            },
+                        );
                     }
                     for kill in effects.kills {
                         if !kills.contains(&kill.place) {

@@ -667,9 +667,55 @@ entry: making a `^mut void` from a Dazzle pointer is a cast, which is `unsafe` a
 
 A wrapper is seldom needed to make a call pleasant. A `String` or a `Path` is passed where
 the header wants a `const char*` (§7.2), and the module carrying the recipe may give the
-header's types the language's traits, such as `+` on a vector struct (§7.6). A Dazzle module
-wrapping the header is for what a header cannot say, such as which call frees what it
-returned.
+header's types the language's traits, such as `+` on a vector struct (§7.6). A library that
+hands out handles and takes them back is another matter, which its binding settles (below).
+
+### A binding for a library with handles
+
+A library that hands out handles and takes them back, such as SDL's windows, ImGui's
+contexts or a physics world's bodies, is wrapped once in a Dazzle module, its **binding**.
+Programs use the binding, not the library. Each handle's life is the library's own: which
+call makes it, which frees it, and what may be done with it in between. That differs from
+one library to the next, so the binding is where it is written down, in Dazzle, next to the
+calls, and not in the recipe.
+
+The binding holds each handle in a struct that owns it: an `own ^T` field, freed in the
+struct's `drop` (§6.3). Storing a pointer in an `own` field is `unsafe` unless the recipe
+lists its function in `owns`, so the binding writes that `unsafe` where it takes ownership,
+vouching for the library there. Everything else is safe:
+
+- the struct is move-only, so the handle has one owner, is freed once, and cannot be used
+  after it is freed;
+- the binding's methods call C with the handle, so the program passes the struct by `&mut`,
+  and no function of the program needs a `kills` clause for the library's sake.
+
+```dz
+pub struct Window {
+    handle: own ^mut sdl::SDL_Window = null
+}
+
+impl Window {
+    pub fn new(title: String, width: i32, height: i32) -> Window {
+        return Window{ handle: unsafe { sdl::SDL_CreateWindow(title, width, height, 0) } }
+    }
+
+    pub fn show(&mut self) {
+        sdl::SDL_ShowWindow(handle)
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        sdl::SDL_DestroyWindow(handle)
+    }
+}
+```
+
+A binding for a library that is not `thread_safe` marks these `#[main_thread]` (§15.1), as
+SDL's must be. A raw handle passed through the program's own functions instead, `fn
+start(window: ^mut sdl::SDL_Window) kills window`, points at memory the check cannot see,
+so it cannot tell what a call through it ends. That call is `DZ0436`, and its help names
+the binding. (T-0678)
 
 ## 15.3 Overloads
 
