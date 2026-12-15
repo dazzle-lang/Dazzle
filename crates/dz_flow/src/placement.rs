@@ -3775,6 +3775,14 @@ impl<'a> Cx<'a> {
                         let name = place_name(self.res, self.body, Some(self.table), *target);
                         leaves(format!("stored in `{name}`"), Some(stmt.span))
                     }
+                    // A plain part read as a block's value, `if a > b { x.score } else { 0 }`,
+                    // owns nothing, so a copy and a move of it are the same bytes and it takes
+                    // nothing from the place it was read from (T-0669).
+                    hir::StmtKind::Expr(_)
+                        if self.is_tail_value(s) && copy && self.table.plain(self.body.ty(e)) =>
+                    {
+                        Escape::Stays
+                    }
                     hir::StmtKind::Expr(_) if self.is_tail_value(s) => {
                         Escape::Leaves(("the value of a block".to_owned(), span(e)))
                     }

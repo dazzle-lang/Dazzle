@@ -2,7 +2,7 @@
 id: T-0669
 title: "A plain field of a local read as an `if`'s or a `switch`'s value sends the whole local to the heap"
 milestone: M22
-status: open
+status: done
 kind: bug
 area: memory
 ---
@@ -67,9 +67,33 @@ should come.
 
 | Piece | Location |
 |---|---|
-| What becomes of a value, a block's tail value included ("the value of a block") | `escape_of` and its `is_tail_value` arm, `crates/dz_flow/src/placement.rs` (about line 3779) |
-| A block's value followed out to the `if` or `switch` it is the value of (T-0334) | `valued_by` and `value_parents`, the same file |
-| Whether a read is a copy | `is_copy`, the same file |
-| What holds a part of a value | `holds_part`, the same file (a `Field` is not in it, so the leak is elsewhere in the walk) |
+| A local's uses, each followed up: a field read follows the field (`Up::Expr`'s `Field` arm), as a copy when it is one | `escape_of_uses` and `fate`, `crates/dz_flow/src/placement.rs` |
+| **The fix**: a block's tail value leaving ("the value of a block"), now staying when it is a plain copy | `fate_as`'s `Up::Stmt` arm for `StmtKind::Expr` with `is_tail_value`, the same file (about line 3778) |
+| Whether a read is a copy, and whether a type is plain | `is_copy`, the same file; `TypeTable::plain`, `crates/dz_check/src/lib.rs` |
+| A block's value followed out to the `if` or `switch` it is the value of (T-0334) | `valued_by` and `value_parents`, `placement.rs` |
+| The test | `a_plain_part_read_as_a_block_value_leaves_its_local_in_place`, `crates/dz_flow/tests/placement.rs` |
 | The corpus's heap sites, pinned | `crates/dz_flow/tests/snapshots/placement__what_the_corpus_sends_out_of_a_region_is_pinned.snap` |
-| The program that shows it | `tests/run/breakout_sim/src/main.dz`, lines 49, 50 and 62 |
+| The program that showed it | `tests/run/breakout_sim/src/main.dz`, lines 49, 50 and 62 |
+
+## Done (2026-12-15)
+
+The walk from `x` reached `x.score` through `Up::Expr`'s field arm, which follows a field
+read as a copy when it is one, and then the statement it is the value of: `fate_as`'s
+tail-value arm returned "the value of a block" outright, where every other arm there lets a
+copy stay. It now stays when the value is a copy of a **plain** type (`TypeTable::plain`:
+copyable with no `clone` of its own, so a copy and a move are the same bytes and nothing is
+owned). Not every copyable type, as "What done looks like" first said: a part that owns
+memory read as a block's value is a move, not a copy (`{ x.bricks }` and then `x.bricks`
+again is `DZ0401`, "`x` was moved"), so taking it as a copy would have left the local in a
+region that the moved part outlives. The test pins both, with the region check refusing
+nothing in either.
+
+- `breakout_sim`'s two `Game`s are in `main`'s region: the corpus snapshot lost its two
+  lines and gained none. The sim prints its `expected.txt` with regions on, off, and under
+  ASan and UBSan with no report.
+- `python3 tools/bench_ab.py --instructions` (Linux, clang, 7 runs a side, against
+  4f3de8c5, load 3.4 at the end): every program 1.0000x in instructions (`short_threads`
+  1.0002x), time, peak and faults within noise, nothing marked. No bench program reads a
+  plain part as a block's value. Not measured on Windows; `bench_pins` holds Windows' pins
+  and has nothing on Linux to hold.
+- `cargo test --workspace --no-fail-fast` passes.

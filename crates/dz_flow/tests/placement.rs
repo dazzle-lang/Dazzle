@@ -1350,6 +1350,61 @@ fn main() {
     assert_eq!(decisions(&a, &p, "condition"), ["label: heap: made on every pass of a loop"]);
 }
 
+/// A plain part of a local read as an `if`'s or a `switch`'s value owns nothing, so it takes
+/// nothing from the local, which stays in its region; a part that owns memory read the same
+/// way is moved out of it, and the local still leaves (T-0669).
+#[test]
+fn a_plain_part_read_as_a_block_value_leaves_its_local_in_place() {
+    let a = analyse(
+        r#"
+struct Game {
+    pub bricks: List<i32>
+    pub score:  i32 = 0
+}
+fn play(seed: i32) -> Game {
+    let mut g = Game{ bricks: List<i32>() }
+    for i in 0..seed {
+        g.bricks.push(i)
+    }
+    g.score = seed * 10
+    return g
+}
+fn by_if(a: i32, b: i32) -> i32 {
+    let x = play(a)
+    let y = play(b)
+    let high = if x.score > y.score { x.score } else { y.score }
+    return high + x.bricks.len() as i32
+}
+fn by_switch(k: i32) -> i32 {
+    let x = play(k)
+    let pick = switch k {
+        case 0 { 0 }
+        default { x.score }
+    }
+    return pick + x.bricks.len() as i32
+}
+fn owning_part(a: i32) -> usize {
+    let x = play(a)
+    let kept = if a > 0 { x.bricks } else { List<i32>() }
+    return kept.len()
+}
+fn main() {
+    println!("{} {} {}", by_if(3, 4), by_switch(2), owning_part(2))
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(decisions(&a, &p, "by_if"), ["play: region: `by_if`", "play: region: `by_if`"]);
+    assert_eq!(decisions(&a, &p, "by_switch"), ["play: region: `by_switch`"]);
+    assert_eq!(
+        decisions(&a, &p, "owning_part"),
+        ["play: heap: the value of a block", "List<i32>: region: `owning_part`"]
+    );
+    for f in ["by_if", "by_switch", "owning_part"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
 /// `format!`'s text is the macro's value, so it is placed by where that value goes, although
 /// C++ builds it inside a lambda; and the check alone refuses each wrong placement of it.
 #[test]

@@ -7,9 +7,6 @@ tests/run/binary_heap
   src/main.dz:69:21 List<i32>  heap: passed to `BinaryHeap<i32>` (line 73)
 tests/run/bit_set
   src/main.dz:73:86 BitSet  heap: passed to `set.eq`
-tests/run/breakout_sim
-  src/main.dz:49:18 play  heap: the value of a block (line 62)
-  src/main.dz:50:16 play  heap: the value of a block (line 62)
 tests/run/channels
   src/main.dz:28:18 String  heap: passed to `out.send`
   src/main.dz:69:44 String::from  heap: passed to `spawn`

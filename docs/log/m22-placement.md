@@ -1685,3 +1685,18 @@ heap (made on every pass of a loop, `tests/errors/no_heap_returned_heap_local.dz
 at its allocation. The first run over everyday code (T-0143) had missed it because none of
 its functions called one that builds and returns a value. Only the check changed, not where
 anything is placed, so nothing was measured.
+
+## A plain part read as a block's value leaves its local in place (T-0669; 2026-12-15)
+
+Found going through the roguelike's heap sites (T-0138): `let high = if x.score > y.score
+{ x.score } else { y.score }` sent `x` and `y`, two whole `Game`s, to the heap in
+`breakout_sim`. The walk from `x` reached `x.score` as a copy, through the field arm of
+`fate_as`, and then the statement it is the value of, whose tail-value arm returned "the
+value of a block" outright, where every other arm there lets a copy stay. It now stays when
+the value is a copy of a plain type (`TypeTable::plain`), whose copy and move are the same
+bytes. Not every copyable one: a part that owns memory read as a block's value is a move
+(`{ x.bricks }` and then `x.bricks` is `DZ0401`), and the local still leaves with it.
+
+`breakout_sim`'s two lines left the corpus snapshot and none came. `bench_ab
+--instructions`: every program 1.0000x, as no bench program reads a plain part as a block's
+value. The test is `a_plain_part_read_as_a_block_value_leaves_its_local_in_place`.
