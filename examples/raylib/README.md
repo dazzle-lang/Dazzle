@@ -17,9 +17,9 @@ fn main() {
 
     while !rl::window_should_close() {
         rl::begin_drawing()
-        rl::clear_background(rl::RAYWHITE)
-        rl::draw_text("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-        rl::draw_circle_v(rl::get_mouse_position(), 8, rl::MAROON)
+        rl::clear_background(.RAYWHITE)
+        rl::draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
+        rl::draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
         rl::end_drawing()
     }
 }

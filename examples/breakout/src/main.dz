@@ -38,21 +38,21 @@ fn draw(g: &Game, best: i32) {
     for &b in g.bricks {
         rl::draw_rectangle_rec(to_rl(&b.rect), brick_color(b.points, b.hits))
     }
-    rl::draw_rectangle_rec(to_rl(&g.paddle), rl::RAYWHITE)
-    rl::draw_circle_v(rl::Vector2::from_vec2(g.ball), g.radius, rl::GOLD)
+    rl::draw_rectangle_rec(to_rl(&g.paddle), .RAYWHITE)
+    rl::draw_circle_v(rl::Vector2::from_vec2(g.ball), g.radius, .GOLD)
 
     let hud = format!("Score {}   Lives {}   Best {}", g.score, g.lives, best)
-    rl::draw_text(hud.as_cstr(), 10, 12, 24, rl::LIGHTGRAY)
+    rl::draw_text(hud.as_cstr(), 10, 12, 24, .LIGHTGRAY)
 
     switch g.phase {
         case Ready {
-            centered(&String("Space to launch"), 400, 28, rl::LIGHTGRAY)
+            centered(&String("Space to launch"), 400, 28, .LIGHTGRAY)
         }
         case Won {
-            centered(&String("You win! R to play again"), 300, 36, rl::GREEN)
+            centered(&String("You win! R to play again"), 300, 36, .GREEN)
         }
         case Lost {
-            centered(&String("Game over. R to play again"), 300, 36, rl::RED)
+            centered(&String("Game over. R to play again"), 300, 36, .RED)
         }
         case Playing {}
     }
@@ -70,9 +70,9 @@ fn main() {
 
     while !rl::window_should_close() {
         let input = Input{
-            left: rl::is_key_down(rl::KEY_LEFT),
-            right: rl::is_key_down(rl::KEY_RIGHT),
-            launch: rl::is_key_pressed(rl::KEY_SPACE),
+            left: rl::is_key_down(.KEY_LEFT),
+            right: rl::is_key_down(.KEY_RIGHT),
+            launch: rl::is_key_pressed(.KEY_SPACE),
         }
         // A long frame — a dragged window — is taken in steps, so the ball cannot pass
         // through a brick.
@@ -91,7 +91,7 @@ fn main() {
             if saved {
                 best = g.score
             }
-            if rl::is_key_pressed(rl::KEY_R) {
+            if rl::is_key_pressed(.KEY_R) {
                 g = Game(WIDTH as f32, HEIGHT as f32)
             }
         }

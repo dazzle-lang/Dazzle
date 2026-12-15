@@ -87,7 +87,7 @@ name    = "mygame"
 sources = ["src/**/*.dz"]
 
 [dependencies]
-rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.2.0" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.0" }
 std = { open = true }
 
 [build]
@@ -105,9 +105,9 @@ fn main() {
 
     while !rl::window_should_close() {
         rl::begin_drawing()
-        rl::clear_background(rl::RAYWHITE)
-        rl::draw_text("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-        rl::draw_circle_v(rl::get_mouse_position(), 8, rl::MAROON)
+        rl::clear_background(.RAYWHITE)
+        rl::draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
+        rl::draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
         rl::end_drawing()
     }
 }

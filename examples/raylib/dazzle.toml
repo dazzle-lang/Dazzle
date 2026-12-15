@@ -10,5 +10,5 @@ sources = ["src/**/*.dz"]
 # and raylib with git, raylib's release tagged 6.0, and `dazzle.lock` beside this file pins
 # both commits (spec §3.2, §15.1).
 [dependencies]
-rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.2.0" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.0" }
 std = { open = true }

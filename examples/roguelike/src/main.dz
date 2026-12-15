@@ -292,10 +292,10 @@ fn draw_map(world: &World) {
                     glyph('+', p, shade(rl::Color{ r: 190, g: 130, b: 60, a: 255 }, lit))
                 }
                 case Stairs {
-                    glyph('>', p, shade(rl::WHITE, lit))
+                    glyph('>', p, shade(.WHITE, lit))
                 }
                 case Upstairs {
-                    glyph('<', p, shade(rl::WHITE, lit))
+                    glyph('<', p, shade(.WHITE, lit))
                 }
             }
         }
@@ -324,16 +324,16 @@ fn draw_map(world: &World) {
         if world.map.is_visible(l.at) {
             rl::draw_rectangle(l.at.x * CELL, l.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
             glyph(l.item.glyph(), l.at, if l.price > 0 {
-                rl::ORANGE
+                rl::Color::ORANGE
             } else {
-                rl::GOLD
+                rl::Color::GOLD
             })
         }
     }
     for &a in world.actors.values() {
         if world.map.is_visible(a.at) {
             let color = if a.is_player() {
-                rl::RAYWHITE
+                rl::Color::RAYWHITE
             } else if a.ally {
                 rl::Color{ r: 110, g: 220, b: 120, a: 255 }
             } else if a.is_peaceful() {
@@ -408,7 +408,7 @@ fn draw_panel(world: &World) {
         format!("Arrows {}", ammo_count(hero)),
     ]
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), x, 10 + i as i32 * 20, 18, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), x, 10 + i as i32 * 20, 18, .LIGHTGRAY)
     }
     let mut y = 10 + lines.len as i32 * 20 + 6
     for &l in hero.effects {
@@ -417,7 +417,7 @@ fn draw_panel(world: &World) {
         y += 18
     }
     for &line in world.bands_in_sight() {
-        rl::draw_text(line.as_cstr(), x, y, 16, rl::ORANGE)
+        rl::draw_text(line.as_cstr(), x, y, 16, .ORANGE)
         y += 18
     }
     y += 6
@@ -429,9 +429,9 @@ fn draw_panel(world: &World) {
             ""
         })
         rl::draw_text(line.as_cstr(), x, y, 16, if held {
-            rl::GOLD
+            rl::Color::GOLD
         } else {
-            rl::GRAY
+            rl::Color::GRAY
         })
         y += 18
     }
@@ -460,10 +460,10 @@ fn use_word(item: &Item) -> const &str {
 fn draw_pack(world: &World) {
     let hero = world.hero()
     rl::draw_rectangle(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
-    rl::draw_rectangle_lines(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::GRAY)
-    rl::draw_text("Your pack: a number to use, Shift and a number to drop, Escape to close", 56, 42, 16, rl::RAYWHITE)
+    rl::draw_rectangle_lines(40, 30, 640, 60 + PACK_SIZE as i32 * 22, .GRAY)
+    rl::draw_text("Your pack: a number to use, Shift and a number to drop, Escape to close", 56, 42, 16, .RAYWHITE)
     if hero.pack.is_empty() {
-        rl::draw_text("It is empty.", 56, 74, 18, rl::GRAY)
+        rl::draw_text("It is empty.", 56, 74, 18, .GRAY)
     }
     for i, &item in hero.pack.indexed() {
         let mut state = ""
@@ -476,9 +476,9 @@ fn draw_pack(world: &World) {
         }
         let line = format!("{}  {}{}", i + 1, item.label(), state)
         let y = 74 + i as i32 * 22
-        rl::draw_text(line.as_cstr(), 56, y, 18, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), 56, y, 18, .LIGHTGRAY)
         let note = format!("{}   worth {}", use_word(item), value(item))
-        rl::draw_text(note.as_cstr(), 470, y, 16, rl::GRAY)
+        rl::draw_text(note.as_cstr(), 470, y, 16, .GRAY)
     }
 }
 
@@ -488,10 +488,10 @@ fn draw_quests(world: &World) {
     let lines = world.quest_lines()
     let height = 60 + lines.len() as i32 * 22
     rl::draw_rectangle(40, 30, 640, height, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
-    rl::draw_rectangle_lines(40, 30, 640, height, rl::GRAY)
-    rl::draw_text("Your quests: q or Escape to close", 56, 42, 16, rl::RAYWHITE)
+    rl::draw_rectangle_lines(40, 30, 640, height, .GRAY)
+    rl::draw_text("Your quests: q or Escape to close", 56, 42, 16, .RAYWHITE)
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), 56, 74 + i as i32 * 22, 18, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), 56, 74 + i as i32 * 22, 18, .LIGHTGRAY)
     }
 }
 
@@ -520,9 +520,9 @@ fn draw_mark(world: &World, ui: &Ui) {
             }
         }
     }
-    rl::draw_rectangle_lines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, rl::YELLOW)
+    rl::draw_rectangle_lines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, .YELLOW)
     let line = world.describe(ui.cursor)
-    rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
+    rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
 }
 
 /// The console, over the bottom of the map: the log's last lines, where what a command says
@@ -532,12 +532,12 @@ fn draw_console(world: &World, ui: &Ui) {
     let height = CONSOLE_LINES as i32 * 18 + 40
     let top = MAP_HEIGHT * CELL - height
     rl::draw_rectangle(0, top, MAP_WIDTH * CELL, height, rl::Color{ r: 8, g: 8, b: 16, a: 230 })
-    rl::draw_rectangle_lines(0, top, MAP_WIDTH * CELL, height, rl::GRAY)
+    rl::draw_rectangle_lines(0, top, MAP_WIDTH * CELL, height, .GRAY)
     for i, &line in world.log.recent(CONSOLE_LINES).indexed() {
-        rl::draw_text(line.as_cstr(), 8, top + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), 8, top + 6 + i as i32 * 18, 16, .LIGHTGRAY)
     }
     let prompt = format!(": {}_", ui.line)
-    rl::draw_text(prompt.as_cstr(), 8, top + height - 26, 18, rl::YELLOW)
+    rl::draw_text(prompt.as_cstr(), 8, top + height - 26, 18, .YELLOW)
 }
 
 /// A game as every screen but the title shows it: the map, the panel and the log.
@@ -546,26 +546,26 @@ fn draw_game(world: &World) {
     draw_map(world)
     draw_panel(world)
     for i, &line in world.log.recent(LOG_LINES).indexed() {
-        rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, .LIGHTGRAY)
     }
 }
 
 /// The title: what the game is, and what can be done from here.
 #[main_thread]
 fn draw_title(saved: bool, hall: &Hall) {
-    rl::draw_text("Roguelike", 200, 150, 56, rl::RAYWHITE)
-    rl::draw_text("Six levels down, then out by the stairs on the last.", 204, 220, 20, rl::LIGHTGRAY)
-    rl::draw_text("n   a new game", 204, 290, 22, rl::RAYWHITE)
+    rl::draw_text("Roguelike", 200, 150, 56, .RAYWHITE)
+    rl::draw_text("Six levels down, then out by the stairs on the last.", 204, 220, 20, .LIGHTGRAY)
+    rl::draw_text("n   a new game", 204, 290, 22, .RAYWHITE)
     if saved {
-        rl::draw_text("c   the saved game", 204, 322, 22, rl::RAYWHITE)
+        rl::draw_text("c   the saved game", 204, 322, 22, .RAYWHITE)
     } else {
-        rl::draw_text("c   the saved game (there is none)", 204, 322, 22, rl::DARKGRAY)
+        rl::draw_text("c   the saved game (there is none)", 204, 322, 22, .DARKGRAY)
     }
-    rl::draw_text("w   watch the autopilot play eight games at once", 204, 354, 22, rl::RAYWHITE)
-    rl::draw_text("Escape   quit", 204, 386, 22, rl::RAYWHITE)
-    rl::draw_text("The hall of fame", 760, 150, 24, rl::GOLD)
+    rl::draw_text("w   watch the autopilot play eight games at once", 204, 354, 22, .RAYWHITE)
+    rl::draw_text("Escape   quit", 204, 386, 22, .RAYWHITE)
+    rl::draw_text("The hall of fame", 760, 150, 24, .GOLD)
     if hall.fame.runs.is_empty() {
-        rl::draw_text("No game has ended yet.", 760, 190, 18, rl::DARKGRAY)
+        rl::draw_text("No game has ended yet.", 760, 190, 18, .DARKGRAY)
     }
     for i, &r in hall.fame.runs.indexed() {
         if i >= 5 {
@@ -578,13 +578,13 @@ fn draw_title(saved: bool, hall: &Hall) {
         }
         let line = format!("{}. {}   {}, {} slain, {} turns", i + 1, r.score, how, r.slain, r.turns)
         rl::draw_text(line.as_cstr(), 760, 190 + i as i32 * 26, 18, if hall.place == i + 1 {
-            rl::GOLD
+            rl::Color::GOLD
         } else {
-            rl::LIGHTGRAY
+            rl::Color::LIGHTGRAY
         })
     }
     if !hall.trouble.is_empty() {
-        rl::draw_text(hall.trouble.as_cstr(), 204, 440, 16, rl::ORANGE)
+        rl::draw_text(hall.trouble.as_cstr(), 204, 440, 16, .ORANGE)
     }
 }
 
@@ -601,7 +601,7 @@ fn draw_small(world: &World, left: i32, top: i32) {
             let color = switch world.map.tile(p) {
                 case Wall { rl::Color{ r: 90, g: 84, b: 110, a: 255 } }
                 case Door { rl::Color{ r: 190, g: 130, b: 60, a: 255 } }
-                case Stairs, Upstairs { rl::WHITE }
+                case Stairs, Upstairs { rl::Color::WHITE }
                 default { rl::Color{ r: 64, g: 64, b: 70, a: 255 } }
             }
             rl::draw_rectangle(left + x * MINI, top + y * MINI, MINI, MINI, shade(color, world.map.is_visible(p)))
@@ -610,7 +610,7 @@ fn draw_small(world: &World, left: i32, top: i32) {
     for &a in world.actors.values() {
         if world.map.is_visible(a.at) {
             let color = if a.is_player() {
-                rl::RAYWHITE
+                rl::Color::RAYWHITE
             } else if a.ally {
                 rl::Color{ r: 110, g: 220, b: 120, a: 255 }
             } else if a.is_peaceful() {
@@ -627,14 +627,14 @@ fn draw_small(world: &World, left: i32, top: i32) {
 #[main_thread]
 fn draw_watch(games: &List<World>, paused: bool) {
     if paused {
-        rl::draw_text("Eight games the autopilot plays at once, paused: Space plays on, R deals eight more, Enter for the title", 40, 24, 18, rl::LIGHTGRAY)
+        rl::draw_text("Eight games the autopilot plays at once, paused: Space plays on, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
     } else {
-        rl::draw_text("Eight games the autopilot plays at once, one on each core: Space pauses, R deals eight more, Enter for the title", 40, 24, 18, rl::LIGHTGRAY)
+        rl::draw_text("Eight games the autopilot plays at once, one on each core: Space pauses, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
     }
     for i, &g in games.indexed() {
         let left = 40 + i as i32 % 4 * (MAP_WIDTH * MINI + 40)
         let top = 70 + i as i32 / 4 * (MAP_HEIGHT * MINI + 120)
-        rl::draw_rectangle_lines(left - 2, top - 2, MAP_WIDTH * MINI + 4, MAP_HEIGHT * MINI + 4, rl::DARKGRAY)
+        rl::draw_rectangle_lines(left - 2, top - 2, MAP_WIDTH * MINI + 4, MAP_HEIGHT * MINI + 4, .DARKGRAY)
         draw_small(&g, left, top)
         let how = switch g.phase {
             case Won { "won" }
@@ -649,9 +649,9 @@ fn draw_watch(games: &List<World>, paused: bool) {
         ]
         for j, &line in lines.indexed() {
             rl::draw_text(line.as_cstr(), left, top + MAP_HEIGHT * MINI + 10 + j as i32 * 20, 16, if j == 0 {
-                rl::RAYWHITE
+                rl::Color::RAYWHITE
             } else {
-                rl::LIGHTGRAY
+                rl::Color::LIGHTGRAY
             })
         }
     }
@@ -687,14 +687,14 @@ fn last_blow(world: &World) -> String {
 #[main_thread]
 fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
     rl::draw_rectangle(40, 30, 700, 230, rl::Color{ r: 10, g: 10, b: 20, a: 225 })
-    rl::draw_rectangle_lines(40, 30, 700, 230, rl::GRAY)
+    rl::draw_rectangle_lines(40, 30, 700, 230, .GRAY)
     let won = world.phase == Phase::Won
     let headline = if won {
         String("You escaped the dungeon.")
     } else {
         format!("You died on level {}.", world.depth)
     }
-    rl::draw_text(headline.as_cstr(), 56, 44, 28, rl::RAYWHITE)
+    rl::draw_text(headline.as_cstr(), 56, 44, 28, .RAYWHITE)
     let mut done = 0
     for &q in world.quests {
         if q.done {
@@ -718,9 +718,9 @@ fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
         }),
     ]
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), 56, 88 + i as i32 * 26, 18, rl::LIGHTGRAY)
+        rl::draw_text(line.as_cstr(), 56, 88 + i as i32 * 26, 18, .LIGHTGRAY)
     }
-    rl::draw_text("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, rl::GRAY)
+    rl::draw_text("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, .GRAY)
 }
 
 /// A frame, drawn, whichever screen is up. It asks the heap for nothing (spec §14.6): every
@@ -746,7 +746,7 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) 
                     draw_mark(world, ui)
                 }
                 case ChooseWand {
-                    rl::draw_text("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
+                    rl::draw_text("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
                 }
                 case Console {
                     draw_console(world, ui)
@@ -769,7 +769,7 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) 
         case Watch(&w) {
             draw_watch(&w.games, w.paused)
             let turns = format!("{} turns played, on every core", WATCHED_TURNS.load())
-            rl::draw_text(turns.as_cstr(), 40, HEIGHT - 30, 16, rl::GRAY)
+            rl::draw_text(turns.as_cstr(), 40, HEIGHT - 30, 16, .GRAY)
         }
     }
     rl::end_drawing()
@@ -792,16 +792,16 @@ fn step_for(ch: char) -> Point? {
 /// The step an arrow key pressed this frame asks for.
 #[main_thread]
 fn arrow_step() -> Point? {
-    if rl::is_key_pressed(rl::KEY_LEFT) {
+    if rl::is_key_pressed(.KEY_LEFT) {
         return Point{ x: -1, y: 0 }
     }
-    if rl::is_key_pressed(rl::KEY_RIGHT) {
+    if rl::is_key_pressed(.KEY_RIGHT) {
         return Point{ x: 1, y: 0 }
     }
-    if rl::is_key_pressed(rl::KEY_UP) {
+    if rl::is_key_pressed(.KEY_UP) {
         return Point{ x: 0, y: -1 }
     }
-    if rl::is_key_pressed(rl::KEY_DOWN) {
+    if rl::is_key_pressed(.KEY_DOWN) {
         return Point{ x: 0, y: 1 }
     }
     return none
@@ -878,7 +878,7 @@ fn read_action(
             return read_console(ui)
         }
         case ChooseWand {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
@@ -891,7 +891,7 @@ fn read_action(
             return none
         }
         case Look {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
@@ -908,11 +908,11 @@ fn read_action(
             return none
         }
         case Aim {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
-            if rl::is_key_pressed(rl::KEY_TAB) {
+            if rl::is_key_pressed(.KEY_TAB) {
                 let found = world.targets(aim_range(world, ui))
                 if !found.is_empty() {
                     ui.target = (ui.target + 1) % found.len()
@@ -920,7 +920,7 @@ fn read_action(
                 }
                 return none
             }
-            if rl::is_key_pressed(rl::KEY_ENTER) {
+            if rl::is_key_pressed(.KEY_ENTER) {
                 ui.mode = Mode::Play
                 return switch ui.aiming {
                     case Bow { Action::Fire{ at: ui.cursor } }
@@ -946,11 +946,11 @@ fn read_action(
 /// Escape closes the console. It stays open after a line is run, to show what it said.
 #[main_thread]
 fn read_console(ui: &mut Ui) -> Action? kills ui.last, ui.line {
-    if rl::is_key_pressed(rl::KEY_ESCAPE) {
+    if rl::is_key_pressed(.KEY_ESCAPE) {
         ui.mode = Mode::Play
         return none
     }
-    if rl::is_key_pressed(rl::KEY_ENTER) {
+    if rl::is_key_pressed(.KEY_ENTER) {
         let text = String(ui.line.trim())
         ui.line.clear()
         if text.is_empty() {
@@ -959,10 +959,10 @@ fn read_console(ui: &mut Ui) -> Action? kills ui.last, ui.line {
         ui.last = text.clone()
         return Action::Command{ text: text }
     }
-    if rl::is_key_pressed(rl::KEY_BACKSPACE) || rl::is_key_pressed_repeat(rl::KEY_BACKSPACE) {
+    if rl::is_key_pressed(.KEY_BACKSPACE) || rl::is_key_pressed_repeat(.KEY_BACKSPACE) {
         let _ = ui.line.pop()
     }
-    if rl::is_key_pressed(rl::KEY_UP) {
+    if rl::is_key_pressed(.KEY_UP) {
         ui.line = ui.last.clone()
     }
     // Every character typed since the last frame, which may be more than one.
@@ -1010,13 +1010,13 @@ fn read_play(
     ui: &mut Ui,
     next: &mut Screen?
 ) -> Action? kills ui.aiming, next, ui.line@text {
-    if rl::is_key_down(rl::KEY_TAB) {
+    if rl::is_key_down(.KEY_TAB) {
         return world.autopilot()
     }
     if let dir = arrow_step() {
         return Action::Step{ dir: dir }
     }
-    if rl::is_key_pressed(rl::KEY_ENTER) {
+    if rl::is_key_pressed(.KEY_ENTER) {
         return Action::Descend{}
     }
     let ch = typed() or return none
@@ -1107,7 +1107,7 @@ fn update(
     let mut next: Screen? = none
     switch screen {
         case Title {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ESCAPE) {
                 return false
             }
             let ch = typed() or return true
@@ -1129,14 +1129,14 @@ fn update(
             // Letters, not function keys, which a browser keeps for itself: F5 reloads the
             // page. Only in play, so a line typed into the console saves nothing.
             if ui.mode == Mode::Play {
-                if rl::is_key_pressed(rl::KEY_S) {
+                if rl::is_key_pressed(.KEY_S) {
                     save_or_say(world, save_path)
                 }
-                if rl::is_key_pressed(rl::KEY_R) {
+                if rl::is_key_pressed(.KEY_R) {
                     load_or_say(world, save_path)
                     ui = Ui{}
                 }
-                if rl::is_key_pressed(rl::KEY_V) {
+                if rl::is_key_pressed(.KEY_V) {
                     ui.fields = next_field(ui.fields)
                 }
             }
@@ -1148,7 +1148,7 @@ fn update(
             }
         }
         case Pack {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ESCAPE) {
                 next = Screen::Playing{}
             } else if let ch = typed() {
                 if ch == 'i' {
@@ -1165,21 +1165,21 @@ fn update(
             }
         }
         case Quests {
-            if rl::is_key_pressed(rl::KEY_ESCAPE) || typed() == 'q' {
+            if rl::is_key_pressed(.KEY_ESCAPE) || typed() == 'q' {
                 next = Screen::Playing{}
             }
         }
         case Over(&mut o) {
             let total = world.history.len()
-            if rl::is_key_pressed(rl::KEY_SPACE) {
+            if rl::is_key_pressed(.KEY_SPACE) {
                 o.paused = !o.paused
             }
-            if rl::is_key_pressed(rl::KEY_RIGHT) && o.step < total {
+            if rl::is_key_pressed(.KEY_RIGHT) && o.step < total {
                 o.paused = true
                 o.replay.act(world.history[o.step].clone())
                 o.step += 1
             }
-            if rl::is_key_pressed(rl::KEY_LEFT) && o.step > 0 {
+            if rl::is_key_pressed(.KEY_LEFT) && o.step > 0 {
                 o.paused = true
                 o.step -= 1
                 o.replay = replay_to(world, o.step)
@@ -1192,9 +1192,9 @@ fn update(
                     }
                 }
             }
-            if rl::is_key_pressed(rl::KEY_ENTER) {
+            if rl::is_key_pressed(.KEY_ENTER) {
                 next = Screen::Title{}
-            } else if rl::is_key_pressed(rl::KEY_R) {
+            } else if rl::is_key_pressed(.KEY_R) {
                 seed += 1
                 world = World(seed)
                 ui = Ui{}
@@ -1202,11 +1202,11 @@ fn update(
             }
         }
         case Watch(&mut w) {
-            if rl::is_key_pressed(rl::KEY_ENTER) || rl::is_key_pressed(rl::KEY_ESCAPE) {
+            if rl::is_key_pressed(.KEY_ENTER) || rl::is_key_pressed(.KEY_ESCAPE) {
                 next = Screen::Title{}
-            } else if rl::is_key_pressed(rl::KEY_R) {
+            } else if rl::is_key_pressed(.KEY_R) {
                 w.games = deal(seed)
-            } else if rl::is_key_pressed(rl::KEY_SPACE) {
+            } else if rl::is_key_pressed(.KEY_SPACE) {
                 w.paused = !w.paused
             }
             if !w.paused {
@@ -1244,7 +1244,7 @@ fn main() {
     defer rl::close_window()
     rl::set_target_fps(60)
     // Escape puts away the pack and the mark, and quits only from the title.
-    rl::set_exit_key(0)
+    rl::set_exit_key(.KEY_NULL)
 
     let save_path = Path("saves") / "roguelike.txt"
     // The hall of fame's file is its keeper's, on a thread of its own, which stops when the
