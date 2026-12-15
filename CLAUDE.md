@@ -331,12 +331,18 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
     reading its diff, and never one that pins something the test is not about.
 - **A change to where memory goes is measured before it is committed** (the user's rule,
   2026-12-10). That is `std/memory`, the pages natives in `dz_c`'s runtime, or placement in
-  `dz_flow`. Run `python3 tools/bench_ab.py`, which compares the last commit with the working
-  tree over the whole bench suite: time, peak MiB and page faults, about 3 minutes. Add
-  `--instructions` on Linux when the machine is busy. Put its table in the task file, and
-  explain or fix every row it marks worse; never leave one. Each such change used to be
-  measured on the program that motivated it, and what it cost the others turned up days
-  later: T-0522 cost `json` 2% (T-0547) and every slotted array 2 MiB on Linux (T-0551).
+  `dz_flow`. Work on the program that motivated the change, with a unit test or `dz
+  placements --heap` on it, which take seconds; benchmark only at the end. Then run `python3
+  tools/bench_ab.py`, which compares the last commit with the working tree over the bench
+  suite: it generates every program's C with both compilers and times only those whose C
+  differs (the same C is the same program; `--all` times them anyway), for time, peak MiB
+  and page faults. Add `--instructions` on Linux only when the machine is busy (`uptime`):
+  it runs each program again under callgrind, about twice the time (the user's call,
+  2026-12-15, after two full runs timed sixteen programs a change could not reach). Put its
+  table in the task file, and explain or fix every row it marks worse; never leave one.
+  Each such change used to be measured on the program that motivated it alone, and what it
+  cost the others turned up days later: T-0522 cost `json` 2% (T-0547) and every slotted
+  array 2 MiB on Linux (T-0551).
   Windows is the main target: a change made elsewhere that touches the region allocator
   says in its task that it has not been measured there. A change to what goes on the heap
   or in a shared region also changes `dz_flow`'s

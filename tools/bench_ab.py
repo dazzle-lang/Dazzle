@@ -23,6 +23,13 @@ default), flags and alignment as `bench_programs.py` does.
 `ecs_frames` runs in each of its forms (`forms_args.txt`) as a row of its own: its world in a
 region showed what its default form, lent to threads, did not (T-0522, T-0551).
 
+A program whose generated C is the same from both compilers is not timed: the same C is the
+same program, so nothing can have moved, and a change to placement usually reaches only the
+few programs that meet its case. Same means byte for byte but for `#line` directives and the
+line numbers of panic locations, which a change moving lines of `std` shifts. `--all` times
+every program anyway. So the work is: try the change on the program that motivated it, then
+run this, which times only what the change reached.
+
 A row is marked when its median and its fastest run both moved by more than 2% the same way,
 memory by half a MiB and 2%, or faults by a tenth and 500. It exits 1 when the two compilers' programs
 print different checksums: then they compute different things. A full run of the suite, 7
@@ -82,6 +89,19 @@ def compiler(spec):
     finally:
         run(["git", "worktree", "remove", "--force", str(src)], cwd=ROOT)
     return kept, name
+
+
+# What a change that moves no code still changes in the C: where each line came from.
+WHERE = re.compile(rb"^(#line |static const dz_SourceLocation )")
+
+
+def generated_c(project):
+    """The program's C as one text, without what only says where its lines came from."""
+    out = []
+    for f in sorted((project / "build" / "c").glob("*.[ch]")):
+        out.append(f.name.encode())
+        out.extend(l for l in f.read_bytes().splitlines() if not WHERE.match(l))
+    return b"\n".join(out)
 
 
 def build(dz, program, tag, cxx):
@@ -210,6 +230,8 @@ def main():
                     help="the C compiler both build with (default: clang)")
     ap.add_argument("--instructions", action="store_true",
                     help="count instructions with callgrind too (Linux, valgrind)")
+    ap.add_argument("--all", action="store_true",
+                    help="time programs whose C is the same from both compilers too")
     ap.add_argument("programs", nargs="*", help="programs of tests/bench_programs (default: all)")
     args = ap.parse_args()
     if args.instructions and not shutil.which("valgrind"):
@@ -227,22 +249,31 @@ def main():
     print(f"before: {base_name}\nafter:  {head_name}\n{len(programs)} programs, {args.runs} "
           f"runs a side, {args.cc}; load {bp.load()}", file=sys.stderr, flush=True)
 
-    rows, started = [], time.monotonic()
+    rows, same, started = [], [], time.monotonic()
     for i, program in enumerate(programs):
         a = build(base, program, "base", cxx)
         b = build(head, program, "head", cxx)
+        if not args.all and generated_c(WORK / "base" / program) == generated_c(
+                WORK / "head" / program):
+            same.append(program)
+            print(f"{program}: same C, not timed", file=sys.stderr, flush=True)
+            continue
         for name, extra in forms(program):
             rows.append(compare(name, [str(a), *extra], [str(b), *extra], args.runs, measure,
                                 args.instructions))
             print(f"{name}: {marks(rows[-1]) or 'no change'}", file=sys.stderr, flush=True)
-        if i == 0 and len(programs) > 1:
+        if len(rows) == len(forms(program)) and i + 1 < len(programs):
             took = time.monotonic() - started
-            print(f"  ({took:.0f} s; about {took * (len(programs) - 1) / 60:.0f} min for the "
-                  "rest, more for the slower programs)", file=sys.stderr, flush=True)
+            print(f"  ({took:.0f} s; at most about {took * (len(programs) - i - 1) / 60:.0f} min "
+                  "for the rest, more for the slower programs, less for each whose C is the "
+                  "same)", file=sys.stderr, flush=True)
 
     print(f"\nBefore: {base_name}. After: {head_name}. {args.cc}, --release, median of "
           f"{args.runs} runs a side, alternating; load {bp.load()} at the end.\n")
-    print(table(rows, args.instructions))
+    if rows:
+        print(table(rows, args.instructions))
+    if same:
+        print(f"\nThe same C from both compilers, so not timed: {', '.join(same)}.")
     if not all(r["agree"] for r in rows):
         sys.exit("\nthe two compilers' programs printed different checksums")
 
