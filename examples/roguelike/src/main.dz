@@ -161,6 +161,22 @@ fn still_shown(s: &Spark) -> bool {
     return s.age < SPARK_FRAMES
 }
 
+/// Whether an arrow or a bolt is still in the air. The window lets it land before it takes
+/// the next action, so a shot is seen to fly before what it did is followed by more.
+fn in_the_air(sparks: &List<Spark>) -> bool {
+    for &s in sparks {
+        switch s.event {
+            case Flew {
+                if s.age < FLIGHT_FRAMES {
+                    return true
+                }
+            }
+            default {}
+        }
+    }
+    return false
+}
+
 /// Where a missile that left `from` for `to` is, `age` frames on, in pixels.
 fn in_flight(from: Point, to: Point, age: i32) -> (i32, i32) {
     let t = age.min(FLIGHT_FRAMES)
@@ -193,8 +209,7 @@ fn rising(text: &String, at: Point, age: i32, color: rl::Color) {
 
 /// The sparks over the map: a number rising from whoever was hurt or healed, a word where a
 /// blow went wide, a cross where someone died, and missiles in flight. Drawn every frame,
-/// so it asks the heap for nothing: what it formats is its own region's.
-#[no_heap]
+/// under `draw`'s `#[no_heap]`: what it formats is its own region's.
 #[main_thread]
 fn draw_sparks(sparks: &List<Spark>) {
     for &s in sparks {
@@ -711,6 +726,10 @@ fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
     rl::DrawText("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, rl::GRAY)
 }
 
+/// A frame, drawn, whichever screen is up. It asks the heap for nothing (spec §14.6): every
+/// line it formats, and every list the rules build for it (the quests, the bands in sight,
+/// a shot's path), is in the region of the function that made it.
+#[no_heap]
 #[main_thread]
 fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) {
     rl::BeginDrawing()
@@ -1120,8 +1139,11 @@ fn update(
             if rl::IsKeyPressed(rl::KEY_F3) {
                 ui.fields = next_field(ui.fields)
             }
-            if let action = read_action(world, ui, &mut next) {
-                world.act(action)
+            // A missile lands before the next action, the autopilot's included.
+            if !in_the_air(&ui.sparks) {
+                if let action = read_action(world, ui, &mut next) {
+                    world.act(action)
+                }
             }
         }
         case Pack {

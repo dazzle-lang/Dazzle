@@ -56,7 +56,9 @@ action like any other, so a saved game and a replay carry it.
 
 Over the map, what each action did is shown for half a second: a number rising from whoever
 was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and
-bolts in flight, each bolt the colour of its kind.
+bolts in flight, each bolt the colour of its kind. A shot lands before the next action is
+taken. A frame asks the heap for nothing, which `#[no_heap]` on `draw` has the compiler
+check.
 
 Once the game is over, it says what the game scored and the place it took in the hall, if
 any. Space pauses its replay, the left and right arrows step it back and on, `R` starts a

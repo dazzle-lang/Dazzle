@@ -1,5 +1,6 @@
 // The roguelike's window loop without the window (T-0312): the autopilot plays, starting a
-// new game when one ends, and every turn the frame is "drawn" `frames` times as
+// new game when one ends, and every turn the frame is "drawn" `frames` times (eight at
+// least when the turn shot something, while it flies), each draw `#[no_heap]`, as
 // `examples/roguelike/src/main.dz` draws it, building the same strings, whose lengths go
 // into a checksum instead of to raylib. Each game begins under the title, and when it ends
 // it is played again from its seed, `REPLAY_SPEED` actions a frame, the replay a second
@@ -79,6 +80,24 @@ fn still_shown(s: &Spark) -> bool {
     return s.age < SPARK_FRAMES
 }
 
+/// How many frames a missile takes to fly, as the window flies it: a turn whose action
+/// shot something is drawn at least this many times, since the window takes no action
+/// until it lands.
+const FLIGHT_FRAMES: i64 = 8
+
+/// Whether the last action sent an arrow or a bolt flying.
+fn shot(events: &List<Event>) -> bool {
+    for &e in events {
+        switch e {
+            case Flew {
+                return true
+            }
+            default {}
+        }
+    }
+    return false
+}
+
 /// A frame's ageing of the sparks, as the window's `age_sparks`.
 fn age_sparks(sparks: &mut List<Spark>) kills sparks@items, sparks[*] {
     for &mut s in sparks {
@@ -87,8 +106,8 @@ fn age_sparks(sparks: &mut List<Spark>) kills sparks@items, sparks[*] {
     sparks.retain(still_shown)
 }
 
-/// The sparks over the map, as the window's `draw_sparks` makes their words, and in no
-/// more memory than it may.
+/// The sparks over the map, as the window's `draw_sparks` makes their words. Each `draw_`
+/// here is `#[no_heap]`, as the window's `draw` is, which calls them all.
 #[no_heap]
 fn draw_sparks(sparks: &List<Spark>) -> usize {
     let mut sum: usize = 0
@@ -113,6 +132,7 @@ fn glyph(ch: char) -> usize {
     return text.len()
 }
 
+#[no_heap]
 fn draw_map(world: &World) -> usize {
     let mut sum: usize = 0
     for y in 0..world.map.height {
@@ -154,6 +174,7 @@ fn draw_map(world: &World) -> usize {
     return sum
 }
 
+#[no_heap]
 fn draw_panel(world: &World) -> usize {
     let hero = world.hero()
     let lines = [
@@ -172,6 +193,9 @@ fn draw_panel(world: &World) -> usize {
         let line = format!("{} ({})", effect_name(l.effect), l.turns)
         sum += line.len()
     }
+    for &line in world.bands_in_sight() {
+        sum += line.len()
+    }
     for i, &item in hero.pack.indexed() {
         let held = (hero.wielded or PACK_SIZE) == i || (hero.worn or PACK_SIZE) == i || (hero.launcher or PACK_SIZE) == i
         let line = format!("{} {}{}", i + 1, item.label(), if held {
@@ -185,6 +209,7 @@ fn draw_panel(world: &World) -> usize {
 }
 
 /// The console over the map: the log's last lines and the line being typed.
+#[no_heap]
 fn draw_console(world: &World, line: &String) -> usize {
     let mut sum: usize = 0
     for &said in world.log.recent(CONSOLE_LINES) {
@@ -218,6 +243,7 @@ fn type_command(
 }
 
 /// The title's lines, which change only with whether there is a saved game.
+#[no_heap]
 fn draw_title(saved: bool) -> usize {
     let mut sum = "Roguelike".len() + "Six levels down, then out by the stairs on the last.".len()
     sum += "n   a new game".len() + "Escape   quit".len()
@@ -246,6 +272,7 @@ fn last_blow(world: &World) -> String {
 }
 
 /// How the game ended, over its replay, `step` actions in.
+#[no_heap]
 fn draw_over(world: &World, step: usize, paused: bool) -> usize {
     let won = world.phase == Phase::Won
     let headline = if won {
@@ -363,7 +390,13 @@ fn main() {
         for &e in world.events {
             sparks.push(Spark{ event: e })
         }
-        for _ in 0..frames {
+        // A shot is drawn in flight until it lands, as the window holds the next action.
+        let shown = if frames > 0 && shot(&world.events) {
+            frames.max(FLIGHT_FRAMES)
+        } else {
+            frames
+        }
+        for _ in 0..shown {
             age_sparks(&mut sparks)
             sum += draw_map(&world) + draw_panel(&world) + draw_sparks(&sparks)
             drawn += 1

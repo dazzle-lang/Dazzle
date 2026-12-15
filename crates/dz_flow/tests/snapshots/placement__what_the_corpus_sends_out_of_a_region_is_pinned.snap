@@ -386,11 +386,11 @@ tests/bench_programs/load_once
 tests/bench_programs/parse_then_build
   src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/roguelike_frames
-  src/main.dz:288:21 World  shared region: `replay`, lent to another thread
-  src/main.dz:322:21 World  shared region: `main`, lent to another thread
-  src/main.dz:341:21 World  heap: assigned to `world` on every pass of a loop
-  src/main.dz:357:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:360:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:315:21 World  shared region: `replay`, lent to another thread
+  src/main.dz:349:21 World  shared region: `main`, lent to another thread
+  src/main.dz:368:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:384:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:387:21 World  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 

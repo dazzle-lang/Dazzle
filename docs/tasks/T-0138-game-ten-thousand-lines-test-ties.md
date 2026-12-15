@@ -11,25 +11,30 @@ area: language
 thousand lines, then played in a browser ([T-0506](T-0506-roguelike-in-browser.md)). It was
 in the 0.3 plan from 2026-11-29, as its seventh part, and carried through 0.4
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 6,500 lines of the 10,000 so far (with its sim and frame loop, 2026-12-07).
+`examples/roguelike`: **9,742 lines, the game and the window, and 11,021 with the sim and
+the frame loop** (2026-12-15), so the ten thousand is reached.
 
-**Where it stands (checked 2026-12-07).** The three features of "Next, from 2026-11-30"
-below are all done (quests, aimed spells, menus and the replay). What that section left:
+**Where it stands (checked 2026-12-15).** The six features of "Next, from 2026-12-06" are
+built: 1 to 4 from 2026-12-06 to 2026-12-11 as that section planned; 5 (events) and 6
+(allies) on 2026-12-13, inside "Every feature, where a game wants it", each as a feature of
+the language the game had not used; and the rest of 5 on 2026-12-15, "The whole frame
+`#[no_heap]`" below. What the plan's 5 and 6 named and the game still does not do:
 
-1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C.
-   **Done 2026-12-06**, "The build, measured" below.
-2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
-   (the section's "Where to stop"). **Done 2026-12-06**: "Next, from 2026-12-06" below, six
-   features, built in its order.
-3. **Features 1 to 4 of it are done** (2026-12-06 to 2026-12-11; the fourth is "Breeds and
-   gear from data" below). **Next is feature 5, animations from a turn's events**, then 6,
-   each as that section's "How" says, with `tools/bench_regions.py --quick roguelike_frames`
-   and the sim under ASan and UBSan (the commands are in "A console of commands") run after
-   each. Feature 5 changes what a frame does, so measure the frame loop's peak at the commit
-   before it on the same day first, with `peak` over ten alternating runs as "Breeds and gear
-   from data" did: `bench_regions`' two runs are inside the noise. `cargo test -p dz --test run`'s
-   `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`, "`dz build` ran CMake
-   again", failed on this machine before T-0452 and is not the game's.
+- **From 6: a view struct over two entries of one `SlotMap`** (`struct Party` holding the
+  player and an ally at once, `&mut` to both), which the plan called the finding. The hound
+  was built without it: `ally_turn`, `strike` and `hurt` take keys and look each actor up
+  in turn, so nothing held two at once. A hireling bought in a shop, and the ally on the
+  panel, were not built either.
+- **From 5: a level's change and a spell's cells as events.** `Event` has blows, misses,
+  deaths, healings and missiles.
+
+**Next is the section's "Where to stop"**: measure the build again ("The build, measured"),
+now at 11,021 lines, and the frame loop's memory, then write the next "Next", or close this
+task once the user says the game is done. The checks each feature ran are in "A console of
+commands" (the sim under ASan and UBSan) and "Breeds and gear from data" (the frame loop's
+peak over ten alternating runs, since `bench_regions`' two runs are inside the noise).
+`cargo test -p dz --test run`'s `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`,
+"`dz build` ran CMake again", failed on this machine before T-0452 and is not the game's.
 
 The game's history below was written while Dazzle compiled through C++; where it says a
 construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
@@ -56,7 +61,8 @@ too.
 | The hall of fame: the best games, in a file a keeper thread owns | `examples/roguelike/game/src/fame.dz`; `Hall`, `hear_keeper`, the title's and the game-over box's lines, `WATCHED_TURNS` in the window (`src/main.dz`); the sim's `fame` |
 | Inspect: the console shows any value field by field, through the type table | `examples/roguelike/game/src/inspect.dz`; the console's `inspect` (`console.dz`) |
 | Odds: what is found and what stands in a room, drawn by weights that shift with depth | `examples/roguelike/game/src/odds.dz` and `game/data/odds.txt`; drawn in `random_item` (`item.dz`) and `place_fixtures` (`fixture.dz`), `odds` on `World` (`world.dz`), the console's `odds` (`console.dz`) |
-| Events: what each action did, a list of a `union`'s values, shown as sparks over the map | `examples/roguelike/game/src/events.dz`; `events` on `World`, emptied in `act` (`world.dz`), written in `strike`, `hurt` and `slay` (`combat.dz`), `shoot` and `zap` (`ranged.dz`), `think` (`ai.dz`), `mend` (`tactics.dz`), `bestow` (`fixture.dz`) and drinking (`pack.dz`); `Spark`, `age_sparks` and the `#[no_heap]` `draw_sparks` in the window (`src/main.dz`) and the frame bench |
+| Events: what each action did, a list of a `union`'s values, shown as sparks over the map | `examples/roguelike/game/src/events.dz`; `events` on `World`, emptied in `act` (`world.dz`), written in `strike`, `hurt` and `slay` (`combat.dz`), `shoot` and `zap` (`ranged.dz`), `think` (`ai.dz`), `mend` (`tactics.dz`), `bestow` (`fixture.dz`) and drinking (`pack.dz`); `Spark`, `age_sparks` and `draw_sparks` in the window (`src/main.dz`) and the frame bench; `in_the_air`, which `update` asks before it takes an action, and the frame bench's `shot` |
+| The frame drawn with nothing on the heap: `#[no_heap]` on the window's `draw`, which reaches every screen's drawing, and on the frame bench's `draw_` functions | `draw` in `examples/roguelike/src/main.dz`; `tests/bench_programs/roguelike_frames/src/main.dz`; the check is `crates/dz_flow/src/no_heap.rs` |
 | Allies: a `Cage`, a fifth kind of `Fixture`, whose hound follows the player, fights at their side, and goes down the stairs with them | `examples/roguelike/game/src/allies.dz`; `ally` and `Mind::Following` in `actor.dz`, `ally_turn` from `think` (`ai.dz`), both sides in `step`, `strike`, `hurt` and `slay` (`combat.dz`), `gather_party` and `bring_party` from `leave_level`, `build_level` and `enter_kept` (`world.dz`), version 9 of a save (`save.dz`) |
 | The game's macros: `say!` for a log line, `#table` for a function that is a table of an enum's variants | `examples/roguelike/game/src/macros.dz` |
 
@@ -370,6 +376,62 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## The whole frame `#[no_heap]`, and shots that land (2026-12-15)
+
+The rest of feature 5 of "Next, from 2026-12-06", whose events and sparks were built on
+2026-12-13 with `#[no_heap]` on `draw_sparks` alone. The window's `draw`, which draws every
+screen (the title, the map, the panel, the log, the pack, the quests, the aiming mark, the
+console, the game-over box over its replay and the eight watched games), is `#[no_heap]`,
+and so it is checked that nothing it does or calls, through `World::describe`,
+`quest_lines`, `bands_in_sight`, `path`, `Item::label` and the rest of the rules it reads,
+allocates on the heap; `draw_sparks`' own mark went, `draw` covering it. And the window
+takes no action while an arrow or a bolt is in the air (`in_the_air`, read in `update`), the
+autopilot's included, so a shot is seen to land before what it did is followed by more.
+`roguelike_frames` does both: its five `draw_` functions are `#[no_heap]`, its panel reads
+the bands in sight as the window's does, and a turn that shot something is drawn eight
+frames, at least, as the window draws it while the missile flies. The rules did not change.
+The window 1,243 lines to 1,265, the frame loop 376 to 409.
+
+**What the language did.** **Valid code refused, a compiler bug**,
+[T-0668](T-0668-no-heap-refuses-call-function-that.md), fixed first in a commit of its own:
+`#[no_heap]` on `draw` was `DZ0437` at three calls, `bands_in_sight`, `quest_lines` and
+`path`, each labelled "a copy, built on the heap" on its `return out`. Placement builds each
+of those lists where the caller keeps it and the C builds it in the caller's result, so no
+copy is made; the check took a returned local as a copy where placement takes it as moved.
+`draw_sparks` had held on the first try only because it calls no function of the game's that
+builds a value. Once fixed, the whole frame checked with no change to it: 600 lines of
+drawing and every function of the rules they reach, which `format!` and build lists and
+strings, all in a region. Nothing else hurt.
+
+**The three questions.** `dz fix` wrote nothing: the window gained one function,
+`in_the_air`, and the frame loop one, `shot`, neither with a clause, and no signature
+changed. No `DZ0413`. No field of `World` was added. Clauses counted with
+`tools/clause_count.py` before and after over the game, the window, the sim and the frame
+loop: 464 functions to 466, 123 with a clause both times.
+
+**The checks.** The frame loop, built at 6cd9a719 the same day before the change and after
+it, heap and regions, the four run alternating twenty times each (`2000 4`) from a small C
+launcher, `fork`, `exec`, `wait4` (a launcher in Python counts its own 11 MB in the child's
+peak, which it has before the `exec`): **peak the same**. On a machine at load 11, heap
+3,496 KB before and 3,532 after, regions 3,618 and 3,656, each build ranging over 0.4 to
+0.5 MB from run to run; at load 20 to 30, before the other sessions' tests ended, the gap
+read 100 to 200 KB, and builds without the bands line, without the hold, or without the
+`#[no_heap]` marks each read the same as the change, while the unchanged source rebuilt
+was byte for byte the build before. Time 1 to 4% more, the frame loop drawing 8,696 frames
+where it drew 8,076. `bench_regions --quick roguelike_frames` at load 8: regions against
+heap 1.013 with clang and 1.004 with gcc, not slower, peak 3.2 / 3.4 MiB and 3.0 / 3.3, within
+10%; run first at load 28 it said 1.056 and 1.121, which the second run did not repeat. **A
+frame allocates nothing on the heap**: under valgrind the frame loop's 2,000 turns make 691
+to 699 heap allocations at no frames and at 8,696, the count moving from run to run and not
+with the frames; 155 of its turns shot something and were drawn eight frames. The sim is
+untouched, the rules being so; `cargo test --workspace` passes whole (T-0668's commit), and
+`cargo test -p dz --test run` with this, 111 tests, `every_example_builds` and the sim's
+`expected.txt` among them. `dz check` of the game, the window, the sim and the frame loop
+shows no warning, and `dz fmt` is clean on the window and the frame loop. The window, by
+eye on display `:0`: a crossbow and a goblin given through the console, the bow readied and
+fired with `f` and Enter, the arrow caught halfway to the goblin, then its damage rising
+where it landed, and the autopilot, held on Tab, playing on after it.
 
 ## Breeds and gear from data (2026-12-11)
 
