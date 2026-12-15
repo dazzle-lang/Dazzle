@@ -1641,9 +1641,11 @@ impl Analysis<'_> {
         // apart only where `c - d` is no multiple of 2^width: `i + 18446744073709551615` is
         // `i - 1` on a `usize`. An offset under half that span keeps any two apart, and is
         // every offset a program writes; a larger one is no key at all (T-0390).
+        // The narrowest target's width, so two keys apart here are apart on every target,
+        // and this analysis need not know which it is building for (T-0660).
         let span = match self.body.ty(index) {
             Ty::Int(t) => {
-                let (lo, hi) = t.range();
+                let (lo, hi) = t.range(32);
                 hi - lo + 1
             }
             _ => 0,

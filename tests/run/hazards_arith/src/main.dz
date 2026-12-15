@@ -273,11 +273,21 @@ fn ranges() {
     for _ in id_i64(9223372036854775806)..=id_i64(9223372036854775807) {
         n += 1
     }
-    for _ in id_usize(18446744073709551614)..=id_usize(18446744073709551615) {
-        n += 1
-    }
-    for _ in id_isize(9223372036854775806)..=id_isize(9223372036854775807) {
-        n += 1
+    // A pointer-sized type's last values are the target's (T-0660): 32 bits on the web.
+    #if POINTER_64 {
+        for _ in id_usize(18446744073709551614)..=id_usize(18446744073709551615) {
+            n += 1
+        }
+        for _ in id_isize(9223372036854775806)..=id_isize(9223372036854775807) {
+            n += 1
+        }
+    } #else {
+        for _ in id_usize(4294967294)..=id_usize(4294967295) {
+            n += 1
+        }
+        for _ in id_isize(2147483646)..=id_isize(2147483647) {
+            n += 1
+        }
     }
     println!("widths {}", n)
     let mut last = id_u8(0)

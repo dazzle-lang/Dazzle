@@ -5130,7 +5130,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.held(place, v)
             }
             ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::Cast { .. }
-                if let Some(v) = folded_int(self.body, e) =>
+                if let Some(v) = folded_int(self.body, e, self.g.ws.target.pointer_bits()) =>
             {
                 int_literal(v, &ty)
             }
@@ -6122,7 +6122,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Tuple(ts) => Some(ts.len() as i128),
                 _ => Some(1),
             },
-            _ => folded_int(self.body, e),
+            _ => folded_int(self.body, e, self.g.ws.target.pointer_bits()),
         }
     }
 
@@ -7980,10 +7980,11 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
 /// does not fit (C4310), which `/WX` makes an error, so `300 as i8` and a `u8`'s `255 + 1`
 /// are written as the value they make rather than as the cast. Division and remainder are
 /// left out: they can panic, and the runtime names where.
-fn folded_int(body: &Body, e: ExprId) -> Option<i128> {
+/// `pointer_bits` is the target's, the width `usize` and `isize` wrap at (T-0660).
+fn folded_int(body: &Body, e: ExprId, pointer_bits: u32) -> Option<i128> {
     let ex = body.expr(e);
     let wrapped = |v: i128| match ex.ty {
-        Ty::Int(i) => Some(wrap_int(v, i)),
+        Ty::Int(i) => Some(wrap_int(v, i, pointer_bits)),
         _ => None,
     };
     match &ex.kind {
@@ -7991,17 +7992,22 @@ fn folded_int(body: &Body, e: ExprId) -> Option<i128> {
             Ty::Int(_) | Ty::IntLit => Some(*v),
             _ => None,
         },
-        ExprKind::Unary { op: UnaryOp::Neg, operand } => wrapped(-folded_int(body, *operand)?),
-        ExprKind::Unary { op: UnaryOp::BitNot, operand } => wrapped(!folded_int(body, *operand)?),
+        ExprKind::Unary { op: UnaryOp::Neg, operand } => {
+            wrapped(-folded_int(body, *operand, pointer_bits)?)
+        }
+        ExprKind::Unary { op: UnaryOp::BitNot, operand } => {
+            wrapped(!folded_int(body, *operand, pointer_bits)?)
+        }
         ExprKind::Cast { operand, .. } => match body.expr(*operand).ty {
-            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand)?),
+            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand, pointer_bits)?),
             _ => None,
         },
         ExprKind::Binary { op, lhs, rhs } => {
             let Ty::Int(i) = ex.ty else { return None };
-            let (a, b) = (folded_int(body, *lhs)?, folded_int(body, *rhs)?);
+            let (a, b) =
+                (folded_int(body, *lhs, pointer_bits)?, folded_int(body, *rhs, pointer_bits)?);
             // Wrapping in 128 bits keeps the low 64 exact, which is all `wrap_int` keeps.
-            let count = (b & (int_bits(i) as i128 - 1)) as u32;
+            let count = (b & (fold_bits(i, pointer_bits) as i128 - 1)) as u32;
             let v = match op {
                 BinaryOp::Add => a.wrapping_add(b),
                 BinaryOp::Sub => a.wrapping_sub(b),
@@ -8011,19 +8017,19 @@ fn folded_int(body: &Body, e: ExprId) -> Option<i128> {
                 BinaryOp::BitXor => a ^ b,
                 // The count is taken modulo the width, as `arith` writes it; `>>` is
                 // arithmetic on a signed value and logical on an unsigned one, as in C.
-                BinaryOp::Shl => ((wrap_int(a, i) as u128) << count) as i128,
-                BinaryOp::Shr => wrap_int(a, i) >> count,
+                BinaryOp::Shl => ((wrap_int(a, i, pointer_bits) as u128) << count) as i128,
+                BinaryOp::Shr => wrap_int(a, i, pointer_bits) >> count,
                 _ => return None,
             };
-            Some(wrap_int(v, i))
+            Some(wrap_int(v, i, pointer_bits))
         }
         _ => None,
     }
 }
 
 /// `v` wrapped to `i`'s width, read as `i`'s sign.
-fn wrap_int(v: i128, i: IntTy) -> i128 {
-    let bits = int_bits(i);
+fn wrap_int(v: i128, i: IntTy, pointer_bits: u32) -> i128 {
+    let bits = fold_bits(i, pointer_bits);
     let u = v & ((1i128 << bits) - 1);
     if i.is_signed() && u >= 1i128 << (bits - 1) {
         u - (1i128 << bits)
@@ -8429,6 +8435,14 @@ fn wrapping_of(i: IntTy) -> &'static str {
         "uint32_t"
     } else {
         unsigned_of(i)
+    }
+}
+
+/// `i`'s width on a target whose pointers are `pointer_bits` wide.
+fn fold_bits(i: IntTy, pointer_bits: u32) -> u32 {
+    match i {
+        IntTy::Isize | IntTy::Usize => pointer_bits,
+        _ => int_bits(i),
     }
 }
 

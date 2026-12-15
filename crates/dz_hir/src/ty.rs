@@ -39,12 +39,17 @@ impl IntTy {
     }
 
     /// Inclusive range of representable values, using `i128` so `u64` fits.
-    pub fn range(&self) -> (i128, i128) {
+    /// The values the type holds on a target whose pointers are `pointer_bits` wide, which
+    /// is the width of `isize` and `usize` (spec §5.1): 32 on the web, so a `usize` literal
+    /// past `u32::MAX` is refused there (T-0660).
+    pub fn range(&self, pointer_bits: u32) -> (i128, i128) {
+        let narrow = pointer_bits <= 32;
         match self {
             IntTy::I8 => (i8::MIN as i128, i8::MAX as i128),
             IntTy::I16 => (i16::MIN as i128, i16::MAX as i128),
             IntTy::I32 => (i32::MIN as i128, i32::MAX as i128),
-            // `isize`/`usize` are pointer-sized; 64-bit is the only target so far.
+            IntTy::Isize if narrow => (i32::MIN as i128, i32::MAX as i128),
+            IntTy::Usize if narrow => (0, u32::MAX as i128),
             IntTy::I64 | IntTy::Isize => (i64::MIN as i128, i64::MAX as i128),
             IntTy::U8 => (0, u8::MAX as i128),
             IntTy::U16 => (0, u16::MAX as i128),

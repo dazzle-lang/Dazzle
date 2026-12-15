@@ -3,6 +3,19 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A pointer-sized literal fits the target (T-0660)
+
+`IntTy::range` gave `usize` and `isize` 64 bits on every target, so on the web
+`hazards_arith`'s `usize` of 18446744073709551615 was accepted and `emcc` warned the C
+truncated it. The range now takes the target's pointer width, and the checker's five callers
+pass `ws.target.pointer_bits()`: a literal past a 32-bit `usize` is DZ0502 on the web alone.
+`dz_c`'s constant folding wrapped a `usize` at 64 bits too, so `const UNDER: usize = 3 - 5`
+went into the C as 18446744073709551614; it folds at the target's width now. Ties' index keys
+(T-0390) take 32 bits on every target, since an offset that keeps two keys apart there keeps
+them apart on 64 too, and `dz_flow` stays unaware of the target. `hazards_arith` tests a
+pointer-sized type's last values under `#if POINTER_64`, so it builds for both; on the web it
+prints its three pointer-sized lines at 32 bits, which T-0502's runner has to allow.
+
 ## A thread the system refuses is a panic (T-0659)
 
 `spawn` made a `Thread` of the runtime's 0, a thread that never started, and the program then

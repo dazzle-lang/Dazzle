@@ -72,3 +72,26 @@ fn a_target_is_named_web_or_by_the_host() {
     assert_eq!(Target::Web.os_flag(), "OS_WEB");
     assert_eq!(Target::Web.pointer_flag(), "POINTER_32");
 }
+
+/// A pointer-sized literal is judged against the target's width (spec §5.1, T-0660): on the
+/// web `usize` and `isize` are 32 bits, so a literal past them is DZ0502 there, and the same
+/// program checks clean on a 64-bit host.
+#[test]
+fn a_pointer_sized_literal_fits_the_target() {
+    let refused = |target| {
+        let a = analyse("target_usize", Some(target));
+        let mut at: Vec<(u32, &str)> = a
+            .diags
+            .iter()
+            .filter_map(|d| {
+                let (file, span) = d.primary_span()?;
+                Some((a.map.get(file).location(span.start as usize).line, d.code?))
+            })
+            .collect();
+        at.sort();
+        at
+    };
+    assert_eq!(refused(Target::Web), [(4, "DZ0502"), (6, "DZ0502"), (9, "DZ0502")]);
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(refused(Target::Host), []);
+}

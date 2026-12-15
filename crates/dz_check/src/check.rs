@@ -1447,7 +1447,7 @@ fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
         Some(ItemSig::Enum { backing, .. }) => *backing,
         _ => IntTy::I32,
     };
-    let (lo, hi) = backing.range();
+    let (lo, hi) = backing.range(cx.ws.target.pointer_bits());
     for v in &e.variants {
         let Some(value) = &v.value else { continue };
         let Some(n) = const_int_literal(value) else {
@@ -4687,7 +4687,7 @@ impl<'a, 'c> Body<'a, 'c> {
             _ => return,
         };
         if let Some(v) = value {
-            let (lo, hi) = it.range();
+            let (lo, hi) = it.range(self.cx.ws.target.pointer_bits());
             if v < lo || v > hi {
                 let n = it.name();
                 self.cx.error_help(
@@ -5677,7 +5677,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 };
                 if let (Some(exp), Some(v)) = (context, parse_int_literal(text)) {
                     if let Ty::Int(i) = exp {
-                        let (lo, hi) = i.range();
+                        let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
                         if v < lo || v > hi {
                             let n = i.name();
                             self.cx.error_help(
@@ -5937,7 +5937,7 @@ impl<'a, 'c> Body<'a, 'c> {
                             None => expected.map(|t| self.subst(t)),
                         };
                         if let (Some(Ty::Int(i)), Some(v)) = (want, parse_int_literal(text)) {
-                            let (lo, hi) = i.range();
+                            let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
                             if -v < lo || -v > hi {
                                 let n = i.name();
                                 self.cx.error_help(
@@ -12475,8 +12475,11 @@ impl<'a, 'c> Body<'a, 'c> {
                 {
                     let v = self.cx.table.foreign_ints[&sym];
                     match expected.map(|t| self.subst(t)) {
-                        Some(Ty::Int(i)) if v < i.range().0 || v > i.range().1 => {
-                            let (lo, hi) = i.range();
+                        Some(Ty::Int(i))
+                            if v < i.range(self.cx.ws.target.pointer_bits()).0
+                                || v > i.range(self.cx.ws.target.pointer_bits()).1 =>
+                        {
+                            let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
                             let n = i.name();
                             let name = self.cx.res.symbol(sym).name.clone();
                             self.cx.error_help(

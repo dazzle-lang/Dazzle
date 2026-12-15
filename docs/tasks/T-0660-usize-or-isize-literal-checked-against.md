@@ -2,7 +2,7 @@
 id: T-0660
 title: A usize or isize literal is checked against 64 bits on a 32-bit target
 milestone: M18
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -24,10 +24,26 @@ judges a literal or folds a constant asks with the width, so the checker needs t
 case in `typeerrors/` built for the web, beside its `typed/` twin that fits. Then
 `hazards_arith`'s two lines are host-only, which T-0502's runner records.
 
+## Done (2026-12-15)
+
+`IntTy::range` takes the target's pointer width: 32 bits makes `usize` `0..=u32::MAX` and
+`isize` `i32`'s range. The checker's callers (an enum's backing, a typed literal, a negated
+one, a cast, a foreign constant) pass `ws.target.pointer_bits()`, so DZ0502 fires for the web
+alone. `dz_c`'s `folded_int` wraps at the target's width as well (`fold_bits`): a
+`usize` constant `3 - 5` is 4294967294 in the web's C, which `emcc` had warned about. Ties'
+index keys use 32 bits on every target, which is sound on 64, so `dz_flow` does not need the
+target. Tested by `dz_driver`'s `a_pointer_sized_literal_fits_the_target`, one program checked
+for both targets, refused at three lines for the web and clean on the host, which stands for
+the `typed/` and `typeerrors/` pair: the workspace corpus has no target of its own.
+`hazards_arith` tests a pointer-sized type's last values under `#if POINTER_64`, and builds
+for the web with no warning; three of its lines print 32-bit values there, for T-0502.
+
 **Where the code is**
 
 | What | Where |
 |---|---|
 | The range of each integer type | `crates/dz_hir/src/ty.rs` (`IntTy::range`) |
 | DZ0502 for a typed literal, and for one past the default | `crates/dz_check/src/lib.rs` (`fits`, `untyped_past_default`) |
+| The fold in the C | `crates/dz_c/src/lower.rs` (`folded_int`, `wrap_int`, `fold_bits`) |
+| The test | `crates/dz_driver/tests/target.rs`, fixture `target_usize/` |
 | The target | `crates/dz_project/src/lib.rs` (`Target::pointer_bits`), `crates/dz_driver/src/cfg.rs` |
