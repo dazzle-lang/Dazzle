@@ -111,6 +111,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `or ignore` (§9.4), a failure dropped on purpose, in a statement | the sim's `fame`: the hall's file is removed once it has been read back, `File::remove(&path) or ignore`, since one left behind is removed before the next run's; it was `or return`, which on a failure skipped the eight damaged halls checked after it | ignore |
 | a trait with a function of no receiver (`K::table()`), a default function calling the supertrait's (`Self::variants()`), and supertraits (`Drawn : Enum + Eq + Clone`); a trait's default method (`Weighed::drawn_at`); an associated constant (`Chances::FILE`); generic functions over the trait | the odds' reader (`odds.dz`): the two tables' lines are read by one `read_row<K: Drawn>` and checked whole by one `every_kind<K: Drawn>`, where `read_odds` had an arm of twenty lines for each; `Treasure` and `Site` say their table's name and their words; the sim refuses its eight wrong tables with the same words | traits |
 | `protected` (§4) on a base's field and methods, reached from derived kinds in two files | `Fixture::uses` is `protected`, spent through the base's `protected fn spend` and `spend_all` by each kind's `touch` (`fixture.dz`, the cage in `allies.dz`); the save reads it through `uses_left()` and gives it back through the kinds' constructors; the sim's games use fountains, altars, chests and cages, and save and read them back | protected |
+| a union variant that is an existing struct, `Run` bare in `union Order`, built by wrapping a value made already (`Order::Run(run)`) and bound as that struct (`case Run(r)`); a union's own methods, `switch self` (`Event::is_flight`, `foe_died`) | the hall of fame's keeper is sent a game's `Run` as it is (`fame.dz`); the window's `in_the_air`, the frame loop's `shot` and the sim's `foes_died` ask an `Event` what it is, where each had a `switch` of its own | unions |
 
 ## What is left (2026-12-15)
 
@@ -153,7 +154,9 @@ To add:
    field `protected` meant two constructors, `Chest` and `Obelisk`, take the uses a save
    read back, where the save had written the field.
 7. **A union variant that is an existing struct, and a union's own methods** (§7.5): the
-   keeper's `Order` carrying a `Run` as it is; `Event`'s cell, asked of the union.
+   keeper's `Order` carrying a `Run` as it is; `Event`'s cell, asked of the union. **Done**:
+   both checked and ran the first time, and nothing to say. Nine lines of `switch` went from
+   three programs.
 8. **`impl Format` for a type of the game's own** (§12.9): a `Point` written `{}` in the
    console's and the log's lines.
 9. **`Neg`, `Mul` and a compound assignment of the game's own, `AddAssign`** (§11.2): on

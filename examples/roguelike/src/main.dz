@@ -165,13 +165,8 @@ fn still_shown(s: &Spark) -> bool {
 /// the next action, so a shot is seen to fly before what it did is followed by more.
 fn in_the_air(sparks: &List<Spark>) -> bool {
     for &s in sparks {
-        switch s.event {
-            case Flew {
-                if s.age < FLIGHT_FRAMES {
-                    return true
-                }
-            }
-            default {}
+        if s.event.is_flight() && s.age < FLIGHT_FRAMES {
+            return true
         }
     }
     return false

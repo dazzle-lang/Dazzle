@@ -178,8 +178,8 @@ pub fn fame_written() -> u32 {
 
 /// What a keeper is told.
 pub union Order {
-    /// A game is over: put it in its place.
-    Record { run: Run }
+    /// A game is over: put it in its place. The `Run` itself, as the game made it.
+    Run
     /// Write nothing more, and end.
     Stop {}
 }
@@ -203,8 +203,8 @@ fn keep_fame(path: Path, orders: Receiver<Order>, news: Sender<News>) {
     loop {
         let order = orders.recv() or break
         switch order {
-            case Record(r) {
-                let place = fame.add(r.run)
+            case Run(r) {
+                let place = fame.add(r)
                 if place != none {
                     save_fame(&path, &fame) or { e ->
                         let _ = news.send(News::Trouble{ why: format!("the hall of fame could not be written: {}", e.message) })
@@ -235,7 +235,7 @@ pub struct Keeper {
 
     /// A game is over: the keeper puts it in its place, and says so.
     pub fn record(&self, run: Run) {
-        let _ = m_orders.send(Order::Record{ run: run })
+        let _ = m_orders.send(Order::Run(run))
     }
 
     /// What the keeper has said since this was last asked, if anything: never waits.

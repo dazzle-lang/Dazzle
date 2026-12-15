@@ -193,13 +193,8 @@ fn casts(world: &World) -> usize {
 fn foes_died(events: &List<Event>) -> i32 {
     let mut n = 0
     for &e in events {
-        switch e {
-            case Died(d) {
-                if !d.ours {
-                    n += 1
-                }
-            }
-            default {}
+        if e.foe_died() {
+            n += 1
         }
     }
     return n

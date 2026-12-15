@@ -15,6 +15,22 @@ pub union Event {
     Healed { at: Point, amount: i32 }
     /// A missile flew from `from` to `to`: an arrow, or a bolt of `bolt`.
     Flew { from: Point, to: Point, bolt: Bolt? }
+
+    /// Whether this is a missile's flight, which a front end lets land before it shows more.
+    pub fn is_flight(&self) -> bool {
+        return switch self {
+            case Flew { true }
+            default { false }
+        }
+    }
+
+    /// Whether this is the death of one of the player's foes.
+    pub fn foe_died(&self) -> bool {
+        return switch self {
+            case Died(d) { !d.ours }
+            default { false }
+        }
+    }
 }
 
 impl World {

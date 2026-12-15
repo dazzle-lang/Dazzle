@@ -88,11 +88,8 @@ const FLIGHT_FRAMES: i64 = 8
 /// Whether the last action sent an arrow or a bolt flying.
 fn shot(events: &List<Event>) -> bool {
     for &e in events {
-        switch e {
-            case Flew {
-                return true
-            }
-            default {}
+        if e.is_flight() {
+            return true
         }
     }
     return false
