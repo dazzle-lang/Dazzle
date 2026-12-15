@@ -9,6 +9,31 @@ const ODDS_TEXT: &str = #load("../data/odds.txt")
 /// it is drawn at, or weigh nothing there.
 pub trait Weighed {
     fn weight(&self, depth: i32) -> i32
+
+    /// Whether it may be drawn at `depth` at all.
+    fn drawn_at(&self, depth: i32) -> bool {
+        return self.weight(depth) > 0
+    }
+}
+
+/// A kind of thing a table draws, which `data/odds.txt` names by a word: every enum is an
+/// `Enum`, so its variants are there to look the word up in, `Eq` and `Clone`.
+pub trait Drawn : Enum + Eq + Clone {
+    /// What its table is called in the file: `treasure`, `site`.
+    fn table() -> const &str
+
+    /// What the file calls this kind.
+    fn word(&self) -> const &str
+
+    /// The kind the file calls `word`, if any is.
+    fn called(word: &str) -> Self? {
+        for &k in Self::variants() {
+            if k.word() == word {
+                return k.clone()
+            }
+        }
+        return none
+    }
 }
 
 /// A table to draw rows from, each as likely as its weight against the rest's at the depth.
@@ -84,6 +109,16 @@ pub enum Treasure {
     Armour
 }
 
+impl Drawn for Treasure {
+    fn table() -> const &str {
+        return "treasure"
+    }
+
+    fn word(&self) -> const &str {
+        return treasure_word(self)
+    }
+}
+
 #table treasure_word(Treasure) -> const &str {
     Gold => "gold",
     Healing => "healing",
@@ -105,6 +140,16 @@ pub enum Site {
     Obelisk
 }
 
+impl Drawn for Site {
+    fn table() -> const &str {
+        return "site"
+    }
+
+    fn word(&self) -> const &str {
+        return site_word(self)
+    }
+}
+
 #table site_word(Site) -> const &str {
     Fountain => "fountain",
     Altar => "altar",
@@ -117,11 +162,14 @@ pub enum Site {
 pub struct Chances {
     pub treasure: Odds<OddsRow<Treasure>>
     pub sites:    Odds<OddsRow<Site>>
+
+    /// The game's file of odds, as an error names it.
+    pub const FILE: const &str = "odds.txt"
 }
 
 /// The game's own odds. Its data is in the game, so a mistake in it is the game's.
 pub fn the_odds() -> Chances {
-    return read_odds(ODDS_TEXT, "odds.txt") or { e ->
+    return read_odds(ODDS_TEXT, Chances::FILE) or { e ->
         panic!("{}", e.message)
     }
 }
@@ -169,51 +217,44 @@ pub fn read_odds(text: &str, file: &str) !-> Chances {
         }
         let (table, rest) = word_of(line)
         let (kind, numbers) = word_of(rest)
-        switch table {
-            case "treasure" {
-                let mut found: Treasure? = none
-                for &t in Treasure::variants() {
-                    if treasure_word(t) == kind {
-                        found = t
-                    }
-                }
-                let what = found or return error("{}, line {}: no treasure is called `{}`", file, n, kind)
-                for &r in out.treasure.rows {
-                    if r.what == what {
-                        return error("{}, line {}: `{}` again", file, n, kind)
-                    }
-                }
-                let (weight, from, per) = odds_numbers(file, n, numbers) or return
-                out.treasure.rows.push(OddsRow<Treasure>{ what: what, base: weight, from: from, per: per })
-            }
-            case "site" {
-                let mut found: Site? = none
-                for &s in Site::variants() {
-                    if site_word(s) == kind {
-                        found = s
-                    }
-                }
-                let what = found or return error("{}, line {}: no site is called `{}`", file, n, kind)
-                for &r in out.sites.rows {
-                    if r.what == what {
-                        return error("{}, line {}: `{}` again", file, n, kind)
-                    }
-                }
-                let (weight, from, per) = odds_numbers(file, n, numbers) or return
-                out.sites.rows.push(OddsRow<Site>{ what: what, base: weight, from: from, per: per })
-            }
-            default {
-                return error("{}, line {}: `{}` is neither `treasure` nor `site`", file, n, table)
-            }
+        if table == Treasure::table() {
+            read_row(&mut out.treasure, file, n, kind, numbers) or return
+        } else if table == Site::table() {
+            read_row(&mut out.sites, file, n, kind, numbers) or return
+        } else {
+            return error("{}, line {}: `{}` is neither `treasure` nor `site`", file, n, table)
         }
     }
-    if out.treasure.rows.len() != Treasure::variants().len() {
-        return error("{}: {} kinds of treasure of {}", file, out.treasure.rows.len(), Treasure::variants().len())
-    }
-    if out.sites.rows.len() != Site::variants().len() {
-        return error("{}: {} kinds of site of {}", file, out.sites.rows.len(), Site::variants().len())
-    }
+    every_kind(&out.treasure, file) or return
+    every_kind(&out.sites, file) or return
     return out
+}
+
+/// The line `n` of `file` for the kind the file calls `kind` of a table: its weight and how
+/// it changes with depth, from `numbers`. A kind no line may name, or one named twice, is an
+/// error.
+fn read_row<K: Drawn>(
+    odds: &mut Odds<OddsRow<K>>,
+    file: &str,
+    n: i32,
+    kind: &str,
+    numbers: &str
+) !-> void kills odds.rows@items {
+    let what = K::called(kind) or return error("{}, line {}: no {} is called `{}`", file, n, K::table(), kind)
+    for &r in odds.rows {
+        if r.what == what {
+            return error("{}, line {}: `{}` again", file, n, kind)
+        }
+    }
+    let (weight, from, per) = odds_numbers(file, n, numbers) or return
+    odds.rows.push(OddsRow<K>{ what: what, base: weight, from: from, per: per })
+}
+
+/// Every kind of a table has its line.
+fn every_kind<K: Drawn>(odds: &Odds<OddsRow<K>>, file: &str) !-> void {
+    if odds.rows.len() != K::variants().len() {
+        return error("{}: {} kinds of {} of {}", file, odds.rows.len(), K::table(), K::variants().len())
+    }
 }
 
 /// What a table's rows say at `depth`, one to a line: each kind and how likely it is.
@@ -227,7 +268,7 @@ pub fn odds_text<K: Clone>(
         let p = odds.percent(i, depth)
         if p > 0 {
             out += format!("  {} {}%\n", word(r.what.clone()), p)
-        } else if r.weight(depth) > 0 {
+        } else if r.drawn_at(depth) {
             out += format!("  {} under 1%\n", word(r.what.clone()))
         }
     }

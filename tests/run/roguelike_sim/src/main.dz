@@ -725,7 +725,7 @@ fn odds() {
         "site fountain 10",
     ]
     for &text in wrong {
-        let _ = read_odds(text, "odds.txt") or { e ->
+        let _ = read_odds(text, Chances::FILE) or { e ->
             println!("odds refused: {}", e.message)
             continue
         }

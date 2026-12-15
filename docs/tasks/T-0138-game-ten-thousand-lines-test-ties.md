@@ -109,6 +109,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `#[inline]` (§12.8) on a trait implementation's methods and a generic struct's | `Point`'s `+`, `-` and `==`, and `Grid<T>`'s `contains`, `get` and its private `index`, which every flood, field of view and autopilot search calls in its inner loop, from the sim's module as well as the game's | inline |
 | a labelled loop and `continue` naming it (§10.2), in place of a flag set in the inner loop and read after it | `generate` (`dungeon.dz`): a room that crowds one already dug goes on to the next attempt, `continue attempt` from the loop over the rooms; every level is the same, so the sim prints the same | labels |
 | `or ignore` (§9.4), a failure dropped on purpose, in a statement | the sim's `fame`: the hall's file is removed once it has been read back, `File::remove(&path) or ignore`, since one left behind is removed before the next run's; it was `or return`, which on a failure skipped the eight damaged halls checked after it | ignore |
+| a trait with a function of no receiver (`K::table()`), a default function calling the supertrait's (`Self::variants()`), and supertraits (`Drawn : Enum + Eq + Clone`); a trait's default method (`Weighed::drawn_at`); an associated constant (`Chances::FILE`); generic functions over the trait | the odds' reader (`odds.dz`): the two tables' lines are read by one `read_row<K: Drawn>` and checked whole by one `every_kind<K: Drawn>`, where `read_odds` had an arm of twenty lines for each; `Treasure` and `Site` say their table's name and their words; the sim refuses its eight wrong tables with the same words | traits |
 
 ## What is left (2026-12-15)
 
@@ -138,7 +139,12 @@ To add:
    fallible call it makes is the player's to hear about (a save, the hall of fame) or ends a
    read with the error.
 5. **A trait's default method, a trait function with no receiver, and an associated
-   constant** (§7.3, §7.6): on `Weighed` and the odds' rows.
+   constant** (§7.3, §7.6): on `Weighed` and the odds' rows. **Done**: `Self` in a trait's
+   default body is a type parameter, so it is never plain (§8.2), though every implementer
+   here is an enum: `called` could not return a variant it read from `Self::variants()`
+   without `.clone()`, and so `Drawn` needs `Clone`; nor is `Eq` implied by `Enum`, though
+   every enum is one. Each is the rule as written, and each cost a supertrait. `dz fix`
+   wrote `read_row`'s `kills odds.rows@items`.
 6. **`protected`** (§4): what every `Fixture` kind may call on its base and nothing else
    may.
 7. **A union variant that is an existing struct, and a union's own methods** (§7.5): the
