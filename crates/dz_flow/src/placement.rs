@@ -3783,6 +3783,42 @@ impl<'a> Cx<'a> {
                     {
                         Escape::Stays
                     }
+                    // Moved out as a block's value, it goes where that value goes: the
+                    // `switch`, `if` or block it is the value of, followed out as T-0334
+                    // follows a site (T-0670). An arm's value is made on that arm's path
+                    // only, so it is never stored as surely as an argument is.
+                    hir::StmtKind::Expr(_) if self.is_tail_value(s) && !copy && depth < 8 => {
+                        let block = self.stmt_block.get(&s).copied().unwrap_or(self.body.root);
+                        let (top, _) = self.valued_by(e, block);
+                        if top == e {
+                            return Escape::Leaves(("the value of a block".to_owned(), span(e)));
+                        }
+                        match self.fate(top, depth + 1) {
+                            Escape::Into { container, kept, call, arg, .. } => {
+                                Escape::Into { container, direct: false, kept, call, arg }
+                            }
+                            Escape::IntoHome { recv, input, .. } => {
+                                Escape::IntoHome { recv, input, direct: false }
+                            }
+                            // Staying means staying where it was made, which for a value
+                            // moved out of its block is too short: it lives where the `let`
+                            // keeping the block's value does, and anywhere else the heap.
+                            Escape::Stays => match self.up.get(&top) {
+                                Some(Up::Stmt(t)) => match self.body.stmt(*t).kind {
+                                    hir::StmtKind::Let { local: Some(y), init: Some(i) }
+                                        if i == top =>
+                                    {
+                                        Escape::Held(y)
+                                    }
+                                    _ => {
+                                        Escape::Leaves(("the value of a block".to_owned(), span(e)))
+                                    }
+                                },
+                                _ => Escape::Leaves(("the value of a block".to_owned(), span(e))),
+                            },
+                            other => other,
+                        }
+                    }
                     hir::StmtKind::Expr(_) if self.is_tail_value(s) => {
                         Escape::Leaves(("the value of a block".to_owned(), span(e)))
                     }

@@ -489,7 +489,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (8 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -497,7 +497,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
-- **[T-0670](tasks/T-0670-what-block-value-built-from-goes.md)** "What a block's value is built from goes to the heap: an arm's locals, and the arguments of the call that is its value" · bug, memory
 - **[T-0671](tasks/T-0671-value-passed-by-value-constructor-program.md)** "A value passed by value to a constructor of the program's own goes to the heap, even when what it builds is in a region" · bug, memory
 
 ## none — not scheduled (17 open)

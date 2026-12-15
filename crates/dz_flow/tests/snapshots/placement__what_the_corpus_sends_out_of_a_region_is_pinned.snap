@@ -378,8 +378,8 @@ tests/bench_programs/game_frames
   src/main.dz:313:25 flow_field  heap: stored in `world.flow[…]` (line 314)
 tests/bench_programs/json
   src/main.dz:432:20 text_of  heap: assigned to `name` on every pass of a loop
-  src/main.dz:601:33 List<Key>  heap: the value of a block (line 610)
-  src/main.dz:608:52 String  heap: stored in `fields`: the value of a block (line 610)
+  src/main.dz:601:33 List<Key>  heap: stored in `self.m_plans[…]` (line 633)
+  src/main.dz:608:52 String  heap: stored in `fields`: stored in `self.m_plans[…]` (line 633)
 tests/bench_programs/load_once
   src/main.dz:69:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/parse_then_build

@@ -1350,9 +1350,93 @@ fn main() {
     assert_eq!(decisions(&a, &p, "condition"), ["label: heap: made on every pass of a loop"]);
 }
 
+/// What a block's value is built from goes where the value goes, as it does outside a block:
+/// an arm's local moved into the arm's value, and the arguments of the call that is the value
+/// when its result is in their home (T-0670). In a loop, a pass's arm still gives up its
+/// parts only as surely as the loop keeps the value.
+#[test]
+fn what_a_block_value_is_built_from_goes_where_the_value_goes() {
+    let a = analyse(
+        r#"
+union Node {
+    Leaf { name: String }
+    Pair { a: Box<Node>, b: Box<Node> }
+}
+fn leaf(name: &str) -> Box<Node> {
+    return Box(Node::Leaf{ name: String(name) })
+}
+fn pair(a: Box<Node>, b: Box<Node>) -> Box<Node> in (a@home, b@home) {
+    return Box(Node::Pair{ a: a, b: b })
+}
+fn direct(k: i32) -> Box<Node> {
+    return switch k {
+        case 0 { leaf("zero") }
+        default {
+            let x = leaf("x")
+            pair(x, leaf("y"))
+        }
+    }
+}
+fn by_if(k: i32) -> Box<Node> {
+    return if k == 0 { leaf("zero") } else { pair(leaf("x"), leaf("y")) }
+}
+fn by_let(k: i32) -> Box<Node> {
+    let n = switch k {
+        case 0 { leaf("zero") }
+        default { pair(leaf("x"), leaf("y")) }
+    }
+    return n
+}
+fn plain() -> Box<Node> {
+    return pair(leaf("x"), leaf("y"))
+}
+fn kept(k: i32) -> i32 {
+    let n = if k == 0 { leaf("zero") } else { pair(leaf("x"), leaf("y")) }
+    return depth(&n)
+}
+fn depth(n: &Box<Node>) -> i32 {
+    return 1
+}
+fn pushed(n: i32) -> usize {
+    let mut nodes = List<Box<Node>>()
+    for i in 0..n {
+        nodes.push(if i > 0 { pair(leaf("x"), leaf("y")) } else { leaf("z") })
+    }
+    return nodes.len()
+}
+fn main() {
+    let n = direct(1)
+    let m = by_if(1)
+    let o = by_let(1)
+    let q = plain()
+    println!("{}", kept(1) as usize + pushed(2))
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    let result = |n: &str| format!("result: where `{n}`'s caller keeps it");
+    for f in ["direct", "by_if", "by_let", "plain"] {
+        for d in decisions(&a, &p, f) {
+            assert!(d.ends_with(&result(f)), "{f}: {d}");
+        }
+    }
+    for d in decisions(&a, &p, "kept") {
+        assert!(d.ends_with("region: `kept`"), "kept: {d}");
+    }
+    // Pushed on every pass, the arm's parts go with the value, to the heap, as `pushed`'s
+    // `leaf("z")` does; never to a pass's region, which the list outlives.
+    for d in decisions(&a, &p, "pushed")[1..].iter() {
+        assert!(d.contains("heap: stored in `nodes` on every pass of a loop"), "pushed: {d}");
+    }
+    for f in ["direct", "by_if", "by_let", "plain", "kept", "pushed"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
 /// A plain part of a local read as an `if`'s or a `switch`'s value owns nothing, so it takes
-/// nothing from the local, which stays in its region; a part that owns memory read the same
-/// way is moved out of it, and the local still leaves (T-0669).
+/// nothing from the local, which stays in its region (T-0669); a part that owns memory read
+/// the same way is moved out of it, and the local goes where the `let` keeping the value
+/// does (T-0670).
 #[test]
 fn a_plain_part_read_as_a_block_value_leaves_its_local_in_place() {
     let a = analyse(
@@ -1398,7 +1482,7 @@ fn main() {
     assert_eq!(decisions(&a, &p, "by_switch"), ["play: region: `by_switch`"]);
     assert_eq!(
         decisions(&a, &p, "owning_part"),
-        ["play: heap: the value of a block", "List<i32>: region: `owning_part`"]
+        ["play: region: `owning_part`", "List<i32>: region: `owning_part`"]
     );
     for f in ["by_if", "by_switch", "owning_part"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");

@@ -1700,3 +1700,20 @@ bytes. Not every copyable one: a part that owns memory read as a block's value i
 `breakout_sim`'s two lines left the corpus snapshot and none came. `bench_ab
 --instructions`: every program 1.0000x, as no bench program reads a plain part as a block's
 value. The test is `a_plain_part_read_as_a_block_value_leaves_its_local_in_place`.
+
+
+## What a block's value is built from goes where the value goes (T-0670; 2026-12-15)
+
+T-0334 put a block's own value where the `switch` or `if` it is the value of lives, but what
+that value was built from, an arm's local moved into it or the arguments of the call that is
+it, still left as "the value of a block". The escape walk now follows the value out the same
+way, `valued_by`, with two differences from a site: what an arm reaches is never stored as
+surely as an argument (`direct: false`), and a value that only stays is held by the `let`
+keeping the block's value, not by the arm it was made in. The region check already followed
+a block's value out and refuses none of it.
+
+The roguelike's heap sites went from 89 to 66, `tree_for`'s behaviour trees. `json`'s two
+lines stayed on the heap with their reason corrected, "stored in `self.m_plans[…]`", which is
+where the same code goes outside a block. T-0669's `owning_part` now keeps `x` in its region
+with `kept`. `bench_ab --instructions`: every program 1.0000x, as no bench program builds a
+block's value this way. The test is `what_a_block_value_is_built_from_goes_where_the_value_goes`.
