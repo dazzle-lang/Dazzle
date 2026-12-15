@@ -23,15 +23,18 @@ pub struct Grid<T: Clone> {
         }
     }
 
+    #[inline]
     pub fn contains(&self, p: Point) -> bool {
         return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height
     }
 
+    #[inline]
     fn index(&self, p: Point) -> usize {
         return (p.y * width + p.x) as usize
     }
 
     /// The value at `p`, which must be on the grid.
+    #[inline]
     pub fn get(&self, p: Point) -> T {
         return m_cells[self.index(p)].clone()
     }

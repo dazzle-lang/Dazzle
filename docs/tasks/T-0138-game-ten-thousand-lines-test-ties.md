@@ -106,6 +106,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | reflection (§13): `typeof<T>()` in a generic `inspect<view T>`, a value walked by `Type::fields`, `variants`, `tag_offset`, `generic_type() == typeof<List>()`, `count`, `element`, `has_value` and `value_of`, each `unsafe` read with the reason it is sound beside it | the console's `inspect`: yourself, the nearest creature of a kind in sight, or the odds, each public field on a line, a union by the variant it holds, a list by its first few elements; nothing in it names `Actor`, so a field added to a creature shows with no change; the sim inspects a rat, the player and the odds | inspect |
 | a thread of its own (`spawn`) owning a file, spoken to through two channels (`Sender<Order>`, `Receiver<News>`), `try_recv` so a frame never waits and `recv` where the sim does; `!->` file reading and writing (`File`, `Directory`, `Path`) whose every failure is an `Error` naming its line; `Atomic` statics, added to by eight cores in a `parallel for` and by the keepers; `defer` to stop the keeper as the window closes | the hall of fame (`fame.dz`): each game that ends is sent to the keeper, which puts it in its place among the ten best and writes `saves/fame.txt`; the title lists the best five, the game-over box the score and place; watching counts the turns played on every core; the sim sends its sixteen games to a keeper, reads the file back best first, and refuses eight damaged halls | hall of fame |
 | `import` in a file (§3.2): `import rogue::{ Map }`, a bare name from a dependency in one file where two opened dependencies export it | the sim's `tiles_text` and `stairs_of` take a `&Map`, which `std`'s iterator `Map` made ambiguous (`DZ0310`) and the file wrote `rogue::Map` | import |
+| `#[inline]` (§12.8) on a trait implementation's methods and a generic struct's | `Point`'s `+`, `-` and `==`, and `Grid<T>`'s `contains`, `get` and its private `index`, which every flood, field of view and autopilot search calls in its inner loop, from the sim's module as well as the game's | inline |
 
 ## What is left (2026-12-15)
 
@@ -121,7 +122,11 @@ To add:
    offers `std::Map` or `rogue::Map`, or `[names]` in the manifest for the whole module, and
    not `import` for one file, which is the narrowest of the three; a note, not a task.
 2. **`#[inline]`** (§12.8): `Point`'s operators and `Grid`'s `get`, called from every
-   flood's inner loop in another module than the one that calls them.
+   flood's inner loop in another module than the one that calls them. **Done**: it cost
+   nothing and changed nothing the sim prints. The sim's release build (clang, five
+   alternating runs each, at load 1) went from 0.787 s to 0.772 s, 2% and about the noise:
+   an optimised build links with link-time optimisation, which inlined most of these
+   already.
 3. **A labelled `break` and `continue`** (§10.2): a search over two loops that leaves both
    at once.
 4. **`or ignore`** (§9.4): a fallible call whose failure the caller deliberately drops.

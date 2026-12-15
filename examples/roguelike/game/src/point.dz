@@ -20,6 +20,7 @@ pub struct Point {
 
 impl Add for Point {
     type Output = Point
+    #[inline]
     fn add(&self, rhs: Point) -> Point {
         return Point{ x: x + rhs.x, y: y + rhs.y }
     }
@@ -27,12 +28,14 @@ impl Add for Point {
 
 impl Sub for Point {
     type Output = Point
+    #[inline]
     fn sub(&self, rhs: Point) -> Point {
         return Point{ x: x - rhs.x, y: y - rhs.y }
     }
 }
 
 impl Eq for Point {
+    #[inline]
     fn eq(&self, rhs: &Point) -> bool {
         return x == rhs.x && y == rhs.y
     }
