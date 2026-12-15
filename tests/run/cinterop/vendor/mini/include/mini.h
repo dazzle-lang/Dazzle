@@ -55,6 +55,10 @@ void mini_upper_all(char **words, int n);
 char *mini_hey(void);
 typedef struct MiniWords { char **words; int count; } MiniWords;
 MiniWords mini_two_words(void);
+/* A callback whose result is a `char *`, which Dazzle gives as an `int8_t *`; NULL names
+   nothing, and is a `none` no other line of the program names the type of (T-0702). */
+typedef char *(*MiniNamer)(const char *base);
+const char *mini_name_with(MiniNamer namer, const char *base);
 long mini_long_sum(const long *values, int n);
 
 /* A callback: a function pointer, which is Dazzle's `(fn(i32) -> i32)?` (spec §15.2). */

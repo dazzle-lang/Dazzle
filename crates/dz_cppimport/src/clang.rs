@@ -2881,14 +2881,29 @@ impl Walker {
     /// pointer to one is mismatched too, `char **` against `int8_t **`: raygui's
     /// `GuiListViewEx` takes its entries so, and GCC refuses the call.
     unsafe fn mismatched_spelling(&self, t: CXType) -> Option<String> {
-        if t.kind != CXType_Pointer {
+        // Through a typedef, `LoadFileTextCallback`, whose name is then what the cast spells.
+        let canonical = clang_getCanonicalType(t);
+        if canonical.kind != CXType_Pointer {
             return None;
         }
-        let pointee = clang_getPointeeType(t);
+        let pointee = clang_getPointeeType(canonical);
         if clang_getCanonicalType(pointee).kind == CXType_Pointer
             && self.mismatched_spelling(clang_getCanonicalType(pointee)).is_some()
         {
             return Some(spelling(t));
+        }
+        // A function pointer whose result or parameters are such a pointer: a Dazzle function
+        // given for it has the signature in Dazzle's types, which C counts another function
+        // type, as raylib's `char *(*)(const char *)` is to `int8_t *(*)(const char *)` (T-0702).
+        let signature = clang_getCanonicalType(pointee);
+        if signature.kind == CXType_FunctionProto {
+            let params = clang_getNumArgTypes(signature).max(0) as c_uint;
+            if self.mismatched_spelling(clang_getResultType(signature)).is_some()
+                || (0..params)
+                    .any(|i| self.mismatched_spelling(clang_getArgType(signature, i)).is_some())
+            {
+                return Some(spelling(t));
+            }
         }
         // `const char *` is `cstr`, which is that type already.
         if clang_isConstQualifiedType(pointee) != 0

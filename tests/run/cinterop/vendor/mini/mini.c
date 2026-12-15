@@ -73,6 +73,12 @@ char *mini_hey(void) { return mini_shouted; }
 static char mini_first[] = "one";
 static char mini_second[] = "two";
 static char *mini_both[] = { mini_first, mini_second };
+const char *mini_name_with(MiniNamer namer, const char *base) {
+    if (namer == NULL) return "unnamed";
+    const char *name = namer(base);
+    return name == NULL ? "null" : name;
+}
+
 MiniWords mini_two_words(void) {
     MiniWords w = { mini_both, 2 };
     return w;

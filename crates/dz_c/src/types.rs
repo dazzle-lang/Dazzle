@@ -546,8 +546,11 @@ impl<'a> TypeDeps<'a> {
         )
     }
 
-    /// `name` as the types' own key, which outlives any text it was found in.
+    /// `name` as the types' own key, which outlives any text it was found in. `dz_none__X` is
+    /// written with `X`'s definition, so text that names it needs `X`: a `none` handed straight
+    /// to a C function pointer parameter names its type nowhere else (T-0702).
     pub fn key(&self, name: &str) -> Option<&'a str> {
+        let name = name.strip_prefix("dz_none__").unwrap_or(name);
         self.0.get_key_value(name).map(|(k, _)| *k)
     }
 }

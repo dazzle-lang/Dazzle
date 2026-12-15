@@ -118,6 +118,9 @@ fn main() {
     unsafe {
         println!("words now {}", two.words[1][0] as i32)
     }
+    unsafe {
+        println!("named {} {}", mini::mini_name_with(named, "ab") as &str, mini::mini_name_with(none, "ab") as &str)
+    }
 
     // A function pointer named through a macro, glad's way (§15.2), taking a `char *`.
     word[0] = 'o' as i8
@@ -185,4 +188,9 @@ fn main() {
     mini::mini_frames += 1
     mini::mini_table[1] = 20
     println!("frames {} {} {}", mini::mini_frames, mini::mini_table[2], mini::mini_frames_seen())
+}
+
+/// A `MiniNamer` that names nothing.
+fn named(_base: ^cstr) -> ^mut i8 {
+    return null
 }
