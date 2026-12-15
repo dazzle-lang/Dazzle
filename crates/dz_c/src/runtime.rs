@@ -2318,7 +2318,56 @@ static void* dz_thread_main(void* raw) {
     return NULL;
 }
 
+#if defined(__EMSCRIPTEN__)
+// A page's threads run on a fixed set of Web Workers (T-0503). A detached thread gives its
+// worker back by a message to the page's main thread, read only when `main` yields to the
+// browser, so a loop that drops running threads and never yields would use up every worker.
+// A dropped thread is kept here instead, and joined by the next `thread_start` once it has
+// ended: a join gives the worker back at once.
+static pthread_mutex_t dz_web_dropped_lock = PTHREAD_MUTEX_INITIALIZER;
+static size_t* dz_web_dropped = NULL;
+static size_t dz_web_dropped_count = 0;
+static size_t dz_web_dropped_room = 0;
+
+void dz_native_thread_join(size_t raw);
+
+static void dz_web_reap(void) {
+    pthread_mutex_lock(&dz_web_dropped_lock);
+    size_t kept = 0;
+    for (size_t i = 0; i < dz_web_dropped_count; ++i) {
+        dz_thread_handle* handle = (dz_thread_handle*)dz_web_dropped[i];
+        if (atomic_load_explicit(&handle->state, memory_order_acquire) == DZ_THREAD_ENDED) {
+            dz_native_thread_join(dz_web_dropped[i]);
+        } else {
+            dz_web_dropped[kept++] = dz_web_dropped[i];
+        }
+    }
+    dz_web_dropped_count = kept;
+    pthread_mutex_unlock(&dz_web_dropped_lock);
+}
+
+static bool dz_web_drop(size_t raw) {
+    pthread_mutex_lock(&dz_web_dropped_lock);
+    if (dz_web_dropped_count == dz_web_dropped_room) {
+        const size_t room = dz_web_dropped_room == 0 ? 16 : dz_web_dropped_room * 2;
+        size_t* grown = (size_t*)realloc(dz_web_dropped, room * sizeof(size_t));
+        if (grown == NULL) {
+            pthread_mutex_unlock(&dz_web_dropped_lock);
+            return false;
+        }
+        dz_web_dropped = grown;
+        dz_web_dropped_room = room;
+    }
+    dz_web_dropped[dz_web_dropped_count++] = raw;
+    pthread_mutex_unlock(&dz_web_dropped_lock);
+    return true;
+}
+#endif
+
 size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
+#if defined(__EMSCRIPTEN__)
+    dz_web_reap();
+#endif
     dz_thread_start* start = (dz_thread_start*)malloc(sizeof(dz_thread_start));
     dz_thread_handle* handle = (dz_thread_handle*)malloc(sizeof(dz_thread_handle));
     if (start == NULL || handle == NULL) {
@@ -2350,6 +2399,9 @@ void dz_native_thread_join(size_t raw) {
 }
 
 void dz_native_thread_detach(size_t raw) {
+#if defined(__EMSCRIPTEN__)
+    if (dz_web_drop(raw)) { return; }
+#endif
     dz_thread_handle* handle = (dz_thread_handle*)raw;
     pthread_detach(handle->id);
     // A thread still running frees the handle as it ends.

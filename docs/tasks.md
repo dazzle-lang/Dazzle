@@ -482,9 +482,8 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (3 open)
+## M18 — Web (2 open)
 
-- **[T-0503](tasks/T-0503-threads-on-web.md)** Threads on the web · design, concurrency
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
 - **[T-0661](tasks/T-0661-c-header-that-includes-standard-library.md)** A C++ header that includes the standard library cannot be read for the web · feature, interop
 

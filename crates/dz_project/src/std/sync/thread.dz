@@ -90,9 +90,9 @@ pub fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread {
 }
 
 #if OS_WEB {
-    // A web build is built without Emscripten's threads, which need Web Workers and a page
-    // isolated across origins (T-0503).
-    const NO_THREAD: &str = "a web build has no threads yet"
+    // A page's threads are Web Workers made before `main`, one more than its cores and four
+    // more (T-0503): a thread past them is refused rather than left waiting for one.
+    const NO_THREAD: &str = "every Web Worker the page made for threads is in use"
 } #else {
     const NO_THREAD: &str = "the system refused one"
 }

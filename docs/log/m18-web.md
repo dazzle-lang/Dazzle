@@ -3,6 +3,16 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## Threads on the web, for a program that starts one (T-0503, r284)
+
+A program whose generated C calls the runtime's thread start or parallel run is built with
+Emscripten's threads and a pool of Web Workers made before `main`; one that does not is built
+as before and runs on any host (the user's call). A threaded page served without the isolation
+headers stops before `main` and says what its host must send, which the user asked for: the
+alternative was a failure deep in Emscripten's start-up naming neither. Firefox found what Node
+did not: a detached thread's worker comes back only when `main` yields, so on the web a dropped
+thread is now joined by the next thread start once it has ended.
+
 ## A page carries its files and keeps what it writes (T-0505, r283)
 
 `preload` in `[build.target.web]` packs folders into the page at the paths the program uses;

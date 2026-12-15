@@ -5761,14 +5761,11 @@ const HOST_ONLY: &[(&str, &str)] = &[
     ("region_stack", "it tests the region stack, which the web has not yet (T-0479)"),
     ("cppinterop", "its C++ header includes the standard library, unread for the web (T-0661)"),
     ("cpphazards", "its C++ header includes the standard library, unread for the web (T-0661)"),
-    ("atomics", "it starts threads, which the web has not yet (T-0503)"),
-    ("channels", "it starts threads, which the web has not yet (T-0503)"),
-    ("error_owned", "it starts threads, which the web has not yet (T-0503)"),
-    ("hazards_threads", "it starts threads, which the web has not yet (T-0503)"),
-    ("mutex", "it starts threads, which the web has not yet (T-0503)"),
-    ("thread_statics", "it starts threads, which the web has not yet (T-0503)"),
-    ("threads", "it starts threads, which the web has not yet (T-0503)"),
-    ("roguelike_sim", "it starts threads, which the web has not yet (T-0503)"),
+    // A web build has threads when its Dazzle code can start one (T-0503); one started by
+    // the program's own C library is not seen, and that library's `pthread_create` fails.
+    ("atomics", "its C library starts the threads, which a web build does not see (T-0503)"),
+    ("mutex", "its C library starts the threads, which a web build does not see (T-0503)"),
+    ("thread_statics", "its C library starts the threads, which a web build does not see (T-0503)"),
 ];
 
 /// Every program in `tests/run/` built for the web and run by Node, against `expected.web.txt`
@@ -6007,4 +6004,47 @@ fn copy_tree(from: &Path, to: &Path) {
             std::fs::copy(&p, to.join(e.file_name())).unwrap();
         }
     }
+}
+
+/// A web program that starts threads is built with them, and its page, when not isolated across
+/// origins, stops before `main` saying why; one that starts none is built without, and runs on
+/// any host (T-0503, the user's call).
+#[test]
+#[ignore]
+fn a_web_build_has_threads_only_when_it_starts_one() {
+    let build = |name: &str| {
+        let copy = copy_fixture(name, &format!("dz_web_threads_{name}"));
+        let out = Command::new(dz())
+            .args(["build", "--target", "web", copy.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(out.status.success(), "{said}");
+        let js = std::fs::read_to_string(copy.join(format!("build/web/{name}.js"))).unwrap();
+        (copy, said, js)
+    };
+    let (plain, said, js) = build("hello");
+    assert!(
+        !said.contains("isolated across origins") && !js.contains("SharedArrayBuffer support"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&plain);
+    let (threaded, said, js) = build("threads");
+    assert!(
+        said.contains("isolated across origins") && js.contains("SharedArrayBuffer support"),
+        "{said}"
+    );
+    // A page that is not isolated: Node standing in for it, with a `window` and no isolation.
+    let page = format!(
+        "globalThis.window = {{}}; globalThis.crossOriginIsolated = false; require({:?})",
+        threaded.join("build/web/threads.js")
+    );
+    let out = Command::new("node").args(["-e", &page]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && stderr.contains("Cross-Origin-Embedder-Policy: require-corp"),
+        "{stderr}"
+    );
+    assert!(out.stdout.is_empty(), "main ran: {}", String::from_utf8_lossy(&out.stdout));
+    let _ = std::fs::remove_dir_all(&threaded);
 }

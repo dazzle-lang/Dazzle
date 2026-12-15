@@ -314,6 +314,18 @@ IndexedDB and is there again before the next run's `main`, over a preloaded file
 path. Nothing is kept where there is no IndexedDB, under Node, and a write the tab is closed
 during may be lost.
 
+**A page has threads when its program starts one** (§22): one whose code can reach `spawn`,
+`parallel` or `parallel for` is built with Emscripten's threads, on Web Workers sharing the
+page's memory, and one that cannot is built without, and runs on any host. A threaded page
+needs memory shared with its workers, which a browser gives only to a page served isolated
+across origins, with `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`: `dz run --target web` sends both, `dz build`
+says so, and a page served without them stops before `main`, saying what its host must send.
+Its workers are made as it starts, four more than the machine's cores, so a thread starts at
+once as on the desktop; a thread started while every worker runs one is refused, and `spawn`
+panics (§22). A thread a C library starts itself is not seen, and its library is built
+without them.
+
 **A header is read for the web** (§15.1): with Emscripten's target and its C library, as
 `emcc` reads it, so an imported struct has the layout the page is built with.
 

@@ -366,6 +366,13 @@ pub fn build(
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
+    // A web program that can start a thread is built with Emscripten's threads, every object
+    // of it, and its page needs isolating across origins; one that cannot runs on any host
+    // (the user's call, T-0503).
+    let threads = web && starts_threads(c_dir);
+    if threads {
+        flags.push("-pthread".into());
+    }
     // An optimised build is optimised across files too, as the C++ build is (T-0154): each
     // module is a file, and without it a call into `std` is never inlined. The same kind as
     // the C++ build's (`toolchain::lto`): ThinLTO through clang, GCC's own in parallel.
@@ -426,7 +433,10 @@ pub fn build(
     // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let lib_opt = library_flags(&opt, web);
+    let mut lib_opt = library_flags(&opt, web);
+    if threads {
+        lib_opt.push("-pthread".into());
+    }
     let mut lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &lib_opt, &standard)
     {
         Ok(objects) => objects,
@@ -635,6 +645,20 @@ pub fn build(
     if web {
         let root = ws.module(ws.root);
         link.args(web_link_flags(optimize, root.build.asyncify));
+        if threads {
+            link.args(web_thread_flags());
+            let check = c_dir.join("web_threads.js");
+            if std::fs::read_to_string(&check).ok().as_deref() != Some(WEB_THREADS) {
+                let _ = std::fs::write(&check, WEB_THREADS);
+            }
+            link.arg("--pre-js").arg(&check);
+            eprintln!(
+                "note: this page starts threads, so it must be served isolated across origins \
+                 (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: \
+                 require-corp`), as `dz run --target web` serves it; on itch.io, tick \
+                 \"SharedArrayBuffer support\""
+            );
+        }
         // The files the page carries, at the paths the program names (T-0505): `data` is
         // `/data` in the page, whose working folder is `/`.
         for p in &root.build.preload {
@@ -1264,6 +1288,44 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
     }
     opt
 }
+
+/// Whether the program's own C can start a thread: names the runtime's `thread_start` (from
+/// `spawn`) or `parallel_run` (`parallel` and `parallel for`) outside the runtime, which
+/// defines both whatever the program does. Read from the files on disk, which an incremental
+/// build leaves whole. A thread a C library starts itself is not seen.
+fn starts_threads(c_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(c_dir) else { return false };
+    entries.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        name.ends_with(".c")
+            && !name.starts_with("dz_rt")
+            && std::fs::read_to_string(e.path()).is_ok_and(|text| {
+                text.contains("dz_native_thread_start(") || text.contains("dz_native_parallel_run(")
+            })
+    })
+}
+
+/// What a web build that starts threads links with (T-0503): Emscripten's threads, on Web
+/// Workers sharing the module's memory, made before `main` so a thread started and joined at
+/// once has one to run on; a thread past them fails to start, and `spawn` panics, saying so,
+/// rather than waiting for a worker the page makes only when it is next idle. `-Wno-pthreads-
+/// mem-growth`: memory that grows is slower to read from JavaScript under threads, which
+/// only the browser's side of the program does.
+fn web_thread_flags() -> Vec<String> {
+    [
+        "-pthread",
+        "-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4",
+        "-sPTHREAD_POOL_SIZE_STRICT=2",
+        "-Wno-pthreads-mem-growth",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The check a threaded page makes before anything else (T-0503): without isolation across
+/// origins a page has no shared memory, and the program could not start at all.
+const WEB_THREADS: &str = include_str!("web_threads.js");
 
 /// The JavaScript that keeps what a web build writes (T-0505), linked as an Emscripten library.
 const WEB_SAVES: &str = include_str!("web_saves.js");
