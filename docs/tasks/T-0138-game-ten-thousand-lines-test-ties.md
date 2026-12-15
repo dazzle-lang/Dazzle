@@ -1376,3 +1376,9 @@ each frame" that [T-0120](T-0120-owner-arenas-for-containers-cleared-all.md) wai
 written: entities in a `SlotMap`, assets in `Rc`, per-frame scratch data, and a few C
 libraries through `import cpp`. Whatever hurts is recorded as a task. Best done after
 D-0094's call-site rule (T-0123), so it meets the rules as they will be.
+
+**Placement (2026-12-15, at the merge).** `what_the_corpus_sends_out_of_a_region_is_pinned`
+moved by line shifts in `roguelike_sim` and `roguelike_frames`, and gained two sites in the
+sim, both new code of the kinds already pinned: a second `Keeper` built from a copy of its
+path (the drop test, as the first is), and `read_bestiary`'s result not kept by `let`, as
+`read_fame`'s and `read_odds`' are. No site that was in a region moved to the heap.

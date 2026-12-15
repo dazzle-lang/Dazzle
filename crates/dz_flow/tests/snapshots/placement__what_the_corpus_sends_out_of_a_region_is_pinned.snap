@@ -236,33 +236,35 @@ tests/run/relocate
   src/main.dz:136:23 String::from  heap: stored in `named` on every pass of a loop
   src/main.dz:139:53 String::from  heap: stored in `named` on every pass of a loop
 tests/run/roguelike_sim
-  src/main.dz:216:21 World  shared region: `play`, lent to another thread
-  src/main.dz:228:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:235:21 String  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:244:17 broken  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:246:21 quests_broken  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:250:21 String  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:297:21 World  shared region: `saves`, lent to another thread
-  src/main.dz:313:22 load_text  shared region: `saves`, lent to another thread
-  src/main.dz:358:21 World  shared region: `goes_back_up`, lent to another thread
-  src/main.dz:360:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:494:21 World  shared region: `console`, lent to another thread
-  src/main.dz:498:42 String  heap: stored in `world` on every pass of a loop
-  src/main.dz:510:38 String  shared region: `console`, lent to another thread
-  src/main.dz:516:38 String  shared region: `console`, lent to another thread
-  src/main.dz:519:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:520:17 broken  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:535:20 load_text  shared region: `console`, lent to another thread
-  src/main.dz:608:17 read_powers  heap: not kept by `let`
-  src/main.dz:725:17 read_odds  heap: not kept by `let`
-  src/main.dz:744:29 a copy of `path`  heap: passed to `Keeper`
-  src/main.dz:801:17 read_fame  heap: not kept by `let`
-  src/main.dz:810:13 load_text  heap: not kept by `let`
-  src/main.dz:815:13 replay  heap: not kept by `let`
-  src/main.dz:821:21 List<Game>  shared region: `main`, lent to another thread
-  src/main.dz:823:51 String  shared region: `main`, lent to another thread
-  src/main.dz:826:27 play  heap: stored in `g.said` (line 827)
-  src/main.dz:856:21 World  shared region: `main`, lent to another thread
+  src/main.dz:221:21 World  shared region: `play`, lent to another thread
+  src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:240:21 String  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:249:17 broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:251:21 quests_broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:255:21 String  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:302:21 World  shared region: `saves`, lent to another thread
+  src/main.dz:318:22 load_text  shared region: `saves`, lent to another thread
+  src/main.dz:363:21 World  shared region: `goes_back_up`, lent to another thread
+  src/main.dz:365:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:501:21 World  shared region: `console`, lent to another thread
+  src/main.dz:505:42 String  heap: stored in `world` on every pass of a loop
+  src/main.dz:517:38 String  shared region: `console`, lent to another thread
+  src/main.dz:523:38 String  shared region: `console`, lent to another thread
+  src/main.dz:526:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:527:17 broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:542:20 load_text  shared region: `console`, lent to another thread
+  src/main.dz:626:17 read_powers  heap: not kept by `let`
+  src/main.dz:736:17 read_odds  heap: not kept by `let`
+  src/main.dz:755:29 a copy of `path`  heap: passed to `Keeper`
+  src/main.dz:805:30 a copy of `path`  heap: passed to `Keeper`
+  src/main.dz:822:17 read_fame  heap: not kept by `let`
+  src/main.dz:849:17 read_bestiary  heap: not kept by `let`
+  src/main.dz:858:13 load_text  heap: not kept by `let`
+  src/main.dz:863:13 replay  heap: not kept by `let`
+  src/main.dz:869:21 List<Game>  shared region: `main`, lent to another thread
+  src/main.dz:871:51 String  shared region: `main`, lent to another thread
+  src/main.dz:874:27 play  heap: stored in `g.said` (line 875)
+  src/main.dz:905:21 World  shared region: `main`, lent to another thread
 tests/run/shared_reads
   src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
   src/main.dz:79:18 List<Velocity>  shared region: `main`, lent to another thread
@@ -384,12 +386,12 @@ tests/bench_programs/load_once
 tests/bench_programs/parse_then_build
   src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/roguelike_frames
-  src/main.dz:315:21 World  shared region: `replay`, lent to another thread
-  src/main.dz:349:21 World  shared region: `main`, lent to another thread
-  src/main.dz:368:21 World  heap: assigned to `world` on every pass of a loop
-  src/main.dz:384:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:387:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:312:21 World  shared region: `replay`, lent to another thread
+  src/main.dz:346:21 World  shared region: `main`, lent to another thread
+  src/main.dz:365:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:381:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:384:21 World  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-198 programs, 30 importing C++ left out
+198 programs, 30 importing C++ or fetching with git left out

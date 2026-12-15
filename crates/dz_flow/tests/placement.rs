@@ -2305,7 +2305,10 @@ fn what_the_corpus_sends_out_of_a_region_is_pinned() {
     for dir in &dirs {
         let rel = dir.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
         let toml = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap_or_default();
-        if toml.contains("cpp =") || toml.contains("cpp=") {
+        // A C++ import needs its header, and a dependency fetched with git its checkout,
+        // which an offline analysis has only on a machine that fetched it already: the
+        // snapshot would then depend on the host. (raylib's binding is such a dependency.)
+        if toml.contains("cpp =") || toml.contains("cpp=") || toml.contains("{ git =") {
             skipped += 1;
             continue;
         }
@@ -2354,7 +2357,9 @@ fn what_the_corpus_sends_out_of_a_region_is_pinned() {
         }
     }
     assert!(failed.is_empty(), "these programs no longer check clean: {failed:?}");
-    out.push_str(&format!("\n{pinned} programs, {skipped} importing C++ left out\n"));
+    out.push_str(&format!(
+        "\n{pinned} programs, {skipped} importing C++ or fetching with git left out\n"
+    ));
     insta::assert_snapshot!(out);
 }
 
