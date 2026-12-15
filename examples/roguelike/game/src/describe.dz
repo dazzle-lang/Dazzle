@@ -92,17 +92,17 @@ impl Sight for Trap {
     }
 }
 
-/// What `thing` is, after what is said already, whatever its type.
-fn say_sight(out: &mut String, thing: &Sight, world: &World) kills out@text {
-    out += thing.sight(world)
-}
-
 impl World {
     /// What the player knows of `p`, in a line.
     pub fn describe(&self, p: Point) -> String {
         if !self.map.is_seen(p) {
             return String("You have not seen there.")
         }
+        /// What `thing` is, after what is said already, whatever its type.
+        fn say_sight(out: &mut String, thing: &Sight, world: &World) kills out@text {
+            out += thing.sight(world)
+        }
+
         // What is on the cell, each of its own type: who stands there and what lies there
         // only while in sight, the fixtures and the traps found as remembered. Each is said
         // as it is found: a `List<&Sight>` of them all checks, and its C does not compile

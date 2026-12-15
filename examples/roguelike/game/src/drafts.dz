@@ -3,17 +3,6 @@
 // the world's before the loop, so which one wins is the same however many cores there are
 // and whichever finishes first: a seed still plays the same game.
 
-/// How many drafts of a level are made.
-const DRAFTS: i32 = 4
-
-/// A draft of a level: its own random numbers, the level made with them, and how good it is.
-struct Draft {
-    pub rng:   Rng
-    pub halls: bool = false
-    pub level: Level? = none
-    pub score: i32 = 0
-}
-
 /// How good a level is to play: more rooms, and stairs that are a walk from where the
 /// player arrives but not a maze away. A level whose stairs cannot be reached scores
 /// nothing, and is never kept while another can be.
@@ -36,6 +25,18 @@ impl World {
     /// The next level: the best of `DRAFTS` drafts, made at once. From level 3 down, half
     /// the levels are halls, cut rather than dug (`bsp.dz`), and every draft of one is.
     pub fn draft_level(&mut self) -> Level kills self.rng {
+        // Declared here, since nothing else makes drafts (spec §7.9).
+        const DRAFTS: i32 = 4
+
+        /// A draft of a level: its own random numbers, the level made with them, and how
+        /// good it is.
+        struct Draft {
+            pub rng:   Rng
+            pub halls: bool = false
+            pub level: Level? = none
+            pub score: i32 = 0
+        }
+
         let halls = self.depth >= 3 && self.rng.chance(50)
         let mut drafts = List<Draft>()
         for _ in 0..DRAFTS {
