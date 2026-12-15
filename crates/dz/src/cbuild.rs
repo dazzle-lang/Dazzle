@@ -1358,7 +1358,13 @@ pub(crate) fn cmake_compilers(
     compilers: Compilers<'_>,
     ws: &dz_project::Workspace,
 ) -> (String, String) {
-    let cc = named_c_compiler(compilers.cc, ws).unwrap_or_else(system_c_compiler);
+    // A web build's library is compiled by `emcc`, as its program is (T-0662): `DZ_CC` and
+    // `[build] cc` name the host's.
+    let cc = if ws.target == dz_project::Target::Web {
+        web_c_compiler(compilers.cc)
+    } else {
+        named_c_compiler(compilers.cc, ws).unwrap_or_else(system_c_compiler)
+    };
     let cxx = cxx_of(&cc, ws, compilers.cxx);
     (cc, cxx)
 }

@@ -1216,7 +1216,12 @@ fn order_in_layers(ws: &mut Workspace) {
 /// so one build of it for the whole program (spec §15.1, D-0090).
 fn place_cmake_builds(ws: &mut Workspace) {
     let root = ws.module(ws.root);
-    let base = root.root_dir.join("build").join("cmake");
+    let mut base = root.root_dir.join("build").join("cmake");
+    // The web's install beside the host's, so building for one never discards the other's
+    // (T-0662): the two are configured by different compilers, which a tree cannot change.
+    if ws.target == Target::Web {
+        base = base.join("web");
+    }
     let config = cmake::config_for(root.build.optimize);
     for m in ws.modules_mut() {
         for lib in &mut m.cpp.libs {

@@ -439,6 +439,19 @@ fn depfile_inputs(text: &str) -> Vec<PathBuf> {
 /// the note does not point at `dz fetch` itself.
 pub static FETCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// What configures CMake for a target other than the host (T-0662): for the web, Emscripten's
+/// toolchain file, which is what `emcmake` passes, beside `emcc` in the SDK. It sets the
+/// system to Emscripten, so a library's own `if(EMSCRIPTEN)` takes its web branch, and finds
+/// what it links in the SDK's sysroot rather than the host's.
+fn cross_args(ws: &Workspace, cc: Option<&str>) -> Vec<String> {
+    if ws.target != dz_project::Target::Web {
+        return Vec::new();
+    }
+    let Some(dir) = cc.and_then(|cc| Path::new(cc).parent()) else { return Vec::new() };
+    let file = dir.join("cmake").join("Modules").join("Platform").join("Emscripten.cmake");
+    vec![format!("-DCMAKE_TOOLCHAIN_FILE={}", slashes(&file))]
+}
+
 pub fn build_cmake_libraries(
     ws: &Workspace,
     chosen: crate::cbuild::Compilers<'_>,
@@ -540,7 +553,7 @@ pub fn build_cmake_libraries(
             let install = build.install_dir();
             if !install.join(dz_project::cmake::USAGE_FILE).exists() {
                 let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
-                write_usage(&install, &build.dir, query);
+                write_usage(&install, &build.dir, query, &cross_args(ws, cc.as_deref()));
             }
             continue;
         }
@@ -593,6 +606,7 @@ pub fn build_cmake_libraries(
         if let Some(cc) = &cc {
             configure.arg(format!("-DCMAKE_C_COMPILER={cc}"));
         }
+        configure.args(cross_args(ws, cc.as_deref()));
         // Static, so the program is one executable, as with a source recipe (D-0090).
         configure.arg("-DBUILD_SHARED_LIBS=OFF");
         // CMake 4 refuses a project that asks for a CMake older than 3.5, which many
@@ -651,7 +665,7 @@ pub fn build_cmake_libraries(
             // What CMake tells a consumer of the install that pkg-config would have, for a
             // library that installs no pkg-config file (T-0010).
             let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
-            write_usage(&install_dir, &absolute(&build.dir), query);
+            write_usage(&install_dir, &absolute(&build.dir), query, &cross_args(ws, cc.as_deref()));
             let _ = std::fs::write(&stamp_path, stamp);
             // A Debug postfix the pkg-config file leaves out is linked as installed
             // (T-0408), and said once, when the install is made.
@@ -683,6 +697,7 @@ fn write_usage(
     install: &Path,
     tree: &Path,
     (generator, cxx, cc, config): (Option<&str>, &str, Option<&str>, &str),
+    cross: &[String],
 ) {
     // CMake resolves a relative path against its own build tree.
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -739,6 +754,7 @@ fn write_usage(
     if let Some(cc) = cc {
         configure.arg(format!("-DCMAKE_C_COMPILER={cc}"));
     }
+    configure.args(cross);
     if !configure.output().is_ok_and(|o| o.status.success()) {
         return;
     }

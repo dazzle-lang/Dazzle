@@ -482,7 +482,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (7 open)
+## M18 — Web (6 open)
 
 - **[T-0500](tasks/T-0500-game-frame-loop-in-browser-which.md)** A game's frame loop in a browser, which cannot block · design, std
 - **[T-0502](tasks/T-0502-run-corpus-built-for-web-run.md)** The run corpus built for the web and run under Node, in CI · feature, testing
@@ -490,7 +490,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0505](tasks/T-0505-files-saves-on-web-preloaded-file.md)** Files and saves on the web: a preloaded file system and IndexedDB · feature, std
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
 - **[T-0661](tasks/T-0661-c-header-that-includes-standard-library.md)** A C++ header that includes the standard library cannot be read for the web · feature, interop
-- **[T-0662](tasks/T-0662-recipe-built-by-cmake-built-for.md)** A recipe built by CMake, built for the web through emcmake · feature, build
 
 ## M19 — Threads (3 open)
 

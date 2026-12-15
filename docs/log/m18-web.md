@@ -3,6 +3,15 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A CMake recipe built for the web (T-0662)
+
+A web build gave CMake the host's `cc`, so the library was built for the host and the link
+failed. It now gives `emcc` and `em++` and Emscripten's toolchain file, as `emcmake` would,
+so a library's `if(EMSCRIPTEN)` takes its web branch, and keeps the web's tree in
+`build/cmake/web/`, beside the host's: a tree configured by one compiler cannot be
+reconfigured by another, and switching target would otherwise rebuild the library each time.
+`tests/run/cmake` runs under Node with the host's output.
+
 ## A pointer-sized literal fits the target (T-0660)
 
 `IntTy::range` gave `usize` and `isize` 64 bits on every target, so on the web
