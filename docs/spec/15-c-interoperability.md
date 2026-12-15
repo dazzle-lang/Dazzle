@@ -722,7 +722,10 @@ the binding. (T-0678)
 **`dz bind <key>` writes the first draft of a library's binding**, from the header the
 project imports as `<key>`, into `bindings/<key>` (`--out` for elsewhere). It is a module
 of its own: its manifest carries the library's recipe and depends on the library privately,
-as `native`, and programs depend on the binding in place of the library. (D-0173)
+as `native`, and programs depend on the binding in place of the library. A binding is
+published as any module is, in a repository of its own that programs fetch with `git`
+(§3.2): raylib's is `rl = { git = "https://github.com/dazzle-lang/raylib", version =
+"0.1.0" }`. (D-0173)
 
 - **Every function of the header gets one of the binding's**, under the name Dazzle spells
   it, `DrawText` as `draw_text`, with the header's comment. Its doc comment ends with the

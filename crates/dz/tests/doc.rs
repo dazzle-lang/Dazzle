@@ -91,8 +91,8 @@ fn search_finds_the_section_that_says_it() {
 }
 
 /// Every `dz` command the guide tells an agent to run is one `dz` has, the program it gives
-/// is the raylib example's, spelt as the header spells it, and its recipe is the raylib
-/// binding's, which the examples build.
+/// is the raylib example's, and its dependency on raylib's binding is the one the examples
+/// build with.
 #[test]
 fn the_guide_names_only_what_exists() {
     let guide = repo("docs/agents/write-a-program.md");
@@ -109,35 +109,13 @@ fn the_guide_names_only_what_exists() {
         }
     }
     let program = guide.split("```dz\n").nth(1).unwrap().split("```").next().unwrap();
-    // The guide imports the header, `rl::DrawText`; the example calls the binding,
-    // `rl::draw_text`, whose doc comment names the function it calls.
-    let binding = repo("bindings/raylib/src/raylib.dz");
-    let mut header_name = std::collections::HashMap::new();
-    let mut said = None;
-    for line in binding.lines() {
-        if let Some(rest) = line.strip_prefix("/// The library's `") {
-            said = rest.split('`').next();
-        } else if let Some(rest) = line.strip_prefix("pub fn ") {
-            let name = rest.split('(').next().unwrap();
-            if let Some(c) = said.take() {
-                header_name.insert(format!("rl::{name}("), format!("rl::{c}("));
-            }
-        }
-    }
-    let mut example = repo("examples/raylib/src/main.dz");
-    for (binding_name, c) in &header_name {
-        example = example.replace(binding_name.as_str(), c);
-    }
+    let example = repo("examples/raylib/src/main.dz");
     assert!(example.ends_with(program), "the guide's program is not the raylib example's");
-    let recipe = guide.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
-    let manifest = repo("bindings/raylib/dazzle.toml");
-    for line in ["sources", "include_dirs", "defines", "link_libs", "frameworks", "flags"] {
-        for said in recipe.lines().filter(|l| l.starts_with(line) && !l.contains("src/**")) {
-            let squeezed = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(
-                manifest.lines().any(|m| squeezed(m) == squeezed(said)),
-                "the guide's `{said}` is not in the raylib binding's recipe"
-            );
-        }
-    }
+    // The guide's dependency on the binding is the one the examples build with.
+    let manifest = guide.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+    let dep = |text: &str| {
+        let line = text.lines().find(|l| l.starts_with("rl ")).expect("an `rl` dependency");
+        line.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(dep(manifest), dep(&repo("examples/raylib/dazzle.toml")));
 }

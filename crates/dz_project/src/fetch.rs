@@ -180,6 +180,12 @@ fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+/// Where the checkout of `url` at `commit` is, or would be, in the per-user cache: for a
+/// tool or a test that reads a fetched source, as the lockfile pins it.
+pub fn checkout_dir(url: &str, commit: &str) -> Option<PathBuf> {
+    Some(crate::user_cache_dir()?.join("git").join(repo_dir(url)).join(commit))
+}
+
 /// `imgui-3f2a…`: the repository's name, for a person looking in the cache, and a hash of
 /// the whole URL, so two repositories of one name do not share a folder.
 fn repo_dir(url: &str) -> String {

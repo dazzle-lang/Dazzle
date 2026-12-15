@@ -4,10 +4,11 @@ sources = ["src/**/*.dz"]
 
 # M7b's criterion (spec §15.1, §19): **raylib compiled from its own source**, with no prebuilt
 # `.a` or `.lib` anywhere and no CMake, Make or any other build system involved. The program
-# calls raylib through its binding, `bindings/raylib` (spec §15.2), whose recipe names the
-# `.c` files `dz` compiles; `rglfw.c` is GLFW's whole source in one translation unit, which
-# is why a raylib build is seven files rather than seventy. `dz` fetches raylib with git, the
-# release tagged 6.0, and `dazzle.lock` beside this file pins the commit (spec §15.1).
+# calls raylib through its binding, `dazzle-lang/raylib` (spec §15.2), whose recipe names
+# the `.c` files `dz` compiles; `rglfw.c` is GLFW's whole source in one translation unit,
+# which is why a raylib build is seven files rather than seventy. `dz` fetches the binding
+# and raylib with git, raylib's release tagged 6.0, and `dazzle.lock` beside this file pins
+# both commits (spec §3.2, §15.1).
 [dependencies]
-rl  = { path = "../../bindings/raylib" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.1.0" }
 std = { open = true }

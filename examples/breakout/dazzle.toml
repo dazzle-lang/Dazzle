@@ -5,11 +5,11 @@ sources = ["src/**/*.dz"]
 # M12's criterion (spec §19): a small game with no C++ of its own. The rules are `game`,
 # plain Dazzle over `std` with no window, which `tests/run/breakout_sim` also plays
 # headless; this module draws them with raylib 6.0, through its binding,
-# `bindings/raylib`, which `dz bind` wrote (spec §15.2). The binding carries raylib's recipe,
-# for every system and the web; `dz` fetches raylib with git at the commit `dazzle.lock`
-# beside this file pins. The same source runs in a browser, built by `dz build --target web`
+# `dazzle-lang/raylib`, which `dz bind` first wrote (spec §15.2). The binding carries
+# raylib's recipe, for every system and the web; `dz` fetches both with git at the commits
+# `dazzle.lock` beside this file pins. The same source runs in a browser, built by `dz build --target web`
 # (M18's criterion).
 [dependencies]
 std  = { open = true }
 game = { path = "game", open = true }
-rl   = { path = "../../bindings/raylib" }
+rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.1.0" }

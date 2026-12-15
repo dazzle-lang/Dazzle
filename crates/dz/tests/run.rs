@@ -80,9 +80,21 @@ fn selected_compiler() -> Option<String> {
     .clone()
 }
 
-/// A project's manifest and those of the dependencies it reaches by `path`: a recipe may be
-/// in a binding the project depends on (`bindings/raylib`, spec §15.2), not in its own.
+/// What `dir`'s `dazzle.lock` pins: each git source's URL and commit.
+fn locked(dir: &Path) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(dir.join("dazzle.lock")).unwrap_or_default();
+    let field = |line: &str, key: &str| {
+        let (_, rest) = line.split_once(&format!("{key} = \""))?;
+        Some(rest.split('"').next()?.to_owned())
+    };
+    text.lines().filter_map(|l| Some((field(l, "url")?, field(l, "commit")?))).collect()
+}
+
+/// A project's manifest and those of the dependencies it reaches, by `path` or by `git` at
+/// the commit its lock pins once fetched: a recipe may be in a binding the project depends
+/// on (`dazzle-lang/raylib`, spec §15.2), not in its own.
 fn manifests(dir: &Path) -> Vec<String> {
+    let pins = locked(dir);
     let mut out = Vec::new();
     let mut todo = vec![dir.to_path_buf()];
     let mut seen = std::collections::HashSet::new();
@@ -96,6 +108,12 @@ fn manifests(dir: &Path) -> Vec<String> {
             if let Some((_, rest)) = line.split_once("path = \"") {
                 if let Some((path, _)) = rest.split_once('"') {
                     todo.push(d.join(path));
+                }
+            }
+            if let Some((_, rest)) = line.split_once("git = \"") {
+                let url = rest.split('"').next().unwrap_or_default();
+                if let Some((_, commit)) = pins.iter().find(|(u, _)| u == url) {
+                    todo.extend(dz_project::fetch::checkout_dir(url, commit));
                 }
             }
         }
@@ -1307,34 +1325,40 @@ fn every_example_builds() {
     }
 }
 
-/// Every binding under `bindings/` checks with nothing but what awaits review, and passes its
-/// own tests: raylib's vector methods, which need no window (T-0685, spec §15.2).
+/// raylib's binding, `dazzle-lang/raylib` at the commit `examples/raylib` pins, checks with
+/// nothing but what awaits review, and passes its own tests: its vector methods, which need
+/// no window (T-0685, spec §15.2). It is held here as well as in its own repository because
+/// it is a change to `dz` that would break it.
 #[test]
-fn every_binding_checks_and_passes_its_tests() {
+fn the_raylib_binding_checks_and_passes_its_tests() {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let Ok(entries) = std::fs::read_dir(repo_root().join("bindings")) else { return };
-    let mut found: Vec<PathBuf> =
-        entries.flatten().map(|e| e.path()).filter(|p| p.join("dazzle.toml").exists()).collect();
-    found.sort();
-    assert!(!found.is_empty(), "expected raylib's binding under bindings/");
-    for dir in found {
-        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
-        let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert!(out.status.success() && !said.contains("error["), "{name}: {said}");
-        let other = said.matches("warning[").count() - said.matches("warning[DZ0328]").count();
-        assert_eq!(other, 0, "{name}: a warning other than one awaiting review\n{said}");
-        let out = Command::new(dz()).args(["test", dir.to_str().unwrap()]).output().unwrap();
-        assert!(
-            out.status.success(),
-            "{name}: dz test failed\n{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+    let example = repo_root().join("examples/raylib");
+    let out = Command::new(dz()).args(["fetch", example.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "dz fetch failed\n{}", String::from_utf8_lossy(&out.stderr));
+    let url = "https://github.com/dazzle-lang/raylib";
+    let pins = locked(&example);
+    let (_, commit) = pins.iter().find(|(u, _)| u == url).expect("the example pins the binding");
+    let checkout = dz_project::fetch::checkout_dir(url, commit).unwrap();
+    // A copy, so its build is not written into the cache.
+    let dir = std::env::temp_dir().join(format!("dz_raylib_binding_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_tree(&checkout, &dir);
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success() && !said.contains("error["), "{said}");
+    let other = said.matches("warning[").count() - said.matches("warning[DZ0328]").count();
+    assert_eq!(other, 0, "a warning other than one awaiting review\n{said}");
+    let out = Command::new(dz()).args(["test", dir.to_str().unwrap()]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "dz test failed\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Every example whose library has a recipe for the web builds for the web (T-0504, T-0506):

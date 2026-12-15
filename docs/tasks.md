@@ -481,9 +481,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
 - **[T-0525](tasks/T-0525-why-ecs-in-dazzle-first-ran.md)** Why an ECS in Dazzle first ran 1.6x Goose's time, and what is left to look at · feature, bench
 
-## M16 — Packages: dependencies that are fetched (1 open)
+## M16 — Packages: dependencies that are fetched (2 open)
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
+- **[T-0692](tasks/T-0692-package-named-not-addressed-rl-raylib.md)** "A package is named, not addressed: rl = \"raylib\" finds its repository in an index dz knows, with completion of packages and versions" · feature, project
 
 ## M19 — Threads (3 open)
 

@@ -1,5 +1,5 @@
-// A raylib window. `rl` is raylib's binding, `bindings/raylib`, which `dz bind` first wrote
-// from the header; raylib itself is compiled from its source by `dz`, from the binding's
+// A raylib window. `rl` is raylib's binding, `dazzle-lang/raylib`, which `dz bind` first
+// wrote from the header; raylib itself is compiled from its source by `dz`, from the binding's
 // recipe (see dazzle.toml).
 
 fn main() {

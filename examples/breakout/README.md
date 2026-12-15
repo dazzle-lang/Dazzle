@@ -20,8 +20,8 @@ is kept in `saves/best.txt`.
   [`tests/run/breakout_sim`](../../tests/run/breakout_sim), so the rules are tested without
   a window. [`src/main.dz`](src/main.dz) only draws and reads input.
 - **raylib through its binding.** `rl::draw_rectangle_rec`, `rl::is_key_down(rl::KEY_LEFT)`
-  and `rl::RAYWHITE` come from [`bindings/raylib`](../../bindings/raylib), which `dz bind`
-  first wrote from `raylib.h`. raylib's seven `.c` files are compiled by `dz` from the
+  and `rl::RAYWHITE` come from [`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib), which
+  `dz bind` first wrote from `raylib.h`. raylib's seven `.c` files are compiled by `dz` from the
   binding's recipe, with no CMake.
 - **Errors as values.** Saving the best score can fail, and the failure is handled where it
   happens, with one `or` clause:

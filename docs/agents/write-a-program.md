@@ -74,11 +74,12 @@ Fix every error and warning, then add a `#[test]` for what you wrote.
 
 ## A window and drawing: raylib
 
-`dz` builds a C library from its sources, as here, or with its own CMake (`cmake = "."` in
-place of `sources`, as `dz examples show sdl3` does for SDL). This `dazzle.toml` fetches raylib the
-first time and pins it in `dazzle.lock`; after that the build needs no network. On Linux it
-needs the X11 and OpenGL development packages (`libx11-dev`, `libgl1-mesa-dev` and the
-Xrandr, Xinerama, Xcursor and Xi ones).
+raylib is used through its binding, [`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib),
+a module that spells it as Dazzle does, `rl::draw_text`, and gives an image, a font or a
+sound a type that frees it. This `dazzle.toml` fetches the binding and raylib the first time
+and pins both in `dazzle.lock`; after that the build needs no network. On Linux raylib needs
+the X11 and OpenGL development packages (`libx11-dev`, `libgl1-mesa-dev` and the Xrandr,
+Xinerama, Xcursor and Xi ones).
 
 ```toml
 [module]
@@ -86,36 +87,8 @@ name    = "mygame"
 sources = ["src/**/*.dz"]
 
 [dependencies]
-rl  = { cpp = "raylib" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.1.0" }
 std = { open = true }
-
-[cpp.libs.raylib]
-git          = "https://github.com/raysan5/raylib"
-version      = "6.0"
-root         = "src"
-sources      = ["rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "rmodels.c", "raudio.c"]
-include_dirs = ["."]
-import       = ["raylib.h"]
-
-[cpp.libs.raylib.target.windows]
-sources      = ["rglfw.c"]
-include_dirs = ["external/glfw/include"]
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
-link_libs    = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
-
-[cpp.libs.raylib.target.linux]
-sources      = ["rglfw.c"]
-include_dirs = ["external/glfw/include"]
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33", "_GLFW_X11"]
-link_libs    = ["GL", "m", "pthread", "dl", "rt", "X11"]
-
-[cpp.libs.raylib.target.macos]
-sources      = ["rglfw.c"]
-include_dirs = ["external/glfw/include"]
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
-flags        = ["-x", "objective-c"]
-link_libs    = ["m", "pthread", "dl"]
-frameworks   = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]
 
 [build]
 output = "executable"
@@ -126,24 +99,24 @@ Text for raylib ends in a zero byte: pass a literal as it is, and a `String` as
 
 ```dz
 fn main() {
-    rl::InitWindow(800, 450, "Dazzle + raylib")
-    defer rl::CloseWindow()
-    rl::SetTargetFPS(60)
+    rl::init_window(800, 450, "Dazzle + raylib")
+    defer rl::close_window()
+    rl::set_target_fps(60)
 
-    while !rl::WindowShouldClose() {
-        rl::BeginDrawing()
-        rl::ClearBackground(rl::RAYWHITE)
-        rl::DrawText("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-        rl::DrawCircleV(rl::GetMousePosition(), 8, rl::MAROON)
-        rl::EndDrawing()
+    while !rl::window_should_close() {
+        rl::begin_drawing()
+        rl::clear_background(rl::RAYWHITE)
+        rl::draw_text("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
+        rl::draw_circle_v(rl::get_mouse_position(), 8, rl::MAROON)
+        rl::end_drawing()
     }
 }
 ```
 
-This calls the header as it is: `rl::DrawText`. The examples call raylib through its
-binding instead, a module that spells it `rl::draw_text` and gives an image, a font or a
-sound a type that frees it; it is in Dazzle's repository, `bindings/raylib`, and depends on
-the recipe above. `dz bind rl` writes a first draft of one for your own project, with what
+A function the binding has not reviewed yet is under `#[review]`, and calling it is an
+error that says what is still unknown about it. A library with no binding is imported
+straight from its header, with a recipe that says how to build it (`dz doc §15.1`, `dz
+examples show sdl3`), and `dz bind` writes a first draft of a binding for it, with what
 still needs a person's judgement set apart (`dz doc §15.2`). `examples/breakout` is a whole
 game on raylib (`dz examples show breakout`).
 

@@ -27,8 +27,8 @@ fn main() {
 
 ## What it shows
 
-- **raylib through its binding.** `rl` is [`bindings/raylib`](../../bindings/raylib), a
-  module of Dazzle that `dz bind` first wrote from `raylib.h`: each function spelt as
+- **raylib through its binding.** `rl` is [`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib), a
+  module of Dazzle, fetched with git, that `dz bind` first wrote from `raylib.h`: each function spelt as
   Dazzle spells one, `rl::draw_text`, calling the header's `DrawText`. `RAYWHITE` is a macro
   in C, and Dazzle still knows it is a `Color`.
 - **raylib compiled from its own source.** The binding's recipe names raylib's `.c` files
