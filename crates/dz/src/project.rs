@@ -23,6 +23,17 @@ const EMPTY: &str = "[module]\nname    = \"scratch\"\nsources = [\"*.dz\"]\n\n\
 impl Loaded {
     /// The project at `path`, a folder or a `dazzle.toml`.
     pub fn at(path: &str) -> Result<Loaded, String> {
+        Loaded::in_mode(path, Mode::Editor)
+    }
+
+    /// [`Loaded::at`], fetching what the project's `dazzle.lock` pins as a build does: `dz
+    /// bind` reads a binding the project depends on by git, which an editor's analysis,
+    /// offline, never fetches.
+    pub fn fetching(path: &str) -> Result<Loaded, String> {
+        Loaded::in_mode(path, Mode::Build)
+    }
+
+    fn in_mode(path: &str, mode: Mode) -> Result<Loaded, String> {
         let given = Path::new(path);
         let manifest = if given.is_dir() { given.join("dazzle.toml") } else { given.to_owned() };
         if !manifest.is_file() {
@@ -31,7 +42,11 @@ impl Loaded {
         // Absolute, so the paths the analysis records can be told apart from each other.
         let manifest = std::env::current_dir().map_err(|e| e.to_string())?.join(manifest);
         let root = manifest.parent().map(Path::to_owned);
-        Ok(Loaded { analysis: analyse(&manifest), root, scratch: None })
+        Ok(Loaded {
+            analysis: dz_driver::analyse_with(&manifest, &|_| None, mode),
+            root,
+            scratch: None,
+        })
     }
 
     /// The project at `path`, or, for `.` with no project in it, an empty one: `std` is

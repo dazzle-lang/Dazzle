@@ -132,7 +132,14 @@ pub fn build_libraries(
             // `uses`: the recipes whose headers this one includes — their include dirs,
             // after its own so its own headers win, and the defines every user of their
             // headers needs. Not their `defines`, which build only their sources (§15.1).
-            for used in module.cpp.libs.iter().filter(|l| lib.uses.contains(&l.name)) {
+            let used_names: Vec<&str> = lib.uses.iter().map(|(n, _)| n.as_str()).collect();
+            // A recipe of this manifest, or of a module it depends on (spec §15.1).
+            let used_libs = ws
+                .reachable(module.id)
+                .into_iter()
+                .flat_map(|m| ws.module(m).cpp.libs.iter())
+                .filter(|l| used_names.contains(&l.name.as_str()));
+            for used in used_libs {
                 args.extend(used.shared_defines.iter().map(|d| define(cxx, d)));
                 args.extend(used.include_dirs.iter().map(|d| include_dir(cxx, d)));
             }

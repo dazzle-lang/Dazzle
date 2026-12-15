@@ -137,8 +137,46 @@ fn uses_names_another_recipe_of_the_manifest() {
         .collect();
     assert_eq!(
         messages,
-        ["`[cpp.libs.plain]` cannot use itself", "no recipe `[cpp.libs.absent]` in this manifest",]
+        [
+            "`[cpp.libs.plain]` cannot use itself",
+            "no recipe `[cpp.libs.absent]` in this manifest or one it depends on",
+        ]
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `uses` may name a recipe of a module the manifest depends on: raygui's binding builds
+/// raygui against the recipe of raylib's binding (spec §15.1).
+#[test]
+fn uses_names_a_recipe_of_a_dependency() {
+    let dir = project(
+        "uses_dep",
+        &[
+            (
+                "dazzle.toml",
+                "[module]\nname = \"app\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+                 base = { path = \"base\" }\n\n[cpp.libs.top]\nsources = [\"top.c\"]\n\
+                 uses = [\"basel\"]\n",
+            ),
+            ("src/main.dz", "fn main() {}\n"),
+            ("top.c", "int top;\n"),
+            (
+                "base/dazzle.toml",
+                "[module]\nname = \"base\"\nsources = [\"src/*.dz\"]\n\n\
+                 [cpp.libs.basel]\nsources = [\"base.c\"]\ninclude_dirs = [\".\"]\n",
+            ),
+            ("base/src/lib.dz", "pub fn one() -> i32 {\n    return 1\n}\n"),
+            ("base/base.c", "int base;\n"),
+        ],
+    );
+    let analysis = analyse_with(&dir, &|_| None, Mode::Build);
+    let uses: Vec<&str> = analysis
+        .diags
+        .iter()
+        .filter(|d| d.code == Some("DZ0004"))
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(uses.is_empty(), "{uses:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

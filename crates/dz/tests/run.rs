@@ -5190,6 +5190,104 @@ fn a_binding_is_generated_from_a_cpp_header() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A binding over another binding's types (T-0693): `top.h` includes `base.h`, whose binding
+/// the project depends on. `dz bind top` leaves `base.h`'s functions to that binding, takes
+/// its copy of `Box` as `base::Box`, converting it here, sets apart a function taking a
+/// struct of it that holds a pointer, builds `top` against `base`'s recipe through `uses` (spec §15.1), and
+/// drops the prefix `--strip-prefix` names. The program on it runs.
+#[test]
+fn a_binding_is_written_over_another_bindings_types() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("dz_bind_over_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let write = |path: &str, text: &str| {
+        let p = dir.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    write(
+        "base/base.h",
+        "#pragma once\ntypedef struct Box { int w; int h; } Box;\n\
+         typedef struct Pic { int *pixels; } Pic;\nint base_area(Box b);\n",
+    );
+    write("base/base.c", "#include \"base.h\"\nint base_area(Box b) { return b.w * b.h; }\n");
+    // The first project makes `base`'s binding, as `dz bind` writes it.
+    write(
+        "base/dazzle.toml",
+        "[module]\nname = \"maker\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nbase = { cpp = \"base\" }\n\n[cpp.libs.base]\n\
+         sources = [\"base.c\"]\ninclude_dirs = [\".\"]\nimport = [\"base.h\"]\nkeeps = []\n",
+    );
+    write("base/src/main.dz", "fn main() {}\n");
+    let bind = |args: &[&str]| {
+        let out = Command::new(dz()).arg("bind").args(args).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.success(), said)
+    };
+    let (ok, said) = bind(&["base", "--path", dir.join("base").to_str().unwrap()]);
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(ok, "{said}");
+    // The second imports `top.h`, which includes `base.h`, beside `base`'s binding.
+    write(
+        "top/top.h",
+        "#pragma once\n#include \"base.h\"\nint top_sum(Box b, int k);\nvoid top_show(Pic p);\n\
+         void top_fill(int *out, int n);\n",
+    );
+    write("top/top.c", "#include \"top.h\"\nint top_sum(Box b, int k) { return base_area(b) + k; }\nvoid top_show(Pic p) { (void)p; }\n\
+         void top_fill(int *out, int n) { for (int i = 0; i < n; i++) out[i] = i; }\n");
+    write(
+        "top/dazzle.toml",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nbase = { path = \"../base/bindings/base\" }\n\
+         top = { cpp = \"top\" }\n\n[cpp.libs.top]\nsources = [\"top.c\"]\n\
+         include_dirs = [\".\"]\nimport = [\"top.h\"]\nuses = [\"base\"]\nkeeps = []\n\
+         spans = [\"top_fill(out, n)\"]\n",
+    );
+    write("top/src/main.dz", "fn main() {}\n");
+    let top = dir.join("top");
+    let (ok, said) = bind(&["top", "--path", top.to_str().unwrap(), "--strip-prefix", "top_"]);
+    assert!(ok, "{said}");
+    let binding = top.join("bindings/top");
+    let text = std::fs::read_to_string(binding.join("src/top.dz")).unwrap();
+    assert!(text.contains("pub fn sum(b: base::Box, k: i32) -> i32 {"), "{text}");
+    assert!(text.contains("return native::top_sum(box_to_c(b), k)"), "{text}");
+    assert!(text.contains("fn box_to_c(v: base::Box) -> native::Box {"), "{text}");
+    // A pointer `spans` pairs with its length is a slice, passed as it is.
+    assert!(text.contains("pub fn fill(out: &mut []i32) {"), "{text}");
+    // `base.h`'s own are `base`'s: neither its function nor a copy of `Box` is here.
+    assert!(!text.contains("base_area") && !text.contains("pub struct Box"), "{text}");
+    let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
+    assert!(
+        manifest.contains("base = { path = \"../../../base/bindings/base\", pub = true }"),
+        "{manifest}"
+    );
+    let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
+    let checked = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!checked.contains("error["), "{checked}");
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 1, "{checked}");
+    // A program on both bindings: `base::Box` goes to `top` as it is.
+    write(
+        "user/dazzle.toml",
+        "[module]\nname = \"user\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\ntop = { path = \"../top/bindings/top\" }\n",
+    );
+    write(
+        "user/src/main.dz",
+        "fn main() {\n    println!(\"{}\", top::sum(top::base::Box{ w: 3, h: 4 }, 2))\n}\n",
+    );
+    let out =
+        Command::new(dz()).args(["run", dir.join("user").to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "14");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Spec §6.7, §7.7 (D-0094 point 7, T-0136): a clause names a static in another module as
 /// an expression does, `world::SCORES`, and a caller that leaves its callee's kill out is
 /// told to add it, spelt that way, which `dz fix` writes; the program then checks clean.

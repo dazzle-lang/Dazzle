@@ -213,11 +213,13 @@ pub struct CppLib {
     /// T-0616). Nothing in a header tells a creator from a getter, whose result its library
     /// still owns, and a getter's stored as an owner is freed twice.
     pub owns: Vec<(String, Span)>,
-    /// `uses = ["sdl3"]`: recipes of the same manifest whose headers this library's sources
-    /// include, so they are compiled with those recipes' include dirs and shared defines.
-    /// ImGui's SDL3 backend includes `SDL3/SDL.h`, which only SDL's CMake install provides,
-    /// at a path that depends on the build's configuration (spec §15.1).
-    pub uses: Vec<String>,
+    /// `uses = ["sdl3"]`: recipes of the same manifest, or of a module it depends on, whose
+    /// headers this library's sources include, so they are compiled with those recipes'
+    /// include dirs and shared defines. ImGui's SDL3 backend includes `SDL3/SDL.h`, which
+    /// only SDL's CMake install provides, at a path that depends on the build's
+    /// configuration; raygui's binding builds raygui against the raylib binding's recipe
+    /// (spec §15.1).
+    pub uses: Vec<(String, Span)>,
     /// `cmake = "vendor/SDL"`: a library built by its own CMake rather than from `sources`
     /// (spec §15.1, D-0090). Its include dirs, link libraries and the fields below come
     /// from what the build installed, read when the workspace is loaded.
@@ -551,7 +553,7 @@ impl Workspace {
     }
 
     /// `id` and every module it depends on, directly or not, each once and `id` first.
-    fn reachable(&self, id: ModuleId) -> Vec<ModuleId> {
+    pub fn reachable(&self, id: ModuleId) -> Vec<ModuleId> {
         let mut out = Vec::new();
         let mut stack = vec![id];
         while let Some(m) = stack.pop() {
@@ -1009,6 +1011,50 @@ pub fn load(entry: &Path, map: &mut SourceMap, diags: &mut Diagnostics) -> Optio
     load_for(entry, map, diags, None, None, true, &mut |_, _| {})
 }
 
+/// Each recipe's `uses` names a recipe of its own manifest or of a module that manifest
+/// reaches through its dependencies (spec §15.1): raygui's binding builds raygui against the
+/// recipe of raylib's binding, which it depends on.
+fn check_uses(modules: &[Module], diags: &mut Diagnostics) {
+    for m in modules {
+        // The modules `m` reaches, itself first.
+        let mut reached = vec![m.id];
+        let mut i = 0;
+        while i < reached.len() {
+            let here = &modules[reached[i].0 as usize];
+            for d in &here.deps {
+                if !reached.contains(&d.module) {
+                    reached.push(d.module);
+                }
+            }
+            i += 1;
+        }
+        for lib in &m.cpp.libs {
+            for (used, span) in &lib.uses {
+                let found = reached
+                    .iter()
+                    .any(|r| modules[r.0 as usize].cpp.libs.iter().any(|l| &l.name == used));
+                if !found && used != &lib.name {
+                    diags.push(
+                        Diagnostic::error(
+                            codes::MANIFEST_BAD_VALUE,
+                            format!(
+                                "no recipe `[cpp.libs.{used}]` in this manifest or one it \
+                                 depends on"
+                            ),
+                        )
+                        .at(m.manifest, *span, "not a recipe here")
+                        .with_help(
+                            "`uses` names another `[cpp.libs.…]`, of this dazzle.toml or of a \
+                             dependency's, whose headers this library's sources include (spec \
+                             §15.1)",
+                        ),
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// [`load`] for one build. `optimize` overrides every manifest's `[build] optimize`, since
 /// one command builds one program, and `target` the root manifest's `[build] target`: what
 /// it is built for, the host when neither names one. `prepare` runs once every manifest has been read and
@@ -1130,6 +1176,7 @@ pub fn load_for(
             }
         }
     }
+    check_uses(&modules, diags);
     let rest: Vec<ModuleId> =
         modules.iter().map(|m| m.id).filter(|id| id.0 >= prelude_layer).collect();
     let mut ws = Workspace {
@@ -3579,15 +3626,13 @@ impl<'a> Loader<'a> {
                 );
             }
         }
-        // `uses` names another recipe of this manifest, whose headers this one is built
-        // against (spec §15.1).
-        let names: Vec<String> = libs.iter().map(|(n, _, _)| n.clone()).collect();
+        // `uses` names another recipe, whose headers this one is built against (spec
+        // §15.1). One this manifest does not have may be a dependency's, which is known only
+        // once every manifest is read: `check_uses`.
         for (name, _, l) in &libs {
             for (used, span) in &l.uses {
                 let (message, label) = if used == name {
                     (format!("`[cpp.libs.{name}]` cannot use itself"), "its own name")
-                } else if !names.contains(used) {
-                    (format!("no recipe `[cpp.libs.{used}]` in this manifest"), "not a recipe here")
                 } else {
                     continue;
                 };
@@ -3645,7 +3690,7 @@ impl<'a> Loader<'a> {
                     same_thread: l.same_thread,
                     static_text: l.static_text,
                     owns: l.owns,
-                    uses: l.uses.into_iter().map(|(n, _)| n).collect(),
+                    uses: l.uses,
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
                     cmake: l.cmake.map(|source| CmakeBuild {

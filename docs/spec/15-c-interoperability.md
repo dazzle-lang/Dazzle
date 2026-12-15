@@ -101,14 +101,15 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   implementation, or every symbol would be defined again in each file that includes the
   header. A define that has to hold on both sides, such as the `SHLDEF=` that gives a
   header-only library's declarations external linkage, goes in `[cpp]`.
-- **`uses`** names other recipes of the same manifest whose headers this library's sources
-  include: `uses = ["sdl3"]`. Its sources are then compiled with those recipes' include dirs,
-  after its own, and with the defines every user of their headers needs (a CMake install's,
-  below). They do not get those recipes' `defines`, which build only their own sources. This
+- **`uses`** names other recipes, of the same manifest or of a module it depends on, whose
+  headers this library's sources include: `uses = ["sdl3"]`. Its sources are then compiled
+  with those recipes' include dirs, after its own, and with the defines every user of their
+  headers needs (a CMake install's, below). They do not get those recipes' `defines`, which build only their own sources. This
   is how one library is built against another: Dear ImGui's SDL3 backend includes
   `SDL3/SDL.h`, which only SDL's CMake build installs, at a path that depends on the build's
-  configuration. A name that is not another recipe of the manifest is an error, and so is a
-  recipe naming itself.
+  configuration. raygui's binding builds raygui, whose header includes `raylib.h`, against
+  the recipe of raylib's binding, which it depends on. A name that is no recipe of the
+  manifest or of a module it reaches is an error, and so is a recipe naming itself.
 
 ### Single-header libraries: `header`
 
@@ -747,7 +748,14 @@ published as any module is, in a repository of its own that programs fetch with 
 - **What Dazzle spells one way is bound one way.** A C++ overload set is one function of the
   binding's, the first overload the types show safe. Two functions Dazzle would spell
   alike, `SDL_Log` and `SDL_log`, keep their C names. A function taking a `va_list`, which
-  Dazzle cannot make, is not bound.
+  Dazzle cannot make, is not bound. `--strip-prefix Gui` leaves a prefix every function
+  has off their names, since the binding's own name says it: `GuiButton` is `gui::button`.
+- **A binding is written over the bindings it depends on.** raygui's header includes
+  `raylib.h`, which the raylib binding reads: those declarations are that binding's, so this
+  one binds none of them, and depends on it, `pub = true`, since its signatures name its
+  types. Each is spelt as that binding spells it: its own copy, `rl::Rectangle`, converted
+  field by field; what it exports as the library's, `rl::KeyboardKey`, as it is; and a type
+  it owns, whose library value is its own, `rl::Font`, sets the function apart.
 - **Run again, as the library changes, it keeps what a person wrote.** A function is found by
   the declaration its doc comment names, whatever the review renamed it or wherever it moved
   it. What the header has and the binding does not is written to `src/added.dz`, by the same
