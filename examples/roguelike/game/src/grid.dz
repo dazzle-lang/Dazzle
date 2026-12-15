@@ -141,6 +141,13 @@ pub fn flood(
     }
 }
 
+/// A cell waiting to be settled, as one number: the value it was given then, above its place
+/// in row-by-row order, so the heap orders by value and then by place, and two alike come
+/// off it in the same order every time. A grid has fewer than a million cells.
+fn settle_key(v: i32, slot: usize) -> i64 {
+    return v as i64 << 20 | slot as i64
+}
+
 /// The scent turned over: from each cell, how far it is to safety from what `steps` measures
 /// the distance to, in tenths of a step. Each reached cell starts at -1.2 times its distance,
 /// so the far side of a room is better than the corner nearest; then every cell is settled to
@@ -149,24 +156,30 @@ pub fn flood(
 /// Cells `passable` says no to, and those `steps` did not reach, keep `UNREACHED`.
 pub fn safety_from(safety: &mut Grid<i32>, steps: &Grid<i32>, passable: view fn(Point) -> bool) {
     safety.fill(UNREACHED)
-    let mut open = Deque<Point>()
+    let mut open = BinaryHeap<Reverse<i64>>()
     for i, &d in steps.cells().indexed() {
-        let p = steps.point_at(i)
-        if d != UNREACHED && passable(p) {
+        if d != UNREACHED && passable(steps.point_at(i)) {
             safety[i] = -d * 12
-            open.push_back(p)
+            open.push(Reverse<i64>{ value: settle_key(-d * 12, i) })
         }
     }
-    // Settle: a cell more than one above a neighbour comes down to it, and its own
-    // neighbours are looked at again. Values only go down, so it ends.
+    // Settle, lowest first, as Dijkstra's search does: a cell taken off the heap has its
+    // value for good, and brings each neighbour more than a step above it down to a step
+    // above it. A cell brought down twice is on the heap twice, and the later, higher one is
+    // passed over.
     loop {
-        let p = open.pop_front() or break
-        let v = safety.get(p) + 10
+        let key = (open.pop() or break).value
+        let i = (key & 0xFFFFF) as usize
+        let v = (key >> 20) as i32
+        if safety[i] != v {
+            continue
+        }
+        let p = safety.point_at(i)
         for n in NEIGHBOURS {
             let q = p + n
-            if safety.contains(q) && safety.get(q) != UNREACHED && safety.get(q) > v {
-                safety.set(q, v)
-                open.push_back(q)
+            if safety.contains(q) && safety.get(q) != UNREACHED && safety.get(q) > v + 10 {
+                safety.set(q, v + 10)
+                open.push(Reverse<i64>{ value: settle_key(v + 10, (q.y * safety.width + q.x) as usize) })
             }
         }
     }

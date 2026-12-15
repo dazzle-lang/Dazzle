@@ -124,6 +124,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a type parameter pack with a bound (§8.7), `write_line<..T: Format>(out, key, fields: ..T)`, inferred from each call's fields, and a pattern over the pack, `(..write_field(out, fields),)`, calling a generic function once per element, with a parameter (`out`) that is not the pack's | a save's lines of numbers (`save.dz`): `write_line(out, "trap", t.at.x, t.at.y, t.kind as i32, t.found as i32)` for effects, trails, the map's size, loot, traps, shops and levels, where each was a `format!` whose `{}` were kept in step with its arguments by hand; the sim saves and reads back games at every depth | packs |
 | a trait implemented by four unrelated types, one of them an abstract base whose implementation calls its `virtual` method, and each passed as a `&Sight`, a trait object, to one function (§7.6) | looking at a cell (`describe.dz`): `Sight` is implemented by `Actor`, `Loot`, `Fixture` (whose `sight` calls the virtual `describe`, so each kind of fixture says its own) and `Trap`, and `describe` hands each thing on the cell to `say_sight(out, thing: &Sight, world)`; the sim looks at cells and checks fixtures through it | trait objects |
 | `#if` on a package's own flag (§12.10), registered under `[flags]` with a `doc`, around statements and around declarations, and turned on by what depends on the package, `flags = ["WIZARD"]` (§3.1) | the console's wizard commands (`console.dz`), `give`, `goto`, `reveal`, `heal` and `summon` and what only they use, are built only with the game's `WIZARD` on: the sim and the frames turn it on, since they type them, and the window leaves it off, so a player's build has none; `dz run --flag rogue::WIZARD examples/roguelike` turns them on for one build (`README.md` says so) | flags |
+| `BinaryHeap` with `Reverse` (§14.2), the smallest first, for a Dijkstra-like search | the safety map (`grid.dz`): `safety_from` settles its cells lowest first from a `BinaryHeap<Reverse<i64>>`, each key a value above a place, where it went round a `Deque` until nothing changed; fleeing monsters walk down it in every game of the sim | heap |
 
 ## What is left (2026-12-15)
 
@@ -240,7 +241,14 @@ To add:
     commands use inside the `#if` with them. A replay or save that uses one, read where they
     are not built, says the command is unknown, as any other unknown command. The sim prints
     the same.
-21. **`BinaryHeap` and `Reverse`** (§14.2): the safety map settled lowest first.
+21. **`BinaryHeap` and `Reverse`** (§14.2): the safety map settled lowest first. **Done**:
+    nothing wrong; the map is the same fixed point either way, so the games are. One thing
+    measured: the heap first held a `Settle` struct of the game's own, a value and a
+    `Point`, with an `Ord` of three comparisons, and the sim's release build took 10% longer
+    (0.84 s against 0.76 s, clang, Linux, five runs each); packing the two into an `i64`
+    brings it within 1.4% of the `Deque` (0.77 s), so the cost is the comparison through
+    `Reverse` to a struct's `cmp`, not the heap. Not filed: whether the compiler should make
+    the struct's as cheap is a question for when speed is the work.
 22. **`BitSet`** (§14.2): which cells the player has seen.
 23. **`HashMap`, `HashSet` and `StrSet`** (§14.2): the bestiary found by id, and a breed
     named twice refused.
