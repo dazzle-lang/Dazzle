@@ -173,15 +173,30 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
         write_item(out, item)
     }
     for &l in a.effects {
-        out += format!("effect {} {} {}\n", l.effect as i32, l.turns, l.strength)
+        write_line(out, "effect", l.effect as i32, l.turns, l.strength)
     }
     for &p in a.trail {
-        out += format!("trail {} {}\n", p.x, p.y)
+        write_line(out, "trail", p.x, p.y)
     }
 }
 
+/// A line of the save: its key, then each of `fields`, a space before each. Each field is of
+/// a type of its own, a pack (spec §8.7), so a line of numbers and flags is written as they
+/// are, with no format string to keep in step with them.
+fn write_line<..T: Format>(out: &mut String, key: &str, fields: ..T) kills out@text {
+    out.push_str(key)
+    let _ = (..write_field(out, fields),)
+    out.push('\n')
+}
+
+/// One field of a line, after its space: what `write_line`'s pattern calls for each.
+fn write_field<T: Format>(out: &mut String, field: T) -> bool kills out@text {
+    out += format!(" {}", field)
+    return true
+}
+
 fn write_map(out: &mut String, map: &Map) kills out@text {
-    out += format!("map {} {}\n", map.width, map.height)
+    write_line(out, "map", map.width, map.height)
     for y in 0..map.height {
         for x in 0..map.width {
             out.push(tile_char(map.tile(Point{ x: x, y: y })))
@@ -201,14 +216,14 @@ fn write_map(out: &mut String, map: &Map) kills out@text {
 }
 
 fn write_loot(out: &mut String, l: &Loot) kills out@text {
-    out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
+    write_line(out, "loot", l.at.x, l.at.y, l.price)
     write_item(out, &l.item)
 }
 
 fn write_traps(out: &mut String, traps: &List<Trap>) kills out@text {
     out += format!("traps {}\n", traps.len())
     for &t in traps {
-        out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
+        write_line(out, "trap", t.at.x, t.at.y, t.kind as i32, t.found as i32)
     }
 }
 
@@ -322,7 +337,7 @@ impl World {
                 }
             }
             let r = shop.room
-            out += format!("shop {} {} {} {} {}\n", keeper, r.x, r.y, r.w, r.h)
+            write_line(&mut out, "shop", keeper, r.x, r.y, r.w, r.h)
         } else {
             out.push_str("shop -1 0 0 0 0\n")
         }
@@ -338,7 +353,7 @@ impl World {
         out += format!("levels {}\n", left)
         for i, &k in self.kept.indexed() {
             if let &level = k {
-                out += format!("level {} {} {} {} {}\n", i + 1, level.up.x, level.up.y, level.down.x, level.down.y)
+                write_line(&mut out, "level", i + 1, level.up.x, level.up.y, level.down.x, level.down.y)
                 write_map(&mut out, &level.map)
                 out += format!("actors {}\n", level.actors.len())
                 for &a in level.actors {
@@ -349,7 +364,7 @@ impl World {
                     write_loot(&mut out, l)
                 }
                 if let r = level.shop_room {
-                    out += format!("shop {} {} {} {} {}\n", level.keeper, r.x, r.y, r.w, r.h)
+                    write_line(&mut out, "shop", level.keeper, r.x, r.y, r.w, r.h)
                 } else {
                     out.push_str("shop -1 0 0 0 0\n")
                 }
