@@ -12,7 +12,7 @@ impl Sound {
 
     /// Load sound from file
     ///
-    /// The library's `LoadSound`.
+    /// The library's `LoadSound`: `Sound LoadSound(const char *fileName)`.
     #[main_thread]
     pub fn load(file_name: &cstr) -> Sound {
         return Sound{ m: native::LoadSound(file_name) }
@@ -20,7 +20,7 @@ impl Sound {
 
     /// Checks if a sound is valid (data loaded and buffers initialized)
     ///
-    /// The library's `IsSoundValid`.
+    /// The library's `IsSoundValid`: `bool IsSoundValid(Sound sound)`.
     #[main_thread]
     pub fn is_valid(&self) -> bool {
         return native::IsSoundValid(m)
@@ -28,7 +28,7 @@ impl Sound {
 
     /// Play a sound
     ///
-    /// The library's `PlaySound`.
+    /// The library's `PlaySound`: `void PlaySound(Sound sound)`.
     #[main_thread]
     pub fn play(&self) {
         native::PlaySound(m)
@@ -36,7 +36,7 @@ impl Sound {
 
     /// Stop playing a sound
     ///
-    /// The library's `StopSound`.
+    /// The library's `StopSound`: `void StopSound(Sound sound)`.
     #[main_thread]
     pub fn stop(&self) {
         native::StopSound(m)
@@ -44,7 +44,7 @@ impl Sound {
 
     /// Pause a sound
     ///
-    /// The library's `PauseSound`.
+    /// The library's `PauseSound`: `void PauseSound(Sound sound)`.
     #[main_thread]
     pub fn pause(&self) {
         native::PauseSound(m)
@@ -52,7 +52,7 @@ impl Sound {
 
     /// Resume a paused sound
     ///
-    /// The library's `ResumeSound`.
+    /// The library's `ResumeSound`: `void ResumeSound(Sound sound)`.
     #[main_thread]
     pub fn resume(&self) {
         native::ResumeSound(m)
@@ -60,7 +60,7 @@ impl Sound {
 
     /// Check if a sound is currently playing
     ///
-    /// The library's `IsSoundPlaying`.
+    /// The library's `IsSoundPlaying`: `bool IsSoundPlaying(Sound sound)`.
     #[main_thread]
     pub fn is_playing(&self) -> bool {
         return native::IsSoundPlaying(m)
@@ -68,7 +68,7 @@ impl Sound {
 
     /// Set volume for a sound (1.0 is max level)
     ///
-    /// The library's `SetSoundVolume`.
+    /// The library's `SetSoundVolume`: `void SetSoundVolume(Sound sound, float volume)`.
     #[main_thread]
     pub fn set_volume(&self, volume: f32) {
         native::SetSoundVolume(m, volume)
@@ -76,7 +76,7 @@ impl Sound {
 
     /// Set pitch for a sound (1.0 is base level)
     ///
-    /// The library's `SetSoundPitch`.
+    /// The library's `SetSoundPitch`: `void SetSoundPitch(Sound sound, float pitch)`.
     #[main_thread]
     pub fn set_pitch(&self, pitch: f32) {
         native::SetSoundPitch(m, pitch)
@@ -84,7 +84,7 @@ impl Sound {
 
     /// Set pan for a sound (-1.0 left, 0.0 center, 1.0 right)
     ///
-    /// The library's `SetSoundPan`.
+    /// The library's `SetSoundPan`: `void SetSoundPan(Sound sound, float pan)`.
     #[main_thread]
     pub fn set_pan(&self, pan: f32) {
         native::SetSoundPan(m, pan)
@@ -94,7 +94,7 @@ impl Sound {
 impl Drop for Sound {
     /// Unload sound
     ///
-    /// The library's `UnloadSound`.
+    /// The library's `UnloadSound`: `void UnloadSound(Sound sound)`.
     #[main_thread]
     fn drop(&mut self) {
         if native::IsAudioDeviceReady() {

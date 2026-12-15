@@ -92,14 +92,17 @@ pub fn bind(args: &[String]) -> ExitCode {
     };
     let recipe = foreign.trust.recipe.clone();
     let out = out.unwrap_or_else(|| root_dir.join("bindings").join(key));
-    if out.join("src").exists() {
-        eprintln!(
-            "error: {} has a binding already; `dz bind` writes a first draft, and does not \
-             write over one a person may have reviewed",
-            out.display()
-        );
-        return ExitCode::FAILURE;
-    }
+    let have = if out.join("src").exists() {
+        match read_have(&out) {
+            Ok(h) => h,
+            Err(e) => {
+                eprintln!("error: cannot read the binding in {}: {e}", out.display());
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        Have::default()
+    };
     let Some(recipe_text) = recipe_tables(&root_dir.join("dazzle.toml"), &recipe) else {
         eprintln!(
             "error: `[cpp.libs.{recipe}]` is not in {}",
@@ -140,13 +143,18 @@ pub fn bind(args: &[String]) -> ExitCode {
         own: BTreeMap::new(),
         plain_memo: HashMap::new(),
         map: &a.map,
+        have: Have::default(),
     };
     if let Err(e) = std::fs::create_dir_all(&out) {
         eprintln!("error: cannot write {}: {e}", out.display());
         return ExitCode::FAILURE;
     }
     let recipe_text = rooted(&recipe_text, &root_dir, &out);
+    g.have = have;
     let binding = g.generate(key, &recipe, &recipe_text);
+    if g.have.again {
+        return again(&g, &out, &binding);
+    }
     if let Err(e) = write_binding(&out, key, &binding) {
         eprintln!("error: cannot write {}: {e}", out.display());
         return ExitCode::FAILURE;
@@ -180,6 +188,8 @@ struct Binding {
     functions: usize,
     reviews: usize,
     types: usize,
+    /// The names the manifest exports from the library.
+    exports: Vec<String>,
 }
 
 struct Gen<'a> {
@@ -206,6 +216,20 @@ struct Gen<'a> {
     own: BTreeMap<SymbolId, String>,
     plain_memo: HashMap<SymbolId, bool>,
     map: &'a dz_span::SourceMap,
+    /// What the binding being written again already has; nothing, for a first draft.
+    have: Have,
+}
+
+/// What a binding has, read from its source: the C functions it calls, by the doc comment
+/// each ends with, and the names it declares (T-0682).
+#[derive(Default)]
+struct Have {
+    /// A C function's name, and the declaration its doc comment says it was written from.
+    calls: HashMap<String, Option<String>>,
+    /// Every name the binding declares at its top level or exports: a type a review made
+    /// the binding's own, `Image`, is not exported again.
+    names: HashSet<String>,
+    again: bool,
 }
 
 /// What one parameter or result needs, as the binding writes it.
@@ -341,20 +365,30 @@ impl Gen<'_> {
         }
         let mut exports: Vec<String> = Vec::new();
         let mut src = String::new();
-        let _ = writeln!(
-            src,
-            "// The binding for `{recipe}`, as `dz bind` first wrote it (D-0173). Programs \
-             depend on this\n// module, and it on the library. A function under \
-             `#[review]` cannot be called until a\n// person has decided what its text asks, \
-             made it safe and removed the marker; `dz check`\n// on this module lists every \
-             one still to do.\n"
-        );
+        if self.have.again {
+            let _ = writeln!(
+                src,
+                "// What `{recipe}`'s header has that the binding did not, which `dz bind` \
+                 added when it was\n// run again (T-0682): review it as the first draft was, \
+                 and move each where it belongs.\n"
+            );
+        } else {
+            let _ = writeln!(
+                src,
+                "// The binding for `{recipe}`, as `dz bind` first wrote it (D-0173). Programs \
+                 depend on this\n// module, and it on the library. A function under \
+                 `#[review]` cannot be called until a\n// person has decided what its text \
+                 asks, made it safe and removed the marker; `dz check`\n// on this module \
+                 lists every one still to do.\n"
+            );
+        }
         // Types: the binding's own copies, and what is exported as it is.
         let mut types = 0;
         let mut consts = String::new();
         for &s in &syms {
             let sym = self.res.symbol(s);
             match sym.kind {
+                _ if self.have.names.contains(&sym.name) => {}
                 SymbolKind::Struct if self.own.contains_key(&s) => {
                     types += 1;
                     self.own_struct(&mut src, s);
@@ -392,7 +426,12 @@ impl Gen<'_> {
                 })
                 .collect();
             aliases.sort();
-            exports.extend(aliases.into_iter().map(|(n, _)| n.clone()));
+            exports.extend(
+                aliases
+                    .into_iter()
+                    .map(|(n, _)| n.clone())
+                    .filter(|n| !self.have.names.contains(n)),
+            );
         }
         // Functions: the plain calls first, then what is set apart, by the type it touches.
         let mut plain = String::new();
@@ -403,6 +442,9 @@ impl Gen<'_> {
                 continue;
             }
             let Some(ItemSig::Fn(sig)) = self.table.get(s) else { continue };
+            if self.have.calls.contains_key(self.name(s)) {
+                continue;
+            }
             let sig = sig.clone();
             functions += 1;
             match self.function(s, &sig) {
@@ -428,6 +470,7 @@ impl Gen<'_> {
             }
         }
         exports.dedup();
+        let exports_added = exports.clone();
         // Wrapped as `dz fmt` would wrap a list, one line of names under another.
         let mut list = String::new();
         let mut line = String::new();
@@ -453,10 +496,16 @@ impl Gen<'_> {
              [dependencies]\nstd    = {{ open = true }}\nnative = {{ cpp = \"{recipe}\", export \
              = [\n{list}] }}\n\n[build]\noutput = \"static-lib\"\n\n{recipe_text}"
         );
-        Binding { manifest, source: src, functions, reviews, types }
+        Binding { manifest, source: src, functions, reviews, types, exports: exports_added }
     }
 
     fn doc_line(&self, out: &mut String, c_name: &str, what: &str) {
+        // A function's line records the declaration it was written from, which the review
+        // reads and a later `dz bind` compares with the header (T-0682).
+        let said = match self.c_signature(c_name) {
+            Some(sig) => format!("{what} `{c_name}`: `{sig}`."),
+            None => format!("{what} `{c_name}`."),
+        };
         let before = self
             .docs
             .get(c_name)
@@ -464,10 +513,21 @@ impl Gen<'_> {
             .map(str::to_owned);
         let first = before.or_else(|| self.trailing_comment(c_name)).unwrap_or_default();
         if first.is_empty() {
-            let _ = writeln!(out, "/// {what} `{c_name}`.");
+            let _ = writeln!(out, "/// {said}");
         } else {
-            let _ = writeln!(out, "/// {first}\n///\n/// {what} `{c_name}`.");
+            let _ = writeln!(out, "/// {first}\n///\n/// {said}");
         }
+    }
+
+    /// A function's declaration as C writes it, `void DrawText(const char *text, int posX)`.
+    fn c_signature(&self, c_name: &str) -> Option<String> {
+        let dz_project::cppimport::DeclKind::Fn { params, ret, .. } = &self.decls.get(c_name)?.kind
+        else {
+            return None;
+        };
+        let params: Vec<String> = params.iter().map(|p| c_declared(&p.ty, &p.name)).collect();
+        let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
+        Some(format!("{}({params})", c_declared(ret, c_name)))
     }
 
     /// The comment after a declaration on its own line, `RLAPI void InitWindow(…);  //
@@ -786,6 +846,68 @@ fn frees_hint(c_name: &str, group: &str) -> Option<String> {
 }
 
 /// `a` or `an`, as the name is said: `an Image`, `a Font`.
+/// `name` declared with type `t`, as C writes it: `const char *text`, `int count`.
+fn c_declared(t: &dz_project::cppimport::CType, name: &str) -> String {
+    let t = c_spelling(t);
+    if name.is_empty() {
+        t
+    } else if t.ends_with('*') {
+        format!("{t}{name}")
+    } else {
+        format!("{t} {name}")
+    }
+}
+
+fn c_spelling(t: &dz_project::cppimport::CType) -> String {
+    use dz_project::cppimport::CType;
+    match t {
+        CType::Void => "void".to_owned(),
+        CType::Bool => "bool".to_owned(),
+        CType::Int(i) if i.varies => (if i.signed { "long" } else { "unsigned long" }).to_owned(),
+        CType::Int(i) => {
+            let base = match i.bits {
+                8 => "char",
+                16 => "short",
+                64 => "long long",
+                _ => "int",
+            };
+            if i.signed {
+                base.to_owned()
+            } else {
+                format!("unsigned {base}")
+            }
+        }
+        CType::Size { signed } => (if *signed { "ptrdiff_t" } else { "size_t" }).to_owned(),
+        CType::Float { bits } => (if *bits == 32 { "float" } else { "double" }).to_owned(),
+        CType::CStr => "const char *".to_owned(),
+        CType::Ptr { mutable, pointee } => {
+            let p = c_spelling(pointee);
+            let p = if *mutable { p } else { format!("const {p}") };
+            if p.ends_with('*') {
+                format!("{p}*")
+            } else {
+                format!("{p} *")
+            }
+        }
+        CType::Array { len, elem } => format!("{}[{len}]", c_spelling(elem)),
+        CType::Fn { params, ret } => {
+            let params: Vec<String> = params.iter().map(c_spelling).collect();
+            format!("{} (*)({})", c_spelling(ret), params.join(", "))
+        }
+        CType::Ref { mutable, referent } => {
+            format!("{}{} &", if *mutable { "" } else { "const " }, c_spelling(referent))
+        }
+        CType::Span { mutable, elem } => {
+            format!("std::span<{}{}>", if *mutable { "" } else { "const " }, c_spelling(elem))
+        }
+        CType::StrView => "std::string_view".to_owned(),
+        // `::Image`, as the importer qualifies a C name, is `Image` in the header.
+        CType::Named(n) => n.trim_start_matches("::").to_owned(),
+        CType::Unsupported(n) | CType::Std(n) => n.clone(),
+        CType::Instance { cpp, .. } => cpp.clone(),
+    }
+}
+
 fn article(name: &str) -> &'static str {
     if name.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']) {
         "an"
@@ -916,6 +1038,210 @@ fn write_binding(out: &Path, key: &str, b: &Binding) -> std::io::Result<()> {
     std::fs::create_dir_all(out.join("src"))?;
     std::fs::write(out.join("dazzle.toml"), &b.manifest)?;
     std::fs::write(out.join("src").join(format!("{key}.dz")), &b.source)
+}
+
+/// The binding's source files, each with its text.
+fn sources(out: &Path) -> std::io::Result<Vec<(PathBuf, String)>> {
+    let mut files = Vec::new();
+    let mut todo = vec![out.join("src")];
+    while let Some(dir) = todo.pop() {
+        for e in std::fs::read_dir(&dir)? {
+            let path = e?.path();
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.extension().is_some_and(|x| x == "dz") {
+                let text = std::fs::read_to_string(&path)?;
+                files.push((path, text));
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// The C function a doc comment line names, and the declaration it records:
+/// `/// The library's `DrawText`: `void DrawText(…)`.`
+fn library_line(line: &str) -> Option<(&str, Option<&str>)> {
+    let rest = line.trim_start().strip_prefix("/// The library's `")?;
+    let (name, rest) = rest.split_once('`')?;
+    let sig = rest.strip_prefix(": `").and_then(|r| r.rsplit_once("`.")).map(|(s, _)| s);
+    Some((name, sig))
+}
+
+/// The line a doc comment documents: past the rest of the comment and any attributes.
+fn documented(lines: &[&str], from: usize) -> Option<usize> {
+    (from + 1..lines.len()).find(|&i| {
+        let l = lines[i].trim_start();
+        !l.starts_with("///") && !l.starts_with("#[")
+    })
+}
+
+fn is_fn_line(line: &str) -> bool {
+    let l = line.trim_start();
+    l.starts_with("pub fn ") || l.starts_with("fn ")
+}
+
+fn read_have(out: &Path) -> std::io::Result<Have> {
+    let mut have = Have { again: true, ..Have::default() };
+    for (_, text) in sources(out)? {
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some((name, sig)) = library_line(line) {
+                if documented(&lines, i).is_some_and(|d| is_fn_line(lines[d])) {
+                    have.calls.insert(name.to_owned(), sig.map(str::to_owned));
+                }
+            }
+            let words: Vec<&str> = line.split_whitespace().collect();
+            if let ["pub", "struct" | "const" | "enum" | "type", name, ..] = words.as_slice() {
+                let name = name.split(|c: char| !c.is_alphanumeric() && c != '_').next();
+                have.names.extend(name.map(str::to_owned));
+            }
+        }
+    }
+    let manifest = std::fs::read_to_string(out.join("dazzle.toml"))?;
+    if let Some((_, list)) = manifest.split_once("export = [") {
+        let list = list.split(']').next().unwrap_or_default();
+        have.names.extend(list.split('"').skip(1).step_by(2).map(str::to_owned));
+    }
+    Ok(have)
+}
+
+/// `dz bind` on a binding that exists (T-0682): what a person wrote is kept, what the header
+/// has and the binding does not is added in a file of its own, and a function the header
+/// changed or no longer has is marked for review, so no program calls it until it is looked
+/// at.
+fn again(g: &Gen, out: &Path, b: &Binding) -> ExitCode {
+    let fail = |e: std::io::Error| {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        ExitCode::FAILURE
+    };
+    let (mut changed, mut gone) = (0, 0);
+    let files = match sources(out) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    for (path, text) in files {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut marks: HashMap<usize, (String, Option<String>)> = HashMap::new();
+        for (i, line) in lines.iter().enumerate() {
+            let Some((name, sig)) = library_line(line) else { continue };
+            let Some(at) = documented(&lines, i).filter(|&d| is_fn_line(lines[d])) else {
+                continue;
+            };
+            let now = g.c_signature(name);
+            let why = match (&now, sig) {
+                (None, _) => {
+                    gone += 1;
+                    format!(
+                        "the library no longer has `{name}`, which this calls: remove it, or \
+                         call what took its place"
+                    )
+                }
+                (Some(now), Some(was)) if now != was => {
+                    changed += 1;
+                    format!("the library changed `{name}`: it was `{was}`, it is now `{now}`")
+                }
+                _ => continue,
+            };
+            marks.insert(at, (why, now.clone()));
+            if let Some(now) = now {
+                // The doc comment says what the function is written from now; the marker
+                // keeps what it was.
+                marks.entry(i).or_insert((String::new(), Some(now)));
+            }
+        }
+        if marks.is_empty() {
+            continue;
+        }
+        let mut new = String::new();
+        for (i, line) in lines.iter().enumerate() {
+            match marks.get(&i) {
+                Some((why, Some(now))) if why.is_empty() => {
+                    let (name, _) = library_line(line).unwrap();
+                    let indent = &line[..line.len() - line.trim_start().len()];
+                    let _ = writeln!(new, "{indent}/// The library's `{name}`: `{now}`.");
+                    continue;
+                }
+                Some((why, _)) if !why.is_empty() => {
+                    let indent = &line[..line.len() - line.trim_start().len()];
+                    let why = why.replace('"', "'");
+                    // One that awaits review already says why after this.
+                    match lines[..i].iter().rposition(|l| !l.trim_start().starts_with("#[")) {
+                        Some(top)
+                            if lines[top + 1..i]
+                                .iter()
+                                .any(|l| l.trim_start().starts_with("#[review(\"")) =>
+                        {
+                            let at = new.rfind(&format!("{indent}#[review(\"")).unwrap();
+                            new.insert_str(
+                                at + indent.len() + "#[review(\"".len(),
+                                &format!("{why}; "),
+                            );
+                        }
+                        _ => {
+                            let _ = writeln!(new, "{indent}#[review(\"{why}\")]");
+                        }
+                    }
+                }
+                _ => {}
+            }
+            new.push_str(line);
+            new.push('\n');
+        }
+        if let Err(e) = std::fs::write(&path, new) {
+            return fail(e);
+        }
+    }
+    // What is new goes where the review sees it in one place.
+    let added = out.join("src").join("added.dz");
+    let mut wrote = false;
+    if b.functions > 0 || b.types > 0 || b.source.lines().any(|l| l.starts_with("pub const ")) {
+        let text = match std::fs::read_to_string(&added) {
+            Ok(old) => {
+                let body = b.source.split_once("\n\n").map(|(_, rest)| rest).unwrap_or_default();
+                format!("{old}\n{body}")
+            }
+            Err(_) => b.source.clone(),
+        };
+        if let Err(e) = std::fs::write(&added, text) {
+            return fail(e);
+        }
+        wrote = true;
+    }
+    // New types and constants are exported; nothing is taken out without a person's say.
+    if !b.exports.is_empty() {
+        let manifest_path = out.join("dazzle.toml");
+        let Ok(manifest) = std::fs::read_to_string(&manifest_path) else {
+            return fail(std::io::Error::other("no dazzle.toml"));
+        };
+        if let Some(at) = manifest
+            .find("export = [")
+            .and_then(|start| manifest[start..].find(']').map(|end| start + end))
+        {
+            let names: Vec<String> = b.exports.iter().map(|e| format!("\"{e}\",")).collect();
+            let mut text = manifest.clone();
+            text.insert_str(at, &format!("    {}\n", names.join(" ")));
+            if let Err(e) = std::fs::write(&manifest_path, text) {
+                return fail(e);
+            }
+        }
+    }
+    format(out);
+    println!(
+        "{}: kept what it had; added {} function{} ({} of them awaiting review){}; marked {} \
+         the library changed and {} it no longer has",
+        out.display(),
+        b.functions,
+        if b.functions == 1 { "" } else { "s" },
+        b.reviews,
+        if wrote { format!(", in {}", slashes(&added)) } else { String::new() },
+        changed,
+        gone
+    );
+    if changed + gone + b.reviews > 0 {
+        println!("next: `dz check {}` lists each function awaiting review", out.display());
+    }
+    ExitCode::SUCCESS
 }
 
 /// `dz fmt` over what was written, so the draft reads as code a person wrote.

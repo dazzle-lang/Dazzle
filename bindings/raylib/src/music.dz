@@ -21,7 +21,7 @@ impl Music {
 
     /// Load music stream from file
     ///
-    /// The library's `LoadMusicStream`.
+    /// The library's `LoadMusicStream`: `Music LoadMusicStream(const char *fileName)`.
     #[main_thread]
     pub fn load(file_name: &cstr) -> Music {
         return Music{ m: native::LoadMusicStream(file_name) }
@@ -29,7 +29,7 @@ impl Music {
 
     /// Checks if a music stream is valid (context and buffers initialized)
     ///
-    /// The library's `IsMusicValid`.
+    /// The library's `IsMusicValid`: `bool IsMusicValid(Music music)`.
     #[main_thread]
     pub fn is_valid(&self) -> bool {
         return native::IsMusicValid(m)
@@ -37,7 +37,7 @@ impl Music {
 
     /// Start music playing
     ///
-    /// The library's `PlayMusicStream`.
+    /// The library's `PlayMusicStream`: `void PlayMusicStream(Music music)`.
     #[main_thread]
     pub fn play(&self) {
         native::PlayMusicStream(m)
@@ -45,7 +45,7 @@ impl Music {
 
     /// Check if music is playing
     ///
-    /// The library's `IsMusicStreamPlaying`.
+    /// The library's `IsMusicStreamPlaying`: `bool IsMusicStreamPlaying(Music music)`.
     #[main_thread]
     pub fn is_playing(&self) -> bool {
         return native::IsMusicStreamPlaying(m)
@@ -53,7 +53,7 @@ impl Music {
 
     /// Updates buffers for music streaming
     ///
-    /// The library's `UpdateMusicStream`.
+    /// The library's `UpdateMusicStream`: `void UpdateMusicStream(Music music)`.
     #[main_thread]
     pub fn update(&self) {
         native::UpdateMusicStream(m)
@@ -61,7 +61,7 @@ impl Music {
 
     /// Stop music playing
     ///
-    /// The library's `StopMusicStream`.
+    /// The library's `StopMusicStream`: `void StopMusicStream(Music music)`.
     #[main_thread]
     pub fn stop(&self) {
         native::StopMusicStream(m)
@@ -69,7 +69,7 @@ impl Music {
 
     /// Pause music playing
     ///
-    /// The library's `PauseMusicStream`.
+    /// The library's `PauseMusicStream`: `void PauseMusicStream(Music music)`.
     #[main_thread]
     pub fn pause(&self) {
         native::PauseMusicStream(m)
@@ -77,7 +77,7 @@ impl Music {
 
     /// Resume playing paused music
     ///
-    /// The library's `ResumeMusicStream`.
+    /// The library's `ResumeMusicStream`: `void ResumeMusicStream(Music music)`.
     #[main_thread]
     pub fn resume(&self) {
         native::ResumeMusicStream(m)
@@ -85,7 +85,7 @@ impl Music {
 
     /// Seek music to a position (in seconds)
     ///
-    /// The library's `SeekMusicStream`.
+    /// The library's `SeekMusicStream`: `void SeekMusicStream(Music music, float position)`.
     #[main_thread]
     pub fn seek(&self, position: f32) {
         native::SeekMusicStream(m, position)
@@ -93,7 +93,7 @@ impl Music {
 
     /// Set volume for music (1.0 is max level)
     ///
-    /// The library's `SetMusicVolume`.
+    /// The library's `SetMusicVolume`: `void SetMusicVolume(Music music, float volume)`.
     #[main_thread]
     pub fn set_volume(&self, volume: f32) {
         native::SetMusicVolume(m, volume)
@@ -101,7 +101,7 @@ impl Music {
 
     /// Set pitch for a music (1.0 is base level)
     ///
-    /// The library's `SetMusicPitch`.
+    /// The library's `SetMusicPitch`: `void SetMusicPitch(Music music, float pitch)`.
     #[main_thread]
     pub fn set_pitch(&self, pitch: f32) {
         native::SetMusicPitch(m, pitch)
@@ -109,7 +109,7 @@ impl Music {
 
     /// Set pan for a music (-1.0 left, 0.0 center, 1.0 right)
     ///
-    /// The library's `SetMusicPan`.
+    /// The library's `SetMusicPan`: `void SetMusicPan(Music music, float pan)`.
     #[main_thread]
     pub fn set_pan(&self, pan: f32) {
         native::SetMusicPan(m, pan)
@@ -117,7 +117,7 @@ impl Music {
 
     /// Get music time length (in seconds)
     ///
-    /// The library's `GetMusicTimeLength`.
+    /// The library's `GetMusicTimeLength`: `float GetMusicTimeLength(Music music)`.
     #[main_thread]
     pub fn get_time_length(&self) -> f32 {
         return native::GetMusicTimeLength(m)
@@ -125,7 +125,7 @@ impl Music {
 
     /// Get current music time played (in seconds)
     ///
-    /// The library's `GetMusicTimePlayed`.
+    /// The library's `GetMusicTimePlayed`: `float GetMusicTimePlayed(Music music)`.
     #[main_thread]
     pub fn get_time_played(&self) -> f32 {
         return native::GetMusicTimePlayed(m)
@@ -135,7 +135,7 @@ impl Music {
 impl Drop for Music {
     /// Unload music stream
     ///
-    /// The library's `UnloadMusicStream`.
+    /// The library's `UnloadMusicStream`: `void UnloadMusicStream(Music music)`.
     #[main_thread]
     fn drop(&mut self) {
         if native::IsAudioDeviceReady() {

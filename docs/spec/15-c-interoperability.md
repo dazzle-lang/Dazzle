@@ -725,7 +725,8 @@ of its own: its manifest carries the library's recipe and depends on the library
 as `native`, and programs depend on the binding in place of the library. (D-0173)
 
 - **Every function of the header gets one of the binding's**, under the name Dazzle spells
-  it, `DrawText` as `draw_text`, with the header's comment.
+  it, `DrawText` as `draw_text`, with the header's comment. Its doc comment ends with the
+  declaration it calls, ``The library's `DrawText`: `void DrawText(const char *text, …)`.``
 - **What the types show is safe is a plain call.** That is a function taking and returning
   numbers, `bool`, enums, structs of those, and text the library does not keep, `&cstr`.
   Text it keeps (the recipe's `keeps`) is a `const &cstr`, which never dies. A struct of
@@ -740,7 +741,12 @@ as `native`, and programs depend on the binding in place of the library. (D-0173
   apart, by the type it touches, and suggest, `UnloadTexture` as a `drop`.
 - The library's other declarations, its enums, constants and structs that hold a pointer,
   are exported as they are (§3.2).
-- A second run does not write over a binding that is there, which a person may have reviewed.
+- **Run again, as the library changes, it keeps what a person wrote.** A function is found by
+  the declaration its doc comment names, whatever the review renamed it or wherever it moved
+  it. What the header has and the binding does not is written to `src/added.dz`, by the same
+  rules, and its new types and constants are exported. A function whose declaration changed,
+  or that the header no longer has, is marked `#[review("…")]` with what it was and is, so
+  no program calls it until a person has looked.
 
 The review makes each function safe the way the section above says, then removes the marker.
 

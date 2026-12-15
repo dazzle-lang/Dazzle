@@ -13,7 +13,7 @@ impl Shader {
 
     /// Begin custom shader drawing
     ///
-    /// The library's `BeginShaderMode`.
+    /// The library's `BeginShaderMode`: `void BeginShaderMode(Shader shader)`.
     #[main_thread]
     pub fn begin(&self) {
         native::BeginShaderMode(m)
@@ -21,7 +21,7 @@ impl Shader {
 
     /// Load shader from files and bind default locations
     ///
-    /// The library's `LoadShader`.
+    /// The library's `LoadShader`: `Shader LoadShader(const char *vsFileName, const char *fsFileName)`.
     #[main_thread]
     pub fn load(vs_file_name: &cstr, fs_file_name: &cstr) -> Shader {
         return Shader{ m: native::LoadShader(vs_file_name, fs_file_name) }
@@ -29,7 +29,7 @@ impl Shader {
 
     /// Load shader from code strings and bind default locations
     ///
-    /// The library's `LoadShaderFromMemory`.
+    /// The library's `LoadShaderFromMemory`: `Shader LoadShaderFromMemory(const char *vsCode, const char *fsCode)`.
     #[main_thread]
     pub fn load_from_memory(vs_code: &cstr, fs_code: &cstr) -> Shader {
         return Shader{ m: native::LoadShaderFromMemory(vs_code, fs_code) }
@@ -37,7 +37,7 @@ impl Shader {
 
     /// Check if a shader is valid (loaded on GPU)
     ///
-    /// The library's `IsShaderValid`.
+    /// The library's `IsShaderValid`: `bool IsShaderValid(Shader shader)`.
     #[main_thread]
     pub fn is_valid(&self) -> bool {
         return native::IsShaderValid(m)
@@ -45,7 +45,7 @@ impl Shader {
 
     /// Get shader uniform location
     ///
-    /// The library's `GetShaderLocation`.
+    /// The library's `GetShaderLocation`: `int GetShaderLocation(Shader shader, const char *uniformName)`.
     #[main_thread]
     pub fn get_location(&self, uniform_name: &cstr) -> i32 {
         return native::GetShaderLocation(m, uniform_name)
@@ -53,7 +53,7 @@ impl Shader {
 
     /// Get shader attribute location
     ///
-    /// The library's `GetShaderLocationAttrib`.
+    /// The library's `GetShaderLocationAttrib`: `int GetShaderLocationAttrib(Shader shader, const char *attribName)`.
     #[main_thread]
     pub fn get_location_attrib(&self, attrib_name: &cstr) -> i32 {
         return native::GetShaderLocationAttrib(m, attrib_name)
@@ -61,7 +61,7 @@ impl Shader {
 
     /// Set shader uniform value (matrix 4x4)
     ///
-    /// The library's `SetShaderValueMatrix`.
+    /// The library's `SetShaderValueMatrix`: `void SetShaderValueMatrix(Shader shader, int locIndex, Matrix mat)`.
     #[main_thread]
     pub fn set_value_matrix(&self, loc_index: i32, mat: Matrix) {
         native::SetShaderValueMatrix(m, loc_index, matrix_to_c(mat))
@@ -69,7 +69,7 @@ impl Shader {
 
     /// Set shader uniform value and bind the texture (sampler2d)
     ///
-    /// The library's `SetShaderValueTexture`.
+    /// The library's `SetShaderValueTexture`: `void SetShaderValueTexture(Shader shader, int locIndex, Texture texture)`.
     #[main_thread]
     pub fn set_value_texture(&self, loc_index: i32, texture: Texture) {
         native::SetShaderValueTexture(m, loc_index, texture_to_c(texture))
@@ -79,7 +79,7 @@ impl Shader {
 impl Drop for Shader {
     /// Unload shader from GPU memory (VRAM)
     ///
-    /// The library's `UnloadShader`.
+    /// The library's `UnloadShader`: `void UnloadShader(Shader shader)`.
     #[main_thread]
     fn drop(&mut self) {
         if native::IsWindowReady() {

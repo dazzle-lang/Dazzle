@@ -4893,10 +4893,12 @@ fn a_binding_is_generated_from_a_header() {
     }
     assert!(text.contains("take a slice, `[]mut i32`, and pass its length"), "{text}");
     assert!(text.contains("it is that type's `drop`"), "{text}");
-    // A second run does not write over the first, which a person may have reviewed.
+    // A second run, the header as it was, keeps what the first wrote and adds nothing.
     let out =
         Command::new(dz()).args(["bind", "lib", "--path", dir.to_str().unwrap()]).output().unwrap();
-    assert!(String::from_utf8_lossy(&out.stderr).contains("has a binding already"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("added 0 functions"), "{out:?}");
+    assert_eq!(std::fs::read_to_string(binding.join("src/lib.dz")).unwrap(), text);
+    assert!(!binding.join("src/added.dz").exists());
     // Checking the binding is the list of what awaits review, and nothing else.
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -4924,6 +4926,99 @@ fn a_binding_is_generated_from_a_header() {
     let out = app("fn main() {\n    lib::set_log(none)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(stderr.contains("error[DZ0327]: `set_log` has not been reviewed yet"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz bind` on a binding that exists (T-0682, D-0173 point 7): what a person wrote is
+/// kept, what the header adds is written in a file of its own, and a function the header
+/// changed or took away is marked for review, so no program calls it until it is looked at.
+#[test]
+fn a_binding_follows_its_header() {
+    let header = |extra: &str| {
+        format!(
+            "typedef struct Vec2 {{ float x, y; }} Vec2;\n\
+             int add(int a, int b);\n\
+             int twice(int a);\n\
+             void gone(int a);\n{extra}"
+        )
+    };
+    let dir = scratch(
+        "dz_bind_again",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
+         sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
+         thread_safe = true\nkeeps = []\n",
+        "fn main() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
+    );
+    std::fs::write(dir.join("lib.h"), header("")).unwrap();
+    std::fs::write(
+        dir.join("lib.c"),
+        "#include \"lib.h\"\nint add(int a, int b) { return a + b; }\n",
+    )
+    .unwrap();
+    let bind = || {
+        let out = Command::new(dz())
+            .args(["bind", "lib", "--path", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr),
+        )
+    };
+    let (ok, said) = bind();
+    // No libclang on this machine: there is no header to read.
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(ok, "{said}");
+    let source = dir.join("bindings/lib/src/lib.dz");
+    let first = std::fs::read_to_string(&source).unwrap();
+    // Each function records the declaration it was written from.
+    assert!(first.contains("/// The library's `add`: `int add(int a, int b)`."), "{first}");
+    // A review: `add` renamed and given a body of its own.
+    let reviewed =
+        first.replace("pub fn add(a: i32, b: i32) -> i32 {", "pub fn sum(a: i32, b: i32) -> i32 {");
+    assert_ne!(reviewed, first);
+    std::fs::write(&source, &reviewed).unwrap();
+    // The library's next version: `twice` takes a second argument, `gone` is gone, and
+    // `scale` and `Vec3` are new.
+    std::fs::write(
+        dir.join("lib.h"),
+        header("Vec2 scale(Vec2 v, float by);\ntypedef struct Vec3 { float x, y, z; } Vec3;\n")
+            .replace("int twice(int a);", "int twice(int a, int b);")
+            .replace("void gone(int a);\n", ""),
+    )
+    .unwrap();
+    let (ok, said) = bind();
+    assert!(ok, "{said}");
+    assert!(said.contains("added 1 function ("), "{said}");
+    assert!(said.contains("marked 1 the library changed and 1 it no longer has"), "{said}");
+    let again = std::fs::read_to_string(&source).unwrap();
+    // Kept as the person left it.
+    assert!(again.contains("pub fn sum(a: i32, b: i32) -> i32 {"), "{again}");
+    // Changed: marked, with what it was and is, and the doc comment says what it is now.
+    assert!(
+        again.contains("#[review(\"the library changed `twice`: it was `int twice(int a)`, it is now `int twice(int a, int b)`\")]"),
+        "{again}"
+    );
+    assert!(again.contains("/// The library's `twice`: `int twice(int a, int b)`."), "{again}");
+    assert!(again.contains("#[review(\"the library no longer has `gone`"), "{again}");
+    // New: in a file of its own, and the new type the binding's own.
+    let added = std::fs::read_to_string(dir.join("bindings/lib/src/added.dz")).unwrap();
+    assert!(added.contains("pub fn scale(v: Vec2, by: f32) -> Vec2 {"), "{added}");
+    assert!(added.contains("pub struct Vec3 {"), "{added}");
+    assert!(!added.contains("pub struct Vec2 {"), "{added}");
+    assert!(!added.contains("fn add("), "{added}");
+    // Checking it: the two marked, nothing else, so a program cannot call either.
+    let out = Command::new(dz())
+        .args(["check", dir.join("bindings/lib").to_str().unwrap()])
+        .output()
+        .unwrap();
+    let checked = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 2, "{checked}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

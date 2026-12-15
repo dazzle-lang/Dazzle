@@ -2,7 +2,7 @@
 id: T-0682
 title: "dz bind regenerates a binding: keeps what a person wrote, adds what is new, marks what changed"
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -31,9 +31,32 @@ A test generates a binding from a small header, edits one function as a review w
 changes the header (one function added, one changed, one removed), runs `dz bind` again,
 and checks each of the four cases.
 
+## Done (2026-12-15)
+
+`dz bind` on a binding that exists reads it instead of refusing. Each generated function's
+doc comment now ends with the declaration it was written from, ``The library's `add`:
+`int add(int a, int b)`.`` (`c_signature`), which the review reads and a second run
+compares; there is no side file. `read_have` collects, from every `.dz` file of the
+binding, the C functions it calls (a doc comment of that form above a `fn`, in an `impl` or
+not) and every name it declares or exports; `generate` then skips those, so what is left is
+what is new, written to `src/added.dz` (appended to if one is there) with its types and
+constants, and its exports added to the manifest's list. `again` marks a function whose
+declaration changed with `#[review("the library changed …: it was …, it is now …")]`,
+rewriting its doc comment to the new declaration, and one the header no longer has with
+`#[review("the library no longer has …")]`; a function already under review gets the text
+put in front of its own. A marked function's body still calls the old declaration, so the
+binding itself does not check until it is fixed, which is what a library upgrade should do
+to it.
+
+`a_binding_follows_its_header` reviews one function (a rename), then changes the header (one
+added, one changed, one gone, a new struct) and checks each case; the first draft's test
+checks a second run on the same header changes nothing. Run over the reviewed raylib binding
+(`Image` and the rest moved into methods), it adds and marks nothing and leaves every file
+as it was. raylib's binding was regenerated so its doc comments carry the declarations.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| the generator, and the refusal to overwrite | `crates/dz/src/bind.rs`, `bind()` |
-| the test of a first draft | `a_binding_is_generated_from_a_header`, `crates/dz/tests/run.rs` |
+| the generator; a binding that exists | `crates/dz/src/bind.rs`: `read_have`, `again`, `c_signature` |
+| the tests | `a_binding_is_generated_from_a_header`, `a_binding_follows_its_header`, `crates/dz/tests/run.rs` |

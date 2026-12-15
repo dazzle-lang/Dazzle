@@ -22,7 +22,7 @@ impl Wave {
 
     /// Load wave data from file
     ///
-    /// The library's `LoadWave`.
+    /// The library's `LoadWave`: `Wave LoadWave(const char *fileName)`.
     #[main_thread]
     pub fn load(file_name: &cstr) -> Wave {
         return Wave{ m: native::LoadWave(file_name) }
@@ -30,7 +30,7 @@ impl Wave {
 
     /// Checks if wave data is valid (data loaded and parameters)
     ///
-    /// The library's `IsWaveValid`.
+    /// The library's `IsWaveValid`: `bool IsWaveValid(Wave wave)`.
     #[main_thread]
     pub fn is_valid(&self) -> bool {
         return native::IsWaveValid(m)
@@ -38,7 +38,7 @@ impl Wave {
 
     /// Load sound from wave data
     ///
-    /// The library's `LoadSoundFromWave`.
+    /// The library's `LoadSoundFromWave`: `Sound LoadSoundFromWave(Wave wave)`.
     #[main_thread]
     pub fn sound(&self) -> Sound {
         return Sound{ m: native::LoadSoundFromWave(m) }
@@ -46,7 +46,7 @@ impl Wave {
 
     /// Export wave data to file, returns true on success
     ///
-    /// The library's `ExportWave`.
+    /// The library's `ExportWave`: `bool ExportWave(Wave wave, const char *fileName)`.
     #[main_thread]
     pub fn export(&self, file_name: &cstr) -> bool {
         return native::ExportWave(m, file_name)
@@ -54,7 +54,7 @@ impl Wave {
 
     /// Export wave sample data to code (.h), returns true on success
     ///
-    /// The library's `ExportWaveAsCode`.
+    /// The library's `ExportWaveAsCode`: `bool ExportWaveAsCode(Wave wave, const char *fileName)`.
     #[main_thread]
     pub fn export_as_code(&self, file_name: &cstr) -> bool {
         return native::ExportWaveAsCode(m, file_name)
@@ -62,7 +62,7 @@ impl Wave {
 
     /// Copy a wave to a new wave
     ///
-    /// The library's `WaveCopy`.
+    /// The library's `WaveCopy`: `Wave WaveCopy(Wave wave)`.
     #[main_thread]
     pub fn copy(&self) -> Wave {
         return Wave{ m: native::WaveCopy(m) }
@@ -70,7 +70,7 @@ impl Wave {
 
     /// Crop a wave to defined frames range
     ///
-    /// The library's `WaveCrop`.
+    /// The library's `WaveCrop`: `void WaveCrop(Wave *wave, int initFrame, int finalFrame)`.
     #[main_thread]
     pub fn crop(&mut self, init_frame: i32, final_frame: i32) {
         native::WaveCrop(&mut m, init_frame, final_frame)
@@ -78,7 +78,7 @@ impl Wave {
 
     /// Convert wave data to desired format
     ///
-    /// The library's `WaveFormat`.
+    /// The library's `WaveFormat`: `void WaveFormat(Wave *wave, int sampleRate, int sampleSize, int channels)`.
     #[main_thread]
     pub fn format(&mut self, sample_rate: i32, sample_size: i32, channels: i32) {
         native::WaveFormat(&mut m, sample_rate, sample_size, channels)
@@ -88,7 +88,7 @@ impl Wave {
 impl Drop for Wave {
     /// Unload wave data
     ///
-    /// The library's `UnloadWave`.
+    /// The library's `UnloadWave`: `void UnloadWave(Wave wave)`.
     #[main_thread]
     fn drop(&mut self) {
         native::UnloadWave(m)

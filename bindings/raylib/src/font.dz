@@ -21,7 +21,7 @@ impl Font {
 
     /// Create an image from text (custom sprite font)
     ///
-    /// The library's `ImageTextEx`.
+    /// The library's `ImageTextEx`: `Image ImageTextEx(Font font, const char *text, float fontSize, float spacing, Color tint)`.
     #[main_thread]
     pub fn image_text(&self, text: &cstr, font_size: f32, spacing: f32, tint: Color) -> Image {
         return Image{ m: native::ImageTextEx(m, text, font_size, spacing, color_to_c(tint)) }
@@ -29,7 +29,7 @@ impl Font {
 
     /// Get the default Font
     ///
-    /// The library's `GetFontDefault`.
+    /// The library's `GetFontDefault`: `Font GetFontDefault(void)`.
     #[main_thread]
     pub fn default() -> Font {
         return Font{ m: native::GetFontDefault() }
@@ -37,7 +37,7 @@ impl Font {
 
     /// Load font from file into GPU memory (VRAM)
     ///
-    /// The library's `LoadFont`.
+    /// The library's `LoadFont`: `Font LoadFont(const char *fileName)`.
     #[main_thread]
     pub fn load(file_name: &cstr) -> Font {
         return Font{ m: native::LoadFont(file_name) }
@@ -45,7 +45,7 @@ impl Font {
 
     /// Check if a font is valid (font data loaded, WARNING: GPU texture not checked)
     ///
-    /// The library's `IsFontValid`.
+    /// The library's `IsFontValid`: `bool IsFontValid(Font font)`.
     #[main_thread]
     pub fn is_valid(&self) -> bool {
         return native::IsFontValid(m)
@@ -53,7 +53,7 @@ impl Font {
 
     /// Export font as code file, returns true on success
     ///
-    /// The library's `ExportFontAsCode`.
+    /// The library's `ExportFontAsCode`: `bool ExportFontAsCode(Font font, const char *fileName)`.
     #[main_thread]
     pub fn export_as_code(&self, file_name: &cstr) -> bool {
         return native::ExportFontAsCode(m, file_name)
@@ -61,7 +61,7 @@ impl Font {
 
     /// Draw text using font and additional parameters
     ///
-    /// The library's `DrawTextEx`.
+    /// The library's `DrawTextEx`: `void DrawTextEx(Font font, const char *text, Vector2 position, float fontSize, float spacing, Color tint)`.
     #[main_thread]
     pub fn draw_text_ex(
         &self,
@@ -76,7 +76,7 @@ impl Font {
 
     /// Draw text using Font and pro parameters (rotation)
     ///
-    /// The library's `DrawTextPro`.
+    /// The library's `DrawTextPro`: `void DrawTextPro(Font font, const char *text, Vector2 position, Vector2 origin, float rotation, float fontSize, float spacing, Color tint)`.
     #[main_thread]
     pub fn draw_text_pro(
         &self,
@@ -93,7 +93,7 @@ impl Font {
 
     /// Draw one character (codepoint)
     ///
-    /// The library's `DrawTextCodepoint`.
+    /// The library's `DrawTextCodepoint`: `void DrawTextCodepoint(Font font, int codepoint, Vector2 position, float fontSize, Color tint)`.
     #[main_thread]
     pub fn draw_text_codepoint(
         &self,
@@ -107,7 +107,7 @@ impl Font {
 
     /// Measure string size for Font
     ///
-    /// The library's `MeasureTextEx`.
+    /// The library's `MeasureTextEx`: `Vector2 MeasureTextEx(Font font, const char *text, float fontSize, float spacing)`.
     #[main_thread]
     pub fn measure_text_ex(&self, text: &cstr, font_size: f32, spacing: f32) -> Vector2 {
         return vector2_from_c(native::MeasureTextEx(m, text, font_size, spacing))
@@ -115,7 +115,7 @@ impl Font {
 
     /// Get glyph index position in font for a codepoint (unicode character), fallback to '?' if not found
     ///
-    /// The library's `GetGlyphIndex`.
+    /// The library's `GetGlyphIndex`: `int GetGlyphIndex(Font font, int codepoint)`.
     #[main_thread]
     pub fn get_glyph_index(&self, codepoint: i32) -> i32 {
         return native::GetGlyphIndex(m, codepoint)
@@ -123,7 +123,7 @@ impl Font {
 
     /// Get glyph rectangle in font atlas for a codepoint (unicode character), fallback to '?' if not found
     ///
-    /// The library's `GetGlyphAtlasRec`.
+    /// The library's `GetGlyphAtlasRec`: `Rectangle GetGlyphAtlasRec(Font font, int codepoint)`.
     #[main_thread]
     pub fn get_glyph_atlas_rec(&self, codepoint: i32) -> Rectangle {
         return rectangle_from_c(native::GetGlyphAtlasRec(m, codepoint))
@@ -133,7 +133,7 @@ impl Font {
 impl Drop for Font {
     /// Unload font from GPU memory (VRAM)
     ///
-    /// The library's `UnloadFont`.
+    /// The library's `UnloadFont`: `void UnloadFont(Font font)`.
     #[main_thread]
     fn drop(&mut self) {
         if native::IsWindowReady() {
