@@ -826,6 +826,33 @@ fn fame(games: &List<Game>) !-> void {
     }
 }
 
+/// The bestiary: every breed found by its id, and a file with an id or a name twice refused.
+fn bestiary() {
+    let beasts = the_bestiary()
+    let mut found = 0
+    for &r in beasts.breeds {
+        if let &b = r {
+            if let &f = beasts.find(b.id.as_str()) {
+                if f.name == b.name {
+                    found += 1
+                }
+            }
+        }
+    }
+    println!("bestiary: {} breeds, {} found by id, none called `wyrm` {}", beasts.breeds.len(), found, beasts.find("wyrm") == null)
+    let twice = [
+        "breed rat\nname rat\nglyph r\nhealth 2\nbreed rat\n",
+        "breed rat\nname rat\nglyph r\nhealth 2\nbreed vole\nname rat\n",
+    ]
+    for &text in twice {
+        let _ = read_bestiary(text, "breeds.txt") or { e ->
+            println!("bestiary refused: {}", e.message)
+            continue
+        }
+        println!("bestiary refused: no, read")
+    }
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -859,6 +886,7 @@ fn main() {
     drafts()
     noise()
     odds()
+    bestiary()
     fame(&games) or { e ->
         println!("fame: {}", e.message)
     }

@@ -83,6 +83,9 @@ odds refused: odds.txt, line 1: no treasure is called `diamonds`
 odds refused: odds.txt, line 2: `gold` again
 odds refused: odds.txt, line 1: `loot` is neither `treasure` nor `site`
 odds refused: odds.txt: 0 kinds of treasure of 9
+bestiary: 19 breeds, 19 found by id, none called `wyrm` true
+bestiary refused: breeds.txt, line 5: a second breed called `rat`
+bestiary refused: breeds.txt, line 6: a second breed named `rat`
 fame: an empty hall true, 16 games sent, 14 placed, 10 kept best first true, the best seed 3, 3447 points, out alive, 14 written
 fame: a keeper dropped unstopped wrote 1 of 1
 fame refused: it is empty

@@ -45,18 +45,28 @@ pub struct Breed {
     }
 }
 
-/// Every breed, in the order its file gives them.
+/// Every breed, in the order its file gives them, and found by its id.
 pub struct Bestiary {
     pub breeds: List<Rc<Breed>>
+    /// Each breed by its id, which every actor made, read back or summoned is found by.
+    m_by_id: HashMap<String, Rc<Breed>>
 
-    /// The breed called `id`, or null when there is none.
+    /// The table of breeds by id, which moves as it grows.
+    tie @found = m_by_id@items, m_by_id[*]
+
+    /// `b`, after the others; its id is not another's, which `read_bestiary` made sure of.
+    pub(module) fn add(&mut self, b: Breed) kills self.breeds@items, self@found sends b to self {
+        let id = b.id.clone()
+        let r = Rc<Breed>(b)
+        m_by_id.insert(id, r.clone())
+        breeds.push(r)
+    }
+
+    /// The breed called `id`, or null when there is none: looked up by the text, with no
+    /// `String` made for it (`StrKeys`).
     pub fn find(&self, id: &str) -> Rc<Breed> {
-        for &r in breeds {
-            if let &b = r {
-                if b.id.as_str() == id {
-                    return r.clone()
-                }
-            }
+        if let &r = m_by_id.get_str(id) {
+            return r.clone()
         }
         return null
     }
@@ -224,6 +234,9 @@ fn finished(file: &str, b: &Breed) !-> void {
 /// The breeds in `text`, as `data/breeds.txt` writes them; `file` is what an error calls it.
 pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
     let mut out = Bestiary{}
+    // The names read so far: the console's `summon` and the quests find a breed by the name
+    // the player reads, so two of one name would leave one of them never found.
+    let mut names = HashSet<String>()
     // The breed being read, once a `breed` line has begun one.
     let mut breed = Breed{ id: String(), name: String() }
     let mut reading = false
@@ -245,7 +258,7 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
             let done = replace(&mut breed, Breed{ id: String(rest), name: String() })
             if reading {
                 finished(file, &done) or return
-                out.breeds.push(Rc<Breed>(done))
+                out.add(done)
             }
             reading = true
             continue
@@ -255,7 +268,11 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
         }
         switch word {
             case "name" {
+                if names.contains_str(rest) {
+                    return error("{}, line {}: a second breed named `{}`", file, n, rest)
+                }
                 breed.name = String(rest)
+                let _ = names.insert(String(rest))
             }
             case "glyph" {
                 if rest.len() != 1 {
@@ -319,7 +336,7 @@ pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
     }
     if reading {
         finished(file, &breed) or return
-        out.breeds.push(Rc<Breed>(breed))
+        out.add(breed)
     }
     for id in ["player", "keeper", "chieftain", "mimic", "skeleton", "hound"] {
         if out.find(id) == null {

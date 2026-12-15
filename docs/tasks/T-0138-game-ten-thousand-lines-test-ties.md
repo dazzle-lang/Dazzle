@@ -126,6 +126,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `#if` on a package's own flag (§12.10), registered under `[flags]` with a `doc`, around statements and around declarations, and turned on by what depends on the package, `flags = ["WIZARD"]` (§3.1) | the console's wizard commands (`console.dz`), `give`, `goto`, `reveal`, `heal` and `summon` and what only they use, are built only with the game's `WIZARD` on: the sim and the frames turn it on, since they type them, and the window leaves it off, so a player's build has none; `dz run --flag rogue::WIZARD examples/roguelike` turns them on for one build (`README.md` says so) | flags |
 | `BinaryHeap` with `Reverse` (§14.2), the smallest first, for a Dijkstra-like search | the safety map (`grid.dz`): `safety_from` settles its cells lowest first from a `BinaryHeap<Reverse<i64>>`, each key a value above a place, where it went round a `Deque` until nothing changed; fleeing monsters walk down it in every game of the sim | heap |
 | `BitSet` (§14.2), made with room for every bit at once, `insert`, `contains` and `len`, a population count, behind a tie of the type's own, `tie @seen = m_seen@items` (§6.7) | the cells the player has seen (`map.dz`): `Map`'s `m_seen` is a bit a cell where it was a `Grid<bool>`, a byte; `seen_count` is the set's `len` where it counted the grid's `true`s. Every game of the sim, its saves and its "see 2900 places" quests read it | bitset |
+| `HashMap<String, Rc<Breed>>` looked up by a `str` through `StrKeys::get_str`, and `HashSet<String>` asked through `StrSet::contains_str` (§14.2, §14.4), behind a tie of the type's own and a `sends` clause | the bestiary (`bestiary.dz`) finds a breed by its id in a table, where it walked the list, and `read_bestiary` refuses a second breed of a name the player reads, which `summon` and the quests find breeds by; the sim's new `bestiary` finds every breed by its id and reads two files refused, an id twice and a name twice | hash |
 
 ## What is left (2026-12-15)
 
@@ -258,7 +259,12 @@ To add:
     the wizard's commands, since `dz fix` on the window leaves inactive `#if`s alone, as it
     must). The sim prints the same, and is no slower.
 23. **`HashMap`, `HashSet` and `StrSet`** (§14.2): the bestiary found by id, and a breed
-    named twice refused.
+    named twice refused. **Done**: nothing wrong; two things met. `Rc` has no `==`, not even
+    of identity, so the sim compares what it found by name; and `let &r = … or return` is
+    not a binding (`DZ0207`, whose help says to write `if let &r`), which reads well enough
+    once said. `Bestiary::add` needed `tie @found` and `sends b to self`, which the
+    checker's help spelled out. `expected.txt` gains the three `bestiary` lines and no
+    other; the sim is no slower.
 24. **A view struct over two entries of one `SlotMap`** (§6.7, "Views in structs and
     containers"): `struct Party`, the player and an ally at once, `&mut` to both, where the
     two trade places.
