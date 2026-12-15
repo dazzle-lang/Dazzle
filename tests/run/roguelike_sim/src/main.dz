@@ -434,7 +434,7 @@ fn fields() {
 
 /// What the console takes (T-0138): each line typed among the autopilot's turns, as the
 /// window's console runs it, and what the log says of it.
-const TYPED: [53]const &str = [
+const TYPED: [54]const &str = [
     "help",
     "help summon",
     "give arrows 20",
@@ -461,6 +461,7 @@ const TYPED: [53]const &str = [
     "odds",
     "odds 6",
     "inspect odds",
+    "inspect fields",
     // And those refused, each with its reason, leaving the world as it was.
     "give",
     "give unicorn",

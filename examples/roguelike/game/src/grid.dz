@@ -71,6 +71,12 @@ pub struct Grid<T: Clone> {
         return &m_cells
     }
 
+    /// What the grid holds, in words: its size, its cells' type, and the bytes they take,
+    /// from what the type answers when the game is built (spec §5.5).
+    pub fn footprint(&self) -> String {
+        return format!("{} by {} of {}, {} bytes", width, height, T::name, m_cells.len() * T::size)
+    }
+
     /// `start`, then `step` of it and each cell in turn, row by row: what the cells come to.
     pub fn fold<A: Clone>(&self, start: A, step: view fn(A, &T) -> A) -> A in start@home {
         let mut out = start

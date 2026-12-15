@@ -112,6 +112,11 @@ pub struct Map {
         }
     }
 
+    /// What the map's own grids hold, a line each, as the console's `inspect fields` shows.
+    pub fn footprint(&self) -> String {
+        return format!("tiles: {}\nin sight: {}", m_tiles.footprint(), m_visible.footprint())
+    }
+
     pub fn seen_count(&self) -> i32 {
         return m_seen.len() as i32
     }

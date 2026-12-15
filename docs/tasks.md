@@ -30,7 +30,10 @@ the user asks for the release.
 2. **The roguelike at ten thousand lines (T-0138)**, unfinished in 0.4: features 4 to 6 of
    its "Next, from 2026-12-06" (breeds and items from data in `Rc`, animations in frames that
    allocate nothing, allies), the build measured at about 9,000 lines, and the next "Next" to
-   10,000. What it records as hurting comes into 0.5 as tasks of its own.
+   10,000. What it records as hurting comes into 0.5 as tasks of its own. **Done
+   2026-12-15**: 11,536 lines using nearly every feature of the language, each where a game
+   would (the user's call that day: features, not balance); its findings are T-0686,
+   T-0687, T-0689 and T-0690.
 3. **Safe code that was wrong**, worth doing early since safety is the language's promise
    (the order between parts is not set): T-0470 (a
    data race in a closure's captures the checker accepts), T-0456 (`std`'s clauses not
@@ -502,11 +505,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (20 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
-- **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling

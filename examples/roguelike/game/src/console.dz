@@ -77,8 +77,8 @@ pub fn commands() -> List<Command> {
     })
     out.push(Command{
         name: "inspect",
-        usage: "inspect [creature | odds]",
-        help: "shows yourself, the nearest creature in sight of a kind, or the odds, field by field",
+        usage: "inspect [creature | odds | fields]",
+        help: "shows yourself, the nearest creature in sight of a kind, or the odds, field by field, or what the level's fields take",
         run: inspect_command,
     })
     out.push(Command{
@@ -387,6 +387,9 @@ fn inspect_command(w: &mut World, args: &str) !-> String {
     }
     if text == "odds" {
         return inspect(&w.odds, "the odds")
+    }
+    if text == "fields" {
+        return format!("{}\nscent: {}\nnoise: {}\nsafety: {}", w.map.footprint(), w.scent.footprint(), w.noise.footprint(), w.safety.footprint())
     }
     let key = w.nearest_named(text) or return error("you see no {} here", text)
     let a = w.actors.get(key) or unreachable

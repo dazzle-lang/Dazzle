@@ -2,7 +2,7 @@
 id: T-0138
 title: A game of ten thousand lines, to test ties and placement at scale
 milestone: none
-status: open
+status: done
 kind: feature
 area: language
 ---
@@ -22,27 +22,36 @@ it found what it found about the language; whether it is fun is not asked. What 
 the features of the language the game does not use yet, in "What is left" below, and then
 the task closes.
 
-**Where it stands (checked 2026-12-15).** The six features of "Next, from 2026-12-06" are
-built: 1 to 4 from 2026-12-06 to 2026-12-11 as that section planned; 5 (events) and 6
-(allies) on 2026-12-13, inside "Every feature, where a game wants it", each as a feature of
-the language the game had not used; and the rest of 5 on 2026-12-15, "The whole frame
-`#[no_heap]`" below. What the plan's 5 and 6 named and the game still does not do:
+**Done (2026-12-15).** The game uses nearly every feature of the language, each where a game
+would, the sim covering each: what "What is left" listed, twenty-seven of its twenty-eight
+items, went in one commit each, from `import` in a file to type queries, each a row of
+"Every feature, where a game wants it" with what it found. One was left out with why
+(`ImplicitAs` of the game's own), beside the twelve that list's "Left out" gives. The
+game, its window, the sim and the frame loop are 11,536 lines of Dazzle (the game 8,945 and
+the window 1,266), and every one of them checks with no warning.
 
-- **From 6: a view struct over two entries of one `SlotMap`** (`struct Party` holding the
-  player and an ally at once, `&mut` to both), which the plan called the finding. The hound
-  was built without it: `ally_turn`, `strike` and `hurt` take keys and look each actor up
-  in turn, so nothing held two at once. A hireling bought in a shop, and the ally on the
-  panel, were not built either.
-- **From 5: a level's change and a spell's cells as events.** `Event` has blows, misses,
-  deaths, healings and missiles.
+What the features found about the language, filed as tasks:
 
-**Next is the section's "Where to stop"**: measure the build again ("The build, measured"),
-now at 11,021 lines, and the frame loop's memory, then write the next "Next", or close this
-task once the user says the game is done. The checks each feature ran are in "A console of
-commands" (the sim under ASan and UBSan) and "Breeds and gear from data" (the frame loop's
-peak over ten alternating runs, since `bench_regions`' two runs are inside the noise).
-`cargo test -p dz --test run`'s `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`,
-"`dz build` ran CMake again", failed on this machine before T-0452 and is not the game's.
+- [T-0686](T-0686-dz0506-labels-protected-or-pub-module.md): `DZ0506`'s label says
+  "private field" of a `protected` or `pub(module)` one.
+- [T-0687](T-0687-user-type-index-or-indexmut-by.md): a type's `Index` by anything but an
+  integer is refused at every use, "an index must be an integer".
+- [T-0689](T-0689-list-trait-object-references-generates-c.md): a `List<&Trait>` checks, and
+  its C does not compile.
+- [T-0690](T-0690-indexed-element-type-with-eq-cannot.md): `xs[i] == v` is refused for an
+  element of a type with `Eq`, where a number's compares.
+
+The last three are worked around in the game, each with a comment naming its task. Met and not filed: `Rc` has no
+`==` of identity; a pattern over a pack must return something to stand in its tuple, and as
+a statement is `let _ = (..f(x),)`; `insert` into a `BitSet` made for every bit still kills
+its words, so the map ties them; a `BinaryHeap` ordered by a struct's own `Ord` cost the
+sim 10% where a key packed into an `i64` cost 1.4%; and a `SlotMap` lends one `&mut` at a
+time, so the plan's `Party` of two was not built (it is not needed: `step` writes each
+through its key).
+
+The plan's remaining "Next" sections below are history: what is still worth building of
+them (a hireling, an ally on the panel, a level's change and a spell's cells as events) is
+a game's, not the language's, and goes with the game's next owner, if it has one.
 
 The game's history below was written while Dazzle compiled through C++; where it says a
 construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
@@ -131,6 +140,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | field tags (§13.1), `` `inspect:"-"` `` and `` `inspect:"most hp"` ``, read through `FieldInfo::tag_value` | the console's `inspect` (`inspect.dz`) leaves out a field tagged `inspect:"-"`, a monster's `trail`, bookkeeping of where it last stood, and shows one tagged with a label under it, `max_hp` as `most hp`; the sim inspects a rat and the player | tags |
 | declarations in a function body (§7.9): a `const`, a `struct` with defaults whose list is walked by a `parallel for`, and a `fn` taking a trait object | `World::draft_level` (`drafts.dz`) declares `DRAFTS` and its `Draft` inside itself, where they were the module's, and `World::describe` (`describe.dz`) its `say_sight`; every level of the sim is drafted, and its cells looked at, through them | locals |
 | `#[test]` and `#[bench]` beside the code (§17.3), run by `dz test` and `dz bench` on the game's own module, with `std::assert`; a `#[thread_local]` static (§7.7), written with no clause, read by a function, and a thread made by `spawn` and heard from down a `channel` | `game/src/grid_test.dz`: five tests of the fields (a flood's steps round a wall and its reach, the safety map running away, a room's cells in order) and a benchmark of a level-sized flood (18.6 µs here); `flood` counts itself in `FLOODS`, one count a thread, since floods run on several at once, and a test floods on a thread of its own and checks the counts are each thread's | tests |
+| type queries in a generic body (§5.5), `T::name` and `T::size` of a grid's cell type, answered when the game is built | the console's `inspect fields` (`console.dz`) says what each of the level's grids takes, through `Grid<T>::footprint` (`grid.dz`): `scent: 72 by 32 of i32, 9216 bytes`, the tiles of `Tile`, what is in sight of `bool`; the sim types it | queries |
 
 ## What is left (2026-12-15)
 
@@ -296,7 +306,11 @@ To add:
     task. Made to fail on purpose, a test reports its assertion's text and the others still
     run. Nothing but the tests reads the count yet: the sim's games run eight to a pool of
     threads, so a thread's count is no game's. The sim prints the same.
-28. **Type queries** (§5.5): a type's name and size where the console reports one.
+28. **Type queries** (§5.5): a type's name and size where the console reports one. **Done**:
+    nothing wrong: each instance answers its own. `T::name` is the type's bare name, `Tile`,
+    not `rogue::Tile`, which is what a reader wants here. `expected.txt` gains the five
+    `inspect fields` lines, `help`'s line for `inspect` changes, and the console counts 56
+    commands, not 55; every size is a C `int32_t` or `bool`, the same on every system.
 
 Left out, each with why:
 

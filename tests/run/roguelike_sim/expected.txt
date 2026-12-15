@@ -111,7 +111,7 @@ console: help: quest | quest done <number>: lists the quests, or finishes one
 console: help: power [name] [= formula]: lists how hard each spell, bolt and trap strikes, or changes one: `power dart = 3d6`
 console: help: tactics [creature]: lists who fights with tactics, or shows a creature's behaviour tree
 console: help: odds [depth]: how likely each treasure and each thing standing in a room is, here or at a depth
-console: help: inspect [creature | odds]: shows yourself, the nearest creature in sight of a kind, or the odds, field by field
+console: help: inspect [creature | odds | fields]: shows yourself, the nearest creature in sight of a kind, or the odds, field by field, or what the level's fields take
 console: help: help [command]: lists the commands, or says what one does
 console: help summon: summon <creature> [count]: calls up creatures beside you, awake
 console: give arrows 20: 20 arrows appear in your quiver.
@@ -231,6 +231,11 @@ console: odds 6:   obelisk 18%
 console: inspect odds: the odds (Chances):
 console: inspect odds:   treasure: { rows: [{ what: Gold, base: 30, from: 1, per: -2 }, { what: Healing, base: 15, from: 1, per: 1 }, { what: Elixir, base: 10, from: 2, per: 1 }, { what: Scroll, base: 17, from: 1, per: 0 }, and 5 more] }
 console: inspect odds:   sites: { rows: [{ what: Fountain, base: 32, from: 1, per: 0 }, { what: Altar, base: 18, from: 2, per: 0 }, { what: Cage, base: 8, from: 1, per: 0 }, { what: Chest, base: 32, from: 1, per: 0 }, and 1 more] }
+console: inspect fields: tiles: 72 by 32 of Tile, 9216 bytes
+console: inspect fields: in sight: 72 by 32 of bool, 2304 bytes
+console: inspect fields: scent: 72 by 32 of i32, 9216 bytes
+console: inspect fields: noise: 72 by 32 of i32, 9216 bytes
+console: inspect fields: safety: 72 by 32 of i32, 9216 bytes
 console: give: give: which thing?
 console: give unicorn: give: no thing is called `unicorn`
 console: give dagger 0: give: a count must be from 1 to 1000, not 0
@@ -259,7 +264,7 @@ console: frobnicate: No command is called `frobnicate`: `help` lists them.
 console: help frobnicate: help: no command is called `frobnicate`
 console: : An empty line does nothing: `help` lists the commands.
 console: up from level 6 to 5, on its stairs down true
-console: 55 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
+console: 56 commands, level 6 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On floor.
