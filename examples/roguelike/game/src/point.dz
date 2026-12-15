@@ -47,6 +47,17 @@ impl Hash for Point {
     }
 }
 
+/// A cell as the player reads it, `(3, 4)`.
+impl Format for Point {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("(")
+        x.format(f)
+        f.write_str(", ")
+        y.format(f)
+        f.write_str(")")
+    }
+}
+
 /// The eight neighbours of a cell, the four straight ones first, so code that wants only
 /// those takes the first four.
 pub const NEIGHBOURS: [8]Point = [

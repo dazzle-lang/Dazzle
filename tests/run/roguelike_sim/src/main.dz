@@ -93,10 +93,10 @@ fn broken(world: &World) -> String {
             return format!("a fixture stands on {}", world.describe(f.at))
         }
         if world.actor_at(f.at) != none || world.loot_at(f.at) != none {
-            return format!("something is on a fixture at ({}, {})", f.at.x, f.at.y)
+            return format!("something is on a fixture at {}", f.at)
         }
         if world.fixture_at(f.at) != i {
-            return format!("two fixtures at ({}, {})", f.at.x, f.at.y)
+            return format!("two fixtures at {}", f.at)
         }
     }
     for &t in world.traps {
@@ -419,7 +419,7 @@ fn fields() {
             break
         }
         at = at + dir
-        path += format!(" ({}, {})", at.x, at.y)
+        path += format!(" {}", at)
     }
     println!("flees:{}", path)
 }

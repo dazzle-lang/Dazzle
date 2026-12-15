@@ -211,11 +211,11 @@ fn goto(w: &mut World, args: &str) !-> String kills w {
             y: count_from(y.trim(), "a row", w.map.height - 1) or return,
         }
         if !w.is_free(at) {
-            return error("({}, {}) is not open floor with nobody on it", at.x, at.y)
+            return error("{} is not open floor with nobody on it", at)
         }
         w.hero_mut().at = at
         w.look()
-        return format!("You stand at ({}, {}).", at.x, at.y)
+        return format!("You stand at {}.", at)
     }
     if text.len() == 0 {
         return error("to which level?")

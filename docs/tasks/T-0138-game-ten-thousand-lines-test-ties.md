@@ -112,6 +112,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a trait with a function of no receiver (`K::table()`), a default function calling the supertrait's (`Self::variants()`), and supertraits (`Drawn : Enum + Eq + Clone`); a trait's default method (`Weighed::drawn_at`); an associated constant (`Chances::FILE`); generic functions over the trait | the odds' reader (`odds.dz`): the two tables' lines are read by one `read_row<K: Drawn>` and checked whole by one `every_kind<K: Drawn>`, where `read_odds` had an arm of twenty lines for each; `Treasure` and `Site` say their table's name and their words; the sim refuses its eight wrong tables with the same words | traits |
 | `protected` (§4) on a base's field and methods, reached from derived kinds in two files | `Fixture::uses` is `protected`, spent through the base's `protected fn spend` and `spend_all` by each kind's `touch` (`fixture.dz`, the cage in `allies.dz`); the save reads it through `uses_left()` and gives it back through the kinds' constructors; the sim's games use fountains, altars, chests and cages, and save and read them back | protected |
 | a union variant that is an existing struct, `Run` bare in `union Order`, built by wrapping a value made already (`Order::Run(run)`) and bound as that struct (`case Run(r)`); a union's own methods, `switch self` (`Event::is_flight`, `foe_died`) | the hall of fame's keeper is sent a game's `Run` as it is (`fame.dz`); the window's `in_the_air`, the frame loop's `shot` and the sim's `foes_died` ask an `Event` what it is, where each had a `switch` of its own | unions |
+| `impl Format` for a type of the game's own (§12.9), writing itself through a `Formatter` | a `Point` is written `(3, 4)` by `{}`: the console's `goto` to a cell and its refusal (`console.dz`), and the sim's checks of fixtures and its line of a creature's flight, which prints the same twelve cells | format |
 
 ## What is left (2026-12-15)
 
@@ -158,7 +159,8 @@ To add:
    both checked and ran the first time, and nothing to say. Nine lines of `switch` went from
    three programs.
 8. **`impl Format` for a type of the game's own** (§12.9): a `Point` written `{}` in the
-   console's and the log's lines.
+   console's and the log's lines. **Done**: nothing to say: it took the spec's example as it
+   is, and five `format!`s lost an argument each.
 9. **`Neg`, `Mul` and a compound assignment of the game's own, `AddAssign`** (§11.2): on
    `Point`, for a step turned round, a step taken twice, and `at += dir`.
 10. **`Index` and `IndexMut`** (§11.2): `grid[p]` on `Grid<T>`.
