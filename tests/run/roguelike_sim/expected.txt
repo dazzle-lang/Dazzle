@@ -84,6 +84,7 @@ odds refused: odds.txt, line 2: `gold` again
 odds refused: odds.txt, line 1: `loot` is neither `treasure` nor `site`
 odds refused: odds.txt: 0 kinds of treasure of 9
 fame: an empty hall true, 16 games sent, 14 placed, 10 kept best first true, the best seed 3, 3447 points, out alive, 14 written
+fame: a keeper dropped unstopped wrote 1 of 1
 fame refused: it is empty
 fame refused: line 1: not a hall of fame
 fame refused: line 1: `x` is not a count

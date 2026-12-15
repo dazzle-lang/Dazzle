@@ -786,6 +786,15 @@ fn fame(games: &List<Game>) !-> void {
     // A file left behind is removed before the next run's hall, above, so a failure here
     // stops nothing: the damaged halls below are checked whether or not it went.
     File::remove(&path) or ignore
+    // A keeper dropped without being told to stop stops as it goes, by its `drop`, every game
+    // sent to it written first.
+    {
+        let dropped = Keeper(path.clone())
+        dropped.record(games[0].run)
+    }
+    let after = load_fame(&path) or return
+    println!("fame: a keeper dropped unstopped wrote {} of 1", after.runs.len())
+    File::remove(&path) or ignore
     let wrong = [
         "",
         "glory 1",

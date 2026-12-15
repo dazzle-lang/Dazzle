@@ -116,6 +116,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `Neg`, `Mul<i32>` and `AddAssign` of the game's own (§11.2), an implementation of a compound assignment that kills nothing beside the trait's `kills self` | `Point` (`point.dz`): `a - b` is `a + -b`, so every subtraction of cells and steps goes through `Neg`; the window's `glyph` and `rising` put a cell in pixels as `at * CELL`; the sim walks a creature's flight with `at += dir` | operators |
 | `Index` and `IndexMut` of the game's own on a generic type (§11.2), forwarding the caller's `#location` to `List`'s own `index`, so a place past the end panics where the grid was indexed | `Grid<T>` by a cell's place in row-by-row order (`grid.dz`): `safety_from` seeds the safety map with `safety[i] = -d * 12` from the loop over the steps' cells, and the sim prints its field of steps with `steps[i]` | index |
 | `Eq` and `Ord` of the game's own (§11.2), `>` between two of its values, `List::sort` through `Ord`, `reverse`, and `==` of two lists of them | a `Run` of the hall of fame ranks by its score (`fame.dz`): `Fame::add` puts a game before the first it beats, `run > r`, and `read_fame` refuses a game better than the one above it, `run > last`; the sim checks the hall is best first by sorting a copy and turning it round | ord |
+| `impl Drop` of the game's own (§6.1, §6.5) on a struct owning a thread and two channels, calling a method of its own from `drop` | the hall of fame's `Keeper` (`fame.dz`) stops its thread and waits for it when it is dropped, unless it was stopped already, so the window no longer stops it by hand (its `defer keeper.stop()` went; `defer` still closes the window); the sim drops a keeper it never stopped, in a block, and reads back the game it was sent | drop |
 
 ## What is left (2026-12-15)
 
@@ -184,7 +185,9 @@ To add:
     not being alike, and `Eq` by score says two games of one score are equal, which is what
     the hall's order needs and no more.
 12. **`impl Drop` of the game's own** (§6.1, §6.5): the keeper stops its thread when it is
-    dropped, which the window and the sim did by hand.
+    dropped, which the window and the sim did by hand. **Done**: it checked and ran the
+    first time, with no leak under `--track-memory`. `expected.txt` gains the sim's one new
+    line, `fame: a keeper dropped unstopped wrote 1 of 1`, and no other.
 13. **An iterator of the game's own, with an associated type** (§8.5, `Iterate` and
     `Iterable`): `for p in room`, a room's cells.
 14. **A method with type parameters of its own, and a generic function as a value** (§8.1):

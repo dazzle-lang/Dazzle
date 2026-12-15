@@ -232,11 +232,13 @@ fn keep_fame(path: Path, orders: Receiver<Order>, news: Sender<News>) {
     }
 }
 
-/// A hall of fame kept by a thread of its own, in the file at a path.
+/// A hall of fame kept by a thread of its own, in the file at a path. Dropped, it stops the
+/// keeper and waits for it, so no game sent to it goes unwritten.
 pub struct Keeper {
-    m_orders: Sender<Order>
-    m_news:   Receiver<News>
-    m_thread: Thread
+    m_orders:  Sender<Order>
+    m_news:    Receiver<News>
+    m_thread:  Thread
+    m_stopped: bool = false
 
     pub Keeper(path: Path) {
         let (orders, taken) = channel<Order>()
@@ -262,8 +264,19 @@ pub struct Keeper {
     }
 
     /// Tells the keeper to stop, and waits until it has, every game sent to it written.
+    /// Stopping it again does nothing.
     pub fn stop(&mut self) {
+        if m_stopped {
+            return
+        }
+        m_stopped = true
         let _ = m_orders.send(Order::Stop{})
         m_thread.join()
+    }
+}
+
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        self.stop()
     }
 }

@@ -1247,9 +1247,9 @@ fn main() {
     rl::SetExitKey(0)
 
     let save_path = Path("saves") / "roguelike.txt"
-    // The hall of fame's file is its keeper's, on a thread of its own.
-    let mut keeper = Keeper(Path("saves") / "fame.txt")
-    defer keeper.stop()
+    // The hall of fame's file is its keeper's, on a thread of its own, which stops when the
+    // keeper is dropped as the window closes.
+    let keeper = Keeper(Path("saves") / "fame.txt")
     let mut hall = Hall{}
     let mut seed = Random::next_u64()
     let mut world = World(seed)
