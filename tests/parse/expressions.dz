@@ -42,6 +42,11 @@ fn structs_and_ranges() {
     let v = Vec3{ 1, 2, 3 }
     let s: ButtonState = .Transition{}
     let k: ButtonState = .Default
+    let inferred: Vec3 = .{ x: 1, y: 2 }
+    let positional: Vec3 = .{ 1, 2, 3 }
+    let nested = place(.{ at: .{ 0, 1, 0 }, scale: .ONE })
+    let flags: Window = .{ .Resizable, .Vsync }
+    let none_set: Window = .{}
     let r1 = 0..count
     let r2 = 0..=count
     let empty = Vec3{}

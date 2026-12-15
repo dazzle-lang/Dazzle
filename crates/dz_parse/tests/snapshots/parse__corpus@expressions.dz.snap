@@ -155,6 +155,34 @@ fn structs_and_ranges()
       .Transition
     let k: ButtonState
       .Default
+    let inferred: Vec3
+      .{}
+        field-init x
+          int 1
+        field-init y
+          int 2
+    let positional: Vec3
+      .{}
+        int 1
+        int 2
+        int 3
+    let nested
+      call
+        path place
+        .{}
+          field-init at
+            .{}
+              int 0
+              int 1
+              int 0
+          field-init scale
+            .ONE
+    let flags: Window
+      .{}
+        .Resizable
+        .Vsync
+    let none_set: Window
+      .{}
     let r1
       range
         int 0

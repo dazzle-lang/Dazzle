@@ -6062,6 +6062,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Expr::cast(c, v)
             }
             (Ty::Ref { .. }, Ty::Ref { .. }) => v,
+            // Bits to a `#[flags]` enum, which is its backing integer in C (D-0175).
+            (Ty::Int(_) | Ty::IntLit, t) if self.g.table.is_flags_enum(t) => {
+                let c = self.g.c_ty(to);
+                Expr::cast(c, v)
+            }
             _ if from == to => v,
             _ => {
                 let what = format!("a conversion from {from:?} to {to:?}");
@@ -6601,6 +6606,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                             r
                         };
                         return Expr::call(f, vec![r]);
+                    }
+                    // `f.has(.A)`: a `#[flags]` enum's `Flags`, made per enum (D-0175). The
+                    // two that change `f` take it by address.
+                    if is_trait
+                        && self.g.table.is_flags_enum(&recv_ty)
+                        && self.g.table.prelude_names_of(*owner) == Some("Flags")
+                    {
+                        let Some(f) = self.g.flags_fn(&recv_ty, name) else {
+                            return self.unsupported(format!("`Flags::{name}`"));
+                        };
+                        let by_ref = matches!(self.ty(*recv), Ty::Ref { .. } | Ty::Ptr { .. });
+                        let r = self.expr(*recv);
+                        let r = match (name.as_str(), by_ref) {
+                            ("has", true) => r.deref(),
+                            ("has", false) => r,
+                            (_, true) => r,
+                            (_, false) => r.addr(),
+                        };
+                        let mut vals = vec![r];
+                        vals.extend(self.args_in_order(args));
+                        return Expr::call(f, vals);
                     }
                     if is_trait && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
                         // `std`'s number traits and the operators on a number (spec §14.4).

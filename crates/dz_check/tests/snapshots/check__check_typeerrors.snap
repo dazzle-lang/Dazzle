@@ -3137,3 +3137,65 @@ error[DZ0501]: expected `i32`, found `&str`
      │
 2667 │     let l = Local{ n: "one" }
      │                       ^^^^^ this is `&str`
+
+error[DZ0521]: cannot infer the type of `.{…}`
+     ┌─ typeerrors/src/errors.dz:2684:13
+     │
+2684 │     let p = .{ x: 1 }
+     │             ^^^^^^^^^ no expected type here
+     │
+     = help: name the type, `Vec2{ x: 1, y: 2 }`, or annotate the binding, `let v: Vec2 = .{ x: 1, y: 2 }` (spec §7.3)
+
+error[DZ0501]: `.{…}` builds a struct, but `i32` is wanted here
+     ┌─ typeerrors/src/errors.dz:2685:18
+     │
+2685 │     let n: i32 = .{ 1 }
+     │                  ^^^^^^ not a struct
+     │
+     = help: `.{…}` is a literal of the struct wanted where it is written; for a `i32`, write the value itself (spec §7.3)
+
+error[DZ0505]: `WantedPoint` has no constant `ORIGN`
+     ┌─ typeerrors/src/errors.dz:2686:28
+     │
+2686 │     return wanted_point_x(.ORIGN)
+     │                            ^^^^^ unknown constant
+     │
+     = help: did you mean `ORIGIN`?
+
+error[DZ0924]: `B` is 6, which is not a single bit
+     ┌─ typeerrors/src/errors.dz:2695:9
+     │
+2695 │     B = 6
+     │         ^ a flag is one bit, or zero
+     │
+     = help: a `#[flags]` enum's value is any combination of its variants, so each is one bit, `= 0x40`, or zero for none of them; a variant without `= n` is one more than the one before (spec §7.4)
+
+error[DZ0924]: `C` is 7, which is not a single bit
+     ┌─ typeerrors/src/errors.dz:2696:5
+     │
+2696 │     C
+     │     ^ a flag is one bit, or zero
+     │
+     = help: a `#[flags]` enum's value is any combination of its variants, so each is one bit, `= 0x40`, or zero for none of them; a variant without `= n` is one more than the one before (spec §7.4)
+
+error[DZ0501]: `size:` names a field, and a set of flags has none
+     ┌─ typeerrors/src/errors.dz:2706:39
+     │
+2706 │     let named: ErrWindow = .{ .Vsync, size: .Resizable }
+     │                                       ^^^^ not a field
+     │
+     = help: a set of flags lists its members, `.{ .A, .B }` (spec §7.4)
+
+error[DZ0520]: `ErrWindow` has no method `name`
+     ┌─ typeerrors/src/errors.dz:2707:22
+     │
+2707 │     print!("{}/n", w.name())
+     │                      ^^^^ unknown method
+
+error[DZ0925]: `ErrWindow` is a set of flags, which `switch` cannot match
+     ┌─ typeerrors/src/errors.dz:2708:12
+     │
+2708 │     switch w {
+     │            ^ may be several flags at once
+     │
+     = help: a `#[flags]` enum's value is any combination of its flags, which no arm names: test each with `has`, `if f.has(.A) { … }`, or compare the whole value with `==` (spec §7.4)

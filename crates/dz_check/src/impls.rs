@@ -698,7 +698,15 @@ impl TypeTable {
     pub fn builtin_implements(&self, t: &Ty, trait_name: &str, args: &[Ty]) -> bool {
         primitive_implements(t, trait_name, args)
             || (matches!(trait_name, "Eq" | "Hash" | "Ord") && self.is_enum(t))
-            || (trait_name == "Enum" && self.is_dazzle_enum(t))
+            || (trait_name == "Enum" && self.is_dazzle_enum(t) && !self.is_flags_enum(t))
+            || (trait_name == "Flags" && self.is_flags_enum(t))
+    }
+
+    /// Whether `t` is a `#[flags]` enum, whose value is any combination of its variants
+    /// (spec §7.4, D-0175).
+    pub fn is_flags_enum(&self, t: &Ty) -> bool {
+        matches!(t, Ty::Named { sym, .. }
+            if matches!(self.get(*sym), Some(ItemSig::Enum { flags: true, .. })))
     }
 
     /// Whether `t` is an enum declared in Dazzle, not by a C or C++ header.

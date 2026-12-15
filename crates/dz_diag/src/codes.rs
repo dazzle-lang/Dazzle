@@ -793,3 +793,9 @@ pub const VIEW_FN_COMPARED: &str = "DZ0922";
 /// A warning: a value compared with itself, `x == x`, whose answer does not depend on it. On
 /// a float, `x != x` asks whether it is NaN, which `x.is_nan()` says (T-0622).
 pub const SELF_COMPARED: &str = "DZ0923";
+/// A variant of a `#[flags]` enum whose value is neither zero nor a single bit: one that is
+/// two flags at once would be both in every combination it is in (spec §7.4, D-0175).
+pub const FLAGS_VARIANT_NOT_A_BIT: &str = "DZ0924";
+/// A `switch` over a `#[flags]` enum, whose value may be a combination that matches no arm:
+/// it is tested with `has` (spec §7.4, D-0175).
+pub const SWITCH_OVER_FLAGS: &str = "DZ0925";

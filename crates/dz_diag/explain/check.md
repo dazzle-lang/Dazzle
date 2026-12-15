@@ -2711,3 +2711,77 @@ fn main() {
     }
 }
 ```
+
+## DZ0924
+
+A variant of a `#[flags]` enum is neither zero nor a single bit. A `#[flags]` enum's value is
+any combination of its variants, so each one has to be a flag of its own: a variant that is
+two bits at once would be in every combination either of them is in. A variant without
+`= n` is one more than the one before, as in any enum, so after `= 2` comes 3, which is two
+bits: give each flag its own bit.
+
+```dz
+#[flags]
+enum Window : u32 {
+    Resizable = 2
+    Hidden
+}
+
+fn main() {}
+```
+
+```dz
+#[flags]
+enum Window : u32 {
+    Resizable = 2
+    Hidden = 4
+}
+
+fn main() {}
+```
+
+## DZ0925
+
+A `switch` over a `#[flags]` enum. Its value may be several flags at once, `.{ .Resizable,
+.Hidden }`, which no arm names, so whether any arm would run depends on which flags are set.
+Test each flag with `has`, or compare the whole value with `==`.
+
+```dz
+#[flags]
+enum Window : u32 {
+    Resizable = 2
+    Hidden = 4
+}
+
+fn describe(w: Window) {
+    switch w {
+        case Resizable { println!("resizable") }
+        case Hidden { println!("hidden") }
+    }
+}
+
+fn main() {
+    describe(.{ .Resizable, .Hidden })
+}
+```
+
+```dz
+#[flags]
+enum Window : u32 {
+    Resizable = 2
+    Hidden = 4
+}
+
+fn describe(w: Window) {
+    if w.has(.Resizable) {
+        println!("resizable")
+    }
+    if w.has(.Hidden) {
+        println!("hidden")
+    }
+}
+
+fn main() {
+    describe(.{ .Resizable, .Hidden })
+}
+```

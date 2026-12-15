@@ -813,6 +813,27 @@ impl<'a> Gen<'a> {
         Some(name)
     }
 
+    /// A `#[flags]` enum's `Flags` function, written once per enum (D-0175): `has` takes the
+    /// value, `insert` and `remove` its address.
+    pub fn flags_fn(&mut self, t: &Ty, which: &str) -> Option<String> {
+        let (proto, body) = match which {
+            "has" => ("bool {name}({c} f, {c} e)", "    return (f & e) == e;"),
+            "insert" => ("void {name}({c}* f, {c} e)", "    *f = ({c})(*f | e);"),
+            "remove" => ("void {name}({c}* f, {c} e)", "    *f = ({c})(*f & ({c})~e);"),
+            _ => return None,
+        };
+        let name = format!("dz_flags_{which}__{}", self.mangle(t));
+        if !self.helpers.insert(name.clone()) {
+            return Some(name);
+        }
+        let c = self.c_ty(t);
+        let proto = proto.replace("{name}", &name).replace("{c}", &c);
+        let body = body.replace("{c}", &c);
+        let _ = writeln!(self.helper_protos, "static {proto};");
+        let _ = write!(self.helper_defs, "static {proto} {{\n{body}\n}}\n\n");
+        Some(name)
+    }
+
     /// Field `index` of union `owner`'s variant `variant` at its default.
     pub fn payload_default(
         &mut self,

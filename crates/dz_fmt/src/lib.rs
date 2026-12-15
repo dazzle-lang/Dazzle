@@ -1081,6 +1081,7 @@ impl<'a> Printer<'a> {
                 Some(fields) => format!(".{}{}", name.name, self.struct_body(fields)),
                 None => format!(".{}", name.name),
             },
+            ExprKind::DotLit(fields) => format!(".{}", self.struct_body(fields)),
             ExprKind::ArrayLit(elems) => self.array_lit(e.span, elems),
             ExprKind::StructLit { path, fields } => {
                 format!("{}{}", self.path(path), self.struct_body(fields))
@@ -1703,7 +1704,9 @@ fn is_plain_value(e: &Expr) -> bool {
         ExprKind::DotInfer { init, .. } => {
             init.as_ref().map_or(true, |fields| fields.iter().all(|f| is_plain_value(&f.value)))
         }
-        ExprKind::StructLit { fields, .. } => fields.iter().all(|f| is_plain_value(&f.value)),
+        ExprKind::StructLit { fields, .. } | ExprKind::DotLit(fields) => {
+            fields.iter().all(|f| is_plain_value(&f.value))
+        }
         ExprKind::Field { base, .. } => is_plain_value(base),
         ExprKind::Unary { operand, .. } => is_plain_value(operand),
         ExprKind::Binary { lhs, rhs, .. } => is_plain_value(lhs) && is_plain_value(rhs),

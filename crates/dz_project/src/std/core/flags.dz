@@ -1,0 +1,31 @@
+/// What every `#[flags]` enum is, without an `impl` (§7.4, D-0175): a set of its flags, whose
+/// value is any combination of them, made with `.{ .A, .B }`.
+///
+/// ```dz
+/// #[flags]
+/// enum Window : u32 {
+///     Resizable = 0x4
+///     Vsync = 0x40
+/// }
+///
+/// let mut w: Window = .{ .Resizable, .Vsync }
+/// w.remove(.Resizable)
+/// if w.has(.Vsync) {
+///     println!("vsync")
+/// }
+/// ```
+///
+/// Only a `#[flags]` enum implements it, and nothing can write an `impl` of it.
+pub trait Flags {
+    /// Whether every flag of `other` is in this value: `.{}` is in every one.
+    /// @param other the flags to look for
+    fn has(&self, other: Self) -> bool
+
+    /// Adds `other`'s flags to this value.
+    /// @param other the flags to add
+    fn insert(&mut self, other: Self)
+
+    /// Takes `other`'s flags out of this value.
+    /// @param other the flags to take out
+    fn remove(&mut self, other: Self)
+}

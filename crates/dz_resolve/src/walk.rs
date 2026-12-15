@@ -1061,6 +1061,12 @@ impl<'a, 'w> Walker<'a, 'w> {
                     }
                 }
             }
+            // `.{…}`'s type is the one wanted, which the checker knows (D-0175).
+            ExprKind::DotLit(fields) => {
+                for f in fields {
+                    self.expr(&f.value);
+                }
+            }
             ExprKind::ArrayLit(elems) => {
                 for x in elems {
                     self.expr(x);
@@ -1293,6 +1299,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             "no_heap",
             "not_inherited",
             "review",
+            "flags",
         ];
         let file = self.file;
         for (i, a) in attrs.iter().enumerate() {
@@ -1324,8 +1331,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                     (_, Some(s)) => d.with_help(format!("did you mean `#[{s}]`?")),
                     (_, None) => d.with_help(
                         "the attributes are `#[test]`, `#[bench]`, `#[thread_local]`, \
-                         `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[not_inherited]` and \
-                         `#[review]` (spec §12.8)",
+                         `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[not_inherited]`, \
+                         `#[review]` and `#[flags]` (spec §12.8)",
                     ),
                 };
                 self.error(d);
@@ -1361,6 +1368,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                     "a function, a method or a constructor",
                 ),
                 "not_inherited" => (matches!(target, AttrTarget::Other("a trait")), "a trait"),
+                // Any combination of the enum's variants is one of its values (D-0175).
+                "flags" => (matches!(target, AttrTarget::Other("an enum")), "an enum"),
                 _ => (matches!(target, AttrTarget::Static), "a `static`"),
             };
             if !fits {

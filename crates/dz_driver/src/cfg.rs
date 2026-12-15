@@ -404,7 +404,9 @@ impl Stripper<'_> {
 
     fn expr(&mut self, e: &mut Expr) {
         match &mut e.kind {
-            ExprKind::DotInfer { init: Some(fields), .. } | ExprKind::StructLit { fields, .. } => {
+            ExprKind::DotInfer { init: Some(fields), .. }
+            | ExprKind::DotLit(fields)
+            | ExprKind::StructLit { fields, .. } => {
                 for f in fields {
                     self.expr(&mut f.value);
                 }

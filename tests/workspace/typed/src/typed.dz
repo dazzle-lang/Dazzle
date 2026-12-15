@@ -3863,3 +3863,63 @@ fn optional_through_reference(n: &i32?, f: &(fn(i32) -> i32)?) -> i32? {
     let v: i32? = n
     return g(v or 0)
 }
+
+// A literal of the type wanted, and a constant of it (D-0175): `.{…}` named or positional,
+// nested, returned into an optional, and `.NAME` for the struct's own constant.
+pub struct Inferred {
+    pub x: f32
+    pub y: f32 = 1
+
+    pub const ORIGIN: Inferred = Inferred{ x: 0, y: 0 }
+}
+
+pub struct Placed {
+    pub at: Inferred
+    pub size: i32 = 2
+}
+
+fn inferred_sum(p: Inferred) -> f32 {
+    return p.x + p.y
+}
+
+fn inferred_maybe(n: i32) -> Inferred? {
+    if n > 0 {
+        return .{ x: n as f32 }
+    }
+    return none
+}
+
+fn inferred_literals() -> f32 {
+    let a = inferred_sum(.{ x: 1, y: 2 })
+    let b = inferred_sum(.{3, 4})
+    let c = inferred_sum(.ORIGIN)
+    let placed: Placed = .{ at: .{5, 0} }
+    let mut d: Inferred = .ORIGIN
+    d = .{ x: 2 }
+    let e = inferred_maybe(1) or .ORIGIN
+    return a + b + c + placed.at.x + d.x + e.x
+}
+
+// A `#[flags]` enum (D-0175): one flag or a set of them where one is wanted, the empty set,
+// bits from C converted with `as`, `has`, `insert` and `remove`, and `==` on the whole value.
+#[flags]
+pub enum TypedWindow: u32 {
+    None = 0
+    Resizable = 0x4
+    Vsync = 0x40
+}
+
+fn typed_window_bits(w: TypedWindow) -> u32 {
+    return w as u32
+}
+
+fn typed_flags() -> bool {
+    let one = typed_window_bits(.Vsync)
+    let both = typed_window_bits(.{ .Vsync, .Resizable })
+    let none_of_them = typed_window_bits(.{})
+    let mut w: TypedWindow = .{ .Resizable }
+    w.insert(.Vsync)
+    w.remove(.Resizable)
+    let from_c = 0x44u32 as TypedWindow
+    return one + both + none_of_them > 0 && w.has(.Vsync) && from_c == .{ .Resizable, .Vsync }
+}

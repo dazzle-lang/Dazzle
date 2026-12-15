@@ -998,6 +998,10 @@ pub enum ExprKind {
         name: Ident,
         init: Option<Vec<FieldInit>>,
     },
+    /// `.{ x: 1, y: 2 }`, `.{1, 2}` or `.{ .A, .B }`: a literal of the type wanted, a struct
+    /// or a `#[flags]` enum's combination, read from the expected type as `.Variant` is
+    /// (spec §7.3, §7.4; D-0175).
+    DotLit(Vec<FieldInit>),
     /// `[1, 2, 3]` — an array of exactly this many elements (spec §5.3).
     ArrayLit(Vec<Expr>),
     StructLit {

@@ -475,6 +475,7 @@ macro may not be called `file`, `line`, `column`, `function`, `module`, `locatio
 | `#[main_thread]` | a function, a method, a constructor, or a function type | it runs on the main thread only, since it touches a plain static or C that is not thread-safe; held to the body as a `kills` clause is (§22.5) |
 | `#[no_heap]` | a function or a method with a body | nothing it does, and nothing it calls, allocates on the heap; checked against placement's decisions (§14.6, D-0144) |
 | `#[review("…")]` | a function at module level | what makes it safe to call is still to be decided, and the text says what: a call from another module is an error that gives the text (DZ0327), and checking its own module warns once for each such function (DZ0328), so the warnings are the review still to do. `dz bind` writes it (§15.2, D-0173) |
+| `#[flags]` | an enum | its value is any combination of its variants, each zero or one bit, made with `.{ .A, .B }` and tested with `has` (§7.4, D-0175) |
 | `#[not_inherited]` | a trait | it describes a whole value, so a derived struct that adds fields implements it itself rather than inheriting its base's (§7.3) |
 | `#[parallel]` | a function or macro of `std` | what it runs, runs at the same time, and is checked by §22.3's rule; `std`'s own, never written in a program. A `parallel { … }` block and a `parallel for` need none: they are the keyword's (D-0118, D-0120) |
 

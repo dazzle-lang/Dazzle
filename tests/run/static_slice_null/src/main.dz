@@ -2,6 +2,8 @@
 // nothing that a read would fault on (spec §5.3, D-0176).
 fn main() {
     let p: ^u32 = null
-    let none_kept = unsafe { static_slice(p, 4) }
+    let none_kept = unsafe {
+        static_slice(p, 4)
+    }
     println!("viewed {}", none_kept.len)
 }

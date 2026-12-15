@@ -310,7 +310,15 @@ u8` is 24 bytes, and `b: u64, a: u8, c: u8` is 16. (D-0085)
 let t = Transform{ position: Vec3{0, 1, 0} }  // unlisted fields take their defaults
 let v = Vec3{1, 2, 3}                          // positional, allowed when all fields listed
 let s: ButtonState = .Transition{}             // leading-dot inference from expected type
+draw_at(.{ x: 10, y: 20 })                     // a struct literal of the type wanted
 ```
+
+**`.{ … }` is a struct literal whose type is the one wanted**, named or positional:
+`draw_at(.{ x: 10, y: 20 })`, `let v: Vec3 = .{1, 2, 3}`, `return .{ x: n }` into a `Point?`.
+It is `.Variant`'s rule (§7.4): where nothing says which type, `let p = .{1, 2}`, it is
+`DZ0521`, and where the type wanted is not a struct, `DZ0501`. Where a `#[flags]` enum is
+wanted it is a set of its flags instead (§7.4). The dot is part of it because a bare `{`
+begins a block. (D-0175)
 
 **An unlisted field takes its default.** That is its own `= …` if it has one, and otherwise
 its type's default where the literal is written, as `let x: T` would build it (§6.2): a
@@ -465,6 +473,7 @@ let s = Sprite::Selected
 ```
 
 - **The backing type is optional**, `i32` by default.
+- **A variant without `= n` is one more than the one before**, and the first is 0.
 - **An enum does not convert implicitly to its backing type** (`DZ0501`); use `as`.
 - **A `switch` on an enum must be exhaustive** or carry a `default` arm (`DZ0513`).
 
@@ -506,10 +515,53 @@ let s: Sprite = if hot { .Pressed } else { .Default }
 
 `Sprite::Selected` always works. It is what you write where there is no expected type to read
 the enum from, including `let s = Sprite::Selected`, since a bare `let` has nothing to infer
-from (`DZ0521` for `let s = .Selected`). The leading dot is the same mechanism a union
+from (`DZ0521` for `let s = .Selected`).
+
+**`.NAME` is also a constant of the struct wanted**: `.MAROON` where a `Color` is wanted is
+`Color::MAROON`, and `draw(.ORIGIN)` passes `Point::ORIGIN`. An enum has no constants of its
+own, since no `impl Enum` may be written, so `.NAME` never means two things. (D-0175) The leading dot is the same mechanism a union
 variant uses (§7.5), and the same one `.Circle{ radius: 1 }` uses. It is written
 `.Selected`, never `Sprite.Selected`, because `.` is the runtime operator and its left side
 is always a value (§3.3). (D-0024)
+
+### Flags
+
+**`#[flags]` makes an enum's value any combination of its variants**, as C's flag enums are:
+
+```dz
+#[flags]
+pub enum ConfigFlags : u32 {
+    FLAG_WINDOW_RESIZABLE = 0x4
+    FLAG_VSYNC_HINT = 0x40
+}
+
+set_config_flags(.FLAG_VSYNC_HINT)                              // one flag
+set_config_flags(.{ .FLAG_VSYNC_HINT, .FLAG_WINDOW_RESIZABLE }) // several
+let mut f: ConfigFlags = .{}                                    // none of them
+f.insert(.FLAG_VSYNC_HINT)
+f.remove(.FLAG_WINDOW_RESIZABLE)
+if f.has(.FLAG_VSYNC_HINT) { … }
+let now = native_bits as ConfigFlags                            // C's, any bits
+```
+
+- **Each variant is zero or a single bit** (`DZ0924`): one that is two bits at once would be
+  in every combination either is in. A variant without `= n` follows the rule above, so after
+  `= 2` comes 3, which is refused.
+- **`.{ .A, .B }` is every member's bits together, where the enum is wanted**, and `.{}` none
+  of them. The members are values of the enum, `.A` or a local holding one: a member written
+  `name: value` is `DZ0501`.
+- **A `#[flags]` enum is `std`'s `Flags`**, with nothing written: `f.has(e)` is whether every
+  flag of `e` is in `f`, and `f.insert(e)` and `f.remove(e)` change `f`. `==` compares the
+  whole value. No `impl Flags` may be written (`DZ0908`).
+- **No `switch` matches one** (`DZ0925`), since a combination names no arm, and it is no
+  `Enum`: `from_value`, `from_name`, `variants` and `name` are about one variant.
+- **A number of any integer type converts to one with `as`**, whatever its bits, which is how
+  a value C returns becomes one. It converts to its backing type with `as`, as any enum does.
+
+Why the enum says so, rather than any enum whose values are bits being one: variants are 0,
+1, 2 by default, all of which are bits, so `Direction { Up, Down, Left }` would become a set of
+flags by accident, and adding a fourth would turn it back. Why not every enum: an enum's
+value being exactly one variant is what makes its `switch` exhaustive. (D-0175)
 
 ## 7.5 Unions
 

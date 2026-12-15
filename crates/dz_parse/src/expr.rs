@@ -620,6 +620,12 @@ impl<'a> Parser<'a> {
             // `[1, 2, 3]` — an array literal (spec §5.3). A `[` can only begin one here:
             // indexing is postfix, so it never reaches primary position.
             TokenKind::LBracket => ExprKind::ArrayLit(self.parse_array_lit_elements()),
+            // `.{ x: 1 }` — a literal of the type wanted (D-0175). Never a block: a `.`
+            // cannot begin one, so it is a literal wherever it is, `if` conditions included.
+            TokenKind::Dot if self.peek_at(1) == TokenKind::LBrace => {
+                self.bump();
+                ExprKind::DotLit(self.parse_struct_lit_body())
+            }
             // `.Transition{}` — variant inferred from context (spec §7.3).
             TokenKind::Dot if self.peek_at(1) == TokenKind::Ident => {
                 self.bump();

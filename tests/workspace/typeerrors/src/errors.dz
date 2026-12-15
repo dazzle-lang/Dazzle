@@ -2667,3 +2667,46 @@ fn local_struct_mistake() -> i32 {
     let l = Local{ n: "one" }
     return l.n
 }
+
+// D-0175: `.{…}` with nothing to say which type (DZ0521), where a number is wanted (DZ0501),
+// and `.NAME` naming no constant of the struct wanted (DZ0505).
+pub struct WantedPoint {
+    pub x: f32
+
+    pub const ORIGIN: WantedPoint = WantedPoint{ x: 0 }
+}
+
+fn wanted_point_x(p: WantedPoint) -> f32 {
+    return p.x
+}
+
+fn literal_of_no_type_wanted() -> f32 {
+    let p = .{ x: 1 }
+    let n: i32 = .{ 1 }
+    return wanted_point_x(.ORIGN)
+}
+
+// D-0175: a `#[flags]` variant that is two bits at once, one without `= n` that follows one
+// (DZ0924), a field named in a set of flags (DZ0501), a `switch` over flags (DZ0925), and
+// `name()`, which a set of flags does not have (DZ0520).
+#[flags]
+pub enum TwoBitsAtOnce: u8 {
+    A = 1
+    B = 6
+    C
+}
+
+#[flags]
+pub enum ErrWindow: u32 {
+    Resizable = 0x4
+    Vsync = 0x40
+}
+
+fn flags_mistakes(w: ErrWindow) -> i32 {
+    let named: ErrWindow = .{ .Vsync, size: .Resizable }
+    print!("{}\n", w.name())
+    switch w {
+        case Resizable { return 1 }
+        case Vsync { return 2 }
+    }
+}

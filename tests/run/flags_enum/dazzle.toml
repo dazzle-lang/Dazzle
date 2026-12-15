@@ -1,0 +1,9 @@
+[module]
+name    = "flags_enum"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

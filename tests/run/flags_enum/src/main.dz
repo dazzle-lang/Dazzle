@@ -1,0 +1,49 @@
+// A `#[flags]` enum (spec §7.4, D-0175): one flag or several where one is wanted, `.{}`,
+// `has`, `insert` and `remove`, through a reference too, bits from C with `as`, and `.{…}` and
+// `.NAME` for a struct.
+#[flags]
+pub enum Window : u32 {
+    None = 0
+    Resizable = 0x4
+    Vsync = 0x40
+    Hidden = 0x80
+}
+
+#[flags]
+pub enum Small : u8 {
+    A = 1
+    B = 0x80
+}
+
+pub struct V2 {
+    pub x: f32
+    pub y: f32 = 1
+
+    pub const UP: V2 = V2{ x: 0, y: -1 }
+}
+
+fn bits(w: Window) -> u32 {
+    return w as u32
+}
+
+fn sum(v: V2) -> f32 {
+    return v.x + v.y
+}
+
+fn main() {
+    println!("{} {} {}", bits(.Vsync), bits(.{ .Vsync, .Resizable }), bits(.{}))
+    let mut w: Window = .{ .Hidden }
+    w.insert(.Resizable)
+    println!("{} {} {}", bits(w), w.has(.Resizable), w.has(.Vsync))
+    w.remove(.Hidden)
+    println!("{} {}", bits(w), w == .Resizable)
+    let from_c = 0xc4u32 as Window
+    println!("{} {}", from_c.has(.{ .Vsync, .Hidden }), from_c.has(.None))
+    let r = &mut w
+    r.insert(.Vsync)
+    println!("{}", bits(w))
+    let mut s: Small = .{ .A, .B }
+    s.remove(.A)
+    println!("{}", s as u8)
+    println!("{} {} {}", sum(.{ x: 2 }), sum(.{ 3, 4 }), sum(.UP))
+}

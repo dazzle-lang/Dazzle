@@ -506,6 +506,10 @@ pub enum ItemSig {
         /// Declared by a C or C++ header (spec §15), whose C++ is the header's own: it has
         /// none of the functions codegen writes after a Dazzle enum, so no `Enum` (D-0130).
         foreign: bool,
+        /// `#[flags]`: a value is any combination of the variants, each zero or one bit, made
+        /// with `.{ .A, .B }` and tested with `has`, so it has `Flags` and no `Enum` and no
+        /// `switch` (spec §7.4, D-0175).
+        flags: bool,
     },
     Trait(StructSig),
     Fn(FnSig),
@@ -2211,6 +2215,7 @@ impl Ctx<'_> {
                             .collect(),
                         values: variants.iter().map(|v| Some(v.value)).collect(),
                         foreign: true,
+                        flags: false,
                     },
                     // A variable keeps the type it is declared with, as a Dazzle `const`
                     // does (T-0359).
@@ -5040,14 +5045,19 @@ impl<'a> Ctx<'a> {
                         carries: None,
                     })
                     .collect();
-                let values = e
+                let values: Vec<Option<i128>> = e
                     .variants
                     .iter()
                     .map(|v| v.value.as_ref().and_then(const_int_literal))
                     .collect();
-                self.table
-                    .sigs
-                    .insert(sym, ItemSig::Enum { backing, variants, values, foreign: false });
+                let flags = item.attrs.iter().any(|a| a.name.name == "flags");
+                if flags {
+                    self.flags_variants_are_bits(e, &values);
+                }
+                self.table.sigs.insert(
+                    sym,
+                    ItemSig::Enum { backing, variants, values, foreign: false, flags },
+                );
             }
             ItemKind::Fn(f) => {
                 let sig = self.fn_sig(f, &item.attrs, item.vis, Some(sym));
@@ -5880,6 +5890,39 @@ pub fn language_implements(type_name: &str, trait_name: &str) -> bool {
 ///
 /// A signed enum needs `Less = -1`, and unary minus is an *operator* rather than part of
 /// the literal (§2.5), so a bare `ExprKind::Int` match would never see it.
+impl Ctx<'_> {
+    /// Each variant of a `#[flags]` enum is zero or a single bit (spec §7.4, D-0175). One
+    /// without `= n` is one more than the one before, as in any enum, so `Up, Down, Left` is
+    /// 0, 1, 2, and the third is two flags at once.
+    fn flags_variants_are_bits(&mut self, e: &dz_ast::EnumDecl, values: &[Option<i128>]) {
+        let mut next: i128 = 0;
+        for (v, value) in e.variants.iter().zip(values) {
+            let n = match (value, &v.value) {
+                (Some(n), _) => *n,
+                // A value written as more than a literal is not known here: C checks its type.
+                (None, Some(_)) => {
+                    next = 0;
+                    continue;
+                }
+                (None, None) => next,
+            };
+            next = n + 1;
+            if n != 0 && (n < 0 || n & (n - 1) != 0) {
+                let at = v.value.as_ref().map_or(v.name.span, |x| x.span);
+                self.error_help(
+                    codes::FLAGS_VARIANT_NOT_A_BIT,
+                    at,
+                    format!("`{}` is {n}, which is not a single bit", v.name.name),
+                    "a flag is one bit, or zero",
+                    "a `#[flags]` enum's value is any combination of its variants, so each is \
+                     one bit, `= 0x40`, or zero for none of them; a variant without `= n` is one \
+                     more than the one before (spec §7.4)",
+                );
+            }
+        }
+    }
+}
+
 pub(crate) fn const_int_literal(e: &Expr) -> Option<i128> {
     match &e.kind {
         ExprKind::Int(text) => parse_int_literal(text),

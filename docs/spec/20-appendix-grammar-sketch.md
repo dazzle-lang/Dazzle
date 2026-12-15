@@ -204,6 +204,7 @@ arg           = [ ident "=" ] expr ;                          (* by name, §7.2 
 primary       = literal | "none" | "null"
               | path_expr [ struct_body ]                     (* a struct literal, §7.3 *)
               | "." ident [ struct_body ]                     (* a variant from context, §7.5 *)
+              | "." struct_body                               (* a literal of the type wanted, §7.3 *)
               | "(" expr ")"
               | "(" [ expr "," { expr "," } [ expr ] ] ")"    (* tuple, §5.4 *)
               | "[" [ expr { "," expr } [ "," ] ] "]"         (* array, §5.3 *)

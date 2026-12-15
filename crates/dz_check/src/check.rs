@@ -293,6 +293,16 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
 
     // `Enum` is every Dazzle enum's, with no `impl`, and nothing else's: a struct or a union is
     // not a set of named numbers, and an enum's own functions are written by codegen (D-0130).
+    if cx.prelude_trait("Flags") == Some(trait_sym) {
+        cx.error_help(
+            codes::ENUM_IMPL,
+            imp.span,
+            "`Flags` cannot be implemented",
+            "every `#[flags]` enum has `Flags` already, and nothing else can",
+            "write `#[flags]` on an enum whose variants are bits to give it `has`, `insert` \
+             and `remove` (spec §7.4)",
+        );
+    }
     if cx.prelude_trait("Enum") == Some(trait_sym) {
         cx.error_help(
             codes::ENUM_IMPL,
@@ -6353,9 +6363,17 @@ impl<'a, 'c> Body<'a, 'c> {
                     Ty::Optional(inner) => (*inner).clone(),
                     other => other,
                 };
+                // `.MAROON` where a `Color` is wanted is `Color::MAROON` (D-0175).
+                if init.is_none() {
+                    if let Some(c) = self.dot_const(&want, name, e.span) {
+                        return c;
+                    }
+                }
                 let kind = self.dot_infer(&want, name, init.as_deref(), e.span);
                 self.mk(e, want, kind)
             }
+            // `.{ x: 1, y: 2 }`: a literal of the type wanted (D-0175).
+            ExprKind::DotLit(fields) => self.dot_literal(fields, e, expected),
             ExprKind::Closure(c) => self.closure(c, e, expected),
             ExprKind::Block(b) => {
                 let wanted = self.value_wanted(expected);
@@ -7523,6 +7541,8 @@ impl<'a, 'c> Body<'a, 'c> {
             (Ty::Named { sym: id, .. }, b) if b.is_integral() => {
                 matches!(self.cx.table.get(*id), Some(ItemSig::Enum { .. }))
             }
+            // And any bits to a `#[flags]` enum, which C's flags are (D-0175).
+            (a, b) if a.is_integral() && self.cx.table.is_flags_enum(b) => true,
             _ => matches!(
                 (from, to),
                 (Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ptr { .. })
@@ -9949,7 +9969,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 matches!(peeled, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str)
                     || self.cx.table.is_enum(&peeled);
             if builtin_receiver {
-                for trait_name in ["Hash", "Eq", "Ord", "Float", "Integer", "Number", "Enum"] {
+                for trait_name in
+                    ["Hash", "Eq", "Ord", "Float", "Integer", "Number", "Enum", "Flags"]
+                {
                     let Some(trait_sym) = self.cx.table.prelude_trait_named(trait_name) else {
                         continue;
                     };
@@ -13304,18 +13326,22 @@ impl<'a, 'c> Body<'a, 'c> {
         };
         if found.is_none() {
             let owner = self.cx.res.symbol(sym).name.clone();
-            let names: Vec<String> = match self.cx.table.get(sym) {
+            // A struct's `.NAME` is one of its constants (D-0175).
+            let (names, what): (Vec<String>, _) = match self.cx.table.get(sym) {
                 Some(ItemSig::Enum { variants, .. }) | Some(ItemSig::Union { variants, .. }) => {
-                    variants.iter().map(|v| v.name.clone()).collect()
+                    (variants.iter().map(|v| v.name.clone()).collect(), "variant")
                 }
-                _ => Vec::new(),
+                Some(ItemSig::Struct(st)) => {
+                    (st.consts.iter().map(|c| c.name.clone()).collect(), "constant")
+                }
+                _ => (Vec::new(), "variant"),
             };
             let suggestion = dz_resolve::closest(&name.name, names.iter().map(String::as_str));
             let mut d = dz_diag::Diagnostic::error(
                 codes::NO_SUCH_FIELD,
-                format!("`{owner}` has no variant `{}`", name.name),
+                format!("`{owner}` has no {what} `{}`", name.name),
             )
-            .at(self.cx.file, name.span, "unknown variant");
+            .at(self.cx.file, name.span, format!("unknown {what}"));
             if let Some(s) = suggestion {
                 d = d.did_you_mean(&s);
             }
@@ -13346,6 +13372,113 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
+    /// `.NAME` as a constant of the struct wanted, `Color::MAROON` where a `Color` is wanted
+    /// (D-0175). `None` where the type has no constant by that name, which leaves `.NAME` to
+    /// be a variant, or the error that it is neither.
+    fn dot_const(&mut self, want: &Ty, name: &Ident, span: Span) -> Option<Checked> {
+        let sym = want.named()?;
+        let Some(ItemSig::Struct(st)) = self.cx.table.get(sym) else { return None };
+        let c = st.consts.iter().find(|c| c.name == name.name).cloned()?;
+        self.check_member_visible(sym, &c.name, c.vis, c.span, name.span, "constant");
+        let kind = hir::ExprKind::AssocConst { owner: sym, name: c.name };
+        Some(self.hir.expr(span, c.ty, kind))
+    }
+
+    /// `.{…}`: a struct literal whose type is the one wanted (D-0175), as `.Variant` is a
+    /// variant of the enum wanted. Where nothing is wanted it is `DZ0521`, as `let s =
+    /// .Selected` is.
+    fn dot_literal(&mut self, fields: &[FieldInit], e: &Expr, expected: Option<&Ty>) -> Checked {
+        let want = match expected.map(|t| self.subst(t)) {
+            Some(Ty::Optional(inner)) => Some((*inner).clone()),
+            other => other,
+        };
+        let struct_wanted = want
+            .as_ref()
+            .and_then(|t| t.named())
+            .is_some_and(|sym| self.cx.table.struct_sig(sym).is_some());
+        if let Some(flags) = want.as_ref().filter(|t| self.cx.table.is_flags_enum(t)) {
+            return self.flags_literal(flags, fields, e);
+        }
+        match want {
+            Some(want) if struct_wanted => {
+                let kind = self.struct_literal(&want, None, fields, e.span);
+                self.mk(e, want, kind)
+            }
+            Some(want) if want.is_wildcard() => {
+                for f in fields {
+                    self.expr(&f.value, None);
+                }
+                self.mk(e, Ty::Error, hir::ExprKind::Error)
+            }
+            Some(want) => {
+                let shown = self.cx.name_of(&want);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    e.span,
+                    format!("`.{{…}}` builds a struct, but `{shown}` is wanted here"),
+                    "not a struct",
+                    format!(
+                        "`.{{…}}` is a literal of the struct wanted where it is written; for a \
+                         `{shown}`, write the value itself (spec §7.3)"
+                    ),
+                );
+                for f in fields {
+                    self.expr(&f.value, None);
+                }
+                self.mk(e, Ty::Error, hir::ExprKind::Error)
+            }
+            None => {
+                self.cx.error_help(
+                    codes::NO_CONTEXT_FOR_LITERAL,
+                    e.span,
+                    "cannot infer the type of `.{…}`",
+                    "no expected type here",
+                    "name the type, `Vec2{ x: 1, y: 2 }`, or annotate the binding, `let v: \
+                     Vec2 = .{ x: 1, y: 2 }` (spec §7.3)",
+                );
+                for f in fields {
+                    self.expr(&f.value, None);
+                }
+                self.mk(e, Ty::Error, hir::ExprKind::Error)
+            }
+        }
+    }
+
+    /// `.{ .A, .B }` where a `#[flags]` enum is wanted: every member's bits together, `.{}`
+    /// none of them (D-0175). Written as the members cast to the backing type, combined with
+    /// `|` and cast back, which is all C needs: the enum is its backing integer there.
+    fn flags_literal(&mut self, flags: &Ty, fields: &[FieldInit], e: &Expr) -> Checked {
+        let backing = match flags.named().and_then(|s| self.cx.table.get(s)) {
+            Some(ItemSig::Enum { backing, .. }) => Ty::Int(*backing),
+            _ => Ty::Int(IntTy::I32),
+        };
+        let mut bits: Option<hir::ExprId> = None;
+        for f in fields {
+            if let Some(name) = &f.name {
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    name.span,
+                    format!("`{}:` names a field, and a set of flags has none", name.name),
+                    "not a field",
+                    "a set of flags lists its members, `.{ .A, .B }` (spec §7.4)",
+                );
+            }
+            let member = self.expr(&f.value, Some(flags));
+            self.expect(flags, &member.ty, f.value.span);
+            let cast = hir::ExprKind::Cast { operand: member.id, explicit: false };
+            let member = self.hir.expr(f.value.span, backing.clone(), cast).id;
+            bits = Some(match bits {
+                None => member,
+                Some(lhs) => {
+                    let or = hir::ExprKind::Binary { op: BinaryOp::BitOr, lhs, rhs: member };
+                    self.hir.expr(f.span, backing.clone(), or).id
+                }
+            });
+        }
+        let bits = bits.unwrap_or_else(|| self.hir.expr(e.span, backing, hir::ExprKind::Int(0)).id);
+        self.mk(e, flags.clone(), hir::ExprKind::Cast { operand: bits, explicit: false })
+    }
+
     fn switch(&mut self, s: &SwitchExpr, e: &Expr, expected: Option<&Ty>) -> Checked {
         let wanted = self.value_wanted(expected);
         if wanted {
@@ -13353,6 +13486,19 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let subject = self.expr(&s.subject, None);
         let peeled = subject.ty.peeled().clone();
+        // A combination of flags matches no arm (D-0175).
+        if self.cx.table.is_flags_enum(&peeled) {
+            let n = self.cx.name_of(&peeled);
+            self.cx.error_help(
+                codes::SWITCH_OVER_FLAGS,
+                s.subject.span,
+                format!("`{n}` is a set of flags, which `switch` cannot match"),
+                "may be several flags at once",
+                "a `#[flags]` enum's value is any combination of its flags, which no arm \
+                 names: test each with `has`, `if f.has(.A) { … }`, or compare the whole value \
+                 with `==` (spec §7.4)",
+            );
+        }
         let sym = peeled.named();
 
         // An enum or union is matched by variant. Anything else that `==` is exact on — an

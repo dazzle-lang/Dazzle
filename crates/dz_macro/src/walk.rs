@@ -350,6 +350,12 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
                 expr(h, &mut f.value);
             }
         }
+        ExprKind::DotLit(fields) => {
+            for f in fields {
+                h.field_init(f);
+                expr(h, &mut f.value);
+            }
+        }
         ExprKind::StructLit { path, fields } => {
             h.type_path(path);
             for f in fields {

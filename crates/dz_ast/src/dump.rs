@@ -446,6 +446,10 @@ impl<'a> Dumper<'a> {
                     self.nest(|d| d.field_inits(fields));
                 }
             }
+            ExprKind::DotLit(fields) => {
+                self.line(format_args!(".{{}}"));
+                self.nest(|d| d.field_inits(fields));
+            }
             ExprKind::ArrayLit(elems) => {
                 self.line(format_args!("array-lit {}", elems.len()));
                 self.nest(|d| {
