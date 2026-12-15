@@ -792,16 +792,16 @@ fn step_for(ch: char) -> Point? {
 /// The step an arrow key pressed this frame asks for.
 #[main_thread]
 fn arrow_step() -> Point? {
-    if rl::is_key_pressed(.KEY_LEFT) {
+    if rl::is_key_pressed(.LEFT) {
         return Point{ x: -1, y: 0 }
     }
-    if rl::is_key_pressed(.KEY_RIGHT) {
+    if rl::is_key_pressed(.RIGHT) {
         return Point{ x: 1, y: 0 }
     }
-    if rl::is_key_pressed(.KEY_UP) {
+    if rl::is_key_pressed(.UP) {
         return Point{ x: 0, y: -1 }
     }
-    if rl::is_key_pressed(.KEY_DOWN) {
+    if rl::is_key_pressed(.DOWN) {
         return Point{ x: 0, y: 1 }
     }
     return none
@@ -878,7 +878,7 @@ fn read_action(
             return read_console(ui)
         }
         case ChooseWand {
-            if rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
@@ -891,7 +891,7 @@ fn read_action(
             return none
         }
         case Look {
-            if rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
@@ -908,11 +908,11 @@ fn read_action(
             return none
         }
         case Aim {
-            if rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ESCAPE) {
                 ui.mode = Mode::Play
                 return none
             }
-            if rl::is_key_pressed(.KEY_TAB) {
+            if rl::is_key_pressed(.TAB) {
                 let found = world.targets(aim_range(world, ui))
                 if !found.is_empty() {
                     ui.target = (ui.target + 1) % found.len()
@@ -920,7 +920,7 @@ fn read_action(
                 }
                 return none
             }
-            if rl::is_key_pressed(.KEY_ENTER) {
+            if rl::is_key_pressed(.ENTER) {
                 ui.mode = Mode::Play
                 return switch ui.aiming {
                     case Bow { Action::Fire{ at: ui.cursor } }
@@ -946,11 +946,11 @@ fn read_action(
 /// Escape closes the console. It stays open after a line is run, to show what it said.
 #[main_thread]
 fn read_console(ui: &mut Ui) -> Action? kills ui.last, ui.line {
-    if rl::is_key_pressed(.KEY_ESCAPE) {
+    if rl::is_key_pressed(.ESCAPE) {
         ui.mode = Mode::Play
         return none
     }
-    if rl::is_key_pressed(.KEY_ENTER) {
+    if rl::is_key_pressed(.ENTER) {
         let text = String(ui.line.trim())
         ui.line.clear()
         if text.is_empty() {
@@ -959,10 +959,10 @@ fn read_console(ui: &mut Ui) -> Action? kills ui.last, ui.line {
         ui.last = text.clone()
         return Action::Command{ text: text }
     }
-    if rl::is_key_pressed(.KEY_BACKSPACE) || rl::is_key_pressed_repeat(.KEY_BACKSPACE) {
+    if rl::is_key_pressed(.BACKSPACE) || rl::is_key_pressed_repeat(.BACKSPACE) {
         let _ = ui.line.pop()
     }
-    if rl::is_key_pressed(.KEY_UP) {
+    if rl::is_key_pressed(.UP) {
         ui.line = ui.last.clone()
     }
     // Every character typed since the last frame, which may be more than one.
@@ -1010,13 +1010,13 @@ fn read_play(
     ui: &mut Ui,
     next: &mut Screen?
 ) -> Action? kills ui.aiming, next, ui.line@text {
-    if rl::is_key_down(.KEY_TAB) {
+    if rl::is_key_down(.TAB) {
         return world.autopilot()
     }
     if let dir = arrow_step() {
         return Action::Step{ dir: dir }
     }
-    if rl::is_key_pressed(.KEY_ENTER) {
+    if rl::is_key_pressed(.ENTER) {
         return Action::Descend{}
     }
     let ch = typed() or return none
@@ -1107,7 +1107,7 @@ fn update(
     let mut next: Screen? = none
     switch screen {
         case Title {
-            if rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ESCAPE) {
                 return false
             }
             let ch = typed() or return true
@@ -1129,14 +1129,14 @@ fn update(
             // Letters, not function keys, which a browser keeps for itself: F5 reloads the
             // page. Only in play, so a line typed into the console saves nothing.
             if ui.mode == Mode::Play {
-                if rl::is_key_pressed(.KEY_S) {
+                if rl::is_key_pressed(.S) {
                     save_or_say(world, save_path)
                 }
-                if rl::is_key_pressed(.KEY_R) {
+                if rl::is_key_pressed(.R) {
                     load_or_say(world, save_path)
                     ui = Ui{}
                 }
-                if rl::is_key_pressed(.KEY_V) {
+                if rl::is_key_pressed(.V) {
                     ui.fields = next_field(ui.fields)
                 }
             }
@@ -1148,7 +1148,7 @@ fn update(
             }
         }
         case Pack {
-            if rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ESCAPE) {
                 next = Screen::Playing{}
             } else if let ch = typed() {
                 if ch == 'i' {
@@ -1165,21 +1165,21 @@ fn update(
             }
         }
         case Quests {
-            if rl::is_key_pressed(.KEY_ESCAPE) || typed() == 'q' {
+            if rl::is_key_pressed(.ESCAPE) || typed() == 'q' {
                 next = Screen::Playing{}
             }
         }
         case Over(&mut o) {
             let total = world.history.len()
-            if rl::is_key_pressed(.KEY_SPACE) {
+            if rl::is_key_pressed(.SPACE) {
                 o.paused = !o.paused
             }
-            if rl::is_key_pressed(.KEY_RIGHT) && o.step < total {
+            if rl::is_key_pressed(.RIGHT) && o.step < total {
                 o.paused = true
                 o.replay.act(world.history[o.step].clone())
                 o.step += 1
             }
-            if rl::is_key_pressed(.KEY_LEFT) && o.step > 0 {
+            if rl::is_key_pressed(.LEFT) && o.step > 0 {
                 o.paused = true
                 o.step -= 1
                 o.replay = replay_to(world, o.step)
@@ -1192,9 +1192,9 @@ fn update(
                     }
                 }
             }
-            if rl::is_key_pressed(.KEY_ENTER) {
+            if rl::is_key_pressed(.ENTER) {
                 next = Screen::Title{}
-            } else if rl::is_key_pressed(.KEY_R) {
+            } else if rl::is_key_pressed(.R) {
                 seed += 1
                 world = World(seed)
                 ui = Ui{}
@@ -1202,11 +1202,11 @@ fn update(
             }
         }
         case Watch(&mut w) {
-            if rl::is_key_pressed(.KEY_ENTER) || rl::is_key_pressed(.KEY_ESCAPE) {
+            if rl::is_key_pressed(.ENTER) || rl::is_key_pressed(.ESCAPE) {
                 next = Screen::Title{}
-            } else if rl::is_key_pressed(.KEY_R) {
+            } else if rl::is_key_pressed(.R) {
                 w.games = deal(seed)
-            } else if rl::is_key_pressed(.KEY_SPACE) {
+            } else if rl::is_key_pressed(.SPACE) {
                 w.paused = !w.paused
             }
             if !w.paused {
@@ -1244,7 +1244,7 @@ fn main() {
     defer rl::close_window()
     rl::set_target_fps(60)
     // Escape puts away the pack and the mark, and quits only from the title.
-    rl::set_exit_key(.KEY_NULL)
+    rl::set_exit_key(.NULL)
 
     let save_path = Path("saves") / "roguelike.txt"
     // The hall of fame's file is its keeper's, on a thread of its own, which stops when the

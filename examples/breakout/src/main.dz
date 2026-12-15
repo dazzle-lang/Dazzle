@@ -70,9 +70,9 @@ fn main() {
 
     while !rl::window_should_close() {
         let input = Input{
-            left: rl::is_key_down(.KEY_LEFT),
-            right: rl::is_key_down(.KEY_RIGHT),
-            launch: rl::is_key_pressed(.KEY_SPACE),
+            left: rl::is_key_down(.LEFT),
+            right: rl::is_key_down(.RIGHT),
+            launch: rl::is_key_pressed(.SPACE),
         }
         // A long frame — a dragged window — is taken in steps, so the ball cannot pass
         // through a brick.
@@ -91,7 +91,7 @@ fn main() {
             if saved {
                 best = g.score
             }
-            if rl::is_key_pressed(.KEY_R) {
+            if rl::is_key_pressed(.R) {
                 g = Game(WIDTH as f32, HEIGHT as f32)
             }
         }

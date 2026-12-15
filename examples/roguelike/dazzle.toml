@@ -8,5 +8,5 @@ rogue = { path = "game", open = true }
 # raylib 6.0 through its binding, `dazzle-lang/raylib` (spec §15.2), as in
 # `examples/breakout`: the binding carries raylib's recipe, for every system and the web,
 # and `dz` fetches both with git at the commits `dazzle.lock` beside this file pins.
-rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.0" }
+rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.1" }
 

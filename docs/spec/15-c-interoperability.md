@@ -726,7 +726,7 @@ of its own: its manifest carries the library's recipe and depends on the library
 as `native`, and programs depend on the binding in place of the library. A binding is
 published as any module is, in a repository of its own that programs fetch with `git`
 (§3.2): raylib's is `rl = { git = "https://github.com/dazzle-lang/raylib", version =
-"0.3.0" }`. (D-0173)
+"0.3.1" }`. (D-0173)
 
 - **Every function of the header gets one of the binding's**, under the name Dazzle spells
   it, `DrawText` as `draw_text`, with the header's comment. Its doc comment ends with the
@@ -744,7 +744,10 @@ published as any module is, in a repository of its own that programs fetch with 
   draft never passes for a finished binding. Names never decide: they group what is set
   apart, by the type it touches, and suggest, `UnloadTexture` as a `drop`.
 - The library's other declarations, its enums, constants and structs that hold a pointer,
-  are exported as they are (§3.2).
+  are exported as they are (§3.2). A review may write them as the binding's own instead, as
+  raylib's and raygui's do, so a program reaches the library through the binding alone: an
+  enum of the binding's has `name()` and `from_value` (§7.4), and its variants need not
+  repeat its name, `rl::KeyboardKey::LEFT`.
 - **What Dazzle spells one way is bound one way.** A C++ overload set is one function of the
   binding's, the first overload the types show safe. Two functions Dazzle would spell
   alike, `SDL_Log` and `SDL_log`, keep their C names. A function taking a `va_list`, which
@@ -754,7 +757,7 @@ published as any module is, in a repository of its own that programs fetch with 
   `raylib.h`, which the raylib binding reads: those declarations are that binding's, so this
   one binds none of them, and depends on it, `pub = true`, since its signatures name its
   types. Each is spelt as that binding spells it: its own copy, `rl::Rectangle`, converted
-  field by field; what it exports as the library's, `rl::KeyboardKey`, as it is; and a type
+  field by field; what it exports as the library's, as it is; and a type
   it owns, whose library value is its own, `rl::Font`, sets the function apart.
 - **Run again, as the library changes, it keeps what a person wrote.** A function is found by
   the declaration its doc comment names, whatever the review renamed it or wherever it moved
