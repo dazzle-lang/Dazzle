@@ -2,7 +2,7 @@
 id: T-0661
 title: A C++ header that includes the standard library cannot be read for the web
 milestone: M18
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -29,10 +29,41 @@ place (`square 9 18 1077936128 9`): now the build refuses instead.
   by value.
 - The user's call on which, or on pinning an Emscripten whose libc++ the shipped libclang reads.
 
+## Decided by the user (2026-12-15)
+
+**A newer libclang**: `dz` loads one as new as Emscripten's clang when it is installed or
+named by `LIBCLANG_PATH`, and DZ0702's help says which version a web build needs when the
+one loaded is older than the libc++ it reads. CI's web job installs a matching one.
+
+## Done (2026-12-15)
+
+**The libclang a release bundles is enough.** LLVM 23.1.5, which `tools/release.py` puts in
+every Linux and Windows archive, reads Emscripten 7.0.5's libc++ (LLVM 24): `cppinterop` and
+`cpphazards` build for the web and print what they print on the desktop, but for
+`cpphazards`' `size_t` maximum, 32 bits there (`expected.web.txt`). LLVM 24 reads it too; 19
+refuses it. So a user of a release installs nothing more, and only a `dz` built by `cargo`
+needs an LLVM of 23 or newer, found by clang-sys (the newest installed) or named by
+`LIBCLANG_PATH`. C headers, raylib's and the rest, are read by any libclang.
+
+- **DZ0702's help**, for a web build whose libclang is older than
+  `dz_cppimport::WEB_LIBCLANG` (23): says the version needed and the one loaded, and how to
+  get one, in place of the help about `include_dirs`.
+- **CI's web job** fetches the release's libclang with `tools/release.py llvm`, cached on
+  that file, rather than the runner's LLVM.
+- **Both programs** are off `HOST_ONLY`: 189 of 193 programs run on the web.
+
+**Not done.** The macOS archive carries no libclang and uses Xcode's, whose Apple clang is
+older than 23, so a Mac cannot read these headers for the web from a release. Bundling LLVM's
+libclang there too is its own change to the release. When the pinned Emscripten moves to a
+libc++ that 23 cannot read, `WEB_LIBCLANG` and `LLVM_VERSION` move with it.
+
 **Where the code is**
 
 | What | Where |
 |---|---|
+| The version needed, and the loaded one's | `crates/dz_cppimport/src/lib.rs` (`WEB_LIBCLANG`), `clang.rs` (`libclang_major`) |
+| DZ0702's help for the web | `crates/dz_project/src/lib.rs` (`header_failed_help`) |
+| CI's libclang | `.github/workflows/ci.yml` (the `web` job) |
 | The target's arguments to libclang | `crates/dz_project/src/lib.rs` (`Target::clang_args`, `target_args`) |
 | libclang loaded, and the parse | `crates/dz_cppimport/src/clang.rs` (`ensure_loaded`, `arguments`) |
 | DZ0702 | `crates/dz_project/src/lib.rs` (`import_headers`) |

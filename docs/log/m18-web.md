@@ -3,6 +3,14 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## C++ headers for the web, with the libclang a release bundles (T-0661)
+
+Emscripten's libc++ is LLVM 24's, which LLVM 19's libclang cannot read. The user chose a newer
+libclang over reading the headers with the host's C++ library. Checked: 23.1.5, the one a
+release of `dz` already bundles on Linux and Windows, reads it, so CI's web job now loads that
+one and a release's user installs nothing; DZ0702 names the version needed when an older one
+is loaded. macOS, whose archive uses Xcode's libclang, still cannot.
+
 ## Threads on the web, for a program that starts one (T-0503, r284)
 
 A program whose generated C calls the runtime's thread start or parallel run is built with

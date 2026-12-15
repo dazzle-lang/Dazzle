@@ -5759,8 +5759,6 @@ fn main() {{
 /// starts working on the web, or that is gone, fails the test until it is taken off.
 const HOST_ONLY: &[(&str, &str)] = &[
     ("region_stack", "it tests the region stack, which the web has not yet (T-0479)"),
-    ("cppinterop", "its C++ header includes the standard library, unread for the web (T-0661)"),
-    ("cpphazards", "its C++ header includes the standard library, unread for the web (T-0661)"),
     // A web build has threads when its Dazzle code can start one (T-0503); one started by
     // the program's own C library is not seen, and that library's `pthread_create` fails.
     ("atomics", "its C library starts the threads, which a web build does not see (T-0503)"),

@@ -1,0 +1,32 @@
+panic!
+relocated true true true true true
+counted 1 2 3 100 19 4 true true
+replaced 6 8
+live inside 25
+counted live 0 built 28 destroyed 28
+owner 3 19 5
+owner live 0 built 20 destroyed 20
+named true 19
+alias 8
+temporary 8 8
+field 2 2
+enums 255 7 1099511627776 4294967295 2 255
+sizes 1099511627783 4294967295 7 4294967295
+matrix 5 2
+aligned 0
+mutable 3 4 3
+callback 3
+reentered 21
+stored 42
+handler 7 10
+virtual 81 7
+defaults 7 7 1 7
+initialised 42 16 11
+literals 4 1 42 7
+members 8 5 1 2 3 3 3 -1 4
+packed members 2 4 3 2
+limits 1 0
+destroyed 1
+sum 61
+panic: C++ exception from `hz::ThrowsOps::operator+`: past 100
+src/main.dz:337

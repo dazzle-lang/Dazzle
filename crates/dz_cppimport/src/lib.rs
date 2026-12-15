@@ -30,7 +30,19 @@ mod disk;
 #[cfg(target_family = "wasm")]
 pub use builtin::import;
 #[cfg(not(target_family = "wasm"))]
-pub use clang::{files_read, import};
+pub use clang::{files_read, import, libclang_major};
+
+/// The oldest libclang that reads a web build's C++ headers (T-0661): those of the libc++ the
+/// pinned Emscripten carries (7.0.5's, LLVM 24), whose `#pragma clang attribute` with a
+/// visibility attribute LLVM 19 refuses. 23 is the LLVM a release of `dz` bundles, and reads
+/// them.
+pub const WEB_LIBCLANG: u32 = 23;
+
+/// The major version of the libclang loaded: none here, where there is none.
+#[cfg(target_family = "wasm")]
+pub fn libclang_major() -> Option<u32> {
+    None
+}
 
 /// Every file an import in this process read. A WebAssembly build reads none: its one
 /// header is built in.

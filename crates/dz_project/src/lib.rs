@@ -1843,12 +1843,12 @@ fn import_headers(
                         diags.push(d);
                     }
                     Err(ImportError::Failed(messages)) => {
-                        let mut d = Diagnostic::error(codes::CPP_HEADER_FAILED, format!("cannot import `{name}`"))
-                            .at(pf_file, span_for(&messages), "clang could not read this header")
-                            .with_help(
-                                "headers are found through the `include_dirs` of this module's \
-                                 `[cpp]` and `[cpp.libs]` tables, and its dependencies' (spec §15.1)",
-                            );
+                        let mut d = Diagnostic::error(
+                            codes::CPP_HEADER_FAILED,
+                            format!("cannot import `{name}`"),
+                        )
+                        .at(pf_file, span_for(&messages), "clang could not read this header")
+                        .with_help(header_failed_help(ws.target));
                         for m in messages.iter().take(5) {
                             d = d.with_note(m.clone());
                         }
@@ -1858,6 +1858,28 @@ fn import_headers(
             }
         }
     }
+}
+
+/// DZ0702's help for a header of the project's own. A web build reads C++ headers with
+/// Emscripten's libc++, which a libclang older than [`dz_cppimport::WEB_LIBCLANG`] cannot
+/// read (T-0661): then the libclang is what is wrong, not where the headers are.
+fn header_failed_help(target: Target) -> String {
+    if target == Target::Web {
+        if let Some(major) = dz_cppimport::libclang_major() {
+            if major < dz_cppimport::WEB_LIBCLANG {
+                return format!(
+                    "a web build reads C++ headers with Emscripten's C++ library, which needs \
+                     libclang {} or newer, and the one loaded is {major}: install a newer \
+                     LLVM, or set LIBCLANG_PATH to the directory holding its libclang; a \
+                     release of `dz` carries one (spec §15.1)",
+                    dz_cppimport::WEB_LIBCLANG
+                );
+            }
+        }
+    }
+    "headers are found through the `include_dirs` of this module's `[cpp]` and \
+     `[cpp.libs]` tables, and its dependencies' (spec §15.1)"
+        .to_owned()
 }
 
 /// What to install when the C library's headers or the files a program links with are not

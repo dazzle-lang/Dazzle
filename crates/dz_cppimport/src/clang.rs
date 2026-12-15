@@ -409,6 +409,21 @@ pub(crate) fn find_resource_dir(lib: &Path, version: &str) -> Option<PathBuf> {
     None
 }
 
+/// The major version of the libclang loaded, loading it if need be; `None` when none loads.
+pub fn libclang_major() -> Option<u32> {
+    ensure_loaded().ok()?;
+    // SAFETY: loaded just above, and the string is disposed of once copied.
+    let version = unsafe {
+        let s = clang_getClangVersion();
+        let text = clang_getCString(s);
+        let version =
+            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned());
+        clang_disposeString(s);
+        version?
+    };
+    clang_major(&version)?.parse().ok()
+}
+
 /// The major version in what `clang_getClangVersion` reports, whichever vendor built it:
 /// "clang version 23.1.3", "Ubuntu clang version 18.1.3 (1ubuntu1)", "Apple clang version
 /// 17.0.0 (clang-1700.0.13.3)".

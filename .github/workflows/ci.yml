@@ -469,19 +469,22 @@ jobs:
           ~/emsdk/emsdk install "$EMSDK_VERSION"
           ~/emsdk/emsdk activate "$EMSDK_VERSION"
 
-      # C headers are read for the web through libclang, as for the host (T-0020).
-      - name: Locate libclang
-        run: |
-          lib=$(ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 \
-            2>/dev/null | sort -V | tail -n1)
-          if [ -z "$lib" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libclang-dev
-            lib=$(ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 \
-              2>/dev/null | sort -V | tail -n1)
-          fi
-          echo "found $lib"
-          echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
+      # Headers are read for the web through libclang, as for the host (T-0020): the one a
+      # release of `dz` bundles, which reads the C++ library Emscripten carries (T-0661), as
+      # the runner's LLVM may not.
+      - name: Cache the release's libclang
+        id: libclang
+        uses: actions/cache@v4
+        with:
+          path: ~/libclang
+          key: libclang-${{ hashFiles('tools/release.py') }}
+
+      - name: Fetch the release's libclang
+        if: steps.libclang.outputs.cache-hit != 'true'
+        run: python3 tools/release.py llvm --target x86_64-linux --out ~/libclang
+
+      - name: Use it
+        run: echo "LIBCLANG_PATH=$HOME/libclang/lib" >> "$GITHUB_ENV"
 
       - name: Run every program on the web
         run: |
