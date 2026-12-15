@@ -49,6 +49,8 @@ typedef struct MiniCounter MiniCounter;
 /* `char *` is a writable C string. Dazzle's `^mut i8` is the right type but a different
    C++ one — `int8_t` is `signed char` — so the call is cast at the boundary (spec §15.2). */
 void mini_upper(char *text);
+/* An array of mutable C strings, raygui's GuiListViewEx's way: char ** against int8_t **. */
+void mini_upper_all(char **words, int n);
 long mini_long_sum(const long *values, int n);
 
 /* A callback: a function pointer, which is Dazzle's `(fn(i32) -> i32)?` (spec §15.2). */

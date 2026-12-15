@@ -67,6 +67,10 @@ void mini_upper(char *text) {
     }
 }
 
+void mini_upper_all(char **words, int n) {
+    for (int i = 0; i < n; ++i) mini_upper(words[i]);
+}
+
 long mini_long_sum(const long *values, int n) {
     long total = 0;
     for (int i = 0; i < n; ++i) {

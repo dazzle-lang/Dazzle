@@ -2876,12 +2876,19 @@ impl Walker {
 
     /// The C spelling of a pointer whose pointee Dazzle spells as a different C++ type:
     /// `char *` against `int8_t *`, `long *` against `int32_t *`. Only these need a cast at
-    /// the boundary; `int *`, `float *` and a struct's are already the same type (§15.2).
+    /// the boundary; `int *`, `float *` and a struct's are already the same type (§15.2). A
+    /// pointer to one is mismatched too, `char **` against `int8_t **`: raygui's
+    /// `GuiListViewEx` takes its entries so, and GCC refuses the call.
     unsafe fn mismatched_spelling(&self, t: CXType) -> Option<String> {
         if t.kind != CXType_Pointer {
             return None;
         }
         let pointee = clang_getPointeeType(t);
+        if clang_getCanonicalType(pointee).kind == CXType_Pointer
+            && self.mismatched_spelling(clang_getCanonicalType(pointee)).is_some()
+        {
+            return Some(spelling(t));
+        }
         // `const char *` is `cstr`, which is that type already.
         if clang_isConstQualifiedType(pointee) != 0
             && matches!(clang_getCanonicalType(pointee).kind, CXType_Char_S | CXType_Char_U)
