@@ -426,6 +426,15 @@ pub fn analyse_selecting(
         }
     }
 
+    // Declarations in a body go to module level, once `#if` and macros have written every
+    // one there will be, so resolution and everything after see them only there (D-0172).
+    let lifted = if mode == Mode::Editor || !diags.has_errors() {
+        let to = if diags.has_errors() { &mut quiet } else { &mut diags };
+        dz_macro::hoist(&mut files, to)
+    } else {
+        Vec::new()
+    };
+
     lap = timings.lap("#if and macros", lap);
 
     // What `#load` names is read once the trees are final, before anything checks them.
@@ -629,6 +638,10 @@ pub fn analyse_selecting(
         resolution = Some(r);
     }
 
+    // Names as written first, so `annotate`'s dedup also catches a mistake in a bound that
+    // lifting copied onto a local declaration (D-0172).
+    dz_macro::show_as_written(&lifted, &mut diags);
+    dz_macro::show_as_written(&lifted, &mut flow_diags);
     dz_macro::annotate(&expansions, &map, &mut diags);
     diags.sort_by_position();
     Analysis {

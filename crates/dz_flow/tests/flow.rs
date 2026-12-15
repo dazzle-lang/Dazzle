@@ -96,6 +96,8 @@ fn analyse_with(
     }
     // What `#load` names, read as the driver reads it (spec §12.7).
     dz_driver::load::read(&mut files, &mut map);
+    // Declarations in a body lifted to module level, as the driver does (D-0172).
+    let _ = dz_macro::hoist(&mut files, &mut diags);
     dz_resolve::join_methods(&mut files, &mut diags);
     let resolution = dz_resolve::resolve(&ws, &files);
     diags.extend(resolution.diagnostics.clone());

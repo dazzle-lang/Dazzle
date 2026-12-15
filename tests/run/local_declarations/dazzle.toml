@@ -1,0 +1,9 @@
+[module]
+name    = "local_declarations"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

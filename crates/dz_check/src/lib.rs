@@ -2925,9 +2925,13 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         }
         Ty::Builtin(b) => b.name().to_owned(),
         Ty::Named { sym: id, args } => {
+            let own = &res.symbol(*id).name;
             let name = match file {
+                // A declaration lifted out of a body is `main::Parsed`, shown as written: only
+                // its own body names it, so it never needs a module in front.
+                _ if dz_resolve::is_lifted(own) => dz_resolve::shown(own).to_owned(),
                 Some(f) => qualified_for(res, f, *id),
-                None => res.symbol(*id).name.clone(),
+                None => own.clone(),
             };
             if args.is_empty() {
                 name
@@ -2953,8 +2957,8 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
             let variant =
                 owner.members.iter().filter(|m| m.sort == dz_resolve::MemberSort::Variant).nth(*i);
             match variant {
-                Some(v) => format!("{}::{}", owner.name, v.name),
-                None => owner.name.clone(),
+                Some(v) => format!("{}::{}", dz_resolve::shown(&owner.name), v.name),
+                None => dz_resolve::shown(&owner.name).to_owned(),
             }
         }
         Ty::SelfTy => "Self".to_owned(),

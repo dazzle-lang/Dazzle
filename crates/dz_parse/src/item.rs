@@ -59,6 +59,7 @@ impl<'a> Parser<'a> {
         }
         ast.has_cfg_if = self.saw_cfg_if;
         ast.has_macro_calls = self.saw_macro_call;
+        ast.has_local_items = self.saw_local_item;
         ast
     }
 

@@ -2658,3 +2658,12 @@ fn block_literal_wanted_twice(n: usize) -> usize {
     return { let w = 2; let b: u8 = w; w + b } + n
 }
 
+// A local struct is checked as a module's is (D-0172, T-0667): its field's type and the value
+// given it disagree.
+fn local_struct_mistake() -> i32 {
+    struct Local {
+        pub n: i32
+    }
+    let l = Local{ n: "one" }
+    return l.n
+}

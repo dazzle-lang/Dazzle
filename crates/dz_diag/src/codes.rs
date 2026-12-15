@@ -194,6 +194,15 @@ pub const IMPL_BLOCK_PARAMETERS: &str = "DZ0323";
 /// A line of `parallel { … }` naming what another line's `let` binds: every call starts
 /// before any has finished, so a result is there only after the block (spec §22.3, T-0267).
 pub const PARALLEL_RESULT_USED: &str = "DZ0324";
+/// A declaration a function body may not hold: a `trait`, `static`, `macro` or `extern`
+/// function, which are about the module; a visibility, since nothing outside the block can
+/// name it; or an `impl` for a type not declared in the same block (D-0172).
+pub const LOCAL_DECL_KIND: &str = "DZ0325";
+/// A local declaration doing what D-0172 allows and the compiler does not build yet: a local
+/// function using a local of the function around it (T-0675), `Self` of the method around,
+/// or a local function or `const` using that function's type parameters as well as its own
+/// (T-0677).
+pub const LOCAL_DECL_NOT_BUILT: &str = "DZ0326";
 
 // --- DZ04xx: ownership and flow analysis (spec §6) -----------------------------
 

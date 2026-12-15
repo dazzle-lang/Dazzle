@@ -1,0 +1,14 @@
+// expect: DZ0306
+//
+// Two local declarations of one name in the same block (D-0172 rule 3, spec §7.1); an inner
+// block may hide one, the same block may not.
+
+fn main() {
+    fn twice(n: i32) -> i32 {
+        return n * 2
+    }
+    fn twice(n: i32) -> i32 {
+        return n + n
+    }
+    let _ = twice(1)
+}

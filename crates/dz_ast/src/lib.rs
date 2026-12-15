@@ -57,6 +57,9 @@ pub struct SourceFileAst {
     /// copied for them (T-0023, T-0025).
     pub has_cfg_if: bool,
     pub has_macro_calls: bool,
+    /// Whether a function body holds a declaration, which is lifted to module level before
+    /// resolution (D-0172): as with the two above, a file with none is not copied.
+    pub has_local_items: bool,
 }
 
 #[derive(Clone, Debug)]

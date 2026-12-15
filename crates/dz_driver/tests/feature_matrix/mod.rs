@@ -366,6 +366,11 @@ pub const CONTEXTS: &[(&str, &str)] = &[
     ),
     ("unsafe_block", "fn NAME() -> i32 {\n    let mut r = 0\n    unsafe {\n        BODY\n    }\n    return r\n}"),
     ("nested_block", "fn NAME() -> i32 {\n    let mut r = 0\n    {\n        {\n            BODY\n        }\n    }\n    return r\n}"),
+    // A function declared in a body (D-0172), lifted to module level before resolution.
+    (
+        "local_function",
+        "fn NAME() -> i32 {\n    fn inner() -> i32 {\n        let mut r = 0\n        BODY\n        return r\n    }\n    return inner()\n}",
+    ),
     (
         "while_body",
         "fn NAME() -> i32 {\n    let mut r = 0\n    let mut once = true\n    while once {\n        once = false\n        BODY\n    }\n    return r\n}",

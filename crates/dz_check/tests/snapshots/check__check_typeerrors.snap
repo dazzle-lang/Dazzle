@@ -3131,3 +3131,9 @@ error[DZ0514]: `+` cannot mix `u8` and `usize`
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ operands have different types
      │
      = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — cast one side with `as`
+
+error[DZ0501]: expected `i32`, found `&str`
+     ┌─ typeerrors/src/errors.dz:2667:23
+     │
+2667 │     let l = Local{ n: "one" }
+     │                       ^^^^^ this is `&str`

@@ -920,3 +920,63 @@ units.sort_by(fn(a, b) { return a.at.distance(target) < b.at.distance(target) })
 Closures that own what they capture, and so may be stored or given to `spawn`, are not in
 the language; D-0112 leaves them for later. In parallel code a closure's captures are
 checked as arguments are (§22.7).
+
+## 7.9 Declarations in a function body
+
+A function body may declare a `fn`, a `struct` (or `view struct`), a `union`, an `enum`, a
+`const`, and an `impl` for a type declared in the same block (D-0172). A `trait`, a `static`,
+a `macro` and an `extern` function are about the module and are declared there, and an `impl`
+for any other type is written beside that type (`DZ0325`). A local declaration takes no
+`pub`: nothing outside its block can name it.
+
+```dz
+fn report(words: &List<String>) {
+    struct Parsed {
+        pub word: String
+        pub length: i64
+    }
+
+    impl Format for Parsed {
+        fn format(&self, f: &mut Formatter) {
+            f.write_str(format!("{}:{}", word, length))
+        }
+    }
+
+    for &w in words {
+        println!("{}", Parsed{ word: w.clone(), length: w.len() as i64 })
+    }
+}
+
+fn main() {
+    let mut words = List<String>()
+    words.push(String::from("fig"))
+    words.push(String::from("kiwi"))
+    report(&words)
+}
+```
+
+```text output
+fig:3
+kiwi:4
+```
+
+- **It is seen in its block and the blocks inside it**, from anywhere in the block, above its
+  line too, as a module's declarations are seen in any order (§3). Local functions of one
+  block may call one another, and themselves.
+- **Its name follows the rule for locals** (§7.1): it may hide a name of the module or of an
+  enclosing block, never another of the same block (`DZ0306`). A `let` in an inner block may
+  hide a local function or `const` from where it is bound.
+- **It belongs to its function's instance.** In a generic function it may use the function's
+  type parameters, `T` in a local `struct Pair { a: T, b: T }`, and there is one per instance.
+- **A local type's values go anywhere a value goes**, into a `List`, to a generic function,
+  returned from a local function; its name does not leave its block, so the enclosing
+  function's signature cannot name it. Its methods are in its body, and an `impl` in the
+  block may implement a trait for it.
+- **Diagnostics name it as written**; the C names it after its function, `app_main__Parsed`.
+
+A local function may use the locals, parameters and `self` of the function around it,
+borrowing them at each call as if they were passed (D-0172); the compiler does not build that
+yet, and refuses such a use with `DZ0326` (T-0675). Until it does, a local function takes
+what it needs as parameters. `Self` of a method around a local declaration, and a local
+function or `const` that uses the enclosing function's type parameters as well as declaring
+its own, are refused the same way for now.

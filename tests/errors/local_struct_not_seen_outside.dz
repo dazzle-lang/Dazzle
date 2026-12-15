@@ -1,0 +1,16 @@
+// expect: DZ0301
+//
+// A local type is seen in its block and the blocks inside it, not after the block ends
+// (D-0172 rule 2).
+
+fn main() {
+    {
+        struct Inner {
+            pub n: i32
+        }
+        let i = Inner{ n: 1 }
+        let _ = i.n
+    }
+    let j = Inner{ n: 2 }
+    let _ = j.n
+}

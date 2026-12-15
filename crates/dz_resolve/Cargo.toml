@@ -13,6 +13,8 @@ dz_ast.workspace = true
 dz_project.workspace = true
 
 [dev-dependencies]
+# Declarations in a body, lifted before resolution (D-0172).
+dz_macro.workspace = true
 # `#if` chosen as a build chooses it, for `std`'s `String` (tests/*.rs).
 dz_driver.workspace = true
 dz_lex.workspace = true

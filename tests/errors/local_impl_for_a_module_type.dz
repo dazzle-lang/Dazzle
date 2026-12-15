@@ -1,0 +1,16 @@
+// expect: DZ0325
+//
+// An `impl` in a body is for a type of the same block (D-0172): this one is for a module's
+// type, so it belongs beside that type.
+
+struct Point {
+    pub x: i32
+}
+
+fn main() {
+    impl Format for Point {
+        fn format(&self, f: &mut Formatter) {
+            f.write_str("point")
+        }
+    }
+}

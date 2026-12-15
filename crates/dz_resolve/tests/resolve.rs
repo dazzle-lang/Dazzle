@@ -111,6 +111,8 @@ fn check(entry: &Path) -> Checked {
         for (id, parsed) in files.iter_mut() {
             dz_driver::cfg::strip(&ws, &flags, *id, parsed, &mut diags);
         }
+        // Declarations in a body lifted to module level, as the driver does (D-0172).
+        let _ = dz_macro::hoist(&mut files, &mut diags);
         dz_resolve::join_methods(&mut files, &mut diags);
         diags.extend(dz_resolve::resolve(&ws, &files).diagnostics);
     }

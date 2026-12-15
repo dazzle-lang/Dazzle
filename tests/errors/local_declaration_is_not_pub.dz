@@ -1,0 +1,11 @@
+// expect: DZ0325
+//
+// Nothing outside its block can name a local declaration, so it takes no `pub` (D-0172).
+
+fn main() {
+    pub struct Point {
+        pub x: i32
+    }
+    let p = Point{ x: 1 }
+    let _ = p.x
+}

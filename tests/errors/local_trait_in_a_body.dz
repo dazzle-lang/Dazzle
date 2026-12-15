@@ -1,0 +1,9 @@
+// expect: DZ0325
+//
+// A `trait` is about the module, so a function body cannot declare one (D-0172).
+
+fn main() {
+    trait Named {
+        fn name(&self) -> String
+    }
+}

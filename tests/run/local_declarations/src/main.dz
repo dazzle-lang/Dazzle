@@ -1,0 +1,170 @@
+// Declarations inside a function body (D-0172, T-0667): a local struct with its methods, an
+// `impl Format` and an `impl Ord`, sorted in a `List`; an enum and a const of a block; local
+// functions that call each other above where they are written; one that hides a module-level
+// name; a local declared again in an inner block; a local function hidden by a `let`; and a
+// generic function's local `Pair`, one per instance.
+
+fn label() -> String {
+    return String::from("the module's label")
+}
+
+struct Score {
+    pub n: i64
+}
+
+fn parse_all(words: &List<String>) {
+    // A field read bare in a method is the field, not this local of the function around.
+    let word = "the function's own word"
+    println!("{}", word)
+
+    struct Parsed {
+        pub word: String
+        pub length: i64
+
+        pub fn longer(&self, than: i64) -> bool {
+            return length > than
+        }
+    }
+
+    impl Format for Parsed {
+        fn format(&self, f: &mut Formatter) {
+            f.write_str(format!("{}:{}", word, length))
+        }
+    }
+
+    impl Eq for Parsed {
+        fn eq(&self, rhs: &Parsed) -> bool {
+            return length == rhs.length && word == rhs.word
+        }
+    }
+
+    impl Ord for Parsed {
+        fn cmp(&self, rhs: &Parsed) -> Ordering {
+            if length != rhs.length {
+                return length.cmp(&rhs.length)
+            }
+            return word.cmp(&rhs.word)
+        }
+    }
+
+    let mut parsed = List<Parsed>()
+    for i in 0..words.len() {
+        parsed.push(Parsed{ word: words[i].clone(), length: words[i].len() as i64 })
+    }
+    parsed.sort()
+    for &p in parsed {
+        println!("{} long: {}", p, p.longer(LONG))
+    }
+    const LONG: i64 = 4
+}
+
+/// Local functions see one another from anywhere in their block, and themselves.
+fn parity() {
+    println!("10 is even: {}", is_even(10))
+    println!("7 is even: {}", is_even(7))
+
+    fn is_even(n: i64) -> bool {
+        if n == 0 {
+            return true
+        }
+        return is_odd(n - 1)
+    }
+
+    fn is_odd(n: i64) -> bool {
+        if n == 0 {
+            return false
+        }
+        return is_even(n - 1)
+    }
+}
+
+/// A local declaration hides one of the module, and an inner block's hides the outer's.
+fn hiding() {
+    fn label() -> String {
+        return String::from("the block's label")
+    }
+    println!("{}", label())
+    {
+        fn label() -> String {
+            return String::from("the inner block's label")
+        }
+        println!("{}", label())
+        struct Score {
+            pub n: i64
+            pub of: i64
+        }
+        let s = Score{ n: 3, of: 5 }
+        println!("inner score {} of {}", s.n, s.of)
+    }
+    println!("{}", label())
+    let s = Score{ n: 9 }
+    println!("module score {}", s.n)
+    {
+        // A local of the same name hides a local function from where it is bound.
+        let label = "a local"
+        println!("{}", label)
+    }
+    println!("{}", label())
+}
+
+/// A local enum, and a local function returning a local type.
+fn shapes() {
+    enum Kind {
+        Round
+        Square
+    }
+
+    struct Shape {
+        pub kind: Kind
+        pub size: i64
+    }
+
+    fn make(round: bool, size: i64) -> Shape {
+        if round {
+            return Shape{ kind: Kind::Round, size: size }
+        }
+        return Shape{ kind: Kind::Square, size: size }
+    }
+
+    let shapes = [make(true, 2), make(false, 3)]
+    for s in &shapes {
+        let name = switch s.kind {
+            case Round { "round" }
+            case Square { "square" }
+        }
+        println!("{} {}", name, s.size)
+    }
+}
+
+/// A generic function's local type uses its `T`: one per instance.
+fn pair_of<T: Format + Clone>(x: T, y: T) -> String {
+    struct Pair {
+        pub a: T
+        pub b: T
+
+        pub fn swapped(&self) -> Pair {
+            return Pair{ a: b.clone(), b: a.clone() }
+        }
+    }
+
+    fn both(p: &Pair) -> String {
+        return format!("({}, {})", p.a, p.b)
+    }
+
+    let p = Pair{ a: x, b: y }
+    return format!("{} then {}", both(&p), both(&p.swapped()))
+}
+
+fn main() {
+    let mut words = List<String>()
+    for w in ["pear", "fig", "banana", "kiwi"] {
+        words.push(String::from(w))
+    }
+    parse_all(&words)
+    parity()
+    hiding()
+    shapes()
+    println!("{}", pair_of(1, 2))
+    println!("{}", pair_of(1.5, 2.5))
+    println!("{}", pair_of(true, false))
+}

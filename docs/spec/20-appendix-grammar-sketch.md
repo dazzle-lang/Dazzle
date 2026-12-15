@@ -149,7 +149,8 @@ block         = "{" { statement } "}" ;
 statement     = ( let_stmt | assign | expr | while_stmt | loop_stmt | for_stmt
                 | defer_stmt | parallel_stmt
                 | "ignore"                                    (* in an `or` clause only, §9.4 *)
-                | declaration                                 (* a nested declaration *)
+                | declaration                                 (* fn, struct, union, enum,
+                                                                 const, impl: §7.9 *)
                 | stmt_macro_call
                 | cfg_if<statement> ) TERM ;
                 (* a statement ends at TERM, at the `}` that closes its block, or at the

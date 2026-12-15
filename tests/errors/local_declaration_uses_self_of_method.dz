@@ -1,0 +1,20 @@
+// expect: DZ0326
+//
+// `Self` of the method around a local declaration is not built yet (T-0667): the local
+// declaration is lifted out of the method, and `Self` with it.
+
+struct Counter {
+    pub n: i32
+
+    pub fn bumped(&self) -> i32 {
+        fn make() -> Self {
+            return Counter{ n: 1 }
+        }
+        return make().n + n
+    }
+}
+
+fn main() {
+    let c = Counter{ n: 1 }
+    let _ = c.bumped()
+}

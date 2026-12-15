@@ -1,0 +1,12 @@
+// expect: DZ0326
+//
+// A local function that uses a local of the function around it (D-0172 rule 4) is not built
+// yet (T-0675).
+
+fn main() {
+    let base = 10
+    fn add(x: i64) -> i64 {
+        return base + x
+    }
+    let _ = add(1)
+}

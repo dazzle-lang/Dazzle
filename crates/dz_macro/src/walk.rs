@@ -30,6 +30,20 @@ pub(crate) trait Hooks {
     fn block_done(&mut self, _b: &mut Block) {}
     /// A statement, after everything in it has been walked.
     fn stmt_done(&mut self, _s: &mut Stmt) {}
+    /// Where the names bound from here on stop being seen: a block, a function's parameters
+    /// and body, a `for`'s, a closure's, an `if let`'s, a `case` arm's or an `or { e -> … }`'s
+    /// binding and what it guards. `close` ends the innermost.
+    fn open(&mut self) {}
+    fn close(&mut self) {}
+    /// A declaration, before and after everything in it is walked.
+    fn item_enter(&mut self, _i: &Item) {}
+    fn item_exit(&mut self, _i: &mut Item) {}
+    /// A function or method, before its generics and parameters are walked and after its
+    /// body is; its parameters and body are a scope of their own, opened by `fn_enter`.
+    fn fn_enter(&mut self, _f: &FnDecl) {}
+    fn fn_exit(&mut self) {}
+    /// `Self` written as a type.
+    fn self_type(&mut self, _span: dz_span::Span) {}
 }
 
 pub(crate) fn items<H: Hooks>(h: &mut H, items: &mut [Item]) {
@@ -39,6 +53,12 @@ pub(crate) fn items<H: Hooks>(h: &mut H, items: &mut [Item]) {
 }
 
 pub(crate) fn item<H: Hooks>(h: &mut H, item: &mut Item) {
+    h.item_enter(item);
+    item_kind(h, item);
+    h.item_exit(item);
+}
+
+fn item_kind<H: Hooks>(h: &mut H, item: &mut Item) {
     match &mut item.kind {
         ItemKind::Fn(f) => fn_decl(h, f),
         ItemKind::Struct(s) => {
@@ -164,6 +184,7 @@ fn field<H: Hooks>(h: &mut H, f: &mut Field) {
 }
 
 fn fn_decl<H: Hooks>(h: &mut H, f: &mut FnDecl) {
+    h.fn_enter(f);
     generics(h, &mut f.generics);
     for p in &mut f.params {
         h.binder(&mut p.name);
@@ -192,6 +213,7 @@ fn fn_decl<H: Hooks>(h: &mut H, f: &mut FnDecl) {
     if let Some(body) = &mut f.body {
         block(h, body);
     }
+    h.fn_exit();
 }
 
 pub(crate) fn ty<H: Hooks>(h: &mut H, t: &mut Type) {
@@ -232,13 +254,16 @@ pub(crate) fn ty<H: Hooks>(h: &mut H, t: &mut Type) {
             }
         }
         TypeKind::Const(inner) => ty(h, inner),
-        TypeKind::SelfType | TypeKind::Error => {}
+        TypeKind::SelfType => h.self_type(t.span),
+        TypeKind::Error => {}
     }
 }
 
 pub(crate) fn block<H: Hooks>(h: &mut H, b: &mut Block) {
+    h.open();
     stmts(h, &mut b.stmts);
     h.block_done(b);
+    h.close();
 }
 
 pub(crate) fn stmts<H: Hooks>(h: &mut H, ss: &mut Vec<Stmt>) {
@@ -283,10 +308,12 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
         }
         StmtKind::For(f) => {
             expr(h, &mut f.iter);
+            h.open();
             for b in &mut f.bindings {
                 pat(h, &mut b.pat);
             }
             block(h, &mut f.body);
+            h.close();
         }
         StmtKind::Defer(inner) => stmt(h, inner),
         StmtKind::Parallel(b) => block(h, b),
@@ -373,10 +400,12 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
             match clause.as_mut() {
                 OrClause::Value(v) => expr(h, v),
                 OrClause::Block { binding, body } => {
+                    h.open();
                     if let Some(b) = binding {
                         h.binder(b);
                     }
                     block(h, body);
+                    h.close();
                 }
                 OrClause::Ignore(_) | OrClause::Unreachable(_) => {}
             }
@@ -384,6 +413,7 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
         ExprKind::Block(b) | ExprKind::Unsafe(b) => block(h, b),
         // A closure's parameters bind names its body uses (spec §7.8).
         ExprKind::Closure(c) => {
+            h.open();
             for p in &mut c.params {
                 h.binder(&mut p.name);
                 if let Some(t) = &mut p.ty {
@@ -394,9 +424,11 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
                 ty(h, r);
             }
             block(h, &mut c.body);
+            h.close();
         }
         ExprKind::If(i) => {
             expr(h, &mut i.cond);
+            h.open();
             if let Some(b) = &mut i.binding {
                 match &mut b.pat {
                     Some(p) => pat(h, p),
@@ -404,6 +436,7 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
                 }
             }
             block(h, &mut i.then);
+            h.close();
             if let Some(x) = &mut i.else_branch {
                 expr(h, x);
             }
@@ -411,6 +444,7 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
         ExprKind::Switch(s) => {
             expr(h, &mut s.subject);
             for arm in &mut s.arms {
+                h.open();
                 for p in &mut arm.patterns {
                     match p {
                         CasePat::Variant(v) => {
@@ -422,6 +456,7 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
                     }
                 }
                 block(h, &mut arm.body);
+                h.close();
             }
             if let Some(d) = &mut s.default {
                 block(h, d);

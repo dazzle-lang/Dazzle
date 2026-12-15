@@ -574,3 +574,57 @@ fn main() {
     println!("{}", d)
 }
 ```
+
+## DZ0325
+
+A function body may declare a `fn`, a `struct`, a `union`, an `enum`, a `const`, and an
+`impl` for a type declared in the same block (D-0172). A `trait`, a `static`, a `macro` and
+an `extern` function are about the module, so they are declared at module level; a local
+declaration takes no `pub`, since nothing outside its block can name it.
+
+```dz
+fn main() {
+    trait Named {
+        fn name(&self) -> String
+    }
+    println!("none")
+}
+```
+
+```dz
+trait Named {
+    fn name(&self) -> String
+}
+
+fn main() {
+    println!("none")
+}
+```
+
+## DZ0326
+
+D-0172 lets a local function use the locals of the function around it, borrowing them at
+each call; that part is not built yet (T-0675). Until it is, a local function takes what it
+needs as parameters. `Self` of a method around a local declaration, and a local function or
+`const` that uses the enclosing function's type parameters as well as declaring its own, are
+not built yet either (T-0677): name the type, or declare the function at module level.
+
+```dz
+fn main() {
+    let base = 10
+    fn add(x: i64) -> i64 {
+        return base + x
+    }
+    println!("{}", add(1))
+}
+```
+
+```dz
+fn main() {
+    let base = 10
+    fn add(base: i64, x: i64) -> i64 {
+        return base + x
+    }
+    println!("{}", add(base, 1))
+}
+```

@@ -132,6 +132,8 @@ tests/run/indexed
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
+tests/run/local_declarations
+  src/main.dz:52:35 a copy of `words[…]`  heap: stored in `parsed` on every pass of a loop
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
@@ -391,4 +393,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-197 programs, 30 importing C++ left out
+198 programs, 30 importing C++ left out

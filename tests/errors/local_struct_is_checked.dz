@@ -1,0 +1,12 @@
+// expect: DZ0517
+//
+// A local struct is checked as a module's is (T-0667): a view kept in a plain struct's field.
+// It was dropped without a word before.
+
+fn main() {
+    struct Parsed {
+        pub words: List<&str>
+    }
+    let p = Parsed{ words: List<&str>() }
+    let _ = p.words.len()
+}

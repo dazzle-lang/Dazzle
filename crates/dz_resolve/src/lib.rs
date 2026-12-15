@@ -152,6 +152,18 @@ pub struct Symbol {
     pub packed: bool,
 }
 
+/// Whether a declaration's own name (a [`Symbol`]'s, never a path) is one lifted out of a
+/// function body: `main::Parsed`, which no program can write as one name (D-0172).
+pub fn is_lifted(name: &str) -> bool {
+    name.contains("::")
+}
+
+/// A declaration's own name as the program wrote it: `Parsed` for a lifted `main::Parsed`,
+/// any other name itself. Given a symbol's name, not a qualified path, which it would cut.
+pub fn shown(name: &str) -> &str {
+    name.rsplit("::").next().unwrap_or(name)
+}
+
 impl Symbol {
     pub fn member(&self, name: &str) -> Option<&MemberSymbol> {
         self.members.iter().find(|m| m.name == name)

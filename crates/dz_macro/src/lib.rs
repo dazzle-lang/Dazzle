@@ -16,6 +16,7 @@ use dz_resolve::ParsedFile;
 use dz_span::{FileId, Span};
 
 mod hygiene;
+mod locals;
 mod matcher;
 pub mod next;
 mod table;
@@ -69,6 +70,8 @@ pub fn intrinsic_literals(ast: &mut SourceFileAst, names: &[&str]) -> Vec<(Span,
     walk::items(&mut find, &mut ast.items);
     find.found
 }
+
+pub use locals::{hoist, show_as_written};
 
 /// Expand every invocation in the workspace, in place, and say what was expanded.
 pub fn expand(

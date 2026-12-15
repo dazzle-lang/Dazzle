@@ -1,0 +1,54 @@
+// Declarations inside a function body (D-0172, T-0667): every form this checks with no
+// diagnostic. `typeerrors/` has a local struct's mistake, checked as a module's would be.
+
+fn local_types(n: i32) -> i32 {
+    struct Counter {
+        pub count: i32
+
+        pub fn bumped(&self) -> Counter {
+            return Counter{ count: count + 1 }
+        }
+    }
+
+    union Reading {
+        Seen { value: i32 }
+        Missing {}
+    }
+
+    enum Level {
+        Low
+        High
+    }
+
+    const START = 1
+
+    let c = Counter{ count: START }.bumped()
+    let r = if n > 0 { Reading::Seen{ value: n } } else { Reading::Missing{} }
+    let level = if c.count > n { Level::High } else { Level::Low }
+    let seen = switch r {
+        case Seen(s) { s.value }
+        case Missing { 0 }
+    }
+    return switch level {
+        case High { c.count + seen }
+        case Low { seen }
+    }
+}
+
+fn local_functions() -> i32 {
+    fn twice(x: i32) -> i32 {
+        return add(x, x)
+    }
+    fn add(a: i32, b: i32) -> i32 {
+        return a + b
+    }
+    return twice(3)
+}
+
+fn local_generic<T: Clone>(x: T) -> T in x@home {
+    struct Holder {
+        pub held: T
+    }
+    let h = Holder{ held: x }
+    return h.held
+}

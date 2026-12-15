@@ -1,0 +1,11 @@
+// expect: DZ0306
+//
+// A `let` of the name a local function of the same block has (D-0172 rule 3).
+
+fn main() {
+    fn helper() -> i32 {
+        return 1
+    }
+    let helper = 2
+    let _ = helper
+}
