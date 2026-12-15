@@ -203,6 +203,12 @@ pub const LOCAL_DECL_KIND: &str = "DZ0325";
 /// or a local function or `const` using that function's type parameters as well as its own
 /// (T-0677).
 pub const LOCAL_DECL_NOT_BUILT: &str = "DZ0326";
+/// A function under `#[review("…")]` used from another module: what makes it safe is not
+/// decided yet, so a program cannot call it until a person has (D-0173).
+pub const UNREVIEWED: &str = "DZ0327";
+/// The warning, in the module that declares it, that a function awaits review: one for each,
+/// so the list is the review still to do (D-0173).
+pub const AWAITING_REVIEW: &str = "DZ0328";
 
 // --- DZ04xx: ownership and flow analysis (spec §6) -----------------------------
 

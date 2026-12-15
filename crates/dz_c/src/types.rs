@@ -232,6 +232,13 @@ impl Gen<'_> {
         if !methods.is_empty() || (foreign.header.cpp && !*opaque) {
             return None;
         }
+        // What a `va_list` parameter decays to on x86-64, `^mut __va_list_tag`: GCC's record
+        // is built in and has no tag at file scope, so `struct __va_list_tag` there declares
+        // another, and a warning says so. The type is named through `va_list`, which the
+        // header saying it has included <stdarg.h> for. (MSVC's `va_list` is a `char*`.)
+        if name == "__va_list_tag" {
+            return Some("__typeof__((*(va_list*)0)[0])".to_owned());
+        }
         if foreign.header.typedef_named.iter().any(|n| n == name) {
             Some(name.to_owned())
         } else {

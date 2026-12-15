@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 mod agent;
 mod api;
+mod bind;
 mod build;
 mod cbuild;
 mod doc;
@@ -55,6 +56,7 @@ usage:
     dz explain <code>           what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
     dz profile <file.json>      a `--profile` run's report, as text
+    dz bind  <key>              a first draft of a binding for a C library the project imports
     dz api   [name]             the signatures and comments of std, the dependencies
                                 and the project; `dz api search <words>` finds one
     dz query <name>             where a name is declared and what it is; `references`
@@ -218,6 +220,7 @@ fn dz_main() -> ExitCode {
         Some("profile") => profile::command(&args[1..]),
         Some("new") => cmd_new(&args[1..]),
         Some("api") => api::api(&args[1..]),
+        Some("bind") => bind::bind(&args[1..]),
         Some("query") => query::query(&args[1..]),
         Some("rename") => query::rename(&args[1..]),
         Some("doc") => doc::doc(&args[1..]),

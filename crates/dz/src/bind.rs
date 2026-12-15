@@ -1,0 +1,855 @@
+//! `dz bind` (T-0679, D-0173): the first draft of a binding for a C library, written from its
+//! header as the project imports it.
+//!
+//! A binding is a Dazzle module that wraps the library once, so programs call it and not the
+//! library (spec §15.2). The draft is a function for each of the header's. What the types show
+//! is safe is a plain call: numbers, enums and structs of those, and text the library does not
+//! keep. The rest is set apart under `#[review("…")]`, which a program cannot call (DZ0327)
+//! and which checking the binding lists (DZ0328), so nothing generated looks finished when it
+//! is not. Names never decide; they only group what is set apart and suggest.
+//!
+//! The library's plain structs become the binding's own, converted at each call, so the
+//! binding can give them operators and methods (D-0173 point 6). Its enums, constants and the
+//! structs that hold a pointer are exported as they are (D-0174).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use dz_check::{FnSig, ItemSig, TypeTable};
+use dz_hir::ty::Ty;
+use dz_project::ModuleId;
+use dz_resolve::{Resolution, SymbolId, SymbolKind};
+
+use crate::project::Loaded;
+
+const USAGE: &str = "usage:
+    dz bind <key>                a binding for the C library the project names `<key>`
+                                 (`rl = { cpp = \"raylib\" }`), written to `bindings/<key>`
+
+    --path <dir>                 the project that imports the library (default: here)
+    --out <dir>                  where to write the binding's module";
+
+/// The names a C header may use that Dazzle keeps for itself.
+const KEYWORDS: &[&str] = &[
+    "as", "break", "const", "continue", "copy", "defer", "else", "enum", "extern", "false", "fn",
+    "for", "if", "impl", "import", "in", "kills", "let", "loop", "macro", "match", "move", "mut",
+    "none", "null", "own", "pub", "return", "self", "static", "struct", "switch", "trait", "true",
+    "type", "union", "unsafe", "view", "where", "while",
+];
+
+pub fn bind(args: &[String]) -> ExitCode {
+    let mut key: Option<&str> = None;
+    let mut path = ".";
+    let mut out: Option<PathBuf> = None;
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--path" => match rest.next() {
+                Some(p) => path = p,
+                None => return usage("`--path` needs a folder"),
+            },
+            "--out" => match rest.next() {
+                Some(p) => out = Some(PathBuf::from(p)),
+                None => return usage("`--out` needs a folder"),
+            },
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return ExitCode::SUCCESS;
+            }
+            other if other.starts_with("--") => return usage(&format!("unknown option `{other}`")),
+            other if key.is_none() => key = Some(other),
+            _ => return usage("name one library"),
+        }
+    }
+    let Some(key) = key else { return usage("name the library, by its key in `[dependencies]`") };
+    let loaded = match Loaded::here_or_std(path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(root_dir) = loaded.root.clone() else {
+        eprintln!("error: no project here: `dz bind` reads a project that imports the library");
+        return ExitCode::FAILURE;
+    };
+    let a = &loaded.analysis;
+    let (Some(ws), Some(res), Some(table)) = (&a.ws, &a.resolution, &a.table) else {
+        loaded.note_errors();
+        eprintln!("error: the project did not check far enough to read its libraries");
+        return ExitCode::FAILURE;
+    };
+    let root = ws.module(ws.root);
+    let Some(dep) = root.deps.iter().find(|d| d.alias == key) else {
+        eprintln!("error: `{key}` is not a dependency of `{}`", root.name);
+        return ExitCode::FAILURE;
+    };
+    let Some(foreign) = ws.module(dep.module).foreign.as_ref() else {
+        eprintln!("error: `{key}` is not a C library: `dz bind` binds a `cpp = \"…\"` dependency");
+        return ExitCode::FAILURE;
+    };
+    let recipe = foreign.trust.recipe.clone();
+    let out = out.unwrap_or_else(|| root_dir.join("bindings").join(key));
+    if out.join("src").exists() {
+        eprintln!(
+            "error: {} has a binding already; `dz bind` writes a first draft, and does not \
+             write over one a person may have reviewed",
+            out.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let Some(recipe_text) = recipe_tables(&root_dir.join("dazzle.toml"), &recipe) else {
+        eprintln!(
+            "error: `[cpp.libs.{recipe}]` is not in {}",
+            root_dir.join("dazzle.toml").display()
+        );
+        return ExitCode::FAILURE;
+    };
+    let keeps: HashSet<String> =
+        foreign.trust.keeps.clone().unwrap_or_default().into_iter().collect();
+    let docs: HashMap<&str, &str> =
+        foreign.header.decls.iter().map(|d| (d.name.as_str(), d.docs.as_str())).collect();
+    let opaque: HashSet<&str> = foreign
+        .header
+        .decls
+        .iter()
+        .filter(|d| {
+            matches!(
+                d.kind,
+                dz_project::cppimport::DeclKind::Struct { opaque: true, .. }
+                    | dz_project::cppimport::DeclKind::Struct { is_union: true, .. }
+            )
+        })
+        .map(|d| d.name.as_str())
+        .collect();
+    let mut g = Gen {
+        res,
+        table,
+        module: dep.module,
+        keeps,
+        docs,
+        fn_types: Vec::new(),
+        opaque,
+        vouched: foreign.trust.keeps.is_some(),
+        thread_safe: foreign.trust.thread_safe.clone(),
+        own: BTreeMap::new(),
+        plain_memo: HashMap::new(),
+        map: &a.map,
+    };
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
+    let recipe_text = rooted(&recipe_text, &root_dir, &out);
+    let binding = g.generate(key, &recipe, &recipe_text);
+    if let Err(e) = write_binding(&out, key, &binding) {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
+    format(&out);
+    println!(
+        "wrote {}: {} functions, {} of them awaiting review, and {} types of its own",
+        out.display(),
+        binding.functions,
+        binding.reviews,
+        binding.types
+    );
+    println!(
+        "next: `dz check {}` lists each function awaiting review. To use it, depend on it \
+         (`{key} = {{ path = \"…\" }}`) in place of `{key} = {{ cpp = \"{recipe}\" }}`, and \
+         remove `[cpp.libs.{recipe}]`, which the binding now carries.",
+        out.display()
+    );
+    ExitCode::SUCCESS
+}
+
+fn usage(what: &str) -> ExitCode {
+    eprintln!("error: {what}\n\n{USAGE}");
+    ExitCode::FAILURE
+}
+
+/// What `dz bind` writes: the manifest and the one source file.
+struct Binding {
+    manifest: String,
+    source: String,
+    functions: usize,
+    reviews: usize,
+    types: usize,
+}
+
+struct Gen<'a> {
+    res: &'a Resolution,
+    table: &'a TypeTable,
+    module: ModuleId,
+    /// The functions the recipe's `keeps` says keep a pointer past the call.
+    keeps: HashSet<String>,
+    docs: HashMap<&'a str, &'a str>,
+    /// The header's names for function types: a callback is written `LoadFileDataCallback`,
+    /// as the header does, and not spelt out.
+    fn_types: Vec<(Ty, String)>,
+    /// Structs the header declares and never defines, and C unions: no Dazzle copy of either.
+    opaque: HashSet<&'a str>,
+    /// The functions that may run on any thread; the rest are `#[main_thread]` (spec §22.5).
+    thread_safe: dz_project::ThreadSafe<String>,
+    /// The recipe vouched for the library with `keeps`: text and pointers it does not list
+    /// are not kept past a call (spec §15.2).
+    vouched: bool,
+    /// The library's plain structs, which the binding has its own copy of, by symbol.
+    own: BTreeMap<SymbolId, String>,
+    plain_memo: HashMap<SymbolId, bool>,
+    map: &'a dz_span::SourceMap,
+}
+
+/// What one parameter or result needs, as the binding writes it.
+enum Pass {
+    /// As it is: a number, a `bool`, an enum.
+    Same(String),
+    /// One of the binding's own structs, converted to the library's on the way in.
+    Own(String),
+    /// Text, `&cstr`, which a literal and a `String` both are.
+    Text,
+    /// Text the library keeps past the call, `const &cstr`: a literal, which never dies.
+    StaticText,
+}
+
+impl Gen<'_> {
+    fn name(&self, sym: SymbolId) -> &str {
+        &self.res.symbol(sym).name
+    }
+
+    /// Plain data, which may be copied into C and back with nothing to free: numbers,
+    /// `bool`, enums, fixed arrays of those, and structs of those (D-0173 point 2).
+    fn plain(&mut self, t: &Ty) -> bool {
+        match t {
+            Ty::Bool | Ty::Char | Ty::Int(_) | Ty::Float(_) => true,
+            Ty::Array { elem, .. } => self.plain(elem),
+            Ty::Named { sym, args } if args.is_empty() => self.plain_named(*sym),
+            _ => false,
+        }
+    }
+
+    fn plain_named(&mut self, sym: SymbolId) -> bool {
+        if let Some(p) = self.plain_memo.get(&sym) {
+            return *p;
+        }
+        // A cycle is through a pointer, which is not plain, so this is never read as true.
+        self.plain_memo.insert(sym, false);
+        let p = match self.table.get(sym) {
+            Some(ItemSig::Enum { .. }) => true,
+            Some(ItemSig::Struct(s)) => {
+                !self.opaque.contains(self.name(sym))
+                    && !s.fields.is_empty()
+                    && s.fields.clone().iter().all(|f| self.plain(&f.ty))
+            }
+            _ => false,
+        };
+        self.plain_memo.insert(sym, p);
+        p
+    }
+
+    /// A plain struct the binding copies: every field plain, and none an array of structs,
+    /// which a conversion would have to walk.
+    fn copied(&mut self, sym: SymbolId) -> bool {
+        let Some(ItemSig::Struct(s)) = self.table.get(sym) else { return false };
+        let fields = s.fields.clone();
+        // A C array field is not a value in Dazzle (DZ0707), so a struct holding one is
+        // exported as it is rather than copied.
+        self.plain_named(sym) && !fields.iter().any(|f| matches!(f.ty, Ty::Array { .. }))
+    }
+
+    /// How a value of `t` crosses, or why it cannot be shown to be safe.
+    fn pass(&mut self, t: &Ty, keeps: bool) -> Result<Pass, String> {
+        match t {
+            Ty::Bool | Ty::Char | Ty::Int(_) | Ty::Float(_) => {
+                Ok(Pass::Same(dz_check::type_name(self.res, t)))
+            }
+            Ty::Named { sym, .. } if self.own.contains_key(sym) => {
+                Ok(Pass::Own(self.own[sym].clone()))
+            }
+            Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Enum { .. })) => {
+                Ok(Pass::Same(self.name(*sym).to_owned()))
+            }
+            Ty::RawCStr if keeps => Ok(Pass::StaticText),
+            Ty::RawCStr if !self.vouched => Err("may keep the text past the call, and the \
+                 recipe has no `keeps` to say it does not"
+                .to_owned()),
+            Ty::RawCStr => Ok(Pass::Text),
+            Ty::Named { sym, .. } => Err(format!(
+                "`{}` holds a pointer: who frees what it points at, and when?",
+                self.name(*sym)
+            )),
+            Ty::Ptr { inner, .. } => Err(format!(
+                "a pointer to `{}`: to one, or to how many? Does the library keep it?",
+                self.shown(inner)
+            )),
+            Ty::Fn { .. } | Ty::Optional(_) => {
+                Err("a callback: on which thread is it called, and for how long \
+                 is it kept?"
+                    .to_owned())
+            }
+            other => Err(format!("`{}` is not plain data", self.shown(other))),
+        }
+    }
+
+    /// A type as the binding's own source writes it: its own structs by their names, the
+    /// library's exported ones bare, which an export is in the module's own files (D-0174).
+    fn shown(&self, t: &Ty) -> String {
+        match t {
+            Ty::Named { sym, .. } => self.name(*sym).to_owned(),
+            Ty::Ptr { mutable, inner } => {
+                format!("^{}{}", if *mutable { "mut " } else { "" }, self.shown(inner))
+            }
+            Ty::Array { len, elem } => format!("[{len}]{}", self.shown(elem)),
+            Ty::RawCStr => "^cstr".to_owned(),
+            Ty::Void => "void".to_owned(),
+            other => dz_check::type_name(self.res, other),
+        }
+    }
+
+    fn generate(&mut self, key: &str, recipe: &str, recipe_text: &str) -> Binding {
+        // The header's declarations, in its order.
+        let mut syms: Vec<SymbolId> = (0..self.res.symbols.len() as u32)
+            .map(SymbolId)
+            .filter(|s| self.res.symbol(*s).module == self.module)
+            .collect();
+        syms.sort_by_key(|s| self.res.symbol(*s).span.start);
+        for &s in &syms {
+            if let Some(ItemSig::TypeAlias(t)) = self.table.get(s) {
+                self.fn_types.push((t.clone(), self.name(s).to_owned()));
+            }
+        }
+        for &s in &syms {
+            if self.res.symbol(s).kind == SymbolKind::Struct && self.copied(s) {
+                self.own.insert(s, self.name(s).to_owned());
+            }
+        }
+        let mut exports: Vec<String> = Vec::new();
+        let mut src = String::new();
+        let _ = writeln!(
+            src,
+            "// The binding for `{recipe}`, as `dz bind` first wrote it (D-0173). Programs \
+             depend on this\n// module, and it on the library. A function under \
+             `#[review]` cannot be called until a\n// person has decided what its text asks, \
+             made it safe and removed the marker; `dz check`\n// on this module lists every \
+             one still to do.\n"
+        );
+        // Types: the binding's own copies, and what is exported as it is.
+        let mut types = 0;
+        let mut consts = String::new();
+        for &s in &syms {
+            let sym = self.res.symbol(s);
+            match sym.kind {
+                SymbolKind::Struct if self.own.contains_key(&s) => {
+                    types += 1;
+                    self.own_struct(&mut src, s);
+                }
+                SymbolKind::Const => match self.own_const(s) {
+                    Some(text) => consts.push_str(&text),
+                    None => exports.push(sym.name.clone()),
+                },
+                SymbolKind::Struct
+                | SymbolKind::Union
+                | SymbolKind::Enum
+                | SymbolKind::Static
+                | SymbolKind::TypeAlias => exports.push(sym.name.clone()),
+                _ => {}
+            }
+        }
+        src.push_str(&consts);
+        // A header's second names for a type, `Texture2D` for `Texture`, follow it: exported
+        // with an exported type, and left for a copied one, whose functions name it once.
+        if let Some(scope) = self.res.scopes.get(&self.module) {
+            let mut aliases: Vec<(&String, &SymbolId)> = scope
+                .items
+                .iter()
+                .filter(|(n, s)| **n != self.res.symbol(**s).name && !self.own.contains_key(s))
+                .filter(|(_, s)| {
+                    matches!(
+                        self.res.symbol(**s).kind,
+                        SymbolKind::Struct | SymbolKind::Enum | SymbolKind::Union
+                    )
+                })
+                .collect();
+            aliases.sort();
+            exports.extend(aliases.into_iter().map(|(n, _)| n.clone()));
+        }
+        // Functions: the plain calls first, then what is set apart, by the type it touches.
+        let mut plain = String::new();
+        let mut apart: BTreeMap<String, String> = BTreeMap::new();
+        let (mut functions, mut reviews) = (0, 0);
+        for &s in &syms {
+            if self.res.symbol(s).kind != SymbolKind::Fn {
+                continue;
+            }
+            let Some(ItemSig::Fn(sig)) = self.table.get(s) else { continue };
+            let sig = sig.clone();
+            functions += 1;
+            match self.function(s, &sig) {
+                Ok(text) => plain.push_str(&text),
+                Err((group, text)) => {
+                    reviews += 1;
+                    apart.entry(group).or_default().push_str(&text);
+                }
+            }
+        }
+        src.push_str(&plain);
+        if !apart.is_empty() {
+            src.push_str(
+                "\n// --- Awaiting review ------------------------------------------------\n\
+                 //\n\
+                 // What the types alone cannot show to be safe, grouped by the type each \
+                 touches. Each\n// body is the call it would make, kept as a comment until \
+                 the review writes it.\n",
+            );
+            for (group, text) in &apart {
+                let _ = writeln!(src, "\n// --- {group}\n");
+                src.push_str(text);
+            }
+        }
+        exports.dedup();
+        let list = exports.iter().map(|e| format!("\"{e}\"")).collect::<Vec<_>>().join(", ");
+        let manifest = format!(
+            "[module]\nname    = \"{key}\"\nversion = \"0.1.0\"\nsources = [\"src/**/*.dz\"]\n\n\
+             # Written by `dz bind` from `{recipe}`'s header (D-0173). The library is private: \
+             programs\n# reach its types and constants through `export`, and its functions \
+             through this module's.\n\
+             [dependencies]\nstd    = {{ open = true }}\nnative = {{ cpp = \"{recipe}\", export \
+             = [{list}] }}\n\n[build]\noutput = \"static-lib\"\n\n{recipe_text}"
+        );
+        Binding { manifest, source: src, functions, reviews, types }
+    }
+
+    fn doc_line(&self, out: &mut String, c_name: &str, what: &str) {
+        let before = self
+            .docs
+            .get(c_name)
+            .and_then(|d| d.lines().map(str::trim).find(|l| !l.is_empty()))
+            .map(str::to_owned);
+        let first = before.or_else(|| self.trailing_comment(c_name)).unwrap_or_default();
+        if first.is_empty() {
+            let _ = writeln!(out, "/// {what} `{c_name}`.");
+        } else {
+            let _ = writeln!(out, "/// {first}\n///\n/// {what} `{c_name}`.");
+        }
+    }
+
+    /// The comment after a declaration on its own line, `RLAPI void InitWindow(…);  //
+    /// Initialize window and OpenGL context`, as raylib writes its documentation.
+    fn trailing_comment(&self, c_name: &str) -> Option<String> {
+        let symbol =
+            self.res.symbols.iter().find(|s| s.module == self.module && s.name == c_name)?;
+        let file = self.map.try_get(symbol.file)?;
+        let line = file.line_text(file.line_index(symbol.span.start as usize))?;
+        let (_, comment) = line.split_once("//")?;
+        let comment = comment.trim();
+        (!comment.is_empty()).then(|| comment.to_owned())
+    }
+
+    /// The binding's own copy of a plain struct, and its two conversions.
+    fn own_struct(&mut self, out: &mut String, s: SymbolId) {
+        let name = self.name(s).to_owned();
+        let Some(ItemSig::Struct(sig)) = self.table.get(s) else { return };
+        let fields = sig.fields.clone();
+        self.doc_line(out, &name, "The library's");
+        let _ = writeln!(out, "pub struct {name} {{");
+        for f in &fields {
+            let _ = writeln!(out, "    pub {}: {}", field_name(&f.name), self.shown(&f.ty));
+        }
+        out.push_str("}\n\n");
+        let snake = snake(&name);
+        let to: Vec<String> = fields
+            .iter()
+            .map(|f| {
+                format!(
+                    "{}: {}",
+                    f.name,
+                    self.convert(&f.ty, &format!("v.{}", field_name(&f.name)), true)
+                )
+            })
+            .collect();
+        let from: Vec<String> = fields
+            .iter()
+            .map(|f| {
+                format!(
+                    "{}: {}",
+                    field_name(&f.name),
+                    self.convert(&f.ty, &format!("v.{}", f.name), false)
+                )
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "fn {snake}_to_c(v: {name}) -> native::{name} {{\n    return native::{name}{{ {} }}\n}}\n",
+            to.join(", ")
+        );
+        let _ = writeln!(
+            out,
+            "fn {snake}_from_c(v: native::{name}) -> {name} {{\n    return {name}{{ {} }}\n}}\n",
+            from.join(", ")
+        );
+    }
+
+    /// A constant whose type is one of the binding's own structs, `RAYWHITE`, written with
+    /// its value, which the header's macro gives as `{ 245, 245, 245, 255 }`. `None` when it
+    /// is not one, or its value cannot be read: it is exported as it is.
+    fn own_const(&self, s: SymbolId) -> Option<String> {
+        let Some(ItemSig::Const(Ty::Named { sym: ty, .. })) = self.table.get(s) else {
+            return None;
+        };
+        let ty_name = self.own.get(ty)?;
+        let Some(ItemSig::Struct(sig)) = self.table.get(*ty) else { return None };
+        let symbol = self.res.symbol(s);
+        let file = self.map.try_get(symbol.file)?;
+        let line = file.line_text(file.line_index(symbol.span.start as usize))?;
+        let open = line.find('{')?;
+        let close = open + line[open..].find('}')?;
+        let values: Vec<&str> = line[open + 1..close].split(',').map(str::trim).collect();
+        let numbers = values.iter().all(|v| !v.is_empty() && v.parse::<f64>().is_ok());
+        if !numbers || values.len() != sig.fields.len() {
+            return None;
+        }
+        let fields: Vec<String> = sig
+            .fields
+            .iter()
+            .zip(&values)
+            .map(|(f, v)| format!("{}: {v}", field_name(&f.name)))
+            .collect();
+        let mut out = String::new();
+        if let Some(comment) = line[close..].split_once("//").map(|(_, c)| c.trim()) {
+            if !comment.is_empty() {
+                let _ = writeln!(out, "/// {comment}");
+            }
+        }
+        let _ = writeln!(
+            out,
+            "pub const {}: {ty_name} = {ty_name}{{ {} }}\n",
+            symbol.name,
+            fields.join(", ")
+        );
+        Some(out)
+    }
+
+    /// `value` of type `t` converted to the library's (`to_c`) or back.
+    fn convert(&self, t: &Ty, value: &str, to_c: bool) -> String {
+        match t {
+            Ty::Named { sym, .. } if self.own.contains_key(sym) => {
+                let way = if to_c { "to_c" } else { "from_c" };
+                format!("{}_{way}({value})", snake(self.name(*sym)))
+            }
+            _ => value.to_owned(),
+        }
+    }
+
+    /// A function of the binding: `Ok` a plain call, or `Err` the group and the text of one
+    /// set apart for review.
+    fn function(&mut self, s: SymbolId, sig: &FnSig) -> Result<String, (String, String)> {
+        let c_name = self.name(s).to_owned();
+        let keeps = self.keeps.contains(&c_name);
+        let mut why: Vec<String> = Vec::new();
+        let mut hints: Vec<String> = Vec::new();
+        let mut group: Option<String> = None;
+        let mut params: Vec<String> = Vec::new();
+        let mut args: Vec<String> = Vec::new();
+        // The parameters a result may point into, which a pointer result names (spec §6.7).
+        let mut views: Vec<String> = Vec::new();
+        for (i, p) in sig.params.iter().enumerate() {
+            let name = field_name(&snake(&p.name));
+            let count = sig.params.get(i + 1).filter(|n| {
+                matches!(n.ty, Ty::Int(_))
+                    && ["size", "count", "len", "length"]
+                        .iter()
+                        .any(|w| n.name.to_lowercase().ends_with(w))
+            });
+            if matches!(p.ty, Ty::Ptr { .. } | Ty::RawCStr) {
+                views.push(name.clone());
+            }
+            match self.pass(&p.ty, keeps) {
+                Ok(Pass::Same(t)) => {
+                    params.push(format!("{name}: {t}"));
+                    args.push(name);
+                }
+                Ok(Pass::Own(t)) => {
+                    params.push(format!("{name}: {t}"));
+                    args.push(format!("{}_to_c({name})", snake(&t)));
+                }
+                Ok(Pass::Text) => {
+                    params.push(format!("{name}: &cstr"));
+                    args.push(name);
+                }
+                Ok(Pass::StaticText) => {
+                    params.push(format!("{name}: const &cstr"));
+                    args.push(name);
+                }
+                Err(reason) => {
+                    group.get_or_insert_with(|| self.touches(&p.ty));
+                    why.push(format!("`{name}`: {reason}"));
+                    if let Ty::Ptr { mutable, inner } = &p.ty {
+                        let elem = self.shown(inner);
+                        let m = if *mutable { "mut " } else { "" };
+                        if let (Some(n), false) = (count, matches!(**inner, Ty::Void)) {
+                            hints.push(format!(
+                                "if `{}` is how many, take a slice, `[]{m}{elem}`, and pass its \
+                                 length",
+                                snake(&n.name)
+                            ));
+                        } else if *mutable && is_scalar(inner) {
+                            hints.push(format!(
+                                "if it is one `{elem}` the library writes, take `&mut {elem}`"
+                            ));
+                        }
+                    }
+                    let shown = match self.fn_types.iter().find(|(t, _)| *t == p.ty) {
+                        Some((_, alias)) => alias.clone(),
+                        None => self.shown(&p.ty),
+                    };
+                    params.push(format!("{name}: {shown}"));
+                    args.push(name);
+                }
+            }
+        }
+        let call = format!("native::{c_name}({})", args.join(", "));
+        let (ret, body) = match &sig.ret {
+            Ty::Void => (String::new(), call.clone()),
+            t => match self.pass(t, false) {
+                Ok(Pass::Same(n)) => (format!(" -> {n}"), format!("return {call}")),
+                Ok(Pass::Own(n)) => {
+                    (format!(" -> {n}"), format!("return {}_from_c({call})", snake(&n)))
+                }
+                Ok(Pass::Text | Pass::StaticText) | Err(_) => {
+                    group.get_or_insert_with(|| self.touches(t));
+                    why.push(match t {
+                        Ty::RawCStr => "returns C's text: who owns it, and how long does it \
+                             live?"
+                            .to_owned(),
+                        _ => format!("returns {}", self.returned(t)),
+                    });
+                    // As wide as it may be, for the review to narrow: the draft cannot tell.
+                    let within = match views.as_slice() {
+                        [one] if matches!(t, Ty::Ptr { .. }) => format!(" in {one}"),
+                        [_, _, ..] if matches!(t, Ty::Ptr { .. }) => {
+                            format!(" in ({})", views.join(", "))
+                        }
+                        _ => String::new(),
+                    };
+                    (format!(" -> {}{within}", self.shown(t)), format!("return {call}"))
+                }
+            },
+        };
+        let name = field_name(&snake(&c_name));
+        let mut out = String::new();
+        self.doc_line(&mut out, &c_name, "The library's");
+        if why.is_empty() {
+            // Only where it calls: a body awaiting review calls nothing yet, and DZ0592
+            // asks for it once the review writes the call.
+            if !self.thread_safe.covers(&c_name) {
+                out.push_str("#[main_thread]\n");
+            }
+            let _ = writeln!(out, "pub fn {name}({}){ret} {{\n    {body}\n}}\n", params.join(", "));
+            return Ok(out);
+        }
+        let group = group.unwrap_or_else(|| "other".to_owned());
+        if let Some(hint) = frees_hint(&c_name, &group) {
+            hints.push(hint);
+        }
+        if !hints.is_empty() {
+            why.push(format!("a guess from the names: {}", hints.join("; ")));
+        }
+        let text = why.join("; ").replace('"', "'");
+        let _ = writeln!(
+            out,
+            "#[review(\"{text}\")]\npub fn {name}({}){ret} {{\n    // {body}\n    panic!(\"`{name}` \
+             awaits review\")\n}}\n",
+            params.join(", ")
+        );
+        Err((group, out))
+    }
+
+    /// The type a set-apart function is grouped under: what its first unsafe part is of.
+    fn touches(&self, t: &Ty) -> String {
+        match t {
+            Ty::Named { sym, .. } => self.name(*sym).to_owned(),
+            Ty::Ptr { inner, .. } | Ty::Array { elem: inner, .. } => self.touches(inner),
+            Ty::RawCStr => "text".to_owned(),
+            Ty::Fn { .. } | Ty::Optional(_) => "callbacks".to_owned(),
+            Ty::Void => "pointers".to_owned(),
+            t if is_scalar(t) => "pointers".to_owned(),
+            _ => "other".to_owned(),
+        }
+    }
+
+    fn returned(&self, t: &Ty) -> String {
+        match t {
+            Ty::Ptr { inner, .. } => format!(
+                "a pointer to `{}`: to one, or to how many, and who frees it?",
+                self.shown(inner)
+            ),
+            Ty::Named { sym, .. } => {
+                format!(
+                    "{} `{}`, which holds a pointer: who frees it, and with what?",
+                    article(self.name(*sym)),
+                    self.name(*sym)
+                )
+            }
+            other => format!("`{}`", self.shown(other)),
+        }
+    }
+}
+
+/// A hint, never a decision: a name that reads as freeing what its group's type is.
+fn frees_hint(c_name: &str, group: &str) -> Option<String> {
+    // Only a type can have a `drop`.
+    if !group.starts_with(|c: char| c.is_ascii_uppercase()) {
+        return None;
+    }
+    const FREES: &[&str] =
+        &["Unload", "Free", "Destroy", "Close", "Delete", "Release", "Dispose", "Uninit"];
+    // By whole words, `UnloadTexture` and `free_buffer` alike, so `Closest` is no `Close`.
+    let words = snake(c_name);
+    let verb = FREES.iter().find(|v| words.split('_').any(|w| w.eq_ignore_ascii_case(v)))?;
+    Some(format!(
+        "its name reads as freeing (`{verb}`): if it frees {} `{group}`, it is that type's \
+         `drop`",
+        article(group)
+    ))
+}
+
+/// `a` or `an`, as the name is said: `an Image`, `a Font`.
+fn article(name: &str) -> &'static str {
+    if name.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+fn is_scalar(t: &Ty) -> bool {
+    matches!(t, Ty::Bool | Ty::Char | Ty::Int(_) | Ty::Float(_))
+}
+
+/// `DrawTextEx` → `draw_text_ex`, `GetFPS` → `get_fps`, `Camera3D` → `camera3d`.
+fn snake(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_uppercase() {
+            let prev = i.checked_sub(1).map(|j| chars[j]);
+            let next = chars.get(i + 1);
+            let after_lower = prev.is_some_and(|p| p.is_lowercase() || p.is_ascii_digit());
+            let ends_run =
+                prev.is_some_and(|p| p.is_uppercase()) && next.is_some_and(|n| n.is_lowercase());
+            if (after_lower || ends_run) && !out.ends_with('_') {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A name the binding may use as written, a keyword taking a `_` after it.
+fn field_name(name: &str) -> String {
+    if KEYWORDS.contains(&name) {
+        format!("{name}_")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `[cpp.libs.<recipe>]` and its own tables, as the manifest writes them.
+fn recipe_tables(manifest: &Path, recipe: &str) -> Option<String> {
+    let text = std::fs::read_to_string(manifest).ok()?;
+    let head = format!("[cpp.libs.{recipe}]");
+    let sub = format!("[cpp.libs.{recipe}.");
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with('[') {
+            inside = t.starts_with(&head) || t.starts_with(&sub);
+        }
+        if inside {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The recipe as the binding's manifest needs it. Its paths are relative to the manifest
+/// that wrote it, unless it is fetched with `git` (spec §15.1), so a library on disk is given
+/// a `root` that leads from the binding back to it.
+fn rooted(recipe: &str, project: &Path, out: &Path) -> String {
+    let mut lines: Vec<String> = recipe.lines().map(str::to_owned).collect();
+    let key = |l: &str, k: &str| {
+        l.trim_start().strip_prefix(k).is_some_and(|rest| rest.trim_start().starts_with('='))
+    };
+    // The library's own table: up to the first of its target tables.
+    let end = lines
+        .iter()
+        .skip(1)
+        .position(|l| l.trim_start().starts_with('['))
+        .map_or(lines.len(), |i| i + 1);
+    if lines[..end].iter().any(|l| key(l, "git")) {
+        return recipe.to_owned();
+    }
+    let (Ok(project), Ok(out)) = (project.canonicalize(), out.canonicalize()) else {
+        return recipe.to_owned();
+    };
+    let back = relative(&out, &project);
+    let at = lines[..end].iter().position(|l| key(l, "root"));
+    match at {
+        Some(i) => {
+            let old = lines[i].split_once('=').map(|(_, v)| v.trim().trim_matches('"').to_owned());
+            let joined = back.join(old.unwrap_or_default());
+            lines[i] = format!("root         = \"{}\"", slashes(&joined));
+        }
+        None => lines.insert(1, format!("root         = \"{}\"", slashes(&back))),
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+/// The path from `from` to `to`, both absolute: `../..` up to what they share, then down.
+fn relative(from: &Path, to: &Path) -> PathBuf {
+    let a: Vec<_> = from.components().collect();
+    let b: Vec<_> = to.components().collect();
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut out = PathBuf::new();
+    for _ in shared..a.len() {
+        out.push("..");
+    }
+    for c in &b[shared..] {
+        out.push(c.as_os_str());
+    }
+    if out.as_os_str().is_empty() {
+        out.push(".");
+    }
+    out
+}
+
+/// A manifest's paths are written with `/` on every system.
+fn slashes(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/")
+}
+
+fn write_binding(out: &Path, key: &str, b: &Binding) -> std::io::Result<()> {
+    std::fs::create_dir_all(out.join("src"))?;
+    std::fs::write(out.join("dazzle.toml"), &b.manifest)?;
+    std::fs::write(out.join("src").join(format!("{key}.dz")), &b.source)
+}
+
+/// `dz fmt` over what was written, so the draft reads as code a person wrote.
+fn format(out: &Path) {
+    if let Ok(dz) = std::env::current_exe() {
+        let _ = std::process::Command::new(dz)
+            .arg("fmt")
+            .current_dir(out)
+            .stdout(std::process::Stdio::null())
+            .status();
+    }
+}

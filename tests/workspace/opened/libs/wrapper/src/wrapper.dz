@@ -2,3 +2,10 @@
 pub fn wrap(id: i32) -> hidden::Handle {
     return hidden::Handle{ id: id }
 }
+
+/// A binding's function whose safety is still to be decided (D-0173): a dependent that
+/// never calls it is told nothing of it.
+#[review("who frees the handle `make` returns?")]
+pub fn make(id: i32) -> hidden::Handle {
+    return hidden::Handle{ id: id }
+}

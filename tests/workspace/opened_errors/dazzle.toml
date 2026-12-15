@@ -11,3 +11,4 @@ geo   = { path = "../opened/libs/geo", open = true }
 phys  = { path = "../opened/libs/phys", open = true }
 leaky = { path = "libs/leaky" }
 badexport = { path = "libs/badexport" }
+wrapper = { path = "../opened/libs/wrapper" }

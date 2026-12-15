@@ -1,0 +1,4 @@
+// A call to a function awaiting review in the binding that declares it (D-0173).
+fn unreviewed() {
+    wrapper::make(1)
+}

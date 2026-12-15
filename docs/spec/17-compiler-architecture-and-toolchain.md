@@ -99,6 +99,7 @@ dz fmt [file.dz...]        format in place: the files given, or the project in t
 dz explain [code]          what a diagnostic means, with a wrong and a right program
 dz profile <file.json>     a --profile run's report, as text (§16.7)
 dz api [name]              signatures and comments of std, the dependencies and the project
+dz bind <key>              a first draft of a binding for a C library the project imports (§15.2)
 dz api search <words>      the declarations that say them
 dz query <name>            where a name is declared and what it is
 dz query references <name> every use, and the function each is in

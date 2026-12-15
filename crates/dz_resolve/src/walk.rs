@@ -496,6 +496,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             self.inline_needs_body(&item.attrs, f);
         }
         self.attributes(&item.attrs, target);
+        self.awaiting_review(item);
         match &item.kind {
             // Removed by the driver before resolution runs (spec §12.10).
             ItemKind::CfgIf(_) => {}
@@ -1251,6 +1252,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if !self.check_item_visible(sym, second.name.span) {
                     return;
                 }
+                self.check_review(sym, second.name.span);
                 if at == 1 {
                     self.hint_lifted_namespace(first, second, sym);
                 }
@@ -1260,6 +1262,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.check_members(sym, &p.segments[at + 1..]);
             }
             Head::Symbol(sym) => {
+                self.check_review(sym, first.name.span);
                 if use_kind == PathUse::Type {
                     self.check_exported(sym, p.span);
                 }
@@ -1281,8 +1284,16 @@ impl<'a, 'w> Walker<'a, 'w> {
             ("persist", "§17.6"),
             ("raw", "§7.5"),
         ];
-        const KNOWN: &[&str] =
-            &["test", "bench", "thread_local", "inline", "main_thread", "no_heap", "not_inherited"];
+        const KNOWN: &[&str] = &[
+            "test",
+            "bench",
+            "thread_local",
+            "inline",
+            "main_thread",
+            "no_heap",
+            "not_inherited",
+            "review",
+        ];
         let file = self.file;
         for (i, a) in attrs.iter().enumerate() {
             let name = a.name.name.as_str();
@@ -1313,8 +1324,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                     (_, Some(s)) => d.with_help(format!("did you mean `#[{s}]`?")),
                     (_, None) => d.with_help(
                         "the attributes are `#[test]`, `#[bench]`, `#[thread_local]`, \
-                         `#[inline]`, `#[main_thread]`, `#[no_heap]` and `#[not_inherited]` \
-                         (spec §12.8)",
+                         `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[not_inherited]` and \
+                         `#[review]` (spec §12.8)",
                     ),
                 };
                 self.error(d);
@@ -1332,7 +1343,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 continue;
             }
             let (fits, applies_to) = match name {
-                "test" | "bench" => {
+                "test" | "bench" | "review" => {
                     (matches!(target, AttrTarget::ModuleFn), "a function at module level")
                 }
                 "inline" | "no_heap" => (
@@ -1369,6 +1380,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                 );
                 continue;
             }
+            if name == "review" {
+                self.review_marker(a);
+                continue;
+            }
             if !a.args.is_empty() {
                 self.error(
                     Diagnostic::error(
@@ -1380,6 +1395,73 @@ impl<'a, 'w> Walker<'a, 'w> {
                 );
             }
         }
+    }
+
+    /// `#[review("…")]` (D-0173) carries one text, what is to be decided.
+    fn review_marker(&mut self, a: &Attr) {
+        let file = self.file;
+        let text = match a.args.as_slice() {
+            [dz_ast::AttrArg::Literal(e)] => match &e.kind {
+                dz_ast::ExprKind::Str(s) => Some(s.trim_matches('"').to_owned()),
+                _ => None,
+            },
+            _ => None,
+        };
+        if text.is_some_and(|t| !t.trim().is_empty()) {
+            return;
+        }
+        self.error(
+            Diagnostic::error(codes::MISPLACED_ATTRIBUTE, "`#[review]` says what is to be decided")
+                .at(file, a.span, "expected one text")
+                .with_help(
+                    "write what a reviewer must decide, `#[review(\"`LoadImage` returns an \
+                     `Image` with a pointer inside: who frees it?\")]` (spec §12.8)",
+                ),
+        );
+    }
+
+    /// The warning that a function awaits review, at its name, so `dz check` on the module
+    /// reads as the list of what is still to review (D-0173). Only to the module's own
+    /// author: a program checked with it as a dependency is told at a call, and not of every
+    /// function it never calls.
+    fn awaiting_review(&mut self, item: &Item) {
+        let ItemKind::Fn(f) = &item.kind else { return };
+        if self.module != self.ws.root || !item.attrs.iter().any(|a| a.name.name == "review") {
+            return;
+        }
+        let file = self.file;
+        self.r.diagnostics.push(
+            Diagnostic::warning(codes::AWAITING_REVIEW, format!("`{}` awaits review", f.name.name))
+                .at(file, f.name.span, "a program cannot call this yet")
+                .with_help(
+                    "decide what its `#[review]` asks, make the function safe, and remove the \
+                 marker (spec §15.2)",
+                ),
+        );
+    }
+
+    /// A use, from another module, of a function awaiting review (D-0173): refused, with what
+    /// is still to be decided. Its own module may use it, as it is being reviewed there.
+    fn check_review(&mut self, sym: SymbolId, span: Span) {
+        let Some(text) = self.r.reviews.get(&sym) else { return };
+        if self.r.symbol(sym).module == self.module {
+            return;
+        }
+        let (name, owner) = {
+            let s = self.r.symbol(sym);
+            (s.name.clone(), self.ws.module(s.module).name.clone())
+        };
+        let text = text.clone();
+        let file = self.file;
+        self.error(
+            Diagnostic::error(codes::UNREVIEWED, format!("`{name}` has not been reviewed yet"))
+                .at(file, span, text)
+                .with_help(format!(
+                    "`{owner}` marks it `#[review]`: what makes it safe to call is not decided \
+                     yet. Review it there and remove the marker, or call something else \
+                     (spec §15.2)"
+                )),
+        );
     }
 
     /// `#[inline]` puts a body where every caller can see it (spec §12.8), so a function

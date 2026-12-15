@@ -717,6 +717,33 @@ start(window: ^mut sdl::SDL_Window) kills window`, points at memory the check ca
 so it cannot tell what a call through it ends. That call is `DZ0436`, and its help names
 the binding. (T-0678)
 
+### A binding written from the header
+
+**`dz bind <key>` writes the first draft of a library's binding**, from the header the
+project imports as `<key>`, into `bindings/<key>` (`--out` for elsewhere). It is a module
+of its own: its manifest carries the library's recipe and depends on the library privately,
+as `native`, and programs depend on the binding in place of the library. (D-0173)
+
+- **Every function of the header gets one of the binding's**, under the name Dazzle spells
+  it, `DrawText` as `draw_text`, with the header's comment.
+- **What the types show is safe is a plain call.** That is a function taking and returning
+  numbers, `bool`, enums, structs of those, and text the library does not keep, `&cstr`.
+  Text it keeps (the recipe's `keeps`) is a `const &cstr`, which never dies. A struct of
+  numbers, `Vector2`, `Color`, is the binding's own, converted at each call, so the binding
+  can give it methods and operators; a header's constant of one, `RAYWHITE`, is the
+  binding's too.
+- **Anything else is set apart under `#[review("…")]`** (§12.8): a pointer, which may be to
+  one value or to many and may be kept, a struct holding one, a callback, and text the
+  library returns. Its body is the call commented out, and the text says what is to be
+  decided. A program cannot call it, and `dz check` on the binding lists every one, so a
+  draft never passes for a finished binding. Names never decide: they group what is set
+  apart, by the type it touches, and suggest, `UnloadTexture` as a `drop`.
+- The library's other declarations, its enums, constants and structs that hold a pointer,
+  are exported as they are (§3.2).
+- A second run does not write over a binding that is there, which a person may have reviewed.
+
+The review makes each function safe the way the section above says, then removes the marker.
+
 ## 15.3 Overloads
 
 Dazzle has no function overloading (§7.2), but C++ headers are full of it. Every overload of

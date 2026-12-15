@@ -269,6 +269,8 @@ pub struct Resolution {
     /// `Header::decls`. A type another import also declares is that import's symbol, when
     /// it is the canonical one (see [`unify_foreign_types`]); an alias has no entry.
     pub foreign_decl: HashMap<(ModuleId, usize), SymbolId>,
+    /// The functions under `#[review("…")]`, with what is to be decided (D-0173).
+    pub reviews: HashMap<SymbolId, String>,
     /// An imported C++ overload set: the symbol its name resolves to, and every overload
     /// in the header's order, that one first. A call chooses among them (spec §15.3).
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
@@ -626,6 +628,7 @@ pub fn resolve_from(
         foreign_cpp: HashMap::new(),
         foreign_path: HashMap::new(),
         foreign_decl: HashMap::new(),
+        reviews: HashMap::new(),
         overloads: HashMap::new(),
         left_out: HashMap::new(),
         names: HashMap::new(),
@@ -1004,6 +1007,23 @@ fn walk_via(
     Ok(at)
 }
 
+/// What a function's `#[review("…")]` says is to be decided, if it has one (D-0173). A
+/// marker with no text still marks it; the attribute check reports the missing text.
+fn review_text(item: &Item) -> Option<String> {
+    if !matches!(item.kind, ItemKind::Fn(_)) {
+        return None;
+    }
+    let a = item.attrs.iter().find(|a| a.name.name == "review")?;
+    let text = a.args.iter().find_map(|arg| match arg {
+        dz_ast::AttrArg::Literal(e) => match &e.kind {
+            dz_ast::ExprKind::Str(s) => Some(s.trim_matches('"').to_owned()),
+            _ => None,
+        },
+        _ => None,
+    });
+    Some(text.unwrap_or_default())
+}
+
 /// Whether a declaration's last type parameter is a pack (spec §8.7).
 fn last_generic_is_pack(item: &Item) -> bool {
     let generics = match &item.kind {
@@ -1032,6 +1052,9 @@ fn collect_file(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId, p
             base: None,
             packed: last_generic_is_pack(item),
         };
+        if let Some(text) = review_text(item) {
+            r.reviews.insert(id, text);
+        }
 
         if let Some(previous) = scope.items.get(&symbol.name).copied() {
             let prev = &r.symbols[previous.0 as usize];

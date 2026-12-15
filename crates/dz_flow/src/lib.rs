@@ -124,8 +124,14 @@ fn check_files_with(
             _ => check_body(hir, body, table, res, map, &writes, &mut diags),
         }
         // A trait method's parameters are declarations, not bindings anything could read:
-        // its body exists only to hold their defaults (spec §7.6).
-        if !matches!(body.owner, dz_hir::BodyOwner::TraitDefaults { .. }) {
+        // its body exists only to hold their defaults (spec §7.6). A function awaiting
+        // review has a body that stands in for the one its review writes (D-0173).
+        let placeholder = match body.owner {
+            dz_hir::BodyOwner::TraitDefaults { .. } => true,
+            dz_hir::BodyOwner::Fn(sym) => res.reviews.contains_key(&sym),
+            _ => false,
+        };
+        if !placeholder {
             unused(body, &mut unread);
         }
     }

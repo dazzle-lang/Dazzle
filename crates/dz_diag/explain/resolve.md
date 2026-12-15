@@ -279,7 +279,8 @@ fn main() {}
 
 The attribute exists but does not apply here: `#[test]` and `#[bench]` go on functions,
 `#[thread_local]` on a `static`, `#[inline]` on a function or method that has a body to
-show its callers. Each takes no arguments and is written once.
+show its callers. Each is written once, and takes no arguments except `#[review("…")]`,
+which takes one text, what is still to be decided (D-0173).
 
 ```dz
 #[thread_local]
@@ -626,5 +627,45 @@ fn main() {
         return base + x
     }
     println!("{}", add(base, 1))
+}
+```
+
+## DZ0327
+
+A function marked `#[review("…")]` is part of a binding that `dz bind` generated, or that a
+person is still writing, and what makes it safe to call is not decided yet: who frees what
+it returns, say, or how many elements a pointer it takes points at. The text after the error
+says what is to be decided. A program cannot call it until the binding's author has decided,
+made the function safe and removed the marker (D-0173). Call something else meanwhile, or
+review the function in the binding.
+
+No example: it takes two modules, the binding that marks the function and the program that
+calls it.
+
+## DZ0328
+
+The module being checked has a function under `#[review("…")]`, one warning for each: the
+list of warnings is the review still to do, so no one has to find the markers by reading the
+code (D-0173). Decide what the text asks, make the function safe, and remove the marker. A
+program that depends on the module is not told of them, only of a call to one (DZ0327).
+
+```dz
+#[review("`twice` may overflow: check what the library does")]
+pub fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+fn main() {
+    println!("{}", twice(2))
+}
+```
+
+```dz
+pub fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+fn main() {
+    println!("{}", twice(2))
 }
 ```

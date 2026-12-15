@@ -4795,6 +4795,110 @@ fn a_c_handle_passed_on_is_told_to_live_in_a_binding() {
     assert!(!binding.contains("error"), "{binding}");
 }
 
+/// D-0173, T-0679: `dz bind` writes a binding for a C library from its header. What the types
+/// show is safe is a plain call, and runs; the rest is set apart under `#[review]`, listed
+/// when the binding is checked and refused where a program calls it.
+#[test]
+fn a_binding_is_generated_from_a_header() {
+    let header = "#pragma once\n#include <stdarg.h>\n\
+                  typedef struct Vec2 { float x; float y; } Vec2;\n\
+                  typedef struct Shade { unsigned char r; unsigned char g; unsigned char b; \
+                  unsigned char a; } Shade;\n\
+                  typedef struct Buffer { int len; int *data; } Buffer;\n\
+                  typedef void (*LogFn)(int level, const char *text, va_list args);\n\
+                  #define RED (Shade){ 230, 41, 55, 255 }   // A red\n\
+                  int add(int a, int b);   // Adds two numbers\n\
+                  Vec2 scale(Vec2 v, float by);\n\
+                  int brightness(Shade s);\n\
+                  int text_len(const char *text);\n\
+                  void set_title(const char *title);\n\
+                  Buffer make_buffer(int len);\n\
+                  void free_buffer(Buffer b);\n\
+                  void fill(int *data, int count);\n\
+                  void set_log(LogFn f);\n";
+    let source = "#include \"lib.h\"\n#include <stdlib.h>\n#include <string.h>\n\
+                  static const char *title;\n\
+                  int add(int a, int b) { return a + b; }\n\
+                  Vec2 scale(Vec2 v, float by) { Vec2 r = { v.x * by, v.y * by }; return r; }\n\
+                  int brightness(Shade s) { return s.r + s.g + s.b; }\n\
+                  int text_len(const char *text) { return (int)strlen(text); }\n\
+                  void set_title(const char *t) { title = t; }\n\
+                  Buffer make_buffer(int len) { Buffer b = { len, calloc(len, sizeof(int)) }; \
+                  return b; }\n\
+                  void free_buffer(Buffer b) { free(b.data); }\n\
+                  void fill(int *data, int count) { for (int i = 0; i < count; i++) data[i] = i; }\n\
+                  void set_log(LogFn f) { (void)f; (void)title; }\n";
+    let dir = scratch(
+        "dz_bind_header",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
+         sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
+         thread_safe = true\nkeeps = [\"set_title\"]\n",
+        "fn main() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
+    );
+    std::fs::write(dir.join("lib.h"), header).unwrap();
+    std::fs::write(dir.join("lib.c"), source).unwrap();
+    let out =
+        Command::new(dz()).args(["bind", "lib", "--path", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    // No libclang on this machine: there is no header to read.
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(out.status.success(), "{said}");
+    let binding = dir.join("bindings/lib");
+    let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
+    let text = std::fs::read_to_string(binding.join("src/lib.dz")).unwrap();
+    // A struct of numbers is the binding's own; one holding a pointer is the library's.
+    assert!(text.contains("pub struct Vec2 {"), "{text}");
+    assert!(manifest.contains("\"Buffer\"") && manifest.contains("\"LogFn\""), "{manifest}");
+    // The library's paths lead back to it from the binding.
+    assert!(manifest.contains("root         = \"../..\""), "{manifest}");
+    assert!(text.contains("/// A red\npub const RED: Shade = Shade{"), "{text}");
+    assert!(text.contains("/// Adds two numbers"), "{text}");
+    assert!(text.contains("pub fn add(a: i32, b: i32) -> i32 {"), "{text}");
+    assert!(text.contains("pub fn set_title(title: const &cstr) {"), "{text}");
+    for apart in ["make_buffer", "free_buffer", "fill", "set_log"] {
+        let at = text.find(&format!("pub fn {apart}(")).unwrap();
+        assert!(text[..at].trim_end().lines().last().unwrap().starts_with("#[review("), "{apart}");
+    }
+    assert!(text.contains("take a slice, `[]mut i32`, and pass its length"), "{text}");
+    assert!(text.contains("it is that type's `drop`"), "{text}");
+    // A second run does not write over the first, which a person may have reviewed.
+    let out =
+        Command::new(dz()).args(["bind", "lib", "--path", dir.to_str().unwrap()]).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("has a binding already"));
+    // Checking the binding is the list of what awaits review, and nothing else.
+    let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
+    let checked = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 4, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 4);
+    // A program on the binding: what is plain runs, warning-clean C included.
+    let app = |main: &str| {
+        std::fs::write(
+            dir.join("dazzle.toml"),
+            "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\nlib = { path = \"bindings/lib\" }\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap()
+    };
+    let out = app("fn main() {\n    lib::set_title(\"t\")\n    \
+                   let v = lib::scale(lib::Vec2{ x: 1, y: 2 }, 3)\n    \
+                   println!(\"{} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
+                   lib::text_len(\"four\"))\n}\n");
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4");
+    assert!(!stderr.contains("warning"), "{stderr}");
+    let out = app("fn main() {\n    lib::set_log(none)\n}\n");
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(stderr.contains("error[DZ0327]: `set_log` has not been reviewed yet"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Spec §6.7, §7.7 (D-0094 point 7, T-0136): a clause names a static in another module as
 /// an expression does, `world::SCORES`, and a caller that leaves its callee's kill out is
 /// told to add it, spelt that way, which `dz fix` writes; the program then checks clean.
