@@ -488,7 +488,10 @@ the title and appear in the backlog.
 - **Before claiming a milestone is complete**, `python tools/track.py tasks --milestone M…`
   must print nothing, or every row left must be moved to another milestone with the user's
   agreement.
-- Ids are never reused or renumbered; `new` takes the next free one.
+- Ids are never reused or renumbered; `new` takes the next free one. Free means free on every
+  branch, local or a remote's, and in every worktree's folder, files not yet committed
+  included, so two sessions filing at once on this machine never take one number. A number
+  filed on another machine and not yet pushed is not seen: pull before filing.
 - **A task whose code spans several files keeps a "Where the code is" table** near the
   top: each piece, and the file and functions that hold it ([T-0107](T-0107-design-ties-kills-clauses-compiler-placed.md)
   has one). Whoever works on it updates the table in the same change that moves the code, so

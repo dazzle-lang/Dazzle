@@ -196,9 +196,44 @@ def slug(text):
     return "-".join(ws[:6]) or "x"
 
 
+def numbers_elsewhere(prefix):
+    """The numbers of `prefix`'s files that another branch or worktree of this repository
+    has: every local branch, every remote's, and every worktree's folder as it is on disk,
+    files not yet committed included. A number taken there and not here is still taken: two
+    sessions filing tasks at once, each in its own worktree, once both took T-0658 and T-0659
+    (2026-12-15). Empty outside git, or where git cannot be run."""
+    import subprocess
+
+    folder = f"docs/{KINDS[prefix]}"
+    pattern = re.compile(rf"(?:^|/){prefix}-(\d{{4}})-")
+
+    def git(*args):
+        try:
+            out = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return out.stdout if out.returncode == 0 else ""
+
+    found = set()
+    for ref in git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes").split():
+        for name in git("ls-tree", "--name-only", ref, f"{folder}/").split("\n"):
+            m = pattern.search(name)
+            if m:
+                found.add(int(m.group(1)))
+    for line in git("worktree", "list", "--porcelain").split("\n"):
+        if line.startswith("worktree "):
+            try:
+                names = os.listdir(os.path.join(line[len("worktree "):], folder))
+            except OSError:
+                continue
+            found.update(int(m.group(1)) for m in map(pattern.search, names) if m)
+    return found
+
+
 def cmd_new(a):
     prefix = "T" if a.what == "task" else "D"
     used = [int(it["id"][2:]) for it in items(prefix) if re.match(r"[TD]-\d{4}$", it.get("id", ""))]
+    used.extend(numbers_elsewhere(prefix))
     ident = f"{prefix}-{max(used, default=0) + 1:04d}"
     if prefix == "T":
         if a.milestone not in milestones():

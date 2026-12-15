@@ -4423,3 +4423,11 @@ passed, which is how T-0568 and T-0578 reached `master`. Every row now gives `-W
 `DZ_CFLAGS` reaches the generated C and the link only, not an example's C libraries. The
 whole `dz` suite passed here with it on gcc 14 and `run.rs` and the sanitizers on clang 19;
 Apple clang and clang on Windows are first held by CI.
+
+## A new task takes a number no branch or worktree has (2026-12-15)
+
+`track.py new` took one more than the largest number in its own checkout, so on 2026-12-15
+two sessions in their own worktrees both filed T-0658 and T-0659, and one had to renumber.
+It now also reads the numbers on every local and remote branch (`git ls-tree`, nothing checked
+out) and in every worktree's folder on disk, so an uncommitted task file in another session's
+folder counts too. A number filed on another machine and not pushed is still unseen.
