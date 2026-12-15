@@ -102,7 +102,8 @@ GLES   = { cpp = "gles" }                       # GLES::DrawArrays
 
 A dependency names exactly one source: `path` for a project on disk, `git` for one fetched
 (below), `cpp` for a `[cpp.libs]` recipe's headers (§15.1), or `via` for a public dependency
-of a dependency (below). It may add `open`, `pub` and `flags`, and a `cpp` one `namespaces`.
+of a dependency (below). It may add `open`, `pub`, `export` and `flags`, and a `cpp` one
+`namespaces`.
 
 - **The key is the name.** Every file of the module reaches a dependency's exports through
   it: `rl::draw_line`, `GL::DrawArrays`. Renaming a library, or swapping one for another, is
@@ -122,6 +123,8 @@ of a dependency (below). It may add `open`, `pub` and `flags`, and a `cpp` one `
   `imgui::ImGui::Begin` in every file of the module. The key still reaches the header's
   global declarations, `imgui::ImGui_ImplSDL3_Init`. The name must not already be used in
   the module (`DZ0318`, §15.2). (D-0109)
+- **`export = ["Color", "DrawText"]` exports part of a dependency**, which stays private
+  otherwise (below).
 
 ### Finding a bare name
 
@@ -216,9 +219,38 @@ names. A `[names]` value is always a key of `[dependencies]`, never a path: `Rec
 **A private dependency cannot appear in a library's `pub` signature** (`DZ0311`): a `pub`
 function's parameters and result, a `pub` struct's `pub` fields and methods, a `pub`
 constant's or static's type. `pub fn bounds() -> native::Rectangle` in `myraylib` would hand
-its users a value whose type they cannot write. The fix is to mark `native` `pub`, or to
-return a type of the module's own. An executable has no dependents, so the rule does not
-apply to one. (D-0058)
+its users a value whose type they cannot write. The fix is to export the type (below), to
+mark `native` `pub`, or to return a type of the module's own. An executable has no
+dependents, so the rule does not apply to one. (D-0058)
+
+### Exporting part of a dependency
+
+**`export` on a dependency names declarations of it that the module exports**, while the
+dependency itself stays private. A dependent reaches each under the exporting module's name,
+as if the module declared it there:
+
+```toml
+# libs/myraylib/dazzle.toml
+[dependencies]
+native = { cpp = "raylib", export = ["Color", "Rectangle", "DrawText"] }
+```
+
+A program depending on `myraylib` as `rl` writes `rl::Color`, `rl::Rectangle{ … }` and
+`rl::DrawText(…)`, and cannot write `rl::native` or any other name of raylib's. That is what
+a wrapper wants: the library's types in its interface and its own functions in front of the
+library's (§15.2).
+
+- **An entry is a `pub` declaration of the dependency**: a type, a function, a constant or a
+  static, by its name there. One it does not have is an error on the entry (`DZ0301`).
+- **An exported name is one of the module's names**, so it is also seen bare in the module's
+  own files. One the module declares itself, or that two dependencies export, is an error on
+  the entry (`DZ0302`).
+- **An exported declaration is still its dependency's.** It is the same type, not a copy, so
+  `rl::Color` and the dependency's `Color` are one type, and a `pub` signature may use it
+  (no `DZ0311`).
+- **Exports are exported again** like the module's own declarations: a module depending on
+  `myraylib` may export `Color` from it in turn. `open`, `[names]` and `via` treat them as
+  the module's own names. (D-0174)
 
 ### `import` in a file
 

@@ -584,6 +584,10 @@ pub struct Dependency {
     pub open: bool,
     /// `pub = true`: modules depending on this one reach it as `this::alias` (spec §3.2).
     pub public: bool,
+    /// `export = ["Color", "DrawText"]`: the dependency's declarations this module exports,
+    /// which its own dependents reach under its name, `rl::Color`, though the dependency is
+    /// private (spec §3.2, D-0174).
+    pub export: Vec<(String, Span)>,
     /// The value that says where it comes from — `"../libs/math"`, `"raylib"` — which an
     /// editor makes a link (spec §17.4). The key's span for `std`, a dummy for an implicit one.
     pub source_span: Span,
@@ -600,6 +604,10 @@ pub struct CppDep {
     pub recipe_span: Span,
     pub open: bool,
     pub public: bool,
+    /// `export = ["Color", "DrawText"]`: the dependency's declarations this module exports,
+    /// which its own dependents reach under its name, `rl::Color`, though the dependency is
+    /// private (spec §3.2, D-0174).
+    pub export: Vec<(String, Span)>,
 }
 
 /// `shapes = { via = "rl::shapes" }`: a public dependency of a dependency, named here
@@ -613,6 +621,10 @@ pub struct ViaDep {
     pub path_span: Span,
     pub open: bool,
     pub public: bool,
+    /// `export = ["Color", "DrawText"]`: the dependency's declarations this module exports,
+    /// which its own dependents reach under its name, `rl::Color`, though the dependency is
+    /// private (spec §3.2, D-0174).
+    pub export: Vec<(String, Span)>,
 }
 
 /// `imgui = { cpp = "imgui", namespaces = ["ImGui"] }`: a C++ namespace of an imported
@@ -850,6 +862,7 @@ impl Workspace {
             flags: Vec::new(),
             open: dep.open,
             public: dep.public,
+            export: dep.export.clone(),
             source_span: dep.recipe_span,
         });
         id
@@ -1077,6 +1090,7 @@ pub fn load_for(
                 flags: Vec::new(),
                 open: false,
                 public: false,
+                export: Vec::new(),
                 source_span: Span::DUMMY,
             });
         }
@@ -2180,6 +2194,7 @@ impl<'a> Loader<'a> {
                 recipe_span: Span::DUMMY,
                 open: false,
                 public: false,
+                export: Vec::new(),
             }],
             // The stdlib's own: the allocators' memory tracking (spec §14.2).
             flags: vec![
@@ -2552,6 +2567,7 @@ impl<'a> Loader<'a> {
 
             let open = self.bool_field(file, key, fields, "open");
             let public = self.bool_field(file, key, fields, "pub");
+            let export = self.name_list(file, key, fields, "export", "an array of names");
             const KEYS: &[&str] = &[
                 "path",
                 "cpp",
@@ -2561,6 +2577,7 @@ impl<'a> Loader<'a> {
                 "rev",
                 "open",
                 "pub",
+                "export",
                 "flags",
                 "namespaces",
             ];
@@ -2574,8 +2591,8 @@ impl<'a> Loader<'a> {
                         .at(file, f.key_span, "not a key of a dependency")
                         .with_help(
                             "a dependency takes one of `path`, `cpp`, `via` or `git` (with \
-                             `version` or `rev`), and `open`, `pub`, `flags` and, on a `cpp` \
-                             one, `namespaces` (spec §3.2)",
+                             `version` or `rev`), and `open`, `pub`, `export`, `flags` and, on \
+                             a `cpp` one, `namespaces` (spec §3.2)",
                         ),
                     );
                 }
@@ -2625,6 +2642,7 @@ impl<'a> Loader<'a> {
                     flags: Vec::new(),
                     open,
                     public,
+                    export,
                     source_span: entry.key_span,
                 });
                 continue;
@@ -2690,6 +2708,7 @@ impl<'a> Loader<'a> {
                         recipe_span: *value_span,
                         open,
                         public,
+                        export,
                     });
                     continue;
                 }
@@ -2713,6 +2732,7 @@ impl<'a> Loader<'a> {
                         path_span: *value_span,
                         open,
                         public,
+                        export,
                     });
                     continue;
                 }
@@ -2782,6 +2802,7 @@ impl<'a> Loader<'a> {
                         flags: self.dependency_flags(file, &entry.key, fields),
                         open,
                         public,
+                        export,
                         source_span: *path_span,
                     });
                 }
@@ -3189,14 +3210,21 @@ impl<'a> Loader<'a> {
         alias: &str,
         fields: &[toml::Entry],
     ) -> Vec<(String, Span)> {
-        let Some(entry) = fields.iter().find(|f| f.key == "flags") else { return Vec::new() };
+        self.name_list(file, alias, fields, "flags", "an array of flag names")
+    }
+
+    /// A dependency's list of names, `flags` or `export`; absent is empty.
+    fn name_list(
+        &mut self,
+        file: FileId,
+        alias: &str,
+        fields: &[toml::Entry],
+        key: &str,
+        expected: &str,
+    ) -> Vec<(String, Span)> {
+        let Some(entry) = fields.iter().find(|f| f.key == key) else { return Vec::new() };
         let Value::Array(items, _) = &entry.value else {
-            self.type_error(
-                file,
-                &entry.value,
-                &format!("dependencies.{alias}.flags"),
-                "an array of flag names",
-            );
+            self.type_error(file, &entry.value, &format!("dependencies.{alias}.{key}"), expected);
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -3206,7 +3234,7 @@ impl<'a> Loader<'a> {
                 other => self.type_error(
                     file,
                     other,
-                    &format!("dependencies.{alias}.flags entry"),
+                    &format!("dependencies.{alias}.{key} entry"),
                     "a string",
                 ),
             }

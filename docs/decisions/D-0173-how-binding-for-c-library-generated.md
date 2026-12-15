@@ -39,7 +39,12 @@ clean. Writing one by hand for raylib's 600 functions is the cost this removes.
    program that uses the binding lists nothing. The review is done when the list is empty.
 5. **Programs depend on the binding, and the binding on the library**, so the library's own
    functions cannot be called around it.
-6. **Running `dz bind` again**, as the library changes, adds what is new and marks what
+6. **The binding has its own types** (the user's call, 2026-12-15): Dazzle structs for the
+   library's plain ones, `Vector2`, `Color`, `Rectangle`, which the binding converts at each
+   call. So they can have operators and methods, `+`, a hash, `dot`, `normalize`, and the
+   binding can wrap `Image` or `Sound` under their own names. A type the binding has no reason
+   to copy may be exported from the library as it is (D-0174).
+7. **Running `dz bind` again**, as the library changes, adds what is new and marks what
    changed, and never overwrites what a person wrote.
 
 Raylib's `Texture2D` holds only numbers, a GPU id and sizes, so by rule 2 it is plain data

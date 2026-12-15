@@ -1,0 +1,4 @@
+/// Its own `area`, so exporting geo's too would give one name two declarations.
+pub fn area() -> i32 {
+    return geo::area(1, 2) as i32
+}

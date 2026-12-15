@@ -2298,10 +2298,8 @@ impl<'a> Query<'a> {
         }
         // In the order a bare name is looked for (spec §3.2), so the one it means takes the
         // single slot a label gets.
-        if let Some(scope) = self.res.scopes.get(&module) {
-            for &s in scope.items.values() {
-                self.symbol_completion(s, out);
-            }
+        for (_, s) in self.res.module_items(module) {
+            self.symbol_completion(s, out);
         }
         if let Some(imports) = self.res.imports.get(&file) {
             for &s in imports.unqualified.values() {
@@ -2335,11 +2333,11 @@ impl<'a> Query<'a> {
 
     /// What `module` exports that `viewer` may name, in a stable order.
     fn exports(&self, module: ModuleId, viewer: ModuleId) -> Vec<SymbolId> {
-        let Some(scope) = self.res.scopes.get(&module) else { return Vec::new() };
-        let mut out: Vec<SymbolId> = scope
-            .items
-            .values()
-            .copied()
+        let mut out: Vec<SymbolId> = self
+            .res
+            .module_items(module)
+            .into_iter()
+            .map(|(_, s)| s)
             .filter(|s| {
                 let sym = self.res.symbol(*s);
                 dz_resolve::visible_from(sym.vis, sym.module, viewer)

@@ -1,0 +1,4 @@
+/// An exported type in a public signature: dependents can name it, so this is no DZ0311.
+pub fn wrap(id: i32) -> hidden::Handle {
+    return hidden::Handle{ id: id }
+}

@@ -1,0 +1,13 @@
+[module]
+name    = "badexport"
+version = "0.1.0"
+sources = ["src/**/*.dz"]
+
+# Each mistake an export list can make, once: a name the dependency does not have, and one
+# this module already declares (D-0174).
+[dependencies]
+std = { open = true }
+geo = { path = "../../../opened/libs/geo", export = ["Colour", "area"] }
+
+[build]
+output = "static-lib"

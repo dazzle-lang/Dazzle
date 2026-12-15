@@ -51,9 +51,15 @@ fn each_mistake_is_one_error_where_it_is_made() {
     want.sort();
     assert_eq!(errors_in(&a, "conflict.dz"), want, "{rendered}");
     assert_eq!(errors_in(&a, "leaky.dz"), vec![codes::PRIVATE_DEPENDENCY_IN_PUBLIC], "{rendered}");
+    // An export list's mistakes are its manifest's, and a name not exported is the use's
+    // (D-0174).
+    let mut manifest = vec![codes::UNRESOLVED_NAME, codes::DUPLICATE_DEFINITION];
+    manifest.sort();
+    assert_eq!(errors_in(&a, "dazzle.toml"), manifest, "{rendered}");
+    assert_eq!(errors_in(&a, "exports.dz"), vec![codes::UNRESOLVED_NAME], "{rendered}");
     // Nothing anywhere else: no cascade into the libraries or the manifests.
     let total = a.diags.iter().filter(|d| d.severity == Severity::Error).count();
-    assert_eq!(total, 4, "{rendered}");
+    assert_eq!(total, 7, "{rendered}");
 }
 
 #[test]
@@ -66,8 +72,10 @@ fn the_help_writes_the_fix() {
     // A private name is explained, not suggested back as its own spelling.
     assert!(!rendered.contains("did you mean `secret`"), "{rendered}");
     assert!(rendered.contains("module `geo` has a `secret`"), "{rendered}");
-    // A private dependency says which key to make public.
+    // A private dependency's type says how to export it, and which key to make public.
+    assert!(rendered.contains("`export = [\"Handle\"]` on `hidden`"), "{rendered}");
     assert!(rendered.contains("mark `hidden` `pub = true`"), "{rendered}");
+    assert!(rendered.contains("`geo` exports no `Colour`"), "{rendered}");
 }
 
 /// A dependency nothing names is a warning on its manifest line (spec §3.2) — and one that

@@ -1,0 +1,5 @@
+// A name a dependency did not export, though its own dependency has it (D-0174).
+fn not_exported() -> f32 {
+    let v = badexport::Vec3{ x: 1, y: 2, z: 3 }
+    return v.x
+}

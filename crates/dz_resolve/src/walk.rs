@@ -1417,6 +1417,13 @@ impl<'a, 'w> Walker<'a, 'w> {
         // Everything a dependent can reach: the public dependencies, and theirs.
         let mut reachable: Vec<ModuleId> = Vec::new();
         let mut stack = vec![self.module];
+        // What this module, or a public dependency of it, exports (D-0174).
+        let exported = |m: ModuleId| {
+            self.r.names.get(&m).is_some_and(|n| n.exported.values().any(|s| *s == sym))
+        };
+        if exported(self.module) {
+            return;
+        }
         while let Some(m) = stack.pop() {
             let public: Vec<ModuleId> = self
                 .r
@@ -1431,7 +1438,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
             }
         }
-        if reachable.contains(&owner) {
+        if reachable.contains(&owner) || reachable.iter().any(|m| exported(*m)) {
             return;
         }
         let key = self
@@ -1451,8 +1458,10 @@ impl<'a, 'w> Walker<'a, 'w> {
             )
             .at(file, span, "modules that use this one cannot name this type")
             .with_help(format!(
-                "mark `{key}` `pub = true` in dazzle.toml to make it part of this module's \
-                 interface, or use a type of the module's own here (spec §3.2)"
+                "export it: `export = [\"{ty}\"]` on `{key}` in dazzle.toml makes `{ty}` part \
+                 of this module's interface and nothing else of `{key}`; or mark `{key}` `pub = \
+                 true` to make all of it part, or use a type of the module's own here (spec \
+                 §3.2)"
             )),
         );
     }
@@ -1702,12 +1711,8 @@ impl<'a, 'w> Walker<'a, 'w> {
 
     fn unknown_member_of_module(&mut self, target: ModuleId, name: &str, span: Span) {
         let module_name = self.ws.module(target).name.clone();
-        let candidates: Vec<String> = self
-            .r
-            .scopes
-            .get(&target)
-            .map(|s| s.items.keys().cloned().collect())
-            .unwrap_or_default();
+        let candidates: Vec<String> =
+            self.r.module_items(target).into_iter().map(|(n, _)| n.to_owned()).collect();
         let suggestion = closest(name, candidates.iter().map(String::as_str));
         let file = self.file;
         let mut d = Diagnostic::error(
@@ -1750,24 +1755,19 @@ impl<'a, 'w> Walker<'a, 'w> {
             PathUse::Value => "value",
         };
 
-        let mut candidates: Vec<String> = self
-            .r
-            .scopes
-            .get(&self.module)
-            .map(|s| s.items.keys().cloned().collect())
-            .unwrap_or_default();
+        let mut candidates: Vec<String> =
+            self.r.module_items(self.module).into_iter().map(|(n, _)| n.to_owned()).collect();
         candidates.extend(self.module_aliases.keys().cloned());
         candidates.extend(self.unqualified.keys().cloned());
         // An opened module's exports; a private name of the same spelling is noted instead,
         // since suggesting the very name that was written would help nobody.
         let mut hidden_in: Option<String> = None;
         for m in &self.opened_modules() {
-            let Some(scope) = self.r.scopes.get(m) else { continue };
-            for (item, id) in &scope.items {
-                let s = self.r.symbol(*id);
+            for (item, id) in self.r.module_items(*m) {
+                let s = self.r.symbol(id);
                 if visible_from(s.vis, s.module, self.module) {
-                    candidates.push(item.clone());
-                } else if *item == name.name {
+                    candidates.push(item.to_owned());
+                } else if item == name.name {
                     hidden_in = Some(self.ws.module(*m).name.clone());
                 }
             }

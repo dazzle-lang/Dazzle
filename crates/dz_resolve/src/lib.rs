@@ -219,6 +219,9 @@ pub struct ModuleNames {
     pub picks: HashMap<String, SymbolId>,
     /// The dependencies with `pub = true`: what a dependent reaches as `key::name`.
     pub public: HashMap<String, ModuleId>,
+    /// `export = ["Color"]` on a dependency: its declarations this module exports, which a
+    /// dependent reaches under this module's name as if it were declared here (D-0174).
+    pub exported: HashMap<String, SymbolId>,
 }
 
 /// What a bare name finds among a file's opened modules.
@@ -316,8 +319,20 @@ impl Resolution {
         })
     }
 
+    /// Every name a dependent may write after `module::`: what it declares, and what it
+    /// exports from a dependency (D-0174). The order is the maps', so sort what is shown.
+    pub fn module_items(&self, module: ModuleId) -> Vec<(&str, SymbolId)> {
+        let own = self.scopes.get(&module).into_iter().flat_map(|s| s.items.iter());
+        let exported = self.names.get(&module).into_iter().flat_map(|n| n.exported.iter());
+        own.chain(exported).map(|(n, s)| (n.as_str(), *s)).collect()
+    }
+
+    /// A name `module` declares, or one it exports from a dependency (D-0174).
     pub fn lookup(&self, module: ModuleId, name: &str) -> Option<SymbolId> {
-        self.scopes.get(&module)?.items.get(name).copied()
+        if let Some(sym) = self.scopes.get(&module)?.items.get(name) {
+            return Some(*sym);
+        }
+        self.names.get(&module)?.exported.get(name).copied()
     }
 
     /// A name declared inside a C++ namespace (spec §15.2).
@@ -828,8 +843,71 @@ fn module_names(r: &mut Resolution, ws: &Workspace, module: ModuleId) {
             ),
         }
     }
+    export_names(r, m, &mut names);
     lift_namespaces(r, m, &mut names);
     r.names.insert(module, names);
+}
+
+/// `native = { cpp = "raylib", export = ["Color"] }`: each name is a public declaration of
+/// the dependency, which this module's dependents reach under its name, `rl::Color`, though
+/// the dependency is private (spec §3.2, D-0174). After the dependencies' own names, so what
+/// a dependency exports may be exported again.
+fn export_names(r: &mut Resolution, m: &dz_project::Module, names: &mut ModuleNames) {
+    let lists = m
+        .deps
+        .iter()
+        .filter(|d| !d.implicit)
+        .map(|d| (&d.alias, &d.export))
+        .chain(m.via_deps.iter().map(|v| (&v.alias, &v.export)));
+    let lists: Vec<(String, Vec<(String, Span)>)> =
+        lists.filter(|(_, e)| !e.is_empty()).map(|(k, e)| (k.clone(), e.clone())).collect();
+    for (key, export) in lists {
+        let Some(&dep) = names.deps.get(&key) else { continue };
+        r.used_deps.insert((m.id, key.clone()));
+        for (name, span) in export {
+            let sym = r.lookup(dep, &name).filter(|s| {
+                let s = r.symbol(*s);
+                visible_from(s.vis, s.module, m.id)
+            });
+            let Some(sym) = sym else {
+                r.diagnostics.push(
+                    Diagnostic::error(
+                        codes::UNRESOLVED_NAME,
+                        format!("`{key}` exports no `{name}`"),
+                    )
+                    .at(m.manifest, span, "not a public declaration of that dependency")
+                    .with_help(
+                        "`export` names declarations of the dependency, a type, function, \
+                         constant or static, which this module's dependents then reach under \
+                         its name (spec §3.2)",
+                    ),
+                );
+                continue;
+            };
+            let own = r.scopes.get(&m.id).is_some_and(|s| s.items.contains_key(&name));
+            let twice = names.exported.get(&name).is_some_and(|s| *s != sym);
+            if own || twice {
+                let why = if own {
+                    format!("`{}` declares a `{name}` of its own", m.name)
+                } else {
+                    format!("another dependency's `{name}` is already exported")
+                };
+                r.diagnostics.push(
+                    Diagnostic::error(
+                        codes::DUPLICATE_DEFINITION,
+                        format!("`{name}` is exported, and the name is taken"),
+                    )
+                    .at(m.manifest, span, why)
+                    .with_help(
+                        "a dependent reaches what a module exports under the module's name, \
+                         beside what it declares, so each name is one declaration (spec §3.2)",
+                    ),
+                );
+                continue;
+            }
+            names.exported.insert(name, sym);
+        }
+    }
 }
 
 /// `imgui = { cpp = "imgui", namespaces = ["ImGui"] }`: each namespace becomes a bare name

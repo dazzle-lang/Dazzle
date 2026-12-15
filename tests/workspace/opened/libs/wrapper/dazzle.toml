@@ -1,0 +1,14 @@
+[module]
+name    = "wrapper"
+version = "0.1.0"
+sources = ["src/**/*.dz"]
+
+# Two private dependencies, each with part of it exported: dependents reach `Handle` and
+# `area` as `wrapper::Handle` and `wrapper::area`, and nothing else of either (D-0174).
+[dependencies]
+std    = { open = true }
+hidden = { path = "../hidden", export = ["Handle"] }
+geo    = { path = "../geo", export = ["area"] }
+
+[build]
+output = "static-lib"

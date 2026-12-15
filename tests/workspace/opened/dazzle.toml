@@ -10,6 +10,7 @@ geo    = { path = "libs/geo", open = true }
 phys   = { path = "libs/phys", open = true }
 meters = { via = "phys::units", open = true }
 audio  = { path = "libs/audio" }         # not opened: audio::play_sound
+wrapper = { path = "libs/wrapper" }    # exports part of its private dependencies
 
 # Both opened libraries export `Color`; this module means phys's wherever it is bare.
 [names]

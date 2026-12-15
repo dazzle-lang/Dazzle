@@ -1,0 +1,9 @@
+// What a dependency exports from its private dependencies (spec §3.2, D-0174).
+
+/// An exported type, returned and built under the exporting module's name, and an exported
+/// function called under it.
+fn exported() -> i32 {
+    let h: wrapper::Handle = wrapper::wrap(3)
+    let made = wrapper::Handle{ id: 4 }
+    return h.id + made.id + (wrapper::area(1, 2) as i32)
+}
