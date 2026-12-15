@@ -3,6 +3,17 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A region's first chunk is 32 KiB on the web (T-0673)
+
+On the web regions cost the roguelike's frame loop 2.6 MiB of peak, 15%, and bought no
+speed: measured with the memory growing 64 KiB at a time, since Emscripten grows it in steps
+of a fifth and the 20% first seen was one step. With no region stack there, a region's first
+chunk is a `malloc` of at least 64 KiB, which a region of a few hundred bytes holds whole.
+It is 32 KiB on the web now: the roguelike 0.9 MiB lower and `server`'s median 5.9 MiB, at
+the same speed. Giving every chunk back to the heap would have saved more and cost `server`
+three times its time, a threaded page's `malloc` taking a lock; 16 KiB cost `short_threads`
+12%. The desktop's code is unchanged.
+
 ## The Mac's release carries LLVM's libclang too, for the web (T-0672)
 
 The macOS archive now carries LLVM 23.1.5's `libclang.dylib`, which needs nothing outside
@@ -31,8 +42,8 @@ saves, the hall of fame and the eight games side by side included. Two things it
 browser keeps the function keys, so F5, the game's save, reloaded the page: the user chose
 that the game use letters, the same on every system, rather than `dz` taking keys from the
 browser. And a file written by a thread was not kept, since `web_saves.js` ran in the thread's
-Web Worker: it now runs on the main thread. Measured on the web, regions halve the frame
-loop's time and add a fifth to its peak, filed as T-0673.
+Web Worker: it now runs on the main thread. Measured on the web, regions added a fifth to
+the frame loop's peak, filed as T-0673 (which found the time unchanged, not halved).
 
 ## C++ headers for the web, with the libclang a release bundles (T-0661)
 

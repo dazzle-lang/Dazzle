@@ -482,10 +482,6 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (1 open)
-
-- **[T-0673](tasks/T-0673-on-web-regions-add-fifth-roguelike.md)** On the web, regions add a fifth to roguelike_frames' peak · bug, memory
-
 ## M19 — Threads (3 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency

@@ -17,8 +17,19 @@ const SCOPE_LARGE_HEADER: usize = 32
 /// below `SCOPE_LARGE`'s (T-0398).
 const SCOPE_CLASSES: usize = 48
 
-/// The smallest chunk a region asks the pool for.
-const SCOPE_CHUNK: usize = 65536
+#if OS_WEB {
+    /// The smallest chunk a region asks the pool for. Half the desktop's on the web,
+    /// where every region takes its chunks from the heap and each is memory the page holds:
+    /// a region of a few hundred bytes held 64 KiB, and the roguelike's frame loop peaked
+    /// 2.6 MiB over its build without regions (T-0673). On a stack a chunk grows by
+    /// `SCOPE_STEP` as it is used, so the size matters only where the stack is not used.
+    /// Not smaller: at 16 KiB a thread's list of a thousand numbers, which grows past 16 KiB
+    /// on its way to 8, took a second chunk, and `short_threads` ran 12% slower.
+    const SCOPE_CHUNK: usize = 32768
+} #else {
+    /// The smallest chunk a region asks the pool for: see the web's.
+    const SCOPE_CHUNK: usize = 65536
+}
 
 /// What a segment of the region stack is made or grown by at least.
 const SCOPE_STEP: usize = 16384

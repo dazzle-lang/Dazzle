@@ -60,8 +60,10 @@ WebAssembly memory at exit (under Node 26, Emscripten 7.0.5), and on Linux with 
 | Web | 11.86 s, 19.3 MiB | 6.07 s, 23.1 MiB |
 | Desktop | 3.98 s, 12.6 MiB | 4.11 s, 11.9 MiB |
 
-The same checksum in all four. On the web regions halve the time and add 20% to the peak,
-past the user's cap for memory bought with speed: T-0673.
+The same checksum in all four. On the web regions added 20% to the peak, past the user's cap
+for memory bought with speed: T-0673. (That they halved the time was wrong: measured again
+for T-0673, the web's time is the same with regions and without, and the peak a size the
+memory grows in steps of a fifth, so the 20% was one step. T-0673 has the measurement.)
 
 **Tested.** `every_web_example_builds_for_the_web` (CI's `web` job) builds breakout and the
 roguelike for the web; `roguelike_sim`, its rules without a window, runs in the web corpus
