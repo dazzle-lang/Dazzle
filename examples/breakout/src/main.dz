@@ -39,7 +39,7 @@ fn draw(g: &Game, best: i32) {
         rl::draw_rectangle_rec(to_rl(&b.rect), brick_color(b.points, b.hits))
     }
     rl::draw_rectangle_rec(to_rl(&g.paddle), rl::RAYWHITE)
-    rl::draw_circle_v(rl::Vector2{ x: g.ball.x, y: g.ball.y }, g.radius, rl::GOLD)
+    rl::draw_circle_v(rl::Vector2::from_vec2(g.ball), g.radius, rl::GOLD)
 
     let hud = format!("Score {}   Lives {}   Best {}", g.score, g.lives, best)
     rl::draw_text(hud.as_cstr(), 10, 12, 24, rl::LIGHTGRAY)

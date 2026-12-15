@@ -1307,6 +1307,36 @@ fn every_example_builds() {
     }
 }
 
+/// Every binding under `bindings/` checks with nothing but what awaits review, and passes its
+/// own tests: raylib's vector methods, which need no window (T-0685, spec §15.2).
+#[test]
+fn every_binding_checks_and_passes_its_tests() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(repo_root().join("bindings")) else { return };
+    let mut found: Vec<PathBuf> =
+        entries.flatten().map(|e| e.path()).filter(|p| p.join("dazzle.toml").exists()).collect();
+    found.sort();
+    assert!(!found.is_empty(), "expected raylib's binding under bindings/");
+    for dir in found {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success() && !said.contains("error["), "{name}: {said}");
+        let other = said.matches("warning[").count() - said.matches("warning[DZ0328]").count();
+        assert_eq!(other, 0, "{name}: a warning other than one awaiting review\n{said}");
+        let out = Command::new(dz()).args(["test", dir.to_str().unwrap()]).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{name}: dz test failed\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
 /// Every example whose library has a recipe for the web builds for the web (T-0504, T-0506):
 /// breakout and the roguelike, raylib through Emscripten, the roguelike with threads. Ignored
 /// without Emscripten, and run by CI's `web` job; what each does in a page was checked by

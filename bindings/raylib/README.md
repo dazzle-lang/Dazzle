@@ -20,6 +20,9 @@ raylib itself is this module's private dependency, `native`, built by `dz` from 
   and a shader are freed through the window's GL context, and a sound and a music stream
   through the audio device, so one still in scope after `close_window` or
   `close_audio_device` is left to the process's end rather than freed through what is gone.
+- **`Vector2` and `Vector3` have operators and `std`'s math**, `a + b`, `v.normalized()`,
+  `v.to_vec2()`, and `Rectangle` and `Color` a few methods, in [`src/vector.dz`](src/vector.dz),
+  written by hand and tested by `dz test bindings/raylib`.
 - **A C `long` is an `i64`**, which holds it on every system: it is 32 bits on Windows and
   the web, and 64 elsewhere.
 

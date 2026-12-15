@@ -1,0 +1,208 @@
+// The binding's own vectors, colour and rectangle, given what Dazzle code wants of them
+// (D-0173 point 6). Written by hand, not by `dz bind`, which keeps this file when it runs
+// again. The vectors' math is `std`'s `Vec2` and `Vec3`, under the same names.
+
+impl Vector2 {
+    /// `Vector2{ x: 0.0, y: 0.0 }`.
+    pub fn zero() -> Vector2 {
+        return Vector2{ x: 0.0, y: 0.0 }
+    }
+
+    /// `std`'s vector, for what this one does not do.
+    pub fn to_vec2(&self) -> Vec2 {
+        return Vec2{ x: x, y: y }
+    }
+
+    pub fn from_vec2(v: Vec2) -> Vector2 {
+        return Vector2{ x: v.x, y: v.y }
+    }
+
+    pub fn dot(&self, rhs: Vector2) -> f32 {
+        return x * rhs.x + y * rhs.y
+    }
+
+    pub fn length_squared(&self) -> f32 {
+        return self.dot(Vector2{ x: x, y: y })
+    }
+
+    pub fn length(&self) -> f32 {
+        return self.to_vec2().length()
+    }
+
+    /// As long as one, in the same direction; the zero vector stays zero.
+    pub fn normalized(&self) -> Vector2 {
+        return Vector2::from_vec2(self.to_vec2().normalized())
+    }
+
+    pub fn distance(&self, to: Vector2) -> f32 {
+        return self.to_vec2().distance(to.to_vec2())
+    }
+
+    /// `t` of the way to `to`: itself at 0, `to` at 1.
+    pub fn lerp(&self, to: Vector2, t: f32) -> Vector2 {
+        return Vector2::from_vec2(self.to_vec2().lerp(to.to_vec2(), t))
+    }
+
+    /// Turned by `angle` radians, counterclockwise as raylib's y axis points down.
+    pub fn rotated(&self, angle: f32) -> Vector2 {
+        return Vector2::from_vec2(self.to_vec2().rotated(angle))
+    }
+}
+
+impl Add for Vector2 {
+    type Output = Vector2
+    fn add(&self, rhs: Vector2) -> Vector2 {
+        return Vector2{ x: x + rhs.x, y: y + rhs.y }
+    }
+}
+
+impl Sub for Vector2 {
+    type Output = Vector2
+    fn sub(&self, rhs: Vector2) -> Vector2 {
+        return Vector2{ x: x - rhs.x, y: y - rhs.y }
+    }
+}
+
+impl Mul<f32> for Vector2 {
+    type Output = Vector2
+    fn mul(&self, rhs: f32) -> Vector2 {
+        return Vector2{ x: x * rhs, y: y * rhs }
+    }
+}
+
+impl Div<f32> for Vector2 {
+    type Output = Vector2
+    fn div(&self, rhs: f32) -> Vector2 {
+        return Vector2{ x: x / rhs, y: y / rhs }
+    }
+}
+
+impl Neg for Vector2 {
+    type Output = Vector2
+    fn neg(&self) -> Vector2 {
+        return Vector2{ x: -x, y: -y }
+    }
+}
+
+impl Eq for Vector2 {
+    fn eq(&self, rhs: &Vector2) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+impl Vector3 {
+    pub fn zero() -> Vector3 {
+        return Vector3{ x: 0.0, y: 0.0, z: 0.0 }
+    }
+
+    /// `std`'s vector, for what this one does not do.
+    pub fn to_vec3(&self) -> Vec3 {
+        return Vec3{ x: x, y: y, z: z }
+    }
+
+    pub fn from_vec3(v: Vec3) -> Vector3 {
+        return Vector3{ x: v.x, y: v.y, z: v.z }
+    }
+
+    pub fn dot(&self, rhs: Vector3) -> f32 {
+        return x * rhs.x + y * rhs.y + z * rhs.z
+    }
+
+    pub fn cross(&self, rhs: Vector3) -> Vector3 {
+        return Vector3::from_vec3(self.to_vec3().cross(rhs.to_vec3()))
+    }
+
+    pub fn length_squared(&self) -> f32 {
+        return self.dot(Vector3{ x: x, y: y, z: z })
+    }
+
+    pub fn length(&self) -> f32 {
+        return self.to_vec3().length()
+    }
+
+    /// As long as one, in the same direction; the zero vector stays zero.
+    pub fn normalized(&self) -> Vector3 {
+        return Vector3::from_vec3(self.to_vec3().normalized())
+    }
+
+    pub fn distance(&self, to: Vector3) -> f32 {
+        return self.to_vec3().distance(to.to_vec3())
+    }
+
+    /// `t` of the way to `to`: itself at 0, `to` at 1.
+    pub fn lerp(&self, to: Vector3, t: f32) -> Vector3 {
+        return Vector3::from_vec3(self.to_vec3().lerp(to.to_vec3(), t))
+    }
+}
+
+impl Add for Vector3 {
+    type Output = Vector3
+    fn add(&self, rhs: Vector3) -> Vector3 {
+        return Vector3{ x: x + rhs.x, y: y + rhs.y, z: z + rhs.z }
+    }
+}
+
+impl Sub for Vector3 {
+    type Output = Vector3
+    fn sub(&self, rhs: Vector3) -> Vector3 {
+        return Vector3{ x: x - rhs.x, y: y - rhs.y, z: z - rhs.z }
+    }
+}
+
+impl Mul<f32> for Vector3 {
+    type Output = Vector3
+    fn mul(&self, rhs: f32) -> Vector3 {
+        return Vector3{ x: x * rhs, y: y * rhs, z: z * rhs }
+    }
+}
+
+impl Div<f32> for Vector3 {
+    type Output = Vector3
+    fn div(&self, rhs: f32) -> Vector3 {
+        return Vector3{ x: x / rhs, y: y / rhs, z: z / rhs }
+    }
+}
+
+impl Neg for Vector3 {
+    type Output = Vector3
+    fn neg(&self) -> Vector3 {
+        return Vector3{ x: -x, y: -y, z: -z }
+    }
+}
+
+impl Eq for Vector3 {
+    fn eq(&self, rhs: &Vector3) -> bool {
+        return x == rhs.x && y == rhs.y && z == rhs.z
+    }
+}
+
+impl Color {
+    /// The same colour, with `alpha` of it showing: 0 is clear, 1 as it is.
+    pub fn fade(&self, alpha: f32) -> Color {
+        let shown = alpha.clamp(0.0, 1.0) * a as f32
+        return Color{ r: r, g: g, b: b, a: shown as u8 }
+    }
+}
+
+impl Eq for Color {
+    fn eq(&self, rhs: &Color) -> bool {
+        return r == rhs.r && g == rhs.g && b == rhs.b && a == rhs.a
+    }
+}
+
+impl Rectangle {
+    /// Whether `point` is inside it, its left and top edges included.
+    pub fn contains(&self, point: Vector2) -> bool {
+        return point.x >= x && point.x < x + width && point.y >= y && point.y < y + height
+    }
+
+    /// Whether the two share any area; touching edges do not.
+    pub fn overlaps(&self, other: Rectangle) -> bool {
+        let across = x < other.x + other.width && other.x < x + width
+        return across && y < other.y + other.height && other.y < y + height
+    }
+
+    pub fn center(&self) -> Vector2 {
+        return Vector2{ x: x + width / 2.0, y: y + height / 2.0 }
+    }
+}

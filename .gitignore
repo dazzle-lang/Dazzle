@@ -14,6 +14,8 @@
 # was first built — and a rule alone never untracks: the files already in the index had to
 # be removed with `git rm --cached` before this could take effect.
 /examples/**/build/
+# And the bindings, which `dz check` and `dz test` build in place too.
+/bindings/**/build/
 # What `examples/stb` renders when it runs; its README shows a copy, `screenshot.png`.
 /examples/stb/render.png
 # The Rust half of a benchmark, when cargo is run in it rather than by tools/bench_programs.py.
