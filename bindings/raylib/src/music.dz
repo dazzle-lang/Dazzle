@@ -1,0 +1,145 @@
+/// A music stream from a file, freed when it goes out of scope (`UnloadMusicStream`).
+///
+/// Once `close_audio_device` has run it is not freed: the device, which held it, is gone.
+pub struct Music {
+    pub(module) m: native::Music
+}
+
+impl Music {
+    pub fn frame_count(&self) -> u32 {
+        return m.frameCount
+    }
+
+    pub fn looping(&self) -> bool {
+        return m.looping
+    }
+
+    /// Whether it starts again when it ends, which it does unless told not to.
+    pub fn set_looping(&mut self, looping: bool) {
+        m.looping = looping
+    }
+
+    /// Load music stream from file
+    ///
+    /// The library's `LoadMusicStream`.
+    #[main_thread]
+    pub fn load(file_name: &cstr) -> Music {
+        return Music{ m: native::LoadMusicStream(file_name) }
+    }
+
+    /// Checks if a music stream is valid (context and buffers initialized)
+    ///
+    /// The library's `IsMusicValid`.
+    #[main_thread]
+    pub fn is_valid(&self) -> bool {
+        return native::IsMusicValid(m)
+    }
+
+    /// Start music playing
+    ///
+    /// The library's `PlayMusicStream`.
+    #[main_thread]
+    pub fn play(&self) {
+        native::PlayMusicStream(m)
+    }
+
+    /// Check if music is playing
+    ///
+    /// The library's `IsMusicStreamPlaying`.
+    #[main_thread]
+    pub fn is_playing(&self) -> bool {
+        return native::IsMusicStreamPlaying(m)
+    }
+
+    /// Updates buffers for music streaming
+    ///
+    /// The library's `UpdateMusicStream`.
+    #[main_thread]
+    pub fn update(&self) {
+        native::UpdateMusicStream(m)
+    }
+
+    /// Stop music playing
+    ///
+    /// The library's `StopMusicStream`.
+    #[main_thread]
+    pub fn stop(&self) {
+        native::StopMusicStream(m)
+    }
+
+    /// Pause music playing
+    ///
+    /// The library's `PauseMusicStream`.
+    #[main_thread]
+    pub fn pause(&self) {
+        native::PauseMusicStream(m)
+    }
+
+    /// Resume playing paused music
+    ///
+    /// The library's `ResumeMusicStream`.
+    #[main_thread]
+    pub fn resume(&self) {
+        native::ResumeMusicStream(m)
+    }
+
+    /// Seek music to a position (in seconds)
+    ///
+    /// The library's `SeekMusicStream`.
+    #[main_thread]
+    pub fn seek(&self, position: f32) {
+        native::SeekMusicStream(m, position)
+    }
+
+    /// Set volume for music (1.0 is max level)
+    ///
+    /// The library's `SetMusicVolume`.
+    #[main_thread]
+    pub fn set_volume(&self, volume: f32) {
+        native::SetMusicVolume(m, volume)
+    }
+
+    /// Set pitch for a music (1.0 is base level)
+    ///
+    /// The library's `SetMusicPitch`.
+    #[main_thread]
+    pub fn set_pitch(&self, pitch: f32) {
+        native::SetMusicPitch(m, pitch)
+    }
+
+    /// Set pan for a music (-1.0 left, 0.0 center, 1.0 right)
+    ///
+    /// The library's `SetMusicPan`.
+    #[main_thread]
+    pub fn set_pan(&self, pan: f32) {
+        native::SetMusicPan(m, pan)
+    }
+
+    /// Get music time length (in seconds)
+    ///
+    /// The library's `GetMusicTimeLength`.
+    #[main_thread]
+    pub fn get_time_length(&self) -> f32 {
+        return native::GetMusicTimeLength(m)
+    }
+
+    /// Get current music time played (in seconds)
+    ///
+    /// The library's `GetMusicTimePlayed`.
+    #[main_thread]
+    pub fn get_time_played(&self) -> f32 {
+        return native::GetMusicTimePlayed(m)
+    }
+}
+
+impl Drop for Music {
+    /// Unload music stream
+    ///
+    /// The library's `UnloadMusicStream`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if native::IsAudioDeviceReady() {
+            native::UnloadMusicStream(m)
+        }
+    }
+}

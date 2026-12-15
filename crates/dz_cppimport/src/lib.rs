@@ -563,10 +563,31 @@ impl ConstValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Eq, Serialize, Deserialize)]
 pub struct CInt {
     pub bits: u8,
     pub signed: bool,
+    /// C's `long` and `unsigned long`, whose width is the target's: 32 bits on Windows and the
+    /// web, 64 on Linux and macOS. `bits` is this target's. What is written for every target,
+    /// a binding (§15.2), cannot name one width for it.
+    #[serde(default)]
+    pub varies: bool,
+}
+
+/// Two integers are one type when they are on this target: `long` and `long long` are both
+/// 64 bits on Linux, and one `std::vector` instance (`varies` is about other targets).
+/// Written as it is compared, since an instance's arguments are told apart by this text:
+/// `std::vector<long>` and `std::vector<long long>` are one instance where both are 64 bits.
+impl std::fmt::Debug for CInt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CInt").field("bits", &self.bits).field("signed", &self.signed).finish()
+    }
+}
+
+impl PartialEq for CInt {
+    fn eq(&self, other: &Self) -> bool {
+        self.bits == other.bits && self.signed == other.signed
+    }
 }
 
 /// A C type, in the terms Dazzle maps it to (spec §15.2).

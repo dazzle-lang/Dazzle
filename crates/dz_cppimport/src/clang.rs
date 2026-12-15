@@ -2408,7 +2408,7 @@ impl Walker {
                 Pending::Lt if has(&self.decls, at, Operator::Cmp) => None,
                 Pending::Lt => {
                     let mut m = p.method.clone();
-                    m.ret = CType::Int(CInt { bits: 8, signed: true });
+                    m.ret = CType::Int(CInt { bits: 8, signed: true, varies: false });
                     m.ret_cast = false;
                     m.receiver = Some(Receiver::Ref);
                     m.op = Some(Operator::Cmp);
@@ -2789,7 +2789,7 @@ impl Walker {
         let loc = Loc { end: loc.start + name.len() as u32, ..loc };
         let backing = match self.map_type(clang_getEnumDeclIntegerType(c)) {
             CType::Int(i) => i,
-            _ => CInt { bits: 32, signed: true },
+            _ => CInt { bits: 32, signed: true, varies: false },
         };
         let scoped = clang_EnumDecl_isScoped(c) != 0;
         let mut variants = Vec::new();
@@ -3239,13 +3239,22 @@ impl Walker {
             }
             CXType_Typedef => {
                 let name = string(clang_getCursorSpelling(clang_getTypeDeclaration(t)));
-                return size_type(&name)
-                    .unwrap_or_else(|| self.map_type(clang_getCanonicalType(t)));
+                let mapped =
+                    size_type(&name).unwrap_or_else(|| self.map_type(clang_getCanonicalType(t)));
+                // `int64_t` is a `long` on Linux, and 64 bits everywhere: its name fixes it.
+                return match mapped {
+                    CType::Int(int) if fixed_width(&name) => {
+                        CType::Int(CInt { varies: false, ..int })
+                    }
+                    other => other,
+                };
             }
             _ => {}
         }
-        let int =
-            |signed: bool| CType::Int(CInt { bits: (clang_Type_getSizeOf(t) * 8) as u8, signed });
+        let varies = matches!(t.kind, CXType_Long | CXType_ULong);
+        let int = |signed: bool| {
+            CType::Int(CInt { bits: (clang_Type_getSizeOf(t) * 8) as u8, signed, varies })
+        };
         match t.kind {
             CXType_Void => CType::Void,
             CXType_Bool => CType::Bool,
@@ -3705,6 +3714,18 @@ unsafe fn string(s: CXString) -> String {
 
 /// `size_t` and `uintptr_t` (unsigned), `ptrdiff_t`, `intptr_t` and `ssize_t` (signed), by
 /// the typedef's name: Dazzle's `usize` and `isize`, whatever width they have here.
+/// `<stdint.h>`'s names of a width, which is the same on every target whatever C type they
+/// are on this one.
+fn fixed_width(name: &str) -> bool {
+    let name = name.strip_prefix("__").unwrap_or(name);
+    let digits = name
+        .strip_prefix("uint")
+        .or_else(|| name.strip_prefix("int"))
+        .and_then(|rest| rest.strip_suffix("_t"))
+        .map(|rest| rest.strip_prefix("_least").or(rest.strip_prefix("_fast")).unwrap_or(rest));
+    matches!(digits, Some("8" | "16" | "32" | "64"))
+}
+
 fn size_type(name: &str) -> Option<CType> {
     match name {
         "size_t" | "uintptr_t" => Some(CType::Size { signed: false }),

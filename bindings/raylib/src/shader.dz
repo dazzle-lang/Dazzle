@@ -1,0 +1,89 @@
+/// A shader program on the GPU, freed when it goes out of scope (`UnloadShader`). The
+/// default shader is never freed: the library keeps it.
+///
+/// Once `close_window` has run it is not freed: the window's context, which held it, is gone.
+pub struct Shader {
+    pub(module) m: native::Shader
+}
+
+impl Shader {
+    pub fn id(&self) -> u32 {
+        return m.id
+    }
+
+    /// Begin custom shader drawing
+    ///
+    /// The library's `BeginShaderMode`.
+    #[main_thread]
+    pub fn begin(&self) {
+        native::BeginShaderMode(m)
+    }
+
+    /// Load shader from files and bind default locations
+    ///
+    /// The library's `LoadShader`.
+    #[main_thread]
+    pub fn load(vs_file_name: &cstr, fs_file_name: &cstr) -> Shader {
+        return Shader{ m: native::LoadShader(vs_file_name, fs_file_name) }
+    }
+
+    /// Load shader from code strings and bind default locations
+    ///
+    /// The library's `LoadShaderFromMemory`.
+    #[main_thread]
+    pub fn load_from_memory(vs_code: &cstr, fs_code: &cstr) -> Shader {
+        return Shader{ m: native::LoadShaderFromMemory(vs_code, fs_code) }
+    }
+
+    /// Check if a shader is valid (loaded on GPU)
+    ///
+    /// The library's `IsShaderValid`.
+    #[main_thread]
+    pub fn is_valid(&self) -> bool {
+        return native::IsShaderValid(m)
+    }
+
+    /// Get shader uniform location
+    ///
+    /// The library's `GetShaderLocation`.
+    #[main_thread]
+    pub fn get_location(&self, uniform_name: &cstr) -> i32 {
+        return native::GetShaderLocation(m, uniform_name)
+    }
+
+    /// Get shader attribute location
+    ///
+    /// The library's `GetShaderLocationAttrib`.
+    #[main_thread]
+    pub fn get_location_attrib(&self, attrib_name: &cstr) -> i32 {
+        return native::GetShaderLocationAttrib(m, attrib_name)
+    }
+
+    /// Set shader uniform value (matrix 4x4)
+    ///
+    /// The library's `SetShaderValueMatrix`.
+    #[main_thread]
+    pub fn set_value_matrix(&self, loc_index: i32, mat: Matrix) {
+        native::SetShaderValueMatrix(m, loc_index, matrix_to_c(mat))
+    }
+
+    /// Set shader uniform value and bind the texture (sampler2d)
+    ///
+    /// The library's `SetShaderValueTexture`.
+    #[main_thread]
+    pub fn set_value_texture(&self, loc_index: i32, texture: Texture) {
+        native::SetShaderValueTexture(m, loc_index, texture_to_c(texture))
+    }
+}
+
+impl Drop for Shader {
+    /// Unload shader from GPU memory (VRAM)
+    ///
+    /// The library's `UnloadShader`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if native::IsWindowReady() {
+            native::UnloadShader(m)
+        }
+    }
+}

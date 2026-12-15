@@ -1,0 +1,7 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/raysan5/raylib", version = "6.0", commit = "dbc56a87da87d973a9c5baa4e7438a9d20121d28" },
+]

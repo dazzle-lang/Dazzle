@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::Header;
 
 /// Bumped when an entry's layout changes.
-const FORMAT: &str = "dz header cache 22";
+const FORMAT: &str = "dz header cache 23";
 
 /// How many entries are kept, the most recently written; one written within `IN_USE` is
 /// kept regardless, since another process may be about to read it.
@@ -175,7 +175,7 @@ mod tests {
             docs: "a comment".into(),
             kind,
         };
-        let int = CType::Int(CInt { bits: 32, signed: true });
+        let int = CType::Int(CInt { bits: 32, signed: true, varies: false });
         Header {
             requested: vec!["lib.h".into()],
             paths: vec![file.to_path_buf()],

@@ -426,15 +426,16 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (7 open)
+## M7b — Full C and C++ interop (8 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
-- **[T-0681](tasks/T-0681-raylib-binding-reviewed-examples-that-use.md)** raylib's binding reviewed, and the examples that use raylib moved onto it · feature, interop
 - **[T-0682](tasks/T-0682-dz-bind-regenerates-binding-keeps-what.md)** "dz bind regenerates a binding: keeps what a person wrote, adds what is new, marks what changed" · feature, interop
 - **[T-0683](tasks/T-0683-dz-bind-on-other-example-libraries.md)** "dz bind on the other example libraries: SDL3, ImGui, miniaudio, Jolt, sokol" · feature, interop
+- **[T-0684](tasks/T-0684-roguelike-roguelike-frames-moved-onto-raylib.md)** The roguelike and roguelike_frames moved onto raylib's binding · feature, interop
+- **[T-0685](tasks/T-0685-raylib-binding-vector2-vector3-color-rectangle.md)** "raylib's binding: Vector2, Vector3, Color and Rectangle get their methods" · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (4 open)
 

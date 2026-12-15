@@ -80,6 +80,30 @@ fn selected_compiler() -> Option<String> {
     .clone()
 }
 
+/// A project's manifest and those of the dependencies it reaches by `path`: a recipe may be
+/// in a binding the project depends on (`bindings/raylib`, spec §15.2), not in its own.
+fn manifests(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(d) = todo.pop() {
+        let Ok(d) = d.canonicalize() else { continue };
+        if !seen.insert(d.clone()) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(d.join("dazzle.toml")) else { continue };
+        for line in text.lines() {
+            if let Some((_, rest)) = line.split_once("path = \"") {
+                if let Some((path, _)) = rest.split_once('"') {
+                    todo.push(d.join(path));
+                }
+            }
+        }
+        out.push(text);
+    }
+    out
+}
+
 /// A project with a recipe that names its CMake build (spec §15.1, D-0090).
 fn needs_cmake(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("dazzle.toml"))
@@ -1292,10 +1316,7 @@ fn every_example_builds() {
 fn every_web_example_builds_for_the_web() {
     let web: Vec<(String, PathBuf)> = example_projects()
         .into_iter()
-        .filter(|(_, dir)| {
-            std::fs::read_to_string(dir.join("dazzle.toml"))
-                .is_ok_and(|manifest| manifest.contains(".target.web]"))
-        })
+        .filter(|(_, dir)| manifests(dir).iter().any(|m| m.contains(".target.web]")))
         .collect();
     let names: Vec<&str> = web.iter().map(|(name, _)| name.as_str()).collect();
     assert!(names.contains(&"breakout") && names.contains(&"roguelike"), "{names:?}");
@@ -4815,7 +4836,9 @@ fn a_binding_is_generated_from_a_header() {
                   Buffer make_buffer(int len);\n\
                   void free_buffer(Buffer b);\n\
                   void fill(int *data, int count);\n\
-                  void set_log(LogFn f);\n";
+                  void set_log(LogFn f);\n\
+                  long ticks(void);\n\
+                  void wait_for(long ms);\n";
     let source = "#include \"lib.h\"\n#include <stdlib.h>\n#include <string.h>\n\
                   static const char *title;\n\
                   int add(int a, int b) { return a + b; }\n\
@@ -4827,7 +4850,9 @@ fn a_binding_is_generated_from_a_header() {
                   return b; }\n\
                   void free_buffer(Buffer b) { free(b.data); }\n\
                   void fill(int *data, int count) { for (int i = 0; i < count; i++) data[i] = i; }\n\
-                  void set_log(LogFn f) { (void)f; (void)title; }\n";
+                  void set_log(LogFn f) { (void)f; (void)title; }\n\
+                  long ticks(void) { return 7; }\n\
+                  void wait_for(long ms) { (void)ms; }\n";
     let dir = scratch(
         "dz_bind_header",
         "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
@@ -4859,7 +4884,10 @@ fn a_binding_is_generated_from_a_header() {
     assert!(text.contains("/// Adds two numbers"), "{text}");
     assert!(text.contains("pub fn add(a: i32, b: i32) -> i32 {"), "{text}");
     assert!(text.contains("pub fn set_title(title: const &cstr) {"), "{text}");
-    for apart in ["make_buffer", "free_buffer", "fill", "set_log"] {
+    // A C `long` is 32 bits on Windows and the web, 64 elsewhere: a result is widened to
+    // `i64`, which holds either, and an argument is set apart.
+    assert!(text.contains("pub fn ticks() -> i64 {\n    return native::ticks() as i64"), "{text}");
+    for apart in ["make_buffer", "free_buffer", "fill", "set_log", "wait_for"] {
         let at = text.find(&format!("pub fn {apart}(")).unwrap();
         assert!(text[..at].trim_end().lines().last().unwrap().starts_with("#[review("), "{apart}");
     }
@@ -4872,8 +4900,8 @@ fn a_binding_is_generated_from_a_header() {
     // Checking the binding is the list of what awaits review, and nothing else.
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(checked.matches("warning[DZ0328]").count(), 4, "{checked}");
-    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 4);
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 5, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 5);
     // A program on the binding: what is plain runs, warning-clean C included.
     let app = |main: &str| {
         std::fs::write(
@@ -4887,11 +4915,11 @@ fn a_binding_is_generated_from_a_header() {
     };
     let out = app("fn main() {\n    lib::set_title(\"t\")\n    \
                    let v = lib::scale(lib::Vec2{ x: 1, y: 2 }, 3)\n    \
-                   println!(\"{} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
-                   lib::text_len(\"four\"))\n}\n");
+                   println!(\"{} {} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
+                   lib::text_len(\"four\"), lib::ticks())\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{stderr}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4 7");
     assert!(!stderr.contains("warning"), "{stderr}");
     let out = app("fn main() {\n    lib::set_log(none)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();

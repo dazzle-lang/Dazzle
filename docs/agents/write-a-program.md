@@ -93,22 +93,29 @@ std = { open = true }
 git          = "https://github.com/raysan5/raylib"
 version      = "6.0"
 root         = "src"
-sources      = ["*.c"]
-include_dirs = [".", "external/glfw/include"]
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+sources      = ["rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "rmodels.c", "raudio.c"]
+include_dirs = ["."]
 import       = ["raylib.h"]
 
 [cpp.libs.raylib.target.windows]
-link_libs = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+link_libs    = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
 
 [cpp.libs.raylib.target.linux]
-defines   = ["_GLFW_X11"]
-link_libs = ["GL", "m", "pthread", "dl", "rt", "X11"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33", "_GLFW_X11"]
+link_libs    = ["GL", "m", "pthread", "dl", "rt", "X11"]
 
 [cpp.libs.raylib.target.macos]
-flags      = ["-x", "objective-c"]
-link_libs  = ["m", "pthread", "dl"]
-frameworks = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+flags        = ["-x", "objective-c"]
+link_libs    = ["m", "pthread", "dl"]
+frameworks   = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]
 
 [build]
 output = "executable"
@@ -133,8 +140,12 @@ fn main() {
 }
 ```
 
-`examples/breakout` is a whole game on raylib (`dz examples show breakout`); it builds raylib
-from this repository's copy, so give its recipe the `git` lines above.
+This calls the header as it is: `rl::DrawText`. The examples call raylib through its
+binding instead, a module that spells it `rl::draw_text` and gives an image, a font or a
+sound a type that frees it; it is in Dazzle's repository, `bindings/raylib`, and depends on
+the recipe above. `dz bind rl` writes a first draft of one for your own project, with what
+still needs a person's judgement set apart (`dz doc §15.2`). `examples/breakout` is a whole
+game on raylib (`dz examples show breakout`).
 
 `dz fetch` fetches raylib and compiles it, and nothing else. A library with its own CMake
 build, SDL's for one, takes minutes the first time, so start `dz fetch` in the background

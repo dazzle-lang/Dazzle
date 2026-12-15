@@ -11,28 +11,29 @@ dz run examples/raylib
 
 ```dz
 fn main() {
-    rl::InitWindow(800, 450, "Dazzle + raylib")
-    defer rl::CloseWindow()
-    rl::SetTargetFPS(60)
+    rl::init_window(800, 450, "Dazzle + raylib")
+    defer rl::close_window()
+    rl::set_target_fps(60)
 
-    while !rl::WindowShouldClose() {
-        rl::BeginDrawing()
-        rl::ClearBackground(rl::RAYWHITE)
-        rl::DrawText("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-        rl::DrawCircleV(rl::GetMousePosition(), 8, rl::MAROON)
-        rl::EndDrawing()
+    while !rl::window_should_close() {
+        rl::begin_drawing()
+        rl::clear_background(rl::RAYWHITE)
+        rl::draw_text("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
+        rl::draw_circle_v(rl::get_mouse_position(), 8, rl::MAROON)
+        rl::end_drawing()
     }
 }
 ```
 
 ## What it shows
 
-- **raylib compiled from its own source.** The recipe in [`dazzle.toml`](dazzle.toml) names
-  raylib's `.c` files and the system libraries each platform needs, and `dz` builds them: no
-  CMake, no Make, no prebuilt binaries.
-- **The header, read as it is.** `rl::InitWindow`, `rl::Vector2` and `rl::RAYWHITE` come from
-  `raylib.h`, read by libclang. `RAYWHITE` is a macro in C, and Dazzle still knows it is a
-  `Color`.
+- **raylib through its binding.** `rl` is [`bindings/raylib`](../../bindings/raylib), a
+  module of Dazzle that `dz bind` first wrote from `raylib.h`: each function spelt as
+  Dazzle spells one, `rl::draw_text`, calling the header's `DrawText`. `RAYWHITE` is a macro
+  in C, and Dazzle still knows it is a `Color`.
+- **raylib compiled from its own source.** The binding's recipe names raylib's `.c` files
+  and the system libraries each platform needs, and `dz` builds them: no CMake, no Make, no
+  prebuilt binaries.
 - **`defer`** closes the window however `main` ends.
 
 For a whole game on top of this, see [`examples/breakout`](../breakout).

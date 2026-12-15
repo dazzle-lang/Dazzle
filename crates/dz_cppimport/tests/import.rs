@@ -34,7 +34,7 @@ fn import_mini() -> Option<std::sync::Arc<dz_cppimport::Header>> {
     }
 }
 
-const I32: CType = CType::Int(CInt { bits: 32, signed: true });
+const I32: CType = CType::Int(CInt { bits: 32, signed: true, varies: false });
 
 #[test]
 fn a_c_header_imports_its_functions_structs_enums_and_macros() {
@@ -495,7 +495,7 @@ fn every_overload_of_a_free_function_is_imported() {
         .into_iter()
         .map(|ps| ps.into_iter().map(|p| p.ty).collect())
         .collect();
-    let int = |signed| CType::Int(CInt { bits: 32, signed });
+    let int = |signed| CType::Int(CInt { bits: 32, signed, varies: false });
     assert_eq!(
         tys,
         [
@@ -839,7 +839,7 @@ constexpr const char* NAME = \"pr\";
         .collect();
     // Declared twice, imported once.
     assert!(
-        matches!(statics.as_slice(), [("counter", &I32), ("table", CType::Array { len: 4, .. })]),
+        matches!(statics.as_slice(), [("counter", t), ("table", CType::Array { len: 4, .. })] if **t == I32),
         "{statics:#?}"
     );
     assert!(reason("alias").contains("reference"));
@@ -1174,7 +1174,7 @@ std::vector<int, std::allocator<int>>* spelt_out();
     let CType::Ptr { mutable: true, pointee } = ret("ints") else { panic!("{:?}", ret("ints")) };
     let CType::Instance { template, args, .. } = *pointee else { panic!() };
     assert_eq!(template, "::std::vector");
-    assert_eq!(args, [CType::Int(dz_cppimport::CInt { bits: 32, signed: true })]);
+    assert_eq!(args, [CType::Int(dz_cppimport::CInt { bits: 32, signed: true, varies: false })]);
     let CType::Ptr { pointee, .. } = ret("words") else { panic!() };
     let CType::Instance { args, .. } = *pointee else { panic!() };
     assert_eq!(args, [CType::Named("::std::string".into())]);

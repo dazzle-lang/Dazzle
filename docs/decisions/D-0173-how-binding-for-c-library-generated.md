@@ -54,3 +54,7 @@ wrap it, as §15.2's `Texture` does.
 
 **The marker's spelling** is `#[review("what is to be decided")]` on the function, proposed
 with the first raylib binding (T-0679), where the user sees it in use.
+
+**A binding's names are Dazzle's spelling** (the user's call, 2026-12-15): `DrawText` is
+`draw_text`, `GetFPS` `get_fps`, and each function's doc comment ends with the C name it
+calls. A type keeps the header's name, `Vector2`, as Dazzle types are written that way too.

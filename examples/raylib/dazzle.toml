@@ -2,60 +2,12 @@
 name    = "raylib"
 sources = ["src/**/*.dz"]
 
+# M7b's criterion (spec §15.1, §19): **raylib compiled from its own source**, with no prebuilt
+# `.a` or `.lib` anywhere and no CMake, Make or any other build system involved. The program
+# calls raylib through its binding, `bindings/raylib` (spec §15.2), whose recipe names the
+# `.c` files `dz` compiles; `rglfw.c` is GLFW's whole source in one translation unit, which
+# is why a raylib build is seven files rather than seventy. `dz` fetches raylib with git, the
+# release tagged 6.0, and `dazzle.lock` beside this file pins the commit (spec §15.1).
 [dependencies]
-rl = { cpp = "raylib" }
+rl  = { path = "../../bindings/raylib" }
 std = { open = true }
-
-# M7b's criterion (spec §15.1, §19): **raylib compiled from its own vendored source**, with
-# no prebuilt `.a` or `.lib` anywhere and no CMake, Make or any other build system involved.
-# `dz` compiles the seven `.c` files this recipe names and links the result.
-#
-# `rglfw.c` is GLFW's whole source in one translation unit, which is why a raylib build is
-# seven files rather than seventy. It picks its own backend from the platform macros, so it
-# needs no define here.
-#
-# `dz` fetches raylib with git, the release tagged 6.0, and `dazzle.lock` beside this file
-# pins the commit (spec §15.1); `root` is the fetched repository's `src`.
-[cpp.libs.raylib]
-git          = "https://github.com/raysan5/raylib"
-version      = "6.0"
-root         = "src"
-sources      = ["*.c"]
-include_dirs = [".", "external/glfw/include"]
-# `PLATFORM_DESKTOP` selects the GLFW backend (raylib 6.0 turns it into
-# `PLATFORM_DESKTOP_GLFW`); `GRAPHICS_API_OPENGL_33` is the modern desktop renderer.
-# These are the library's own, so they build its sources and no one else's (spec §15.1).
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
-import       = ["raylib.h"]
-# Vouches for raylib: a call that takes a pointer is safe, except these, which keep one past
-# the call: `InitWindow` and `SetWindowTitle` the title (`CORE.Window.title`, read again by
-# some backends), `SetAutomationEventList` the list it records into, and
-# `LoadMusicStreamFromMemory` the data it streams from. Text that lives as long as the
-# program, a literal, is still safe to give them (spec §15.1, §15.2, T-0615).
-keeps        = ["InitWindow", "SetWindowTitle", "SetAutomationEventList", "LoadMusicStreamFromMemory"]
-
-# The system libraries raylib's Windows backend calls into. A `[cpp.libs.<name>.target.<os>]`
-# section applies only when building for that platform (spec §15.1).
-[cpp.libs.raylib.target.windows]
-link_libs = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
-
-# `_GLFW_X11` picks the backend. GLFW refuses to guess: with neither `_GLFW_X11` nor
-# `_GLFW_WAYLAND` defined, `rglfw.c` stops at `#error "Cannot disable Wayland and X11 at
-# the same time"`. Windows and macOS select themselves from the platform macros; Linux is
-# the one that has to be told.
-[cpp.libs.raylib.target.linux]
-defines   = ["_GLFW_X11"]
-link_libs = ["GL", "m", "pthread", "dl", "rt", "X11"]
-
-# macOS's window system is a set of frameworks, which `-lCocoa` does not find. Without
-# these the link fails with undefined Objective-C symbols from GLFW's Cocoa backend, which
-# names nothing that looks like a missing framework.
-#
-# `-x objective-c` is the other half: on Apple, `rglfw.c` includes GLFW's Cocoa backend —
-# `cocoa_init.m` and four more `.m` files — so that one translation unit is Objective-C
-# despite its `.c` name, and compiling it as plain C fails at the first `NSString`.
-# raylib's own Makefile passes the same flag for the same reason.
-[cpp.libs.raylib.target.macos]
-flags      = ["-x", "objective-c"]
-link_libs  = ["m", "pthread", "dl"]
-frameworks = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]

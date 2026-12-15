@@ -124,7 +124,10 @@ pub fn bind(args: &[String]) -> ExitCode {
         })
         .map(|d| d.name.as_str())
         .collect();
+    let decls: HashMap<&str, &dz_project::cppimport::Decl> =
+        foreign.header.decls.iter().map(|d| (d.name.as_str(), d)).collect();
     let mut g = Gen {
+        decls,
         res,
         table,
         module: dep.module,
@@ -186,6 +189,9 @@ struct Gen<'a> {
     /// The functions the recipe's `keeps` says keep a pointer past the call.
     keeps: HashSet<String>,
     docs: HashMap<&'a str, &'a str>,
+    /// The header's declarations by name, for what the checker's types no longer say: that a
+    /// C `long` is as wide as the target makes it.
+    decls: HashMap<&'a str, &'a dz_project::cppimport::Decl>,
     /// The header's names for function types: a callback is written `LoadFileDataCallback`,
     /// as the header does, and not spelt out.
     fn_types: Vec<(Ty, String)>,
@@ -254,6 +260,14 @@ impl Gen<'_> {
     fn copied(&mut self, sym: SymbolId) -> bool {
         let Some(ItemSig::Struct(s)) = self.table.get(sym) else { return false };
         let fields = s.fields.clone();
+        // A `long` field is another width on another target, which one copy cannot be.
+        if let Some(dz_project::cppimport::DeclKind::Struct { fields, .. }) =
+            self.decls.get(self.name(sym)).map(|d| &d.kind)
+        {
+            if fields.iter().any(|f| varies(&f.ty)) {
+                return false;
+            }
+        }
         // A C array field is not a value in Dazzle (DZ0707), so a struct holding one is
         // exported as it is rather than copied.
         self.plain_named(sym) && !fields.iter().any(|f| matches!(f.ty, Ty::Array { .. }))
@@ -345,6 +359,11 @@ impl Gen<'_> {
                     types += 1;
                     self.own_struct(&mut src, s);
                 }
+                // The compiler's own names, `__va_list_tag`, are no part of the library.
+                _ if sym.name.starts_with("__") => {}
+                // A value that is a function, `#define GetMouseRay GetScreenToWorldRay`, would
+                // call the library past the binding: its function is the binding's to wrap.
+                SymbolKind::Const | SymbolKind::Static if self.is_function_value(s) => {}
                 SymbolKind::Const => match self.own_const(s) {
                     Some(text) => consts.push_str(&text),
                     None => exports.push(sym.name.clone()),
@@ -409,14 +428,30 @@ impl Gen<'_> {
             }
         }
         exports.dedup();
-        let list = exports.iter().map(|e| format!("\"{e}\"")).collect::<Vec<_>>().join(", ");
+        // Wrapped as `dz fmt` would wrap a list, one line of names under another.
+        let mut list = String::new();
+        let mut line = String::new();
+        for e in &exports {
+            let item = format!("\"{e}\",");
+            if !line.is_empty() && line.len() + 1 + item.len() > 92 {
+                let _ = writeln!(list, "    {line}");
+                line.clear();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(&item);
+        }
+        if !line.is_empty() {
+            let _ = writeln!(list, "    {line}");
+        }
         let manifest = format!(
             "[module]\nname    = \"{key}\"\nversion = \"0.1.0\"\nsources = [\"src/**/*.dz\"]\n\n\
              # Written by `dz bind` from `{recipe}`'s header (D-0173). The library is private: \
              programs\n# reach its types and constants through `export`, and its functions \
              through this module's.\n\
              [dependencies]\nstd    = {{ open = true }}\nnative = {{ cpp = \"{recipe}\", export \
-             = [{list}] }}\n\n[build]\noutput = \"static-lib\"\n\n{recipe_text}"
+             = [\n{list}] }}\n\n[build]\noutput = \"static-lib\"\n\n{recipe_text}"
         );
         Binding { manifest, source: src, functions, reviews, types }
     }
@@ -491,6 +526,20 @@ impl Gen<'_> {
         );
     }
 
+    /// A constant or a static whose value is a function: `GetMouseRay`, raylib's old name
+    /// for `GetScreenToWorldRay`.
+    fn is_function_value(&self, s: SymbolId) -> bool {
+        let t = match self.table.get(s) {
+            Some(ItemSig::Const(t) | ItemSig::Static(t)) => t,
+            _ => return false,
+        };
+        match t {
+            Ty::Fn { .. } => true,
+            Ty::Optional(inner) => matches!(**inner, Ty::Fn { .. }),
+            _ => false,
+        }
+    }
+
     /// A constant whose type is one of the binding's own structs, `RAYWHITE`, written with
     /// its value, which the header's macro gives as `{ 245, 245, 245, 255 }`. `None` when it
     /// is not one, or its value cannot be read: it is exported as it is.
@@ -554,8 +603,24 @@ impl Gen<'_> {
         let mut args: Vec<String> = Vec::new();
         // The parameters a result may point into, which a pointer result names (spec §6.7).
         let mut views: Vec<String> = Vec::new();
+        let (c_params, c_ret) = match self.decls.get(c_name.as_str()).map(|d| &d.kind) {
+            Some(dz_project::cppimport::DeclKind::Fn { params, ret, .. }) => {
+                (params.iter().map(|p| varies(&p.ty)).collect(), varies(ret))
+            }
+            _ => (Vec::new(), false),
+        };
         for (i, p) in sig.params.iter().enumerate() {
             let name = field_name(&snake(&p.name));
+            if c_params.get(i).copied().unwrap_or(false) {
+                group.get_or_insert_with(|| "long".to_owned());
+                why.push(format!(
+                    "`{name}`: a C `long`, 32 bits on Windows and the web and 64 elsewhere: \
+                     take the narrower, or check that a wider one fits"
+                ));
+                params.push(format!("{name}: {}", self.shown(&p.ty)));
+                args.push(name);
+                continue;
+            }
             let count = sig.params.get(i + 1).filter(|n| {
                 matches!(n.ty, Ty::Int(_))
                     && ["size", "count", "len", "length"]
@@ -612,6 +677,11 @@ impl Gen<'_> {
         let call = format!("native::{c_name}({})", args.join(", "));
         let (ret, body) = match &sig.ret {
             Ty::Void => (String::new(), call.clone()),
+            // A C `long` is never wider than 64 bits, so every target's fits in one.
+            Ty::Int(i) if c_ret => {
+                let wide = if i.is_signed() { "i64" } else { "u64" };
+                (format!(" -> {wide}"), format!("return {call} as {wide}"))
+            }
             t => match self.pass(t, false) {
                 Ok(Pass::Same(n)) => (format!(" -> {n}"), format!("return {call}")),
                 Ok(Pass::Own(n)) => {
@@ -722,6 +792,11 @@ fn article(name: &str) -> &'static str {
     } else {
         "a"
     }
+}
+
+/// A C `long` anywhere in a value passed by value: a field, or the type itself.
+fn varies(t: &dz_project::cppimport::CType) -> bool {
+    matches!(t, dz_project::cppimport::CType::Int(i) if i.varies)
 }
 
 fn is_scalar(t: &Ty) -> bool {

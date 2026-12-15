@@ -79,8 +79,8 @@ and the other libraries to T-0683, so this task is what is built.
   (`crates/dz_driver/tests/opened.rs`): a dependency's marked function is no warning to a
   dependent, and a call to it is the one error in its file.
 
-Not the user's decision, so said here: `dz bind` spells a C function the way Dazzle spells
-one, `DrawText` as `draw_text` (T-0681 says so before the examples move).
+`dz bind` spells a C function the way Dazzle spells one, `DrawText` as `draw_text`: the
+generator's choice, which the user then settled (2026-12-15, D-0173).
 
 ## Where the code is
 

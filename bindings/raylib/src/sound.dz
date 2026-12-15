@@ -1,0 +1,104 @@
+/// A sound, its samples in memory, freed when it goes out of scope (`UnloadSound`).
+///
+/// Once `close_audio_device` has run it is not freed: the device, which held it, is gone.
+pub struct Sound {
+    pub(module) m: native::Sound
+}
+
+impl Sound {
+    pub fn frame_count(&self) -> u32 {
+        return m.frameCount
+    }
+
+    /// Load sound from file
+    ///
+    /// The library's `LoadSound`.
+    #[main_thread]
+    pub fn load(file_name: &cstr) -> Sound {
+        return Sound{ m: native::LoadSound(file_name) }
+    }
+
+    /// Checks if a sound is valid (data loaded and buffers initialized)
+    ///
+    /// The library's `IsSoundValid`.
+    #[main_thread]
+    pub fn is_valid(&self) -> bool {
+        return native::IsSoundValid(m)
+    }
+
+    /// Play a sound
+    ///
+    /// The library's `PlaySound`.
+    #[main_thread]
+    pub fn play(&self) {
+        native::PlaySound(m)
+    }
+
+    /// Stop playing a sound
+    ///
+    /// The library's `StopSound`.
+    #[main_thread]
+    pub fn stop(&self) {
+        native::StopSound(m)
+    }
+
+    /// Pause a sound
+    ///
+    /// The library's `PauseSound`.
+    #[main_thread]
+    pub fn pause(&self) {
+        native::PauseSound(m)
+    }
+
+    /// Resume a paused sound
+    ///
+    /// The library's `ResumeSound`.
+    #[main_thread]
+    pub fn resume(&self) {
+        native::ResumeSound(m)
+    }
+
+    /// Check if a sound is currently playing
+    ///
+    /// The library's `IsSoundPlaying`.
+    #[main_thread]
+    pub fn is_playing(&self) -> bool {
+        return native::IsSoundPlaying(m)
+    }
+
+    /// Set volume for a sound (1.0 is max level)
+    ///
+    /// The library's `SetSoundVolume`.
+    #[main_thread]
+    pub fn set_volume(&self, volume: f32) {
+        native::SetSoundVolume(m, volume)
+    }
+
+    /// Set pitch for a sound (1.0 is base level)
+    ///
+    /// The library's `SetSoundPitch`.
+    #[main_thread]
+    pub fn set_pitch(&self, pitch: f32) {
+        native::SetSoundPitch(m, pitch)
+    }
+
+    /// Set pan for a sound (-1.0 left, 0.0 center, 1.0 right)
+    ///
+    /// The library's `SetSoundPan`.
+    #[main_thread]
+    pub fn set_pan(&self, pan: f32) {
+        native::SetSoundPan(m, pan)
+    }
+}
+
+impl Drop for Sound {
+    /// Unload sound
+    ///
+    /// The library's `UnloadSound`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if native::IsAudioDeviceReady() {
+            native::UnloadSound(m)
+        }
+    }
+}

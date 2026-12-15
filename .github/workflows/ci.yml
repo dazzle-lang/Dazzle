@@ -352,10 +352,11 @@ jobs:
         shell: bash
         run: rm -rf target/lib/tcc build/tcc
 
-      # The examples are the first Dazzle a visitor reads, so they are held to `dz fmt`.
-      - name: dz fmt --check examples
+      # The examples are the first Dazzle a visitor reads, and the bindings what they call,
+      # so both are held to `dz fmt`.
+      - name: dz fmt --check examples and bindings
         if: matrix.name == 'linux'
-        run: find examples -name '*.dz' -not -path '*/vendor/*' -not -path '*/build/*' -print0 | xargs -0 cargo run -q -p dz -- fmt --check
+        run: find examples bindings -name '*.dz' -not -path '*/vendor/*' -not -path '*/build/*' -print0 | xargs -0 cargo run -q -p dz -- fmt --check
 
   # Spec §1.1 promises that safe code reaches no undefined behaviour (D-0094). The evidence
   # is every program that runs, built under AddressSanitizer and UBSan with regions on and

@@ -239,8 +239,10 @@ fn main() {
 A `dazzle.toml` manifest names the library's source, fetched with git and pinned
 in `dazzle.lock`, and the headers to import. `dz` builds it from its sources, or with
 the library's own CMake where it has one, as SDL does, and exposes its API as a Dazzle module: functions, structs, enums, constants and
-macros. raylib, SDL, RGFW, sokol, stb, miniaudio and Box2D are all used this way
-in the examples.
+macros. SDL, RGFW, sokol, stb, miniaudio and Box2D are all used this way in the
+examples. raylib is used through its binding, [`bindings/raylib`](bindings/raylib): a
+module of Dazzle that `dz bind` first wrote from the header, which spells it
+`rl::draw_text` and gives an image, a font or a sound a type that frees it.
 
 C++ headers are imported too (classes, overloads and named template instances),
 which the [SDL3 example](examples/sdl3) uses to call Dear ImGui. The C output
