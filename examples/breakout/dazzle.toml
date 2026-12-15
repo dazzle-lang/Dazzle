@@ -5,19 +5,21 @@ sources = ["src/**/*.dz"]
 # M12's criterion (spec §19): a small game with no C++ of its own. The rules are `game`,
 # plain Dazzle over `std` with no window, which `tests/run/breakout_sim` also plays
 # headless; this module draws them with raylib 6.0, which `dz` fetches with git at the commit
-# `dazzle.lock` pins, exactly as in `examples/raylib`.
+# `dazzle.lock` pins, exactly as in `examples/raylib`. The same source runs in a browser,
+# built by `dz build --target web` (M18's criterion).
 [dependencies]
 std  = { open = true }
 game = { path = "game", open = true }
 rl   = { cpp = "raylib" }
 
+# What every system builds. A desktop adds GLFW, which raylib carries in `rglfw.c`, and
+# OpenGL 3.3; the web has Emscripten's own GLFW and WebGL, which is OpenGL ES 2.
 [cpp.libs.raylib]
 git          = "https://github.com/raysan5/raylib"
 version      = "6.0"
 root         = "src"
-sources      = ["*.c"]
-include_dirs = [".", "external/glfw/include"]
-defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+sources      = ["rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "rmodels.c", "raudio.c"]
+include_dirs = ["."]
 import       = ["raylib.h"]
 # Vouches for raylib: a call that takes a pointer is safe, except these, which keep one past
 # the call: `InitWindow` and `SetWindowTitle` the title (`CORE.Window.title`, read again by
@@ -27,13 +29,26 @@ import       = ["raylib.h"]
 keeps        = ["InitWindow", "SetWindowTitle", "SetAutomationEventList", "LoadMusicStreamFromMemory"]
 
 [cpp.libs.raylib.target.windows]
-link_libs = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+link_libs    = ["opengl32", "gdi32", "winmm", "user32", "shell32"]
 
 [cpp.libs.raylib.target.linux]
-defines   = ["_GLFW_X11"]
-link_libs = ["GL", "m", "pthread", "dl", "rt", "X11"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33", "_GLFW_X11"]
+link_libs    = ["GL", "m", "pthread", "dl", "rt", "X11"]
 
 [cpp.libs.raylib.target.macos]
-flags      = ["-x", "objective-c"]
-link_libs  = ["m", "pthread", "dl"]
-frameworks = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]
+sources      = ["rglfw.c"]
+include_dirs = ["external/glfw/include"]
+defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]
+flags        = ["-x", "objective-c"]
+link_libs    = ["m", "pthread", "dl"]
+frameworks   = ["Cocoa", "IOKit", "CoreVideo", "CoreFoundation", "OpenGL"]
+
+# `glfw3` is Emscripten's GLFW 3, in JavaScript, over the page's canvas.
+[cpp.libs.raylib.target.web]
+defines   = ["PLATFORM_WEB", "GRAPHICS_API_OPENGL_ES2"]
+link_libs = ["glfw3"]

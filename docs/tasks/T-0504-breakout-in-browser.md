@@ -2,7 +2,7 @@
 id: T-0504
 title: Breakout in a browser
 milestone: M18
-status: open
+status: done
 kind: feature
 area: examples
 ---
@@ -25,6 +25,22 @@ the example's recipe; the game's `while !WindowShouldClose()` loop in whatever f
 chooses, the change to the source kept as small as that allows. Checked by eye in a browser
 and, if it can be done without a browser in CI, by `tests/run/breakout_sim` built for the web.
 A copy on the website that a reader can play is the user's call when it works.
+
+## Done (2026-12-15)
+
+`dz run --target web examples/breakout` opens the game in Firefox, and it plays: the paddle
+follows the arrow keys, Space launches the ball, bricks break and the score counts. Its Dazzle
+source is the desktop's, `while !WindowShouldClose()` loop and all, which Asyncify (T-0500's
+default) lets the browser draw between frames: raylib's `PLATFORM_WEB` yields in
+`WindowShouldClose`. Only the recipe changed, because a `target.<os>` table adds to the base
+and never takes away: the base builds raylib's six portable sources; each desktop's table
+adds `rglfw.c`, GLFW's headers, `PLATFORM_DESKTOP` and OpenGL 3.3; the web's adds
+`PLATFORM_WEB`, OpenGL ES 2 and `link_libs = ["glfw3"]`, Emscripten's own GLFW 3. The
+desktop build still runs. `tests/run/breakout_sim`, built for the web and run by Node,
+prints what it prints on the desktop; T-0502 runs it in CI. Size and frame time with and
+without Asyncify, which T-0500 wanted measured here, are not yet: a game that hands the
+browser its own frame needs Asyncify's off-switch first. A copy on the website is the user's
+call.
 
 **Where the code is**
 

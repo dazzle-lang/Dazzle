@@ -424,9 +424,9 @@ section, in its order. Other milestones' open tasks come after.
 ## M7b — Full C and C++ interop (4 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
-- **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
+- **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
@@ -479,15 +479,16 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (7 open)
+## M18 — Web (8 open)
 
 - **[T-0500](tasks/T-0500-game-frame-loop-in-browser-which.md)** A game's frame loop in a browser, which cannot block · design, std
-- **[T-0501](tasks/T-0501-building-for-web-through-emscripten.md)** Building for the web through Emscripten · feature, build
 - **[T-0502](tasks/T-0502-run-corpus-built-for-web-run.md)** The run corpus built for the web and run under Node, in CI · feature, testing
 - **[T-0503](tasks/T-0503-threads-on-web.md)** Threads on the web · design, concurrency
-- **[T-0504](tasks/T-0504-breakout-in-browser.md)** Breakout in a browser · feature, examples
 - **[T-0505](tasks/T-0505-files-saves-on-web-preloaded-file.md)** Files and saves on the web: a preloaded file system and IndexedDB · feature, std
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
+- **[T-0660](tasks/T-0660-usize-or-isize-literal-checked-against.md)** A usize or isize literal is checked against 64 bits on a 32-bit target · bug, checker
+- **[T-0661](tasks/T-0661-c-header-that-includes-standard-library.md)** A C++ header that includes the standard library cannot be read for the web · feature, interop
+- **[T-0662](tasks/T-0662-recipe-built-by-cmake-built-for.md)** A recipe built by CMake, built for the web through emcmake · feature, build
 
 ## M19 — Threads (3 open)
 
