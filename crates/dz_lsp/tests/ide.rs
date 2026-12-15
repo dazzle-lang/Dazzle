@@ -1649,9 +1649,13 @@ fn hover_on_a_left_out_member_says_why() {
 
 // --- where a value is in memory (T-0071, T-0605) ----------------------------------------
 
-/// `src` as the one file of a project of its own, which must check cleanly.
+/// `src` as the one file of a project of its own, which must check cleanly. A folder for each
+/// call, not each name: tests sharing a fixture run at once, and one removing `src/` while
+/// another wrote into it failed the second with "No such file or directory" (T-0666).
 fn program(name: &str, src: &str) -> (Analysis, FileId) {
-    let dir = std::env::temp_dir().join(format!("dz_ide_{name}_{}", std::process::id()));
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("dz_ide_{name}_{}_{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(dir.join("src"));
     std::fs::create_dir_all(dir.join("src")).unwrap();
     let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
