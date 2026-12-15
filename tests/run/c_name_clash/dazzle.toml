@@ -1,0 +1,16 @@
+[module]
+name    = "clash"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+native = { cpp = "clash" }
+std = { open = true }
+
+# A module named as the C library it imports, with a struct named as one of the
+# library's: the types C builds from each, an array or an optional of one, must not
+# share a name (raylib's binding, whose `Matrix` and `[2]Matrix` met raylib's).
+[cpp.libs.clash]
+root         = "vendor/clash"
+sources      = ["*.c"]
+include_dirs = ["include"]
+import       = ["clash.h"]

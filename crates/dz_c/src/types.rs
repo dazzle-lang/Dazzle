@@ -103,7 +103,15 @@ impl Gen<'_> {
                     return m;
                 }
                 let s = self.res.symbol(*sym);
-                let base = format!("{}_{}", self.module_c(s.module), sanitize(&s.name));
+                // A header's module is named as its library, which a Dazzle module may be
+                // too: raylib's binding is `raylib`, and its `Matrix` met raylib's in every
+                // type C builds from one, `[2]Matrix` among them (T-0706).
+                let module = self.module_c(s.module);
+                let base = if self.ws.module(s.module).foreign.is_some() {
+                    format!("c__{module}_{}", sanitize(&s.name))
+                } else {
+                    format!("{module}_{}", sanitize(&s.name))
+                };
                 if args.is_empty() {
                     base
                 } else {

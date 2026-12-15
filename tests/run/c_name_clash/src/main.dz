@@ -1,0 +1,23 @@
+// A struct of this module named as one of the C library's, in a module named as the
+// library: `[2]Pair` and `[2]native::Pair` are two types, and so are their optionals.
+pub struct Pair {
+    pub a: i32
+    pub b: i32
+}
+
+fn pair_from_c(p: native::Pair) -> Pair {
+    return Pair{ a: p.a, b: p.b }
+}
+
+fn main() {
+    let theirs = native::clash_pairs()
+    let mut ours: [2]Pair = [Pair{}, Pair{}]
+    for i in 0..2 {
+        ours[i] = pair_from_c(theirs.two[i])
+    }
+    let maybe: native::Pair? = theirs.two[1]
+    let mine: Pair? = ours[0]
+    let b = (maybe or native::Pair{}).b
+    let a = (mine or Pair{}).a
+    println!("{} {} {} {} {} {}", ours[0].a, ours[0].b, ours[1].a, ours[1].b, b, a)
+}
