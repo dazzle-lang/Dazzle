@@ -418,7 +418,7 @@ fn fields() {
         if dir.is_zero() {
             break
         }
-        at = at + dir
+        at += dir
         path += format!(" {}", at)
     }
     println!("flees:{}", path)

@@ -113,6 +113,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `protected` (§4) on a base's field and methods, reached from derived kinds in two files | `Fixture::uses` is `protected`, spent through the base's `protected fn spend` and `spend_all` by each kind's `touch` (`fixture.dz`, the cage in `allies.dz`); the save reads it through `uses_left()` and gives it back through the kinds' constructors; the sim's games use fountains, altars, chests and cages, and save and read them back | protected |
 | a union variant that is an existing struct, `Run` bare in `union Order`, built by wrapping a value made already (`Order::Run(run)`) and bound as that struct (`case Run(r)`); a union's own methods, `switch self` (`Event::is_flight`, `foe_died`) | the hall of fame's keeper is sent a game's `Run` as it is (`fame.dz`); the window's `in_the_air`, the frame loop's `shot` and the sim's `foes_died` ask an `Event` what it is, where each had a `switch` of its own | unions |
 | `impl Format` for a type of the game's own (§12.9), writing itself through a `Formatter` | a `Point` is written `(3, 4)` by `{}`: the console's `goto` to a cell and its refusal (`console.dz`), and the sim's checks of fixtures and its line of a creature's flight, which prints the same twelve cells | format |
+| `Neg`, `Mul<i32>` and `AddAssign` of the game's own (§11.2), an implementation of a compound assignment that kills nothing beside the trait's `kills self` | `Point` (`point.dz`): `a - b` is `a + -b`, so every subtraction of cells and steps goes through `Neg`; the window's `glyph` and `rising` put a cell in pixels as `at * CELL`; the sim walks a creature's flight with `at += dir` | operators |
 
 ## What is left (2026-12-15)
 
@@ -162,7 +163,10 @@ To add:
    console's and the log's lines. **Done**: nothing to say: it took the spec's example as it
    is, and five `format!`s lost an argument each.
 9. **`Neg`, `Mul` and a compound assignment of the game's own, `AddAssign`** (§11.2): on
-   `Point`, for a step turned round, a step taken twice, and `at += dir`.
+   `Point`, for a step turned round, a step taken twice, and `at += dir`. **Done**: nothing
+   to say: each checked the first time, and `add_assign` with no clause, narrower than the
+   trait's `kills self`, was taken as D-0131 says. `Mul` is the window's alone, checked by
+   `dz check` and built, since the sim draws nothing.
 10. **`Index` and `IndexMut`** (§11.2): `grid[p]` on `Grid<T>`.
 11. **`Ord` of the game's own, and `sort`** (§11.2, §14.4): a `Run` of the hall of fame
     ordered by score.

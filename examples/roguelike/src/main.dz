@@ -199,7 +199,8 @@ fn faded(c: rl::Color, age: i32) -> rl::Color {
 /// Words that rise from a cell as they fade.
 #[main_thread]
 fn rising(text: &String, at: Point, age: i32, color: rl::Color) {
-    rl::DrawText(text.as_cstr(), at.x * CELL, at.y * CELL - age / 2, 14, faded(color, age))
+    let px = at * CELL
+    rl::DrawText(text.as_cstr(), px.x, px.y - age / 2, 14, faded(color, age))
 }
 
 /// The sparks over the map: a number rising from whoever was hurt or healed, a word where a
@@ -254,7 +255,8 @@ fn shade(c: rl::Color, lit: bool) -> rl::Color {
 #[main_thread]
 fn glyph(ch: char, at: Point, color: rl::Color) {
     let text = format!("{}", ch)
-    rl::DrawText(text.as_cstr(), at.x * CELL + 4, at.y * CELL, CELL, color)
+    let px = at * CELL
+    rl::DrawText(text.as_cstr(), px.x + 4, px.y, CELL, color)
 }
 
 fn effect_color(effect: Effect) -> rl::Color {

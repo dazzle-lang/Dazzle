@@ -26,11 +26,38 @@ impl Add for Point {
     }
 }
 
+/// The step back: `-dir` undoes `dir`, so `a - b` is `a` and the step from `b` back.
+impl Neg for Point {
+    type Output = Point
+    #[inline]
+    fn neg(&self) -> Point {
+        return Point{ x: -x, y: -y }
+    }
+}
+
 impl Sub for Point {
     type Output = Point
     #[inline]
     fn sub(&self, rhs: Point) -> Point {
-        return Point{ x: x - rhs.x, y: y - rhs.y }
+        return self + -rhs
+    }
+}
+
+/// A step taken `n` times, or a cell scaled to the window's pixels.
+impl Mul<i32> for Point {
+    type Output = Point
+    #[inline]
+    fn mul(&self, n: i32) -> Point {
+        return Point{ x: x * n, y: y * n }
+    }
+}
+
+/// Walking: `at += dir`. A `Point` owns nothing, so it kills nothing.
+impl AddAssign for Point {
+    #[inline]
+    fn add_assign(&mut self, rhs: Point) {
+        x += rhs.x
+        y += rhs.y
     }
 }
 
