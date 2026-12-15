@@ -10,6 +10,13 @@
 // `std` opens a `Map` too, the iterator `map` makes; in this file a bare `Map` is a level's.
 import rogue::{ Map }
 
+/// What must hold whatever the game does, checked where the sim cannot go on without it: a
+/// failure stops the sim with the condition as written and the line it is on (spec §12.7).
+macro holds -> stmt {
+    pattern { ( $cond: expr ) }
+    expand { std::assert($cond, #expr_text($cond)) }
+}
+
 /// What is wrong with the world, or an empty text.
 fn broken(world: &World) -> String {
     let actors = world.actors.values()
@@ -388,6 +395,7 @@ fn fields() {
     let player = Point{ x: 1, y: 1 }
     let mut steps = Grid<i32>(14, 6, UNREACHED)
     flood(&mut steps, [player], 20, open)
+    holds!(steps.get(player) == 0 && steps.get(Point{ x: 4, y: 0 }) == UNREACHED)
     let mut safety = Grid<i32>(14, 6, UNREACHED)
     safety_from(&mut safety, &steps, open)
     for y in 0..steps.height {
@@ -554,6 +562,7 @@ fn halls() {
     let mut dug = true
     for _ in 0..20 {
         let level = generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        holds!(level.map.walkable(level.start) && level.map.tile(level.stairs) == Tile::Stairs)
         let mut steps = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
         flood(&mut steps, [level.start], UNREACHED, fn(p) { return level.map.walkable(p) })
         for &r in level.rooms {
@@ -656,6 +665,7 @@ fn drafts() {
     for seed in 1..11 {
         let a = World(seed as u64)
         let b = World(seed as u64)
+        holds!(a.depth == 1 && a.hero().at == b.hero().at)
         same = same && tiles_text(&a.map).as_str() == tiles_text(&b.map).as_str()
         let mut steps = Grid<i32>(a.map.width, a.map.height, UNREACHED)
         flood_open(&mut steps, &a.map, a.hero().at, UNREACHED - 1)

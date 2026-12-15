@@ -73,11 +73,18 @@ pub struct Bestiary {
         return null
     }
 
-    /// The breed called `id`, which `read_bestiary` made sure is there.
-    pub fn get(&self, id: &str) -> Rc<Breed> {
+    /// The breed called `id`, which `read_bestiary` made sure is there. A breed it has not
+    /// is a mistake in the game's code, not its data, and the panic names the function that
+    /// asked and where, not this one.
+    pub fn get(
+        &self,
+        id: &str,
+        by: &str = #function,
+        loc: SourceLocation = #location
+    ) -> Rc<Breed> {
         let r = self.find(id)
         if r == null {
-            panic!("the bestiary has no `{}`", id)
+            panic!("the bestiary has no `{}`, which {} asked for", id, by, loc)
         }
         return r
     }

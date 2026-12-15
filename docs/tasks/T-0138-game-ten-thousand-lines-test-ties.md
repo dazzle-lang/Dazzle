@@ -120,6 +120,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | an iterator of the game's own (§8.5): `impl Iterate for RoomCells` choosing its associated `type Item = Point`, and `impl Iterable for Room` choosing `type Iter`, a plain struct where `std`'s are view structs; `for p in room`, and `filter` from `Iterable`'s default methods with no more written | a room's floor cell by cell (`dungeon.dz`): `dig_room` digs `for p in room`, where it had two ranges; the sim walks every cell of the 292 rooms of its twenty halls through the iterator, and `filter`s each room for cells left in rock | iterate |
 | a method with a type parameter of its own (§8.1), `Grid<T>::fold<A: Clone>`, whose `A` is inferred from the call, taking a closure over `self`; a generic function as a value, instantiated where it is named (`drawn_word<Treasure>`) | `World::heard_on` (`noise.dz`) counts the cells the din reached by folding the noise grid, which the sim's `noise` asks where it had a loop over the map; the console's `odds` hands `odds_text` `drawn_word<Treasure>` and `drawn_word<Site>`, a kind's word through `Drawn`, where it named each `#table` function | generics |
 | variadic parameters, `effects: ..Effect` (§7.2), the body looping over the slice, and a parameter after one passed by name, `charges = 1`, with no default, so every call says it | the autopilot (`pilot.dz`): `elixir_slot(hero, Effect::Hasted, Effect::Mighty, Effect::Shielded)` takes the first elixir it has of any of them and is not under, where it looped over an array calling for one effect, and `wand_slot(hero, Bolt::Sleep, …, charges = 1)` where it took an array; every game of the sim is played by it | variadic |
+| the intrinsics as defaults and in a macro (§12.7): `#function` and `#location` as a parameter's default, so they are the caller's, a `SourceLocation` handed to `panic!` last, `#expr_text($cond)` in a macro's expansion, and `std::assert` | `Bestiary::get` (`bestiary.dz`) names the function that asked for a breed it has not, and the line, where it named itself; the sim's `holds!` asserts what it cannot go on without (a flood starts at 0 and stops at a wall, a hall's start is floor and its stairs are stairs, a world begins on level 1, where the player was), and fails with the condition as written | intrinsics |
 
 ## What is left (2026-12-15)
 
@@ -205,8 +206,12 @@ To add:
 15. **Variadic parameters and arguments by name** (§7.2): a creature asked whether it has
     any of several effects. **Done**: nothing to say: both checked and ran the first time,
     and the games are the same.
-16. **Intrinsics `#location`, `#expr_text` and `#function`** (§12.7), with `std::assert`: the
-    sim's checks name the expression and the line that failed.
+16. **Intrinsics `#location`, `#expr_text` and `#function`** (§12.7), with `std::assert`:
+    the sim's checks name the expression and the line that failed. **Done**: nothing wrong:
+    made to fail on purpose, `get("dragon")` panics `the bestiary has no \`dragon\`, which
+    main asked for` at the caller's line, and a `holds!` with its condition as written at
+    the invocation's line, `#location` in `std::assert`'s default being the macro
+    invocation's. The sim prints the same.
 17. **Generic packs** (§8.7): the save's lines written by one function of any number of
     fields, each of its own type.
 18. **Trait objects** (`&Trait`, dynamic dispatch, §7.6): what the look command says of a
