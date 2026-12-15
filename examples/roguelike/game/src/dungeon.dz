@@ -100,19 +100,15 @@ fn hang_doors(map: &mut Map, rooms: &List<Room>, rng: &mut Rng) {
 /// A level of rooms joined each to the one dug before it, so every room can be reached.
 pub fn generate(width: i32, height: i32, rng: &mut Rng) -> Level {
     let mut level = Level{ map: Map(width, height), rooms: List<Room>(), start: Point{}, stairs: Point{} }
-    for _ in 0..ROOM_ATTEMPTS {
+    // A room that crowds one dug already is not dug: the next attempt.
+    attempt: for _ in 0..ROOM_ATTEMPTS {
         let w = rng.range(ROOM_MIN, ROOM_MAX + 1)
         let h = rng.range(ROOM_MIN, ROOM_MAX - 2)
         let room = Room{ x: rng.range(1, width - w - 1), y: rng.range(1, height - h - 1), w: w, h: h }
-        let mut fits = true
         for &other in level.rooms {
             if room.crowds(&other) {
-                fits = false
-                break
+                continue attempt
             }
-        }
-        if !fits {
-            continue
         }
         dig_room(&mut level.map, &room)
         if let &last = level.rooms.last() {

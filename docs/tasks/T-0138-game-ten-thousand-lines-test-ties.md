@@ -107,6 +107,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a thread of its own (`spawn`) owning a file, spoken to through two channels (`Sender<Order>`, `Receiver<News>`), `try_recv` so a frame never waits and `recv` where the sim does; `!->` file reading and writing (`File`, `Directory`, `Path`) whose every failure is an `Error` naming its line; `Atomic` statics, added to by eight cores in a `parallel for` and by the keepers; `defer` to stop the keeper as the window closes | the hall of fame (`fame.dz`): each game that ends is sent to the keeper, which puts it in its place among the ten best and writes `saves/fame.txt`; the title lists the best five, the game-over box the score and place; watching counts the turns played on every core; the sim sends its sixteen games to a keeper, reads the file back best first, and refuses eight damaged halls | hall of fame |
 | `import` in a file (§3.2): `import rogue::{ Map }`, a bare name from a dependency in one file where two opened dependencies export it | the sim's `tiles_text` and `stairs_of` take a `&Map`, which `std`'s iterator `Map` made ambiguous (`DZ0310`) and the file wrote `rogue::Map` | import |
 | `#[inline]` (§12.8) on a trait implementation's methods and a generic struct's | `Point`'s `+`, `-` and `==`, and `Grid<T>`'s `contains`, `get` and its private `index`, which every flood, field of view and autopilot search calls in its inner loop, from the sim's module as well as the game's | inline |
+| a labelled loop and `continue` naming it (§10.2), in place of a flag set in the inner loop and read after it | `generate` (`dungeon.dz`): a room that crowds one already dug goes on to the next attempt, `continue attempt` from the loop over the rooms; every level is the same, so the sim prints the same | labels |
 
 ## What is left (2026-12-15)
 
@@ -128,7 +129,9 @@ To add:
    an optimised build links with link-time optimisation, which inlined most of these
    already.
 3. **A labelled `break` and `continue`** (§10.2): a search over two loops that leaves both
-   at once.
+   at once. **Done**: four lines fewer, and nothing to say. The game needed `continue` to a
+   label and no `break` to one: its other searches over two loops are in functions that
+   `return` what they find.
 4. **`or ignore`** (§9.4): a fallible call whose failure the caller deliberately drops.
 5. **A trait's default method, a trait function with no receiver, and an associated
    constant** (§7.3, §7.6): on `Weighed` and the odds' rows.
