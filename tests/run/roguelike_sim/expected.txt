@@ -126,7 +126,7 @@ console: inspect rat: the rat (Actor):
 console: inspect rat:   breed: Rc<Breed>
 console: inspect rat:   at: { x: 36, y: 22 }
 console: inspect rat:   hp: 4
-console: inspect rat:   max_hp: 4
+console: inspect rat:   most hp: 4
 console: inspect rat:   attack: 2
 console: inspect rat:   defense: 0
 console: inspect rat:   mind: Hunting { last_seen: { x: 36, y: 23 }, patience: 12 }
@@ -135,7 +135,6 @@ console: inspect rat:   wielded: none
 console: inspect rat:   worn: none
 console: inspect rat:   launcher: none
 console: inspect rat:   effects: []
-console: inspect rat:   trail: []
 console: inspect rat:   gold: 0
 console: inspect rat:   xp: 0
 console: inspect rat:   level: 1
@@ -146,7 +145,7 @@ console: inspect: you (Actor):
 console: inspect:   breed: Rc<Breed>
 console: inspect:   at: { x: 36, y: 23 }
 console: inspect:   hp: 30
-console: inspect:   max_hp: 30
+console: inspect:   most hp: 30
 console: inspect:   attack: 3
 console: inspect:   defense: 1
 console: inspect:   mind: Asleep
@@ -155,7 +154,6 @@ console: inspect:   wielded: none
 console: inspect:   worn: 1
 console: inspect:   launcher: none
 console: inspect:   effects: []
-console: inspect:   trail: []
 console: inspect:   gold: 80
 console: inspect:   xp: 13
 console: inspect:   level: 1

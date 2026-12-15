@@ -27,7 +27,7 @@ pub struct Actor {
     pub breed:   Rc<Breed>
     pub at:      Point
     pub hp:      i32
-    pub max_hp:  i32
+    pub max_hp:  i32 `inspect:"most hp"`
     pub attack:  i32
     pub defense: i32
     pub mind:    Mind
@@ -42,7 +42,7 @@ pub struct Actor {
     pub effects: List<Lasting>
     /// The cells a monster last stood on, newest last, at most `TRAIL`: a wandering one does
     /// not go back over them, and one that has lost the scent looks where it has not been.
-    pub trail: List<Point>
+    pub trail: List<Point> `inspect:"-"`
     pub gold:  i32 = 0
     pub xp:    i32 = 0
     pub level: i32 = 1
