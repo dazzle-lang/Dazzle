@@ -108,6 +108,17 @@ impl<T: Clone> IndexMut<usize> for Grid<T> {
 /// field never steps onto one, and not negative, since a safety map's values are.
 pub const UNREACHED: i32 = 1000000
 
+/// How many floods this thread has made: one count to a thread, since floods run on several
+/// at once (the drafts of a level, the scent and the noise), each counting its own with no
+/// lock and no atomic.
+#[thread_local]
+static FLOODS: u64 = 0
+
+/// How many floods the calling thread has made, which is what the fields of a turn cost.
+pub fn floods_here() -> u64 {
+    return FLOODS
+}
+
 /// How many steps each cell is from the nearest of `sources`, over cells `passable` says may
 /// be walked, as far as `reach`; `UNREACHED` for the rest. A source is reached whether or not
 /// it may be walked, so a flood may start where a monster stands.
@@ -117,6 +128,7 @@ pub fn flood(
     reach: i32,
     passable: view fn(Point) -> bool
 ) {
+    FLOODS += 1
     steps.fill(UNREACHED)
     let mut frontier = Deque<Point>()
     for &s in sources {

@@ -130,6 +130,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a `view struct` of the game's own holding two `&str` (§6.7), a tie on each, built by a literal naming both | the formula reader (`powers.dz`): `Reader` views the formula's text and the place an error names, where it copied both into `String`s; every power of the data and of the console's `power … = …` is read through it, in the sim's `powers` section and its refusals | view |
 | field tags (§13.1), `` `inspect:"-"` `` and `` `inspect:"most hp"` ``, read through `FieldInfo::tag_value` | the console's `inspect` (`inspect.dz`) leaves out a field tagged `inspect:"-"`, a monster's `trail`, bookkeeping of where it last stood, and shows one tagged with a label under it, `max_hp` as `most hp`; the sim inspects a rat and the player | tags |
 | declarations in a function body (§7.9): a `const`, a `struct` with defaults whose list is walked by a `parallel for`, and a `fn` taking a trait object | `World::draft_level` (`drafts.dz`) declares `DRAFTS` and its `Draft` inside itself, where they were the module's, and `World::describe` (`describe.dz`) its `say_sight`; every level of the sim is drafted, and its cells looked at, through them | locals |
+| `#[test]` and `#[bench]` beside the code (§17.3), run by `dz test` and `dz bench` on the game's own module, with `std::assert`; a `#[thread_local]` static (§7.7), written with no clause, read by a function, and a thread made by `spawn` and heard from down a `channel` | `game/src/grid_test.dz`: five tests of the fields (a flood's steps round a wall and its reach, the safety map running away, a room's cells in order) and a benchmark of a level-sized flood (18.6 µs here); `flood` counts itself in `FLOODS`, one count a thread, since floods run on several at once, and a test floods on a thread of its own and checks the counts are each thread's | tests |
 
 ## What is left (2026-12-15)
 
@@ -287,7 +288,14 @@ To add:
     enclosing function's locals yet), which `say_sight` did already. The sim prints the
     same.
 27. **`#[test]`, `#[bench]` and `#[thread_local]`** (§12.8): tests and a benchmark of the
-    rules' own, run by `dz test` and `dz bench`, and a static per thread.
+    rules' own, run by `dz test` and `dz bench`, and a static per thread. **Done**: a
+    checker bug: [T-0690](T-0690-indexed-element-type-with-eq-cannot.md), filed. `cells[0]
+    == Point{ … }` is `DZ0514`, "cannot compare `&mut Point` with `Point`": an indexed
+    element of a type with `Eq` is typed as the reference `index_mut` returns, where a
+    number's is read through (T-0079); the test binds it first, with a comment naming the
+    task. Made to fail on purpose, a test reports its assertion's text and the others still
+    run. Nothing but the tests reads the count yet: the sim's games run eight to a pool of
+    threads, so a thread's count is no game's. The sim prints the same.
 28. **Type queries** (§5.5): a type's name and size where the console reports one.
 
 Left out, each with why:
