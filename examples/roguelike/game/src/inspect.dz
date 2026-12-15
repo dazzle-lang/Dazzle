@@ -49,8 +49,15 @@ fn integer_at(value: ^u8, kind: TypeKind) -> i64 {
             case I32 {
                 (value as ^i32)^ as i64
             }
-            case I64, Isize {
+            case I64 {
                 (value as ^i64)^
+            }
+            // Its own size, which is 4 bytes on the web.
+            case Isize {
+                (value as ^isize)^ as i64
+            }
+            case Usize {
+                (value as ^usize)^ as i64
             }
             case U8 {
                 (value as ^u8)^ as i64
