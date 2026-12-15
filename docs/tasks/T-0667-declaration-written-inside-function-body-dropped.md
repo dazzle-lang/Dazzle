@@ -30,11 +30,32 @@ declaration nested inside a body"), the resolver walks it (`dz_resolve`'s `walk.
 `hir::StmtKind::Error` with no diagnostic (`dz_check`'s `check.rs`). The AST keeps it so the
 editor's outline and the formatter see what was written (invariant 1).
 
-**What to do.** One diagnostic at the declaration, with a new code in the parser's range
-(`crates/dz_diag/src/codes.rs`): "a declaration goes at module level, not inside a function",
-and help that says to move it out. Keep the AST node, so the lexer and parser still never bail.
-Add a `tests/errors/` program for it, with its code in `// expect:`. Whether a body may one day
-declare a local type or function is the user's call, and not part of this fix.
+**What to do.** Build D-0172 (decided 2026-12-15, the user's call): a body may declare
+`fn`, `struct`, `view struct`, `union`, `enum`, `const`, and `impl` for a type of its own
+block, seen anywhere in that block; a local function may use the enclosing function's
+locals, borrowing them at each call as if they were arguments; local declarations are per
+instance of a generic function. The rest is an error at the declaration, with a new code,
+saying to move it to module level. With it, the spec: §7 (a section on local declarations,
+appended, and §7.8's note on how a local function differs from a closure), §20's
+`statement` rule, §12.5's "or in a body" kept, a §21 row and a revision bump.
+
+Parts, each tested where it lands:
+
+1. The resolver gives each block a scope of its local declarations, entered before its
+   statements, so a declaration is seen above its line.
+2. The checker checks a local declaration where it is written, with the enclosing
+   function's generic parameters in scope, and works out a local function's captures from
+   use, transitively through the local functions it calls.
+3. `dz_flow` checks a call to a capturing function as a call passing `&` or `&mut` of each
+   capture, and a local function turned into a `view fn` as a closure (§7.8); `parallel`
+   (§22.7) checks captures as arguments.
+4. `dz_mono` and `dz_c`: a local declaration is emitted once per instance of its function,
+   named `<module>_<function>__<Name>`; a capturing function takes a pointer per capture.
+5. Tests: a `tests/run/local_declarations` program (a local struct with an `impl Format`,
+   sorted in a `List`; a capturing function called after a `push`; mutual recursion; a
+   generic function's local `Pair<T>`), `tests/errors/` programs for each refusal, a
+   `typed/` and `typeerrors/` pair, and a `feature_matrix` context of a function body if it
+   has none.
 
 | What | Where |
 |---|---|
@@ -42,4 +63,5 @@ declare a local type or function is the user's call, and not part of this fix.
 | Parsed as a statement | `crates/dz_parse/src/` (where a block's statements are parsed) |
 | Walked by the resolver | `crates/dz_resolve/src/walk.rs`: `StmtKind::Item` |
 | Dropped by the checker | `crates/dz_check/src/check.rs`: `StmtKind::Item(_) \| StmtKind::Error => hir::StmtKind::Error` |
+| The design | `docs/decisions/D-0172-declarations-inside-function-body.md` |
 | The grammar | `docs/spec/20-appendix-grammar-sketch.md`, "Statements" |
