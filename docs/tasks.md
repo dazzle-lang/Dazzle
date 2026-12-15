@@ -502,7 +502,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (18 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -522,3 +522,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
 - **[T-0687](tasks/T-0687-user-type-index-or-indexmut-by.md)** "A user type's Index or IndexMut by a non-integer is refused: \"an index must be an integer\"" · bug, checker
+- **[T-0689](tasks/T-0689-list-trait-object-references-generates-c.md)** A List of trait-object references generates C that does not compile · bug, codegen

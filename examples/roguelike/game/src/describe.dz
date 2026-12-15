@@ -36,53 +36,92 @@ fn tile_word(tile: Tile) -> const &str {
     }
 }
 
+/// Something on a cell that the player can look at: a creature, what lies there, a fixture,
+/// a trap. Each says what it is in a sentence of its own, ending in a space, and looking at a
+/// cell says each of the things on it, through `&Sight`, whatever its type.
+pub trait Sight {
+    fn sight(&self, world: &World) -> String
+}
+
+impl Sight for Actor {
+    fn sight(&self, _world: &World) -> String {
+        let mut out = String()
+        if self.is_player() {
+            out.push_str("You")
+        } else {
+            out += format!("A {}, {}, {}", self.name(), health_word(&self), mind_word(&self))
+            if let &band = self.band {
+                let role = if self.chief {
+                    "chief"
+                } else {
+                    "one"
+                }
+                out += format!(", {} of {}", role, band.title())
+            }
+            let b = self.breed or unreachable
+            if let t = b.tactics {
+                out += format!(", {}", tactics_note(t))
+            }
+        }
+        for &l in self.effects {
+            out += format!(", {}", effect_name(l.effect))
+        }
+        out.push_str(". ")
+        return out
+    }
+}
+
+impl Sight for Loot {
+    fn sight(&self, world: &World) -> String {
+        if self.price > 0 && world.in_shop(self.at) {
+            return format!("A {}, for {} gold. ", self.item.label(), self.price)
+        }
+        return format!("A {} lies here. ", self.item.label())
+    }
+}
+
+impl Sight for Fixture {
+    fn sight(&self, _world: &World) -> String {
+        return format!("{} ", self.describe())
+    }
+}
+
+impl Sight for Trap {
+    fn sight(&self, _world: &World) -> String {
+        return format!("A {}. ", trap_name(self.kind))
+    }
+}
+
+/// What `thing` is, after what is said already, whatever its type.
+fn say_sight(out: &mut String, thing: &Sight, world: &World) kills out@text {
+    out += thing.sight(world)
+}
+
 impl World {
     /// What the player knows of `p`, in a line.
     pub fn describe(&self, p: Point) -> String {
         if !self.map.is_seen(p) {
             return String("You have not seen there.")
         }
+        // What is on the cell, each of its own type: who stands there and what lies there
+        // only while in sight, the fixtures and the traps found as remembered. Each is said
+        // as it is found: a `List<&Sight>` of them all checks, and its C does not compile
+        // (T-0689).
         let mut out = String()
         if self.map.is_visible(p) {
             if let who = self.actor_at(p) {
-                let a = self.actors.get(who) or unreachable
-                if a.is_player() {
-                    out.push_str("You")
-                } else {
-                    out += format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a))
-                    if let &band = a.band {
-                        let role = if a.chief {
-                            "chief"
-                        } else {
-                            "one"
-                        }
-                        out += format!(", {} of {}", role, band.title())
-                    }
-                    let b = a.breed or unreachable
-                    if let t = b.tactics {
-                        out += format!(", {}", tactics_note(t))
-                    }
-                }
-                for &l in a.effects {
-                    out += format!(", {}", effect_name(l.effect))
-                }
-                out.push_str(". ")
+                say_sight(&mut out, self.actors.get(who) or unreachable, &self)
             }
             if let key = self.loot_at(p) {
-                let l = self.loot.get(key) or unreachable
-                if l.price > 0 && self.in_shop(p) {
-                    out += format!("A {}, for {} gold. ", l.item.label(), l.price)
-                } else {
-                    out += format!("A {} lies here. ", l.item.label())
-                }
+                say_sight(&mut out, self.loot.get(key) or unreachable, &self)
             }
         }
         if let i = self.fixture_at(p) {
-            out += format!("{} ", (self.fixtures[i] or unreachable).describe())
+            say_sight(&mut out, self.fixtures[i] or unreachable, &self)
         }
         if let i = self.trap_at(p) {
             if self.traps[i].found {
-                out += format!("A {}. ", trap_name(self.traps[i].kind))
+                say_sight(&mut out, &self.traps[i], &self)
             }
         }
         let ground = tile_word(self.map.tile(p))
