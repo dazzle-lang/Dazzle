@@ -66,7 +66,13 @@ addToLibrary({
     } catch (e) {}
   },
 
+  // Each runs on the page's main thread, whichever thread calls it (`__proxy: 'sync'`): a
+  // thread of the program is a Web Worker, which has neither the files, whose calls Emscripten
+  // already sends to the main thread, nor the store. The caller waits, so a file is kept
+  // before its close returns, as on the main thread.
+
   // `fd` was just flushed: kept if it was opened for writing.
+  dz_web_kept__proxy: 'sync',
   dz_web_kept__deps: ['$FS', '$dz_web_store'],
   dz_web_kept: (fd) => {
     const stream = FS.getStream(fd);
@@ -76,6 +82,7 @@ addToLibrary({
   },
 
   // `path` and everything under it are gone.
+  dz_web_removed__proxy: 'sync',
   dz_web_removed__deps: ['$PATH_FS', '$dz_web_store'],
   dz_web_removed: (p) => {
     const path = PATH_FS.resolve(UTF8ToString(p));
@@ -85,6 +92,7 @@ addToLibrary({
     });
   },
 
+  dz_web_dir_made__proxy: 'sync',
   dz_web_dir_made__deps: ['$PATH_FS', '$dz_web_store'],
   dz_web_dir_made: (p) => {
     const path = PATH_FS.resolve(UTF8ToString(p));

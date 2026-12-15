@@ -1283,6 +1283,37 @@ fn every_example_builds() {
     }
 }
 
+/// Every example whose library has a recipe for the web builds for the web (T-0504, T-0506):
+/// breakout and the roguelike, raylib through Emscripten, the roguelike with threads. Ignored
+/// without Emscripten, and run by CI's `web` job; what each does in a page was checked by
+/// hand, in Firefox.
+#[test]
+#[ignore]
+fn every_web_example_builds_for_the_web() {
+    let web: Vec<(String, PathBuf)> = example_projects()
+        .into_iter()
+        .filter(|(_, dir)| {
+            std::fs::read_to_string(dir.join("dazzle.toml"))
+                .is_ok_and(|manifest| manifest.contains(".target.web]"))
+        })
+        .collect();
+    let names: Vec<&str> = web.iter().map(|(name, _)| name.as_str()).collect();
+    assert!(names.contains(&"breakout") && names.contains(&"roguelike"), "{names:?}");
+    for (name, dir) in web {
+        let out = Command::new(dz())
+            .args(["build", "--target", "web", dir.to_str().unwrap()])
+            .output()
+            .expect("failed to run dz");
+        assert!(
+            out.status.success(),
+            "{name}: dz build --target web failed\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let page = dir.join("build/web").join(format!("{name}.html"));
+        assert!(page.is_file(), "{name}: no {}", page.display());
+    }
+}
+
 /// The build mode and `--flag` choose which `#if` branches exist (spec §12.10): the same
 /// `tests/run/flags` program, built `--release` with its own `CHEATS` on, takes the other
 /// branch at every level — declarations, statements, and a chain's `#else #if`.

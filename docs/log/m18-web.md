@@ -3,6 +3,16 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## The roguelike in a browser (T-0506)
+
+The ten-thousand-line game builds for the web with breakout's raylib recipe and plays there:
+saves, the hall of fame and the eight games side by side included. Two things it found. A
+browser keeps the function keys, so F5, the game's save, reloaded the page: the user chose
+that the game use letters, the same on every system, rather than `dz` taking keys from the
+browser. And a file written by a thread was not kept, since `web_saves.js` ran in the thread's
+Web Worker: it now runs on the main thread. Measured on the web, regions halve the frame
+loop's time and add a fifth to its peak, filed as T-0673.
+
 ## C++ headers for the web, with the libclang a release bundles (T-0661)
 
 Emscripten's libc++ is LLVM 24's, which LLVM 19's libclang cannot read. The user chose a newer

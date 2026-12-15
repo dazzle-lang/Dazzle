@@ -16,7 +16,13 @@ ended.
 
 ```bash
 dz run examples/roguelike
+dz run --target web examples/roguelike   # the same game in a browser, through Emscripten
 ```
+
+In a browser it is the same game with the same keys: the save and the hall of fame are kept
+in the browser and there on the next visit, and the eight games watched at once run on its
+Web Workers. That needs the page served isolated across origins, which `dz run --target
+web` does; `dz build --target web` names the two headers a host must send.
 
 The title starts a new game with `n`, takes up the saved one with `c`, watches the
 autopilot play eight games at once with `w`, and quits with Escape. Beside it is the hall
@@ -39,8 +45,8 @@ the hall goes on in memory. In play:
 | `f` | aim the readied bow; `z` and a number, the wand at that place in the pack. Tab moves to the next target, the walking keys move the mark, Enter shoots or reads |
 | Escape | put the pack, the quests or the mark away |
 | Tab, held | let the autopilot play |
-| F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
-| F3 | show the scent monsters follow, the nearer the player the brighter; again, how far the last blow, shot or spell was heard; again, neither |
+| `s`, `r` | save the game to `saves/roguelike.txt`, and take it up again |
+| `v` | show the scent monsters follow, the nearer the player the brighter; again, how far the last blow, shot or spell was heard; again, neither |
 | `:` | the console: a line of commands, `help` to list them. Enter runs the line, Up brings back the one before, Escape closes it |
 
 The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give` a

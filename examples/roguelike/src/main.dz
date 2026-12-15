@@ -5,8 +5,8 @@
 // at once to watch (`w`) and quitting (Escape). In play,
 // arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
 // the pack, Shift with a number drops it, Enter or `>` takes the stairs down and `<` back
-// up, to a level as it was left, Tab lets the autopilot take turns while it is held, and F5
-// saves the game and F9 takes it up again. `i` shows the pack, `q` the quests, `x` looks
+// up, to a level as it was left, Tab lets the autopilot take turns while it is held, `s`
+// saves the game and `r` takes it up again. `i` shows the pack, `q` the quests, `x` looks
 // about, `f` aims the readied bow and `z` with a number aims the wand at that place in the
 // pack, as the number of a scroll read at a place does: Tab moves to the next target, the
 // walking keys move the mark, Enter shoots or reads, and Escape puts it all away. `:` opens
@@ -85,7 +85,7 @@ struct Ui {
     pub aiming: Aiming = Aiming::Bow{}
     /// Which of the targets the mark is on, when cycling with Tab.
     pub target: usize = 0
-    /// What the map shows over itself (F3): nothing, the scent monsters follow, or how far
+    /// What the map shows over itself (`v`): nothing, the scent monsters follow, or how far
     /// the player's last din carried.
     pub fields: Field = Field::Off
     /// The console's line as typed so far, and the last one run, which Up brings back.
@@ -351,14 +351,14 @@ fn draw_map(world: &World) {
     }
 }
 
-/// What F3 shows over the map, in turn.
+/// What `v` shows over the map, in turn.
 enum Field {
     Off
     Scent
     Noise
 }
 
-/// The field after `f`, as F3 steps through them.
+/// The field after `f`, as `v` steps through them.
 fn next_field(f: Field) -> Field {
     return switch f {
         case Off { Field::Scent }
@@ -1129,15 +1129,19 @@ fn update(
             }
         }
         case Playing {
-            if rl::IsKeyPressed(rl::KEY_F5) {
-                save_or_say(world, save_path)
-            }
-            if rl::IsKeyPressed(rl::KEY_F9) {
-                load_or_say(world, save_path)
-                ui = Ui{}
-            }
-            if rl::IsKeyPressed(rl::KEY_F3) {
-                ui.fields = next_field(ui.fields)
+            // Letters, not function keys, which a browser keeps for itself: F5 reloads the
+            // page. Only in play, so a line typed into the console saves nothing.
+            if ui.mode == Mode::Play {
+                if rl::IsKeyPressed(rl::KEY_S) {
+                    save_or_say(world, save_path)
+                }
+                if rl::IsKeyPressed(rl::KEY_R) {
+                    load_or_say(world, save_path)
+                    ui = Ui{}
+                }
+                if rl::IsKeyPressed(rl::KEY_V) {
+                    ui.fields = next_field(ui.fields)
+                }
             }
             // A missile lands before the next action, the autopilot's included.
             if !in_the_air(&ui.sparks) {

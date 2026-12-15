@@ -484,7 +484,7 @@ section, in its order. Other milestones' open tasks come after.
 
 ## M18 — Web (1 open)
 
-- **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
+- **[T-0673](tasks/T-0673-on-web-regions-add-fifth-roguelike.md)** On the web, regions add a fifth to roguelike_frames' peak · bug, memory
 
 ## M19 — Threads (3 open)
 

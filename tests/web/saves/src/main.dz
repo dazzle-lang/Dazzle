@@ -1,5 +1,7 @@
 // A preloaded file is read at its path, and what the program writes is there on its next
-// run: run twice in one browser, it prints `runs 1` and then `runs 2` (T-0505).
+// run: run twice in one browser, it prints `runs 1` and then `runs 2` (T-0505). The count is
+// written by a thread of its own, as the roguelike's hall of fame is: on the web a thread is
+// a Web Worker, and what it writes is kept as what the main thread writes is (T-0506).
 fn main() {
     run() or {
         println!("an error")
@@ -20,9 +22,16 @@ fn run() !-> void {
     if !saves.is_dir() {
         Directory::create(&saves) or return
     }
-    File::write_text(&counted, format!("{}", runs)) or return
+    let mut writer = spawn(write_count, counted, runs)
+    writer.join()
     let gone = saves / "gone.txt"
     File::write_text(&gone, "written, then removed") or return
     File::remove(&gone) or return
     println!("runs {} gone {}", runs, gone.exists())
+}
+
+fn write_count(path: Path, runs: i64) {
+    File::write_text(&path, format!("{}", runs)) or {
+        println!("the count could not be written")
+    }
 }
