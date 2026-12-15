@@ -5628,10 +5628,12 @@ impl<'a, 'c> Body<'a, 'c> {
             let lends_array = matches!(&value, Ty::Slice { .. })
                 && matches!(&got, Ty::Ref { inner, .. } if matches!(&**inner, Ty::Array { .. }));
             if let Ty::Ref { inner, .. } = &got {
+                // Or the optional itself, read whole: `return r` from a `&i32?` into an
+                // `i32?` (T-0701), which the value's type alone never fits.
                 if !want.is_wildcard()
                     && !lends_array
                     && !assignable(&want, &got)
-                    && assignable(&value, inner)
+                    && (assignable(&value, inner) || assignable(&want, inner))
                 {
                     return self.hir.expr(
                         e.span,

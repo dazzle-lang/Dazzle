@@ -3854,3 +3854,12 @@ fn block_values(word: &str) -> usize {
     return owned.byte_len() + n as usize + nested as usize + { let w = 2; w } + wide
 }
 
+
+// A reference to an optional reads as the optional where one is wanted, as any reference to
+// plain data reads as its value (spec §5.2, T-0701): a function value too.
+fn optional_through_reference(n: &i32?, f: &(fn(i32) -> i32)?) -> i32? {
+    let callback: (fn(i32) -> i32)? = f
+    let g = callback or return n
+    let v: i32? = n
+    return g(v or 0)
+}

@@ -37598,6 +37598,28 @@ body fn block_values -> usize
                 int 2: usize
               local _9 w: usize
         local _8 wide: usize
+body fn optional_through_reference -> i32?
+  param _0 n: &i32?
+  param _1 f: &(fn(i32) -> i32)?
+  block
+    let _2 callback: (fn(i32) -> i32)?
+      deref: (fn(i32) -> i32)?
+        local _1 f: &(fn(i32) -> i32)?
+    let _3 g: fn(i32) -> i32
+      or: fn(i32) -> i32
+        local _2 callback: (fn(i32) -> i32)?
+        return: !
+          deref: i32?
+            local _0 n: &i32?
+    let _4 v: i32?
+      deref: i32?
+        local _0 n: &i32?
+    return: !
+      call-value: i32
+        local _3 g: fn(i32) -> i32
+        or: i32
+          local _4 v: i32?
+          int 0: i32
 body field-default Fixture.0 -> void
   block
     int 1: i32

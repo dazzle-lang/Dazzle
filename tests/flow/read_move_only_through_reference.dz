@@ -1,7 +1,7 @@
 // A `&T` reads as a `T` where one is wanted by copying the value (spec §5.2, §18.35). A
 // move-only `T` has no copy, and nothing may be moved out of a borrow, so it cannot be read
-// that way.
-// expect: DZ0402
+// that way, a reference to an optional of one included (T-0701).
+// expect: DZ0402, DZ0402
 
 pub struct Res {
     m_p: own ^mut i32
@@ -12,5 +12,9 @@ impl Drop for Res {
 }
 
 fn out_of_a_reference(r: &Res) -> Res {
+    return r
+}
+
+fn out_of_a_reference_to_an_optional(r: &String?) -> String? {
     return r
 }
