@@ -114,6 +114,42 @@ fn formatting_is_idempotent() {
     }
 }
 
+/// T-0711: a file whose lines all end in `\r\n`, as Git for Windows checks one out, formats
+/// to what its `\n` copy does, with `\r\n` line endings, and so `dz fmt --check` passes it.
+#[test]
+fn a_crlf_file_keeps_its_line_endings() {
+    for path in corpus_files() {
+        let name = corpus_name(&path);
+        let source = std::fs::read_to_string(&path).expect("corpus file").replace("\r\n", "\n");
+        // A lone `\r` is a line break of its own, and a raw string's `\n` its value's.
+        if source.contains('\r') || source.contains('`') {
+            continue;
+        }
+        let lf = run(&name, &source);
+        if !lf.codes.is_empty() {
+            continue;
+        }
+        let crlf = fmt(&source.replace('\n', "\r\n"));
+        assert_eq!(crlf, lf.formatted.replace('\n', "\r\n"), "{name} in CRLF");
+        assert_eq!(fmt(&crlf), crlf, "{name} in CRLF is not idempotent");
+    }
+    unchanged("fn main() {\r\n    let x = 1\r\n}\r\n");
+}
+
+/// A raw string keeps its line breaks as written (D-0159), whichever the file's are; a file
+/// of mixed endings is written with `\n`, as it always was, its raw strings untouched.
+#[test]
+fn a_raw_string_keeps_its_line_breaks_in_any_file() {
+    let crlf = "fn main() {\r\n    let s = `one\r\ntwo`\r\n}\r\n";
+    unchanged(crlf);
+    let mixed = "fn main() {\r\n    let s = `one\ntwo`\r\n}\r\n";
+    assert_eq!(fmt(mixed), "fn main() {\n    let s = `one\ntwo`\n}\n");
+    assert_eq!(
+        fmt("fn main() {\n    let s = `one\r\ntwo`\n}\n"),
+        "fn main() {\n    let s = `one\r\ntwo`\n}\n"
+    );
+}
+
 #[test]
 fn formatting_preserves_the_tree() {
     for path in corpus_files() {

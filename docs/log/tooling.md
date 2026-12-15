@@ -4431,3 +4431,10 @@ two sessions in their own worktrees both filed T-0658 and T-0659, and one had to
 It now also reads the numbers on every local and remote branch (`git ls-tree`, nothing checked
 out) and in every worktree's folder on disk, so an uncommitted task file in another session's
 folder counts too. A number filed on another machine and not pushed is still unseen.
+
+`dz fmt` keeps a file's `\r\n` line endings, and a raw string's lines as written (T-0711).
+raylib's binding, checked out on Windows with `\r\n`, was 19 files `dz fmt --check` called
+unformatted, since the printer writes `\n`; a file whose every line ends in `\r\n` now gets
+them back. The test for it found the formatter indenting a multi-line raw string's later
+lines with the statement around it, a different string: while formatting, a raw string's
+line breaks are a private-use character, put back once every line is indented.

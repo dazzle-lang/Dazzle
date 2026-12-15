@@ -77,6 +77,8 @@ fn format_expanded_with(
     // Any private-use character the source does not contain can stand in for the place
     // of a trailing comment, since everything printed comes from the source or is ASCII.
     let mark = ('\u{E000}'..='\u{F8FF}').find(|ch| !src.contains(*ch));
+    // Another holds a raw string's line breaks while lines are indented (T-0711).
+    let raw_break = ('\u{E000}'..='\u{F8FF}').find(|ch| !src.contains(*ch) && Some(*ch) != mark);
     let mut p = Printer {
         file,
         src,
@@ -85,6 +87,7 @@ fn format_expanded_with(
         consumed: &consumed,
         next_comment: &cursor,
         mark,
+        raw_break,
         out: String::new(),
         indent: 0,
         pending_blank: false,
@@ -94,10 +97,44 @@ fn format_expanded_with(
     };
     p.file_ast(ast);
     let out = p.finish();
-    match mark {
+    let out = match mark {
         Some(mark) => align_trailing_comments(&out, mark),
         None => out,
+    };
+    let out = match raw_break {
+        Some(b) if out.contains(b) => out.replace(b, "\n"),
+        _ => out,
+    };
+    keep_line_endings(src, out)
+}
+
+/// A file whose every line ends in `\r\n`, as Git for Windows checks files out, is
+/// written back with `\r\n` (T-0711): with `\n` instead, `dz fmt --check` called every
+/// such file unformatted. The printer writes `\n`, and copies a raw string's line breaks
+/// from the source, so in such a file those are `\r\n` already and only the printer's
+/// own get a `\r`: a raw string's value, which keeps its line breaks as written
+/// (D-0159), is unchanged. A file of mixed endings is written with `\n`, as before, since
+/// which ending its raw strings hold is then the source's alone.
+fn keep_line_endings(src: &str, out: String) -> String {
+    let crlf = src.contains("\r\n")
+        && src.bytes().enumerate().all(|(i, b)| match b {
+            b'\n' => i > 0 && src.as_bytes()[i - 1] == b'\r',
+            b'\r' => src.as_bytes().get(i + 1) == Some(&b'\n'),
+            _ => true,
+        });
+    if !crlf {
+        return out;
     }
+    let mut s = String::with_capacity(out.len() + out.len() / 32);
+    let mut prev = '\0';
+    for ch in out.chars() {
+        if ch == '\n' && prev != '\r' {
+            s.push('\r');
+        }
+        s.push(ch);
+        prev = ch;
+    }
+    s
 }
 
 struct Printer<'a> {
@@ -116,6 +153,10 @@ struct Printer<'a> {
     /// [`align_trailing_comments`] can place it once every line is final. `None` only for
     /// a source holding every private-use character; its comments then get one space.
     mark: Option<char>,
+    /// What stands for a line break inside a raw string until the file is printed: every
+    /// line a statement prints is indented, and a raw string's are its value (D-0159), which
+    /// the formatter must not change (T-0711). `None` as for [`Printer::mark`].
+    raw_break: Option<char>,
     out: String,
     indent: usize,
     pending_blank: bool,
@@ -1068,11 +1109,13 @@ impl<'a> Printer<'a> {
 
     fn expr_inner(&self, e: &Expr) -> String {
         match &e.kind {
-            ExprKind::Int(v)
-            | ExprKind::Float(v)
-            | ExprKind::Str(v)
-            | ExprKind::RawStr(v)
-            | ExprKind::Char(v) => v.clone(),
+            ExprKind::RawStr(v) => match self.raw_break {
+                Some(b) => v.replace('\n', &b.to_string()),
+                None => v.clone(),
+            },
+            ExprKind::Int(v) | ExprKind::Float(v) | ExprKind::Str(v) | ExprKind::Char(v) => {
+                v.clone()
+            }
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Null => "null".to_owned(),
             ExprKind::None => "none".to_owned(),
@@ -1468,6 +1511,7 @@ impl<'a> Printer<'a> {
             consumed: self.consumed,
             next_comment: self.next_comment,
             mark: self.mark,
+            raw_break: self.raw_break,
             out: "{\n".to_owned(),
             indent: 0,
             pending_blank: false,
