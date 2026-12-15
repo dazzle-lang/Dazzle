@@ -27,9 +27,12 @@ pub trait Float : Number {
     /// The arctangent, the inverse of `tan`: in `(-PI/2, PI/2)`. `atan2` gives the angle
     /// of a point.
     fn atan(&self) -> Self
-    /// The angle of the point `(x, self)`: `y.atan2(x)`, in `(-PI, PI]`.
+    /// The angle of a point, the point `(x, self)`: `y.atan2(x)`.
+    /// @param x the point's x, with this value its y
+    /// @return the angle, in `(-PI, PI]`
     fn atan2(&self, x: Self) -> Self
-    /// `self` to the power `exponent`.
+    /// Raised to a power.
+    /// @param exponent the power
     fn pow(&self, exponent: Self) -> Self
     /// The exponential: e to the power `self`.
     fn exp(&self) -> Self
@@ -43,9 +46,13 @@ pub trait Float : Number {
     fn min(&self, rhs: Self) -> Self
     /// The larger of the two, the maximum.
     fn max(&self, rhs: Self) -> Self
-    /// `self` held between `lo` and `hi`.
+    /// Held between two bounds.
+    /// @param lo the lowest it may be
+    /// @param hi the highest it may be
     fn clamp(&self, lo: Self, hi: Self) -> Self
-    /// From `self` towards `to` by `t`: `self` at 0, `to` at 1, and beyond outside them.
+    /// Part of the way from this value towards another.
+    /// @param to the value it goes towards
+    /// @param t how far: this value at 0, `to` at 1, and beyond outside them
     fn lerp(&self, to: Self, t: Self) -> Self
     /// -1, 0 or 1.
     fn sign(&self) -> Self

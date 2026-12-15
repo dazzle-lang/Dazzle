@@ -54,7 +54,8 @@ pub struct Vec2 {
         return y.atan2(x)
     }
 
-    /// Turned counter-clockwise by `angle` radians.
+    /// Turned counter-clockwise.
+    /// @param angle how far to turn, in radians
     pub fn rotated(&self, angle: f32) -> Vec2 {
         let c = angle.cos()
         let s = angle.sin()

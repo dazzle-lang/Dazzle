@@ -35,8 +35,9 @@ pub(module) struct OwnerArena {
     m_used: usize = 0
     m_cap: usize = 0
 
-    /// A new arena, in memory from `parent` (the heap when it is `null`): where the owner
-    /// of the container it is for lives.
+    /// A new arena, in memory from where the owner of the container it is for lives.
+    /// @param parent the allocator its memory and its chunks come from; the heap when it is
+    /// `null`
     pub fn make(parent: ^mut Allocator) -> ^mut OwnerArena in parent@* {
         let mut from: ^mut Allocator = parent
         if from == null {
@@ -48,8 +49,9 @@ pub(module) struct OwnerArena {
         return unsafe { p }
     }
 
-    /// Give back the arena `make` gave: its chunks, then its own memory. It owns nothing
-    /// else, so nothing is left to drop.
+    /// Give back an arena: its chunks, then its own memory. It owns nothing else, so nothing
+    /// is left to drop.
+    /// @param p the arena `make` gave
     pub fn unmake(p: ^mut OwnerArena) {
         let from = unsafe { p[0].m_parent }
         unsafe { p[0].release() }

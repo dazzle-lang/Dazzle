@@ -27,16 +27,23 @@ pub struct Mat4 {
         return m
     }
 
-    /// A rotation of `angle` radians around `axis`.
+    /// A rotation around an axis.
+    /// @param axis the axis to turn around
+    /// @param angle how far to turn, in radians
     pub fn rotation(axis: Vec3, angle: f32) -> Mat4 {
         return Quat::from_axis_angle(axis, angle).to_mat4()
     }
 
-    /// A perspective projection, `fov_y` in radians, for a camera looking down -z, with depth
-    /// mapped onto `depth`: `.MinusOneToOne` for OpenGL and raylib, `.ZeroToOne` for Vulkan,
-    /// Direct3D, Metal and SDL3's GPU API (see `DepthRange`). There is no default, because
-    /// the wrong one still draws, just wrongly. Clip-space y points up, as in every one of
-    /// those but Vulkan, where a viewport of negative height turns it back up.
+    /// A perspective projection, for a camera looking down -z. The depth range is
+    /// `.MinusOneToOne` for OpenGL and raylib, `.ZeroToOne` for Vulkan, Direct3D, Metal and
+    /// SDL3's GPU API (see `DepthRange`). There is no default, because the wrong one still
+    /// draws, just wrongly. Clip-space y points up, as in every one of those but Vulkan, where
+    /// a viewport of negative height turns it back up.
+    /// @param fov_y the field of view from bottom to top, in radians
+    /// @param aspect the width over the height
+    /// @param near the distance to the near plane
+    /// @param far the distance to the far plane
+    /// @param depth the depth range `near`..`far` is mapped onto
     pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32, depth: DepthRange) -> Mat4 {
         let f = 1 / (fov_y * 0.5).tan()
         let mut m = Mat4{}
@@ -53,8 +60,14 @@ pub struct Mat4 {
         return m
     }
 
-    /// An orthographic projection for a camera looking down -z, with depth mapped onto
-    /// `depth`, chosen as for `perspective`.
+    /// An orthographic projection, for a camera looking down -z.
+    /// @param left the x of the left edge
+    /// @param right the x of the right edge
+    /// @param bottom the y of the bottom edge
+    /// @param top the y of the top edge
+    /// @param near the distance to the near plane
+    /// @param far the distance to the far plane
+    /// @param depth the depth range `near`..`far` is mapped onto, chosen as for `perspective`
     pub fn orthographic(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32, depth: DepthRange) -> Mat4 {
         let mut m = Mat4::identity()
         m.cols[0].x = 2 / (right - left)
@@ -71,7 +84,10 @@ pub struct Mat4 {
         return m
     }
 
-    /// A view matrix: the camera at `eye`, looking at `target`, with `up` roughly up.
+    /// A view matrix: a camera at a point, looking at another.
+    /// @param eye where the camera is
+    /// @param target what it looks at
+    /// @param up which way is roughly up
     pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
         let f = (target - eye).normalized()
         let s = f.cross(up).normalized()
@@ -92,7 +108,8 @@ pub struct Mat4 {
         return m
     }
 
-    /// Row `row` of the matrix, as a vector.
+    /// A row of the matrix, as a vector.
+    /// @param row which row, 0 to 3; any other panics
     pub fn row(&self, row: usize, loc: SourceLocation = #location) -> Vec4 {
         return switch row {
             case 0 { Vec4{ x: cols[0].x, y: cols[1].x, z: cols[2].x, w: cols[3].x } }
@@ -107,13 +124,15 @@ pub struct Mat4 {
         return Mat4{ cols: [self.row(0), self.row(1), self.row(2), self.row(3)] }
     }
 
-    /// `p` as a point: translated as well as rotated and scaled.
+    /// A point transformed: translated as well as rotated and scaled.
+    /// @param p the point
     pub fn transform_point(&self, p: Vec3) -> Vec3 {
         let r = self * Vec4{ x: p.x, y: p.y, z: p.z, w: 1 }
         return Vec3{ x: r.x, y: r.y, z: r.z }
     }
 
-    /// `v` as a direction: rotated and scaled, never translated.
+    /// A direction transformed: rotated and scaled, never translated.
+    /// @param v the direction
     pub fn transform_vector(&self, v: Vec3) -> Vec3 {
         let r = self * Vec4{ x: v.x, y: v.y, z: v.z, w: 0 }
         return Vec3{ x: r.x, y: r.y, z: r.z }
@@ -135,7 +154,8 @@ pub struct Mat4 {
         return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
     }
 
-    /// The matrix that undoes this one, or `none` when there is none: its determinant is 0.
+    /// The matrix that undoes this one.
+    /// @return the inverse, or `none` when there is none: its determinant is 0
     pub fn inverse(&self) -> Mat4? {
         let s0 = cols[0].x * cols[1].y - cols[0].y * cols[1].x
         let s1 = cols[0].x * cols[2].y - cols[0].y * cols[2].x

@@ -4,7 +4,9 @@
 pub trait Search<T> {
     fn contains(&self, v: &T) -> bool
 
-    /// Where `v` first occurs, or `none` when it does not.
+    /// Where an element first occurs.
+    /// @param v the element to look for
+    /// @return its index, or `none` when it does not occur
     fn index_of(&self, v: &T) -> usize?
 }
 

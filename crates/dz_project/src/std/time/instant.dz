@@ -13,7 +13,9 @@ pub struct Instant {
         return Duration::from_nanos(monotonic_nanos().saturating_sub(m_nanos))
     }
 
-    /// The time from `earlier` to this instant; zero if `earlier` is in fact later.
+    /// The time from an earlier instant to this one.
+    /// @param earlier the instant to measure from
+    /// @return the time between them, or zero if `earlier` is in fact later
     pub fn since(&self, earlier: Instant) -> Duration {
         return Duration::from_nanos(m_nanos.saturating_sub(earlier.m_nanos))
     }

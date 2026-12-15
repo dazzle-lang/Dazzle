@@ -1,7 +1,8 @@
 /// The machine's clocks, beyond the monotonic one `Instant` reads.
 pub struct Time {
-    /// Blocks this thread for at least `d`. The operating system decides how much longer:
+    /// Blocks this thread for at least a given time. The operating system decides how much longer:
     /// on Windows a sleep is rounded up to whole milliseconds, and may overshoot by a few.
+    /// @param d how long to sleep, at least
     pub fn sleep(d: Duration) {
         sleep_nanos(d.as_nanos())
     }

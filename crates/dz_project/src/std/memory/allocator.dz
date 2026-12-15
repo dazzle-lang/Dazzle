@@ -22,10 +22,14 @@ pub(module) trait Allocator {
         return false
     }
 
-    /// Resize the allocation at `p` from `old_size` to `new_size` bytes without moving it,
-    /// when this allocator can: an arena's last allocation can, by moving its bump. On
-    /// `false` nothing has changed. Unlike `realloc`, it never copies, so it is how a
+    /// Resize an allocation without moving it, when this allocator can: an arena's last
+    /// allocation can, by moving its bump. Unlike `realloc`, it never copies, so it is how a
     /// container grows when its elements cannot be moved as bytes.
+    /// @param p the allocation
+    /// @param old_size its size in bytes now
+    /// @param new_size the size in bytes it is to have
+    /// @param align its alignment
+    /// @return whether it was resized; on `false` nothing has changed
     fn resize_in_place(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> bool {
         return false
     }

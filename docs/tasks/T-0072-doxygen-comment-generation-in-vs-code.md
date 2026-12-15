@@ -32,7 +32,7 @@ needs the program read, so every editor gets it:
 - **Hover** already laid Doxygen out, written for C headers (`doxygen`); its parsing is now
   `doc_parts`, shared with signature help.
 
-`std` is still prose; rewriting its comments is T-0658. Not tried in VS Code itself, which
+`std` is still prose; rewriting its comments is T-0664. Not tried in VS Code itself, which
 this machine does not have; the server's answer is tested through the protocol.
 
 | What | Where |

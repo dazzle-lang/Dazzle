@@ -40,15 +40,17 @@ pub struct FieldInfo {
         return m_owning
     }
 
-    /// The field's tag, without its backticks: `json:"hp" save:"-"`. Empty when it has none.
+    /// The field's tag, without its backticks: `json:"hp" save:"-"`.
+    /// @return the tag, or empty when it has none
     #[inline]
     pub fn tag(&self) -> const &str {
         return m_tag
     }
 
-    /// The value `key` has in the tag, when the tag holds `key:"value"` — the convention
-    /// Odin and Go use, pairs separated by spaces. `f.tag_value("json")` is `"hp"` above, and
-    /// `none` for a key the tag does not mention.
+    /// The value a key has in the tag, when the tag holds `key:"value"` — the convention
+    /// Odin and Go use, pairs separated by spaces. `f.tag_value("json")` is `"hp"` above.
+    /// @param key the key to look for
+    /// @return the value, or `none` for a key the tag does not mention
     pub fn tag_value(&self, key: &str) -> (&str)? in self {
         let bytes = m_tag as &[]u8
         let want = key as &[]u8

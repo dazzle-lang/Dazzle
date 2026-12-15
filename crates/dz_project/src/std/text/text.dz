@@ -20,8 +20,9 @@ pub trait Text {
         return t.byte_len >= suffix.byte_len && sub(t, t.byte_len - suffix.byte_len, t.byte_len) == suffix
     }
 
-    /// Where `needle` first occurs, in bytes; `none` when it does not. An empty `needle` is
-    /// found at 0.
+    /// Where a piece of text first occurs, in bytes. An empty `needle` is found at 0.
+    /// @param needle the text to look for
+    /// @return the byte it starts at, or `none` when it does not occur
     fn find(&self, needle: &str) -> usize? {
         return find_bytes(self.text(), needle, 0)
     }
@@ -30,8 +31,9 @@ pub trait Text {
         return self.find(needle) != none
     }
 
-    /// Where `needle` last occurs, in bytes; `none` when it does not. An empty `needle` is
-    /// found at the end.
+    /// Where a piece of text last occurs, in bytes. An empty `needle` is found at the end.
+    /// @param needle the text to look for
+    /// @return the byte it starts at, or `none` when it does not occur
     fn rfind(&self, needle: &str) -> usize? {
         return rfind_bytes(self.text(), needle)
     }
@@ -53,7 +55,8 @@ pub trait Text {
         return self.text().byte_len == 0
     }
 
-    /// Byte `i` of the UTF-8, which may be part of a character; a panic past the end.
+    /// A byte of the UTF-8, which may be part of a character; a panic past the end.
+    /// @param i which byte, counting from 0
     fn byte(&self, i: usize, loc: SourceLocation = #location) -> u8 {
         let bytes = self.text() as &[]u8
         if i >= bytes.len {
@@ -62,7 +65,9 @@ pub trait Text {
         return bytes[i]
     }
 
-    /// Byte `i`, or `none` past the end.
+    /// A byte of the UTF-8, which may be part of a character.
+    /// @param i which byte, counting from 0
+    /// @return the byte, or `none` past the end
     fn get_byte(&self, i: usize) -> u8? {
         let bytes = self.text() as &[]u8
         if i >= bytes.len {
@@ -71,18 +76,23 @@ pub trait Text {
         return bytes[i]
     }
 
-    /// Bytes `from..to`, as text: a panic when an end is past the end or inside a character,
+    /// A run of bytes, as text: a panic when an end is past the end or inside a character,
     /// so the piece is always text. For positions `find` and `split` hand out.
     ///
     /// Written where it is called; the panic, whose formatting is most of the code, is a call
     /// of its own (T-0225).
+    /// @param from the first byte
+    /// @param to the byte after the last
     #[inline]
     fn cut_bytes(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self@* {
         let t = self.text()
         return t.slice_bytes(from, to) or cut_bytes_failed(from, to, t.byte_len, loc)
     }
 
-    /// Bytes `from..to`, or `null` where `cut_bytes` would panic.
+    /// A run of bytes, as text.
+    /// @param from the first byte
+    /// @param to the byte after the last
+    /// @return the piece, or `none` where `cut_bytes` would panic
     #[inline]
     fn slice_bytes(&self, from: usize, to: usize) -> (&str)? in self@* {
         let bytes = self.text() as &[]u8
@@ -92,12 +102,15 @@ pub trait Text {
         return unsafe { bytes[from..to] as &str }
     }
 
-    /// Character `n`, counting from the start: a panic past the end.
+    /// A character, counting from the start: a panic past the end.
+    /// @param n which character, counting from 0
     fn char(&self, n: usize, loc: SourceLocation = #location) -> char {
         return self.get_char(n) or panic!("character {} is past the end of {} characters", n, self.len(), loc)
     }
 
-    /// Character `n`, or `none` past the end.
+    /// A character, counting from the start.
+    /// @param n which character, counting from 0
+    /// @return the character, or `none` past the end
     fn get_char(&self, n: usize) -> char? {
         let bytes = self.text() as &[]u8
         let at = char_offset(bytes, n) or return none
@@ -108,7 +121,9 @@ pub trait Text {
         return c
     }
 
-    /// Characters `from..to`, counting from the start: a panic when an end is past the end.
+    /// A run of characters, counting from the start: a panic when an end is past the end.
+    /// @param from the first character
+    /// @param to the character after the last
     fn cut_chars(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self@* {
         let t = self.text()
         return t.slice_chars(from, to) or panic!(
@@ -120,7 +135,10 @@ pub trait Text {
         )
     }
 
-    /// Characters `from..to`, or `null` where `cut_chars` would panic.
+    /// A run of characters, counting from the start.
+    /// @param from the first character
+    /// @param to the character after the last
+    /// @return the piece, or `none` where `cut_chars` would panic
     fn slice_chars(&self, from: usize, to: usize) -> (&str)? in self@* {
         if from > to {
             return none
@@ -132,8 +150,9 @@ pub trait Text {
         return unsafe { bytes[start..end] as &str }
     }
 
-    /// The text after `prefix`, or `none` when it does not start with it:
-    /// `line.strip_prefix("name=") or continue`.
+    /// The text after a prefix: `line.strip_prefix("name=") or continue`.
+    /// @param prefix the text it should start with
+    /// @return the rest, or `none` when it does not start with `prefix`
     fn strip_prefix(&self, prefix: &str) -> (&str)? in self@* {
         let t = self.text()
         if !t.starts_with(prefix) {
@@ -142,7 +161,9 @@ pub trait Text {
         return sub(t, prefix.byte_len, t.byte_len)
     }
 
-    /// The text before `suffix`, or `none` when it does not end with it.
+    /// The text before a suffix.
+    /// @param suffix the text it should end with
+    /// @return the rest, or `none` when it does not end with `suffix`
     fn strip_suffix(&self, suffix: &str) -> (&str)? in self@* {
         let t = self.text()
         if !t.ends_with(suffix) {
@@ -151,8 +172,10 @@ pub trait Text {
         return sub(t, 0, t.byte_len - suffix.byte_len)
     }
 
-    /// The text before and after the first `separator`, or `none` when there is none:
+    /// The text before and after the first separator:
     /// `let (key, value) = line.split_once("=") or continue`.
+    /// @param separator the text to split at
+    /// @return the two pieces, or `none` when there is no separator
     fn split_once(&self, separator: &str) -> (&str, &str)? in self@* {
         let t = self.text()
         let at = find_bytes(t, separator, 0) or return none
@@ -179,7 +202,8 @@ pub trait Text {
         return true
     }
 
-    /// The text `n` times over, as a new `String`: `"-".repeat(20)`.
+    /// The text over and over, as a new `String`: `"-".repeat(20)`.
+    /// @param n how many times
     fn repeat(&self, n: usize) -> String {
         let t = self.text()
         let mut out = String()
@@ -211,8 +235,9 @@ pub trait Text {
         return sub(t, 0, trim_end_at(t))
     }
 
-    /// The pieces between each `separator`: `"a,,b".split(",")` gives `"a"`, `""`, `"b"`.
+    /// The pieces between each separator: `"a,,b".split(",")` gives `"a"`, `""`, `"b"`.
     /// An empty separator gives the whole text as one piece.
+    /// @param separator the text to split at
     fn split(&self, separator: &str) -> Split in (self, separator) {
         return Split(self.text(), separator)
     }
@@ -228,7 +253,10 @@ pub trait Text {
         return Chars(self.text())
     }
 
-    /// A copy with every `from` replaced by `to`. An empty `from` replaces nothing.
+    /// A copy with every piece of one text replaced by another. An empty `from` replaces
+    /// nothing.
+    /// @param from the text to replace
+    /// @param to what to put in its place
     fn replace(&self, from: &str, to: &str) -> String {
         let t = self.text()
         let mut out = String()
@@ -259,8 +287,9 @@ pub trait Text {
         return ascii_case(self.text(), false)
     }
 
-    /// The whole text as a signed integer — an optional `+` or `-`, then decimal digits —
-    /// or `none` for anything else, including spaces and a value that does not fit.
+    /// The whole text as a signed integer: an optional `+` or `-`, then decimal digits.
+    /// @return the value, or `none` for anything else, including spaces and a value that
+    /// does not fit
     fn parse_i64(&self) -> i64? {
         let bytes = self.text() as &[]u8
         if bytes.len == 0 {
@@ -290,8 +319,8 @@ pub trait Text {
         return value.checked_mul(-1)
     }
 
-    /// The whole text as an unsigned integer: decimal digits and nothing else, and `none`
-    /// when it does not fit.
+    /// The whole text as an unsigned integer: decimal digits and nothing else.
+    /// @return the value, or `none` for anything else or a value that does not fit
     fn parse_u64(&self) -> u64? {
         let bytes = self.text() as &[]u8
         if bytes.len == 0 {
@@ -309,7 +338,8 @@ pub trait Text {
     }
 
     /// The whole text as a float: `1.5`, `-3`, `2.5e-3`, `.5`. Only digits, a sign, a point
-    /// and an exponent — no spaces, no `inf` or `nan`, no hex — or `none`.
+    /// and an exponent: no spaces, no `inf` or `nan`, no hex.
+    /// @return the value, or `none` for anything else
     fn parse_f64(&self) -> f64? {
         let t = self.text()
         if !is_decimal_number(t) {

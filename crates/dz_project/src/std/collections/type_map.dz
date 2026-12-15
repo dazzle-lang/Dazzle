@@ -19,7 +19,8 @@
             return m_entries.len()
         }
 
-        /// The value of type `T`, or `null` when it has none.
+        /// The value of type `T`.
+        /// @return the value, or `none` when it has none
         #[inline]
         pub fn get<T>(&self) -> (&T)? in self@[T] {
             let id = typeof<T>()
@@ -37,7 +38,8 @@
             }
         }
 
-        /// The value of type `T`, to change in place, or `null` when it has none.
+        /// The value of type `T`, to change in place.
+        /// @return the value, or `none` when it has none
         #[inline]
         pub fn get_mut<T>(&mut self) -> (&mut T)? in self@[T] {
             let id = typeof<T>()
@@ -52,8 +54,9 @@
             }
         }
 
-        /// Store `value` as the map's `T`, dropping the one it had. A value stays where it is
+        /// Store a value as the map's `T`, dropping the one it had. A value stays where it is
         /// when others are added, but any reference into the map ends here.
+        /// @param value the value
         pub fn insert<T>(
             &mut self,
             value: T,

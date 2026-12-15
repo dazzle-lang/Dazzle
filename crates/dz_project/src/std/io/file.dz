@@ -19,7 +19,9 @@ pub struct File {
         return File{ m_handle: handle }
     }
 
-    /// Up to `buf.len` bytes into `buf`: how many were read, and 0 at the end of the file.
+    /// Read bytes from the current position.
+    /// @param buf where the bytes go, up to `buf.len` of them
+    /// @return how many were read, and 0 at the end of the file
     pub fn read(&mut self, buf: &mut []u8) !-> usize {
         let n = file_read(m_handle, buf)
         if n < buf.len && io_last_error() != 0 {
@@ -28,14 +30,16 @@ pub struct File {
         return n
     }
 
-    /// All of `data`, at the current position.
+    /// Write bytes at the current position.
+    /// @param data the bytes, all of which are written
     pub fn write(&mut self, data: &[]u8) !-> void {
         if file_write(m_handle, data) != data.len {
             return error(io_last_error(), "cannot write to the file")
         }
     }
 
-    /// Move to `position` bytes from the start.
+    /// Move to where the next read or write happens.
+    /// @param position how many bytes from the start
     pub fn seek(&mut self, position: u64) !-> void {
         if !file_seek(m_handle, position) {
             return error(io_last_error(), "cannot seek in the file")
@@ -94,8 +98,9 @@ pub struct File {
         return String::from(text)
     }
 
-    /// Replace the file's contents with `data`, creating it if needed. The directory it is
-    /// in must exist.
+    /// Replace a file's contents, creating it if needed. The directory it is in must exist.
+    /// @param path the file
+    /// @param data what it holds after
     pub fn write_bytes(path: &Path, data: &[]u8) !-> void {
         let mut f = File::open(path, .Write) or return
         f.write(data) or return

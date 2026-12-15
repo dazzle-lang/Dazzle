@@ -5,14 +5,19 @@ pub struct Quat {
     pub z: f32 = 0
     pub w: f32 = 1
 
-    /// A rotation of `angle` radians around `axis`, counter-clockwise looking down the axis.
+    /// A rotation around an axis, counter-clockwise looking down the axis.
+    /// @param axis the axis to turn around
+    /// @param angle how far to turn, in radians
     pub fn from_axis_angle(axis: Vec3, angle: f32) -> Quat {
         let n = axis.normalized()
         let s = (angle * 0.5).sin()
         return Quat{ x: n.x * s, y: n.y * s, z: n.z * s, w: (angle * 0.5).cos() }
     }
 
-    /// Yaw around y, then pitch around x, then roll around z, in radians.
+    /// A rotation from three angles: yaw around y, then pitch around x, then roll around z.
+    /// @param pitch the angle around x, in radians
+    /// @param yaw the angle around y, in radians
+    /// @param roll the angle around z, in radians
     pub fn from_euler(pitch: f32, yaw: f32, roll: f32) -> Quat {
         let qy = Quat::from_axis_angle(Vec3{ x: 0, y: 1, z: 0 }, yaw)
         let qx = Quat::from_axis_angle(Vec3{ x: 1, y: 0, z: 0 }, pitch)
@@ -42,14 +47,18 @@ pub struct Quat {
         return Quat{ x: -x, y: -y, z: -z, w: w }
     }
 
-    /// `v` turned by this rotation.
+    /// A vector turned by this rotation.
+    /// @param v the vector
     pub fn rotate(&self, v: Vec3) -> Vec3 {
         let u = Vec3{ x: x, y: y, z: z }
         let t = u.cross(v) * 2
         return v + t * w + u.cross(t)
     }
 
-    /// Along the shortest arc from `self` to `to`, at a constant speed.
+    /// Part of the way from this rotation towards another, along the shortest arc, at a
+    /// constant speed.
+    /// @param to the rotation it goes towards
+    /// @param t how far: this rotation at 0, `to` at 1
     pub fn slerp(&self, to: Quat, t: f32) -> Quat {
         let mut target = to
         let mut cos_theta = self.dot(to)

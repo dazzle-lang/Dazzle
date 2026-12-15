@@ -4,14 +4,17 @@
 ///
 /// A slice of the list itself is refused (DZ0413): growing the list would free it mid-copy.
 pub trait Extend<T> {
-    /// Copy every element of `xs` onto the end, in order.
+    /// Copy a slice's elements onto the end, in order.
+    /// @param xs the elements to copy
     fn extend(&mut self, xs: &[]T) kills self
 
-    /// Copy every element of `xs` in at `i`, moving the elements from `i` on up. `i` may be
-    /// `len()`.
+    /// Copy a slice's elements in at an index, moving the elements from there on up.
+    /// @param i the index to put them at, which may be `len()`
+    /// @param xs the elements to copy
     fn insert_slice_at(&mut self, i: usize, xs: &[]T, loc: SourceLocation = #location) kills self
 
-    /// Make every element a copy of `v`; the length stays as it is.
+    /// Make every element a copy of a value; the length stays as it is.
+    /// @param v the value to copy
     fn fill(&mut self, v: T) kills self
 }
 

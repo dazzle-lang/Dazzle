@@ -15,7 +15,8 @@ pub struct Weak<T> {
     pub(module) m_header: ^mut RcHeader = null
     pub(module) m_value: ^mut T = null
 
-    /// A weak reference to what `rc` owns; null when `rc` is.
+    /// A weak reference to what an `Rc` owns.
+    /// @param rc the `Rc`; the `Weak` is null when it is
     pub Weak(rc: &Rc<T>) {
         m_header = rc.m_header
         m_value = rc.m_value

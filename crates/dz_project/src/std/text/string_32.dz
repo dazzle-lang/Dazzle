@@ -22,18 +22,22 @@
         /// as growing it does, and so does moving the list it is in (spec §6.7, T-0156).
         tie @text = m_store
 
-        /// A copy of `s`.
+        /// A string holding a copy of some text.
+        /// @param s the text to copy
         pub String(s: &str = "", loc: SourceLocation = #location) {
             m_allocator = unsafe { #placement }
             self.push_str(s, loc)
         }
 
-        /// A copy of `s`: `String::from("name")`.
+        /// A string holding a copy of some text: `String::from("name")`.
+        /// @param s the text to copy
         pub fn from(s: &str, loc: SourceLocation = #location) -> String {
             return String(s, loc)
         }
 
-        /// A copy of `bytes` when they are valid UTF-8, and `none` when they are not.
+        /// A string holding a copy of UTF-8 bytes.
+        /// @param bytes the bytes to copy
+        /// @return the copy, or `none` when the bytes are not valid UTF-8
         pub fn from_utf8(bytes: &[]u8, loc: SourceLocation = #location) -> String? {
             let text = str::from_utf8(bytes) or return none
             return String(text, loc)
@@ -74,7 +78,8 @@
             return unsafe { self.start() as &cstr }
         }
 
-        /// Append `s`.
+        /// Append text.
+        /// @param s the text to append
         #[inline]
         pub fn push_str(&mut self, s: &str, loc: SourceLocation = #location) kills self@text {
             if s.byte_len == 0 {
@@ -132,7 +137,9 @@
             self.push_str(text, loc)
         }
 
-        /// Put `s` in at byte `at`, which must be where a character starts or the end.
+        /// Put a string in at a byte offset.
+        /// @param at the byte to put it at: where a character starts, or the end
+        /// @param s the text to put in
         pub fn insert_str_at(&mut self, at: usize, s: &str, loc: SourceLocation = #location) kills self@text {
             if !self.is_char_boundary(at) {
                 panic!("insert at byte {}, inside a character or past the end", at, loc)
@@ -151,15 +158,18 @@
             self.set_len(len + s.byte_len)
         }
 
-        /// Put one character in at byte `at`, encoded as UTF-8.
+        /// Put one character in at a byte offset, encoded as UTF-8.
+        /// @param at the byte to put it at: where a character starts, or the end
+        /// @param c the character to put in
         pub fn insert_at(&mut self, at: usize, c: char, loc: SourceLocation = #location) kills self@text {
             let mut encoded: [4]u8 = [0, 0, 0, 0]
             let n = encode_utf8(c, &mut encoded)
             self.insert_str_at(at, unsafe { encoded[0..n] as &str }, loc)
         }
 
-        /// Take out the character starting at byte `at` and hand it back. Panics when `at` is
-        /// not where a character starts.
+        /// Take out a character and hand it back. Panics when `at` is not where a character
+        /// starts.
+        /// @param at the byte the character starts at
         pub fn remove_at(&mut self, at: usize, loc: SourceLocation = #location) -> char kills self@text {
             let len = self.byte_len()
             if at >= len || !self.is_char_boundary(at) {
@@ -178,7 +188,8 @@
             self.set_len(0)
         }
 
-        /// Remove the last character and hand it back, or `none` when the text is empty.
+        /// Remove the last character and hand it back.
+        /// @return the character, or `none` when the text is empty
         pub fn pop(&mut self) -> char? kills self@text {
             let len = self.byte_len()
             if len == 0 {
@@ -194,14 +205,16 @@
             return c
         }
 
-        /// Whether byte `index` is where a character starts, or the end of the text: the only
+        /// Whether a byte offset is where a character starts, or the end of the text: the only
         /// places text may be cut.
+        /// @param index the byte offset
         pub fn is_char_boundary(&self, index: usize) -> bool {
             return is_utf8_boundary(self.as_str() as &[]u8, index)
         }
 
-        /// Keep the first `len` bytes. Panics when `len` falls inside a character, which would
-        /// leave the text invalid; a `len` past the end changes nothing.
+        /// Keep the first bytes and drop the rest. Panics when `len` falls inside a character,
+        /// which would leave the text invalid; a `len` past the end changes nothing.
+        /// @param len how many bytes to keep
         pub fn truncate(&mut self, len: usize, loc: SourceLocation = #location) kills self@text {
             if len >= self.byte_len() {
                 return
@@ -212,7 +225,8 @@
             self.set_len(len)
         }
 
-        /// Room for at least `additional` more bytes without growing again.
+        /// Room for more bytes without growing again.
+        /// @param additional how many more bytes, at least
         pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@text {
             let wanted = self.byte_len() + additional
             if wanted > self.capacity() {

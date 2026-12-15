@@ -428,13 +428,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (4 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
 - **[T-0655](tasks/T-0655-code-actions-where-there-no-error.md)** "Code actions where there is no error: add impl Drop, fill a complete switch" · feature, editor
 - **[T-0656](tasks/T-0656-signature-help-inside-macro-invocation-pattern.md)** "Signature help inside a macro invocation: the pattern, with the part the cursor is in" · feature, editor
-- **[T-0658](tasks/T-0658-std-doc-comments-document-parameters-results.md)** "std's doc comments document parameters and results with @param and @return" · feature, stdlib
 
 ## M10 — Macros (4 open)
 

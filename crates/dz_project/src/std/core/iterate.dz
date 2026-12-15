@@ -31,14 +31,17 @@ pub trait Iterable {
         return Indexed<Iter>(self.iter())
     }
 
-    /// Each element passed through `f`, `Map(xs.iter(), f)`: `xs.map(fn(x) { return x * 2 })`
-    /// (§10.4). An iterator is mapped by handing it to `Map` itself.
+    /// Each element passed through a function, `Map(xs.iter(), f)`:
+    /// `xs.map(fn(x) { return x * 2 })` (§10.4). An iterator is mapped by handing it to `Map`
+    /// itself.
+    /// @param f the function each element is passed through
     fn map<U>(&self, f: view fn(Iter::Item) -> U) -> Map<Iter, U> in (self, f) {
         return Map<Iter, U>(self.iter(), f)
     }
 
-    /// The elements `keep` returns `true` for, `Filter(xs.iter(), keep)` (§10.4). An iterator
+    /// The elements a test returns `true` for, `Filter(xs.iter(), keep)` (§10.4). An iterator
     /// is filtered by handing it to `Filter` itself.
+    /// @param keep the test: `true` for an element to keep
     fn filter(&self, keep: view fn(Iter::Item) -> bool) -> Filter<Iter> in (self, keep) {
         return Filter<Iter>(self.iter(), keep)
     }

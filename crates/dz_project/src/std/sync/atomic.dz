@@ -151,8 +151,11 @@ pub struct Atomic<T: AtomicValue> {
         return atomic_result<T>(&out)
     }
 
-    /// Store `value` if the current value is `expected`. Returns the value found, so the
-    /// store happened exactly when the result equals `expected`.
+    /// Replace the value only if it is the one expected.
+    /// @param expected the value it must hold for the store to happen
+    /// @param value the value to store
+    /// @return the value found, so the store happened exactly when the result equals
+    /// `expected`
     pub fn compare_exchange(&self, expected: T, value: T) -> T {
         let mut out: u64 = 0
         unsafe {

@@ -11,7 +11,8 @@ pub struct HashSet<view T: Hash + Eq> {
     tie @items = m_map@items
     tie [*] = m_map[*]
 
-    /// An empty set, with room for `capacity` elements already allocated when it is given.
+    /// An empty set, with room already allocated when a capacity is given.
+    /// @param capacity how many elements to make room for now
     pub HashSet(capacity: usize = 0, loc: SourceLocation = #location) {
         m_map = HashMap<T, bool>(capacity, loc)
     }
@@ -29,8 +30,10 @@ pub struct HashSet<view T: Hash + Eq> {
         return m_map.capacity()
     }
 
-    /// Add `v`, saying whether it is new: `false` when it was already there, in which case
-    /// the set is unchanged and `v` is dropped.
+    /// Add an element, saying whether it is new.
+    /// @param v the element, dropped when it was already there
+    /// @return `true` when it is new; `false` when it was already there, and the set is
+    /// unchanged
     pub fn insert(&mut self, v: T, loc: SourceLocation = #location) -> bool kills self@items, self[*] sends v to self {
         return m_map.replace(v, true, loc) == none
     }
@@ -39,12 +42,14 @@ pub struct HashSet<view T: Hash + Eq> {
         return m_map.contains(v)
     }
 
-    /// Take `v` out, saying whether it was there.
+    /// Take an element out, saying whether it was there.
+    /// @param v the element
     pub fn remove(&mut self, v: &T) -> bool kills self@items, self[*] {
         return m_map.remove(v) != none
     }
 
-    /// Keep only the elements `keep` says yes to, and drop the rest.
+    /// Keep only the elements a function says yes to, and drop the rest.
+    /// @param keep whether to keep an element
     pub fn retain(&mut self, keep: fn(&T) -> bool) kills self@items, self[*] {
         m_map.retain_with(&keep, ask_element<T>)
     }
@@ -54,7 +59,8 @@ pub struct HashSet<view T: Hash + Eq> {
         m_map.clear()
     }
 
-    /// Room for at least `additional` more elements without growing again.
+    /// Make room for more elements without growing again.
+    /// @param additional how many more elements there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         m_map.reserve(additional, loc)
     }

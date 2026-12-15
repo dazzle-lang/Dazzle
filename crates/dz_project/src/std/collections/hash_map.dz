@@ -27,7 +27,8 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     tie @items = m_ctrl, m_keys, m_values
     tie [*] = m_keys[*], m_values[*]
 
-    /// An empty map, with room for `capacity` entries already allocated when it is given.
+    /// An empty map, with room already allocated when a capacity is given.
+    /// @param capacity how many entries to make room for now
     pub HashMap(capacity: usize = 0, loc: SourceLocation = #location) {
         m_allocator = unsafe { #placement }
         if capacity > 0 {
@@ -48,15 +49,19 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return usable_slots(m_slots)
     }
 
-    /// Add `key` with `value`. When the key was already there its value is replaced, and
+    /// Add a key with a value. When the key was already there its value is replaced, and
     /// the old one dropped; `replace` hands it back instead.
+    /// @param key the key
+    /// @param value its value
     #[inline]
     pub fn insert(&mut self, key: K, value: V, loc: SourceLocation = #location) kills self@items, self[*] sends key to self, value to self {
         let _ = self.replace(key, value, loc)
     }
 
-    /// Add `key` with `value`, returning the value it replaces, or `none` when the key is
-    /// new.
+    /// Add a key with a value, handing back the value it replaces.
+    /// @param key the key
+    /// @param value its value
+    /// @return the value replaced, or `none` when the key is new
     #[inline]
     pub fn replace(&mut self, key: K, value: V, loc: SourceLocation = #location) -> V? in self@home kills self@items, self[*] sends key to self, value to self {
         let h = key_hash(&key)
@@ -69,13 +74,15 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return none
     }
 
-    /// The value for `key`, after adding `key` with `default` when it was not there: what
+    /// The value for a key, after adding the key with a default when it was not there: what
     /// counting and grouping want, in one lookup.
     ///
     /// ```dz
     /// let n = counts.get_or_insert(word, 0)
     /// n += 1
     /// ```
+    /// @param key the key
+    /// @param default the value to add it with when it is not there
     #[inline]
     pub fn get_or_insert(&mut self, key: K, default: V, loc: SourceLocation = #location) -> &mut V in self@items kills self@items sends key to self, default to self {
         let h = key_hash(&key)
@@ -86,14 +93,18 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return unsafe { &mut m_values[slot] }
     }
 
-    /// The value for `key`, or `null` when there is none.
+    /// The value for a key.
+    /// @param key the key to look up
+    /// @return the value, or `none` when there is none
     #[inline]
     pub fn get(&self, key: &K) -> (&V)? in self@items {
         let slot = self.find(key, key_hash(key)) or return none
         return unsafe { &m_values[slot] }
     }
 
-    /// The value for `key`, to change in place, or `null` when there is none.
+    /// The value for a key, to change in place.
+    /// @param key the key to look up
+    /// @return the value, or `none` when there is none
     pub fn get_mut(&mut self, key: &K) -> (&mut V)? in self@items {
         let slot = self.find(key, key_hash(key)) or return none
         return unsafe { &mut m_values[slot] }
@@ -103,20 +114,27 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return self.find(key, key_hash(key)) != none
     }
 
-    /// Take the entry for `key` out, returning its value, or `none` when there is none.
+    /// Take a key's entry out.
+    /// @param key the key
+    /// @return the entry's value, or `none` when there is none
     pub fn remove(&mut self, key: &K) -> V? in self@home kills self@items, self[*] {
         let found = self.find(key, key_hash(key)) or return none
         return self.remove_slot(found)
     }
 
-    /// Keep only the entries `keep` says yes to, and drop the rest. `keep` may change the
-    /// value it is shown; each entry is asked once.
+    /// Keep only the entries a function says yes to, and drop the rest. Each entry is asked
+    /// once.
+    /// @param keep whether to keep an entry; it may change the value it is shown
     pub fn retain(&mut self, keep: fn(&K, &mut V) -> bool) kills self@items, self[*] {
         self.retain_with(&keep, ask_entry<K, V>)
     }
 
-    /// The slot holding the key `same` says is `key`, whose hash is `h`: a lookup by
-    /// something other than a `K`, such as a `str` for a `String` key.
+    /// The slot holding a key: a lookup by something other than a `K`, such as a `str` for a
+    /// `String` key.
+    /// @param key what to look for
+    /// @param h its hash
+    /// @param same whether a `K` is the key looked for
+    /// @return the slot, or `none` when no key is
     pub(module) fn find_by<view Q: Clone>(&self, key: Q, h: u64, same: fn(&K, Q) -> bool) -> usize? {
         if m_len == 0 {
             return none
@@ -144,8 +162,10 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return none
     }
 
-    /// Drop every entry `keep(q, key, value)` says no to: `retain`, and a `HashSet`'s, which
-    /// asks about the key alone. Removing moves no entry, so one pass asks each once.
+    /// Drop every entry a function says no to: `retain`, and a `HashSet`'s, which asks about
+    /// the key alone. Removing moves no entry, so one pass asks each once.
+    /// @param q what the function is handed with each entry
+    /// @param keep asked `keep(q, key, value)`; `false` drops the entry
     pub(module) fn retain_with<Q>(&mut self, q: &Q, keep: fn(&Q, &K, &mut V) -> bool) kills self@items, self[*] {
         for i in 0..m_slots {
             if self.full(i) && !keep(q, unsafe { &m_keys[i] }, unsafe { &mut m_values[i] }) {
@@ -187,7 +207,8 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         self.hide(0, m_slots)
     }
 
-    /// Room for at least `additional` more entries without growing again.
+    /// Make room for more entries without growing again.
+    /// @param additional how many more entries there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         if m_len + additional > usable_slots(m_slots) {
             self.grow_to(m_len + additional, loc)
@@ -201,7 +222,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return m_slots
     }
 
-    /// The key in `slot`, or `none` when the slot is empty. Panics when there is no such slot.
+    /// The key in a slot. Panics when there is no such slot.
+    /// @param slot the slot, below `slot_count()`
+    /// @return the key, or `none` when the slot is empty
     pub fn key_at(&self, slot: usize, loc: SourceLocation = #location) -> (&K)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -209,8 +232,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return unsafe { &m_keys[slot] }
     }
 
-    /// The value in `slot`, or `none` when the slot is empty. Panics when there is no such
-    /// slot.
+    /// The value in a slot. Panics when there is no such slot.
+    /// @param slot the slot, below `slot_count()`
+    /// @return the value, or `none` when the slot is empty
     pub fn value_at(&self, slot: usize, loc: SourceLocation = #location) -> (&V)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -218,8 +242,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return unsafe { &m_values[slot] }
     }
 
-    /// The value in `slot`, to change in place, or `none` when the slot is empty. Panics when
-    /// there is no such slot.
+    /// The value in a slot, to change in place. Panics when there is no such slot.
+    /// @param slot the slot, below `slot_count()`
+    /// @return the value, or `none` when the slot is empty
     pub fn value_at_mut(&mut self, slot: usize, loc: SourceLocation = #location) -> (&mut V)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -329,7 +354,8 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
     }
 
-    /// Take the entry in `found` out, returning its value.
+    /// Take the entry in a slot out, returning its value.
+    /// @param found the slot
     pub(module) fn remove_slot(&mut self, found: usize) -> V in self@home kills self@items, self[*] {
         let value = unsafe { move_out(m_values[found]) }
         unsafe { destroy(m_keys[found]) }

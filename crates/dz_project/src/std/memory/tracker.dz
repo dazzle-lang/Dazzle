@@ -38,7 +38,8 @@
             }
         }
 
-        /// The block at `p` is an `Rc`'s, so a leak of it on a cycle is named as one.
+        /// Mark a block as an `Rc`'s, so a leak of it on a cycle is named as one.
+        /// @param p where the block starts
         pub fn mark_rc(&mut self, p: ^mut u8) {
             if let i = self.live_at(p as usize) {
                 unsafe {
@@ -159,7 +160,9 @@
             }
         }
 
-        /// The live block starting at `addr`, by its slot.
+        /// The slot of a live block.
+        /// @param addr where the block starts
+        /// @return its slot, or `none` when no live block starts there
         pub(module) fn live_at(&self, addr: usize) -> usize? {
             if m_cap == 0 || addr == 0 {
                 return none
@@ -173,9 +176,11 @@
             return none
         }
 
-        /// Every live block reachable from the `size` bytes at `root`, read as words that may
-        /// be pointers to a block's start, or just past its allocator word, and from each block
-        /// found, in `out`.
+        /// Every live block reachable from some bytes, read as words that may be pointers to a
+        /// block's start, or just past its allocator word, and from each block found.
+        /// @param root where the bytes start
+        /// @param size how many bytes there are
+        /// @param out where the blocks found are put
         pub(module) fn reach(&self, root: usize, size: usize, out: &mut HeldList) {
             self.scan(root, size, out)
             let mut k: usize = 0
@@ -393,9 +398,13 @@
 
     /// The blocks a container's elements own when a function begins, for
     /// `trusted_elements_kept` to check when it ends: every tracked block reachable from the
-    /// `size` bytes at `root`, other than the `skip` ones, the container's own arrays, which
-    /// its pointer ties stand for. Made by a debug build with `check_trusted` (spec §6.7,
-    /// T-0116). The handle is the list, in C heap memory.
+    /// container's bytes, other than the container's own arrays, which its pointer ties stand
+    /// for. Made by a debug build with `check_trusted` (spec §6.7, T-0116).
+    /// @param root where the container's bytes start
+    /// @param size how many bytes there are
+    /// @param skip the addresses of the container's own arrays, which are left out
+    /// @param nskip how many `skip` holds
+    /// @return a handle, which is the list, in C heap memory
     pub fn trusted_elements(root: usize, size: usize, skip: ^usize, nskip: usize) -> usize {
         let mut all = HeldList{}
         {
@@ -428,6 +437,7 @@
 
     /// Whether every block `trusted_elements` remembered is still the live allocation it was:
     /// none freed, none freed and handed out again. Frees the handle.
+    /// @param handle what `trusted_elements` returned
     pub fn trusted_elements_kept(handle: usize) -> bool {
         let held = unsafe { handle as ^mut HeldList }
         let mut ok = true

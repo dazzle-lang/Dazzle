@@ -22,8 +22,10 @@ pub struct Directory {
         }
     }
 
-    /// Everything directly in `path`, as paths under it, sorted by their text — the same order
-    /// on every platform and every run, whatever order the operating system lists them in.
+    /// Everything directly in a directory, sorted by their text — the same order on every
+    /// platform and every run, whatever order the operating system lists them in.
+    /// @param path the directory
+    /// @return each entry, as a path under `path`
     pub fn list(path: &Path) !-> List<Path> {
         let handle = dir_open(path.as_str())
         if handle == 0 {

@@ -2,15 +2,21 @@
 /// `textures.get_str(name)` (spec §14.4). A `String` hashes as its text, so the `str` finds
 /// the entry its `String` would.
 pub trait StrKeys<V> {
-    /// The value for `key`, or `null` when there is none.
+    /// The value for a key.
+    /// @param key the key's text
+    /// @return the value, or `none` when there is none
     fn get_str(&self, key: &str) -> (&V)? in self@*
 
-    /// The value for `key`, to change in place, or `null` when there is none.
+    /// The value for a key, to change in place.
+    /// @param key the key's text
+    /// @return the value, or `none` when there is none
     fn get_mut_str(&mut self, key: &str) -> (&mut V)? in self@*
 
     fn contains_str(&self, key: &str) -> bool
 
-    /// Take the entry for `key` out, returning its value, or `none` when there is none.
+    /// Take a key's entry out.
+    /// @param key the key's text
+    /// @return the entry's value, or `none` when there is none
     fn remove_str(&mut self, key: &str) -> V? in self@home kills self
 }
 

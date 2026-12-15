@@ -166,12 +166,14 @@ struct ScopePool {
     m_slot_held:  u64 = 0
     m_slot_pages: ^mut usize = null
 
-    /// Whether `p` is in a slot.
+    /// Whether an address is in a slot.
+    /// @param p the address
     pub(module) fn in_slots(&self, p: ^mut u8) -> bool {
         return m_slots != null && p as usize >= m_slots as usize && (p as usize) < m_slots as usize + SCOPE_SLOTS * SCOPE_SLOT
     }
 
-    /// The start of the slot `p` points into (`in_slots`).
+    /// The start of the slot an address points into.
+    /// @param p the address, which is in a slot (`in_slots`)
     pub(module) fn slot_of(&self, p: ^mut u8) -> ^mut u8 in self@* {
         let i = (p as usize - m_slots as usize) / SCOPE_SLOT
         return unsafe {
@@ -179,19 +181,23 @@ struct ScopePool {
         }
     }
 
-    /// Where in `slot` its array starts: after the header, and `SCOPE_SLOT_STAGGER` more
+    /// Where in a slot its array starts: after the header, and `SCOPE_SLOT_STAGGER` more
     /// for each slot before it. Every slot starts on a boundary of its own size, so with one
     /// offset for all, the arrays of a query's storages, walked at the same row, all sat at
     /// one offset modulo 4 KiB: their loads and stores fell in the same cache sets, and a load
     /// waited on a store to another array as though they overlapped. `ecs_frames` with its
     /// world in a region ran 3x the cycles of the heap's for the same instructions (T-0526).
+    /// @param slot the start of the slot
+    /// @return the array's offset from the slot's start
     pub(module) fn slot_start(&self, slot: ^mut u8) -> usize {
         let i = (slot as usize - m_slots as usize) / SCOPE_SLOT
         return SCOPE_SLOT_HEADER + i * SCOPE_SLOT_STAGGER % SCOPE_SLOT_STAGGER_MAX
     }
 
-    /// A free slot with at least `bytes` committed, the one with the most pages if none has
-    /// that many, or null when every slot is held.
+    /// A free slot, held from then on.
+    /// @param bytes how much of it must be committed
+    /// @return a slot with at least that much committed, the one with the most pages if none
+    /// has that many, or null when every slot is held
     pub(module) fn take_slot(&mut self, bytes: usize) -> ^mut u8 in self@* {
         if m_slots == null {
             if !SCOPE_RESERVES {
@@ -249,7 +255,10 @@ struct ScopePool {
         }
     }
 
-    /// Commit `slot` up to `bytes`, at least a quarter more than it has; false past its end.
+    /// Commit more of a slot, at least a quarter more than it has.
+    /// @param slot the start of the slot
+    /// @param bytes how much of it must be committed
+    /// @return `false` when that is past the slot's end
     pub(module) fn grow_slot(&mut self, slot: ^mut u8, bytes: usize) -> bool {
         if bytes > SCOPE_SLOT {
             return false
@@ -292,19 +301,20 @@ struct ScopePool {
         return true
     }
 
-    /// A region gave `slot` back: free, its pages kept.
+    /// A region gave a slot back: free, its pages kept.
+    /// @param slot the start of the slot
     pub(module) fn give_slot(&mut self, slot: ^mut u8) {
         let i = (slot as usize - m_slots as usize) / SCOPE_SLOT
         m_slot_held = m_slot_held & ~(1 as u64 << i as u64)
     }
 
-    /// A region of `site` ended. A site's first ending gives back what
-    /// is committed above the top: a one-off is not kept. Past that, the stack keeps memory
-    /// for the most a recurring site reached; when that site ends `SCOPE_DECAY` times in a
-    /// row at under seven eighths of it, the peak comes down to what it reached the last
-    /// time and the rest goes back. A frame whose spike comes back at least that often keeps
+    /// A region ended. A site's first ending gives back what is committed above the top: a
+    /// one-off is not kept. Past that, the stack keeps memory for the most a recurring site
+    /// reached; when that site ends `SCOPE_DECAY` times in a row at under seven eighths of
+    /// it, the peak comes down to what it reached the last time and the rest goes back. A frame whose spike comes back at least that often keeps
     /// its memory; a server's worker gives a big request's back after a few ordinary ones.
     /// Counted in endings, not timed.
+    /// @param site the region's site, a hash of where it is declared
     pub(module) fn ended(&mut self, site: usize) {
         if !self.recurs(site) {
             self.trim_stack(m_top)
@@ -351,7 +361,8 @@ struct ScopePool {
         m_discarded = true
     }
 
-    /// Whether a region of `site` ended on this thread before, noting nothing.
+    /// Whether a region of a site ended on this thread before, noting nothing.
+    /// @param site the site, a hash of where the region is declared
     pub(module) fn seen(&self, site: usize) -> bool {
         if m_sites == null {
             return false
@@ -368,7 +379,8 @@ struct ScopePool {
         return false
     }
 
-    /// Whether a region of `site` ended on this thread before; notes that one has now.
+    /// Whether a region of a site ended on this thread before; notes that one has now.
+    /// @param site the site, a hash of where the region is declared
     pub(module) fn recurs(&mut self, site: usize) -> bool {
         if m_sites == null {
             m_sites = unsafe {
@@ -402,8 +414,9 @@ struct ScopePool {
         return false
     }
 
-    /// Give back to the system what the stack has committed past `need` or its top, whichever
-    /// is higher, but for `SCOPE_MARGIN`.
+    /// Give back to the system what the stack has committed past what it needs, but for
+    /// `SCOPE_MARGIN`.
+    /// @param need the offset to keep committed up to, or the top when that is higher
     pub(module) fn trim_stack(&mut self, need: usize) {
         let low = if need > m_top {
             need
@@ -508,14 +521,16 @@ struct ScopePool {
         return true
     }
 
-    /// Whether `chunk` is a segment of this thread's stack, not a chunk from the heap: a
-    /// region whose stack filled holds both.
+    /// Whether a region's chunk is a segment of this thread's stack, not a chunk from the heap:
+    /// a region whose stack filled holds both.
+    /// @param chunk the chunk
     pub(module) fn holds(&self, chunk: ^mut u8) -> bool {
         return m_base != null && chunk as usize >= m_base as usize && (chunk as usize) < m_base as usize + SCOPE_STACK
     }
 
-    /// A new segment of `cap` bytes on top of the stack, or null when the thread has no stack
-    /// or it has no room.
+    /// A new segment on top of the stack.
+    /// @param cap its size in bytes
+    /// @return the segment, or null when the thread has no stack or it has no room
     pub(module) fn push_segment(&mut self, cap: usize) -> ^mut u8 in self@* {
         if !self.has_stack() || !self.commit_to(m_top + cap) {
             return null
@@ -539,7 +554,10 @@ struct ScopePool {
         }
     }
 
-    /// Grow `seg` to `cap` bytes where it is, if it is the top segment; false if not.
+    /// Grow a segment where it is, if it is the top one.
+    /// @param seg the segment
+    /// @param cap its new size in bytes
+    /// @return `false` if it is not the top segment
     pub(module) fn extend(&mut self, seg: ^mut u8, cap: usize) -> bool {
         if seg != m_top_seg {
             return false
@@ -558,7 +576,8 @@ struct ScopePool {
         return true
     }
 
-    /// A region gave `seg` up: it is dead, and the top comes down past every dead segment.
+    /// A region gave a segment up: it is dead, and the top comes down past every dead segment.
+    /// @param seg the segment
     pub(module) fn drop_segment(&mut self, seg: ^mut u8) {
         unsafe {
             (seg as ^mut usize)[5] = 1
@@ -569,7 +588,8 @@ struct ScopePool {
         }
     }
 
-    /// A chunk of at least `cap` bytes: the first free one big enough, or a new one.
+    /// A chunk for a region: the first free one big enough, or a new one.
+    /// @param cap the bytes it must hold, at least
     pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
         let mut prev: ^mut u8 = null
         let mut chunk = m_free
@@ -597,8 +617,9 @@ struct ScopePool {
         }
     }
 
-    /// Keep `chunk` for a later region if a chunk of about its size came back before, and
-    /// give it to the heap if not.
+    /// Keep a chunk a region gave back for a later region if a chunk of about its size came
+    /// back before, and give it to the heap if not.
+    /// @param chunk the chunk
     pub(module) fn give(&mut self, chunk: ^mut u8) {
         let cap = unsafe {
             (chunk as ^mut usize)[1]

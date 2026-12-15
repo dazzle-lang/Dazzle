@@ -12,11 +12,14 @@
 /// Only an enum implements it, and nothing can write an `impl` of it: a struct or a union is
 /// not a set of named numbers.
 pub trait Enum {
-    /// The variant whose value is `value`, and `none` when no variant has it. Where two
-    /// variants share a value, the first declared.
+    /// The variant that has a value. Where two variants share it, the first declared.
+    /// @param value the number to look for
+    /// @return the variant, or `none` when no variant has the value
     fn from_value(value: i64) -> Self?
 
-    /// The variant named `name`, exactly as it is declared; `none` for any other text.
+    /// The variant that has a name.
+    /// @param name the variant's name, exactly as it is declared
+    /// @return the variant, or `none` for any other text
     fn from_name(name: &str) -> Self?
 
     /// Every variant, in the order they are declared.

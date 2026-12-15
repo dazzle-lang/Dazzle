@@ -3,7 +3,8 @@
 pub trait StrSet {
     fn contains_str(&self, v: &str) -> bool
 
-    /// Take `v` out, saying whether it was there.
+    /// Take an element out, saying whether it was there.
+    /// @param v the element's text
     fn remove_str(&mut self, v: &str) -> bool kills self
 }
 

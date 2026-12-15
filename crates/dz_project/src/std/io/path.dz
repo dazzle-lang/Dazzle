@@ -51,8 +51,8 @@ pub struct Path {
         return (bytes.len > 0 && bytes[0] == '/' as u8) || (bytes.len > 1 && bytes[1] == ':' as u8)
     }
 
-    /// `part` under this path. An absolute `part` replaces the path, as a shell would.
-    /// Also written `path / part`.
+    /// A path under this one. Also written `path / part`.
+    /// @param part what goes under it; an absolute one replaces the path, as a shell would
     pub fn join(&self, part: &str) -> Path {
         let here = self.as_str()
         let other = Path(part)
@@ -117,7 +117,8 @@ pub struct Path {
         return Path()
     }
 
-    /// The same path with its extension replaced by `ext`, or removed when `ext` is empty.
+    /// The same path with another extension.
+    /// @param ext the extension, without its `.`; an empty one removes it
     pub fn with_extension(&self, ext: &str) -> Path {
         let text = self.as_str()
         let name = self.file_name()

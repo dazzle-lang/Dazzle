@@ -7,8 +7,9 @@ pub struct Sender<T> {
         m_state = state
     }
 
-    /// Queue `value` for the receiver, without waiting. `false`, and `value` dropped, once
-    /// the receiver is gone, so a thread that sends knows to stop.
+    /// Queue a value for the receiver, without waiting.
+    /// @param value what to send; dropped when the receiver is gone
+    /// @return `false` once the receiver is gone, so a thread that sends knows to stop
     pub fn send(&self, value: T) -> bool {
         let s = unsafe { m_state or return false }
         channel_lock(s)

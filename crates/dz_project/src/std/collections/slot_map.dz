@@ -22,7 +22,8 @@ pub struct SlotMap<view T> {
     tie @items = m_values@items, m_slot_of@items, m_slots@items
     tie [*] = m_values[*]
 
-    /// An empty map, with room for `capacity` values already allocated when it is given.
+    /// An empty map, with room already allocated when a capacity is given.
+    /// @param capacity how many values to make room for now
     pub SlotMap(capacity: usize = 0, loc: SourceLocation = #location) {
         m_values = List<T>(capacity, loc)
         m_slot_of = List<u32>(capacity, loc)
@@ -42,7 +43,9 @@ pub struct SlotMap<view T> {
         return m_values.capacity()
     }
 
-    /// Add `v`, returning the key that names it from now until it is removed.
+    /// Add a value.
+    /// @param v the value
+    /// @return the key that names it from now until it is removed
     pub fn insert(&mut self, v: T, loc: SourceLocation = #location) -> Key<T> kills self@items sends v to self {
         let place = m_values.len() as u32
         let mut slot = m_free
@@ -68,14 +71,18 @@ pub struct SlotMap<view T> {
         return Key<T>(slot, version)
     }
 
-    /// The value `k` names, or `null` when it was removed, belongs to another map, or is
-    /// null: `let e = enemies.get(target) or return`.
+    /// The value a key names: `let e = enemies.get(target) or return`.
+    /// @param k the key
+    /// @return the value, or `none` when it was removed, the key belongs to another map, or
+    /// the key is null
     pub fn get(&self, k: Key<T>) -> (&T)? in self@items {
         let place = self.place_of(k) or return none
         return &m_values[place]
     }
 
-    /// The value `k` names, to change in place, or `null` when there is none.
+    /// The value a key names, to change in place.
+    /// @param k the key
+    /// @return the value, or `none` when there is none
     pub fn get_mut(&mut self, k: Key<T>) -> (&mut T)? in self@items {
         let place = self.place_of(k) or return none
         return &mut m_values[place]
@@ -85,8 +92,9 @@ pub struct SlotMap<view T> {
         return self.place_of(k) != none
     }
 
-    /// Take the value `k` names out, or `none` when there is none. Every key to it reads as
-    /// absent from now on.
+    /// Take the value a key names out. Every key to it reads as absent from now on.
+    /// @param k the key
+    /// @return the value, or `none` when there is none
     pub fn remove(&mut self, k: Key<T>) -> T? in self@home kills self@items, self[*] {
         let place = self.place_of(k) or return none
         self.free_slot(k.index())
@@ -100,8 +108,9 @@ pub struct SlotMap<view T> {
         return v
     }
 
-    /// Keep only the values `keep` says yes to, and drop the rest. `keep` may change the
-    /// value it is shown; each is asked once.
+    /// Keep only the values a function says yes to, and drop the rest. Each is asked once.
+    /// @param keep whether to keep a value, given its key and the value; it may change the
+    /// value it is shown
     pub fn retain(&mut self, keep: fn(Key<T>, &mut T) -> bool) kills self@items, self[*] {
         let mut i: usize = 0
         while i < m_values.len() {
@@ -124,7 +133,8 @@ pub struct SlotMap<view T> {
         m_slot_of.clear()
     }
 
-    /// Room for at least `additional` more values without growing again.
+    /// Make room for more values without growing again.
+    /// @param additional how many more values there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         m_values.reserve(additional, loc)
         m_slot_of.reserve(additional, loc)
@@ -140,8 +150,9 @@ pub struct SlotMap<view T> {
         return m_values.as_mut_slice()
     }
 
-    /// The key of `values()[i]`: `for i in 0..m.len()` visits keys and values together, as
-    /// `for k, &v in m` does.
+    /// The key of a value by its place in `values()`: `for i in 0..m.len()` visits keys and
+    /// values together, as `for k, &v in m` does.
+    /// @param i the value's index in `values()`
     pub fn key_at(&self, i: usize, loc: SourceLocation = #location) -> Key<T> {
         if i >= m_slot_of.len() {
             panic!("SlotMap::key_at {} for a length of {}", i, m_slot_of.len(), loc)

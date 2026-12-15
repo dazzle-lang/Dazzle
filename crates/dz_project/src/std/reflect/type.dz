@@ -95,7 +95,8 @@ pub struct Type {
         return dz_type_row(m_index).arguments.len
     }
 
-    /// The `i`th type this instance was given: the `K` of a `HashMap<K, V>` is its 0th.
+    /// One of the types this instance was given: the `K` of a `HashMap<K, V>` is its 0th.
+    /// @param i which type, counted from zero
     #[inline]
     pub fn generic_argument(&self, i: usize, loc: SourceLocation = #location) -> Type {
         let row = dz_type_row(m_index)
@@ -105,9 +106,10 @@ pub struct Type {
         return row.arguments[i]
     }
 
-    /// How many elements the array, slice or `List` at `value` holds.
+    /// How many elements an array, slice or `List` holds.
     ///
     /// `unsafe`: `value` must point at a value of this type.
+    /// @param value where the array, slice or `List` is
     #[inline]
     pub unsafe fn count(&self, value: ^u8, loc: SourceLocation = #location) -> usize {
         let row = dz_type_row(m_index)
@@ -120,9 +122,11 @@ pub struct Type {
         return unsafe { reflect_word(value, row.count_offset) }
     }
 
-    /// Where element `i` of the array, slice or `List` at `value` is.
+    /// Where an element of an array, slice or `List` is.
     ///
     /// `unsafe`: `value` must point at a value of this type.
+    /// @param value where the array, slice or `List` is
+    /// @param i which element, counted from zero
     #[inline]
     pub unsafe fn element(&self, value: ^u8, i: usize, loc: SourceLocation = #location) -> ^u8 in value {
         let n = unsafe { self.count(value, loc) }
@@ -138,9 +142,10 @@ pub struct Type {
         return unsafe { (start + i * row.element.size()) as ^u8 }
     }
 
-    /// Whether the optional at `value` holds a value.
+    /// Whether an optional holds a value.
     ///
     /// `unsafe`: `value` must point at a value of this type.
+    /// @param value where the optional is
     #[inline]
     pub unsafe fn has_value(&self, value: ^u8, loc: SourceLocation = #location) -> bool {
         let row = dz_type_row(m_index)
@@ -154,9 +159,10 @@ pub struct Type {
         return unsafe { ((value as usize + row.fields[1].offset()) as ^bool)^ }
     }
 
-    /// Where the value inside the optional at `value` is, when it holds one.
+    /// Where the value inside an optional is, when it holds one.
     ///
     /// `unsafe`: `value` must point at a value of this type.
+    /// @param value where the optional is
     #[inline]
     pub unsafe fn value_of(&self, value: ^u8, loc: SourceLocation = #location) -> ^u8 in value {
         let row = dz_type_row(m_index)

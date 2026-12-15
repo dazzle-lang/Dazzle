@@ -44,8 +44,9 @@ pub struct Formatter {
     /// The current argument's precision and width, set and cleared together.
     tie @spec = m_precision, m_width
 
-    /// A formatter appending to `out`, which must outlive it, as `format!` uses. `loc` is
-    /// where the text's memory is recorded as allocated, under `--track-memory`.
+    /// A formatter appending to a string, as `format!` uses. `loc` is where the text's memory
+    /// is recorded as allocated, under `--track-memory`.
+    /// @param out the string to append to, which must outlive the formatter
     pub fn string(out: &mut String, loc: SourceLocation = #location) -> Formatter {
         let mut f: Formatter
         f.m_out = out
@@ -73,11 +74,12 @@ pub struct Formatter {
         return f
     }
 
-    /// Append `s`.
+    /// Append a string.
     ///
     /// Into a `String`, outside a width, it is the `String`'s own `push_str`, written where
     /// it is called: `format!` and a `Format` implementation append a piece at a time, and
     /// a call for each cost `expr`'s generator a fifth of its time (T-0217).
+    /// @param s the text to append
     #[inline]
     pub fn write_str(&mut self, s: &str) {
         if m_stream < 0 && !m_counting {
@@ -207,10 +209,11 @@ pub struct Formatter {
         self.write_number(unsafe { buf[at..18] as &str })
     }
 
-    /// Write a number's text — its sign, if any, then its digits — honouring `{:N}` and
-    /// `{:0N}`. A number that is the whole of its argument is right-aligned in the width,
-    /// with zeros after the sign under `{:0N}`; one inside a larger value, such as a field
-    /// of a type's own `Format`, is written as it is, and the value as a whole is padded.
+    /// Write a number's text, honouring `{:N}` and `{:0N}`. A number that is the whole of its
+    /// argument is right-aligned in the width, with zeros after the sign under `{:0N}`; one
+    /// inside a larger value, such as a field of a type's own `Format`, is written as it is,
+    /// and the value as a whole is padded.
+    /// @param text the number's text: its sign, if any, then its digits
     pub(module) fn write_number(&mut self, text: &str) {
         if m_counting && m_written == 0 && m_held_len == 0 && text.byte_len <= 64 {
             let bytes = text as &[]u8
@@ -308,14 +311,16 @@ pub struct Formatter {
         return m_upper
     }
 
-    /// The `N` of `{:.N}`: how many digits a float has after the point. `none` for `{}`.
+    /// The `N` of `{:.N}`: how many digits a float has after the point.
+    /// @return the digits, or `none` for `{}`
     pub fn precision(&self) -> u32? {
         return m_precision
     }
 
-    /// The `N` of `{:N}` or `{:0N}`: how many characters the value takes at least. `none`
-    /// when no width was given. The formatting macros pad a value that falls short, so an
-    /// implementation need not; one that pads itself is not padded again.
+    /// The `N` of `{:N}` or `{:0N}`: how many characters the value takes at least. The
+    /// formatting macros pad a value that falls short, so an implementation need not; one
+    /// that pads itself is not padded again.
+    /// @return the width, or `none` when no width was given
     pub fn width(&self) -> u32? {
         return m_width
     }
@@ -325,10 +330,10 @@ pub struct Formatter {
         return if m_zero { '0' } else { ' ' }
     }
 
-    /// Ask for what a placeholder's spec asks for, as it is written after the colon: an
-    /// optional `0` and width, `N` or `0N`, then `x`, `X` or `.N` — or empty for `{}`. The
-    /// formatting macros call this before each argument; an implementation may call it to
-    /// write a part of itself differently.
+    /// Ask for what a placeholder's spec asks for. The formatting macros call this before
+    /// each argument; an implementation may call it to write a part of itself differently.
+    /// @param spec the spec as it is written after the colon: an optional `0` and width, `N`
+    /// or `0N`, then `x`, `X` or `.N`, or empty for `{}`
     #[inline]
     pub fn set_spec(&mut self, spec: &str) kills self@spec {
         m_width = none

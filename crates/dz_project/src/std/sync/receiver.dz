@@ -6,8 +6,8 @@ pub struct Receiver<T> {
         m_state = state
     }
 
-    /// The next value, waiting for one if none has been sent. `none` once every sender is
-    /// gone and nothing is left.
+    /// The next value, waiting for one if none has been sent.
+    /// @return the value, or `none` once every sender is gone and nothing is left
     pub fn recv(&self) -> T? {
         let s = unsafe { m_state or return none }
         channel_lock(s)

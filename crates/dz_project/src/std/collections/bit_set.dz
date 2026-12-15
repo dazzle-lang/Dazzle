@@ -11,8 +11,8 @@ pub struct BitSet {
     /// The words, which move when the set grows.
     tie @items = m_words@items
 
-    /// An empty set, with room for the integers below `capacity` already allocated when it
-    /// is given.
+    /// An empty set, with room already allocated when a capacity is given.
+    /// @param capacity the integers below this have room from the start
     pub BitSet(capacity: usize = 0, loc: SourceLocation = #location) {
         m_words = List<u64>((capacity + 63) / 64, loc)
     }
@@ -40,7 +40,9 @@ pub struct BitSet {
         return m_words.capacity() * 64
     }
 
-    /// Add `n`, saying whether it is new: `false` when it was already there.
+    /// Add an integer, saying whether it is new.
+    /// @param n the integer
+    /// @return `true` when it is new, `false` when it was already there
     pub fn insert(&mut self, n: usize, loc: SourceLocation = #location) -> bool kills self@items {
         let word = n / 64
         if word >= m_words.len() {
@@ -52,7 +54,8 @@ pub struct BitSet {
         return (was & bit) == 0
     }
 
-    /// Take `n` out, saying whether it was there. The set never shrinks.
+    /// Take an integer out, saying whether it was there. The set never shrinks.
+    /// @param n the integer
     pub fn remove(&mut self, n: usize) -> bool {
         let word = n / 64
         if word >= m_words.len() {
@@ -79,7 +82,8 @@ pub struct BitSet {
         }
     }
 
-    /// Room for the integers below `capacity` without growing again.
+    /// Make room for the integers below a bound without growing again.
+    /// @param capacity the bound: every integer below it fits
     pub fn reserve(&mut self, capacity: usize, loc: SourceLocation = #location) kills self@items {
         let words = (capacity + 63) / 64
         if words > m_words.len() {
@@ -87,7 +91,8 @@ pub struct BitSet {
         }
     }
 
-    /// Add every integer `other` holds.
+    /// Add every integer another set holds.
+    /// @param other the set whose integers to add
     pub fn union_with(&mut self, other: &BitSet, loc: SourceLocation = #location) kills self@items {
         if other.m_words.len() > m_words.len() {
             m_words.resize(other.m_words.len(), loc)
@@ -97,7 +102,8 @@ pub struct BitSet {
         }
     }
 
-    /// Keep only the integers `other` holds too.
+    /// Keep only the integers another set holds too.
+    /// @param other the set whose integers to keep
     pub fn intersect_with(&mut self, other: &BitSet) {
         for i in 0..m_words.len() {
             m_words[i] = if i < other.m_words.len() {
@@ -116,7 +122,8 @@ pub struct BitSet {
         return 0
     }
 
-    /// Take out every integer `other` holds.
+    /// Take out every integer another set holds.
+    /// @param other the set whose integers to take out
     pub fn difference_with(&mut self, other: &BitSet) {
         let n = if other.m_words.len() < m_words.len() {
             other.m_words.len()

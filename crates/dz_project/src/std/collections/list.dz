@@ -15,8 +15,8 @@ pub struct List<view T> {
     tie @items = m_data
     tie [*] = m_data[*]
 
-    /// An empty list, with room for `capacity` elements already allocated when it is
-    /// given.
+    /// An empty list, with room already allocated when a capacity is given.
+    /// @param capacity how many elements to make room for now
     pub List(capacity: usize = 0, loc: SourceLocation = #location) {
         m_allocator = unsafe { #placement }
         if capacity > 0 {
@@ -49,8 +49,10 @@ pub struct List<view T> {
         return unsafe { m_data[0..m_len] }
     }
 
-    /// Element `i`, or `null` past the end, where `b[i]` would panic: `let e = list.get(i)
+    /// An element by its index, where `b[i]` would panic past the end: `let e = list.get(i)
     /// or return` (spec §5.3).
+    /// @param i the index
+    /// @return the element, or `none` past the end
     pub fn get(&self, i: usize) -> (&T)? in self@items {
         if i >= m_len {
             return none
@@ -65,8 +67,11 @@ pub struct List<view T> {
         return unsafe { &mut m_data[i] }
     }
 
-    /// Elements `from..to`, or `null` when the range does not fit, where `list[from..to]`
-    /// would panic: `let part = list.slice(a, b) or return` (spec §5.3).
+    /// A range of the elements, where `list[from..to]` would panic when the range does not
+    /// fit: `let part = list.slice(a, b) or return` (spec §5.3).
+    /// @param from the index of the first
+    /// @param to the index past the last
+    /// @return the elements `from..to`, or `none` when the range does not fit
     pub fn slice(&self, from: usize, to: usize) -> (&[]T)? in self@items {
         if from > to || to > m_len {
             return none
@@ -81,8 +86,9 @@ pub struct List<view T> {
         return unsafe { m_data[from..to] }
     }
 
-    /// The first element, or `null` when the list is empty: `let top = stack.first() or
-    /// return`.
+    /// The first element.
+    /// @return the element, or `none` when the list is empty: `let top = stack.first() or
+    /// return`
     pub fn first(&self) -> (&T)? in self@items {
         if m_len == 0 {
             return none
@@ -97,7 +103,8 @@ pub struct List<view T> {
         return unsafe { &mut m_data[0] }
     }
 
-    /// The last element, or `null` when the list is empty.
+    /// The last element.
+    /// @return the element, or `none` when the list is empty
     pub fn last(&self) -> (&T)? in self@items {
         if m_len == 0 {
             return none
@@ -112,7 +119,8 @@ pub struct List<view T> {
         return unsafe { &mut m_data[m_len - 1] }
     }
 
-    /// Add `v` at the end, growing when there is no room.
+    /// Add an element at the end, growing when there is no room.
+    /// @param v the element
     pub fn push(&mut self, v: T, loc: SourceLocation = #location) kills self@items sends v to self {
         if m_len == m_cap {
             self.grow_to(m_len + 1, loc)
@@ -122,7 +130,8 @@ pub struct List<view T> {
         m_len += 1
     }
 
-    /// Take the last element out, or `none` when there is none.
+    /// Take the last element out.
+    /// @return the element, or `none` when there is none
     pub fn pop(&mut self) -> T? in self@home kills self@items, self[*] {
         if m_len == 0 {
             return none
@@ -133,7 +142,9 @@ pub struct List<view T> {
         return v
     }
 
-    /// Put `v` at index `i`, moving the elements from `i` on up by one. `i` may be `len()`.
+    /// Put an element at an index, moving the elements from there on up by one.
+    /// @param i the index, which may be `len()`
+    /// @param v the element
     pub fn insert_at(&mut self, i: usize, v: T, loc: SourceLocation = #location) kills self@items sends v to self {
         if i > m_len {
             panic!("List::insert_at {} past the length {}", i, m_len, loc)
@@ -147,7 +158,8 @@ pub struct List<view T> {
         m_len += 1
     }
 
-    /// Take the element at `i` out, moving the ones after it down by one.
+    /// Take the element at an index out, moving the ones after it down by one.
+    /// @param i the index
     pub fn remove_at(&mut self, i: usize, loc: SourceLocation = #location) -> T in self@home kills self@items, self[*] {
         if i >= m_len {
             panic!("List::remove_at {} for a length of {}", i, m_len, loc)
@@ -159,8 +171,10 @@ pub struct List<view T> {
         return v
     }
 
-    /// Drop the elements `from..to`, moving the ones after them down. Panics when the range
+    /// Drop a range of the elements, moving the ones after them down. Panics when the range
     /// is backwards or runs past the length.
+    /// @param from the index of the first
+    /// @param to the index past the last
     pub fn remove_range(&mut self, from: usize, to: usize, loc: SourceLocation = #location) kills self@items, self[*] {
         if from > to || to > m_len {
             panic!("List::remove_range of {}..{} for a length of {}", from, to, m_len, loc)
@@ -176,8 +190,9 @@ pub struct List<view T> {
         self.hide_from(m_len)
     }
 
-    /// Keep only the elements `keep` says yes to, in their order, and drop the rest:
+    /// Keep only the elements a function says yes to, in their order, and drop the rest:
     /// `particles.retain(is_alive)`. Each element is asked once.
+    /// @param keep whether to keep an element
     pub fn retain(&mut self, keep: fn(&T) -> bool) kills self@items, self[*] {
         let mut kept: usize = 0
         for i in 0..m_len {
@@ -194,8 +209,9 @@ pub struct List<view T> {
         self.hide_from(m_len)
     }
 
-    /// Move every element of `other` onto the end, in order, leaving `other` empty with its
-    /// allocation kept.
+    /// Move every element of another list onto the end, in order, leaving that list empty
+    /// with its allocation kept.
+    /// @param other the list to move them from
     pub fn append(&mut self, other: &mut List<T>, loc: SourceLocation = #location) kills self@items, other@items, other[*] sends other[*] to self {
         let n = other.m_len
         if n == 0 {
@@ -273,8 +289,9 @@ pub struct List<view T> {
         }
     }
 
-    /// Take the element at `i` out and put the last one in its place: no shifting, and the
-    /// order is not kept.
+    /// Take the element at an index out and put the last one in its place: no shifting, and
+    /// the order is not kept.
+    /// @param i the index
     pub fn swap_remove_at(&mut self, i: usize, loc: SourceLocation = #location) -> T in self@home kills self@items, self[*] {
         if i >= m_len {
             panic!("List::swap_remove_at {} for a length of {}", i, m_len, loc)
@@ -288,7 +305,9 @@ pub struct List<view T> {
         return v
     }
 
-    /// Exchange the elements at `i` and `j`.
+    /// Exchange two elements.
+    /// @param i the index of one
+    /// @param j the index of the other
     pub fn swap(&mut self, i: usize, j: usize, loc: SourceLocation = #location) kills self@items {
         if i >= m_len || j >= m_len {
             list_swap_out_of_bounds(i, j, m_len, loc)
@@ -303,23 +322,26 @@ pub struct List<view T> {
         }
     }
 
-    /// Put the elements in order: afterwards no element is `before` one ahead of it.
-    /// `before` should be a strict order — `a < b`, not `a <= b`. With one that is not, the
-    /// elements come back in an unspecified order, all of them, and nothing is read outside
-    /// the list (T-0614). An introsort: quicksort,
-    /// insertion sort for short runs, and heapsort where quicksort goes too deep. So no
-    /// memory is allocated and no input takes more than `n log n` steps; equal elements may
-    /// change places. Small elements that move as bytes are split without a branch on the
-    /// comparison, and a run of equal ones in one pass, as Rust's and pdqsort's are
-    /// (T-0486). `xs.sort()` does the same by `<` for elements that are `Ord`.
+    /// Put the elements in an order a function gives: afterwards no element is `before` one
+    /// ahead of it. `before` should be a strict order — `a < b`, not `a <= b`. With one that
+    /// is not, the elements come back in an unspecified order, all of them, and nothing is
+    /// read outside the list (T-0614). An introsort: quicksort, insertion sort for short
+    /// runs, and heapsort where quicksort goes too deep. So no memory is allocated and no
+    /// input takes more than `n log n` steps; equal elements may change places. Small
+    /// elements that move as bytes are split without a branch on the comparison, and a run
+    /// of equal ones in one pass, as Rust's and pdqsort's are (T-0486). `xs.sort()` does the
+    /// same by `<` for elements that are `Ord`.
+    /// @param before whether its first argument goes before its second
     pub fn sort_by(&mut self, before: view fn(&T, &T) -> bool) kills self@items {
         self.sort_in(&ByFunction<T>{}, before)
     }
 
-    /// The sort, by `order`. Generic over it, rather than taking a function, so a sort by
+    /// The sort, by an order. Generic over it, rather than taking a function, so a sort by
     /// `Ord` (`sort()`) compares in place: a function passed down the recursion is called
     /// through its pointer by clang for every comparison, which took `frame_systems`'
     /// sorts 1.7 times as long as GCC's, which clones the sort for the constant (T-0486).
+    /// @param order what to sort by
+    /// @param f the function the order was made from, handed to every comparison
     pub(module) fn sort_in<view O: SortOrder<T>>(&mut self, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         if m_len < 2 {
             return
@@ -599,7 +621,8 @@ pub struct List<view T> {
         self.truncate(0)
     }
 
-    /// Drop the elements from `n` on; nothing happens when there are fewer.
+    /// Drop the elements past a length; nothing happens when there are fewer.
+    /// @param n the length to keep
     pub fn truncate(&mut self, n: usize) kills self@items, self[*] {
         while m_len > n {
             m_len -= 1
@@ -608,7 +631,8 @@ pub struct List<view T> {
         self.hide_from(m_len)
     }
 
-    /// Make the length `n`: new elements start at their defaults, extra ones are dropped.
+    /// Change the length: new elements start at their defaults, extra ones are dropped.
+    /// @param n the new length
     pub fn resize(&mut self, n: usize, loc: SourceLocation = #location) kills self@items, self[*] {
         if n > m_cap {
             self.grow_to(n, loc)
@@ -621,7 +645,8 @@ pub struct List<view T> {
         self.truncate(n)
     }
 
-    /// Room for at least `additional` more elements without growing again.
+    /// Make room for more elements without growing again.
+    /// @param additional how many more elements there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         if m_len + additional > m_cap {
             self.grow_to(m_len + additional, loc)

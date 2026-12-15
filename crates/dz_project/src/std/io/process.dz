@@ -14,14 +14,17 @@ pub struct Process {
         return out
     }
 
-    /// The environment variable `name`, or `none` when it is not set.
+    /// The value of an environment variable.
+    /// @param name the variable
+    /// @return its value, or `none` when it is not set
     pub fn env(name: &str) -> String? {
         let value = process_env(name) or return none
         return String(value)
     }
 
-    /// End the program now with `code`, 0 meaning success. Output is flushed, but nothing
-    /// still alive is dropped: return from `main` to end normally.
+    /// End the program now. Output is flushed, but nothing still alive is dropped: return from
+    /// `main` to end normally.
+    /// @param code the exit code, 0 meaning success
     pub fn exit(code: i32) {
         process_exit(code)
     }

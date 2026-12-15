@@ -48,7 +48,7 @@ struct Start<F, P> {
     pub(module) arguments: P
 }
 
-/// Run `entry(args…)` on a new thread, and return the handle that joins it.
+/// Run a function on a new thread, and return the handle that joins it.
 ///
 /// The arguments move to the thread, through an allocation on the heap that the thread frees
 /// as it starts: a thread outlives every region, so nothing it holds may live in one (§22.6).
@@ -68,6 +68,8 @@ struct Start<F, P> {
 /// holds no `Rc`, no view and no raw pointer (§22.2), and `entry` is a plain `fn(..A)`, which a
 /// `#[main_thread]` function is not, so it touches no plain static and calls no C that needs
 /// the main thread (§22.5).
+/// @param entry the function the thread runs
+/// @param args what `entry` is called with, moved to the thread
 pub fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread {
     let size = sizeof(Start<fn(..A), (..A)>)
     let align = alignof(Start<fn(..A), (..A)>)

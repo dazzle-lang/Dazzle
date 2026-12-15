@@ -5,7 +5,8 @@
 /// SplitMix64 — one 64-bit counter, every output a scrambled step of it — which passes the
 /// statistical tests a game could care about (spec §14.4).
 pub struct Random {
-    /// From here on, this thread's numbers are the ones `seed` gives, every run.
+    /// From here on, this thread's numbers are the ones a seed gives, every run.
+    /// @param seed where the numbers start: the same seed gives the same numbers
     pub fn seed(seed: u64) {
         unsafe {
             RANDOM.state = seed
@@ -43,13 +44,17 @@ pub struct Random {
         return (Random::next_u64() >> 11) as f64 / 9007199254740992.0
     }
 
-    /// A number in `[lo, hi)`, of whatever kind `lo` and `hi` are: `Random::range(1, 7)` is a
-    /// die roll, `Random::range(0.0, 1.5)` a float. `lo` when `hi` is not above it.
+    /// A number in a range, of whatever kind its ends are: `Random::range(1, 7)` is a die
+    /// roll, `Random::range(0.0, 1.5)` a float.
+    /// @param lo the lowest it can be
+    /// @param hi the end of the range, which it is always below
+    /// @return a number in `[lo, hi)`, or `lo` when `hi` is not above it
     pub fn range<T: Number>(lo: T, hi: T) -> T {
         return lo.uniform(hi, Random::next_u64())
     }
 
-    /// `true` with probability `p`: never at 0 or below, always at 1 or above.
+    /// `true` with a given probability, else `false`.
+    /// @param p how likely `true` is: never at 0 or below, always at 1 or above
     pub fn chance(p: f32) -> bool {
         return Random::next_f32() < p
     }

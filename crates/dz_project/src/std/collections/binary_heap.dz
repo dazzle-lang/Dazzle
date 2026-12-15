@@ -12,12 +12,14 @@ pub struct BinaryHeap<T: Ord> {
     tie @items = m_items@items
     tie @values = m_items[*]
 
-    /// An empty heap, with room for `capacity` elements already allocated when it is given.
+    /// An empty heap, with room already allocated when a capacity is given.
+    /// @param capacity how many elements to make room for now
     pub BinaryHeap(capacity: usize = 0, loc: SourceLocation = #location) {
         m_items = List<T>(capacity, loc)
     }
 
-    /// A heap of `items`, built in place in `n` steps rather than `n log n` pushes.
+    /// A heap of a list's elements, built in place in `n` steps rather than `n log n` pushes.
+    /// @param items the elements, which the heap takes
     pub BinaryHeap(items: List<T>) {
         m_items = items
         let n = m_items.len()
@@ -41,13 +43,15 @@ pub struct BinaryHeap<T: Ord> {
         return m_items.capacity()
     }
 
-    /// The largest element, or `null` when the heap is empty: `let top = heap.peek() or
-    /// return`.
+    /// The largest element.
+    /// @return the element, or `none` when the heap is empty: `let top = heap.peek() or
+    /// return`
     pub fn peek(&self) -> (&T)? in self@items {
         return m_items.first()
     }
 
-    /// Add `v`.
+    /// Add an element.
+    /// @param v the element
     pub fn push(&mut self, v: T, loc: SourceLocation = #location) kills self@items sends v to self {
         m_items.push(v, loc)
         let mut at = m_items.len() - 1
@@ -61,7 +65,8 @@ pub struct BinaryHeap<T: Ord> {
         }
     }
 
-    /// Take the largest element out, or `none` when the heap is empty.
+    /// Take the largest element out.
+    /// @return the element, or `none` when the heap is empty
     #[inline]
     pub fn pop(&mut self) -> T? in self@home kills self@items, self@values {
         if m_items.is_empty() {
@@ -79,7 +84,8 @@ pub struct BinaryHeap<T: Ord> {
         m_items.clear()
     }
 
-    /// Room for at least `additional` more elements without growing again.
+    /// Make room for more elements without growing again.
+    /// @param additional how many more elements there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         m_items.reserve(additional, loc)
     }

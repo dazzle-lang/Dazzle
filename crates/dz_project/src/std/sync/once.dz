@@ -26,7 +26,8 @@ pub struct Once<T> {
     m_build: fn() -> T
     m_slot:  OnceSlot<T>
 
-    /// A `Once` that `build` will make the value of, when it is first asked for.
+    /// A `Once` whose value is not built yet.
+    /// @param build what makes the value, when it is first asked for
     pub Once(build: fn() -> T) {
         m_build = build
     }

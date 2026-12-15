@@ -19,8 +19,8 @@ pub struct Deque<view T> {
     tie @items = m_data
     tie [*] = m_data[*]
 
-    /// An empty queue, with room for `capacity` elements already allocated when it is
-    /// given.
+    /// An empty queue, with room already allocated when a capacity is given.
+    /// @param capacity how many elements to make room for now
     pub Deque(capacity: usize = 0, loc: SourceLocation = #location) {
         m_allocator = unsafe {
             #placement
@@ -42,8 +42,9 @@ pub struct Deque<view T> {
         return m_len == 0
     }
 
-    /// The front element, or `null` when the queue is empty: `let next = queue.front() or
-    /// return`.
+    /// The front element.
+    /// @return the element, or `none` when the queue is empty: `let next = queue.front() or
+    /// return`
     pub fn front(&self) -> (&T)? in self@items {
         if m_len == 0 {
             return none
@@ -62,7 +63,8 @@ pub struct Deque<view T> {
         }
     }
 
-    /// The back element, or `null` when the queue is empty.
+    /// The back element.
+    /// @return the element, or `none` when the queue is empty
     pub fn back(&self) -> (&T)? in self@items {
         if m_len == 0 {
             return none
@@ -81,7 +83,8 @@ pub struct Deque<view T> {
         }
     }
 
-    /// Add `v` after the back element, growing when there is no room.
+    /// Add an element after the back one, growing when there is no room.
+    /// @param v the element
     pub fn push_back(
         &mut self,
         v: T,
@@ -97,7 +100,8 @@ pub struct Deque<view T> {
         m_len += 1
     }
 
-    /// Add `v` before the front element, growing when there is no room.
+    /// Add an element before the front one, growing when there is no room.
+    /// @param v the element
     pub fn push_front(
         &mut self,
         v: T,
@@ -118,7 +122,8 @@ pub struct Deque<view T> {
         m_len += 1
     }
 
-    /// Take the front element out, or `none` when there is none.
+    /// Take the front element out.
+    /// @return the element, or `none` when there is none
     pub fn pop_front(&mut self) -> T? in self@home kills self@items, self[*] {
         if m_len == 0 {
             return none
@@ -132,7 +137,8 @@ pub struct Deque<view T> {
         return v
     }
 
-    /// Take the back element out, or `none` when there is none.
+    /// Take the back element out.
+    /// @return the element, or `none` when there is none
     pub fn pop_back(&mut self) -> T? in self@home kills self@items, self[*] {
         if m_len == 0 {
             return none
@@ -157,7 +163,8 @@ pub struct Deque<view T> {
         self.hide(0, m_cap)
     }
 
-    /// Room for at least `additional` more elements without growing again.
+    /// Make room for more elements without growing again.
+    /// @param additional how many more elements there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
         if m_len + additional > m_cap {
             self.grow_to(m_len + additional, loc)
