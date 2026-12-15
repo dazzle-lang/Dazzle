@@ -397,7 +397,7 @@ fn fields() {
             row += if wall(p) {
                 String("    #")
             } else {
-                format!("{:5}", steps.get(p))
+                format!("{:5}", steps[(y * steps.width + x) as usize])
             }
         }
         row += "   "

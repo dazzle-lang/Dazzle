@@ -29,14 +29,14 @@ pub struct Grid<T: Clone> {
     }
 
     #[inline]
-    fn index(&self, p: Point) -> usize {
+    fn slot(&self, p: Point) -> usize {
         return (p.y * width + p.x) as usize
     }
 
     /// The value at `p`, which must be on the grid.
     #[inline]
     pub fn get(&self, p: Point) -> T {
-        return m_cells[self.index(p)].clone()
+        return m_cells[self.slot(p)].clone()
     }
 
     /// The value at `p`, or `outside` off the grid.
@@ -44,13 +44,13 @@ pub struct Grid<T: Clone> {
         if !self.contains(p) {
             return outside
         }
-        return m_cells[self.index(p)].clone()
+        return m_cells[self.slot(p)].clone()
     }
 
     /// Set the value at `p`; off the grid, nothing.
     pub fn set(&mut self, p: Point, value: T) kills self@cells {
         if self.contains(p) {
-            let i = self.index(p)
+            let i = self.slot(p)
             m_cells[i] = value
         }
     }
@@ -69,6 +69,29 @@ pub struct Grid<T: Clone> {
 
     pub fn cells(&self) -> &List<T> in self@* {
         return &m_cells
+    }
+}
+
+/// `grid[i]`, the cell at place `i` in the row-by-row order (`point_at`), where a loop over
+/// the cells has the place already. By a `Point`, `grid[p]`, is refused, an index of a
+/// user type's `Index` being taken for an integer (T-0687), so a cell is reached by a point
+/// through `get` and `set`.
+impl<T: Clone> Index<usize> for Grid<T> {
+    type Output = T
+
+    #[inline]
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &T in self@* {
+        return m_cells.index(i, loc)
+    }
+}
+
+/// `grid[i] = v`, and `grid[i] += 1`.
+impl<T: Clone> IndexMut<usize> for Grid<T> {
+    type Output = T
+
+    #[inline]
+    fn index_mut(&mut self, i: usize, loc: SourceLocation = #location) -> &mut T in self@* {
+        return m_cells.index_mut(i, loc)
     }
 }
 
@@ -121,7 +144,7 @@ pub fn safety_from(safety: &mut Grid<i32>, steps: &Grid<i32>, passable: view fn(
     for i, &d in steps.cells().indexed() {
         let p = steps.point_at(i)
         if d != UNREACHED && passable(p) {
-            safety.set(p, -d * 12)
+            safety[i] = -d * 12
             open.push_back(p)
         }
     }

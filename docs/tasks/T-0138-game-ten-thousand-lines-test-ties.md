@@ -114,6 +114,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | a union variant that is an existing struct, `Run` bare in `union Order`, built by wrapping a value made already (`Order::Run(run)`) and bound as that struct (`case Run(r)`); a union's own methods, `switch self` (`Event::is_flight`, `foe_died`) | the hall of fame's keeper is sent a game's `Run` as it is (`fame.dz`); the window's `in_the_air`, the frame loop's `shot` and the sim's `foes_died` ask an `Event` what it is, where each had a `switch` of its own | unions |
 | `impl Format` for a type of the game's own (§12.9), writing itself through a `Formatter` | a `Point` is written `(3, 4)` by `{}`: the console's `goto` to a cell and its refusal (`console.dz`), and the sim's checks of fixtures and its line of a creature's flight, which prints the same twelve cells | format |
 | `Neg`, `Mul<i32>` and `AddAssign` of the game's own (§11.2), an implementation of a compound assignment that kills nothing beside the trait's `kills self` | `Point` (`point.dz`): `a - b` is `a + -b`, so every subtraction of cells and steps goes through `Neg`; the window's `glyph` and `rising` put a cell in pixels as `at * CELL`; the sim walks a creature's flight with `at += dir` | operators |
+| `Index` and `IndexMut` of the game's own on a generic type (§11.2), forwarding the caller's `#location` to `List`'s own `index`, so a place past the end panics where the grid was indexed | `Grid<T>` by a cell's place in row-by-row order (`grid.dz`): `safety_from` seeds the safety map with `safety[i] = -d * 12` from the loop over the steps' cells, and the sim prints its field of steps with `steps[i]` | index |
 
 ## What is left (2026-12-15)
 
@@ -167,7 +168,15 @@ To add:
    to say: each checked the first time, and `add_assign` with no clause, narrower than the
    trait's `kills self`, was taken as D-0131 says. `Mul` is the window's alone, checked by
    `dz check` and built, since the sim draws nothing.
-10. **`Index` and `IndexMut`** (§11.2): `grid[p]` on `Grid<T>`.
+10. **`Index` and `IndexMut`** (§11.2): `grid[p]` on `Grid<T>`. **Done**: valid code
+    refused, a compiler bug: [T-0687](T-0687-user-type-index-or-indexmut-by.md), filed. The
+    grid was to be indexed by a `Point`, `steps[p]`, which every flood would read: the `impl
+    Index<Point>` checks, and every use is `DZ0501`, "an index must be an integer", since
+    the checker refuses a non-integer index before it looks for the type's `Index`. The game
+    takes `Index<usize>` instead, with a comment naming the task, and reaches a cell by a
+    point through `get` and `set` as before. The grid's private `index(p)` had to be renamed
+    `slot`: a type's own method wins over a trait's (§7.6), so it would have hidden
+    `Index::index`.
 11. **`Ord` of the game's own, and `sort`** (§11.2, §14.4): a `Run` of the hall of fame
     ordered by score.
 12. **`impl Drop` of the game's own** (§6.1, §6.5): the keeper stops its thread when it is
