@@ -2,7 +2,7 @@
 id: T-0502
 title: The run corpus built for the web and run under Node, in CI
 milestone: M18
-status: open
+status: done
 kind: feature
 area: testing
 ---
@@ -49,9 +49,28 @@ against its `expected.txt`: 178 of 196 the same, with no warning from `emcc`. Th
 The script that ran it built three at a time, about forty minutes on this machine; a
 release build was not run.
 
+## Done (2026-12-15)
+
+`every_program_runs_on_the_web` in `run.rs` builds every `tests/run` program with `--target
+web`, four at a time (`DZ_WEB_JOBS`), and runs its `.js` under Node: 182 of 193 match. A
+program whose output is the target's has `expected.web.txt` (`hazards_arith`, after T-0660,
+and `optional_refs`, which prints pointer sizes); `flags` lists `OS_WEB` among the platforms
+now. The eleven left are `HOST_ONLY`, each with why, and a name there that is no program
+fails the test, as does one that `emcc` warns about:
+
+- threads, until T-0503: `atomics`, `channels`, `error_owned`, `hazards_threads`, `mutex`,
+  `thread_statics`, `threads`, `roguelike_sim`;
+- C++ headers that include the standard library, until T-0661: `cppinterop`, `cpphazards`;
+- the region stack, until T-0479: `region_stack`.
+
+CI's `web` job installs Emscripten 7.0.5, pinned and cached, finds libclang as the other jobs
+do, and runs it with `DZ_CFLAGS=-Werror`. Here the first run, cold, took about 40 minutes;
+with Emscripten's and `std`'s caches warm, 47 s. A release build is not run on the web.
+
 **Where the code is**
 
 | Piece | Where |
 |---|---|
 | The run corpus's runner | `crates/dz/tests/run.rs` |
-| CI | `.github/workflows/` |
+| The web runner | `crates/dz/tests/run.rs`: `every_program_runs_on_the_web`, `web_run`, `HOST_ONLY` |
+| CI | `.github/workflows/ci.yml`, job `web` |

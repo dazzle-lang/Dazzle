@@ -3,6 +3,17 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## Every test program on the web, in CI (T-0502)
+
+`run.rs`'s `every_program_runs_on_the_web` builds each `tests/run` program with `--target
+web` and runs its `.js` under Node, against `expected.web.txt` where the program prints what
+is the target's (`hazards_arith`'s pointer-sized edges, `optional_refs`' sizes) and the host's
+`expected.txt` otherwise. `flags` had a mistake in the branch of a platform no flag names,
+and the web was a platform it did not list; it lists `OS_WEB` now. What the web cannot run
+yet is `HOST_ONLY`, with why: the two C++ programs (T-0661), the region stack (T-0479), and
+the eight that start threads (T-0503). CI's `web` job installs Emscripten 7.0.5, cached, and
+runs it with `-Werror`; four builds at a time took about 40 minutes here.
+
 ## A CMake recipe built for the web (T-0662)
 
 A web build gave CMake the host's `cc`, so the library was built for the host and the link

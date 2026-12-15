@@ -435,3 +435,57 @@ jobs:
       # The threaded programs, and a fixed seed of the parallel fuzzer (T-0277).
       - name: Run every program that starts a thread under ThreadSanitizer
         run: cargo test -p dz --test run thread_sanitizer -- --ignored
+
+  # Every `tests/run` program built for the web, by Emscripten, and run by Node against its
+  # expected output (T-0502): the web's `usize` is 32 bits, and this is where that shows.
+  # Emscripten is pinned, as the lint toolchain is, so a new release cannot turn it red on
+  # its own; what the web cannot run yet is listed in `run.rs`'s `HOST_ONLY`, with why.
+  web:
+    name: web
+    if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: "7.0.5"
+      DZ_CFLAGS: -Werror
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache Emscripten
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+
+      - name: Install Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+
+      # C headers are read for the web through libclang, as for the host (T-0020).
+      - name: Locate libclang
+        run: |
+          lib=$(ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 \
+            2>/dev/null | sort -V | tail -n1)
+          if [ -z "$lib" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libclang-dev
+            lib=$(ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 \
+              2>/dev/null | sort -V | tail -n1)
+          fi
+          echo "found $lib"
+          echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
+
+      - name: Run every program on the web
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          emcc --version | head -n1
+          node --version
+          cargo test -p dz --test run every_program_runs_on_the_web -- --ignored

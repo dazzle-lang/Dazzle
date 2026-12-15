@@ -39,7 +39,7 @@ fn main() {
     }
 
     // Exactly one platform flag is on.
-    #if OS_WINDOWS || OS_LINUX || OS_MACOS {
+    #if OS_WINDOWS || OS_LINUX || OS_MACOS || OS_WEB {
         println!("on a known platform")
     } #else {
         nonexistent_platform_call()

@@ -5752,3 +5752,137 @@ fn main() {{
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
 }
+
+// --- the web (spec §12.10, T-0502) ------------------------------------------------
+
+/// What runs on the host alone, each with why. Listed, not skipped silently: a program that
+/// starts working on the web, or that is gone, fails the test until it is taken off.
+const HOST_ONLY: &[(&str, &str)] = &[
+    ("region_stack", "it tests the region stack, which the web has not yet (T-0479)"),
+    ("cppinterop", "its C++ header includes the standard library, unread for the web (T-0661)"),
+    ("cpphazards", "its C++ header includes the standard library, unread for the web (T-0661)"),
+    ("atomics", "it starts threads, which the web has not yet (T-0503)"),
+    ("channels", "it starts threads, which the web has not yet (T-0503)"),
+    ("error_owned", "it starts threads, which the web has not yet (T-0503)"),
+    ("hazards_threads", "it starts threads, which the web has not yet (T-0503)"),
+    ("mutex", "it starts threads, which the web has not yet (T-0503)"),
+    ("thread_statics", "it starts threads, which the web has not yet (T-0503)"),
+    ("threads", "it starts threads, which the web has not yet (T-0503)"),
+    ("roguelike_sim", "it starts threads, which the web has not yet (T-0503)"),
+];
+
+/// Every program in `tests/run/` built for the web and run by Node, against `expected.web.txt`
+/// where its output is the target's (a `usize`'s size, its last value), else the
+/// `expected.txt` the host is held to (T-0502). Ignored without Emscripten; CI's `web` job
+/// runs it with `--ignored`. A web build is slow, `emcc` linking each, so `DZ_WEB_JOBS`
+/// builds that many at once, four by default.
+#[test]
+#[ignore]
+fn every_program_runs_on_the_web() {
+    let found = projects();
+    for (name, _) in HOST_ONLY {
+        assert!(found.iter().any(|(n, _)| n == name), "HOST_ONLY names {name}, which is gone");
+    }
+    let runs: Vec<(String, PathBuf)> =
+        found.into_iter().filter(|(n, _)| !HOST_ONLY.iter().any(|(h, _)| h == n)).collect();
+    let jobs = std::env::var("DZ_WEB_JOBS").ok().and_then(|j| j.parse().ok()).unwrap_or(4);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failures = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..jobs {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((name, dir)) = runs.get(i) else { break };
+                if let Err(e) = web_run(name, dir) {
+                    failures.lock().unwrap().push(e);
+                }
+            });
+        }
+    });
+    let failures = failures.into_inner().unwrap();
+    assert!(
+        failures.is_empty(),
+        "{} of {} failed on the web:\n\n{}",
+        failures.len(),
+        runs.len(),
+        failures.join("\n\n")
+    );
+    for (name, why) in HOST_ONLY {
+        eprintln!("not run on the web: {name}, {why}");
+    }
+}
+
+/// One program built for the web and run by Node: `Err` says how it differed.
+fn web_run(name: &str, dir: &Path) -> Result<(), String> {
+    let expected_file =
+        if dir.join("expected.web.txt").exists() { "expected.web.txt" } else { "expected.txt" };
+    let expected = normalise(&std::fs::read_to_string(dir.join(expected_file)).unwrap());
+    let copy = copy_fixture(name, &format!("dz_web_{name}"));
+    let build = Command::new(dz())
+        .args(["build", "--target", "web", copy.to_str().unwrap()])
+        .env_remove("DZ_REGIONS")
+        .output()
+        .expect("failed to run dz");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+    if !build.status.success() {
+        return Err(format!("{name}: the web build failed\n{said}"));
+    }
+    // Generated C is warning-clean on `emcc` as on every compiler (invariant 7).
+    if said.contains(": warning:") {
+        return Err(format!("{name}: emcc warned\n{said}"));
+    }
+    let page = said
+        .lines()
+        .find_map(|l| l.strip_prefix("built ").filter(|p| p.ends_with(".html")))
+        .ok_or_else(|| format!("{name}: the build named no page\n{said}"))?;
+    // Named as `dz` was given it, absolute here; Node runs in the program's folder, where it
+    // reads and writes its files.
+    let script = std::env::current_dir().unwrap().join(Path::new(page.trim()).with_extension("js"));
+    let out =
+        Command::new("node").arg(&script).current_dir(&copy).output().expect("failed to run node");
+    let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    let result = match expected.strip_prefix("panic!\n") {
+        Some(body) => {
+            let missing: Vec<&str> = body
+                .lines()
+                .filter(|l| !stderr.contains(l.trim()) && !stdout.contains(l.trim()))
+                .collect();
+            if out.status.success() {
+                Err(format!("{name}: expected a panic on the web\n{stderr}"))
+            } else if !missing.is_empty() {
+                Err(format!(
+                    "{name}: on the web, no {missing:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                ))
+            } else {
+                Ok(())
+            }
+        }
+        None if !out.status.success() => {
+            Err(format!("{name}: failed on the web\n{stdout}\n{stderr}"))
+        }
+        None if stdout != expected => Err(format!(
+            "{name}: stdout differs on the web from {expected_file}\n{}",
+            first_difference(&expected, &stdout)
+        )),
+        None => Ok(()),
+    };
+    let _ = std::fs::remove_dir_all(&copy);
+    result
+}
+
+/// The first line where `got` is not `want`, both shown.
+fn first_difference(want: &str, got: &str) -> String {
+    let (w, g): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());
+    let at = (0..w.len().max(g.len())).find(|&i| w.get(i) != g.get(i)).unwrap_or(0);
+    format!(
+        "line {}:\n  want {:?}\n  got  {:?}",
+        at + 1,
+        w.get(at).unwrap_or(&""),
+        g.get(at).unwrap_or(&"")
+    )
+}
