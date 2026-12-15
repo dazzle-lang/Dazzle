@@ -37,9 +37,9 @@ program's `<name>.js` and `.wasm`, so the folder, zipped, is what itch.io takes.
   `index.html`. All of `cargo test -p dz --test run web -- --include-ignored` (five tests,
   the corpus under Node among them) and the server's unit tests pass.
 
-**Not done:** the macOS libclang branch's `release.py smoke --web` (`claude/modest-leavitt-9fed1b`, not merged yet) finds the
-script from the page's name, `.html` to `.js`, which is now `index.js`; when it is merged,
-it takes the `.js` beside the page, as `web_run` does. Not tried on itch.io itself.
+The macOS libclang work (T-0672), merged after this, had a smoke check of a web build
+that found the script from the page's name; it takes the `.js` beside the page, as
+`web_run` does. **Not done:** not tried on itch.io itself.
 
 ## Where the code is
 

@@ -52,10 +52,10 @@ needs an LLVM of 23 or newer, found by clang-sys (the newest installed) or named
   that file, rather than the runner's LLVM.
 - **Both programs** are off `HOST_ONLY`: 189 of 193 programs run on the web.
 
-**Not done.** The macOS archive carries no libclang and uses Xcode's, whose Apple clang is
-older than 23, so a Mac cannot read these headers for the web from a release. Bundling LLVM's
-libclang there too is its own change to the release. When the pinned Emscripten moves to a
-libc++ that 23 cannot read, `WEB_LIBCLANG` and `LLVM_VERSION` move with it.
+**macOS** was left out here: its archive carried no libclang and used Xcode's, whose Apple
+clang is older than 23. T-0672 bundles LLVM's there too, which reads a web build's headers
+while Xcode's still reads the Mac's own. When the pinned Emscripten moves to a libc++ that
+23 cannot read, `WEB_LIBCLANG` and `LLVM_VERSION` move with it.
 
 **Where the code is**
 

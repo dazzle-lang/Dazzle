@@ -3,6 +3,18 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## The Mac's release carries LLVM's libclang too, for the web (T-0672)
+
+The macOS archive now carries LLVM 23.1.5's `libclang.dylib`, which needs nothing outside
+`/usr/lib`. On a Mac it reads only another machine's headers, a web build's. The Mac's own
+headers are still read by Xcode's libclang, since Apple writes the SDK for that clang and
+that clang compiles the program; whether LLVM's would do for both was not checked, with no
+Mac here. So one process may load two libclangs, and `dz_cppimport` keeps one per `Reader`,
+the host or another machine, loaded once, the two shared wherever they are the same library.
+The release workflow's macOS job builds `tests/run/cppinterop` for the web with the archive
+and runs it under Node. That job runs only on a tag or by hand, so on a Mac this is unproven
+until it does.
+
 ## A web build is a folder to upload as it is (T-0674)
 
 `dz build --target web` writes `build/web/index.html`, a page of `dz`'s own, beside the
@@ -28,7 +40,7 @@ Emscripten's libc++ is LLVM 24's, which LLVM 19's libclang cannot read. The user
 libclang over reading the headers with the host's C++ library. Checked: 23.1.5, the one a
 release of `dz` already bundles on Linux and Windows, reads it, so CI's web job now loads that
 one and a release's user installs nothing; DZ0702 names the version needed when an older one
-is loaded. macOS, whose archive uses Xcode's libclang, still cannot.
+is loaded. macOS, whose archive used Xcode's libclang, could not until T-0672.
 
 ## Threads on the web, for a program that starts one (T-0503, r284)
 

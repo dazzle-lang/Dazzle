@@ -126,10 +126,11 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
             return Ok(remember(key, Arc::new(header), &inputs));
         }
     }
-    ensure_loaded().map_err(ImportError::Unavailable)?;
-    // Not part of the key: it is fixed for the process, once a libclang is loaded.
+    let lib = ensure_loaded(Reader::of(req)).map_err(ImportError::Unavailable)?;
+    // Not part of the key: it is fixed for the process, once a libclang is loaded, and the
+    // key's arguments already say which of the two `Reader`s loaded it.
     let mut args = args;
-    if let Some(dir) = resource_dir() {
+    if let Some(dir) = resource_dir(&lib) {
         args.push("-resource-dir".to_owned());
         args.push(dir.display().to_string());
     }
@@ -278,34 +279,106 @@ fn macos_sysroot() -> Option<String> {
 // loading libclang
 // ---------------------------------------------------------------------------
 
-/// The library is loaded once and shared: clang-sys keeps it per thread, and the language
-/// server analyses on more than one.
-fn ensure_loaded() -> Result<(), String> {
-    if clang_sys::is_loaded() {
-        return Ok(());
-    }
-    static SHARED: OnceLock<Result<Arc<clang_sys::SharedLibrary>, String>> = OnceLock::new();
-    let shared = SHARED.get_or_init(|| {
-        // Where libclang is looked for, nearest first. `LIBCLANG_PATH` set by hand wins;
-        // after that comes **the one shipped with `dz`**, so a release that carries its own
-        // copy needs nothing installed on the machine; on macOS, the toolchain `xcrun`
-        // picks; then an LLVM install, which anyone who can build a Dazzle program with
-        // clang already has.
-        if std::env::var_os("LIBCLANG_PATH").is_none() {
-            if let Some(dir) = bundled().or_else(xcode_toolchain).or_else(beside_clang) {
-                std::env::set_var("LIBCLANG_PATH", dir);
-            }
+/// What a libclang is loaded to read: the machine `dz` runs on's headers, or another
+/// machine's (`Request::target`, a web build's among them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    Host,
+    Cross,
+}
+
+impl Reader {
+    fn of(req: &Request<'_>) -> Reader {
+        if req.target.is_empty() {
+            Reader::Host
+        } else {
+            Reader::Cross
         }
-        clang_sys::load()?;
-        clang_sys::get_library().ok_or_else(|| "libclang did not stay loaded".to_owned())
-    });
-    match shared {
-        Ok(lib) => {
-            clang_sys::set_library(Some(lib.clone()));
-            Ok(())
-        }
-        Err(e) => Err(e.clone()),
     }
+
+    /// Where its libclang is looked for, nearest first, when `LIBCLANG_PATH` is not set by
+    /// hand (which wins for both): **the one shipped with `dz`**, so a release that carries
+    /// its own copy needs nothing installed on the machine; on macOS, the toolchain `xcrun`
+    /// picks; then an LLVM install, which anyone who can build a Dazzle program with clang
+    /// already has.
+    ///
+    /// On macOS the host's headers are read by the toolchain `xcrun` picks before the
+    /// bundled one: they are its SDK's, passed as `-isysroot`, which Apple writes for the
+    /// clang it ships with them, and that clang is the one that compiles the program, so
+    /// parser, headers and compiler stay one (`xcode_toolchain`). Another machine's are not
+    /// the SDK's, and a web build's are Emscripten's libc++, which Apple's clang, older than
+    /// [`crate::WEB_LIBCLANG`], cannot read (T-0661): those are read by the bundled LLVM's.
+    fn search(self) -> Option<PathBuf> {
+        self.order(cfg!(target_os = "macos")).into_iter().find_map(|source| match source {
+            Source::Bundled => bundled(),
+            Source::Xcode => xcode_toolchain(),
+            Source::BesideClang => beside_clang(),
+        })
+    }
+
+    /// The places `search` looks, in order, on macOS or elsewhere.
+    fn order(self, macos: bool) -> [Source; 3] {
+        if macos && self == Reader::Host {
+            [Source::Xcode, Source::Bundled, Source::BesideClang]
+        } else {
+            [Source::Bundled, Source::Xcode, Source::BesideClang]
+        }
+    }
+}
+
+/// Where a libclang is found: shipped with `dz` (`bundled`), the toolchain `xcrun` picks on
+/// macOS (`xcode_toolchain`), or beside a `clang` on PATH (`beside_clang`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Bundled,
+    Xcode,
+    BesideClang,
+}
+
+type Loaded = Result<Arc<clang_sys::SharedLibrary>, String>;
+
+/// Loads the libclang that reads for `reader`, once, and makes it this thread's. A library
+/// is loaded once and shared: clang-sys keeps it per thread, and the language server
+/// analyses on more than one. Where both readers find the same one, as everywhere but on a
+/// Mac with a release's libclang, it is loaded once for both.
+fn ensure_loaded(reader: Reader) -> Loaded {
+    static CHOSEN: [OnceLock<Loaded>; 2] = [OnceLock::new(), OnceLock::new()];
+    let slot = &CHOSEN[reader as usize];
+    let lib =
+        slot.get_or_init(|| load_from(by_hand().is_none().then(|| reader.search()).flatten()));
+    let lib = lib.clone()?;
+    let current = clang_sys::get_library();
+    if !current.is_some_and(|c| Arc::ptr_eq(&c, &lib)) {
+        clang_sys::set_library(Some(lib.clone()));
+    }
+    Ok(lib)
+}
+
+/// `LIBCLANG_PATH` as the process started, before `load_from` set it: the user's own.
+fn by_hand() -> Option<&'static std::ffi::OsString> {
+    static BY_HAND: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
+    BY_HAND.get_or_init(|| std::env::var_os("LIBCLANG_PATH").filter(|p| !p.is_empty())).as_ref()
+}
+
+/// The libclang in `dir`, or the one clang-sys finds when `None` (`LIBCLANG_PATH`, then its
+/// own search), loaded once per directory for the process.
+fn load_from(dir: Option<PathBuf>) -> Loaded {
+    static LOADED: Mutex<Vec<(Option<PathBuf>, Loaded)>> = Mutex::new(Vec::new());
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, lib)) = loaded.iter().find(|(d, _)| *d == dir) {
+        return lib.clone();
+    }
+    // clang-sys finds the library by `LIBCLANG_PATH` alone, so it is set for the call, as it
+    // always was; `by_hand` has kept the user's own apart from it. With no directory found,
+    // clang-sys searches by itself, not in the one the other `Reader` set.
+    match &dir {
+        Some(dir) => std::env::set_var("LIBCLANG_PATH", dir),
+        None if by_hand().is_none() => std::env::remove_var("LIBCLANG_PATH"),
+        None => {}
+    }
+    let lib = clang_sys::load_manually().map(Arc::new);
+    loaded.push((dir, lib.clone()));
+    lib
 }
 
 /// The platform's file name for libclang.
@@ -350,22 +423,28 @@ fn bundled() -> Option<PathBuf> {
 /// import that touches `stdlib.h` fails with "'stddef.h' file not found", the standard
 /// library's included. So the directory is found here, by LLVM's own layout rule, and
 /// passed as `-resource-dir`. `None` leaves libclang to its own guess, as before.
-fn resource_dir() -> Option<&'static Path> {
-    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let lib = clang_sys::get_library()?;
-        // SAFETY: called after `ensure_loaded`, and the string is disposed of once copied.
-        let version = unsafe {
-            let s = clang_getClangVersion();
-            let text = clang_getCString(s);
-            let version =
-                (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned());
-            clang_disposeString(s);
-            version?
-        };
-        find_resource_dir(lib.path(), &version)
-    })
-    .as_deref()
+fn resource_dir(lib: &clang_sys::SharedLibrary) -> Option<PathBuf> {
+    static DIRS: Mutex<Vec<(PathBuf, Option<PathBuf>)>> = Mutex::new(Vec::new());
+    let mut dirs = DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, dir)) = dirs.iter().find(|(l, _)| l == lib.path()) {
+        return dir.clone();
+    }
+    let dir = loaded_version().and_then(|version| find_resource_dir(lib.path(), &version));
+    dirs.push((lib.path().to_path_buf(), dir.clone()));
+    dir
+}
+
+/// What this thread's libclang says it is, "clang version 23.1.5" and the like.
+fn loaded_version() -> Option<String> {
+    // SAFETY: called after `ensure_loaded`, and the string is disposed of once copied.
+    unsafe {
+        let s = clang_getClangVersion();
+        let text = clang_getCString(s);
+        let version =
+            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned());
+        clang_disposeString(s);
+        version
+    }
 }
 
 /// Where a libclang at `lib`, reporting `version`, keeps its resource directory:
@@ -409,19 +488,11 @@ pub(crate) fn find_resource_dir(lib: &Path, version: &str) -> Option<PathBuf> {
     None
 }
 
-/// The major version of the libclang loaded, loading it if need be; `None` when none loads.
-pub fn libclang_major() -> Option<u32> {
-    ensure_loaded().ok()?;
-    // SAFETY: loaded just above, and the string is disposed of once copied.
-    let version = unsafe {
-        let s = clang_getClangVersion();
-        let text = clang_getCString(s);
-        let version =
-            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned());
-        clang_disposeString(s);
-        version?
-    };
-    clang_major(&version)?.parse().ok()
+/// The major version of the libclang that reads another machine's headers when `cross` (a
+/// web build's), or the host's, loading it if need be; `None` when none loads.
+pub fn libclang_major(cross: bool) -> Option<u32> {
+    ensure_loaded(if cross { Reader::Cross } else { Reader::Host }).ok()?;
+    clang_major(&loaded_version()?)?.parse().ok()
 }
 
 /// The major version in what `clang_getClangVersion` reports, whichever vendor built it:
@@ -4555,7 +4626,20 @@ pub(crate) fn number(body: &[&str]) -> Option<ConstValue> {
 
 #[cfg(test)]
 mod tests {
-    use super::{nonnull_attribute, nonnull_type, printf_attribute};
+    use super::{nonnull_attribute, nonnull_type, printf_attribute, Reader, Source};
+
+    /// On a Mac the host's headers, its SDK's, are read by the libclang of the toolchain
+    /// `xcrun` picks, and a web build's by the one a release bundles, as new as Emscripten's
+    /// libc++ needs (T-0661). Everywhere else the bundled one comes first for both.
+    #[test]
+    fn a_mac_reads_its_own_headers_with_xcode_and_a_web_build_with_the_bundled_libclang() {
+        use Source::*;
+        assert_eq!(Reader::Host.order(true), [Xcode, Bundled, BesideClang]);
+        assert_eq!(Reader::Cross.order(true), [Bundled, Xcode, BesideClang]);
+        for reader in [Reader::Host, Reader::Cross] {
+            assert_eq!(reader.order(false), [Bundled, Xcode, BesideClang]);
+        }
+    }
 
     #[test]
     fn a_nonnull_attribute_names_its_parameters() {

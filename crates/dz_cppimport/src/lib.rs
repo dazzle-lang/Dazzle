@@ -38,9 +38,10 @@ pub use clang::{files_read, import, libclang_major};
 /// them.
 pub const WEB_LIBCLANG: u32 = 23;
 
-/// The major version of the libclang loaded: none here, where there is none.
+/// The major version of the libclang that reads for `cross` or the host: none here, where
+/// there is none.
 #[cfg(target_family = "wasm")]
-pub fn libclang_major() -> Option<u32> {
+pub fn libclang_major(_cross: bool) -> Option<u32> {
     None
 }
 

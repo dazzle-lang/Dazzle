@@ -1865,7 +1865,7 @@ fn import_headers(
 /// read (T-0661): then the libclang is what is wrong, not where the headers are.
 fn header_failed_help(target: Target) -> String {
     if target == Target::Web {
-        if let Some(major) = dz_cppimport::libclang_major() {
+        if let Some(major) = dz_cppimport::libclang_major(true) {
             if major < dz_cppimport::WEB_LIBCLANG {
                 return format!(
                     "a web build reads C++ headers with Emscripten's C++ library, which needs \

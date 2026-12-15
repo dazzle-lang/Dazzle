@@ -12,7 +12,7 @@ What a release holds, so that the only thing `dz` asks of the machine is a C++ c
 
     dazzle-<target>/
       bin/dz                     (dz.exe, and libclang.dll beside it, on Windows)
-      lib/libclang.so            (Linux)
+      lib/libclang.so            (Linux; lib/libclang.dylib on macOS)
       lib/clang/<major>/include  clang's own headers (stddef.h, ...), which glibc's include
       lib/tcc/                   TinyCC, which a C build for debugging uses when no compiler
                                  is named (T-0347; Linux and Windows: on macOS TinyCC has no
@@ -21,13 +21,16 @@ What a release holds, so that the only thing `dz` asks of the machine is a C++ c
 
 `dz` looks for libclang beside itself or in a `lib/` next to it before anywhere else, and
 finds the headers by LLVM's layout rule (crates/dz_cppimport/src/clang.rs, `bundled` and
-`find_resource_dir`). macOS carries no libclang: Xcode's command line tools ship one, and
-they are also what gives a Mac its C++ compiler, so anyone who can build a Dazzle program
-there has it already, and `dz` finds it where they put it.
+`find_resource_dir`). On macOS the bundled libclang reads only another machine's headers,
+a web build's (`Reader::search` in clang.rs): the Mac's own are its SDK's, which Xcode's
+command line tools ship with the clang that compiles the program and a libclang of its
+own, and `dz` reads them with that one. Apple's clang is older than the libc++ Emscripten
+carries (T-0661), which is why the Mac archive carries LLVM's too.
 
 libclang comes from LLVM's own release archives, which build it with LLVM linked in
-statically: on Linux it needs only libc, libstdc++, libgcc and zlib. The archives are 1-2 GB,
-so they are streamed and only the few files needed are kept.
+statically: on Linux it needs only libc, libstdc++, libgcc and zlib; on macOS only libSystem,
+libc++ and zlib. The archives are 1-2 GB, so they are streamed and only the few files needed
+are kept.
 """
 
 import argparse
@@ -55,7 +58,7 @@ LLVM_LICENSE = (
 TARGETS = {
     "x86_64-linux": f"LLVM-{LLVM_VERSION}-Linux-X64.tar.xz",
     "aarch64-linux": f"LLVM-{LLVM_VERSION}-Linux-ARM64.tar.xz",
-    "aarch64-macos": None,
+    "aarch64-macos": f"LLVM-{LLVM_VERSION}-macOS-ARM64.tar.xz",
     "x86_64-windows": f"clang+llvm-{LLVM_VERSION}-x86_64-pc-windows-msvc.tar.xz",
 }
 
@@ -64,6 +67,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def is_windows(target):
     return target.endswith("-windows")
+
+
+def is_macos(target):
+    return target.endswith("-macos")
+
+
+def lib_path(target):
+    """Where the release keeps libclang, as `dz` looks for it (`bundled` in clang.rs)."""
+    if is_windows(target):
+        return "bin/libclang.dll"
+    return "lib/libclang.dylib" if is_macos(target) else "lib/libclang.so"
 
 
 def archive_name(target):
@@ -80,6 +94,11 @@ def keep(target, inner):
     if is_windows(target):
         if inner == "bin/libclang.dll":
             return "bin/libclang.dll"
+    elif is_macos(target):
+        # The real file, with no versioned names beside it (unlike `libclang-cpp`'s). It needs
+        # only libSystem, libc++ and libz, which every Mac has, and macOS 14 or newer.
+        if inner == "lib/libclang.dylib":
+            return "lib/libclang.dylib"
     elif re.fullmatch(r"lib/libclang\.so\.\d+(\.\d+)*", inner):
         # The real file; `libclang.so` and `libclang.so.23.1` are symlinks to it. `dz` looks
         # for the plain name, and loading by path does not care about the soname.
@@ -117,7 +136,7 @@ def cmd_llvm(args):
                 with tar.extractfile(member) as src, open(path, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 kept += 1
-    lib = out / ("bin/libclang.dll" if is_windows(args.target) else "lib/libclang.so")
+    lib = out / lib_path(args.target)
     if not lib.is_file():
         sys.exit(f"error: {archive} had no libclang")
     print(f"kept {kept} files")
@@ -374,7 +393,42 @@ def cmd_smoke(args):
                 used = [l for s in stamps for l in s.read_text().splitlines() if l.startswith("cxx ")]
                 if not any("tcc" in line for line in used):
                     sys.exit(f"error: the C build did not use the bundled TCC: {used}")
+        if args.web:
+            web_smoke(dz, Path(args.web), tmp, env)
     print("smoke test passed")
+
+
+def web_smoke(dz, source, tmp, env):
+    """Builds `source`, a `tests/run` program whose C++ header includes the standard
+    library, for the web with Emscripten (on PATH), runs it with Node, and holds its output
+    to its expected one. Emscripten's libc++ is read only by a libclang as new as
+    `dz_cppimport::WEB_LIBCLANG` (T-0661), so this proves the archive's own is the one that
+    read it: on macOS, where the host's headers are read by Xcode's, older one."""
+    project = tmp / source.name
+    shutil.copytree(source, project)
+    shutil.rmtree(project / "build", ignore_errors=True)
+    built = run([str(dz), "build", "--target", "web", str(project)], env)
+    page = next(
+        (l[len("built "):].strip() for l in built.stdout.splitlines()
+         if l.startswith("built ") and l.strip().endswith(".html")),
+        None,
+    )
+    if page is None:
+        sys.exit("error: the web build named no page")
+    # The page is `index.html` (T-0674); the program is the one `.js` beside it.
+    script = next((Path.cwd() / page).parent.glob("*.js"), None)
+    if script is None:
+        sys.exit("error: the web build left no program beside its page")
+    result = subprocess.run(
+        ["node", str(script)], cwd=project, capture_output=True, text=True, env=env
+    )
+    print(f"$ node {script}\n{result.stdout}{result.stderr}", end="")
+    expected = project / "expected.web.txt"
+    if not expected.is_file():
+        expected = project / "expected.txt"
+    want = expected.read_text().replace("\r\n", "\n")
+    if result.returncode != 0 or result.stdout.replace("\r\n", "\n") != want:
+        sys.exit(f"error: {source.name} did not print {expected.name} on the web")
 
 
 def run(cmd, env):
@@ -420,6 +474,11 @@ def main():
         "--no-compiler",
         action="store_true",
         help="fail if a C compiler is on PATH, and also run `dz new` then `dz run`",
+    )
+    p.add_argument(
+        "--web",
+        metavar="PROJECT",
+        help="also build PROJECT for the web with the emcc on PATH and run it with node",
     )
     p = sub.add_parser("sums", help="write SHA256SUMS for every file in a folder")
     p.add_argument("dir")

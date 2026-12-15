@@ -93,7 +93,8 @@ jobs:
 
       # The smoke test builds a program with the archive alone. It unsets LIBCLANG_PATH
       # itself; on Linux and Windows the bundled libclang is found before any other, and on
-      # macOS the one in Xcode's tools is meant to be used.
+      # macOS the one in Xcode's tools is meant to be used for the Mac's own headers (the
+      # bundled one reads a web build's: the next step).
       - name: Smoke test
         shell: bash
         run: |
@@ -114,6 +115,23 @@ jobs:
           else
             python tools/release.py smoke dist/dazzle-${{ matrix.target }}.tar.gz
           fi
+
+      # A Mac reads a web build's C++ headers with the libclang the archive carries: Xcode's
+      # is older than the libc++ Emscripten ships (T-0661), so this is what proves the bundled
+      # one loads and reads it. Linux's is proven by CI's web job, which uses the same one.
+      # Emscripten is pinned to the version CI's web job uses.
+      - name: Web build (macos)
+        if: runner.os == 'macOS'
+        env:
+          EMSDK_VERSION: "7.0.5"
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+          source ~/emsdk/emsdk_env.sh
+          emcc --version | head -n1
+          node --version
+          python tools/release.py smoke --web tests/run/cppinterop dist/dazzle-${{ matrix.target }}.tar.gz
 
       # T-0347's "done when": on a Windows with no C compiler at all, the archive alone runs
       # `dz new` then `dz run`. The runner is thrown away after the job, so this moves away
@@ -215,7 +233,7 @@ jobs:
           irm https://dazzle-lang.github.io/install.ps1 | iex
           \`\`\`
 
-          Each archive holds \`dz\` and, on Linux and Windows, the libclang it reads C and C++ headers with (LLVM ${LLVM_VERSION}) and TCC, which builds a debug build with no compiler of your own (Linux needs the C library's headers, \`libc6-dev\` or your system's equivalent). An optimised build uses clang, GCC or MSVC; on macOS, Xcode's command line tools give what every build needs. More: [installing Dazzle](https://dazzle-lang.github.io/start/install/).
+          Each archive holds \`dz\`, the libclang it reads C and C++ headers with (LLVM ${LLVM_VERSION}), and, on Linux and Windows, TCC, which builds a debug build with no compiler of your own (Linux needs the C library's headers, \`libc6-dev\` or your system's equivalent). An optimised build uses clang, GCC or MSVC; on macOS, Xcode's command line tools give what every build needs, and \`dz\` reads the Mac's own headers with their libclang, the archive's being for a web build's. More: [installing Dazzle](https://dazzle-lang.github.io/start/install/).
 
           **VS Code:** download \`dazzle.vsix\` below and run \`code --install-extension dazzle.vsix\`. It uses the \`dz\` on your PATH.
           EOF
