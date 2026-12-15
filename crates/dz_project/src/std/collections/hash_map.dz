@@ -492,8 +492,9 @@ fn tag_of(h: u64) -> u8 {
 }
 
 /// The eight control bytes from `at`, as one word with byte `k` in bits `8k` to `8k + 7`
-/// whatever the machine's byte order. A copy is one load on every C++ compiler, where
-/// assembling the word byte by byte was one on clang++ and eight on g++.
+/// whatever the machine's byte order. A copy is one load on every C compiler, where
+/// assembling the word byte by byte was one on clang and eight on GCC (measured when the
+/// compiler's output was C++).
 #[inline]
 unsafe fn load_group(ctrl: ^mut u8, at: usize) -> u64 {
     let mut group: u64 = 0
@@ -504,7 +505,7 @@ unsafe fn load_group(ctrl: ^mut u8, at: usize) -> u64 {
     return swap_bytes(group)
 }
 
-/// Whether the lowest byte of a number comes first in memory. A C++ compiler answers it
+/// Whether the lowest byte of a number comes first in memory. A C compiler answers it
 /// while compiling, so the test costs nothing.
 #[inline]
 fn little_endian() -> bool {

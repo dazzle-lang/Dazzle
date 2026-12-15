@@ -1,4 +1,4 @@
-// The clocks, from the compiler's C++ (spec §7.2, §16.4).
+// The clocks, from the runtime's C (spec §7.2, §16.4).
 
 /// Nanoseconds on a clock that never goes backwards, from an arbitrary start.
 extern fn monotonic_nanos() -> u64

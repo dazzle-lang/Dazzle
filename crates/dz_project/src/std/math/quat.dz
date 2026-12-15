@@ -14,7 +14,9 @@ pub struct Quat {
         return Quat{ x: n.x * s, y: n.y * s, z: n.z * s, w: (angle * 0.5).cos() }
     }
 
-    /// A rotation from three angles: yaw around y, then pitch around x, then roll around z.
+    /// A rotation from three angles: yaw around y, then pitch around the x it turned to, then
+    /// roll around the z those two turned to. In the world's fixed axes the order is the
+    /// reverse: roll around z first, then pitch around x, then yaw around y.
     /// @param pitch the angle around x, in radians
     /// @param yaw the angle around y, in radians
     /// @param roll the angle around z, in radians

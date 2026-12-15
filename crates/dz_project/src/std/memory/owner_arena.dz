@@ -176,7 +176,7 @@ pub(module) struct OwnerArena {
 
 impl Allocator for OwnerArena {
     /// A small block that fits in the current chunk is a pointer bump, as in a region, and
-    /// only that is here so the C++ compiler can inline it; everything else is `alloc_slow`.
+    /// only that is here so the C compiler can inline it; everything else is `alloc_slow`.
     fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
         if size < OWNER_LARGE && m_chunk != null {
             let start = self.aligned(align)

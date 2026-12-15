@@ -1,6 +1,6 @@
-// Files and directories, from the compiler's C++ (spec §7.2, §16.4).
+// Files and directories, from the runtime's C (spec §7.2, §16.4).
 //
-// A path is passed as the `str` a `Path` holds, and the C++ side adds the terminating zero
+// A path is passed as the `str` a `Path` holds, and the C side adds the terminating zero
 // (and on Windows converts to UTF-16). A failure is reported by what the call returns — 0,
 // `false`, a short count — and its `IoError` code is then `io_last_error()`, which every
 // call below sets, to 0 when it succeeds.

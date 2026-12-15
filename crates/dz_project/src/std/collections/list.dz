@@ -356,8 +356,9 @@ pub struct List<view T> {
         self.introsort(0, m_len, depth, order, f)
     }
 
-    /// Sort the elements in `lo..hi`. The smaller side of each split is sorted by a call,
-    /// the larger by the loop, so the calls nest no deeper than log2(n).
+    /// Sort the elements in `start..end`, splitting at most `levels` deep before what is left
+    /// goes to heapsort. The smaller side of each split is sorted by a call, the larger by the
+    /// loop, so the calls nest no deeper than log2(n).
     fn introsort<view O: SortOrder<T>>(&mut self, start: usize, end: usize, levels: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mut lo = start
         let mut hi = end
@@ -848,7 +849,7 @@ const LIST_NETWORK_AT: [18]u16 = [
 const LIST_BRANCHLESS_SIZE: usize = 32
 
 // The panics of the checks every index makes, out of line: formatted inside the check, the
-// message made `index` and `index_mut` too large for the C++ compiler to inline into a
+// message made `index` and `index_mut` too large for the C compiler to inline into a
 // loop, which then paid a call per element (T-0157).
 fn list_index_out_of_bounds(i: usize, len: usize, loc: SourceLocation) {
     panic!("index {} is out of bounds for a List of length {}", i, len, loc)

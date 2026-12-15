@@ -194,10 +194,11 @@ struct ScopePool {
         return SCOPE_SLOT_HEADER + i * SCOPE_SLOT_STAGGER % SCOPE_SLOT_STAGGER_MAX
     }
 
-    /// A free slot, held from then on.
+    /// A free slot, held from then on: the one with the fewest pages that are enough, or the
+    /// one with the most if none has that many, committed further.
     /// @param bytes how much of it must be committed
-    /// @return a slot with at least that much committed, the one with the most pages if none
-    /// has that many, or null when every slot is held
+    /// @return a slot with at least that much committed, or null when every slot is held, the
+    /// slots could not be reserved, or its pages could not be committed
     pub(module) fn take_slot(&mut self, bytes: usize) -> ^mut u8 in self@* {
         if m_slots == null {
             if !SCOPE_RESERVES {
@@ -258,7 +259,7 @@ struct ScopePool {
     /// Commit more of a slot, at least a quarter more than it has.
     /// @param slot the start of the slot
     /// @param bytes how much of it must be committed
-    /// @return `false` when that is past the slot's end
+    /// @return `false` when that is past the slot's end, or its pages could not be committed
     pub(module) fn grow_slot(&mut self, slot: ^mut u8, bytes: usize) -> bool {
         if bytes > SCOPE_SLOT {
             return false
@@ -557,7 +558,8 @@ struct ScopePool {
     /// Grow a segment where it is, if it is the top one.
     /// @param seg the segment
     /// @param cap its new size in bytes
-    /// @return `false` if it is not the top segment
+    /// @return `false` if it is not the top segment, or the stack has no room or its pages
+    /// could not be committed
     pub(module) fn extend(&mut self, seg: ^mut u8, cap: usize) -> bool {
         if seg != m_top_seg {
             return false

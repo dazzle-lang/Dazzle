@@ -551,7 +551,7 @@ pub(module) struct ScopeArena {
 
 impl Allocator for ScopeArena {
     /// A small block that fits in the current chunk is a pointer bump, and only that is
-    /// here, so the C++ compiler can inline it where codegen calls it directly (T-0151);
+    /// here, so the C compiler can inline it where codegen calls it directly (T-0151);
     /// everything else is `alloc_slow`.
     fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
         if size < SCOPE_LARGE && m_chunk != null {
