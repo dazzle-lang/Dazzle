@@ -2903,6 +2903,15 @@ fn typed_frame(then: #[main_thread] fn()) {
     then()
 }
 
+// `unsafe` vouches for a static, never for which thread a function runs on: a call inside it
+// to a `#[main_thread]` function still needs the attribute (T-0707).
+#[main_thread]
+fn typed_tick_in_unsafe() {
+    unsafe {
+        typed_tick()
+    }
+}
+
 fn anywhere() -> u32 {
     let vouched = unsafe { TYPED_FRAMES }
     return TYPED_COUNTER.add(1) + LIMITS[0] as u32 + MAX_TALLY as u32 + vouched as u32
@@ -2914,6 +2923,7 @@ fn main_thread_values() -> u32 {
     let plain: fn() -> u32 = anywhere
     let either: #[main_thread] fn() = typed_tick
     typed_frame(either)
+    typed_tick_in_unsafe()
     return plain()
 }
 

@@ -1,0 +1,20 @@
+// expect: DZ0592
+// `unsafe` vouches for a static, never for where a function runs: a call inside it to a
+// `#[main_thread]` function puts the caller on the main thread too (spec §22.5, T-0707).
+
+static FRAME_COUNT: u64 = 0
+
+#[main_thread]
+fn tick() {
+    FRAME_COUNT += 1
+}
+
+fn frame() {
+    unsafe {
+        tick()
+    }
+}
+
+fn main() {
+    frame()
+}

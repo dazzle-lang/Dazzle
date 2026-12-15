@@ -35469,6 +35469,11 @@ body fn typed_frame -> void
     call typed_tick: void
     call-value: void
       local _0 then: #[main_thread] fn() -> void
+body fn typed_tick_in_unsafe -> void
+  block
+    block-value: void
+      block
+        call typed_tick: void
 body fn anywhere -> u32
   block
     let _0 vouched: u64
@@ -35498,6 +35503,7 @@ body fn main_thread_values -> u32
       fn-item typed_tick: #[main_thread] fn() -> void
     call typed_frame: void
       local _1 either: #[main_thread] fn() -> void
+    call typed_tick_in_unsafe: void
     return: !
       call-value: u32
         local _0 plain: fn() -> u32

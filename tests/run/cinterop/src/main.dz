@@ -198,7 +198,9 @@ fn named(_base: ^cstr) -> ^mut i8 {
 }
 
 /// `mini`'s glyphs, which C keeps for the whole program and never writes, as a view nothing
-/// ever kills (spec §5.3, D-0176).
+/// ever kills (spec §5.3, D-0176). `mini_glyphs` is not `thread_safe`, so this is the main
+/// thread's, inside `unsafe` too (T-0707).
+#[main_thread]
 fn glyphs() -> const &[][4]u32 {
     return unsafe { static_slice(mini::mini_glyphs() as ^[4]u32, 2) }
 }

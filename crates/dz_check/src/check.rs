@@ -2884,8 +2884,10 @@ impl<'a, 'c> Body<'a, 'c> {
             return;
         }
         // A place may be checked more than once, as a receiver and then as a place; it is
-        // one use.
-        if self.unsafe_depth == 0 && !self.main_thread_needs.iter().any(|(s, _)| *s == span) {
+        // one use. A call counts inside `unsafe` too (T-0707).
+        if (call || self.unsafe_depth == 0)
+            && !self.main_thread_needs.iter().any(|(s, _)| *s == span)
+        {
             self.main_thread_needs.push((span, why));
         }
     }

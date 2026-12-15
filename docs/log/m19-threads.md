@@ -1480,3 +1480,8 @@ beside it is refused (DZ0424), which passing `seen` on and caching accepted. A `
 The task's loop `for &mut item in &mut m.items { each(&mut item) }` now checks too, and is
 refused with DZ0413: the recursive call may grow the list it loops over, through an `item`
 that may be `m` itself. The indexed loop is accepted.
+
+- **A call inside `unsafe` still needs the main thread** (T-0707). `unsafe` vouches for a
+  static, never for where a function runs (spec §22.5), but the function's own check
+  dropped a call's need inside it, where the `parallel for` check held it. raylib's binding
+  0.3.1 freed with `MemFree` that way; 0.3.2 marks raylib's allocators `thread_safe`.
