@@ -1561,11 +1561,20 @@ fn documented(lines: &[&str], from: usize) -> Option<usize> {
     })
 }
 
+/// A function's first line, whatever its visibility and whether it is `unsafe`: a review
+/// that makes one `unsafe`, `mem_free`, still binds its C function (T-0703).
 fn is_fn_line(line: &str) -> bool {
     let l = line.trim_start();
-    l.starts_with("pub fn ") || l.starts_with("fn ")
+    let l = l.strip_prefix("pub").map_or(l, |rest| match rest.strip_prefix('(') {
+        Some(scoped) => scoped.split_once(')').map_or(rest, |(_, r)| r),
+        None => rest,
+    });
+    let l = l.trim_start();
+    let l = l.strip_prefix("unsafe ").unwrap_or(l).trim_start();
+    l.starts_with("fn ")
 }
 
+/// What the binding in `out` already has.
 fn read_have(out: &Path) -> std::io::Result<Have> {
     let mut have = Have { again: true, ..Have::default() };
     for (_, text) in sources(out)? {
@@ -1576,8 +1585,22 @@ fn read_have(out: &Path) -> std::io::Result<Have> {
                     have.calls.insert(name.to_owned(), sig.map(str::to_owned));
                 }
             }
+            // A library type the binding writes as `native::ModelAnimation`, which is what
+            // every binding calls its library, is one it knows, whatever the export list
+            // says: a review that took it out of that list, and gave the binding a type of
+            // its own for it, meant it (T-0703).
+            for (at, _) in line.match_indices("native::") {
+                let after = &line[at + "native::".len()..];
+                let end = after.find(|c: char| !c.is_alphanumeric() && c != '_');
+                let name = &after[..end.unwrap_or(after.len())];
+                if name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    have.names.insert(name.to_owned());
+                }
+            }
             let words: Vec<&str> = line.split_whitespace().collect();
-            if let ["pub", "struct" | "const" | "enum" | "type", name, ..] = words.as_slice() {
+            if let ["pub", "struct" | "const" | "enum" | "type", name, ..]
+            | ["pub", "view", "struct", name, ..] = words.as_slice()
+            {
                 let name = name.split(|c: char| !c.is_alphanumeric() && c != '_').next();
                 have.names.extend(name.map(str::to_owned));
             }

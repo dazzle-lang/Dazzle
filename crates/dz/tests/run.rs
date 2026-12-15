@@ -5037,6 +5037,8 @@ fn a_binding_follows_its_header() {
             "typedef struct Vec2 {{ float x, y; }} Vec2;\n\
              int add(int a, int b);\n\
              int twice(int a);\n\
+             int keep(int a);\n\
+             typedef struct Buf {{ int *data; }} Buf;\n\
              void gone(int a);\n{extra}"
         )
     };
@@ -5076,11 +5078,20 @@ fn a_binding_follows_its_header() {
     let first = std::fs::read_to_string(&source).unwrap();
     // Each function records the declaration it was written from.
     assert!(first.contains("/// The library's `add`: `int add(int a, int b)`."), "{first}");
-    // A review: `add` renamed and given a body of its own.
-    let reviewed =
-        first.replace("pub fn add(a: i32, b: i32) -> i32 {", "pub fn sum(a: i32, b: i32) -> i32 {");
-    assert_ne!(reviewed, first);
+    // A review: `add` renamed and given a body of its own, `keep` made `unsafe`, and `Buf`,
+    // which the draft exported as it is, taken out of the export list for a type of the
+    // binding's own that holds one (T-0703).
+    let reviewed = first
+        .replace("pub fn add(a: i32, b: i32) -> i32 {", "pub fn sum(a: i32, b: i32) -> i32 {")
+        .replace("pub fn keep(a: i32) -> i32 {", "pub unsafe fn keep(a: i32) -> i32 {")
+        + "\npub struct Buffer {\n    m: native::Buf\n}\n";
+    assert!(reviewed.contains("pub unsafe fn keep("), "{first}");
     std::fs::write(&source, &reviewed).unwrap();
+    let manifest = dir.join("bindings/lib/dazzle.toml");
+    let exports = std::fs::read_to_string(&manifest).unwrap();
+    let kept = exports.replace("\"Buf\",", "");
+    assert_ne!(kept, exports);
+    std::fs::write(&manifest, &kept).unwrap();
     // The library's next version: `twice` takes a second argument, `gone` is gone, and
     // `scale` and `Vec3` are new.
     std::fs::write(
@@ -5110,6 +5121,10 @@ fn a_binding_follows_its_header() {
     assert!(added.contains("pub struct Vec3 {"), "{added}");
     assert!(!added.contains("pub struct Vec2 {"), "{added}");
     assert!(!added.contains("fn add("), "{added}");
+    assert!(!added.contains("fn keep("), "{added}");
+    // What the review took out of the export list stays out.
+    let exports = std::fs::read_to_string(&manifest).unwrap();
+    assert!(!exports.contains("\"Buf\""), "{exports}");
     // Checking it: the two marked, nothing else, so a program cannot call either.
     let out = Command::new(dz())
         .args(["check", dir.join("bindings/lib").to_str().unwrap()])
