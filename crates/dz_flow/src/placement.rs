@@ -692,9 +692,33 @@ pub struct Staying {
     /// The by-value parameters a method stores into `self` (T-0145): each with whether
     /// every call keeps it, never dropping it ([`crate::storing`]).
     stored: HashMap<BodyOwner, (ModuleId, Vec<(usize, bool)>)>,
+    /// The by-value parameters a constructor moves into a field of `self` and uses nowhere
+    /// else (T-0671): each is an owned part of the value constructed, as a struct literal's
+    /// field is, so its argument lives where that value does. A constructor has no result
+    /// type to write `in p@home` on (D-0097), so it is read from the body.
+    ctor_kept: HashMap<BodyOwner, (ModuleId, Vec<usize>)>,
 }
 
 impl Staying {
+    /// Whether argument `arg` of a constructor call from a body in `module` becomes a field
+    /// of the value constructed, and nothing else ([`Staying::ctor_kept`]): the call's
+    /// result is in that argument's home, as if the constructor said `in arg@home`.
+    pub(crate) fn ctor_keeps(
+        &self,
+        res: &Resolution,
+        module: ModuleId,
+        callee: &Callee,
+        arg: usize,
+    ) -> bool {
+        if !matches!(callee, Callee::Ctor { .. }) {
+            return false;
+        }
+        let Some((_, owner)) = callee_owner(res, callee) else { return false };
+        self.ctor_kept
+            .get(&owner)
+            .is_some_and(|(m, params)| summarised_before(*m, module) && params.contains(&arg))
+    }
+
     /// Whether argument `arg` of a method call from a body in `module` is stored into the
     /// receiver, and if so whether every call keeps it (T-0145). Relied on for a callee in
     /// `module` or one summarised before it ([`summarised_before`]), as [`Self::stays`] is:
@@ -918,7 +942,50 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
             claims.retain(|(_, params)| !params.is_empty());
         }
     }
+    for (_, body) in hir.bodies() {
+        if !matches!(body.owner, BodyOwner::Ctor { .. }) {
+            continue;
+        }
+        let Some(sig) = owner_sig(table, &body.owner) else { continue };
+        let offset = body.params.len().saturating_sub(sig.params.len());
+        let kept: Vec<usize> = (0..sig.params.len())
+            .filter(|i| {
+                body.params.get(i + offset).is_some_and(|l| {
+                    let ty = &body.local(*l).ty;
+                    !matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
+                        && keeps_allocator(table, res, ty)
+                        && moved_into_self_only(body, *l)
+                })
+            })
+            .collect();
+        if !kept.is_empty() {
+            let module = owner_module(table, res, &body.owner);
+            known.ctor_kept.insert(body.owner.clone(), (module, kept));
+        }
+    }
     known
+}
+
+/// Whether a constructor's parameter `l` is used once, as the whole value of a plain
+/// assignment to a field of `self` that is one of the body's own statements, so it is kept
+/// on every call and handed nowhere else (T-0671). Under a branch or a loop, or read again,
+/// it is not.
+fn moved_into_self_only(body: &Body, l: LocalId) -> bool {
+    let uses: Vec<ExprId> = (0..body.exprs.len() as u32)
+        .map(ExprId)
+        .filter(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(x) if x == l))
+        .collect();
+    let [only] = uses[..] else { return false };
+    body.block(body.root).stmts.iter().any(|s| match body.stmt(*s).kind {
+        hir::StmtKind::Assign { target, value, op: hir::AssignOp::Assign, .. } => {
+            let value = match body.expr(value).kind {
+                hir::ExprKind::Move(inner) => inner,
+                _ => value,
+            };
+            value == only && self_field(body, target)
+        }
+        _ => false,
+    })
 }
 
 /// Whether a function returning `ty` takes a result placement, and a function type with
@@ -3183,6 +3250,9 @@ impl<'a> Cx<'a> {
     /// goes where the result does (spec §6.7, T-0579).
     fn result_in(&self, callee: &Callee, args: &[ExprId], e: ExprId) -> bool {
         let Some(i) = args.iter().position(|a| *a == e) else { return false };
+        if self.staying.ctor_keeps(self.res, self.module, callee, i) {
+            return true;
+        }
         let Some(sig) = self.callee_sig(callee) else { return false };
         let Some(param) = sig.params.get(i) else { return false };
         let by_value = !matches!(param.ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });

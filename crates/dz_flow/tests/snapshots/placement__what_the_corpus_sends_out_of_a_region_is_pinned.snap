@@ -4,7 +4,6 @@ expression: out
 ---
 tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
-  src/main.dz:69:21 List<i32>  heap: passed to `BinaryHeap<i32>` (line 73)
 tests/run/bit_set
   src/main.dz:73:86 BitSet  heap: passed to `set.eq`
 tests/run/channels

@@ -1433,6 +1433,122 @@ fn main() {
     }
 }
 
+/// A value passed by value to a constructor of the program's own, which moves it into a field
+/// of `self` and uses it nowhere else, is an owned part of the value constructed, and goes
+/// where that value goes, as a struct literal's field does (T-0671). A constructor that hands
+/// it on, keeps it only on some paths, or reads it again leaves it on the heap.
+#[test]
+fn what_a_constructor_keeps_goes_where_the_value_constructed_goes() {
+    let a = analyse(
+        r#"
+struct Kept {
+    pub lists: List<List<i32>> = List<List<i32>>()
+}
+
+static KEPT: Mutex<Kept> = Mutex<Kept>(Kept{})
+
+pub struct Named {
+    m_parts: List<i32>
+    pub text: String
+
+    pub Named(parts: List<i32>, text: String) {
+        m_parts = parts
+        self.text = text
+    }
+
+    pub fn size(&self) -> usize {
+        return m_parts.len() + self.text.len()
+    }
+}
+
+pub struct Plain {
+    pub parts: List<i32>
+    pub text: String
+}
+
+pub struct Sent {
+    pub n: usize
+
+    pub Sent(parts: List<i32>) {
+        n = parts.len()
+        let mut held = KEPT.lock()
+        held.get_mut().lists.push(parts)
+    }
+}
+
+pub struct Maybe {
+    m_parts: List<i32>
+
+    pub Maybe(parts: List<i32>, keep: bool) {
+        if keep {
+            m_parts = parts
+        }
+    }
+}
+
+pub struct Twice {
+    m_parts: List<i32>
+    pub n:   usize
+
+    pub Twice(parts: List<i32>) {
+        n = parts.len()
+        m_parts = parts
+    }
+}
+
+fn by_ctor(t: &str) -> Named {
+    let mut parts = List<i32>()
+    parts.push(1)
+    return Named(parts, String(t))
+}
+
+fn by_literal(t: &str) -> Plain {
+    let mut parts = List<i32>()
+    parts.push(1)
+    return Plain{ parts: parts, text: String(t) }
+}
+
+fn local_ctor(t: &str) -> usize {
+    let n = Named(List<i32>(), String(t))
+    return n.size()
+}
+
+fn not_kept() -> usize {
+    let s = Sent(List<i32>())
+    let m = Maybe(List<i32>(), true)
+    let w = Twice(List<i32>())
+    return s.n + w.n
+}
+
+fn main() {
+    let n = by_ctor("a")
+    let p = by_literal("b")
+    println!("{} {}", local_ctor("c"), not_kept())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    for d in decisions(&a, &p, "by_ctor") {
+        assert!(d.ends_with("result: where `by_ctor`'s caller keeps it"), "by_ctor: {d}");
+    }
+    for d in decisions(&a, &p, "by_literal") {
+        assert!(d.ends_with("result: where `by_literal`'s caller keeps it"), "by_literal: {d}");
+    }
+    for d in decisions(&a, &p, "local_ctor") {
+        assert!(d.ends_with("region: `local_ctor`"), "local_ctor: {d}");
+    }
+    // The arguments, not the values constructed, which hold lists of their own.
+    let not_kept: Vec<String> =
+        decisions(&a, &p, "not_kept").into_iter().filter(|d| d.starts_with("List<i32>")).collect();
+    assert_eq!(not_kept.len(), 3, "{not_kept:?}");
+    for (d, ctor) in not_kept.iter().zip(["Sent", "Maybe", "Twice"]) {
+        assert!(d.contains("heap") && d.contains(ctor), "not_kept: {d}");
+    }
+    for f in ["by_ctor", "by_literal", "local_ctor", "not_kept"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
 /// A plain part of a local read as an `if`'s or a `switch`'s value owns nothing, so it takes
 /// nothing from the local, which stays in its region (T-0669); a part that owns memory read
 /// the same way is moved out of it, and the local goes where the `let` keeping the value
@@ -3158,12 +3274,13 @@ fn main() {
     // Each of them is in the region all the same, the copy of `key` too: it is the drop that
     // is kept, not the heap. `Half{…}` is a site of its own, since its omitted field's
     // default is built where the literal is placed (T-0398), and so is each string given to
-    // `pass_on`, whose result is in its argument's home (T-0579).
+    // `pass_on`, whose result is in its argument's home (T-0579), and the list given to
+    // `Taken`, whose constructor makes it a field (T-0671).
     let regions = sites(&a, p, "kept")
         .iter()
         .filter(|s| matches!(s.decision, Decision::Region { .. }))
         .count();
-    assert_eq!(regions, 17, "{:?}", decisions(&a, p, "kept"));
+    assert_eq!(regions, 18, "{:?}", decisions(&a, p, "kept"));
     let labels: Vec<String> = sites(&a, p, "skipped").iter().map(|s| s.label()).collect();
     assert_eq!(labels[0], "region: `skipped`; drop skipped");
 }

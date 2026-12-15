@@ -1717,3 +1717,20 @@ lines stayed on the heap with their reason corrected, "stored in `self.m_plans[â
 where the same code goes outside a block. T-0669's `owning_part` now keeps `x` in its region
 with `kept`. `bench_ab --instructions`: every program 1.0000x, as no bench program builds a
 block's value this way. The test is `what_a_block_value_is_built_from_goes_where_the_value_goes`.
+
+
+## What a constructor keeps goes where the value constructed goes (T-0671; 2026-12-15)
+
+An owning value passed by value to a constructor of the program's own went to the heap,
+"passed to `Named`", even when the value constructed was in a region and the constructor
+only moved it into a field. A struct literal's field already went with the struct. A
+constructor has no result type to write `in a@home` on, so placement reads it from the body,
+as it already reads which parameters stay in a call: a parameter used once, as the whole value
+of a top-level assignment to a field of `self`, is an owned part of the value
+(`Staying::ctor_kept`). The proposer and the region check both read that one summary, and
+treat such an argument as `in a@home`.
+
+The roguelike's heap sites went from 66 to 64, its formulas' trees and text. `std`'s
+`BinaryHeap(list)` keeps its list, so `tests/run/binary_heap`'s line left the corpus
+snapshot. The test is `what_a_constructor_keeps_goes_where_the_value_constructed_goes`.
+

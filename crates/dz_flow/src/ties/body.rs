@@ -3957,6 +3957,15 @@ impl Analysis<'_> {
         staying.stays(self.table, self.res, self.body, module, callee, args, arg)
     }
 
+    /// Whether argument `arg` of a constructor call becomes a field of the value it makes and
+    /// nothing else, so the result is in its home, as the proposer reads it (T-0671).
+    fn ctor_keeps(&self, callee: &Callee, arg: usize) -> bool {
+        match (self.staying, self.regions.as_ref().and_then(|r| r.module)) {
+            (Some(staying), Some(module)) => staying.ctor_keeps(self.res, module, callee, arg),
+            _ => false,
+        }
+    }
+
     /// The local whose container argument `arg` of a call to `callee` is stored into, when
     /// the callee stores it into its receiver ([`Staying::stores`]) and the receiver is a
     /// by-value path from a local (T-0145).
@@ -3999,7 +4008,8 @@ impl Analysis<'_> {
             return false;
         }
         let in_result =
-            sig.ret_home.iter().any(|t| t.module.is_empty() && t.root.name == param.name);
+            sig.ret_home.iter().any(|t| t.module.is_empty() && t.root.name == param.name)
+                || self.ctor_keeps(callee, i);
         let mut stores = Vec::new();
         for send in sig.sends.iter().filter(|s| s.what.root.name == param.name) {
             if !send.what.steps.is_empty() || !send.what.module.is_empty() {
@@ -4554,6 +4564,12 @@ impl Analysis<'_> {
             args.get(i).copied()
         };
         let mut result = Vec::new();
+        // A constructor's argument it makes a field of the value (T-0671), as `in a@home`.
+        for (i, v) in values.iter().enumerate() {
+            if self.ctor_keeps(callee, i) && !self.is_copy(args[i]) {
+                result.extend(v.all_owned());
+            }
+        }
         for path in &sig.ret_home {
             let Some(a) = arg_of(&path.root.name) else { continue };
             let i = args.iter().position(|x| *x == a);
