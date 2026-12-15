@@ -87,7 +87,7 @@ name    = "mygame"
 sources = ["src/**/*.dz"]
 
 [dependencies]
-rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.1.0" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.2.0" }
 std = { open = true }
 
 [build]
@@ -113,8 +113,10 @@ fn main() {
 }
 ```
 
-A function the binding has not reviewed yet is under `#[review]`, and calling it is an
-error that says what is still unknown about it. A library with no binding is imported
+Every function of raylib's binding is reviewed: one that raylib would run past its memory
+with panics and says why, drawing before `init_window` for one. What it sets apart, raylib's
+text functions and callbacks among them, is under `#[review]`, and calling it is an error
+that says why. A library with no binding is imported
 straight from its header, with a recipe that says how to build it (`dz doc §15.1`, `dz
 examples show sdl3`), and `dz bind` writes a first draft of a binding for it, with what
 still needs a person's judgement set apart (`dz doc §15.2`). `examples/breakout` is a whole
