@@ -2661,25 +2661,196 @@ void dz_native_sleep_nanos(uint64_t nanos) {
 
 // Pages from the system, for the region stack (D-0156): address space reserved, then committed as it
 // is used, and released whole; reservations come in units of the allocation granularity.
+//
+// A reservation is a placeholder where Windows has them (Windows 10 1803 and later). A commit
+// splits the pages it asks for out of the placeholder and replaces them with an allocation
+// reserved and committed in one call, a piece; a decommit gives the pieces inside its range
+// back as placeholders and joins those into one. On Windows 10 the first touch of a page
+// committed into a range reserved before costs about 1.9 µs, and of a page in a piece about
+// 0.85, near what `malloc`'s cost: `json`'s parse faulted 26,000 of the first kind, fewer
+// than 0.4's 32,000 of `malloc`'s, and was 23 ms slower (T-0509). Most of the difference is
+// that pages written in order in a piece, past its first 64 KiB, come in whole aligned 64 KiB
+// at a fault; so a piece being filled may hold up to 15 pages beyond the last one written,
+// already committed (`ecs_frames`' eight growing slots, 79 pages). No call to the system takes
+// more than one piece, so the natives below walk their range a piece at a time; to the pool it
+// is still one reservation. Without placeholders, or where reserving one fails, a reservation
+// is a plain one, which the walks take as a placeholder that will not split.
+#ifndef MEM_RESERVE_PLACEHOLDER
+#define MEM_RESERVE_PLACEHOLDER 0x00040000
+#endif
+#ifndef MEM_REPLACE_PLACEHOLDER
+#define MEM_REPLACE_PLACEHOLDER 0x00004000
+#endif
+#ifndef MEM_COALESCE_PLACEHOLDERS
+#define MEM_COALESCE_PLACEHOLDERS 0x00000001
+#endif
+#ifndef MEM_PRESERVE_PLACEHOLDER
+#define MEM_PRESERVE_PLACEHOLDER 0x00000002
+#endif
+// `VirtualAlloc2` and `QueryVirtualMemoryInformation`, found as the program runs: Windows before
+// 1803 lacks the first, and the headers of TCC and of older MinGW declare neither. No extended
+// parameter is passed. The query reads the allocation that holds an address, in under a
+// microsecond, where `VirtualQuery` walks the page tables of the run of pages it reports: 5 µs
+// on a 1 MiB piece, 1.3 ms on 128 MiB committed in a plain reservation (T-0509).
+typedef PVOID (WINAPI* dz_pages_alloc2_fn)(HANDLE, PVOID, SIZE_T, ULONG, ULONG, void*, ULONG);
+typedef BOOL (WINAPI* dz_pages_query_fn)(HANDLE, const void*, int, void*, SIZE_T, SIZE_T*);
+// What the query gives, `WIN32_MEMORY_REGION_INFORMATION`: an allocation, whole.
+typedef struct {
+    void* base;
+    ULONG protect;
+    ULONG flags;
+    SIZE_T size;
+    SIZE_T committed;
+} dz_pages_allocation;
+static dz_pages_alloc2_fn dz_pages_alloc2;
+static dz_pages_query_fn dz_pages_query;
+static INIT_ONCE dz_pages_find_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK dz_pages_find(PINIT_ONCE once, void* parameter, void** context) {
+    (void)once;
+    (void)parameter;
+    (void)context;
+    HMODULE kernel = GetModuleHandleA("kernelbase.dll");
+    if (kernel == NULL) { return TRUE; }
+    // Through `void (*)(void)`, which a function pointer is cast to and from without a warning.
+    const dz_pages_alloc2_fn alloc2 = (dz_pages_alloc2_fn)(void (*)(void))GetProcAddress(kernel, "VirtualAlloc2");
+    const dz_pages_query_fn query = (dz_pages_query_fn)(void (*)(void))GetProcAddress(kernel, "QueryVirtualMemoryInformation");
+    if (alloc2 != NULL && query != NULL) {
+        dz_pages_alloc2 = alloc2;
+        dz_pages_query = query;
+    }
+    return TRUE;
+}
+
+// `VirtualAlloc2`, or null where there are no placeholders.
+static dz_pages_alloc2_fn dz_pages_placeholders(void) {
+    InitOnceExecuteOnce(&dz_pages_find_once, &dz_pages_find, NULL, NULL);
+    return dz_pages_alloc2;
+}
+
+// The allocation that holds `at`, a piece, a placeholder or a plain reservation, and its end;
+// false where there is none. Only where there are placeholders (`dz_pages_placeholders`).
+static bool dz_pages_allocation_at(uint8_t* at, dz_pages_allocation* a, uint8_t** end) {
+    if (!dz_pages_query(GetCurrentProcess(), at, 0, a, sizeof *a, NULL)) { return false; }
+    *end = (uint8_t*)a->base + a->size;
+    return *end > at;
+}
+
+// The `count` placeholders that make up `[from, to)` joined into one, so that a commit there
+// later splits one placeholder rather than many. Windows joins two or more, never one.
+static void dz_pages_join(uint8_t* from, uint8_t* to, size_t count) {
+    if (count >= 2) { VirtualFree(from, (size_t)(to - from), MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS); }
+}
+
 static uint8_t* dz_pages_map(size_t size) {
-    return (uint8_t*)VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_NOACCESS);
+    const dz_pages_alloc2_fn alloc2 = dz_pages_placeholders();
+    void* p = NULL;
+    if (alloc2 != NULL) { p = alloc2(NULL, NULL, size, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, NULL, 0); }
+    if (p == NULL) { p = VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_NOACCESS); }
+    return (uint8_t*)p;
 }
+
+// What is committed already stays as it is.
 bool dz_native_pages_commit(uint8_t* p, size_t size) {
-    return VirtualAlloc(p, size, MEM_COMMIT, PAGE_READWRITE) != NULL;
+    const dz_pages_alloc2_fn alloc2 = dz_pages_placeholders();
+    if (alloc2 == NULL) { return VirtualAlloc(p, size, MEM_COMMIT, PAGE_READWRITE) != NULL; }
+    uint8_t* const end = p + size;
+    for (uint8_t* at = p; at < end;) {
+        dz_pages_allocation a;
+        uint8_t* a_end;
+        if (!dz_pages_allocation_at(at, &a, &a_end)) { return false; }
+        uint8_t* const to = a_end < end ? a_end : end;
+        const size_t n = (size_t)(to - at);
+        bool done;
+        if (a.protect == PAGE_READWRITE) {
+            // A piece, whose pages in the range a trim may have decommitted.
+            done = a.committed == a.size;
+        } else {
+            // A placeholder: `[at, to)` split out of it, unless that is all of it, and replaced
+            // by a piece.
+            const bool whole = (uint8_t*)a.base == at && to == a_end;
+            done = (whole || VirtualFree(at, n, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER))
+                && alloc2(NULL, at, n, MEM_RESERVE | MEM_COMMIT | MEM_REPLACE_PLACEHOLDER, PAGE_READWRITE, NULL, 0) != NULL;
+        }
+        // A piece's decommitted pages, or a plain reservation's, committed where they are.
+        if (!done && VirtualAlloc(at, n, MEM_COMMIT, PAGE_READWRITE) == NULL) { return false; }
+        at = to;
+    }
+    return true;
 }
+
+// Every piece and placeholder in the range released, each an allocation of its own.
 static void dz_pages_unmap(uint8_t* p, size_t size) {
-    (void)size;
-    VirtualFree(p, 0, MEM_RELEASE);
+    if (dz_pages_placeholders() == NULL) {
+        VirtualFree(p, 0, MEM_RELEASE);
+        return;
+    }
+    uint8_t* const end = p + size;
+    for (uint8_t* at = p; at < end;) {
+        dz_pages_allocation a;
+        uint8_t* a_end;
+        if (!dz_pages_allocation_at(at, &a, &a_end) || (uint8_t*)a.base != at) { return; }
+        VirtualFree(at, 0, MEM_RELEASE);
+        at = a_end;
+    }
 }
 static SRWLOCK dz_pages_lock = SRWLOCK_INIT;
 static void dz_pages_acquire(void) { AcquireSRWLockExclusive(&dz_pages_lock); }
 static void dz_pages_release_lock(void) { ReleaseSRWLockExclusive(&dz_pages_lock); }
+
+// The range stays reserved. A piece inside it goes back whole, as a placeholder, which a
+// commit replaces with a piece again: a piece's own pages decommitted and committed again
+// fault as slowly as a plain reservation's. One that sticks out of the range, as a trim's
+// first piece may, has its pages in the range decommitted where they are.
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
-    VirtualFree(p, size, MEM_DECOMMIT);
+    if (dz_pages_placeholders() == NULL) {
+        VirtualFree(p, size, MEM_DECOMMIT);
+        return;
+    }
+    uint8_t* const end = p + size;
+    // The placeholders inside the range that the walk has made or met since the last piece
+    // it kept: where they start and end, and how many there are.
+    uint8_t* run = p;
+    uint8_t* run_end = p;
+    size_t runs = 0;
+    for (uint8_t* at = p; at < end;) {
+        dz_pages_allocation a;
+        uint8_t* a_end;
+        if (!dz_pages_allocation_at(at, &a, &a_end)) { break; }
+        uint8_t* const to = a_end < end ? a_end : end;
+        const bool inside = (uint8_t*)a.base == at && a_end <= end;
+        bool placeholder;
+        if (a.protect == PAGE_READWRITE) {
+            placeholder = inside && VirtualFree(at, a.size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER);
+        } else {
+            placeholder = inside && a.committed == 0;
+        }
+        if (placeholder) {
+            if (runs == 0) { run = at; }
+            run_end = to;
+            ++runs;
+        } else {
+            if (a.committed != 0) { VirtualFree(at, (size_t)(to - at), MEM_DECOMMIT); }
+            dz_pages_join(run, run_end, runs);
+            runs = 0;
+        }
+        at = to;
+    }
+    dz_pages_join(run, run_end, runs);
 }
-// The pages stay committed, so nothing has to commit them again before they are used.
+// The pages stay committed, so nothing has to commit them again before they are used. A range
+// across pieces, which one call cannot take, goes a piece at a time.
 void dz_native_pages_discard(uint8_t* p, size_t size) {
-    DiscardVirtualMemory(p, size);
+    if (DiscardVirtualMemory(p, size) == 0 || dz_pages_placeholders() == NULL) { return; }
+    uint8_t* const end = p + size;
+    for (uint8_t* at = p; at < end;) {
+        dz_pages_allocation a;
+        uint8_t* a_end;
+        if (!dz_pages_allocation_at(at, &a, &a_end)) { return; }
+        uint8_t* const to = a_end < end ? a_end : end;
+        if (a.committed != 0) { DiscardVirtualMemory(at, (size_t)(to - at)); }
+        at = to;
+    }
 }
 // Nothing to do: a discarded page is used again by writing to it (T-0482 is macOS's).
 void dz_native_pages_reuse(uint8_t* p, size_t size) {

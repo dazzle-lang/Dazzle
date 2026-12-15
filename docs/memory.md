@@ -290,13 +290,13 @@ So a read of a region's memory after its end is a use after free the sanitizer r
 
 | Native | Windows | Linux and macOS |
 |---|---|---|
-| `pages_reserve` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE` |
-| `pages_commit` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
-| `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)`; on macOS `MADV_FREE_REUSABLE` |
-| `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | as `pages_decommit`, over the whole system pages inside the range |
+| `pages_reserve` | a placeholder, `VirtualAlloc2(MEM_RESERVE \| MEM_RESERVE_PLACEHOLDER)`; without them `VirtualAlloc(MEM_RESERVE)`; both `PAGE_NOACCESS` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE` |
+| `pages_commit` | the range split out of its placeholder (`VirtualFree(MEM_RELEASE \| MEM_PRESERVE_PLACEHOLDER)`) and replaced by a piece reserved and committed at once (`VirtualAlloc2(MEM_REPLACE_PLACEHOLDER \| MEM_COMMIT)`); a piece's decommitted pages, or a plain reservation's, `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
+| `pages_decommit` | a piece inside the range back to a placeholder (`VirtualFree(MEM_RELEASE \| MEM_PRESERVE_PLACEHOLDER)`), those joined (`MEM_COALESCE_PLACEHOLDERS`); a piece that sticks out, or a plain reservation, `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)`; on macOS `MADV_FREE_REUSABLE` |
+| `pages_discard` | `DiscardVirtualMemory`, a piece at a time where the range crosses pieces: the pages stay committed | as `pages_decommit`, over the whole system pages inside the range |
 | `pages_reuse` | nothing | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
 | `pages_small` | nothing | `madvise(MADV_NOHUGEPAGE)`, where defined |
-| `pages_release` | kept (section 6), or `VirtualFree(MEM_RELEASE)` | kept, or `munmap` |
+| `pages_release` | kept (section 6), or each piece and placeholder `VirtualFree(MEM_RELEASE)` | kept, or `munmap` |
 | the kept reservations' lock | an `SRWLOCK` | a `pthread` mutex |
 
 **Windows.** Committed memory counts against the commit limit as it is committed, so a
@@ -306,6 +306,25 @@ fourth for `_tls_index`, where Linux takes one (T-0480, from reading), so `free`
 and `resize_in_place` test the region's own chunk (`in_chunk`) before they ask the pool
 whether a block is in a slot. A page fault costs about 1 µs (D-0156, from `frame_temps` and
 `frame_systems`).
+
+**Placeholders** (T-0509). On Windows 10 a page committed into a range reserved earlier
+costs about 1.9 µs at its first touch, one in a range reserved and committed in one call
+about 0.85, and `malloc`'s 0.6 to 0.8 (the i7-7700, 19045): `json`'s parse faulted 26,000 of
+the first kind and ran 23 ms slower than 0.4's, which faulted 32,000 of `malloc`'s. So a
+reservation is a placeholder (Windows 10 1803 and later), and a commit replaces the range it
+asks for with a piece, an allocation reserved and committed in one call. A decommit gives
+the pieces inside its range back as placeholders, joined into one, so that the stack grows
+into pieces again: a piece's pages decommitted and committed again where they are fault at
+the slow cost. Most of what is cheaper is that Windows maps pages written in order in a
+piece, past its first 64 KiB, a whole aligned 64 KiB at a fault, so a piece being filled
+holds up to 15 committed pages beyond the last one written: `ecs_frames`' eight growing
+slots hold 79 pages, 316 KiB, more than with plain reservations. No call to the system takes more than one piece, so each native walks its
+range a piece at a time, and reads each with `QueryVirtualMemoryInformation`, 0.85 µs, where
+`VirtualQuery` walks the page tables of what it reports: 5 µs on a 1 MiB piece, 1.3 ms on
+128 MiB committed. A commit makes three calls where it made one, and a trim one a piece.
+Without placeholders (Windows before 1803), or where reserving one fails, a reservation is a
+plain one, which the walks take as a placeholder that will not split. Not measured on
+Windows 11, where the i5-13500 never showed `json`'s gap.
 
 **Linux.** Committing is nothing: `MAP_NORESERVE` maps the range at once, and a page costs
 memory when it is first touched. Where transparent huge pages are on for every mapping, a
@@ -371,8 +390,9 @@ D-0156, Linux, clang, against the heap with regions off:
 - **Open on Windows** (T-0480): D-0156's Windows run came before seven changes measured on
   Linux only (the small-page prefix, the discard, the 64 KiB margin, the kept reservations,
   the chunk tested before the slots, the heap fallback, 16 GiB and 8 slots), none compiled
-  with `cl` for a benchmark yet; and `json` was 7% slower than 0.4 there (0.314 s against
-  0.294), not reproduced on Linux.
+  with `cl` for a benchmark yet. `json`'s parse was slower than 0.4's on the i7-7700 since
+  the stack: its pages faulted at twice the cost of `malloc`'s, until they came from
+  placeholders (section 8, T-0509).
 
 ## 10. Invariants, and the tests that hold them
 

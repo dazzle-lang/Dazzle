@@ -2,7 +2,7 @@
 id: T-0509
 title: "json is 14% slower than 0.4 on Windows: find why and fix it"
 milestone: M22
-status: open
+status: done
 kind: bug
 area: memory
 ---
@@ -103,6 +103,99 @@ Each phase timed with `Instant` in a scratch copy of the program (`cl`, median o
 This machine did not show the gap on 2026-12-09 either, so this says nothing about the
 i7-7700, and the task stays open for it. Look at these two phases first there.
 
+### Found and fixed on the i7-7700 (2026-12-14)
+
+`master` at 22fdd26f against v040 on the i7-7700 (Windows 10 19045, `cl` 19.51, clang 21.1.8).
+The record, with every table, is `tests/bench_programs/frame_systems/windows-json-2026-12-14.md`.
+
+- **The program is level with 0.4 now** (`bench_memory.py`, 11 runs): 0.283 against 0.298 s
+  with `cl`, 0.259 against 0.265 with clang, at 148.2 against 172.9 MiB and 38,200 against
+  60,100 faults. T-0489 and what came after it closed the 14%.
+- **Its parse is not:** 115.7 against 92.8 ms (`cl`, each phase timed, 11 runs), 21 to 25 ms
+  in every run, with fewer faults than 0.4 (26,000 against 31,600). The profile put the extra
+  time in the code that writes into fresh memory (`Parser::object`, `number`, `alloc`).
+- **It is where the stack's pages come from.** With the regions on heap chunks instead (an
+  experiment), the parse took 0.4's time with the same 26,000 faults; reusing holes, the
+  doubling and the number of commits moved nothing. A C program touching 128 MiB showed it
+  alone: on Windows 10 a page committed into a range reserved earlier, as the stack's and the
+  slots' are, costs 1.6 to 1.8 µs at its first touch, one in a range reserved and committed in
+  one call 0.65 to 0.75, as `malloc`'s. This was the 2026-12-08 profile's "each fault costs
+  about twice as much".
+- **The fix: placeholders** (Windows 10 1803). The stack and the slots are each reserved as a
+  placeholder; a commit splits its range out and replaces it with a piece, reserved and
+  committed at once. A trim gives the pieces inside its range back to placeholders, joined,
+  so growth there is pieces again. No system call crosses from one piece to the next, so each
+  native walks its range, reading each allocation with `QueryVirtualMemoryInformation`
+  (0.85 µs; `VirtualQuery` walks page tables, 1.3 ms on 128 MiB committed). Only `dz_c`'s
+  runtime changed: `std`, the natives' contract and what a region commits are the same.
+- **Why a piece is cheaper, and its cost in pages:** Windows maps pages written in order in a
+  piece, past its first 64 KiB, a whole aligned 64 KiB at a fault. So a piece being filled
+  holds up to 15 committed pages beyond the last one written: 79 to 93 pages (316 to 372 KiB)
+  in `ecs_frames`' forms that grow eight slots at once, under the pins' tolerance and
+  `bench_ab`'s mark. Every other pattern tried took the same pages both ways.
+- **After:** `json`'s parse 113.2 ms against `master`'s 142.9 and v040's 112.1, the whole run
+  326.5 ms against 356.9 and 378.0. The natives cost more: `json` spends 14.5 ms in them where
+  it spent 9.1, most of it giving 167 MiB back at its end, one call a piece.
+
+`bench_ab.py --cc clang --runs 7`, `master` (base) against the fix (head):
+
+| program | ms before | ms after |  | MiB before | MiB after | faults before | faults after | changed |
+|---|---|---|---|---|---|---|---|---|
+| astar | 625.2 | 592.5 | 0.948x | 10.1 | 10.1 | 7666 | 7682 | time better |
+| double_buffer | 1581.1 | 1614.0 | 1.021x | 11.9 | 11.9 | 4695 | 4716 | time worse |
+| double_buffer run | 1487.0 | 1513.8 | 1.018x | 8.7 | 8.8 | 3157 | 3169 |  |
+| ecs | 300.5 | 295.3 | 0.983x | 3.3 | 3.3 | 911 | 916 |  |
+| ecs_frames | 545.3 | 558.6 | 1.024x | 13.1 | 12.6 | 3938 | 3989 | time worse, memory better |
+| ecs_frames fresh alone | 527.1 | 563.7 | 1.069x | 11.4 | 11.8 | 3106 | 3198 |  |
+| ecs_frames kept lent | 482.0 | 491.9 | 1.021x | 12.2 | 12.3 | 3378 | 3382 | time worse |
+| ecs_frames kept alone | 560.4 | 527.7 | 0.942x | 10.2 | 10.6 | 2816 | 2894 |  |
+| ecs_frames fresh buffered | 510.7 | 518.5 | 1.015x | 11.9 | 12.3 | 3150 | 3248 |  |
+| ecs_frames kept buffered | 529.4 | 491.5 | 0.928x | 11.8 | 12.2 | 3136 | 3219 |  |
+| expr | 245.5 | 218.9 | 0.892x | 85.0 | 85.0 | 22339 | 22326 | time better |
+| frame | 428.5 | 428.6 | 1.000x | 3.9 | 4.0 | 1177 | 1181 |  |
+| frame_systems | 5878.6 | 5724.6 | 0.974x | 21.3 | 21.3 | 13742 | 13770 |  |
+| frame_temps | 483.6 | 495.5 | 1.025x | 6.8 | 6.9 | 2701 | 2717 |  |
+| generics | 989.0 | 1011.0 | 1.022x | 14.9 | 15.0 | 5027 | 5064 |  |
+| json | 389.0 | 362.6 | 0.932x | 148.2 | 148.4 | 38179 | 38223 | time better |
+| load_once | 288.4 | 307.6 | 1.067x | 131.8 | 131.8 | 96358 | 96369 |  |
+| nbody | 1292.2 | 1258.5 | 0.974x | 3.6 | 3.6 | 986 | 990 |  |
+| parse_then_build | 852.2 | 851.5 | 0.999x | 171.6 | 171.6 | 95375 | 95388 |  |
+| raytrace | 1183.5 | 1141.1 | 0.964x | 4.2 | 4.3 | 1252 | 1258 |  |
+| short_threads | 2876.7 | 2762.5 | 0.960x | 3.3 | 3.3 | 71536 | 71620 |  |
+| words | 323.7 | 320.2 | 0.989x | 27.8 | 27.8 | 8917 | 8924 |  |
+
+Three rows are marked worse in time: `double_buffer` (1.021x), `ecs_frames` (1.024x) and
+`ecs_frames kept lent` (1.021x). The natives cost `double_buffer` 0.5 ms more of its 1,600,
+and `ecs_frames` in those two forms 0.02 ms, which commits 0.1 MiB through them; the rows are
+under the 3% the same build on both sides reaches on Windows, and `ecs_frames`' other forms
+moved both ways. Again, with 11 runs:
+
+| program | ms before | ms after |  | MiB before | MiB after | faults before | faults after | changed |
+|---|---|---|---|---|---|---|---|---|
+| double_buffer | 1551.1 | 1513.1 | 0.975x | 11.9 | 11.9 | 4694 | 4718 |  |
+| double_buffer run | 1381.2 | 1468.7 | 1.063x | 8.7 | 8.8 | 3158 | 3168 |  |
+| ecs_frames | 509.9 | 522.4 | 1.024x | 12.5 | 12.5 | 3992 | 3991 |  |
+| ecs_frames fresh alone | 494.7 | 498.3 | 1.007x | 11.4 | 11.8 | 3104 | 3197 |  |
+| ecs_frames kept lent | 459.9 | 450.5 | 0.979x | 12.3 | 12.3 | 3379 | 3380 |  |
+| ecs_frames kept alone | 464.1 | 538.9 | 1.161x | 10.2 | 10.6 | 2809 | 2891 |  |
+| ecs_frames fresh buffered | 476.9 | 475.4 | 0.997x | 11.9 | 12.3 | 3144 | 3244 |  |
+| ecs_frames kept buffered | 587.0 | 472.8 | 0.805x | 11.9 | 12.2 | 3128 | 3221 | time better |
+| json | 354.9 | 385.7 | 1.087x | 148.1 | 148.4 | 38179 | 38223 |  |
+| parse_then_build | 675.4 | 667.9 | 0.989x | 171.6 | 171.6 | 95374 | 95389 |  |
+
+None is marked worse there, and that run is mostly noise (the same builds put `ecs_frames
+kept alone` at 1.161x and `kept buffered` at 0.805x). With the load lighter, the fastest of 11
+runs: `json` 0.916 of `master`'s time, `parse_then_build` 0.928, `double_buffer` 1.013,
+`ecs_frames kept alone` 0.978 (the record, section 8).
+
+The machine was not quiet: a Vite dev server kept about two threads busy throughout, and a
+game more for the last hour, so the times above are slower than on 2026-12-09 and differ from
+table to table; each table alternates its sides.
+
+**Not measured on Windows 11.** The i5-13500 never showed the gap. If its pages fault at one
+cost wherever they came from, the fix costs it what the natives cost (about 5 ms of `json`'s
+180) and buys nothing: T-0658 measures it there.
+
 ## How to work on it
 
 1. `git pull`; build `target/release/dz.exe` from `master`; v040's `dz.exe` is at
@@ -132,6 +225,8 @@ a change to `std` runs the whole suite.
 | The tool | `tools/bench_memory.py` |
 | A freed large block, and whether its pages are discarded: `free_large`, `discard` | `crates/dz_project/src/std/memory/scope_arena.dz` |
 | The pool of large blocks: `take_large`, `give_large`, `discarded` | `crates/dz_project/src/std/memory/scope_pool.dz` |
-| `pages_discard` on Windows (`DiscardVirtualMemory`) and `VirtualFree` | `crates/dz_c/src/runtime.rs` |
+| The Windows pages natives: placeholders, pieces, the walks (`dz_pages_map`, `dz_native_pages_commit`, `_decommit`, `_discard`, `dz_pages_unmap`) | `crates/dz_c/src/runtime.rs`, after `dz_native_sleep_nanos` |
+| The pool that calls them: `dz_native_pages_reserve`, `dz_native_pages_release`, the cache of four (`DZ_PAGES_CACHED`) | `crates/dz_c/src/runtime.rs`, after the natives |
 | Where memory comes from at run time, per system | `docs/memory.md` |
 | The earlier profiles and numbers | `tests/bench_programs/frame_systems/windows-stack-2026-12-08-evening.md`, `windows-2026-12-09.md`; T-0480 |
+| What was found and measured, the fix's costs | `tests/bench_programs/frame_systems/windows-json-2026-12-14.md` |

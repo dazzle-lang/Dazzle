@@ -1625,3 +1625,49 @@ is clean under valgrind with regions on and off. `no_heap_function_value.dz` nee
 allocation through a function value, which its `grow` made by assigning a field: it now
 assigns on every pass of a loop.
 
+
+## T-0509: on Windows the region stack's pages come from placeholders (2026-12-14)
+
+On the i7-7700 (Windows 10 19045) `json` was no longer slower than 0.4 as a whole (0.95 of
+its time with `cl`), but its parse was 23 ms slower, with fewer page faults than 0.4's. On
+heap chunks instead of the stack the parse took 0.4's time with the same faults; reusing
+holes, the doubling and the number of commits moved nothing. A C program touching 128 MiB
+found the cause alone: there, the first touch of a page committed into a range reserved
+earlier, as the stack's and the slots' are, costs about 1.9 µs, and of one in a range
+reserved and committed in one call, as `malloc`'s big blocks are, 0.5 to 0.8. The commit call
+itself is cheap. This was the evening profile's "each fault costs about twice as much"
+(T-0480).
+
+So the Windows pages natives reserve a placeholder (`VirtualAlloc2`, Windows 10 1803), and a
+commit splits the range it asks for out of the placeholder and replaces it with a piece,
+reserved and committed in one call, whose pages fault at about 0.85 µs. A decommit gives the
+pieces inside its range back to placeholders and joins them, so the stack grows into pieces
+again: a piece's pages decommitted and committed again in place fault at the slow cost. No
+call to the system crosses from one piece to the next (decommit, commit and discard each fail
+across two), so each native walks its range a piece at a time, and reads each with
+`QueryVirtualMemoryInformation`, which reads the allocation itself in 0.85 µs: `VirtualQuery`,
+tried first, walks the page tables of what it reports, 5 µs on a 1 MiB piece and 1.3 ms on
+128 MiB committed, and cost `json`'s end 7 ms. Without placeholders (Windows before 1803), or
+where reserving one fails, the reservation is plain and the natives do what they did. `std`
+and the natives' contract are unchanged, and so is what a region keeps: the same pages are
+committed and touched, and peak and faults move by tens of faults at most.
+
+`json`'s parse went from 142.9 to 113.2 ms (v040 112.1), the whole program from 356.9 to
+326.5 ms (v040 378.0; `cl`, each phase timed, 11 runs). What it costs: a commit is three calls
+where it was one, and giving a piece back costs about 0.1 µs a page more than decommitting
+it; `json` spends 14.5 ms in the natives where it spent 9.1, most of it giving 167 MiB back
+at its end.
+
+Most of what makes a piece cheaper is that Windows maps pages written in order in one, past
+its first 64 KiB, a whole aligned 64 KiB at a fault, where a plain reservation maps the page
+that faulted. So a piece being filled holds up to 15 committed pages beyond the last one
+written: `ecs_frames`' forms whose world is in a function's region grow eight slots at once
+and hold 79 to 93 pages (316 to 372 KiB) more at their peak, the same build with plain
+reservations none, under the pins' tolerance and `bench_ab`'s mark. A stack grown and
+trimmed, slots grown and trimmed, and `ecs_frames`' own calls replayed with every committed
+page written each took the same pages both ways. Over the suite with clang, `json` (0.93),
+`expr` (0.89) and `astar` (0.95) were faster and nothing was worse past the noise of a machine
+that was busy throughout; with the fastest of 11 runs `parse_then_build` was 0.93 of
+`master`'s time. Measured on Windows 10 only: T-0658 measures it on Windows 11, where the
+i5-13500 never showed `json`'s gap. The record is
+`tests/bench_programs/frame_systems/windows-json-2026-12-14.md`.
