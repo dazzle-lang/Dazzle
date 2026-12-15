@@ -57,6 +57,20 @@ fn hello() {}
   comment that is never closed is an error (DZ0106).
 - A doc comment is `///` and attaches to the declaration, member or variant after it.
   `////` or more is a plain comment.
+- A doc comment documents a parameter with Doxygen's `@param name what it is`, and what a
+  function gives back with `@return what it is`, one to a line (D-0171). Doxygen's other
+  commands, such as `@note` and `@see`, are read too, each also spelled with `\`. The
+  editor lays them out, and nothing checks them: prose is still a doc comment.
+
+  ```dz
+  /// The area of a rectangle.
+  /// @param w its width
+  /// @param h its height
+  /// @return how much it covers
+  fn area(w: i32, h: i32) -> i32 {
+      return w * h
+  }
+  ```
 
 ## 2.4 Identifiers
 

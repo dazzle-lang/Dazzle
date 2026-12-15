@@ -1128,6 +1128,80 @@ fn signature_help_on_an_imported_call_names_the_parameter_being_typed() {
     let comma = text[open..].find(", 5").unwrap() + open + 2;
     let sig = ide::signature_help(&a, f, comma as u32).expect("signature help after the comma");
     assert_eq!(sig.active, 1);
+    // Each parameter carries its own `@param`, shown while its argument is typed.
+    assert_eq!(sig.param_docs[0], "which shape to measure", "{:?}", sig.param_docs);
+}
+
+const DOCUMENTED: &str = r#"/// Put a string in at a byte offset.
+/// @param at the byte to put it at: where a character starts, or the end
+/// @param s the text to put in
+fn insert_str_at(at: usize, s: &str) -> usize {
+    return at + s.len()
+}
+
+fn main() {
+    let n = insert_str_at(3, "x")
+    println!("{}", n)
+}
+"#;
+
+/// Signature help gives each parameter the `@param` that names it, so the one being typed
+/// shows what it is for (D-0171).
+#[test]
+fn signature_help_gives_each_parameter_its_param_line() {
+    let (a, f) = program("documented", DOCUMENTED);
+    assert!(!a.diags.has_errors());
+    let open = DOCUMENTED.find("insert_str_at(3").unwrap() + "insert_str_at(".len();
+    let sig = ide::signature_help(&a, f, open as u32).expect("signature help");
+    assert_eq!(
+        sig.param_docs,
+        ["the byte to put it at: where a character starts, or the end", "the text to put in"]
+    );
+    // The whole comment is still there, laid out.
+    assert!(sig.docs.starts_with("Put a string in at a byte offset."), "{}", sig.docs);
+    assert!(sig.docs.contains("- `s` — the text to put in"), "{}", sig.docs);
+}
+
+/// `text` with `|` marking the cursor, and the stub offered there.
+fn stub_at(text: &str) -> Option<ide::DocStub> {
+    let at = text.find('|').unwrap();
+    let text = text.replacen('|', "", 1);
+    ide::doc_stub(&text, at)
+}
+
+/// Typing `///` above a function offers a comment with a line for each parameter and one
+/// for the result, replacing the `///` (D-0171).
+#[test]
+fn typing_three_slashes_above_a_function_offers_its_doc_comment() {
+    let stub = stub_at("///|\nfn area(w: i32, h: i32) -> i32 {\n    return w * h\n}\n").unwrap();
+    assert_eq!((stub.start, stub.end), (0, 3));
+    assert_eq!(stub.snippet, "/// ${1}\n/// @param w ${2}\n/// @param h ${3}\n/// @return ${4}");
+    assert_eq!(ide::snippet_as_text(&stub.snippet), "///\n/// @param w\n/// @param h\n/// @return");
+
+    // A method, indented as it is: the receiver and a `#location` default are left out,
+    // and a constructor has no result.
+    let method = "struct Bag {\n    n: i32 = 0\n\n    ///|\n    pub fn add(&mut self, k: i32, loc: SourceLocation = #location) {}\n\n    /// \n    pub Bag(n: i32) {}\n}\n";
+    let stub = stub_at(method).unwrap();
+    assert_eq!(stub.snippet, "/// ${1}\n    /// @param k ${2}");
+    let ctor = "struct Bag {\n    n: i32 = 0\n\n    ///|\n    pub Bag(n: i32) {}\n}\n";
+    assert_eq!(stub_at(ctor).unwrap().snippet, "/// ${1}\n    /// @param n ${2}");
+}
+
+/// Anywhere else, `///` offers nothing: above a comment already written, above a function
+/// with nothing to document, with text after it, or four slashes.
+#[test]
+fn three_slashes_offer_nothing_where_there_is_nothing_to_stub() {
+    let none = [
+        "///|\n/// Already written.\nfn f(a: i32) {}\n",
+        "///|\nfn main() {}\n",
+        "///| more\nfn f(a: i32) {}\n",
+        "////|\nfn f(a: i32) {}\n",
+        "///|\nstruct S {}\n",
+        "fn f(a: i32) -> i32 {\n    return a /|\n}\n",
+    ];
+    for text in none {
+        assert_eq!(stub_at(text), None, "{text}");
+    }
 }
 
 #[test]

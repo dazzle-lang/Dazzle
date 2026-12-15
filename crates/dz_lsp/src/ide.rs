@@ -508,6 +508,40 @@ fn render(d: &Decl) -> String {
 ///
 /// Both spellings of every command are accepted (`@param` and `\param`), as Doxygen does.
 pub fn doxygen(docs: &str) -> String {
+    let DocParts { body, params, returns } = doc_parts(docs);
+    let mut out = body.join("\n").trim().to_owned();
+    if !params.is_empty() {
+        out.push_str("\n\n**Parameters**\n");
+        for (name, desc) in &params {
+            let desc = desc.trim();
+            if desc.is_empty() {
+                out.push_str(&format!("\n- `{name}`"));
+            } else {
+                out.push_str(&format!("\n- `{name}` — {desc}"));
+            }
+        }
+    }
+    if !returns.is_empty() {
+        let text = returns.join(" ");
+        out.push_str(&format!("\n\n**Returns** {}", text.trim()));
+    }
+    out.trim().to_owned()
+}
+
+/// What each `@param` of a documentation comment says, by parameter name: what signature
+/// help shows beside the argument being typed (D-0171).
+pub fn doxygen_params(docs: &str) -> Vec<(String, String)> {
+    doc_parts(docs).params.into_iter().map(|(n, d)| (n, d.trim().to_owned())).collect()
+}
+
+/// A documentation comment read into its prose, its `@param`s and its `@return`s.
+struct DocParts {
+    body: Vec<String>,
+    params: Vec<(String, String)>,
+    returns: Vec<String>,
+}
+
+fn doc_parts(docs: &str) -> DocParts {
     let mut body: Vec<String> = Vec::new();
     let mut params: Vec<(String, String)> = Vec::new();
     let mut returns: Vec<String> = Vec::new();
@@ -598,24 +632,7 @@ pub fn doxygen(docs: &str) -> String {
     if in_code {
         body.push("```".to_owned());
     }
-
-    let mut out = body.join("\n").trim().to_owned();
-    if !params.is_empty() {
-        out.push_str("\n\n**Parameters**\n");
-        for (name, desc) in &params {
-            let desc = desc.trim();
-            if desc.is_empty() {
-                out.push_str(&format!("\n- `{name}`"));
-            } else {
-                out.push_str(&format!("\n- `{name}` — {desc}"));
-            }
-        }
-    }
-    if !returns.is_empty() {
-        let text = returns.join(" ");
-        out.push_str(&format!("\n\n**Returns** {}", text.trim()));
-    }
-    out.trim().to_owned()
+    DocParts { body, params, returns }
 }
 
 /// A Doxygen command at the start of a line, in either spelling, and what follows it.
@@ -2688,6 +2705,124 @@ pub fn completion_needs_current(text: &str, offset: usize) -> bool {
 }
 
 /// [`complete`], saying also whether the editor must ask again as more is typed.
+/// A documentation comment to write where `///` was just typed: what to replace and the
+/// snippet to put there (D-0171).
+#[derive(Debug, PartialEq)]
+pub struct DocStub {
+    /// The byte range of the `///` typed, which the stub replaces.
+    pub start: usize,
+    pub end: usize,
+    /// In the protocol's snippet syntax: `${1}` is where the cursor goes first, and the
+    /// editor tabs on through the next.
+    pub snippet: String,
+}
+
+/// The stub for a `///` the cursor is just after, when that line is the only doc comment of
+/// a function, method or constructor that takes or returns something: a summary line, an
+/// `@param` per parameter and an `@return` when it returns one. A parameter defaulted to
+/// `#location` is left out, since the compiler fills it in at every call. `None` anywhere
+/// else, so typing `/` in a division, or `///` above a comment already written, offers
+/// nothing.
+pub fn doc_stub(text: &str, offset: usize) -> Option<DocStub> {
+    let offset = offset.min(text.len());
+    let line_start = text[..offset].rfind(['\n', '\r']).map_or(0, |i| i + 1);
+    let line_end = text[offset..].find(['\n', '\r']).map_or(text.len(), |i| offset + i);
+    let indent = &text[line_start..offset];
+    let indent = &indent[..indent.len() - indent.trim_start().len()];
+    let start = line_start + indent.len();
+    if &text[start..offset] != "///" || !text[offset..line_end].trim().is_empty() {
+        return None;
+    }
+    let parsed = parse(Path::new("stub.dz"), text);
+    let only_this = |docs: &[Span]| docs.len() == 1 && docs[0].start as usize == start;
+    let mut found: Option<&FnDecl> = None;
+    fn members<'a>(
+        ms: &'a [Member],
+        hit: &dyn Fn(&[Span]) -> bool,
+        found: &mut Option<&'a FnDecl>,
+    ) {
+        let mut all = Vec::new();
+        for m in ms {
+            every_branch(
+                m,
+                &|x: &Member| match &x.kind {
+                    MemberKind::CfgIf(c) => Some(c),
+                    _ => None,
+                },
+                &mut all,
+            );
+        }
+        for m in all {
+            if let MemberKind::Fn(f) | MemberKind::Ctor(f) = &m.kind {
+                if hit(&m.docs) {
+                    *found = Some(f);
+                }
+            }
+        }
+    }
+    let mut items = Vec::new();
+    for item in &parsed.ast.items {
+        every_branch(
+            item,
+            &|i: &Item| match &i.kind {
+                ItemKind::CfgIf(c) => Some(c),
+                _ => None,
+            },
+            &mut items,
+        );
+    }
+    for item in items {
+        match &item.kind {
+            ItemKind::Fn(f) if only_this(&item.docs) => found = Some(f),
+            ItemKind::Struct(s) => members(&s.members, &only_this, &mut found),
+            ItemKind::Union(u) => members(&u.methods, &only_this, &mut found),
+            ItemKind::Trait(t) => members(&t.items, &only_this, &mut found),
+            ItemKind::Impl(i) => members(&i.items, &only_this, &mut found),
+            _ => {}
+        }
+    }
+    let f = found?;
+    let params: Vec<&str> = f
+        .params
+        .iter()
+        .filter(|p| {
+            p.default
+                .as_ref()
+                .map_or(true, |d| text.get(d.span.range()).map(str::trim) != Some("#location"))
+        })
+        .map(|p| p.name.name.as_str())
+        .collect();
+    if params.is_empty() && f.ret.is_none() {
+        return None;
+    }
+    let mut snippet = String::from("/// ${1}");
+    let mut stop = 2;
+    for name in params {
+        snippet.push_str(&format!("\n{indent}/// @param {name} ${{{stop}}}"));
+        stop += 1;
+    }
+    if f.ret.is_some() {
+        snippet.push_str(&format!("\n{indent}/// @return ${{{stop}}}"));
+    }
+    Some(DocStub { start, end: offset, snippet })
+}
+
+/// A snippet with its tab stops (`${1}`) taken out, for an editor that takes no snippets.
+pub fn snippet_as_text(snippet: &str) -> String {
+    let mut out = String::new();
+    let mut rest = snippet;
+    while let Some(i) = rest.find("${") {
+        out.push_str(&rest[..i]);
+        rest = rest[i..].find('}').map_or("", |j| &rest[i + j + 1..]);
+    }
+    out.push_str(rest);
+    // A line left with nothing after its command ends in a space.
+    out.lines().map(str::trim_end).collect::<Vec<_>>().join(
+        "
+",
+    )
+}
+
 pub fn completion(
     current: Option<(&Analysis, FileId)>,
     fallback: Option<(&Analysis, FileId)>,
@@ -3236,6 +3371,25 @@ pub struct Signature {
     /// Which argument the cursor is in.
     pub active: usize,
     pub docs: String,
+    /// What each parameter's `@param` says, beside `params`; empty for one with none
+    /// (D-0171).
+    pub param_docs: Vec<String>,
+}
+
+impl Signature {
+    fn new(label: String, active: usize, raw_docs: &str) -> Signature {
+        let params = param_ranges(&label);
+        let written = doxygen_params(raw_docs);
+        let param_docs = params
+            .iter()
+            .map(|&(s, e)| {
+                let name = label[s..e].split(':').next().unwrap_or("").trim();
+                let name = name.strip_prefix("mut ").unwrap_or(name).trim();
+                written.iter().find(|(n, _)| n == name).map(|(_, d)| d.clone()).unwrap_or_default()
+            })
+            .collect();
+        Signature { params, label, active, docs: doxygen(raw_docs), param_docs }
+    }
 }
 
 pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signature> {
@@ -3310,12 +3464,7 @@ pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signatu
             // hover shows, rebuilt from the checker's types (spec §15.2).
             if let Ref::Symbol(s) = r {
                 if let Some((head, docs, _, _)) = q.foreign_decl(s) {
-                    return Some(Signature {
-                        params: param_ranges(&head),
-                        label: head,
-                        active: commas,
-                        docs: doxygen(&docs),
-                    });
+                    return Some(Signature::new(head, commas, &docs));
                 }
             }
             let (f, s) = q.definition(&r)?;
@@ -3325,7 +3474,6 @@ pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signatu
     if !matches!(decl.kind, DeclKind::Function | DeclKind::Method | DeclKind::Ctor) {
         return None;
     }
-    let docs = doxygen(&decl.docs);
     let params = param_ranges(&decl.header);
     // Every positional argument past the fixed ones belongs to the variadic parameter, and
     // the parameters after it are reached by name (spec §7.2).
@@ -3338,7 +3486,7 @@ pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signatu
         (None, Some(v)) => commas.min(v),
         (None, None) => commas,
     };
-    Some(Signature { params, label: decl.header, active, docs })
+    Some(Signature::new(decl.header.clone(), active, &decl.docs))
 }
 
 /// The byte range of each parameter in a function header, without the receiver: callers

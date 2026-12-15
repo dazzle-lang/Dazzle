@@ -84,7 +84,8 @@ pub fn run() -> Result<(), BoxError> {
     let (connection, io_threads) = Connection::stdio();
     let params = connection.initialize(serde_json::to_value(capabilities())?)?;
     let shown = hints_shown(&params);
-    Server { shown, ..Server::new(connection) }.main_loop()?;
+    let snippets = takes_snippets(&params);
+    Server { shown, snippets, ..Server::new(connection) }.main_loop()?;
     io_threads.join()?;
     Ok(())
 }
@@ -99,6 +100,15 @@ fn hints_shown(initialize: &Value) -> ide::HintsShown {
         shown.drops = drops;
     }
     shown
+}
+
+/// Whether the editor's completion takes snippets, with tab stops to fill in: the `///`
+/// stub is one, and without them it is sent as plain text.
+fn takes_snippets(initialize: &Value) -> bool {
+    initialize
+        .pointer("/capabilities/textDocument/completion/completionItem/snippetSupport")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn capabilities() -> ServerCapabilities {
@@ -149,10 +159,10 @@ fn capabilities() -> ServerCapabilities {
             work_done_progress_options: Default::default(),
         }),
         completion_provider: Some(CompletionOptions {
-            trigger_characters: Some(vec![".".to_owned(), ":".to_owned()]),
+            // `/` for the doc comment stub, when it makes a `///` (D-0171).
+            trigger_characters: Some(vec![".".to_owned(), ":".to_owned(), "/".to_owned()]),
             ..Default::default()
         }),
-        // Implicit-drop hints (spec §17.4) are still owed by M9 (deferral register).
         ..Default::default()
     }
 }
@@ -199,6 +209,8 @@ struct Server {
     body_kills: Option<(Weak<Analysis>, dz_flow::ties::BodyKillsCache)>,
     /// Which inlay hints the editor wants.
     shown: ide::HintsShown,
+    /// Whether the editor's completion takes snippets.
+    snippets: bool,
 }
 
 type Answer = Result<Value, (i32, String)>;
@@ -212,6 +224,7 @@ impl Server {
             loose: HashSet::new(),
             body_kills: None,
             shown: ide::HintsShown::default(),
+            snippets: false,
         }
     }
 
@@ -818,6 +831,20 @@ impl Server {
         let id = map.add(path.clone(), text.clone());
         let offset = convert::offset(map.get(id), at.position) as usize;
 
+        // `///` above a function: its doc comment, and nothing else. A `/` anywhere else
+        // asks for nothing, since a division is no place for names (D-0171).
+        if let Some(stub) = ide::doc_stub(&text, offset) {
+            let source = map.get(id);
+            return Some(CompletionResponse::Array(vec![doc_stub_item(
+                source,
+                stub,
+                self.snippets,
+            )]));
+        }
+        if p.context.as_ref().and_then(|c| c.trigger_character.as_deref()) == Some("/") {
+            return None;
+        }
+
         // After a `.`, checked now rather than at the next pause: the receiver of the `.`
         // just typed exists only in this text. Anywhere else the latest analysis answers,
         // however many keystrokes old, and the pause re-checks the project as it always does.
@@ -874,9 +901,16 @@ impl Server {
         let parameters: Vec<ParameterInformation> = sig
             .params
             .iter()
-            .map(|&(s, e)| ParameterInformation {
+            .zip(&sig.param_docs)
+            .map(|(&(s, e), doc)| ParameterInformation {
                 label: ParameterLabel::LabelOffsets([units(s), units(e)]),
-                documentation: None,
+                // The parameter's `@param`, shown while its argument is typed (D-0171).
+                documentation: (!doc.is_empty()).then(|| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: doc.clone(),
+                    })
+                }),
             })
             .collect();
         let active = (!parameters.is_empty()).then(|| sig.active.min(parameters.len() - 1) as u32);
@@ -1239,6 +1273,31 @@ fn document_symbol(file: &SourceFile, d: &ide::Decl) -> DocumentSymbol {
     }
 }
 
+/// The `///` stub as a completion: it replaces the `///` typed, and is the only item, so
+/// Enter takes it.
+fn doc_stub_item(
+    source: &dz_span::SourceFile,
+    stub: ide::DocStub,
+    snippets: bool,
+) -> CompletionItem {
+    let range = convert::range(source, Span::new(stub.start, stub.end));
+    let (new_text, format) = if snippets {
+        (stub.snippet, lsp_types::InsertTextFormat::SNIPPET)
+    } else {
+        (ide::snippet_as_text(&stub.snippet), lsp_types::InsertTextFormat::PLAIN_TEXT)
+    };
+    CompletionItem {
+        label: "/// @param …".to_owned(),
+        kind: Some(CompletionItemKind::SNIPPET),
+        detail: Some("a doc comment with a line for each parameter".to_owned()),
+        filter_text: Some("///".to_owned()),
+        preselect: Some(true),
+        insert_text_format: Some(format),
+        text_edit: Some(lsp_types::CompletionTextEdit::Edit(TextEdit::new(range, new_text))),
+        ..Default::default()
+    }
+}
+
 fn completion_item(c: ide::Completion) -> CompletionItem {
     use ide::CompletionKind as K;
     CompletionItem {
@@ -1287,6 +1346,65 @@ mod tests {
         let on =
             serde_json::json!({ "initializationOptions": { "inlayHints": { "drops": true } } });
         assert!(hints_shown(&on).drops);
+    }
+
+    #[test]
+    fn the_editor_says_whether_it_takes_snippets() {
+        assert!(!takes_snippets(&serde_json::json!({})));
+        let vscode = serde_json::json!({ "capabilities": { "textDocument": { "completion": {
+            "completionItem": { "snippetSupport": true } } } } });
+        assert!(takes_snippets(&vscode));
+    }
+
+    /// `///` typed above a function answers with its doc comment alone, replacing the
+    /// slashes; a `/` in a division, which the editor also asks about now that `/` triggers
+    /// completion, answers with nothing (D-0171).
+    #[test]
+    fn a_slash_asks_for_the_doc_stub_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("dz_lsp_stub_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+        std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+        let main = dir.join("src").join("main.dz");
+        let text = "///\nfn half(n: i32) -> i32 {\n    return n /\n}\n";
+        std::fs::write(&main, text).unwrap();
+        let uri = Url::from_file_path(&main).unwrap();
+
+        let client = Client::start();
+        client.notify(
+            notif::DidOpenTextDocument::METHOD,
+            serde_json::json!({ "textDocument": {
+                "uri": uri, "languageId": "dazzle", "version": 1, "text": text } }),
+        );
+        let complete = |id: i32, line: u32, character: u32| -> Value {
+            let params = serde_json::json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": line, "character": character },
+                "context": { "triggerKind": 2, "triggerCharacter": "/" },
+            });
+            let r = Request::new(id.into(), "textDocument/completion".to_owned(), params);
+            client.conn.sender.send(Message::Request(r)).unwrap();
+            loop {
+                match client.conn.receiver.recv_timeout(Duration::from_secs(30)).unwrap() {
+                    Message::Response(r) if r.id == id.into() => {
+                        return r.result.unwrap_or(Value::Null);
+                    }
+                    _ => {}
+                }
+            }
+        };
+
+        let stub = complete(1, 0, 3);
+        let edit = &stub[0]["textEdit"];
+        // This client said nothing of snippets, so it gets the comment as plain text.
+        assert_eq!(edit["newText"], "///\n/// @param n\n/// @return", "{stub}");
+        assert_eq!(edit["range"]["start"], serde_json::json!({ "line": 0, "character": 0 }));
+        assert_eq!(edit["range"]["end"], serde_json::json!({ "line": 0, "character": 3 }));
+
+        assert_eq!(complete(2, 2, 14), Value::Null, "a division offers nothing");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The server on one end of an in-memory connection, as an editor would see it.

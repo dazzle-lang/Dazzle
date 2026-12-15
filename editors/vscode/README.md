@@ -30,7 +30,11 @@ own language server, `dz lsp` (spec §17.4), so everything it knows comes from t
   dependency's `cpp = "raylib"`, to open the header the compiler found; a dependency's
   `path` opens that project's manifest. In code, going to the definition of a key — `rl` in
   `rl::DrawLine` — does the same, and hover says what it names.
-- **Signature help** inside a call, and **inlay hints** showing inferred types on `let`,
+- **Doc comments**: typing `///` above a function, method or constructor offers a comment
+  with an `@param` line for each parameter and an `@return` when it returns something;
+  Enter takes it, and Tab moves from one line to the next. Hover lays the commands out.
+- **Signature help** inside a call, with the `@param` of the argument being typed, and
+  **inlay hints** showing inferred types on `let`,
   `for` and `case` bindings, the `kills` clause a body needs where none is written, what a
   body kills where its clause says more (`kills self`, then `body kills self.log@lines`),
   and what dies at the end of each block, last declared first (`drop snd, tex`; the

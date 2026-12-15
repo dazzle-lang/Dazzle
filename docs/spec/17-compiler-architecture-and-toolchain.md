@@ -154,7 +154,7 @@ cannot live in the `Send + Sync` state an async server needs.
 Its features, in priority order:
 
 1. Diagnostics as you type, a short pause after the last keystroke, and on save.
-2. Hover: the type and the doc comment; at an allocation, where its memory goes (§14.6); at
+2. Hover: the type and the doc comment, its `@param` and `@return` laid out (§2.3); at an allocation, where its memory goes (§14.6); at
    a closure, what it captures (§7.8). A type's size and alignment, and a field's offset, as
    the C output lays them out on the machine the editor runs on (§5.5); a generic type's,
    where an instance is written. A pointer to a trait says it is two words (§7.6), and an
@@ -165,7 +165,9 @@ Its features, in priority order:
    `case` arms for a union, **and inside generic bodies**, which is the payoff for
    definition-site checking (§8.1). A bare name also offers the exports of dependencies
    that are not opened, and choosing one writes it with its key: typing `DrawLi` inserts
-   `rl::DrawLine` (§3.2). Signature help inside a call's arguments. In `dazzle.toml`, a
+   `rl::DrawLine` (§3.2). Signature help inside a call's arguments, with the argument's
+   `@param`. Typing `///` above a function offers a doc comment with a `@param` for each
+   parameter and an `@return` when it returns something (§2.3). In `dazzle.toml`, a
    header in a recipe's `import` and a dependency's `path` are links to what they name.
 5. Completion inside macro invocations, from the macro's declared grammar (§12): the words
    its pattern may take at the cursor, and inside a fragment that holds code, the code's
