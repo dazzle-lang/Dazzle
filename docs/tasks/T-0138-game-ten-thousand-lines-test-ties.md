@@ -119,6 +119,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `impl Drop` of the game's own (§6.1, §6.5) on a struct owning a thread and two channels, calling a method of its own from `drop` | the hall of fame's `Keeper` (`fame.dz`) stops its thread and waits for it when it is dropped, unless it was stopped already, so the window no longer stops it by hand (its `defer keeper.stop()` went; `defer` still closes the window); the sim drops a keeper it never stopped, in a block, and reads back the game it was sent | drop |
 | an iterator of the game's own (§8.5): `impl Iterate for RoomCells` choosing its associated `type Item = Point`, and `impl Iterable for Room` choosing `type Iter`, a plain struct where `std`'s are view structs; `for p in room`, and `filter` from `Iterable`'s default methods with no more written | a room's floor cell by cell (`dungeon.dz`): `dig_room` digs `for p in room`, where it had two ranges; the sim walks every cell of the 292 rooms of its twenty halls through the iterator, and `filter`s each room for cells left in rock | iterate |
 | a method with a type parameter of its own (§8.1), `Grid<T>::fold<A: Clone>`, whose `A` is inferred from the call, taking a closure over `self`; a generic function as a value, instantiated where it is named (`drawn_word<Treasure>`) | `World::heard_on` (`noise.dz`) counts the cells the din reached by folding the noise grid, which the sim's `noise` asks where it had a loop over the map; the console's `odds` hands `odds_text` `drawn_word<Treasure>` and `drawn_word<Site>`, a kind's word through `Drawn`, where it named each `#table` function | generics |
+| variadic parameters, `effects: ..Effect` (§7.2), the body looping over the slice, and a parameter after one passed by name, `charges = 1`, with no default, so every call says it | the autopilot (`pilot.dz`): `elixir_slot(hero, Effect::Hasted, Effect::Mighty, Effect::Shielded)` takes the first elixir it has of any of them and is not under, where it looped over an array calling for one effect, and `wand_slot(hero, Bolt::Sleep, …, charges = 1)` where it took an array; every game of the sim is played by it | variadic |
 
 ## What is left (2026-12-15)
 
@@ -201,8 +202,9 @@ To add:
     fix` wrote `fold`'s `in start@home`, which `List::fold` in the spec has too: the result
     is `start`'s, moved through every step. The sim prints the same, the noise line and the
     console's `odds` among it.
-15. **Variadic parameters and arguments by name** (§7.2): a creature asked whether it has any
-    of several effects.
+15. **Variadic parameters and arguments by name** (§7.2): a creature asked whether it has
+    any of several effects. **Done**: nothing to say: both checked and ran the first time,
+    and the games are the same.
 16. **Intrinsics `#location`, `#expr_text` and `#function`** (§12.7), with `std::assert`: the
     sim's checks name the expression and the line that failed.
 17. **Generic packs** (§8.7): the save's lines written by one function of any number of

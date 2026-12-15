@@ -246,12 +246,10 @@ impl World {
         }
         let foes = self.foes_in_sight()
         if self.hard_fight(&foes) {
-            for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded] {
-                if let slot = elixir_slot(hero, effect) {
-                    return Action::Use{ slot: slot }
-                }
+            if let slot = elixir_slot(hero, Effect::Hasted, Effect::Mighty, Effect::Shielded) {
+                return Action::Use{ slot: slot }
             }
-            if let slot = wand_slot(hero, [Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion]) {
+            if let slot = wand_slot(hero, Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion, charges = 1) {
                 if let at = self.target_in(&foes, WAND_RANGE) {
                     return Action::Zap{ slot: slot, at: at }
                 }
@@ -394,19 +392,21 @@ fn potion_slot(hero: &Actor) -> usize? {
     return none
 }
 
-/// An elixir of `effect` in the pack, unless it is on already.
-fn elixir_slot(hero: &Actor, effect: Effect) -> usize? {
-    if hero.has(effect) {
-        return none
-    }
-    for i, &item in hero.pack.indexed() {
-        switch item.kind {
-            case Elixir(e) {
-                if e.effect == effect {
-                    return i
+/// An elixir of the first of `effects` the pack has and the pilot is not under already.
+fn elixir_slot(hero: &Actor, effects: ..Effect) -> usize? {
+    for &effect in effects {
+        if hero.has(effect) {
+            continue
+        }
+        for i, &item in hero.pack.indexed() {
+            switch item.kind {
+                case Elixir(e) {
+                    if e.effect == effect {
+                        return i
+                    }
                 }
+                default {}
             }
-            default {}
         }
     }
     return none
@@ -454,13 +454,15 @@ fn better_gear(hero: &Actor) -> usize? {
     return none
 }
 
-/// A wand with charges left, of the first kind in `bolts` the pilot has.
-fn wand_slot(hero: &Actor, bolts: &[]Bolt) -> usize? {
+/// A wand with `charges` charges left or more, of the first kind in `bolts` the pilot has.
+/// The charges come after the bolts, so they are passed by name, and always: a call says how
+/// many the zap needs.
+fn wand_slot(hero: &Actor, bolts: ..Bolt, charges: i32) -> usize? {
     for &bolt in bolts {
         for i, &item in hero.pack.indexed() {
             switch item.kind {
                 case Wand(w) {
-                    if w.bolt == bolt && w.charges > 0 {
+                    if w.bolt == bolt && w.charges >= charges {
                         return i
                     }
                 }
