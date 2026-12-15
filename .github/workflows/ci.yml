@@ -488,4 +488,4 @@ jobs:
           source ~/emsdk/emsdk_env.sh
           emcc --version | head -n1
           node --version
-          cargo test -p dz --test run every_program_runs_on_the_web -- --ignored
+          cargo test -p dz --test run web -- --ignored

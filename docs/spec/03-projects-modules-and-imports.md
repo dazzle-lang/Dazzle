@@ -44,6 +44,9 @@ check_trusted = false          # tests check std's trusted clauses (§14.2); the
 regions       = true           # false: every value on the heap (§14.6); the root's counts
 target        = "web"          # what it is built for unless the command says (§12.10); the root's counts
 
+[build.target.web]                 # what changes for a web build (§16.5)
+asyncify      = false          # the program hands the browser its frame; true by default; the root's counts
+
 [fmt]                              # how `dz fmt` lays this project out (§17.3)
 max_width    = 100                 # where lists, literals and arrays break: 40 to 400
 compact_arms = true                # `case 0 { Kind::Rat }` on one line when it fits

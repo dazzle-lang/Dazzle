@@ -54,6 +54,10 @@ pub struct BuildConfig {
     /// `regions = false`: every value goes on the heap, and the compiler places no memory
     /// (spec §14.6). On by default; only the root manifest's counts.
     pub regions: bool,
+    /// `[build.target.web] asyncify = false`: a web build without Emscripten's Asyncify, for a
+    /// game that hands the browser its frame function itself (spec §3.1, T-0500). On by
+    /// default, so a loop that never returns still lets the page draw. The root's counts.
+    pub asyncify: bool,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -91,6 +95,7 @@ impl Default for BuildConfig {
             track_memory: false,
             check_trusted: false,
             regions: true,
+            asyncify: true,
         }
     }
 }
@@ -3143,7 +3148,11 @@ impl<'a> Loader<'a> {
         // error and not a setting quietly ignored (D-0133).
         let _ = fmt_config(file, doc, self.diags);
         let mut cfg = BuildConfig::default();
-        let Some(table) = doc.table("build") else { return cfg };
+        // A manifest may have `[build.target.<os>]` and no `[build]` of its own: its keys
+        // were once ignored with it (T-0500).
+        let none =
+            toml::Table { name: "build".into(), header_span: Span::new(0, 0), entries: Vec::new() };
+        let table = doc.table("build").unwrap_or(&none);
 
         if let Some(v) = table.get("cpp_standard") {
             match as_str(v) {
@@ -3211,6 +3220,13 @@ impl<'a> Loader<'a> {
             match v {
                 Value::Bool(b, _) => cfg.regions = *b,
                 other => self.type_error(file, other, "build.regions", "true or false"),
+            }
+        }
+        // Read whatever the target, so a mistake in it is said on the desktop too.
+        if let Some(v) = doc.table("build.target.web").and_then(|t| t.get("asyncify")) {
+            match v {
+                Value::Bool(b, _) => cfg.asyncify = *b,
+                other => self.type_error(file, other, "build.target.web.asyncify", "true or false"),
             }
         }
         // What the project is built for when the command names nothing (spec §12.10): only

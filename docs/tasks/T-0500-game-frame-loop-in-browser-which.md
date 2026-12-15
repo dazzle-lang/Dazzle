@@ -2,7 +2,7 @@
 id: T-0500
 title: A game's frame loop in a browser, which cannot block
 milestone: M18
-status: open
+status: done
 kind: design
 area: std
 ---
@@ -119,3 +119,29 @@ manifest, for the size and speed back.
 building without it to compare: "the profiler would say that asincify is using 1ms per
 frame", so a developer knows what removing it would gain before doing the work. How it
 measures that is T-0442's.
+
+## The switch's spelling, decided by the user (2026-12-15)
+
+Asyncify is turned off in `[build.target.web]`, beside the `cc` and `cxx` that already
+change per platform there: `asyncify = false`, the root's counts. A game that sets it hands
+the browser its frame function under `#if OS_WEB`. A `dazzle.toml` key, so §3.1 and a §21
+row when it is built.
+
+## Done (2026-12-15)
+
+Both forms build. Asyncify is on for every web build by default, so breakout's loop runs
+unchanged (T-0504); `asyncify = false` in `[build.target.web]` leaves it out of the link, for a
+game that hands the browser its frame under `#if OS_WEB` (spec §3.1, §16.5, r282). Measured
+on a small debug program, which a test holds: 870 KB of WebAssembly with Asyncify, 691 KB
+without, a fifth less. A frame's time with and without is not measured here: no game in the
+repository hands the browser its frame yet, and the profiler's figure for what Asyncify costs
+per frame is T-0442's. On the way: a manifest with `[build.target.<os>]` and no `[build]` of
+its own had that table ignored, its `cc` and `cxx` too; it is read now.
+
+| What | Where |
+|---|---|
+| The key | `crates/dz_project/src/lib.rs` (`BuildConfig::asyncify`, read beside `cc` and `cxx`) |
+| The link without it | `crates/dz/src/cbuild.rs` (`web_link_flags`) |
+| Tests | `crates/dz/tests/run.rs`: `asyncify_is_true_or_false`, `a_web_build_without_asyncify_is_smaller` (the web job) |
+| The spec | `docs/spec/03-projects-modules-and-imports.md` (the manifest), `docs/spec/16-code-generation.md` ("The web") |
+

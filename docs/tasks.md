@@ -482,9 +482,8 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (5 open)
+## M18 — Web (4 open)
 
-- **[T-0500](tasks/T-0500-game-frame-loop-in-browser-which.md)** A game's frame loop in a browser, which cannot block · design, std
 - **[T-0503](tasks/T-0503-threads-on-web.md)** Threads on the web · design, concurrency
 - **[T-0505](tasks/T-0505-files-saves-on-web-preloaded-file.md)** Files and saves on the web: a preloaded file system and IndexedDB · feature, std
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples

@@ -633,7 +633,7 @@ pub fn build(
         link.arg("-lm");
     }
     if web {
-        link.args(web_link_flags(optimize));
+        link.args(web_link_flags(optimize, ws.module(ws.root).build.asyncify));
         // The C++ runtime's catching, which the wrappers' `try` needs (`library_flags`).
         if driver != cc {
             link.arg("-fexceptions");
@@ -1259,19 +1259,23 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
 ///   MiB is Windows' main stack, the smallest of the systems every test program runs on.
 /// - `ASYNCIFY`: a game's loop that never returns still lets the browser draw, so a desktop
 ///   game builds for the web unchanged (the user's call, T-0500). A game that hands the
-///   browser its frame function instead will turn it off, for the size and speed back.
+///   browser its frame function instead turns it off, `[build.target.web] asyncify = false`,
+///   for the size and speed back.
 /// - `EXIT_RUNTIME`: what runs as a program ends, its statics' drops and the flush of its
 ///   output, runs at the end of `main`, and Node, which runs a page's `.js` too (T-0502),
 ///   exits with the program's code.
 /// - In a debug build, `STACK_OVERFLOW_CHECK=2`: WebAssembly has no guard page, so every
 ///   function checks its frame, and an overflow is reported, not a corruption of the data
 ///   below the stack (spec §1.1).
-fn web_link_flags(optimize: Optimize) -> Vec<String> {
+fn web_link_flags(optimize: Optimize, asyncify: bool) -> Vec<String> {
     let mut flags: Vec<String> =
-        ["-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=1MB", "-sASYNCIFY=1", "-sEXIT_RUNTIME=1"]
+        ["-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=1MB", "-sEXIT_RUNTIME=1"]
             .into_iter()
             .map(str::to_owned)
             .collect();
+    if asyncify {
+        flags.push("-sASYNCIFY=1".into());
+    }
     if optimize == Optimize::Debug {
         flags.push("-sSTACK_OVERFLOW_CHECK=2".into());
     }

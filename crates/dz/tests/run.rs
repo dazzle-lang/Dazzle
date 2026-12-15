@@ -5886,3 +5886,57 @@ fn first_difference(want: &str, got: &str) -> String {
         g.get(at).unwrap_or(&"")
     )
 }
+
+/// A small project in a scratch folder: its manifest's `[build.target.web]` table, and a
+/// program that prints and returns.
+fn web_project(name: &str, web_table: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\n[build.target.web]\n{web_table}\n"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("src/main.dz"), "fn main() {\n    let mut xs = List<i32>()\n    for i in 0..100 {\n        xs.push(i)\n    }\n    println!(\"{}\", xs.len())\n}\n").unwrap();
+    dir
+}
+
+/// `asyncify` is true or false, and a mistake in it is said on any target (spec §3.1, T-0500).
+#[test]
+fn asyncify_is_true_or_false() {
+    let dir = web_project("dz_asyncify_typed", "asyncify = \"no\"");
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success()
+            && said.contains("DZ0004")
+            && said.contains("build.target.web.asyncify"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A web build without Asyncify runs a program that never blocks the same, and is smaller: what
+/// a game that hands the browser its own frame gets back for it (T-0500).
+#[test]
+#[ignore]
+fn a_web_build_without_asyncify_is_smaller() {
+    let size = |name: &str, table: &str| {
+        let dir = web_project(name, table);
+        let out = Command::new(dz())
+            .args(["build", "--target", "web", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let web = dir.join("build/web");
+        let run = Command::new("node").arg(web.join(format!("{name}.js"))).output().unwrap();
+        assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "100", "{name}");
+        let bytes = std::fs::metadata(web.join(format!("{name}.wasm"))).unwrap().len();
+        let _ = std::fs::remove_dir_all(&dir);
+        bytes
+    };
+    let (with, without) = (size("dz_asyncify_on", ""), size("dz_asyncify_off", "asyncify = false"));
+    eprintln!("wasm with Asyncify {with} bytes, without {without}");
+    assert!(without < with, "without Asyncify {without} bytes, with it {with}");
+}

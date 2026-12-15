@@ -3,6 +3,14 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## Asyncify can be turned off (T-0500, r282)
+
+`asyncify = false` in `[build.target.web]` links a web build without Asyncify, for a game that
+hands the browser its frame itself; on by default, as the user decided on 2026-12-09. A small
+debug program's WebAssembly is 870 KB with it and 691 KB without. `[build.target.<os>]` was
+read only when the manifest also had a `[build]`, so a recipe that named a web compiler there
+and nothing else had it ignored; the base table now defaults to empty.
+
 ## Every test program on the web, in CI (T-0502)
 
 `run.rs`'s `every_program_runs_on_the_web` builds each `tests/run` program with `--target
