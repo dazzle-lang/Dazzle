@@ -769,12 +769,11 @@ fn fame(games: &List<Game>) !-> void {
     }
     keeper.stop()
     let fame = load_fame(&path) or return
-    let mut best_first = true
-    for i in 1..fame.runs.len() {
-        if fame.runs[i].score > fame.runs[i - 1].score {
-            best_first = false
-        }
-    }
+    // Best first is the runs sorted, worst first, and turned round.
+    let mut sorted = fame.runs.clone()
+    sorted.sort()
+    sorted.reverse()
+    let best_first = sorted == fame.runs
     let mut best = String()
     if let top = fame.runs.first() {
         best = format!("seed {}, {} points, {}", top.seed, top.score, if top.won {

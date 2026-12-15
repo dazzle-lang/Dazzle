@@ -115,6 +115,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `impl Format` for a type of the game's own (§12.9), writing itself through a `Formatter` | a `Point` is written `(3, 4)` by `{}`: the console's `goto` to a cell and its refusal (`console.dz`), and the sim's checks of fixtures and its line of a creature's flight, which prints the same twelve cells | format |
 | `Neg`, `Mul<i32>` and `AddAssign` of the game's own (§11.2), an implementation of a compound assignment that kills nothing beside the trait's `kills self` | `Point` (`point.dz`): `a - b` is `a + -b`, so every subtraction of cells and steps goes through `Neg`; the window's `glyph` and `rising` put a cell in pixels as `at * CELL`; the sim walks a creature's flight with `at += dir` | operators |
 | `Index` and `IndexMut` of the game's own on a generic type (§11.2), forwarding the caller's `#location` to `List`'s own `index`, so a place past the end panics where the grid was indexed | `Grid<T>` by a cell's place in row-by-row order (`grid.dz`): `safety_from` seeds the safety map with `safety[i] = -d * 12` from the loop over the steps' cells, and the sim prints its field of steps with `steps[i]` | index |
+| `Eq` and `Ord` of the game's own (§11.2), `>` between two of its values, `List::sort` through `Ord`, `reverse`, and `==` of two lists of them | a `Run` of the hall of fame ranks by its score (`fame.dz`): `Fame::add` puts a game before the first it beats, `run > r`, and `read_fame` refuses a game better than the one above it, `run > last`; the sim checks the hall is best first by sorting a copy and turning it round | ord |
 
 ## What is left (2026-12-15)
 
@@ -178,7 +179,10 @@ To add:
     `slot`: a type's own method wins over a trait's (§7.6), so it would have hidden
     `Index::index`.
 11. **`Ord` of the game's own, and `sort`** (§11.2, §14.4): a `Run` of the hall of fame
-    ordered by score.
+    ordered by score. **Done**: nothing to say: `<` and `>` on a type of its own, `sort()`
+    and a list's `==` all reached the one `cmp` and the one `eq` written. Ranking alike is
+    not being alike, and `Eq` by score says two games of one score are equal, which is what
+    the hall's order needs and no more.
 12. **`impl Drop` of the game's own** (§6.1, §6.5): the keeper stops its thread when it is
     dropped, which the window and the sim did by hand.
 13. **An iterator of the game's own, with an associated type** (§8.5, `Iterate` and

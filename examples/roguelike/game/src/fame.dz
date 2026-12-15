@@ -22,6 +22,19 @@ pub struct Run {
     pub won:   bool = false
 }
 
+/// Games rank by score alone: two of one score rank alike, whatever else they did.
+impl Eq for Run {
+    fn eq(&self, rhs: &Run) -> bool {
+        return score == rhs.score
+    }
+}
+
+impl Ord for Run {
+    fn cmp(&self, rhs: &Run) -> Ordering {
+        return score.cmp(&rhs.score)
+    }
+}
+
 impl World {
     /// What a game is worth: how deep it went, what it slew and gathered, and a thousand for
     /// coming out alive.
@@ -55,7 +68,7 @@ pub struct Fame {
     pub fn add(&mut self, run: Run) -> usize? kills self.runs@items {
         let mut at = runs.len()
         for i, &r in runs.indexed() {
-            if run.score > r.score {
+            if run > r {
                 at = i
                 break
             }
@@ -138,7 +151,7 @@ pub fn read_fame(text: &str) !-> Fame {
         let run = read_run(line, n) or return
         // Best first: a file in another order was not written by `text`.
         if let last = out.runs.last() {
-            if run.score > last.score {
+            if run > last {
                 return error("line {}: better than the game above it", n)
             }
         }
