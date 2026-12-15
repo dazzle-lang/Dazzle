@@ -503,7 +503,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (19 open)
+## none — not scheduled (21 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -524,3 +524,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0687](tasks/T-0687-user-type-index-or-indexmut-by.md)** "A user type's Index or IndexMut by a non-integer is refused: \"an index must be an integer\"" · bug, checker
 - **[T-0689](tasks/T-0689-list-trait-object-references-generates-c.md)** A List of trait-object references generates C that does not compile · bug, codegen
 - **[T-0690](tasks/T-0690-indexed-element-type-with-eq-cannot.md)** An indexed element of a type with Eq cannot be compared with a value of it (DZ0514) · bug, checker
+- **[T-0694](tasks/T-0694-c-call-that-needs-main-thread.md)** A C call that needs the main thread is not counted inside unsafe, so its function may lack #[main_thread] · bug, checker
+- **[T-0695](tasks/T-0695-type-c-import-type-module-same.md)** "A type of a C++ import and a type of the module of the same name get one C name: List<native::Image> in the raylib binding fails to compile" · bug, codegen
