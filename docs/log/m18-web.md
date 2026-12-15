@@ -199,3 +199,7 @@ program would be compiled by the host's compiler, for the host. `dz check --targ
 `crates/dz_driver/tests/target.rs` pins it: a fixture with a type error in each target's
 branch, so the error a build reports says which branch its flags chose, and a
 `[cpp.target.web]` table read only for the web.
+- **The web job was red twice over** (T-0699, T-0700). The roguelike's inspector read an
+  `isize` and a `usize` as eight bytes, which on wasm32 is the field and the next; and the
+  test that builds every web example found none on a fresh machine, raylib's recipe being in
+  its binding's git checkout since T-0691, so it fetches them first.

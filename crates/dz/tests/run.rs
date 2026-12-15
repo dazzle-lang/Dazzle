@@ -1368,6 +1368,23 @@ fn the_raylib_binding_checks_and_passes_its_tests() {
 #[test]
 #[ignore]
 fn every_web_example_builds_for_the_web() {
+    // An example's raylib recipe is its binding's, fetched with git, and read from a
+    // checkout a fresh machine has only once something fetched it: fetching for the web is
+    // the work the build below starts with.
+    for (name, dir) in example_projects() {
+        let text = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap_or_default();
+        if text.contains("{ git = \"") {
+            let out = Command::new(dz())
+                .args(["fetch", "--target", "web", dir.to_str().unwrap()])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{name}: dz fetch --target web failed\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
     let web: Vec<(String, PathBuf)> = example_projects()
         .into_iter()
         .filter(|(_, dir)| manifests(dir).iter().any(|m| m.contains(".target.web]")))
