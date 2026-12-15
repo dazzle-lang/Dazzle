@@ -1671,3 +1671,17 @@ that was busy throughout; with the fastest of 11 runs `parse_then_build` was 0.9
 `master`'s time. Measured on Windows 10 only: T-0658 measures it on Windows 11, where the
 i5-13500 never showed `json`'s gap. The record is
 `tests/bench_programs/frame_systems/windows-json-2026-12-14.md`.
+
+## `#[no_heap]` takes a returned local as moved, as placement does (T-0668; 2026-12-15)
+
+The roguelike's whole frame marked `#[no_heap]` (T-0138) was refused at three calls, each to a
+function that builds a list in a local and returns it (`World::bands_in_sight`,
+`World::quest_lines`, `path`), labelled "a copy, built on the heap" on the `return out`.
+None is a copy: placement builds each list "where the caller keeps it" and the C builds it in
+the caller's `*dz_out`. The check counted every value a `return` takes from a place as a copy,
+where placement's `copied_by_value` says a local returned is moved, never copied; it now says
+the same. What the local was built in still counts, so a returned list placement puts on the
+heap (made on every pass of a loop, `tests/errors/no_heap_returned_heap_local.dz`) is refused
+at its allocation. The first run over everyday code (T-0143) had missed it because none of
+its functions called one that builds and returns a value. Only the check changed, not where
+anything is placed, so nothing was measured.

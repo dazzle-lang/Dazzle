@@ -788,7 +788,14 @@ impl Reader<'_, '_> {
             | hir::ExprKind::Closure { env: parts, .. } => {
                 self.by_value.extend(parts.iter().copied())
             }
-            hir::ExprKind::Return(Some(v)) => self.by_value.push(*v),
+            // A local returned is moved, never copied, as placement takes it
+            // (`copied_by_value`): built in the result's placement, it is already where the
+            // caller keeps it (T-0668).
+            hir::ExprKind::Return(Some(v))
+                if !matches!(self.body.expr(*v).kind, hir::ExprKind::Local(_)) =>
+            {
+                self.by_value.push(*v)
+            }
             _ => {}
         }
         for c in children(&kind) {

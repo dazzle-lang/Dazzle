@@ -84,7 +84,33 @@ fn level(samples: &[]f32) -> f32 {
     return total(&squares)
 }
 
+// A list and a string a function builds and returns are built where its caller keeps them,
+// here `labels`' region: returning the local moves it, and copies nothing (T-0668).
+fn names(n: i32) -> List<String> {
+    let mut out = List<String>()
+    for i in 0..n {
+        out.push(format!("particle {}", i))
+    }
+    return out
+}
+
+fn joined(names: &List<String>) -> String {
+    let mut out = String()
+    for &n in names {
+        out += n.as_str()
+        out += "; "
+    }
+    return out
+}
+
+#[no_heap]
+fn labels(n: i32) -> usize {
+    let all = names(n)
+    return all.len() + joined(&all).len()
+}
+
 fn main() {
+    println!("labels {}", labels(3))
     let mut w = World{ particles: List<Particle>() }
     for i in 0..5 {
         w.particles.push(Particle{ x: i as f32, v: (5 - i) as f32 })

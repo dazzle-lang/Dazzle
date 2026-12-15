@@ -1,0 +1,23 @@
+// expect: DZ0437
+// A function that returns a local moves it, so a `#[no_heap]` caller may call one that
+// builds its result where the caller keeps it (tests/run/no_heap). Returning it does not
+// make the heap a region, though: `last` makes a new list on every pass of its loop, which
+// placement puts on the heap, and that is refused (spec §14.6, T-0668).
+
+fn last(n: i32) -> List<i32> {
+    let mut out = List<i32>()
+    for i in 0..n {
+        out = List<i32>()
+        out.push(i)
+    }
+    return out
+}
+
+#[no_heap]
+fn count(n: i32) -> usize {
+    return last(n).len()
+}
+
+fn main() {
+    println!("{}", count(4))
+}
