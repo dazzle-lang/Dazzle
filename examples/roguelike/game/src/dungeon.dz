@@ -24,6 +24,45 @@ pub struct Room {
     }
 }
 
+/// A room's floor, a cell at a time, row by row: what `for p in room` steps through.
+pub struct RoomCells {
+    m_room: Room
+    m_at:   Point
+
+    pub(module) RoomCells(room: Room) {
+        m_room = room
+        m_at = Point{ x: room.x, y: room.y }
+    }
+}
+
+impl Iterate for RoomCells {
+    type Item = Point
+
+    fn valid(&self) -> bool {
+        return m_room.w > 0 && m_at.y < m_room.y + m_room.h
+    }
+
+    fn get(&mut self) -> Point {
+        return m_at
+    }
+
+    fn advance(&mut self) {
+        m_at.x += 1
+        if m_at.x >= m_room.x + m_room.w {
+            m_at.x = m_room.x
+            m_at.y += 1
+        }
+    }
+}
+
+impl Iterable for Room {
+    type Iter = RoomCells
+
+    fn iter(&self) -> RoomCells {
+        return RoomCells(self)
+    }
+}
+
 /// A level as the generator leaves it: the map, its rooms in the order they were dug, where
 /// the player arrives and where the stairs are.
 pub struct Level {
@@ -40,10 +79,8 @@ const ROOM_MIN: i32 = 4
 const ROOM_MAX: i32 = 10
 
 fn dig_room(map: &mut Map, room: &Room) {
-    for y in room.y..room.y + room.h {
-        for x in room.x..room.x + room.w {
-            map.set(Point{ x: x, y: y }, Tile::Floor)
-        }
+    for p in room {
+        map.set(p, Tile::Floor)
     }
 }
 

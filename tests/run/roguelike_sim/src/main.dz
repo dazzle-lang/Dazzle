@@ -550,6 +550,8 @@ fn halls() {
     let mut rng = Rng(11)
     let mut rooms = 0
     let mut all = true
+    let mut cells = 0
+    let mut dug = true
     for _ in 0..20 {
         let level = generate_halls(MAP_WIDTH, MAP_HEIGHT, &mut rng)
         let mut steps = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
@@ -557,10 +559,18 @@ fn halls() {
         for &r in level.rooms {
             rooms += 1
             all = all && steps.get(r.center()) != UNREACHED
+            // Each cell of a room, through the room's own iterator, and those the walls hold.
+            for p in r {
+                cells += 1
+                dug = dug && level.map.walkable(p)
+            }
+            for _ in r.filter(fn(p) { return !level.map.walkable(p) }) {
+                dug = false
+            }
         }
         all = all && steps.get(level.stairs) != UNREACHED
     }
-    println!("halls: 20 levels, {} rooms, every one reached {}", rooms, all)
+    println!("halls: 20 levels, {} rooms, every one reached {}, their {} cells all dug {}", rooms, all, cells, dug)
 }
 
 /// The formulas (`powers.dz`): each one's range for a player of level 3 on level 5, a

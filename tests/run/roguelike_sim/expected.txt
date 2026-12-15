@@ -48,7 +48,7 @@ field:    2    2    2    2    #    6    6    7    8    9   10   11   12   13    
 field:    3    3    3    3    #    5    6    7    8    9   10   11   12   13     -38  -38  -46  -56    #  -76  -86  -96 -106 -116 -126 -136 -146 -156
 field:    4    4    4    4    4    5    6    7    8    9   10   11   12   13     -48  -48  -48  -56  -66  -76  -86  -96 -106 -116 -126 -136 -146 -156
 flees: (2, 2) (2, 3) (3, 4) (4, 5) (5, 5) (6, 5) (7, 5) (8, 5) (9, 5) (10, 5) (11, 5) (12, 5)
-halls: 20 levels, 292 rooms, every one reached true
+halls: 20 levels, 292 rooms, every one reached true, their 10619 cells all dug true
 powers: lightning = 10 + 2d6 + level / 2: 13 to 23
 powers: fireball = 3d6 + level / 3: 4 to 19
 powers: firestorm = 3d6 + level / 3: 4 to 19
