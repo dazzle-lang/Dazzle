@@ -377,6 +377,54 @@ that, toward 10,000, is chosen from what those three found: write it as the next
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
 
+## The heap sites, gone through (2026-12-15)
+
+The user asked, after the frame was found to allocate nothing, whether the heap the game
+still uses is expected. `dz placements --heap tests/bench_programs/roguelike_frames` (the
+rules and the frame loop, at 546fa935) lists 92 of 930 allocation sites on the heap and 3 in
+a shared region. Every one, by group:
+
+| Sites | Why on the heap | Expected? |
+|---|---|---|
+| 12 | An `Rc` or a `Weak`, or a part of what one holds: the bestiary's breeds, a war band, a band read from a save | Yes: §14.6 puts `Rc`, `Weak` and statics on the heap |
+| 7 | Given to another thread: the hall of fame's news down its channel, a level drafted on a worker and kept after its pass, a replay's world lent to `act`'s `parallel` block | Yes, §14.6 and §22.6; the 3 shared-region sites are the drafts and the frame loop's two worlds lent to `parallel` blocks |
+| 12 | Built, then put into one of the world's containers on only some paths (`self.actors`, `self.loot`, `self.fixtures`, `self.kept`): a monster, a shop's ware, a chest, a level put away | T-0398's reason 2, decided and not built |
+| 12 | Taken out of a container and moved on: a save read back (`moved to _, once taken out of world`, eight sites and the `World` itself), a kept level taken back, a striker's name | T-0398's reason 3 |
+| 8 | A container stored into a container, or a value stored in two places: a member's arrows, a chest's contents, a level read from a save | T-0398's reason 4 |
+| 8 | Given to a container lent through a field of `self` or a parameter (`hero.pack.push`, `w.powers.set`, `self.map`), or to an element of a local list | T-0398's reason 1, what it left: "a field of `self` or of a parameter" |
+| 6 | Made on every pass of a loop and kept by what the loop outlives: a breed's name as it is read, a save's items, the frame loop's `world = World(seed)` for each game | T-0398's reason 5, replaced values, the user's call and not decided |
+| 1 | `let _ = take(hero, slot)` | Moves an item already made; allocates nothing |
+| **23** | **What a block's value is built from**: `tree_for`'s `when`, `sometimes` and `deed` built in a `switch` arm and handed to `first`, and an arm's local in `read_formula` | **No: [T-0670](T-0670-what-block-value-built-from-goes.md)**, filed |
+| **3** | **Passed by value to a constructor of the game's own**: `Formula(root, text)`, `Actor(breed, at)` | **No: [T-0671](T-0671-value-passed-by-value-constructor-program.md)**, filed |
+
+**What it costs, measured.** Sites are not the cost (T-0398 says it too): DHAT over the frame
+loop's 2,000 turns at four frames a turn counts **689 heap allocations in the whole run**,
+about one every three turns, where T-0398 counted one a turn on 2026-12-05. By the first
+frame of the game's own: **263 build levels** (four drafts a level, each a map, its grids
+and a halls tree), **222 are `World::step`'s**, `realloc`s of about 43 bytes from a monster's
+move, the line a blow writes into the log as it is formatted (`strike`, inlined into `step`;
+`events.clear()` keeps its list's room, so the events are not it), **126 read the powers'
+formulas** and copy them into the world, 37 are `act`'s, 20 the bestiary's and 15 the
+threads'. The log's lines are "where `self.log` lives", a home and not a heap site: the
+world is on the heap because each game replaces it, so all it holds is too. None of the 92
+sites is in that count in a way that fixing it would change for this game: a game's whole
+`World` is a value replaced as a whole, which is T-0398's open question, and the trees and
+formulas go to a static first.
+
+**What it found in the language, beyond the game.** Three placements worse than §14.6's own
+rules, each filed as a bug in M22 with a small program and a "Where the code is" table:
+
+- [T-0669](T-0669-plain-field-local-read-as-if.md): a plain field of a local read as an
+  `if`'s value (`if a > b { x.score } else { y.score }`) sends the whole local to the heap.
+  Not in the game; `tests/run/breakout_sim`'s two `Game`s, found looking for the same reason
+  in the corpus snapshot.
+- [T-0670](T-0670-what-block-value-built-from-goes.md): what a block's value is built from
+  is not followed out with it, as T-0334 followed the value itself. The game's trees, and
+  the `json` benchmark's `Plan::Object` built in an `else`.
+- [T-0671](T-0671-value-passed-by-value-constructor-program.md): an argument a constructor
+  moves into `self` is on the heap even when `self` is in a region. Whether that needs a
+  clause on constructors, which would be the user's call, is in the task.
+
 ## The whole frame `#[no_heap]`, and shots that land (2026-12-15)
 
 The rest of feature 5 of "Next, from 2026-12-06", whose events and sparks were built on

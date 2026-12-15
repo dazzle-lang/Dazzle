@@ -23,6 +23,15 @@ follow it (see the memory note on regions as architecture).
 `home` is a container's home and `result` the caller's choice, so neither is the heap by
 itself; what follows is every site that is.
 
+**Again on 2026-12-15, at 11,000 lines** (T-0138's "The heap sites, gone through"): the
+rules and the frame loop have 92 heap sites of 930. 46 are this task's reasons 1 to 5, 19
+are `Rc`, `Weak` and threads as §14.6 has them, 1 allocates nothing, and 26 are three
+placements short of §14.6's own rules, filed as bugs of their own: T-0669 (a plain field read
+as an `if`'s value sends its local to the heap), T-0670 (what a block's value is built from)
+and T-0671 (an argument a constructor moves into `self`). DHAT counts 689 heap allocations in
+the frame loop's 2,000 turns, most of them levels and log lines in a `World` that is on the
+heap because each game replaces it: the replaced-values question below, still the user's.
+
 **The heap sites by reason, largest first** (roguelike unless named):
 
 1. *"assigned to `world.map`; only a `let` gets a region"* (7; `save.dz`'s loading, `main.dz`'s
