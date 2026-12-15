@@ -725,7 +725,17 @@ pub fn build(
     }
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
-        link.arg(if tcc { "-gdwarf" } else { "-g" });
+        // A web page keeps its functions' names, for a panic's stack, and not the DWARF:
+        // Asyncify rewrites every function, and the DWARF with it, which was two thirds of
+        // an edit's web rebuild (2.9 s of a 3D game's link, 1.0 s without; T-0710). Lines
+        // are debugged in the desktop build, which a browser's debugger cannot match.
+        link.arg(if tcc {
+            "-gdwarf"
+        } else if web {
+            "-g2"
+        } else {
+            "-g"
+        });
         // `mold` or `lld` where the driver links with one, as the C++ build's (T-0196): GNU
         // `ld` was most of an edit's link. Not through TCC, which links by itself, nor
         // `emcc`, which always links with `wasm-ld`.

@@ -203,3 +203,9 @@ branch, so the error a build reports says which branch its flags chose, and a
   `isize` and a `usize` as eight bytes, which on wasm32 is the field and the next; and the
   test that builds every web example found none on a fresh machine, raylib's recipe being in
   its binding's git checkout since T-0691, so it fetches them first.
+- **A web debug build links in a third of the time** (T-0710). Its link passed `-g`, and
+  Asyncify, rewriting every function, rewrote the DWARF with it: 2.9 s of a 3D game's link
+  over raylib, where an edit's whole rebuild was 3 s. The page keeps its functions' names
+  (`-g2`) and drops the DWARF, which a browser's debugger does not read without an extension:
+  the link is 1.0 s, the rebuild 0.9 s, and the debug `.wasm` 1.7 MB in place of 4.4.
+  `-gseparate-dwarf`, which keeps it beside the page, linked in 1.5 s.

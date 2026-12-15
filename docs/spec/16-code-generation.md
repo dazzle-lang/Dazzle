@@ -303,7 +303,10 @@ so a desktop game builds for the web unchanged. A game that hands the browser it
 function itself, under `#if OS_WEB`, turns Asyncify off with `asyncify = false` in
 `[build.target.web]`, the root's counts, and gets a smaller and faster page: a fifth less
 code for a small program. A debug build checks each
-function's frame against the stack's end, so an overflow is reported. **`dz run --target web`
+function's frame against the stack's end, so an overflow is reported, and its page keeps its
+functions' names, which a panic's stack shows, but not the C's debug information: Asyncify
+rewrites that with every function, which tripled an edit's rebuild, and lines are debugged
+in the desktop build. **`dz run --target web`
 serves the page** on `127.0.0.1`, from port 8000, and opens it in the system's browser. The
 page's `.js` runs under Node too, which is how a program's output is tested.
 

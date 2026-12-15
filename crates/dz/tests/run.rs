@@ -6550,6 +6550,26 @@ fn a_web_build_without_asyncify_is_smaller() {
     assert!(without < with, "without Asyncify {without} bytes, with it {with}");
 }
 
+/// A web debug build's page keeps its functions' names, which a panic's stack shows, and no
+/// DWARF: Asyncify rewrites the DWARF with every function, which was two thirds of an edit's
+/// rebuild of a 3D game (T-0710).
+#[test]
+#[ignore]
+fn a_web_debug_build_keeps_names_and_no_dwarf() {
+    let dir = web_project("dz_web_debug_names", "");
+    let out = Command::new(dz())
+        .args(["build", "--target", "web", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let wasm = std::fs::read(dir.join("build/web/dz_web_debug_names.wasm")).unwrap();
+    let has = |s: &[u8]| wasm.windows(s.len()).any(|w| w == s);
+    assert!(has(b"\x04name"), "the page has no name section");
+    assert!(has(b"main"), "main is not named");
+    assert!(!has(b".debug_info"), "the page carries DWARF");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `preload` names files inside the project that exist: the page carries them at the same
 /// paths, which a path out of the project could not have (spec §3.1, T-0505).
 #[test]
