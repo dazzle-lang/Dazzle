@@ -77,19 +77,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # `-Werror` on every row, as `/WX` on msvc's: invariant 7, generated C warning-clean,
+          # held rather than printed (T-0607). Two bugs of 2026-12-12 were warnings gcc had
+          # already printed here and nothing failed on. `DZ_CFLAGS` reaches only the generated
+          # C and the link, never an example's own C library (`native::build_libraries`).
           - name: linux
             os: ubuntu-latest
             cc: gcc
             cxx: g++
+            cflags: -Werror
           - name: macos
             os: macos-latest
             cc: clang
             cxx: clang++
+            cflags: -Werror
           # Windows has no `cc` to fall back on (T-0345).
           - name: windows
             os: windows-latest
             cc: clang
             cxx: clang++
+            cflags: -Werror
           # MSVC's `cl.exe` (M21, T-0256). `dz` finds the installed Visual Studio toolset, so the job
           # needs no Developer Prompt. `/WX` makes every warning at `/W4` an error in every
           # program the suite builds, at the optimisation level it is built with: invariant 7
@@ -108,7 +115,7 @@ jobs:
       # Which C++ compiler builds the wrappers over an imported C++ header and a library's
       # C++ sources (T-0352), and links a program that has them.
       DZ_CXX: ${{ matrix.cxx }}
-      # Extra flags for the generated code, after `dz`'s own: `/WX` on the msvc row.
+      # Extra flags for the generated code, after `dz`'s own: `-Werror`, or `/WX` on msvc's.
       DZ_CFLAGS: ${{ matrix.cflags }}
 
     steps:
@@ -323,6 +330,8 @@ jobs:
         shell: bash
         env:
           DZ_CC: ""
+          # TCC is not one of the compilers invariant 7 holds the C to.
+          DZ_CFLAGS: ""
         run: |
           if [ "${{ runner.os }}" = Windows ]; then
             target=x86_64-windows; py=python
@@ -360,6 +369,8 @@ jobs:
     env:
       DZ_CC: clang
       DZ_CXX: clang++
+      # Added to the sanitizers' own flags (`asan_flags`), as the test rows hold it (T-0607).
+      DZ_CFLAGS: -Werror
     steps:
       # `examples/stb` is the one headless example with a C library, which `dz` fetches with
       # git as it builds; every `tests/run` program vendors its own in the repository.

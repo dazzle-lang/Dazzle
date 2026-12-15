@@ -251,7 +251,7 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
    mistake produces a single error rather than four restatements of it.
 7. **Generated C must compile warning-clean on more than one compiler.** `-std=c11
    -fno-strict-aliasing -fno-finite-loops -Wall -Wextra`, and check both clang and gcc (and
-   `cl.exe /W4`, which CI's msvc row holds to `/WX`): the C++ shim once used
+   `cl.exe /W4`); CI holds every row to it, `-Werror` and msvc's `/WX` (T-0607): the C++ shim once used
    `__is_pointer`, which exists only in Clang. A C error in generated code is a compiler
    bug, never a user error.
 8. **`typed/` and `typeerrors/` are a matched pair.** A checker that rejects valid code is

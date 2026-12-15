@@ -958,7 +958,12 @@ fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
 fn asan_flags(cc: &str) -> String {
     let gcc = Path::new(cc).file_stem().is_some_and(|s| s.to_string_lossy().contains("gcc"));
     let debug = if gcc { "-g1" } else { "-gline-tables-only" };
-    format!("-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer {debug} -O1")
+    // What CI's sanitizer job gives in `DZ_CFLAGS`, `-Werror` (T-0607), which setting the
+    // variable here would otherwise drop.
+    let extra = std::env::var("DZ_CFLAGS").unwrap_or_default();
+    format!("-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer {debug} -O1 {extra}")
+        .trim_end()
+        .to_owned()
 }
 
 fn sanitized_run(what: &str, dir: &Path, regions: &str, checking: bool) -> std::process::Output {

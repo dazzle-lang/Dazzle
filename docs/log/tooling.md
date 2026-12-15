@@ -4414,3 +4414,12 @@ were each checked against what the comment says. Two things found on the way: a 
 claimed DZ0517 for a struct the test had taken into a function, where a declaration is
 dropped with no error (T-0667); and `fn take` first, then statements, needed the latest
 split, not the earliest. The test takes about 25 s, one `dz check` per claiming sample.
+
+## CI holds gcc and clang to -Werror on the generated C (T-0607; 2026-12-15)
+
+Invariant 7 was enforced on msvc alone (`/WX`); the gcc and clang rows printed warnings and
+passed, which is how T-0568 and T-0578 reached `master`. Every row now gives `-Werror` in
+`DZ_CFLAGS`, the sanitizer job too, through `asan_flags`; the bundled-TCC step clears it.
+`DZ_CFLAGS` reaches the generated C and the link only, not an example's C libraries. The
+whole `dz` suite passed here with it on gcc 14 and `run.rs` and the sanitizers on clang 19;
+Apple clang and clang on Windows are first held by CI.
