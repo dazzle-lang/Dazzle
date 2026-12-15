@@ -3262,6 +3262,16 @@ impl Walker {
             }
             CXType_Typedef => {
                 let name = string(clang_getCursorSpelling(clang_getTypeDeclaration(t)));
+                // A `va_list` form is left out (D-0111): Dazzle cannot make one. Taken by its
+                // name, since what it stands for differs: GCC's `__va_list_tag[1]` on x86-64
+                // Linux, a `char *` on Apple's arm64 and with MSVC, which would import it as
+                // a pointer any program could pass (T-0708).
+                if matches!(
+                    name.as_str(),
+                    "va_list" | "__builtin_va_list" | "__gnuc_va_list" | "__darwin_va_list"
+                ) {
+                    return CType::Unsupported("va_list".to_owned());
+                }
                 let mapped =
                     size_type(&name).unwrap_or_else(|| self.map_type(clang_getCanonicalType(t)));
                 // `int64_t` is a `long` on Linux, and 64 bits everywhere: its name fixes it.

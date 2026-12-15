@@ -137,6 +137,13 @@ pub fn bind(args: &[String]) -> ExitCode {
         docs,
         fn_types: Vec::new(),
         opaque,
+        va_list_forms: foreign
+            .header
+            .skipped
+            .iter()
+            .filter(|s| s.scope.is_empty() && s.split().0.is_none() && s.reason.contains("va_list"))
+            .map(|s| s.name.clone())
+            .collect(),
         vouched: foreign.trust.keeps.is_some(),
         thread_safe: foreign.trust.thread_safe.clone(),
         own: BTreeMap::new(),
@@ -333,6 +340,9 @@ struct Gen<'a> {
     fn_types: Vec<(Ty, String)>,
     /// Structs the header declares and never defines, and C unions: no Dazzle copy of either.
     opaque: HashSet<&'a str>,
+    /// The free functions the import left out for a `va_list` (D-0111), which a binding says
+    /// it does not bind.
+    va_list_forms: Vec<String>,
     /// The functions that may run on any thread; the rest are `#[main_thread]` (spec §22.5).
     thread_safe: dz_project::ThreadSafe<String>,
     /// The recipe vouched for the library with `keeps`: text and pointers it does not list
@@ -794,6 +804,13 @@ impl Gen<'_> {
             }
         }
         src.push_str(&plain);
+        // The import leaves a `va_list` form out on every target (D-0111); where it did not,
+        // the compiler's `__va_list_tag` above caught it.
+        for name in &self.va_list_forms {
+            if !self.elsewhere.contains(name) && !unbound.contains(name) {
+                unbound.push(name.clone());
+            }
+        }
         if !unbound.is_empty() {
             let names: Vec<String> = unbound.iter().map(|n| format!("`{n}`")).collect();
             let _ = writeln!(
