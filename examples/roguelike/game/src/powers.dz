@@ -242,13 +242,17 @@ impl Clone for Formula {
 
 // --- Reading a formula ---------------------------------------------------------------------
 
-/// A formula being read: its text and how far along it is, and what an error calls it.
-struct Reader {
-    pub text:   String
+/// A formula being read: its text and how far along it is, and what an error calls it. It
+/// views both, where it kept a copy of each: it lives only while the formula is read.
+view struct Reader {
+    pub text:   &str
     pub at:     usize = 0
-    pub where_: String
+    pub where_: &str
     /// How far into its line the text begins, so that an error's column is the line's.
     pub shift: usize = 0
+
+    tie @text = text
+    tie @place = where_
 
     pub fn done(&self) -> bool {
         return at >= text.len()
@@ -422,7 +426,7 @@ fn text_of(b: u8) -> String {
 /// The formula `text`; `where_` is what an error calls the place it was written, and
 /// `shift` how far into that line `text` begins.
 pub fn read_formula(text: &str, where_: &str, shift: usize) !-> Formula {
-    let mut r = Reader{ text: String(text), where_: String(where_), shift: shift }
+    let mut r = Reader{ text: text, where_: where_, shift: shift }
     let root = read_sum(&mut r) or return
     let c = r.peek()
     if c != 0 {

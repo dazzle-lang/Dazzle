@@ -127,6 +127,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | `BinaryHeap` with `Reverse` (§14.2), the smallest first, for a Dijkstra-like search | the safety map (`grid.dz`): `safety_from` settles its cells lowest first from a `BinaryHeap<Reverse<i64>>`, each key a value above a place, where it went round a `Deque` until nothing changed; fleeing monsters walk down it in every game of the sim | heap |
 | `BitSet` (§14.2), made with room for every bit at once, `insert`, `contains` and `len`, a population count, behind a tie of the type's own, `tie @seen = m_seen@items` (§6.7) | the cells the player has seen (`map.dz`): `Map`'s `m_seen` is a bit a cell where it was a `Grid<bool>`, a byte; `seen_count` is the set's `len` where it counted the grid's `true`s. Every game of the sim, its saves and its "see 2900 places" quests read it | bitset |
 | `HashMap<String, Rc<Breed>>` looked up by a `str` through `StrKeys::get_str`, and `HashSet<String>` asked through `StrSet::contains_str` (§14.2, §14.4), behind a tie of the type's own and a `sends` clause | the bestiary (`bestiary.dz`) finds a breed by its id in a table, where it walked the list, and `read_bestiary` refuses a second breed of a name the player reads, which `summon` and the quests find breeds by; the sim's new `bestiary` finds every breed by its id and reads two files refused, an id twice and a name twice | hash |
+| a `view struct` of the game's own holding two `&str` (§6.7), a tie on each, built by a literal naming both | the formula reader (`powers.dz`): `Reader` views the formula's text and the place an error names, where it copied both into `String`s; every power of the data and of the console's `power … = …` is read through it, in the sim's `powers` section and its refusals | view |
 
 ## What is left (2026-12-15)
 
@@ -267,7 +268,12 @@ To add:
     other; the sim is no slower.
 24. **A view struct over two entries of one `SlotMap`** (§6.7, "Views in structs and
     containers"): `struct Party`, the player and an ally at once, `&mut` to both, where the
-    two trade places.
+    two trade places. **Done**: nothing wrong: the struct was a view by changing two field
+    types, its methods' results already `in` the text, and it checked the first time. The
+    plan's first use, a `Party` holding the player and an ally `&mut` both where they trade
+    places, cannot be: a `SlotMap` lends one `&mut` element at a time, as it must, and `std`
+    has no `get_pair_mut`, so `step` writes each through its key in turn, which is all it
+    needs. The sim prints the same.
 25. **Field tags** (§13.1): a field the console's `inspect` leaves out.
 26. **Declarations in a function body** (§7.9): a local `struct` and `fn` in one function.
 27. **`#[test]`, `#[bench]` and `#[thread_local]`** (§12.8): tests and a benchmark of the
