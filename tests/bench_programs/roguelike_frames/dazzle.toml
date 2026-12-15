@@ -4,7 +4,7 @@ sources = ["src/**/*.dz"]
 
 [dependencies]
 std   = { open = true }
-rogue = { path = "../../../examples/roguelike/game", open = true }
+rogue = { path = "../../../examples/roguelike/game", open = true, flags = ["WIZARD"] }
 
 [build]
 output = "executable"

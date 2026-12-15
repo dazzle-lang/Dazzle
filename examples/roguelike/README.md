@@ -51,16 +51,17 @@ the hall goes on in memory. In play:
 | `v` | show the scent monsters follow, the nearer the player the brighter; again, how far the last blow, shot or spell was heard; again, neither |
 | `:` | the console: a line of commands, `help` to list them. Enter runs the line, Up brings back the one before, Escape closes it |
 
-The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give` a
-thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
-creatures, `quest` to list the quests or finish one, `power` to see how hard each spell,
+The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `quest` to list the quests or finish one, `power` to see how hard each spell,
 bolt and trap strikes or change one (`power dart = 3d6`; the formulas are
 [`game/data/powers.txt`](game/data/powers.txt)), `tactics` to show a creature's behaviour
 tree, `odds` for how likely each treasure and each thing standing in a room is at a depth
 (they are [`game/data/odds.txt`](game/data/odds.txt)), `inspect` to show yourself, the
 nearest creature of a kind, or the odds, field by field, read through the type table, and
 `help`. A line that does not parse says why in the log and changes nothing. Each line is an
-action like any other, so a saved game and a replay carry it.
+action like any other, so a saved game and a replay carry it. The wizard's commands, `give` a
+thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal` and `summon`
+creatures, are built only with the game's flag `WIZARD` on: `dz run --flag rogue::WIZARD
+examples/roguelike`.
 
 Over the map, what each action did is shown for half a second: a number rising from whoever
 was hurt or healed, `miss` where a blow went wide, a cross where someone died, and arrows and

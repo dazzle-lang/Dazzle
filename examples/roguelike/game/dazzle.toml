@@ -4,3 +4,7 @@ sources = ["src/**/*.dz"]
 
 [dependencies]
 std = { open = true }
+
+# Turned on by what depends on the game (spec §12.10).
+[flags]
+WIZARD = { default = false, doc = "the console's commands that change the game: give, goto, reveal, heal and summon" }

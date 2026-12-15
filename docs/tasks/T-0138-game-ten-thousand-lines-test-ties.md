@@ -123,6 +123,7 @@ channels or atomics, and no `parallel` inside the rules themselves.
 | the intrinsics as defaults and in a macro (§12.7): `#function` and `#location` as a parameter's default, so they are the caller's, a `SourceLocation` handed to `panic!` last, `#expr_text($cond)` in a macro's expansion, and `std::assert` | `Bestiary::get` (`bestiary.dz`) names the function that asked for a breed it has not, and the line, where it named itself; the sim's `holds!` asserts what it cannot go on without (a flood starts at 0 and stops at a wall, a hall's start is floor and its stairs are stairs, a world begins on level 1, where the player was), and fails with the condition as written | intrinsics |
 | a type parameter pack with a bound (§8.7), `write_line<..T: Format>(out, key, fields: ..T)`, inferred from each call's fields, and a pattern over the pack, `(..write_field(out, fields),)`, calling a generic function once per element, with a parameter (`out`) that is not the pack's | a save's lines of numbers (`save.dz`): `write_line(out, "trap", t.at.x, t.at.y, t.kind as i32, t.found as i32)` for effects, trails, the map's size, loot, traps, shops and levels, where each was a `format!` whose `{}` were kept in step with its arguments by hand; the sim saves and reads back games at every depth | packs |
 | a trait implemented by four unrelated types, one of them an abstract base whose implementation calls its `virtual` method, and each passed as a `&Sight`, a trait object, to one function (§7.6) | looking at a cell (`describe.dz`): `Sight` is implemented by `Actor`, `Loot`, `Fixture` (whose `sight` calls the virtual `describe`, so each kind of fixture says its own) and `Trap`, and `describe` hands each thing on the cell to `say_sight(out, thing: &Sight, world)`; the sim looks at cells and checks fixtures through it | trait objects |
+| `#if` on a package's own flag (§12.10), registered under `[flags]` with a `doc`, around statements and around declarations, and turned on by what depends on the package, `flags = ["WIZARD"]` (§3.1) | the console's wizard commands (`console.dz`), `give`, `goto`, `reveal`, `heal` and `summon` and what only they use, are built only with the game's `WIZARD` on: the sim and the frames turn it on, since they type them, and the window leaves it off, so a player's build has none; `dz run --flag rogue::WIZARD examples/roguelike` turns them on for one build (`README.md` says so) | flags |
 
 ## What is left (2026-12-15)
 
@@ -228,8 +229,17 @@ To add:
     takes no address of the element). The game says each thing as it is found, with a
     comment naming the task. The sim prints the same.
 19. **`ImplicitAs`** (§7.2): a type of the game's own handed where a `&str` is wanted.
+    **Left out**: the game passes `String`s where `&str` and `&cstr` are wanted everywhere,
+    through `std`'s own `ImplicitAs`, so the call side is in use. An implementation of its
+    own wants a game type that stands for text or for a place another type takes, and the
+    game has none: its names are `String`s, its places `Point`s, and a wrapper made only to
+    convert would be the one reason for the wrapper.
 20. **`#if` on a package's own flag**, turned on by what depends on it (§12.10, §3.1): the
-    console's wizard commands.
+    console's wizard commands. **Done**: nothing wrong: the window's C has none of the five,
+    the sim's has them, and both check with no warning, the helpers only the wizard's
+    commands use inside the `#if` with them. A replay or save that uses one, read where they
+    are not built, says the command is unknown, as any other unknown command. The sim prints
+    the same.
 21. **`BinaryHeap` and `Reverse`** (§14.2): the safety map settled lowest first.
 22. **`BitSet`** (§14.2): which cells the player has seen.
 23. **`HashMap`, `HashSet` and `StrSet`** (§14.2): the bestiary found by id, and a breed
