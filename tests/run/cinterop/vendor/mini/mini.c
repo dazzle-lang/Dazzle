@@ -190,3 +190,7 @@ int mini_frames = 2;
 int mini_table[3] = {1, 2, 3};
 
 int mini_frames_seen(void) { return mini_frames + mini_table[1]; }
+
+static unsigned int mini_glyph_rows[8] = {1, 2, 3, 4, 10, 20, 30, 40};
+
+unsigned int *mini_glyphs(void) { return mini_glyph_rows; }

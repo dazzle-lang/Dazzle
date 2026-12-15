@@ -145,6 +145,9 @@ int mini_watched(void);
    names (spec §7.7, §15.2; T-0364). `mini_frames_seen` reads them back on C's side. */
 extern int mini_frames;
 extern int mini_table[3];
+/* Two glyphs of four rows each, a table C keeps for the whole program, as raygui keeps its
+   icons: viewed as a `const &[][4]u32` (D-0176). */
+unsigned int *mini_glyphs(void);
 int mini_frames_seen(void);
 
 #ifdef __cplusplus

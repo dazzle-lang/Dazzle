@@ -6439,6 +6439,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                     .collect();
                 Expr::call(name.to_owned(), vals)
             }
+            // A view of C memory kept for good, its pointer checked (spec §5.3, D-0176).
+            "static_slice" => {
+                let (Some(&first), [p, n]) = (args.first(), vals.as_slice()) else {
+                    return self.unsupported("`static_slice` without two arguments");
+                };
+                let (Ty::Ptr { inner: elem, .. } | Ty::OwnPtr { inner: elem, .. }) =
+                    self.ty(first).clone()
+                else {
+                    return self.unsupported("`static_slice` of what is no pointer");
+                };
+                let at = self.location(span).addr();
+                let checked = Expr::call("dz_static_ptr", vec![p.clone(), at]);
+                let ptr = Expr::cast(format!("{}*", self.g.c_ty(&elem)), checked);
+                Expr::Compound(self.g.c_ty(&Ty::ConstSlice(elem)), vec![ptr, n.clone()])
+            }
             // The value is put in memory and passed through a barrier the optimiser cannot
             // see into (`DZ_BLACKBOX`), so what comes back is opaque and what went in has
             // escaped: a benchmark's work is neither folded nor deleted (spec §19 M15). Passed

@@ -1,0 +1,13 @@
+// expect: DZ0528, DZ0501
+//
+// `static_slice(p, n)` promises C keeps what `p` points at for good, never freed nor written
+// (spec §5.3, D-0176): only `unsafe` code may promise it, and it takes a pointer to the
+// elements, not the elements.
+
+fn table(p: ^u32, values: &[]u32) -> const &[]u32 {
+    let all = static_slice(p, 4)
+    let wrong = unsafe { static_slice(values, 4) }
+    return all
+}
+
+fn main() {}

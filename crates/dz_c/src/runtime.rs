@@ -276,6 +276,12 @@ DZ_ACCESS void dz_check_range(size_t lo, size_t hi, size_t len, const dz_SourceL
     if (lo > hi) { dz_panic_range(lo, hi, where); }
 }
 
+/// The pointer `static_slice` views, which must not be null (spec §5.3, D-0176).
+DZ_ACCESS const void* dz_static_ptr(const void* p, const dz_SourceLocation* where) {
+    if (!p) { dz_panic_at("`static_slice` of a null pointer", where); }
+    return p;
+}
+
 /// Division and remainder, defined where C leaves them undefined (spec §5.1): by zero
 /// panics, naming where the division is written, and `MIN / -1` wraps.
 #define DZ_DIVISION(name, T, U, SIGNED) \

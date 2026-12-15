@@ -188,9 +188,17 @@ fn main() {
     mini::mini_frames += 1
     mini::mini_table[1] = 20
     println!("frames {} {} {}", mini::mini_frames, mini::mini_table[2], mini::mini_frames_seen())
+    let all = glyphs()
+    println!("glyphs {} {} {}", all.len, all[0][3], all[1][2])
 }
 
 /// A `MiniNamer` that names nothing.
 fn named(_base: ^cstr) -> ^mut i8 {
     return null
+}
+
+/// `mini`'s glyphs, which C keeps for the whole program and never writes, as a view nothing
+/// ever kills (spec §5.3, D-0176).
+fn glyphs() -> const &[][4]u32 {
+    return unsafe { static_slice(mini::mini_glyphs() as ^[4]u32, 2) }
 }

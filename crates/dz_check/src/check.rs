@@ -7924,6 +7924,35 @@ impl<'a, 'c> Body<'a, 'c> {
         self.hir.expr(at.span, (*inner).clone(), hir::ExprKind::Deref(c.id))
     }
 
+    /// `static_slice(p, n)`: the `n` elements `p` points at, as a `const &[]T`, which nothing
+    /// ever kills. Only `unsafe` code calls it, promising the memory is never freed nor
+    /// written for the rest of the program, as C keeps a table it never frees (spec §5.3,
+    /// D-0176). A null `p` panics where it is called.
+    fn static_slice_call(&mut self, e: &Expr, args: &[Expr]) -> Checked {
+        let usize_ty = Ty::Int(IntTy::Usize);
+        let p = self.expr(&args[0], None);
+        let n = self.expr(&args[1], Some(&usize_ty));
+        self.expect(&usize_ty, &n.ty, args[1].span);
+        let elem = match self.subst(&p.ty) {
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } if *inner != Ty::Void => inner,
+            t if t.is_wildcard() => return self.mk(e, Ty::Error, hir::ExprKind::Error),
+            t => {
+                let found = self.cx.name_of(&t);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    args[0].span,
+                    format!("`static_slice` takes a pointer to its elements, found `{found}`"),
+                    "not a pointer to the elements",
+                    "give it a `^T` to the first of the elements, `p as ^T` for a `^void` C \
+                     gave (spec §5.3)",
+                );
+                return self.mk(e, Ty::Error, hir::ExprKind::Error);
+            }
+        };
+        let name = "static_slice".to_owned();
+        self.mk(e, Ty::ConstSlice(elem), hir::ExprKind::Builtin { name, args: vec![p.id, n.id] })
+    }
+
     fn needs_operator_trait(&self, t: &Ty) -> bool {
         match t {
             Ty::Param(_) | Ty::Assoc(_) => true,
@@ -10460,9 +10489,12 @@ impl<'a, 'c> Body<'a, 'c> {
                 // The placement primitives write memory nothing tracks (spec §5.2, §14.3).
                 if matches!(
                     name.as_str(),
-                    "construct" | "destroy" | "move_out" | "memcpy" | "memmove"
+                    "construct" | "destroy" | "move_out" | "memcpy" | "memmove" | "static_slice"
                 ) {
                     self.require_unsafe(span, &format!("`{name}`"));
+                }
+                if name == "static_slice" {
+                    return self.static_slice_call(e, args);
                 }
                 if name == "error" {
                     return self.error_call(e, args, span);
@@ -14879,6 +14911,7 @@ fn builtin_arity(name: &str) -> Option<(usize, usize)> {
         // `construct(dst)` default-constructs; `construct(dst, v)` copies or moves in.
         "construct" => (1, 2),
         "memcpy" | "memmove" => (3, 3),
+        "static_slice" => (2, 2),
         _ => return None,
     })
 }

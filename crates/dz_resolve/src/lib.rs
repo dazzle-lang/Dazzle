@@ -559,6 +559,9 @@ pub const BUILTIN_FNS: &[&str] = &[
     "typeof",
     "memcpy",
     "memmove",
+    // `static_slice(p, n)`, inside `unsafe`: C memory kept for good, viewed as a
+    // `const &[]T` (spec §5.3, D-0176).
+    "static_slice",
     // Stops the optimiser deleting work whose result nothing reads, which is every
     // benchmark (spec §19 M15).
     "blackbox",

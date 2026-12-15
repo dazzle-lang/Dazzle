@@ -316,8 +316,19 @@ const &[]f32    a slice of elements in static storage, such as reflection's tabl
 a reference and lives only where a reference does. A slice in a field or a plain type
 argument is `DZ0517`, except inside a `view struct`; a `List<&[]T>` is a view itself (§6.7).
 The spellings `[]T`, `[]mut T`, `const []T` and `&[]mut T` are `DZ0577`, which `dz fix`
-respells. A `const &[]T` is no view and may be stored; only the compiler makes one, for
-reflection's tables.
+respells. A `const &[]T` is no view and may be stored. The compiler makes one for reflection's
+tables, and `unsafe` code makes one of memory C keeps for good, with `static_slice(p, n)`:
+the `n` elements `p` points at, as a C library's table it never frees nor writes (D-0176).
+The call is the promise that nothing frees or writes them for the rest of the program, which
+the compiler cannot check, so it is `unsafe` (`DZ0528`); a null `p` panics where it is
+called.
+
+```dz sketch
+/// raygui's icons: a table it never frees, and leaves as it was when it loads another.
+pub fn icons() -> const &[][8]u32 {
+    return unsafe { static_slice(native::GuiGetIcons() as ^[8]u32, 512) }
+}
+```
 
 **A slice carries its own writability, exactly as a reference does.** `&[]T` and `&mut []T`
 stand to each other as `&T` and `&mut T` do (§5.2). The elements of a `&[]T` cannot be

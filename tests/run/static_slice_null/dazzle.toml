@@ -1,0 +1,9 @@
+[module]
+name    = "static_slice_null"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,2 @@
+panic!
+`static_slice` of a null pointer

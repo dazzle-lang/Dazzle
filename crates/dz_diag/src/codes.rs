@@ -390,7 +390,7 @@ pub const BAD_FORMAT_STRING: &str = "DZ0526";
 pub const NOT_FORMATTABLE: &str = "DZ0527";
 /// A raw-memory operation outside `unsafe`: reading or writing through a `^T`, indexing
 /// one, a pointer cast, `construct`/`destroy`/`move_out`/`memcpy`/`memmove`/`free`,
-/// `#placement`, or a call to an `unsafe fn` (spec §5.2, §14.6). Forming, copying, storing
+/// `static_slice`, `#placement`, or a call to an `unsafe fn` (spec §5.2, §5.3, §14.6). Forming, copying, storing
 /// and comparing a pointer are all safe.
 pub const UNSAFE_OPERATION: &str = "DZ0528";
 /// `if let` on a fallible call. Its `else` has no `Error` to hand over, so the failure
