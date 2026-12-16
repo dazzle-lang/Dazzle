@@ -223,3 +223,10 @@ branch, so the error a build reports says which branch its flags chose, and a
   (`-g2`) and drops the DWARF, which a browser's debugger does not read without an extension:
   the link is 1.0 s, the rebuild 0.9 s, and the debug `.wasm` 1.7 MB in place of 4.4.
   `-gseparate-dwarf`, which keeps it beside the page, linked in 1.5 s.
+- **A web build on Windows found no C library** (T-0734). `emcc --cflags` quotes every
+  argument with a backslash in it on Windows, `'--sysroot=C:\…\sysroot'`, and the split that
+  reads it kept the quotes, so the sysroot and the include folders were dropped and `std`'s
+  `stdlib.h` did not import: no web build had worked on Windows, which CI never builds for.
+  It is read as a shell reads it now, quotes taken off and a backslash escaping nothing.
+  Found installing Emscripten 7.0.5 on the user's machine; a program of one `println!` then
+  built, and printed in a browser.

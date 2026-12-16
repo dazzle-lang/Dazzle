@@ -370,7 +370,8 @@ impl Target {
 /// out: libclang only reads.
 fn target_args(cflags: &str) -> Vec<String> {
     let mut out = Vec::new();
-    let mut words = cflags.split_whitespace();
+    let words = shell_words(cflags);
+    let mut words = words.iter().map(String::as_str);
     while let Some(w) = words.next() {
         match w {
             "-target" | "--target" => {
@@ -390,6 +391,42 @@ fn target_args(cflags: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// `text` cut into words as a shell reads a command line: at whitespace, except inside
+/// `'…'` or `"…"`, whose quotes are not part of the word. `emcc --cflags` quotes every
+/// argument with a backslash or a space in it on Windows, `'--sysroot=C:\…\sysroot'`, and
+/// a word kept with its quotes named no folder libclang could read (T-0734). A backslash
+/// is a path's on Windows, so it escapes nothing.
+fn shell_words(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut in_word = false;
+    let mut quote: Option<char> = None;
+    for c in text.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                in_word = true;
+            }
+            None if c.is_whitespace() => {
+                if in_word {
+                    words.push(std::mem::take(&mut word));
+                    in_word = false;
+                }
+            }
+            None => {
+                word.push(c);
+                in_word = true;
+            }
+        }
+    }
+    if in_word {
+        words.push(word);
+    }
+    words
 }
 
 #[cfg(test)]
@@ -414,6 +451,26 @@ mod target_args_tests {
             ]
         );
         assert_eq!(super::Target::Host.clang_args(), Vec::<String>::new());
+    }
+
+    /// What it printed on Windows, its arguments with backslashes quoted, and a sysroot under
+    /// a folder with a space in its name: the quotes are the shell's, not the path's (T-0734).
+    #[test]
+    fn quoted_arguments_from_windows_are_read_without_their_quotes() {
+        let cflags = "-target wasm32-unknown-emscripten -mllvm -disable-lsr \
+                      '--sysroot=C:\\Users\\Ana Lima\\emsdk\\upstream\\emscripten\\cache\\sysroot' \
+                      -Xclang '-iwithsysroot/include\\fakesdl' -Xclang \"-iwithsysroot/include\\compat\"\r\n";
+        assert_eq!(
+            super::target_args(cflags),
+            [
+                "--target=wasm32-unknown-emscripten",
+                "--sysroot=C:\\Users\\Ana Lima\\emsdk\\upstream\\emscripten\\cache\\sysroot",
+                "-Xclang",
+                "-iwithsysroot/include\\fakesdl",
+                "-Xclang",
+                "-iwithsysroot/include\\compat",
+            ]
+        );
     }
 }
 
