@@ -618,9 +618,15 @@ pub fn build(
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
     let inputs = ws.link_inputs();
+    // A Windows program of no console (`console = false`, spec §3.1, T-0538): the GUI
+    // subsystem, entered through the `WinMain` its C has, in each linker's spelling.
+    let gui = cfg!(windows) && !web && !ws.module(ws.root).build.console;
     if msvc {
-        let link =
+        let mut link =
             msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
+        if gui {
+            link.arg("/SUBSYSTEM:WINDOWS");
+        }
         let exe = link_with(link, &cc, exe, ws, timings, started)?;
         return Ok(Built {
             exe,
@@ -647,6 +653,18 @@ pub fn build(
         link.args(["-framework", f.as_str()]);
     }
     link.args(&inputs.flags);
+    if gui {
+        let tcc =
+            Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
+        if tcc {
+            link.arg("-Wl,-subsystem=windows");
+        } else if crate::build::is_gcc(&cc) {
+            link.arg("-mwindows");
+        } else {
+            // clang targeting Windows links with `lld-link` or `link.exe`, as `cl.exe` does.
+            link.args(crate::build::xlinker(&["/subsystem:windows".to_owned()]));
+        }
+    }
     // Windows' C library has its maths in it, and no `m.lib` to name.
     // The runtime splits Windows' command line itself, so nothing needs shell32 (T-0537).
     if cfg!(not(windows)) || web {

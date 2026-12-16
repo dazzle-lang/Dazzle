@@ -13,3 +13,7 @@ sources = ["src/**/*.dz"]
 std  = { open = true }
 game = { path = "game", open = true }
 rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.3" }
+
+# A game opens its window and nothing else: no console beside it on Windows (spec §3.1).
+[build.target.windows]
+console = false

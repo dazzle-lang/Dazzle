@@ -6741,6 +6741,77 @@ fn files_may_not_be_where_the_program_is() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A project of `name` whose manifest ends with `tables`, and a `main` that prints.
+fn console_project(name: &str, tables: &str) -> PathBuf {
+    let dir = files_project(name, "", "    println!(\"hello\")\n");
+    let manifest = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap();
+    std::fs::write(dir.join("dazzle.toml"), format!("{manifest}\n{tables}\n")).unwrap();
+    dir
+}
+
+/// `console` is true or false, and only `[build.target.windows]` has it: no other system
+/// opens a console window beside a program's own. Both are said on every system (spec §3.1,
+/// T-0538).
+#[test]
+fn console_belongs_to_windows() {
+    let dir = console_project(
+        "dz_console_refused",
+        "[build]\nconsole = false\n\n[build.target.windows]\nconsole = \"no\"",
+    );
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(said.contains("belongs in `[build.target.windows]`, not `[build]`"), "{said}");
+    assert!(said.contains("`build.target.windows.console` must be true or false"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A program of no console is entered through `WinMain` on Windows, which its C has only
+/// then, and elsewhere is the same program (spec §3.1, §16.5; T-0538).
+#[test]
+fn a_program_of_no_console_has_a_winmain() {
+    let has_winmain = |name: &str, tables: &str| {
+        let dir = console_project(name, tables);
+        let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let c = std::fs::read_dir(dir.join("build/c"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "c"))
+            .any(|e| std::fs::read_to_string(e.path()).unwrap().contains("int __stdcall WinMain("));
+        let _ = std::fs::remove_dir_all(&dir);
+        c
+    };
+    assert!(has_winmain("dz_console_none", "[build.target.windows]\nconsole = false"));
+    assert!(!has_winmain("dz_console_kept", ""));
+}
+
+/// On Windows, `console = false` links the program for the GUI subsystem, which the PE
+/// header's `Subsystem` says: 2, where a console program's is 3. Started with its streams, as
+/// `dz run` starts it, it still writes to them (spec §3.1, T-0538). Run with every compiler
+/// CI's Windows rows name.
+#[test]
+#[cfg(windows)]
+fn a_program_of_no_console_is_a_gui_program() {
+    let subsystem = |name: &str, tables: &str| {
+        let dir = console_project(name, tables);
+        let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let exe = dir.join("build/c/bin").join(format!("{name}.exe"));
+        let run = Command::new(&exe).output().unwrap();
+        assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "hello");
+        let pe = std::fs::read(&exe).unwrap();
+        let at = u32::from_le_bytes(pe[0x3C..0x40].try_into().unwrap()) as usize;
+        // The signature, the file header's 20 bytes, then the optional header, whose
+        // `Subsystem` is 68 bytes in, in PE32 and PE32+ alike.
+        let subsystem = u16::from_le_bytes(pe[at + 24 + 68..at + 24 + 70].try_into().unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+        subsystem
+    };
+    assert_eq!(subsystem("dz_gui_none", "[build.target.windows]\nconsole = false"), 2);
+    assert_eq!(subsystem("dz_gui_kept", ""), 3);
+}
+
 /// A web page reads the files it names at their paths, and what it writes is there on its next run
 /// in the same browser (T-0505). Node has no IndexedDB, so `tests/web/indexeddb.js` stands in
 /// for one, kept in a file; without it nothing is kept.

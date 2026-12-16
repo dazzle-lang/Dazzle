@@ -48,6 +48,9 @@ files         = ["assets"]     # files and folders that go with the program, rea
 [build.target.web]                 # what changes for a web build (§16.5)
 asyncify      = false          # the program hands the browser its frame; true by default; the root's counts
 
+[build.target.windows]             # what changes on Windows (§16.5)
+console       = false          # a window and no console beside it; true by default; the root's counts
+
 [fmt]                              # how `dz fmt` lays this project out (§17.3)
 max_width    = 100                 # where lists, literals and arrays break: 40 to 400
 compact_arms = true                # `case 0 { Kind::Rat }` on one line when it fits

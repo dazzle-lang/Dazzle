@@ -282,6 +282,17 @@ either. It is named the same four ways, `--cxx`, `DZ_CXX`, and `cxx` in `[build]
 `cpp_standard` in `[build]` is the C++ standard those are compiled against, `c++17` unless it
 says otherwise.
 
+### A window and no console
+
+**A Windows program may open no console window**: `console = false` in
+`[build.target.windows]` (§3.1), the root's counts, links it for the GUI subsystem, as a game
+or a tool with a window of its own is, in every build mode. Started from Explorer it opens its
+own window and nothing else. It has no standard streams then, so what it prints goes nowhere,
+and **a panic is shown in a message box** as the program ends, and given to a debugger; started
+with its streams, as `dz run` and a terminal that redirects them start it, it prints to them
+as any program does. Its C is entered through a `WinMain` that runs `main`. Only Windows has
+the key: anywhere else it is an error, as is a value that is not `true` or `false`.
+
 ### The web
 
 **A web build (§12.10) is compiled by Emscripten's `emcc`**, found on the `PATH` or in the SDK

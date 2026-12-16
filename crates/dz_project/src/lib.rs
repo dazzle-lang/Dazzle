@@ -63,6 +63,11 @@ pub struct BuildConfig {
     /// carries them, and a desktop build copies them beside the program, which starts in its
     /// own folder (spec §3.1, §16.5; T-0505, T-0716). The root's counts.
     pub files: Vec<String>,
+    /// `[build.target.windows] console = false`: a Windows program of the GUI subsystem,
+    /// which opens no console window beside its own; a panic is shown in a message box when
+    /// it has no stream to write to (spec §3.1, §16.5; T-0538). True by default. The root's
+    /// counts.
+    pub console: bool,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -102,6 +107,7 @@ impl Default for BuildConfig {
             regions: true,
             asyncify: true,
             files: Vec::new(),
+            console: true,
         }
     }
 }
@@ -3375,6 +3381,31 @@ impl<'a> Loader<'a> {
             match v {
                 Value::Bool(b, _) => cfg.asyncify = *b,
                 other => self.type_error(file, other, "build.target.web.asyncify", "true or false"),
+            }
+        }
+        // Read whatever the target, so a mistake in it is said on every system; only Windows
+        // has a console to leave out, so it is said nowhere else.
+        if let Some(v) = doc.table("build.target.windows").and_then(|t| t.get("console")) {
+            match v {
+                Value::Bool(b, _) => cfg.console = *b,
+                other => {
+                    self.type_error(file, other, "build.target.windows.console", "true or false")
+                }
+            }
+        }
+        for key in ["build", "build.target.linux", "build.target.macos", "build.target.web"] {
+            if let Some(v) = doc.table(key).and_then(|t| t.get("console")) {
+                self.diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("`console` belongs in `[build.target.windows]`, not `[{key}]`"),
+                    )
+                    .at(file, v.span(), "only a Windows program has a console window")
+                    .with_help(
+                        "write `console = false` under `[build.target.windows]`, for a game or a \
+                         window that opens no console beside it (spec §3.1)",
+                    ),
+                );
             }
         }
         if let Some(v) = table.get("files") {
