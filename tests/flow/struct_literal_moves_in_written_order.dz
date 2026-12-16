@@ -1,0 +1,15 @@
+// Spec §6.4, §7.2 (D-0049): a struct literal's fields run in the order they are written,
+// whatever order the type declares them in, and are checked for moves in that order:
+// `b: s` moves `s` before `a: s.clone()` reads it (T-0723).
+// expect: DZ0401
+
+struct Pair {
+    pub a: String
+    pub b: String
+}
+
+fn main() {
+    let s = String("hello")
+    let p = Pair{ b: s, a: s.clone() }
+    println!("{} {}", p.a, p.b)
+}

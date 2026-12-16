@@ -1,0 +1,20 @@
+// Spec §6.4, §7.2 (D-0049): written in the order that reads before it moves, a literal's
+// fields are accepted, though the type declares the moved field first (T-0723).
+// expect: (none)
+
+struct Pair {
+    pub a: String
+    pub b: String
+}
+
+union Shape {
+    Both { a: String; b: String }
+}
+
+fn main() {
+    let s = String("hello")
+    let p = Pair{ b: s.clone(), a: s }
+    println!("{} {}", p.a, p.b)
+    let t = String("bye")
+    let _u = Shape::Both{ b: t.clone(), a: t }
+}

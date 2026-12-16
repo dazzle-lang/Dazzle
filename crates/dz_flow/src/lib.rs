@@ -781,6 +781,12 @@ impl<'a> Flow<'a> {
         self.value(e)
     }
 
+    /// `parts` in the order the source writes them, which is the order they run in.
+    fn as_written(&self, mut parts: Vec<ExprId>) -> Vec<ExprId> {
+        parts.sort_by_key(|&p| (self.body.expr(p).span.start, p.0));
+        parts
+    }
+
     /// An expression whose *value* is wanted. A value that is not plain data moves here
     /// (D-0106): the checker wrote a `Move` around every such read of a place the function
     /// owns, so what is left is a read written `a.clone()`, a temporary, or a place the
@@ -973,14 +979,12 @@ impl<'a> Flow<'a> {
                 false
             }
 
-            hir::ExprKind::StructLit { fields, .. } => {
-                for f in fields.into_iter().flatten() {
-                    self.value(f);
-                }
-                false
-            }
-            hir::ExprKind::UnionVariant { payload, .. } => {
-                for f in payload.into_iter().flatten() {
+            // In the order they are written, as they run (spec §7.2, D-0049): the HIR holds
+            // them in the order the type declares them, so `Pair{ b: s, a: s.clone() }`
+            // walked in that order would see the clone before the move (T-0723).
+            hir::ExprKind::StructLit { fields: parts, .. }
+            | hir::ExprKind::UnionVariant { payload: parts, .. } => {
+                for f in self.as_written(parts.iter().flatten().copied().collect()) {
                     self.value(f);
                 }
                 false
