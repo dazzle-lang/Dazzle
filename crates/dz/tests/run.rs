@@ -5023,7 +5023,7 @@ fn a_binding_is_generated_from_a_header() {
                    lib::first_type(lib::Event{ type_: 9, view_: 0 }))\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{stderr}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3 6 326 4 7\n1 2 9");
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "3 6 326 4 7\n1 2 9");
     assert!(!stderr.contains("warning"), "{stderr}");
     let out = app("fn main() {\n    lib::set_log(none)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
