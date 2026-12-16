@@ -764,7 +764,10 @@ published as any module is, in a repository of its own that programs fetch with 
   it. What the header has and the binding does not is written to `src/added.dz`, by the same
   rules, and its new types and constants are exported. A function whose declaration changed,
   or that the header no longer has, is marked `#[review("…")]` with what it was and is, so
-  no program calls it until a person has looked.
+  no program calls it until a person has looked. What the binding leaves out on purpose it
+  says, in the form the draft writes for a `va_list`'s, ``// Not bound: `rlglInit`,
+  `rlglClose`: why.``, and a run leaves it out again; a struct the review copies under a name
+  of its own keeps the draft's ``/// The library's `rlDrawCall`.`` over it.
 
 The review makes each function safe the way the section above says, then removes the marker.
 

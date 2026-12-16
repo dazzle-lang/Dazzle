@@ -5041,11 +5041,18 @@ fn a_binding_is_generated_from_a_header() {
 fn a_binding_follows_its_header() {
     let header = |extra: &str| {
         format!(
-            "typedef struct Vec2 {{ float x, y; }} Vec2;\n\
+            "#include <stdarg.h>\n\
+             typedef struct Vec2 {{ float x, y; }} Vec2;\n\
              int add(int a, int b);\n\
              int twice(int a);\n\
              int keep(int a);\n\
              typedef struct Buf {{ int *data; }} Buf;\n\
+             typedef struct rlData {{ int *p; }} rlData;\n\
+             typedef struct rlPair {{ int a, b; }} rlPair;\n\
+             void init_gl(void);\n\
+             void vsay(const char *f, va_list a);\n\
+             typedef void (*LogFn)(const char *f, va_list a);\n\
+             void set_log(LogFn f);\n\
              void gone(int a);\n{extra}"
         )
     };
@@ -5088,16 +5095,42 @@ fn a_binding_follows_its_header() {
     // A review: `add` renamed and given a body of its own, `keep` made `unsafe`, and `Buf`,
     // which the draft exported as it is, taken out of the export list for a type of the
     // binding's own that holds one (T-0703).
-    let reviewed = first
+    // It also leaves `init_gl` out on purpose, saying why, and holds `rlData`, a type named
+    // in lowercase, as `native::rlData` (T-0714).
+    assert!(first.contains("// Not bound: `vsay`, `set_log`, which take a `va_list`."), "{first}");
+    let lines: Vec<&str> = first.lines().collect();
+    let doc = lines.iter().position(|l| l.contains("The library's `init_gl`")).unwrap();
+    let top = (0..=doc).rev().take_while(|&i| lines[i].starts_with("///")).last().unwrap();
+    let end = (doc..lines.len()).find(|&i| lines[i] == "}").unwrap();
+    let left_out = [
+        &lines[..top],
+        &["// Not bound: `init_gl`: the library calls it itself, and twice frees its tables."],
+        &lines[end + 1..],
+    ]
+    .concat()
+    .join("\n");
+    // `rlPair` copied under a name of the binding's own, which keeps the draft's doc line; a
+    // function bound by hand, `set_log`, which the import cannot read; and a doc line that
+    // writes a call, not a name: none is lost or gone when the binding is run again.
+    let lines: Vec<&str> = left_out.lines().collect();
+    let pair = lines.iter().position(|l| l.starts_with("/// The library's `rlPair`")).unwrap();
+    let end = (pair..lines.len()).find(|&i| lines[i] == "}").unwrap();
+    let left_out = [&lines[..pair], &lines[end + 1..]].concat().join("\n")
+        + "\n/// The library's `rlPair`, as the binding holds it.\npub struct Pair {\n    \
+           pub a: i32\n    pub b: i32\n}\n\n/// The library's `set_log`, through C of the binding's \
+           own.\npub fn log_to() {}\n\n/// The library's `add(1, 2)`, written out.\npub fn \
+           three() -> i32 {\n    return 3\n}\n";
+    let reviewed = left_out
         .replace("pub fn add(a: i32, b: i32) -> i32 {", "pub fn sum(a: i32, b: i32) -> i32 {")
         .replace("pub fn keep(a: i32) -> i32 {", "pub unsafe fn keep(a: i32) -> i32 {")
-        + "\npub struct Buffer {\n    m: native::Buf\n}\n";
+        + "\npub struct Buffer {\n    m: native::Buf\n}\n\npub struct Data {\n    m: native::rlData\n}\n";
     assert!(reviewed.contains("pub unsafe fn keep("), "{first}");
+    assert!(!reviewed.contains("fn init_gl("), "{reviewed}");
     std::fs::write(&source, &reviewed).unwrap();
     let manifest = dir.join("bindings/lib/dazzle.toml");
     let exports = std::fs::read_to_string(&manifest).unwrap();
-    let kept = exports.replace("\"Buf\",", "");
-    assert_ne!(kept, exports);
+    let kept = exports.replace("\"Buf\",", "").replace("\"rlData\",", "");
+    assert!(!kept.contains("rlData"), "{exports}");
     std::fs::write(&manifest, &kept).unwrap();
     // The library's next version: `twice` takes a second argument, `gone` is gone, and
     // `scale` and `Vec3` are new.
@@ -5129,9 +5162,14 @@ fn a_binding_follows_its_header() {
     assert!(!added.contains("pub struct Vec2 {"), "{added}");
     assert!(!added.contains("fn add("), "{added}");
     assert!(!added.contains("fn keep("), "{added}");
-    // What the review took out of the export list stays out.
+    // What the binding says it leaves out is not added back, the draft's `va_list` form nor
+    // the review's own (T-0714).
+    assert!(!added.contains("init_gl") && !added.contains("vsay"), "{added}");
+    assert!(!added.contains("set_log"), "{added}");
+    assert!(!added.contains("rlPair"), "{added}");
+    // What the review took out of the export list stays out, whatever its case.
     let exports = std::fs::read_to_string(&manifest).unwrap();
-    assert!(!exports.contains("\"Buf\""), "{exports}");
+    assert!(!exports.contains("\"Buf\"") && !exports.contains("rlData"), "{exports}");
     // Checking it: the two marked, nothing else, so a program cannot call either.
     let out = Command::new(dz())
         .args(["check", dir.join("bindings/lib").to_str().unwrap()])

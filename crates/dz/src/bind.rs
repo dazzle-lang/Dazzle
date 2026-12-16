@@ -144,6 +144,7 @@ pub fn bind(args: &[String]) -> ExitCode {
             .filter(|s| s.scope.is_empty() && s.split().0.is_none() && s.reason.contains("va_list"))
             .map(|s| s.name.clone())
             .collect(),
+        skipped: foreign.header.skipped.iter().map(|s| s.name.as_str()).collect(),
         vouched: foreign.trust.keeps.is_some(),
         thread_safe: foreign.trust.thread_safe.clone(),
         own: BTreeMap::new(),
@@ -343,6 +344,10 @@ struct Gen<'a> {
     /// The free functions the import left out for a `va_list` (D-0111), which a binding says
     /// it does not bind.
     va_list_forms: Vec<String>,
+    /// Everything the import left out, for any reason: still the library's. A function a
+    /// person bound by hand, `SetTraceLogCallback` through a shim, whose callback takes a
+    /// `va_list`, is not gone when the import cannot read it (T-0714).
+    skipped: HashSet<&'a str>,
     /// The functions that may run on any thread; the rest are `#[main_thread]` (spec §22.5).
     thread_safe: dz_project::ThreadSafe<String>,
     /// The recipe vouched for the library with `keeps`: text and pointers it does not list
@@ -807,7 +812,10 @@ impl Gen<'_> {
         // The import leaves a `va_list` form out on every target (D-0111); where it did not,
         // the compiler's `__va_list_tag` above caught it.
         for name in &self.va_list_forms {
-            if !self.elsewhere.contains(name) && !unbound.contains(name) {
+            if !self.elsewhere.contains(name)
+                && !unbound.contains(name)
+                && !self.have.calls.contains_key(name)
+            {
                 unbound.push(name.clone());
             }
         }
@@ -1566,8 +1574,41 @@ fn sources(out: &Path) -> std::io::Result<Vec<(PathBuf, String)>> {
 fn library_line(line: &str) -> Option<(&str, Option<&str>)> {
     let rest = line.trim_start().strip_prefix("/// The library's `")?;
     let (name, rest) = rest.split_once('`')?;
+    // A name, `GuiSetStyle`, or a C++ one by its path; not a call written in prose,
+    // raygui's `GuiSetStyle(DEFAULT, property, value)` (T-0714).
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ':') {
+        return None;
+    }
     let sig = rest.strip_prefix(": `").and_then(|r| r.rsplit_once("`.")).map(|(s, _)| s);
     Some((name, sig))
+}
+
+/// The C names a `// Not bound:` comment lists, from line `at` on: ``// Not bound: `vlog`,
+/// `set_log`, which take a `va_list`.`` as the draft writes it, or a review's own
+/// ``// Not bound: `rlglInit`, `rlglClose`: why.`` (T-0714). A list may go on to the next
+/// comment line, after a comma.
+fn not_bound<'t>(lines: &[&'t str], at: usize) -> Vec<&'t str> {
+    let mut names = Vec::new();
+    let Some(mut rest) = lines[at].trim_start().strip_prefix("// Not bound: ") else {
+        return names;
+    };
+    let mut next = at + 1;
+    while let Some((name, after)) = rest.strip_prefix('`').and_then(|r| r.split_once('`')) {
+        names.push(name);
+        let after = after.trim_end();
+        if let Some(more) = after.strip_prefix(", ").or_else(|| after.strip_prefix(" and ")) {
+            rest = more.strip_prefix("and ").unwrap_or(more);
+        } else if after == "," && next < lines.len() {
+            match lines[next].trim_start().strip_prefix("// ") {
+                Some(more) => rest = more.trim_start(),
+                None => break,
+            }
+            next += 1;
+        } else {
+            break;
+        }
+    }
+    names
 }
 
 /// The line a doc comment documents: past the rest of the comment and any attributes.
@@ -1591,6 +1632,18 @@ fn is_fn_line(line: &str) -> bool {
     l.starts_with("fn ")
 }
 
+/// A type's first line, `pub struct GlDrawCall {`, whatever its visibility.
+fn is_type_line(line: &str) -> bool {
+    let l = line.trim_start();
+    let l = l.strip_prefix("pub").map_or(l, |rest| match rest.strip_prefix('(') {
+        Some(scoped) => scoped.split_once(')').map_or(rest, |(_, r)| r),
+        None => rest,
+    });
+    let l = l.trim_start();
+    let l = l.strip_prefix("view ").unwrap_or(l).trim_start();
+    ["struct ", "enum ", "union ", "type "].iter().any(|k| l.starts_with(k))
+}
+
 /// What the binding in `out` already has.
 fn read_have(out: &Path) -> std::io::Result<Have> {
     let mut have = Have { again: true, ..Have::default() };
@@ -1598,19 +1651,35 @@ fn read_have(out: &Path) -> std::io::Result<Have> {
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
             if let Some((name, sig)) = library_line(line) {
-                if documented(&lines, i).is_some_and(|d| is_fn_line(lines[d])) {
-                    have.calls.insert(name.to_owned(), sig.map(str::to_owned));
+                match documented(&lines, i) {
+                    Some(d) if is_fn_line(lines[d]) => {
+                        have.calls.insert(name.to_owned(), sig.map(str::to_owned));
+                    }
+                    // The binding's copy of a library struct, as the draft writes it, under a
+                    // name a review may have changed: rlgl's `rlDrawCall` as `GlDrawCall`
+                    // (T-0714).
+                    Some(d) if is_type_line(lines[d]) => {
+                        have.names.insert(name.to_owned());
+                    }
+                    _ => {}
                 }
+            }
+            // What the binding leaves out, said so, is as known as what it binds: run again,
+            // it is not added back (T-0714).
+            for name in not_bound(&lines, i) {
+                have.calls.entry(name.to_owned()).or_insert(None);
+                have.names.insert(name.to_owned());
             }
             // A library type the binding writes as `native::ModelAnimation`, which is what
             // every binding calls its library, is one it knows, whatever the export list
             // says: a review that took it out of that list, and gave the binding a type of
-            // its own for it, meant it (T-0703).
+            // its own for it, meant it (T-0703). Whatever its case: rlgl's `rlDrawCall`
+            // (T-0714).
             for (at, _) in line.match_indices("native::") {
                 let after = &line[at + "native::".len()..];
                 let end = after.find(|c: char| !c.is_alphanumeric() && c != '_');
                 let name = &after[..end.unwrap_or(after.len())];
-                if name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                if !name.is_empty() {
                     have.names.insert(name.to_owned());
                 }
             }
@@ -1655,6 +1724,7 @@ fn again(g: &Gen, out: &Path, b: &Binding) -> ExitCode {
             };
             let now = g.c_signature(name);
             let why = match (&now, sig) {
+                (None, _) if g.skipped.contains(name) => continue,
                 (None, _) => {
                     gone += 1;
                     format!(
