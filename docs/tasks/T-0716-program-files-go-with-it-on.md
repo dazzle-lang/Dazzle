@@ -42,8 +42,11 @@ Tested by `files_names_what_the_project_has` (the refusals),
 copied with the program up to date; an entry and a file dropped and taken away; a save kept),
 `a_program_without_files_starts_where_it_is_started` and `files_may_not_be_where_the_program_is`,
 and `a_web_build_keeps_what_it_writes` (ignored: it needs Emscripten), whose project now
-names `files`. Only Linux was run here: the Windows and macOS ways to the program's folder
-are held by CI.
+names `files`. Written on Linux; **checked on Windows on 2026-12-16** with cl, clang,
+MinGW's gcc and the bundled TCC. Run from `C:\`, started from Explorer and from a shortcut
+that starts it in `C:\`, the program found its files every time
+([T-0718](T-0718-program-no-console-c-warns-on.md)). macOS's way to the program's folder
+is held by CI.
 
 ## Where the code is
 

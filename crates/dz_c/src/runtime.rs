@@ -607,7 +607,12 @@ static char dz_panic_said[2048];
 static size_t dz_panic_said_len;
 #endif
 
-#if defined(__GNUC__) || defined(__clang__)
+/* MinGW's GCC takes `printf` to mean the old msvcrt's format, which has no `%zu` and warns of
+   every one; its C library prints them, and declares its own `fprintf` as `gnu_printf`.
+   Clang has no `gnu_printf`, and its `printf` knows `%zu`. */
+#if defined(__MINGW32__) && !defined(__clang__)
+__attribute__((format(gnu_printf, 1, 2)))
+#elif defined(__GNUC__) || defined(__clang__)
 __attribute__((format(printf, 1, 2)))
 #endif
 static void dz_say(const char* format, ...) {

@@ -41,9 +41,11 @@ every system, as a value that is not a bool is.
 Tested by `console_belongs_to_windows`, `a_program_of_no_console_has_a_winmain`, and on
 Windows `a_program_of_no_console_is_a_gui_program`, which reads the PE header's
 `Subsystem` (2 with the key, 3 without) on each compiler CI's Windows rows name and checks
-the program still prints to the streams it is given. **Not run on Windows here**: written on
-Linux, where the C was built with gcc and clang at `-Werror`; the Windows code and the box
-are held by CI, and the box itself only by hand.
+the program still prints to the streams it is given. Written on Linux; **checked on
+Windows on 2026-12-16**, with cl, clang, MinGW's gcc and the bundled TCC. Started from
+Explorer, the program had no console and showed its panic in the box. `breakout` opened its
+window alone. Its C warned on all three system compilers, which
+[T-0718](T-0718-program-no-console-c-warns-on.md) fixed.
 
 ## What it took (as first written)
 

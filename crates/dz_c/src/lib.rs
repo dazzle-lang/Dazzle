@@ -593,10 +593,12 @@ pub fn lower(
         // A Windows program of no console (`console = false`, spec §3.1, T-0538) is linked for
         // the GUI subsystem, whose C runtime enters through `WinMain`: it runs `main`, which
         // reads its arguments from `GetCommandLineW` itself. Declared as `<windows.h>` does,
-        // `HINSTANCE` being `struct HINSTANCE__*`, so the two agree where both are seen.
+        // `HINSTANCE` being `struct HINSTANCE__*`, so the two agree where both are seen. The
+        // struct is declared first, at file scope: one first named in a parameter list is
+        // scoped to it, which cl (C4115), clang and GCC each warn of.
         if !g.ws.module(g.ws.root).build.console {
             tail.push_str(
-                "\n#if defined(_WIN32)\nint __stdcall WinMain(struct HINSTANCE__* instance, \
+                "\n#if defined(_WIN32)\nstruct HINSTANCE__;\nint __stdcall WinMain(struct HINSTANCE__* instance, \
                  struct HINSTANCE__* previous, char* line, int show) {\n    (void)instance;\n    \
                  (void)previous;\n    (void)line;\n    (void)show;\n    return main(0, NULL);\n}\n\
                  #endif\n",
