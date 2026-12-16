@@ -2,7 +2,7 @@
 id: T-0687
 title: "A user type's Index or IndexMut by a non-integer is refused: \"an index must be an integer\""
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -65,6 +65,16 @@ The game indexes its `Grid` by a cell's place in row-by-row order, an `Index<usi
 where it has the place already, and by `get` and `set` with a `Point` elsewhere
 (`examples/roguelike/game/src/grid.dz`, naming this task).
 
+**Done** (2026-12-16). The integer rule ran before the base's `Index` was looked for. Where
+the base is a user type with `Index` or `IndexMut` implementations, it is skipped now, and
+`operator_call` picks the implementation the index's type matches, as for any operator, so
+an index no implementation takes is `DZ0501` against the type it takes (``expected `Lot`,
+found `bool` ``). Arrays, slices, pointers and the containers' `usize` keep the integer
+rule. `tests/run/index_by_value` reads and writes a board by a cell, `+=` included;
+`typed/` has `plots_indexed`, `typeerrors/` an index of a type no implementation takes.
+The roguelike's `Grid` keeps its `Index<usize>` and `get`/`set` by a `Point`; its comment no
+longer names this task.
+
 ## Where the code is
 
 | Piece | Location |
@@ -72,3 +82,4 @@ where it has the place already, and by `get` and `set` with a `Point` elsewhere
 | The refusal: `an index must be an integer` after `self.expr(index, Some(&want))` | `crates/dz_check/src/check.rs`, `ExprKind::Index` in the expression checker |
 | Where a user type's `Index` argument types are read | the same arm, `assign_operands("Index", "index", …)` |
 | The traits | `crates/dz_project/src/std/core/ops.dz`, `Index` and `IndexMut` |
+| Whether the integer rule applies: `by_impl` | the same arm, before `self.expr(index, Some(&want))` |

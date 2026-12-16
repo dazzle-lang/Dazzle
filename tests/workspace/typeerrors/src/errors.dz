@@ -2726,3 +2726,25 @@ impl Eq for Pass {
 fn compares_a_reference_with_a_value(passes: &List<Pass>) -> bool {
     return &passes[0] == Pass{ id: 1 }
 }
+
+// §11.2, T-0687: a user type's `Index` takes the types its implementations say, and an
+// index of another is DZ0501.
+struct Lot {
+    pub n: i32 = 0
+}
+
+struct Street {
+    m_lots: List<i32>
+}
+
+impl Index<Lot> for Street {
+    type Output = i32
+
+    fn index(&self, l: Lot, _loc: SourceLocation = #location) -> &i32 in self@* {
+        return &m_lots[l.n as usize]
+    }
+}
+
+fn indexes_a_street_by_a_bool(s: &Street) -> i32 {
+    return s[true]
+}

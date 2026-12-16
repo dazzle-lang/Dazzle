@@ -6122,18 +6122,24 @@ impl<'a, 'c> Body<'a, 'c> {
                 // implementations agree on one: `grid[1]` on an `Index<i32>` is an `i32`
                 // (spec §11.2). Anything else indexes with a `usize`.
                 let mut want = Ty::Int(IntTy::Usize);
+                // A user type's `Index` takes what its implementations say, any type (§11.2):
+                // `grid[cell]` on an `Index<Cell>`. Which one, and whether any takes the index
+                // given, is the operator's to say, below; the integer rule is for arrays,
+                // slices and pointers (T-0687).
+                let mut by_impl = false;
                 if let Ty::Named { sym, .. } = b.ty.peeled_refs() {
                     if !matches!(self.cx.table.get(*sym), Some(ItemSig::Enum { .. })) {
                         let mut takes = self.assign_operands("Index", "index", &b.ty);
                         takes.extend(self.assign_operands("IndexMut", "index_mut", &b.ty));
                         takes.dedup();
+                        by_impl = !takes.is_empty();
                         if let [one] = takes.as_slice() {
                             want = one.clone();
                         }
                     }
                 }
                 let i = self.expr(index, Some(&want));
-                if !i.ty.is_wildcard() && !i.ty.is_integral() {
+                if !by_impl && !i.ty.is_wildcard() && !i.ty.is_integral() {
                     let n = self.cx.name_of(&i.ty);
                     self.cx.error(
                         codes::TYPE_MISMATCH,

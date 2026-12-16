@@ -88,9 +88,7 @@ pub struct Grid<T: Clone> {
 }
 
 /// `grid[i]`, the cell at place `i` in the row-by-row order (`point_at`), where a loop over
-/// the cells has the place already. By a `Point`, `grid[p]`, is refused, an index of a
-/// user type's `Index` being taken for an integer (T-0687), so a cell is reached by a point
-/// through `get` and `set`.
+/// the cells has the place already; by a point, a cell is reached through `get` and `set`.
 impl<T: Clone> Index<usize> for Grid<T> {
     type Output = T
 

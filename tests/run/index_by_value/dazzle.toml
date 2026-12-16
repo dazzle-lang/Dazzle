@@ -1,0 +1,9 @@
+[module]
+name    = "index_by_value"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

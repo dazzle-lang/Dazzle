@@ -1,0 +1,42 @@
+// A user type indexed by a value of another type, a grid by a cell (spec §11.2, T-0687):
+// `Index` and `IndexMut` take any type, and `b[c]` reads and writes through them.
+
+struct Cell {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+struct Board {
+    m_cells: List<i32>
+
+    pub Board() {
+        for _ in 0..9 {
+            m_cells.push(0)
+        }
+    }
+}
+
+impl Index<Cell> for Board {
+    type Output = i32
+
+    fn index(&self, c: Cell, _loc: SourceLocation = #location) -> &i32 in self@* {
+        return &m_cells[(c.y * 3 + c.x) as usize]
+    }
+}
+
+impl IndexMut<Cell> for Board {
+    type Output = i32
+
+    fn index_mut(&mut self, c: Cell, _loc: SourceLocation = #location) -> &mut i32 in self@* {
+        return &mut m_cells[(c.y * 3 + c.x) as usize]
+    }
+}
+
+fn main() {
+    let mut b = Board()
+    let c = Cell{ x: 1, y: 2 }
+    b[c] = 5
+    b[Cell{ x: 0, y: 0 }] += 2
+    let read = &b
+    println!("{} {} {}", b[c], read[Cell{}], read[Cell{ x: 2, y: 2 }])
+}

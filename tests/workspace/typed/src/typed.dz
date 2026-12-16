@@ -3968,3 +3968,40 @@ fn rooks_compared() -> bool {
     let either_side = Rook{ file: 2 } == rooks[0]
     return seen[0] == Rook{ file: 2 } && rooks[0] != Rook{ file: 3 } && either_side
 }
+
+// A user type's `Index` takes any type: a field of plots by a plot, read and written
+// (§11.2, T-0687).
+struct Plot {
+    pub row: i32 = 0
+}
+
+struct Field {
+    m_crops: List<i32>
+
+    pub Field() {
+        m_crops.push(0)
+        m_crops.push(0)
+    }
+}
+
+impl Index<Plot> for Field {
+    type Output = i32
+
+    fn index(&self, p: Plot, _loc: SourceLocation = #location) -> &i32 in self@* {
+        return &m_crops[p.row as usize]
+    }
+}
+
+impl IndexMut<Plot> for Field {
+    type Output = i32
+
+    fn index_mut(&mut self, p: Plot, _loc: SourceLocation = #location) -> &mut i32 in self@* {
+        return &mut m_crops[p.row as usize]
+    }
+}
+
+fn plots_indexed() -> i32 {
+    let mut f = Field()
+    f[Plot{ row: 1 }] = 4
+    return f[Plot{ row: 1 }] + f[Plot{}]
+}
