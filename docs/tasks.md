@@ -459,7 +459,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
-- **[T-0720](tasks/T-0720-dz-build-raylib-program-with-bundled.md)** "dz build of a raylib program with the bundled TCC fails on Windows: no dinput.h" · bug, build
+- **[T-0720](tasks/T-0720-dz-build-raylib-program-with-bundled.md)** "The bundled TCC cannot build most C examples on Windows: its Windows headers are 2003's" · bug, build
 
 ## M13 — Hot reload (§17.6) (2 open)
 
