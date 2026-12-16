@@ -429,12 +429,13 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (4 open)
+## M7b — Full C and C++ interop (5 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
+- **[T-0732](tasks/T-0732-raylib-cgltf-bindings-give-several-ways.md)** The raylib and cgltf bindings give several ways to do one thing, and models' materials cannot be changed through what reads them · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
@@ -497,7 +498,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (6 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -505,8 +506,9 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
+- **[T-0733](tasks/T-0733-string-passed-as-cstr-checks-clean.md)** A String passed as a &cstr checks clean and then fails to build: the C backend does not build it yet · bug, codegen
 
-## none — not scheduled (18 open)
+## none — not scheduled (19 open)
 
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
@@ -526,3 +528,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0728](tasks/T-0728-item-iterator-returned-in-self-tie.md)** An item of an iterator returned in self@tie is taken as in self · bug, flow
 - **[T-0729](tasks/T-0729-let-x-list-i-list-t.md)** let x = list[i] of a List<T?> wraps the element's address as a T? (wrong value, C warning) · bug, backend
 - **[T-0730](tasks/T-0730-on-f32-or-f64-accepted-then.md)** % on f32 or f64 is accepted, then emitted as C's integer %, which no C compiler takes · bug, backend
+- **[T-0731](tasks/T-0731-naming-function-as-statement-without-calling.md)** Naming a function as a statement, without calling it, passes with no diagnostic · bug, checker
