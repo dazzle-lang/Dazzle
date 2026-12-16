@@ -2,10 +2,40 @@
 id: T-0727
 title: A clone passed by value is placed in a region the region check then refuses
 milestone: none
-status: open
+status: done
 kind: bug
 area: placement
 ---
+
+## Done (2026-12-16)
+
+The check now follows both, so the copies stay in the regions the proposer chose:
+
+- **`join`**: where a parameter stays in the call, `call_inner` gives a copy argument to
+  `passed`, which sees its site and holds it to the loop rule as any site is, before
+  `continue`. Marking it seen alone would have let a copy made on every pass of a loop into
+  an outer region through.
+- **`Joined`**: a copy a constructor keeps as a field (`ctor_keeps`) is not sunk;
+  `region_clauses` adds it to the result's regions through `passed`, which gives the copy's
+  own site, where before it left copies out, since a copy's value carries the regions of
+  what it copied and not its own.
+
+`tests/run/clone_passed_by_value` has both, and both inside a loop. `dz placements --heap` on
+it:
+
+| | before | after |
+|---|---|---|
+| heap | 5 of 16: three "a copy the check does not follow", two "passed to `Joined`" | none of 16 |
+
+`the_region_check_refuses_nothing_the_proposer_places_in_the_corpus` passes, and the
+snapshot `what_the_corpus_sends_out_of_a_region_is_pinned` moved by its program count alone
+(205 to 206): no line of the rest of the corpus moved.
+
+`python tools/bench_ab.py` (Windows, clang, HEAD 59dd5ed2 against the working tree): all 16
+bench programs get the same C from both compilers, so none is timed and none can be worse;
+none passes a clone by value to a function or constructor of its own. The pins
+(`bench_pins.py`) measure those same programs, so they cannot move either. Measured on
+Windows only; Linux and macOS have the same C by the same reasoning.
 
 **Found 2026-12-16**, writing `tests/run/named_arguments` (T-0068); not about names. Put in
 any program of the corpus, each of these fails `dz_flow`'s
@@ -69,3 +99,5 @@ measured on Windows.
 | A copy passed on, refused | `crates/dz_flow/src/ties/body.rs`, `sink` |
 | What the proposer places | `crates/dz_flow/src/placement.rs` |
 | The test | `crates/dz_flow/tests/placement.rs`, `the_region_check_refuses_nothing_the_proposer_places_in_the_corpus` |
+| A constructor's kept arguments in its result's regions | `crates/dz_flow/src/ties/body.rs`, `region_clauses` |
+| The program that holds it | `tests/run/clone_passed_by_value` |

@@ -1,0 +1,30 @@
+// A clone passed by value is a site of its own, placed in the caller's region, and the
+// region check follows it there: to a parameter that stays in the call, and to a
+// constructor that makes it a field of the value it builds (T-0727). Each was proposed for
+// the region and then refused by the check, which sent it to the heap.
+
+fn join(a: String, b: String) -> String {
+    return format!("{}+{}", a, b)
+}
+
+struct Joined {
+    pub a: String
+    pub b: String
+    pub Joined(a: String, b: String) {
+        self.a = a
+        self.b = b
+    }
+}
+
+fn main() {
+    let s = String("hi")
+    let j = join(s.clone(), String("x"))
+    let k = Joined(s.clone(), String("y"))
+    println!("{} {} {}", j, k.a, k.b)
+    // In a loop, each pass's copy in that pass's region.
+    for i in 0..3 {
+        let p = Joined(s.clone(), format!("{}", i))
+        println!("{}{} {}", p.a, p.b, join(s.clone(), p.b.clone()))
+    }
+    println!("{}", s)
+}

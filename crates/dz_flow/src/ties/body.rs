@@ -2172,8 +2172,20 @@ impl Analysis<'_> {
             // A value given to a call by value is the callee's, which may keep it anywhere:
             // `push`, a constructor, a function of the program's own. A receiver is always
             // borrowed (spec §7.3), and a reference argument carries no region. A parameter
-            // that stays in the call does not keep it: it is gone when the call returns.
+            // that stays in the call does not keep it: it is gone when the call returns. A
+            // copy made for one is a site of its own, in the region it is proposed for, which
+            // the call cannot take it out of; it is followed there as any site is, so the
+            // check sees it rather than refusing it as unfollowed (T-0727).
             if self.stays_in_call(callee, args, i) {
+                if self.is_copy(*arg) {
+                    self.passed(*arg, value.clone());
+                }
+                continue;
+            }
+            // A copy a constructor makes a field of the value it builds is in that value, as
+            // the proposer reads it: [`Self::region_clauses`] gives the result its region
+            // (T-0727), as it does any argument the constructor keeps.
+            if self.is_copy(*arg) && self.ctor_keeps(callee, i) {
                 continue;
             }
             // Stored into the receiver, a local's container: it lives where that local
@@ -4605,10 +4617,13 @@ impl Analysis<'_> {
             args.get(i).copied()
         };
         let mut result = Vec::new();
-        // A constructor's argument it makes a field of the value (T-0671), as `in a@home`.
+        // A constructor's argument it makes a field of the value (T-0671), as `in a@home`. A
+        // copy carries none of the regions of what it copies, only its own site's
+        // ([`Self::passed`]), which is the one the value now holds (T-0727).
         for (i, v) in values.iter().enumerate() {
-            if self.ctor_keeps(callee, i) && !self.is_copy(args[i]) {
-                result.extend(v.all_owned());
+            if self.ctor_keeps(callee, i) {
+                let kept = self.passed(args[i], v.clone());
+                result.extend(kept.all_owned());
             }
         }
         for path in &sig.ret_home {

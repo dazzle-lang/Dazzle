@@ -523,4 +523,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
-- **[T-0727](tasks/T-0727-clone-passed-by-value-placed-in.md)** A clone passed by value is placed in a region the region check then refuses · bug, placement
+- **[T-0728](tasks/T-0728-item-iterator-returned-in-self-tie.md)** An item of an iterator returned in self@tie is taken as in self · bug, flow
