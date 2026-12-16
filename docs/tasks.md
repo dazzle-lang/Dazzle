@@ -511,7 +511,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0733](tasks/T-0733-string-passed-as-cstr-checks-clean.md)** A String passed as a &cstr checks clean and then fails to build: the C backend does not build it yet · bug, codegen
 - **[T-0735](tasks/T-0735-comparing-str-with-value-checks-clean.md)** "Comparing a (&str)? with a value checks clean and then fails to build: the C backend does not build it yet" · bug, codegen
 
-## none — not scheduled (17 open)
+## none — not scheduled (16 open)
 
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
@@ -528,5 +528,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
-- **[T-0728](tasks/T-0728-item-iterator-returned-in-self-tie.md)** An item of an iterator returned in self@tie is taken as in self · bug, flow
 - **[T-0730](tasks/T-0730-on-f32-or-f64-accepted-then.md)** % on f32 or f64 is accepted, then emitted as C's integer %, which no C compiler takes · bug, backend

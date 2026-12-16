@@ -2,7 +2,7 @@
 id: T-0728
 title: An item of an iterator returned in self@tie is taken as in self
 milestone: none
-status: open
+status: done
 kind: bug
 area: flow
 ---
@@ -89,9 +89,28 @@ index through cgltf's pointers instead of `children()`, which a program using th
 could not do. Any program with a view of views, as a game's own scene or ECS wrappers are,
 meets it the first time it writes a `find` over its own iterator.
 
+## Done (2026-12-16)
+
+The item's place: a call's result `in self@s`, where `@s` is a view field's tie, goes through
+`through_view_field`, which stands what the receiver's field views for the path. For a local
+view struct built from a literal that is known. For a parameter, `self` in `Holder`'s
+methods, the state holds only the parameter viewing itself, so the result was taken as all of
+`self`, outside `self@s`. Where the input views only itself, `through_view_field` now gives
+nothing and the path stands as the place, `self.m`, which is the body's own `in self@s`. A
+caller that keeps the item past the store is still refused (`DZ0413`), and a result in
+another holder's tie still `DZ0414`, now said as `other@s`, not `other`.
+
+The message: `InvalidReturn` carries whether each `in` was written `@*`, and the report
+quotes it as written.
+
+`tests/flow/view_of_views_result.dz`: the task's three shapes and `in self@s@*` accepted; a
+result in another `Holder`'s tie refused with `in self@s` and with `in self@s@*`, and an item
+kept past its store refused. `cargo test -p dz_flow -p dz_driver` passes.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The `in` check of a return, `DZ0414` | `crates/dz_flow/src/ties/body.rs`, `crates/dz_flow/src/ties/report.rs` (its help text) |
+| A result `in` a view field's tie, from a parameter | `crates/dz_flow/src/ties/body.rs`, `through_view_field` |
 | The rule | spec §6.7, "The body is held to its `in`"; D-0155 |

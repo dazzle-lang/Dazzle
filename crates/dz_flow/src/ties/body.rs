@@ -98,6 +98,8 @@ pub struct InvalidReturn {
     pub span: Span,
     /// Every place the signature's `in` names; one when elided.
     pub expected: Vec<Place>,
+    /// For each of `expected`, whether the signature wrote it `@*`, anywhere under it.
+    pub expected_anywhere: Vec<bool>,
     pub actual: Place,
     /// The view may be anywhere under `actual`, into what it owns, as a call's result of
     /// another type than its place is: `in actual` names only its own bytes, and `@*` says
@@ -731,6 +733,9 @@ struct Analysis<'a> {
     /// For each place of `expected_return`, whether its type owns nothing, so that anywhere
     /// in it is in its own bytes: a short string's `[2]usize` (T-0460).
     expected_plain: Vec<bool>,
+    /// For each place of `expected_return`, whether the signature wrote it `@*`: a message
+    /// quotes the `in` as written (T-0728).
+    expected_anywhere: Vec<bool>,
     reported: HashSet<Span>,
     /// How many `unsafe` blocks enclose what is walked; an `unsafe fn`'s body starts at one.
     /// Inside, an untied pointer may become a reference (spec §5.2, T-0114).
@@ -1149,6 +1154,7 @@ fn analyse_assuming(
         expected_return: ReturnTie::None,
         expected_exact: Vec::new(),
         expected_plain: Vec::new(),
+        expected_anywhere: Vec::new(),
         reported: HashSet::new(),
         unsafe_depth: 0,
         moved_out: Vec::new(),
@@ -1283,6 +1289,17 @@ fn analyse_assuming(
                                 }
                                 plain(table, &t)
                             })
+                    })
+                    .collect();
+                cx.expected_anywhere = effects
+                    .result_paths
+                    .iter()
+                    .map(|index| {
+                        signature
+                            .sig
+                            .ret_ties
+                            .get(*index)
+                            .is_some_and(dz_check::ties::ends_anywhere)
                     })
                     .collect();
                 cx.expected_return = effects.result;
@@ -3068,6 +3085,13 @@ impl Analysis<'_> {
                 }
                 let value = self.state.get(&origin.target.local)?;
                 if value.unknown || value.views.is_empty() {
+                    return None;
+                }
+                // A parameter views itself, standing for its caller's memory: what its field
+                // views is not known here, so the path names it, `self.m`, as the body's own
+                // `in self@s` does. Taken as the parameter whole, it was outside that `in`
+                // (T-0728).
+                if value.views.iter().any(|v| v.target == origin.target) {
                     return None;
                 }
                 held.extend(value.views.iter().cloned());
@@ -6673,6 +6697,7 @@ impl Analysis<'_> {
                                     self.result.invalid_returns.push(InvalidReturn {
                                         span: node.span,
                                         expected: expected.to_vec(),
+                                        expected_anywhere: self.expected_anywhere.clone(),
                                         actual: origin.tie.clone(),
                                         anywhere: origin.anywhere(),
                                     });

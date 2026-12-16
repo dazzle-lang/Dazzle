@@ -484,9 +484,17 @@ pub fn report(
         .is_some_and(|s| s.sig.params.iter().any(|p| p.into.is_some()));
     for r in &a.invalid_returns {
         let actual = show(&r.actual);
+        // As the signature wrote it, `@*` included (T-0728).
+        let written = |i: usize, e: &Place| {
+            let star = if r.expected_anywhere.get(i) == Some(&true) { "@*" } else { "" };
+            format!("{}{star}", show(e))
+        };
         let expected = match r.expected.as_slice() {
-            [one] => show(one),
-            many => format!("({})", many.iter().map(&show).collect::<Vec<_>>().join(", ")),
+            [one] => written(0, one),
+            many => format!(
+                "({})",
+                many.iter().enumerate().map(|(i, e)| written(i, e)).collect::<Vec<_>>().join(", ")
+            ),
         };
         // A path to one type's part is spelt as the memory it is in, so where the type is
         // what is wrong, the message has to say so.

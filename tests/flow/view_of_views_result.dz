@@ -1,0 +1,127 @@
+// Spec 6.7, D-0155, T-0728: a view struct's method that returns what another of its methods
+// gives back, `in self@s`, is in the memory the tie names, not in `self`: whether through a
+// method's result, an iterator the struct hands out, or an iterator held in a local.
+// Refused: a result in another holder's tie, with `in self@s` or `in self@s@*`, the message
+// quoting the `in` as written; and an item kept past the store it points into.
+// expect: DZ0414, DZ0414, DZ0413
+
+pub struct Store {
+    pub n: usize = 3
+}
+
+pub view struct Item {
+    m: &Store
+    tie @s = m
+
+    pub Item(s: &Store into @s) {
+        m = s
+    }
+
+    pub fn n(&self) -> usize {
+        return m.n
+    }
+}
+
+pub view struct Items {
+    m:  &Store
+    at: usize = 0
+    tie @s = m
+
+    pub Items(s: &Store into @s) {
+        m = s
+    }
+}
+
+impl Iterate for Items {
+    type Item = Item
+
+    fn valid(&self) -> bool {
+        return at < m.n
+    }
+
+    fn get(&mut self) -> Item in self@s {
+        return Item(m)
+    }
+
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+pub view struct Holder {
+    m: &Store
+    tie @s = m
+
+    pub Holder(s: &Store into @s) {
+        m = s
+    }
+
+    pub fn items(&self) -> Items in self@s {
+        return Items(m)
+    }
+
+    fn item(&self) -> Item in self@s {
+        return Item(m)
+    }
+
+    pub fn first(&self) -> Item? in self@s {
+        for i in self.items() {
+            return i
+        }
+        return none
+    }
+
+    pub fn first_by_local(&self) -> Item? in self@s {
+        let mut it = self.items()
+        if it.valid() {
+            return it.get()
+        }
+        return none
+    }
+
+    pub fn first_item(&self) -> Item? in self@s {
+        return self.item()
+    }
+
+    fn anywhere(&self) -> Item in self@s@* {
+        return self.item()
+    }
+
+    fn elsewhere(&self, other: &Holder) -> Item in self@s@* {
+        return other.item()
+    }
+
+    fn other_whole(&self, other: &Holder) -> Item in self@s {
+        return other.item()
+    }
+}
+
+fn outlives_holder() -> usize {
+    let s = Store{}
+    let mut keep: Item? = none
+    {
+        let h = Holder(&s)
+        keep = h.first()
+    }
+    if let i = keep {
+        return i.n()
+    }
+    return 0
+}
+
+fn outlives_store() -> usize {
+    let mut keep: Item? = none
+    {
+        let s = Store{}
+        let h = Holder(&s)
+        keep = h.first_item()
+    }
+    if let i = keep {
+        return i.n()
+    }
+    return 0
+}
+
+fn main() {
+    println!("{} {}", outlives_holder(), outlives_store())
+}
