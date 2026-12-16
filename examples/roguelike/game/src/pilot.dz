@@ -249,7 +249,7 @@ impl World {
             if let slot = elixir_slot(hero, Effect::Hasted, Effect::Mighty, Effect::Shielded) {
                 return Action::Use{ slot: slot }
             }
-            if let slot = wand_slot(hero, Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion, charges = 1) {
+            if let slot = wand_slot(hero, Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion, charges: 1) {
                 if let at = self.target_in(&foes, WAND_RANGE) {
                     return Action::Zap{ slot: slot, at: at }
                 }

@@ -537,12 +537,27 @@ impl<'a> Parser<'a> {
             if self.stalled() {
                 continue;
             }
-            // `name = value`: assignment is a statement, never an expression, so an
-            // identifier followed by a lone `=` can only be an argument passed by name.
-            if self.at(TokenKind::Ident) && self.peek_at(1) == TokenKind::Eq {
+            // `name: value`, an argument passed by name, written as a struct literal writes a
+            // field (spec §7.2): no expression begins with an identifier and a `:`.
+            // `name = value`, the spelling before (D-0072), is read the same and said, with
+            // the fix: assignment is a statement, so it can be nothing else.
+            let named = self.peek_at(1) == TokenKind::Colon || self.peek_at(1) == TokenKind::Eq;
+            if self.at(TokenKind::Ident) && named {
                 let start = self.start();
                 let name = self.parse_ident_or_error();
-                self.bump(); // `=`
+                if self.at(TokenKind::Eq) {
+                    let eq = self.peek_token().span;
+                    if self.report_help(
+                        codes::NAMED_ARG_EQUALS,
+                        eq,
+                        format!("an argument passed by name is written `{}: value`", name.name),
+                        "`=` where `:` names the argument",
+                        "write it as a struct literal writes a field, `name: value` (spec §7.2)",
+                    ) {
+                        self.fix_last("write `:`", eq, ":");
+                    }
+                }
+                self.bump(); // `:` or `=`
                 let value = self.parse_expr();
                 args.push(Expr {
                     span: self.span_from(start),

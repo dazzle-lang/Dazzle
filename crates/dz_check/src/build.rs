@@ -53,6 +53,9 @@ pub(crate) struct BodyBuilder {
     unsafe_blocks: Vec<BlockId>,
     clones: Vec<ExprId>,
     method_keys: Vec<(ExprId, String)>,
+    /// Arguments that run in another order than they are passed in, by the arguments as
+    /// passed: the call is found by them when the body is finished ([`hir::Body::arg_orders`]).
+    arg_orders: Vec<(Vec<ExprId>, Vec<u32>)>,
     pub(crate) pack_param: Option<LocalId>,
     /// The closures checked in this body so far (spec §7.8).
     pub(crate) closures: Vec<hir::Body>,
@@ -92,6 +95,7 @@ impl BodyBuilder {
             pack_param: None,
             clones: Vec::new(),
             method_keys: Vec::new(),
+            arg_orders: Vec::new(),
             closures: Vec::new(),
             captures: 0,
             captured: Vec::new(),
@@ -108,6 +112,12 @@ impl BodyBuilder {
     /// Record which overload of a method name the call `e` reached (T-0017).
     pub(crate) fn mark_method_key(&mut self, e: ExprId, key: String) {
         self.method_keys.push((e, key));
+    }
+
+    /// Record that the arguments `args`, passed in that order, run in the order `order`
+    /// gives (spec §7.2): the call that passes them is found when the body is finished.
+    pub(crate) fn mark_arg_order(&mut self, args: Vec<ExprId>, order: Vec<u32>) {
+        self.arg_orders.push((args, order));
     }
 
     /// Record that `e` is a read written `a.clone()` (spec §6.3, D-0106).
@@ -321,6 +331,7 @@ impl BodyBuilder {
         self.params.retain(|l| l.index() < mark.locals);
         self.clones.retain(|e| e.index() < mark.exprs);
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
+        self.arg_orders.retain(|(args, _)| args.iter().all(|e| e.index() < mark.exprs));
     }
 
     /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose
@@ -380,6 +391,17 @@ impl BodyBuilder {
                 l.ty = l.ty.defaulted();
             }
         }
+        // Each recorded order, by the call that passes those arguments.
+        let mut arg_orders = Vec::new();
+        for (args, order) in &self.arg_orders {
+            let call = self
+                .exprs
+                .iter()
+                .position(|x| matches!(&x.kind, hir::ExprKind::Call { args: a, .. } if a == args));
+            if let Some(i) = call {
+                arg_orders.push((ExprId(i as u32), order.clone()));
+            }
+        }
         hir::Body {
             owner: self.owner,
             file: self.file,
@@ -397,6 +419,7 @@ impl BodyBuilder {
             unsafe_blocks: self.unsafe_blocks,
             clones: self.clones,
             method_keys: self.method_keys,
+            arg_orders,
             pack_param: self.pack_param,
             closures: self.closures,
             captures: self.captures,

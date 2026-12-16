@@ -1,0 +1,13 @@
+// Spec §6.4, §7.2 (D-0177): arguments passed by name run in the order they are written, and
+// are checked for moves in that order: `b: s` moves `s` before `a: s.clone()` reads it,
+// though `a` is passed first.
+// expect: DZ0401
+
+fn join(a: String, b: String) -> String {
+    return format!("{}{}", a, b)
+}
+
+fn main() {
+    let s = String("hello")
+    println!("{}", join(b: s, a: s.clone()))
+}

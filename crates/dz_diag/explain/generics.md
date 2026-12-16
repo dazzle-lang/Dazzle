@@ -855,27 +855,28 @@ fn main() {}
 
 ## DZ0558
 
-The parameters after a variadic one are passed by name, `scale = 3`, since a positional
-argument there would be taken as one more variadic one (spec §7.2). Only they are passed by
-name, each once, after the other arguments.
+An argument passed by name, `name: value`, must name one of the function's parameters, once,
+after the arguments passed by position (spec §7.2). A function value, a closure and a C
+parameter its header leaves unnamed have no names to pass by. The parameters after a variadic
+one are passed only by name, since a positional argument there would be one more variadic one.
 
 ```dz
-fn sum(xs: ..i32, scale: i32 = 1) -> i32 {
-    return xs.len as i32 * scale
+fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
+    return x + y * w
 }
 
 fn main() {
-    println!("{}", sum(1, 2, scael = 3))
+    println!("{}", rect(1, wdith: 3, y: 2))
 }
 ```
 
 ```dz
-fn sum(xs: ..i32, scale: i32 = 1) -> i32 {
-    return xs.len as i32 * scale
+fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
+    return x + y * w
 }
 
 fn main() {
-    println!("{}", sum(1, 2, scale = 3))
+    println!("{}", rect(1, w: 3, y: 2))
 }
 ```
 

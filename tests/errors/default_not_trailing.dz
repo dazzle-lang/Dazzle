@@ -41,5 +41,5 @@ fn trailing(a: i32, b: i32 = 2) -> i32 {
 
 fn main() {
     let t = Thing(1, 2)
-    println!("{} {} {} {} {}", early(1, 2), t.m(1, 2), t.t(1, 2), named(loc = 3), trailing(1))
+    println!("{} {} {} {} {}", early(1, 2), t.m(1, 2), t.t(1, 2), named(loc: 3), trailing(1))
 }

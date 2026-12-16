@@ -1045,7 +1045,15 @@ impl<'a> Flow<'a> {
                     },
                     _ => None,
                 };
-                for (i, a) in args.into_iter().enumerate() {
+                // In the order they run, which a call passing some by name may not pass them
+                // in (spec §7.2).
+                let ran: Vec<(usize, ExprId)> = match self.body.arg_order(e) {
+                    Some(order) if order.len() == args.len() => {
+                        order.iter().map(|&k| (k as usize, args[k as usize])).collect()
+                    }
+                    _ => args.into_iter().enumerate().collect(),
+                };
+                for (i, a) in ran {
                     self.value(a);
                     if freed == Some(i) {
                         if let Denotes::Owned(p) = self.denotes(a) {

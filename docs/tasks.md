@@ -436,12 +436,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (4 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
 - **[T-0655](tasks/T-0655-code-actions-where-there-no-error.md)** "Code actions where there is no error: add impl Drop, fill a complete switch" · feature, editor
 - **[T-0656](tasks/T-0656-signature-help-inside-macro-invocation-pattern.md)** "Signature help inside a macro invocation: the pattern, with the part the cursor is in" · feature, editor
+- **[T-0725](tasks/T-0725-editor-completes-call-parameter-names-name.md)** "The editor completes a call's parameter names, name: …" · feature, lsp
 
 ## M10 — Macros (4 open)
 
@@ -508,7 +509,6 @@ section, in its order. Other milestones' open tasks come after.
 
 ## none — not scheduled (16 open)
 
-- **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -524,3 +524,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
+- **[T-0727](tasks/T-0727-clone-passed-by-value-placed-in.md)** A clone passed by value is placed in a region the region check then refuses · bug, placement

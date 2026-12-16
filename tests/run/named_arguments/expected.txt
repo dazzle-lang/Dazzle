@@ -1,0 +1,12 @@
+default w
+1 2 10 5 box
+default w
+1 2 10 20 named
+say 4
+say 1
+say 2
+default w
+1 2 10 4 box
+hi+hi!
+4 8 12
+4 4 5 5

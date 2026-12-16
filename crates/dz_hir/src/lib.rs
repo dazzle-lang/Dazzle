@@ -226,6 +226,12 @@ pub struct Body {
     /// (`count#1`), where the call node carries only the name: an imported C++ method's
     /// casts at the boundary are its own (spec §15.2, T-0017).
     pub method_keys: Vec<(ExprId, String)>,
+    /// The calls whose arguments run in another order than the one they are passed in: the
+    /// call, and the indexes of its arguments in the order they run (spec §7.2). A call
+    /// passes its arguments in parameter order, and runs them in the order they are
+    /// written: `f(b: x(), a: y())` runs `x()` first, and passes it second. A default left
+    /// out runs after every argument given.
+    pub arg_orders: Vec<(ExprId, Vec<u32>)>,
     /// The pack parameter, `args: ..T` (spec §8.7), whose tuple C++ takes as one parameter
     /// per element and builds at the top of the body, so that the function is called, and
     /// taken as a value, with the elements as its arguments.
@@ -244,6 +250,12 @@ pub struct Body {
 }
 
 impl Body {
+    /// The order the arguments of the call `e` run in, when it is not the order they are
+    /// passed in ([`Body::arg_orders`]).
+    pub fn arg_order(&self, e: ExprId) -> Option<&[u32]> {
+        self.arg_orders.iter().find(|(c, _)| *c == e).map(|(_, o)| o.as_slice())
+    }
+
     /// Every span in the body, by where it is stored: what [`Body::relocate`] moves, and
     /// all of it, so a body moved to where its text now is points where a fresh check
     /// would (T-0023).

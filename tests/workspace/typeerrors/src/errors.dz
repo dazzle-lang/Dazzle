@@ -1127,13 +1127,45 @@ fn scaled(xs: ..i32, by: i32 = 1, needed: bool) -> usize {
 }
 
 fn bad_named_calls() -> usize {
-    let a = scaled(1, needed = true, bi = 2)
-    let b = scaled(1, by = 2, needed = true, by = 3)
-    let c = scaled(1, by = 2)
-    let d = scaled(1, needed = true, 2)
-    let e = adds(xs = 1)
-    variadic_default(n = 1)
+    let a = scaled(1, needed: true, bi: 2)
+    let b = scaled(1, by: 2, needed: true, by: 3)
+    let c = scaled(1, by: 2)
+    let d = scaled(1, needed: true, 2)
+    let e = adds(xs: 1)
+    variadic_default(n: 1)
     return a + b + c + d + e
+}
+
+// §7.2: DZ0558 — any parameter is passed by name, but only by a name it has, once, after
+// those passed by position; through a trait by the trait's name, and never to a function
+// value. DZ0504 — one with no default is passed one way or the other.
+fn placed(x: i32, y: i32, w: i32 = 10) -> i32 {
+    return x + y + w
+}
+
+trait Widens {
+    fn widen(&self, by: i32) -> i32
+}
+
+impl Widens for i32 {
+    fn widen(&self, step: i32) -> i32 {
+        return step
+    }
+}
+
+fn widens_through<T: Widens>(t: &T) -> i32 {
+    return t.widen(step: 1)
+}
+
+fn bad_names_anywhere() -> i32 {
+    let f = placed
+    let a = placed(1, q: 2)
+    let b = placed(x: 1, 2)
+    let c = placed(1, x: 2, y: 3)
+    let d = placed(w: 1)
+    let e = f(x: 1, y: 2, w: 3)
+    let n = 3
+    return a + b + c + d + e + n.widen(by: 1)
 }
 
 // §12.9: `format!`'s format string is a literal that fits its arguments, each of which
@@ -1166,9 +1198,9 @@ fn bad_pointer_formats(n: i32, p: ^i32) !-> i32 {
 
 fn bad_print_calls(s: Shade, o: i32?, p: ^^i32, xs: &[]i32) {
     println!("{} {} {}", s, o, p)
-    println!("{}", 1, allocator = 1)
-    let t = format!("{}", 1, colour = 2)
-    let u = format!("{}", 2, allocator = 2)
+    println!("{}", 1, allocator: 1)
+    let t = format!("{}", 1, colour: 2)
+    let u = format!("{}", 2, allocator: 2)
     print!("{}", u)
     print!("{}", t)
     print!()

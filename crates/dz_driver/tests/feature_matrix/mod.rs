@@ -147,12 +147,16 @@ pub fn each_of(xs: &[]i32, f: view fn(i32)) {
         f(x)
     }
 }
+
+pub fn place(x: i32, y: i32 = 2, z: i32 = 3) -> i32 {
+    return x * 100 + y * 10 + z
+}
 ";
 
 /// The names `DECLS` exports, for a selective import from the other module.
 pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_i32, some_i32, \
                            fails, take, keep, sum, add_to, pair, first_of, count_of, Counter, \
-                           apply, add3, Tag, Tagged, each_of";
+                           apply, add3, Tag, Tagged, each_of, place";
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
@@ -290,6 +294,11 @@ pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
     // A closure capturing a local by `&` and `r` by `&mut` (spec §7.8).
     ("closure_captures", "let k = 2\nlet xs = [1, 2, 3]\neach_of(xs, fn(x) { r += x * k })", 12),
     ("pack_call_and_spread", "let t = (1, 2)\nr = apply(add3, ..t, 3) + apply(add3, 4, 5, 6)", 21),
+    // Arguments passed by name, a default left out between them (spec §7.2, D-0177): of a
+    // function, a generic method and a constructor.
+    ("named_arguments", "r = place(1, z: 5) + place(z: 1, x: 2)", 346),
+    ("named_method_argument", "let c = Counter{ n: 1 }\nr = c.echo(v: 7)", 7),
+    ("named_constructor_argument", "let t = Tag(id: 4)\nr = t.id", 4),
 ];
 
 /// `(name, body, the one diagnostic it must produce)`.
@@ -331,6 +340,10 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("missing_field", "let t = Tagged{ n: 1 }\nr = t.n", "DZ0512"),
     ("unknown_method", "let p = Pt{ x: 1, y: 2 }\np.nope()", "DZ0520"),
     ("wrong_argument_count", "r = take()", "DZ0504"),
+    ("named_argument_unknown", "r = place(1, w: 2)", "DZ0558"),
+    ("named_argument_twice", "r = place(1, x: 2)", "DZ0558"),
+    ("positional_after_named", "r = place(x: 1, 2)", "DZ0558"),
+    ("named_argument_missing", "r = place(y: 1)", "DZ0504"),
     ("mutating_method_on_copy_binding", "let cs = [Counter{ n: 1 }]\nfor c in cs {\n    c.bump()\n}", "DZ0507"),
     ("mut_reference_to_immutable", "let q = 1\nadd_to(&mut q, 1)", "DZ0507"),
     ("break_to_unknown_label", "for i in 0..2 {\n    r += i\n    break nowhere\n}", "DZ0550"),

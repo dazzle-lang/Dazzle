@@ -4579,6 +4579,34 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// The arguments of a call, in order: each evaluated before the next lifts anything.
     fn args_in_order(&mut self, args: &[ExprId]) -> Vec<Expr> {
+        // A call that passes some by name runs them as they are written, and passes them in
+        // the order of its parameters (spec §7.2).
+        if let Some(order) = self.run_order(args) {
+            let ran: Vec<ExprId> = order.iter().map(|&k| args[k as usize]).collect();
+            let vals = self.args_as_listed(&ran);
+            let mut out: Vec<Option<Expr>> = vec![None; args.len()];
+            for (&k, v) in order.iter().zip(vals) {
+                out[k as usize] = Some(v);
+            }
+            return out.into_iter().map(|v| v.unwrap_or(Expr::raw("0"))).collect();
+        }
+        self.args_as_listed(args)
+    }
+
+    /// The order a call's arguments `args` run in, where it is not the order they are passed
+    /// in ([`hir::Body::arg_orders`]): found by the call that passes exactly these.
+    fn run_order(&self, args: &[ExprId]) -> Option<Vec<u32>> {
+        if args.is_empty() {
+            return None;
+        }
+        let (_, order) = self.body.arg_orders.iter().find(|(c, _)| {
+            matches!(&self.body.expr(*c).kind, ExprKind::Call { args: a, .. } if a == args)
+        })?;
+        (order.len() == args.len()).then(|| order.clone())
+    }
+
+    /// `args` evaluated in the order they are listed.
+    fn args_as_listed(&mut self, args: &[ExprId]) -> Vec<Expr> {
         // A pack's spread and copies are entries of their own (spec §8.7).
         let items = self.flat_items(args);
         let tys: Vec<Ty> = items.iter().map(|it| self.item_ty(it)).collect();

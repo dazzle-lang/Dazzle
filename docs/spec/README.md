@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.4.1 (released 2026-12-12), revision 293
+**Version:** 0.4.1 (released 2026-12-12), revision 294
 **Status:** Dazzle programs compile to C and run. They own, move and drop their resources
 deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,
 §22), and get their memory where the compiler places it (§14.6). The language has generics,

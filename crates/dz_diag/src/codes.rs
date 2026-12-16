@@ -104,6 +104,9 @@ pub const BITWISE_IN_COMPARISON: &str = "DZ0222";
 /// `f@(i32)(7)`: §15.3's choice of a C++ overload by its signature, which is not built. The
 /// signature is stepped over, so nothing after it is out of step (T-0632).
 pub const OVERLOAD_SIGNATURE_NOT_BUILT: &str = "DZ0223";
+/// `f(scale = 2)`: an argument passed by name written with `=`, the spelling before r294. It
+/// is `scale: 2`, as a struct literal writes a field (spec §7.2, D-0177); the fix writes it.
+pub const NAMED_ARG_EQUALS: &str = "DZ0224";
 
 // --- DZ00xx: projects and manifests --------------------------------------------
 
@@ -490,10 +493,11 @@ pub const MISSING_BODY: &str = "DZ0556";
 /// (spec §8.1, §7.3). A trait's method may have them since D-0108; calling one through a
 /// trait object is `DZ0589`.
 pub const GENERIC_METHOD_NOT_ALLOWED: &str = "DZ0557";
-/// An argument passed by name — `scale = 2` — that does not fit: the call's function
-/// has no parameter of that name after a variadic one, the name is given twice, a
-/// positional argument follows it, or the call is not to a function at all (spec §7.2).
-/// Also a parameter after a variadic one that a call leaves out with no default.
+/// An argument passed by name — `scale: 2` — that does not fit: the call's function has no
+/// parameter of that name, or one before its variadic parameter, the parameter is given
+/// twice, a positional argument follows it, or what is called has no names: a function
+/// value, a closure, a C parameter its header leaves unnamed (spec §7.2). Also a parameter
+/// after a variadic one left out with no default. `scale = 2` is `DZ0224`.
 pub const BAD_NAMED_ARG: &str = "DZ0558";
 /// A union method named `kind`, which every union already has (spec §7.5).
 pub const RESERVED_UNION_METHOD: &str = "DZ0559";

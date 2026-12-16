@@ -1,0 +1,24 @@
+// Spec §6.4, §7.2 (D-0177): written so that each reads before it moves, arguments passed by
+// name are accepted in any order, though the parameter moved from comes first.
+// expect: (none)
+
+fn join(a: String, b: String) -> String {
+    return format!("{}{}", a, b)
+}
+
+struct Pair {
+    pub a: String
+    pub b: String
+    pub Pair(a: String, b: String) {
+        self.a = a
+        self.b = b
+    }
+}
+
+fn main() {
+    let s = String("hello")
+    println!("{}", join(b: s.clone(), a: s))
+    let t = String("bye")
+    let p = Pair(b: t.clone(), a: t)
+    println!("{} {}", p.a, p.b)
+}

@@ -187,8 +187,8 @@ fn drain<view T: Iterate>(mut it: T, mut left: i32) {}
 fn note(fmt: str, args: ..&Format, level: i32 = 0, loc: SourceLocation = #location) {}
 
 fn named() {
-    note("{} {}", 1, 2, level = 3)
-    note("x", loc = here(), level = 1 + 2)
+    note("{} {}", 1, 2, level: 3)
+    note("x", loc: here(), level: 1 + 2)
 }
 
 /// Field tags: free-form text for reflection (spec §13.1).

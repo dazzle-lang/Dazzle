@@ -174,26 +174,52 @@ D-0111). (D-0056)
 
 ### Arguments passed by name
 
-The parameters after a variadic one cannot be reached by position, since every positional
-argument there is one more variadic argument. So they are passed **by name**, `name =
-value`, after all the others:
+**Any parameter may be passed by name, `name: value`**, as a struct literal writes a field
+(§7.3). A call of many numbers or flags then says what each is, and a default can be left out
+wherever it is:
+
+```dz
+fn rect(x: i32, y: i32, w: i32 = 10, h: i32 = 20, color: Color = WHITE) { … }
+
+rect(1, 2)                            // w, h and color by their defaults
+rect(1, 2, h: 5)                      // w by its default
+rect(y: 2, x: 1, color: RED)          // any order
+```
+
+- **Those passed by position come first, then those passed by name, in any order.** Each of
+  these is an error (`DZ0558`): a positional argument after a named one, a name the function
+  does not have, and a parameter passed twice, by position and by name or by name twice.
+- **One with a default may be left out**, whichever others are given; its default is
+  evaluated at the call, as any default is. One with no default must be passed, by position
+  or by name (`DZ0504`). A declaration's defaults are still trailing (`DZ0921`).
+- **Arguments run in the order they are written**, as a struct literal's fields do, and are
+  passed in the order of the parameters; a default left out runs after every argument given.
+  `rect(h: f(), x: g(), y: 0)` calls `f` before `g`. A move is checked in that order too:
+  `join(b: s.clone(), a: s)` reads `s` before it moves it.
+- **Through a trait, a method's parameters are the trait's names; on the type, its
+  implementation's.** With `fn area(&self, scale: i32)` in the trait and `fn area(&self,
+  factor: i32)` in its `impl`, `t.area(scale: 2)` is the call through `t: &T` where `T: Shape`
+  or `t: &Shape`, and `sq.area(factor: 2)` the call on the type itself.
+- **The names choose among a type's constructors**, as the count and types of the arguments
+  do (§7.3): `Box2(side: 5)` and `Box2(h: 3, w: 4)` call different ones.
+- **A function value, a closure and a C parameter its header leaves unnamed have no names**
+  (`DZ0558`); pass them by position. The import calls an unnamed C parameter `arg0`, `arg1`,
+  … so that it can be shown (§15.2), and that is not a name to pass it by.
+- **A public function's parameter names are part of its interface**: renaming one breaks a
+  caller that names it.
+
+**The parameters after a variadic one are passed only by name**, since every positional
+argument there is one more variadic argument:
 
 ```dz
 fn total(xs: ..i32, scale: i32 = 1, loc: SourceLocation = #location) -> i32 { … }
 
-total(1, 2, 3)                        // scale = 1, loc = this line
-total(1, 2, scale = 10)
-total(loc = here, scale = 2)          // any order; no variadic arguments at all
+total(1, 2, 3)                        // scale is 1, loc this line
+total(1, 2, scale: 10)
+total(loc: here, scale: 2)            // no variadic arguments at all
 ```
 
-- **Only these parameters are passed by name, and only by name.** Each of these is an error
-  (`DZ0558`): naming any other parameter, passing a name to a function with no variadic
-  parameter, a name the function does not have, a name given twice, and a positional
-  argument after a named one.
-- **One with a default may be left out**, whichever others are given; its default is
-  evaluated at the call, as any default is. One with no default must be passed (`DZ0558`).
-- **`name = value` is a name only inside an argument list.** Assignment is a statement, never
-  an expression, so the two cannot be confused. (D-0072)
+The parameters before the variadic one are passed by position. (D-0072, D-0177)
 
 ### `extern fn`
 

@@ -5817,8 +5817,8 @@ impl<'a, 'c> Body<'a, 'c> {
                     name.span,
                     format!("`{}` is passed by name, and nothing here takes it", name.name),
                     "not a parameter passed by name",
-                    "only a parameter after a variadic one is passed by name; pass this one by \
-                     position (spec §7.2)",
+                    "only a call of a function, a method or a constructor takes an argument by \
+                     name: pass this one by position (spec §7.2)",
                 );
                 // Reported once: an error type matches whatever the argument was wanted as.
                 self.expr(value, None);
@@ -8207,9 +8207,27 @@ impl<'a, 'c> Body<'a, 'c> {
         let positional = args.iter().take_while(|a| !matches!(a.kind, ExprKind::Named { .. }));
         let positional: Vec<&Expr> = positional.collect();
         let n = positional.len();
+        // The names passed, which a candidate must have, past those given by position, and
+        // with them every parameter it has no default for (spec §7.2).
+        let names: Vec<&str> = args[n..]
+            .iter()
+            .filter_map(|a| match &a.kind {
+                ExprKind::Named { name, .. } => Some(name.name.as_str()),
+                _ => None,
+            })
+            .collect();
         let takes = |s: &FnSig| match s.variadic {
             Some(v) => n >= v,
-            None => s.required() <= n && n <= s.params.len(),
+            None if names.is_empty() => s.required() <= n && n <= s.params.len(),
+            None => {
+                let at = |m: &str| s.params.iter().position(|p| p.name == m);
+                n <= s.params.len()
+                    && names.iter().all(|m| at(m).is_some_and(|k| k >= n))
+                    && s.params
+                        .iter()
+                        .enumerate()
+                        .all(|(k, p)| k < n || p.has_default || names.contains(&p.name.as_str()))
+            }
         };
         let by_count: Vec<usize> = (0..ctors.len()).filter(|&i| takes(&ctors[i])).collect();
         if by_count.len() <= 1 {
@@ -8634,14 +8652,17 @@ impl<'a, 'c> Body<'a, 'c> {
             // types come from where it is passed, and its result, when it writes none, from
             // its body, `it.map(fn(x) { return x * 2 })` solving `U` (spec §7.8, §8.1).
             let is_closure = |a: &Expr| matches!(a.kind, ExprKind::Closure(_));
-            for (a, p) in args.iter().zip(&sig.params) {
+            let paired = paired_args(sig, args);
+            for &(a, k) in &paired {
+                let p = &sig.params[k];
                 if !p.ty.has_params() || is_closure(a) {
                     continue;
                 }
                 let actual = self.expr_quiet(a);
                 unify(&p.ty, &actual.defaulted(), &mut map);
             }
-            for (a, p) in args.iter().zip(&sig.params) {
+            for &(a, k) in &paired {
+                let p = &sig.params[k];
                 if !p.ty.has_params() || !is_closure(a) {
                     continue;
                 }
@@ -9034,7 +9055,12 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let mut found: Vec<(SymbolId, FnSig)> = Vec::new();
         for (idx, r, _) in self.cx.table.impls_for(peeled) {
-            let written = self.cx.table.impls()[idx].methods.contains_key(&name.name);
+            let own = self.cx.table.impls()[idx].methods.get(&name.name);
+            let written = own.is_some();
+            // Called on the type, the method is the implementation's, and its parameters
+            // are passed by the names it gives them (spec §7.2).
+            let own_names: Option<Vec<String>> =
+                own.map(|m| m.params.iter().map(|p| p.name.clone()).collect());
             let default = self
                 .cx
                 .table
@@ -9044,7 +9070,12 @@ impl<'a, 'c> Body<'a, 'c> {
             if !written && !default {
                 continue;
             }
-            if let Some(sig) = self.cx.table.trait_method(&r, peeled, &name.name) {
+            if let Some(mut sig) = self.cx.table.trait_method(&r, peeled, &name.name) {
+                if let Some(names) = own_names.filter(|n| n.len() == sig.params.len()) {
+                    for (p, n) in sig.params.iter_mut().zip(names) {
+                        p.name = n;
+                    }
+                }
                 found.push((r.trait_sym, sig));
             }
         }
@@ -10864,6 +10895,9 @@ impl<'a, 'c> Body<'a, 'c> {
         if self.has_tuple_spread(args) {
             return self.check_spread_args(sig, args, span, name);
         }
+        if args.iter().any(|a| matches!(a.kind, ExprKind::Named { .. })) {
+            return self.check_named_call(sig, args, span, name);
+        }
         let required = sig.required();
         let total = sig.params.len();
         if args.len() < required || args.len() > total {
@@ -10882,52 +10916,226 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let mut ids = Vec::with_capacity(args.len());
         for (a, p) in args.iter().zip(&sig.params) {
-            // C says this pointer is never null, and may read it without looking: `null`
-            // is undefined behaviour there (spec §15.2, T-0378).
-            if p.nonnull && matches!(a.kind, ExprKind::Null) {
-                self.cx.error_help(
-                    codes::NULL_TO_NONNULL,
-                    a.span,
-                    format!("`{name}` says its `{}` is never null", p.name),
-                    "`null` where C wants a pointer",
-                    "the header marks the parameter `nonnull` or `_Nonnull`, so C reads it \
-                     without checking; pass a pointer to something (spec §15.2)",
-                );
-            }
-            let want = self.subst(&p.ty);
-            let id = self.argument(a, &want);
-            if let Some(why) = &sig.text_unsafe {
-                if matches!(want, Ty::CStr | Ty::RawCStr) && !self.static_text(a, id) {
-                    let lives = "A literal, a `const &cstr` or a recipe's `static_text` lives as \
-                                 long as the program and is safe to pass";
-                    let help = match why {
-                        ForeignUnsafe::Unvouched { recipe } => format!(
-                            "C is given a pointer to the text, and `[cpp.libs.{recipe}]` does \
-                             not say whether `{name}` keeps it past the call; this text dies \
-                             before the program does. Once you know, write `keeps = […]` in \
-                             that recipe naming the functions that keep a pointer, `keeps = []` \
-                             if none do; or wrap this call in `unsafe {{ … }}`. {lives} \
-                             (spec §15.2)"
-                        ),
-                        ForeignUnsafe::Keeps { recipe } => format!(
-                            "`[cpp.libs.{recipe}]` lists `{name}` in `keeps`: it holds the \
-                             pointer to this text past the call, and the text dies before the \
-                             program does. Pass text that lives as long as the program, or \
-                             wrap the call in `unsafe {{ … }}` and keep the text alive as long \
-                             as C uses it. {lives} (spec §15.2)"
-                        ),
-                    };
-                    self.require_unsafe_because(
-                        a.span,
-                        &format!("passing this text to `{name}`"),
-                        help,
-                    );
-                }
-            }
-            ids.push(id);
+            ids.push(self.param_arg(sig, p, a, name));
         }
         for a in args.iter().skip(sig.params.len()) {
             ids.push(self.expr(a, None).id);
+        }
+        ids
+    }
+
+    /// One argument `a` of a call of `name`, checked as its parameter `p` takes it.
+    fn param_arg(&mut self, sig: &FnSig, p: &crate::ParamSig, a: &Expr, name: &str) -> hir::ExprId {
+        // C says this pointer is never null, and may read it without looking: `null`
+        // is undefined behaviour there (spec §15.2, T-0378).
+        if p.nonnull && matches!(a.kind, ExprKind::Null) {
+            self.cx.error_help(
+                codes::NULL_TO_NONNULL,
+                a.span,
+                format!("`{name}` says its `{}` is never null", p.name),
+                "`null` where C wants a pointer",
+                "the header marks the parameter `nonnull` or `_Nonnull`, so C reads it \
+                 without checking; pass a pointer to something (spec §15.2)",
+            );
+        }
+        let want = self.subst(&p.ty);
+        let id = self.argument(a, &want);
+        if let Some(why) = &sig.text_unsafe {
+            if matches!(want, Ty::CStr | Ty::RawCStr) && !self.static_text(a, id) {
+                let lives = "A literal, a `const &cstr` or a recipe's `static_text` lives as \
+                             long as the program and is safe to pass";
+                let help = match why {
+                    ForeignUnsafe::Unvouched { recipe } => format!(
+                        "C is given a pointer to the text, and `[cpp.libs.{recipe}]` does \
+                         not say whether `{name}` keeps it past the call; this text dies \
+                         before the program does. Once you know, write `keeps = […]` in \
+                         that recipe naming the functions that keep a pointer, `keeps = []` \
+                         if none do; or wrap this call in `unsafe {{ … }}`. {lives} \
+                         (spec §15.2)"
+                    ),
+                    ForeignUnsafe::Keeps { recipe } => format!(
+                        "`[cpp.libs.{recipe}]` lists `{name}` in `keeps`: it holds the \
+                         pointer to this text past the call, and the text dies before the \
+                         program does. Pass text that lives as long as the program, or \
+                         wrap the call in `unsafe {{ … }}` and keep the text alive as long \
+                         as C uses it. {lives} (spec §15.2)"
+                    ),
+                };
+                self.require_unsafe_because(
+                    a.span,
+                    &format!("passing this text to `{name}`"),
+                    help,
+                );
+            }
+        }
+        id
+    }
+
+    /// A call that passes arguments by name, `draw(x: 1, y: 2, color: RED)` (spec §7.2):
+    /// those by position first, then those by name in any order; a parameter with a default
+    /// may be left out anywhere. The arguments are checked in the order they are written,
+    /// which is the order they run in, and passed in the order of the parameters; a default
+    /// left out runs after every argument given.
+    fn check_named_call(
+        &mut self,
+        sig: &FnSig,
+        args: &[Expr],
+        span: Span,
+        name: &str,
+    ) -> Vec<hir::ExprId> {
+        let total = sig.params.len();
+        // Each parameter's argument: where it is written, and what it was checked as.
+        let mut given: Vec<Option<(usize, hir::ExprId)>> = vec![None; total];
+        let mut named_yet = false;
+        let mut too_many = false;
+        // A call refused for how it names or places an argument is not also told what it
+        // left out: that is most often the argument it got wrong.
+        let mut refused = false;
+        for (w, a) in args.iter().enumerate() {
+            let ExprKind::Named { name: pname, value } = &a.kind else {
+                if named_yet {
+                    refused = true;
+                    self.cx.error_help(
+                        codes::BAD_NAMED_ARG,
+                        a.span,
+                        "an argument without a name after one with a name",
+                        "positional argument after a named one",
+                        "arguments passed by position come first, then those passed by name: \
+                         pass this one before them, or by name (spec §7.2)",
+                    );
+                    self.expr(a, None);
+                } else if w >= total {
+                    refused = true;
+                    if !too_many {
+                        too_many = true;
+                        self.cx.error(
+                            codes::WRONG_ARG_COUNT,
+                            a.span,
+                            format!(
+                                "`{name}` takes {total} {}, and this passes more by position",
+                                plural(total, "argument")
+                            ),
+                            "one too many",
+                        );
+                    }
+                    self.expr(a, None);
+                } else {
+                    let id = self.param_arg(sig, &sig.params[w], a, name);
+                    given[w] = Some((w, id));
+                }
+                continue;
+            };
+            named_yet = true;
+            let k = sig.params.iter().position(|p| p.name == pname.name);
+            if let Some(k) = k.filter(|&k| unnamed_in_c(sig, k)) {
+                refused = true;
+                self.cx.error_help(
+                    codes::BAD_NAMED_ARG,
+                    pname.span,
+                    format!("`{name}`'s header gives its parameter `{}` no name", pname.name),
+                    "a parameter C does not name",
+                    format!(
+                        "`{}` is what Dazzle calls it, so that it can be shown; pass it by \
+                         position, as argument {} (spec §7.2, §15.2)",
+                        pname.name,
+                        k + 1
+                    ),
+                );
+                self.expr(value, None);
+                continue;
+            }
+            let Some(k) = k else {
+                let names: Vec<String> = (0..total)
+                    .filter(|&k| !sig.params[k].name.is_empty() && !unnamed_in_c(sig, k))
+                    .map(|k| format!("`{}`", sig.params[k].name))
+                    .collect();
+                let help = if names.is_empty() {
+                    format!(
+                        "`{name}`'s parameters have no names: pass them by position (spec §7.2)"
+                    )
+                } else {
+                    format!("`{name}` takes {} (spec §7.2)", names.join(", "))
+                };
+                refused = true;
+                self.cx.error_help(
+                    codes::BAD_NAMED_ARG,
+                    pname.span,
+                    format!("`{name}` has no parameter `{}`", pname.name),
+                    "no such parameter",
+                    help,
+                );
+                self.expr(value, None);
+                continue;
+            };
+            let id = self.param_arg(sig, &sig.params[k], value, name);
+            if let Some((before, _)) = given[k] {
+                refused = true;
+                let by = if matches!(args[before].kind, ExprKind::Named { .. }) {
+                    "already passed by name"
+                } else {
+                    "already passed by position"
+                };
+                self.cx.error(
+                    codes::BAD_NAMED_ARG,
+                    pname.span,
+                    format!("`{}` is passed twice", pname.name),
+                    by,
+                );
+                continue;
+            }
+            given[k] = Some((w, id));
+        }
+        let missing: Vec<String> = (0..total)
+            .filter(|&k| given[k].is_none() && !sig.params[k].has_default)
+            .map(|k| format!("`{}`", sig.params[k].name))
+            .collect();
+        if !missing.is_empty() && !refused {
+            let first = sig.params[(0..total)
+                .find(|&k| given[k].is_none() && !sig.params[k].has_default)
+                .unwrap_or(0)]
+            .name
+            .clone();
+            self.cx.error_help(
+                codes::WRONG_ARG_COUNT,
+                span,
+                format!("`{name}` needs {}", missing.join(" and ")),
+                format!("no `{first}`"),
+                format!(
+                    "{} no default: pass {} by position or by name, `{first}: …` (spec §7.2)",
+                    if missing.len() == 1 { "it has" } else { "they have" },
+                    if missing.len() == 1 { "it" } else { "each" },
+                ),
+            );
+        }
+        // Passed in parameter order, up to the last one given; one left out between is its
+        // default, written where the call is.
+        let end = given.iter().rposition(Option::is_some).map_or(0, |l| l + 1);
+        let mut ids = Vec::with_capacity(end);
+        let mut written: Vec<(usize, u32)> = Vec::with_capacity(end);
+        for (k, g) in given.iter().enumerate().take(end) {
+            match g {
+                Some((w, id)) => {
+                    ids.push(*id);
+                    written.push((*w, k as u32));
+                }
+                None => {
+                    let ty = self.subst(&sig.params[k].ty);
+                    let kind = if sig.params[k].has_default {
+                        hir::ExprKind::DefaultArg(k)
+                    } else {
+                        hir::ExprKind::Error
+                    };
+                    let ty = if sig.params[k].has_default { ty } else { Ty::Error };
+                    ids.push(self.hir.expr(span, ty, kind).id);
+                    written.push((usize::MAX, k as u32));
+                }
+            }
+        }
+        // The order they run in: as written, and the defaults after them, in theirs.
+        written.sort_by_key(|&(w, k)| (w, k));
+        let order: Vec<u32> = written.into_iter().map(|(_, k)| k).collect();
+        if order.iter().enumerate().any(|(i, &k)| i as u32 != k) {
+            self.hir.mark_arg_order(ids.clone(), order);
         }
         ids
     }
@@ -11248,9 +11456,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 codes::BAD_NAMED_ARG,
                 span,
                 format!("`{fname}` needs `{}` passed by name", kw[k].name),
-                format!("no `{} = …`", kw[k].name),
+                format!("no `{}: …`", kw[k].name),
                 format!(
-                    "it comes after the variadic parameter and has no default — add `{} = …` \
+                    "it comes after the variadic parameter and has no default — add `{}: …` \
                      (spec §7.2)",
                     kw[k].name
                 ),
@@ -14925,6 +15133,32 @@ fn instantiate_self(sig: &FnSig, self_ty: &Ty) -> FnSig {
         ret: sub(&sig.ret),
         ..sig.clone()
     }
+}
+
+/// Whether `sig`'s parameter `k` is one its C header gives no name, which the import calls
+/// `arg0`, `arg1`, …: an argument is never passed to it by that name (spec §7.2). A header
+/// that names its third parameter `arg2` is taken to have named none.
+fn unnamed_in_c(sig: &FnSig, k: usize) -> bool {
+    sig.kills_unknown && sig.params[k].name == format!("arg{k}")
+}
+
+/// Each argument of a call with the index of the parameter it is passed to: by position,
+/// then by name (spec §7.2), a named one as its value. One no parameter takes is left out,
+/// for checking the call to report.
+fn paired_args<'e>(sig: &FnSig, args: &'e [Expr]) -> Vec<(&'e Expr, usize)> {
+    let mut out = Vec::with_capacity(args.len());
+    for (i, a) in args.iter().enumerate() {
+        match &a.kind {
+            ExprKind::Named { name, value } => {
+                if let Some(k) = sig.params.iter().position(|p| p.name == name.name) {
+                    out.push((&**value, k));
+                }
+            }
+            _ if i < sig.params.len() => out.push((a, i)),
+            _ => {}
+        }
+    }
+    out
 }
 
 pub(crate) fn plural(n: usize, word: &str) -> String {

@@ -2083,7 +2083,14 @@ impl Analysis<'_> {
         if let Some(recv) = recv {
             self.held.push(recv);
         }
-        for arg in args {
+        // In the order they run, which a call passing some by name may not pass them in
+        // (spec §7.2): each is held from when it runs.
+        let order: Vec<usize> = match self.body.arg_order(expression) {
+            Some(o) if o.len() == args.len() => o.iter().map(|&k| k as usize).collect(),
+            _ => (0..args.len()).collect(),
+        };
+        for &k in &order {
+            let arg = &args[k];
             let mut value = self.expr(*arg);
             // A clone is copied as its argument runs (spec §6.3, D-0106): what a later
             // argument kills of the place it read is no longer its, so `f(s.clone(), s)` is
@@ -2101,6 +2108,14 @@ impl Analysis<'_> {
         let mut held = self.held.split_off(held_start).into_iter();
         let recv = if has_recv { held.next() } else { None };
         let mut values = held.collect::<Vec<_>>();
+        // Back in the order they are passed, as the rest reads them.
+        if order.iter().enumerate().any(|(i, &k)| i != k) {
+            let mut passed: Vec<Value> = (0..values.len()).map(|_| Value::default()).collect();
+            for (v, &k) in values.into_iter().zip(&order) {
+                passed[k] = v;
+            }
+            values = passed;
+        }
         self.arrays_as_slices(callee, args, expression, &mut values);
         // A call given a `&mut` to the handle of a watched guard may replace it, which no
         // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).

@@ -199,7 +199,7 @@ postfix       = primary { "." ( ident [ generic_args ] | int_literal )   (* `t.0
                         | "^" } ;                             (* dereference, §5.2 *)
 generic_args  = "<" type { "," type } [ "," ] ">" ;
 args          = arg { "," arg } [ "," ] ;
-arg           = [ ident "=" ] expr ;                          (* by name, §7.2 *)
+arg           = [ ident ":" ] expr ;                          (* by name, §7.2 *)
 
 primary       = literal | "none" | "null"
               | path_expr [ struct_body ]                     (* a struct literal, §7.3 *)

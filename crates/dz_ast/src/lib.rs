@@ -1075,9 +1075,8 @@ pub enum ExprKind {
     /// `max!(a, b)` — replaced by its expansion before resolution (spec §12.5).
     MacroCall(MacroCall),
     Tuple(Vec<Expr>),
-    /// `scale = 10` — an argument passed by name. Parsed only inside a
-    /// call's argument list; only a parameter after a variadic one is passed this way
-    /// (spec §7.2).
+    /// `scale: 10` — an argument passed by name. Parsed only inside a call's argument
+    /// list (spec §7.2).
     Named {
         name: Ident,
         value: Box<Expr>,

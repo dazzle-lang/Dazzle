@@ -598,3 +598,28 @@ fn main() {
     println!("{}", describe(7))
 }
 ```
+
+## DZ0224
+
+An argument passed by name is written `name: value`, as a struct literal writes a field
+(spec §7.2): `name = value` was its spelling before. `dz fix` writes the `:`.
+
+```dz
+fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
+    return x + y * w
+}
+
+fn main() {
+    println!("{}", rect(1, 2, w = 3))
+}
+```
+
+```dz
+fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
+    return x + y * w
+}
+
+fn main() {
+    println!("{}", rect(1, 2, w: 3))
+}
+```

@@ -1,0 +1,80 @@
+// Any parameter passed by name, `name: value`, as a struct literal writes a field (spec §7.2):
+// after those passed by position, in any order, a default left out anywhere. They run in the
+// order they are written and are passed in the order of the parameters; a default left out
+// runs after them. Through a trait, by the trait's names; on the type, by its own. The names
+// choose among a type's constructors.
+
+fn say(n: i32) -> i32 {
+    println!("say {}", n)
+    return n
+}
+
+fn noted(w: i32) -> i32 {
+    println!("default w")
+    return w
+}
+
+fn rect(x: i32, y: i32, w: i32 = noted(10), h: i32 = 20, label: &str = "box") -> String {
+    return format!("{} {} {} {} {}", x, y, w, h, label)
+}
+
+struct Joined {
+    pub a: String
+    pub b: String
+    pub Joined(a: String, b: String) {
+        self.a = a
+        self.b = b
+    }
+}
+
+trait Shape {
+    fn area(&self, scale: i32) -> i32
+}
+
+struct Sq {
+    pub side: i32
+}
+
+impl Shape for Sq {
+    fn area(&self, factor: i32) -> i32 {
+        return self.side * self.side * factor
+    }
+}
+
+fn through<T: Shape>(t: &T) -> i32 {
+    return t.area(scale: 2)
+}
+
+fn through_dyn(t: &Shape) -> i32 {
+    return t.area(scale: 3)
+}
+
+struct Box2 {
+    pub w: i32
+    pub h: i32
+    pub Box2(w: i32, h: i32) {
+        self.w = w
+        self.h = h
+    }
+    pub Box2(side: i32) {
+        self.w = side
+        self.h = side
+    }
+    pub fn moved(&self, dw: i32 = 0, dh: i32 = 0) -> Box2 {
+        return Box2(w + dw, h + dh)
+    }
+}
+
+fn main() {
+    println!("{}", rect(1, 2, h: 5))
+    println!("{}", rect(y: 2, x: 1, label: "named"))
+    println!("{}", rect(h: say(4), x: say(1), y: say(2)))
+    let s = String("hi")
+    let j = Joined(b: format!("{}!", s), a: s)
+    println!("{}+{}", j.a, j.b)
+    let q = Sq{ side: 2 }
+    println!("{} {} {}", q.area(factor: 1), through(&q), through_dyn(&q))
+    let a = Box2(h: 3, w: 4).moved(dh: 1)
+    let b = Box2(side: 5)
+    println!("{} {} {} {}", a.w, a.h, b.w, b.h)
+}

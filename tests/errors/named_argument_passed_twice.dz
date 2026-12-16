@@ -1,0 +1,11 @@
+// expect: DZ0558
+//
+// Each parameter takes one argument: `w` is given by position and again by name (spec §7.2).
+
+fn area(w: i32, h: i32) -> i32 {
+    return w * h
+}
+
+fn main() {
+    let _ = area(2, w: 3)
+}

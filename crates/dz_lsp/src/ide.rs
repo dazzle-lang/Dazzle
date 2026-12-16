@@ -3426,9 +3426,13 @@ pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signatu
             _ => {}
         }
     }
-    // `name = …`: an argument passed by name, which is that parameter wherever it is.
+    // `name: …`: an argument passed by name, which is that parameter wherever it is
+    // (spec §7.2); `name = …`, the spelling before, is still read here while it is fixed.
     let named = arg_start.and_then(|i| match (tokens.get(i), tokens.get(i + 1)) {
-        (Some(n), Some(eq)) if n.kind == TokenKind::Ident && eq.kind == TokenKind::Eq => {
+        (Some(n), Some(sep))
+            if n.kind == TokenKind::Ident
+                && matches!(sep.kind, TokenKind::Colon | TokenKind::Eq) =>
+        {
             Some(text[n.span.start as usize..n.span.end as usize].to_owned())
         }
         _ => None,

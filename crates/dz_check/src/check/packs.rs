@@ -753,6 +753,37 @@ impl Body<'_, '_> {
         args: &[Expr],
         span: Span,
     ) -> Vec<hir::ExprId> {
+        // A function value's parameters have no names (spec §7.2): said once for the call,
+        // and the values then checked as if passed by position.
+        let first_named = args.iter().find_map(|a| match &a.kind {
+            ExprKind::Named { name, .. } => Some(name.clone()),
+            _ => None,
+        });
+        let unnamed: Vec<Expr>;
+        let args = match first_named {
+            Some(name) => {
+                self.cx.error_help(
+                    codes::BAD_NAMED_ARG,
+                    name.span,
+                    format!(
+                        "`{}` is passed by name, and a function value takes no names",
+                        name.name
+                    ),
+                    "a function value's parameters have no names",
+                    "its type lists only types, and a closure's names are its own: pass the \
+                     arguments by position (spec §7.2)",
+                );
+                unnamed = args
+                    .iter()
+                    .map(|a| match &a.kind {
+                        ExprKind::Named { value, .. } => (**value).clone(),
+                        _ => a.clone(),
+                    })
+                    .collect();
+                &unnamed[..]
+            }
+            None => args,
+        };
         let slots = self.slots(args, true);
         if params.len() != slots.len() {
             let (want, got) = (params.len(), slots.len());

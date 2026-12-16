@@ -82,9 +82,9 @@ fn main() {
 
     // Named arguments after a variadic one.
     println!("{}", total("a", 1, 2, 3))
-    println!("{}", total("b", 1, 2, scale = 10))
-    println!("{}", total("c", offset = 5))
-    println!("{}", total("d", 4, offset = 1, scale = 3))
+    println!("{}", total("b", 1, 2, scale: 10))
+    println!("{}", total("c", offset: 5))
+    println!("{}", total("d", 4, offset: 1, scale: 3))
 
     // Anything with `Format` is written straight to the stream, a type's own included,
     // through a reference too, and a `String` as it is.
