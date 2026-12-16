@@ -2830,9 +2830,10 @@ impl Walker {
     unsafe fn typedef(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let under = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(c));
-        // `typedef void (*GLADloadfunc)(const char*)`: the `fn` type it names (T-0094).
+        // `typedef void (*GLADloadfunc)(const char*)`: the `fn` type it names (T-0094), its
+        // parameters as written, so one taking a `va_list` is left out (T-0709).
         if under.kind == CXType_Pointer {
-            if let ty @ CType::Fn { .. } = self.map_type(under) {
+            if let ty @ CType::Fn { .. } = self.map_type(clang_getTypedefDeclUnderlyingType(c)) {
                 if self.claim(&name) {
                     self.push_at(c, name, loc, DeclKind::FnType { ty });
                 }
@@ -2933,8 +2934,24 @@ impl Walker {
         // a standard library type is not (D-0147).
         let crosses = |ty: &CType| !ty.is_blocked() && !ty.is_view();
         let mut params = Vec::new();
+        let canonical = clang_getCanonicalType(signature);
         for i in 0..clang_getNumArgTypes(signature).max(0) as c_uint {
-            match self.map_type(clang_getArgType(signature, i)) {
+            // A parameter is read as written, a `size_t` or a `va_list` by its name (T-0709),
+            // but one written as an array, `char *argv[]`, is the pointer C makes of it,
+            // which only the canonical signature has. A `va_list` is an array on x86-64
+            // Linux, `__va_list_tag[1]`, so it is known by its name first.
+            let written = clang_getArgType(signature, i);
+            let as_written = self.map_type(written);
+            let va_list = matches!(&as_written, CType::Unsupported(r) if r == "va_list");
+            let mapped = match clang_getCanonicalType(written).kind {
+                CXType_ConstantArray | CXType_IncompleteArray | CXType_VariableArray
+                    if !va_list =>
+                {
+                    self.map_type(clang_getArgType(canonical, i))
+                }
+                _ => as_written,
+            };
+            match mapped {
                 ty if crosses(&ty) => params.push(ty),
                 _ => return CType::Unsupported(spelling(whole)),
             }
@@ -3272,8 +3289,22 @@ impl Walker {
                 ) {
                     return CType::Unsupported("va_list".to_owned());
                 }
-                let mapped =
-                    size_type(&name).unwrap_or_else(|| self.map_type(clang_getCanonicalType(t)));
+                // A callback type is mapped as it is written, so its parameters keep their
+                // typedefs' names, a `va_list` among them, which its canonical type has lost
+                // (T-0709).
+                let canonical = clang_getCanonicalType(t);
+                if canonical.kind == CXType_Pointer
+                    && matches!(
+                        clang_getCanonicalType(clang_getPointeeType(canonical)).kind,
+                        CXType_FunctionProto | CXType_FunctionNoProto
+                    )
+                {
+                    let written = clang_getTypedefDeclUnderlyingType(clang_getTypeDeclaration(t));
+                    if written.kind != CXType_Invalid {
+                        return self.map_type(written);
+                    }
+                }
+                let mapped = size_type(&name).unwrap_or_else(|| self.map_type(canonical));
                 // `int64_t` is a `long` on Linux, and 64 bits everywhere: its name fixes it.
                 return match mapped {
                     CType::Int(int) if fixed_width(&name) => {
@@ -3309,8 +3340,10 @@ impl Walker {
                     // stands and the crossing is cast — see `mismatched_spelling` (§15.2).
                     CXType_WChar => CType::Unsupported(spelling(t)),
                     // A callback: the pointer is the type, as it is in C (spec §15.2).
+                    // Its parameters are read as written, through any parentheses or typedef
+                    // the pointee is spelt with, so a `va_list` is seen as one (T-0709).
                     CXType_FunctionProto | CXType_FunctionNoProto => {
-                        self.function_pointer(canonical, t)
+                        self.function_pointer(pointee, t)
                     }
                     _ => match self.map_type(pointee) {
                         // `std::string*`: a handle, which Dazzle holds and passes back and

@@ -2,7 +2,7 @@
 id: T-0709
 title: "A callback type with a va_list parameter is imported, differently on each system"
 milestone: none
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -27,6 +27,19 @@ typedef names too, as a function's are (`size_t`, `int64_t`): check that no bind
 callback changes type (raylib's, miniaudio's, SDL's in `examples/`). Then
 `a_binding_is_generated_from_a_header` expects `set_log` among the not bound, and `LogFn`
 not exported; it runs on all three systems in CI.
+
+**Done** (2026-12-16). A callback type is mapped as the header writes it: a typedef of a
+function pointer through `clang_getTypedefDeclUnderlyingType`, an exported one (`typedef`)
+too, and a pointer's pointee as written, so `function_pointer` reads each parameter by its
+name and a `va_list` is left out: `LogFn` is not exported, and `set_log` is among the not
+bound, on every system. A parameter written as an array, SDL's `char *argv[]`, is taken from
+the canonical signature, the pointer C makes of it; read as written it left
+`SDL_AppInit_func` out. Every example's binding was drafted with the importer before and
+after: what moved is a callback's `size_t`, now `usize` as a function's own is (`b2SetAllocator`'s
+`free_fcn`, which no example calls), and the declarations doc comments quote, which name
+`size_t` where they said `unsigned long`. raylib's `TraceLogCallback` takes a `va_list` and is
+left out; its binding sets the callback through its own C (`dzrl_set_trace_log_callback`),
+and checks and tests as it did.
 
 ## Where the code is
 

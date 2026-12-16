@@ -4963,7 +4963,10 @@ fn a_binding_is_generated_from_a_header() {
     let text = std::fs::read_to_string(binding.join("src/lib.dz")).unwrap();
     // A struct of numbers is the binding's own; one holding a pointer is the library's.
     assert!(text.contains("pub struct Vec2 {"), "{text}");
-    assert!(manifest.contains("\"Buffer\"") && manifest.contains("\"LogFn\""), "{manifest}");
+    assert!(manifest.contains("\"Buffer\""), "{manifest}");
+    // A callback type taking a `va_list` is left out, read as the header writes it, whose
+    // canonical type differs on each system (T-0709).
+    assert!(!manifest.contains("\"LogFn\"") && !text.contains("LogFn"), "{manifest}\n{text}");
     // The library's paths lead back to it from the binding.
     assert!(manifest.contains("root         = \"../..\""), "{manifest}");
     assert!(text.contains("/// A red\npub const RED: Shade = Shade{"), "{text}");
@@ -4983,11 +4986,11 @@ fn a_binding_is_generated_from_a_header() {
     );
     assert!(text.contains("Named as C names it: `tick` is also `Tick`."), "{text}");
     // A `va_list` is nothing Dazzle can make: not bound, and said so.
-    assert!(text.contains("// Not bound: `vlog`, which takes a `va_list`"), "{text}");
-    assert!(!text.contains("pub fn vlog("), "{text}");
+    assert!(text.contains("// Not bound: `vlog`, `set_log`, which take a `va_list`"), "{text}");
+    assert!(!text.contains("pub fn vlog(") && !text.contains("pub fn set_log("), "{text}");
     // A callback the header gives no name, returning a pointer, held as an address.
     assert!(text.contains("pub fn each(name_of: ^void) {"), "{text}");
-    for apart in ["make_buffer", "free_buffer", "fill", "set_log", "wait_for", "each"] {
+    for apart in ["make_buffer", "free_buffer", "fill", "wait_for", "each"] {
         let at = text.find(&format!("pub fn {apart}(")).unwrap();
         assert!(text[..at].trim_end().lines().last().unwrap().starts_with("#[review("), "{apart}");
     }
@@ -5002,8 +5005,8 @@ fn a_binding_is_generated_from_a_header() {
     // Checking the binding is the list of what awaits review, and nothing else.
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(checked.matches("warning[DZ0328]").count(), 6, "{checked}");
-    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 6);
+    assert_eq!(checked.matches("warning[DZ0328]").count(), 5, "{checked}");
+    assert_eq!(checked.matches("warning[").count() + checked.matches("error[").count(), 5);
     // A program on the binding: what is plain runs, warning-clean C included.
     let app = |main: &str| {
         std::fs::write(
@@ -5025,9 +5028,9 @@ fn a_binding_is_generated_from_a_header() {
     assert!(out.status.success(), "{stderr}");
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "3 6 326 4 7\n1 2 9");
     assert!(!stderr.contains("warning"), "{stderr}");
-    let out = app("fn main() {\n    lib::set_log(none)\n}\n");
+    let out = app("fn main() {\n    lib::wait_for(3)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(stderr.contains("error[DZ0327]: `set_log` has not been reviewed yet"), "{stderr}");
+    assert!(stderr.contains("error[DZ0327]: `wait_for` has not been reviewed yet"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

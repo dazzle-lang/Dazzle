@@ -525,4 +525,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0689](tasks/T-0689-list-trait-object-references-generates-c.md)** A List of trait-object references generates C that does not compile · bug, codegen
 - **[T-0690](tasks/T-0690-indexed-element-type-with-eq-cannot.md)** An indexed element of a type with Eq cannot be compared with a value of it (DZ0514) · bug, checker
 - **[T-0695](tasks/T-0695-type-c-import-type-module-same.md)** "A type of a C++ import and a type of the module of the same name get one C name: List<native::Image> in the raylib binding fails to compile" · bug, codegen
-- **[T-0709](tasks/T-0709-callback-type-with-va-list-parameter.md)** "A callback type with a va_list parameter is imported, differently on each system" · bug, interop
+- **[T-0714](tasks/T-0714-dz-bind-run-again-re-adds.md)** dz bind run again re-adds what a binding leaves out on purpose, and a library type it names in lowercase · bug, interop
