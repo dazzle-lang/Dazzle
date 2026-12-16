@@ -1,0 +1,9 @@
+[module]
+name    = "element_eq"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

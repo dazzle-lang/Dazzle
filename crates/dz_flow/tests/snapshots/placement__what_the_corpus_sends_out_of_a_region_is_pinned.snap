@@ -21,6 +21,8 @@ tests/run/default_bodies
   src/main.dz:160:40 String  heap: returned
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
+tests/run/element_eq
+  src/main.dz:24:35 String::from  heap: passed to `names[…].eq`
 tests/run/elements_guard: regions are off
 tests/run/error_owned
   src/main.dz:44:17 word  heap: not kept by `let`
@@ -394,4 +396,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-201 programs, 31 importing C++ or fetching with git left out
+202 programs, 31 importing C++ or fetching with git left out

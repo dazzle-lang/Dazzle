@@ -2,7 +2,7 @@
 id: T-0690
 title: An indexed element of a type with Eq cannot be compared with a value of it (DZ0514)
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -51,6 +51,15 @@ above, and `typeerrors/` keeps `&Cell == Cell` written with an explicit `&`.
 The game's test binds the element first, `let first = cells[0]`, with a comment naming
 this task (`examples/roguelike/game/src/grid_test.dz`).
 
+**Done** (2026-12-16). A comparison whose side is an index expression, typed as the
+reference `index` or `index_mut` lends, and whose other side is a value of the element's
+type, reads the element there: the checker puts a `Deref` over it, so `xs[i] == v` is
+`eq(&xs[i], &v)`, on either side, from a writable list and a read-only one. Only an index
+expression is read so; `&xs[i] == v`, a reference written as one, is still `DZ0514`, which
+`typeerrors/` holds. `tests/run/element_eq` runs it, a `String` element included, which the
+comparison only reads; `typed/` has `rooks_compared`. The roguelike's test compares
+`cells[0]` directly now.
+
 ## Where the code is
 
 | Piece | Location |
@@ -58,3 +67,4 @@ this task (`examples/roguelike/game/src/grid_test.dz`).
 | The refusal, `cannot compare` | `crates/dz_check/src/check.rs`, the binary comparison operators (`DZ0514`) |
 | T-0079's peeling of a reference off a primitive operand | the same place |
 | How an index is typed, `&Output` from `index` / `&mut Output` from `index_mut` | `crates/dz_check/src/check.rs`, `ExprKind::Index` |
+| The element read, a `Deref` over an index operand | `crates/dz_check/src/check.rs`, the `element` closure before `want_from_operand` in the comparison operators |

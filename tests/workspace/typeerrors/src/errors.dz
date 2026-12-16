@@ -2710,3 +2710,19 @@ fn flags_mistakes(w: ErrWindow) -> i32 {
         case Vsync { return 2 }
     }
 }
+
+// §11.2, T-0690: an element read by index is the element, but a reference written as one is
+// still a reference, which a value is not (DZ0514).
+struct Pass {
+    pub id: i32 = 0
+}
+
+impl Eq for Pass {
+    fn eq(&self, rhs: &Pass) -> bool {
+        return id == rhs.id
+    }
+}
+
+fn compares_a_reference_with_a_value(passes: &List<Pass>) -> bool {
+    return &passes[0] == Pass{ id: 1 }
+}

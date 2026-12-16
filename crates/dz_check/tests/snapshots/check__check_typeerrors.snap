@@ -3199,3 +3199,11 @@ error[DZ0925]: `ErrWindow` is a set of flags, which `switch` cannot match
      │            ^ may be several flags at once
      │
      = help: a `#[flags]` enum's value is any combination of its flags, which no arm names: test each with `has`, `if f.has(.A) { … }`, or compare the whole value with `==` (spec §7.4)
+
+error[DZ0514]: cannot compare `&Pass` with `Pass`
+     ┌─ typeerrors/src/errors.dz:2727:12
+     │
+2727 │     return &passes[0] == Pass{ id: 1 }
+     │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ operands have different types
+     │
+     = help: one side refers to a value and the other is one: compare like with like, by binding the value itself where it is plain data (`for key in keys`, not `for &key`), or by referring to the other, `&player` (spec §5.2, §10.4)

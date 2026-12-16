@@ -7091,6 +7091,24 @@ impl<'a, 'c> Body<'a, 'c> {
                     self.cx.diags.push(d);
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                 }
+                // `cells[i] == Cell{ x: 1 }`: an element read by index is the element, as `let`
+                // reads it (§11.2), whatever its type, where `index` gives a reference to it;
+                // `==` takes both sides by reference all the same, so nothing is copied. A
+                // reference written as one, `&c == value`, is still a mismatch (T-0690).
+                let element = |x: &Expr, r: &Ty, v: &Ty| {
+                    matches!(x.kind, ExprKind::Index { .. })
+                        && matches!(r, Ty::Ref { inner, .. } if assignable(inner, v))
+                        && !matches!(v, Ty::Ref { .. } | Ty::Ptr { .. })
+                };
+                let (a, b) = if element(lhs, &a.ty, &b.ty) {
+                    let Ty::Ref { inner, .. } = a.ty.clone() else { unreachable!() };
+                    (self.hir.expr(lhs.span, (*inner).clone(), hir::ExprKind::Deref(a.id)), b)
+                } else if element(rhs, &b.ty, &a.ty) {
+                    let Ty::Ref { inner, .. } = b.ty.clone() else { unreachable!() };
+                    (a, self.hir.expr(rhs.span, (*inner).clone(), hir::ExprKind::Deref(b.id)))
+                } else {
+                    (a, b)
+                };
                 // `k < limit`: `k`'s first use may be this one (§2.5, T-0475).
                 self.want_from_operand(lhs, rhs, &b.ty);
                 self.want_from_operand(rhs, lhs, &a.ty);

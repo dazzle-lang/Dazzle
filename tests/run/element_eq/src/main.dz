@@ -1,0 +1,25 @@
+// An element read by index compares with a value of its type, through its `Eq`, as `let`
+// reads it (spec §11.2, T-0690): from a writable list and a read-only one, on either side,
+// and for an element that owns memory, which the comparison only reads.
+
+struct Cell {
+    pub x: i32 = 0
+}
+
+impl Eq for Cell {
+    fn eq(&self, rhs: &Cell) -> bool {
+        return x == rhs.x
+    }
+}
+
+fn main() {
+    let mut cells = List<Cell>()
+    cells.push(Cell{ x: 1 })
+    cells.push(Cell{ x: 2 })
+    let seen = &cells
+    println!("{} {}", cells[0] == Cell{ x: 1 }, seen[1] == Cell{ x: 1 })
+    println!("{} {}", Cell{ x: 2 } == cells[1], cells[0] != Cell{ x: 2 })
+    let mut names = List<String>()
+    names.push(String::from("ann"))
+    println!("{} {}", names[0] == String::from("ann"), names[0])
+}

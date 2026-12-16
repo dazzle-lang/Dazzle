@@ -3948,3 +3948,23 @@ fn typed_flags() -> bool {
     let from_c = 0x44u32 as TypedWindow
     return one + both + none_of_them > 0 && w.has(.Vsync) && from_c == .{ .Resizable, .Vsync }
 }
+
+// An element read by index compares with a value of its type, through its `Eq`, on either
+// side and from a writable list or a read-only one (§11.2, T-0690).
+struct Rook {
+    pub file: i32 = 0
+}
+
+impl Eq for Rook {
+    fn eq(&self, rhs: &Rook) -> bool {
+        return file == rhs.file
+    }
+}
+
+fn rooks_compared() -> bool {
+    let mut rooks = List<Rook>()
+    rooks.push(Rook{ file: 2 })
+    let seen = &rooks
+    let either_side = Rook{ file: 2 } == rooks[0]
+    return seen[0] == Rook{ file: 2 } && rooks[0] != Rook{ file: 3 } && either_side
+}

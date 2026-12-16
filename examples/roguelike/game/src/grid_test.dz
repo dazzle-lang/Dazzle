@@ -44,10 +44,7 @@ fn a_room_is_its_cells_row_by_row() {
         cells.push(p)
     }
     std::assert(cells.len() == 6)
-    // Bound first: `cells[0] == Point{ … }` is refused (T-0690).
-    let first = cells[0]
-    let fourth = cells[3]
-    std::assert(first == Point{ x: 2, y: 3 } && fourth == Point{ x: 2, y: 4 })
+    std::assert(cells[0] == Point{ x: 2, y: 3 } && cells[3] == Point{ x: 2, y: 4 })
 }
 
 /// Two floods on a thread of their own, which then says how many floods it has counted.
