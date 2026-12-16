@@ -2833,7 +2833,7 @@ fn inline_forces_every_call_in_an_optimised_build() {
 /// bounds check calls one, and without the attribute g++ assumed the call returned, having
 /// changed any memory, after every check, 18% of `ecs`'s time. Not a function with a
 /// `return` anywhere in it, or whose last statement can complete, where C would make the
-/// attribute undefined behaviour.
+/// attribute undefined behaviour. One with a result is too, but for msvc (T-0713).
 #[test]
 fn a_function_that_never_returns_is_noreturn() {
     if c_compiler().is_none() {
@@ -2843,7 +2843,7 @@ fn a_function_that_never_returns_is_noreturn() {
     let dir = scratch(
         "dz_noreturn",
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn main() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
+        "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn none_yet() -> i32 {\n    panic!(\"not yet\")\n}\n\nfn main() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(2) == 5 {\n        println!(\"{}\", none_yet())\n    }\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
@@ -2864,7 +2864,11 @@ fn a_function_that_never_returns_is_noreturn() {
     for f in ["maybe(", "checks("] {
         assert!(!c.contains(&format!("DZ_NORETURN void failing__{f}")), "{f}:\n{c}");
         assert!(!c.contains(&format!("DZ_NORETURN size_t failing__{f}")), "{f}:\n{c}");
+        assert!(!c.contains(&format!("DZ_NORETURN_VALUE size_t failing__{f}")), "{f}:\n{c}");
     }
+    // One with a result says so in a spelling msvc leaves out, since it warns that a
+    // `noreturn` function has a non-void type (C4646, T-0713).
+    assert!(c.contains("DZ_NORETURN_VALUE int32_t failing__none_yet(void) {"), "{c}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -99,6 +99,14 @@ static inline dz_str dz_cstr_as_str(const char* s) {
 #else
 #define DZ_NORETURN
 #endif
+/* The same on a function with a result, one whose body only panics: msvc warns that a
+   `noreturn` function has a non-void type (C4646), which gcc, clang and TCC accept and act
+   on, so msvc alone goes without it (T-0713). */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define DZ_NORETURN_VALUE
+#else
+#define DZ_NORETURN_VALUE DZ_NORETURN
+#endif
 /* A parameter or local the C never names: one Dazzle leaves unread has had its DZ0406
    already, and one only its lowering left unread is no mistake of the user's (invariant 7).
    MSVC's C has no way to say it of a parameter, and its C4100 is off in the C build

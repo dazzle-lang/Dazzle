@@ -200,3 +200,14 @@ non-ASCII text, with no difference, and `process_arguments_environment_and_exit_
 passes quotes, backslashes before a quote and at the end, a tab and an empty argument. With
 clang, GCC, MSVC and the bundled TCC the program imports no shell32, and TCC's link no longer
 names it. A hello world peaks at 3.8 MiB.
+
+## A function with a result that only panics is not `noreturn` for msvc (T-0713; 2026-12-16)
+
+A function whose body cannot return is `DZ_NORETURN` in C (T-0240), and that held for one
+with a result too, `fn none_yet() -> i32 { panic!(…) }`. gcc, clang and TCC take the attribute
+on any function; msvc warns that a `noreturn` function has a non-void type (C4646), an error
+at `/WX`. Nothing in the corpus had one until `dz bind`'s drafts, whose `#[review]` bodies
+are a panic: `a_binding_is_generated_from_a_header` failed on msvc as soon as T-0708 let it
+past the `va_list` it had stopped at. Such a function is now `DZ_NORETURN_VALUE`, which msvc
+alone (not clang-cl) defines to nothing. What it loses is the attribute on a function that
+only fails, so no checked index or other hot path.

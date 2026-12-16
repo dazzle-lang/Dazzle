@@ -1268,12 +1268,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         // so it reloads the list after each check and keeps checks it could merge or drop:
         // `astar`'s `List::swap` ran eight times the instructions of the C++ output's.
         let noreturn = if never { "DZ_NORETURN " } else { "" };
+        // One with a C result is `DZ_NORETURN_VALUE`, which msvc leaves out (C4646, T-0713).
+        let noreturn_value = if never { "DZ_NORETURN_VALUE " } else { "" };
         let proto = if self.out_form {
-            format!("{linkage}{noreturn}bool {name}{OUT_SUFFIX}({params})")
+            format!("{linkage}{noreturn_value}bool {name}{OUT_SUFFIX}({params})")
         } else if self.out_value {
             format!("{linkage}{noreturn}void {name}{OUT_SUFFIX}({params})")
+        } else if self.ret_c == "void" {
+            format!("{linkage}{noreturn}void {name}({params})")
         } else {
-            format!("{linkage}{noreturn}{} {name}({params})", self.ret_c)
+            format!("{linkage}{noreturn_value}{} {name}({params})", self.ret_c)
         };
         // What was lifted out of the body comes first, so the body can name it, at the
         // declaration's line too: it is this function's C (T-0410).
