@@ -546,10 +546,14 @@ void* volatile dz_blackbox_escape;
 #include <process.h>
 #include <share.h>
 #if defined(__TINYC__)
-// TCC's own Windows headers are Windows Server 2003's, before SRW locks, condition variables
-// and the precise clock (Vista, Windows 8), so the runtime declares what it uses of them, as
-// `windows.h` does. The bundled TCC's `kernel32.def` lists every export of the Windows that
-// built it, these among them (`tools/release.py tcc`, T-0347).
+// The bundled TCC reads MinGW-w64's Windows headers (T-0720), which have SRW locks,
+// condition variables and the precise clock. A TCC of another's, with TinyCC's own headers,
+// Windows Server 2003's, has none of them, so the runtime declares what it uses, as
+// `windows.h` does: the types only where the headers have not, the functions always, which
+// is a second declaration of the same where they have. The bundled TCC's `kernel32.def`
+// lists every export of the Windows that built it, these among them (`tools/release.py
+// tcc`, T-0347).
+#ifndef SRWLOCK_INIT
 typedef struct { void* Ptr; } SRWLOCK, *PSRWLOCK;
 typedef struct { void* Ptr; } CONDITION_VARIABLE, *PCONDITION_VARIABLE;
 #define SRWLOCK_INIT {0}
@@ -557,6 +561,7 @@ typedef struct { void* Ptr; } CONDITION_VARIABLE, *PCONDITION_VARIABLE;
 typedef union { void* Ptr; } INIT_ONCE, *PINIT_ONCE;
 #define INIT_ONCE_STATIC_INIT {0}
 typedef BOOL (WINAPI* PINIT_ONCE_FN)(PINIT_ONCE, PVOID, PVOID*);
+#endif
 __declspec(dllimport) BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE, PINIT_ONCE_FN, PVOID, LPVOID*);
 __declspec(dllimport) void WINAPI AcquireSRWLockExclusive(PSRWLOCK);
 __declspec(dllimport) void WINAPI ReleaseSRWLockExclusive(PSRWLOCK);

@@ -413,19 +413,7 @@ fn the_bundled_tcc_builds_every_c_program() {
                 assert_eq!(stdout, expected, "{name}: stdout differs through TCC");
             }
         }
-        let used: Vec<String> = std::fs::read_dir(copy.join("build/c/obj/dz"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".stamp"))
-            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-            .flat_map(|s| {
-                s.lines().filter(|l| l.starts_with("cxx ")).map(str::to_owned).collect::<Vec<_>>()
-            })
-            .collect();
-        // As paths, which compare equal whichever separator Windows spelled them with.
-        let by_tcc =
-            used.iter().any(|l| l.rsplit('\t').next().is_some_and(|p| Path::new(p) == tcc));
+        let (by_tcc, used) = built_by(&copy, &tcc);
         // Invariant 7 holds for TCC too: a warning on the generated C, which `#line` points
         // at the program's `.dz`, is a compiler bug. A library's own C may warn as it likes.
         // A noreturn the system's headers had hidden from TCC drew one (T-0451).
@@ -440,6 +428,79 @@ fn the_bundled_tcc_builds_every_c_program() {
         }
         let _ = std::fs::remove_dir_all(&copy);
     });
+}
+
+/// Whether the build in `project` compiled its program with `compiler`, as its stamps say
+/// (`fresh.rs`), and the compilers they name.
+fn built_by(project: &Path, compiler: &Path) -> (bool, Vec<String>) {
+    let used: Vec<String> = std::fs::read_dir(project.join("build/c/obj/dz"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".stamp"))
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .flat_map(|s| {
+            s.lines().filter(|l| l.starts_with("cxx ")).map(str::to_owned).collect::<Vec<_>>()
+        })
+        .collect();
+    // As paths, which compare equal whichever separator Windows spelled them with.
+    let by = used.iter().any(|l| l.rsplit('\t').next().is_some_and(|p| Path::new(p) == compiler));
+    (by, used)
+}
+
+/// With no compiler named, the bundled TCC builds every example whose libraries it can, the
+/// ones with a window included, and a library it cannot build is one `dz` says so of: a
+/// self-contained install builds the examples on Windows with no compiler of its own
+/// (T-0720). TCC's own Windows headers were Windows Server 2003's, and it built three of
+/// them. Windows only for now: on Linux the bundled TCC reads the system's headers, and
+/// whether it builds the windowed examples there has not been checked.
+#[test]
+fn the_bundled_tcc_builds_every_c_example() {
+    let Some(tcc) = bundled_tcc() else {
+        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+        return;
+    };
+    if !cfg!(windows) {
+        return;
+    }
+    let mut by_tcc = Vec::new();
+    for (name, dir) in example_projects() {
+        // A CMake or C++ library goes to the system's compilers, which `every_example_builds`
+        // builds it with, and the run corpus holds what `dz` says of it.
+        if beyond_tcc(&dir) {
+            continue;
+        }
+        let copy = copy_project(&dir, &format!("dz_bundled_tcc_example_{name}"));
+        let expected = std::fs::read_to_string(dir.join("expected.txt")).ok();
+        let verb = if expected.is_some() { "run" } else { "build" };
+        let out = Command::new(dz())
+            .args([verb, copy.to_str().unwrap()])
+            .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(out.status.success(), "{name}: dz {verb} failed with no compiler named\n{stderr}");
+        if let Some(expected) = expected {
+            assert_eq!(
+                normalise(&String::from_utf8_lossy(&out.stdout)),
+                normalise(&expected),
+                "{name}: its output through TCC is not its expected.txt"
+            );
+        }
+        let (by, used) = built_by(&copy, &tcc);
+        if stderr.contains("which the TCC shipped with dz cannot build") {
+            assert!(!by, "{name}: dz said TCC cannot build it, and TCC built it: {used:?}");
+        } else {
+            assert!(by, "{name}: not built by the bundled TCC {}: {used:?}", tcc.display());
+            by_tcc.push(name);
+        }
+        let _ = std::fs::remove_dir_all(&copy);
+    }
+    // The ones the bug was about, so a recipe that turns them away from TCC is noticed.
+    for name in ["breakout", "raylib", "rgfw", "sokol"] {
+        assert!(by_tcc.iter().any(|n| n == name), "{name} was not built by TCC: {by_tcc:?}");
+    }
 }
 
 /// On Linux the bundled TCC links with the system's C library, from a package a desktop
@@ -4291,6 +4352,11 @@ fn a_function_is_a_value() {
 /// Copy a fixture into a scratch directory, leaving out its `build/`, so a test that builds
 /// it does not race the run test driving the same directory.
 fn copy_fixture(name: &str, scratch_name: &str) -> PathBuf {
+    copy_project(&run_dir(name), scratch_name)
+}
+
+/// Copy any project into a scratch directory, as [`copy_fixture`] does one of `tests/run/`.
+fn copy_project(from: &Path, scratch_name: &str) -> PathBuf {
     fn copy_dir(from: &Path, to: &Path) {
         std::fs::create_dir_all(to).unwrap();
         for e in std::fs::read_dir(from).unwrap().flatten() {
@@ -4307,7 +4373,7 @@ fn copy_fixture(name: &str, scratch_name: &str) -> PathBuf {
     }
     let to = std::env::temp_dir().join(scratch_name);
     let _ = std::fs::remove_dir_all(&to);
-    copy_dir(&run_dir(name), &to);
+    copy_dir(from, &to);
     // A dependency outside the fixture (`breakout_sim` plays `examples/breakout/game`) is
     // not copied with it, so its relative path is made absolute against the original.
     let manifest = to.join("dazzle.toml");
@@ -4317,7 +4383,7 @@ fn copy_fixture(name: &str, scratch_name: &str) -> PathBuf {
         match line.split_once("path = \"../") {
             Some((before, rest)) => {
                 let (rel, after) = rest.split_once('"').unwrap();
-                let abs = run_dir(name).join("..").join(rel).canonicalize().unwrap();
+                let abs = from.join("..").join(rel).canonicalize().unwrap();
                 // Forward slashes: a backslash in a TOML basic string is an escape.
                 let abs = abs.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
                 out.push_str(&format!("{before}path = \"{abs}\"{after}\n"));
@@ -4438,7 +4504,10 @@ fn dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse() {
     assert!(!stderr.contains("dz fetch` does this"), "`dz fetch` pointed at itself:\n{stderr}");
     for command in ["check", "build", "check"] {
         let (_, stderr) = run(&dir, command);
-        assert!(!stderr.contains("with CMake"), "`dz {command}` ran CMake again:\n{stderr}");
+        // Not "with CMake" alone: with a TCC beside `dz`, a build notes that `tally` "is
+        // built with CMake, which the TCC shipped with dz cannot build".
+        let again = stderr.contains("building tally with CMake");
+        assert!(!again, "`dz {command}` ran CMake again:\n{stderr}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

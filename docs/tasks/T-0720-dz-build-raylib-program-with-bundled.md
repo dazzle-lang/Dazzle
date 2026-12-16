@@ -2,10 +2,50 @@
 id: T-0720
 title: "The bundled TCC cannot build most C examples on Windows: its Windows headers are 2003's"
 milestone: M12
-status: open
+status: done
 kind: bug
 area: build
 ---
+
+## Done (2026-12-16)
+
+`tools/release.py tcc` lays MinGW-w64 12.0.0's headers (msvcrt flavour) over the TCC it builds
+on Windows, with TCC's compiler headers and `tools/tcc/` over them, edits them as below, adds
+`tools/tcc/dzcompat.c` to `libtcc1.a`, and writes `.def`s for 21 system DLLs. Every C example
+builds through it with no compiler named, and breakout, raylib, the roguelike, RGFW and sokol
+start and open their windows (miniaudio, which has none, runs); a C program of `%zu`,
+`%lld`, `snprintf` truncation, `strtof`, `atoll`, `strtoull`, `isnan`, `NAN`, `alloca`,
+`strcasecmp`, `InterlockedIncrement` and `xinput.h` prints through it what clang's build
+prints.
+
+What the user settled, and how it differs from the plan below:
+
+- **The whole header set**, as proposed: "below 200MB is still totally fine".
+- **Wine's headers shipped as they are**, not ours (the user: "we can ship Wine's? Then why
+  would we write our own?"). Nothing is left out but the `.idl`s and `.tlb`s, which `make
+  install` leaves out by default. LGPL 2.1 §5 lets a program use a header's layouts, macros
+  and small inline functions, and `dz` already ships TCC under the LGPL; 86 of the headers
+  are Wine's. `LICENSE-MinGW-w64.txt` beside `LICENSE-TCC.txt` says which licence covers
+  what, and every header `release.py` edits says so on its first line, as the ZPL asks.
+- **Fetched from GitHub's mirror by git**, as TCC is: a shallow, sparse fetch of
+  `mingw-w64-headers` at the v12.0.0 commit, laid out as its `Makefile.am` installs it, and
+  the two files `configure` writes (`_mingw.h`, `sdks/_mingw_ddk.h`) written by
+  `install_mingw_headers`. Every edit must match, or the build stops.
+- **Two edits the scratch build did not need**, since MSYS2's headers are the UCRT flavour
+  and a newer release: `math.h`'s inline `frexpf` and `ldexpf`, under `!defined(_UCRT)`,
+  collide with `tcc_libm.h`'s, so TCC skips those two; and `fltwinerror.h` redefines
+  `FACILITY_USERMODE_FILTER_MANAGER`, which TCC warns of, so it is under the `#ifndef`
+  MinGW-w64's later releases have. `wchar.h` and `swprintf.inl` define no `__mingw_ovr` in
+  12.0.0: only `_mingw_mac.h` is edited.
+- **Size:** the TCC zipped is 9.2 MB, from 0.75 MB: the Windows release grows by 8.5 MB.
+- **The test**, `the_bundled_tcc_builds_every_c_example` in `crates/dz/tests/run.rs`, which
+  CI's "Bundled TCC" step runs with the others named `the_bundled_tcc_`: every example
+  `beyond_tcc` lets through, built or run by TCC with no compiler named, and breakout,
+  raylib, RGFW and sokol among them. Windows only: on Linux the bundled TCC reads the
+  system's headers, and whether it builds the windowed examples there is not checked.
+- `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse` failed wherever a TCC sat
+  beside `dz`: it took the note "`tally` is built with CMake, which the TCC … cannot build"
+  for CMake running. It looks for `building tally with CMake` now.
 
 ## The problem
 
@@ -467,6 +507,9 @@ mkdir -p ar-x && (cd ar-x && $T/tcc.exe -ar x $T/lib/libtcc1.a && $T/tcc.exe -c 
 | What a link through TCC adds | `crates/dz/src/cbuild.rs` (the link step, `if gui`, after `inputs.flags`) |
 | The runtime's own Windows declarations for TCC | `crates/dz_c/src/runtime.rs` (`#if defined(__TINYC__)` under `#include <windows.h>`) |
 | What the bundle holds, and the pinned TCC | `tools/release.py` (`cmd_tcc`, `TCC_COMMIT`) |
+| MinGW-w64's headers: the pin, the layout, the edits | `tools/release.py` (`MINGW_COMMIT`, `install_mingw_headers`, `tcc_headers`) |
+| The compatibility layer and `dzcompat.c` | `tools/tcc/` |
+| The examples through TCC | `crates/dz/tests/run.rs` (`the_bundled_tcc_builds_every_c_example`) |
 | CI's bundled-TCC step | `.github/workflows/ci.yml` ("Bundled TCC") |
 | The bundled-TCC tests | `crates/dz/tests/run.rs` (`the_bundled_tcc_builds_every_c_program`) |
 | Where `dz` finds the bundle | `crates/dz/src/toolchain.rs` (`bundled_tcc`) |

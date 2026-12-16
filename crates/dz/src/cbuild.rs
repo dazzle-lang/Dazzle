@@ -645,9 +645,16 @@ pub fn build(
         link.args(["-framework", f.as_str()]);
     }
     link.args(&inputs.flags);
+    let tcc =
+        Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
+    if tcc && cfg!(windows) && !web {
+        // MinGW's GCC links these by itself, so a library written for it takes them as
+        // given, as one written for MSVC names them in `#pragma comment(lib, …)` under
+        // `_MSC_VER` (RGFW). TCC imports only what is called, so a program that calls none of
+        // them loads none (T-0720).
+        link.args(["-luser32", "-lshell32", "-ladvapi32"]);
+    }
     if gui {
-        let tcc =
-            Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
         if tcc {
             link.arg("-Wl,-subsystem=windows");
         } else if crate::build::is_gcc(&cc) {
