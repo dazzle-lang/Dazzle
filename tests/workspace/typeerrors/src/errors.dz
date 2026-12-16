@@ -2780,3 +2780,14 @@ impl Index<Lot> for Street {
 fn indexes_a_street_by_a_bool(s: &Street) -> i32 {
     return s[true]
 }
+
+// §10.8, T-0731: a statement that does nothing is DZ0926: a function named and not called,
+// and an operator's value worked out and thrown away. Statements that look alike and do
+// something, and a value an `unsafe` block gives, are in `typed`'s `effects.dz`.
+fn names_a_function_and_does_not_call_it(s: &Street) {
+    indexes_a_street_by_a_bool
+}
+
+fn throws_a_sum_away(a: i32, b: i32) {
+    a + b
+}

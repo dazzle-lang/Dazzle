@@ -5052,6 +5052,29 @@ impl<'a, 'c> Body<'a, 'c> {
         ) {
             return;
         }
+        // A statement with no effect is a mistake, whatever its type: one diagnostic for it,
+        // not this one and a discarded `T?`'s warning at the same place (invariant 6). One
+        // whose expression is already wrong has had its error.
+        if !matches!(t, Ty::Error) && has_no_effect(e) {
+            let (label, help) = match (&e.kind, t) {
+                (ExprKind::Path(_), Ty::Fn { .. }) => (
+                    "this names a function and does not call it",
+                    "to call it, add its arguments in parentheses: `name(…)` (spec §10.8)",
+                ),
+                _ => (
+                    "this is worked out and thrown away",
+                    "keep its value, `let name = …`, or remove the statement (spec §10.8)",
+                ),
+            };
+            self.cx.error_help(
+                codes::STATEMENT_HAS_NO_EFFECT,
+                e.span,
+                "this statement does nothing",
+                label,
+                help,
+            );
+            return;
+        }
         match t {
             Ty::Fallible(_) => {
                 self.cx.error_help(
@@ -5602,6 +5625,19 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     fn expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+        // Standing as a statement is the statement's outermost expression's, read by the
+        // kinds that ask (`value_wanted`, `or`): anything else clears it, so it never reaches
+        // what is inside, as `return unsafe { n[0] } == 0`'s block once was told (T-0731).
+        if !matches!(
+            e.kind,
+            ExprKind::Block(_)
+                | ExprKind::Unsafe(_)
+                | ExprKind::If(_)
+                | ExprKind::Switch(_)
+                | ExprKind::Or { .. }
+        ) {
+            self.stmt_position = false;
+        }
         let mut checked = self.expr_inner(e, expected);
         // A `const &str` read where no `const &str` is wanted is a plain `str`: one C++ type,
         // so nothing converts, and every operation on text applies (spec §5.3). Where a place
@@ -6410,8 +6446,11 @@ impl<'a, 'c> Body<'a, 'c> {
             // Past checking, an `unsafe` block is an ordinary block: the permission it
             // grants is a compile-time fact, and nothing about it reaches C++ (spec §5.2).
             ExprKind::Unsafe(b) => {
+                // Its value is wanted as a plain block's is: `let p = unsafe { q as ^u8 }`
+                // wants it with no type written, and its last expression is no statement.
+                let wanted = self.value_wanted(expected);
                 self.unsafe_depth += 1;
-                let c = self.block(b, expected);
+                let c = self.block_valued(b, expected, wanted);
                 self.unsafe_depth -= 1;
                 self.hir.mark_unsafe(c.id);
                 self.mk(e, c.ty, hir::ExprKind::Block(c.id))
@@ -6425,10 +6464,21 @@ impl<'a, 'c> Body<'a, 'c> {
                 if wanted {
                     self.pending_nones.push(Vec::new());
                 }
+                // A condition already refused, `if a > b` with `a` and `b` of two types, is
+                // the one error: arms that disagree because they are those same `a` and `b`,
+                // as `max!(hp, "seven")`'s are, are not reported again (invariant 6).
+                let mut cond_refused = false;
                 let (head, then) = match &i.binding {
                     None => {
+                        let before = self.cx.diags.len();
                         let cond = self.expr(&i.cond, Some(&Ty::Bool));
                         self.require_bool(&cond.ty, i.cond.span, "if");
+                        cond_refused = self
+                            .cx
+                            .diags
+                            .iter()
+                            .skip(before)
+                            .any(|d| matches!(d.severity, dz_diag::Severity::Error));
                         (Err(cond.id), self.block_valued(&i.then, expected, wanted))
                     }
                     Some(b) => {
@@ -6532,7 +6582,11 @@ impl<'a, 'c> Body<'a, 'c> {
                         let block = self.hir.block(else_expr.span, vec![]);
                         let stmt = self.hir.stmt(else_expr.span, hir::StmtKind::Expr(other.id));
                         self.hir.set_block_stmts(block, vec![stmt]);
-                        let ty = self.join_arms(&then.ty, &other.ty, else_expr.span, "if", wanted);
+                        let ty = if cond_refused && join(&then.ty, &other.ty).is_none() {
+                            Ty::Error
+                        } else {
+                            self.join_arms(&then.ty, &other.ty, else_expr.span, "if", wanted)
+                        };
                         self.settle_literal_block(then.id, &ty);
                         self.settle_literal_arm(other.id, &ty);
                         (ty, Some(block))
@@ -14921,6 +14975,41 @@ fn view_pointer(t: &Ty) -> bool {
 /// A `!->` call yields a `Ty::Fallible`, which is not a type anyone can write (spec §9):
 /// it exists only between the call and the `or` clause that must consume it in the same
 /// statement, and the consumption rule is what stops it going anywhere else.
+/// Whether an expression, as a statement, can do nothing at all: it is made only of literals,
+/// names, field reads, indexing, operators, casts, references, ranges and closures, with no
+/// call anywhere in it (spec §10.8, T-0731). An operator a type defines is read for its value,
+/// as `==` and `+` are everywhere else. What may do something is left alone: a call, a macro,
+/// an `or`, a block, `if` and `switch`, control flow, `move`, which drops what it moves, and a
+/// read through a raw pointer, which may be a device's register.
+fn has_no_effect(e: &Expr) -> bool {
+    let fields = |fs: &[FieldInit]| fs.iter().all(|f| has_no_effect(&f.value));
+    match &e.kind {
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Str(_)
+        | ExprKind::RawStr(_)
+        | ExprKind::Char(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Null
+        | ExprKind::None
+        | ExprKind::Path(_)
+        | ExprKind::Closure(_) => true,
+        ExprKind::DotInfer { init, .. } => init.as_deref().map_or(true, fields),
+        ExprKind::DotLit(fs) | ExprKind::StructLit { fields: fs, .. } => fields(fs),
+        ExprKind::ArrayLit(es) | ExprKind::Tuple(es) => es.iter().all(has_no_effect),
+        ExprKind::Index { base, index } => has_no_effect(base) && has_no_effect(index),
+        ExprKind::Binary { lhs, rhs, .. } => has_no_effect(lhs) && has_no_effect(rhs),
+        ExprKind::Field { base, .. } => has_no_effect(base),
+        ExprKind::Unary { operand, .. } => has_no_effect(operand),
+        ExprKind::Cast { expr, .. } | ExprKind::Ref { expr, .. } => has_no_effect(expr),
+        ExprKind::Range { start, end, .. } => {
+            start.as_deref().map_or(true, has_no_effect)
+                && end.as_deref().map_or(true, has_no_effect)
+        }
+        _ => false,
+    }
+}
+
 fn fallible_result(sig: &FnSig, ret: Ty) -> Ty {
     if sig.fallible {
         Ty::Fallible(Rc::new(ret))

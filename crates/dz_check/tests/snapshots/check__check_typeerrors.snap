@@ -3267,3 +3267,19 @@ error[DZ0501]: expected `Lot`, found `bool`
      │
 2781 │     return s[true]
      │              ^^^^ this is `bool`
+
+error[DZ0926]: this statement does nothing
+     ┌─ typeerrors/src/errors.dz:2788:5
+     │
+2788 │     indexes_a_street_by_a_bool
+     │     ^^^^^^^^^^^^^^^^^^^^^^^^^^ this names a function and does not call it
+     │
+     = help: to call it, add its arguments in parentheses: `name(…)` (spec §10.8)
+
+error[DZ0926]: this statement does nothing
+     ┌─ typeerrors/src/errors.dz:2792:5
+     │
+2792 │     a + b
+     │     ^^^^^ this is worked out and thrown away
+     │
+     = help: keep its value, `let name = …`, or remove the statement (spec §10.8)

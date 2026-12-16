@@ -391,3 +391,27 @@ println!("{}", { let w = 3; w * w })
   read: after `=`, as an argument, as an operand.
 - An `expr` macro's expansion is such a block (§12.1): its `let`s, then its value. (T-0626)
 
+## 10.8 Statements that do nothing
+
+**A statement must be able to do something** (T-0731). One whose value is worked out and
+thrown away, with nothing in it that could have an effect, is `DZ0926`: it is a mistake,
+whatever was meant.
+
+```dz
+draw            // DZ0926: names the function, does not call it; `draw()`
+score == 10     // DZ0926: compares and drops the answer; `score = 10`?
+p.x             // DZ0926
+```
+
+- **What does nothing** is a statement made only of literals, names, field reads, indexing,
+  operators, casts, references (`&x`), ranges, literals of structs, arrays and tuples, and
+  closures, with no call anywhere in it. An operator a type defines (§11.2) is read for its
+  value, as everywhere else.
+- **What may do something is never refused**: a call or a macro anywhere in it, an
+  assignment, an `or`, a block, `unsafe`, `if` and `switch`, `return`, `break` and
+  `continue`, `move`, which drops what it moves (§6.3), and a read through a raw pointer,
+  `p^`, which may be a device's register.
+- **A block's last expression is such a statement** where the block's value is not wanted
+  (§10.7): `if k { a }` as a statement does nothing with `a`.
+- A discarded `T?` that does something, `find(xs, 3)`, is the warning of §9.7, and a
+  fallible call not consumed its error; a statement that does nothing is this error alone.

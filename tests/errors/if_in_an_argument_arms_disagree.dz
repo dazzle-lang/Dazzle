@@ -1,0 +1,10 @@
+// expect: DZ0501
+//
+// An `if` given as an argument is a value, and its arms must agree (spec §10.1). Being a
+// statement once leaked from the call around it to the `if` inside, which was then taken for
+// a statement of its own: its arms were never compared, and this checked clean (T-0731).
+
+fn main() {
+    let c = true
+    println!("{}", if c { 1 } else { "x" })
+}

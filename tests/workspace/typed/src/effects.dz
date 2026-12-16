@@ -1,0 +1,30 @@
+// §10.8, T-0731: a statement that does something is no DZ0926, however much it looks like
+// one that does nothing (`typeerrors`), and the value a block or an `unsafe` block gives is
+// wanted wherever it is used: in a `let` with no type written, and as an operand of a
+// `return`'s expression.
+
+struct Clicks {
+    pub n: i32 = 0
+}
+
+impl Clicks {
+    pub fn bump(&mut self) -> i32 {
+        n += 1
+        return n
+    }
+}
+
+fn first_is_zero(counts: ^usize) -> bool {
+    let first = unsafe { counts[0] }
+    return unsafe { counts[0] } == 0 && first == 0
+}
+
+fn calls_and_writes(t: &mut Clicks, xs: &mut List<i32>) kills xs@items {
+    t.bump()
+    xs.push(t.n)
+    xs[0] += 1
+    t.n = { 2 }
+    if t.n > 1 {
+        t.bump()
+    }
+}

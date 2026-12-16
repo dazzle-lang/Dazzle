@@ -1,0 +1,10 @@
+// expect: DZ0926
+//
+// A comparison as a statement does nothing (spec §10.8, T-0731): its answer is worked out
+// and thrown away. It is usually an assignment written `==`, or a check that meant `assert!`.
+
+fn main() {
+    let mut score = 0
+    score == 10
+    println!("{}", score)
+}

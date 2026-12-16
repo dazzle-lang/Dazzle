@@ -508,7 +508,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-0733](tasks/T-0733-string-passed-as-cstr-checks-clean.md)** A String passed as a &cstr checks clean and then fails to build: the C backend does not build it yet · bug, codegen
 
-## none — not scheduled (19 open)
+## none — not scheduled (18 open)
 
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
@@ -528,4 +528,3 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0728](tasks/T-0728-item-iterator-returned-in-self-tie.md)** An item of an iterator returned in self@tie is taken as in self · bug, flow
 - **[T-0729](tasks/T-0729-let-x-list-i-list-t.md)** let x = list[i] of a List<T?> wraps the element's address as a T? (wrong value, C warning) · bug, backend
 - **[T-0730](tasks/T-0730-on-f32-or-f64-accepted-then.md)** % on f32 or f64 is accepted, then emitted as C's integer %, which no C compiler takes · bug, backend
-- **[T-0731](tasks/T-0731-naming-function-as-statement-without-calling.md)** Naming a function as a statement, without calling it, passes with no diagnostic · bug, checker

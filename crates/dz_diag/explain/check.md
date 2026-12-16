@@ -2785,3 +2785,32 @@ fn main() {
     describe(.{ .Resizable, .Hidden })
 }
 ```
+
+## DZ0926
+
+A statement that does nothing: its value is worked out and thrown away, and nothing in it
+can have an effect. The usual one is a function named and not called, its parentheses
+forgotten; another is a comparison meant as an assignment, `score == 10` for `score = 10`.
+A statement made only of names, literals, field reads, indexing, operators, casts and
+references, with no call in it, is one. Call the function, keep the value with `let`, or
+remove the statement.
+
+```dz
+fn draw() {
+    println!("drawn")
+}
+
+fn main() {
+    draw
+}
+```
+
+```dz
+fn draw() {
+    println!("drawn")
+}
+
+fn main() {
+    draw()
+}
+```

@@ -327,6 +327,10 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("reference_to_a_range_value", "for &i in 0..2 {\n    r = i\n}", "DZ0549"),
     ("fallible_not_consumed", "fails()", "DZ0510"),
     ("fallible_not_consumed_in_if", "if r == 0 {\n    fails()\n} else {\n    r = 1\n}", "DZ0510"),
+    // A statement that does nothing (spec §10.8, T-0731).
+    ("function_named_not_called", "some_i32", "DZ0926"),
+    ("comparison_thrown_away", "r == 1", "DZ0926"),
+    ("field_read_thrown_away", "let p = Pt{ x: 1, y: 2 }\np.x\nr = p.y", "DZ0926"),
     ("float_into_int", "let f: f32 = 1\nlet n: i32 = f\nr = n", "DZ0501"),
     ("variant_without_arguments", "let c = Choice::Neither", "DZ0534"),
     ("names_on_a_non_tuple", "let xs = [1]\nfor a, b in xs {\n    r = a + b\n}", "DZ0549"),

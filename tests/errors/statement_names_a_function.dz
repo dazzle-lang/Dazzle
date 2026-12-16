@@ -1,0 +1,13 @@
+// expect: DZ0926
+//
+// A function named as a statement and not called does nothing (spec §10.8, T-0731): the
+// parentheses were forgotten. Found in a game that left `rl::gl_load_shader_program` on a line
+// of its own, which every compiler accepted in silence.
+
+fn draw() {
+    println!("drawn")
+}
+
+fn main() {
+    draw
+}

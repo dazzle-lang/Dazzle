@@ -803,3 +803,7 @@ pub const FLAGS_VARIANT_NOT_A_BIT: &str = "DZ0924";
 /// A `switch` over a `#[flags]` enum, whose value may be a combination that matches no arm:
 /// it is tested with `has` (spec §7.4, D-0175).
 pub const SWITCH_OVER_FLAGS: &str = "DZ0925";
+/// A statement that does nothing: its value is worked out and thrown away, and nothing in it
+/// can have an effect. A function named and not called, `draw` for `draw()`, is the usual
+/// one (spec §10.8, T-0731).
+pub const STATEMENT_HAS_NO_EFFECT: &str = "DZ0926";
