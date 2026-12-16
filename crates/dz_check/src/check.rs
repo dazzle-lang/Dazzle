@@ -5726,6 +5726,8 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Str(text) => {
                 let ty = match expected.map(|t| self.subst(t)) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
+                    // And the C string of a `(&cstr)?`, which becomes its optional (T-0712).
+                    Some(Ty::Optional(t)) if *t == Ty::CStr => Ty::CStr,
                     // And a `const &str` wherever one is wanted, or a `(const &str)?`: it
                     // never dies (spec §5.3, T-0611).
                     _ if self.wants_const_str(expected) => Ty::ConstStr,
@@ -5737,6 +5739,7 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::RawStr(text) => {
                 let ty = match expected.map(|t| self.subst(t)) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
+                    Some(Ty::Optional(t)) if *t == Ty::CStr => Ty::CStr,
                     _ if self.wants_const_str(expected) => Ty::ConstStr,
                     _ => Ty::Str,
                 };

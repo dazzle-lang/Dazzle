@@ -135,10 +135,11 @@ impl Gen<'_> {
     /// write. Nor one to a trait object, which C holds by value, so `&` of one is its address.
     /// Whether an optional holding `inner` is `inner`'s own bits, with null for `none`: a
     /// function pointer (`fn_niche`), or a reference C holds as one pointer, which is never
-    /// null, so `(&T)?` is a `T*` (spec §9.3, D-0138, T-0573). Not `&str` or `&[]T`, which
-    /// C holds as the view itself, nor a trait object, which is two words.
+    /// null, so `(&T)?` is a `T*` (spec §9.3, D-0138, T-0573), and `(&cstr)?` C's own
+    /// `const char *` that may be `NULL` (T-0712). Not `&str` or `&[]T`, which C holds as
+    /// the view itself, nor a trait object, which is two words.
     pub fn niche(&self, inner: &Ty) -> bool {
-        if fn_niche(inner) {
+        if fn_niche(inner) || matches!(inner, Ty::CStr | Ty::ConstCStr) {
             return true;
         }
         let mut t = inner;

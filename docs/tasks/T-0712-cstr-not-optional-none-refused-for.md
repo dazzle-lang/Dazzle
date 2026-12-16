@@ -2,7 +2,7 @@
 id: T-0712
 title: "(&cstr)? is not an optional: none is refused for it"
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -38,6 +38,14 @@ the untied `^cstr`). raylib's binding spells the one-stage loads as functions of
 for `none`, warning-clean on clang and gcc; and a `typeerrors/` case if a rule about it is
 added.
 
+**Done** (2026-12-16). `(&cstr)?` took the arm for an optional reference, which let through
+only a reference or a slice inside and lowered anything else to an error type without a
+word: `&cstr` is a type of its own, `Ty::CStr`. It is let through now, a string literal is the
+C string of a `(&cstr)?` wanted, and dz_c holds it as C's `const char *`, `NULL` for `none`,
+as it holds `(&T)?` (the null niche, T-0573). `tests/run/optional_cstr` runs it, and
+`typed/` passes one `none`, a literal and a `&cstr`. No rule was added, so `typeerrors/` has
+nothing new; spec §5's table of text types names the type.
+
 ## Where the code is
 
 | What | Where |
@@ -45,3 +53,6 @@ added.
 | Where `none` takes the type it is wanted as, and DZ0521 | `crates/dz_check/src/check.rs`, the `pending_nones` scope near `"\`none\` needs an optional type here"` |
 | `&cstr`'s own type, and `^cstr`'s | `Ty::CStr`, `Ty::RawCStr` in `crates/dz_hir`; `check.rs` maps `RawCStr` to `CStr` in one place |
 | Text that may be absent, the rule | `docs/spec/05-types.md`, "### Text" |
+| The optional reference arm that refused it | `crates/dz_check/src/lib.rs`, `lower_type_inner`, `TypeKind::Optional` of a `Ref` |
+| A literal as a `(&cstr)?` | `crates/dz_check/src/check.rs`, `ExprKind::Str` and `ExprKind::RawStr` |
+| `NULL` for `none` | `crates/dz_c/src/types.rs`, `Gen::niche` |

@@ -31025,6 +31025,37 @@ body fn cstr_from_literals -> usize
       len: usize
         cast: &str
           local _2 c: &cstr
+body fn maybe_cstr -> usize
+  param _0 s: (&cstr)?
+  block
+    if-let: void
+      local _0 s: (&cstr)?
+      bind _1 c
+      block
+        return: !
+          len: usize
+            cast: &str
+              local _1 c: &cstr
+    return: !
+      int 0: usize
+body fn maybe_cstrs -> usize
+  block
+    let _0 absent: (&cstr)?
+      none: (&cstr)?
+    let _1 named: &cstr
+      str "named": &cstr
+    return: !
+      binary +: usize
+        binary +: usize
+          binary +: usize
+            call maybe_cstr: usize
+              local _0 absent: (&cstr)?
+            call maybe_cstr: usize
+              none: (&cstr)?
+          call maybe_cstr: usize
+            str "literal": &cstr
+        call maybe_cstr: usize
+          local _1 named: &cstr
 body fn read_only_pointers -> f32
   param _0 v: &Vec3
   param _1 w: ^mut Vec3

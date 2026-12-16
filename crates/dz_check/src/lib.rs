@@ -3685,11 +3685,12 @@ impl<'a> Ctx<'a> {
             }
             // `(&T)?`, a reference or nothing: the safe optional a lookup hands back, tied as a
             // reference is, where `^T` is C's pointer, read only in `unsafe` (T-0305 row 1,
-            // T-0323). `(&[]T)?` is the slice's, as it always was.
+            // T-0323). `(&[]T)?` is the slice's, as it always was, and `(&cstr)?` a C string or
+            // nothing, C's `NULL` (T-0712).
             TypeKind::Optional(i) if matches!(grouped(i).kind, TypeKind::Ref { .. }) => {
                 let inner = self.lower_type_inner(grouped(i));
                 match inner {
-                    Ty::Ref { .. } | Ty::Slice { .. } => Ty::Optional(Rc::new(inner)),
+                    Ty::Ref { .. } | Ty::Slice { .. } | Ty::CStr => Ty::Optional(Rc::new(inner)),
                     _ => Ty::Error,
                 }
             }

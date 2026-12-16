@@ -1,0 +1,9 @@
+[module]
+name    = "optional_cstr"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

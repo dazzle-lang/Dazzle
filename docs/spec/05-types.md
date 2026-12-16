@@ -417,6 +417,7 @@ const &str      text whose bytes are in static storage: a literal's, a constant'
 String          stdlib: owning, growable. Written in Dazzle, not builtin.
 &cstr           a null-terminated C string borrowed from what owns it, for C interop.
 const &cstr     a literal's C string, in static storage.
+(&cstr)?        a C string that may be absent: C's `const char *`, `NULL` for `none`.
 ^cstr           C's own pointer to a C string: untied, and it may be null.
 ```
 

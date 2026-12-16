@@ -1,0 +1,19 @@
+// Text for C that may be absent, `(&cstr)?` (spec §5.3, T-0712): an optional like any other,
+// which C holds as the `const char *` itself, `NULL` for `none`.
+
+fn length(s: (&cstr)?) -> i32 {
+    if let c = s {
+        return (c as &str).byte_len as i32
+    }
+    return -1
+}
+
+fn main() {
+    let absent: (&cstr)? = none
+    let named: &cstr = "named"
+    let owned = String::from("owned text")
+    println!("{} {} {} {}", length(absent), length(none), length("literal"), length(named))
+    println!("{}", length(owned.as_cstr()))
+    let shown = absent or "fallback"
+    println!("{}", shown as &str)
+}

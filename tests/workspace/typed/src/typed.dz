@@ -880,6 +880,21 @@ fn cstr_from_literals() -> usize {
     return (c as &str).byte_len
 }
 
+// Text for C that may be absent is `(&cstr)?`, which takes `none`, a literal and a `&cstr`
+// (spec §5.3, T-0712).
+fn maybe_cstr(s: (&cstr)?) -> usize {
+    if let c = s {
+        return (c as &str).byte_len
+    }
+    return 0
+}
+
+fn maybe_cstrs() -> usize {
+    let absent: (&cstr)? = none
+    let named: &cstr = "named"
+    return maybe_cstr(absent) + maybe_cstr(none) + maybe_cstr("literal") + maybe_cstr(named)
+}
+
 // --- r18: `^T` and `^mut T` (spec §5.2, §18.37) ----------------------------------------
 
 // A shared reference forms a read-only pointer, and a writable pointer widens to one.
