@@ -820,6 +820,11 @@ impl Gen<'_> {
             }
         }
         if !unbound.is_empty() {
+            // In order, so the draft is the same on every system: x86-64 Linux's `va_list` is
+            // the compiler's `__va_list_tag`, which the import keeps for this loop to catch,
+            // and elsewhere it is a pointer the import leaves out, so the two lists meet in
+            // another order.
+            unbound.sort();
             let names: Vec<String> = unbound.iter().map(|n| format!("`{n}`")).collect();
             let _ = writeln!(
                 src,

@@ -4986,7 +4986,7 @@ fn a_binding_is_generated_from_a_header() {
     );
     assert!(text.contains("Named as C names it: `tick` is also `Tick`."), "{text}");
     // A `va_list` is nothing Dazzle can make: not bound, and said so.
-    assert!(text.contains("// Not bound: `vlog`, `set_log`, which take a `va_list`"), "{text}");
+    assert!(text.contains("// Not bound: `set_log`, `vlog`, which take a `va_list`"), "{text}");
     assert!(!text.contains("pub fn vlog(") && !text.contains("pub fn set_log("), "{text}");
     // A callback the header gives no name, returning a pointer, held as an address.
     assert!(text.contains("pub fn each(name_of: ^void) {"), "{text}");
@@ -5097,7 +5097,7 @@ fn a_binding_follows_its_header() {
     // binding's own that holds one (T-0703).
     // It also leaves `init_gl` out on purpose, saying why, and holds `rlData`, a type named
     // in lowercase, as `native::rlData` (T-0714).
-    assert!(first.contains("// Not bound: `vsay`, `set_log`, which take a `va_list`."), "{first}");
+    assert!(first.contains("// Not bound: `set_log`, `vsay`, which take a `va_list`."), "{first}");
     let lines: Vec<&str> = first.lines().collect();
     let doc = lines.iter().position(|l| l.contains("The library's `init_gl`")).unwrap();
     let top = (0..=doc).rev().take_while(|&i| lines[i].starts_with("///")).last().unwrap();
