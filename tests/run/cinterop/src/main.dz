@@ -72,6 +72,9 @@ fn main() {
     // `ImplicitAs<cstr>`: a built one, and a `format!` that lives until the call returns.
     let owned = String::from("dazzle")
     println!("owned {} formatted {}", mini::mini_length(owned), mini::mini_length(format!("{}!", owned)))
+    // A text default of a `&cstr` parameter, or of a `(&cstr)?`, is the literal C takes,
+    // left out of the call or not (T-0733).
+    println!("defaults {} {} {} {}", lengths(owned), lengths(owned, "ab"), maybe(), maybe(none))
 
     println!("callback {}", mini::mini_apply(triple, 7))
     println!("same thread {}", mini::mini_apply(scaled, 2))
@@ -190,6 +193,21 @@ fn main() {
     println!("frames {} {} {}", mini::mini_frames, mini::mini_table[2], mini::mini_frames_seen())
     let all = glyphs()
     println!("glyphs {} {} {}", all.len, all[0][3], all[1][2])
+}
+
+/// Both texts' lengths, as C measures them.
+#[main_thread]
+fn lengths(a: &cstr, b: &cstr = "four") -> i32 {
+    return mini::mini_length(a) + mini::mini_length(b)
+}
+
+/// A text's length, or -1 for none.
+#[main_thread]
+fn maybe(a: (&cstr)? = "three") -> i32 {
+    if let s = a {
+        return mini::mini_length(s)
+    }
+    return -1
 }
 
 /// A `MiniNamer` that names nothing.

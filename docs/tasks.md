@@ -500,7 +500,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (8 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -508,7 +508,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
-- **[T-0733](tasks/T-0733-string-passed-as-cstr-checks-clean.md)** A String passed as a &cstr checks clean and then fails to build: the C backend does not build it yet · bug, codegen
 - **[T-0738](tasks/T-0738-string-moved-into-result-after-c.md)** A String moved into the result after a C call read it is DZ0421, returns what it owns · bug, ownership
 
 ## none — not scheduled (16 open)

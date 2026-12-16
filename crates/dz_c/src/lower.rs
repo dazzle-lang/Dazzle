@@ -7962,7 +7962,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Bool(b) => Expr::raw(if *b { "true" } else { "false" }),
             ExprKind::Str(s) => {
                 let n = self.g.string_literal(s);
-                Expr::raw(format!("dz_str_of({n}, {})", s.len()))
+                // A C string is the literal itself, as a written argument is, and so is an
+                // optional one, whose `none` is its null (T-0733).
+                let c_text = |t: &Ty| matches!(t, Ty::CStr | Ty::ConstCStr | Ty::RawCStr);
+                match &ex.ty {
+                    t if c_text(t) => Expr::raw(n),
+                    Ty::Optional(t) if c_text(t) && self.g.niche(t) => Expr::raw(n),
+                    _ => Expr::raw(format!("dz_str_of({n}, {})", s.len())),
+                }
             }
             ExprKind::NoneOpt => {
                 let c = self.g.c_ty(&ex.ty);
