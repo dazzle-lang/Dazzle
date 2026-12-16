@@ -12,4 +12,4 @@ sources = ["src/**/*.dz"]
 [dependencies]
 std  = { open = true }
 game = { path = "game", open = true }
-rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.2" }
+rl   = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.3" }
