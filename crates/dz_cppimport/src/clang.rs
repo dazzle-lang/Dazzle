@@ -3304,6 +3304,18 @@ impl Walker {
                         return self.map_type(written);
                     }
                 }
+                // A typedef of a typedef, `typedef size_t cgltf_size;`: its own name says
+                // nothing, the one it names may, `size_t` or `int64_t` (T-0715).
+                if size_type(&name).is_none() && !fixed_width(&name) {
+                    let named = clang_getTypedefDeclUnderlyingType(clang_getTypeDeclaration(t));
+                    let peeled = match named.kind {
+                        CXType_Elaborated => clang_Type_getNamedType(named),
+                        _ => named,
+                    };
+                    if peeled.kind == CXType_Typedef {
+                        return self.map_type(peeled);
+                    }
+                }
                 let mapped = size_type(&name).unwrap_or_else(|| self.map_type(canonical));
                 // `int64_t` is a `long` on Linux, and 64 bits everywhere: its name fixes it.
                 return match mapped {

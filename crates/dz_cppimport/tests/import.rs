@@ -939,6 +939,37 @@ pr::ptrdiff_t gap();
 }
 
 #[test]
+fn a_size_t_reached_through_a_typedef_of_another_name_is_usize() {
+    // cgltf's `typedef size_t cgltf_size;`: by its canonical type, an `unsigned long`, a
+    // `u64` on 64-bit Linux and wrong on Windows and the web. A fixed width keeps its width
+    // too, and a chain of names is followed to the one that says (T-0715).
+    let header = "#include <stddef.h>
+#include <stdint.h>
+typedef size_t my_size;
+typedef my_size my_count;
+typedef ptrdiff_t my_gap;
+typedef int64_t my_i64;
+typedef unsigned long my_ulong;
+my_size size_of_it();
+my_count count();
+my_gap gap();
+my_i64 wide();
+my_ulong plain();
+";
+    let Some(h) = import_text("typedef_size", "probe.h", header) else { return };
+    let ret = |name: &str| match &h.decl(name).unwrap_or_else(|| panic!("{h:#?}")).kind {
+        DeclKind::Fn { ret, .. } => ret.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ret("size_of_it"), CType::Size { signed: false });
+    assert_eq!(ret("count"), CType::Size { signed: false });
+    assert_eq!(ret("gap"), CType::Size { signed: true });
+    assert_eq!(ret("wide"), CType::Int(CInt { bits: 64, signed: true, varies: false }));
+    // A plain `unsigned long` under a name of its own is still the C type, whose width varies.
+    assert!(matches!(ret("plain"), CType::Int(CInt { signed: false, varies: true, .. })));
+}
+
+#[test]
 fn a_base_that_is_a_template_instance_gives_its_members() {
     // T-0010, spec §15.2 — Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`:
     // libclang shows an implicit instance with no members, so they are read from the
