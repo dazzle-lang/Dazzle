@@ -2,7 +2,7 @@
 id: T-0694
 title: A C call that needs the main thread is not counted inside unsafe, so its function may lack #[main_thread]
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -39,3 +39,7 @@ A call inside `unsafe` that needs the main thread is held to `#[main_thread]` as
 it, and a static touched inside `unsafe` still is not; a `tests/errors` case for each, the
 `typed/` pair holding the static case. `std` and the example bindings may need the attribute
 added where this was hiding it: `dz check` every example.
+
+**Done by T-0707** (2026-12-15), which this duplicates: a call inside `unsafe` counts, a C
+call as a `#[main_thread]` function's, and the case above without `#[main_thread]` is DZ0592
+(checked 2026-12-16 on the binding's `compute_md5`, its call moved into `unsafe`).
