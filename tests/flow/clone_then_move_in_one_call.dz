@@ -1,0 +1,13 @@
+// Spec §6.3, §6.7 (D-0106): a clone is copied as its argument runs, so a later argument may
+// move what it read: `join(s.clone(), s)` is a copy, then a move (T-0726). A view passed
+// beside a move of what it views is still refused, in tests/flow/*kill* cases.
+// expect: (none)
+
+fn join(a: String, b: String) -> String {
+    return format!("{}{}", a, b)
+}
+
+fn main() {
+    let s = String("hello")
+    println!("{}", join(s.clone(), s))
+}

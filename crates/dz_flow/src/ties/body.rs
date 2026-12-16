@@ -2084,7 +2084,13 @@ impl Analysis<'_> {
             self.held.push(recv);
         }
         for arg in args {
-            let value = self.expr(*arg);
+            let mut value = self.expr(*arg);
+            // A clone is copied as its argument runs (spec §6.3, D-0106): what a later
+            // argument kills of the place it read is no longer its, so `f(s.clone(), s)` is
+            // a copy and then a move.
+            if self.body.is_clone(*arg) {
+                value.places.clear();
+            }
             self.held.push(value);
         }
         let span = self.body.expr(expression).span;
