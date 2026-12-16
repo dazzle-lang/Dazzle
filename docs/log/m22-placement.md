@@ -6,6 +6,16 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A default's function takes its function's placement (T-0724; 2026-12-16)
+
+A default that is not a literal is emitted as a function of its own, whose body is a copy of
+its function's, owner and all. So where the function's result is placed, as a `String`'s is,
+the default's function took the same hidden `dz_result`, and its call passed nothing: `fn
+rect(x: i32, w: i32 = noted(10)) -> String` was C that did not compile. `default_arg` now
+passes the heap's placement, as every call the compiler writes itself does where nothing
+placed the value. Found testing named arguments (T-0068), which leave a default out between
+arguments; it was there before them, at the end of a call too.
+
 ## A checking build that never reuses memory (T-0370; 2026-12-05)
 
 The user's idea: "on tests, never reuse memory, so we can detect use after free".

@@ -110,4 +110,11 @@ fn main() {
     println!("{} {}", first_or(xs[..], 0), first_or(empty, 42))
     let b = Boxed<f32>(1.5)
     println!("{} {}", b.value, b.scale)
+    println!("{}", labelled(1))
+}
+
+// T-0724: a default that calls a function, of a function that returns a `String`: its body
+// is the function's, so it takes the placement the function's result does.
+fn labelled(n: i32, width: i32 = default_times()) -> String {
+    return format!("{} wide {}", n, width)
 }

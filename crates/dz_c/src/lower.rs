@@ -7932,7 +7932,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let body = default_body(callee, d);
                     self.g.request(fn_name.to_owned(), body);
                 }
-                Expr::call(fn_name.to_owned(), vec![])
+                // The default's body is its function's, so it takes the result placement
+                // that function takes (spec §14.6): nothing placed a default's value, which
+                // is an argument, so it is the heap's, as for any call the compiler writes.
+                let args = if self.g.takes_result(&callee.owner) {
+                    vec![Expr::raw(self.g.heap_placement_text())]
+                } else {
+                    Vec::new()
+                };
+                Expr::call(fn_name.to_owned(), args)
             }
         }
     }
