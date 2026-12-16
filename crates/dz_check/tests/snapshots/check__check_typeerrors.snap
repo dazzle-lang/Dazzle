@@ -1032,7 +1032,7 @@ error[DZ0506]: field `Abstract::inner` is not visible here
     │               ----- declared here
     ·
 954 │         return a.inner
-    │                  ^^^^^ private field
+    │                  ^^^^^ protected field
     │
     = help: `protected` is visible to `Abstract` and the types that inherit from it, and to nothing else — inherit from `Abstract`, or mark this field `pub` (spec §4, §7.3)
 

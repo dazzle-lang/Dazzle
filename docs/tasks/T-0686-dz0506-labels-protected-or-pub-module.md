@@ -2,7 +2,7 @@
 id: T-0686
 title: DZ0506 labels a protected or pub(module) member "private"
 milestone: M2
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -28,6 +28,12 @@ The label should name what the member is: `protected field`, `pub(module) field`
 field of module `m` only"), and `private field` only for a private one. Wording only, so no
 test asserts on it today (invariant 4: tests assert codes); a unit test pinning the label
 for each of the three would hold it.
+
+**Done 2026-12-16.** The label says `protected field`, `field of module `m` only` (`method`,
+`constructor` the same), or `private field`, by the member's visibility; the message and the
+help are as they were. `a_hidden_members_label_says_what_it_is` in
+`crates/dz_check/tests/check.rs` pins all three, the module's through `std`'s `MutexGuard`,
+whose constructor is `std`'s alone.
 
 ## Where the code is
 

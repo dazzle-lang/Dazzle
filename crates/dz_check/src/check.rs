@@ -9893,12 +9893,18 @@ impl<'a, 'c> Body<'a, 'c> {
             ),
             _ => format!("this {what} is private to `{owner_name}`; mark it `pub` or `pub(module)` (spec §4)"),
         };
+        // What the member is, said at the use (T-0686): `private` only for a private one.
+        let label = match vis {
+            Vis::Protected => format!("protected {what}"),
+            Vis::Module => format!("{what} of module `{module_name}` only"),
+            _ => format!("private {what}"),
+        };
         self.cx.diags.push(
             dz_diag::Diagnostic::error(
                 codes::PRIVATE_FIELD,
                 format!("{what} `{owner_name}::{member}` is not visible here"),
             )
-            .at(self.cx.file, use_span, format!("private {what}"))
+            .at(self.cx.file, use_span, label)
             .with_label(dz_diag::Label::secondary(decl_file, decl_span, "declared here"))
             .with_help(help),
         );
