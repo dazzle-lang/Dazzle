@@ -2146,6 +2146,51 @@ impl<'a> Query<'a> {
             .map(|(b, e)| (b, e.ty.clone()))
     }
 
+    /// The type wanted where a `.` at byte `dot` begins a value, `.Variant` or `.NAME` (spec
+    /// §7.3, §7.4, D-0175): the checker types the expression that starts there as what is
+    /// wanted, a missing or unknown name included. An optional wanted is its value's type.
+    fn wanted_at_dot(&self, file: FileId, dot: u32) -> Option<Ty> {
+        let hir = self.hir?;
+        hir.bodies_and_closures()
+            .map(|(_, b)| b)
+            .filter(|b| b.file == file)
+            .flat_map(|b| b.exprs.iter())
+            .filter(|e| e.span.start == dot && e.span.end > dot)
+            .min_by_key(|e| e.span.len())
+            .map(|e| match &e.ty {
+                Ty::Optional(inner) => (**inner).clone(),
+                t => t.clone(),
+            })
+            .filter(|t| t.named().is_some())
+    }
+
+    /// What a `.` may name where a `want` is wanted: an enum's or a union's variants, or a
+    /// struct's constants of its own type (D-0175).
+    fn dot_values(&self, want: &Ty, out: &mut Completions) {
+        let Some(sym) = want.named() else { return };
+        let owner = self.res.symbol(sym).name.clone();
+        match self.table.and_then(|t| t.get(sym)) {
+            Some(ItemSig::Enum { variants, .. }) | Some(ItemSig::Union { variants, .. }) => {
+                for v in variants {
+                    out.push(
+                        &v.name,
+                        CompletionKind::Variant,
+                        Some(format!("{owner}::{}", v.name)),
+                    );
+                }
+            }
+            Some(ItemSig::Struct(st)) => {
+                for c in st.consts.iter().filter(|c| c.vis != Vis::Private) {
+                    if c.ty.named() == Some(sym) {
+                        let detail = format!("{owner}::{}: {}", c.name, type_name(self.res, &c.ty));
+                        out.push(&c.name, CompletionKind::Constant, Some(detail));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn symbol_completion(&self, s: SymbolId, out: &mut Completions) {
         let (kind, detail) = self.symbol_kind_detail(s);
         let name = &self.res.symbol(s).name;
@@ -2862,6 +2907,13 @@ pub fn completion(
                 if let Some((body, ty)) = q.receiver(*file, dot) {
                     q.members_of(body, &ty, &mut out);
                     return CompletionSet { items: out.items, incomplete: false };
+                }
+                // A `.` that begins a value, `draw_color(.WH`: the type wanted there.
+                if recv.is_empty() {
+                    if let Some(want) = q.wanted_at_dot(*file, dot) {
+                        q.dot_values(&want, &mut out);
+                        return CompletionSet { items: out.items, incomplete: false };
+                    }
                 }
             }
         }

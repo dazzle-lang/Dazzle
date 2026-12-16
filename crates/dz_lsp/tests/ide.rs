@@ -427,6 +427,94 @@ fn completion_of_a_name_works_from_an_analysis_keystrokes_old() {
     assert!(labels(&got).contains(&"seen"), "{:?}", labels(&got));
 }
 
+/// A `.` that begins a value completes from the type wanted there: an enum's or a union's
+/// variants, a struct's constants of its own type (spec §7.3, §7.4, D-0175, T-0737). In a
+/// call's argument, a typed `let`, an assignment, a `return` and a struct literal's field,
+/// with nothing typed after the dot or part of the name.
+#[test]
+fn completion_after_a_leading_dot_offers_what_the_type_wanted_names() {
+    let dir = std::env::temp_dir().join(format!("dz_lsp_leading_dot_{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname    = \"dots\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+    )
+    .unwrap();
+    let program = "\
+struct Color {
+    pub r: u8 = 0
+    pub g: u8 = 0
+    pub b: u8 = 0
+
+    pub const WHITE: Color = Color{ r: 255, g: 255, b: 255 }
+    pub const RED: Color = Color{ r: 255 }
+    pub const LEVELS: i32 = 3
+}
+
+enum Mode {
+    Idle
+    Running
+}
+
+union Shape {
+    Circle{ radius: f32 }
+    Dot
+}
+
+struct Brush {
+    pub color: Color
+    pub mode: Mode? = none
+}
+
+fn draw_color(c: Color) {}
+
+fn pick() -> Shape {
+    return .Dot
+}
+
+fn main() {
+    let mut m: Mode = .Idle
+    draw_color(.RED)
+    // here
+}
+";
+    std::fs::write(dir.join("src").join("main.dz"), program).unwrap();
+    // `typed` then the cursor, then what an editor closes after it, before `insert_at`.
+    let complete = |typed: &str, insert_at: &str| -> Vec<String> {
+        let (typed, closed) = typed.split_once('|').unwrap_or((typed, ""));
+        let at = program.find(insert_at).unwrap();
+        let text = format!("{}{typed}{closed}{}", &program[..at], &program[at..]);
+        let main = Path::new("src").join("main.dz");
+        let overlay = |p: &Path| p.ends_with(&main).then(|| text.clone());
+        let a = analyse_with(&dir, &overlay, Mode::Editor);
+        let f = main_file(&a);
+        let offset = at + typed.len();
+        ide::complete(Some((&a, f)), None, &text, offset).into_iter().map(|c| c.label).collect()
+    };
+    let colors = |got: &[String]| {
+        got.iter().any(|l| l == "WHITE")
+            && got.iter().any(|l| l == "RED")
+            && !got.iter().any(|l| l == "LEVELS")
+            && !got.iter().any(|l| l == "let")
+    };
+    for typed in ["draw_color(.|)", "draw_color(.WH|)", "let c: Color = .", "let c: Color = .W"] {
+        let got = complete(&format!("\n    {typed}"), "\n    // here");
+        assert!(colors(&got), "{typed}: {got:?}");
+    }
+    let got = complete("\n    m = .", "\n    // here");
+    assert_eq!(got, ["Idle", "Running"], "an assignment");
+    let got = complete("\n    let b = Brush{ color: .WHITE, mode: .| }", "\n    // here");
+    assert_eq!(got, ["Idle", "Running"], "an optional field wants its value's type");
+    let got = complete("\n    let b = Brush{ color: .| }", "\n    // here");
+    assert!(colors(&got), "a struct literal's field: {got:?}");
+    let got = complete("\n    return .C", "\n    return .Dot");
+    assert_eq!(got, ["Circle", "Dot"], "a return");
+    // After an expression, `.` is still a member's.
+    let got = complete("\n    let w = Color::WHITE\n    let n = w.", "\n    // here");
+    assert!(got.iter().any(|l| l == "r") && !got.iter().any(|l| l == "WHITE"), "{got:?}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn completion_after_type_colons_offers_type_queries() {
     let got = complete_after("println!(\"done", "i32::");

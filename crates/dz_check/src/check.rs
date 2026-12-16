@@ -6388,6 +6388,16 @@ impl<'a, 'c> Body<'a, 'c> {
             // `[1, 2, 3]` — an array of exactly this many elements (spec §5.3).
             ExprKind::ArrayLit(elems) => self.array_literal(elems, e, expected),
             // `.Variant{}` needs the expected type to know which type it belongs to.
+            // A `.` whose name is missing, refused by the parser: typed as what is wanted, for
+            // the editor's completion (T-0737), and said nothing more of.
+            ExprKind::DotInfer { name, init: None } if name.name == "<error>" => {
+                let want = match expected.map(|t| self.subst(t)) {
+                    Some(Ty::Optional(inner)) => (*inner).clone(),
+                    Some(t) => t,
+                    None => Ty::Error,
+                };
+                self.mk(e, want, hir::ExprKind::Error)
+            }
             ExprKind::DotInfer { name, init } => {
                 let Some(want) = expected.map(|t| self.subst(t)) else {
                     self.cx.error_help(

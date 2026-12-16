@@ -2,7 +2,7 @@
 id: T-0737
 title: Completion after a leading dot offers nothing: draw_color(.WH) should list the variants, constants and literal of the type wanted
 milestone: M9
-status: open
+status: done
 kind: bug
 area: lsp
 ---
@@ -38,11 +38,30 @@ argument, a typed `let`, an assignment, a `return` and a struct literal's field,
 a union and a struct with constants, and the bare `.` after an expression (`a.`) still
 offers members.
 
+## Done (2026-12-16)
+
+- **The type.** The checker typed a partly written `.WH` as the type wanted already. A bare
+  `.` was the parser's "expected an expression" and an `Error` node with no type. The parser
+  now reads a `.` with no name after it as a `.Variant` whose name is missing, reported once
+  ("expected a name"), and the checker types it as what is wanted, saying nothing more. A
+  `T?` wanted is `T`.
+- **The completion.** After a `.` with no receiver, `Query::wanted_at_dot` takes the type of
+  the expression that starts at the dot, and `dot_values` offers an enum's or a union's
+  variants, or a struct's public constants of its own type, each with `Type::NAME` as its
+  detail. Where a receiver ends at the dot, members come first, as before.
+
+`crates/dz_lsp/tests/ide.rs`, `completion_after_a_leading_dot_offers_what_the_type_wanted_names`:
+`.` and `.WH` in a call's argument, `.` and `.W` in a typed `let`, an assignment, a struct
+literal's field and an optional one, a `return` of a union, and `w.` still offering members.
+`cargo test -p dz_parse -p dz_check -p dz_lsp` passes.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | Completion, the `.` branch | `crates/dz_lsp/src/ide.rs`, `completion` (`lead.strip_suffix('.')`) |
+| The type wanted at a leading `.`, and what it offers | `crates/dz_lsp/src/ide.rs`, `Query::wanted_at_dot`, `Query::dot_values` |
+| A `.` with no name, parsed | `crates/dz_parse/src/expr.rs`, the primary arms for `TokenKind::Dot`; checked in `check.rs`'s `DotInfer` arm for a `<error>` name |
 | A receiver's members | `crates/dz_lsp/src/ide.rs`, `Query::receiver`, `members_of`, `members_by_name` |
 | A path's completion (`Color::`), whose items to reuse | `crates/dz_lsp/src/ide.rs`, `complete_path` |
 | The checker's `.Name` | `crates/dz_check/src/check.rs`, `ExprKind::DotInfer`, `dot_const`, `dot_infer` |

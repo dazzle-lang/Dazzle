@@ -652,6 +652,13 @@ impl<'a> Parser<'a> {
                 };
                 ExprKind::DotInfer { name, init }
             }
+            // A `.` whose name is not written yet, `f(.` while typing: a `.Variant` missing its
+            // name, so the checker still gives it the type wanted, which the editor completes
+            // from (T-0737). The name's absence is the one error.
+            TokenKind::Dot => {
+                self.bump();
+                ExprKind::DotInfer { name: self.parse_ident_or_error(), init: None }
+            }
             // `max!(a, b)` — an invocation in expression position (spec §12.5).
             _ if self.at_macro_call() => {
                 return Expr {
