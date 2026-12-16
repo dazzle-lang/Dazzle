@@ -567,18 +567,10 @@ pub fn build(
                     Done::Key { path, key } => {
                         let _ = std::fs::write(&path, key);
                     }
-                    // Another build may have put the same object there first, and may be
-                    // linking it: it is kept, never replaced. GCC's LTO objects differ from
-                    // one compile to the next, and `lto1` reading one replaced under the
-                    // link stopped with "resolution sub id … not in object file". A hard
-                    // link creates the name only if it is not there; a file system without
-                    // them renames, which is as safe once the name is checked.
+                    // Kept if another build put it there first (`shared::place`).
                     Done::Shared { temp, obj } => {
-                        let placed = std::fs::hard_link(&temp, &obj).is_ok()
-                            || (!obj.is_file() && std::fs::rename(&temp, &obj).is_ok());
-                        let _ = std::fs::remove_file(&temp);
-                        if !placed && !obj.is_file() {
-                            eprintln!("error: cannot write {}", obj.display());
+                        if let Err(e) = crate::shared::place(&temp, &obj) {
+                            eprintln!("error: cannot write {}: {e}", obj.display());
                             failed = true;
                         }
                     }

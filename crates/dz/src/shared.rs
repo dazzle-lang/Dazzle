@@ -213,6 +213,35 @@ pub fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Put the object `temp`, just compiled, at `obj`, unless another build has put the same
+/// object there first, which is kept, never replaced: that build may be linking it, and GCC's
+/// LTO objects differ from one compile to the next, so `lto1` reading one replaced under the
+/// link stopped with "resolution sub id … not in object file". A hard link creates the name
+/// only if it is not there; a file system without them renames, which is as safe once the name
+/// is checked. An error only when `obj` is not there after.
+///
+/// Both try again while Windows refuses them, as [`rename`] does: a new object is held open
+/// by the virus scanner for a moment, longest for content it has not seen, and every build
+/// of the test suite compiling a new `dz_rt.obj` at once with `cl` failed so (2026-12-16).
+pub fn place(temp: &Path, obj: &Path) -> std::io::Result<()> {
+    let start = std::time::Instant::now();
+    let placed = loop {
+        match std::fs::hard_link(temp, obj) {
+            Err(e) if refused(&e) && !obj.is_file() && start.elapsed() < RENAME_PATIENCE => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(_) if !obj.is_file() => break rename(temp, obj),
+            _ => break Ok(()),
+        }
+    };
+    let _ = std::fs::remove_file(temp);
+    if obj.is_file() {
+        Ok(())
+    } else {
+        placed
+    }
+}
+
 /// Whether `e` is Windows refusing a file another process has open: `ERROR_ACCESS_DENIED`,
 /// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`, which pass when it is closed.
 fn refused(e: &std::io::Error) -> bool {
