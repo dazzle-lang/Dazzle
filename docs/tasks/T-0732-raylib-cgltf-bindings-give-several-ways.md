@@ -19,6 +19,34 @@ The program that met all of this is `C:\Users\marco\Documents\RustProjects\testd
 a Blender head, read with `cgltf` 0.2.0, its shape keys blended each frame with
 `Primitive::morph`, drawn by raylib 0.3.3 with a custom lit shader.
 
+## Decided 2026-12-16 (the user)
+
+- **No distinct types: each GL id is a type of its own, a struct.** The user asked whether
+  Dazzle has distinct types, since a shader program that is a `u32` takes any number. It
+  does not: T-0069 (`type Radians = distinct f32`) was dropped on 2026-12-06, "a one-field
+  struct with the operator traits does what `distinct` would", and that decision stands. For
+  a handle a struct does more than a distinct `u32` could: `Shader` already owns its id, so
+  it is never a number made up, never used after it is unloaded, and unloaded once (§15's
+  "A binding for a library with handles"). A distinct `u32` would stop only the first.
+  So every id rlgl hands out gets a type the binding alone makes: a shader program, a shader
+  stage, a texture, a vertex array, a vertex buffer, a framebuffer, a shader storage buffer.
+  Those it frees own it, move-only with a `drop`; one it does not, the default shader's or
+  texture's, is a value that cannot be unloaded.
+- **The `gl_*` functions move to a submodule, `rl::gl::`, typed.** Out of `rl::`'s own
+  list, so the high-level API is what a program meets first; `gl::load_shader_program`
+  returns a `Shader`, the same type `Shader::load` does, so the two ways are one type and a
+  `Model` takes either. Nothing low-level is lost.
+- **A load that can fail is fallible.** `Shader::load`, and every other load of a file or of
+  memory (textures, images, models, fonts, sounds, music, materials, animations), is
+  `!-> T`, as `gltf::Asset::load` is: `rl::Shader::load(vs, fs) or { e -> … }`, its error
+  naming the file. raylib's own fallback, its default shader in place of one that failed,
+  is never what a program gets without asking.
+
+Still open, for the user: the materials (two APIs, and `material_map`'s copy), `i32` counts
+beside `usize`, and where the glTF-to-raylib copying belongs. Which of these the binding's
+generator, `dz bind` (T-0682), should do for every library, rather than raylib's binding by
+hand, is part of the work.
+
 ## What is wrong
 
 ### More than one way to do one thing, with nothing saying which
