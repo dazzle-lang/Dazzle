@@ -1,5 +1,6 @@
 // A struct of this module named as one of the C library's, in a module named as the
-// library: `[2]Pair` and `[2]native::Pair` are two types, and so are their optionals.
+// library: `[2]Pair` and `[2]native::Pair` are two types, and so are their optionals and their
+// lists, `List<native::Pair>` beside `List<Pair>` (T-0695).
 pub struct Pair {
     pub a: i32
     pub b: i32
@@ -20,4 +21,12 @@ fn main() {
     let b = (maybe or native::Pair{}).b
     let a = (mine or Pair{}).a
     println!("{} {} {} {} {} {}", ours[0].a, ours[0].b, ours[1].a, ours[1].b, b, a)
+    let mut their_list = List<native::Pair>()
+    their_list.push(theirs.two[0])
+    their_list.push(theirs.two[1])
+    let mut our_list = List<Pair>()
+    for p in their_list.as_mut_slice() {
+        our_list.push(pair_from_c(p))
+    }
+    println!("{} {} {}", their_list.len(), our_list[1].b, their_list[0].a)
 }

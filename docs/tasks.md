@@ -503,7 +503,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (17 open)
+## none — not scheduled (16 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -521,4 +521,3 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
-- **[T-0695](tasks/T-0695-type-c-import-type-module-same.md)** "A type of a C++ import and a type of the module of the same name get one C name: List<native::Image> in the raylib binding fails to compile" · bug, codegen

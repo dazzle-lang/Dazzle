@@ -2,7 +2,7 @@
 id: T-0695
 title: "A type of a C++ import and a type of the module of the same name get one C name: List<native::Image> in the raylib binding fails to compile"
 milestone: none
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -35,3 +35,11 @@ which it can, an `Image` being one field (`set_window_icons`).
 
 The two types get different C names, and a `tests/run` program with a module named as its
 C++ dependency, a type of the same name in each and a `List` of each, builds and runs.
+
+**Done** (2026-12-16), by T-0706, filed the day after this from the same clash met another
+way (`[2]Matrix`): a type of a C header's module is mangled `c__` and its module's name since,
+`c__raylib_Image` beside the binding's `raylib_Image`, so every type C builds from either is
+two, a `List`'s instances among them (`std_List_1_c__clash_Pair` and `std_List_1_clash_Pair`).
+`tests/run/c_name_clash`, T-0706's program of a module named as its library with a type of
+the same name in each, now also holds a `List` of each, built and run on clang and gcc.
+raylib's binding still passes its window icons as raylib's array, which it can.
