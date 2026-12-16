@@ -2,7 +2,7 @@
 id: T-0689
 title: A List of trait-object references generates C that does not compile
 milestone: none
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -61,6 +61,17 @@ gcc. If T-0644 lands first, the program is spelled `List<&dyn Named>`.
 The game describes each thing on a cell through a function taking `&Sight`, one call each,
 with a comment naming this task (`examples/roguelike/game/src/describe.dz`).
 
+**Done** (2026-12-16). Two places in dz_c took a reference to a trait object for the object.
+`&place` returned the place itself when both were references to the same type, which is
+right where C holds both as one pointer and wrong for `&Named`, which C holds by value as two
+words: `&&Named` is `Named__dyn*`. That condition now also asks that the two C types be the
+same, so `SliceIter::get` and `index_mut` take the element's address. And a `&mut &Named`,
+what `index_mut` gives, made a `&Named` for `let t = things[i]`, built a table as if
+`&Named` were the type implementing `Named`, `DZ0801`; it is read through now, the object it
+refers to. `tests/run/trait_object_list` walks a list of two types with `for &t`, indexes it
+and copies an element out, warning-clean on clang and gcc. The roguelike's look still says
+each thing as it finds it, which reads well as it is; its comment no longer names this task.
+
 ## Where the code is
 
 | Piece | Location |
@@ -68,3 +79,5 @@ with a comment naming this task (`examples/roguelike/game/src/describe.dz`).
 | Trait objects in C: the fat pointer `T__dyn`, the tables | `crates/dz_c/src/dyns.rs` (`trait_object`, `vtable`) |
 | `&place` of a trait-object-typed place, where the `&` goes missing | `crates/dz_c`'s expression lowering of `AddrOf`, beside `dyns.rs`'s reborrow of a `&Trait` |
 | The refusal of `let t = things[i]` | `DZ0801` "a table of … for a type that does not implement it", `crates/dz_c/src/dyns.rs` |
+| `&place` of a place that is already a reference | `crates/dz_c/src/lower.rs`, `ExprKind::Ref` in the expression lowering (the C-type check) |
+| A reference to a trait object made one | `crates/dz_c/src/lower.rs`, `cast`, its trait-object arm |

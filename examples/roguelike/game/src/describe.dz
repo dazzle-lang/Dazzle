@@ -105,8 +105,7 @@ impl World {
 
         // What is on the cell, each of its own type: who stands there and what lies there
         // only while in sight, the fixtures and the traps found as remembered. Each is said
-        // as it is found: a `List<&Sight>` of them all checks, and its C does not compile
-        // (T-0689).
+        // as it is found.
         let mut out = String()
         if self.map.is_visible(p) {
             if let who = self.actor_at(p) {

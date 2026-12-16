@@ -1,0 +1,9 @@
+[module]
+name    = "trait_object_list"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

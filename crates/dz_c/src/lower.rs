@@ -5111,9 +5111,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if matches!(pty, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr) {
                     return self.expr(place);
                 }
-                // `&mut xs[i]` on a container: its `index_mut` lends the reference already.
+                // `&mut xs[i]` on a container: its `index_mut` lends the reference already, and
+                // `&r` on a reference C holds as one pointer is that pointer. Not `&` of an
+                // element that is a `&Named`: C holds a trait object by value, two words, so
+                // its address is another C type, `Named__dyn*` (T-0689).
                 if matches!(pty, Ty::Ref { .. })
                     && self.g.mangle(pty.peeled_refs()) == self.g.mangle(ty.peeled_refs())
+                    && self.g.c_ty(&pty) == self.g.c_ty(&ty)
                 {
                     return self.expr(place);
                 }
@@ -6006,6 +6010,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(trait_sym) = self.g.trait_object(to) {
             if self.g.trait_object(from).is_some() {
                 return v;
+            }
+            // A reference to one, `index_mut`'s `&mut &Named` read into a `let t`: the
+            // object it refers to, not a table for `&Named` as if that were the type (T-0689).
+            if let Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } = from {
+                if self.g.trait_object(inner) == Some(trait_sym) {
+                    return v.deref();
+                }
             }
             let concrete = from.peeled().clone();
             let handle = self.g.c_ty(to);

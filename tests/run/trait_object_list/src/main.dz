@@ -1,0 +1,41 @@
+// A `List` of trait-object references, `List<&Named>`, of two types (spec §7.6, T-0689):
+// walked with `for &t`, indexed, and an element copied out into a `let`. Each reaches the
+// object it refers to, where the C once took the reference for its address.
+
+trait Named {
+    fn name(&self) -> const &str
+}
+
+struct Cat {
+    pub lives: i32 = 9
+}
+
+impl Named for Cat {
+    fn name(&self) -> const &str {
+        return "cat"
+    }
+}
+
+struct Dog {
+    pub age: i32 = 3
+}
+
+impl Named for Dog {
+    fn name(&self) -> const &str {
+        return "dog"
+    }
+}
+
+fn main() {
+    let cat = Cat{}
+    let dog = Dog{}
+    let mut things = List<&Named>()
+    things.push(&cat)
+    things.push(&dog)
+    for &t in things {
+        println!("{}", t.name())
+    }
+    println!("{} {}", things[0].name(), things[1].name())
+    let t = things[1]
+    println!("{} {}", t.name(), things.len())
+}
