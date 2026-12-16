@@ -58,10 +58,11 @@ pub struct BuildConfig {
     /// game that hands the browser its frame function itself (spec §3.1, T-0500). On by
     /// default, so a loop that never returns still lets the page draw. The root's counts.
     pub asyncify: bool,
-    /// `[build.target.web] preload = ["data"]`: files and folders, relative to the manifest,
-    /// that a web page carries, read with `File` at the same relative paths as on the desktop
-    /// (spec §3.1, T-0505). The root's counts.
-    pub preload: Vec<String>,
+    /// `[build] files = ["assets"]`: files and folders, relative to the manifest, that go
+    /// with the program, read with `File` at the same relative paths on every target: a page
+    /// carries them, and a desktop build copies them beside the program, which starts in its
+    /// own folder (spec §3.1, §16.5; T-0505, T-0716). The root's counts.
+    pub files: Vec<String>,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -100,7 +101,7 @@ impl Default for BuildConfig {
             check_trusted: false,
             regions: true,
             asyncify: true,
-            preload: Vec::new(),
+            files: Vec::new(),
         }
     }
 }
@@ -3208,9 +3209,9 @@ impl<'a> Loader<'a> {
         out
     }
 
-    /// `preload`'s entries: paths inside the project that exist, as written.
-    fn preload_paths(&mut self, file: FileId, v: &Value, root_dir: &Path) -> Vec<String> {
-        let what = "build.target.web.preload";
+    /// `files`' entries: paths inside the project that exist, as written.
+    fn program_files(&mut self, file: FileId, v: &Value, root_dir: &Path) -> Vec<String> {
+        let what = "build.files";
         let Value::Array(items, _) = v else {
             self.type_error(file, v, what, "an array of paths");
             return Vec::new();
@@ -3222,8 +3223,8 @@ impl<'a> Loader<'a> {
                 continue;
             };
             let path = Path::new(text);
-            // The page's files are at the paths the program names on the desktop, so a path
-            // is the project's: one leaving it would have no place there.
+            // The files are at the paths the program names, beside it or in its page, so a
+            // path is the project's: one leaving it would have no place there.
             let inside = !text.is_empty()
                 && path.is_relative()
                 && path.components().all(|c| matches!(c, std::path::Component::Normal(_)));
@@ -3238,12 +3239,12 @@ impl<'a> Loader<'a> {
                 Some(label) => self.diags.push(
                     Diagnostic::error(
                         codes::MANIFEST_BAD_VALUE,
-                        format!("cannot preload `{text}`"),
+                        format!("cannot carry `{text}` with the program"),
                     )
                     .at(file, *span, label)
                     .with_help(
                         "name a file or folder relative to this manifest, such as \
-                             `\"data\"`, which the page carries at the same path (spec §3.1)",
+                             `\"assets\"`, which the program reads at the same path (spec §3.1)",
                     ),
                 ),
                 None => out.push(text.clone()),
@@ -3376,8 +3377,8 @@ impl<'a> Loader<'a> {
                 other => self.type_error(file, other, "build.target.web.asyncify", "true or false"),
             }
         }
-        if let Some(v) = doc.table("build.target.web").and_then(|t| t.get("preload")) {
-            cfg.preload = self.preload_paths(file, v, root_dir);
+        if let Some(v) = table.get("files") {
+            cfg.files = self.program_files(file, v, root_dir);
         }
         // What the project is built for when the command names nothing (spec §12.10): only
         // the root's counts, read ahead by `manifest_target`, since a dependency is built

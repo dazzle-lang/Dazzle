@@ -6615,15 +6615,15 @@ fn a_web_debug_build_keeps_names_and_no_dwarf() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `preload` names files inside the project that exist: the page carries them at the same
-/// paths, which a path out of the project could not have (spec §3.1, T-0505).
+/// `[build] files` names files inside the project that exist: the program reads them at the
+/// same paths, beside it or in its page, which a path out of the project could not have
+/// (spec §3.1, T-0505, T-0716).
 #[test]
-fn preload_names_what_the_project_has() {
-    let dir =
-        web_project("dz_preload_refused", "preload = [\"missing\", \"../elsewhere\", \"src\"]");
+fn files_names_what_the_project_has() {
+    let dir = files_project("dz_files_refused", "[\"missing\", \"../elsewhere\", \"src\"]", "");
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(said.matches("cannot preload").count(), 2, "{said}");
+    assert_eq!(said.matches("cannot carry").count(), 2, "{said}");
     assert!(
         said.contains("`missing`") && said.contains("`../elsewhere`") && !said.contains("`src`"),
         "{said}"
@@ -6631,7 +6631,117 @@ fn preload_names_what_the_project_has() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A web page reads what it preloads at its path, and what it writes is there on its next run
+/// A project of `name` whose `[build] files` is `files`, with `assets/text/hi.txt` and
+/// `note.txt`, and a `main` of `body`.
+fn files_project(name: &str, files: &str, body: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("assets/text")).unwrap();
+    std::fs::write(dir.join("assets/text/hi.txt"), "hi\n").unwrap();
+    std::fs::write(dir.join("note.txt"), "a note\n").unwrap();
+    let table =
+        if files.is_empty() { String::new() } else { format!("\n[build]\nfiles = {files}\n") };
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n{table}"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("src/main.dz"), format!("fn main() {{\n{body}}}\n")).unwrap();
+    dir
+}
+
+/// What a program reads with each of its files: the file's first line, or `missing`.
+const READS_ITS_FILES: &str = "    for p in [\"assets/text/hi.txt\", \"note.txt\"] {
+        let text = File::read_text(&Path(p)) or String(\"missing\")
+        println!(\"{}\", text.trim())
+    }
+";
+
+/// A desktop build copies `[build] files` beside the program, which starts in its own folder,
+/// so it finds them wherever it is started from. Built again, only what changed is copied,
+/// what the project no longer names is taken away, and what the program wrote there stays
+/// (spec §3.1, §16.5; T-0716).
+#[test]
+fn a_program_finds_its_files_wherever_it_is_started() {
+    let dir = files_project("dz_files_carried", "[\"assets\", \"note.txt\"]", READS_ITS_FILES);
+    let build = || {
+        let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    let bin = dir.join("build/c/bin");
+    let exe = bin.join(if cfg!(windows) { "dz_files_carried.exe" } else { "dz_files_carried" });
+    let elsewhere = std::env::temp_dir().join("dz_files_elsewhere");
+    let _ = std::fs::create_dir_all(&elsewhere);
+    let run = || {
+        let out = Command::new(&exe).current_dir(&elsewhere).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        normalise(&String::from_utf8_lossy(&out.stdout))
+    };
+    build();
+    assert_eq!(run(), "hi\na note");
+    assert!(bin.join("assets/text/hi.txt").is_file() && bin.join("note.txt").is_file());
+    // A save the program wrote beside itself is its own, never the project's to take away.
+    std::fs::write(bin.join("save.txt"), "kept").unwrap();
+    // A file changed, and nothing else: the program is up to date, and the file is copied.
+    std::fs::write(dir.join("assets/text/hi.txt"), "changed\n").unwrap();
+    build();
+    assert_eq!(run(), "changed\na note");
+    // An entry and a file the project no longer has are taken away, with the folders left empty.
+    let manifest = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap();
+    std::fs::write(dir.join("dazzle.toml"), manifest.replace(", \"note.txt\"", "")).unwrap();
+    std::fs::create_dir_all(dir.join("assets/old")).unwrap();
+    std::fs::write(dir.join("assets/old/gone.txt"), "").unwrap();
+    build();
+    assert!(bin.join("assets/old/gone.txt").is_file());
+    std::fs::remove_dir_all(dir.join("assets/old")).unwrap();
+    build();
+    assert_eq!(run(), "changed\nmissing");
+    assert!(!bin.join("note.txt").exists() && !bin.join("assets/old").exists());
+    assert_eq!(std::fs::read_to_string(bin.join("save.txt")).unwrap(), "kept");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+}
+
+/// A program that names no `files` starts where it is started, as a tool that reads the
+/// paths it is given must (spec §3.1, T-0716).
+#[test]
+fn a_program_without_files_starts_where_it_is_started() {
+    let dir = files_project("dz_files_none", "", READS_ITS_FILES);
+    let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let exe = dir.join("build/c/bin").join(if cfg!(windows) {
+        "dz_files_none.exe"
+    } else {
+        "dz_files_none"
+    });
+    let out = Command::new(&exe).current_dir(&dir).output().unwrap();
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "hi\na note");
+    assert!(!dir.join("build/c/bin/assets").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A file or folder of `files` named as the program is would be copied over it: the build
+/// says so rather than overwrite either (T-0716).
+#[test]
+fn files_may_not_be_where_the_program_is() {
+    let dir = files_project("dz_files_clash", "[\"dz_files_clash\"]", "");
+    let clash = if cfg!(windows) { "dz_files_clash.exe" } else { "dz_files_clash" };
+    std::fs::create_dir_all(dir.join(clash)).unwrap();
+    std::fs::write(dir.join(clash).join("x.txt"), "").unwrap();
+    let manifest = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        manifest.replace("\"dz_files_clash\"]", &format!("\"{clash}\"]")),
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("would be copied where the program"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A web page reads the files it names at their paths, and what it writes is there on its next run
 /// in the same browser (T-0505). Node has no IndexedDB, so `tests/web/indexeddb.js` stands in
 /// for one, kept in a file; without it nothing is kept.
 #[test]

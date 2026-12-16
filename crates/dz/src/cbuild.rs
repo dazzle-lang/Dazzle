@@ -62,7 +62,15 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         eprintln!("{}", crate::web::NO_EMCC);
         return ExitCode::FAILURE;
     }
-    let done = |exe: &Path| {
+    let done = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
+        // What goes beside the program, copied before it runs (T-0716).
+        if let (Some((from, entries)), Some(bin)) = (carried, exe.parent()) {
+            let record = c_dir.join("obj").join("dz").join("files.txt");
+            if let Err(e) = crate::files::carry(&from, &entries, bin, exe, &record) {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
         let program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
         let profile = crate::profile::path_for(&crate::project_root(args.entry), program);
         // A page runs in a browser, served from localhost (T-0501).
@@ -106,7 +114,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             timings.lap("up to date", started);
             crate::print_timings(&timings);
         }
-        return done(&found.exe);
+        return done(&found.exe, found.carried);
     }
 
     // What the last build recorded of each module decides which modules this one checks for
@@ -179,7 +187,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         crate::print_timings(&timings);
     }
     match built {
-        Ok(b) => done(&b.exe),
+        Ok(b) => done(&b.exe, analysis.ws.as_ref().and_then(crate::fresh::carried)),
         Err(code) => code,
     }
 }
@@ -663,7 +671,7 @@ pub fn build(
         }
         // The files the page carries, at the paths the program names (T-0505): `data` is
         // `/data` in the page, whose working folder is `/`.
-        for p in &root.build.preload {
+        for p in &root.build.files {
             let from = root.root_dir.join(p);
             link.arg("--preload-file")
                 .arg(format!("{}@/{p}", from.to_string_lossy().replace('\\', "/")));

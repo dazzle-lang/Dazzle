@@ -1,7 +1,9 @@
 <!doctype html>
 <!-- The page of a Dazzle web build (T-0674): the program's canvas, centred and scaled down to
      fit the window, and nothing else, so the folder it is in can be uploaded as it is. `dz`
-     writes it as `index.html`, beside the program's `.js` and `.wasm`. -->
+     writes it as `index.html`, beside the program's `.js` and `.wasm`. While the files the
+     program names in `[build] files` download, before `main`, a bar shows how far they are
+     (T-0716). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -17,11 +19,17 @@
              max-width: 80vw; max-height: 80vh; overflow: auto; padding: 1em 1.5em;
              background: #1b1b1f; border: 1px solid #555; display: none; }
   #stopped pre { margin: 0.5em 0 0; font-size: 13px; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+             width: min(320px, 70vw); text-align: center; }
+  #loading .bar { height: 6px; margin-top: 0.6em; background: #333; border-radius: 3px;
+                  overflow: hidden; }
+  #loading .bar div { height: 100%; width: 0; background: #ddd; transition: width 0.2s; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="stopped"><strong>The program stopped.</strong><pre></pre></div>
+<div id="loading"><span>Loading…</span><div class="bar"><div></div></div></div>
 <script>
   // What the program writes to its error stream stays in the console; its last lines are
   // shown over the canvas if it stops, a panic's message among them.
@@ -33,7 +41,20 @@
       dzLastErrors.push(text);
       if (dzLastErrors.length > 12) dzLastErrors.shift();
     },
+    // Emscripten says how far the files are as "Downloading data... (done/total)", in bytes,
+    // and the empty text once `main` is about to run.
+    setStatus: function (text) {
+      var box = document.getElementById('loading');
+      if (!text) { box.style.display = 'none'; return; }
+      var got = /\(([\d.]+)\/([\d.]+)\)/.exec(text);
+      if (!got) return;
+      var done = Number(got[1]), total = Number(got[2]);
+      var mb = function (n) { return (n / 1048576).toFixed(1); };
+      box.querySelector('span').textContent = 'Loading… ' + mb(done) + ' / ' + mb(total) + ' MB';
+      box.querySelector('.bar div').style.width = (total ? 100 * done / total : 0) + '%';
+    },
     onAbort: function () {
+      document.getElementById('loading').style.display = 'none';
       var box = document.getElementById('stopped');
       box.querySelector('pre').textContent = dzLastErrors.join('\n');
       box.style.display = 'block';

@@ -259,6 +259,7 @@ static inline size_t dz_passes_inclusive(uint64_t apart) {
 #define DZ_ASSUME(c) ((void)0)
 #endif
 void dz_process_start(int argc, char** argv);
+void dz_process_start_at_home(void);
 
 /// The bounds checks every `xs[i]` and `xs[lo..hi]` goes through, inlined in every build,
 /// a debug one too: at `-O0` an index was otherwise a call, which a game's frame rate in a
@@ -585,6 +586,9 @@ __declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
 #if defined(__linux__)
 #include <linux/futex.h>
 #include <sys/syscall.h>
+#endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 #endif
 
@@ -1059,6 +1063,61 @@ void dz_process_start(int argc, char** argv) {
     g_args = (dz_str*)malloc(sizeof(dz_str) * (size_t)(argc > 0 ? argc : 1));
     for (int i = 0; i < argc; ++i) { g_args[i] = dz_str_of(argv[i], strlen(argv[i])); }
     g_arg_count = (size_t)argc;
+}
+
+/// A program that names `files` (spec §3.1) starts in the folder it is in, where the build
+/// put them, so `assets/hero.png` is found however it is started: by `dz run`, a double
+/// click, a shortcut or a terminal anywhere. A page's files are at `/`, where it starts
+/// already. Where the folder cannot be found it stays where it was started.
+void dz_process_start_at_home(void) {
+#if defined(_WIN32)
+    DWORD cap = MAX_PATH;
+    for (int tries = 0; tries < 6; ++tries, cap *= 4) {
+        wchar_t* path = (wchar_t*)malloc(sizeof(wchar_t) * cap);
+        if (path == NULL) { return; }
+        DWORD n = GetModuleFileNameW(NULL, path, cap);
+        if (n == 0) { free(path); return; }
+        if (n < cap) {
+            while (n > 0 && path[n - 1] != L'\\' && path[n - 1] != L'/') { --n; }
+            if (n > 0) {
+                path[n] = 0;
+                SetCurrentDirectoryW(path);
+            }
+            free(path);
+            return;
+        }
+        free(path);
+    }
+#elif !defined(__EMSCRIPTEN__)
+    char* path = NULL;
+#if defined(__APPLE__)
+    uint32_t cap = 0;
+    _NSGetExecutablePath(NULL, &cap);
+    char* named = (char*)malloc(cap + 1);
+    if (named == NULL) { return; }
+    if (_NSGetExecutablePath(named, &cap) == 0) { path = realpath(named, NULL); }
+    free(named);
+#elif defined(__linux__)
+    path = realpath("/proc/self/exe", NULL);
+#endif
+    // Elsewhere, or where `/proc` is not mounted: the path it was started by, when it has a
+    // folder in it.
+    if (path == NULL && g_arg_count > 0 && memchr(g_args[0].ptr, '/', g_args[0].len) != NULL) {
+        char* given = (char*)malloc(g_args[0].len + 1);
+        if (given == NULL) { return; }
+        memcpy(given, g_args[0].ptr, g_args[0].len);
+        given[g_args[0].len] = 0;
+        path = realpath(given, NULL);
+        free(given);
+    }
+    if (path == NULL) { return; }
+    char* slash = strrchr(path, '/');
+    if (slash != NULL) {
+        slash[slash == path ? 1 : 0] = 0;
+        if (chdir(path) != 0) { /* stays where it was started */ }
+    }
+    free(path);
+#endif
 }
 
 // --- the natives of `std` (spec §7.2, §16.4) ------------------------------------------

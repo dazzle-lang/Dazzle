@@ -102,6 +102,10 @@ pub fn stamp_path(build_root: &Path, key: &str) -> PathBuf {
 pub struct Fresh {
     pub exe: PathBuf,
     pub warnings: String,
+    /// What goes beside a desktop program (`files::carry`): the project's folder and the
+    /// entries of its `[build] files`, copied after every build, an up-to-date one too, so a
+    /// changed file is copied without the program being built again.
+    pub carried: Option<(PathBuf, Vec<String>)>,
 }
 
 /// The executable of the last build with `key`, if nothing it was built from has changed.
@@ -126,6 +130,7 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
 
     let mut exe = None;
     let mut files = Vec::new();
+    let mut carried: Option<(PathBuf, Vec<String>)> = None;
     for line in lines {
         let (kind, rest) = line.split_once(' ')?;
         match kind {
@@ -156,6 +161,13 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
                 }
             }
             "file" => files.extend(stamp_inputs(rest)?),
+            "carry" => {
+                let (dir, entry) = rest.split_once('\t')?;
+                carried
+                    .get_or_insert_with(|| (PathBuf::from(dir), Vec::new()))
+                    .1
+                    .push(entry.into());
+            }
             _ => return None,
         }
     }
@@ -182,7 +194,7 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
         text.push_str(warnings);
         let _ = crate::shared::replace(&path, text.as_bytes());
     }
-    Some(Fresh { exe, warnings: warnings.to_owned() })
+    Some(Fresh { exe, warnings: warnings.to_owned(), carried })
 }
 
 /// Write the stamp of a build that has just made `exe` with `cc`, from `analysis`.
@@ -293,11 +305,17 @@ fn try_write(
             text.push_str(&format!("tree {:016x} {}\n", tree_signature(&dir), dir.display()));
         }
     }
+    // What a desktop program has copied beside it, after every build (T-0716).
+    if let Some((dir, entries)) = carried(ws) {
+        for entry in entries {
+            text.push_str(&format!("carry {}\t{entry}\n", dir.display()));
+        }
+    }
     // What a web page carries (T-0505): a folder by its files, as a CMake tree is, so one
     // added counts; a file by its bytes.
     if ws.target == dz_project::Target::Web {
         let root = ws.module(ws.root);
-        for p in &root.build.preload {
+        for p in &root.build.files {
             let path = cwd.join(&root.root_dir).join(p);
             if path.is_dir() {
                 text.push_str(&format!(
@@ -403,4 +421,15 @@ fn split_path(line: &str, n: usize) -> Option<(String, PathBuf)> {
     let fields: Vec<&str> = parts.by_ref().take(n).collect();
     let path = parts.next()?;
     (fields.len() == n).then(|| (fields.join(" "), PathBuf::from(path)))
+}
+
+/// What a desktop build copies beside its program (`files::carry`): the root's folder, made
+/// absolute, and its `[build] files`; none for a page, which carries them in its package, or
+/// a program that names none.
+pub fn carried(ws: &dz_project::Workspace) -> Option<(PathBuf, Vec<String>)> {
+    let root = ws.module(ws.root);
+    if ws.target == dz_project::Target::Web || root.build.files.is_empty() {
+        return None;
+    }
+    Some((absolute(&root.root_dir), root.build.files.clone()))
 }

@@ -310,10 +310,22 @@ in the desktop build. **`dz run --target web`
 serves the page** on `127.0.0.1`, from port 8000, and opens it in the system's browser. The
 page's `.js` runs under Node too, which is how a program's output is tested.
 
+**A program's files go with it**, on every target. `files` in `[build]` (§3.1), the root's
+counts, names the files and folders, relative to the manifest, that the program reads through
+`File` and `Directory` (§14.4) at the same relative paths: `files = ["assets"]`, and
+`File::read_text(&Path("assets/levels/1.txt"))`. A path out of the project, or one that is not
+there, is refused. A desktop build copies them beside the program, so the folder the program
+is in is the whole program, ready to be zipped. Only what changed is copied, after every
+build, one with nothing to compile too; what an earlier build copied and the project no longer
+names is taken away, and what the program itself wrote there, a save, stays. **A program that
+names `files` starts in its own folder**, before `main`, so it finds them however it is
+started: by `dz run`, a double click, a shortcut, or a terminal in another folder. One that
+names none starts where it was started, as a tool that reads the paths it is given must.
+
 **A page reads and writes files as a desktop program does**, through `File` and `Directory`
 (§14.4), at the same relative paths: its working folder is `/`. What it reads at start is what
-`preload` in `[build.target.web]` names, files and folders relative to the manifest, packed
-beside the page as `<name>.data`. **What it writes outlives the tab**: every file closed or
+`files` names, packed beside the page as `<name>.data`, which the page downloads before
+`main`, showing a bar of how much has come. **What it writes outlives the tab**: every file closed or
 flushed after a write, every file and folder removed or made, is kept in the browser's
 IndexedDB and is there again before the next run's `main`, over a preloaded file of the same
 path. Nothing is kept where there is no IndexedDB, under Node, and a write the tab is closed

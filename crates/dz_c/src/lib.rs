@@ -580,9 +580,15 @@ pub fn lower(
         tail.push_str("}\n");
     }
     if let Some(entry) = &entry {
+        // A program that names `files` starts in its own folder, where they are (spec §3.1).
+        let home = if g.ws.module(g.ws.root).build.files.is_empty() {
+            ""
+        } else {
+            "    dz_process_start_at_home();\n"
+        };
         let _ = write!(
             tail,
-            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
+            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
         );
     } else if mode != Mode::Program {
         tail.push_str(&harness_main(&harness, mode == Mode::Benches));

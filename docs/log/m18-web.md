@@ -3,6 +3,20 @@
 The 0.5 plan's headline (set by the user on 2026-12-09): `dz build --target web`, breakout
 and then the roguelike in a browser, through Emscripten. Newest first.
 
+## A program's files go with it, on every target (T-0716, r292)
+
+`[build] files` replaces `preload` in `[build.target.web]`, so the desktop gets what the web
+had: a desktop build copies the files beside the program after every build, an up-to-date
+one too, since the stamp records what to copy, and only what changed, by length and time,
+which the copy is given. What the last copy put there and the project no longer names is
+taken away, by a record under `obj/dz`, so a save the program wrote beside itself stays. A
+program that names `files` starts in its own folder, which the runtime finds from the system
+(`GetModuleFileNameW`, `/proc/self/exe`, `_NSGetExecutablePath`), so `assets/` is found
+however it is started; without `files` the working folder is left alone, for tools. The page
+now shows a bar while its package downloads, which it did not: a game of 30 MB was a black
+canvas for its first seconds. Files downloaded while the program runs were set aside by the
+user (T-0717).
+
 ## A region's first chunk is 32 KiB on the web (T-0673)
 
 On the web regions cost the roguelike's frame loop 2.6 MiB of peak, 15%, and bought no

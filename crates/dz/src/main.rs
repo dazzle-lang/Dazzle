@@ -11,6 +11,7 @@ mod bind;
 mod build;
 mod cbuild;
 mod doc;
+mod files;
 mod fresh;
 mod native;
 mod profile;
