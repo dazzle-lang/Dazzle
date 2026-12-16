@@ -1,0 +1,48 @@
+// An element of a container of optionals read by index (T-0729): `let x = xs[i]` copies the
+// optional the element is, as a typed `let`, an assignment and `if let` do, for a `List` of a
+// number and of a struct, and a `Deque`. It once wrapped the element's address as the value.
+
+struct Point {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+fn main() {
+    let mut xs = List<usize?>()
+    xs.push(none)
+    xs.push(7)
+    let a = xs[0]
+    let mut b = xs[1]
+    println!("{} {}", a == none, b == 7)
+    b = none
+    println!("{}", b == none)
+    let c: usize? = xs[1]
+    println!("{}", c == 7)
+    let mut d: usize? = none
+    d = xs[1]
+    println!("{}", d == 7)
+    if let v = xs[1] {
+        println!("{}", v)
+    }
+
+    let mut ps = List<Point?>()
+    ps.push(Point{ x: 1, y: 2 })
+    ps.push(none)
+    let p = ps[0]
+    let q = ps[1]
+    if let v = p {
+        println!("{} {}", v.x, v.y)
+    }
+    println!("{}", q == none)
+    let r: Point? = ps[0]
+    if let v = r {
+        println!("{}", v.x + v.y)
+    }
+
+    let mut dq = Deque<i32?>()
+    dq.push_back(10)
+    dq.push_back(none)
+    let one = dq[0]
+    let two = dq[1]
+    println!("{} {}", one == 10, two == none)
+}

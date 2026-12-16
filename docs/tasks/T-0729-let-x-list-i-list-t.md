@@ -2,7 +2,7 @@
 id: T-0729
 title: let x = list[i] of a List<T?> wraps the element's address as a T? (wrong value, C warning)
 milestone: none
-status: open
+status: done
 kind: bug
 area: backend
 ---
@@ -42,10 +42,24 @@ un-annotated `let` records a coercion from the index expression's place type, an
 `tests/run` program of each form above, `let`, typed `let`, assignment and `if let`, for a
 `List<T?>` of a primitive and of a struct, and for a `Map` value of an optional type.
 
+## Done (2026-12-16)
+
+The type is not wrong where it comes from: an index into a container is a call to
+`Index::index`, typed `&T`, and `coerce`'s last arm reads a reference where its `T` is
+wanted, which is how `let x = xs[i]` on a `List<usize>` copies. The arm for `T` into `T?`
+came before it and took the `&usize?` for a value to wrap, since a reference is no optional.
+`coerce` now has an arm first for a reference to exactly the optional wanted, which reads
+it. A typed `let`, an assignment and `if let` were right already.
+
+`tests/run/optional_index`: `let`, `let mut`, a typed `let`, an assignment and `if let` on a
+`List<usize?>`, `let` and a typed `let` on a `List<Point?>`, and `let` on a `Deque<i32?>`;
+before the fix the struct's printed garbage and the deque's compared wrong too. A `Map` has no
+`Index`, so it has no such read. `cargo test -p dz_c -p dz` passes.
+
 ## Where the code is
 
 | What | Where |
 |------|-------|
-| The arm that wraps `T` into `T?` | `crates/dz_c/src/lower.rs`, `fn coerce`, `Ty::Optional(inner)` (about line 3390) |
+| The arm that wraps `T` into `T?`, and the one before it that reads a reference | `crates/dz_c/src/lower.rs`, `fn coerce`, `Ty::Optional` (about line 3390) |
 | The reproduction | the program above; `dz run` it |
 | The workaround the binding uses | `dazzle-lang/cgltf`, `src/animation.dz`, `Pose::world_transform`: assigns into a `usize?` declared first |

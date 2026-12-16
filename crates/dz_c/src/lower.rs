@@ -3386,6 +3386,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     vec![Expr::cast("void (*)(void)", v), Expr::raw("NULL")],
                 )
             }
+            // A reference read where the optional it refers to is wanted, `let x = xs[i]` on a
+            // `List<T?>`: the value, not the reference wrapped as the next arm would (T-0729).
+            Ty::Optional(_)
+                if matches!(from, Ty::Ref { inner, .. }
+                    if !is_view(inner) && self.g.mangle(inner) == self.g.mangle(to)) =>
+            {
+                v.deref()
+            }
             // `T` into `T?`, including where `T` is itself optional: `List<String?>::pop`.
             Ty::Optional(inner)
                 if !matches!(from, Ty::Optional(_) | Ty::Never | Ty::Error)
