@@ -2,7 +2,7 @@
 id: T-0735
 title: "Comparing a (&str)? with a value checks clean and then fails to build: the C backend does not build it yet"
 milestone: M22
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -40,9 +40,24 @@ What it should do is the checker's rule for `T? == T` already: true when present
 Whether a `(&str)?` against a `String`, a `const &str` or another `(&str)?` builds too should be
 checked with it.
 
+## Done (2026-12-16)
+
+The checker lets an optional compare with a value of what it holds where that compares as the
+machine does, text included (§9.4, D-0132: `machine_comparable` lists `&str` and `const
+&str`), but `dz_c`'s `binary` built the comparison only for an optional of a number, `bool`,
+`char`, an enum or a pointer (`plain_eq`). Text now takes the same arm: both empty, or both
+holding text `dz_str_eq` finds equal, for `(&str)?` and `(const &str)?`, either side, `==` and
+`!=`, a call's result or a local.
+
+What the checker refuses, with its own code, is unchanged: a `(&str)?` against a `String`
+(`DZ0514`; `.as_str()` compares) and two optionals (`DZ0514`, §9.4 has no such comparison).
+
+`tests/run/optional_text_eq`, built debug and release with clang and gcc, warning-clean.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The refusal | `crates/dz_c/src/lib.rs`, `Emitted::unsupported` (`DZ0801`); the comparison's lowering, found from the message "comparing" |
+| The comparison of an optional with a value | `crates/dz_c/src/lower.rs`, `fn binary`, the `Ty::Optional(inner)` arm after the one for `none` |
 | The checker's rule for comparing an optional | `crates/dz_check/src/check.rs`, the `==` on `Ty::Optional` |

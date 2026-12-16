@@ -5846,20 +5846,32 @@ impl<'g, 'a> Lower<'g, 'a> {
                             has
                         }
                     }
-                    // Two optionals of a plain value are equal when both are empty or both
-                    // hold equal values (spec §5.6).
+                    // Two optionals of a plain value, or of text, are equal when both are
+                    // empty or both hold equal values (spec §5.6, §9.4): `image.uri() ==
+                    // "planks.png"` compares the text (T-0735).
                     Ty::Optional(inner)
-                        if matches!(op, BinaryOp::Eq | BinaryOp::Ne) && self.plain_eq(inner) =>
+                        if matches!(op, BinaryOp::Eq | BinaryOp::Ne)
+                            && (self.plain_eq(inner)
+                                || matches!(**inner, Ty::Str | Ty::ConstStr)) =>
                     {
+                        let text = matches!(**inner, Ty::Str | Ty::ConstStr);
                         let b = self.coerce(b, &rt, &peeled);
                         let a = if a.is_simple() { a } else { self.temp_of(&peeled, a) };
                         let b = if b.is_simple() { b } else { self.temp_of(&peeled, b) };
                         let same_has =
                             Expr::binary("==", a.clone().field("has"), b.clone().field("has"));
+                        let same_value = if text {
+                            Expr::call(
+                                "dz_str_eq",
+                                vec![a.clone().field("value"), b.field("value")],
+                            )
+                        } else {
+                            Expr::binary("==", a.clone().field("value"), b.field("value"))
+                        };
                         let empty_or_same = Expr::binary(
                             "||",
-                            Expr::Unary("!", Box::new(a.clone().field("has"))),
-                            Expr::binary("==", a.field("value"), b.field("value")),
+                            Expr::Unary("!", Box::new(a.field("has"))),
+                            same_value,
                         );
                         let eq = Expr::binary("&&", same_has, empty_or_same);
                         if op == BinaryOp::Eq {

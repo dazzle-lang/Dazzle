@@ -1,0 +1,43 @@
+// An optional of text compared with text (T-0735): equal when it holds that text, as an
+// optional of a number is (spec §9.4, D-0132). It once passed the check and then stopped the
+// build at DZ0801.
+
+struct Image {
+    pub m_uri: String
+}
+
+impl Image {
+    pub fn uri(&self) -> (&str)? in self@* {
+        if m_uri.len() == 0 {
+            return none
+        }
+        return m_uri.as_str()
+    }
+}
+
+fn pick(i: i32) -> (const &str)? {
+    if i == 0 {
+        return "stone"
+    }
+    return none
+}
+
+fn main() {
+    let im = Image{ m_uri: String("planks.png") }
+    let empty = Image{ m_uri: String() }
+    println!("{}", im.uri() == "planks.png")
+    println!("{}", im.uri() != "planks.png")
+    println!("{}", im.uri() == "stone.png")
+    println!("{}", empty.uri() == "planks.png")
+    println!("{}", empty.uri() != "planks.png")
+    println!("{}", "planks.png" == im.uri())
+
+    let wanted = String("planks.png")
+    println!("{}", im.uri() == wanted.as_str())
+    let held = im.uri()
+    println!("{}", held == "planks.png")
+
+    println!("{}", pick(0) == "stone")
+    println!("{}", pick(1) == "stone")
+    println!("{}", pick(1) == none)
+}

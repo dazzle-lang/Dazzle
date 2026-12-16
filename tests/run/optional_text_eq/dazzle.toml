@@ -1,0 +1,9 @@
+[module]
+name    = "optional_text_eq"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
