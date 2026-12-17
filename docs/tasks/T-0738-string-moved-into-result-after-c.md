@@ -2,7 +2,7 @@
 id: T-0738
 title: A String moved into the result after a C call read it is DZ0421, returns what it owns
 milestone: M22
-status: open
+status: dropped
 kind: bug
 area: ownership
 ---
@@ -36,6 +36,17 @@ it into what is returned is what `make` is for), and a C call that only read it 
 not change where it lives. Valid code refused: a bug.
 
 Reproduce with `tests/run/cinterop`'s `mini` library (copy its `dazzle.toml` and `vendor/`).
+
+## Dropped (2026-12-17): not a bug, the rule of D-0097
+
+Filed from a wrong reading: the `vs.len()` variant was refused too, its `DZ0421` cut off the
+output looked at. Every variant is refused alike, a C call or not (`len`, `&vs` to a
+function of the program's own, `vs.as_str()`, a C call taking no text), and rightly: a
+parameter taken by value and returned, here inside the `Game` it is moved into, is in its
+own home, the caller's, and the result says so with `in`, as §6.7 and r119 have it (`fn
+largest<T: Ord>(a: T, b: T) -> T in (a@home, b@home)`). The help names the clause and `dz
+fix` writes it: `fn make(vs: String) -> Game in vs@home` checks, builds and runs. `vs:
+vs.clone()` passes because the clone is new memory the result's placement builds.
 
 ## Where the code is
 
