@@ -21,6 +21,13 @@ on a machine. For the host: the C compiler's triple (`gcc -dumpmachine`, `clang
 found said so, not read for the default silently. A cheap test: the triple given to libclang
 is `DZ_CC`'s, with `DZ_CC` set by the test itself.
 
+**Seen 2026-12-17**, building cgltf's `examples/shapekeys` on Windows with gcc (mingw):
+`a.type == kind` in `src/mesh.dz`, a C enum field against the binding's own value of it, is
+gcc's `-Wsign-compare`. Read for MSVC, libclang gives `cgltf_attribute_type` an `int`, which
+the mirror is declared as; mingw's gcc makes an enum with no negative value `unsigned int`.
+A build with `-Werror` under mingw stops there; clang and MSVC on Windows and gcc on Linux
+are clean (the binding's CI).
+
 **Where the code is**
 
 | What | Where |
