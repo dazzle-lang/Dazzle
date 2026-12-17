@@ -27,7 +27,7 @@ use dz_hir::{
 use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::fast::FastMap;
-use crate::ir::{print_block, Expr, Stmt};
+use crate::ir::{print_block, Expr, Stmt, TRACE_LINE};
 use crate::types::{field_name, int_name, sanitize, unsigned_of};
 use crate::Gen;
 
@@ -862,7 +862,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.trace {
             if let Some(f) = self.g.map.try_get(self.body.file) {
                 let line = f.location(span.start as usize).line;
-                self.push(Stmt::Expr(Expr::raw(format!("dz_tf.line = {line}"))));
+                self.push(Stmt::Expr(Expr::raw(format!("{TRACE_LINE}{line}"))));
             }
         }
         if !self.g.line_directives || self.file_name.is_empty() {

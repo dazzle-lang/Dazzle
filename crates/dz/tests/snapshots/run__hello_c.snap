@@ -19,5 +19,6 @@ void hello__main_(void) {
     dz_tf.line = 2;
 #line 2 "main.dz"
     dz_native_stream_write(0, dz_str_of(dz_s_23f615e78f1ab09a, 14));
+#line 2 "main.dz"
     dz_trace_top = dz_tf.prev;
 }

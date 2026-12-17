@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 376
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -28595,6 +28596,60 @@ body fn use_docket -> String
                 str "": &str
           move: String
             local _6 text·: String
+body fn literal_elements -> f32
+  param _0 x: f32
+  param _1 b: i8
+  param _2 k: bool
+  block
+    let _3 a: [2]f32
+      array: [2]f32
+        call-method Float::cos: f32
+          local _0 x: f32
+        unary -: f32
+          float 1: f32
+    let _4 c: [3]f32
+      array: [3]f32
+        unary -: f32
+          float 1: f32
+        call-method Float::sin: f32
+          local _0 x: f32
+        binary *: f32
+          float 2: f32
+          float 3: f32
+    let _5 d: f32
+      if: f32
+        local _2 k: bool
+        block
+          call-method Float::cos: f32
+            local _0 x: f32
+        block
+          block-value: f32
+            block
+              unary -: f32
+                float 1: f32
+    let _6 e: [3]i8
+      array: [3]i8
+        local _1 b: i8
+        unary -: i8
+          int 128: i8
+        int 127: i8
+    let _7 f: f32
+      binary +: f32
+        binary +: f32
+          index: f32
+            local _3 a: [2]f32
+            int 1: usize
+          index: f32
+            local _4 c: [3]f32
+            int 2: usize
+        local _5 d: f32
+    return: !
+      binary +: f32
+        local _7 f: f32
+        cast: f32
+          index: i8
+            local _6 e: [3]i8
+            int 1: usize
 body const GREETING -> void
   block
     intrinsic #load: &str
@@ -29400,8 +29455,8 @@ body fn borrowed_arrays_as_slices -> usize
     let _0 a: [3]u8
       array: [3]u8
         int 1: u8
-        int 2: i32
-        int 3: i32
+        int 2: u8
+        int 3: u8
     let _1 b: &[]u8
       ref: &[3]u8
         local _0 a: [3]u8
@@ -31447,9 +31502,9 @@ body fn if_let_forms -> f32
           field #0: f32
             local _4 v: Vec3
         block
-          block-value: i32
+          block-value: f32
             block
-              int 0: i32
+              int 0: f32
     return: !
       local _5 got: f32
 body fn popped_handle -> f32

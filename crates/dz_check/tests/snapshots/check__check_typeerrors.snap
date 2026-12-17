@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 364
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -3283,3 +3284,11 @@ error[DZ0926]: this statement does nothing
      │     ^^^^^ this is worked out and thrown away
      │
      = help: keep its value, `let name = …`, or remove the statement (spec §10.8)
+
+error[DZ0502]: `256` does not fit in `u8`, the type of the other elements
+     ┌─ typeerrors/src/errors.dz:2798:17
+     │
+2798 │     let s = [b, 256]
+     │                 ^^^ outside the range of `u8`
+     │
+     = help: valid values are 0 to 255

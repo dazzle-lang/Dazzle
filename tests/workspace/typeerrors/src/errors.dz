@@ -2791,3 +2791,10 @@ fn names_a_function_and_does_not_call_it(s: &Street) {
 fn throws_a_sum_away(a: i32, b: i32) {
     a + b
 }
+
+// T-0739: a literal element of an unannotated array must fit the type the other elements
+// give it (DZ0502), as a literal written with that type must (spec §5.3).
+fn array_element_out_of_range(b: u8) -> u8 {
+    let s = [b, 256]
+    return s[0]
+}
