@@ -1,0 +1,15 @@
+// T-0739: a literal element of an array with no annotation takes the type the other
+// elements give it, and fits it (spec §5.3): `-1.0` beside an `f32` is an `f32`, and `-128`
+// beside an `i8` is an `i8`. A float `if` arm, and arithmetic on literals, do the same.
+fn literal_elements(x: f32, b: i8, k: bool) -> f32 {
+    let a = [x.cos(), -1.0]
+    let c = [-1.0, x.sin(), 2.0 * 3.0]
+    let d = if k {
+        x.cos()
+    } else {
+        -1.0
+    }
+    let e = [b, -128, 127]
+    let f: f32 = a[1] + c[2] + d
+    return f + e[1] as f32
+}

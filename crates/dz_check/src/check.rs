@@ -4667,59 +4667,75 @@ impl<'a, 'c> Body<'a, 'c> {
         Ty::Error
     }
 
-    /// An arm whose value is an untyped integer literal takes the integer type its `if` or
-    /// `switch` settled on, `ty`, and is range-checked as a literal written with that type
-    /// is. Nothing gave the arm a type while it was checked, so `if k { x } else { 300 }`
-    /// with `x: u8` wrapped 300 to 44 unseen (T-0493). An arm that is itself an `if` or a
-    /// block passes it on to its own arms.
-    fn settle_literal_arm(&mut self, id: hir::ExprId, ty: &Ty) {
-        let Ty::Int(it) = ty else { return };
-        if !self.hir.ty(id).is_untyped_literal() {
+    /// An arm, or an array's element, whose value is an untyped literal takes the type its
+    /// `if`, `switch` or array settled on, `ty`, and an integer is range-checked as a literal
+    /// written with that type is; `others` names the parts that gave the type. Nothing gave
+    /// the literal a type while it was checked, so `if k { x } else { 300 }` with `x: u8`
+    /// wrapped 300 to 44 unseen (T-0493), and `[x.cos(), -1.0]` with `x: f32` kept an `f64`
+    /// element that MSVC's `/WX` refused to narrow (T-0739). An arm that is itself an `if`
+    /// or a block passes it on to its own arms, and arithmetic on literals to its operands.
+    fn settle_literal_arm(&mut self, id: hir::ExprId, ty: &Ty, others: &str) {
+        if !matches!(ty, Ty::Int(_) | Ty::Float(_)) || !self.hir.ty(id).is_untyped_literal() {
             return;
         }
-        let (value, operand) = match self.hir.kind(id) {
-            hir::ExprKind::Int(v) => (Some(*v), None),
-            hir::ExprKind::Unary { op: UnaryOp::Neg, operand } => match self.hir.kind(*operand) {
-                hir::ExprKind::Int(v) => (Some(-*v), Some(*operand)),
-                _ => return,
-            },
+        let value = match self.hir.kind(id) {
+            hir::ExprKind::Int(v) => Some(*v),
+            hir::ExprKind::Float(_) => None,
+            hir::ExprKind::Unary { op: UnaryOp::Neg, operand } => {
+                let operand = *operand;
+                match self.hir.kind(operand) {
+                    // Checked as the negative number it is: `-128` fits in `i8`.
+                    hir::ExprKind::Int(v) => {
+                        let v = -*v;
+                        self.hir.set_expr_type(operand, ty.clone());
+                        Some(v)
+                    }
+                    _ => {
+                        self.settle_literal_arm(operand, ty, others);
+                        None
+                    }
+                }
+            }
+            hir::ExprKind::Binary { lhs, rhs, .. } => {
+                let (lhs, rhs) = (*lhs, *rhs);
+                self.settle_literal_arm(lhs, ty, others);
+                self.settle_literal_arm(rhs, ty, others);
+                None
+            }
             hir::ExprKind::Block(b) => {
                 let b = *b;
-                self.settle_literal_block(b, ty);
-                (None, None)
+                self.settle_literal_block(b, ty, others);
+                None
             }
             hir::ExprKind::If { then, else_branch, .. } => {
                 let (then, other) = (*then, *else_branch);
-                self.settle_literal_block(then, ty);
+                self.settle_literal_block(then, ty, others);
                 if let Some(b) = other {
-                    self.settle_literal_block(b, ty);
+                    self.settle_literal_block(b, ty, others);
                 }
-                (None, None)
+                None
             }
             _ => return,
         };
-        if let Some(v) = value {
+        if let (Some(v), Ty::Int(it)) = (value, ty) {
             let (lo, hi) = it.range(self.cx.ws.target.pointer_bits());
             if v < lo || v > hi {
                 let n = it.name();
                 self.cx.error_help(
                     codes::LITERAL_OUT_OF_RANGE,
                     self.hir.span(id),
-                    format!("`{v}` does not fit in `{n}`, the type of the other arms"),
+                    format!("`{v}` does not fit in `{n}`, the type of the other {others}"),
                     format!("outside the range of `{n}`"),
                     format!("valid values are {lo} to {hi}"),
                 );
             }
         }
-        if let Some(o) = operand {
-            self.hir.set_expr_type(o, ty.clone());
-        }
         self.hir.set_expr_type(id, ty.clone());
     }
 
-    fn settle_literal_block(&mut self, b: BlockId, ty: &Ty) {
+    fn settle_literal_block(&mut self, b: BlockId, ty: &Ty, others: &str) {
         if let Some(tail) = self.hir.block_tail(b) {
-            self.settle_literal_arm(tail, ty);
+            self.settle_literal_arm(tail, ty, others);
         }
     }
 
@@ -6597,8 +6613,8 @@ impl<'a, 'c> Body<'a, 'c> {
                         } else {
                             self.join_arms(&then.ty, &other.ty, else_expr.span, "if", wanted)
                         };
-                        self.settle_literal_block(then.id, &ty);
-                        self.settle_literal_arm(other.id, &ty);
+                        self.settle_literal_block(then.id, &ty, "arms");
+                        self.settle_literal_arm(other.id, &ty, "arms");
                         (ty, Some(block))
                     }
                     // Without an `else` an `if` cannot produce a value.
@@ -13561,6 +13577,12 @@ impl<'a, 'c> Body<'a, 'c> {
             _ => elems.len() as u64,
         };
 
+        // With no annotation, a literal element takes the type the others settled on:
+        // `[x.cos(), -1.0]` with `x: f32` is two `f32`s, not an `f32` and an `f64` (T-0739).
+        for &id in &ids {
+            self.settle_literal_arm(id, &elem, "elements");
+        }
+
         let ty = Ty::Array { len, elem: Rc::new(elem) };
         self.mk(e, ty, hir::ExprKind::ArrayLit(ids))
     }
@@ -14035,7 +14057,7 @@ impl<'a, 'c> Body<'a, 'c> {
 
         let ty = result.unwrap_or(Ty::Void);
         for body in hir_arms.iter().map(|a| a.body).chain(default) {
-            self.settle_literal_block(body, &ty);
+            self.settle_literal_block(body, &ty, "arms");
         }
         let kind = hir::ExprKind::Switch { subject: subject.id, arms: hir_arms, default };
         let c = self.mk(e, ty, kind);

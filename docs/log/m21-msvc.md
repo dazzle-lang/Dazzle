@@ -211,3 +211,25 @@ are a panic: `a_binding_is_generated_from_a_header` failed on msvc as soon as T-
 past the `va_list` it had stopped at. Such a function is now `DZ_NORETURN_VALUE`, which msvc
 alone (not clang-cl) defines to nothing. What it loses is the attribute on a function that
 only fails, so no checked index or other hot path.
+
+## A literal beside an `f32` is an `f32`, and every C statement is on its own line (T-0739; 2026-12-17)
+
+The raylib binding's CI, building its examples with msvc at `/WX`, failed on
+`let dir = [time.cos(), -1.0, time.sin()]`: the C was `double t_2 = -1.0;` and then the
+`f32` array built from it, which msvc warns narrows (C4244). gcc and clang say nothing by
+default. The checker typed the array `[2]f32`, but a literal element kept its untyped type,
+which `dz_c` lowers as the default `f64`: a call beside it put it in a local of that type,
+and without one it was written `1.0` with no `f`. The array now settles each literal
+element on the element type with `settle_literal_arm`, which T-0493 wrote for `if` and
+`switch` arms, and which now takes floats and arithmetic on literals as well as integers:
+`if k { x } else { -1.0 }` was `e = -1.0;` too. An integer element is range-checked as an
+arm is, so `[b, 300]` with `b: u8` is `DZ0502` (r298). A struct field and an argument had
+a type to check against already; a tuple with no annotation has no element type, so its
+literal is `f64` as §2.5 says.
+
+msvc also named the `print!` two lines down rather than the array: a `#line N` names only
+the C line after it, and the array was the third C statement under it. The printer
+(`ir.rs`, `Anchor`) now writes the `#line` again before each C statement after the first
+that a line becomes, but for what sets the trace frame's line before the next `#line`, and
+for a bare `{`. The tests are `a_float_literal_beside_an_f32_is_an_f32_on_its_own_line` and
+`every_statement_a_line_becomes_is_on_that_line`.

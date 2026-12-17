@@ -264,9 +264,39 @@ pub enum Stmt {
     Line(u32, String),
 }
 
+/// What the trace frame's line is set with, `dz_tf.line = N`, before a statement's `#line`.
+pub const TRACE_LINE: &str = "dz_tf.line = ";
+
 pub fn print_block(stmts: &[Stmt], indent: usize, out: &mut String) {
+    block(stmts, indent, out, &mut Anchor::default());
+}
+
+/// The last `#line` printed, and whether a C line has been printed under it since.
+///
+/// A `#line N` names the line after it only: the C line after that is `N + 1` to a C
+/// compiler. A statement that lowers to more than one C statement, a call's arguments put in
+/// locals first, would have its later ones reported on the lines after it, and on the
+/// `print!` two lines down rather than the array literal MSVC refused (T-0739). So each C
+/// statement after the first under a `#line` is anchored to it again.
+#[derive(Default)]
+struct Anchor<'a> {
+    line: Option<(u32, &'a str)>,
+    used: bool,
+}
+
+impl<'a> Anchor<'a> {
+    /// Before a statement starts a C line: `#line` again if the last one's line is used.
+    fn next_line(&mut self, out: &mut String) {
+        if let (true, Some((n, file))) = (self.used, self.line) {
+            let _ = writeln!(out, "#line {n} \"{file}\"");
+        }
+        self.used = true;
+    }
+}
+
+fn block<'a>(stmts: &'a [Stmt], indent: usize, out: &mut String, at: &mut Anchor<'a>) {
     for s in stmts {
-        print_stmt(s, indent, out);
+        print_stmt(s, indent, out, at);
     }
 }
 
@@ -276,10 +306,20 @@ fn pad(indent: usize, out: &mut String) {
     }
 }
 
-fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
+fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<'a>) {
+    match s {
+        Stmt::Line(..) => {}
+        // The trace frame's line, set before the next statement's `#line`: no C compiler
+        // reports a mistake in it, and anchoring it would put a second `#line` on every line.
+        Stmt::Expr(Expr::Raw(t)) if t.starts_with(TRACE_LINE) => {}
+        // A bare `{` has nothing in it to report; the statements inside are anchored.
+        Stmt::Block(_) => at.used = true,
+        _ => at.next_line(out),
+    }
     match s {
         Stmt::Line(n, file) => {
             let _ = writeln!(out, "#line {n} \"{file}\"");
+            *at = Anchor { line: Some((*n, file)), used: false };
         }
         Stmt::Decl { ty, name, init } => {
             pad(indent, out);
@@ -307,13 +347,13 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
             out.push_str("if (");
             cond.print(out);
             out.push_str(") {\n");
-            print_block(then, indent + 1, out);
+            block(then, indent + 1, out, at);
             pad(indent, out);
             if els.is_empty() {
                 out.push_str("}\n");
             } else {
                 out.push_str("} else {\n");
-                print_block(els, indent + 1, out);
+                block(els, indent + 1, out, at);
                 pad(indent, out);
                 out.push_str("}\n");
             }
@@ -321,7 +361,7 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
         Stmt::Loop { body, brk, cont } => {
             pad(indent, out);
             out.push_str("for (;;) {\n");
-            print_block(body, indent + 1, out);
+            block(body, indent + 1, out, at);
             if let Some(c) = cont {
                 pad(indent + 1, out);
                 let _ = writeln!(out, "{c}:;");
@@ -338,14 +378,15 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
             // enough for every compiler's debugger to show it.
             pad(indent, out);
             out.push_str("{\n");
-            print_stmt(init, indent + 1, out);
+            print_stmt(init, indent + 1, out, at);
+            at.next_line(out);
             pad(indent + 1, out);
             out.push_str("for (; ");
             cond.print(out);
             out.push_str("; ");
             step.print(out);
             out.push_str(") {\n");
-            print_block(body, indent + 2, out);
+            block(body, indent + 2, out, at);
             if let Some(c) = cont {
                 pad(indent + 2, out);
                 let _ = writeln!(out, "{c}:;");
@@ -385,7 +426,7 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
         Stmt::Block(b) => {
             pad(indent, out);
             out.push_str("{\n");
-            print_block(b, indent + 1, out);
+            block(b, indent + 1, out, at);
             pad(indent, out);
             out.push_str("}\n");
         }
@@ -412,7 +453,7 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
                 }
                 pad(indent + 1, out);
                 out.push_str("{\n");
-                print_block(body, indent + 2, out);
+                block(body, indent + 2, out, at);
                 pad(indent + 1, out);
                 out.push_str("}\n");
                 pad(indent + 1, out);
@@ -423,7 +464,7 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
                 out.push_str("default:\n");
                 pad(indent + 1, out);
                 out.push_str("{\n");
-                print_block(d, indent + 2, out);
+                block(d, indent + 2, out, at);
                 pad(indent + 1, out);
                 out.push_str("}\n");
                 pad(indent + 1, out);
@@ -432,5 +473,37 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
             pad(indent, out);
             out.push_str("}\n");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decl(name: &str) -> Stmt {
+        Stmt::Decl { ty: "float".into(), name: name.into(), init: Some(Expr::raw("0.0f")) }
+    }
+
+    /// Each C statement after the first under a `#line` is anchored to it again, so a C
+    /// compiler places it on that line, not the lines after (T-0739); the trace frame's line,
+    /// set before the next `#line`, and a bare `{` are not.
+    #[test]
+    fn every_statement_a_line_becomes_is_on_that_line() {
+        let s = vec![
+            Stmt::Line(3, "m.dz".into()),
+            decl("t_1"),
+            decl("t_2"),
+            Stmt::Block(vec![decl("a")]),
+            Stmt::Expr(Expr::raw(format!("{TRACE_LINE}4"))),
+            Stmt::Line(4, "m.dz".into()),
+            decl("b"),
+        ];
+        let mut out = String::new();
+        print_block(&s, 0, &mut out);
+        assert_eq!(
+            out,
+            "#line 3 \"m.dz\"\nfloat t_1 = 0.0f;\n#line 3 \"m.dz\"\nfloat t_2 = 0.0f;\n{\n\
+             #line 3 \"m.dz\"\n    float a = 0.0f;\n}\ndz_tf.line = 4;\n#line 4 \"m.dz\"\nfloat b = 0.0f;\n"
+        );
     }
 }

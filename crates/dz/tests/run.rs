@@ -2805,6 +2805,9 @@ fn a_moved_union_is_left_plain_and_a_variant_is_built_in_place() {
     let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let c = std::fs::read_to_string(dir.join("build/c/moves.c")).unwrap();
+    // Without the `#line` each statement of a line has (T-0739).
+    let c: String =
+        c.lines().filter(|l| !l.starts_with("#line ")).map(|l| format!("{l}\n")).collect();
     assert!(c.contains("    t_4.tag = 1;\n    t_4.u.v1.left = "), "built in place:\n{c}");
     assert!(c.contains("dz_reset__moves_Held(&h);"), "the moved-from union is reset:\n{c}");
     let reset = "void dz_reset__moves_Held(moves_Held* v) {\n    *v = dz_default__moves_Held();";
@@ -3826,6 +3829,57 @@ fn generated_c_carries_line_directives_back_to_dazzle() {
             assert_eq!(n.parse::<usize>().unwrap(), i + 2, "dz_glue.c:{}: {l}", i + 1);
         }
     }
+}
+
+/// A float literal beside an `f32`, in an array with no annotation or an `if` arm, is an
+/// `f32` in the C, a call beside it putting it in a local or not (spec §5.3, T-0739): it was a
+/// `double`, `double t_2 = -1.0;`, which MSVC's `/WX` refuses to narrow into the array. And
+/// every C statement a line becomes is on that line to a C compiler: the array, the third
+/// statement under one `#line`, was reported two lines down, on the `print!`.
+#[test]
+fn a_float_literal_beside_an_f32_is_an_f32_on_its_own_line() {
+    let source = "fn main() {\n    let x: f32 = 0.5\n    let a = [x.cos(), -1.0]\n    let b = [-1.0, x.cos()]\n    let c = [x.cos(), 1.0, 2.0 * 3.0]\n    let d = [x, -1.0, x]\n    let e = if x > 0.0 { x.cos() } else { -1.0 }\n    print!(\"{} {} {} {} {}\\n\", a[1], b[0], c[2], d[1], e)\n}\n";
+    let dir = scratch(
+        "dz_f32_literals",
+        "[module]\nname = \"literals\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\noutput = \"executable\"\n",
+        source,
+    );
+    let out =
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = std::fs::read_to_string(dir.join("build/c/literals.c")).expect("generated C");
+    let lines: Vec<&str> = c.lines().collect();
+    let start = lines.iter().position(|l| l.contains("literals__main_(void) {")).expect("main");
+    let end = start + lines[start..].iter().position(|l| *l == "}").expect("main's end");
+    let main = &lines[start..=end];
+    let text = main.join("\n");
+    assert!(!text.contains("double") && !text.contains("1.0,") && !text.contains("1.0;"), "{text}");
+    for want in ["float t_2 = -1.0f;", "-1.0f, x }", "= 2.0f * 3.0f;", "e = -1.0f;"] {
+        assert!(text.contains(want), "no `{want}` in:\n{text}");
+    }
+    // Each statement is where a C compiler places it: the last `#line`'s line, but for
+    // what sets the trace frame's line for the next statement, before that one's `#line`.
+    let mut at: Option<(usize, usize)> = None;
+    for (i, l) in main.iter().enumerate() {
+        if let Some(rest) = l.strip_prefix("#line ") {
+            let n = rest.split(' ').next().unwrap().parse().unwrap();
+            at = Some((n, i));
+            continue;
+        }
+        let t = l.trim();
+        let statement = t.ends_with(';') && !t.starts_with("dz_tf.line = ");
+        if let (true, Some((n, from))) = (statement, at) {
+            let placed = n + (i - from - 1);
+            let line = source.lines().nth(n - 1).unwrap();
+            assert_eq!(
+                placed,
+                n,
+                "`{t}`, from `{}`, is placed on line {placed}:\n{text}",
+                line.trim()
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

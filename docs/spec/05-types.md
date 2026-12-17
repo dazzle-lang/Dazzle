@@ -418,8 +418,10 @@ Three rules, each of which keeps the literal readable rather than clever:
 
 The element type comes from the annotation when there is one, so `[4]f32 = [1, 2, 3, 4]`
 gives four `f32`s rather than four `i32`s converted (there are no implicit conversions,
-§5.1). With no annotation the elements must agree, and an untyped literal defaults as §2.5
-says. (D-0024)
+§5.1). With no annotation the elements must agree, and an untyped literal takes the type
+the others give it, and must fit it, as a literal written with that type must:
+`[x.cos(), -1.0]` with `x: f32` is two `f32`s, and `[b, 300]` with `b: u8` is an error
+(`DZ0502`). Where every element is an untyped literal, it defaults as §2.5 says. (D-0024)
 
 ### Text
 

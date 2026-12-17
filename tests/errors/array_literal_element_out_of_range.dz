@@ -1,0 +1,14 @@
+// expect: DZ0502
+//
+// A literal element of an array with no annotation takes the type the other elements give
+// it, and must fit it, as a literal written with that type must (spec §5.3, T-0739). It
+// wrapped unseen: `300` beside a `u8` was 44.
+
+fn levels(x: u8) -> u8 {
+    let s = [x, 300]
+    return s[1]
+}
+
+fn main() {
+    println!("{}", levels(1))
+}
