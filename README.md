@@ -321,20 +321,23 @@ Dazzle publishes [nine end-to-end benchmarks](https://dazzle-lang.github.io/proj
 against C++ and Rust, with methodology and results. They are useful measurements of
 those programs—not a blanket performance guarantee.
 
-**Dazzle 0.4.1 was released on December 12, 2026**, after 0.4 on December 7. It compiles to C, built by clang, GCC,
-MSVC or the TCC it ships with, on Linux, macOS, and Windows; the C++ backend is gone
-([why](#why-dazzle-left-c-behind)). The language is young and continues to change. The
-standard library is growing, and parts of the editor tooling are unfinished. 0.4 has safe
-multithreading checked at compile time: `parallel for` loops, `parallel` blocks and their
-results, threads, a mutex, atomics, `Once` and channels, and closures. Freestanding embedded
-targets are not implemented yet. Next: the Cranelift backend, and hot reload through its JIT.
+**Dazzle 0.5 was released on December 17, 2026.** It compiles to C, built by clang, GCC,
+MSVC or the TCC it ships with, on Linux, macOS, and Windows, and to the web through
+Emscripten: `dz build --target web` makes a page of a game from the source that runs on the
+desktop. The C++ backend is gone ([why](#why-dazzle-left-c-behind)). The language is young
+and continues to change. The standard library is growing, and parts of the editor tooling
+are unfinished. Dazzle has safe multithreading checked at compile time, on the desktop and
+the web: `parallel for` loops, `parallel` blocks and their results, threads, a mutex,
+atomics, `Once` and channels, and closures. Freestanding embedded targets are not
+implemented yet. Next: the profiler in the language, then the Cranelift backend, and hot
+reload through its JIT.
 
 Safe Dazzle code has **no undefined behavior, on one thread or many**: no use of
 freed memory and no data races, checked at compile time. `unsafe` blocks and the
 C libraries you call carry their own safety obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
-· [Release notes](docs/releases/v0.4.1.md)
+· [Release notes](docs/releases/v0.5.0.md)
 · [The roadmap](docs/roadmap.md)
 · [Roadmap and backlog](docs/tasks.md)
 

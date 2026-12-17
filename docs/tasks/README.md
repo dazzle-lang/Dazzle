@@ -20,12 +20,25 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
+**0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
+roguelike, safe code that was wrong and the spec's findings done, every bug open that day
+fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5
+as it is"). Its notes are `docs/releases/v0.5.0.md`.
+
+**0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
+the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
+(T-0029), `As<T>` (T-0088), static and shared libraries (T-0083), two regions in turn
+(T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
+T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
+rows. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
+Cranelift backend (T-0343), hot reload (M13), boards (M17) and the other milestones' open
+tasks.
+
 **The 0.5 plan**, set by the user on 2026-12-09: "Adding web support and some other
 improvements of open tasks we have, such as also finishing the 10k line roguelike project
 that wasn't finished on v0.4". Which open tasks those are was proposed the same day as four
-groups, parts 3 to 6 below, and the user took all four. Its parts are `docs/roadmap.md`'s,
-row by row. 0.5 is the plan's target, not the code's version: the code stays at 0.4.1 until
-the user asks for the release.
+groups, parts 3 to 6 below, and the user took all four. Its parts were `docs/roadmap.md`'s,
+row by row, until the release. What follows is the record of how 0.5 was reached.
 
 1. **The web (M18)**, the headline. In this order: targets, `dz build --target web` and how
    `#if` spells what a target has (T-0499, a design for the user), with headers read by
@@ -428,8 +441,9 @@ r57 (stderr, `Time`, generic methods, `Random`, `Path` and `File`); what follows
 from M12's open tasks. Later, by the roadmap: fetched packages (M16), hot reload (M13), and
 the release workflow and installer (T-0076).
 
-**When asked what there is to work on**, answer from the 0.5 plan at the top of this
-section, in its order. Other milestones' open tasks come after.
+**When asked what there is to work on**, answer from any open bug first (`CLAUDE.md`), then
+what 0.5 moved to 0.6, at the top of this section, until the user sets 0.6's plan. Other
+milestones' open tasks come after.
 
 ## A task file
 
