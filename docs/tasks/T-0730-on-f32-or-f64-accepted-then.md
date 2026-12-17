@@ -2,7 +2,7 @@
 id: T-0730
 title: % on f32 or f64 is accepted, then emitted as C's integer %, which no C compiler takes
 milestone: none
-status: open
+status: done
 kind: bug
 area: backend
 ---
@@ -42,11 +42,35 @@ spec does not say: §5.1's table names `a % 0` for integers, §11 lists `%` with
 
 Either way, a `tests/run` program (or a `typeerrors` case) pins it on every compiler.
 
+## Decided 2026-12-17 (the user): as Rust does
+
+Asked what Rust does and why: `%` on floats is `Rem` for `f32` and `f64`, lowered to LLVM's
+`frem`, which is C's `fmod`: truncated, the dividend's sign. It is the integer `%`'s
+definition carried over, so `%` means one thing on every number; IEEE 754's `remainder`
+(rounded to nearest) is a different operation Rust does not spell `%`; and a value wrapped
+into `[0, m)` is `rem_euclid`, a method of its own. The user: "do the same as rust".
+
+## Done (2026-12-17, r296)
+
+- `impls.rs`: `Rem` is implemented for floats as `Add` is, so a float meets a `Rem` bound.
+  The checker's arithmetic arm took a float `%` already, and `%=` is lowered through the
+  same `arith`.
+- `dz_c`'s `arith`: a float's `%` is `fmodf` or `fmod` (`<math.h>`, which the runtime
+  includes). A constant, `const LEFT: f64 = 10.25 % 3.0`, builds too.
+- Spec §5.1 says what it gives, with a sample, and §21 has r296. The website's safety page
+  has the row beside a float divided by zero.
+
+`tests/run/float_rem`: `f32` and `f64`, negative dividend and divisor, a constant, `%=`, a
+`Rem` bound with a float and an integer, a divisor of zero (NaN), an infinite divisor, and
+the wrap into `[0, m)`, debug and release under clang and gcc. `typed.dz` has the bound and
+`%=` (the `hir_typed` snapshot grew by those two bodies). `rem_euclid` is not added: the
+spec gives `((x % m) + m) % m`.
+
 ## Where the code is
 
 | What | Where |
 |------|-------|
 | The checker's arithmetic arm, which takes a float `%` | `crates/dz_check/src/check.rs`, `Add \| Sub \| Mul \| Div \| Rem` (about line 7312) |
 | The `Rem` trait, integers only | `crates/dz_check/src/impls.rs` (about line 981) |
-| The C it emits | `crates/dz_c/src/lower.rs`, binary operators |
+| The C it emits | `crates/dz_c/src/lower.rs`, `fn arith` (`fmodf`/`fmod`), which `%=` goes through too |
 | The workaround the example uses | `dazzle-lang/cgltf`, `examples/shapekeys/src/main.dz`, `fn wrapped` |

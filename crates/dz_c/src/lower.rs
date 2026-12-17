@@ -5963,6 +5963,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let f = if *f == FloatTy::F32 { "dz_fdiv_f32" } else { "dz_fdiv_f64" };
                 Expr::call(f, vec![a, b])
             }
+            // C's `%` takes integers only: a float's is `fmod`'s remainder, the dividend's sign
+            // (spec §5.1, T-0730).
+            Ty::Float(f) if op == BinaryOp::Rem => {
+                Expr::call(if *f == FloatTy::F32 { "fmodf" } else { "fmod" }, vec![a, b])
+            }
             _ => Expr::binary(sym, a, b),
         }
     }

@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-0738](tasks/T-0738-string-moved-into-result-after-c.md)** A String moved into the result after a C call read it is DZ0421, returns what it owns · bug, ownership
 
-## none — not scheduled (16 open)
+## none — not scheduled (15 open)
 
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
@@ -526,4 +526,3 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0623](tasks/T-0623-warn-when-struct-field-order-wastes.md)** Warn when a struct's field order wastes padding, with a fix that reorders it · feature, tooling
 - **[T-0644](tasks/T-0644-reference-trait-object-spelled-dyn-trait.md)** A reference to a trait object is spelled &dyn Trait · feature, language
 - **[T-0646](tasks/T-0646-pattern-test-expression-x-pattern.md)** A variant test is an expression, x is Variant(p), beside if let · feature, language
-- **[T-0730](tasks/T-0730-on-f32-or-f64-accepted-then.md)** % on f32 or f64 is accepted, then emitted as C's integer %, which no C compiler takes · bug, backend

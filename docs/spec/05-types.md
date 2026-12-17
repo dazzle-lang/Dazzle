@@ -44,6 +44,20 @@ an answer exists, it wraps. Where none does, it panics, as an index out of bound
 
 A float divided by zero is an infinity or NaN, as IEEE 754 says. (D-0094 point 5)
 
+`%` on floats is the remainder of a division truncated toward zero, as on integers, C's
+`fmod` and Rust's `%`: the result has the sign of the dividend, so `-1.5 % 1.0` is `-0.5`
+and `7.5 % -2.0` is `1.5`. A divisor of zero gives NaN, as does an infinite dividend; an
+infinite divisor gives the dividend. A value wrapped into `[0, m)`, a time or an angle,
+is `((x % m) + m) % m`.
+
+```dz
+fn main() {
+    let t: f32 = 9.5
+    println!("{}", t % 4.0)      // 1.5
+    println!("{}", -1.5 % 1.0)   // -0.5
+}
+```
+
 **There are no implicit numeric conversions**, in either direction, not even widening. `let
 a: i64 = some_i32` is an error (`DZ0501`); write `some_i32 as i64`. Untyped literals are the
 only exception (§2.5). A silent conversion is one of the most common sources of bugs in C and

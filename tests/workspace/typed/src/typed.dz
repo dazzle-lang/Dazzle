@@ -4051,3 +4051,14 @@ fn plots_indexed() -> i32 {
     f[Plot{ row: 1 }] = 4
     return f[Plot{ row: 1 }] + f[Plot{}]
 }
+
+// `%` on floats is `fmod`'s remainder, and a float meets a `Rem` bound (spec §5.1, T-0730).
+fn remainder_of<T: Rem>(x: T, m: T) -> T::Output {
+    return x % m
+}
+
+fn float_remainders(t: f32) -> f64 {
+    let mut angle = t % 360.0
+    angle %= 90.0
+    return remainder_of(angle as f64, 2.5)
+}

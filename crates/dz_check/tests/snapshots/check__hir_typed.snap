@@ -38097,6 +38097,30 @@ body fn plots_indexed -> i32
             local _0 f: Field
             struct-lit Plot: Plot
               #0 (default)
+body fn remainder_of -> T::Output
+  param _0 x: T
+  param _1 m: T
+  block
+    return: !
+      call-method Rem::rem: T::Output
+        local _0 x: T
+        move: T
+          local _1 m: T
+body fn float_remainders -> f64
+  param _0 t: f32
+  block
+    let _1 angle: f32
+      binary %: f32
+        local _0 t: f32
+        float 360: f32
+    assign %=
+      local _1 angle: f32
+      float 90: f32
+    return: !
+      call remainder_of: f64
+        cast: f64
+          local _1 angle: f32
+        float 2.5: f64
 body field-default Fixture.0 -> void
   block
     int 1: i32

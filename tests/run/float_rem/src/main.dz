@@ -1,0 +1,38 @@
+// `%` on floats is the remainder of a division truncated toward zero, `fmod`'s, as Rust's is
+// (spec §5.1, T-0730): the dividend's sign, NaN for a divisor of zero. On `f32` and `f64`,
+// with `%=`, through a `Rem` bound, and in a constant.
+
+const PERIOD: f32 = 4.0
+
+const LEFT: f64 = 10.25 % 3.0
+
+fn wrapped<T: Rem>(x: T, m: T) -> T::Output {
+    return x % m
+}
+
+fn main() {
+    let t: f32 = 9.5
+    println!("{}", t % 4.0)
+    println!("{}", t % PERIOD)
+    println!("{}", -1.5 % 1.0)
+    let d: f64 = 7.5
+    println!("{}", d % -2.0)
+    println!("{}", -d % 2.0)
+    println!("{}", LEFT)
+
+    let mut angle: f32 = 370.0
+    angle %= 360.0
+    println!("{}", angle)
+
+    println!("{}", wrapped(5.5, 2.0))
+    println!("{}", wrapped(7, 3))
+
+    let zero: f64 = 0.0
+    println!("{}", (d % zero).is_nan())
+    let inf: f64 = 1.0 / zero
+    println!("{}", d % inf)
+
+    // Into `[0, m)`, a time or an angle.
+    let back: f32 = -30.0
+    println!("{}", (back % 360.0 + 360.0) % 360.0)
+}
