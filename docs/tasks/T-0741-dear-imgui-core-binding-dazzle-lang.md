@@ -31,6 +31,26 @@ through the `extern "C"` wrappers `dz` writes (D-0146). The first draft by `dz b
 Done when it checks with nothing awaiting review, has tests (a frame run headless against a
 font atlas built in memory, no backend), README, CI, `v0.1.0`, published.
 
+## Where it stands (2026-12-20)
+
+Done but for its test here: `dazzle-lang/imgui` is published and tagged `v0.1.0`, green on
+all four CI rows (the Windows ones once T-0748 landed), 49 tests, nothing under review, and
+a `dz bind` rerun adds nothing.
+
+The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
+`imgui-example` of the checkout at `~/Documents/rustprojects/Dazzle` (not pushed):
+`examples/imgui` (an SDL 2 window, ImGui's demo and a panel, drawn by OpenGL 3, with its
+README, screenshot and a row in `examples/README.md`) and, in `crates/dz/tests/run.rs`,
+`the_sdl2_binding_checks_and_passes_its_tests` and `the_imgui_binding_checks_and_passes_its_tests`
+beside raylib's, through a helper `binding_checks_and_passes_its_tests`. It is off `master`
+because the example fetches the bindings at versions not tagged yet, so `every_example_builds`
+would fail there. Once the tags below exist: `git switch imgui-example && git rebase master`,
+`dz fetch examples/imgui` (which writes its `dazzle.lock`, to commit), `cargo test -p dz
+--test run --no-fail-fast` (`every_example_builds` and the two binding tests), then put each
+task's part in its own commit on `master`, with its log entry in `docs/log/m7.md`.
+The example was run by hand on Linux, on the real display: it draws at 60 fps, a slider
+drags, a header opens and Escape quits with every backend dropped in order.
+
 ## Where the code is
 
 | What | Where |

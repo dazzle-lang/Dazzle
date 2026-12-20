@@ -36,6 +36,36 @@ and published; an example here builds on it in `every_example_builds`; a test he
 to `dz check` and `dz test` as `the_raylib_binding_checks_and_passes_its_tests` does raylib's;
 and the site's interop pages name it.
 
+## Where it stands (2026-12-20)
+
+`dazzle-lang/sdl2` is published. `v0.1.0` is tagged (green on all four CI rows). `0.2.0`,
+pushed as `49033c6`, makes its points `std`'s vectors (spec r297: `SDL_FPoint` is `Vec2`,
+`SDL_Point` is `Vec2i`) and hands every slice to SDL uncopied, which `layouts_are_sdl_s`
+holds; it is **not tagged yet**: tag `v0.2.0` once its CI run (50570428658) is green on all
+four rows (`gh run list -R dazzle-lang/sdl2`), `git -C ../sdl2 tag -a v0.2.0 -m "…" && git
+-C ../sdl2 push origin v0.2.0`. `examples/imgui` depends on `0.2.0`.
+
+The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
+`imgui-example` of the checkout at `~/Documents/rustprojects/Dazzle` (not pushed):
+`examples/imgui` (an SDL 2 window, ImGui's demo and a panel, drawn by OpenGL 3, with its
+README, screenshot and a row in `examples/README.md`) and, in `crates/dz/tests/run.rs`,
+`the_sdl2_binding_checks_and_passes_its_tests` and `the_imgui_binding_checks_and_passes_its_tests`
+beside raylib's, through a helper `binding_checks_and_passes_its_tests`. It is off `master`
+because the example fetches the bindings at versions not tagged yet, so `every_example_builds`
+would fail there. Once the tags below exist: `git switch imgui-example && git rebase master`,
+`dz fetch examples/imgui` (which writes its `dazzle.lock`, to commit), `cargo test -p dz
+--test run --no-fail-fast` (`every_example_builds` and the two binding tests), then put each
+task's part in its own commit on `master`, with its log entry in `docs/log/m7.md`.
+The example was run by hand on Linux, on the real display: it draws at 60 fps, a slider
+drags, a header opens and Escape quits with every backend dropped in order.
+
+Left for this task after that: the site's interop pages name the binding
+(`../dazzle-lang.github.io`, `src/content/docs/tour/cpp-interop.md`, beside raylib's and
+cgltf's, and `project/status.md`), by the site's own `CLAUDE.md`. That checkout's `master`
+has an unpushed commit of 2026-12-16, "The tour: arguments by name", and is four commits
+behind origin, its content not on origin: ask the user whether to rebase it onto origin
+before writing there.
+
 ## Where the code is
 
 | What | Where |
