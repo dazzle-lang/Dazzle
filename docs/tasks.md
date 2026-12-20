@@ -526,7 +526,7 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (18 open)
+## none — not scheduled (19 open)
 
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
@@ -546,3 +546,4 @@ milestones' open tasks come after.
 - **[T-0676](tasks/T-0676-range-analysis-compiler-removes-checks-it.md)** Range analysis: the compiler removes the checks it proves and reports the failures that are certain · feature, checker
 - **[T-0759](tasks/T-0759-xnn-in-string-character-u-00nn.md)** `\xNN` in a string is the character U+00NN, not the byte NN, and the spec does not say which · design, language
 - **[T-0760](tasks/T-0760-let-mut-parameter-keeps-reference-so.md)** A `let` of a `&mut` parameter keeps the reference, so a value saved before a write changes with it · design, ownership
+- **[T-0761](tasks/T-0761-static-x-list-t-list-t.md)** `static X: List<T> = List<T>()` is refused, though a struct whose field default is `List<T>()` is accepted · design, language
