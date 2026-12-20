@@ -416,22 +416,11 @@ const LONGEST_LINE: usize = 30_000;
 /// (T-0748). A link of a C++ library's wrappers names hundreds of objects by their paths in
 /// the shared cache, which Windows refused with "the filename or extension is too long".
 /// An argument that is not Unicode leaves the command as it was.
-///
-/// `cl.exe`'s `/link` stays on the command line, and what follows it goes in a response file
-/// of its own, `rsp` with `.linker.rsp` for its extension, which `cl.exe` hands `link.exe`
-/// (T-0752): in `cl.exe`'s own response file, written one argument to a line, `/link` covered
-/// only its line, and the `/LIBPATH:` of a library built by CMake went back to `cl.exe`,
-/// which ignored it.
 pub fn fit_line(command: Command, compiler: &str, rsp: &Path) -> std::io::Result<Command> {
     let len = command.get_program().len() + command.get_args().map(|a| a.len() + 3).sum::<usize>();
     let args: Option<Vec<&str>> = command.get_args().map(|a| a.to_str()).collect();
     let Some(args) = args.filter(|_| len > LONGEST_LINE) else { return Ok(command) };
-    let family = family(compiler);
-    let (args, linker) = match args.iter().position(|a| *a == "/link") {
-        Some(at) if family == Family::Msvc => (&args[..at], Some(&args[at + 1..])),
-        _ => (&args[..], None),
-    };
-    std::fs::write(rsp, response_file(family, args))?;
+    std::fs::write(rsp, response_file(family(compiler), &args))?;
     let mut out = Command::new(command.get_program());
     for (key, value) in command.get_envs() {
         match value {
@@ -445,53 +434,68 @@ pub fn fit_line(command: Command, compiler: &str, rsp: &Path) -> std::io::Result
     let mut at = std::ffi::OsString::from("@");
     at.push(rsp);
     out.arg(at);
-    if let Some(linker) = linker {
-        let linker_rsp = rsp.with_extension("linker.rsp");
-        std::fs::write(&linker_rsp, response_file(family, linker))?;
-        let mut at = std::ffi::OsString::from("@");
-        at.push(&linker_rsp);
-        out.arg("/link").arg(at);
-    }
     Ok(out)
 }
 
 /// `args` as a response file, one to a line, quoted as `family` reads them: GCC's and
 /// Clang's backslash escapes a backslash or a quote anywhere, `cl.exe`'s only a run of them
 /// before a quote, as on its command line.
+///
+/// In `cl.exe`'s, `/link` passes the linker only the rest of its own line, and a response
+/// file cannot name another (T-0752): written one to a line, SDL 2's `/LIBPATH:` after it went
+/// back to `cl.exe`, which ignored it. So what follows `/link` is split: the files, objects
+/// and `.lib`s, which `cl.exe` hands the linker wherever they stand, stay one to a line
+/// before it, and the linker's options, which are few, share its line, last.
 fn response_file(family: Family, args: &[&str]) -> String {
-    let mut out = String::new();
-    for arg in args {
-        out.push('"');
-        match family {
-            Family::Gnu => {
-                for c in arg.chars() {
-                    if c == '\\' || c == '"' {
-                        out.push('\\');
-                    }
-                    out.push(c);
+    let link = args.iter().position(|a| *a == "/link").filter(|_| family == Family::Msvc);
+    let Some(link) = link else {
+        return args.iter().map(|a| quoted(family, a) + "\n").collect();
+    };
+    let (options, files): (Vec<&str>, Vec<&str>) =
+        args[link + 1..].iter().partition(|a| a.starts_with('/') || a.starts_with('-'));
+    let mut out: String =
+        args[..link].iter().chain(&files).map(|a| quoted(family, a) + "\n").collect();
+    out.push_str("/link");
+    for option in options {
+        out.push(' ');
+        out.push_str(&quoted(family, option));
+    }
+    out.push('\n');
+    out
+}
+
+/// One argument of a response file, in quotes, as `family` reads it.
+fn quoted(family: Family, arg: &str) -> String {
+    let mut out = String::from('"');
+    match family {
+        Family::Gnu => {
+            for c in arg.chars() {
+                if c == '\\' || c == '"' {
+                    out.push('\\');
                 }
-            }
-            Family::Msvc => {
-                // Each backslash is written as it is, and a run of them is written again
-                // before a quote, the argument's own or the closing one, which a backslash
-                // more escapes.
-                let mut slashes = 0;
-                for c in arg.chars() {
-                    match c {
-                        '\\' => slashes += 1,
-                        '"' => {
-                            out.extend(std::iter::repeat('\\').take(slashes + 1));
-                            slashes = 0;
-                        }
-                        _ => slashes = 0,
-                    }
-                    out.push(c);
-                }
-                out.extend(std::iter::repeat('\\').take(slashes));
+                out.push(c);
             }
         }
-        out.push_str("\"\n");
+        Family::Msvc => {
+            // Each backslash is written as it is, and a run of them is written again
+            // before a quote, the argument's own or the closing one, which a backslash
+            // more escapes.
+            let mut slashes = 0;
+            for c in arg.chars() {
+                match c {
+                    '\\' => slashes += 1,
+                    '"' => {
+                        out.extend(std::iter::repeat('\\').take(slashes + 1));
+                        slashes = 0;
+                    }
+                    _ => slashes = 0,
+                }
+                out.push(c);
+            }
+            out.extend(std::iter::repeat('\\').take(slashes));
+        }
     }
+    out.push('"');
     out
 }
 
@@ -627,34 +631,31 @@ mod tests {
         assert_eq!(text.lines().next(), Some("\"/cache/wrap/unit-0000.o\""));
     }
 
-    /// `cl.exe`'s `/link` stays on its command line, and the linker's arguments, a library's
-    /// `/LIBPATH:` among them, go in a response file of their own (T-0752). In one file,
-    /// `/link` covered only its line, and `cl.exe` ignored the `/LIBPATH:` of SDL 2 built by
-    /// CMake: "LNK1104: cannot open file 'SDL2-static.lib'".
+    /// In `cl.exe`'s response file, `/link` and the linker's options share the last line, and
+    /// the files after `/link` stand one to a line before it (T-0752): `/link` passes on only
+    /// the rest of its line, and written one to a line, the `/LIBPATH:` of SDL 2 built by CMake
+    /// went back to `cl.exe`, which ignored it: "LNK1104: cannot open file
+    /// 'SDL2-static.lib'". GCC's has no `/link`, and is written one to a line.
     #[test]
-    fn cl_s_link_arguments_go_in_a_response_file_of_their_own() {
-        let dir = std::env::temp_dir().join(format!("dz_fit_line_cl_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let rsp = dir.join("link.rsp");
-        let objects: Vec<String> =
-            (0..2000).map(|i| format!(r"C:\cache\wrap\unit-{i:04}.obj")).collect();
-        let mut long = Command::new("cl");
-        long.args(["/Fea.exe", "main.obj", "/link", "/DEBUG"])
-            .args(&objects)
-            .args([r"/LIBPATH:C:\sdl2\lib", "SDL2-static.lib"]);
-        let long = fit_line(long, "cl", &rsp).unwrap();
-        let args: Vec<_> = long.get_args().map(|a| a.to_str().unwrap().to_owned()).collect();
-        let linker_rsp = dir.join("link.linker.rsp");
+    fn cl_s_link_options_share_link_s_line() {
+        let objects: Vec<String> = (0..3).map(|i| format!(r"C:\cache\wrap\unit-{i}.obj")).collect();
+        let mut args = vec!["/Fea.exe", "main.obj", "/link", "/DEBUG"];
+        args.extend(objects.iter().map(String::as_str));
+        args.extend([r"/LIBPATH:C:\sdl2\lib", "SDL2-static.lib"]);
         assert_eq!(
-            args,
-            [format!("@{}", rsp.display()), "/link".into(), format!("@{}", linker_rsp.display())]
+            response_file(Family::Msvc, &args),
+            [
+                r#""/Fea.exe""#,
+                r#""main.obj""#,
+                r#""C:\cache\wrap\unit-0.obj""#,
+                r#""C:\cache\wrap\unit-1.obj""#,
+                r#""C:\cache\wrap\unit-2.obj""#,
+                r#""SDL2-static.lib""#,
+                r#"/link "/DEBUG" "/LIBPATH:C:\sdl2\lib""#,
+                "",
+            ]
+            .join("\n")
         );
-        let cl = std::fs::read_to_string(&rsp).unwrap();
-        let linker = std::fs::read_to_string(&linker_rsp).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(cl, "\"/Fea.exe\"\n\"main.obj\"\n");
-        assert_eq!(linker.lines().count(), 2003);
-        assert_eq!(linker.lines().next(), Some("\"/DEBUG\""));
-        assert_eq!(linker.lines().nth(2001), Some(r#""/LIBPATH:C:\sdl2\lib""#));
+        assert_eq!(response_file(Family::Gnu, &["/link", "-o", "a"]).lines().count(), 3);
     }
 }
