@@ -5104,8 +5104,11 @@ fn a_binding_is_generated_from_a_header() {
     let binding = dir.join("bindings/lib");
     let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
     let text = std::fs::read_to_string(binding.join("src/lib.dz")).unwrap();
-    // A struct of numbers is the binding's own; one holding a pointer is the library's.
-    assert!(text.contains("pub struct Vec2 {"), "{text}");
+    // A struct of numbers is the binding's own; one holding a pointer is the library's; one
+    // that is only a vector is std's, converted at each call (T-0751).
+    assert!(text.contains("pub struct Shade {"), "{text}");
+    assert!(!text.contains("pub struct Vec2 {"), "{text}");
+    assert!(text.contains("pub fn scale(v: Vec2, by: f32) -> Vec2 {"), "{text}");
     assert!(manifest.contains("\"Buffer\""), "{manifest}");
     // A callback type taking a `va_list` is left out, read as the header writes it, whose
     // canonical type differs on each system (T-0709).
@@ -5162,7 +5165,7 @@ fn a_binding_is_generated_from_a_header() {
         Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap()
     };
     let out = app("fn main() {\n    lib::set_title(\"t\")\n    \
-                   let v = lib::scale(lib::Vec2{ x: 1, y: 2 }, 3)\n    \
+                   let v = lib::scale(Vec2{ x: 1, y: 2 }, 3)\n    \
                    println!(\"{} {} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
                    lib::text_len(\"four\"), lib::ticks())\n    \
                    println!(\"{} {} {}\", lib::Tick(), lib::tick(), \
@@ -5175,6 +5178,136 @@ fn a_binding_is_generated_from_a_header() {
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(stderr.contains("error[DZ0327]: `wait_for` has not been reviewed yet"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz bind` drafts `std`'s vector for a library struct that is only one (spec §15.2,
+/// D-0173 point 6, T-0751): two to four fields of one type, `f32` or `i32`, named `x, y`,
+/// `x, y, z` or `x, y, z, w`, and a quaternion by its name. Each crosses converted field by
+/// field, so the values come back right; a pointer to one is set apart, since many go to C
+/// uncopied only where a test holds the layouts alike. A struct of any other shape stays
+/// the binding's own, and a rerun adds nothing.
+#[test]
+fn a_binding_drafts_std_s_vectors() {
+    let dir = scratch(
+        "dz_bind_vectors",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
+         sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
+         thread_safe = true\nkeeps = []\n",
+        "fn main() {\n}\n",
+    );
+    std::fs::write(
+        dir.join("lib.h"),
+        "typedef struct V2 { float x, y; } V2;\n\
+         typedef struct P2 { int x, y; } P2;\n\
+         typedef struct V3 { float x, y, z; } V3;\n\
+         typedef struct V4 { float x, y, z, w; } V4;\n\
+         typedef struct Quaternion { float x, y, z, w; } Quaternion;\n\
+         typedef struct I4 { int x, y, z, w; } I4;\n\
+         typedef struct Mixed { float x; int y; } Mixed;\n\
+         typedef struct Size { float w, h; } Size;\n\
+         typedef struct Yx { float y, x; } Yx;\n\
+         typedef struct D2 { double x, y; } D2;\n\
+         typedef struct Bits { int x : 4; int y : 4; } Bits;\n\
+         typedef struct Seg { V2 a; V2 b; } Seg;\n\
+         V2 v2_add(V2 a, V2 b);\n\
+         P2 p2_flip(P2 p);\n\
+         V3 v3_scale(V3 v, float k);\n\
+         float v4_sum(V4 v);\n\
+         Quaternion q_conj(Quaternion q);\n\
+         Seg seg_swap(Seg s);\n\
+         int i4_sum(I4 v);\n\
+         float size_area(Size s);\n\
+         float yx_first(Yx v);\n\
+         double d2_sum(D2 v);\n\
+         int bits_sum(Bits b);\n\
+         float mixed_sum(Mixed m);\n\
+         float first_x(const V2 *ps, int n);\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("lib.c"),
+        "#include \"lib.h\"\n\
+         V2 v2_add(V2 a, V2 b) { V2 r = { a.x + b.x, a.y + b.y }; return r; }\n\
+         P2 p2_flip(P2 p) { P2 r = { p.y, p.x }; return r; }\n\
+         V3 v3_scale(V3 v, float k) { V3 r = { v.x * k, v.y * k, v.z * k }; return r; }\n\
+         float v4_sum(V4 v) { return v.x + v.y + v.z + v.w; }\n\
+         Quaternion q_conj(Quaternion q) { Quaternion r = { -q.x, -q.y, -q.z, q.w }; return r; }\n\
+         Seg seg_swap(Seg s) { Seg r = { s.b, s.a }; return r; }\n\
+         int i4_sum(I4 v) { return v.x + v.y + v.z + v.w; }\n\
+         float size_area(Size s) { return s.w * s.h; }\n\
+         float yx_first(Yx v) { return v.y; }\n\
+         double d2_sum(D2 v) { return v.x + v.y; }\n\
+         int bits_sum(Bits b) { return b.x + b.y; }\n\
+         float mixed_sum(Mixed m) { return m.x + (float)m.y; }\n\
+         float first_x(const V2 *ps, int n) { return n > 0 ? ps[0].x : 0; }\n",
+    )
+    .unwrap();
+    let bind = || {
+        let out = Command::new(dz())
+            .args(["bind", "lib", "--path", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+    };
+    let said = bind();
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return; // no libclang here
+    }
+    let binding = dir.join("bindings/lib");
+    let text = std::fs::read_to_string(binding.join("src/lib.dz")).unwrap();
+    for (c, dz) in [
+        ("pub fn v2_add(a: Vec2, b: Vec2) -> Vec2 {", "V2"),
+        ("pub fn p2_flip(p: Vec2i) -> Vec2i {", "P2"),
+        ("pub fn v3_scale(v: Vec3, k: f32) -> Vec3 {", "V3"),
+        ("pub fn v4_sum(v: Vec4) -> f32 {", "V4"),
+        ("pub fn q_conj(q: Quat) -> Quat {", "Quaternion"),
+    ] {
+        assert!(text.contains(c), "{c}\n{text}");
+        assert!(!text.contains(&format!("pub struct {dz} {{")), "{dz}\n{text}");
+    }
+    // A struct holding vectors is the binding's own, its fields std's.
+    assert!(text.contains("pub struct Seg {\n    pub a: Vec2\n    pub b: Vec2\n}"), "{text}");
+    // Not a vector: four `i32`s (std has no `Vec4i`), two types, other names, another order,
+    // `double`s, bit-fields.
+    for own in ["I4", "Mixed", "Size", "Yx", "D2"] {
+        assert!(text.contains(&format!("pub struct {own} {{")), "{own}\n{text}");
+    }
+    assert!(!text.contains("bits_sum(b: Vec2i)"), "{text}");
+    // A pointer to many is the review's: uncopied only once a test holds the layouts alike.
+    let at = text.find("pub fn first_x(").unwrap();
+    assert!(text[..at].contains("Many `Vec2` go to C uncopied only once a test"), "{text}");
+    // A rerun adds nothing.
+    let again = bind();
+    assert!(again.contains("added 0 functions"), "{again}");
+    assert_eq!(std::fs::read_to_string(binding.join("src/lib.dz")).unwrap(), text);
+    // A program on the draft: each value crosses and comes back right, in warning-clean C.
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nlib = { path = \"bindings/lib\" }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/main.dz"),
+        "fn main() {\n    \
+         let v = lib::v2_add(Vec2{ x: 1, y: 2 }, Vec2{ x: 10, y: 20 })\n    \
+         let p = lib::p2_flip(Vec2i{ x: 3, y: 4 })\n    \
+         let w = lib::v3_scale(Vec3{ x: 1, y: 2, z: 3 }, 2)\n    \
+         let q = lib::q_conj(Quat{ x: 1, y: 2, z: 3, w: 4 })\n    \
+         let s = lib::seg_swap(lib::Seg{ a: Vec2{ x: 1, y: 2 }, b: Vec2{ x: 5, y: 6 } })\n    \
+         println!(\"{} {} {} {} {} {}\", v.x, v.y, p.x, p.y, w.z, lib::v4_sum(Vec4{ x: 1, y: 2, z: 3, w: 4 }))\n    \
+         println!(\"{} {} {} {} {} {}\", q.x, q.w, s.a.x, s.b.y, lib::i4_sum(lib::I4{ x: 1, y: 2, z: 3, w: 4 }), lib::size_area(lib::Size{ w: 2, h: 3 }))\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("warning"), "{stderr}");
+    assert_eq!(normalise(&stdout), "11 22 4 3 6 10\n-1 4 5 2 10 6");
 }
 
 /// `dz bind` on a binding that exists (T-0682, D-0173 point 7): what a person wrote is
@@ -5298,10 +5431,12 @@ fn a_binding_follows_its_header() {
     );
     assert!(again.contains("/// The library's `twice`: `int twice(int a, int b)`."), "{again}");
     assert!(again.contains("#[review(\"the library no longer has `gone`"), "{again}");
-    // New: in a file of its own, and the new type the binding's own.
+    // New: in a file of its own, and the new type, only a vector, std's with its
+    // conversions (T-0751).
     let added = std::fs::read_to_string(dir.join("bindings/lib/src/added.dz")).unwrap();
     assert!(added.contains("pub fn scale(v: Vec2, by: f32) -> Vec2 {"), "{added}");
-    assert!(added.contains("pub struct Vec3 {"), "{added}");
+    assert!(added.contains("fn vec3_to_c(v: Vec3) -> native::Vec3 {"), "{added}");
+    assert!(!added.contains("pub struct Vec3 {"), "{added}");
     assert!(!added.contains("pub struct Vec2 {"), "{added}");
     assert!(!added.contains("fn add("), "{added}");
     assert!(!added.contains("fn keep("), "{added}");

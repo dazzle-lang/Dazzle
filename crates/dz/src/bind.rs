@@ -388,6 +388,10 @@ struct Have {
     /// Every name the binding declares at its top level or exports: a type a review made
     /// the binding's own, `Image`, is not exported again.
     names: HashSet<String>,
+    /// The library's structs the binding has a type of its own for, by the library's name:
+    /// `Vector2` in a binding that kept raylib's, which a rerun keeps rather than drafting
+    /// `std`'s `Vec2` for its new functions (T-0751).
+    own_types: HashSet<String>,
     again: bool,
 }
 
@@ -503,6 +507,52 @@ impl Gen<'_> {
         self.plain_named(sym) && !fields.iter().any(|f| matches!(f.ty, Ty::Array { .. }))
     }
 
+    /// `std`'s type for a copied struct that is only a vector, which the binding writes in its
+    /// place (spec §15.2, D-0173 point 6, T-0751): two to four fields of one type, `f32` or
+    /// `i32`, named `x, y`, `x, y, z` or `x, y, z, w` in that order, and no bit-field.
+    /// `SDL_FPoint` is a `Vec2`, `ImVec2` a `Vec2`, a struct called a quaternion a `Quat`.
+    /// Anything else, `r, g, b, a` or `w, h` or four `i32`s, stays the binding's own.
+    ///
+    /// The shape is enough because a value crosses converted field by field, at each call,
+    /// which holds whatever the library's alignment or padding: a `Vector4` aligned to 16 is
+    /// still a `Vec4` here. Only a pointer to many, handed to C uncopied, needs the layouts
+    /// to agree, and that the draft leaves to a review and a test of the binding's own.
+    fn std_vector(&self, sym: SymbolId) -> Option<&'static str> {
+        use dz_hir::ty::{FloatTy, IntTy};
+        let Some(ItemSig::Struct(s)) = self.table.get(sym) else { return None };
+        let names = ["x", "y", "z", "w"];
+        let n = s.fields.len();
+        if !(2..=4).contains(&n) || s.fields.iter().zip(names).any(|(f, want)| f.name != want) {
+            return None;
+        }
+        let first = &s.fields[0].ty;
+        if s.fields.iter().any(|f| f.ty != *first) {
+            return None;
+        }
+        if let Some(dz_project::cppimport::DeclKind::Struct { fields, .. }) =
+            self.decls.get(self.name(sym)).map(|d| &d.kind)
+        {
+            if fields.iter().any(|f| f.bitfield) {
+                return None;
+            }
+        }
+        let quat = self.name(sym).to_ascii_lowercase().contains("quat");
+        match (first, n) {
+            (Ty::Float(FloatTy::F32), 4) if quat => Some("Quat"),
+            (Ty::Float(FloatTy::F32), 2) => Some("Vec2"),
+            (Ty::Float(FloatTy::F32), 3) => Some("Vec3"),
+            (Ty::Float(FloatTy::F32), 4) => Some("Vec4"),
+            (Ty::Int(IntTy::I32), 2) => Some("Vec2i"),
+            (Ty::Int(IntTy::I32), 3) => Some("Vec3i"),
+            _ => None,
+        }
+    }
+
+    /// Whether the binding writes `sym` as `std`'s vector, so declares no type for it.
+    fn is_std(&self, sym: SymbolId) -> bool {
+        self.std_vector(sym).is_some_and(|v| self.own.get(&sym).is_some_and(|n| n == v))
+    }
+
     /// How a value of `t` crosses, or why it cannot be shown to be safe.
     fn pass(&mut self, t: &Ty, keeps: bool) -> Result<Pass, String> {
         match t {
@@ -546,6 +596,19 @@ impl Gen<'_> {
                 "`{}` holds a pointer: who frees what it points at, and when?",
                 self.path(*sym)
             )),
+            // To `std`'s vector: many of them go to C uncopied only where the binding's own
+            // test holds the layouts alike, as the value's conversion does not need (T-0751).
+            Ty::Ptr { inner, .. } if matches!(&**inner, Ty::Named { sym, .. } if self.is_std(*sym)) =>
+            {
+                let Ty::Named { sym, .. } = &**inner else { unreachable!() };
+                Err(format!(
+                    "a pointer to `{0}`, here `{1}`: to one, or to how many? Does the library \
+                     keep it? Many `{1}` go to C uncopied only once a test of the binding holds \
+                     `sizeof`, `alignof` and a value read back alike for both",
+                    self.name(*sym),
+                    self.own[sym]
+                ))
+            }
             Ty::Ptr { inner, .. } => Err(format!(
                 "a pointer to `{}`: to one, or to how many? Does the library keep it?",
                 self.shown(inner)
@@ -652,7 +715,13 @@ impl Gen<'_> {
         for &s in &syms {
             let here = !self.elsewhere.contains(self.name(s));
             if here && self.res.symbol(s).kind == SymbolKind::Struct && self.copied(s) {
-                self.own.insert(s, self.name(s).to_owned());
+                // `std`'s vector, unless the binding already has a type of its own for it,
+                // which a rerun keeps (T-0751).
+                let name = match self.std_vector(s) {
+                    Some(v) if !self.have.own_types.contains(self.name(s)) => v.to_owned(),
+                    _ => self.name(s).to_owned(),
+                };
+                self.own.insert(s, name);
             }
         }
         let mut exports: Vec<String> = Vec::new();
@@ -960,7 +1029,8 @@ impl Gen<'_> {
         // `rl::Rectangle`, another binding's copy, is declared there: only its conversions
         // are written here.
         let name = self.own[&s].clone();
-        if name == c_name {
+        // `std`'s vector is declared there, even when the header names its own `Vec2`.
+        if name == c_name && !self.is_std(s) {
             self.doc_line(out, &name, "The library's");
             let _ = writeln!(out, "pub struct {name} {{");
             for f in &fields {
@@ -1142,7 +1212,7 @@ impl Gen<'_> {
                 }
                 Ok(Pass::Own(t)) => {
                     params.push(format!("{name}: {t}"));
-                    args.push(format!("{}_to_c({name})", snake(last(&t))));
+                    args.push(self.convert(&p.ty, &name, true));
                 }
                 Ok(Pass::Text) => {
                     params.push(format!("{name}: &cstr"));
@@ -1187,7 +1257,7 @@ impl Gen<'_> {
             t => match self.pass(t, false) {
                 Ok(Pass::Same(n)) => (format!(" -> {n}"), format!("return {call}")),
                 Ok(Pass::Own(n)) => {
-                    (format!(" -> {n}"), format!("return {}_from_c({call})", snake(last(&n))))
+                    (format!(" -> {n}"), format!("return {}", self.convert(t, &call, false)))
                 }
                 Ok(Pass::Text | Pass::StaticText) | Err(_) => {
                     group.get_or_insert_with(|| self.touches(t));
@@ -1464,11 +1534,6 @@ fn recipe_tables(manifest: &Path, recipe: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-/// A path's last segment: `Rectangle` of `rl::Rectangle`.
-fn last(path: &str) -> &str {
-    path.rsplit("::").next().unwrap_or(path)
-}
-
 /// The recipes a recipe's `uses = ["sdl3"]` names.
 fn uses(recipe: &str) -> Vec<String> {
     recipe
@@ -1665,6 +1730,7 @@ fn read_have(out: &Path) -> std::io::Result<Have> {
                     // (T-0714).
                     Some(d) if is_type_line(lines[d]) => {
                         have.names.insert(name.to_owned());
+                        have.own_types.insert(name.to_owned());
                     }
                     _ => {}
                 }
@@ -1694,6 +1760,9 @@ fn read_have(out: &Path) -> std::io::Result<Have> {
             {
                 let name = name.split(|c: char| !c.is_alphanumeric() && c != '_').next();
                 have.names.extend(name.map(str::to_owned));
+                if words[1] != "const" {
+                    have.own_types.extend(name.map(str::to_owned));
+                }
             }
         }
     }
