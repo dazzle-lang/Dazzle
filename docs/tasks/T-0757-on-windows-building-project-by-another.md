@@ -60,10 +60,9 @@ copies of a project in different folders share one `wrap/` folder.
 Both parts, each enough for F5's case alone:
 
 - **One spelling of a folder.** `Workspace::cpp_flags` spells every include folder absolute,
-  `.` and `..` collapsed (`absolute` beside `normalize`; not `canonicalize`, which needs the
-  folder to exist and gives `\\?\` on Windows). Every cache keyed by those flags, the
-  wrappers', the header import's and the libraries' objects', then has one key whichever way
-  the project was named.
+  `.` and `..` collapsed (`absolute` beside `normalize`; links resolved too, below). Every
+  cache keyed by those flags, the wrappers', the header import's and the libraries'
+  objects', then has one key whichever way the project was named.
 - **A library's wrappers are keyed and compiled by the flags its header was read with.**
   `Foreign` keeps them (`flags`, the importing module's `cpp_flags`, as the import used), and
   `wrap::build` compiles each module's units under its own, no longer the root's. A project's
@@ -74,6 +73,13 @@ Both parts, each enough for F5's case alone:
   run.rs`): `tests/run/cppthrow`, whose recipe has an include folder, built by a relative path
   and then its absolute one, in a cache of its own; the second wraps nothing. It failed before
   the fix on Linux too, as this task's cause said it would.
+- **A third spelling, through a symbolic link** (found by macOS CI the same day). macOS's
+  temporary folder is `/var/…`, a link to `/private/var/…`, and a working folder comes back
+  with links resolved, so the project named from inside it and by its path were still two
+  folders, and the test failed there alone. `absolute` now resolves links when the folder
+  exists (`canonicalize`, its Windows `\\?\C:\` taken off by `without_verbatim`, a
+  `\\?\UNC\` share left as it is), and falls back to the lexical form when it does not. The
+  test builds through a link on every Unix, so Linux catches it too; it failed there before.
 
 
 ## Where the code is

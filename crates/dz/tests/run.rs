@@ -1533,9 +1533,9 @@ fn a_project_s_wrappers_are_compiled_once_by_any_spelling_of_its_path() {
     let cache = dir.with_file_name("dz_wrap_spelling_cache");
     let _ = std::fs::remove_dir_all(&cache);
     let parent = dir.parent().unwrap();
-    let build = |arg: &str| {
+    let build_in = |cwd: &std::path::Path, arg: &str| {
         let out = Command::new(dz())
-            .current_dir(parent)
+            .current_dir(cwd)
             .args(["build", arg])
             .env("DZ_CACHE_DIR", &cache)
             .output()
@@ -1544,10 +1544,25 @@ fn a_project_s_wrappers_are_compiled_once_by_any_spelling_of_its_path() {
         assert!(out.status.success(), "{stderr}");
         stderr
     };
+    let build = |arg: &str| build_in(parent, arg);
     let first = build("dz_wrap_spelling");
     assert!(first.contains("wrapping"), "the first build compiled no wrapper\n{first}");
     let second = build(dir.to_str().unwrap());
     assert!(!second.contains("wrapping"), "the absolute path compiled them again\n{second}");
+    // Through a symbolic link, named from inside it, where the working folder comes back
+    // resolved, and by the link's own path: two spellings again, which macOS's temporary
+    // folder, a link to `/private/var`, gave every test until the flags resolved links.
+    #[cfg(unix)]
+    {
+        let link = dir.with_file_name("dz_wrap_spelling_link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        let inside = build_in(&link, ".");
+        assert!(!inside.contains("wrapping"), "the link compiled them again\n{inside}");
+        let named = build(link.to_str().unwrap());
+        assert!(!named.contains("wrapping"), "the link's path compiled them again\n{named}");
+        let _ = std::fs::remove_file(&link);
+    }
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }

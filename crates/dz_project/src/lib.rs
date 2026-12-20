@@ -4273,13 +4273,30 @@ fn as_str(v: &Value) -> Option<&str> {
     }
 }
 
-/// `path` made absolute against the working folder, `.` and `..` collapsed. Not
-/// `canonicalize`, which needs the path to exist and on Windows gives a `\\?\` path.
+/// `path` spelt one way: its symbolic links resolved, so a project reached through one
+/// (macOS's temporary folder, `/var` to `/private/var`, or a link of the user's) is the same
+/// folder whether it was named from inside, where the working folder comes back resolved,
+/// or by the path the link gives. A path that does not exist is made absolute against the
+/// working folder, `.` and `..` collapsed.
 fn absolute(path: &Path) -> PathBuf {
+    if let Ok(real) = std::fs::canonicalize(path) {
+        return without_verbatim(real);
+    }
     if path.is_absolute() {
         return normalize(path);
     }
     normalize(&std::env::current_dir().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path)))
+}
+
+/// Windows' canonical `\\?\C:\…` as `C:\…`, which a C compiler takes and a diagnostic reads
+/// plainly. Only before a drive letter: `\\?\UNC\server\…` means a share, and stripped it
+/// would name nothing.
+fn without_verbatim(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path,
+    }
 }
 
 /// Collapse `.` and `..` lexically.

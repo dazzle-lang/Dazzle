@@ -4459,3 +4459,9 @@ were spelt from the manifest's path as given, and every library's key carried th
 folders through `ws.cpp_flags(ws.root)`. Now `cpp_flags` spells folders absolute, and each
 library's wrappers are compiled and keyed by the flags its header was read with, kept on
 `Foreign`: so also two projects over one binding share its wrappers, as T-0352 meant.
+
+The same day macOS CI found a third spelling: its temporary folder is a symbolic link
+(`/var` to `/private/var`), and the working folder comes back resolved, so a project named
+from inside and by its path were still two keys. The include folders are now resolved
+(`canonicalize`, Windows' `\\?\C:\` taken off), and the test builds through a link on
+every Unix.
