@@ -1,0 +1,15 @@
+[module]
+name    = "imgui_demo"
+sources = ["src/**/*.dz"]
+
+# Dear ImGui in an SDL 2 window, drawn by OpenGL 3, through four bindings (spec §15.2):
+# SDL 2's, ImGui's core, and ImGui's own SDL 2 and OpenGL 3 backends, each a module of
+# Dazzle that `dz` fetches with git. Their recipes build SDL by its CMake, and ImGui and the
+# backends from their C++ sources; `dazzle.lock` beside this file pins every commit (spec
+# §3.2, §15.1).
+[dependencies]
+sdl           = { git = "https://github.com/dazzle-lang/sdl2", version = "0.2.1" }
+imgui         = { git = "https://github.com/dazzle-lang/imgui", version = "0.1.0" }
+imgui_sdl2    = { git = "https://github.com/dazzle-lang/imgui-sdl2", version = "0.1.0" }
+imgui_opengl3 = { git = "https://github.com/dazzle-lang/imgui-opengl3", version = "0.1.0" }
+std           = { open = true }

@@ -2,7 +2,7 @@
 id: T-0742
 title: ImGui's SDL2 and OpenGL 3 backends, dazzle-lang/imgui-sdl2 and imgui-opengl3
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -22,35 +22,30 @@ Done when each checks with nothing awaiting review, has README, CI, `v0.1.0`, pu
 and an example here (an SDL2 window with an ImGui panel drawn by OpenGL 3) builds on all
 three in `every_example_builds`.
 
-## Where it stands (2026-12-20)
+## Done (2026-12-20)
 
-- **`dazzle-lang/imgui-opengl3`** is published and tagged `v0.1.0` (`Renderer`, a test
-  that builds and links the backend, README, CI), on `imgui` 0.1.0 by git, green on all
-  four rows.
-- **`dazzle-lang/imgui-sdl2`** is published, on sdl2 0.2.0 and imgui 0.1.0 by git:
-  `Platform` (`for_opengl`, `for_other`, `new_frame`, `process_event`, `poll_event`, gamepad
-  and mouse-capture modes), a test on SDL's dummy driver, README, CI (which also runs
-  `examples/opengl3` five frames under Xvfb on Linux), and that example. **Not tagged yet**:
-  tag `v0.1.0` once its first CI run (50571593114) is green on all four rows (`gh run view
-  50571593114 -R dazzle-lang/imgui-sdl2`), from its checkout at
-  `~/Documents/rustprojects/imgui-sdl2` or a fresh clone: `git tag -a v0.1.0 -m "Dear ImGui's
-  SDL 2 platform for Dazzle, 0.1.0" && git push origin v0.1.0`. If the Xvfb step fails, Mesa's
-  software GL on the runner is the first suspect: the same example ran on a real display.
-- Both ran together on the real display (see below).
-
-The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
-`imgui-example` of the checkout at `~/Documents/rustprojects/Dazzle` (not pushed):
-`examples/imgui` (an SDL 2 window, ImGui's demo and a panel, drawn by OpenGL 3, with its
-README, screenshot and a row in `examples/README.md`) and, in `crates/dz/tests/run.rs`,
-`the_sdl2_binding_checks_and_passes_its_tests` and `the_imgui_binding_checks_and_passes_its_tests`
-beside raylib's, through a helper `binding_checks_and_passes_its_tests`. It is off `master`
-because the example fetches the bindings at versions not tagged yet, so `every_example_builds`
-would fail there. Once the tags below exist: `git switch imgui-example && git rebase master`,
-`dz fetch examples/imgui` (which writes its `dazzle.lock`, to commit), `cargo test -p dz
---test run --no-fail-fast` (`every_example_builds` and the two binding tests), then put each
-task's part in its own commit on `master`, with its log entry in `docs/log/m7.md`.
-The example was run by hand on Linux, on the real display: it draws at 60 fps, a slider
-drags, a header opens and Escape quits with every backend dropped in order.
+- **`dazzle-lang/imgui-opengl3`** `v0.1.0`: `Renderer`, a test that builds and links the
+  backend, README, CI, on `imgui` 0.1.0, green on all four rows.
+- **`dazzle-lang/imgui-sdl2`** `v0.1.0` (`d716f84`): `Platform` (`for_opengl`,
+  `for_other`, `new_frame`, `process_event`, `poll_event`, gamepad and mouse-capture
+  modes), a test on SDL's dummy driver, README, CI (which also runs `examples/opengl3`
+  five frames under Xvfb on Linux), and that example. Its first CI run failed on both
+  Windows rows, for two reasons found and fixed on the way:
+  - msvc, "LNK1104: cannot open file 'SDL2-static.lib'": dz's response file lost
+    `cl.exe`'s `/link` (T-0752, two tries).
+  - windows (Clang), "definition of builtin function '_m_prefetch'": SDL 2.32.10's
+    `SDL_endian.h` defines what a recent Clang has as a builtin, an error in C++, and
+    ImGui's SDL 2 backend is the first C++ to include `SDL.h`. The user chose to pin SDL
+    at `release-2.32.x`'s `dcc72b43`, its fix, 7 commits past 2.32.10 with no release of
+    its own: sdl2 0.2.1 (T-0740). imgui-sdl2 is on it, green on all four rows (run
+    50631040683).
+- **`examples/imgui`**: an SDL 2 window with ImGui's demo and a panel of its own (a colour
+  and a slider that change the background), drawn by OpenGL 3, on sdl2 0.2.1, imgui 0.1.0,
+  imgui-sdl2 0.1.0 and imgui-opengl3 0.1.0, pinned by its `dazzle.lock`; with its README,
+  screenshot and a row in `examples/README.md`. It builds in `every_example_builds` and is
+  held to `dz fmt`. Run on Linux on the real display: 60 fps, a slider drags, a header
+  opens, and Escape quits with every backend dropped in order. `--frames N` quits after N
+  frames, for CI.
 
 ## Where the code is
 
@@ -58,4 +53,5 @@ drags, a header opens and Escape quits with every backend dropped in order.
 |---|---|
 | the bindings | `../imgui-sdl2`, `../imgui-opengl3` (`dazzle-lang/…`) |
 | what they sit on | T-0740 (`../sdl2`), T-0741 (`../imgui`) |
-| the same backends on SDL3 today | `examples/sdl3/src/ui.dz`, `examples/sdl3/dazzle.toml` |
+| the example | `examples/imgui` |
+| the same backends on SDL3, through `import cpp` | `examples/sdl3/src/ui.dz`, `examples/sdl3/dazzle.toml` |

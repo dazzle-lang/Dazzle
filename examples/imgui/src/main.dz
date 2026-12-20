@@ -1,0 +1,101 @@
+// An SDL 2 window and ImGui in it, drawn by OpenGL 3: a panel whose slider and colour change
+// the background, and ImGui's demo window. Escape, or closing the window, quits;
+// `--frames N` quits after N frames, as CI runs it.
+
+fn main() {
+    let frames = frames_to_run()
+    sdl::init(.{ .VIDEO }) or panic!("{}", sdl::get_error())
+    defer sdl::quit()
+    // OpenGL 3.2 core, which macOS gives only when asked for by name, and every other system
+    // gives too.
+    sdl::gl_set_attribute(.CONTEXT_FLAGS, sdl::GlContextFlag::FORWARD_COMPATIBLE as i32) or {}
+    sdl::gl_set_attribute(.CONTEXT_PROFILE_MASK, sdl::GlProfile::CORE as i32) or {}
+    sdl::gl_set_attribute(.CONTEXT_MAJOR_VERSION, 3) or {}
+    sdl::gl_set_attribute(.CONTEXT_MINOR_VERSION, 2) or {}
+    sdl::gl_set_attribute(.DOUBLEBUFFER, 1) or {}
+    let window = sdl::Window::create("Dazzle + SDL 2 + ImGui", sdl::WINDOWPOS_CENTERED, sdl::WINDOWPOS_CENTERED, 1000, 700, .{ .OPENGL, .RESIZABLE, .ALLOW_HIGHDPI }) or panic!("{}", sdl::get_error())
+    let gl = window.gl_create_context() or panic!("{}", sdl::get_error())
+    sdl::gl_set_swap_interval(1) or {}
+
+    let mut ctx = imgui::Context::create()
+    ctx.set_ini_file(none)
+    ctx.style_colors_dark()
+    let mut platform = imgui_sdl2::Platform::for_opengl(&mut ctx, &window, &gl) or { e ->
+        panic!("{}", e.message)
+    }
+    let mut renderer = imgui_opengl3::Renderer::create(&mut ctx, "#version 150") or { e ->
+        panic!("{}", e.message)
+    }
+
+    let mut background: [3]f32 = [0.12, 0.14, 0.18]
+    let mut stripes: f32 = 6
+    let mut show_demo = true
+    let mut frame = 0
+    let mut running = true
+    while running {
+        loop {
+            let e = platform.poll_event() or break
+            switch e {
+                case QuitEvent {
+                    running = false
+                }
+                case KeyboardEvent(k) {
+                    if k.down && k.key == sdl::Keycode::ESCAPE && !ctx.wants_keyboard() {
+                        running = false
+                    }
+                }
+                default {}
+            }
+        }
+
+        renderer.new_frame()
+        platform.new_frame()
+        ctx.new_frame()
+
+        // The background, under every window: OpenGL's clear is no call of ImGui's, so the
+        // frame starts by covering the last.
+        let size = ctx.display_size()
+        let back = imgui::background_draw_list()
+        back.add_rect_filled(Vec2{}, size, imgui::color_to_u32(Vec4{ x: background[0], y: background[1], z: background[2], w: 1 }))
+        let n = stripes as i32
+        for i in 0..n {
+            let x = size.x * (i as f32 + 0.25) / stripes
+            back.add_rect_filled(Vec2{ x: x, y: 0 }, Vec2{ x: x + size.x / stripes / 2, y: size.y }, imgui::color_to_u32(Vec4{ x: 1, y: 1, z: 1, w: 0.04 }))
+        }
+
+        imgui::set_next_window_pos(Vec2{ x: 20, y: 20 }, .FIRST_USE_EVER)
+        if imgui::begin("Dazzle") {
+            imgui::text("An SDL 2 window, drawn by OpenGL 3.")
+            imgui::color_edit3("background", &mut background)
+            imgui::slider_float("stripes", &mut stripes, 1, 24, "%.0f")
+            imgui::checkbox("demo window", &mut show_demo)
+            imgui::text(format!("{:.1} frames a second", ctx.framerate()).as_str())
+        }
+        imgui::end()
+        if show_demo {
+            imgui::show_demo_window(&mut show_demo)
+        }
+
+        let data = ctx.render()
+        renderer.render(&data)
+        window.gl_swap()
+
+        frame += 1
+        if let n = frames {
+            if frame >= n {
+                running = false
+            }
+        }
+    }
+}
+
+/// `--frames N`, the frames to run before quitting, or `none` to run until the window closes.
+fn frames_to_run() -> i64? {
+    let args = std::Process::args()
+    for i in 0..args.len() {
+        if args[i].as_str() == "--frames" && i + 1 < args.len() {
+            return args[i + 1].as_str().parse_i64()
+        }
+    }
+    return none
+}

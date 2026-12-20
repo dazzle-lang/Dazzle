@@ -1,0 +1,12 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/dazzle-lang/imgui", version = "0.1.0", commit = "cfecb2c08bc9d2faacc0c45f5f456d2009c0f92c" },
+    { url = "https://github.com/dazzle-lang/imgui-opengl3", version = "0.1.0", commit = "acfc07b8950bcd7f8bb66220c0445d796367bdb2" },
+    { url = "https://github.com/dazzle-lang/imgui-sdl2", version = "0.1.0", commit = "d716f84c5412011151256978ddcda61929555451" },
+    { url = "https://github.com/dazzle-lang/sdl2", version = "0.2.1", commit = "2e9557cfacc2f9788bc39f86f171796a981feee3" },
+    { url = "https://github.com/libsdl-org/SDL", rev = "dcc72b43ba83cd19ac36131eefc125b256676b6d", commit = "dcc72b43ba83cd19ac36131eefc125b256676b6d" },
+    { url = "https://github.com/ocornut/imgui", version = "1.93.1", commit = "1ddd7ee13d12cf2663ca175141e38398fab39711" },
+]
