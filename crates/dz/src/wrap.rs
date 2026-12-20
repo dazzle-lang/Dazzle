@@ -25,6 +25,8 @@ struct Job {
     object: PathBuf,
     /// Whether the C calls it, which makes its failing to compile an error.
     called: bool,
+    /// What its module's units are compiled with.
+    flags: std::sync::Arc<Vec<String>>,
 }
 
 /// Where a wrapper that did not compile keeps what the compiler said, beside the object it
@@ -71,15 +73,21 @@ pub fn build(
             i = end.max(start + 1);
         }
     }
-    let cpp = ws.cpp_flags(ws.root);
-    let mut flags: Vec<String> = language(cc, false, cpp_standard);
-    flags.extend(opt.iter().cloned());
-    // The library's headers are not the project's to fix, nor are the casts a wrapper makes
-    // between `void*` and what it points at; a mistake in a wrapper is an error, not a
-    // warning.
-    flags.push(no_warnings(cc));
-    flags.extend(cpp.defines.iter().map(|d| define(cc, d)));
-    flags.extend(cpp.include_dirs.iter().map(|d| include_dir(cc, d)));
+    // A library's wrappers are compiled under the flags its header was read with, the
+    // importing module's, not the whole program's: the program's own folders in the key made
+    // every project over a binding compile its wrappers again, and every program that added
+    // a recipe of its own (T-0757).
+    let flags_of = |cpp: &dz_project::CppFlags| {
+        let mut flags: Vec<String> = language(cc, false, cpp_standard);
+        flags.extend(opt.iter().cloned());
+        // The library's headers are not the project's to fix, nor are the casts a wrapper
+        // makes between `void*` and what it points at; a mistake in a wrapper is an error,
+        // not a warning.
+        flags.push(no_warnings(cc));
+        flags.extend(cpp.defines.iter().map(|d| define(cc, d)));
+        flags.extend(cpp.include_dirs.iter().map(|d| include_dir(cc, d)));
+        std::sync::Arc::new(flags)
+    };
     let tool = crate::fresh::tool_line(cc).unwrap_or_default();
     let ext = object_ext(cc);
 
@@ -91,9 +99,11 @@ pub fn build(
         object: PathBuf,
         calls: bool,
         text: String,
+        flags: std::sync::Arc<Vec<String>>,
     }
     let mut units: Vec<Unit> = Vec::new();
     for (module, foreign) in &wrapped {
+        let flags = flags_of(&foreign.flags);
         let mut key = Vec::new();
         for part in [cc, &tool, &module.name].into_iter().chain(flags.iter().map(String::as_str)) {
             key.extend_from_slice(part.as_bytes());
@@ -110,6 +120,7 @@ pub fn build(
                 object: dir.join(format!("{stem}.{ext}")),
                 calls,
                 text: unit.text,
+                flags: flags.clone(),
             });
         }
     }
@@ -147,18 +158,19 @@ pub fn build(
             source: unit.source,
             object: unit.object,
             called: unit.calls,
+            flags: unit.flags,
         });
     }
     for (module, n) in stale {
         eprintln!("   wrapping {module} ({n} file{})", if n == 1 { "" } else { "s" });
     }
-    run(cc, &flags, jobs)?;
+    run(cc, jobs)?;
     Ok(Some(objects))
 }
 
 /// Compiles `jobs`, as many at once as there are cores. Each is compiled beside its object
 /// and renamed onto it, since another build may be compiling the same one.
-fn run(cc: &str, flags: &[String], jobs: Vec<Job>) -> Result<(), String> {
+fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
     let limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let mut pending = jobs.into_iter();
     let mut running = Vec::new();
@@ -171,7 +183,7 @@ fn run(cc: &str, flags: &[String], jobs: Vec<Job>) -> Result<(), String> {
                 crate::toolchain::compile_one(cc, &job.source, &temp, &temp.with_extension("d"));
             let stdout = if crate::toolchain::is_msvc(cc) { Stdio::piped() } else { Stdio::null() };
             let child = crate::toolchain::command(cc)
-                .args(flags)
+                .args(job.flags.iter())
                 .args(one)
                 .stdout(stdout)
                 .stderr(Stdio::piped())

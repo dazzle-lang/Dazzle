@@ -1519,6 +1519,39 @@ fn build_flags_choose_the_branches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// T-0757: a project's C++ wrappers are compiled once, however its path is spelt. `dz build`
+/// in the project and `dz build <its absolute path>`, which the editor's F5 runs, spelt the
+/// recipe's include folder two ways, and every wrapper was compiled again, minutes of them.
+#[test]
+fn a_project_s_wrappers_are_compiled_once_by_any_spelling_of_its_path() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = copy_fixture("cppthrow", "dz_wrap_spelling");
+    // A cache of its own, so the first build compiles them and the second can be seen not to.
+    let cache = dir.with_file_name("dz_wrap_spelling_cache");
+    let _ = std::fs::remove_dir_all(&cache);
+    let parent = dir.parent().unwrap();
+    let build = |arg: &str| {
+        let out = Command::new(dz())
+            .current_dir(parent)
+            .args(["build", arg])
+            .env("DZ_CACHE_DIR", &cache)
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{stderr}");
+        stderr
+    };
+    let first = build("dz_wrap_spelling");
+    assert!(first.contains("wrapping"), "the first build compiled no wrapper\n{first}");
+    let second = build(dir.to_str().unwrap());
+    assert!(!second.contains("wrapping"), "the absolute path compiled them again\n{second}");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
 /// A C++ exception that reaches Dazzle is a panic at the call (D-0149): `tests/run/cppthrow`
 /// panics on a `std::exception` by itself, and here, built with `ODD`, on one that is not,
 /// which has no `what()` to show.

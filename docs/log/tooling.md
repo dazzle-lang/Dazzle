@@ -4450,3 +4450,12 @@ too"; with one stamp per C++ declaration it was the cost. `native::Lookups` now 
 file up once for a pass over many stamps, and `wrap::build` checks all its units at once on
 every core (`all_up_to_date`). Here, on `examples/imgui`, "C libraries" went from 636 ms to
 70 ms after a one-line edit; not yet measured on Windows, where it should go furthest.
+
+## A C++ library's wrappers are keyed by the flags its header was read with (T-0757; 2026-12-20)
+
+`dz build` in a project and `dz build <its absolute path>`, which VS Code's F5 runs, wrapped
+all 2,858 units of four C++ libraries again, about 9 minutes on Windows. A recipe's folders
+were spelt from the manifest's path as given, and every library's key carried the root's
+folders through `ws.cpp_flags(ws.root)`. Now `cpp_flags` spells folders absolute, and each
+library's wrappers are compiled and keyed by the flags its header was read with, kept on
+`Foreign`: so also two projects over one binding share its wrappers, as T-0352 meant.

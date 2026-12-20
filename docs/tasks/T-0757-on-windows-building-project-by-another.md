@@ -2,7 +2,7 @@
 id: T-0757
 title: Building a project by another spelling of its path wraps every C++ unit again
 milestone: M15
-status: open
+status: done
 kind: bug
 area: tooling
 ---
@@ -54,6 +54,27 @@ its folders, wraps every C++ library again, though no wrapper's text or headers 
 A test: one project over a C++ library, with a recipe of its own that has `include_dirs`,
 built as `dz build` and then by its absolute path, finds the second wraps nothing; and two
 copies of a project in different folders share one `wrap/` folder.
+
+## Done (2026-12-20)
+
+Both parts, each enough for F5's case alone:
+
+- **One spelling of a folder.** `Workspace::cpp_flags` spells every include folder absolute,
+  `.` and `..` collapsed (`absolute` beside `normalize`; not `canonicalize`, which needs the
+  folder to exist and gives `\\?\` on Windows). Every cache keyed by those flags, the
+  wrappers', the header import's and the libraries' objects', then has one key whichever way
+  the project was named.
+- **A library's wrappers are keyed and compiled by the flags its header was read with.**
+  `Foreign` keeps them (`flags`, the importing module's `cpp_flags`, as the import used), and
+  `wrap::build` compiles each module's units under its own, no longer the root's. A project's
+  own recipes no longer reach a binding's wrappers, so two projects over one binding share its
+  folder of wrappers, as T-0352 meant, and adding a recipe of one's own wraps nothing again.
+  No binding needed a define only the root gives: the header was never read with one.
+- `a_project_s_wrappers_are_compiled_once_by_any_spelling_of_its_path` (`crates/dz/tests/
+  run.rs`): `tests/run/cppthrow`, whose recipe has an include folder, built by a relative path
+  and then its absolute one, in a cache of its own; the second wraps nothing. It failed before
+  the fix on Linux too, as this task's cause said it would.
+
 
 ## Where the code is
 

@@ -537,8 +537,13 @@ impl Workspace {
             let cpp = &self.module(m).cpp;
             let dirs = cpp.include_dirs.iter().chain(cpp.libs.iter().flat_map(|l| &l.include_dirs));
             for dir in dirs {
-                if !out.include_dirs.contains(dir) {
-                    out.include_dirs.push(dir.clone());
+                // Spelt one way however the project was named on the command line (T-0757):
+                // `dz build` in the project and `dz build C:\...\project`, which the editor's
+                // F5 runs, gave each folder two spellings, two keys for every cache built from
+                // these flags, and the C++ wrappers compiled again, minutes of them.
+                let dir = absolute(dir);
+                if !out.include_dirs.contains(&dir) {
+                    out.include_dirs.push(dir);
                 }
             }
             // A library's own `defines` are not among them: they build *its* sources. A
@@ -770,6 +775,9 @@ pub struct Foreign {
     pub files: Vec<FileId>,
     /// What the recipe vouches for (spec §15.2).
     pub trust: Trust,
+    /// The folders and defines the header was read with, the importing module's: what its
+    /// C++ wrappers are compiled with, and keyed by (T-0757).
+    pub flags: CppFlags,
 }
 
 /// Which of a header's functions are safe to call. One taking only values always is; one
@@ -1929,7 +1937,8 @@ fn import_headers(
                             static_text,
                             owns,
                         };
-                        ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust });
+                        let flags = flags.clone();
+                        ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust, flags });
                     }
                     // The standard library has no manifest to point at, and its import failing
                     // is about the machine, not about anything the program wrote.
@@ -4262,6 +4271,15 @@ fn as_str(v: &Value) -> Option<&str> {
         Value::Str(s, _) => Some(s),
         _ => None,
     }
+}
+
+/// `path` made absolute against the working folder, `.` and `..` collapsed. Not
+/// `canonicalize`, which needs the path to exist and on Windows gives a `\\?\` path.
+fn absolute(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return normalize(path);
+    }
+    normalize(&std::env::current_dir().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path)))
 }
 
 /// Collapse `.` and `..` lexically.
