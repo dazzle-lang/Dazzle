@@ -63,8 +63,10 @@ impl Gen<'_> {
                     // gives a number rather than a division by zero.
                     "inverse_lerp" => "return a == b ? 0 : (x - a) / (b - a);".to_owned(),
                     "remap" => "return c + (d - c) * (a == b ? 0 : (x - a) / (b - a));".to_owned(),
+                    // Each arm in the float's own type: `x < a ? 0 : 1` is an `int`, which
+                    // msvc's C4244 refuses to return as a `float` under `/WX`.
                     "smoothstep" => format!(
-                        "if (a == b) {{ return x < a ? 0 : 1; }}
+                        "if (a == b) {{ return x < a ? ({c})0 : ({c})1; }}
     {c} t = (x - a) / (b - a);
     t = t < 0 ? 0 : (t > 1 ? 1 : t);
     return t * t * (3 - 2 * t);"
