@@ -122,21 +122,22 @@ fn manifests(dir: &Path) -> Vec<String> {
     out
 }
 
-/// A project with a recipe that names its CMake build (spec §15.1, D-0090).
+/// A project with a recipe that names its CMake build (spec §15.1, D-0090), its own or a
+/// dependency's: `examples/imgui`'s SDL is `dazzle-lang/sdl2`'s.
 fn needs_cmake(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join("dazzle.toml"))
-        .is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("cmake ")))
+    manifests(dir).iter().any(|t| t.lines().any(|l| l.trim_start().starts_with("cmake ")))
 }
 
 /// A library the TCC shipped with `dz` cannot build: one with CMake, or with C++ sources,
-/// which `dz` builds with the system's compilers instead and says so (`beyond_tcc`).
+/// which `dz` builds with the system's compilers instead and says so (`beyond_tcc`). It may
+/// be a dependency's, as `examples/imgui`'s are, which this held to TCC until the `windows`
+/// row's TCC step failed on it (T-0755).
 fn beyond_tcc(dir: &Path) -> bool {
     let cpp = |l: &str| {
         l.trim_start().starts_with("sources")
             && [".cpp", ".cc", ".cxx"].iter().any(|ext| l.contains(&format!("{ext}\"")))
     };
-    needs_cmake(dir)
-        || std::fs::read_to_string(dir.join("dazzle.toml")).is_ok_and(|t| t.lines().any(cpp))
+    needs_cmake(dir) || manifests(dir).iter().any(|t| t.lines().any(cpp))
 }
 
 /// CMake is needed only by a project that has such a recipe, so a machine without it still
