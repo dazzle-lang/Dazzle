@@ -39715,6 +39715,18 @@ body static TYPED_LOCK -> void
   block
     call-ctor Mutex#0: Mutex<i32>
       int 0: i32
+body static TYPED_REGISTRY -> void
+  block
+    call-ctor List#0: List<i32>
+body fn registered -> usize
+  param _0 v: i32
+  block
+    call-method List::push: void
+      static TYPED_REGISTRY: List<i32>
+      local _0 v: i32
+    return: !
+      call-method List::len: usize
+        static TYPED_REGISTRY: List<i32>
 body fn locked_add -> i32
   param _0 by: i32
   block

@@ -914,12 +914,13 @@ static SEED: u64 = 1
   relies on, so it is never inferred from its initialiser.
 - **The initialiser is built from constants** (`DZ0553`). That is literals, `const`s,
   `null`, `none`, a function's name, and struct, array, tuple and variant literals of
-  those; or `Atomic<T>(v)`, `Mutex<T>(v)` or `Once<T>(f)` of one of those (§22.9, §22.10,
-  §22.13). A function's address is fixed before the program starts, as in C. Anything more
-  is filled in from `main`, or built on first use by a `Once`.
+  those; or a constructor called with those: `List<String>()`, `HashMap<String, i32>()`,
+  `Atomic<T>(v)`, `Mutex<T>(v)`, `Once<T>(f)` (§22.9, §22.10, §22.13). A function's address
+  is fixed before the program starts, as in C. Anything more, a call of a function, is
+  filled in from `main`, or built on first use by a `Once`.
 - **A static whose value takes code is built when the program starts, in a fixed order.** A
-  struct literal leaves fields to their defaults, and a default may call a constructor,
-  which may read another static. Every such static is built before `main`'s body runs:
+  constructor runs code, and so may a struct literal, which leaves fields to their defaults,
+  a default that may call a constructor; either may read another static. Every such static is built before `main`'s body runs:
   - a module's statics after those of the modules it uses, so a value can read what its
     module depends on;
   - within a module, in order of declaration;

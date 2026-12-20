@@ -102,9 +102,9 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                         s.value.span,
                         format!("`{}` must be built from constants", s.name.name),
                         "computed when the program starts",
-                        "a `static` starts as a literal, a `const`, `null`, `none`, or a struct, \
-                         array or variant literal of those; fill it in from `main` if it needs \
-                         more (spec §7.7)",
+                        "a `static` starts as a literal, a `const`, `null`, `none`, a struct, \
+                         array or variant literal of those, or a constructor called with them, \
+                         `List<T>()`; fill it in from `main` if it needs more (spec §7.7)",
                     );
                 }
             }
@@ -14612,15 +14612,12 @@ impl<'a, 'c> Body<'a, 'c> {
             hir::ExprKind::ArrayLit(parts) | hir::ExprKind::Tuple(parts) => {
                 parts.iter().all(|p| self.is_static_initialiser(*p))
             }
-            // `std`'s `Atomic`, `Mutex` and `Once` keep their fields private, so they have no
-            // literal to write. Their constructors only store the value, or for a `Once` the
-            // function that builds it, and read no other static (spec §7.7, §22.9, §22.10,
-            // §22.13).
-            hir::ExprKind::Call { callee: hir::Callee::Ctor { owner, .. }, args } => {
-                let symbol = self.cx.res.symbol(*owner);
-                symbol.module == self.cx.res.prelude
-                    && matches!(symbol.name.as_str(), "Atomic" | "Mutex" | "Once")
-                    && args.iter().all(|a| self.is_static_initialiser(*a))
+            // A constructor called with values of those: `List<String>()`, `HashMap<K, V>()`,
+            // `Mutex(0)`. It runs when the program starts, in §7.7's order, as a field default
+            // that calls one already did: `static S: Names = Names{}` with `items = List()`
+            // was accepted where `static S: List<String> = List()` was not (T-0761).
+            hir::ExprKind::Call { callee: hir::Callee::Ctor { .. }, args } => {
+                args.iter().all(|a| self.is_static_initialiser(*a))
             }
             _ => false,
         }

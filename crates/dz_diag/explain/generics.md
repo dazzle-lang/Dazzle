@@ -744,9 +744,10 @@ fn main() {
 
 ## DZ0553
 
-A `static` is built before `main` runs, in an order C++ does not promise across files, so
-its initialiser is made of constants only — no calls, no reads of other statics (spec §7.7).
-Set it in `main` if it must be computed.
+A `static` is built before `main` runs, so its initialiser is made of constants: literals,
+`const`s, literals of those, and a constructor called with them, `List<String>()`. A call of
+a function is refused, and so is a constructor given one (spec §7.7). Set it in `main` if it
+must be computed, or build it on first use with a `Once`.
 
 ```dz
 fn seven() -> i32 {

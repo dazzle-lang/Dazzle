@@ -2954,6 +2954,16 @@ fn atomics(flag: &Atomic<bool>) -> u32 {
 // §22.10: a `Mutex` starts from constants, and is written through the guard `lock` gives.
 static TYPED_LOCK: Mutex<i32> = Mutex<i32>(0)
 
+// §7.7: a constructor called with constants, built when the program starts (T-0761), as a
+// field default that calls one is.
+static TYPED_REGISTRY: List<i32> = List<i32>()
+
+#[main_thread]
+fn registered(v: i32) -> usize kills TYPED_REGISTRY@items {
+    TYPED_REGISTRY.push(v)
+    return TYPED_REGISTRY.len()
+}
+
 fn locked_add(by: i32) -> i32 {
     let mut held = TYPED_LOCK.lock()
     let value = held.get_mut()

@@ -2,7 +2,7 @@
 id: T-0761
 title: `static X: List<T> = List<T>()` is refused, though a struct whose field default is `List<T>()` is accepted
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -53,3 +53,21 @@ everywhere.
    accept it as one.
    - Narrower than 1. Needs each such constructor marked as constant-buildable, which is a
      `const fn` in all but name.
+
+## Done (2026-12-20)
+
+Option 1, the user's call: a static may start as any type's constructor called with values a
+static may start as, `List<String>()`, `HashMap<String, i32>()`, `String()`, where only
+`Atomic`, `Mutex` and `Once` were before. It is built when the program starts, in §7.7's
+order, by the path that already built those and field defaults; nothing in `dz_c` changed.
+A function's call, or a constructor given one, is still DZ0553 (`typeerrors/`'s
+`MUTEX_FROM_A_CALL` and `ATOMIC_FROM_A_CALL`). §7.7, r301, DZ0553's help and `dz explain`,
+the tour's threads page. `tests/workspace/typed/`: `TYPED_REGISTRY`, a `List<i32>` static
+pushed to. Run with gcc and clang over `List`, `HashMap` and `String` statics.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| what a static may start as | `crates/dz_check/src/check.rs` `is_static_initialiser` |
+| the error | `crates/dz_check/src/check.rs`, the `ItemKind::Static` arm of item checking |
