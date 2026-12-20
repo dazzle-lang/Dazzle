@@ -140,7 +140,10 @@ an argument, a field. Reading cannot fail, so it is not spelled out. Only plain 
 read this way (§6.3). Any other value would have to be moved, and nothing may be moved out of
 a borrow (`DZ0402`, §6.4); a copy of it is written `r.clone()`, which in a generic body needs
 `T: Clone` (D-0106). Where no type is wanted, a reference stays a reference: `let r2 = r` is
-another `&T`. (D-0035)
+another `&T`. (D-0035) So `let start = i`, with `i: &mut usize`, reads the new value after
+`i += 1`; when such a binding is read after a write through the reference it came from, the
+compiler warns (DZ0927), since a value saved before changing it was meant as it was: `let
+start: usize = i` copies it, and `let start: &mut usize = i` says the reference is meant.
 
 ```dz
 struct Movie { pub id: i32 }

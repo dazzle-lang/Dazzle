@@ -602,4 +602,5 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `bump()` for a method of the same type | `self.bump()`; fields are bare, methods are not |
 | `assert!(…)`, `error!(…)` | `assert(…)`, `error(…)`: only macros take `!` |
 | `new`, `delete`, `malloc` | values and containers; `Box<T>` for one on the heap |
+| `let start = i` to save a `&mut usize`'s value | `let start: usize = i`; untyped, it is another reference and moves with `i` |
 | `"\xEE\x83\x97"`, bytes in a string | `"\u{e0d7}"`: a literal holds characters, `\x` only up to `\x7F` |

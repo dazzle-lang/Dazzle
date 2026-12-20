@@ -2,7 +2,7 @@
 id: T-0760
 title: A `let` of a `&mut` parameter keeps the reference, so a value saved before a write changes with it
 milestone: none
-status: open
+status: done
 kind: design
 area: ownership
 ---
@@ -62,3 +62,24 @@ change to D-0035 if the rule changes. The options:
      differently for plain data and for move-only `T`.
 3. **Keep the rule and teach it**: a line in `docs/agents/write-a-program.md` and the tour.
    - Costs nothing, catches nothing.
+
+## Done (2026-12-20)
+
+The user's call, after asking how Rust does it (Rust refuses two live names for one `&mut`)
+and that an error would refuse a correct program: a warning, D-0035 unchanged. DZ0927 warns
+when `let x = r`, with no type written and `r` a local `&mut` to plain data, has `x` read
+after a write through `r` (an assignment whose place is reached from `r`). The help gives
+`let x: T = r` for the value and `let x: &mut T = r` for the reference, either of which
+silences it. A copy only read before the write, or written through itself and its source
+read after, is not warned of. The checker notes each such `let` (`ref_copies`) and looks at
+the finished body (`warn_saved_references`), by source order: a read in a loop before the
+write that the next turn would see is not caught. §5 says when it warns; `dz explain
+DZ0927`, `tests/errors/reference_saved_as_value.dz`, the tour's references page and the
+primer. Over `tests/workspace/typed/`, the examples and `std` it found nothing.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| the `let`s noted | `crates/dz_check/src/check.rs` `stmt`, the `StmtKind::Let` arm (`ref_copies`) |
+| the warning | `crates/dz_check/src/check.rs` `warn_saved_references`, from `finish` |

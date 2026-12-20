@@ -1580,6 +1580,9 @@ struct Body<'a, 'c> {
     /// literal's span: the type the first use that wants one wants, and that use (§2.5,
     /// T-0475). The literal is checked as that type, as if it were written there.
     literal_types: HashMap<(u32, u32), (Ty, Span)>,
+    /// Each `let x = r` with no type written, where `r` is a local `&mut` to plain data:
+    /// `x`, `r`, and the `let`'s span, for [`Self::warn_saved_references`] (T-0760).
+    ref_copies: Vec<(hir::LocalId, hir::LocalId, Span)>,
     /// Uses of a literal-typed binding that want a number type: where, and which.
     literal_wants: Vec<(hir::LocalId, Span, Ty)>,
     /// `t + 1`, arithmetic of literal-typed bindings and literals alone, by its span, with
@@ -1835,6 +1838,7 @@ impl<'a, 'c> Body<'a, 'c> {
             if_let_bindings: Vec::new(),
             literal_typed: HashMap::new(),
             literal_types: HashMap::new(),
+            ref_copies: Vec::new(),
             literal_wants: Vec::new(),
             operand_reads: HashMap::new(),
             in_base_init: false,
@@ -2049,6 +2053,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let fallible = self.fallible;
         report_untyped_past_default(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
+        warn_saved_references(self.cx, &body, &self.ref_copies);
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
         crate::moves::insert(&mut body, &self.cx.table);
@@ -4096,6 +4101,24 @@ impl<'a, 'c> Body<'a, 'c> {
                         let at = Span { start: name.span.end, end: name.span.end };
                         let t = ty.clone();
                         self.note_literal_typed(*local, &name.name, init.span, at, false, &t);
+                    }
+                }
+                // `let start = i` of a `&mut usize` is another reference (D-0035), which a
+                // later write through `i` changes: kept to warn of once the body is done.
+                if let (PatKind::Ident(_), None, [Some(local)], Some(init)) =
+                    (&l.pat.kind, &l.ty, locals.as_slice(), init)
+                {
+                    if let hir::ExprKind::Local(from) = *self.hir.kind(init) {
+                        let plain = match self.hir.local_ty(from) {
+                            Ty::Ref { mutable: true, inner } => {
+                                let inner = (**inner).clone();
+                                self.cx.table.copyable(&inner) && !matches!(inner, Ty::Error)
+                            }
+                            _ => false,
+                        };
+                        if plain && from != *local {
+                            self.ref_copies.push((*local, from, s.span));
+                        }
                     }
                 }
                 let depth = self.closure_frames.len();
@@ -15607,4 +15630,70 @@ fn split_nested_lets(b: &Block) -> Option<Block> {
         }
     }
     Some(Block { span: b.span, stmts: out })
+}
+
+/// DZ0927 (T-0760): `let start = i`, with `i` a `&mut` to plain data, is another reference to
+/// `i`'s place (D-0035), so a write through `i` changes what `start` reads. That is the
+/// program the spec gives, but a value saved and then changed through the reference it came
+/// from was meant as the value as it was: a parser's `start` stayed equal to its position, and
+/// every token it cut was empty. Warned of only when `start` is read after such a write; a
+/// copy that is only read, or written through itself, is the reference it says it is.
+fn warn_saved_references(
+    cx: &mut Ctx,
+    body: &hir::Body,
+    copies: &[(hir::LocalId, hir::LocalId, Span)],
+) {
+    // The local a place is reached from: `i`, `i.x`, `i[0]`, `*i`.
+    let root = |mut e: hir::ExprId| loop {
+        match &body.exprs[e.0 as usize].kind {
+            hir::ExprKind::Local(l) => return Some(*l),
+            hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::Index { base, .. }
+            | hir::ExprKind::Deref(base) => e = *base,
+            _ => return None,
+        }
+    };
+    for &(copy, from, at) in copies {
+        let write = body
+            .stmts
+            .iter()
+            .filter(|s| s.span.start >= at.end)
+            .filter(|s| {
+                matches!(&s.kind, hir::StmtKind::Assign { target, .. } if root(*target) == Some(from))
+            })
+            .map(|s| s.span)
+            .min_by_key(|s| s.start);
+        let Some(write) = write else { continue };
+        let read = body
+            .exprs
+            .iter()
+            .filter(|e| matches!(e.kind, hir::ExprKind::Local(l) if l == copy))
+            .map(|e| e.span)
+            .filter(|s| s.start >= write.end)
+            .min_by_key(|s| s.start);
+        let Some(read) = read else { continue };
+        let (name, source) =
+            (&body.locals[copy.0 as usize].name, &body.locals[from.0 as usize].name);
+        let inner = match &body.locals[from.0 as usize].ty {
+            Ty::Ref { inner, .. } => cx.name_of(inner),
+            other => cx.name_of(other),
+        };
+        let d = dz_diag::Diagnostic::warning(
+            codes::REFERENCE_SAVED_AS_VALUE,
+            format!("`{name}` is a reference to what `{source}` refers to, not a copy of it"),
+        )
+        .at(cx.file, at, format!("`{name}` is another `&mut {inner}`"))
+        .with_label(dz_diag::Label::secondary(
+            cx.file,
+            write,
+            format!("this changes what `{name}` reads too"),
+        ))
+        .with_label(dz_diag::Label::secondary(cx.file, read, "so this reads the new value"))
+        .with_help(format!(
+            "to keep the value as it was, write its type: `let {name}: {inner} = {source}`; \
+             to mean the reference, write that: `let {name}: &mut {inner} = {source}` \
+             (spec §5, D-0035)"
+        ));
+        cx.diags.push(d);
+    }
 }

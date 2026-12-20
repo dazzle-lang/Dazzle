@@ -808,3 +808,7 @@ pub const SWITCH_OVER_FLAGS: &str = "DZ0925";
 /// can have an effect. A function named and not called, `draw` for `draw()`, is the usual
 /// one (spec §10.8, T-0731).
 pub const STATEMENT_HAS_NO_EFFECT: &str = "DZ0926";
+/// A warning: `let start = i`, with `i` a `&mut` to plain data, is read after a write
+/// through `i`, so it reads the new value. It is another reference (D-0035), and was nearly
+/// always meant as the value as it was (T-0760).
+pub const REFERENCE_SAVED_AS_VALUE: &str = "DZ0927";

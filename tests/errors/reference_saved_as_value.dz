@@ -1,0 +1,33 @@
+// expect: DZ0927
+//
+// `let start = i`, with `i` a `&mut usize`, is another reference to the same place (D-0035),
+// so after `i += 1` it reads the new position: a JSON reader's every token came out empty,
+// and here every length is 0 (T-0760). `skip`'s `r` is read only before the write, and
+// `step`'s is written through itself, so neither is warned of.
+
+fn token_len(text: &str, i: &mut usize) -> usize {
+    let start = i
+    while i < text.byte_len && text.byte(i) != 32 {
+        i += 1
+    }
+    return i - start
+}
+
+fn skip(i: &mut usize) {
+    let r = i
+    println!("at {}", r)
+    i += 1
+}
+
+fn step(i: &mut usize) {
+    let r = i
+    r += 1
+    println!("{}", i)
+}
+
+fn main() {
+    let mut i: usize = 0
+    println!("{}", token_len("ab cd", &mut i))
+    skip(&mut i)
+    step(&mut i)
+}

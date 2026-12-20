@@ -2814,3 +2814,38 @@ fn main() {
     draw()
 }
 ```
+
+## DZ0927
+
+A warning. `let start = i`, where `i` is a `&mut` to plain data such as a `usize`, makes
+another reference to the same place, not a copy of the value (spec §5, D-0035). So after a
+write through `i`, `start` reads the new value. A position, count or old value saved
+before changing it is nearly always meant as the value as it was: write its type, `let
+start: usize = i`, to copy it. If the reference is what you mean, write that type instead,
+`let start: &mut usize = i`, and the warning goes.
+
+```dz
+fn advance(i: &mut usize) -> usize {
+    let start = i
+    i += 3
+    return i - start
+}
+
+fn main() {
+    let mut i: usize = 0
+    println!("{}", advance(&mut i))
+}
+```
+
+```dz
+fn advance(i: &mut usize) -> usize {
+    let start: usize = i
+    i += 3
+    return i - start
+}
+
+fn main() {
+    let mut i: usize = 0
+    println!("{}", advance(&mut i))
+}
+```
