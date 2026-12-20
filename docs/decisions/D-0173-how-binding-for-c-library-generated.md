@@ -2,7 +2,18 @@
 id: D-0173
 title: How a binding for a C library is generated and reviewed
 status: decided
+revised: r297
 ---
+
+**Revised since, by r297 (the user's call, 2026-12-20):** point 6's vectors are `std`'s. A
+struct of the library's that is only a vector, two to four numbers of one type, is `std`'s
+`Vec2`, `Vec2i`, `Vec3`, `Vec3i` or `Vec4` in the binding, converted at each call, and a
+matrix or a quaternion `std`'s `Mat4` or `Quat`, where the layouts agree: SDL's `SDL_FPoint`
+is a `Vec2`, ImGui's `ImVec2` a `Vec2`, raylib's `Vector2` a `Vec2`. A program then has one
+vector type, whichever libraries it uses, with no conversion between bindings. A struct
+`std` has no type for, a colour, a rectangle, is the binding's own as before. Raised by
+SDL 2's binding (T-0740) beside raylib's and ImGui's, which spelt one vector three ways.
+The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided 2026-12-15, the user's call (T-0678, T-0679).** A C library that hands out handles
 gets a binding, a Dazzle module written once, and `dz bind` writes the first draft of it from

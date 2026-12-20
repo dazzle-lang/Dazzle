@@ -734,10 +734,14 @@ published as any module is, in a repository of its own that programs fetch with 
   declaration it calls, ``The library's `DrawText`: `void DrawText(const char *text, …)`.``
 - **What the types show is safe is a plain call.** That is a function taking and returning
   numbers, `bool`, enums, structs of those, and text the library does not keep, `&cstr`.
-  Text it keeps (the recipe's `keeps`) is a `const &cstr`, which never dies. A struct of
-  numbers, `Vector2`, `Color`, is the binding's own, converted at each call, so the binding
-  can give it methods and operators; a header's constant of one, `RAYWHITE`, is the
-  binding's too.
+  Text it keeps (the recipe's `keeps`) is a `const &cstr`, which never dies. A struct that
+  is only a vector, two to four numbers of one type, is `std`'s (§14.4): `SDL_FPoint` is a
+  `Vec2`, `SDL_Point` a `Vec2i`, converted at each call, and a slice of them is handed to
+  C as it is where the layouts agree; a matrix or a quaternion is `std`'s `Mat4` or `Quat`
+  the same way. So a program has one vector type, whatever libraries it uses. Another
+  struct of numbers, `Color`, `Rectangle`, is the binding's own, converted at each call, so
+  the binding can give it methods and operators; a header's constant of one, `RAYWHITE`, is
+  the binding's too. (D-0173)
 - **Anything else is set apart under `#[review("…")]`** (§12.8): a pointer, which may be to
   one value or to many and may be kept, a struct holding one, a callback, and text the
   library returns. Its body is the call commented out, and the text says what is to be
