@@ -35,3 +35,4 @@ ops 4 7 2 3 4 -1 5 8
 compare true false true true false
 grid 0 2.5 1
 namespace 128 5 false 9 8080
+static text shapes 6

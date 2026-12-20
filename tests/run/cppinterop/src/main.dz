@@ -246,4 +246,8 @@ fn main() {
         shapes::area_of(shapes::FAVOURITE, 3),
         port,
     )
+
+    // A recipe's `static_text`, through the C++ wrapper: `const &str`, kept with no copy.
+    let library: const &str = shapes::library_name()
+    println!("static text {} {}", library, library.byte_len)
 }

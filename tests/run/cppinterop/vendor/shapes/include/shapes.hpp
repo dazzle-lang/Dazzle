@@ -48,6 +48,9 @@ int tally_global();
  */
 int area_of(Kind kind, int size);
 
+// The library's name, a literal: the recipe's `static_text` (T-0746).
+const char* library_name();
+
 // References, which a C++ API takes almost everywhere a C one would take a pointer:
 // `const Point&` is a `&Point` and `Point&` a `&mut Point` (spec §15.2).
 int length_sq(const Point& p);

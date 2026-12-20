@@ -17,6 +17,8 @@ import       = ["shapes.hpp"]
 # Vouches for the header: no function or method keeps a pointer or `this` past the
 # call (spec §15.2).
 keeps        = []
+# A C++ function's text that lives as long as the program, `const &str` (T-0746).
+static_text  = ["shapes::library_name"]
 
 # `std::span` is C++20's (D-0147).
 [build]
