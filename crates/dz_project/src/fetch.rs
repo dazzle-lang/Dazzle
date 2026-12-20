@@ -180,6 +180,19 @@ fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+/// Whether `dir` is in a checkout of one commit in the per-user cache, or under one. Such a
+/// checkout is made once, in a folder named for its commit, and never rewritten, so what is
+/// in it is known by its path alone: a build from it need not read it to know it is the same
+/// (T-0758). A path that cannot be made canonical is not.
+pub fn is_pinned_checkout(dir: &Path) -> bool {
+    let Some(git) = crate::user_cache_dir().map(|c| c.join("git")) else { return false };
+    let (Ok(dir), Ok(git)) = (std::fs::canonicalize(dir), std::fs::canonicalize(git)) else {
+        return false;
+    };
+    // `<cache>/git/<repository>/<commit>/…`
+    dir.strip_prefix(&git).is_ok_and(|rest| rest.components().count() >= 2)
+}
+
 /// Where the checkout of `url` at `commit` is, or would be, in the per-user cache: for a
 /// tool or a test that reads a fetched source, as the lockfile pins it.
 pub fn checkout_dir(url: &str, commit: &str) -> Option<PathBuf> {

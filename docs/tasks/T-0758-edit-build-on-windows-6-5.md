@@ -79,6 +79,25 @@ which are then the next thing to measure. The language server analysing the same
 the same time doubled the build: worth seeing whether the build and the server can share
 the analysis, or the build wait for it.
 
+## Done so far (2026-12-20)
+
+Items 1 and 2; 3 to 6 are still to do, and the task stays open for them.
+
+- **1. A CMake build from a pinned source is not walked.** A source inside a checkout of one
+  commit in the per-user cache (`dz_project::fetch::is_pinned_checkout`), which is made once
+  and never rewritten, is keyed by its path, already in the stamp's setup line, not by
+  `tree_hash`; the build stamp records it as `pinned <dir>`, checked by its still being one,
+  not walked by `tree_signature`. A vendored source is still walked. `cmake` and `ninja`
+  found on the `PATH` are run once per file they are: `tools-ran` in the cache lists each
+  that ran and worked by path, size and time. The first build after this re-runs CMake once
+  in the existing tree, since the key's form changed.
+- **2. The build stamp reuses what it knew.** `Input::known` takes the hash the last stamp of
+  the same build recorded for a file whose size and settled time are unchanged, as T-0186's
+  check trusts them, so the imported headers and `SDL2-static.lib` are not read again.
+- **Not measured on Windows**; measured here only on a loaded machine, so the numbers wait
+  for the next measurement there.
+
+
 ## Where the code is
 
 | What | Where |

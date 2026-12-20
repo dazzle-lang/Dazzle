@@ -17,7 +17,8 @@
 //! - **the executable**, by size and time;
 //! - **every source pattern** with what it matched, expanded again, so a file added or
 //!   removed counts;
-//! - **every CMake library's source tree**, by its files' paths, sizes and times;
+//! - **every CMake library's source tree**, by its files' paths, sizes and times, unless it
+//!   is a checkout of one commit, which is never rewritten and need only still be there;
 //! - **every file read**: manifests, `.dz` sources, what each `import cpp` read, and every
 //!   file each object was compiled from (generated C++, library sources, C and system
 //!   headers), by size, time and hash, as an object's own stamp is (`native::up_to_date`).
@@ -154,6 +155,11 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
                     return None;
                 }
             }
+            "pinned" => {
+                if !dz_project::fetch::is_pinned_checkout(Path::new(rest)) {
+                    return None;
+                }
+            }
             "tree" => {
                 let (hash, dir) = rest.split_once(' ')?;
                 if format!("{:016x}", tree_signature(Path::new(dir))) != hash {
@@ -227,6 +233,11 @@ fn try_write(
     let ws = analysis.ws.as_ref()?;
     let cwd = std::env::current_dir().ok()?;
     let mut inputs: BTreeMap<PathBuf, Input> = BTreeMap::new();
+    // What the last stamp of this build said of each file: one whose size and settled time
+    // are unchanged keeps the hash it had, unread. Hashing every header the import read
+    // and `SDL2-static.lib`, 18 MB, again took 0.5 s a build on Windows (T-0758).
+    let before = earlier_inputs(&stamp_path(build_root, key));
+    let of = |path: &Path| Input::known(path, &before);
 
     // What each object was compiled from, and what the link read: each object's stamp names
     // the files it was compiled from.
@@ -243,11 +254,11 @@ fn try_write(
                 inputs.entry(input.path.clone()).or_insert(input);
             }
         } else {
-            inputs.entry(part.to_path_buf()).or_insert(Input::of(part)?);
+            inputs.entry(part.to_path_buf()).or_insert(of(part)?);
         }
     }
     for p in dz_project::cppimport::files_read() {
-        if let Some(input) = Input::of(&p) {
+        if let Some(input) = of(&p) {
             inputs.entry(p).or_insert(input);
         }
     }
@@ -302,7 +313,13 @@ fn try_write(
     for (_, lib) in ws.cpp_libs() {
         if let Some(cmake) = &lib.cmake {
             let dir = cwd.join(&cmake.source);
-            text.push_str(&format!("tree {:016x} {}\n", tree_signature(&dir), dir.display()));
+            // A checkout of one commit is never rewritten: it need only still be there
+            // (T-0758). Walking SDL's tree a second time took 0.3 s a build on Windows.
+            if dz_project::fetch::is_pinned_checkout(&dir) {
+                text.push_str(&format!("pinned {}\n", dir.display()));
+            } else {
+                text.push_str(&format!("tree {:016x} {}\n", tree_signature(&dir), dir.display()));
+            }
         }
     }
     // What a desktop program has copied beside it, after every build (T-0716).
@@ -413,6 +430,18 @@ fn tree_signature(dir: &Path) -> u64 {
         all.extend_from_slice(&time.to_le_bytes());
     }
     fnv1a(&all)
+}
+
+/// The `file` lines of the stamp at `path`, by path; none when there is no stamp.
+fn earlier_inputs(path: &Path) -> BTreeMap<PathBuf, Input> {
+    let Ok(text) = std::fs::read_to_string(path) else { return BTreeMap::new() };
+    let lines: String =
+        text.lines().filter_map(|l| l.strip_prefix("file ")).map(|l| format!("{l}\n")).collect();
+    stamp_inputs(&lines)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|input| (input.path.clone(), input))
+        .collect()
 }
 
 /// `n` space-separated fields, then a path that may hold spaces: the fields and the path.

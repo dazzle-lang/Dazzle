@@ -263,6 +263,7 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
 
 /// One file an object was built from, as its stamp records it: `hash size time path`, the
 /// time in nanoseconds since the epoch, 0 when unknown.
+#[derive(Clone)]
 pub(crate) struct Input {
     pub(crate) hash: u64,
     pub(crate) len: u64,
@@ -281,6 +282,29 @@ impl Input {
             modified: modified.unwrap_or(0),
             path: path.to_path_buf(),
         })
+    }
+
+    /// `path` as it is now, taking the hash `before` recorded when its size and time
+    /// are the same and that time has settled, as `inputs_hold` trusts them (T-0186), so it
+    /// is not read again; otherwise as [`Input::of`].
+    pub(crate) fn known(
+        path: &Path,
+        before: &std::collections::BTreeMap<PathBuf, Input>,
+    ) -> Option<Input> {
+        if let Some(old) = before.get(path) {
+            let meta = std::fs::metadata(path).ok()?;
+            let modified = meta.modified().ok().and_then(nanos);
+            let settled = nanos(std::time::SystemTime::now())
+                .map_or(0, |now| now.saturating_sub(SETTLED.as_nanos()));
+            if meta.len() == old.len
+                && old.modified != 0
+                && modified == Some(old.modified)
+                && old.modified < settled
+            {
+                return Some(old.clone());
+            }
+        }
+        Input::of(path)
     }
 
     pub(crate) fn line(&self) -> String {
@@ -568,12 +592,23 @@ pub fn build_cmake_libraries(
     let (cc, cxx) = crate::cbuild::cmake_compilers(chosen, ws);
     // Under `cl.exe`'s environment, so CMake and Ninja use the same linker and SDK.
     let runs = |tool: &str| {
-        crate::toolchain::cmake_command(&cxx, tool)
+        // Run once per file it is: on Windows starting CMake and Ninja took 0.2 s a build
+        // (T-0758). One found on the `PATH` is known by its path, size and time; one only
+        // `cl.exe`'s environment finds is run each time.
+        let line = crate::fresh::which(tool).and_then(|_| crate::fresh::tool_line(tool));
+        if line.as_deref().is_some_and(tool_ran) {
+            return true;
+        }
+        let ok = crate::toolchain::cmake_command(&cxx, tool)
             .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|s| s.success())
+            .is_ok_and(|s| s.success());
+        if let (true, Some(line)) = (ok, line) {
+            note_tool_ran(&line);
+        }
+        ok
     };
     if !runs("cmake") {
         for (m, l, _) in &libs {
@@ -626,7 +661,12 @@ pub fn build_cmake_libraries(
         for (k, v) in &build.options {
             key.extend_from_slice(format!("\0{k}={v}").as_bytes());
         }
-        key.extend_from_slice(&tree_hash(&build.source).to_le_bytes());
+        // A checkout of one commit is never rewritten, and its path, in `setup`, names the
+        // commit: reading every file of SDL's source to key it took 0.7 s a build on Windows
+        // (T-0758). A source of the project's own may change, and is read.
+        if !dz_project::fetch::is_pinned_checkout(&build.source) {
+            key.extend_from_slice(&tree_hash(&build.source).to_le_bytes());
+        }
         // The location also as written, so analysis can tell an install made here from one
         // made elsewhere without knowing the compilers (`CmakeBuild::built_here`).
         let stamp = format!("{:016x}\n{:016x}\n{location}\n", fnv1a(setup.as_bytes()), fnv1a(&key));
@@ -965,6 +1005,35 @@ pub(crate) fn cxx_driver_for(cc: &str) -> Option<String> {
 
 /// Every file under `dir`, by path and content, in a fixed order. `.git` is passed over: a
 /// submodule's checkout metadata says nothing about what it builds.
+/// The file in the per-user cache that lists the tools `dz` has run and found working, one
+/// `fresh::tool_line` to a line.
+fn tools_ran_file() -> Option<PathBuf> {
+    Some(dz_project::user_cache_dir()?.join("tools-ran"))
+}
+
+/// Whether `line`, a tool's path, size and time, ran and worked before.
+fn tool_ran(line: &str) -> bool {
+    tools_ran_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .is_some_and(|text| text.lines().any(|l| l == line))
+}
+
+/// Remember that the tool `line` names ran and worked. Best effort: a file that cannot be
+/// written only means running it again next time.
+fn note_tool_ran(line: &str) {
+    let Some(file) = tools_ran_file() else { return };
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    if old.lines().any(|l| l == line) {
+        return;
+    }
+    // Kept short: an upgraded tool is another line, and the old one is never matched again.
+    let kept: Vec<&str> = old.lines().rev().take(31).collect();
+    let mut text: String = kept.into_iter().rev().map(|l| format!("{l}\n")).collect();
+    text.push_str(line);
+    text.push('\n');
+    let _ = crate::shared::write(&file, text.as_bytes());
+}
+
 fn tree_hash(dir: &Path) -> u64 {
     let mut files = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
