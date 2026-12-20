@@ -6059,6 +6059,39 @@ fn a_c_headers_enum_is_the_headers_own_type() {
     assert!(c.contains("typedef Side c__api_Side;"), "{c}");
 }
 
+/// A C++ class two imports read is one type, described by one of them, and what each recipe
+/// says of its members holds (spec §15.1, §15.2, T-0747): `vec`'s recipe says `V`'s
+/// constructor runs on any thread, and `user`'s header, which includes `vec.hpp`, says
+/// nothing of it. Before T-0747 the type was described by whichever import came first,
+/// here `user`, and calling the constructor off the main thread was DZ0592, as ImGui's
+/// `ImVec2` was in a backend binding over the imgui binding.
+#[test]
+fn a_class_two_imports_read_keeps_each_recipe_s_word_on_it() {
+    let dir = scratch(
+        "dz_import_shared_class",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nuser = { cpp = \"user\" }\nvec = { cpp = \"vec\" }\n\n[cpp.libs.user]\ninclude_dirs = [\".\"]\nimport = [\"user.hpp\"]\nkeeps = []\n\n[cpp.libs.vec]\ninclude_dirs = [\".\"]\nimport = [\"vec.hpp\"]\nkeeps = []\nthread_safe = [\"V::V\"]\n",
+        "fn sum() -> f32 {\n    let v = vec::V(1, 2)\n    return v.x + v.y\n}\n\nfn main() {\n    let _ = sum()\n}\n",
+    );
+    std::fs::write(
+        dir.join("vec.hpp"),
+        "#pragma once\nstruct V {\n    float x, y;\n    V(float x_, float y_) : x(x_), y(y_) {}\n};\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("user.hpp"),
+        "#pragma once\n#include \"vec.hpp\"\nfloat length(V v);\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("error["), "{stderr}");
+}
+
 /// A recipe's `same_thread` names a function the header declares or a field holding a
 /// callback (spec §15.1, D-0151): a misspelt one is an error, each.
 #[test]

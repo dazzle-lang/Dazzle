@@ -801,6 +801,57 @@ pub struct Trust {
     pub owns: Vec<String>,
 }
 
+impl Trust {
+    /// What two recipes reading the same declarations say of them together: either one
+    /// vouching is enough, and what either says keeps a pointer stays `unsafe`; what either
+    /// says runs on any thread, frees a handle, pairs a length, calls back on the calling
+    /// thread, lives as long as the program or is the caller's, is so (spec §15.1, §15.2).
+    pub fn merge(&mut self, theirs: Trust) {
+        self.thread_safe = match (std::mem::take(&mut self.thread_safe), theirs.thread_safe) {
+            (ThreadSafe::All, _) | (_, ThreadSafe::All) => ThreadSafe::All,
+            (ThreadSafe::Only(mut ours), ThreadSafe::Only(theirs)) => {
+                for name in theirs {
+                    if !ours.contains(&name) {
+                        ours.push(name);
+                    }
+                }
+                ThreadSafe::Only(ours)
+            }
+            (ThreadSafe::No, other) | (other, ThreadSafe::No) => other,
+        };
+        if let Some(theirs) = theirs.keeps {
+            let keeps = self.keeps.get_or_insert_with(Vec::new);
+            for name in theirs {
+                if !keeps.contains(&name) {
+                    keeps.push(name);
+                }
+            }
+        }
+        for f in theirs.frees {
+            if !self.frees.iter().any(|g| g.0 == f.0) {
+                self.frees.push(f);
+            }
+        }
+        for f in theirs.spans {
+            if !self.spans.contains(&f) {
+                self.spans.push(f);
+            }
+        }
+        for list in [
+            (&mut self.same_thread, theirs.same_thread),
+            (&mut self.static_text, theirs.static_text),
+            (&mut self.owns, theirs.owns),
+        ] {
+            let (ours, theirs) = list;
+            for f in theirs {
+                if !ours.contains(&f) {
+                    ours.push(f);
+                }
+            }
+        }
+    }
+}
+
 /// A recipe's `thread_safe` (spec §15.1): none of the library's functions, every one, or the
 /// ones listed, named as `keeps` names them. `N` is a name, with its span where it was read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -842,55 +893,7 @@ impl Workspace {
             // `unsafe`.
             Some(id) => {
                 let shared = self.modules[id.0 as usize].foreign.as_mut().expect("foreign");
-                shared.trust.thread_safe = match (
-                    std::mem::take(&mut shared.trust.thread_safe),
-                    foreign.trust.thread_safe,
-                ) {
-                    (ThreadSafe::All, _) | (_, ThreadSafe::All) => ThreadSafe::All,
-                    (ThreadSafe::Only(mut ours), ThreadSafe::Only(theirs)) => {
-                        for name in theirs {
-                            if !ours.contains(&name) {
-                                ours.push(name);
-                            }
-                        }
-                        ThreadSafe::Only(ours)
-                    }
-                    (ThreadSafe::No, other) | (other, ThreadSafe::No) => other,
-                };
-                if let Some(theirs) = foreign.trust.keeps {
-                    let keeps = shared.trust.keeps.get_or_insert_with(Vec::new);
-                    for name in theirs {
-                        if !keeps.contains(&name) {
-                            keeps.push(name);
-                        }
-                    }
-                }
-                // What either says frees a handle or pairs a length frees or pairs it.
-                for f in foreign.trust.frees {
-                    if !shared.trust.frees.iter().any(|g| g.0 == f.0) {
-                        shared.trust.frees.push(f);
-                    }
-                }
-                for f in foreign.trust.spans {
-                    if !shared.trust.spans.contains(&f) {
-                        shared.trust.spans.push(f);
-                    }
-                }
-                for f in foreign.trust.same_thread {
-                    if !shared.trust.same_thread.contains(&f) {
-                        shared.trust.same_thread.push(f);
-                    }
-                }
-                for f in foreign.trust.static_text {
-                    if !shared.trust.static_text.contains(&f) {
-                        shared.trust.static_text.push(f);
-                    }
-                }
-                for f in foreign.trust.owns {
-                    if !shared.trust.owns.contains(&f) {
-                        shared.trust.owns.push(f);
-                    }
-                }
+                shared.trust.merge(foreign.trust);
                 id
             }
             None => {

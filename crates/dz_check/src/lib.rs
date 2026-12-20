@@ -2003,6 +2003,32 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// What the recipes of every import that declares the C++ class `cpp` say of it, `f`'s
+/// first (spec §15.1, §15.2): one class, one Dazzle type whichever imports read it, described
+/// once by the import its symbol is (`unify_foreign_types`), with every recipe's word on its
+/// members (T-0747).
+fn shared_trust(
+    ws: &dz_project::Workspace,
+    this: ModuleId,
+    f: &dz_project::Foreign,
+    cpp: &str,
+) -> dz_project::Trust {
+    use dz_project::cppimport::DeclKind;
+    let mut trust = f.trust.clone();
+    for module in ws.modules().filter(|m| m.id != this) {
+        let Some(other) = &module.foreign else { continue };
+        let declares = other
+            .header
+            .decls
+            .iter()
+            .any(|d| d.cpp == cpp && matches!(d.kind, DeclKind::Struct { .. }));
+        if declares {
+            trust.merge(other.trust.clone());
+        }
+    }
+    trust
+}
+
 impl Ctx<'_> {
     /// Signatures for every imported header's declarations (spec §15.2).
     ///
@@ -2177,8 +2203,20 @@ impl Ctx<'_> {
                                 }
                             })
                             .collect();
-                        self.foreign_methods(module.id, f, &d.qualified(), methods, &mut sig);
-                        self.foreign_operators(module.id, f, sym, &d.qualified(), methods);
+                        // A class two imports declare is described once, by the one its
+                        // symbol is, and each recipe's word on its methods holds: imgui's
+                        // `thread_safe` constructor stays so where a backend's import also
+                        // reads `imgui.h` (T-0747).
+                        let trust = shared_trust(ws, module.id, f, &d.cpp);
+                        self.foreign_methods(
+                            module.id,
+                            f,
+                            &trust,
+                            &d.qualified(),
+                            methods,
+                            &mut sig,
+                        );
+                        self.foreign_operators(module.id, f, &trust, sym, &d.qualified(), methods);
                         sig.consts = consts
                             .iter()
                             .map(|c| AssocConst {
@@ -2255,6 +2293,7 @@ impl Ctx<'_> {
         &mut self,
         module: ModuleId,
         foreign: &dz_project::Foreign,
+        trust: &dz_project::Trust,
         owner: &str,
         methods: &[dz_project::cppimport::Method],
         sig: &mut StructSig,
@@ -2262,7 +2301,7 @@ impl Ctx<'_> {
         // An operator is no method a program names: its class implements a trait for it
         // (`foreign_operators`).
         for m in methods.iter().filter(|m| m.op.is_none()) {
-            let f = self.foreign_method_sig(module, foreign, owner, m);
+            let f = self.foreign_method_sig(module, foreign, trust, owner, m);
             if m.is_ctor {
                 sig.ctors.push(f);
                 continue;
@@ -2331,6 +2370,7 @@ impl Ctx<'_> {
         &mut self,
         module: ModuleId,
         foreign: &dz_project::Foreign,
+        trust: &dz_project::Trust,
         owner: &str,
         m: &dz_project::cppimport::Method,
     ) -> FnSig {
@@ -2341,7 +2381,7 @@ impl Ctx<'_> {
             // pointer it is given; a constructor's is the object being made.
             let receives = m.receiver.is_some() || m.is_ctor;
             let unsafe_why = foreign_unsafe(
-                &foreign.trust,
+                trust,
                 &format!("{owner}::{}", m.name),
                 receives || foreign.header.takes_pointer(&m.params),
                 &m.params,
@@ -2358,7 +2398,7 @@ impl Ctx<'_> {
                         ty: {
                             let ty = self.foreign_ty(module, &p.ty);
                             let at = format!("{owner}::{}", m.name);
-                            if foreign.trust.same_thread.contains(&at) {
+                            if trust.same_thread.contains(&at) {
                                 same_thread_fn(ty)
                             } else {
                                 ty
@@ -2382,13 +2422,13 @@ impl Ctx<'_> {
                 is_mut: matches!(m.receiver, Some(Receiver::MutRef)),
                 is_unsafe: unsafe_why.is_some(),
                 text_unsafe: text_unsafe(
-                    &foreign.trust,
+                    trust,
                     &format!("{owner}::{}", m.name),
                     &m.params,
                     unsafe_why.is_some(),
                 ),
                 foreign_unsafe: unsafe_why,
-                owns_result: foreign.trust.owns.contains(&format!("{owner}::{}", m.name)),
+                owns_result: trust.owns.contains(&format!("{owner}::{}", m.name)),
                 statics: Vec::new(),
                 vis: Vis::Public,
                 span,
@@ -2398,7 +2438,7 @@ impl Ctx<'_> {
                 kills: Vec::new(),
                 kills_span: None,
                 kills_unknown: true,
-                main_thread: !foreign.trust.thread_safe.covers(&format!("{owner}::{}", m.name)),
+                main_thread: !trust.thread_safe.covers(&format!("{owner}::{}", m.name)),
                 main_thread_span: None,
                 no_heap: None,
                 entry_point: false,
@@ -2421,6 +2461,7 @@ impl Ctx<'_> {
         &mut self,
         module: ModuleId,
         foreign: &dz_project::Foreign,
+        trust: &dz_project::Trust,
         sym: SymbolId,
         owner: &str,
         methods: &[dz_project::cppimport::Method],
@@ -2431,7 +2472,7 @@ impl Ctx<'_> {
             let Some(op) = m.op else { continue };
             let (trait_name, method) = op.trait_method();
             let Some(trait_sym) = self.prelude_trait(trait_name) else { continue };
-            let mut f = self.foreign_method_sig(module, foreign, owner, m);
+            let mut f = self.foreign_method_sig(module, foreign, trust, owner, m);
             let span = f.span;
             // The receiver is the trait's: `&mut self` for what changes the object.
             f.is_mut = matches!(
