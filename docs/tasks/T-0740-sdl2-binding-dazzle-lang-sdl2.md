@@ -2,7 +2,7 @@
 id: T-0740
 title: SDL2's binding, dazzle-lang/sdl2
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -36,39 +36,34 @@ and published; an example here builds on it in `every_example_builds`; a test he
 to `dz check` and `dz test` as `the_raylib_binding_checks_and_passes_its_tests` does raylib's;
 and the site's interop pages name it.
 
-## Where it stands (2026-12-20)
+## Done (2026-12-20)
 
-`dazzle-lang/sdl2` is published. `v0.1.0` is tagged (green on all four CI rows). `0.2.0`,
-pushed as `49033c6`, makes its points `std`'s vectors (spec r297: `SDL_FPoint` is `Vec2`,
-`SDL_Point` is `Vec2i`) and hands every slice to SDL uncopied, which `layouts_are_sdl_s`
-holds; it is tagged `v0.2.0`, green on all four rows. `examples/imgui` depends on `0.2.0`.
+`dazzle-lang/sdl2` is published, 45 tests, green on all four CI rows at each tag:
 
-The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
-`imgui-example` of the checkout at `~/Documents/rustprojects/Dazzle` (not pushed):
-`examples/imgui` (an SDL 2 window, ImGui's demo and a panel, drawn by OpenGL 3, with its
-README, screenshot and a row in `examples/README.md`) and, in `crates/dz/tests/run.rs`,
-`the_sdl2_binding_checks_and_passes_its_tests` and `the_imgui_binding_checks_and_passes_its_tests`
-beside raylib's, through a helper `binding_checks_and_passes_its_tests`. It is off `master`
-because the example fetches the bindings at versions not tagged yet, so `every_example_builds`
-would fail there. Once the tags below exist: `git switch imgui-example && git rebase master`,
-`dz fetch examples/imgui` (which writes its `dazzle.lock`, to commit), `cargo test -p dz
---test run --no-fail-fast` (`every_example_builds` and the two binding tests), then put each
-task's part in its own commit on `master`, with its log entry in `docs/log/m7.md`.
-The example was run by hand on Linux, on the real display: it draws at 60 fps, a slider
-drags, a header opens and Escape quits with every backend dropped in order.
+- **`v0.1.0`**, the binding as the task asks.
+- **`v0.2.0`** (`49033c6`): its points are `std`'s vectors (spec r297: `SDL_FPoint` is
+  `Vec2`, `SDL_Point` is `Vec2i`), and every slice goes to SDL uncopied, which
+  `layouts_are_sdl_s` holds.
+- **`v0.2.1`** (`2e9557c`): SDL pinned at `release-2.32.x`'s `dcc72b43`, 7 commits past
+  2.32.10, with no release of its own yet (the user's call, over the branch's tip or a
+  workaround in imgui-sdl2). At 2.32.10, `SDL_endian.h` defines `_m_prefetch`, a builtin
+  of a recent Clang, so on Windows a C++ source that includes `SDL.h`, as ImGui's SDL 2
+  backend does, did not compile (libsdl-org/SDL#13952). Its headers differ from 2.32.10's
+  only there and in `SDL_version.h`.
 
-Left for this task after that: the site's interop pages name the binding
-(`../dazzle-lang.github.io`, `src/content/docs/tour/cpp-interop.md`, beside raylib's and
-cgltf's, and `project/status.md`), by the site's own `CLAUDE.md`. That checkout's `master`
-has an unpushed commit of 2026-12-16, "The tour: arguments by name", and is four commits
-behind origin, its content not on origin: ask the user whether to rebase it onto origin
-before writing there.
+Here, `examples/imgui` builds on 0.2.1 (T-0742), and
+`the_sdl2_binding_checks_and_passes_its_tests` holds the binding to `dz check` and `dz
+test` at the commit that example pins, its tests on SDL's `dummy` video driver. The site's
+C and C++ interop page names it beside raylib's and cgltf's, with ImGui's bindings, and
+the status page names the example.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
 | the binding | `https://github.com/dazzle-lang/sdl2`, checked out beside this one as `../sdl2` |
+| its test here | `crates/dz/tests/run.rs`, `the_sdl2_binding_checks_and_passes_its_tests` |
+| the site's page | `../dazzle-lang.github.io`, `src/content/docs/tour/cpp-interop.md` |
 | the generator | `crates/dz/src/bind.rs` (T-0679, T-0682) |
-| SDL built by its CMake, the recipe to start from | `examples/sdl3/dazzle.toml`, `[cpp.libs.sdl3]` |
-| the binding to copy the shape of | `../raylib` (`dazzle-lang/raylib`), its README and manifest |
+| SDL built by its CMake, the recipe it started from | `examples/sdl3/dazzle.toml`, `[cpp.libs.sdl3]` |
+| the binding it copies the shape of | `../raylib` (`dazzle-lang/raylib`), its README and manifest |

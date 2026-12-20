@@ -1395,6 +1395,13 @@ fn the_raylib_binding_checks_and_passes_its_tests() {
     binding_checks_and_passes_its_tests("examples/raylib", "https://github.com/dazzle-lang/raylib");
 }
 
+/// SDL 2's binding, `dazzle-lang/sdl2` at the commit `examples/imgui` pins, as raylib's
+/// (T-0740): its tests run on SDL's `dummy` video driver, which needs no display.
+#[test]
+fn the_sdl2_binding_checks_and_passes_its_tests() {
+    binding_checks_and_passes_its_tests("examples/imgui", "https://github.com/dazzle-lang/sdl2");
+}
+
 /// Dear ImGui's binding, `dazzle-lang/imgui` at the commit `examples/imgui` pins, as raylib's
 /// (T-0741): its tests run frames headless, with no backend.
 #[test]
