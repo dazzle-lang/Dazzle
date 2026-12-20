@@ -2,7 +2,7 @@
 id: T-0744
 title: A C struct literal with an array field emits C that does not compile
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -35,9 +35,26 @@ out of the compound literal and copied in after with `memcpy`.
 The binding works round it by not writing a literal (`let mut c: native::SDL_RendererInfo`,
 which SDL fills in); once this is fixed, `sdl2`'s `src/render.dz` may go back to one.
 
+## Done (2026-12-20)
+
+One way for every value, the second the paragraph above names: a literal of a C header's
+struct (or a C++ class's mirror) leaves an array member it gives out of the compound
+literal, so C zeroes it, builds the rest in a local, and copies the member in after, out of
+Dazzle's array struct: `memcpy(&lit.formats, f.v, sizeof lit.formats)`. A value that is
+more than a name goes in a local of its own first, before the literal, so it is evaluated
+where it is written. A literal that sets no array member is the compound literal as before.
+Pinned by `a_c_struct_literal_gives_its_array_member_a_value` (a literal array, a
+parameter, and the member left out), warning-clean on gcc and clang at `-Werror`.
+
+Not done: `sdl2`'s `src/render.dz` keeps its workaround. Going back to a literal would make
+the binding need a `dz` newer than this fix, for no change a program sees, so it waits for
+the binding's next release that needs a newer `dz` anyway.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | A struct literal lowered | `crates/dz_c/src/lower.rs`, `fn struct_lit` |
+| Its test | `crates/dz/tests/run.rs`, `a_c_struct_literal_gives_its_array_member_a_value` |
 | What a C header's array field is | DZ0707's check, `crates/dz_check` (a C array member is not a value) |
+| The workaround it lets go | `../sdl2/src/render.dz`, `RendererInfo` |

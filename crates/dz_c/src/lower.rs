@@ -6319,6 +6319,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             return Expr::raw(name);
         }
+        // A C header's array member is the C array itself, which Dazzle's array struct cannot
+        // initialise: it is left out of the compound literal, so C zeroes it, and its value
+        // is copied in after, out of the struct's `v` (spec §15.2, T-0744).
+        let mut arrays = Vec::new();
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -6329,6 +6333,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 None if foreign => continue,
                 None => self.g.field_default_in(sym, &args, i, place.as_deref()),
             };
+            if foreign && matches!(field_tys[i], Ty::Array { .. }) {
+                // In a local of its own when it is more than a name, before the literal, so
+                // it is evaluated where it is written among the others.
+                let v = if v.is_simple() { v } else { self.temp_of(&field_tys[i], v) };
+                arrays.push((i, v));
+                continue;
+            }
             parts.push(Expr::raw(format!(".{} = {}", names[i], v.text())));
         }
         if self.g.is_poly(sym) {
@@ -6338,7 +6349,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(table) = self.g.thin_table(sym) {
             parts.push(Expr::raw(format!(".dz_vt = &{table}")));
         }
-        Expr::Compound(c, parts)
+        if arrays.is_empty() {
+            return Expr::Compound(c, parts);
+        }
+        let name = self.fresh("lit");
+        self.push(Stmt::Decl {
+            ty: c.clone(),
+            name: name.clone(),
+            init: Some(Expr::Compound(c, parts)),
+        });
+        for (i, v) in arrays {
+            let member = Expr::raw(name.clone()).field(names[i].clone());
+            let size = Expr::raw(format!("sizeof {}", member.text()));
+            self.push(Stmt::Expr(Expr::call("memcpy", vec![member.addr(), v.field("v"), size])));
+        }
+        Expr::raw(name)
     }
 
     /// The values of a literal's fields, given in declaration order, evaluated in the order

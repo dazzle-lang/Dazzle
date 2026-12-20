@@ -6214,6 +6214,34 @@ fn a_library_is_built_with_the_cpp_of_what_its_module_depends_on() {
     assert_eq!(normalise(&stdout), "14 7");
 }
 
+/// A literal of a C header's struct gives an array member its value, whether a literal
+/// array or any other, and the C compiles (spec §15.2, T-0744): the member is the C array
+/// itself, so it is copied in after the rest, never initialised with Dazzle's own array
+/// struct. Before T-0744 `dz check` passed SDL 2's `SDL_RendererInfo{ texture_formats: [0,
+/// …] }` and gcc refused its C, "incompatible types when initializing type 'unsigned int'".
+#[test]
+fn a_c_struct_literal_gives_its_array_member_a_value() {
+    let dir = scratch(
+        "dz_c_array_member_literal",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnative = { cpp = \"info\" }\n\n[cpp.libs.info]\ninclude_dirs = [\".\"]\nimport = [\"info.h\"]\nkeeps = []\n",
+        "fn make(f: [4]u32, n: i32) -> native::Info {\n    return native::Info{ name: null, formats: f, count: n }\n}\n\nfn main() {\n    let a = native::Info{ name: null, formats: [1, 2, 3, 4], count: 0 }\n    let b = make([10, 20, 30, 40], 3)\n    let c = native::Info{ count: 5 }\n    println!(\"{} {} {} {}\", native::info_sum(a), native::info_sum(b), b.formats[2], native::info_sum(c))\n}\n",
+    );
+    std::fs::write(
+        dir.join("info.h"),
+        "#pragma once\ntypedef struct Info { const char *name; unsigned formats[4]; int count; } Info;\nstatic inline unsigned info_sum(Info i) {\n    unsigned s = (unsigned)i.count;\n    for (int k = 0; k < 4; k++) s += i.formats[k];\n    return s;\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(normalise(&stdout), "10 103 30 5");
+}
+
 /// A recipe's `same_thread` names a function the header declares or a field holding a
 /// callback (spec §15.1, D-0151): a misspelt one is an error, each.
 #[test]
