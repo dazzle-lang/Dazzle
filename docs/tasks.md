@@ -493,12 +493,13 @@ milestones' open tasks come after.
 - **[T-0515](tasks/T-0515-profiler-lock-waits-thread-start-costs.md)** Profiler: lock waits, thread start costs, drops per type · feature, tooling
 - **[T-0516](tasks/T-0516-profiler-asyncify-cost-per-frame-on.md)** Profiler: Asyncify's cost per frame on the web · feature, tooling
 
-## M15 — `dz bench`, and the C++ comparison (4 open)
+## M15 — `dz bench`, and the C++ comparison (5 open)
 
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 - **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
 - **[T-0525](tasks/T-0525-why-ecs-in-dazzle-first-ran.md)** Why an ECS in Dazzle first ran 1.6x Goose's time, and what is left to look at · feature, bench
 - **[T-0757](tasks/T-0757-on-windows-building-project-by-another.md)** Building a project by another spelling of its path wraps every C++ unit again · bug, tooling
+- **[T-0758](tasks/T-0758-edit-build-on-windows-6-5.md)** An edit's build on Windows is 6.5 s with C++ libraries, of which about 1.2 s is compiling · feature, tooling
 
 ## M16 — Packages: dependencies that are fetched (2 open)
 
