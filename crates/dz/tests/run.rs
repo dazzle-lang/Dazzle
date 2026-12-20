@@ -6030,6 +6030,35 @@ fn a_recipe_frees_and_spans_what_the_header_declares() {
     assert_eq!(stderr.matches("error[DZ0004]").count(), 3, "{stderr}");
 }
 
+/// A C header's enum is the header's own type in the C output, not the integer holding it:
+/// MSVC holds every C enum in an `int` and takes a pointer to one as a type of its own, so
+/// SDL's `SDL_GetRenderDrawBlendMode(r, &mode)` failed `/WX` when `mode` was a `uint32_t`
+/// (T-0745). Both spellings: a tagged enum, and one a typedef names.
+#[test]
+fn a_c_headers_enum_is_the_headers_own_type() {
+    let dir = scratch(
+        "dz_import_enum_type",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n",
+        "fn main() {\n    let mut m = api::Mode::MODE_A\n    api::get_mode(&mut m)\n    let mut s = api::Side::SIDE_L\n    api::get_side(&mut s)\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\ntypedef enum Mode { MODE_A, MODE_B } Mode;\ntypedef enum { SIDE_L, SIDE_R } Side;\nvoid get_mode(Mode* out);\nvoid get_side(Side* out);\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if stderr.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return; // no libclang here
+    }
+    assert!(out.status.success(), "{stderr}");
+    let c = std::fs::read_to_string(dir.join("build/c/a.c")).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(c.contains("typedef enum Mode c__api_Mode;"), "{c}");
+    assert!(c.contains("typedef Side c__api_Side;"), "{c}");
+}
+
 /// A recipe's `same_thread` names a function the header declares or a field holding a
 /// callback (spec §15.1, D-0151): a misspelt one is an error, each.
 #[test]

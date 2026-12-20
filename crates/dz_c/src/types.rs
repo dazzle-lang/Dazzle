@@ -255,6 +255,35 @@ impl Gen<'_> {
         }
     }
 
+    /// An enum an imported C header declares, as C names it: `enum Mode`, or `SDL_BlendMode`
+    /// where a typedef names an enum with no name of its own. The C output's own name for it
+    /// is a typedef of this one, not of the integer it is held in: MSVC holds every C enum
+    /// in an `int`, and a pointer to SDL's `SDL_BlendMode` then is not a pointer to the
+    /// `uint32_t` libclang reports for it elsewhere, so `SDL_GetRenderDrawBlendMode(r,
+    /// &mode)` failed `/WX` (T-0745). `None` for a C++ header's, which the C output does not
+    /// include.
+    fn foreign_enum_c_name(&self, sym: SymbolId) -> Option<String> {
+        let symbol = self.res.symbol(sym);
+        let foreign = self.ws.module(symbol.module).foreign.as_ref()?;
+        if foreign.header.cpp {
+            return None;
+        }
+        let cpp = self.res.cpp_path(sym)?;
+        let name = cpp.strip_prefix("::")?;
+        if name.contains("::") || name.contains('(') || name.contains('<') {
+            return None;
+        }
+        let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp)?;
+        if !matches!(decl.kind, dz_cppimport::DeclKind::Enum { .. }) {
+            return None;
+        }
+        if foreign.header.typedef_named.iter().any(|n| n == name) {
+            Some(name.to_owned())
+        } else {
+            Some(format!("enum {name}"))
+        }
+    }
+
     /// The C type of what a pointer points at: a struct only needs to be declared for that,
     /// which lets two structs point at each other.
     fn c_ty_behind_pointer(&mut self, t: &Ty) -> String {
@@ -453,7 +482,8 @@ impl Gen<'_> {
                 let _ = write!(def, "struct {name} {{\n{body}}};\n");
             }
             Some(ItemSig::Enum { backing, .. }) => {
-                let _ = writeln!(def, "typedef {} {name};", int_name(*backing));
+                let c = self.foreign_enum_c_name(sym).unwrap_or_else(|| int_name(*backing).into());
+                let _ = writeln!(def, "typedef {c} {name};");
             }
             Some(ItemSig::Union { variants, .. }) => {
                 let variants = variants.clone();
