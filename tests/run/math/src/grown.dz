@@ -1,0 +1,130 @@
+// What std's math gained from glam, Godot and Unity (T-0753): each checked against a value
+// worked out by hand, or against the operation that undoes it.
+
+fn near2(a: Vec2, b: Vec2) -> bool {
+    return near(a.x, b.x) && near(a.y, b.y)
+}
+
+/// The same rotation: `q` and `-q` both are.
+fn same_rotation(a: Quat, b: Quat) -> bool {
+    return near(a.dot(b).abs(), 1)
+}
+
+fn scalars() {
+    let five: f32 = 5
+    println!("inverse_lerp {} {} remap {}", five.inverse_lerp(0, 10), five.inverse_lerp(3, 3), five.remap(0, 10, 100, 200))
+    println!("smoothstep {} {} {} {}", (0.5 as f32).smoothstep(0, 1), (0.25 as f32).smoothstep(0, 1), (2 as f32).smoothstep(0, 1), (-1 as f32).smoothstep(0, 1))
+    println!("move_towards {} {} {}", (0 as f32).move_towards(10, 3), (9 as f32).move_towards(10, 3), (0 as f32).move_towards(-10, 3))
+    println!("rem_euclid {} {} {}", (-1 as f32).rem_euclid(4), five.rem_euclid(4), (-1 as f32).rem_euclid(-4))
+    println!("wrap {} {} {} {}", (370 as f32).wrap(0, 360), (-10 as f32).wrap(0, 360), five.wrap(2, 2), (5 as f64).wrap(0, 3))
+    println!("ping_pong {} {} {}", (3 as f32).ping_pong(2), (1.5 as f32).ping_pong(2), five.ping_pong(0))
+    let quarter = std::PI / 2
+    println!("angles {} {} {}", near((0 as f32).angle_difference(3 * quarter), -quarter), near((0.1 as f32).angle_difference(6.2), 6.2 - 0.1 - std::TAU), near((0 as f32).lerp_angle(3 * quarter, 0.5), -quarter / 2))
+    println!("approx_eq {} {}", (0.1 as f32 + 0.2).approx_eq(0.3, 0.00001), (1 as f32).approx_eq(1.1, 0.01))
+    println!("hyperbolic {} {} {}", (0 as f32).sinh(), (0 as f32).cosh(), (0 as f32).tanh())
+}
+
+fn vectors_grown() {
+    println!("constants {} {} {} {} {}", Vec2::X.x, Vec2::NEG_Y.y, Vec3::Z.z, Vec4::ONE.w, Vec2::ZERO == Vec2{})
+    let a = Vec2{ x: 6, y: 8 }
+    let d = a / Vec2{ x: 2, y: 4 }
+    let twice = 2 * a
+    let half = 0.5 * a
+    println!("operators {} {} {} {} {} {}", d.x, d.y, twice.x, twice.y, half.x, half.y)
+    let mut v = Vec2{ x: 1, y: 2 }
+    v += Vec2{ x: 1, y: 1 }
+    v -= Vec2{ x: 0.5, y: 0.5 }
+    v *= 2
+    print!("assign {} {}", v.x, v.y)
+    v /= 2
+    v *= Vec2{ x: 2, y: 0 }
+    v /= Vec2{ x: 3, y: 1 }
+    println!(" {} {}", v.x, v.y)
+    let o = Vec2{}
+    let p = Vec2{ x: 3, y: 4 }
+    let c = p.clamp_length(2.5)
+    let m = o.move_towards(p, 2.5)
+    println!("distance_squared {} clamp_length {} {} {} move_towards {} {} {}", o.distance_squared(p), c.x, c.y, p.clamp_length(10) == p, m.x, m.y, o.move_towards(p, 10) == p)
+    let k = Vec2{ x: 5, y: -5 }.clamp(Vec2::ZERO, Vec2::ONE)
+    let on = Vec2{ x: 2, y: 3 }.project_onto(Vec2{ x: 4, y: 0 })
+    let off = Vec2{ x: 2, y: 3 }.reject_from(Vec2{ x: 4, y: 0 })
+    println!("clamp {} {} project {} {} reject {} {} onto zero {}", k.x, k.y, on.x, on.y, off.x, off.y, p.project_onto(o) == o)
+    let r = Vec2{ x: 1, y: -1 }.reflect(Vec2::Y)
+    let straight = Vec2{ x: 0, y: -1 }.refract(Vec2::Y, 1)
+    let whole = Vec2{ x: 0.8, y: -0.6 }.refract(Vec2::Y, 2)
+    println!("reflect {} {} refract {} {}", r.x, r.y, straight == Vec2{ x: 0, y: -1 }, whole == Vec2{})
+    let h = Vec2{ x: 1.5, y: -1.5 }
+    let (f, ce, ro, si) = (h.floor(), h.ceil(), h.round(), h.sign())
+    let re = Vec2{ x: 2, y: 4 }.recip()
+    println!("rounding {} {} {} {} {} {} {} {} recip {} {}", f.x, f.y, ce.x, ce.y, ro.x, ro.y, si.x, si.y, re.x, re.y)
+    let zero: f32 = 0
+    println!("tests {} {} {} {} {}", Vec2::X.is_normalized(), Vec2::ONE.is_normalized(), p.is_finite(), Vec2{ x: zero / zero, y: 0 }.is_nan(), Vec2{ x: 0.1 + 0.2, y: 1 }.approx_eq(Vec2{ x: 0.3, y: 1 }, 0.00001))
+    let quarter = std::PI / 2
+    println!("Vec2 angles {} {} {} perp_dot {} to_vec2i {}", near2(Vec2::from_angle(quarter), Vec2::Y), near(Vec2::X.angle_to(Vec2::Y), quarter), near(Vec2::Y.angle_to(Vec2::X), -quarter), Vec2::X.perp_dot(Vec2::Y), Vec2{ x: 1.7, y: -1.7 }.to_vec2i() == Vec2i{ x: 1, y: -1 })
+    println!("Vec3 angles {} {} {} {} rotated {}", near(Vec3::X.angle_to(Vec3::Y), quarter), near(Vec3::X.angle_to(Vec3::NEG_X), std::PI), near(Vec3::X.signed_angle_to(Vec3::Y, Vec3::Z), quarter), near(Vec3::X.signed_angle_to(Vec3::Y, Vec3::NEG_Z), -quarter), near3(Vec3::X.rotated(Vec3::Z, quarter), Vec3::Y))
+    let mid = Vec3::X.slerp(Vec3::Y, 0.5)
+    let long = Vec3{ x: 2, y: 0, z: 0 }.slerp(Vec3{ x: 0, y: 4, z: 0 }, 0.5)
+    let across = Vec3::X.slerp(Vec3::NEG_X, 0.5)
+    println!("slerp {} {} {} {}", near3(mid, Vec3{ x: 0.70710677, y: 0.70710677, z: 0 }), near(long.length(), 3) && near(long.x, long.y), near(across.length(), 1) && near(across.dot(Vec3::X), 0), Vec3{ x: 1.9, y: -2.1, z: 0.5 }.to_vec3i() == Vec3i{ x: 1, y: -2, z: 0 })
+    let w = Vec4{ x: 1, y: 2, z: 3, w: 4 }
+    let ww = w * w / Vec4{ x: 1, y: 2, z: 3, w: 8 }
+    let lo = w.min(Vec4::ONE * 2)
+    println!("Vec4 {} {} {} {} distance {} min {} abs {}", ww.x, ww.y, ww.z, ww.w, Vec4::ZERO.distance(Vec4{ x: 0, y: 3, z: 4, w: 0 }), lo.w, (-w).abs() == w)
+    let g = Vec2i{ x: 3, y: -4 }
+    let gm = g * Vec2i{ x: 2, y: 2 }
+    let gd = g / 2
+    let gs = 2 * g
+    let mut gg = g
+    gg += Vec2i::ONE
+    gg -= Vec2i::X
+    gg *= 3
+    println!("Vec2i {} {} {} {} {} {} {} {}", gm.x, gm.y, gd.x, gd.y, gs.y, gg.x, gg.y, Vec2i::NEG_X.x)
+    let lim = g.clamp(Vec2i{ x: 0, y: 0 }, Vec2i{ x: 2, y: 2 })
+    println!("Vec2i {} {} {} {} {} {} {}", g.min(Vec2i::ZERO).y, g.max(Vec2i::ZERO).x, lim.x, lim.y, g.abs().y, g.length_squared(), Vec2i::ZERO.chebyshev(g))
+    let t = Vec3i{ x: 1, y: -2, z: 5 }
+    println!("Vec3i {} {} {}", (t * Vec3i::ONE * 2).z, t.chebyshev(Vec3i::ZERO), (t / 2).y)
+}
+
+fn rotations_grown() {
+    let quarter = std::PI / 2
+    let q = Quat::from_axis_angle(Vec3::Z, quarter)
+    let arc = Quat::from_rotation_arc(Vec3::X, Vec3::Y)
+    let back = Quat::from_rotation_arc(Vec3::X, Vec3::NEG_X)
+    println!("quat {} {} {} arc {} {} {}", Quat::IDENTITY == Quat{}, same_rotation(q.inverse() * q, Quat{}), q.is_normalized() && near(q.length_squared(), 1), near3(arc.rotate(Vec3::X), Vec3::Y), near3(back.rotate(Vec3::X), Vec3::NEG_X), same_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::Y), Quat{}))
+    // Each of `from_mat4`'s four cases: a small turn, and half turns around x, y and z.
+    let e = Quat::from_euler(0.3, 1.2, -0.4)
+    println!("from_mat4 {} {} {} {}", same_rotation(Quat::from_mat4(e.to_mat4()), e), same_rotation(Quat::from_mat4(Quat::from_axis_angle(Vec3::X, std::PI).to_mat4()), Quat::from_axis_angle(Vec3::X, std::PI)), same_rotation(Quat::from_mat4(Quat::from_axis_angle(Vec3::Y, std::PI).to_mat4()), Quat::from_axis_angle(Vec3::Y, std::PI)), same_rotation(Quat::from_mat4(Quat::from_axis_angle(Vec3::Z, std::PI).to_mat4()), Quat::from_axis_angle(Vec3::Z, std::PI)))
+    let (pitch, yaw, roll) = e.to_euler()
+    // At a quarter turn of pitch, yaw and roll are one: the angles differ, the rotation not.
+    let locked = Quat::from_euler(quarter, 0.5, 0.2)
+    let (lp, ly, lr) = locked.to_euler()
+    let (axis, angle) = Quat::from_axis_angle(Vec3::Z, 1).to_axis_angle()
+    println!("to_euler {} {} {} locked {} {} axis_angle {} {} {}", near(pitch, 0.3), near(yaw, 1.2), near(roll, -0.4), near(lp, quarter) && lr == 0, same_rotation(Quat::from_euler(lp, ly, lr), locked), near3(axis, Vec3::Z), near(angle, 1), Quat{}.to_axis_angle().1)
+    let step = Quat{}.rotate_towards(q, 0.25)
+    println!("angle_to {} rotate_towards {} {} lerp {} {} {}", near(Quat{}.angle_to(q), quarter), near(Quat{}.angle_to(step), 0.25), Quat{}.rotate_towards(q, 10) == q, same_rotation(Quat{}.lerp(q, 1), q), Quat{}.lerp(q, 0.5).is_normalized(), same_rotation(Quat{}.lerp(-q, 0.5), Quat{}.slerp(q, 0.5)))
+    println!("quat operators {} {} {}", same_rotation((q + q) * 0.5, q), near3((-q).rotate(Vec3::X), q.rotate(Vec3::X)), (q - q).length() == 0)
+}
+
+fn matrices_grown() {
+    let quarter = std::PI / 2
+    println!("rotation_xyz {} {} {} {}", near3(Mat4::rotation_x(quarter).transform_vector(Vec3::Y), Vec3::Z), near3(Mat4::rotation_y(quarter).transform_vector(Vec3::Z), Vec3::X), near3(Mat4::rotation_z(quarter).transform_vector(Vec3::X), Vec3::Y), near_mat(&Mat4::rotation_x(0.7), &Mat4::rotation(Vec3::X, 0.7)))
+    let t = Vec3{ x: 1, y: 2, z: 3 }
+    let q = Quat::from_euler(0.3, 1.2, -0.4)
+    let s = Vec3{ x: 2, y: 3, z: 4 }
+    let m = Mat4::compose(t, q, s)
+    let (dt, dq, ds) = m.decompose()
+    let mirrored = Vec3{ x: -2, y: 3, z: 4 }
+    let (_, mq, ms) = Mat4::compose(t, q, mirrored).decompose()
+    println!("compose {} decompose {} {} {} mirrored {} {}", near_mat(&m, &(Mat4::translation(t) * q.to_mat4() * Mat4::scaling(s))), near3(dt, t), same_rotation(dq, q), near3(ds, s), near3(ms, mirrored), same_rotation(mq, q))
+    let p = Mat4::perspective(quarter, 1, 1, 100, .MinusOneToOne)
+    println!("col {} project_point {} {}", m.col(3).xyz() == t, near(p.project_point(Vec3{ x: 0, y: 0, z: -1 }).z, -1), near(p.project_point(Vec3{ x: 0, y: 0, z: -100 }).z, 1))
+    let zero = Mat4{}
+    println!("mat operators {} {} {} {}", near_mat(&(m + m), &(m * 2)), 2 * m == m * 2, m - m == zero, -m + m == zero)
+}
+
+fn grown() {
+    scalars()
+    vectors_grown()
+    rotations_grown()
+    matrices_grown()
+}

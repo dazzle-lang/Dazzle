@@ -470,7 +470,10 @@ the one its bare name means, as for any opened dependency; `std::take` names `st
   type, both without an `impl`. Their methods are called on the number: `x.sqrt()`,
   `angle.sin()`, `t.lerp(to, 0.5)`, `hp.clamp(0, max)`, `seed.wrapping_mul(31)`,
   `a.checked_add(b)` (a `T?`), `n.saturating_sub(1)`, `mask.count_ones()`,
-  `bits.trailing_zeros()`, `bits.leading_zeros()` (each a `u32`). Plain integer arithmetic
+  `bits.trailing_zeros()`, `bits.leading_zeros()` (each a `u32`). A float also has what
+  games reach for between `lerp` and `clamp`: `inverse_lerp`, `remap`, `smoothstep`,
+  `move_towards`, `wrap`, `rem_euclid`, `ping_pong`, `angle_difference` and `lerp_angle`
+  (the short way round), `approx_eq(rhs, epsilon)`, and `sinh`, `cosh`, `tanh`. Plain integer arithmetic
   wraps on overflow (§5.1), which `hash_combine` relies on; these methods are how a program
   asks for anything else. A method of the wrong kind of number is an error that says which
   kind has it.
@@ -479,18 +482,33 @@ the one its bare name means, as for any opened dependency; `std::take` names `st
   `lo.uniform(hi, bits)`, a value in `[lo, hi)` chosen by 64 random bits — what `Random`
   is built on, and what any other generator can use.
 - **Vectors** `Vec2`, `Vec3`, `Vec4` of `f32`, and **`Vec2i`**, **`Vec3i`** of `i32`, with
-  `+`, `-`, unary `-`, `==`, `* scalar` and `/ scalar` (component-wise `*` for the float
-  ones), and methods: `dot`, `length`, `normalized`, `distance`, `lerp`, `min`, `max`,
-  `cross` and `reflect` on `Vec3`, `perp`, `angle` and `rotated` on `Vec2`. The integer
-  vectors are `Hash`, so a grid position keys a `HashMap`.
-- **`Quat`**, a rotation, identity at its defaults: `Quat::from_axis_angle`,
-  `Quat::from_euler`, `rotate` (also `q * v`), `q * q`, `normalized`, `conjugate`, `slerp`,
-  `to_mat4`.
+  `+`, `-`, unary `-`, `==`, `*` and `/` by a scalar or, component by component, by a
+  vector (integer vectors `*` only, and `/` by an `i32`), the scalar on either side, `2.0 * v`
+  as well as `v * 2.0`, and `+=`, `-=`, `*=`, `/=` in place. Constants `ZERO`, `ONE`, and
+  each axis and its opposite, `Vec3::Y`, `Vec2::NEG_X` (`Vec4` has the first two).
+  Methods: `dot`, `length`, `length_squared`, `normalized`, `distance`, `distance_squared`,
+  `lerp`, `min`, `max`, `abs`, `clamp` between two vectors, `clamp_length`, `move_towards`,
+  `project_onto`, `reject_from`, `floor`, `ceil`, `round`, `sign`, `recip`, `is_finite`,
+  `is_nan`, `is_normalized`, `approx_eq`; `reflect` and `refract`; `perp`, `perp_dot`,
+  `angle`, `angle_to`, `rotated` and `Vec2::from_angle` on `Vec2`; `cross`, `angle_to`,
+  `signed_angle_to`, `rotated` around an axis and `slerp` on `Vec3`; `to_vec2i` and
+  `to_vec3i`, towards zero. The integer vectors have `min`, `max`, `clamp`, `abs`,
+  `length_squared`, `manhattan` and `chebyshev`, and are `Hash`, so a grid position keys a
+  `HashMap`.
+- **`Quat`**, a rotation, identity at its defaults and as `Quat::IDENTITY`:
+  `Quat::from_axis_angle`, `Quat::from_euler`, `Quat::from_rotation_arc` (one direction to
+  another), `Quat::from_mat4`; `to_euler` and `to_axis_angle`, as tuples; `rotate` (also
+  `q * v`), `q * q`, `normalized`, `conjugate`, `inverse`, `length_squared`,
+  `is_normalized`, `angle_to`, `rotate_towards`, `slerp`, `lerp` (normalized, the short way
+  round), `to_mat4`; and `+`, `-`, unary `-`, `* scalar` and `==` on the four numbers.
 - **`Mat4`**, **column-major** and acting on column vectors: `m * v`, `projection * view *
   model`, `cols[3]` the translation — the OpenGL, GLSL and glm convention, right-handed.
-  `Mat4::identity`, `translation`, `scaling`, `rotation`, `perspective` and `orthographic`,
-  `look_at`, `transform_point`, `transform_vector`, `transpose`, `determinant`, and
-  `inverse` (a `Mat4?`, `none` when singular). Its layout is what OpenGL, Vulkan, Direct3D,
+  `Mat4::identity`, `translation`, `scaling`, `rotation`, `rotation_x`, `rotation_y`,
+  `rotation_z`, `compose(translation, rotation, scale)` and its inverse `decompose`,
+  `perspective` and `orthographic`, `look_at`, `row`, `col`, `transform_point`,
+  `transform_vector`, `project_point` (divided by `w`), `transpose`, `determinant`, and
+  `inverse` (a `Mat4?`, `none` when singular); `+`, `-`, unary `-` and `*` by a scalar on
+  either side. Its layout is what OpenGL, Vulkan, Direct3D,
   Metal and SDL3's GPU API read as it is. raylib's `Matrix` is the same matrix stored in
   the transposed order, so converting to it is a copy field by field, never a cast.
 - **`DepthRange`**, the last argument of `perspective` and `orthographic`, with no default:

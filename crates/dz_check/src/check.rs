@@ -7435,6 +7435,37 @@ impl<'a, 'c> Body<'a, 'c> {
                         self.read_operand(b, rhs)
                     }
                 };
+                // `2.0 * v`: a number on the left of a type that needs its operator trait goes
+                // through the number's implementation, `impl Mul<Vec2> for f32`, which the
+                // right operand's module may write (spec §11.2, D-0087, T-0753).
+                // Where there is none, it is the error it always was: `*` on a vector.
+                let a = if a.ty.is_numeric() && self.needs_operator_trait(b.ty.peeled()) {
+                    let (trait_name, method) = match op {
+                        Add => ("Add", "add"),
+                        Sub => ("Sub", "sub"),
+                        Mul => ("Mul", "mul"),
+                        Div => ("Div", "div"),
+                        _ => ("Rem", "rem"),
+                    };
+                    match self.number_on_left(trait_name, method, &a, &b, lhs) {
+                        Some(a) => {
+                            if let Some(c) = self.operator_call(
+                                trait_name,
+                                method,
+                                &a,
+                                Some(&b),
+                                Some(rhs),
+                                span,
+                            ) {
+                                return c;
+                            }
+                            a
+                        }
+                        None => a,
+                    }
+                } else {
+                    a
+                };
                 let mut ty = None;
                 for (t, at) in [(&a.ty, lhs), (&b.ty, rhs)] {
                     if !t.is_wildcard() && !t.is_numeric() {
@@ -8082,6 +8113,47 @@ impl<'a, 'c> Body<'a, 'c> {
         self.mk(e, Ty::ConstSlice(elem), hir::ExprKind::Builtin { name, args: vec![p.id, n.id] })
     }
 
+    /// The left operand of `2.0 * v` as the implementation for a number that accepts `v`
+    /// takes it, or `None` when there is none (spec §11.2, T-0753). An untyped number on
+    /// the left, `2 * v`, takes the type of the one number that has one: it was checked
+    /// with no context and settled on its own default, which may not be it.
+    fn number_on_left(
+        &mut self,
+        trait_name: &str,
+        method: &str,
+        a: &Checked,
+        b: &Checked,
+        lhs: &Expr,
+    ) -> Option<Checked> {
+        let has = |this: &mut Self, t: &Ty| {
+            let before = this.cx.diags.len();
+            // The one an operand does not fit is returned too, for its diagnostic: not one.
+            let found = this
+                .select_operator_impl(trait_name, method, t, Some(&b.ty), Span::DUMMY)
+                .is_some_and(|(_, sig)| {
+                    sig.params.first().is_some_and(|p| assignable(&p.ty, &b.ty))
+                });
+            this.cx.diags.truncate(before);
+            found
+        };
+        if has(self, &a.ty) {
+            return Some(a.clone());
+        }
+        if !literal_shaped(lhs) {
+            return None;
+        }
+        use dz_hir::ty::FloatTy::*;
+        use IntTy::*;
+        let mut numbers = vec![Ty::Float(F32), Ty::Float(F64)];
+        if !matches!(a.ty, Ty::Float(_)) {
+            numbers.extend([I32, I64, U32, U64, I8, I16, U8, U16, Isize, Usize].map(Ty::Int));
+        }
+        let fits: Vec<Ty> = numbers.into_iter().filter(|t| has(self, t)).collect();
+        let [t] = fits.as_slice() else { return None };
+        let a = self.expr(lhs, Some(t));
+        Some(self.read_operand(a, lhs))
+    }
+
     fn needs_operator_trait(&self, t: &Ty) -> bool {
         match t {
             Ty::Param(_) | Ty::Assoc(_) => true,
@@ -8530,8 +8602,13 @@ impl<'a, 'c> Body<'a, 'c> {
             AssignOp::Rem => ("RemAssign", "rem_assign"),
             _ => ("AddAssign", "add_assign"),
         };
+        // As `v * 2` is checked (spec §11.2): once to see which implementation applies, then
+        // against its `Rhs`, so the `2` of `v *= 2` is the `f32` of `MulAssign<f32>` and
+        // not an `i32` handed to `MulAssign<Vec2>` (T-0753).
+        let probe = self.expr_quiet(value);
+        let want = self.operator_rhs_type(trait_name, method, &target.ty, &probe);
         self.push();
-        let v = self.expr(value, None);
+        let v = self.expr(value, want.as_ref());
         self.require_mutable(target_ast);
         let rhs = self.bind("rhs·assign", v.ty.clone(), false, LocalKind::Let, value.span);
         let held = hir::StmtKind::Let { local: Some(rhs), init: Some(v.id) };

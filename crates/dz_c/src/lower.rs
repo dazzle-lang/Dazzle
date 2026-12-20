@@ -6737,7 +6737,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                             if matches!(self.ty(*recv), Ty::Ref { .. }) { r.deref() } else { r };
                         let mut operands = vec![r];
                         operands.extend(self.args_in_order(args));
-                        if let Some(op) = operator_method(name) {
+                        // `2.0 * v`: an operator whose right operand is no number is the
+                        // number's implementation for that type, `impl Mul<Vec2> for f32`,
+                        // called as any other is (spec §11.2, T-0753).
+                        let numbers = !args.first().is_some_and(|a| {
+                            !matches!(self.ty(*a).peeled(), Ty::Int(_) | Ty::Float(_))
+                        });
+                        if let Some(op) = operator_method(name).filter(|_| numbers) {
                             if operands.len() == 2 {
                                 let b = operands.pop().unwrap();
                                 let a = operands.pop().unwrap();

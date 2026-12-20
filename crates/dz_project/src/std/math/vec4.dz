@@ -5,6 +5,11 @@ pub struct Vec4 {
     pub z: f32 = 0
     pub w: f32 = 0
 
+    /// Every component 0.
+    pub const ZERO: Vec4 = Vec4{ x: 0, y: 0, z: 0, w: 0 }
+    /// Every component 1.
+    pub const ONE: Vec4 = Vec4{ x: 1, y: 1, z: 1, w: 1 }
+
     pub fn dot(&self, rhs: Vec4) -> f32 {
         return x * rhs.x + y * rhs.y + z * rhs.z + w * rhs.w
     }
@@ -32,6 +37,119 @@ pub struct Vec4 {
 
     pub fn xyz(&self) -> Vec3 {
         return Vec3{ x: x, y: y, z: z }
+    }
+
+    pub fn distance_squared(&self, to: Vec4) -> f32 {
+        return (to - self).length_squared()
+    }
+
+    /// Each component held between the two vectors' components.
+    pub fn clamp(&self, lo: Vec4, hi: Vec4) -> Vec4 {
+        return Vec4{
+            x: x.clamp(lo.x, hi.x),
+            y: y.clamp(lo.y, hi.y),
+            z: z.clamp(lo.z, hi.z),
+            w: w.clamp(lo.w, hi.w),
+        }
+    }
+
+    /// The same direction, no longer than `max`.
+    /// @param max the longest it may be
+    pub fn clamp_length(&self, max: f32) -> Vec4 {
+        let len = self.length()
+        if len <= max || len == 0 {
+            return Vec4{ x: x, y: y, z: z, w: w }
+        }
+        return self * (max / len)
+    }
+
+    /// A step of at most `step` towards a point, never past it.
+    /// @param to the point it moves towards
+    /// @param step how far it may move; `to` itself when that is nearer
+    pub fn move_towards(&self, to: Vec4, step: f32) -> Vec4 {
+        let d = to - self
+        let len = d.length()
+        if len <= step || len == 0 {
+            return to
+        }
+        return self + d * (step / len)
+    }
+
+    /// The part of this vector along another: its shadow on the line through `onto`.
+    /// @param onto the direction; a zero vector gives zero
+    pub fn project_onto(&self, onto: Vec4) -> Vec4 {
+        let len2 = onto.length_squared()
+        if len2 == 0 {
+            return Vec4{}
+        }
+        return onto * (self.dot(onto) / len2)
+    }
+
+    /// The part of this vector across another: what `project_onto` leaves.
+    /// @param from the direction it is taken from
+    pub fn reject_from(&self, from: Vec4) -> Vec4 {
+        return self - self.project_onto(from)
+    }
+
+    pub fn floor(&self) -> Vec4 {
+        return Vec4{ x: x.floor(), y: y.floor(), z: z.floor(), w: w.floor() }
+    }
+
+    pub fn ceil(&self) -> Vec4 {
+        return Vec4{ x: x.ceil(), y: y.ceil(), z: z.ceil(), w: w.ceil() }
+    }
+
+    /// Each component to the nearest whole number, halves away from zero.
+    pub fn round(&self) -> Vec4 {
+        return Vec4{ x: x.round(), y: y.round(), z: z.round(), w: w.round() }
+    }
+
+    /// Each component's sign: -1, 0 or 1.
+    pub fn sign(&self) -> Vec4 {
+        return Vec4{ x: x.sign(), y: y.sign(), z: z.sign(), w: w.sign() }
+    }
+
+    /// `1 / component`, each.
+    pub fn recip(&self) -> Vec4 {
+        return Vec4{ x: 1 / x, y: 1 / y, z: 1 / z, w: 1 / w }
+    }
+
+    /// Neither infinite nor NaN, any component.
+    pub fn is_finite(&self) -> bool {
+        return x.is_finite() && y.is_finite() && z.is_finite() && w.is_finite()
+    }
+
+    /// Whether any component is NaN.
+    pub fn is_nan(&self) -> bool {
+        return x.is_nan() || y.is_nan() || z.is_nan() || w.is_nan()
+    }
+
+    /// Of length 1, to within what rounding leaves.
+    pub fn is_normalized(&self) -> bool {
+        return (self.length_squared() - 1).abs() <= 0.0002
+    }
+
+    /// Whether each component is within `epsilon` of the other's.
+    /// @param rhs the other vector
+    /// @param epsilon the most a component may differ by
+    pub fn approx_eq(&self, rhs: Vec4, epsilon: f32) -> bool {
+        return x.approx_eq(rhs.x, epsilon) && y.approx_eq(rhs.y, epsilon) && z.approx_eq(rhs.z, epsilon) && w.approx_eq(rhs.w, epsilon)
+    }
+
+    pub fn distance(&self, to: Vec4) -> f32 {
+        return (to - self).length()
+    }
+
+    pub fn min(&self, rhs: Vec4) -> Vec4 {
+        return Vec4{ x: x.min(rhs.x), y: y.min(rhs.y), z: z.min(rhs.z), w: w.min(rhs.w) }
+    }
+
+    pub fn max(&self, rhs: Vec4) -> Vec4 {
+        return Vec4{ x: x.max(rhs.x), y: y.max(rhs.y), z: z.max(rhs.z), w: w.max(rhs.w) }
+    }
+
+    pub fn abs(&self) -> Vec4 {
+        return Vec4{ x: x.abs(), y: y.abs(), z: z.abs(), w: w.abs() }
     }
 }
 
@@ -73,5 +191,83 @@ impl Neg for Vec4 {
 impl Eq for Vec4 {
     fn eq(&self, rhs: &Vec4) -> bool {
         return x == rhs.x && y == rhs.y && z == rhs.z && w == rhs.w
+    }
+}
+
+/// Component by component.
+impl Mul for Vec4 {
+    type Output = Vec4
+    fn mul(&self, rhs: Vec4) -> Vec4 {
+        return Vec4{ x: x * rhs.x, y: y * rhs.y, z: z * rhs.z, w: w * rhs.w }
+    }
+}
+
+/// Component by component.
+impl Div for Vec4 {
+    type Output = Vec4
+    fn div(&self, rhs: Vec4) -> Vec4 {
+        return Vec4{ x: x / rhs.x, y: y / rhs.y, z: z / rhs.z, w: w / rhs.w }
+    }
+}
+
+/// `2.0 * v` is `v * 2.0`.
+impl Mul<Vec4> for f32 {
+    type Output = Vec4
+    fn mul(&self, rhs: Vec4) -> Vec4 {
+        return rhs * self
+    }
+}
+
+impl AddAssign for Vec4 {
+    fn add_assign(&mut self, rhs: Vec4) {
+        x = x + rhs.x
+        y = y + rhs.y
+        z = z + rhs.z
+        w = w + rhs.w
+    }
+}
+
+impl SubAssign for Vec4 {
+    fn sub_assign(&mut self, rhs: Vec4) {
+        x = x - rhs.x
+        y = y - rhs.y
+        z = z - rhs.z
+        w = w - rhs.w
+    }
+}
+
+impl MulAssign for Vec4 {
+    fn mul_assign(&mut self, rhs: Vec4) {
+        x = x * rhs.x
+        y = y * rhs.y
+        z = z * rhs.z
+        w = w * rhs.w
+    }
+}
+
+impl MulAssign<f32> for Vec4 {
+    fn mul_assign(&mut self, rhs: f32) {
+        x = x * rhs
+        y = y * rhs
+        z = z * rhs
+        w = w * rhs
+    }
+}
+
+impl DivAssign for Vec4 {
+    fn div_assign(&mut self, rhs: Vec4) {
+        x = x / rhs.x
+        y = y / rhs.y
+        z = z / rhs.z
+        w = w / rhs.w
+    }
+}
+
+impl DivAssign<f32> for Vec4 {
+    fn div_assign(&mut self, rhs: f32) {
+        x = x / rhs
+        y = y / rhs
+        z = z / rhs
+        w = w / rhs
     }
 }

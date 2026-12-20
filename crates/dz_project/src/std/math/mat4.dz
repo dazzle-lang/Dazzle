@@ -34,6 +34,69 @@ pub struct Mat4 {
         return Quat::from_axis_angle(axis, angle).to_mat4()
     }
 
+    /// A rotation around the x axis, counter-clockwise looking down it: y turns towards z.
+    /// @param angle how far to turn, in radians
+    pub fn rotation_x(angle: f32) -> Mat4 {
+        let c = angle.cos()
+        let s = angle.sin()
+        let mut m = Mat4::identity()
+        m.cols[1] = Vec4{ x: 0, y: c, z: s, w: 0 }
+        m.cols[2] = Vec4{ x: 0, y: -s, z: c, w: 0 }
+        return m
+    }
+
+    /// A rotation around the y axis, counter-clockwise looking down it: z turns towards x.
+    /// @param angle how far to turn, in radians
+    pub fn rotation_y(angle: f32) -> Mat4 {
+        let c = angle.cos()
+        let s = angle.sin()
+        let mut m = Mat4::identity()
+        m.cols[0] = Vec4{ x: c, y: 0, z: -s, w: 0 }
+        m.cols[2] = Vec4{ x: s, y: 0, z: c, w: 0 }
+        return m
+    }
+
+    /// A rotation around the z axis, counter-clockwise looking down it: x turns towards y.
+    /// @param angle how far to turn, in radians
+    pub fn rotation_z(angle: f32) -> Mat4 {
+        let c = angle.cos()
+        let s = angle.sin()
+        let mut m = Mat4::identity()
+        m.cols[0] = Vec4{ x: c, y: s, z: 0, w: 0 }
+        m.cols[1] = Vec4{ x: -s, y: c, z: 0, w: 0 }
+        return m
+    }
+
+    /// A transform that scales, then rotates, then translates: an object's place in the
+    /// world, `decompose`'s inverse.
+    /// @param translation where it is moved to
+    /// @param rotation how it is turned, a quaternion of length 1
+    /// @param scale how much each axis is stretched
+    pub fn compose(translation: Vec3, rotation: Quat, scale: Vec3) -> Mat4 {
+        let r = rotation.to_mat4()
+        return Mat4{ cols: [
+            r.cols[0] * scale.x,
+            r.cols[1] * scale.y,
+            r.cols[2] * scale.z,
+            Vec4{ x: translation.x, y: translation.y, z: translation.z, w: 1 },
+        ] }
+    }
+
+    /// The translation, rotation and scale `compose` takes, for a matrix made of those
+    /// alone. A mirrored matrix, of negative determinant, has its x scale negative.
+    /// @return `(translation, rotation, scale)`; an axis scaled to 0 leaves the rotation
+    /// what the others say
+    pub fn decompose(&self) -> (Vec3, Quat, Vec3) {
+        let sx = cols[0].xyz().length() * (if self.determinant() < 0 { -1 } else { 1 })
+        let sy = cols[1].xyz().length()
+        let sz = cols[2].xyz().length()
+        let mut r = Mat4::identity()
+        r.cols[0] = if sx == 0 { cols[0] } else { cols[0] / sx }
+        r.cols[1] = if sy == 0 { cols[1] } else { cols[1] / sy }
+        r.cols[2] = if sz == 0 { cols[2] } else { cols[2] / sz }
+        return (cols[3].xyz(), Quat::from_mat4(r), Vec3{ x: sx, y: sy, z: sz })
+    }
+
     /// A perspective projection, for a camera looking down -z. The depth range is
     /// `.MinusOneToOne` for OpenGL and raylib, `.ZeroToOne` for Vulkan, Direct3D, Metal and
     /// SDL3's GPU API (see `DepthRange`). There is no default, because the wrong one still
@@ -120,6 +183,15 @@ pub struct Mat4 {
         }
     }
 
+    /// A column of the matrix: `cols[3]` is the translation.
+    /// @param col which column, 0 to 3; any other panics
+    pub fn col(&self, col: usize, loc: SourceLocation = #location) -> Vec4 {
+        if col > 3 {
+            panic!("column {} of a Mat4, which has 4", col, loc)
+        }
+        return cols[col]
+    }
+
     pub fn transpose(&self) -> Mat4 {
         return Mat4{ cols: [self.row(0), self.row(1), self.row(2), self.row(3)] }
     }
@@ -129,6 +201,14 @@ pub struct Mat4 {
     pub fn transform_point(&self, p: Vec3) -> Vec3 {
         let r = self * Vec4{ x: p.x, y: p.y, z: p.z, w: 1 }
         return Vec3{ x: r.x, y: r.y, z: r.z }
+    }
+
+    /// A point through a projection: transformed, then divided by its `w`, as the GPU does
+    /// to clip space.
+    /// @param p the point
+    pub fn project_point(&self, p: Vec3) -> Vec3 {
+        let r = self * Vec4{ x: p.x, y: p.y, z: p.z, w: 1 }
+        return Vec3{ x: r.x / r.w, y: r.y / r.w, z: r.z / r.w }
     }
 
     /// A direction transformed: rotated and scaled, never translated.
@@ -221,5 +301,42 @@ impl Mul<Vec4> for Mat4 {
 impl Eq for Mat4 {
     fn eq(&self, rhs: &Mat4) -> bool {
         return cols[0] == rhs.cols[0] && cols[1] == rhs.cols[1] && cols[2] == rhs.cols[2] && cols[3] == rhs.cols[3]
+    }
+}
+
+impl Add for Mat4 {
+    type Output = Mat4
+    fn add(&self, rhs: Mat4) -> Mat4 {
+        return Mat4{ cols: [cols[0] + rhs.cols[0], cols[1] + rhs.cols[1], cols[2] + rhs.cols[2], cols[3] + rhs.cols[3]] }
+    }
+}
+
+impl Sub for Mat4 {
+    type Output = Mat4
+    fn sub(&self, rhs: Mat4) -> Mat4 {
+        return Mat4{ cols: [cols[0] - rhs.cols[0], cols[1] - rhs.cols[1], cols[2] - rhs.cols[2], cols[3] - rhs.cols[3]] }
+    }
+}
+
+/// Every element scaled.
+impl Mul<f32> for Mat4 {
+    type Output = Mat4
+    fn mul(&self, rhs: f32) -> Mat4 {
+        return Mat4{ cols: [cols[0] * rhs, cols[1] * rhs, cols[2] * rhs, cols[3] * rhs] }
+    }
+}
+
+/// `2.0 * m` is `m * 2.0`.
+impl Mul<Mat4> for f32 {
+    type Output = Mat4
+    fn mul(&self, rhs: Mat4) -> Mat4 {
+        return rhs * self
+    }
+}
+
+impl Neg for Mat4 {
+    type Output = Mat4
+    fn neg(&self) -> Mat4 {
+        return Mat4{ cols: [-cols[0], -cols[1], -cols[2], -cols[3]] }
     }
 }

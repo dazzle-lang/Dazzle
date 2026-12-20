@@ -4,6 +4,23 @@ pub struct Vec3 {
     pub y: f32 = 0
     pub z: f32 = 0
 
+    /// Every component 0.
+    pub const ZERO: Vec3 = Vec3{ x: 0, y: 0, z: 0 }
+    /// Every component 1.
+    pub const ONE: Vec3 = Vec3{ x: 1, y: 1, z: 1 }
+    /// The x axis.
+    pub const X: Vec3 = Vec3{ x: 1, y: 0, z: 0 }
+    /// The y axis.
+    pub const Y: Vec3 = Vec3{ x: 0, y: 1, z: 0 }
+    /// The z axis.
+    pub const Z: Vec3 = Vec3{ x: 0, y: 0, z: 1 }
+    /// The x axis, the other way.
+    pub const NEG_X: Vec3 = Vec3{ x: -1, y: 0, z: 0 }
+    /// The y axis, the other way.
+    pub const NEG_Y: Vec3 = Vec3{ x: 0, y: -1, z: 0 }
+    /// The z axis, the other way.
+    pub const NEG_Z: Vec3 = Vec3{ x: 0, y: 0, z: -1 }
+
     pub fn dot(&self, rhs: Vec3) -> f32 {
         return x * rhs.x + y * rhs.y + z * rhs.z
     }
@@ -56,12 +73,182 @@ pub struct Vec3 {
         return self - normal * (2 * self.dot(normal))
     }
 
+    /// The angle between this vector and another, in `[0, PI]`.
+    /// @param to the other vector; a zero vector on either side gives 0
+    pub fn angle_to(&self, to: Vec3) -> f32 {
+        return self.cross(to).length().atan2(self.dot(to))
+    }
+
+    /// The angle to turn this vector by around an axis to point along another, in
+    /// `[-PI, PI]`: counter-clockwise looking down the axis is positive.
+    /// @param to the vector it turns to
+    /// @param axis which way round is positive
+    pub fn signed_angle_to(&self, to: Vec3, axis: Vec3) -> f32 {
+        let c = self.cross(to)
+        let angle = c.length().atan2(self.dot(to))
+        if c.dot(axis) < 0 {
+            return -angle
+        }
+        return angle
+    }
+
+    /// Turned around an axis, counter-clockwise looking down it.
+    /// @param axis the axis to turn around; a zero axis turns nothing
+    /// @param angle how far to turn, in radians
+    pub fn rotated(&self, axis: Vec3, angle: f32) -> Vec3 {
+        let k = axis.normalized()
+        let c = angle.cos()
+        let v = Vec3{ x: x, y: y, z: z }
+        return v * c + k.cross(v) * angle.sin() + k * (k.dot(v) * (1 - c))
+    }
+
+    /// Part of the way from this vector towards another along the arc between them: the
+    /// direction turns at a constant speed and the length goes from one to the other.
+    /// @param to the vector it goes towards
+    /// @param t how far: this vector at 0, `to` at 1
+    pub fn slerp(&self, to: Vec3, t: f32) -> Vec3 {
+        let from_len = self.length()
+        let to_len = to.length()
+        if from_len == 0 || to_len == 0 {
+            return self.lerp(to, t)
+        }
+        let a = self / from_len
+        let b = to / to_len
+        let d = a.dot(b).clamp(-1, 1)
+        if d > 0.9995 {
+            return self.lerp(to, t)
+        }
+        // Across from `a`, in the plane of the two; any such direction when they are opposite.
+        let mut across = b - a * d
+        if across.length_squared() < 0.000001 {
+            across = if a.x.abs() < 0.9 {
+                a.cross(Vec3::X)
+            } else {
+                a.cross(Vec3::Y)
+            }
+        }
+        across = across.normalized()
+        let theta = d.acos() * t
+        return (a * theta.cos() + across * theta.sin()) * from_len.lerp(to_len, t)
+    }
+
     pub fn xy(&self) -> Vec2 {
         return Vec2{ x: x, y: y }
     }
 
     pub fn extend(&self, w: f32) -> Vec4 {
         return Vec4{ x: x, y: y, z: z, w: w }
+    }
+
+    pub fn distance_squared(&self, to: Vec3) -> f32 {
+        return (to - self).length_squared()
+    }
+
+    /// Each component held between the two vectors' components.
+    pub fn clamp(&self, lo: Vec3, hi: Vec3) -> Vec3 {
+        return Vec3{ x: x.clamp(lo.x, hi.x), y: y.clamp(lo.y, hi.y), z: z.clamp(lo.z, hi.z) }
+    }
+
+    /// The same direction, no longer than `max`.
+    /// @param max the longest it may be
+    pub fn clamp_length(&self, max: f32) -> Vec3 {
+        let len = self.length()
+        if len <= max || len == 0 {
+            return Vec3{ x: x, y: y, z: z }
+        }
+        return self * (max / len)
+    }
+
+    /// A step of at most `step` towards a point, never past it.
+    /// @param to the point it moves towards
+    /// @param step how far it may move; `to` itself when that is nearer
+    pub fn move_towards(&self, to: Vec3, step: f32) -> Vec3 {
+        let d = to - self
+        let len = d.length()
+        if len <= step || len == 0 {
+            return to
+        }
+        return self + d * (step / len)
+    }
+
+    /// The part of this vector along another: its shadow on the line through `onto`.
+    /// @param onto the direction; a zero vector gives zero
+    pub fn project_onto(&self, onto: Vec3) -> Vec3 {
+        let len2 = onto.length_squared()
+        if len2 == 0 {
+            return Vec3{}
+        }
+        return onto * (self.dot(onto) / len2)
+    }
+
+    /// The part of this vector across another: what `project_onto` leaves.
+    /// @param from the direction it is taken from
+    pub fn reject_from(&self, from: Vec3) -> Vec3 {
+        return self - self.project_onto(from)
+    }
+
+    pub fn floor(&self) -> Vec3 {
+        return Vec3{ x: x.floor(), y: y.floor(), z: z.floor() }
+    }
+
+    pub fn ceil(&self) -> Vec3 {
+        return Vec3{ x: x.ceil(), y: y.ceil(), z: z.ceil() }
+    }
+
+    /// Each component to the nearest whole number, halves away from zero.
+    pub fn round(&self) -> Vec3 {
+        return Vec3{ x: x.round(), y: y.round(), z: z.round() }
+    }
+
+    /// Each component's sign: -1, 0 or 1.
+    pub fn sign(&self) -> Vec3 {
+        return Vec3{ x: x.sign(), y: y.sign(), z: z.sign() }
+    }
+
+    /// `1 / component`, each.
+    pub fn recip(&self) -> Vec3 {
+        return Vec3{ x: 1 / x, y: 1 / y, z: 1 / z }
+    }
+
+    /// Neither infinite nor NaN, any component.
+    pub fn is_finite(&self) -> bool {
+        return x.is_finite() && y.is_finite() && z.is_finite()
+    }
+
+    /// Whether any component is NaN.
+    pub fn is_nan(&self) -> bool {
+        return x.is_nan() || y.is_nan() || z.is_nan()
+    }
+
+    /// Of length 1, to within what rounding leaves.
+    pub fn is_normalized(&self) -> bool {
+        return (self.length_squared() - 1).abs() <= 0.0002
+    }
+
+    /// Whether each component is within `epsilon` of the other's.
+    /// @param rhs the other vector
+    /// @param epsilon the most a component may differ by
+    pub fn approx_eq(&self, rhs: Vec3, epsilon: f32) -> bool {
+        return x.approx_eq(rhs.x, epsilon) && y.approx_eq(rhs.y, epsilon) && z.approx_eq(rhs.z, epsilon)
+    }
+
+    /// Bent through a surface, as light is (GLSL's `refract`); zero where it is reflected
+    /// whole instead.
+    /// @param normal the surface's normal, of length 1, against this vector
+    /// @param eta the ratio of the two sides' refractive indices
+    pub fn refract(&self, normal: Vec3, eta: f32) -> Vec3 {
+        let d = self.dot(normal)
+        let k = 1 - eta * eta * (1 - d * d)
+        if k < 0 {
+            return Vec3{}
+        }
+        return self * eta - normal * (eta * d + k.sqrt())
+    }
+
+    /// Each component towards zero, as `as i32` does; `floor()` or `round()` first for
+    /// another rounding.
+    pub fn to_vec3i(&self) -> Vec3i {
+        return Vec3i{ x: x as i32, y: y as i32, z: z as i32 }
     }
 }
 
@@ -111,5 +298,69 @@ impl Neg for Vec3 {
 impl Eq for Vec3 {
     fn eq(&self, rhs: &Vec3) -> bool {
         return x == rhs.x && y == rhs.y && z == rhs.z
+    }
+}
+
+/// Component by component.
+impl Div for Vec3 {
+    type Output = Vec3
+    fn div(&self, rhs: Vec3) -> Vec3 {
+        return Vec3{ x: x / rhs.x, y: y / rhs.y, z: z / rhs.z }
+    }
+}
+
+/// `2.0 * v` is `v * 2.0`.
+impl Mul<Vec3> for f32 {
+    type Output = Vec3
+    fn mul(&self, rhs: Vec3) -> Vec3 {
+        return rhs * self
+    }
+}
+
+impl AddAssign for Vec3 {
+    fn add_assign(&mut self, rhs: Vec3) {
+        x = x + rhs.x
+        y = y + rhs.y
+        z = z + rhs.z
+    }
+}
+
+impl SubAssign for Vec3 {
+    fn sub_assign(&mut self, rhs: Vec3) {
+        x = x - rhs.x
+        y = y - rhs.y
+        z = z - rhs.z
+    }
+}
+
+impl MulAssign for Vec3 {
+    fn mul_assign(&mut self, rhs: Vec3) {
+        x = x * rhs.x
+        y = y * rhs.y
+        z = z * rhs.z
+    }
+}
+
+impl MulAssign<f32> for Vec3 {
+    fn mul_assign(&mut self, rhs: f32) {
+        x = x * rhs
+        y = y * rhs
+        z = z * rhs
+    }
+}
+
+impl DivAssign for Vec3 {
+    fn div_assign(&mut self, rhs: Vec3) {
+        x = x / rhs.x
+        y = y / rhs.y
+        z = z / rhs.z
+    }
+}
+
+impl DivAssign<f32> for Vec3 {
+    fn div_assign(&mut self, rhs: f32) {
+        x = x / rhs
+        y = y / rhs
+        z = z / rhs
     }
 }

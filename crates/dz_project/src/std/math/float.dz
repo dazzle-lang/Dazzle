@@ -64,4 +64,54 @@ pub trait Float : Number {
     fn to_radians(&self) -> Self
     /// An angle in radians, in degrees.
     fn to_degrees(&self) -> Self
+    /// The hyperbolic sine.
+    fn sinh(&self) -> Self
+    /// The hyperbolic cosine.
+    fn cosh(&self) -> Self
+    /// The hyperbolic tangent.
+    fn tanh(&self) -> Self
+    /// Where this value lies from `a` to `b`, the inverse of `lerp`: 0 at `a`, 1 at `b`,
+    /// and beyond outside them.
+    /// @param a the value that gives 0
+    /// @param b the value that gives 1; equal to `a`, every value gives 0
+    fn inverse_lerp(&self, a: Self, b: Self) -> Self
+    /// This value moved from one range to another: `from_lo` becomes `to_lo` and `from_hi`
+    /// becomes `to_hi`, in a straight line, and beyond outside them.
+    /// @param from_lo the start of the range it is in
+    /// @param from_hi the end of the range it is in; equal to `from_lo`, every value gives `to_lo`
+    /// @param to_lo what `from_lo` becomes
+    /// @param to_hi what `from_hi` becomes
+    fn remap(&self, from_lo: Self, from_hi: Self, to_lo: Self, to_hi: Self) -> Self
+    /// A smooth step: 0 up to `lo`, 1 from `hi`, and an S-curve between, `3t² - 2t³`.
+    /// @param lo where the curve starts rising
+    /// @param hi where it reaches 1
+    fn smoothstep(&self, lo: Self, hi: Self) -> Self
+    /// A step of at most `step` towards a value, never past it.
+    /// @param to the value it moves towards
+    /// @param step how far it may move; `to` itself when that is nearer
+    fn move_towards(&self, to: Self, step: Self) -> Self
+    /// The remainder of dividing by `rhs`, never negative: in `[0, |rhs|)`, where `%` keeps
+    /// the dividend's sign.
+    fn rem_euclid(&self, rhs: Self) -> Self
+    /// Wrapped into a range, as an angle wraps: in `[lo, hi)`, `hi` itself being `lo`.
+    /// @param lo the start of the range
+    /// @param hi the end of the range, not in it; equal to `lo`, every value gives `lo`
+    fn wrap(&self, lo: Self, hi: Self) -> Self
+    /// Back and forth between 0 and `length` as this value grows: 0, up to `length`, down to
+    /// 0 again, every `2 * length`.
+    /// @param length the far end; 0 gives 0
+    fn ping_pong(&self, length: Self) -> Self
+    /// The shortest turn from this angle to another, in radians: in `[-PI, PI)`, whichever
+    /// way round is shorter.
+    /// @param to the angle it turns to
+    fn angle_difference(&self, to: Self) -> Self
+    /// Part of the way from this angle towards another, the short way round.
+    /// @param to the angle it goes towards
+    /// @param t how far: this angle at 0, `to` (or an angle equal to it) at 1
+    fn lerp_angle(&self, to: Self, t: Self) -> Self
+    /// Whether two values are equal to within `epsilon`, as arithmetic rounded twice rarely
+    /// is exactly.
+    /// @param rhs the other value
+    /// @param epsilon the most they may differ by
+    fn approx_eq(&self, rhs: Self, epsilon: Self) -> bool
 }

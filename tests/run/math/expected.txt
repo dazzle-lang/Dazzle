@@ -33,3 +33,36 @@ perspective -1..1 true true
 perspective 0..1 true true
 orthographic true true depth true
 orthographic 0..1 true true true
+inverse_lerp 0.5 0 remap 150
+smoothstep 0.5 0.15625 1 0
+move_towards 3 10 -3
+rem_euclid 3 1 3
+wrap 10 350 2 2
+ping_pong 1 1.5 0
+angles true true true
+approx_eq true false
+hyperbolic 0 1 0
+constants 1 -1 1 1 true
+operators 3 2 12 16 3 4
+assign 3 5 1 0
+distance_squared 25 clamp_length 1.5 2 true move_towards 1.5 2 true
+clamp 1 0 project 2 0 reject 0 3 onto zero true
+reflect 1 1 refract true true
+rounding 1 -2 2 -1 2 -2 1 -1 recip 0.5 0.25
+tests true false true true true
+Vec2 angles true true true perp_dot 1 to_vec2i true
+Vec3 angles true true true true rotated true
+slerp true true true true
+Vec4 1 2 3 2 distance 5 min 2 abs true
+Vec2i 6 -8 1 -2 -8 9 -9 -1
+Vec2i -4 3 2 0 4 25 4
+Vec3i 10 5 -1
+quat true true true arc true true true
+from_mat4 true true true true
+to_euler true true true locked true true axis_angle true true 0
+angle_to true rotate_towards true true lerp true true true
+quat operators true true true
+rotation_xyz true true true true
+compose true decompose true true true mirrored true true
+col true project_point true true
+mat operators true true true true

@@ -25,7 +25,8 @@ impl Gen<'_> {
                 let libm = |base: &str| format!("{base}{suffix}");
                 let simple = match name {
                     "sqrt" | "floor" | "ceil" | "round" | "trunc" | "sin" | "cos" | "tan"
-                    | "asin" | "acos" | "atan" | "exp" | "log2" | "log10" => Some(libm(name)),
+                    | "asin" | "acos" | "atan" | "exp" | "log2" | "log10" | "sinh" | "cosh"
+                    | "tanh" => Some(libm(name)),
                     "abs" => Some(libm("fabs")),
                     "ln" => Some(libm("log")),
                     "atan2" => Some(libm("atan2")),
@@ -58,17 +59,58 @@ impl Gen<'_> {
                     "max" => "return x < a ? a : x;".to_owned(),
                     "clamp" => "return x < a ? a : (b < x ? b : x);".to_owned(),
                     "to_f64" => "return (double)x;".to_owned(),
+                    // T-0753: the frameworks' scalar helpers. An empty range, `a == b`,
+                    // gives a number rather than a division by zero.
+                    "inverse_lerp" => "return a == b ? 0 : (x - a) / (b - a);".to_owned(),
+                    "remap" => "return c + (d - c) * (a == b ? 0 : (x - a) / (b - a));".to_owned(),
+                    "smoothstep" => format!(
+                        "if (a == b) {{ return x < a ? 0 : 1; }}
+    {c} t = (x - a) / (b - a);
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    return t * t * (3 - 2 * t);"
+                    ),
+                    "move_towards" => {
+                        format!("return fabs{suffix}(a - x) <= b ? a : x + (a > x ? b : -b);")
+                    }
+                    "rem_euclid" => format!(
+                        "{c} r = fmod{suffix}(x, a);
+    return r < 0 ? r + fabs{suffix}(a) : r;"
+                    ),
+                    "wrap" => format!(
+                        "{c} range = b - a;
+    if (range == 0) {{ return a; }}
+    {c} r = fmod{suffix}(x - a, range);
+    if (r < 0) {{ r += range; }}
+    return a + r;"
+                    ),
+                    "ping_pong" => format!(
+                        "if (a == 0) {{ return 0; }}
+    {c} r = fmod{suffix}(x, 2 * a);
+    if (r < 0) {{ r += 2 * a; }}
+    return a - fabs{suffix}(r - a);"
+                    ),
+                    // Godot's: the difference wrapped into `[-PI, PI)` whichever way round.
+                    "angle_difference" => format!(
+                        "{c} d = fmod{suffix}(a - x, ({c})6.283185307179586);
+    return fmod{suffix}(2 * d, ({c})6.283185307179586) - d;"
+                    ),
+                    "lerp_angle" => format!(
+                        "{c} d = fmod{suffix}(a - x, ({c})6.283185307179586);
+    return x + (fmod{suffix}(2 * d, ({c})6.283185307179586) - d) * b;"
+                    ),
+                    "approx_eq" => format!("return fabs{suffix}(x - a) <= b;"),
                     _ => return None,
                 };
                 let ret = match name {
-                    "is_nan" | "is_finite" => "bool",
+                    "is_nan" | "is_finite" | "approx_eq" => "bool",
                     "to_f64" => "double",
                     _ => c,
                 };
                 let params = match operands.len() {
                     1 => format!("{c} x"),
                     2 => format!("{c} x, {c} a"),
-                    _ => format!("{c} x, {c} a, {c} b"),
+                    3 => format!("{c} x, {c} a, {c} b"),
+                    _ => format!("{c} x, {c} a, {c} b, {c} c, {c} d"),
                 };
                 let f = self.num_helper(&format!("dz_num_{name}_{t}"), ret, &params, &body);
                 Some(Expr::call(f, operands))

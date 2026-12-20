@@ -1,0 +1,15 @@
+// expect: DZ0514
+//
+// A number on the left of a struct goes through the number's implementation for it,
+// `impl Mul<Vec2> for f32` (spec §11.2, D-0087, T-0753). Where there is none, `*` on the
+// struct is refused, as it always was: nothing makes the number a `Mul<P>`.
+
+struct P {
+    pub x: f32 = 0
+}
+
+fn main() {
+    let p = P{ x: 1 }
+    let q = 2.0 * p
+    println!("{}", q.x)
+}

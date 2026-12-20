@@ -148,7 +148,12 @@ values are not ordered.
 
 A type may implement one operator trait at several arguments, one `impl` each. The right
 operand's type picks the implementation: an exact match first, then the type an untyped
-literal would default to. Each implementation chooses its own associated types:
+literal would default to. A compound assignment is chosen the same way, so the `2` of
+`v *= 2` is the `f32` of `MulAssign<f32>` where `MulAssign<Vec2>` is implemented too. A
+number on the left of a struct, `2.0 * v`, is the number's implementation for that struct,
+`impl Mul<Vec2> for f32`, which the struct's module may write (§7.6); an untyped number
+there takes the type of the one number that has such an implementation. Each
+implementation chooses its own associated types:
 
 ```dz
 impl Mul<f32> for Vec2 {

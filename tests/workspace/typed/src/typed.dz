@@ -732,6 +732,39 @@ fn vector_arithmetic(a: Vec2, b: Vec2) -> Vec2 {
     return a + b * 3
 }
 
+// §11.2, D-0087: `Vec2`'s module may implement `Mul<Vec2>` for `f32`, and the number on the
+// left then goes through it; an untyped one takes `f32` from it (T-0753).
+impl Mul<Vec2> for f32 {
+    type Output = Vec2
+
+    fn mul(&self, rhs: Vec2) -> Vec2 {
+        return rhs * self
+    }
+}
+
+// Two implementations of one compound assignment: the right operand's type picks one, and an
+// untyped `3` is the `f32` of `MulAssign<f32>`, as in `b * 3` (T-0753).
+impl MulAssign<f32> for Vec2 {
+    fn mul_assign(&mut self, rhs: f32) {
+        x = x * rhs
+        y = y * rhs
+    }
+}
+
+impl MulAssign for Vec2 {
+    fn mul_assign(&mut self, rhs: Vec2) {
+        x = x * rhs.x
+        y = y * rhs.y
+    }
+}
+
+fn scalar_on_the_left(a: Vec2, k: f32) -> Vec2 {
+    let mut v = 2 * a + k * a
+    v *= 3
+    v *= a
+    return v
+}
+
 // `std::Ord` names the same trait through the standard library's key (spec §3.2).
 // `T` may own memory, so returning one moves it, as for any value that is not plain data,
 // and the result says where it lives (spec §6.4, §8.2, D-0097): a generic body is checked

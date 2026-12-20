@@ -3,6 +3,19 @@ pub struct Vec2i {
     pub x: i32 = 0
     pub y: i32 = 0
 
+    /// Every component 0.
+    pub const ZERO: Vec2i = Vec2i{ x: 0, y: 0 }
+    /// Every component 1.
+    pub const ONE: Vec2i = Vec2i{ x: 1, y: 1 }
+    /// The x axis.
+    pub const X: Vec2i = Vec2i{ x: 1, y: 0 }
+    /// The y axis.
+    pub const Y: Vec2i = Vec2i{ x: 0, y: 1 }
+    /// The x axis, the other way.
+    pub const NEG_X: Vec2i = Vec2i{ x: -1, y: 0 }
+    /// The y axis, the other way.
+    pub const NEG_Y: Vec2i = Vec2i{ x: 0, y: -1 }
+
     pub fn to_vec2(&self) -> Vec2 {
         return Vec2{ x: x as f32, y: y as f32 }
     }
@@ -10,6 +23,32 @@ pub struct Vec2i {
     /// Steps along the axes between the two: `|dx| + |dy|`.
     pub fn manhattan(&self, to: Vec2i) -> i32 {
         return (to.x - x).abs() + (to.y - y).abs()
+    }
+
+    pub fn min(&self, rhs: Vec2i) -> Vec2i {
+        return Vec2i{ x: x.min(rhs.x), y: y.min(rhs.y) }
+    }
+
+    pub fn max(&self, rhs: Vec2i) -> Vec2i {
+        return Vec2i{ x: x.max(rhs.x), y: y.max(rhs.y) }
+    }
+
+    /// Each component held between the two vectors' components.
+    pub fn clamp(&self, lo: Vec2i, hi: Vec2i) -> Vec2i {
+        return Vec2i{ x: x.clamp(lo.x, hi.x), y: y.clamp(lo.y, hi.y) }
+    }
+
+    pub fn abs(&self) -> Vec2i {
+        return Vec2i{ x: x.abs(), y: y.abs() }
+    }
+
+    pub fn length_squared(&self) -> i32 {
+        return x * x + y * y
+    }
+
+    /// Steps between the two where a diagonal step counts as one: the largest `|d|`.
+    pub fn chebyshev(&self, to: Vec2i) -> i32 {
+        return (to.x - x).abs().max((to.y - y).abs())
     }
 }
 
@@ -50,5 +89,50 @@ impl Eq for Vec2i {
 impl Hash for Vec2i {
     fn hash(&self) -> u64 {
         return hash_combine(x.hash(), y.hash())
+    }
+}
+
+/// Component by component.
+impl Mul for Vec2i {
+    type Output = Vec2i
+    fn mul(&self, rhs: Vec2i) -> Vec2i {
+        return Vec2i{ x: x * rhs.x, y: y * rhs.y }
+    }
+}
+
+/// Towards zero, as `/` on `i32` is; by zero panics.
+impl Div<i32> for Vec2i {
+    type Output = Vec2i
+    fn div(&self, rhs: i32) -> Vec2i {
+        return Vec2i{ x: x / rhs, y: y / rhs }
+    }
+}
+
+/// `2 * v` is `v * 2`.
+impl Mul<Vec2i> for i32 {
+    type Output = Vec2i
+    fn mul(&self, rhs: Vec2i) -> Vec2i {
+        return rhs * self
+    }
+}
+
+impl AddAssign for Vec2i {
+    fn add_assign(&mut self, rhs: Vec2i) {
+        x = x + rhs.x
+        y = y + rhs.y
+    }
+}
+
+impl SubAssign for Vec2i {
+    fn sub_assign(&mut self, rhs: Vec2i) {
+        x = x - rhs.x
+        y = y - rhs.y
+    }
+}
+
+impl MulAssign<i32> for Vec2i {
+    fn mul_assign(&mut self, rhs: i32) {
+        x = x * rhs
+        y = y * rhs
     }
 }
