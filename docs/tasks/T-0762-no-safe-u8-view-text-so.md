@@ -2,7 +2,7 @@
 id: T-0762
 title: No safe `&[]u8` view of a text, so `File::write` cannot be given text
 milestone: none
-status: open
+status: done
 kind: feature
 area: stdlib
 ---
@@ -42,3 +42,15 @@ fail, so it has no `get_` form.
 `str` both have it), in `std`, with its `in` tie so the view dies with the text. Doc
 comment, a test, and `dz api` shows it. Compiler work only (`docs/log/`), no language
 change.
+
+## Done (2026-12-20)
+
+`fn as_bytes(&self) -> &[]u8 in self@*` on `Text` (`std/text/text.dz`), so `String` and `str`
+both have it; the view dies with the text, and is only read. `tests/run/utf8` sums a
+`String`'s and reads a literal's. The tour's text section names it.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| the method | `crates/dz_project/src/std/text/text.dz`, `Text::as_bytes` |

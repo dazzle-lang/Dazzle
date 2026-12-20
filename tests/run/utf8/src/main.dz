@@ -73,4 +73,12 @@ fn main() {
         made.push(char::from_u32(n) or '?')
     }
     println!("from_u32 {} {}", made.as_str(), made.len())
+
+    // Text's bytes, as a view, for what takes bytes (T-0762): a `String` and a `&str` alike.
+    let line = String("é!")
+    let mut sum: u32 = 0
+    for b in line.as_bytes() {
+        sum += b as u32
+    }
+    println!("as_bytes {} {} {}", line.as_bytes().len, sum, "✓".as_bytes()[0])
 }

@@ -55,6 +55,12 @@ pub trait Text {
         return self.text().byte_len == 0
     }
 
+    /// The text's bytes, its UTF-8, as a view: what a function that takes bytes is given,
+    /// `file.write(line.as_bytes())`. It is only read, so the text stays valid UTF-8.
+    fn as_bytes(&self) -> &[]u8 in self@* {
+        return self.text() as &[]u8
+    }
+
     /// A byte of the UTF-8, which may be part of a character; a panic past the end.
     /// @param i which byte, counting from 0
     fn byte(&self, i: usize, loc: SourceLocation = #location) -> u8 {

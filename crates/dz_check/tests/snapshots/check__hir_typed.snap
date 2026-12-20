@@ -29997,6 +29997,13 @@ body method Text::is_empty -> bool
           call-method Text::text: &str
             local _0 self: Text
         int 0: usize
+body method Text::as_bytes -> &[]u8
+  param _0 self: Text
+  block
+    return: !
+      cast: &[]u8
+        call-method Text::text: &str
+          local _0 self: Text
 body method Text::byte -> u8
   param _0 self: Text
   param _1 i: usize
