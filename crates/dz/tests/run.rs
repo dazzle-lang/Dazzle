@@ -7322,3 +7322,55 @@ fn a_web_build_has_threads_only_when_it_starts_one() {
     assert!(out.stdout.is_empty(), "main ran: {}", String::from_utf8_lossy(&out.stdout));
     let _ = std::fs::remove_dir_all(&threaded);
 }
+
+/// A header type two imports both define, the inner binding's own and the outer one's by
+/// `#include`, is the inner binding's, whose recipe imports the header and whose `native`
+/// is public (T-0754): raygui's
+/// header includes raylib's, and raylib's binding's `pub fn matrix_to_c(v: Mat4) ->
+/// native::Matrix` was refused as exposing raygui's private dependency, since the outer
+/// import, first in module order, had been made the type's owner.
+#[test]
+fn a_header_type_is_the_binding_s_whose_header_it_is() {
+    let dir = std::env::temp_dir().join("dz_shared_header_owner");
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = |path: &str, text: &str| {
+        let p = dir.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    file(
+        "inner/dazzle.toml",
+        "[module]\nname = \"inner\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nnative = { cpp = \"inner\", pub = true }\n\n[build]\noutput = \"static-lib\"\n\n\
+         [cpp.libs.inner]\nroot = \".\"\ninclude_dirs = [\"include\"]\nimport = [\"inner.h\"]\n\
+         keeps = []\n",
+    );
+    file("inner/include/inner.h", "typedef struct { float x; float y; } Thing;\n");
+    file(
+        "inner/src/lib.dz",
+        "pub fn thing(x: f32) -> native::Thing {\n    return native::Thing{ x: x, y: 0.0 }\n}\n",
+    );
+    file(
+        "outer/dazzle.toml",
+        "[module]\nname = \"outer\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\ninner = { path = \"../inner\", pub = true }\n\
+         native = { cpp = \"outer\" }\n\n[build]\noutput = \"static-lib\"\n\n\
+         [cpp.libs.outer]\nroot = \".\"\ninclude_dirs = [\"include\"]\nuses = [\"inner\"]\n\
+         import = [\"outer.h\"]\nkeeps = []\n",
+    );
+    file("outer/include/outer.h", "#include \"inner.h\"\nfloat thing_x(Thing t);\n");
+    file(
+        "outer/src/lib.dz",
+        "#[main_thread]\npub fn x_of(x: f32) -> f32 {\n    return native::thing_x(inner::thing(x))\n}\n",
+    );
+    let out =
+        Command::new(dz()).args(["check", dir.join("outer").to_str().unwrap()]).output().unwrap();
+    let said =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return; // no libclang here
+    }
+    assert!(out.status.success() && !said.contains("DZ0311"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

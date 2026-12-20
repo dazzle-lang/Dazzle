@@ -223,6 +223,7 @@ fn their_types(
     // The headers a binding the project depends on reads: one the project imports itself,
     // beside this one, is not another binding's, and its declarations stay here.
     let mut files: HashSet<PathBuf> = HashSet::new();
+    let mut imports: HashSet<ModuleId> = HashSet::new();
     let root = ws.module(ws.root);
     for d in root.deps.iter().filter(|d| !d.implicit && d.module != ws.prelude) {
         if ws.module(d.module).foreign.is_some() {
@@ -230,6 +231,7 @@ fn their_types(
         }
         for m in ws.reachable(d.module) {
             if let Some(f) = ws.module(m).foreign.as_ref().filter(|_| m != this) {
+                imports.insert(m);
                 files.extend(f.header.files.iter().map(|p| p.canonicalize().unwrap_or(p.clone())));
             }
         }
@@ -254,9 +256,14 @@ fn their_types(
         .collect();
     let manifest = std::fs::read_to_string(root_dir.join("dazzle.toml")).unwrap_or_default();
     let mut used: HashSet<&str> = HashSet::new();
+    // A type both imports declare is one symbol, the import's whose own header defines it
+    // (`dz_resolve`'s `unify_foreign_types`): `Rectangle` is the raylib binding's import's.
     let syms: Vec<SymbolId> = (0..g.res.symbols.len() as u32)
         .map(SymbolId)
-        .filter(|s| g.res.symbol(*s).module == this && g.elsewhere.contains(g.name(*s)))
+        .filter(|s| {
+            let at = g.res.symbol(*s).module;
+            (at == this || imports.contains(&at)) && g.elsewhere.contains(g.name(*s))
+        })
         .collect();
     for s in syms {
         let name = g.name(s).to_owned();
@@ -701,10 +708,12 @@ impl Gen<'_> {
     }
 
     fn generate(&mut self, key: &str, recipe: &str, recipe_text: &str) -> Binding {
-        // The header's declarations, in its order.
+        // The header's declarations, in its order, and another binding's copies, whose
+        // conversions are this one's: a type both imports declare is the other import's
+        // symbol (`their_types`).
         let mut syms: Vec<SymbolId> = (0..self.res.symbols.len() as u32)
             .map(SymbolId)
-            .filter(|s| self.res.symbol(*s).module == self.module)
+            .filter(|s| self.res.symbol(*s).module == self.module || self.own.contains_key(s))
             .collect();
         syms.sort_by_key(|s| self.res.symbol(*s).span.start);
         for &s in &syms {

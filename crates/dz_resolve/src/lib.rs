@@ -1419,13 +1419,17 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
 /// C++ has one type per qualified name in a program, so `::SDL_Window` is the same type in
 /// SDL's own header and in ImGui's backend header, which only declares it to take a
 /// pointer. Each import still reads it, and gets a symbol of its own; this makes every
-/// one of them the **canonical** symbol: the first import, in module order, that defines
-/// the type rather than only declaring it, or the first to declare it when none defines
-/// it. A pointer from one library then passes to the other with no cast.
+/// one of them the **canonical** symbol: the import whose own header, one its recipe
+/// names, defines the type; else the first import, in module order, that defines it rather
+/// than only declaring it; else the first to declare it. raygui's header includes raylib's,
+/// so both imports define `Matrix`, and it is raylib's import's, the module that carries its
+/// recipe (spec §15.1), whichever of the two comes first: a binding over raylib's names it
+/// as raylib's, and a `pub` function of raylib's binding that takes one is no other
+/// module's (T-0754). A pointer from one library then passes to the other with no cast.
 fn unify_foreign_types(r: &mut Resolution, ws: &Workspace) {
     use dz_project::cppimport::DeclKind;
-    // Each C++ path's symbols, the defining one first if there is one.
-    let mut by_path: HashMap<String, Vec<(SymbolId, bool)>> = HashMap::new();
+    // Each C++ path's symbols, with whether the import defines it, and in its own header.
+    let mut by_path: HashMap<String, Vec<(SymbolId, bool, bool)>> = HashMap::new();
     for module in ws.modules() {
         let Some(f) = &module.foreign else { continue };
         for (index, d) in f.header.decls.iter().enumerate() {
@@ -1434,8 +1438,13 @@ fn unify_foreign_types(r: &mut Resolution, ws: &Workspace) {
                 DeclKind::Enum { .. } => true,
                 _ => continue,
             };
+            let own = f
+                .header
+                .files
+                .get(d.loc.file as usize)
+                .is_some_and(|file| f.header.paths.contains(file));
             let Some(id) = r.foreign_decl.get(&(module.id, index)).copied() else { continue };
-            by_path.entry(d.cpp.clone()).or_default().push((id, defines));
+            by_path.entry(d.cpp.clone()).or_default().push((id, defines, own));
         }
     }
     let mut to: HashMap<SymbolId, SymbolId> = HashMap::new();
@@ -1443,8 +1452,13 @@ fn unify_foreign_types(r: &mut Resolution, ws: &Workspace) {
         if syms.len() < 2 {
             continue;
         }
-        let canonical = syms.iter().find(|(_, defines)| *defines).unwrap_or(&syms[0]).0;
-        for (id, _) in syms {
+        let canonical = syms
+            .iter()
+            .find(|(_, defines, own)| *defines && *own)
+            .or_else(|| syms.iter().find(|(_, defines, _)| *defines))
+            .unwrap_or(&syms[0])
+            .0;
+        for (id, _, _) in syms {
             if id != canonical {
                 to.insert(id, canonical);
             }
