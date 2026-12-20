@@ -447,7 +447,7 @@ milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (7 open)
+## M7b — Full C and C++ interop (8 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
@@ -456,6 +456,7 @@ milestones' open tasks come after.
 - **[T-0732](tasks/T-0732-raylib-cgltf-bindings-give-several-ways.md)** The raylib and cgltf bindings give several ways to do one thing, and models' materials cannot be changed through what reads them · feature, interop
 - **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
 - **[T-0755](tasks/T-0755-with-no-compiler-named-examples-imgui.md)** With no compiler named, examples/imgui fails on Windows: libclang cannot read SDL 2's installed headers · bug, interop
+- **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
@@ -497,12 +498,13 @@ milestones' open tasks come after.
 - **[T-0515](tasks/T-0515-profiler-lock-waits-thread-start-costs.md)** Profiler: lock waits, thread start costs, drops per type · feature, tooling
 - **[T-0516](tasks/T-0516-profiler-asyncify-cost-per-frame-on.md)** Profiler: Asyncify's cost per frame on the web · feature, tooling
 
-## M15 — `dz bench`, and the C++ comparison (4 open)
+## M15 — `dz bench`, and the C++ comparison (5 open)
 
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 - **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
 - **[T-0525](tasks/T-0525-why-ecs-in-dazzle-first-ran.md)** Why an ECS in Dazzle first ran 1.6x Goose's time, and what is left to look at · feature, bench
 - **[T-0758](tasks/T-0758-edit-build-on-windows-6-5.md)** An edit's build on Windows is 6.5 s with C++ libraries, of which about 1.2 s is compiling · feature, tooling
+- **[T-0765](tasks/T-0765-c-library-wrappers-are-compiled-with.md)** A C++ library's wrappers are compiled with one parse of its headers, not one per unit · feature, tooling
 
 ## M16 — Packages: dependencies that are fetched (2 open)
 
