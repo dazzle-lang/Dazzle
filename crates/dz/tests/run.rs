@@ -6113,7 +6113,9 @@ fn a_library_is_built_with_the_cpp_of_what_its_module_depends_on() {
     .unwrap();
     std::fs::write(
         dir.join("cfg/c/cfg.h"),
-        "#pragma once\n#ifndef CFG_SIZE\n#error CFG_SIZE is the cfg module's to say\n#endif\nstatic inline int cfg_size(void) { return CFG_SIZE; }\n",
+        // No apostrophe in the `#error`: GCC lexes the skipped line too, and a lone `'` is
+        // a warning there, an error under CI's `-Werror`.
+        "#pragma once\n#ifndef CFG_SIZE\n#error CFG_SIZE is said by the cfg module\n#endif\nstatic inline int cfg_size(void) { return CFG_SIZE; }\n",
     )
     .unwrap();
     std::fs::write(
