@@ -2,7 +2,7 @@
 id: T-0763
 title: The imgui binding has no font config (merge mode, glyph ranges) and no mouse wheel or mouse delta
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -51,3 +51,19 @@ float burden_im_mouse_delta_x(void) { return ImGui::GetIO().MouseDelta.x; }
 - In the shim: one `dzim_` function for the font and a read of the two `ImGuiIO` fields.
   The ranges must outlive the atlas build, as ImGui requires.
 - A tagged release after it, so a project's `version = "0.1.x"` gets it.
+
+## Done (2026-12-20)
+
+In `dazzle-lang/imgui`, commit `b433818`, version 0.2.0, not pushed or tagged yet:
+`FontConfig` (merge, pixel snap, oversampling, glyph offset, min and max advance, glyph ranges
+as `&[]u32` pairs, copied by the shim and freed when the `Context` drops), taken by
+`add_font_from_file` and `add_font_from_memory` as a defaulted last argument;
+`mouse_delta()` and `mouse_wheel()` as `Vec2`s. What ImGui would assert on, ranges that are
+not pairs or past U+FFFF, oversampling past 8, a merge with no font to go into, is an error
+instead, and a font file that cannot be read is the error the docs promised rather than an
+abort. Five tests over ImGui's ProggyClean, checked in with its licence; 55 pass with gcc
+and clang under `-Werror`.
+
+Git dependencies pin one tag, so `imgui-sdl2` and `imgui-opengl3`, which pin imgui 0.1.0,
+need releases over 0.2.0 before a program on them can use it. Found doing it: T-0764,
+`&[1, 2]` refused where a `&[]u32` is wanted.
