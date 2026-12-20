@@ -41,9 +41,7 @@ and the site's interop pages name it.
 `dazzle-lang/sdl2` is published. `v0.1.0` is tagged (green on all four CI rows). `0.2.0`,
 pushed as `49033c6`, makes its points `std`'s vectors (spec r297: `SDL_FPoint` is `Vec2`,
 `SDL_Point` is `Vec2i`) and hands every slice to SDL uncopied, which `layouts_are_sdl_s`
-holds; it is **not tagged yet**: tag `v0.2.0` once its CI run (50570428658) is green on all
-four rows (`gh run list -R dazzle-lang/sdl2`), `git -C ../sdl2 tag -a v0.2.0 -m "…" && git
--C ../sdl2 push origin v0.2.0`. `examples/imgui` depends on `0.2.0`.
+holds; it is tagged `v0.2.0`, green on all four rows. `examples/imgui` depends on `0.2.0`.
 
 The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
 `imgui-example` of the checkout at `~/Documents/rustprojects/Dazzle` (not pushed):

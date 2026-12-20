@@ -24,23 +24,18 @@ three in `every_example_builds`.
 
 ## Where it stands (2026-12-20)
 
-- **`dazzle-lang/imgui-opengl3`** is published (`Renderer`, a test that builds and links
-  the backend, README, CI), on `imgui` 0.1.0 by git. **Not tagged yet**: tag `v0.1.0` once
-  its first CI run (50570603251) is green on all four rows.
-- **imgui-sdl2** is written at `~/Documents/rustprojects/imgui-sdl2`, **not committed nor
-  published**: `Platform` (`for_opengl`, `for_other`, `new_frame`, `process_event`,
-  `poll_event`, gamepad and mouse-capture modes), a test on SDL's dummy driver, README, CI
-  (which also runs `examples/opengl3` five frames under Xvfb on Linux), and that example.
-  Its manifests still name `path` dependencies. Once sdl2 `v0.2.0` and imgui-opengl3 `v0.1.0`
-  are tagged: in `dazzle.toml`, `imgui = { git = "https://github.com/dazzle-lang/imgui",
-  version = "0.1.0", pub = true }` and `sdl = { git = "https://github.com/dazzle-lang/sdl2",
-  version = "0.2.0", pub = true }`; in `examples/opengl3/dazzle.toml`, `sdl`, `imgui` and
-  `imgui_opengl3` by git (0.2.0, 0.1.0, 0.1.0) and `imgui_sdl2 = { path = "../.." }`; `rm -rf
-  build examples/opengl3/build`, `dz test .` and `dz build examples/opengl3` (which write the
-  `dazzle.lock` files, committed as sdl2's are), then `git add -A && git commit`, `gh repo
-  create dazzle-lang/imgui-sdl2 --public --description "Dear ImGui's SDL 2 platform for
-  Dazzle" --homepage https://dazzle-lang.github.io --source . --push`, and tag `v0.1.0` once
-  its CI is green.
+- **`dazzle-lang/imgui-opengl3`** is published and tagged `v0.1.0` (`Renderer`, a test
+  that builds and links the backend, README, CI), on `imgui` 0.1.0 by git, green on all
+  four rows.
+- **`dazzle-lang/imgui-sdl2`** is published, on sdl2 0.2.0 and imgui 0.1.0 by git:
+  `Platform` (`for_opengl`, `for_other`, `new_frame`, `process_event`, `poll_event`, gamepad
+  and mouse-capture modes), a test on SDL's dummy driver, README, CI (which also runs
+  `examples/opengl3` five frames under Xvfb on Linux), and that example. **Not tagged yet**:
+  tag `v0.1.0` once its first CI run (50571593114) is green on all four rows (`gh run view
+  50571593114 -R dazzle-lang/imgui-sdl2`), from its checkout at
+  `~/Documents/rustprojects/imgui-sdl2` or a fresh clone: `git tag -a v0.1.0 -m "Dear ImGui's
+  SDL 2 platform for Dazzle, 0.1.0" && git push origin v0.1.0`. If the Xvfb step fails, Mesa's
+  software GL on the runner is the first suspect: the same example ran on a real display.
 - Both ran together on the real display (see below).
 
 The Dazzle side of T-0740 to T-0742 is written and committed on the local branch
