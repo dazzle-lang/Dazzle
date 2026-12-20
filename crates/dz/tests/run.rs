@@ -6092,6 +6092,52 @@ fn a_class_two_imports_read_keeps_each_recipe_s_word_on_it() {
     assert!(!stderr.contains("error["), "{stderr}");
 }
 
+/// A library is built with the `[cpp]` of every module its module depends on (spec §15.1,
+/// T-0749): `cfg`'s define says what `cfg.h` means, and `user`'s source, which includes it,
+/// is built with it, as the program's C is. Before T-0749 only `user`'s own module's `[cpp]`
+/// reached it, and ImGui's backends, built in modules of their own, laid out ImGui's structs
+/// otherwise than ImGui did.
+#[test]
+fn a_library_is_built_with_the_cpp_of_what_its_module_depends_on() {
+    let dir = scratch(
+        "dz_lib_dep_cpp",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\ncfg = { path = \"cfg\" }\nuser = { cpp = \"user\" }\n\n[cpp.libs.user]\ninclude_dirs = [\".\"]\nsources = [\"user.c\"]\nimport = [\"user.h\"]\nkeeps = []\n",
+        "fn main() {\n    println!(\"{} {}\", user::user_size(), cfg::size())\n}\n",
+    );
+    std::fs::create_dir_all(dir.join("cfg/src")).unwrap();
+    std::fs::create_dir_all(dir.join("cfg/c")).unwrap();
+    std::fs::write(
+        dir.join("cfg/dazzle.toml"),
+        "[module]\nname = \"cfg\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnative = { cpp = \"cfg\" }\n\n[cpp]\ninclude_dirs = [\"c\"]\ndefines = [\"CFG_SIZE=7\"]\n\n[cpp.libs.cfg]\ninclude_dirs = [\"c\"]\nimport = [\"cfg.h\"]\nkeeps = []\nthread_safe = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("cfg/c/cfg.h"),
+        "#pragma once\n#ifndef CFG_SIZE\n#error CFG_SIZE is the cfg module's to say\n#endif\nstatic inline int cfg_size(void) { return CFG_SIZE; }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("cfg/src/cfg.dz"),
+        "pub fn size() -> i32 {\n    return native::cfg_size()\n}\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("user.h"), "#pragma once\nint user_size(void);\n").unwrap();
+    std::fs::write(
+        dir.join("user.c"),
+        "#include \"cfg.h\"\n#include \"user.h\"\nint user_size(void) { return cfg_size() * 2; }\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(normalise(&stdout), "14 7");
+}
+
 /// A recipe's `same_thread` names a function the header declares or a field holding a
 /// callback (spec §15.1, D-0151): a misspelt one is an error, each.
 #[test]

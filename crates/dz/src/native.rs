@@ -127,6 +127,16 @@ pub fn build_libraries(
             // The library's own entries come after, so they win where the two disagree.
             args.extend(module.cpp.defines.iter().map(|d| define(cxx, d)));
             args.extend(module.cpp.include_dirs.iter().map(|d| include_dir(cxx, d)));
+            // And the `[cpp]` of every module it depends on, which says what the headers its
+            // sources include mean, there as everywhere: ImGui's OpenGL 3 backend, built in
+            // imgui-opengl3's manifest, includes the `imgui.h` the imgui binding's
+            // `IMGUI_USER_CONFIG` configures, and built without it laid `ImGuiIO` out
+            // otherwise than ImGui did (spec §15.1, T-0749).
+            for m in ws.reachable(module.id).into_iter().filter(|m| *m != module.id) {
+                let cpp = &ws.module(m).cpp;
+                args.extend(cpp.defines.iter().map(|d| define(cxx, d)));
+                args.extend(cpp.include_dirs.iter().map(|d| include_dir(cxx, d)));
+            }
             args.extend(lib.defines.iter().map(|d| define(cxx, d)));
             args.extend(lib.include_dirs.iter().map(|d| include_dir(cxx, d)));
             // `uses`: the recipes whose headers this one includes — their include dirs,
