@@ -443,13 +443,18 @@ milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (5 open)
+## M7b — Full C and C++ interop (10 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
 - **[T-0732](tasks/T-0732-raylib-cgltf-bindings-give-several-ways.md)** The raylib and cgltf bindings give several ways to do one thing, and models' materials cannot be changed through what reads them · feature, interop
+- **[T-0740](tasks/T-0740-sdl2-binding-dazzle-lang-sdl2.md)** SDL2's binding, dazzle-lang/sdl2 · feature, interop
+- **[T-0741](tasks/T-0741-dear-imgui-core-binding-dazzle-lang.md)** Dear ImGui's core binding, dazzle-lang/imgui, with no backend · feature, interop
+- **[T-0742](tasks/T-0742-imgui-sdl2-opengl-3-backends-dazzle.md)** ImGui's SDL2 and OpenGL 3 backends, dazzle-lang/imgui-sdl2 and imgui-opengl3 · feature, interop
+- **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
+- **[T-0744](tasks/T-0744-c-struct-literal-with-array-field.md)** A C struct literal with an array field emits C that does not compile · bug, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 
