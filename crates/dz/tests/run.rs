@@ -1392,19 +1392,32 @@ fn every_example_builds() {
 /// it is a change to `dz` that would break it.
 #[test]
 fn the_raylib_binding_checks_and_passes_its_tests() {
+    binding_checks_and_passes_its_tests("examples/raylib", "https://github.com/dazzle-lang/raylib");
+}
+
+/// Dear ImGui's binding, `dazzle-lang/imgui` at the commit `examples/imgui` pins, as raylib's
+/// (T-0741): its tests run frames headless, with no backend.
+#[test]
+fn the_imgui_binding_checks_and_passes_its_tests() {
+    binding_checks_and_passes_its_tests("examples/imgui", "https://github.com/dazzle-lang/imgui");
+}
+
+/// The binding at `url`, at the commit the example at `example` pins, checks with nothing but
+/// what awaits review, and `dz test` passes on it, in a copy so its build is not written into
+/// the cache.
+fn binding_checks_and_passes_its_tests(example: &str, url: &str) {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let example = repo_root().join("examples/raylib");
+    let example = repo_root().join(example);
     let out = Command::new(dz()).args(["fetch", example.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "dz fetch failed\n{}", String::from_utf8_lossy(&out.stderr));
-    let url = "https://github.com/dazzle-lang/raylib";
     let pins = locked(&example);
     let (_, commit) = pins.iter().find(|(u, _)| u == url).expect("the example pins the binding");
     let checkout = dz_project::fetch::checkout_dir(url, commit).unwrap();
-    // A copy, so its build is not written into the cache.
-    let dir = std::env::temp_dir().join(format!("dz_raylib_binding_{}", std::process::id()));
+    let name = url.rsplit('/').next().unwrap();
+    let dir = std::env::temp_dir().join(format!("dz_{name}_binding_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_tree(&checkout, &dir);
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
