@@ -75,6 +75,8 @@ pub fn build_libraries(
     let mut diags = Diagnostics::new();
     let mut objects = Vec::new();
     let mut jobs = Vec::new();
+    // The libraries' objects name many of the same headers too (T-0756).
+    let lookups = Lookups::default();
 
     for (module, lib) in ws.cpp_libs() {
         let dir = build_dir.join("obj").join(&lib.name);
@@ -174,7 +176,7 @@ pub fn build_libraries(
             let object = dir.join(format!("{stem}-{:016x}.{ext}", fnv1a(&key)));
             objects.push(object.clone());
 
-            if !up_to_date(&object) {
+            if !up_to_date_in(&object, &lookups) {
                 stale += 1;
                 jobs.push(Job { module, lib, source: source.clone(), object, args });
             }
@@ -320,7 +322,74 @@ const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
 /// size and time are what the stamp recorded is taken as unchanged, if that time was
 /// settled when the stamp was written; any other is hashed. A stamp that needed hashing and
 /// still holds is written again, so the next build can go by the times.
+#[cfg(test)]
 pub(crate) fn up_to_date(object: &Path) -> bool {
+    up_to_date_in(object, &Lookups::default())
+}
+
+/// What a check of many stamps has learned about the files they list, so each is looked up
+/// once however many stamps name it (T-0756). The C++ wrappers of four libraries are 2,858
+/// objects, each stamp listing the ~229 headers its unit read, nearly all the same ones:
+/// looked up stamp by stamp, a build made 655,000 `stat`s of 929 files, 47 s on a Windows
+/// whose antivirus makes each 72 µs. Held for one pass over the stamps, while nothing they
+/// list is written, and never longer: a file written after it was looked up would be taken
+/// as it was.
+#[derive(Default)]
+pub(crate) struct Lookups {
+    meta: std::sync::RwLock<std::collections::HashMap<PathBuf, Option<SizeAndTime>>>,
+    hash: std::sync::RwLock<std::collections::HashMap<PathBuf, Option<u64>>>,
+}
+
+/// A file's size and its time in nanoseconds since the epoch, where it has one.
+type SizeAndTime = (u64, Option<u128>);
+
+impl Lookups {
+    /// `path`'s size and time, `None` for a file that is not there.
+    fn meta(&self, path: &Path) -> Option<SizeAndTime> {
+        if let Some(seen) = self.meta.read().unwrap_or_else(|e| e.into_inner()).get(path) {
+            return *seen;
+        }
+        // Looked up outside the lock: two threads may both ask, and agree.
+        let seen =
+            std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok().and_then(nanos)));
+        self.meta.write().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), seen);
+        seen
+    }
+
+    /// The hash of `path`'s contents, `None` for a file that cannot be read.
+    fn hash(&self, path: &Path) -> Option<u64> {
+        if let Some(seen) = self.hash.read().unwrap_or_else(|e| e.into_inner()).get(path) {
+            return *seen;
+        }
+        let seen = std::fs::read(path).ok().map(|bytes| fnv1a(&bytes));
+        self.hash.write().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), seen);
+        seen
+    }
+}
+
+/// [`up_to_date_in`] for each of `objects`, in order, checked on as many threads as there
+/// are cores: reading the stamps is what is left once each file is looked up once.
+pub(crate) fn all_up_to_date(objects: &[PathBuf], lookups: &Lookups) -> Vec<bool> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = objects.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let checks: Vec<_> = objects
+            .chunks(chunk)
+            .map(|some| {
+                scope.spawn(move || {
+                    some.iter().map(|o| up_to_date_in(o, lookups)).collect::<Vec<bool>>()
+                })
+            })
+            .collect();
+        checks
+            .into_iter()
+            .flat_map(|c| c.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    })
+}
+
+/// [`up_to_date`], looking files up through `lookups`.
+pub(crate) fn up_to_date_in(object: &Path, lookups: &Lookups) -> bool {
     if !object.exists() {
         return false;
     }
@@ -333,7 +402,7 @@ pub(crate) fn up_to_date(object: &Path) -> bool {
     let Some(written) = std::fs::metadata(&stamp_path).ok().and_then(|m| m.modified().ok()) else {
         return false;
     };
-    let Some(hashed) = inputs_hold(&inputs, written) else { return false };
+    let Some(hashed) = inputs_hold(&inputs, written, lookups) else { return false };
     if let Some(fresh) = refreshed(inputs, &hashed) {
         let text: String = fresh.iter().map(Input::line).collect();
         let _ = crate::shared::replace(&stamp_path, text.as_bytes());
@@ -347,22 +416,25 @@ pub(crate) fn up_to_date(object: &Path) -> bool {
 ///
 /// A file whose size and time are what the stamp holds is taken as unchanged when that time
 /// was settled when the stamp was written; any other is read and hashed.
-pub(crate) fn inputs_hold(inputs: &[Input], written: std::time::SystemTime) -> Option<Vec<usize>> {
+pub(crate) fn inputs_hold(
+    inputs: &[Input],
+    written: std::time::SystemTime,
+    lookups: &Lookups,
+) -> Option<Vec<usize>> {
     let settled = nanos(written).map_or(0, |w| w.saturating_sub(SETTLED.as_nanos()));
     let mut hashed = Vec::new();
     for (i, input) in inputs.iter().enumerate() {
-        let meta = std::fs::metadata(&input.path).ok()?;
-        if meta.len() != input.len {
+        let (len, modified) = lookups.meta(&input.path)?;
+        if len != input.len {
             return None;
         }
-        let modified = meta.modified().ok().and_then(nanos);
         if input.modified != 0 && modified == Some(input.modified) && input.modified < settled {
             continue;
         }
-        match std::fs::read(&input.path) {
-            Ok(bytes) if fnv1a(&bytes) == input.hash => hashed.push(i),
-            _ => return None,
+        if lookups.hash(&input.path)? != input.hash {
+            return None;
         }
+        hashed.push(i);
     }
     Some(hashed)
 }
@@ -948,7 +1020,7 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{cxx_driver_for, depfile_inputs, up_to_date, write_stamp};
+    use super::{all_up_to_date, cxx_driver_for, depfile_inputs, up_to_date, write_stamp, Lookups};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
@@ -996,6 +1068,42 @@ mod tests {
         )
         .unwrap();
         assert!(!up_to_date(&object));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-0756: objects whose stamps share a header are checked in one pass that looks each
+    /// file up once, on every core, and each answer is its own object's, in order.
+    #[test]
+    fn many_stamps_are_checked_at_once_each_for_its_own_object() {
+        let dir = std::env::temp_dir().join(format!("dz_stamps_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let header = dir.join("shared.h");
+        std::fs::write(&header, "int shared;").unwrap();
+        let mut objects = Vec::new();
+        for i in 0..40 {
+            let source = dir.join(format!("u{i}.cpp"));
+            std::fs::write(&source, format!("#include \"shared.h\" // {i}")).unwrap();
+            let object = dir.join(format!("u{i}.o"));
+            std::fs::write(&object, "object").unwrap();
+            std::fs::write(
+                object.with_extension("d"),
+                format!("{}: {} {}\n", object.display(), source.display(), header.display()),
+            )
+            .unwrap();
+            write_stamp(&source, &object);
+            objects.push(object);
+        }
+        let all = |objects: &[PathBuf]| all_up_to_date(objects, &Lookups::default());
+        assert!(all(&objects).iter().all(|fresh| *fresh));
+        // One unit's own source changed: that one alone, where it is.
+        std::fs::write(dir.join("u17.cpp"), "#include \"shared.h\" // seventeen").unwrap();
+        let fresh = all(&objects);
+        assert_eq!(fresh.iter().filter(|f| !**f).count(), 1);
+        assert!(!fresh[17]);
+        // The header they share changed: every one.
+        std::fs::write(&header, "long shared;").unwrap();
+        assert!(all(&objects).iter().all(|fresh| !*fresh));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

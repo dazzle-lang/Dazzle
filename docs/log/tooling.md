@@ -4438,3 +4438,15 @@ unformatted, since the printer writes `\n`; a file whose every line ends in `\r\
 them back. The test for it found the formatter indenting a multi-line raw string's later
 lines with the statement around it, a different string: while formatting, a raw string's
 line breaks are a private-use character, put back once every line is indented.
+
+## Each header looked up once a build, not once a stamp (T-0756; 2026-12-20)
+
+A game over the sdl2 and imgui bindings took 45 s for every build that changed anything, on
+Windows, 38.8 s of it deciding that nothing in "C libraries" needed compiling. The four
+libraries' imports make 2,858 wrapper units, each with a stamp listing the ~229 headers its
+unit read, nearly all the same 929; checked stamp by stamp that was 655,000 `stat`s, at 72 µs
+each under that machine's antivirus. T-0186 had said "a file read once per build would do
+too"; with one stamp per C++ declaration it was the cost. `native::Lookups` now looks each
+file up once for a pass over many stamps, and `wrap::build` checks all its units at once on
+every core (`all_up_to_date`). Here, on `examples/imgui`, "C libraries" went from 636 ms to
+70 ms after a one-line edit; not yet measured on Windows, where it should go furthest.

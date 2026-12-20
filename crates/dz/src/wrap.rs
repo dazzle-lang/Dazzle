@@ -83,49 +83,74 @@ pub fn build(
     let tool = crate::fresh::tool_line(cc).unwrap_or_default();
     let ext = object_ext(cc);
 
-    let mut objects = Vec::new();
-    let mut jobs = Vec::new();
-    for (module, foreign) in wrapped {
+    // Every unit, then one check of them all: their stamps name the same headers, which are
+    // looked up once (T-0756), and read on every core.
+    struct Unit<'a> {
+        module: &'a str,
+        source: PathBuf,
+        object: PathBuf,
+        calls: bool,
+        text: String,
+    }
+    let mut units: Vec<Unit> = Vec::new();
+    for (module, foreign) in &wrapped {
         let mut key = Vec::new();
         for part in [cc, &tool, &module.name].into_iter().chain(flags.iter().map(String::as_str)) {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
         }
         let dir = crate::shared::wrap_dir(build_dir, &format!("{:016x}", fnv1a(&key)));
-        let mut stale = 0usize;
         for unit in dz_c::wrapper_units(&module.name, &foreign.header) {
             let stem = format!("{}-{:016x}", unit.name, fnv1a(unit.text.as_bytes()));
-            let source = dir.join(format!("{stem}.cpp"));
-            let object = dir.join(format!("{stem}.{ext}"));
             // A unit of layout checks only is compiled, to check them, and never linked.
             let calls = unit.symbols.iter().any(|s| called.contains(s));
-            if calls {
-                objects.push(object.clone());
-            }
-            if crate::native::up_to_date(&object) {
-                continue;
-            }
-            let failure = failure_of(&object);
-            if crate::native::up_to_date(&failure) {
-                if calls {
-                    let said = std::fs::read_to_string(&failure).unwrap_or_default();
-                    return Err(not_compiled(&source, &module.name, &said));
-                }
-                continue;
-            }
-            if let Err(e) = crate::shared::write(&source, unit.text.as_bytes()) {
-                return Err(format!("cannot write {}: {e}", source.display()));
-            }
-            stale += 1;
-            jobs.push(Job { module: module.name.clone(), source, object, called: calls });
+            units.push(Unit {
+                module: &module.name,
+                source: dir.join(format!("{stem}.cpp")),
+                object: dir.join(format!("{stem}.{ext}")),
+                calls,
+                text: unit.text,
+            });
         }
-        if stale > 0 {
-            eprintln!(
-                "   wrapping {} ({stale} file{})",
-                module.name,
-                if stale == 1 { "" } else { "s" }
-            );
+    }
+    let lookups = crate::native::Lookups::default();
+    let paths: Vec<PathBuf> = units.iter().map(|u| u.object.clone()).collect();
+    let fresh = crate::native::all_up_to_date(&paths, &lookups);
+
+    let mut objects = Vec::new();
+    let mut jobs = Vec::new();
+    let mut stale: Vec<(&str, usize)> = Vec::new();
+    for (unit, fresh) in units.into_iter().zip(fresh) {
+        if unit.calls {
+            objects.push(unit.object.clone());
         }
+        if fresh {
+            continue;
+        }
+        let failure = failure_of(&unit.object);
+        if crate::native::up_to_date_in(&failure, &lookups) {
+            if unit.calls {
+                let said = std::fs::read_to_string(&failure).unwrap_or_default();
+                return Err(not_compiled(&unit.source, unit.module, &said));
+            }
+            continue;
+        }
+        if let Err(e) = crate::shared::write(&unit.source, unit.text.as_bytes()) {
+            return Err(format!("cannot write {}: {e}", unit.source.display()));
+        }
+        match stale.last_mut() {
+            Some((m, n)) if *m == unit.module => *n += 1,
+            _ => stale.push((unit.module, 1)),
+        }
+        jobs.push(Job {
+            module: unit.module.to_owned(),
+            source: unit.source,
+            object: unit.object,
+            called: unit.calls,
+        });
+    }
+    for (module, n) in stale {
+        eprintln!("   wrapping {module} ({n} file{})", if n == 1 { "" } else { "s" });
     }
     run(cc, &flags, jobs)?;
     Ok(Some(objects))

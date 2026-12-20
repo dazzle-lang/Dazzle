@@ -2,7 +2,7 @@
 id: T-0756
 title: Checking C++ wrappers are up to date looks up every header once per wrapper, 40 s a build on Windows
 milestone: M15
-status: open
+status: done
 kind: bug
 area: tooling
 ---
@@ -58,12 +58,41 @@ folders are spelt from the path as given. One spelling is cached after its first
 costs once per spelling, but a key that canonicalises the folders would not pay it at all.
 Worth confirming, and a task of its own if so.
 
+## Done (2026-12-20)
+
+- **Each file is looked up once per pass.** `native::Lookups` holds every size and time, and
+  every hash a check needed, that one pass over many stamps has asked for, and
+  `inputs_hold` reads through it. `wrap::build` makes one for all its units, and
+  `build_libraries` one for the libraries' objects. It lives for that pass alone, while
+  nothing the stamps list is written, so a file written after it was looked up is never
+  taken as it was; the language server's long process keeps none. The stamps are as they
+  were.
+- **The units are checked on every core.** `wrap::build` now gathers every unit first and
+  checks them all with `native::all_up_to_date`, a chunk of the objects to each thread,
+  which leaves reading the 2,858 stamps divided by the cores. What is stale is then handled
+  in order as before: the failure stamp, the source written, the `wrapping` lines.
+- Measured here, on Linux with `dz` built in release, on `examples/imgui` (the same four
+  bindings), a one-line edit and a build, three times each: "C libraries" from 636 ms to
+  70 ms, the build from 1.45 s to 0.89 s. A `stat` costs about 1 µs here against 72 µs on
+  the machine that found it, so the gain there is the larger: from 655,000 lookups to the
+  929 files once, which that machine's numbers put at 0.15 s for what took 38.8 s. **Not
+  measured on Windows**; the next build there says.
+- `many_stamps_are_checked_at_once_each_for_its_own_object` (`native.rs`): forty objects
+  sharing a header, checked at once; a unit's own edit makes it alone stale, in its place,
+  and the shared header's makes every one.
+- **The path spelling, not confirmed.** Building `examples/imgui` here as `dz build
+  examples/imgui`, as its absolute path, and from `examples/` as `imgui` wrapped nothing
+  again. The nine minutes the F5 build cost may be particular to how Windows spells the
+  include folders (a drive letter's case, `\\?\`, or `..`), which this machine cannot show:
+  T-0757 confirms it there.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | the loop over every wrapper unit, and the cache key | `crates/dz/src/wrap.rs` `build` |
-| the check each unit makes | `crates/dz/src/native.rs` `up_to_date`, `inputs_hold`, `stamp_inputs`, `refreshed` |
+| the check each unit makes | `crates/dz/src/native.rs` `up_to_date_in`, `inputs_hold`, `stamp_inputs`, `refreshed` |
+| one lookup per file for a pass, and the parallel check | `crates/dz/src/native.rs` `Lookups`, `all_up_to_date` |
 | the stamp a compile writes | `crates/dz/src/native.rs` `write_stamp` |
 | the include folders in the key | `crates/dz_project/src/lib.rs` `Workspace::cpp_flags` |
 | the phase that times it | `crates/dz/src/cbuild.rs`, "C libraries" in `--timings` |

@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::native::{fnv1a, inputs_hold, nanos, refreshed, stamp_inputs, Input};
+use crate::native::{fnv1a, inputs_hold, nanos, refreshed, stamp_inputs, Input, Lookups};
 
 const FORMAT: &str = "dz build stamp 1";
 
@@ -177,7 +177,7 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
         Some(rest) => build_root.join(rest),
         None => exe,
     };
-    let hashed = inputs_hold(&files, written)?;
+    let hashed = inputs_hold(&files, written, &Lookups::default())?;
     // Hashing was needed only for files written just before the stamp; with their times
     // settled now, the next check need not read them.
     if let Some(fresh) = refreshed(files, &hashed) {
