@@ -706,6 +706,10 @@ impl<'a> Lexer<'a> {
                         "invalid `\\x` escape",
                         "`\\x` must be followed by exactly two hex digits, e.g. `\\x1B`",
                     );
+                } else if u8::from_str_radix(&self.src[digits_start..self.pos], 16)
+                    .is_ok_and(|b| b > 0x7F)
+                {
+                    self.byte_escapes(bs, digits_start);
                 }
             }
             Some('u') => {
@@ -749,6 +753,53 @@ impl<'a> Lexer<'a> {
                 let _ = s;
             }
         }
+    }
+
+    /// `\x80` to `\xFF`, refused as Rust refuses them (spec §2.5, T-0759): a C, C++ or Odin
+    /// string spells a byte so, but a Dazzle text holds characters, and reading each as
+    /// U+0080 to U+00FF made `"\xEE\x83\x97"` six bytes of something else, silently. The
+    /// run of `\xNN` escapes it starts is reported once, and its help decodes it. `bs` is
+    /// the backslash; the cursor is past the first escape's digits.
+    fn byte_escapes(&mut self, bs: usize, digits: usize) {
+        let mut bytes = vec![u8::from_str_radix(&self.src[digits..self.pos], 16).unwrap_or(0)];
+        // The rest of the run: each `\xNN` straight after it.
+        loop {
+            let rest = &self.src[self.pos..];
+            let hex = rest.get(2..4).filter(|h| h.bytes().all(|c| c.is_ascii_hexdigit()));
+            match hex {
+                Some(h) if rest.starts_with("\\x") => {
+                    bytes.push(u8::from_str_radix(h, 16).unwrap_or(0));
+                    self.pos += 4;
+                }
+                _ => break,
+            }
+        }
+        let span = Span::new(bs, self.pos);
+        let written = &self.src[bs..self.pos];
+        let help = match std::str::from_utf8(&bytes) {
+            Ok(text) => {
+                let chars: String =
+                    text.chars().map(|c| format!("\\u{{{:x}}}", c as u32)).collect();
+                let names: Vec<String> =
+                    text.chars().map(|c| format!("U+{:04X}", c as u32)).collect();
+                format!("`{written}` is the UTF-8 of {}: write `{chars}`", names.join(" "))
+            }
+            Err(_) if bytes.len() == 1 => format!(
+                "for the character U+00{:02X}, write `\\u{{{:x}}}`; a byte that is not text \
+                 belongs in a `[]u8`, not a string",
+                bytes[0], bytes[0]
+            ),
+            Err(_) => "these bytes are not UTF-8: a string holds text, so bytes that are not \
+                       belong in a `[]u8`; a character is written `\\u{...}`"
+                .to_owned(),
+        };
+        self.error_with_help(
+            codes::UNKNOWN_ESCAPE,
+            span,
+            "`\\x` escapes above `\\x7F` are not allowed in a literal",
+            "in C this is a byte; here a literal holds characters",
+            help,
+        );
     }
 
     // --- operators --------------------------------------------------------

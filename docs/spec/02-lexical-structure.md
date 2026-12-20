@@ -162,8 +162,10 @@ it, so the literal takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()`
 A character literal holds exactly one character, or one escape (DZ0111).
 
 **Strings.** `"hello"`, with the escapes `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN`
-(two hex digits) and `\u{…}` (one to six hex digits). A character literal takes the same
-escapes. Any other escape is an error (DZ0107).
+(two hex digits, `00` to `7F`) and `\u{…}` (one to six hex digits). A character literal
+takes the same escapes. Any other escape is an error (DZ0107), and so is `\x80` to `\xFF`,
+as in Rust: in C `\xEE` is a byte, but a literal holds characters, so a character past
+ASCII is written `\u{…}`, and `"\xEE\x83\x97"`, the UTF-8 of U+E0D7, is `"\u{e0d7}"`.
 
 A line break inside a string literal is an error (DZ0104). The string ends at the line
 break, so one missing `"` does not turn the rest of the file into a string.

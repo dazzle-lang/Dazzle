@@ -2,7 +2,7 @@
 id: T-0759
 title: `\xNN` in a string is the character U+00NN, not the byte NN, and the spec does not say which
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -62,3 +62,22 @@ up in a `str` literal ("out of range hex escape").
 
 Whichever is chosen, look in `docs/`, `std` and the examples for `\x80` and up: they may
 need changing. Nobody has searched yet.
+
+## Done (2026-12-20)
+
+The user's call: as Rust does. `\x80` to `\xFF` are refused (DZ0107) in a string and in a
+character literal alike, since Rust refuses both; `\x00` to `\x7F` are unchanged. The
+lexer's `byte_escapes` takes the whole run of `\xNN` that starts at the first such escape and
+reports it once, its span the run, and its help decodes it: a run that is UTF-8 names its
+characters and writes the `\u{…}` (`\xEE\x83\x97` is U+E0D7, `\u{e0d7}`), a lone byte that
+is not says `\u{ee}` is the character U+00EE, and anything else that a string holds text.
+The literal is still one token. §2.5, r300, `dz explain DZ0107`, the primer's table and the
+tour's text section say so. Nothing in `docs/`, `std`, the examples or the tests used `\x80`
+and up. `a_hex_escape_above_7f_is_refused_once_per_run` (`crates/dz_lex/tests/lex.rs`).
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| the escape and the run's diagnostic | `crates/dz_lex/src/lexer.rs` `escape`, `byte_escapes` |
+| what `\x` decodes to, once accepted | `crates/dz_check/src/lib.rs` `decode_escapes` |

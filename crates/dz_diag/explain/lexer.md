@@ -116,8 +116,24 @@ fn main() {
 ## DZ0107
 
 Only the escapes spec §2.5 lists are recognised: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`,
-`\x` with two hex digits and `\u{…}`. A backslash before anything else is a mistake rather
-than a literal backslash; write `\\` for one, or use a raw string.
+`\x` with two hex digits up to `7F`, and `\u{…}`. A backslash before anything else is a
+mistake rather than a literal backslash; write `\\` for one, or use a raw string.
+
+`\x80` to `\xFF` are refused too, as Rust refuses them. In C, C++ or Odin `"\xEE\x83\x97"` is
+three bytes, the UTF-8 of U+E0D7; a Dazzle literal holds characters, not bytes, so the
+character is written `\u{e0d7}`. The help decodes the run for you.
+
+```dz
+fn main() {
+    println!("\xEE\x83\x97 assets")
+}
+```
+
+```dz
+fn main() {
+    println!("\u{e0d7} assets")
+}
+```
 
 ```dz
 fn main() {

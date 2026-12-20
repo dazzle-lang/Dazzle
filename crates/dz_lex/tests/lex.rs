@@ -64,6 +64,29 @@ fn error_codes(source: &str) -> Vec<&'static str> {
     dz_lex::lex(id, map.get(id).text()).diagnostics.iter().filter_map(|d| d.code).collect()
 }
 
+/// T-0759: `\x80` and up are refused, as Rust refuses them, in a string and a character
+/// alike; a run of them is one error, whose help decodes it. `\x00` to `\x7F` are allowed.
+#[test]
+fn a_hex_escape_above_7f_is_refused_once_per_run() {
+    use dz_diag::codes::UNKNOWN_ESCAPE;
+    assert!(error_codes(r#""\x1B[0m \x7F""#).is_empty());
+    assert_eq!(error_codes(r#""\xEE\x83\x97 icon""#), vec![UNKNOWN_ESCAPE]);
+    assert_eq!(error_codes(r#"'\xEE'"#), vec![UNKNOWN_ESCAPE]);
+    assert_eq!(error_codes(r#""\xE9 and \xFF\xFE""#), vec![UNKNOWN_ESCAPE, UNKNOWN_ESCAPE]);
+    let mut map = SourceMap::new();
+    let file = map.add("icon.dz", r#""\xEE\x83\x97""#.to_owned());
+    let out = dz_lex::lex(file, map.get(file).text());
+    let d = out.diagnostics.iter().next().unwrap();
+    let help = d.notes.join(
+        "
+",
+    );
+    assert!(help.contains("U+E0D7") && help.contains(r"\u{e0d7}"), "{help}");
+    assert_eq!(d.labels[0].span, dz_span::Span::new(1, 13), "the run, from its backslash");
+    // The string is still one token, so the stream stays complete.
+    assert_eq!(kinds(r#""\xEE\x83\x97""#), vec![TokenKind::Str, TokenKind::Eof]);
+}
+
 #[test]
 fn caret_is_a_pointer_and_xor_is_doubled() {
     use TokenKind::*;

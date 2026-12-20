@@ -29,7 +29,8 @@ pub const UNTERMINATED_STRING: &str = "DZ0104";
 pub const UNTERMINATED_RAW_STRING: &str = "DZ0105";
 /// A `/*` block comment with no matching `*/`.
 pub const UNTERMINATED_BLOCK_COMMENT: &str = "DZ0106";
-/// An escape sequence that is not one of those listed in spec §2.5.
+/// An escape sequence that is not one of those listed in spec §2.5, or `\x80` and up
+/// (T-0759).
 pub const UNKNOWN_ESCAPE: &str = "DZ0107";
 /// A malformed numeric literal: bad prefix, stray letters, or more than one `.`.
 pub const INVALID_NUMBER: &str = "DZ0108";
