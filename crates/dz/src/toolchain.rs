@@ -406,6 +406,77 @@ pub fn link(
     command
 }
 
+/// The longest command line `fit_line` leaves as it is. Windows' is 32,767 UTF-16 units, the
+/// program's path and the spaces and quotes between arguments included; this leaves room
+/// for those.
+const LONGEST_LINE: usize = 30_000;
+
+/// `command`, which runs `compiler`, as it can run: past `LONGEST_LINE` its arguments are
+/// written to `rsp` and it is handed `@rsp`, which GCC, Clang, `cl.exe` and emcc all read
+/// (T-0748). A link of a C++ library's wrappers names hundreds of objects by their paths in
+/// the shared cache, which Windows refused with "the filename or extension is too long".
+/// An argument that is not Unicode leaves the command as it was.
+pub fn fit_line(command: Command, compiler: &str, rsp: &Path) -> std::io::Result<Command> {
+    let len = command.get_program().len() + command.get_args().map(|a| a.len() + 3).sum::<usize>();
+    let args: Option<Vec<&str>> = command.get_args().map(|a| a.to_str()).collect();
+    let Some(args) = args.filter(|_| len > LONGEST_LINE) else { return Ok(command) };
+    std::fs::write(rsp, response_file(family(compiler), &args))?;
+    let mut out = Command::new(command.get_program());
+    for (key, value) in command.get_envs() {
+        match value {
+            Some(value) => out.env(key, value),
+            None => out.env_remove(key),
+        };
+    }
+    if let Some(dir) = command.get_current_dir() {
+        out.current_dir(dir);
+    }
+    let mut at = std::ffi::OsString::from("@");
+    at.push(rsp);
+    out.arg(at);
+    Ok(out)
+}
+
+/// `args` as a response file, one to a line, quoted as `family` reads them: GCC's and
+/// Clang's backslash escapes a backslash or a quote anywhere, `cl.exe`'s only a run of them
+/// before a quote, as on its command line.
+fn response_file(family: Family, args: &[&str]) -> String {
+    let mut out = String::new();
+    for arg in args {
+        out.push('"');
+        match family {
+            Family::Gnu => {
+                for c in arg.chars() {
+                    if c == '\\' || c == '"' {
+                        out.push('\\');
+                    }
+                    out.push(c);
+                }
+            }
+            Family::Msvc => {
+                // Each backslash is written as it is, and a run of them is written again
+                // before a quote, the argument's own or the closing one, which a backslash
+                // more escapes.
+                let mut slashes = 0;
+                for c in arg.chars() {
+                    match c {
+                        '\\' => slashes += 1,
+                        '"' => {
+                            out.extend(std::iter::repeat('\\').take(slashes + 1));
+                            slashes = 0;
+                        }
+                        _ => slashes = 0,
+                    }
+                    out.push(c);
+                }
+                out.extend(std::iter::repeat('\\').take(slashes));
+            }
+        }
+        out.push_str("\"\n");
+    }
+    out
+}
+
 /// Use the active Developer Prompt or discover the native toolset and Windows SDK.
 #[cfg(windows)]
 fn msvc_tool() -> Option<&'static find_msvc_tools::Tool> {
@@ -495,5 +566,46 @@ mod tests {
             ["/std:c17", "/FIsokol_gfx.h", "/DX=1", "/Iinc", "/w", "-x", "objective-c"]
         );
         assert_eq!(recipe_flags("g++", &flags), flags);
+    }
+
+    /// A response file reads back as the arguments it was written from, each family by its
+    /// own rules (T-0748): a Windows path, a path ending in a backslash, a quote.
+    #[test]
+    fn a_response_file_holds_each_argument_as_its_compiler_reads_it() {
+        let args = [r"C:\cache\wrap\a.obj", r"-LC:\lib\", "say \"hi\"", "plain"];
+        assert_eq!(
+            response_file(Family::Gnu, &args),
+            "\"C:\\\\cache\\\\wrap\\\\a.obj\"\n\"-LC:\\\\lib\\\\\"\n\"say \\\"hi\\\"\"\n\"plain\"\n"
+        );
+        assert_eq!(
+            response_file(Family::Msvc, &args),
+            "\"C:\\cache\\wrap\\a.obj\"\n\"-LC:\\lib\\\\\"\n\"say \\\"hi\\\"\"\n\"plain\"\n"
+        );
+    }
+
+    /// A short line is left as it is, and a long one is handed `@file` holding its arguments,
+    /// with the environment it was given (T-0748).
+    #[test]
+    fn a_line_too_long_for_windows_goes_in_a_response_file() {
+        let dir = std::env::temp_dir().join(format!("dz_fit_line_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rsp = dir.join("link.rsp");
+        let mut short = Command::new("cc");
+        short.args(["a.o", "-o", "a"]);
+        let short = fit_line(short, "cc", &rsp).unwrap();
+        assert_eq!(short.get_args().count(), 3);
+        assert!(!rsp.exists());
+        let objects: Vec<String> =
+            (0..2000).map(|i| format!("/cache/wrap/unit-{i:04}.o")).collect();
+        let mut long = Command::new("cc");
+        long.args(&objects).env("DZ_FIT", "1");
+        let long = fit_line(long, "cc", &rsp).unwrap();
+        let args: Vec<_> = long.get_args().collect();
+        assert_eq!(args, [format!("@{}", rsp.display()).as_str()]);
+        assert!(long.get_envs().any(|(k, v)| k == "DZ_FIT" && v == Some("1".as_ref())));
+        let text = std::fs::read_to_string(&rsp).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(text.lines().count(), 2000);
+        assert_eq!(text.lines().next(), Some("\"/cache/wrap/unit-0000.o\""));
     }
 }

@@ -1736,13 +1736,22 @@ fn missing_library(cc: &str, text: &str, name: &str, ws: &dz_project::Workspace)
 }
 
 fn link_with(
-    mut link: Command,
+    link: Command,
     cc: &str,
     exe: PathBuf,
     ws: &dz_project::Workspace,
     timings: &mut dz_driver::Timings,
     started: Instant,
 ) -> Result<PathBuf, ExitCode> {
+    // Beside the program's `bin/`, where a copy of the program does not take it along.
+    let rsp = exe.parent().and_then(Path::parent).unwrap_or(Path::new(".")).join("link.rsp");
+    let mut link = match crate::toolchain::fit_line(link, cc, &rsp) {
+        Ok(link) => link,
+        Err(e) => {
+            eprintln!("error: cannot write {}: {e}", rsp.display());
+            return Err(ExitCode::FAILURE);
+        }
+    };
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
