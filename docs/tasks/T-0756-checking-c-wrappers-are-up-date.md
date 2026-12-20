@@ -75,8 +75,12 @@ Worth confirming, and a task of its own if so.
   bindings), a one-line edit and a build, three times each: "C libraries" from 636 ms to
   70 ms, the build from 1.45 s to 0.89 s. A `stat` costs about 1 µs here against 72 µs on
   the machine that found it, so the gain there is the larger: from 655,000 lookups to the
-  929 files once, which that machine's numbers put at 0.15 s for what took 38.8 s. **Not
-  measured on Windows**; the next build there says.
+  929 files once, which that machine's numbers put at 0.15 s for what took 38.8 s.
+- **Measured on Windows** (2026-12-20, at `fe3a125a`, the machine that found it): the game,
+  two one-line edits to a string in a function's body, each never built before, `dz build
+  --timings`: "C libraries" 496 ms and 482 ms, against 38.8 s; the build 6.47 s and 6.50 s,
+  against 45.1 s. What is left is the link (2.1–2.2 s), the C compiler (1.4 s) and the build
+  stamp (0.75–0.81 s).
 - `many_stamps_are_checked_at_once_each_for_its_own_object` (`native.rs`): forty objects
   sharing a header, checked at once; a unit's own edit makes it alone stale, in its place,
   and the shared header's makes every one.
@@ -84,7 +88,9 @@ Worth confirming, and a task of its own if so.
   examples/imgui`, as its absolute path, and from `examples/` as `imgui` wrapped nothing
   again. The nine minutes the F5 build cost may be particular to how Windows spells the
   include folders (a drive letter's case, `\\?\`, or `..`), which this machine cannot show:
-  T-0757 confirms it there.
+  T-0757 confirms it there. (Found since, on Windows: it is not Windows's, but the root
+  project's own recipe folders, spelt from the path as given, in every library's key; T-0757
+  has it.)
 
 ## Where the code is
 
