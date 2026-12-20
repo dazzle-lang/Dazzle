@@ -75,7 +75,8 @@ Fix every error and warning, then add a `#[test]` for what you wrote.
 ## A window and drawing: raylib
 
 raylib is used through its binding, [`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib),
-a module that spells it as Dazzle does, `rl::draw_text`, and gives an image, a font or a
+a module that spells it as Dazzle does, makes the window a value that closes when it goes
+out of scope and draws in the frame it begins, `d.draw_text`, and gives an image, a font or a
 sound a type that frees it. This `dazzle.toml` fetches the binding and raylib the first time
 and pins both in `dazzle.lock`; after that the build needs no network. On Linux raylib needs
 the X11 and OpenGL development packages (`libx11-dev`, `libgl1-mesa-dev` and the Xrandr,
@@ -87,34 +88,38 @@ name    = "mygame"
 sources = ["src/**/*.dz"]
 
 [dependencies]
-rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.3.3" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.5.0" }
 std = { open = true }
 
 [build]
 output = "executable"
 ```
 
-Text for raylib ends in a zero byte: pass a literal as it is, and a `String` as
-`hud.as_cstr()`. The first build compiles raylib, and `dz test` compiles its own copy once.
+Text for raylib is a `&str`: pass a literal or a `String` as it is. Its vectors, matrix and
+quaternion are `std`'s `Vec2`, `Vec3`, `Vec4`, `Mat4` and `Quat`. The first build compiles
+raylib, and `dz test` compiles its own copy once.
 
 ```dz
 fn main() {
-    rl::init_window(800, 450, "Dazzle + raylib")
-    defer rl::close_window()
-    rl::set_target_fps(60)
+    // The window is a value, closed when it goes out of scope; a failure to open one says why.
+    let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
+        eprintln!("{}", e.message)
+        return
+    }
+    window.set_target_fps(60)
 
-    while !rl::window_should_close() {
-        rl::begin_drawing()
-        rl::clear_background(.RAYWHITE)
-        rl::draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
-        rl::draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
-        rl::end_drawing()
+    while !window.should_close() {
+        // The frame ends when `d` goes out of scope, at the end of each pass.
+        let d = window.begin_drawing()
+        d.clear_background(.RAYWHITE)
+        d.draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
+        d.draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
     }
 }
 ```
 
 Every function of raylib's binding is reviewed: one that raylib would run past its memory
-with panics and says why, drawing before `init_window` for one. What it sets apart, raylib's
+with panics and says why, drawing with no window open for one. What it sets apart, raylib's
 text functions and callbacks among them, is under `#[review]`, and calling it is an error
 that says why. A library with no binding is imported
 straight from its header, with a recipe that says how to build it (`dz doc §15.1`, `dz
@@ -173,16 +178,17 @@ ways:
 
    fn main() {
        let limit = frames_to_run()
-       rl::InitWindow(800, 450, "Dazzle + raylib")
-       defer rl::CloseWindow()
-       rl::SetTargetFPS(60)
+       let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
+           eprintln!("{}", e.message)
+           return
+       }
+       window.set_target_fps(60)
 
        let mut frame: i64 = 0
-       while !rl::WindowShouldClose() && frame != limit {
-           rl::BeginDrawing()
-           rl::ClearBackground(rl::RAYWHITE)
-           rl::DrawText("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-           rl::EndDrawing()
+       while !window.should_close() && frame != limit {
+           let d = window.begin_drawing()
+           d.clear_background(.RAYWHITE)
+           d.draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
            frame += 1
        }
        println!("drew {} frames", frame)

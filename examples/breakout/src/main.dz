@@ -25,50 +25,51 @@ fn brick_color(points: i32, hits: i32) -> rl::Color {
 
 /// `text` centred horizontally at `y`.
 #[main_thread]
-fn centered(text: &String, y: i32, size: i32, color: rl::Color) {
-    let w = rl::measure_text(text.as_cstr(), size)
-    rl::draw_text(text.as_cstr(), (WIDTH - w) / 2, y, size, color)
+fn centered(d: &rl::Frame, text: &str, y: i32, size: i32, color: rl::Color) {
+    let w = rl::measure_text(text, size)
+    d.draw_text(text, (WIDTH - w) / 2, y, size, color)
 }
 
+/// One frame, into `d`, which ends it when the caller's goes out of scope.
 #[main_thread]
-fn draw(g: &Game, best: i32) {
-    rl::begin_drawing()
-    rl::clear_background(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+fn draw(d: &rl::Frame, g: &Game, best: i32) {
+    d.clear_background(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
 
     for &b in g.bricks {
-        rl::draw_rectangle_rec(to_rl(&b.rect), brick_color(b.points, b.hits))
+        d.draw_rectangle_rec(to_rl(&b.rect), brick_color(b.points, b.hits))
     }
-    rl::draw_rectangle_rec(to_rl(&g.paddle), .RAYWHITE)
-    rl::draw_circle_v(rl::Vector2::from_vec2(g.ball), g.radius, .GOLD)
+    d.draw_rectangle_rec(to_rl(&g.paddle), .RAYWHITE)
+    d.draw_circle_v(g.ball, g.radius, .GOLD)
 
     let hud = format!("Score {}   Lives {}   Best {}", g.score, g.lives, best)
-    rl::draw_text(hud.as_cstr(), 10, 12, 24, .LIGHTGRAY)
+    d.draw_text(hud, 10, 12, 24, .LIGHTGRAY)
 
     switch g.phase {
         case Ready {
-            centered(&String("Space to launch"), 400, 28, .LIGHTGRAY)
+            centered(d, "Space to launch", 400, 28, .LIGHTGRAY)
         }
         case Won {
-            centered(&String("You win! R to play again"), 300, 36, .GREEN)
+            centered(d, "You win! R to play again", 300, 36, .GREEN)
         }
         case Lost {
-            centered(&String("Game over. R to play again"), 300, 36, .RED)
+            centered(d, "Game over. R to play again", 300, 36, .RED)
         }
         case Playing {}
     }
-    rl::end_drawing()
 }
 
 fn main() {
-    rl::init_window(WIDTH, HEIGHT, "Breakout — Dazzle")
-    defer rl::close_window()
-    rl::set_target_fps(60)
+    let mut window = rl::Window::open(WIDTH, HEIGHT, "Breakout — Dazzle") or { e ->
+        eprintln!("{}", e.message)
+        return
+    }
+    window.set_target_fps(60)
 
     let best_path = Path("saves") / "best.txt"
     let mut best = load_best(&best_path)
     let mut g = Game(WIDTH as f32, HEIGHT as f32)
 
-    while !rl::window_should_close() {
+    while !window.should_close() {
         let input = Input{
             left: rl::is_key_down(.LEFT),
             right: rl::is_key_down(.RIGHT),
@@ -76,7 +77,7 @@ fn main() {
         }
         // A long frame — a dragged window — is taken in steps, so the ball cannot pass
         // through a brick.
-        let mut left = rl::get_frame_time().min(0.25)
+        let mut left = window.frame_time().min(0.25)
         while left > 0 {
             let step = left.min(1.0 / 240.0)
             g.update(step, input)
@@ -95,6 +96,7 @@ fn main() {
                 g = Game(WIDTH as f32, HEIGHT as f32)
             }
         }
-        draw(&g, best)
+        let d = window.begin_drawing()
+        draw(&d, &g, best)
     }
 }

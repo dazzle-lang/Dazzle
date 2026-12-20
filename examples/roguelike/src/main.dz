@@ -198,16 +198,16 @@ fn faded(c: rl::Color, age: i32) -> rl::Color {
 
 /// Words that rise from a cell as they fade.
 #[main_thread]
-fn rising(text: &String, at: Point, age: i32, color: rl::Color) {
+fn rising(d: &rl::Frame, text: &String, at: Point, age: i32, color: rl::Color) {
     let px = at * CELL
-    rl::draw_text(text.as_cstr(), px.x, px.y - age / 2, 14, faded(color, age))
+    d.draw_text(text, px.x, px.y - age / 2, 14, faded(color, age))
 }
 
 /// The sparks over the map: a number rising from whoever was hurt or healed, a word where a
 /// blow went wide, a cross where someone died, and missiles in flight. Drawn every frame,
 /// under `draw`'s `#[no_heap]`: what it formats is its own region's.
 #[main_thread]
-fn draw_sparks(sparks: &List<Spark>) {
+fn draw_sparks(d: &rl::Frame, sparks: &List<Spark>) {
     for &s in sparks {
         switch s.event {
             case Hit(h) {
@@ -216,29 +216,29 @@ fn draw_sparks(sparks: &List<Spark>) {
                 } else {
                     rl::Color{ r: 255, g: 210, b: 90, a: 255 }
                 }
-                rising(&format!("-{}", h.amount), h.at, s.age, color)
+                rising(d, &format!("-{}", h.amount), h.at, s.age, color)
             }
             case Missed(m) {
-                rising(&String("miss"), m.at, s.age, rl::Color{ r: 170, g: 170, b: 170, a: 255 })
+                rising(d, &String("miss"), m.at, s.age, rl::Color{ r: 170, g: 170, b: 170, a: 255 })
             }
-            case Died(d) {
-                let color = if d.ours {
+            case Died(death) {
+                let color = if death.ours {
                     rl::Color{ r: 255, g: 60, b: 60, a: 255 }
                 } else {
                     rl::Color{ r: 240, g: 240, b: 240, a: 255 }
                 }
-                let x = d.at.x * CELL
-                let y = d.at.y * CELL
-                rl::draw_line(x, y, x + CELL, y + CELL, faded(color, s.age))
-                rl::draw_line(x + CELL, y, x, y + CELL, faded(color, s.age))
+                let x = death.at.x * CELL
+                let y = death.at.y * CELL
+                d.draw_line(x, y, x + CELL, y + CELL, faded(color, s.age))
+                d.draw_line(x + CELL, y, x, y + CELL, faded(color, s.age))
             }
             case Healed(h) {
-                rising(&format!("+{}", h.amount), h.at, s.age, rl::Color{ r: 110, g: 230, b: 120, a: 255 })
+                rising(d, &format!("+{}", h.amount), h.at, s.age, rl::Color{ r: 110, g: 230, b: 120, a: 255 })
             }
             case Flew(f) {
                 if s.age <= FLIGHT_FRAMES {
                     let (x, y) = in_flight(f.from, f.to, s.age)
-                    rl::draw_circle(x, y, 3.0, bolt_color(f.bolt))
+                    d.draw_circle(x, y, 3.0, bolt_color(f.bolt))
                 }
             }
         }
@@ -253,10 +253,10 @@ fn shade(c: rl::Color, lit: bool) -> rl::Color {
 }
 
 #[main_thread]
-fn glyph(ch: char, at: Point, color: rl::Color) {
+fn glyph(d: &rl::Frame, ch: char, at: Point, color: rl::Color) {
     let text = format!("{}", ch)
     let px = at * CELL
-    rl::draw_text(text.as_cstr(), px.x + 4, px.y, CELL, color)
+    d.draw_text(text, px.x + 4, px.y, CELL, color)
 }
 
 fn effect_color(effect: Effect) -> rl::Color {
@@ -267,7 +267,7 @@ fn effect_color(effect: Effect) -> rl::Color {
 }
 
 #[main_thread]
-fn draw_map(world: &World) {
+fn draw_map(d: &rl::Frame, world: &World) {
     for y in 0..world.map.height {
         for x in 0..world.map.width {
             let p = Point{ x: x, y: y }
@@ -277,25 +277,25 @@ fn draw_map(world: &World) {
             let lit = world.map.is_visible(p)
             switch world.map.tile(p) {
                 case Wall {
-                    rl::draw_rectangle(x * CELL, y * CELL, CELL, CELL, shade(rl::Color{ r: 90, g: 84, b: 110, a: 255 }, lit))
+                    d.draw_rectangle(x * CELL, y * CELL, CELL, CELL, shade(rl::Color{ r: 90, g: 84, b: 110, a: 255 }, lit))
                 }
                 case Floor {
                     if world.known_trap(p) {
-                        glyph('^', p, shade(rl::Color{ r: 220, g: 80, b: 200, a: 255 }, lit))
+                        glyph(d, '^', p, shade(rl::Color{ r: 220, g: 80, b: 200, a: 255 }, lit))
                     } else if world.in_shop(p) {
-                        glyph('.', p, shade(rl::Color{ r: 170, g: 150, b: 90, a: 255 }, lit))
+                        glyph(d, '.', p, shade(rl::Color{ r: 170, g: 150, b: 90, a: 255 }, lit))
                     } else {
-                        glyph('.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
+                        glyph(d, '.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
                     }
                 }
                 case Door {
-                    glyph('+', p, shade(rl::Color{ r: 190, g: 130, b: 60, a: 255 }, lit))
+                    glyph(d, '+', p, shade(rl::Color{ r: 190, g: 130, b: 60, a: 255 }, lit))
                 }
                 case Stairs {
-                    glyph('>', p, shade(.WHITE, lit))
+                    glyph(d, '>', p, shade(.WHITE, lit))
                 }
                 case Upstairs {
-                    glyph('<', p, shade(.WHITE, lit))
+                    glyph(d, '<', p, shade(.WHITE, lit))
                 }
             }
         }
@@ -317,13 +317,13 @@ fn draw_map(world: &World) {
                 case Cage { rl::Color{ r: 170, g: 170, b: 180, a: 255 } }
             }
         }
-        rl::draw_rectangle(f.at.x * CELL, f.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
-        glyph(f.glyph(), f.at, shade(color, world.map.is_visible(f.at)))
+        d.draw_rectangle(f.at.x * CELL, f.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+        glyph(d, f.glyph(), f.at, shade(color, world.map.is_visible(f.at)))
     }
     for &l in world.loot.values() {
         if world.map.is_visible(l.at) {
-            rl::draw_rectangle(l.at.x * CELL, l.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
-            glyph(l.item.glyph(), l.at, if l.price > 0 {
+            d.draw_rectangle(l.at.x * CELL, l.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+            glyph(d, l.item.glyph(), l.at, if l.price > 0 {
                 rl::Color::ORANGE
             } else {
                 rl::Color::GOLD
@@ -341,9 +341,9 @@ fn draw_map(world: &World) {
             } else {
                 rl::Color{ r: 230, g: 90, b: 80, a: 255 }
             }
-            rl::draw_rectangle(a.at.x * CELL, a.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+            d.draw_rectangle(a.at.x * CELL, a.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
             let b = a.breed or unreachable
-            glyph(b.glyph, a.at, color)
+            glyph(d, b.glyph, a.at, color)
         }
     }
 }
@@ -368,7 +368,7 @@ fn next_field(f: Field) -> Field {
 /// stronger the tint; or, in amber, where the player's last din was heard, the louder the
 /// brighter. What `flood` worked out for the monsters' last round.
 #[main_thread]
-fn draw_fields(world: &World, field: Field) {
+fn draw_fields(d: &rl::Frame, world: &World, field: Field) {
     for y in 0..world.scent.height {
         for x in 0..world.scent.width {
             let p = Point{ x: x, y: y }
@@ -378,16 +378,16 @@ fn draw_fields(world: &World, field: Field) {
             switch field {
                 case Off {}
                 case Scent {
-                    let d = world.scent.get(p)
-                    if d != UNREACHED {
-                        let strength = (24 - d).max(0) * 6
-                        rl::draw_rectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 60, g: 200, b: 120, a: strength as u8 })
+                    let steps = world.scent.get(p)
+                    if steps != UNREACHED {
+                        let strength = (24 - steps).max(0) * 6
+                        d.draw_rectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 60, g: 200, b: 120, a: strength as u8 })
                     }
                 }
                 case Noise {
                     let loud = world.loudness_at(p)
                     if loud > 0 {
-                        rl::draw_rectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 240, g: 170, b: 40, a: (40 + loud * 18).min(200) as u8 })
+                        d.draw_rectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 240, g: 170, b: 40, a: (40 + loud * 18).min(200) as u8 })
                     }
                 }
             }
@@ -396,7 +396,7 @@ fn draw_fields(world: &World, field: Field) {
 }
 
 #[main_thread]
-fn draw_panel(world: &World) {
+fn draw_panel(d: &rl::Frame, world: &World) {
     let x = MAP_WIDTH * CELL + 12
     let hero = world.hero()
     let lines = [
@@ -408,16 +408,16 @@ fn draw_panel(world: &World) {
         format!("Arrows {}", ammo_count(hero)),
     ]
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), x, 10 + i as i32 * 20, 18, .LIGHTGRAY)
+        d.draw_text(line, x, 10 + i as i32 * 20, 18, .LIGHTGRAY)
     }
     let mut y = 10 + lines.len as i32 * 20 + 6
     for &l in hero.effects {
         let line = format!("{} ({})", effect_name(l.effect), l.turns)
-        rl::draw_text(line.as_cstr(), x, y, 16, effect_color(l.effect))
+        d.draw_text(line, x, y, 16, effect_color(l.effect))
         y += 18
     }
     for &line in world.bands_in_sight() {
-        rl::draw_text(line.as_cstr(), x, y, 16, .ORANGE)
+        d.draw_text(line, x, y, 16, .ORANGE)
         y += 18
     }
     y += 6
@@ -428,7 +428,7 @@ fn draw_panel(world: &World) {
         } else {
             ""
         })
-        rl::draw_text(line.as_cstr(), x, y, 16, if held {
+        d.draw_text(line, x, y, 16, if held {
             rl::Color::GOLD
         } else {
             rl::Color::GRAY
@@ -457,13 +457,13 @@ fn use_word(item: &Item) -> const &str {
 
 /// The pack, over the map, with what each thing is worth.
 #[main_thread]
-fn draw_pack(world: &World) {
+fn draw_pack(d: &rl::Frame, world: &World) {
     let hero = world.hero()
-    rl::draw_rectangle(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
-    rl::draw_rectangle_lines(40, 30, 640, 60 + PACK_SIZE as i32 * 22, .GRAY)
-    rl::draw_text("Your pack: a number to use, Shift and a number to drop, Escape to close", 56, 42, 16, .RAYWHITE)
+    d.draw_rectangle(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
+    d.draw_rectangle_lines(40, 30, 640, 60 + PACK_SIZE as i32 * 22, .GRAY)
+    d.draw_text("Your pack: a number to use, Shift and a number to drop, Escape to close", 56, 42, 16, .RAYWHITE)
     if hero.pack.is_empty() {
-        rl::draw_text("It is empty.", 56, 74, 18, .GRAY)
+        d.draw_text("It is empty.", 56, 74, 18, .GRAY)
     }
     for i, &item in hero.pack.indexed() {
         let mut state = ""
@@ -476,28 +476,28 @@ fn draw_pack(world: &World) {
         }
         let line = format!("{}  {}{}", i + 1, item.label(), state)
         let y = 74 + i as i32 * 22
-        rl::draw_text(line.as_cstr(), 56, y, 18, .LIGHTGRAY)
+        d.draw_text(line, 56, y, 18, .LIGHTGRAY)
         let note = format!("{}   worth {}", use_word(item), value(item))
-        rl::draw_text(note.as_cstr(), 470, y, 16, .GRAY)
+        d.draw_text(note, 470, y, 16, .GRAY)
     }
 }
 
 /// The quests, over the map: those still to do, then those done.
 #[main_thread]
-fn draw_quests(world: &World) {
+fn draw_quests(d: &rl::Frame, world: &World) {
     let lines = world.quest_lines()
     let height = 60 + lines.len() as i32 * 22
-    rl::draw_rectangle(40, 30, 640, height, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
-    rl::draw_rectangle_lines(40, 30, 640, height, .GRAY)
-    rl::draw_text("Your quests: q or Escape to close", 56, 42, 16, .RAYWHITE)
+    d.draw_rectangle(40, 30, 640, height, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
+    d.draw_rectangle_lines(40, 30, 640, height, .GRAY)
+    d.draw_text("Your quests: q or Escape to close", 56, 42, 16, .RAYWHITE)
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), 56, 74 + i as i32 * 22, 18, .LIGHTGRAY)
+        d.draw_text(line, 56, 74 + i as i32 * 22, 18, .LIGHTGRAY)
     }
 }
 
 /// The mark; for a shot the cells it would fly through, and for a firestorm those it burns.
 #[main_thread]
-fn draw_mark(world: &World, ui: &Ui) {
+fn draw_mark(d: &rl::Frame, world: &World, ui: &Ui) {
     if ui.mode == Mode::Aim {
         switch ui.aiming {
             case Scroll(s) {
@@ -506,7 +506,7 @@ fn draw_mark(world: &World, ui: &Ui) {
                         for dx in -2..=2 {
                             let p = ui.cursor + Point{ x: dx, y: dy }
                             if p.distance(ui.cursor) <= 2 && world.map.is_visible(p) {
-                                rl::draw_rectangle(p.x * CELL + 2, p.y * CELL + 2, CELL - 4, CELL - 4, rl::Color{ r: 240, g: 90, b: 40, a: 90 })
+                                d.draw_rectangle(p.x * CELL + 2, p.y * CELL + 2, CELL - 4, CELL - 4, rl::Color{ r: 240, g: 90, b: 40, a: 90 })
                             }
                         }
                     }
@@ -515,57 +515,57 @@ fn draw_mark(world: &World, ui: &Ui) {
             default {
                 let range = aim_range(world, ui)
                 for p in path(&world.map, world.hero().at, ui.cursor, range) {
-                    rl::draw_rectangle(p.x * CELL + 6, p.y * CELL + 6, 4, 4, rl::Color{ r: 240, g: 200, b: 80, a: 200 })
+                    d.draw_rectangle(p.x * CELL + 6, p.y * CELL + 6, 4, 4, rl::Color{ r: 240, g: 200, b: 80, a: 200 })
                 }
             }
         }
     }
-    rl::draw_rectangle_lines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, .YELLOW)
+    d.draw_rectangle_lines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, .YELLOW)
     let line = world.describe(ui.cursor)
-    rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
+    d.draw_text(line, 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
 }
 
 /// The console, over the bottom of the map: the log's last lines, where what a command says
 /// goes, and the line being typed.
 #[main_thread]
-fn draw_console(world: &World, ui: &Ui) {
+fn draw_console(d: &rl::Frame, world: &World, ui: &Ui) {
     let height = CONSOLE_LINES as i32 * 18 + 40
     let top = MAP_HEIGHT * CELL - height
-    rl::draw_rectangle(0, top, MAP_WIDTH * CELL, height, rl::Color{ r: 8, g: 8, b: 16, a: 230 })
-    rl::draw_rectangle_lines(0, top, MAP_WIDTH * CELL, height, .GRAY)
+    d.draw_rectangle(0, top, MAP_WIDTH * CELL, height, rl::Color{ r: 8, g: 8, b: 16, a: 230 })
+    d.draw_rectangle_lines(0, top, MAP_WIDTH * CELL, height, .GRAY)
     for i, &line in world.log.recent(CONSOLE_LINES).indexed() {
-        rl::draw_text(line.as_cstr(), 8, top + 6 + i as i32 * 18, 16, .LIGHTGRAY)
+        d.draw_text(line, 8, top + 6 + i as i32 * 18, 16, .LIGHTGRAY)
     }
     let prompt = format!(": {}_", ui.line)
-    rl::draw_text(prompt.as_cstr(), 8, top + height - 26, 18, .YELLOW)
+    d.draw_text(prompt, 8, top + height - 26, 18, .YELLOW)
 }
 
 /// A game as every screen but the title shows it: the map, the panel and the log.
 #[main_thread]
-fn draw_game(world: &World) {
-    draw_map(world)
-    draw_panel(world)
+fn draw_game(d: &rl::Frame, world: &World) {
+    draw_map(d, world)
+    draw_panel(d, world)
     for i, &line in world.log.recent(LOG_LINES).indexed() {
-        rl::draw_text(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, .LIGHTGRAY)
+        d.draw_text(line, 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, .LIGHTGRAY)
     }
 }
 
 /// The title: what the game is, and what can be done from here.
 #[main_thread]
-fn draw_title(saved: bool, hall: &Hall) {
-    rl::draw_text("Roguelike", 200, 150, 56, .RAYWHITE)
-    rl::draw_text("Six levels down, then out by the stairs on the last.", 204, 220, 20, .LIGHTGRAY)
-    rl::draw_text("n   a new game", 204, 290, 22, .RAYWHITE)
+fn draw_title(d: &rl::Frame, saved: bool, hall: &Hall) {
+    d.draw_text("Roguelike", 200, 150, 56, .RAYWHITE)
+    d.draw_text("Six levels down, then out by the stairs on the last.", 204, 220, 20, .LIGHTGRAY)
+    d.draw_text("n   a new game", 204, 290, 22, .RAYWHITE)
     if saved {
-        rl::draw_text("c   the saved game", 204, 322, 22, .RAYWHITE)
+        d.draw_text("c   the saved game", 204, 322, 22, .RAYWHITE)
     } else {
-        rl::draw_text("c   the saved game (there is none)", 204, 322, 22, .DARKGRAY)
+        d.draw_text("c   the saved game (there is none)", 204, 322, 22, .DARKGRAY)
     }
-    rl::draw_text("w   watch the autopilot play eight games at once", 204, 354, 22, .RAYWHITE)
-    rl::draw_text("Escape   quit", 204, 386, 22, .RAYWHITE)
-    rl::draw_text("The hall of fame", 760, 150, 24, .GOLD)
+    d.draw_text("w   watch the autopilot play eight games at once", 204, 354, 22, .RAYWHITE)
+    d.draw_text("Escape   quit", 204, 386, 22, .RAYWHITE)
+    d.draw_text("The hall of fame", 760, 150, 24, .GOLD)
     if hall.fame.runs.is_empty() {
-        rl::draw_text("No game has ended yet.", 760, 190, 18, .DARKGRAY)
+        d.draw_text("No game has ended yet.", 760, 190, 18, .DARKGRAY)
     }
     for i, &r in hall.fame.runs.indexed() {
         if i >= 5 {
@@ -577,21 +577,21 @@ fn draw_title(saved: bool, hall: &Hall) {
             format!("died on level {}", r.depth)
         }
         let line = format!("{}. {}   {}, {} slain, {} turns", i + 1, r.score, how, r.slain, r.turns)
-        rl::draw_text(line.as_cstr(), 760, 190 + i as i32 * 26, 18, if hall.place == i + 1 {
+        d.draw_text(line, 760, 190 + i as i32 * 26, 18, if hall.place == i + 1 {
             rl::Color::GOLD
         } else {
             rl::Color::LIGHTGRAY
         })
     }
     if !hall.trouble.is_empty() {
-        rl::draw_text(hall.trouble.as_cstr(), 204, 440, 16, .ORANGE)
+        d.draw_text(hall.trouble, 204, 440, 16, .ORANGE)
     }
 }
 
 /// A game drawn small, its top left at `left`, `top`: what its hero has seen, and who stands
 /// where the hero can see.
 #[main_thread]
-fn draw_small(world: &World, left: i32, top: i32) {
+fn draw_small(d: &rl::Frame, world: &World, left: i32, top: i32) {
     for y in 0..world.map.height {
         for x in 0..world.map.width {
             let p = Point{ x: x, y: y }
@@ -604,7 +604,7 @@ fn draw_small(world: &World, left: i32, top: i32) {
                 case Stairs, Upstairs { rl::Color::WHITE }
                 default { rl::Color{ r: 64, g: 64, b: 70, a: 255 } }
             }
-            rl::draw_rectangle(left + x * MINI, top + y * MINI, MINI, MINI, shade(color, world.map.is_visible(p)))
+            d.draw_rectangle(left + x * MINI, top + y * MINI, MINI, MINI, shade(color, world.map.is_visible(p)))
         }
     }
     for &a in world.actors.values() {
@@ -618,24 +618,24 @@ fn draw_small(world: &World, left: i32, top: i32) {
             } else {
                 rl::Color{ r: 230, g: 90, b: 80, a: 255 }
             }
-            rl::draw_rectangle(left + a.at.x * MINI, top + a.at.y * MINI, MINI, MINI, color)
+            d.draw_rectangle(left + a.at.x * MINI, top + a.at.y * MINI, MINI, MINI, color)
         }
     }
 }
 
 /// The games being watched, four to a row, each with a line on how it goes.
 #[main_thread]
-fn draw_watch(games: &List<World>, paused: bool) {
+fn draw_watch(d: &rl::Frame, games: &List<World>, paused: bool) {
     if paused {
-        rl::draw_text("Eight games the autopilot plays at once, paused: Space plays on, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
+        d.draw_text("Eight games the autopilot plays at once, paused: Space plays on, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
     } else {
-        rl::draw_text("Eight games the autopilot plays at once, one on each core: Space pauses, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
+        d.draw_text("Eight games the autopilot plays at once, one on each core: Space pauses, R deals eight more, Enter for the title", 40, 24, 18, .LIGHTGRAY)
     }
     for i, &g in games.indexed() {
         let left = 40 + i as i32 % 4 * (MAP_WIDTH * MINI + 40)
         let top = 70 + i as i32 / 4 * (MAP_HEIGHT * MINI + 120)
-        rl::draw_rectangle_lines(left - 2, top - 2, MAP_WIDTH * MINI + 4, MAP_HEIGHT * MINI + 4, .DARKGRAY)
-        draw_small(&g, left, top)
+        d.draw_rectangle_lines(left - 2, top - 2, MAP_WIDTH * MINI + 4, MAP_HEIGHT * MINI + 4, .DARKGRAY)
+        draw_small(d, &g, left, top)
         let how = switch g.phase {
             case Won { "won" }
             case Dead { "died" }
@@ -648,7 +648,7 @@ fn draw_watch(games: &List<World>, paused: bool) {
             format!("hero level {}, {} slain, {} gold", hero.level, g.slain, hero.gold),
         ]
         for j, &line in lines.indexed() {
-            rl::draw_text(line.as_cstr(), left, top + MAP_HEIGHT * MINI + 10 + j as i32 * 20, 16, if j == 0 {
+            d.draw_text(line, left, top + MAP_HEIGHT * MINI + 10 + j as i32 * 20, 16, if j == 0 {
                 rl::Color::RAYWHITE
             } else {
                 rl::Color::LIGHTGRAY
@@ -685,16 +685,16 @@ fn last_blow(world: &World) -> String {
 
 /// How the game ended, over its replay: `step` of its actions played so far.
 #[main_thread]
-fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
-    rl::draw_rectangle(40, 30, 700, 230, rl::Color{ r: 10, g: 10, b: 20, a: 225 })
-    rl::draw_rectangle_lines(40, 30, 700, 230, .GRAY)
+fn draw_over(d: &rl::Frame, world: &World, step: usize, paused: bool, hall: &Hall) {
+    d.draw_rectangle(40, 30, 700, 230, rl::Color{ r: 10, g: 10, b: 20, a: 225 })
+    d.draw_rectangle_lines(40, 30, 700, 230, .GRAY)
     let won = world.phase == Phase::Won
     let headline = if won {
         String("You escaped the dungeon.")
     } else {
         format!("You died on level {}.", world.depth)
     }
-    rl::draw_text(headline.as_cstr(), 56, 44, 28, .RAYWHITE)
+    d.draw_text(headline, 56, 44, 28, .RAYWHITE)
     let mut done = 0
     for &q in world.quests {
         if q.done {
@@ -718,9 +718,9 @@ fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
         }),
     ]
     for i, &line in lines.indexed() {
-        rl::draw_text(line.as_cstr(), 56, 88 + i as i32 * 26, 18, .LIGHTGRAY)
+        d.draw_text(line, 56, 88 + i as i32 * 26, 18, .LIGHTGRAY)
     }
-    rl::draw_text("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, .GRAY)
+    d.draw_text("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, .GRAY)
 }
 
 /// A frame, drawn, whichever screen is up. It asks the heap for nothing (spec §14.6): every
@@ -728,51 +728,49 @@ fn draw_over(world: &World, step: usize, paused: bool, hall: &Hall) {
 /// a shot's path), is in the region of the function that made it.
 #[no_heap]
 #[main_thread]
-fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) {
-    rl::begin_drawing()
-    rl::clear_background(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+fn draw(d: &rl::Frame, world: &World, ui: &Ui, screen: &Screen, save_path: &Path, hall: &Hall) {
+    d.clear_background(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
     switch screen {
         case Title {
-            draw_title(save_path.exists(), hall)
+            draw_title(d, save_path.exists(), hall)
         }
         case Playing {
-            draw_game(world)
+            draw_game(d, world)
             if ui.fields != Field::Off {
-                draw_fields(world, ui.fields)
+                draw_fields(d, world, ui.fields)
             }
-            draw_sparks(&ui.sparks)
+            draw_sparks(d, &ui.sparks)
             switch ui.mode {
                 case Look, Aim {
-                    draw_mark(world, ui)
+                    draw_mark(d, world, ui)
                 }
                 case ChooseWand {
-                    rl::draw_text("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
+                    d.draw_text("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, .YELLOW)
                 }
                 case Console {
-                    draw_console(world, ui)
+                    draw_console(d, world, ui)
                 }
                 case Play {}
             }
         }
         case Pack {
-            draw_game(world)
-            draw_pack(world)
+            draw_game(d, world)
+            draw_pack(d, world)
         }
         case Quests {
-            draw_game(world)
-            draw_quests(world)
+            draw_game(d, world)
+            draw_quests(d, world)
         }
         case Over(&o) {
-            draw_game(&o.replay)
-            draw_over(world, o.step, o.paused, hall)
+            draw_game(d, &o.replay)
+            draw_over(d, world, o.step, o.paused, hall)
         }
         case Watch(&w) {
-            draw_watch(&w.games, w.paused)
+            draw_watch(d, &w.games, w.paused)
             let turns = format!("{} turns played, on every core", WATCHED_TURNS.load())
-            rl::draw_text(turns.as_cstr(), 40, HEIGHT - 30, 16, .GRAY)
+            d.draw_text(turns, 40, HEIGHT - 30, 16, .GRAY)
         }
     }
-    rl::end_drawing()
 }
 
 fn step_for(ch: char) -> Point? {
@@ -1240,11 +1238,13 @@ fn update(
 }
 
 fn main() {
-    rl::init_window(WIDTH, HEIGHT, "Roguelike — Dazzle")
-    defer rl::close_window()
-    rl::set_target_fps(60)
+    let mut window = rl::Window::open(WIDTH, HEIGHT, "Roguelike — Dazzle") or { e ->
+        eprintln!("{}", e.message)
+        return
+    }
+    window.set_target_fps(60)
     // Escape puts away the pack and the mark, and quits only from the title.
-    rl::set_exit_key(.NULL)
+    window.set_exit_key(.NULL)
 
     let save_path = Path("saves") / "roguelike.txt"
     // The hall of fame's file is its keeper's, on a thread of its own, which stops when the
@@ -1255,12 +1255,13 @@ fn main() {
     let mut world = World(seed)
     let mut ui = Ui{}
     let mut screen: Screen = Screen::Title{}
-    while !rl::window_should_close() {
+    while !window.should_close() {
         if !update(&mut screen, &mut world, &mut ui, &mut seed, &save_path, &keeper) {
             break
         }
         hear_keeper(&mut hall, &keeper)
         age_sparks(&mut ui, &world)
-        draw(&world, &ui, &screen, &save_path, &hall)
+        let d = window.begin_drawing()
+        draw(&d, &world, &ui, &screen, &save_path, &hall)
     }
 }

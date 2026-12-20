@@ -130,7 +130,7 @@ rl::LoadTexture(path)                                                 // a Path,
   does not (§5.1).
 
 Where an `impl` of `ImplicitAs` may be written follows the orphan rule, which counts the
-trait's argument (§7.6): `impl ImplicitAs<Vec2> for rl::Vector2` belongs with `Vec2`. (D-0089)
+trait's argument (§7.6): `impl ImplicitAs<Vec2> for b2::b2Vec2` belongs with `Vec2`. (D-0089)
 
 ### Variadic parameters
 
@@ -779,7 +779,7 @@ To implement someone else's trait for someone else's type, wrap the type in a st
 own. (D-0031)
 
 **A trait's type arguments count too.** `impl Mul<Vec2> for f32` and `impl ImplicitAs<Vec2>
-for rl::Vector2` may be written in the module that declares `Vec2`. The types an `impl` joins
+for b2::b2Vec2` may be written in the module that declares `Vec2`. The types an `impl` joins
 are its type, then each of the trait's arguments in order, and any one declared in the module
 is enough. It stays collision-free: two modules could only both write one implementation if
 each named the other's type, which would make their dependencies a cycle (§3.2). As in Rust,
@@ -788,7 +788,7 @@ for Theirs` would also cover `Pair<Yours, Mine>`, which `Yours`'s module could w
 
 **An imported header's types belong to the module that carries its recipe** (§15.1). That
 module may implement any trait for them, as if it had declared them: `impl Mul for
-rl::Matrix`, so raylib's own matrix takes `*`. There is one such module in any build, since
+b2::b2Vec2`, so Box2D's own vector takes `*`. There is one such module in any build, since
 two recipes for one library are an error. Methods are not added this way: a struct's
 methods are written in its body (§7.3), and the header already wrote this one's. (D-0088)
 

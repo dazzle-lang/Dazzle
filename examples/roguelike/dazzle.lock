@@ -3,6 +3,6 @@
 # version again.
 
 git = [
-    { url = "https://github.com/dazzle-lang/raylib", version = "0.3.3", commit = "91f1ee6289c2c56c796341383a82aeb48a89d32f" },
+    { url = "https://github.com/dazzle-lang/raylib", version = "0.5.0", commit = "57de2829faa7a24dfc835ea169c8b2a1a710876b" },
     { url = "https://github.com/raysan5/raylib", version = "6.0", commit = "dbc56a87da87d973a9c5baa4e7438a9d20121d28" },
 ]
