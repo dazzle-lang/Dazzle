@@ -31,6 +31,7 @@ mod impls;
 mod moves;
 pub mod reuse;
 mod sigs;
+pub mod storage;
 mod threads;
 pub mod ties;
 

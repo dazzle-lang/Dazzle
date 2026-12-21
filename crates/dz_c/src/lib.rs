@@ -485,6 +485,7 @@ pub fn lower(
         };
         let _ = g.static_place(sym, &ty);
     }
+    g.build_constants();
     g.forced_spans = forced_inline(hir, &g.inline_spans);
     while let Some(req) = g.queue.pop_front() {
         g.function(req);
@@ -1559,7 +1560,7 @@ impl<'a> Gen<'a> {
         let alloc = self.allocator_ptr();
         let handle = self.c_ty(&alloc);
         let found = self.res.lookup(self.res.prelude, "Allocators").and_then(|s| {
-            let (f, ty) = self.assoc_const_fn(s, "Global")?;
+            let (f, ty, _) = self.assoc_const_fn(s, "Global")?;
             Some((f, ty, self.trait_object(&alloc)?))
         });
         let Some((f, ty, trait_sym)) = found else {

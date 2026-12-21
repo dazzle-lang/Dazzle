@@ -1261,24 +1261,7 @@ impl<'a> Gen<'a> {
             } else {
                 ("", "")
             };
-            // The static and its state are the glue's globals, declared in the header, so
-            // each file has the getter's check inline and calls out only to build it: a
-            // getter in the glue was a call at every read, which no file could inline, and
-            // `random`'s `RANDOM` cost as much to reach as the number did to make (T-0341).
-            let _ = writeln!(self.static_globals, "{tls}{c} {name};\n{tls}uint8_t {name}__state;");
-            self.static_externs.push(format!("extern {tls}{c} {name};"));
-            self.static_externs.push(format!("extern {tls}uint8_t {name}__state;"));
-            let init = self.request(format!("{name}__init"), body);
-            let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
-            let _ = writeln!(self.helper_protos, "static void {get}_slow(void);");
-            // The getter gives the static's own address whichever way it goes, so a body
-            // reading the static several times sees one place, and the check after the
-            // first folds away. At the static's own line, not the last one written (T-0410).
-            let line = self.decl_line(body.file, body.span).unwrap_or_default();
-            let _ = write!(
-                self.helper_defs,
-                "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
-            );
+            self.built_once(&name, &shown, &c, tls, register, body);
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(
                     "if ({name}__state == 2) {{ {name}__state = 3; {g}(&{name}); memset(&{name}, 0, sizeof {name}); }}"
@@ -1289,16 +1272,47 @@ impl<'a> Gen<'a> {
         Some(get)
     }
 
-    /// A constant declared in a type, as a function that computes it, and the type of what
-    /// that function returns.
-    pub fn assoc_const_fn(&mut self, owner: SymbolId, name: &str) -> Option<(String, Ty)> {
+    /// The global `name`, of the C type `c`, built by `body` where it is first read, and its
+    /// getter, `<name>__get`. `shown` is what a value that needs itself is named in the panic.
+    fn built_once(
+        &mut self,
+        name: &str,
+        shown: &str,
+        c: &str,
+        tls: &str,
+        register: &str,
+        body: &'a Body,
+    ) {
+        let get = format!("{name}__get");
+        // The value and its state are the glue's globals, declared in the header, so each file
+        // has the getter's check inline and calls out only to build it: a getter in the glue
+        // was a call at every read, which no file could inline, and `random`'s `RANDOM` cost
+        // as much to reach as the number did to make (T-0341).
+        let _ = writeln!(self.static_globals, "{tls}{c} {name};\n{tls}uint8_t {name}__state;");
+        self.static_externs.push(format!("extern {tls}{c} {name};"));
+        self.static_externs.push(format!("extern {tls}uint8_t {name}__state;"));
+        let init = self.request(format!("{name}__init"), body);
+        let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
+        let _ = writeln!(self.helper_protos, "static void {get}_slow(void);");
+        // The getter gives the value's own address whichever way it goes, so a body reading it
+        // several times sees one place, and the check after the first folds away. At its own
+        // line, not the last one written (T-0410).
+        let line = self.decl_line(body.file, body.span).unwrap_or_default();
+        let _ = write!(
+            self.helper_defs,
+            "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
+        );
+    }
+
+    /// A constant declared in a type, as [`Gen::const_fn`] gives one, and the type of its
+    /// value.
+    pub fn assoc_const_fn(&mut self, owner: SymbolId, name: &str) -> Option<(String, Ty, bool)> {
         let body = self.hir.find(&BodyOwner::AssocConst { owner, name: name.to_owned() })?;
         let f = format!("{}__{}", self.owner_c(owner, &[]), sanitize(name));
         let ty = crate::lower::body_value_ty(body);
-        if !self.requested.contains(&f) {
-            self.request(f.clone(), body);
-        }
-        Some((f, ty))
+        let shown = format!("{}::{name}", self.res.symbol(owner).name);
+        let (f, in_place) = self.constant(owner, f, &shown, body);
+        Some((f, ty, in_place))
     }
 
     /// `t`'s `Iterate` methods: `valid`, `get` and `advance` (spec §10.4).
@@ -1320,15 +1334,66 @@ impl<'a> Gen<'a> {
         Some((passes, part))
     }
 
-    /// A constant, as a function that computes it.
-    pub fn const_fn(&mut self, sym: SymbolId) -> Option<String> {
+    /// A constant, as the C function to call for it, and whether that gives its address: the
+    /// one object an array built from constants alone is (`dz_check::storage`), which its uses
+    /// read in place. Any other constant's function computes its value.
+    pub fn const_fn(&mut self, sym: SymbolId) -> Option<(String, bool)> {
         let s = self.res.symbol(sym);
         let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
-        if self.requested.contains(&name) {
-            return Some(name);
-        }
+        let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
         let body = self.hir.find(&BodyOwner::Const(sym))?;
-        Some(self.request(name, body))
+        Some(self.constant(sym, name, &shown, body))
+    }
+
+    /// `body`, a constant, as [`Gen::const_fn`] gives one, under the C name `name`.
+    ///
+    /// C sets an object it can write out before the program starts. One it cannot, an array
+    /// of optionals say, is built before `main`, or where a value built then reads it, as a
+    /// static that takes code is (spec §7.7): it is made of constants, so when cannot be told.
+    fn constant(
+        &mut self,
+        sym: SymbolId,
+        name: String,
+        shown: &str,
+        body: &'a Body,
+    ) -> (String, bool) {
+        let in_place = crate::lower::constant_text(self, body).is_some();
+        if in_place || !dz_check::storage::constant_object(self.hir, self.table, body) {
+            if !self.requested.contains(&name) {
+                self.request(name.clone(), body);
+            }
+            return (name, in_place);
+        }
+        let get = format!("{name}__get");
+        if self.helpers.insert(format!("static {name}")) {
+            let c = self.c_ty(&crate::lower::body_value_ty(body));
+            self.built_once(&name, shown, &c, "", "", body);
+            self.static_list.push((sym, get.clone(), None));
+        }
+        (get, true)
+    }
+
+    /// Every constant array built before `main`, whether or not a module lowered now reads
+    /// it: what starts the program names them all, as it does the statics.
+    pub fn build_constants(&mut self) {
+        let hir = self.hir;
+        for (_, body) in hir.bodies() {
+            if dz_check::storage::constant_object(hir, self.table, body) {
+                match &body.owner {
+                    BodyOwner::Const(sym) if self.is_built(body) => {
+                        self.const_fn(*sym);
+                    }
+                    BodyOwner::AssocConst { owner, name } if self.is_built(body) => {
+                        self.assoc_const_fn(*owner, name);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn is_built(&mut self, body: &Body) -> bool {
+        crate::lower::constant_text(self, body).is_none()
     }
 
     /// The body of free function `sym` at `args`.

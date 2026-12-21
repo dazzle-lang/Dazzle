@@ -1,0 +1,118 @@
+// A constant array built from constants is one object for the whole program, so a slice of it
+// outlives every block (spec §5.3, T-0769): other constants, arithmetic, structs, and what C
+// cannot write as an initialiser, which is built before `main`. One that calls a function is
+// a temporary where it is used, and what is viewed of a temporary lives to the block's end.
+
+enum Kind {
+    Idle
+    Run
+}
+
+struct Point {
+    pub x: i32
+    pub t: [2]i32 = [4, 5]
+}
+
+const N: i32 = 5
+
+const PAIR: [2]i32 = [N, N + 1]
+
+const NEST: [2][2]i32 = [PAIR, [7, -N]]
+
+const POINTS: [2]Point = [Point{ x: N }, Point{ x: 2 }]
+
+const BYTES: [2]u8 = ['a' as u8, 300 as u8]
+
+const FLOATS: [2]f32 = [N as f32, 0.5]
+
+const MAYBE: [2]i32? = [1, none]
+
+const BOTH: [2]i32? = [1, 2]
+
+const KINDS: [2]Kind = [.Run, .Idle]
+
+const NAMES: [2]const &str = ["a", "b"]
+
+const TUPLES: [2](i32, f32) = [(N, 1.5), (2, 2.5)]
+
+struct Table {
+    pub id: i32
+    pub const ROWS: [3]i32 = [1, 2, 3]
+    pub const SCALED: [3]i32 = [N, N * 2, 3]
+}
+
+/// Says when it dies, so the output shows how long a temporary is held.
+struct Loud {
+    pub id: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", self.id)
+    }
+}
+
+struct Holder {
+    pub loud:  Loud
+    pub cells: [2]i32
+}
+
+fn loud(id: i32) -> Loud {
+    return Loud{ id: id }
+}
+
+fn holder(id: i32) -> Holder {
+    return Holder{ loud: loud(id), cells: [id, id + 1] }
+}
+
+const LOUD: [2]Loud = [loud(1), loud(2)]
+
+fn outlives(k: i32) {
+    let mut a: &[]i32 = &[0]
+    let mut b: &[]i32 = &[0]
+    let mut c: &[]i32 = &[0]
+    let mut p: &[]Point = &[Point{ x: 0 }]
+    let mut m: &[]i32? = &[none]
+    let mut t: &[](i32, f32) = &[(0, 0.0)]
+    let mut kept = List<&i32>()
+    if k == 1 {
+        a = PAIR
+        b = Table::ROWS
+        c = &Table::SCALED
+        p = POINTS
+        m = MAYBE
+        t = TUPLES
+        kept.push(&NEST[0][1])
+        kept.push(&POINTS[0].t[1])
+    }
+    println!("{} {} {} {} {} {}", a[1], b[2], c[1], p[0].x, p[1].t[0], t[1].1)
+    println!("{} {} {} {}", m[0] or 9, m[1] or 9, kept[0], kept[1])
+}
+
+fn main() {
+    outlives(1)
+    println!("{} {} {} {}", NEST[1][1], BYTES[0], BYTES[1], FLOATS[0])
+    println!("{} {} {} {}", BOTH[0] or 9, BOTH[1] or 9, KINDS[0] as i32, NAMES[1])
+    {
+        let r = &holder(10).loud
+        println!("a field: {}", r.id)
+    }
+    {
+        let s = holder(20).cells[0..2]
+        println!("a slice: {}", s[1])
+    }
+    for i in 0..2 {
+        let t = if i == 0 {
+            &holder(30).loud
+        } else {
+            &holder(31).loud
+        }
+        println!("a branch: {}", t.id)
+    }
+    {
+        let s: &[]Loud = LOUD
+        println!("a constant viewed: {}", s[1].id)
+    }
+    let mine = LOUD
+    println!("a constant taken: {}", mine[0].id)
+}

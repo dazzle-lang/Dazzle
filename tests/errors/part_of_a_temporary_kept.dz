@@ -1,0 +1,35 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+//
+// A part of a temporary lives as long as the whole, to the end of the block (spec §14.2,
+// T-0769): a field, an element, a slice of its array, and a slice of a field.
+
+struct Row {
+    pub cells: [3]i32
+    pub id:    i32
+}
+
+fn cells() -> [3]i32 {
+    return [3, 4, 5]
+}
+
+fn row() -> Row {
+    return Row{ cells: cells(), id: 7 }
+}
+
+fn main() {
+    let k = 1
+    let mut kept = List<&i32>()
+    let mut ids = List<&i32>()
+    let mut some: &[]i32 = &[0]
+    let mut rest: &[]i32 = &[0]
+    if k == 1 {
+        kept.push(&cells()[1])
+        ids.push(&row().id)
+        some = cells()[0..2]
+        rest = row().cells[1..]
+    }
+    println!("{}", kept[0])
+    println!("{}", ids[0])
+    println!("{}", some[0])
+    println!("{}", rest[0])
+}

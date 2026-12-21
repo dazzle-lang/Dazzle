@@ -2,7 +2,7 @@
 id: T-0769
 title: A constant array of anything but literals is built at each use, and a slice of it outlives it
 milestone: M3
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -43,6 +43,31 @@ has a program believe: an initialiser C can write where the elements fold to con
 
 | What | Where |
 |---|---|
-| the constants kept in static storage | `crates/dz_c/src/lower.rs`, `static_constant`, `literal_tree` |
-| a constant used | `crates/dz_c/src/lower.rs`, the `ExprKind::Const` arm of `expr` |
-| what `&` holds, and why constant arrays are left out | `crates/dz_flow/src/ties/held.rs`, `made` |
+| which values have storage, and which are temporaries | `crates/dz_check/src/storage.rs`: `constant_object`, `temporary_root`, `arrays_viewed` |
+| a temporary's local, and where it dies | `crates/dz_flow/src/ties/held.rs`; `Analysis::temporary` in `ties/body.rs` |
+| `DZ0407` for what a method of a temporary lends | `crates/dz_flow/src/lib.rs`, `viewed_temporary` |
+| a constant's initialiser in the C | `crates/dz_c/src/lower.rs`, `constant_text`, `initializer` |
+| a constant built before `main` | `crates/dz_c/src/glue.rs`, `built_once`, `build_constants` |
+| what the C holds to the end of the block | `crates/dz_c/src/lower.rs`, `hold_root`, `held_constant` |
+
+## Done (r308, 2026-12-21)
+
+A constant array built from constants alone is one object: written as a C initialiser where C
+can, and otherwise filled in before `main` (`[2]i32?`, an array of tuples). One that calls a
+function, or has a drop, stays a value made at each use, and the checks now know it for a
+temporary. Which is which is one function, read by the checks and by the C.
+
+Trying it turned up four more holes, all of them safe code reading memory that was gone, and
+fixed here since they are the same question of what a slice points into:
+
+- `s = xs`, an array assigned to a slice with no `&`, was not followed at all, for a plain
+  local as well. It was the widest of them.
+- `&make().x`, `&make()[1]` and `make()[0..2]` pointed into a temporary no check followed. The
+  C now holds the whole temporary to the end of the block, and the checks end it there.
+- `&names()[0]`, for a list `names()` makes, read a list already dropped. It is DZ0407.
+- `const BOTH: [2]i32? = [1, 2]` printed the wrong values: its C initialiser left out the
+  flags of the optionals.
+
+`s = Table::ROWS`, a constant declared in a type, was refused as a temporary, and is accepted.
+
+Left open: a constant that is itself a slice, T-0771.

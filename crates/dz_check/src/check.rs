@@ -13782,7 +13782,10 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Ref { expr, .. } => expr.as_ref(),
             _ => value,
         };
-        if self.place_mutability(array).is_some() {
+        // A name is never a temporary the checker can see: a constant declared in a type or
+        // named through its module, `Tab::ROWS`, is one object where it is built from
+        // constants, and the ownership checks end any other with its block (T-0769).
+        if matches!(array.kind, ExprKind::Path(_)) || self.place_mutability(array).is_some() {
             return;
         }
         let shown = self.cx.name_of(target);

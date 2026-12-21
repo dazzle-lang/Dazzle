@@ -1,0 +1,18 @@
+6 3 10 5 4 2.5
+1 9 6 5
+-5 97 44 5
+1 2 1 b
+a field: 10
+  drop 10
+a slice: 21
+  drop 20
+a branch: 30
+  drop 30
+a branch: 31
+  drop 31
+a constant viewed: 2
+  drop 2
+  drop 1
+a constant taken: 1
+  drop 2
+  drop 1

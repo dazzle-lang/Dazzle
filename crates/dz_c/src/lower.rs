@@ -18,11 +18,11 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use dz_check::ItemSig;
+use dz_check::{storage, ItemSig};
 use dz_hir::ty::{FloatTy, IntTy, Ty};
 use dz_hir::{
-    self as hir, AssignOp, BinaryOp, BlockId, Body, BodyOwner, ExprId, ExprKind, LocalId, StmtId,
-    StmtKind, UnaryOp,
+    self as hir, AssignOp, BinaryOp, BlockId, Body, BodyOwner, ExprId, ExprKind, Hir, LocalId,
+    StmtId, StmtKind, UnaryOp,
 };
 use dz_resolve::{SymbolId, SymbolKind};
 
@@ -247,6 +247,11 @@ struct Lower<'g, 'a> {
     scopes: Vec<Scope>,
     /// Temporaries made in the statement being lowered that must be dropped when it ends.
     stmt_drops: Vec<(Expr, String)>,
+    /// The temporaries held to the end of their block because a part of one is viewed
+    /// ([`Lower::hold_root`]), each by the expression it is: where it is.
+    held_roots: HashMap<ExprId, Expr>,
+    /// The arrays taken as slices with no `&` written (`storage::arrays_viewed`).
+    arrays_viewed: HashSet<ExprId>,
     /// `stmt_drops` below this belong to the statement around the branch being lowered
     /// (`f(make(), if c { a } else { b })`): the branch's own statements leave them be.
     stmt_mark: usize,
@@ -441,6 +446,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out: vec![Vec::new()],
         scopes: Vec::new(),
         stmt_drops: Vec::new(),
+        held_roots: HashMap::new(),
+        arrays_viewed: HashSet::new(),
         stmt_mark: 0,
         call_span: None,
         call_expr: None,
@@ -940,10 +947,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         self.ret_c = self.g.c_ty(&ret);
         // A constant array of literals is read where it is: its function gives its address.
-        if in_place_constant(body).is_some() {
+        let in_place = constant_text(self.g, body);
+        if in_place.is_some() {
             self.ret_c = format!("{}*", self.ret_c);
         }
         self.find_moves();
+        self.arrays_viewed = storage::arrays_viewed(body, self.g.table);
         let mut params = Vec::new();
         // The parameters' names, which the out form's wrapper passes on.
         let mut args = Vec::new();
@@ -1154,18 +1163,15 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else if matches!(body.ret, Ty::Void) && !body.fallible && !value_body {
             self.block_stmts(root, Dest::None);
             self.drop_scopes_from(0);
-        } else if let Some(init) = self.static_constant() {
-            // A constant array of literals is one object, as the C++ output's `inline
-            // const` is, not built again at every use. A constant's function gives its
-            // address, which every use reads through, so no compiler copies it out first;
-            // an associated constant's, the value. Nothing writes it: the cast only drops
-            // the `const` C's own types do not carry.
-            let in_place = in_place_constant(body).is_some();
+        } else if let Some(init) = in_place {
+            // A constant array C can write out is one object, as the C++ output's `inline
+            // const` is, not built again at every use. Its function gives its address, which
+            // every use reads through, so no compiler copies it out first. Nothing writes it:
+            // the cast only drops the `const` C's own types do not carry.
             let c = self.ret_c.trim_end_matches('*').to_owned();
             let ty = format!("static const {c}");
             self.push(Stmt::Decl { ty, name: "dz_k".to_owned(), init: Some(Expr::raw(init)) });
-            let v = if in_place { format!("({c}*)&dz_k") } else { "dz_k".to_owned() };
-            self.push(Stmt::Return(Some(Expr::raw(v))));
+            self.push(Stmt::Return(Some(Expr::raw(format!("({c}*)&dz_k")))));
         } else {
             self.block_stmts(root, Dest::Return);
         }
@@ -1688,29 +1694,6 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(glue) = self.g.drop_glue(&ty) {
             self.scopes.last_mut().unwrap().drops.insert(0, (Expr::raw(name).addr(), glue));
         }
-    }
-
-    /// A constant's value as a C initializer, when it is an array whose elements are all
-    /// literals, which C can place in read-only data: `{ { 1, 2 } }`. `None` for anything
-    /// else, which is computed when it is read.
-    fn static_constant(&mut self) -> Option<String> {
-        if !matches!(self.body.owner, BodyOwner::Const(_) | BodyOwner::AssocConst { .. }) {
-            return None;
-        }
-        let block = self.body.block(self.body.root);
-        if block.stmts.len() != 1 {
-            return None;
-        }
-        let dz_hir::StmtKind::Expr(e) = self.body.stmt(block.stmts[0]).kind else { return None };
-        if !matches!(self.ty(e), Ty::Array { .. }) || !literal_tree(self.body, e) {
-            return None;
-        }
-        self.literal_init(e)
-    }
-
-    /// `e` as a C constant initializer, when it is a literal or an array of them.
-    fn literal_init(&mut self, e: ExprId) -> Option<String> {
-        literal_text(self.g, self.body, e)
     }
 
     /// What the call being lowered passes for its result placement.
@@ -3596,7 +3579,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             return Expr::Cast(c, Box::new(Expr::raw(v)));
         }
         match self.g.assoc_const_fn(owner, name) {
-            Some((f, value_ty)) => self.coerce(Expr::call(f, vec![]), &value_ty, ty),
+            Some((f, value_ty, true)) => self.coerce(Expr::call(f, vec![]).deref(), &value_ty, ty),
+            Some((f, value_ty, false)) => self.coerce(Expr::call(f, vec![]), &value_ty, ty),
             None => self.unsupported(format!("the associated constant `{name}`")),
         }
     }
@@ -4887,7 +4871,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// a fresh local, a name like any place's, and were never dropped (T-0389).
     fn place(&mut self, e: ExprId) -> Expr {
         let v = self.expr(e);
-        let made = self.is_control(e);
+        let made = self.is_control(e) && !self.held_roots.contains_key(&e);
         if is_lvalue(&v) && !made {
             return v;
         }
@@ -4943,7 +4927,41 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.expr_value(e)
     }
 
+    /// Holds the temporary `place` is a part of, `make()` for `&make().name` or
+    /// `make()[0..2]`, to the end of the block, as `&make()` is: the ownership checks take a
+    /// view of one to live that long (`dz_check::storage::temporary_root`, T-0769). `whole`
+    /// where the view is of all of it too.
+    fn hold_root(&mut self, place: ExprId, whole: bool) {
+        let root = storage::temporary_root(self.g.hir, self.g.table, self.body, place);
+        let Some(root) = root.filter(|r| whole || *r != place) else { return };
+        self.held_roots.remove(&root);
+        let v = self.expr(root);
+        // A constant array may be held already, where it is named.
+        let named =
+            matches!(self.body.expr(root).kind, ExprKind::Const(_) | ExprKind::AssocConst { .. });
+        let at = if named && is_lvalue(&v) { v } else { self.held(root, v).deref() };
+        self.held_roots.insert(root, at);
+    }
+
+    /// `v`, the constant `e` names. An array computed where it is used is held to the end of
+    /// the block, which is how long the ownership checks take a slice of it to live (T-0769).
+    /// One that owns memory is held only where a slice is made of it: read by value it is the
+    /// reader's, to drop.
+    fn held_constant(&mut self, e: ExprId, v: Expr) -> Expr {
+        let ty = self.ty(e).clone();
+        if !matches!(ty, Ty::Array { .. })
+            || is_lvalue(&v)
+            || (self.g.drop_glue(&ty).is_some() && !self.arrays_viewed.contains(&e))
+        {
+            return v;
+        }
+        self.held(e, v).deref()
+    }
+
     fn expr_value(&mut self, e: ExprId) -> Expr {
+        if let Some(at) = self.held_roots.get(&e) {
+            return at.clone();
+        }
         let ex = self.body.expr(e);
         let ty = ex.ty.clone();
         match &ex.kind {
@@ -5008,16 +5026,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
                 match self.g.const_fn(sym) {
-                    Some(f)
-                        if self
-                            .g
-                            .hir
-                            .find(&BodyOwner::Const(sym))
-                            .is_some_and(|b| in_place_constant(b).is_some()) =>
-                    {
-                        Expr::call(f, vec![]).deref()
-                    }
-                    Some(f) => Expr::call(f, vec![]),
+                    Some((f, true)) => Expr::call(f, vec![]).deref(),
+                    Some((f, false)) => self.held_constant(e, Expr::call(f, vec![])),
                     None => {
                         self.unsupported(format!("the constant {}", self.g.res.symbol(sym).name))
                     }
@@ -5046,7 +5056,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::AssocConst { owner, name } => {
                 let (owner, name) = (*owner, name.clone());
-                self.assoc_const(owner, &name, &ty)
+                let v = self.assoc_const(owner, &name, &ty);
+                self.held_constant(e, v)
             }
             ExprKind::FnItem { sym, type_args } => {
                 let (sym, args) = (*sym, type_args.clone());
@@ -5160,6 +5171,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if temporary {
                     return self.place(place).addr();
                 }
+                self.hold_root(place, false);
                 let v = self.expr(place);
                 // Control flow's value is in a fresh local, which only looks like a place
                 // (T-0389): it is held, as any other value is.
@@ -5174,7 +5186,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.held(place, v)
             }
             ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::Cast { .. }
-                if let Some(v) = folded_int(self.body, e, self.g.ws.target.pointer_bits()) =>
+                if let Some(v) =
+                    folded_int(self.body, e, self.g.ws.target.pointer_bits(), None) =>
             {
                 int_literal(v, &ty)
             }
@@ -5982,6 +5995,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         ty: &Ty,
     ) -> Expr {
         let bty = self.ty(base).clone();
+        if matches!(bty, Ty::Array { .. }) {
+            self.hold_root(base, true);
+        }
         let b = self.expr(base);
         let usize_ty = Ty::Int(IntTy::Usize);
         let (data, len) = match bty.peeled_refs() {
@@ -6203,7 +6219,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Tuple(ts) => Some(ts.len() as i128),
                 _ => Some(1),
             },
-            _ => folded_int(self.body, e, self.g.ws.target.pointer_bits()),
+            _ => folded_int(self.body, e, self.g.ws.target.pointer_bits(), None),
         }
     }
 
@@ -8157,8 +8173,9 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
 /// does not fit (C4310), which `/WX` makes an error, so `300 as i8` and a `u8`'s `255 + 1`
 /// are written as the value they make rather than as the cast. Division and remainder are
 /// left out: they can panic, and the runtime names where.
-/// `pointer_bits` is the target's, the width `usize` and `isize` wrap at (T-0660).
-fn folded_int(body: &Body, e: ExprId, pointer_bits: u32) -> Option<i128> {
+/// `pointer_bits` is the target's, the width `usize` and `isize` wrap at (T-0660). With
+/// `consts`, the constants it names count as what they are.
+fn folded_int(body: &Body, e: ExprId, pointer_bits: u32, consts: Option<&Hir>) -> Option<i128> {
     let ex = body.expr(e);
     let wrapped = |v: i128| match ex.ty {
         Ty::Int(i) => Some(wrap_int(v, i, pointer_bits)),
@@ -8170,19 +8187,31 @@ fn folded_int(body: &Body, e: ExprId, pointer_bits: u32) -> Option<i128> {
             _ => None,
         },
         ExprKind::Unary { op: UnaryOp::Neg, operand } => {
-            wrapped(-folded_int(body, *operand, pointer_bits)?)
+            wrapped(-folded_int(body, *operand, pointer_bits, consts)?)
         }
         ExprKind::Unary { op: UnaryOp::BitNot, operand } => {
-            wrapped(!folded_int(body, *operand, pointer_bits)?)
+            wrapped(!folded_int(body, *operand, pointer_bits, consts)?)
+        }
+        // Another constant's, and a character's, only for an object C sets before the program
+        // starts ([`initializer`]).
+        ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
+            let (value, x) = storage::constant_value(consts?, body, e)?;
+            (value.ty(x) == &ex.ty).then(|| folded_int(value, x, pointer_bits, consts)).flatten()
         }
         ExprKind::Cast { operand, .. } => match body.expr(*operand).ty {
-            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand, pointer_bits)?),
+            Ty::Char => match body.expr(*operand).kind {
+                ExprKind::Char(c) if consts.is_some() => wrapped(c as i128),
+                _ => None,
+            },
+            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand, pointer_bits, consts)?),
             _ => None,
         },
         ExprKind::Binary { op, lhs, rhs } => {
             let Ty::Int(i) = ex.ty else { return None };
-            let (a, b) =
-                (folded_int(body, *lhs, pointer_bits)?, folded_int(body, *rhs, pointer_bits)?);
+            let (a, b) = (
+                folded_int(body, *lhs, pointer_bits, consts)?,
+                folded_int(body, *rhs, pointer_bits, consts)?,
+            );
             // Wrapping in 128 bits keeps the low 64 exact, which is all `wrap_int` keeps.
             let count = (b & (fold_bits(i, pointer_bits) as i128 - 1)) as u32;
             let v = match op {
@@ -8281,7 +8310,9 @@ pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
         }
     }
     if let ExprKind::StructLit { ty: sym, fields } = &body.expr(e).kind {
-        return constant_struct(g, body, e, *sym, fields);
+        return struct_initializer(g, body, e, *sym, fields, &mut |g, body, e, _| {
+            scalar_literal(g, body, e)
+        });
     }
     if !literal_tree(body, e) || !no_strings(body, e) {
         return None;
@@ -8321,16 +8352,17 @@ fn union_stores(place: &Expr, value: &Expr) -> Option<Vec<Stmt>> {
     Some(stores)
 }
 
-/// A struct literal of literals as a C initialiser, `{ a, b }`, each field left out at a
-/// default that is itself a literal: `RandomState{}`. Only a plain struct, with no base,
+/// A struct literal of constants as a C initialiser, `{ a, b }`, each field left out at a
+/// default that is one too: `RandomState{}`. `field` writes a field's value, given its type. Only a plain struct, with no base,
 /// table but an allocator's, type arguments or bit-fields, whose C members are its fields in
 /// order.
-fn constant_struct(
+fn struct_initializer(
     g: &mut Gen<'_>,
     body: &Body,
     e: ExprId,
     sym: SymbolId,
     fields: &[Option<ExprId>],
+    field: &mut dyn FnMut(&mut Gen<'_>, &Body, ExprId, &Ty) -> Option<String>,
 ) -> Option<String> {
     if !matches!(&body.expr(e).ty, Ty::Named { args, .. } if args.is_empty()) || g.is_poly(sym) {
         return None;
@@ -8354,10 +8386,10 @@ fn constant_struct(
             return None;
         }
         let text = match given {
-            Some(x) => scalar_literal(g, body, *x)?,
+            Some(x) => field(g, body, *x, &f.ty)?,
             None if f.has_default => {
                 let d = g.hir.find(&BodyOwner::FieldDefault { owner: sym, index: i })?;
-                scalar_literal(g, d, single_expr(d)?)?
+                field(g, d, storage::single_expr(d)?, &f.ty)?
             }
             None => match f.ty {
                 Ty::Int(_) | Ty::Float(_) | Ty::Bool => "0".to_owned(),
@@ -8373,31 +8405,59 @@ fn constant_struct(
     Some(format!("{{ {} }}", parts.join(", ")))
 }
 
-/// The one expression a body is, as a field's default or a static's initialiser is.
-fn single_expr(body: &Body) -> Option<ExprId> {
-    let [s] = body.block(body.root).stmts.as_slice() else { return None };
-    match body.stmt(*s).kind {
-        StmtKind::Expr(e) => Some(e),
-        _ => None,
-    }
-}
-
 /// `e` as C text when it is a number or `bool` written as a literal.
 fn scalar_literal(g: &mut Gen<'_>, body: &Body, e: ExprId) -> Option<String> {
     let scalar = matches!(body.expr(e).ty, Ty::Int(_) | Ty::Float(_) | Ty::Bool);
     (scalar && literal_tree(body, e)).then(|| literal_text(g, body, e)).flatten()
 }
 
-/// The value of a module's constant that is an array of literals, which its C function
-/// gives the address of, to be read in place.
-fn in_place_constant(body: &Body) -> Option<ExprId> {
-    if !matches!(body.owner, BodyOwner::Const(_)) {
+/// The value of `body`, a constant that is one object for the whole program
+/// (`dz_check::storage::constant_object`), as a C constant initializer. `None` for any other
+/// body, and for an object C cannot write out, which is built as the program starts
+/// ([`Gen::const_fn`]).
+pub fn constant_text(g: &mut Gen<'_>, body: &Body) -> Option<String> {
+    if !storage::constant_object(g.hir, g.table, body) {
         return None;
     }
-    let block = body.block(body.root);
-    let [s] = block.stmts.as_slice() else { return None };
-    let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
-    (matches!(body.expr(e).ty, Ty::Array { .. }) && literal_tree(body, e)).then_some(e)
+    initializer(g, body, storage::single_expr(body)?, 0)
+}
+
+/// `e`, built from constants alone, as a C constant initializer, where C can write it:
+/// numbers, folded, text, enum variants, and arrays and plain structs of those, naming other
+/// constants or not. `None` for the rest, a tuple or an optional say. The type of what is
+/// given and of what holds it must be the same, since what turns one into the other, `1` into
+/// an `i32?`, is code (T-0769).
+fn initializer(g: &mut Gen<'_>, body: &Body, e: ExprId, depth: usize) -> Option<String> {
+    if depth > 64 {
+        return None;
+    }
+    let (hir, bits) = (g.hir, g.ws.target.pointer_bits());
+    let ex = body.expr(e);
+    match &ex.kind {
+        ExprKind::ArrayLit(parts) if !parts.is_empty() => {
+            let Ty::Array { elem, .. } = &ex.ty else { return None };
+            let mut inner = Vec::with_capacity(parts.len());
+            for p in parts {
+                if body.ty(*p) != &**elem {
+                    return None;
+                }
+                inner.push(initializer(g, body, *p, depth + 1)?);
+            }
+            Some(format!("{{ {{ {} }} }}", inner.join(", ")))
+        }
+        ExprKind::StructLit { ty, fields } => {
+            struct_initializer(g, body, e, *ty, fields, &mut |g, body, e, want| {
+                (body.ty(e) == want).then(|| initializer(g, body, e, depth + 1)).flatten()
+            })
+        }
+        ExprKind::EnumVariant { owner, index } => Some(g.enum_value(*owner, *index).text()),
+        ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
+            let (value, x) = storage::constant_value(hir, body, e)?;
+            (value.ty(x) == &ex.ty).then(|| initializer(g, value, x, depth + 1)).flatten()
+        }
+        _ if literal_tree(body, e) => literal_text(g, body, e),
+        _ => folded_int(body, e, bits, Some(hir)).map(|v| int_literal(v, &ex.ty).text()),
+    }
 }
 
 /// The name a C parameter declaration declares, its last identifier: `self` in

@@ -1,0 +1,6 @@
+[module]
+name    = "constant_arrays"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

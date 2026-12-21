@@ -1,0 +1,16 @@
+// expect: DZ0407
+//
+// `&names()[0]` is lent by the list `names()` made, which is dropped at the end of the
+// statement: `&` holds the value it is written on, not one a method was called on (spec
+// §6.5, T-0769).
+
+fn names() -> List<String> {
+    let mut out = List<String>()
+    out.push(format!("a name too long to be kept in place {}", 1))
+    return out
+}
+
+fn main() {
+    let first = &names()[0]
+    println!("{}", first)
+}

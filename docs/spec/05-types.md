@@ -358,6 +358,22 @@ so its binding says nothing about the elements. A `fn fill(dst: &[]f32)` could t
 written, and there would be no spelling for "you may read these and not write them", which is
 the whole reason `&` and `&mut` exist. (D-0022)
 
+**An array given where a slice is wanted is viewed**: `s = xs` is `s = &xs`, with or without
+the `&`, and the slice lives as long as the array does (§6.7). One kept past the array's
+block is `DZ0413`.
+
+**A constant array built from constants is one object** for the whole program, so a slice of
+it, or a reference to a part of it, may be kept anywhere. Its elements may be literals, other
+constants, arithmetic on them, enum values, and structs, tuples and arrays of these. One that
+calls a function, or whose elements have a drop, is a value made where the constant is used: a
+temporary there, which lives to the end of the block (§14.2).
+
+```dz sketch
+const N = 5
+const SIZES: [2]i32 = [N, N * 2]           // one object
+const TABLE: [2]i32 = [compute(), N]       // made at each use
+```
+
 **Indexing an array or slice is bounds-checked in every build**, release included. It is safe
 code, so an out-of-range `buf[i]` panics with the file, line, index and length rather than
 reading past the end. A loop over `0..xs.len` pays nothing for the check, since the optimiser

@@ -156,7 +156,14 @@ therefore never hidden from a caller.
 
 **Temporaries.** The value behind `&make()` is held by no name, but it is a root as a local
 is: it is given one, and dies where its block ends (§14.2). Until T-0767 it had none, and a
-view of it that outlived the block was taken to point nowhere.
+view of it that outlived the block was taken to point nowhere. The same goes for a part of
+one, for a slice of its array, and for a constant array that is made at each use. Which values
+have storage of their own is decided in one place, `dz_check::storage`, which the checks and
+the C both read, so the two cannot disagree on what dies (T-0769).
+
+**An array taken as a slice.** `s = xs` writes no `&`, so nothing in the typed tree says a view
+is made but the two types. `storage::arrays_viewed` finds each such array, and its place
+becomes the view's.
 
 ## 5. Inside a body, the parameters are apart
 

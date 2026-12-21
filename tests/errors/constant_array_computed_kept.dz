@@ -1,0 +1,25 @@
+// expect: DZ0413, DZ0413, DZ0413
+//
+// A constant array of anything but constants, a call's result here, is computed where it is
+// used, so it is a temporary there and a slice of it dies with the block (spec §5.3, T-0769).
+
+fn three() -> i32 {
+    return 3
+}
+
+const TABLE: [2]i32 = [three(), 4]
+
+fn main() {
+    let k = 1
+    let mut a: &[]i32 = &[0]
+    let mut b: &[]i32 = &[0]
+    let mut c: &[]i32 = &[0]
+    if k == 1 {
+        a = TABLE
+        b = &TABLE
+        c = TABLE[0..1]
+    }
+    println!("{}", a[0])
+    println!("{}", b[0])
+    println!("{}", c[0])
+}

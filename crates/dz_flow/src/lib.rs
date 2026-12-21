@@ -225,7 +225,7 @@ fn check_body(
     cx.body();
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
-    let walked = ties::with_held(body, map);
+    let walked = ties::with_held(body, hir, table, map);
     let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
     ties::report(hir, &walked, table, res, map, &analysis, diags);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
@@ -551,9 +551,32 @@ impl<'a> Flow<'a> {
     /// taken along — a method's receiver, a field, an element, a slice — to a value made
     /// in this statement that owns something. Not through a call's arguments: a function
     /// may return a view of anything, while a method on a temporary that hands back a view
-    /// is handing back one of itself. A literal `&make()` is not followed either, since it
-    /// lives to the end of its block (§14.2).
+    /// is handing back one of itself. What `&make()` and `&make().x` hold is not followed
+    /// either, since it lives to the end of its block (§14.2).
     fn viewed_temporary(&self, e: ExprId) -> Option<ExprId> {
+        // `&make()`, a part of that and a slice of its array are held to the end of the block
+        // (`dz_check::storage::temporary_root`). What a method called on a temporary lends is
+        // not: `&names()[0]`, an element of the list `names()` made.
+        let held = match self.body.expr(e).kind {
+            hir::ExprKind::Ref { place, .. } => Some(place),
+            hir::ExprKind::SliceRange { base, .. }
+                if matches!(self.body.ty(base), Ty::Array { .. }) =>
+            {
+                Some(base)
+            }
+            _ => None,
+        };
+        if let Some(mut at) = held {
+            while let hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Index { base, .. } = self.body.expr(at).kind
+            {
+                at = base;
+            }
+            let lent = matches!(self.body.expr(at).kind, hir::ExprKind::Deref(_))
+                || matches!(self.body.ty(at), Ty::Ref { .. });
+            return if lent { self.viewed_temporary(at) } else { None };
+        }
         let next = match &self.body.expr(e).kind {
             hir::ExprKind::Call {
                 callee: hir::Callee::Method { recv, .. } | hir::Callee::BaseMethod { recv, .. },

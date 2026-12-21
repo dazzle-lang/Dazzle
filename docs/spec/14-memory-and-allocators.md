@@ -389,7 +389,8 @@ temporary holding the value until the end of the enclosing block, and the litera
 type from what the reference is wanted to point at. The block is the one the statement is
 in, so a branch's value may be one: `let s: &[]i32 = if k { &[1, 2] } else { &a }`. Kept
 past that block, by assignment, by a copy, in a container or by `return`, it is `DZ0413`,
-as a view of a local is.
+as a view of a local is. A reference to a part of the temporary, `&make().x` or `&make()[0]`
+of an array, and a slice of its array, `make()[0..2]`, hold the whole of it as long.
 
 **A container's elements live in its home** (§6.7): what `push` or `insert` is given is
 built where the container is, and what `pop` or `remove` hands back is still there, which

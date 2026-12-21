@@ -232,10 +232,13 @@ pub struct Body {
     /// written: `f(b: x(), a: y())` runs `x()` first, and passes it second. A default left
     /// out runs after every argument given.
     pub arg_orders: Vec<(ExprId, Vec<u32>)>,
-    /// The temporaries `&` made of values that are no place, `&make()`, each with a local
-    /// standing for it: it lives to the end of its block, as a `let` there would (spec
-    /// §14.2). Filled in only on the copy of a body the ties check walks (T-0767); empty in
-    /// what the checker builds, so no other phase meets a local nothing declares.
+    /// The temporaries a view may be taken of, each with a local standing for it: it lives to
+    /// the end of its block, as a `let` there would (spec §14.2). Each is under the
+    /// expression that takes the view, `&make()`, `&make().x` or `make()[0..2]`, or, for a
+    /// constant array computed where it is used, under the constant itself, which is a slice
+    /// wherever one is wanted. Filled in only on the copy of a body the ties check walks
+    /// (T-0767); empty in what the checker builds, so no other phase meets a local nothing
+    /// declares.
     pub held: Vec<(ExprId, LocalId)>,
     /// The pack parameter, `args: ..T` (spec §8.7), whose tuple C++ takes as one parameter
     /// per element and builds at the top of the body, so that the function is called, and

@@ -1,0 +1,18 @@
+// expect: DZ0413, DZ0413
+//
+// An array given where a slice is wanted is viewed, with no `&` written (spec §5.3), so the
+// slice dies with it as `&xs` does (T-0769): assigned, or taken from a slice a `let` made.
+
+fn main() {
+    let k = 1
+    let mut a: &[]i32 = &[0]
+    let mut b: &[]i32 = &[0]
+    if k == 1 {
+        let xs: [2]i32 = [3, 4]
+        a = xs
+        let view: &[]i32 = xs
+        b = view
+    }
+    println!("{}", a[0])
+    println!("{}", b[0])
+}

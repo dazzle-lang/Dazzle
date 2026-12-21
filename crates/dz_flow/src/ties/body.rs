@@ -729,6 +729,9 @@ struct Analysis<'a> {
     /// in, as `dz_c` keeps it (`held`), so `let s = if k { &[1, 2] } else { &a }` holds the
     /// array as long as `s` may be read.
     held_scope: usize,
+    /// The arrays taken as slices with no `&` written, each a view of its own place
+    /// (`storage::arrays_viewed`, T-0769).
+    arrays_viewed: HashSet<ExprId>,
     /// The blocks whose last expression is a value something takes. It is part of the
     /// statement the block is in, and what it holds dies with that one; in any other block it
     /// is a statement of its own.
@@ -1182,6 +1185,7 @@ fn analyse_assuming(
         pointees: HashMap::new(),
         elements: HashMap::new(),
         held_scope: 0,
+        arrays_viewed: dz_check::storage::arrays_viewed(body, table),
         value_blocks: HashSet::new(),
         discarded: None,
         guard_watch: Vec::new(),
@@ -1432,6 +1436,18 @@ pub fn unguarded(body: &Body, table: &TypeTable, res: &Resolution) -> HashSet<Ex
 }
 
 impl Analysis<'_> {
+    /// Where the temporary `e` takes a view of is ([`hir::Body::held`]), which dies as the
+    /// block of the statement it is in ends.
+    fn temporary(&mut self, e: ExprId) -> Option<Origin> {
+        let (_, local) = *self.body.held.iter().find(|(at, _)| *at == e)?;
+        if let Some(scope) = self.scopes.get_mut(self.held_scope) {
+            if !scope.contains(&Exit::Drop(local)) {
+                scope.push(Exit::Drop(local));
+            }
+        }
+        Some(Origin::at(Place::local(local)))
+    }
+
     fn targets(&self, expression: ExprId, value: &Value) -> Vec<Origin> {
         // An `own` pointer is not a view in a signature, but what it denotes is still
         // the memory behind it, never the field holding it.
@@ -6414,14 +6430,7 @@ impl Analysis<'_> {
                 // A temporary `&` holds, `&make()`, dies as its block ends, as a local
                 // declared there would: a view of it kept past that is dangling (T-0767).
                 let mut views = views;
-                if let Some((_, local)) = self.body.held.iter().find(|(e, _)| *e == id).copied() {
-                    if let Some(scope) = self.scopes.get_mut(self.held_scope) {
-                        if !scope.contains(&Exit::Drop(local)) {
-                            scope.push(Exit::Drop(local));
-                        }
-                    }
-                    views.push(Origin::at(Place::local(local)));
-                }
+                views.extend(self.temporary(id));
                 // Any other reference to a value that holds no view is a formatting macro's
                 // argument, whose value lasts as long as its statement does and is never kept
                 // (spec §6.5, §12.9).
@@ -6469,7 +6478,8 @@ impl Analysis<'_> {
                 for end in [start, end].into_iter().flatten() {
                     self.expr(end);
                 }
-                let views = self.targets(base, &value);
+                let mut views = self.targets(base, &value);
+                views.extend(self.temporary(id));
                 Value { views, unknown: value.unknown, ..Value::default() }
             }
             hir::ExprKind::DataPtr(base) => {
@@ -7079,6 +7089,15 @@ impl Analysis<'_> {
                 }
                 self.aggregate(&node.ty, values, node.span)
             }
+            // A constant array computed where it is used is a temporary there, and what a
+            // slice of it views (T-0769). Any other constant is a value no view is in.
+            hir::ExprKind::Const(_) | hir::ExprKind::AssocConst { .. } => match self.temporary(id) {
+                Some(at) => Value { places: vec![at], ..Value::default() },
+                None => Value {
+                    exact: matches!(node.kind, hir::ExprKind::Const(_)),
+                    ..Value::default()
+                },
+            },
             hir::ExprKind::Int(_)
             | hir::ExprKind::Float(_)
             | hir::ExprKind::Bool(_)
@@ -7086,7 +7105,6 @@ impl Analysis<'_> {
             | hir::ExprKind::Str(_)
             | hir::ExprKind::Null
             | hir::ExprKind::NoneOpt
-            | hir::ExprKind::Const(_)
             // `typeof<T>()`: an index into the compiler's static table (spec §13.1).
             | hir::ExprKind::Reflect { .. }
             // A function or method named as a value captures nothing, so it views nothing:
@@ -7177,6 +7195,13 @@ impl Analysis<'_> {
         };
         if matches!(node.ty, Ty::Never) {
             self.live = false;
+        }
+        if self.arrays_viewed.contains(&id) {
+            for at in std::mem::take(&mut value.places) {
+                if !value.views.contains(&at) {
+                    value.views.push(at);
+                }
+            }
         }
         // A place expression of reference type denotes the pointee as well.
         if matches!(node.ty, Ty::Ref { .. }) && value.places.is_empty() {

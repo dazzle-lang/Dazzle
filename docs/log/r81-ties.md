@@ -2682,3 +2682,17 @@ static storage, except that one of anything but literals is built at each use: T
 `DZ0407` looks for the value a kept view was taken from, and its list of what a statement makes
 had no `or`, `if`, `switch` or block, each of which moves its owner out into a temporary.
 T-0767's list for `&` had no `format!`. Both were found by using r303 and r305 together.
+
+## T-0769, r308: which values have storage (2026-12-21)
+
+The checks took every constant array for an object in static storage, and `dz_c` made one only
+of literals. Each side had its own rule. `dz_check::storage` is the one rule now, and both read
+it: a constant array of constants is an object, any other is a temporary where it is used.
+
+Probes around it found that `s = xs`, an array assigned to a slice, was never followed: the
+typed tree has no node for that conversion, only two types that differ. T-0298 had met the same
+thing for a call's arguments and fixed it there. `arrays_viewed` lists each place it can happen.
+
+A held constant that owns memory was dropped twice in a first version, once by the block that
+held it and once by the `let` that took it. It is held only where a slice is made of it; read by
+value, it is the reader's.
