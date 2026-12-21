@@ -1,0 +1,18 @@
+// expect: DZ0407
+// expect: DZ0407
+// expect: DZ0407
+//
+// An owner handed on by an `or`, an `if` or a `switch` is a temporary, gone when its
+// statement ends, so a view of it cannot be kept (spec §6.5, T-0770).
+
+fn maybe() -> String? {
+    return none
+}
+
+fn main() {
+    let k = 1
+    let a = (maybe() or String("a")).as_str()
+    let b = (if k == 1 { String("b") } else { String("c") }).as_str()
+    let c = (switch k { case 1 { String("d") } default { String("e") } }).as_str()
+    println!("{} {} {}", a, b, c)
+}

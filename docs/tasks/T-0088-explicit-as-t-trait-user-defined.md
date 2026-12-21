@@ -70,7 +70,11 @@ did not count a `Formatted` as a value made in the statement.
 
 **Not done:** a view of an owner made by an `if`, a `switch` or an `or`, `(maybe() or
 String("c")) as &str`, is accepted and dangles, as it does with `.as_str()`: it is older than
-this and wants a task of its own.
+this. T-0770 has it, fixed.
+
+**Placement:** no program's values moved. The corpus snapshot gained the new fixture's two
+rows, a `String` and a copied `List` that a `convert` returns, on the heap as "returned"; what
+T-0170 waits for is still true of a written conversion.
 
 **Where the code is**
 

@@ -1,0 +1,13 @@
+// expect: DZ0413
+//
+// The `String` a `format!` behind `&` makes lives to the end of its block, as any other
+// temporary there does (spec §14.2, T-0770).
+
+fn main() {
+    let n = 1
+    let mut kept = List<&String>()
+    if n == 1 {
+        kept.push(&format!("the number is {}", n))
+    }
+    println!("{}", kept[0])
+}

@@ -576,6 +576,12 @@ impl<'a> Flow<'a> {
                 | hir::ExprKind::StructLit { .. }
                 | hir::ExprKind::ArrayLit(_)
                 | hir::ExprKind::Tuple(_)
+                // An owner these hand on is moved out of wherever it was (T-0770).
+                | hir::ExprKind::Block(_)
+                | hir::ExprKind::If { .. }
+                | hir::ExprKind::IfLet { .. }
+                | hir::ExprKind::Switch { .. }
+                | hir::ExprKind::Or { .. }
         );
         // Inside a generic body a `T` may or may not own anything; only a type known to
         // need a drop is known to free what the view looks at.

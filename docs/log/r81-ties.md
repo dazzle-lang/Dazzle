@@ -2676,3 +2676,9 @@ statement (`hoisted`), and a deferred statement has a scope of its own.
 
 A constant number is a temporary too, `&N`. A constant array is not, being one object in
 static storage, except that one of anything but literals is built at each use: T-0769.
+
+## T-0770, r306: two temporaries the checks did not know (2026-12-21)
+
+`DZ0407` looks for the value a kept view was taken from, and its list of what a statement makes
+had no `or`, `if`, `switch` or block, each of which moves its owner out into a temporary.
+T-0767's list for `&` had no `format!`. Both were found by using r303 and r305 together.

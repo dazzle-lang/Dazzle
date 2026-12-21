@@ -66,6 +66,7 @@ fn made(body: &Body, e: ExprId) -> bool {
         | ExprKind::Tuple(_)
         | ExprKind::ArrayLit(_)
         | ExprKind::Call { .. }
+        | ExprKind::Formatted { .. }
         | ExprKind::Block(_)
         | ExprKind::If { .. }
         | ExprKind::IfLet { .. }
