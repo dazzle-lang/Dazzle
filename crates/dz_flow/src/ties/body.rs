@@ -708,7 +708,7 @@ struct Loop {
 /// What a scope does when it ends, kept in the order it was declared and run in reverse:
 /// a `defer` runs among the drops, so every local declared before it is still alive
 /// (spec §6.5, T-0130). This is the order the C++ scope guard gives.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Exit {
     Drop(LocalId),
     Defer(StmtId),
@@ -725,6 +725,16 @@ struct Analysis<'a> {
     loops: Vec<Loop>,
     /// The locals and deferred statements of each active lexical scope, in declaration order.
     scopes: Vec<Vec<Exit>>,
+    /// Which of `scopes` a temporary `&` holds dies with (T-0767): the one its statement is
+    /// in, as `dz_c` keeps it (`held`), so `let s = if k { &[1, 2] } else { &a }` holds the
+    /// array as long as `s` may be read.
+    held_scope: usize,
+    /// The blocks whose last expression is a value something takes. It is part of the
+    /// statement the block is in, and what it holds dies with that one; in any other block it
+    /// is a statement of its own.
+    value_blocks: HashSet<BlockId>,
+    /// The expression about to be walked, when it is a statement whose value nothing takes.
+    discarded: Option<ExprId>,
     result: BodyAnalysis,
     expected_return: ReturnTie,
     /// For each place of `expected_return`, whether the result is held to that place's own
@@ -1171,6 +1181,9 @@ fn analyse_assuming(
         dropping: false,
         pointees: HashMap::new(),
         elements: HashMap::new(),
+        held_scope: 0,
+        value_blocks: HashSet::new(),
+        discarded: None,
         guard_watch: Vec::new(),
         guards_seen: HashSet::new(),
         guards_kept: HashSet::new(),
@@ -3836,6 +3849,7 @@ impl Analysis<'_> {
         let entry = self.state.clone();
         let held_entry = self.held.clone();
         let scope_entry = self.scopes.clone();
+        let mut scopes = scope_entry.clone();
         let mut joined = None;
         let mut held_joined: Option<Vec<Value>> = None;
         let mut value = Value::default();
@@ -3846,6 +3860,7 @@ impl Analysis<'_> {
             self.live = true;
             let branch = block.map(|b| self.block(b)).unwrap_or_default();
             if self.live {
+                self.hoisted(&scope_entry, &mut scopes);
                 merge_value(&mut value, &branch);
                 if let Some(joined) = &mut joined {
                     merge_state(joined, &self.state);
@@ -3861,11 +3876,45 @@ impl Analysis<'_> {
         }
         self.live = joined.is_some();
         if self.live {
-            self.scopes = scope_entry;
+            self.scopes = scopes;
         }
         self.state = joined.unwrap_or(entry);
         self.held = held_joined.unwrap_or(held_entry);
         value
+    }
+
+    /// Adds to `scopes` each temporary a branch held for the statement around it, which
+    /// lives past the branch: what `self.scopes` has now and `entry`, before it, had not.
+    fn hoisted(&self, entry: &[Vec<Exit>], scopes: &mut [Vec<Exit>]) {
+        for ((now, was), into) in self.scopes.iter().zip(entry).zip(scopes) {
+            for exit in now.iter().skip(was.len()) {
+                if !into.contains(exit) {
+                    into.push(*exit);
+                }
+            }
+        }
+    }
+
+    /// The blocks `e` takes its value from.
+    fn takes_value_of(&mut self, e: ExprId) {
+        let mut blocks = Vec::new();
+        match &self.body.expr(e).kind {
+            hir::ExprKind::Block(b) | hir::ExprKind::Formatted { body: b, .. } => blocks.push(*b),
+            hir::ExprKind::If { then, else_branch, .. }
+            | hir::ExprKind::IfLet { then, else_branch, .. } => {
+                blocks.push(*then);
+                blocks.extend(*else_branch);
+            }
+            hir::ExprKind::Switch { arms, default, .. } => {
+                blocks.extend(arms.iter().map(|a| a.body));
+                blocks.extend(*default);
+            }
+            hir::ExprKind::Or { clause: hir::OrClause::Block { body, .. }, .. } => {
+                blocks.push(*body);
+            }
+            _ => {}
+        }
+        self.value_blocks.extend(blocks);
     }
 
     fn loop_body(
@@ -3962,7 +4011,10 @@ impl Analysis<'_> {
         }
         self.held = held_exit;
         if exit_live {
-            self.scopes = scope_entry;
+            // What the condition held, `while next(&make())`, lives past the loop.
+            let mut scopes = scope_entry.clone();
+            self.hoisted(&scope_entry, &mut scopes);
+            self.scopes = scopes;
         }
         self.live = exit_live;
     }
@@ -5789,11 +5841,23 @@ impl Analysis<'_> {
     fn block_scope(&mut self, block: BlockId) -> Value {
         self.scopes.push(Vec::new());
         let mut value = Value::default();
-        for stmt in self.body.block(block).stmts.clone() {
+        let stmts = self.body.block(block).stmts.clone();
+        let taken = self.value_blocks.contains(&block);
+        for (i, &stmt) in stmts.iter().enumerate() {
             if !self.live {
                 break;
             }
-            value = self.stmt(stmt);
+            value = match self.body.stmt(stmt).kind {
+                hir::StmtKind::Expr(e)
+                    if taken
+                        && i + 1 == stmts.len()
+                        && !matches!(self.body.ty(e), Ty::Void | Ty::Never) =>
+                {
+                    let value = self.expr(e);
+                    self.passed(e, value)
+                }
+                _ => self.stmt(stmt),
+            };
         }
         // The guards taken in this block end with it, before its drops (T-0002).
         let depth = self.scopes.len();
@@ -5828,7 +5892,7 @@ impl Analysis<'_> {
                 // this statement alone.
                 Exit::Defer(stmt) => {
                     let live = std::mem::replace(&mut self.live, true);
-                    self.stmt(stmt);
+                    self.deferred(stmt);
                     self.live = live;
                 }
             }
@@ -5836,7 +5900,27 @@ impl Analysis<'_> {
         value
     }
 
+    /// A deferred statement, run as its block ends, in a scope of its own: a temporary it
+    /// holds is gone when it is done.
+    fn deferred(&mut self, stmt: StmtId) {
+        self.scopes.push(Vec::new());
+        self.stmt(stmt);
+        for exit in self.scopes.pop().unwrap_or_default().into_iter().rev() {
+            if let Exit::Drop(local) = exit {
+                let span = self.body.stmt(stmt).span;
+                self.kill(Place::local(local), span, KillKind::Drop);
+            }
+        }
+    }
+
     fn stmt(&mut self, id: StmtId) -> Value {
+        let outer = std::mem::replace(&mut self.held_scope, self.scopes.len().saturating_sub(1));
+        let value = self.stmt_inner(id);
+        self.held_scope = outer;
+        value
+    }
+
+    fn stmt_inner(&mut self, id: StmtId) -> Value {
         let node = self.body.stmt(id).clone();
         match node.kind {
             hir::StmtKind::Let { local, init } => {
@@ -5978,6 +6062,7 @@ impl Analysis<'_> {
             // A block's value, `default { name.clone() }`, is taken by value as a `let`'s
             // is: a copy there builds in its own placement (T-0334).
             hir::StmtKind::Expr(e) => {
+                self.discarded = Some(e);
                 let value = self.expr(e);
                 return self.passed(e, value);
             }
@@ -6243,9 +6328,7 @@ impl Analysis<'_> {
                         self.kill(Place::local(local), span, KillKind::Drop);
                         self.state.remove(&local);
                     }
-                    Exit::Defer(stmt) => {
-                        self.stmt(stmt);
-                    }
+                    Exit::Defer(stmt) => self.deferred(stmt),
                 }
             }
             // A jump out of a region's block releases the region too, after its drops and
@@ -6271,6 +6354,9 @@ impl Analysis<'_> {
     fn expr(&mut self, id: ExprId) -> Value {
         if !self.live {
             return Value::default();
+        }
+        if self.discarded.take() != Some(id) {
+            self.takes_value_of(id);
         }
         let node = self.body.expr(id).clone();
         let mut value = match node.kind {
@@ -6325,9 +6411,20 @@ impl Analysis<'_> {
                 } else {
                     value.places
                 };
-                // A reference to a temporary that holds no view, `&Cat{ name: "tom" }`, is
-                // passed on and never kept, which DZ0407 refuses (spec §6.5): nothing it
-                // points at dies before the statement ends.
+                // A temporary `&` holds, `&make()`, dies as its block ends, as a local
+                // declared there would: a view of it kept past that is dangling (T-0767).
+                let mut views = views;
+                if let Some((_, local)) = self.body.held.iter().find(|(e, _)| *e == id).copied() {
+                    if let Some(scope) = self.scopes.get_mut(self.held_scope) {
+                        if !scope.contains(&Exit::Drop(local)) {
+                            scope.push(Exit::Drop(local));
+                        }
+                    }
+                    views.push(Origin::at(Place::local(local)));
+                }
+                // Any other reference to a value that holds no view is a formatting macro's
+                // argument, whose value lasts as long as its statement does and is never kept
+                // (spec §6.5, §12.9).
                 let exact = views.is_empty() && value.exact && !value.unknown;
                 Value { views, unknown: value.unknown, exact, ..Value::default() }
             }

@@ -386,7 +386,10 @@ hashes as its text. A struct combines its fields' hashes with `hash_combine(seed
 
 A reference to a value that is not a place — `m.get(&7)`, `&make()` — refers to a
 temporary holding the value until the end of the enclosing block, and the literal takes its
-type from what the reference is wanted to point at.
+type from what the reference is wanted to point at. The block is the one the statement is
+in, so a branch's value may be one: `let s: &[]i32 = if k { &[1, 2] } else { &a }`. Kept
+past that block, by assignment, by a copy, in a container or by `return`, it is `DZ0413`,
+as a view of a local is.
 
 **A container's elements live in its home** (§6.7): what `push` or `insert` is given is
 built where the container is, and what `pop` or `remove` hands back is still there, which

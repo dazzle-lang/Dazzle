@@ -1,0 +1,13 @@
+// expect: DZ0413
+//
+// Each pass of a loop is its own block: what one pass holds is gone in the next (spec
+// §14.2, T-0767).
+
+fn main() {
+    let a = [0]
+    let mut s: &[]i32 = &a
+    for i in 0..3 {
+        println!("{}", s[0])
+        s = &[i, 2]
+    }
+}

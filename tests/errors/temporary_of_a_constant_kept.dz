@@ -1,0 +1,15 @@
+// expect: DZ0413
+//
+// A constant number is a value, not a place, so `&N` is a temporary as `&5` is: one kept in
+// a list outlives its block (spec §14.2, T-0767).
+
+const N: i32 = 5
+
+fn main() {
+    let k = 1
+    let mut kept = List<&i32>()
+    if k == 1 {
+        kept.push(&N)
+    }
+    println!("{}", kept[0])
+}

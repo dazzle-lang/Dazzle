@@ -154,6 +154,10 @@ kills everything reachable through its pointers (A2).
 clause of every function up to an entry point (D-0094 point 7). A kill of a static is
 therefore never hidden from a caller.
 
+**Temporaries.** The value behind `&make()` is held by no name, but it is a root as a local
+is: it is given one, and dies where its block ends (§14.2). Until T-0767 it had none, and a
+view of it that outlived the block was taken to point nowhere.
+
 ## 5. Inside a body, the parameters are apart
 
 Lemma 2 says what a call kills. To trust a callee's own analysis, which checks its body

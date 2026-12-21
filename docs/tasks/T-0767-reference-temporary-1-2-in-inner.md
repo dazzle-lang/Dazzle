@@ -2,7 +2,7 @@
 id: T-0767
 title: A reference to a temporary, `s = &[1, 2]` in an inner block, outlives the block
 milestone: M3
-status: open
+status: done
 kind: bug
 area: flow
 ---
@@ -59,3 +59,14 @@ T-0582's note that `&[1u8, 2]` "stays refused" was not so when it was written:
 | made-up locals that already exist (a loop's, a static's) | `crates/dz_flow/src/ties/body.rs`, `loops`; `ties.rs`, `static_of` |
 | how the C holds it | `crates/dz_c/src/lower.rs`, `held` |
 | the bare literal's check | `crates/dz_check/src/check.rs`, `reject_temporary_slice` |
+
+## Done (2026-12-21, r305)
+
+`crates/dz_flow/src/ties/held.rs` gives each such temporary a local, on a copy of the body
+that only the ties check and its reports see, and `body.rs` ends it with the block its
+statement is in, as `dz_c`'s `held` does. All the forms above are `DZ0413`, and so are one
+pushed into a list, one kept by a view struct, one deferred and one read in the next pass of a
+loop. The tests are `tests/errors/temporary_*.dz`, and `tests/run/literal_slices` for the
+sound uses. `let s: &[]i32 = &[1, 2]` used in its block stays accepted.
+
+Left: a constant array of anything but literals, which the C builds at each use (T-0769).

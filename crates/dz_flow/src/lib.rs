@@ -225,9 +225,10 @@ fn check_body(
     cx.body();
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
-    let analysis = ties::analyse_body_writing(body, table, res, writes.clone());
-    ties::report(hir, body, table, res, map, &analysis, diags);
-    ties::report_missing_in(body, table, res, &analysis, diags);
+    let walked = ties::with_held(body, map);
+    let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
+    ties::report(hir, &walked, table, res, map, &analysis, diags);
+    ties::report_missing_in(&walked, table, res, &analysis, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);

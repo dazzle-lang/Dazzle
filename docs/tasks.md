@@ -441,7 +441,7 @@ milestones' open tasks come after.
 
 ## M3 — Type checker: primitives, structs, functions, enums (1 open)
 
-- **[T-0767](tasks/T-0767-reference-temporary-1-2-in-inner.md)** A reference to a temporary, `s = &[1, 2]` in an inner block, outlives the block · bug, flow
+- **[T-0769](tasks/T-0769-constant-array-anything-but-literals-built.md)** A constant array of anything but literals is built at each use, and a slice of it outlives it · bug, codegen
 
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (1 open)
 

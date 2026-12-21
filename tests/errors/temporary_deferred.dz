@@ -1,0 +1,14 @@
+// expect: DZ0413
+//
+// A deferred statement's temporary is gone when it has run, before the block around it goes
+// on (spec §10.5, §14.2, T-0767).
+
+fn main() {
+    let a = [7, 8]
+    let mut s: &[]i32 = &a
+    {
+        defer s = &[1, 2]
+        println!("{}", s[0])
+    }
+    println!("{}", s[0])
+}

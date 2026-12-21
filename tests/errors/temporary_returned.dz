@@ -1,0 +1,20 @@
+// expect: DZ0413
+//
+// A function's temporary is in its own frame, so a view of it cannot be returned, here
+// through a call whose result is `in` its argument (spec §6.7, §14.2, T-0767).
+
+struct Point {
+    pub x: i32
+}
+
+fn x_of(p: &Point) -> &i32 in p {
+    return &p.x
+}
+
+fn first(_p: &Point) -> &i32 in _p {
+    return x_of(&Point{ x: 4 })
+}
+
+fn main() {
+    println!("{}", first(&Point{ x: 1 }))
+}

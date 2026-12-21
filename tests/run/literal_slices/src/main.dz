@@ -25,10 +25,46 @@ fn count<T>(xs: &[]T) -> usize {
     return xs.len()
 }
 
+fn make(n: i32) -> [2]i32 {
+    return [n, 2]
+}
+
+fn larger(a: &[]i32, b: &[]i32) -> &[]i32 in (a, b) {
+    if a[0] > b[0] {
+        return a
+    }
+    return b
+}
+
+/// A temporary behind `&` lives to the end of the block its statement is in (T-0767), so a
+/// view of one made by a branch, or by a call given two, may be used there.
+fn held() {
+    let a = [7, 8]
+    let picked: &[]i32 = if a[0] == 7 {
+        &[1, 2]
+    } else {
+        &a
+    }
+    let by_case: &[]i32 = switch a[1] {
+        case 8 {
+            &make(3)
+        }
+        default {
+            &a
+        }
+    }
+    println!("held: {} {}", picked[1], by_case[0])
+    for i in 0..2 {
+        let row: &[]i32 = &make(i)
+        println!("larger: {}", larger(row, &[1, 0])[1])
+    }
+}
+
 fn main() {
     println!("bare: {}", total([1, 2]))
     println!("u32: {} {}", total(&[1, 4_000_000_000]), total(&[]))
     println!("f32: {}", mean(&[1.0, 2.0]))
     println!("array: {}", pair(&[3, 4]))
     println!("generic: {} {}", count(&[5, 6, 7]), count(&[8u8]))
+    held()
 }

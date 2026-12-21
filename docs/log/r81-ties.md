@@ -2657,3 +2657,22 @@ Tests: `tests/parse/ties.dz` (every form), four mistakes in `tests/parse/errors.
 `tests/fmt/ties.dz`, `kills` in `tests/lex/keywords.dz`, and two targeted parser tests (the
 comma rule, and `kills` no longer being a name). `dz explain DZ0218` has its wrong and right
 programs.
+
+## T-0767, r305: a temporary behind `&` dies with its block (2026-12-21)
+
+`s = &[1, 2]` in an inner block, `s` read after it, was accepted: safe code reading a C local
+whose block had ended. The walk follows a view by the local it points into and ends each local
+with its block, and `&` of a value that is no place had no local. Its `Value` had no view and
+was `exact`, on the reasoning that such a reference is "never kept, which DZ0407 refuses", but
+DZ0407 is about views taken *through* a temporary.
+
+`held.rs` gives each one a local, on a copy of the body only the ties check walks, so
+placement, the homes walk and `dz_c` never meet a local nothing declares, and `hir_typed` does
+not move. It ends where the C ends it (`dz_c`'s `held`): the block of its *statement*, not of
+the nearest `{`. A first version used the nearest, and refused `let s = if k { &[1, 2] } else
+{ &a }`, which is sound. So a block whose value is taken lends its last expression to the
+statement around it (`value_blocks`), a join of branches keeps what they held for that
+statement (`hoisted`), and a deferred statement has a scope of its own.
+
+A constant number is a temporary too, `&N`. A constant array is not, being one object in
+static storage, except that one of anything but literals is built at each use: T-0769.

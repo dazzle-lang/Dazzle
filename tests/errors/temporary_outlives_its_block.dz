@@ -1,0 +1,13 @@
+// expect: DZ0413
+//
+// `&` of a value that is no place refers to a temporary that lives to the end of its block
+// (spec §14.2), so a view of it stored outside the block is dangling (§6.7, T-0767).
+
+fn main() {
+    let a = [7, 8]
+    let mut s: &[]i32 = &a
+    if a[0] == 7 {
+        s = &[1, 2]
+    }
+    println!("{}", s[0])
+}
