@@ -2,7 +2,7 @@
 id: T-0755
 title: With no compiler named, examples/imgui fails on Windows: libclang cannot read SDL 2's installed headers
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -48,3 +48,23 @@ and how to name one; with a test that runs it so on the `windows` row.
 | the importer, and the system headers it reads | `crates/dz_cppimport` |
 | the CI step | `.github/workflows/ci.yml`, "Bundled TCC" |
 | the test | `crates/dz/tests/run.rs` `the_bundled_tcc_builds_every_c_example` |
+
+## Done (2026-12-21)
+
+**The cause.** The first of `cc`, `clang` and `gcc` on the path (§16.5) was MinGW's `cc`, so
+CMake set SDL up for MinGW's C library, and libclang read the installed header with
+Microsoft's. Reproduced on Windows 10 with MSYS2's GCC 13, LLVM 21 and Visual Studio, with the
+same error at the same line as CI's.
+
+**The fix** is the second of the two ways above: DZ0702 says which compiler CMake set the
+library up for, that Microsoft's headers read it, and to name `clang` or `cl`. Both were tried
+on that machine. With `--cc clang` SDL's header is read, and the build then stops in the C++
+wrappers, since its Visual Studio 18 wants Clang 22 or newer and its LLVM is 21. With `--cc cl` SDL and the C libraries build, and then a C++ wrapper's compile cannot
+open its own source, a different one each run, which is there afterwards: not understood.
+`cl` first failed in CMake, which `dz` gave `cl.exe`'s path with backslashes and CMake 3.23
+read as escapes: compilers are passed with forward slashes now. The test is
+`a_header_set_up_for_another_compiler_says_which`, with `gcc` named, since what `cc` is
+differs between machines; it skips where there is no MinGW GCC or no Windows SDK.
+
+`dz build examples/imgui` with nothing named is still refused there. Making it build means
+changing §16.5's order, which is the user's call: T-0768.

@@ -232,6 +232,12 @@ fn tcc_headers() -> Option<&'static Path> {
     .as_deref()
 }
 
+/// Whether a header of this machine's is read with Microsoft's C library headers, as `cl`
+/// and a clang for MSVC compile it, rather than with MinGW's, as MinGW's GCC does (T-0755).
+pub fn reads_microsoft_headers() -> bool {
+    cfg!(windows) && msvc_headers()
+}
+
 /// Whether libclang can find Microsoft's C library headers: a developer prompt's `INCLUDE`,
 /// or the Windows SDK's Universal CRT where its installer puts it. libclang needs that and
 /// Visual Studio's own headers both, which come together: the SDK is part of the C++

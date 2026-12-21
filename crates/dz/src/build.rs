@@ -53,6 +53,22 @@ pub(crate) fn is_gcc(cxx: &str) -> bool {
         .is_some_and(|text| text.contains("Free Software Foundation") && !text.contains("clang"))
 }
 
+/// Is `cc` MinGW's: GCC on Windows, or a clang whose target is MinGW's? It compiles
+/// against MinGW's C headers rather than Microsoft's.
+pub(crate) fn is_mingw(cc: &str) -> bool {
+    cfg!(windows)
+        && !crate::toolchain::is_msvc(cc)
+        && (is_gcc(cc) || version_of(cc).is_some_and(|text| targets_mingw(&text)))
+}
+
+/// Whether clang's `--version` names a MinGW target: `Target: x86_64-w64-windows-gnu`.
+fn targets_mingw(version: &str) -> bool {
+    version
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("Target:"))
+        .any(|t| t.contains("windows-gnu") || t.contains("mingw"))
+}
+
 /// What `cxx --version` prints, or `None` if it does not run or fails.
 ///
 /// Running it costs about 15 ms, and a build asked it up to three times (which compiler,
@@ -370,7 +386,17 @@ pub(crate) fn with_embedded_lines(
 
 #[cfg(test)]
 mod tests {
-    use super::{linker_failure, missing_library};
+    use super::{linker_failure, missing_library, targets_mingw};
+
+    #[test]
+    fn a_clang_for_mingw_is_told_by_its_target() {
+        let of =
+            |target: &str| format!("clang version 21.1.8\nTarget: {target}\nThread model: posix\n");
+        assert!(targets_mingw(&of("x86_64-w64-windows-gnu")));
+        assert!(!targets_mingw(&of("x86_64-pc-windows-msvc")));
+        // Only the target counts: a folder's name says nothing.
+        assert!(!targets_mingw("clang version 21\nInstalledDir: C:/mingw64/bin\n"));
+    }
 
     /// T-0407: a missing library file is told apart from a missing definition, in each
     /// linker's words, and named as the program named it.

@@ -1294,6 +1294,9 @@ fn analyse_selecting_for_build(
         &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
         select,
     );
+    if let Some(ws) = &analysis.ws {
+        native::explain_unread_headers(ws, compilers, &mut analysis.diags);
+    }
     allow_for_fuzzing(&mut analysis.diags);
     analysis
 }

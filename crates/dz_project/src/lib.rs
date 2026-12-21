@@ -1997,6 +1997,11 @@ fn import_headers(
     }
 }
 
+/// Whether this machine's headers are read as Microsoft's compiler reads them (T-0755).
+pub fn reads_microsoft_headers() -> bool {
+    dz_cppimport::reads_microsoft_headers()
+}
+
 /// DZ0702's help for a header of the project's own. A web build reads C++ headers with
 /// Emscripten's libc++, which a libclang older than [`dz_cppimport::WEB_LIBCLANG`] cannot
 /// read (T-0661): then the libclang is what is wrong, not where the headers are.

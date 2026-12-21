@@ -455,8 +455,8 @@ milestones' open tasks come after.
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
 - **[T-0732](tasks/T-0732-raylib-cgltf-bindings-give-several-ways.md)** The raylib and cgltf bindings give several ways to do one thing, and models' materials cannot be changed through what reads them · feature, interop
 - **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
-- **[T-0755](tasks/T-0755-with-no-compiler-named-examples-imgui.md)** With no compiler named, examples/imgui fails on Windows: libclang cannot read SDL 2's installed headers · bug, interop
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
+- **[T-0768](tasks/T-0768-on-windows-which-system-compiler-dz.md)** On Windows, which system compiler dz takes when none is named and MinGW's cc comes first · design, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 

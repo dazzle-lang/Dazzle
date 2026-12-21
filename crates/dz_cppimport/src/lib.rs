@@ -30,7 +30,13 @@ mod disk;
 #[cfg(target_family = "wasm")]
 pub use builtin::import;
 #[cfg(not(target_family = "wasm"))]
-pub use clang::{files_read, import, libclang_major};
+pub use clang::{files_read, import, libclang_major, reads_microsoft_headers};
+
+/// No headers are read from a disk here, Microsoft's among them.
+#[cfg(target_family = "wasm")]
+pub fn reads_microsoft_headers() -> bool {
+    false
+}
 
 /// The oldest libclang that reads a web build's C++ headers (T-0661): those of the libc++ the
 /// pinned Emscripten carries (7.0.5's, LLVM 24), whose `#pragma clang attribute` with a

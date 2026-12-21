@@ -4812,6 +4812,60 @@ fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
 }
 
 #[test]
+fn a_header_set_up_for_another_compiler_says_which() {
+    // T-0755: SDL 2's CMake build, by MinGW's GCC, installs a header that includes
+    // `strings.h`, which the Microsoft headers it is then read with do not have. DZ0702 names
+    // the compiler and how to choose another.
+    let text = |cc: &str| {
+        let out = Command::new(cc).arg("--version").output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let microsoft = std::env::var_os("ProgramFiles(x86)")
+        .is_some_and(|p| Path::new(&p).join("Windows Kits/10/Include").is_dir());
+    let mingw = text("gcc").is_some_and(|t| t.contains("Free Software Foundation"));
+    let cl = Path::new("C:/Program Files/Microsoft Visual Studio").is_dir();
+    if !cfg!(windows) || !have_cmake() || !microsoft || !mingw || !cl {
+        return;
+    }
+    let dir = copy_fixture("cmake", "dz_cmake_mingw");
+    let header = dir.join("vendor/tally/tally.h");
+    let was = std::fs::read_to_string(&header).unwrap();
+    std::fs::write(&header, format!("#include <strings.h>\n{was}")).unwrap();
+    let check = |cc: &str| {
+        let out =
+            Command::new(dz()).args(["check", "--cc", cc, dir.to_str().unwrap()]).output().unwrap();
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let stderr = check("gcc");
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(stderr.contains("DZ0702") && stderr.contains("strings.h"), "{stderr}");
+    assert!(stderr.contains("set `tally` up for `gcc`"), "{stderr}");
+    assert!(stderr.contains("--cc clang"), "{stderr}");
+    assert!(!stderr.contains("include_dirs"), "{stderr}");
+    // A header that is only misspelt says nothing of compilers, whoever builds it.
+    std::fs::write(&header, was).unwrap();
+    let manifest = dir.join("dazzle.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        format!("{text}\n[cpp.libs.nope]\nimport = [\"no_such_header.h\"]\n")
+            .replace("[dependencies]", "[dependencies]\nnope = { cpp = \"nope\" }"),
+    )
+    .unwrap();
+    let stderr = check("gcc");
+    assert!(stderr.contains("no_such_header.h"), "{stderr}");
+    assert!(!stderr.contains("MinGW"), "{stderr}");
+    // The other compiler the help names: `cl.exe` is given to CMake by its path, whose
+    // backslashes CMake read as escapes.
+    std::fs::write(&manifest, text).unwrap();
+    let stderr = check("cl");
+    assert!(!stderr.contains("DZ0708"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_library_that_fails_to_compile_is_blamed_on_the_library() {
     // DZ0803 says "this is a bug in the Dazzle compiler"; a vendored library's own error
     // must never be reported that way (spec §15.1).

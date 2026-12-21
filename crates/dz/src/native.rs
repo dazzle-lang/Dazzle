@@ -565,6 +565,53 @@ fn cross_args(ws: &Workspace, cc: Option<&str>) -> Vec<String> {
     vec![format!("-DCMAKE_TOOLCHAIN_FILE={}", slashes(&file))]
 }
 
+/// Says why a CMake library's header could not be read, where the likely cause is that two
+/// compilers disagree about the C library (T-0755). CMake asks the compiler it builds with
+/// what the system has and writes the answers into the headers it installs, so SDL 2 built by
+/// MinGW's GCC installs one that includes `strings.h`. `dz` reads that header with
+/// Microsoft's, which have no such file.
+///
+/// Only for a header whose own recipe is built with CMake: any other failure is what clang
+/// says it is, a misspelt name or a folder left out.
+pub fn explain_unread_headers(
+    ws: &Workspace,
+    chosen: crate::cbuild::Compilers<'_>,
+    diags: &mut Diagnostics,
+) {
+    if ws.target == dz_project::Target::Web
+        || !diags.iter().any(|d| d.code == Some(codes::CPP_HEADER_FAILED))
+        || !dz_project::reads_microsoft_headers()
+    {
+        return;
+    }
+    let (cc, _) = crate::cbuild::cmake_compilers(chosen, ws);
+    if !crate::build::is_mingw(&cc) {
+        return;
+    }
+    for d in diags.iter_mut().filter(|d| d.code == Some(codes::CPP_HEADER_FAILED)) {
+        let built = ws.cpp_libs().into_iter().find(|(m, l)| {
+            l.cmake.is_some()
+                && d.labels.iter().any(|at| {
+                    at.file == m.manifest && l.import.iter().any(|(_, span)| *span == at.span)
+                })
+        });
+        let Some((_, lib)) = built else { continue };
+        // The folders are right: the header itself was found, and one it includes was not.
+        d.notes.retain(|n| !n.starts_with("help:"));
+        d.notes.push(format!(
+            "note: CMake set `{}` up for `{cc}`, a MinGW compiler, and the header was read with \
+             Microsoft's C headers, which do not have all that MinGW's do",
+            lib.name
+        ));
+        d.notes.push(
+            "help: name a compiler that uses Microsoft's headers, `clang` or `cl`: `--cc clang` \
+             for one build, `DZ_CC=clang` in the environment, or `cc = \"clang\"` in `[build]` \
+             (spec §16.5)"
+                .to_owned(),
+        );
+    }
+}
+
 pub fn build_cmake_libraries(
     ws: &Workspace,
     chosen: crate::cbuild::Compilers<'_>,
@@ -731,9 +778,9 @@ pub fn build_cmake_libraries(
         // `lib`, not `lib64`, wherever the platform would choose, so the install has one
         // shape to read.
         configure.arg("-DCMAKE_INSTALL_LIBDIR=lib");
-        configure.arg(format!("-DCMAKE_CXX_COMPILER={cxx}"));
+        configure.arg(format!("-DCMAKE_CXX_COMPILER={}", slashes(Path::new(&cxx))));
         if let Some(cc) = &cc {
-            configure.arg(format!("-DCMAKE_C_COMPILER={cc}"));
+            configure.arg(format!("-DCMAKE_C_COMPILER={}", slashes(Path::new(cc))));
         }
         configure.args(cross_args(ws, cc.as_deref()));
         // Static, so the program is one executable, as with a source recipe (D-0090).
@@ -879,9 +926,9 @@ fn write_usage(
         configure.args(["-G", g]);
     }
     configure.arg(format!("-DCMAKE_BUILD_TYPE={config}"));
-    configure.arg(format!("-DCMAKE_CXX_COMPILER={cxx}"));
+    configure.arg(format!("-DCMAKE_CXX_COMPILER={}", slashes(Path::new(&cxx))));
     if let Some(cc) = cc {
-        configure.arg(format!("-DCMAKE_C_COMPILER={cc}"));
+        configure.arg(format!("-DCMAKE_C_COMPILER={}", slashes(Path::new(cc))));
     }
     configure.args(cross);
     if !configure.output().is_ok_and(|o| o.status.success()) {
