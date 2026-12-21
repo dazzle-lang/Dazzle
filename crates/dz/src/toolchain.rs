@@ -51,7 +51,7 @@ pub fn resolve(cxx: &str) -> String {
 
 /// A command running `program` (the compiler, or a tool it needs such as CMake) with the
 /// environment `cxx` needs.
-fn command_for(cxx: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub fn command_for(cxx: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
     let command = Command::new(program);
     #[cfg(windows)]
     if is_msvc(cxx) {

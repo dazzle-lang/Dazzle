@@ -36,6 +36,7 @@ mod dyns;
 mod effects;
 mod fast;
 mod glue;
+mod header;
 mod ir;
 mod layout;
 mod lower;
@@ -86,6 +87,9 @@ pub struct Emitted {
     /// Where each piece lowered is in the files, for the next build to put its texts in alone
     /// (T-0424); none when the next build could not.
     pub layout: Option<Layout>,
+    /// A library's header for C, its file's name and its text (spec §15.5, T-0083). Not one of
+    /// `files`, which the C the build compiles is made of.
+    pub header: Option<(String, String)>,
 }
 
 /// The pieces as the store keeps them (T-0424): those lowered, and the rest, which a build
@@ -246,6 +250,9 @@ pub struct Gen<'a> {
     thin_impls: HashSet<SymbolId>,
     /// What C++ headers declare, by symbol: their module and index there (`wrap.rs`).
     wrapped: HashMap<SymbolId, (ModuleId, usize)>,
+    /// The structs C sees in the header of the library being built (spec §15.5), which keep
+    /// no owner arena (`arena_fields`). Empty for a program.
+    crossing: HashSet<SymbolId>,
     /// The `#[test]` and `#[bench]` functions this build leaves out (`Mode`).
     excluded: HashSet<SymbolId>,
     /// The modules whose own bodies are lowered, when not all: another's are asked for by
@@ -356,6 +363,14 @@ impl<'a> Gen<'a> {
             thin,
             thin_impls,
             wrapped: wrap::wrapped_symbols(ws, res),
+            crossing: if ws.module(ws.root).is_library() {
+                let own: Vec<SymbolId> = (table.exports.iter().copied())
+                    .filter(|s| res.symbol(*s).module == ws.root)
+                    .collect();
+                dz_check::crossing(table, res, &own)
+            } else {
+                HashSet::new()
+            },
             excluded: HashSet::new(),
             lower_only: None,
             // `std` declares its tracker only under `TRACK_MEMORY` (spec §14.2), the one sign
@@ -432,7 +447,7 @@ pub fn lower(
     let mut harness: Vec<(String, String)> = Vec::new();
     let entry = if mode == Mode::Program {
         let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
-        if entry.is_none() {
+        if entry.is_none() && !ws.module(root).is_library() {
             g.no_main = Some(ws.module(root).name.clone());
         }
         entry
@@ -566,7 +581,8 @@ pub fn lower(
         }
     }
     tail.push_str("}\n");
-    if entry.is_some() || mode != Mode::Program {
+    let library = mode == Mode::Program && ws.module(root).is_library();
+    if entry.is_some() || library || mode != Mode::Program {
         tail.push_str("\nstatic void dz_statics_init(void) {\n");
         for (_, get, _) in &list {
             let _ = writeln!(tail, "    (void){get}();");
@@ -579,7 +595,10 @@ pub fn lower(
         }
         tail.push_str("}\n");
     }
-    if let Some(entry) = &entry {
+    if library {
+        let text = g.library_tail(entry.as_deref());
+        tail.push_str(&text);
+    } else if let Some(entry) = &entry {
         // A program that names `files` starts in its own folder, where they are (spec §3.1).
         let home = if g.ws.module(g.ws.root).build.files.is_empty() {
             ""
@@ -607,6 +626,7 @@ pub fn lower(
     } else if mode != Mode::Program {
         tail.push_str(&harness_main(&harness, mode == Mode::Benches));
     }
+    let header = library.then(|| g.library_header(files));
     let program = Program {
         entry,
         globals: format!("{}{}", g.statics, g.static_globals),
@@ -624,8 +644,8 @@ pub fn lower(
                 format!("module `{m}` has no `main`"),
             )
             .with_help(
-                "an executable needs `fn main()`; set `output = \"static-lib\"` in \
-                 dazzle.toml if this is a library",
+                "a program needs `fn main()`; for a library C can link, set `output = \
+                 \"static-lib\"` or `\"shared-lib\"` under `[build]` in dazzle.toml (spec §15.5)",
             ),
         );
     }
@@ -670,6 +690,7 @@ pub fn lower(
         stems,
         order,
         context,
+        c_header: header,
     }
 }
 
@@ -695,6 +716,8 @@ pub struct Lowered {
     /// A hash of everything else the files are made of: the modules' order, the headers
     /// they include, the program's statics, type table and entry, the profiler.
     context: u64,
+    /// [`Emitted::header`].
+    c_header: Option<(String, String)>,
 }
 
 impl Lowered {
@@ -779,6 +802,7 @@ impl Lowered {
             facts: self.facts.clone(),
             reflects: self.reflects,
             layout: Some(next),
+            header: self.c_header.clone(),
         };
         Ok((emitted, changed))
     }
@@ -789,7 +813,17 @@ impl Lowered {
 pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -> Emitted {
     let header = lowered.header();
     let Lowered {
-        fresh, program, diagnostics, facts, reflects, whole, stems, order, context, ..
+        fresh,
+        program,
+        diagnostics,
+        facts,
+        reflects,
+        whole,
+        stems,
+        order,
+        context,
+        c_header,
+        ..
     } = lowered;
     // What the modules not lowered now are made of, from the last build's pieces (T-0349).
     // They are closed under `kept` when what was lowered has the shape it had in them (the
@@ -827,6 +861,7 @@ pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -
         facts,
         reflects,
         layout,
+        header: c_header,
     }
 }
 
@@ -1651,9 +1686,13 @@ impl<'a> Gen<'a> {
     /// The fields of struct `sym` it keeps an owner arena for (spec §14.6, T-0120), by index
     /// and C name. None in a struct with a base or a derived type, whose layout begins with
     /// its base's: a slot there would move the fields after it (their values build on the
-    /// heap instead, as with regions off).
+    /// heap instead, as with regions off). None either in a struct that crosses a library's
+    /// C surface, so that C sees the fields it declares (T-0602).
     fn arena_fields(&self, sym: SymbolId) -> Vec<(usize, String)> {
         let Some(p) = self.placements else { return Vec::new() };
+        if self.crossing.contains(&sym) {
+            return Vec::new();
+        }
         let fields = p.arenas().of(sym);
         if fields.is_empty() || self.table.struct_sig(sym).map_or(true, |s| s.base.is_some()) {
             return Vec::new();

@@ -1,0 +1,80 @@
+// output: static-lib
+// expect: (none)
+// Every kind of type that crosses to C (spec §15.5, T-0083). The other half is
+// `library_export_refused.dz`.
+
+enum Level : u8 {
+    Low
+    High
+}
+
+struct Point {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+// Whatever a struct holds crosses inside it, though none of it could cross alone.
+struct Holder {
+    pub at: Point = Point{}
+    pub names: List<String>
+    pub limit: i32? = none
+    pub pair: (i32, bool) = (1, true)
+    pub cells: [4]u8 = [1, 2, 3, 4]
+    m_next: ^mut Holder = null
+}
+
+#[export]
+fn numbers(a: i8, b: u16, c: i32, d: u64, e: usize, f: f32, g: f64) -> f64 {
+    return a as f64 + b as f64 + c as f64 + d as f64 + e as f64 + f as f64 + g
+}
+
+#[export]
+fn plain(b: bool, _c: char, l: Level) -> Level {
+    if b {
+        return l
+    }
+    return .Low
+}
+
+#[export]
+fn text(s: &cstr, _p: ^cstr) -> const &cstr {
+    println!("{}", s)
+    return "static"
+}
+
+#[export]
+pub fn by_reference(p: &mut Point, q: &Point) {
+    p.x = q.x
+}
+
+#[export]
+fn by_value(p: Point) -> Point {
+    return Point{ x: p.y, y: p.x }
+}
+
+#[export]
+fn raw(p: ^mut Point, _q: ^mut i32, _r: ^void) -> ^mut Point in p {
+    return p
+}
+
+#[export]
+fn callbacks(f: fn(i32, ^void) -> bool, g: (fn() -> void)?) {
+    if f(1, null) {
+        if let g = g {
+            g()
+        }
+    }
+}
+
+#[export]
+fn perhaps(p: (&Point)?) -> bool {
+    return p != none
+}
+
+#[export(c)]
+fn holder() -> Holder {
+    return Holder{ names: List<String>() }
+}
+
+// Its own functions are not on the surface, so they take what they like.
+pub fn not_exported<T>(_x: T, _s: &str) {}

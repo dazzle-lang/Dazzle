@@ -1,0 +1,96 @@
+// output: static-lib
+// expect: DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713, DZ0713
+// Signatures C has no spelling for, and names it cannot use (spec §15.5, T-0083), one of each.
+// What crosses is in `library_export_accepted.dz`.
+
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+union Shape {
+    Circle{ radius: f64 }
+    Nothing {}
+}
+
+trait Draw {
+    fn draw(&self)
+}
+
+view struct View {
+    pub text: &str
+}
+
+#[export]
+fn generic<T>(_x: T) {}
+
+#[export]
+fn fails() !-> i32 {
+    return 1
+}
+
+#[export]
+fn takes_str(_s: &str) {}
+
+#[export]
+fn takes_slice(_s: &[]i32) {}
+
+#[export]
+fn takes_array(_a: [3]i32) {}
+
+#[export]
+fn takes_optional(_o: i32?) {}
+
+#[export]
+fn takes_tuple(_t: (i32, i32)) {}
+
+#[export]
+fn takes_union(_s: Shape) {}
+
+#[export]
+fn takes_instance(_p: Pair<i32>) {}
+
+#[export]
+fn takes_list(_l: &List<i32>) {}
+
+#[export]
+fn takes_view(_v: View) {}
+
+#[export]
+fn takes_object(_d: &Draw) {}
+
+#[export]
+fn takes_closure(_f: view fn(i32) -> void) {}
+
+#[export]
+fn takes_string(_s: String) {}
+
+#[export]
+fn takes_fn_of_str(_f: fn(&str) -> void) {}
+
+#[export]
+fn gives_optional() -> i32? {
+    return none
+}
+
+// A name C has taken: a keyword, a function of its library, the runtime's own prefix, and the
+// library's setup.
+#[export]
+fn inline() {}
+
+#[export]
+fn malloc() {}
+
+#[export]
+fn dz_mine() {}
+
+#[export]
+fn errors_init() {}
+
+// `main` is what the init function runs, and a function in a body is that body's.
+#[export]
+fn main() {
+    #[export]
+    fn local() {}
+    local()
+}

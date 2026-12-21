@@ -26,6 +26,7 @@ use dz_span::{FileId, SourceMap, Span};
 
 mod build;
 mod check;
+mod export;
 mod impls;
 mod moves;
 pub mod reuse;
@@ -36,6 +37,7 @@ pub mod ties;
 /// The type model lives in `dz_hir`, since the HIR stores a `Ty` on every node and
 /// `dz_hir` sits below this crate. Re-exported so `dz_check::ty::Ty` keeps working.
 pub use dz_hir::ty;
+pub use export::crossing;
 pub use threads::SharedCounts;
 
 use check::plural;
@@ -531,6 +533,9 @@ pub struct TypeTable {
     /// Every `#[bench] fn`, the same way (spec §19 M15). Separate from `tests` because
     /// the two are run by different commands and neither belongs in the other's binary.
     pub benches: Vec<SymbolId>,
+    /// Every `#[export] fn` C can call, in declaration order across the workspace (spec
+    /// §15.5, T-0083). A library's C surface is its root module's.
+    pub exports: Vec<SymbolId>,
     sigs: sigs::Sigs,
     /// [`ties::elements_in`]'s answers, once checking is done.
     pub(crate) elements: sigs::ElementsCache,
@@ -1808,6 +1813,7 @@ impl<'a> Ctx<'a> {
             table: TypeTable {
                 tests: Vec::new(),
                 benches: Vec::new(),
+                exports: Vec::new(),
                 sigs: Default::default(),
                 elements: Default::default(),
                 kept: Default::default(),
@@ -1999,6 +2005,9 @@ impl<'a> Ctx<'a> {
         // any body is checked (spec §6.1).
         self.attach_special_impls(impls_before);
         self.check_allocator_impls(impls_before);
+        // What an exported struct holds is in its header (spec §15.5), so every field is
+        // known by now.
+        run(self, &|cx, it| cx.check_export(it));
         run(self, &check::item);
     }
 }

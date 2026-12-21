@@ -286,7 +286,7 @@ jobs:
       # Exercise generated C, cache invalidation and the language feature matrix under cl.
       - name: Test (msvc)
         if: matrix.name == 'msvc'
-        run: cargo test -p dz --test run --test incremental --test matrix
+        run: cargo test -p dz --test run --test library --test incremental --test matrix
 
       # Invariant 7: generated C must compile warning-clean on more than one compiler.
       # `run.rs` builds with whichever it is given, so on the platform that has both, it runs

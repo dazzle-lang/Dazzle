@@ -1,0 +1,22 @@
+// output: static-lib
+// expect: DZ0315, DZ0315, DZ0315, DZ0315
+// What `#[export]` takes and goes on (spec §12.8, §15.5, T-0083): a function of the module,
+// with nothing in its brackets or `c`.
+
+#[export(cpp)]
+fn one() -> i32 {
+    return 1
+}
+
+#[export]
+struct Point {
+    pub x: i32 = 0
+
+    #[export]
+    pub fn get(&self) -> i32 {
+        return self.x
+    }
+}
+
+#[export]
+static LIMIT: i32 = 4

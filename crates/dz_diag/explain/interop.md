@@ -101,3 +101,23 @@ is undefined behaviour. Pass a pointer to something; to pass nothing, the functi
 be one that takes a null pointer (spec §15.2).
 
 No example: it takes a vendored C header.
+
+## DZ0713
+
+An `#[export]` function is one C calls, by its own name, declared in the header `dz build`
+writes beside the library (spec §15.5). So it is one plain function with a body, neither
+generic nor `!->`; its name is free in C and C++; and every type in its signature is one C
+has a spelling for: numbers, `bool`, `char`, an enum, `&cstr`, a pointer or a reference to
+one of these, a plain `fn(…)`, and a struct of the library's, by value or through a pointer.
+A `str`, a slice, an optional, a tuple, a union, a generic type and a closure have none: pass
+their parts, or a pointer to a struct that holds them.
+
+```
+#[export]
+pub fn engine_name(text: &str) -> i32? { … }        // neither type is one C has
+
+#[export]
+pub fn engine_name(text: &cstr, out: &mut i32) -> bool { … }
+```
+
+No example: only a library, `output = "static-lib"` or `"shared-lib"`, exports functions.

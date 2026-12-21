@@ -11,6 +11,7 @@ use dz_diag::{codes, Diagnostic, Diagnostics};
 use dz_span::{FileId, SourceMap, Span};
 
 pub mod cmake;
+pub mod cname;
 pub mod fetch;
 pub mod toml;
 
@@ -68,6 +69,11 @@ pub struct BuildConfig {
     /// it has no stream to write to (spec §3.1, §16.5; T-0538). True by default. The root's
     /// counts.
     pub console: bool,
+    /// `[build] init = "MyLib_Init"` and `shutdown = "MyLib_Shutdown"`: the names of the two
+    /// C functions that set a library up and take it down, with where each is written; made
+    /// from the module's name when not given ([`Module::setup_names`], spec §15.5, T-0083).
+    pub init: Option<(String, Span)>,
+    pub shutdown: Option<(String, Span)>,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -108,6 +114,8 @@ impl Default for BuildConfig {
             asyncify: true,
             files: Vec::new(),
             console: true,
+            init: None,
+            shutdown: None,
         }
     }
 }
@@ -493,14 +501,31 @@ pub fn find_emcc() -> Option<PathBuf> {
 /// itself, whose `target.<os>` tables depend on it; its mistakes are reported when the
 /// manifest is read (`build_config`), so a manifest that cannot be read here is the host's.
 fn manifest_target(manifest: &Path) -> Target {
-    let Ok(text) = std::fs::read_to_string(manifest) else { return Target::Host };
-    let mut map = SourceMap::new();
-    let id = map.add(manifest.to_owned(), text.clone());
-    let doc = toml::parse(id, &text, &mut Diagnostics::new());
-    match doc.table("build").and_then(|t| t.get("target")).and_then(as_str) {
+    match manifest_build(manifest, "target").as_deref() {
         Some("web") => Target::Web,
         _ => Target::Host,
     }
+}
+
+/// What the project at `entry`, a folder or its manifest, says it builds, read ahead of
+/// analysis: whether there is a program for `dz run` to run (spec §15.5, T-0083).
+pub fn build_output(entry: &Path) -> OutputKind {
+    let manifest = if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() };
+    match manifest_build(&manifest, "output").as_deref() {
+        Some("static-lib") => OutputKind::StaticLib,
+        Some("shared-lib") => OutputKind::SharedLib,
+        _ => OutputKind::Executable,
+    }
+}
+
+/// A text under a manifest's `[build]`, with nothing said of a manifest that is wrong: loading
+/// it says that.
+fn manifest_build(manifest: &Path, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(manifest).ok()?;
+    let mut map = SourceMap::new();
+    let id = map.add(manifest.to_owned(), text.clone());
+    let doc = toml::parse(id, &text, &mut Diagnostics::new());
+    doc.table("build").and_then(|t| t.get(key)).and_then(as_str).map(str::to_owned)
 }
 
 /// What a build of the project at `entry` (a `dazzle.toml`, or a folder holding one) is for:
@@ -764,6 +789,20 @@ pub struct Module {
     /// come from libclang rather than from Dazzle source, and nothing is generated for it:
     /// its names are the header's own.
     pub foreign: Option<Foreign>,
+}
+
+impl Module {
+    /// Whether this module, as the root, builds a library for C and not a program.
+    pub fn is_library(&self) -> bool {
+        self.build.output != OutputKind::Executable
+    }
+
+    /// What C calls to set the library up and to take it down (spec §15.5).
+    pub fn setup_names(&self) -> (String, String) {
+        let (init, shutdown) = cname::default_setup(&self.name);
+        let given = |g: &Option<(String, Span)>| g.as_ref().map(|(n, _)| n.clone());
+        (given(&self.build.init).unwrap_or(init), given(&self.build.shutdown).unwrap_or(shutdown))
+    }
 }
 
 /// What an imported header's module holds.
@@ -3422,6 +3461,7 @@ impl<'a> Loader<'a> {
                 }
             };
         }
+        self.library_setup(file, table, &mut cfg);
         if let Some(v) = table.get("optimize") {
             cfg.optimize = match as_str(v) {
                 Some("debug") => Optimize::Debug,
@@ -3506,6 +3546,54 @@ impl<'a> Loader<'a> {
             };
         }
         cfg
+    }
+
+    /// `init` and `shutdown`, the C names of a library's setup (spec §15.5, T-0083): each
+    /// free in C and C++, the two different, and only where a library is built.
+    fn library_setup(&mut self, file: FileId, table: &Table, cfg: &mut BuildConfig) {
+        for (key, slot) in [("init", &mut cfg.init), ("shutdown", &mut cfg.shutdown)] {
+            let Some(v) = table.get(key) else { continue };
+            let Some(name) = as_str(v) else {
+                self.type_error(file, v, &format!("build.{key}"), "a string");
+                continue;
+            };
+            let refusal = if cfg.output == OutputKind::Executable {
+                Some((
+                    format!("`{key}` names a library's C function, and this builds a program"),
+                    "a program is set up before its `main`",
+                    "set `output = \"static-lib\"` or `\"shared-lib\"` for a library, or remove \
+                     this (spec §15.5)",
+                ))
+            } else {
+                cname::refused(name).map(|why| {
+                    (
+                        format!("`{name}` cannot be a C function's name"),
+                        why,
+                        "it is what a C program calls, for example `MyLib_Init` (spec §15.5)",
+                    )
+                })
+            };
+            match refusal {
+                None => *slot = Some((name.to_owned(), v.span())),
+                Some((message, label, help)) => self.diags.push(
+                    Diagnostic::error(codes::MANIFEST_BAD_VALUE, message)
+                        .at(file, v.span(), label)
+                        .with_help(help),
+                ),
+            }
+        }
+        if let (Some((init, _)), Some((shutdown, at))) = (&cfg.init, &cfg.shutdown) {
+            if init == shutdown {
+                self.diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("`init` and `shutdown` are both `{init}`"),
+                    )
+                    .at(file, *at, "the same name again")
+                    .with_help("they are two C functions, so each needs its own name (spec §15.5)"),
+                );
+            }
+        }
     }
 
     /// `[cpp]`, `[cpp.target.<os>]`, `[cpp.libs.<name>]` and `[cpp.libs.<name>.target.<os>]`

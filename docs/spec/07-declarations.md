@@ -328,8 +328,10 @@ compiler's answer. Two hidden fields are the exceptions, each a pointer:
 - **A struct with a `virtual` method**, its own or a base's, holds a pointer to its type's
   table of methods, placed where the first such struct of its chain begins its own fields.
 - **A struct whose field keeps its elements in an owner arena** (§14.6) holds a pointer to
-  that arena, just before the field. Only a struct with no base and no derived type has one;
-  the elements of any other are on the heap.
+  that arena, just before the field. Only a struct with no base and no derived type has one,
+  and none that crosses a library's C surface does (§15.5): what an `#[export]` function takes
+  or returns, by value or through a pointer, and what that holds. The elements of any other
+  are on the heap.
 
 A C struct that mirrors a Dazzle struct writes these too. `T::size` counts them.
 

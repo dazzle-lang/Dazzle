@@ -706,6 +706,10 @@ pub const CONST_MEMBER_WRITE: &str = "DZ0711";
 /// `null` passed for an imported pointer parameter the header marks `nonnull` or
 /// `_Nonnull`: C reads it without checking (spec §15.2, T-0378).
 pub const NULL_TO_NONNULL: &str = "DZ0712";
+/// An `#[export]` function C cannot call: generic, `!->` or without a body, a type in its
+/// signature C has no spelling for, or a name that is not free in C and C++ (spec §15.5,
+/// T-0083).
+pub const EXPORT_NOT_C: &str = "DZ0713";
 
 // --- DZ08xx: code generation ---------------------------------------------------
 

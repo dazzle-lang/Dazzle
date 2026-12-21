@@ -6,6 +6,9 @@
 //! listed, so one mistake reported twice fails (invariant 6), and so does a mistake that
 //! also drags in an unrelated error.
 //!
+//! A file is a program unless `// output: static-lib` at its top says its module builds a
+//! library, which is where the rules of `#[export]` are (spec §15.5).
+//!
 //! This is where rules are tested *in combination* — a `switch` inside a `for` inside a
 //! generic function, a binding written through inside a `case` — because that is where
 //! bugs have been found: each feature had a test of its own and still broke when used
@@ -35,9 +38,14 @@ fn run(path: &Path) -> (Vec<String>, String) {
     let dir = std::env::temp_dir().join(format!("dz_errors_{stem}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
+    let source = std::fs::read_to_string(path).unwrap();
+    let output = source.lines().find_map(|l| l.strip_prefix("// output:")).unwrap_or("executable");
     std::fs::write(
         dir.join("dazzle.toml"),
-        "[module]\nname = \"errors\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        format!(
+            "[module]\nname = \"errors\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\n[build]\noutput = \"{}\"\n",
+            output.trim()
+        ),
     )
     .unwrap();
     std::fs::copy(path, dir.join("src/main.dz")).unwrap();

@@ -4465,3 +4465,31 @@ The same day macOS CI found a third spelling: its temporary folder is a symbolic
 from inside and by its path were still two keys. The include folders are now resolved
 (`canonicalize`, Windows' `\\?\C:\` taken off), and the test builds through a link on
 every Unix.
+
+## Libraries built for C to link (T-0083; 2026-12-21)
+
+`output = "static-lib"` and `"shared-lib"` were parsed and read by nothing. Now `dz build`
+makes the library and its header, spec §15.5, and `#[export]` is an attribute that does
+something.
+
+- **The checker decides what crosses** (`dz_check/src/export.rs`): each exported signature is
+  held to the types C can spell, and `crossing` closes over what those types reach, so `dz_c`
+  can leave the owner arena out of every struct C may hold (T-0602). What is refused is what
+  can be allowed later without breaking a program.
+- **An exported function is a wrapper**, not a renamed function: Dazzle's own calls still go to
+  the mangled one, and the wrapper is where the "called before the init" check is. It forwards
+  with everything it is handed placed on the heap. The wrappers, the init and the shutdown are
+  in `dz_glue.c`, in place of `main` (`dz_c/src/header.rs`).
+- **The header spells Dazzle's layout out in names of its own**, `engine_World` where the
+  generated C says `app_World`'s mangled form, since the generated headers hold the runtime and
+  every type of `std`. A field whose type has no name in C is an anonymous struct in place.
+  `tests/library/c/main.c` compares `sizeof` on both sides.
+- **The check is on in a debug build, and in an optimised one under `DZ_CHECK_MEMORY`**, which
+  is what "a checking build" already meant to the runtime.
+- **The runtime in a library** starts without what belongs to a program: no signal handlers, no
+  arguments, no change of folder, and no `atexit` for the pool, whose workers the shutdown
+  stops, since a DLL's `atexit` runs when its threads are already gone.
+- The objects are built with `-fPIC` for a library, and hidden but for the exports in a shared
+  one. A static library is not built with link-time optimisation, whose objects only one
+  compiler could link. A library's build is not reused whole from a record as a program's edit
+  is; its objects are.

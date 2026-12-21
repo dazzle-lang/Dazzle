@@ -13,6 +13,7 @@ mod cbuild;
 mod doc;
 mod files;
 mod fresh;
+mod library;
 mod native;
 mod profile;
 mod project;

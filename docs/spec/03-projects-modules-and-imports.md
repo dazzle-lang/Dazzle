@@ -36,7 +36,9 @@ EDITOR  = false
 [build]
 cc            = "clang"        # the C compiler (§16.5); `cxx` names the C++ one
 cpp_standard  = "c++17"        # what C++ sources and wrappers are compiled against
-output        = "static-lib"   # "executable" | "static-lib" | "shared-lib"
+output        = "static-lib"   # "executable" | "static-lib" | "shared-lib", a library C links (§15.5)
+init          = "MyLib_Init"   # a library's setup and its end, the names C calls (§15.5)
+shutdown      = "MyLib_Shutdown"
 optimize      = "debug"        # "debug" | "release" | "shipping"
 type_info     = "used"         # "none" | "used" | "all" (§13)
 track_memory  = false          # the allocators' tracking (§14.2); the root's counts

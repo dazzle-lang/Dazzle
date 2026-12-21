@@ -1285,7 +1285,6 @@ impl<'a, 'w> Walker<'a, 'w> {
             ("align", "§12.8"),
             ("packed", "§12.8"),
             ("deprecated", "§12.8"),
-            ("export", "§15.5"),
             ("derive", "§12"),
             ("persist", "§17.6"),
             ("raw", "§7.5"),
@@ -1300,6 +1299,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             "not_inherited",
             "review",
             "flags",
+            "export",
         ];
         let file = self.file;
         for (i, a) in attrs.iter().enumerate() {
@@ -1332,7 +1332,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                     (_, None) => d.with_help(
                         "the attributes are `#[test]`, `#[bench]`, `#[thread_local]`, \
                          `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[not_inherited]`, \
-                         `#[review]` and `#[flags]` (spec §12.8)",
+                         `#[review]`, `#[flags]` and `#[export]` (spec §12.8)",
                     ),
                 };
                 self.error(d);
@@ -1350,7 +1350,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 continue;
             }
             let (fits, applies_to) = match name {
-                "test" | "bench" | "review" => {
+                "test" | "bench" | "review" | "export" => {
                     (matches!(target, AttrTarget::ModuleFn), "a function at module level")
                 }
                 "inline" | "no_heap" => (
@@ -1393,6 +1393,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.review_marker(a);
                 continue;
             }
+            if name == "export" {
+                self.export_marker(a);
+                continue;
+            }
             if !a.args.is_empty() {
                 self.error(
                     Diagnostic::error(
@@ -1403,6 +1407,39 @@ impl<'a, 'w> Walker<'a, 'w> {
                     .with_help(format!("write `#[{name}]` on its own")),
                 );
             }
+        }
+    }
+
+    /// `#[export]`, or `#[export(c)]`, which says the same (spec §15.5): only a library has a
+    /// C surface for it to put the function on.
+    fn export_marker(&mut self, a: &Attr) {
+        let file = self.file;
+        let says_c = match a.args.as_slice() {
+            [] => true,
+            [dz_ast::AttrArg::Ident(i)] => i.name == "c",
+            _ => false,
+        };
+        if !says_c {
+            self.error(
+                Diagnostic::error(
+                    codes::MISPLACED_ATTRIBUTE,
+                    "`#[export]` takes nothing, or `c`",
+                )
+                .at(file, a.span, "unexpected arguments")
+                .with_help("a function is exported to C, by its own name: write `#[export]` (spec §15.5)"),
+            );
+        } else if !self.ws.module(self.module).is_library() {
+            self.error(
+                Diagnostic::error(
+                    codes::MISPLACED_ATTRIBUTE,
+                    "`#[export]` is for a library, and this module builds a program",
+                )
+                .at(file, a.span, "nothing outside a program calls its functions")
+                .with_help(
+                    "set `output = \"static-lib\"` or `\"shared-lib\"` in `[build]` to build a \
+                     library C can link, or remove the attribute (spec §15.5)",
+                ),
+            );
         }
     }
 

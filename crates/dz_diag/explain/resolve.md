@@ -279,8 +279,10 @@ fn main() {}
 
 The attribute exists but does not apply here: `#[test]` and `#[bench]` go on functions,
 `#[thread_local]` on a `static`, `#[inline]` on a function or method that has a body to
-show its callers. Each is written once, and takes no arguments except `#[review("…")]`,
-which takes one text, what is still to be decided (D-0173).
+show its callers, `#[export]` on a function of a library, which is what C can call (spec
+§15.5). Each is written once, and takes no arguments except `#[review("…")]`, which takes one
+text, what is still to be decided (D-0173), and `#[export(c)]`, which says what `#[export]`
+does.
 
 ```dz
 #[thread_local]

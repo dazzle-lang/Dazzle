@@ -58,6 +58,24 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // Emscripten nothing a web build does past `dz c` can be done.
     let web = dz_project::build_target(Path::new(args.entry), args.options.target)
         == dz_project::Target::Web;
+    // A library is no program: nothing starts it, and nothing profiles it (spec §15.5).
+    let library = dz_project::build_output(Path::new(args.entry));
+    let is_library = library != dz_project::OutputKind::Executable;
+    if is_library {
+        let refused = if args.run {
+            Some("this project builds a library, so there is no program to run: `dz build` makes the library and its C header")
+        } else if web {
+            Some("a library is not built for the web yet: a web build makes a page")
+        } else if args.options.profile {
+            Some("a library is not profiled: a profile is written as a program ends")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            eprintln!("error: {why} (spec §15.5)");
+            return ExitCode::FAILURE;
+        }
+    }
     if web && args.compilers.cc.is_none() && crate::web::find_emcc().is_none() {
         eprintln!("{}", crate::web::NO_EMCC);
         return ExitCode::FAILURE;
@@ -88,6 +106,19 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             return code;
         }
         println!("built {}", exe.display());
+        if is_library {
+            let root = crate::project_root(args.entry).join("build");
+            let name = exe.file_stem().map(|s| s.to_string_lossy().into_owned());
+            let name = name.unwrap_or_default();
+            let bare = name.strip_prefix("lib").unwrap_or(&name);
+            let header = [name.as_str(), bare]
+                .map(|n| crate::library::header_path(&root, n))
+                .into_iter()
+                .find(|h| h.is_file());
+            if let Some(h) = header {
+                println!("its C header is {}", h.display());
+            }
+        }
         if args.options.profile {
             println!(
                 "it writes its profile to {} as it ends; `dz profile` reads it",
@@ -107,7 +138,13 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives)
     );
     let started = Instant::now();
-    if let Some(found) = crate::fresh::check(&c_dir, &key) {
+    let found = crate::fresh::check(&c_dir, &key)
+        .filter(|f| !is_library || crate::library::complete(&f.exe));
+    if let Some(mut found) = found {
+        // Named as the build that made it named it: it is not under `c_dir`.
+        if let (true, Some(name)) = (is_library, found.exe.file_name()) {
+            found.exe = crate::project_root(args.entry).join("build").join(name);
+        }
         eprint!("{}", found.warnings);
         if args.timings {
             let mut timings = dz_driver::Timings::default();
@@ -119,7 +156,9 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
 
     // What the last build recorded of each module decides which modules this one checks for
     // ownership, instantiates and lowers: the ones an edit can affect (T-0197, T-0349).
-    let reuse_mode = crate::reuse::mode();
+    // A library is lowered whole: an edit to what it exports changes which structs C sees, and
+    // so how other modules lay them out (`dz_c`'s `crossing`).
+    let reuse_mode = crate::reuse::mode().filter(|_| !is_library);
     let records = reuse_mode.map(|_| crate::reuse::Records::load(&c_dir, &key));
     let select: &dyn dz_driver::Selector = match &records {
         Some(r) => r,
@@ -222,6 +261,12 @@ fn emit_only(args: &CArgs<'_>, c_dir: &Path) -> ExitCode {
     }
     match written {
         Ok((out, _, _)) => {
+            if let Some(header) = &out.header {
+                let dir = crate::project_root(args.entry).join("build");
+                if let Err(code) = crate::library::write_header(&dir, header) {
+                    return code;
+                }
+            }
             let n = out.files.len();
             println!("generated {n} file{} in {}", if n == 1 { "" } else { "s" }, c_dir.display());
             ExitCode::SUCCESS
@@ -301,7 +346,19 @@ pub fn build(
     // program runs on is chosen by the target, never by the host's `cfg!`.
     let web = ws.target == dz_project::Target::Web;
     let obj_dir = c_dir.join("obj");
-    let bin_dir = if web { crate::web::page_dir(c_dir) } else { c_dir.join("bin") };
+    // A library's own build; `dz test` of one makes a program, as of any project.
+    let library = (mode == dz_c::Mode::Program && ws.module(ws.root).is_library())
+        .then(|| ws.module(ws.root).build.output);
+    if let Some(why) = library.and_then(|_| crate::library::refused(ws)) {
+        eprintln!("error: {why}");
+        return Err(ExitCode::FAILURE);
+    }
+    let bin_dir = match library {
+        // In `build/` itself, beside its header: what another project's build is pointed at.
+        Some(_) => c_dir.parent().unwrap_or(c_dir).to_path_buf(),
+        None if web => crate::web::page_dir(c_dir),
+        None => c_dir.join("bin"),
+    };
     for d in [&obj_dir, &bin_dir] {
         if let Err(e) = std::fs::create_dir_all(d) {
             eprintln!("error: cannot create {}: {e}", d.display());
@@ -309,9 +366,17 @@ pub fn build(
         }
     }
 
-    let cc = c_compiler(compilers.cc, optimize, ws);
+    let cc = c_compiler(compilers.cc, optimize, ws, library.is_some());
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
+    if tcc && library.is_some() {
+        eprintln!(
+            "error: `{cc}` cannot build a library: TCC's objects are not ones another compiler's \
+             linker takes on every system\n  = help: name GCC, clang or MSVC with `--cc`, \
+             `DZ_CC` or `[build] cc` (spec §15.5)"
+        );
+        return Err(ExitCode::FAILURE);
+    }
     // MSVC's `cl.exe` speaks its own command line (`toolchain.rs`), and needs the environment
     // a Developer Prompt sets, which `toolchain::command` gives it (T-0345).
     let msvc = crate::toolchain::is_msvc(&cc);
@@ -375,6 +440,8 @@ pub fn build(
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
+    let pic = library.map(|kind| crate::library::object_flags(kind, &cc)).unwrap_or_default();
+    flags.extend(pic.iter().cloned());
     // A web program that can start a thread is built with Emscripten's threads, every object
     // of it, and its page needs isolating across origins; one that cannot runs on any host
     // (the user's call, T-0503).
@@ -389,7 +456,10 @@ pub fn build(
     // Nor, yet, a web build: `emcc` has `-flto`, but links through `wasm-ld`, which takes
     // ThinLTO's cache and the fast-linker choice in its own spelling; until a web build is
     // measured with and without it, the link optimises nothing across files (T-0501).
-    let mut lto = (!tcc && !web && optimize != Optimize::Debug)
+    // Nor a static library: its objects are linked by whatever builds the program, which may
+    // read no other compiler's half-compiled code.
+    let archive = library == Some(dz_project::OutputKind::StaticLib);
+    let mut lto = (!tcc && !web && !archive && optimize != Optimize::Debug)
         .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
     // Not every toolchain links with it: clang whose system linker has no LLVM plugin, for
     // one. A link that fails with it is tried once without it, and says so; where that works
@@ -443,6 +513,7 @@ pub fn build(
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
     let mut lib_opt = library_flags(&opt, web);
+    lib_opt.extend(pic);
     if threads {
         lib_opt.push("-pthread".into());
     }
@@ -604,22 +675,52 @@ pub fn build(
     let exe: PathBuf = bin_dir.join(match () {
         // The program's `.js` and `.wasm`; the page is `index.html` beside them (`web_page`).
         _ if web => format!("{name}.js"),
+        _ if library.is_some() => crate::library::file_name(
+            &name,
+            library.unwrap_or(dz_project::OutputKind::StaticLib),
+            &cc,
+        ),
         _ if cfg!(windows) => format!("{name}.exe"),
         _ => name.clone(),
     });
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
     let inputs = ws.link_inputs();
+    if let Some(header) = &out.header {
+        crate::library::write_header(&bin_dir, header)?;
+    }
+    if archive {
+        let all: Vec<PathBuf> = objects.iter().chain(&lib_objects).cloned().collect();
+        crate::library::archive(&cc, &all, &exe, &c_dir.join("link.rsp"))?;
+        let also = crate::library::also_links(ws, wrapped || has_cpp_sources(ws));
+        if !also.is_empty() {
+            eprintln!("note: a program that links {name} links {} too", also.join(", "));
+        }
+        timings.lap("link", started);
+        return Ok(Built {
+            exe,
+            cc,
+            libs: lib_objects,
+            store: out.store,
+            layout: out.layout,
+            facts: out.facts,
+            reflects: out.reflects,
+            placements,
+        });
+    }
     // A Windows program of no console (`console = false`, spec §3.1, T-0538): the GUI
     // subsystem, entered through the `WinMain` its C has, in each linker's spelling.
-    let gui = cfg!(windows) && !web && !ws.module(ws.root).build.console;
+    let gui = cfg!(windows) && !web && library.is_none() && !ws.module(ws.root).build.console;
     if msvc {
         let mut link =
             msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
         if gui {
             link.arg("/SUBSYSTEM:WINDOWS");
         }
-        let exe = link_with(link, &cc, exe, ws, timings, started)?;
+        if library.is_some() {
+            link.args(crate::library::shared_msvc_flags(&exe, &cc));
+        }
+        let exe = link_with(link, &cc, exe, c_dir, ws, timings, started)?;
         return Ok(Built {
             exe,
             cc,
@@ -640,6 +741,9 @@ pub fn build(
     };
     let mut link = crate::toolchain::command(&driver);
     link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
+    if library.is_some() {
+        link.args(crate::library::shared_flags(&exe, &cc));
+    }
     link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
     for f in &inputs.frameworks {
         link.args(["-framework", f.as_str()]);
@@ -811,7 +915,7 @@ pub fn build(
             placements,
         });
     }
-    let mut exe = link_with(link, &driver, exe, ws, timings, started)?;
+    let mut exe = link_with(link, &driver, exe, c_dir, ws, timings, started)?;
     if web {
         exe = web_page(&exe, &name)?;
     }
@@ -1456,14 +1560,25 @@ pub fn build_libraries_for(
     optimize: Optimize,
     compilers: Compilers<'_>,
 ) -> Result<(), dz_diag::Diagnostics> {
-    let cc = c_compiler(compilers.cc, optimize, ws);
-    let opt =
+    let root = ws.module(ws.root);
+    let cc = c_compiler(compilers.cc, optimize, ws, root.is_library());
+    let mut opt =
         library_flags(&optimisation_flags(&cc, optimize), ws.target == dz_project::Target::Web);
+    if root.is_library() {
+        opt.extend(crate::library::object_flags(root.build.output, &cc));
+    }
     let standard = ws.module(ws.root).build.cpp_standard.clone();
     crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard).map(|_| ())
 }
 
-fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
+/// The C compiler of a build of `ws`; `library` when what it builds is one for C to link,
+/// which the bundled TCC does not build.
+fn c_compiler(
+    chosen: Option<&str>,
+    optimize: Optimize,
+    ws: &dz_project::Workspace,
+    library: bool,
+) -> String {
     if ws.target == dz_project::Target::Web {
         return web_c_compiler(chosen);
     }
@@ -1471,7 +1586,13 @@ fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspa
         return cc;
     }
     if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
-        let Some(why) = beyond_tcc(ws) else {
+        let why = if library {
+            let name = &ws.module(ws.root).name;
+            Some(format!("`{name}` is a library for other compilers' programs"))
+        } else {
+            beyond_tcc(ws)
+        };
+        let Some(why) = why else {
             return tcc.to_string_lossy().into_owned();
         };
         let cc = system_c_compiler();
@@ -1739,12 +1860,13 @@ fn link_with(
     link: Command,
     cc: &str,
     exe: PathBuf,
+    c_dir: &Path,
     ws: &dz_project::Workspace,
     timings: &mut dz_driver::Timings,
     started: Instant,
 ) -> Result<PathBuf, ExitCode> {
     // Beside the program's `bin/`, where a copy of the program does not take it along.
-    let rsp = exe.parent().and_then(Path::parent).unwrap_or(Path::new(".")).join("link.rsp");
+    let rsp = c_dir.join("link.rsp");
     let mut link = match crate::toolchain::fit_line(link, cc, &rsp) {
         Ok(link) => link,
         Err(e) => {

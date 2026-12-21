@@ -1,0 +1,188 @@
+// A library C links (spec §15.5, T-0083), built both ways by `crates/dz/tests/library.rs`, whose
+// C program is `c/main.c`. It prints nothing itself: a DLL may have a standard output of its
+// own, whose text would come in no fixed order with the program's.
+
+/// How many steps were taken, from the 100 `main` starts it at.
+static STEPS: i32 = 0
+
+/// What C asked to be told as the library is taken down.
+struct Farewell {
+    pub tell:  (fn(i32) -> void)? = none
+    pub names: List<String>
+}
+
+impl Drop for Farewell {
+    fn drop(&mut self) {
+        if let f = self.tell {
+            f(self.names.len() as i32)
+        }
+    }
+}
+
+static FAREWELL: Farewell = Farewell{ names: List<String>() }
+
+pub enum Kind {
+    Idle
+    Moving = 5
+    Gone
+}
+
+#[flags]
+enum Layer : u8 {
+    Ground = 1
+    Air = 2
+}
+
+pub struct Point {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+union Shape {
+    Circle { radius: f64 }
+    Point
+    Nothing {}
+}
+
+struct Command {
+    pub label: String
+}
+
+/// The queue is private and emptied only all at once, so in a program this struct keeps an
+/// owner arena for it (spec §14.6). It crosses to C, so here it keeps none (T-0602).
+struct World {
+    pub kind:   Kind = .Idle
+    pub at:     Point = Point{}
+    pub class:  i32 = 7
+    pub path:   [3]Point = [Point{}, Point{ x: 1.0 }, Point{ x: 2.0 }]
+    pub grid:   [2][2]u8 = [[1, 2], [3, 4]]
+    pub limit:  f64? = none
+    pub near:   (i32, u8) = (1, 2)
+    pub shape:  Shape = Shape::Nothing
+    pub layers: Layer = .{ .Ground, .Air }
+    pub title:  const &str = "world"
+    m_queue:    List<Command>
+    pub drawn:  i64 = 0
+    pub next:   ^mut World = null
+    pub last:   u16 = 4321
+
+    tie @queue = m_queue@items, m_queue[*]
+
+    pub World() {}
+
+    pub fn submit(&mut self, c: Command) kills self@queue sends c to self {
+        m_queue.push(c)
+    }
+
+    pub fn flush(&mut self) {
+        drawn += m_queue.len() as i64
+    }
+
+    pub fn begin(&mut self) kills self@queue {
+        m_queue.clear()
+    }
+
+    pub fn label_bytes(&self) -> usize {
+        let mut n: usize = 0
+        for &c in m_queue {
+            n += c.label.byte_len()
+        }
+        return n
+    }
+}
+
+/// A struct with a table: C sees it as one pointer (spec §7.3).
+struct Unit {
+    pub hp: i32 = 10
+
+    pub virtual fn power(&self) -> i32 {
+        return self.hp
+    }
+}
+
+struct Tank : Unit {
+    pub armour: i32 = 3
+
+    pub override fn power(&self) -> i32 {
+        return self.hp * self.armour
+    }
+}
+
+#[main_thread]
+fn main() {
+    STEPS = 100
+}
+
+/// Makes a world, which is the caller's until `engine_free`.
+///
+/// It starts at `x`, `y`.
+#[export]
+fn engine_world(x: f32, y: f32) -> World {
+    let mut w = World()
+    w.at = Point{ x: x, y: y }
+    w.kind = .Moving
+    w.limit = 2.5
+    w.shape = Shape::Circle{ radius: 1.25 }
+    return w
+}
+
+/// Draws three things into it, and counts the step.
+#[export]
+#[main_thread]
+fn engine_step(w: &mut World, name: &cstr) -> i32 kills w@queue, FAREWELL.names@items {
+    w.begin()
+    for i in 0..3 {
+        w.submit(Command{ label: format!("{} {}, longer than a string held in place", name, i) })
+    }
+    w.flush()
+    STEPS += 1
+    FAREWELL.names.push(format!("{}", name))
+    return STEPS
+}
+
+/// What the last step's labels come to, read back out of the queue C cannot name.
+#[export]
+fn engine_label_bytes(w: &World) -> usize {
+    return w.label_bytes()
+}
+
+#[export(c)]
+fn engine_free(_w: World) {}
+
+#[export]
+fn engine_world_size() -> usize {
+    return World::size
+}
+
+#[export]
+fn engine_apply(p: Point, k: Kind, f: fn(i32) -> i32, c: char, b: bool, this: (&Point)?) -> Point {
+    let n = f(if b {
+        1
+    } else {
+        2
+    }) + k as i32 + c as i32
+    let more = if let q = this {
+        q.x
+    } else {
+        0.5
+    }
+    return Point{ x: p.x + n as f32 + more, y: p.y }
+}
+
+#[export]
+fn engine_tank() -> Tank {
+    return Tank{ hp: 6 }
+}
+
+#[export]
+fn engine_power(u: &Tank) -> i32 {
+    let unit: &Unit = u
+    return unit.power()
+}
+
+/// Calls `f` as the library is taken down, with how many steps there were.
+#[export]
+#[main_thread]
+fn engine_at_shutdown(f: fn(i32) -> void) kills FAREWELL.tell {
+    FAREWELL.tell = f
+}

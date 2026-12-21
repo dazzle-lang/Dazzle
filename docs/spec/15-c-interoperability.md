@@ -873,21 +873,91 @@ complexity of unifying two different generic systems.
 
 ## 15.5 Exporting Dazzle to C
 
-`#[export]` makes a Dazzle function callable from C, so an existing C or C++ codebase can
-call into Dazzle. It is the path for adopting Dazzle inside an engine you already have.
+A module whose `[build] output` (§3.1) is `"static-lib"` or `"shared-lib"` builds a library a
+C program links, with the C header that declares it. It is the path for adopting Dazzle inside
+a codebase you already have.
+
+```toml
+[build]
+output   = "static-lib"         # or "shared-lib"
+init     = "Engine_Start"       # optional: the names of the setup, below
+shutdown = "Engine_Stop"
+```
 
 ```dz
 #[export]
-pub fn dazzle_update(dt: f32) { ... }
+fn engine_update(w: &mut World, dt: f32) -> i32 { ... }
 
 #[export(c)]
-pub fn dz_init() -> i32 { ... }     // the same: a C function, no mangling
+fn engine_name() -> const &cstr { ... }     // the same: `(c)` changes nothing
 ```
 
-`#[export]` emits the declaration into the module's generated header as a C function with a
-stable, documented name. `#[export]` and `#[export(c)]` mean the same, since Dazzle's output
-is C, and a C++ caller reaches it as it reaches any C library (D-0146). Neither is built yet
-(`DZ0316`).
+`dz build` writes the library and `<module>.h` into `build/`: `libengine.a`, or `engine.lib`
+where the C compiler is MSVC or a clang that targets it; `libengine.so`, `libengine.dylib`, or
+`engine.dll` with the import library beside it. A C++ program includes the same header, whose
+declarations are `extern "C"`. (D-0146)
+
+**Only `#[export]` functions are the library's C surface.** The library's other functions, and
+those its dependencies mark, are not in the header, and a shared library does not export them.
+The attribute goes on a function at module level of a module that builds a library; anywhere
+else, a program included, it is an error (`DZ0315`). Marking a function changes nothing for the
+Dazzle code that calls it, and does not make it `pub`.
+
+**An exported function keeps its name.** So the name must be one C and C++ leave free: not a
+keyword of either, a function of the C library, or a name that starts with `dz_`, holds `__`, or
+starts with `_` and a capital. Every library in a program shares one space of names, so start
+yours with the library's own.
+
+**Its signature holds only types C has a spelling for** (`DZ0713`):
+
+| Dazzle | In the header |
+|---|---|
+| `i8` … `u64`, `usize`, `isize`, `f32`, `f64`, `bool` | `int8_t` … `uint64_t`, `size_t`, `intptr_t`, `float`, `double`, `bool` |
+| `char` | `uint32_t` |
+| an enum `Kind` of module `engine` | `engine_Kind`, its integer type, and `engine_Kind_Idle` for each variant |
+| `&cstr`, `const &cstr` | `const char*` |
+| `&T`, `^T`, `&mut T`, `^mut T`, `^void` | `const T*`, `T*`, `const void*` |
+| `(&T)?`, `(&cstr)?`, `(fn(…))?` | the same pointer, null for `none` |
+| `fn(A) -> B` | `B (*)(A)` |
+| a struct `World` | `engine_World`, by value or through a pointer |
+
+There is none for a `str`, a slice, an array, any other optional, a tuple, a union, a generic
+type or one instance of it, a closure (`view fn`), a trait used as a type, a view struct, or an
+owning type of `std` such as `String`; nor may the function be generic or fail (`!->`). Pass the
+parts, or a pointer to a struct that holds them. A type of an imported C library is refused for
+now too, since the header would have to include that library's.
+
+**A struct that crosses is written out in the header**, every field, private ones too, so that C
+gives it the size Dazzle does and can hold one by value. It may hold what could not cross alone:
+an optional field is a `struct { bool has; T value; }`, a `List<Unit>` its pointer, length and
+capacity. What C does with those is its own business; the fields are Dazzle's to change. Its
+layout is §7.3's, and it holds no pointer to an owner arena. A struct that owns memory is dropped
+by Dazzle alone: C passes one it was given by value to an exported function that takes it, once,
+and does not copy it. C checks none of Dazzle's rules, so a reference it passes must point at a
+live value, and at one nothing else is using while it is `&mut`.
+
+**The library's setup is two functions the build writes**, named `<module>_init` and
+`<module>_shutdown` unless the manifest says otherwise. The init makes the library's statics, and
+those of every module it uses, then runs its **`main`**, if it has one. The shutdown stops the
+workers of the pool (§22.3) and drops the statics (§7.7). C calls the init once, before anything
+else, and the shutdown once, after everything else; there is no second init. In a debug build an
+exported function called before the init, or after the shutdown, panics and says which; an
+optimised build does not check.
+
+- **The thread that calls the init is the library's main thread** (§22.5): call every function
+  marked `#[main_thread]` there. The header's comments do not say which they are, and nothing
+  checks C's calls.
+- **A panic ends the process**, the caller's too, as it ends a Dazzle program. The library
+  installs no signal handlers, which are the program's, so an access violation in it is reported
+  as the program reports its own.
+- **A static library leaves the C libraries it uses to the program's link.** `dz build` prints
+  what to add. A shared library links them itself.
+- A shared library is not made to be unloaded, and a program links one Dazzle static library:
+  two would each bring the runtime. Any number of shared ones may be in a program.
+
+`dz test` tests a library as any module (§17.3). There is no program in one, so `dz run` says so,
+and it is built neither for the web nor with `--profile`, and takes no `[build] files`. TCC does
+not build one.
 
 ## 15.6 How a C++ header is reached
 

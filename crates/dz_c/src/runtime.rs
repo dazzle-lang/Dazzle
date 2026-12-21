@@ -215,6 +215,9 @@ typedef struct dz_trace_frame {
     uint32_t line;
 } dz_trace_frame;
 extern _Thread_local dz_trace_frame* dz_trace_top;
+/* What a library's init and shutdown (spec §15.5, T-0083) do beside its statics. */
+void dz_library_start(void);
+void dz_library_stop(void);
 void* dz_cpp_anchor(void* obj);
 /* An enum from C or C++ holding a value none of its variants has, reaching an exhaustive
    `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
@@ -2672,6 +2675,9 @@ static size_t dz_pool_workers = 0;
 static size_t dz_pool_open = 0;
 static bool dz_pool_started = false;
 static bool dz_pool_stopping = false;
+// A library's pool is stopped by its shutdown and not at exit: a shared library's exit
+// handlers run as it is unloaded, when Windows has ended the workers already.
+static bool dz_in_library = false;
 
 static dz_parallel_job dz_pool_take(dz_job_group* group) {
     const dz_parallel_job job = group->jobs[group->next++];
@@ -2765,6 +2771,18 @@ static void dz_pool_stop(void) {
     dz_pool_workers = 0;
 }
 
+// A library is set up on whichever thread the program calls it from, which is the one its
+// statics belong to. The process stays the program's: its handlers, its folder and its
+// arguments are not touched.
+void dz_library_start(void) {
+    dz_in_library = true;
+#if defined(_WIN32)
+    g_main_thread = GetCurrentThreadId();
+#endif
+}
+
+void dz_library_stop(void) { dz_pool_stop(); }
+
 // Under the lock: the workers there are, started the first time; none once stopping, or if
 // no thread could start, and then a block runs every job on its own thread, in order.
 static size_t dz_pool_start(void) {
@@ -2779,7 +2797,7 @@ static size_t dz_pool_start(void) {
         if (handle == 0) { break; }
         dz_pool_handles[dz_pool_workers++] = handle;
     }
-    atexit(&dz_pool_stop);
+    if (!dz_in_library) { atexit(&dz_pool_stop); }
     return dz_pool_workers;
 }
 

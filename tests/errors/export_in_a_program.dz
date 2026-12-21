@@ -1,0 +1,22 @@
+// expect: DZ0315, DZ0315, DZ0315
+// `#[export]` is a library's (spec §15.5, T-0083): a program has no C callers. On a method or
+// a type it says nothing, in either.
+
+#[export]
+fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+#[export]
+struct Point {
+    pub x: i32 = 0
+
+    #[export]
+    pub fn get(&self) -> i32 {
+        return self.x
+    }
+}
+
+fn main() {
+    println!("{}", twice(Point{ x: 1 }.get()))
+}

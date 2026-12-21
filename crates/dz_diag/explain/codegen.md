@@ -14,7 +14,8 @@ No example: which constructs these are changes as the generator catches up.
 ## DZ0802
 
 A program to run needs `fn main()`, taking nothing and returning nothing — or returning
-`i32`, the process's exit code. A project whose `[build] output` is a library needs none.
+`i32`, the process's exit code. A project whose `[build] output` is `"static-lib"` or
+`"shared-lib"` needs none: its `main`, if it has one, is its setup (spec §15.5).
 
 No example: `dz check` does not ask for an entry point; only a build does.
 
