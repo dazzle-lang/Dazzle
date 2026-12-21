@@ -426,6 +426,9 @@ the others give it, and must fit it, as a literal written with that type must:
 `[x.cos(), -1.0]` with `x: f32` is two `f32`s, and `[b, 300]` with `b: u8` is an error
 (`DZ0502`). Where every element is an untyped literal, it defaults as §2.5 says. (D-0024)
 
+A `&` in front changes none of this: `f(&[1, 2])` on an `fn f(xs: &[]u32)` passes two
+`u32`s, as `f([1, 2])` does.
+
 ### Text
 
 ```dz sketch

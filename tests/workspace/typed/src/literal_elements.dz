@@ -13,3 +13,13 @@ fn literal_elements(x: f32, b: i8, k: bool) -> f32 {
     let f: f32 = a[1] + c[2] + d
     return f + e[1] as f32
 }
+
+fn levels(xs: &[]u8, gains: &[]f32, pair: &[2]u16) -> usize {
+    return xs.len() + gains.len() + pair.len
+}
+
+// T-0764: a literal behind `&` takes its elements' type from the slice wanted, as a bare one
+// does.
+fn referenced_literals() -> usize {
+    return levels(&[1, 255], &[0.5, 2.0], &[1, 65535]) + levels(&[], &[], &[3, 4])
+}

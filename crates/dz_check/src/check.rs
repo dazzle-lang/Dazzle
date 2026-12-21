@@ -5920,6 +5920,11 @@ impl<'a, 'c> Body<'a, 'c> {
                     Some(Ty::Ref { inner, .. }) | Some(Ty::Ptr { inner, .. }) => {
                         Some((**inner).clone())
                     }
+                    // `&[1, 2]` where a `&[]u32` is wanted is two `u32`s, as `[1, 2]` is
+                    // there: the literal reads its element type from the slice (T-0764).
+                    Some(want) if matches!(expr.kind, ExprKind::ArrayLit(_)) => {
+                        Some(self.subst(want)).filter(|t| matches!(t, Ty::Slice { .. }))
+                    }
                     _ => None,
                 };
                 // Through a `&mut`, a `const &str` place is written, so it keeps its type.

@@ -2798,3 +2798,13 @@ fn array_element_out_of_range(b: u8) -> u8 {
     let s = [b, 256]
     return s[0]
 }
+
+fn first_level(xs: &[]u8) -> u8 {
+    return xs[0]
+}
+
+// T-0764: a literal behind `&` takes the element type of the slice wanted, and must fit it
+// (DZ0502), as a bare one must (spec §5.3).
+fn referenced_literal_out_of_range() -> u8 {
+    return first_level(&[300])
+}

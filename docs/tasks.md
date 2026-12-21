@@ -439,10 +439,6 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M3 — Type checker: primitives, structs, functions, enums (1 open)
-
-- **[T-0764](tasks/T-0764-1-2-where-u32-wanted-refused.md)** `&[1, 2]` where a `&[]u32` is wanted is refused as `&[2]i32`, though `[1, 2]` is accepted · bug, checker
-
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (1 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership

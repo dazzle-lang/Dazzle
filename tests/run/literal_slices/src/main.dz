@@ -1,0 +1,34 @@
+// `&[1, 2]` where a slice or an array reference is wanted (T-0764): the literal's elements
+// take the type wanted, as `[1, 2]`'s do, so it is what a writer of C or Rust expects.
+
+fn total(xs: &[]u32) -> u32 {
+    let mut t: u32 = 0
+    for x in xs {
+        t += x
+    }
+    return t
+}
+
+fn mean(xs: &[]f32) -> f32 {
+    let mut t = 0.0f32
+    for x in xs {
+        t += x
+    }
+    return t / xs.len() as f32
+}
+
+fn pair(xs: &[2]u8) -> u8 {
+    return xs[0] + xs[1]
+}
+
+fn count<T>(xs: &[]T) -> usize {
+    return xs.len()
+}
+
+fn main() {
+    println!("bare: {}", total([1, 2]))
+    println!("u32: {} {}", total(&[1, 4_000_000_000]), total(&[]))
+    println!("f32: {}", mean(&[1.0, 2.0]))
+    println!("array: {}", pair(&[3, 4]))
+    println!("generic: {} {}", count(&[5, 6, 7]), count(&[8u8]))
+}

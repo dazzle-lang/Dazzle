@@ -2,7 +2,7 @@
 id: T-0764
 title: `&[1, 2]` where a `&[]u32` is wanted is refused as `&[2]i32`, though `[1, 2]` is accepted
 milestone: M3
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -43,3 +43,11 @@ where a `&[]u8` is wanted is still DZ0502.
 |---|---|
 | a `&` of an expression, checked against what is wanted | `crates/dz_check/src/check.rs`, the `ExprKind::Ref` arm of `expr_inner` |
 | an array literal's elements typed by what is wanted | `crates/dz_check/src/check.rs`, the `ExprKind::Array` arm (T-0739) |
+
+## Done (2026-12-21, r302)
+
+An array literal behind `&` is checked with the wanted slice as its context, so its elements
+take the slice's type; a wanted `&[N]T` already reached it. The tests are
+`referenced_literals` in `typed/`, `referenced_literal_out_of_range` in `typeerrors/`, and
+`tests/run/literal_slices`. A literal passed where a `(&[]u32)?` is wanted is still refused,
+with the `&` and without it.
