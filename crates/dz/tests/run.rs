@@ -4843,7 +4843,7 @@ fn a_header_set_up_for_another_compiler_says_which() {
     }
     assert!(stderr.contains("DZ0702") && stderr.contains("strings.h"), "{stderr}");
     assert!(stderr.contains("set `tally` up for `gcc`"), "{stderr}");
-    assert!(stderr.contains("--cc clang"), "{stderr}");
+    assert!(stderr.contains("with no compiler named"), "{stderr}");
     assert!(!stderr.contains("include_dirs"), "{stderr}");
     // A header that is only misspelt says nothing of compilers, whoever builds it.
     std::fs::write(&header, was).unwrap();

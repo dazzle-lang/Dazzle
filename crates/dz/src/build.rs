@@ -18,7 +18,8 @@ pub use dz_driver::Analysis;
 /// 2. `DZ_CXX` in the environment, which is how CI pins a matrix entry.
 /// 3. `[build] cxx` in the manifest, or `[build.target.<os>] cxx` for one platform —
 ///    where a project says what it is known to build with.
-/// 4. Otherwise the first of `clang++`, `g++`, `c++` found on the path.
+/// 4. Otherwise Visual Studio's own clang, where Microsoft's headers are read and it is
+///    installed (T-0768), then the first of `clang++`, `g++`, `c++` found on the path.
 ///
 /// A name given explicitly is **not** probed: if it does not exist the compile fails
 /// saying so, which is better than silently using a different compiler than was asked for.
@@ -37,6 +38,12 @@ pub fn find_compiler(ws: Option<&Workspace>, chosen: Option<&str>) -> Option<Str
             if !cxx.is_empty() {
                 return Some(crate::toolchain::resolve(&cxx));
             }
+        }
+    }
+    if dz_project::reads_microsoft_headers() {
+        let clang = crate::toolchain::visual_studio_clang();
+        if let Some(cxx) = clang.and_then(|cc| crate::native::cxx_driver_for(&cc)) {
+            return Some(cxx);
         }
     }
     ["clang++", "g++", "c++"]

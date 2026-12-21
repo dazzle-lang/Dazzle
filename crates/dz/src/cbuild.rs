@@ -1595,16 +1595,16 @@ fn c_compiler(
         let Some(why) = why else {
             return tcc.to_string_lossy().into_owned();
         };
-        let cc = system_c_compiler();
+        let cc = system_c_compiler(ws);
         eprintln!("note: {why}, which the TCC shipped with dz cannot build, so `{cc}` builds it");
         return cc;
     }
-    system_c_compiler()
+    system_c_compiler(ws)
 }
 
 /// The C compiler named for this build: `--cc`, else `DZ_CC`, else the manifest's `[build]
 /// cc`.
-fn named_c_compiler(chosen: Option<&str>, ws: &dz_project::Workspace) -> Option<String> {
+pub(crate) fn named_c_compiler(chosen: Option<&str>, ws: &dz_project::Workspace) -> Option<String> {
     chosen
         .map(str::to_owned)
         .or_else(|| std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()))
@@ -1628,7 +1628,7 @@ pub(crate) fn cmake_compilers(
     let cc = if ws.target == dz_project::Target::Web {
         web_c_compiler(compilers.cc)
     } else {
-        named_c_compiler(compilers.cc, ws).unwrap_or_else(system_c_compiler)
+        named_c_compiler(compilers.cc, ws).unwrap_or_else(|| system_c_compiler(ws))
     };
     let cxx = cxx_of(&cc, ws, compilers.cxx);
     (cc, cxx)
@@ -1715,13 +1715,36 @@ fn user_obj_dir(c_dir: &Path) -> PathBuf {
 /// Studio's `cl.exe` where there is one, as the C++ build looks for its compiler
 /// (`build::find_compiler`); `cc` if none is found, so the error names it. Windows rarely has
 /// a `cc`. `cl` is found where Visual Studio put it when it is not on the `PATH`.
-fn system_c_compiler() -> String {
-    ["cc", "clang", "gcc"]
-        .into_iter()
-        .find(|c| crate::build::version_of(c).is_some())
+///
+/// Where Microsoft's headers are read and a library is built with CMake or has C++ sources,
+/// it is a compiler that uses those headers (T-0768): Visual Studio's own clang, else the
+/// first of the three that is not MinGW's, else `cl.exe`, and MinGW's only where there is
+/// nothing else. Such a library's headers are set up by the compiler that builds it, or
+/// include the C++ library's, so built by MinGW's they cannot be read with Microsoft's, nor
+/// Visual Studio's C++ headers compiled by a clang older than they ask for.
+fn system_c_compiler(ws: &dz_project::Workspace) -> String {
+    let on_path = || ["cc", "clang", "gcc"].into_iter();
+    let runs = |c: &&str| crate::build::version_of(c).is_some();
+    if dz_project::reads_microsoft_headers() && (has_cpp_sources(ws) || has_cmake(ws)) {
+        let matching = crate::toolchain::visual_studio_clang()
+            .or_else(|| {
+                on_path().find(|c| runs(c) && !crate::build::is_mingw(c)).map(str::to_owned)
+            })
+            .or_else(crate::toolchain::native_compiler);
+        if let Some(cc) = matching {
+            return cc;
+        }
+    }
+    on_path()
+        .find(runs)
         .map(str::to_owned)
         .or_else(crate::toolchain::native_compiler)
         .unwrap_or_else(|| "cc".to_owned())
+}
+
+/// Whether a library the workspace uses is built by its own CMake (spec §15.1).
+fn has_cmake(ws: &dz_project::Workspace) -> bool {
+    ws.cpp_libs().into_iter().any(|(_, lib)| lib.cmake.is_some())
 }
 
 /// The link through `cl.exe` (T-0345): the optimisation and `DZ_CFLAGS` for the compiler,

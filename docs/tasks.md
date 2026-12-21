@@ -447,7 +447,7 @@ milestones' open tasks come after.
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 
-## M7b — Full C and C++ interop (8 open)
+## M7b — Full C and C++ interop (7 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
@@ -456,7 +456,6 @@ milestones' open tasks come after.
 - **[T-0732](tasks/T-0732-raylib-cgltf-bindings-give-several-ways.md)** The raylib and cgltf bindings give several ways to do one thing, and models' materials cannot be changed through what reads them · feature, interop
 - **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
-- **[T-0768](tasks/T-0768-on-windows-which-system-compiler-dz.md)** On Windows, which system compiler dz takes when none is named and MinGW's cc comes first · design, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (5 open)
 

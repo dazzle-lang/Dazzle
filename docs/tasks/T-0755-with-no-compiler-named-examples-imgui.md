@@ -68,3 +68,7 @@ differs between machines; it skips where there is no MinGW GCC or no Windows SDK
 
 `dz build examples/imgui` with nothing named is still refused there. Making it build means
 changing §16.5's order, which is the user's call: T-0768.
+
+**Corrected the same day (T-0768).** That machine could build it all along: Visual Studio 18
+installs a clang of its own, 22.1.3, which is not on the path and was missed here. `dz` finds
+it now, so the example builds with nothing named, and DZ0702's help says to name none.

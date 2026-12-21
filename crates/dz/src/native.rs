@@ -588,6 +588,7 @@ pub fn explain_unread_headers(
     if !crate::build::is_mingw(&cc) {
         return;
     }
+    let named = crate::cbuild::named_c_compiler(chosen.cc, ws).is_some();
     for d in diags.iter_mut().filter(|d| d.code == Some(codes::CPP_HEADER_FAILED)) {
         let built = ws.cpp_libs().into_iter().find(|(m, l)| {
             l.cmake.is_some()
@@ -604,10 +605,15 @@ pub fn explain_unread_headers(
             lib.name
         ));
         d.notes.push(
-            "help: name a compiler that uses Microsoft's headers, `clang` or `cl`: `--cc clang` \
-             for one build, `DZ_CC=clang` in the environment, or `cc = \"clang\"` in `[build]` \
-             (spec §16.5)"
-                .to_owned(),
+            if named {
+                "help: with no compiler named, `dz` takes one that uses Microsoft's headers: \
+                 leave out `--cc`, `DZ_CC` and `[build] cc`, or name `clang` or `cl` there \
+                 (spec §16.5)"
+            } else {
+                "help: install Visual Studio's C++ tools, whose compilers use Microsoft's \
+                 headers and which `dz` then finds by itself (spec §16.5)"
+            }
+            .to_owned(),
         );
     }
 }

@@ -263,6 +263,13 @@ Objective-C, or macOS frameworks to link. **A compiler named explicitly is not p
 first**: if it is not there, the build fails saying so, rather than quietly using another
 one.
 
+On Windows, C headers are read with Microsoft's where the Windows SDK is installed. So a
+project with a library built with CMake, or with C++ sources, takes a compiler that uses
+those: the clang Visual Studio installs, else the first of the three that is not MinGW's,
+else `cl.exe`, and MinGW's only where there is no other. CMake sets a library's headers up
+for the compiler that builds it, and Visual Studio's C++ headers refuse a clang older than
+they were written for, so another choice builds a library the program cannot read.
+
 ```toml
 [build]
 cc = "clang"                    # what this project is known to build with

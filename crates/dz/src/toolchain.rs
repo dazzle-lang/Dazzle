@@ -518,6 +518,29 @@ pub fn native_compiler() -> Option<String> {
     }
 }
 
+/// The clang Visual Studio installs beside its own toolset, its "C++ Clang tools" component:
+/// the one release of clang known to compile that toolset's C++ headers, which refuse an
+/// older one than they were written for (Visual Studio 18's want Clang 22, T-0768).
+pub fn visual_studio_clang() -> Option<String> {
+    #[cfg(windows)]
+    {
+        clang_beside(msvc_tool()?.path()).map(|p| p.to_string_lossy().into_owned())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// The clang of the Visual Studio whose `cl.exe` this is: from `VC/Tools/MSVC/<version>/bin/
+/// Hostx64/x64/cl.exe`, `VC/Tools/Llvm/x64/bin/clang.exe`.
+#[cfg(any(windows, test))]
+fn clang_beside(cl: &Path) -> Option<PathBuf> {
+    let tools = cl.ancestors().find(|d| d.ends_with("VC/Tools"))?;
+    let host = if cfg!(target_arch = "aarch64") { "ARM64" } else { "x64" };
+    Some(tools.join("Llvm").join(host).join("bin").join("clang.exe")).filter(|c| c.is_file())
+}
+
 /// The files a dependency list names: `cl.exe`'s `/sourceDependencies` JSON, its source and
 /// every header it included. `None` if `text` is not that.
 pub fn json_dependencies(text: &str) -> Option<Vec<PathBuf>> {
@@ -543,6 +566,23 @@ mod tests {
         for gnu in ["clang++", "g++", "c++", "/usr/bin/clang++-18", "clang-cl"] {
             assert_eq!(family(gnu), Family::Gnu, "{gnu}");
         }
+    }
+
+    /// Visual Studio's own clang is found from its `cl.exe`, and only where it is installed
+    /// (T-0768).
+    #[test]
+    fn visual_studio_s_clang_is_found_beside_its_cl() {
+        let dir = std::env::temp_dir().join(format!("dz_vs_clang_{}", std::process::id()));
+        let tools = dir.join("VC").join("Tools");
+        let cl = tools.join("MSVC/14.50.1/bin/Hostx64/x64/cl.exe");
+        assert_eq!(clang_beside(&cl), None);
+        let host = if cfg!(target_arch = "aarch64") { "ARM64" } else { "x64" };
+        let clang = tools.join("Llvm").join(host).join("bin").join("clang.exe");
+        std::fs::create_dir_all(clang.parent().unwrap()).unwrap();
+        std::fs::write(&clang, "").unwrap();
+        assert_eq!(clang_beside(&cl), Some(clang));
+        assert_eq!(clang_beside(Path::new("cl.exe")), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

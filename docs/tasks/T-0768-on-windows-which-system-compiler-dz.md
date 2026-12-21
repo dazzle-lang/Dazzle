@@ -2,7 +2,7 @@
 id: T-0768
 title: On Windows, which system compiler dz takes when none is named and MinGW's cc comes first
 milestone: M7b
-status: open
+status: done
 kind: design
 area: interop
 ---
@@ -36,5 +36,24 @@ The options:
 | What | Where |
 |---|---|
 | the order | `crates/dz/src/cbuild.rs`, `system_c_compiler`; spec §16.5 |
+| the C++ compiler, with none named | `crates/dz/src/build.rs`, `find_compiler` |
+| Visual Studio's own clang | `crates/dz/src/toolchain.rs`, `visual_studio_clang` |
 | whether a compiler is MinGW's | `crates/dz/src/build.rs`, `is_mingw` |
 | the headers libclang reads | `crates/dz_cppimport/src/clang.rs`, `arguments`, `reads_microsoft_headers` |
+
+## Done (r307, 2026-12-21)
+
+The user asked for `examples/imgui` to build on their PC. It is option 1, narrowed to the
+projects that need it: one with a library built with CMake, or with C++ sources. Every other
+project takes the compiler it took. Option 2 stays T-0663.
+
+Of the compilers that use Microsoft's headers, the clang Visual Studio installs comes first,
+which the options above had not thought of. The PC has MSYS2's
+GCC first on the path, LLVM 21 on the path too, and Visual Studio 18, whose C++ headers want
+Clang 22 or newer. Visual Studio brings its own, 22.1.3, off the path, and it is what
+the user's other project with ImGui names. T-0755 had missed it.
+
+`dz build examples/imgui` with nothing named builds there: 15 minutes with a cold cache, SDL 2
+and every wrapper of ImGui's headers included, and 1.3 seconds again after.
+
+`--cc cl` still fails there in the C++ wrappers, as T-0755 says, and is not understood.
