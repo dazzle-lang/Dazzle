@@ -2023,7 +2023,7 @@ impl Walker {
                 // Dazzle's rules automatically" (spec §15.2).
                 copyable = true;
             }
-            // `operator bool()`: Dazzle converts only where `as` or an `ImplicitAs` says to.
+            // `operator bool()`: Dazzle converts only through an `As` or an `ImplicitAs`.
             if kind == CXCursor_ConversionFunction && clang_getCXXAccessSpecifier(m) == CX_CXXPublic
             {
                 if let Some(mloc) = self.place(m) {
@@ -2031,8 +2031,8 @@ impl Walker {
                     self.skip(
                         format!("{owner}::{name}"),
                         mloc,
-                        "a conversion operator; Dazzle converts with `as` and `ImplicitAs` \
-                         (spec §5.1, §7.2)",
+                        "a conversion operator; Dazzle converts through an `As` or an \
+                         `ImplicitAs` (spec §7.2, §10.6)",
                     );
                 }
                 continue;

@@ -1,0 +1,155 @@
+// `x as T` (spec §10.6) calls the `As<T>` the type of `x` implements, where no cast of the
+// language's own applies. Unlike an argument's conversion the result may be kept, so it is a
+// value of its own or a view tied to the value it came from.
+
+pub struct Meters {
+    pub v: f32
+}
+
+pub struct Feet {
+    pub v: f32
+}
+
+/// Never silent: `Feet` has no `ImplicitAs`.
+impl As<Meters> for Feet {
+    fn convert(&self) -> Meters {
+        return Meters{ v: v * 0.25 }
+    }
+}
+
+/// Into a type of this module, from one that is not (§7.6).
+impl As<Feet> for f64 {
+    fn convert(&self) -> Feet {
+        return Feet{ v: self as f32 }
+    }
+}
+
+impl As<Feet> for &str {
+    fn convert(&self) -> Feet {
+        return Feet{ v: self.byte_len as f32 }
+    }
+}
+
+/// Three conversions from one type, told apart by the type written: a view, a value that owns
+/// memory, and a small one.
+pub struct Label {
+    pub text: String
+}
+
+impl As<&str> for Label {
+    fn convert(&self) -> &str {
+        return text.as_str()
+    }
+}
+
+impl As<String> for Label {
+    fn convert(&self) -> String {
+        return format!("<{}>", text)
+    }
+}
+
+impl As<Meters> for Label {
+    fn convert(&self) -> Meters {
+        return Meters{ v: text.byte_len() as f32 }
+    }
+}
+
+impl ImplicitAs<Meters> for Label {
+}
+
+/// An enum's own cast to a number wins over an `As`, which is still what a bound reaches.
+enum Gem : u8 {
+    Ruby = 3
+    Opal = 7
+}
+
+impl As<i32> for Gem {
+    fn convert(&self) -> i32 {
+        return -1
+    }
+}
+
+impl As<&str> for Gem {
+    fn convert(&self) -> &str {
+        return "a gem"
+    }
+}
+
+pub struct Pile<T> {
+    pub items: List<T>
+}
+
+/// A generic implementation, converting to a generic type.
+impl<T: Clone> As<List<T>> for Pile<T> {
+    fn convert(&self) -> List<T> {
+        return items.clone()
+    }
+}
+
+struct Trip {
+    pub far: Meters
+}
+
+fn made<T, S: As<T>>(s: &S) -> T {
+    return s as T
+}
+
+fn text_len<S: As<&str>>(s: &S) -> usize {
+    let t = s as &str
+    return t.byte_len
+}
+
+fn text_of(l: &Label) -> &str in l@* {
+    return l as &str
+}
+
+fn metres(m: Meters) -> f32 {
+    return m.v
+}
+
+/// `ImplicitAs` requires `As`, so its bound gives both.
+fn both_ways<S: ImplicitAs<Meters>>(s: &S) -> f32 {
+    return metres(s) + (s as Meters).v
+}
+
+trait Measured : As<Meters> {
+    fn twice(&self) -> f32 {
+        return (self as Meters).v * 2
+    }
+}
+
+impl Measured for Feet {
+}
+
+fn main() {
+    let f = Feet{ v: 10 }
+    let m = f as Meters
+    println!("let {} from {}", m.v, f.v)
+    let trip = Trip{ far: &f as Meters }
+    println!("field {}, chained {}", trip.far.v, (6.0 as Feet as Meters).v)
+    println!("literals {} {}", (2.5 as Feet).v, ("four" as Feet).v)
+
+    let l = Label{ text: String("amber") }
+    let s = l as &str
+    println!("label {} {} {}", s, l as String, (l as Meters).v)
+    println!("implicit {} {}, written {}", metres(l), both_ways(&l), metres(l as Meters))
+    println!("returned {}", text_of(&l))
+
+    println!("enum {} {} {}", Gem::Opal as i32, Gem::Opal as u8, Gem::Ruby as &str)
+    println!("bound {} {}", made<Meters, Feet>(&f).v, made<i32, Gem>(&Gem::Opal))
+    println!("text {} {}, twice {}", text_len(&l), text_len(&Gem::Ruby), f.twice())
+
+    let mut pile = Pile<String>{ items: List<String>() }
+    pile.items.push(String("one"))
+    pile.items.push(String("two"))
+    let taken = pile as List<String>
+    pile.items.clear()
+    println!("pile {} {} {}", taken.len(), taken[1], pile.items.len())
+
+    // `std`'s: a `String` and a `Path` as C takes them, kept while the owner lives.
+    let name = String("Dazzle")
+    let c = name as &cstr
+    println!("string {} {}", c, name as &str)
+    println!("path {}", Path("a/b.png") as &cstr)
+    println!("temporary {}", (format!("{}-{}", name, 77) as &str).byte_len)
+}

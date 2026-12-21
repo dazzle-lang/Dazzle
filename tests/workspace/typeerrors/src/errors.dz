@@ -1478,17 +1478,19 @@ pub struct Pounds {
     pub lb: f32
 }
 
-impl ImplicitAs<Ounces> for Pounds {
+impl As<Ounces> for Pounds {
     fn convert(&self) -> Ounces {
         return Ounces{ oz: lb * 16 }
     }
 }
+impl ImplicitAs<Ounces> for Pounds {}
 
-impl ImplicitAs<&cstr> for Ounces {
+impl As<&cstr> for Ounces {
     fn convert(&self) -> &cstr {
         return "oz"
     }
 }
+impl ImplicitAs<&cstr> for Ounces {}
 
 fn takes_cstr(s: &cstr) {}
 
@@ -1507,6 +1509,51 @@ fn not_chained(p: Pounds) {
 impl ImplicitAs<&cstr> for i32 {
     fn convert(&self) -> cstr {
         return "int"
+    }
+}
+
+// --- r303: a conversion written with `as` (spec §10.6) ----------------------------------
+
+pub struct Stones {
+    pub st: f32
+}
+
+// Only `As`: a `Stones` never converts on its own, an argument included.
+impl As<Pounds> for Stones {
+    fn convert(&self) -> Pounds {
+        return Pounds{ lb: st * 14 }
+    }
+}
+
+fn takes_pounds(p: Pounds) {}
+
+fn only_written(s: Stones) -> Pounds {
+    takes_pounds(s)
+    return s
+}
+
+// `as` makes one conversion, not two, and only one the type has.
+fn no_such_as(s: Stones) {
+    let _ = s as Ounces
+    let _ = s as i32
+}
+
+// `ImplicitAs` requires `As`, whose `convert` it calls, and declares none of its own.
+impl ImplicitAs<Stones> for Pounds {
+    fn convert(&self) -> Stones {
+        return Stones{ st: lb / 14 }
+    }
+}
+
+// Nothing bounds `S` by `As<T>`, so there is no conversion to call.
+fn unbounded_as<T, S>(s: &S) -> T {
+    return s as T
+}
+
+// `As` counts its argument for the orphan rule as every trait does: nothing here is ours.
+impl As<f64> for String {
+    fn convert(&self) -> f64 {
+        return 0
     }
 }
 

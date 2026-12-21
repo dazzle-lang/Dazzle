@@ -2,10 +2,12 @@
 id: D-0089
 title: Implicit argument conversions through ImplicitAs
 status: decided
-revised: r100 (D-0093)
+revised: r303 (T-0088), r100 (D-0093)
 ---
 
-**Revised since, by r100 (D-0093):** the conversion is to `&cstr`: `impl ImplicitAs<&cstr> for String` (§7.2). The rest is the decision as it was made; the spec is what the language is now.
+**Revised since, by r303 (T-0088, the user's call of 2026-12-06):** `ImplicitAs<T>` requires `As<T>`, the conversion `x as T` writes, whose `convert` it calls; it has no method of its own (§10.6).
+
+**And by r100 (D-0093):** the conversion is to `&cstr`: `impl ImplicitAs<&cstr> for String` (§7.2). The rest is the decision as it was made; the spec is what the language is now.
 
 **A type converts to `T` where it is passed as an argument to a parameter of type `T`, when
 it implements `std`'s `ImplicitAs<T>`, whose `convert(&self) -> T` the compiler calls.

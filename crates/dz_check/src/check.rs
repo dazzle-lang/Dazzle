@@ -386,7 +386,7 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
             span: s.span,
         };
         if !cx.table.implements_directly(&imp.self_ty, &s) {
-            let sup = cx.res.symbol(s.trait_sym).name.clone();
+            let sup = cx.trait_ref_name(&s);
             cx.error_help(
                 codes::UNSATISFIED_BOUND,
                 imp.span,
@@ -537,13 +537,28 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
             continue;
         }
         let span = imp.methods[name].span;
+        // One a required trait declares belongs in that trait's own implementation:
+        // `convert` is `As<T>`'s, not `ImplicitAs<T>`'s.
+        let required = cx.table.trait_closure(std::slice::from_ref(r), &imp.self_ty);
+        let theirs = required.iter().find(|t| {
+            cx.table.struct_sig(t.trait_sym).is_some_and(|s| s.methods.contains_key(name))
+        });
+        let help = match theirs {
+            Some(t) => format!(
+                "`{name}` is a method of `{0}`, which `{trait_name}` requires: write it in an \
+                 `impl {0} for {me}` (spec §7.6)",
+                cx.trait_ref_name(t)
+            ),
+            None => "an implementation holds exactly the trait's methods; a method of the type's \
+                     own goes in the struct (spec §7.6)"
+                .to_owned(),
+        };
         cx.error_help(
             codes::TRAIT_MEMBER_MISMATCH,
             span,
             format!("`{name}` is not a method of `{trait_name}`"),
             "not in the trait",
-            "an implementation holds exactly the trait's methods; a method of the type's own \
-             goes in the struct (spec §7.6)",
+            help,
         );
     }
     for assoc in &spec.assoc_types {
@@ -2819,10 +2834,12 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
-    /// Why a type that converts through `ImplicitAs` did not convert here (spec §7.2):
-    /// this is not an argument, or reaching `expected` would take two conversions.
+    /// Why a type that converts to `expected` did not convert here (spec §7.2): this is not
+    /// an argument, its conversion is only ever written, or reaching `expected` would take
+    /// two of them. What to write instead is the `as` (spec §10.6).
     fn implicit_as_help(&self, expected: &Ty, actual: &Ty) -> Option<String> {
         let tsym = self.cx.prelude_trait("ImplicitAs")?;
+        let written = self.cx.prelude_trait("As")?;
         let source = match actual {
             Ty::Ref { inner, .. } => (**inner).clone(),
             t => t.clone(),
@@ -2833,7 +2850,13 @@ impl<'a, 'c> Body<'a, 'c> {
             return Some(format!(
                 "`{a}` converts to `{e}` on its own only where it is passed as an argument, \
                  so that what the conversion borrows is not kept past the call (spec §7.2); \
-                 here, convert it yourself"
+                 here, write the conversion: `... as {e}` (spec §10.6)"
+            ));
+        }
+        let only_written = TraitRef { trait_sym: written, ..to(expected) };
+        if self.cx.table.implements(&source, &only_written) {
+            return Some(format!(
+                "`{a}` converts to `{e}` only where `as` says so: write `... as {e}` (spec §10.6)"
             ));
         }
         let via = self
@@ -2847,7 +2870,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let m = self.cx.name_of(&via);
         Some(format!(
             "`{a}` converts to `{m}` and `{m}` to `{e}`, but an argument is converted once at \
-             most (spec §7.2); convert it to `{m}` yourself first"
+             most (spec §7.2); write the first conversion: `... as {m}`"
         ))
     }
 
@@ -6103,11 +6126,14 @@ impl<'a, 'c> Body<'a, 'c> {
                 // `"x" as cstr`: a literal is typed by what it is cast to (spec §18.39). Only
                 // for `cstr`, so a numeric literal still meets its cast as `{integer}`.
                 let hint = matches!(target, Ty::CStr).then_some(&target);
+                let mark = self.hir.mark();
                 let from = self.expr(expr, hint);
                 if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);
                 }
-                self.check_cast(&from.ty, &target, e.span);
+                if !self.builtin_cast(&from.ty, &target, e.span) {
+                    return self.written_as(expr, from, mark, &target, e);
+                }
                 // Reinterpreting what a pointer points at is the whole of what makes a
                 // pointer cast dangerous (spec §5.2, §10.6).
                 if matches!(from.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. })
@@ -7682,9 +7708,35 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
-    fn check_cast(&mut self, from: &Ty, to: &Ty, span: Span) {
+    /// `x as T` where no cast of the language's own applies: the `As<T>` its type implements
+    /// (spec §10.6), or an error.
+    fn written_as(
+        &mut self,
+        operand: &Expr,
+        mut from: Checked,
+        mark: crate::build::Mark,
+        to: &Ty,
+        e: &Expr,
+    ) -> Checked {
+        // `2.5 as Meters`: `convert` takes the literal's address, so it has the type a `let`
+        // would give it, as a method's receiver does (spec §2.5).
+        if matches!(from.ty, Ty::IntLit | Ty::FloatLit) && literals_only(operand) {
+            let wanted = from.ty.defaulted();
+            self.hir.rollback(mark);
+            from = self.expr(operand, Some(&wanted));
+        }
+        let Some(called) = self.converted(&from, to, "As", operand, e.span) else {
+            self.refused_cast(&from.ty, to, e.span);
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        };
+        Checked { id: called, ty: to.clone() }
+    }
+
+    /// Whether `as` converts a `from` to a `to` by itself, with no code of a program's (spec
+    /// §10.6). Such a cast always wins over an `As<T>` of the type's.
+    fn builtin_cast(&mut self, from: &Ty, to: &Ty, span: Span) -> bool {
         if from.is_wildcard() || to.is_wildcard() {
-            return;
+            return true;
         }
         let ok = match (from.peeled(), to) {
             // Numbers convert to numbers, explicitly and possibly lossily.
@@ -7760,22 +7812,26 @@ impl<'a, 'c> Body<'a, 'c> {
         let u8_slice =
             |t: &Ty| matches!(t, Ty::Slice { elem, .. } if matches!(**elem, Ty::Int(IntTy::U8)));
         let u8_ptr = |t: &Ty| matches!(t, Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } if matches!(**inner, Ty::Int(IntTy::U8)));
-        let ok = ok
-            || match (from, to) {
-                (Ty::Str, t) if u8_slice(t) && !matches!(t, Ty::Slice { mutable: true, .. }) => {
-                    true
-                }
-                (f, Ty::Str) if u8_slice(f) => {
-                    self.require_unsafe(span, "taking bytes as a `str` without checking them");
-                    true
-                }
-                (f, Ty::CStr | Ty::RawCStr) if u8_ptr(f) => {
-                    self.require_unsafe(span, "taking a pointer as a C string");
-                    true
-                }
-                _ => false,
-            };
-        if !ok && matches!((from, to), (Ty::Str, Ty::CStr)) {
+        ok || match (from, to) {
+            (Ty::Str, t) if u8_slice(t) && !matches!(t, Ty::Slice { mutable: true, .. }) => true,
+            (f, Ty::Str) if u8_slice(f) => {
+                self.require_unsafe(span, "taking bytes as a `str` without checking them");
+                true
+            }
+            (f, Ty::CStr | Ty::RawCStr) if u8_ptr(f) => {
+                self.require_unsafe(span, "taking a pointer as a C string");
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `as` between types that neither the language nor an `As<T>` converts (spec §10.6).
+    fn refused_cast(&mut self, from: &Ty, to: &Ty, span: Span) {
+        if from.is_wildcard() || to.is_wildcard() {
+            return;
+        }
+        if matches!((from, to), (Ty::Str, Ty::CStr)) {
             self.cx.error_help(
                 codes::INVALID_CAST,
                 span,
@@ -7788,17 +7844,36 @@ impl<'a, 'c> Body<'a, 'c> {
             );
             return;
         }
-        if !ok {
-            let (a, b) = (self.cx.name_of(from), self.cx.name_of(to));
-            self.cx.error_help(
-                codes::INVALID_CAST,
-                span,
-                format!("cannot cast `{a}` to `{b}`"),
-                "invalid conversion",
-                "`as` converts between numbers, between pointers, and from an enum to its \
-                 backing type; it never runs user code (spec §10.6)",
-            );
-        }
+        let (a, b) = (self.cx.name_of(from), self.cx.name_of(to));
+        // `as` on a reference converts what it refers to, so that is what an `impl` is for.
+        let source = match from {
+            Ty::Ref { inner, .. } => (**inner).clone(),
+            t => t.clone(),
+        };
+        let builtin = "`as` converts between numbers, between pointers, and from an enum to its \
+                       backing type";
+        // Only a type someone declares can be given a conversion (spec §7.6), and a parameter
+        // has the ones its bounds say. No number implements `As`, whose casts are built in, so
+        // a bound on a number would be met by nothing meant.
+        let help = if ty::is_abstract(&source) && !to.is_numeric() {
+            let s = self.cx.name_of(&source);
+            format!("`{s}` has only what its bounds give it: bound it, `{s}: As<{b}>` (spec §10.6)")
+        } else if matches!(source, Ty::Named { .. }) || matches!(to, Ty::Named { .. }) {
+            format!(
+                "{builtin}; from or to any other type it calls `As<{b}>`, which `{}` does not \
+                 implement (spec §10.6)",
+                self.cx.name_of(&source)
+            )
+        } else {
+            format!("{builtin} (spec §10.6)")
+        };
+        self.cx.error_help(
+            codes::INVALID_CAST,
+            span,
+            format!("cannot cast `{a}` to `{b}`"),
+            "invalid conversion",
+            help,
+        );
     }
 
     /// The methods a type that is not a struct has through the traits implemented for it:
@@ -9088,7 +9163,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 continue;
             }
             let t = self.cx.name_of(chosen);
-            let shown = self.trait_ref_name(&wanted);
+            let shown = self.cx.trait_ref_name(&wanted);
             let p = def.name();
             // `ref A`'s bound is the language's, and nothing implements it by hand.
             if Some(bound.trait_sym) == self.cx.table.reference_trait {
@@ -9159,25 +9234,6 @@ impl<'a, 'c> Body<'a, 'c> {
              use one of those types",
             self.cx.res.symbol(tr).name
         )
-    }
-
-    /// `Mul<f32>` — a trait reference as it would be written, for a diagnostic.
-    fn trait_ref_name(&self, r: &TraitRef) -> String {
-        let name = self.cx.res.symbol(r.trait_sym).name.clone();
-        // A default argument is not shown: `Mul<Vec3>` on a `Vec3` is spelled `Mul`.
-        let params = self.cx.table.type_params(r.trait_sym);
-        let interesting: Vec<&Ty> = r
-            .args
-            .iter()
-            .zip(params)
-            .filter(|(_, p)| p.default.is_none())
-            .map(|(a, _)| a)
-            .collect();
-        if interesting.is_empty() {
-            return name;
-        }
-        let args: Vec<String> = interesting.iter().map(|a| self.cx.name_of(a)).collect();
-        format!("{name}<{}>", args.join(", "))
     }
 
     /// Does `t` satisfy `wanted`, directly or through a supertrait chain (spec §7.6)?
@@ -9986,7 +10042,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 ),
             )
         } else {
-            let names: Vec<String> = bounds.iter().map(|b| self.trait_ref_name(b)).collect();
+            let names: Vec<String> = bounds.iter().map(|b| self.cx.trait_ref_name(b)).collect();
             let listed = names.join(" + ");
             (
                 format!("not provided by `{listed}`"),
@@ -10400,7 +10456,7 @@ impl<'a, 'c> Body<'a, 'c> {
                         {
                             let t = self.cx.name_of(&peeled);
                             let a = self.cx.name_of(&arg);
-                            let b = self.trait_ref_name(&bound);
+                            let b = self.cx.trait_ref_name(&bound);
                             let tname = self.cx.res.symbol(tr).name.clone();
                             self.cx.error_help(
                                 codes::UNSATISFIED_BOUND,
@@ -11387,21 +11443,20 @@ impl<'a, 'c> Body<'a, 'c> {
     /// otherwise converted through its type's `ImplicitAs<want>` (spec §7.2, §7.6).
     fn argument(&mut self, a: &Expr, want: &Ty) -> hir::ExprId {
         let c = self.expr(a, Some(want));
-        if let Some(converted) = self.implicit_as(&c, want, a.span) {
+        if let Some(converted) = self.implicit_as(&c, want, a) {
             return converted;
         }
         self.expect(want, &c.ty, a.span);
         c.id
     }
 
-    /// `convert` called on `c` when its type, or what a reference to it refers to,
-    /// implements `ImplicitAs<want>` and is not already a `want`. The value is the
-    /// receiver, so it is borrowed as any `&self` method borrows it, and a temporary
-    /// lives until the call it is an argument of returns.
+    /// The argument `a`, checked as `c`, converted where its type implements
+    /// `ImplicitAs<want>` and is not already a `want`. A temporary lives until the call it
+    /// is an argument of returns.
     ///
     /// Never to a parameter's own type parameter: the conversion is chosen by the
     /// type wanted, and a generic call's arguments are what decide that type (§8.1).
-    fn implicit_as(&mut self, c: &Checked, want: &Ty, span: Span) -> Option<hir::ExprId> {
+    fn implicit_as(&mut self, c: &Checked, want: &Ty, a: &Expr) -> Option<hir::ExprId> {
         let want = self.subst(want);
         let got = self.subst(&c.ty);
         if want.is_wildcard() || got.is_wildcard() || want.has_params() {
@@ -11413,18 +11468,35 @@ impl<'a, 'c> Body<'a, 'c> {
         // A C `const char*` parameter, `^cstr`, takes a borrowed `&cstr`, so a `String` or a
         // `Path` converts to that for it (spec §7.2, §15.2).
         let want = if want == Ty::RawCStr { Ty::CStr } else { want };
-        let tsym = self.cx.prelude_trait("ImplicitAs")?;
+        self.converted(c, &want, "ImplicitAs", a, a.span)
+    }
+
+    /// `As<want>::convert` called on `c`, the value of `place`, when its type, or what a
+    /// reference to it refers to, implements `by`: `As` where the conversion is written, and
+    /// `ImplicitAs`, which requires `As` and has no method of its own, where it is not. The
+    /// value is the receiver, so it is borrowed as any `&self` method borrows it.
+    fn converted(
+        &mut self,
+        c: &Checked,
+        want: &Ty,
+        by: &str,
+        place: &Expr,
+        span: Span,
+    ) -> Option<hir::ExprId> {
+        let (want, got) = (self.subst(want), self.subst(&c.ty));
         let source = match &got {
             Ty::Ref { inner, .. } => (**inner).clone(),
             t => t.clone(),
         };
-        let r = TraitRef { trait_sym: tsym, args: vec![want.clone()], span: Span::DUMMY };
+        let trait_sym = self.cx.prelude_trait(by)?;
+        let r = TraitRef { trait_sym, args: vec![want.clone()], span: Span::DUMMY };
         if !self.cx.table.implements(&source, &r) {
             return None;
         }
+        self.refuse_unaddressable_receiver(place);
         let callee = hir::Callee::Method {
             recv: c.id,
-            owner: tsym,
+            owner: self.cx.prelude_trait("As")?,
             name: "convert".to_owned(),
             method_args: Vec::new(),
         };

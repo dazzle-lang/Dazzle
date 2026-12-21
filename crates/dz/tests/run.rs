@@ -4294,6 +4294,7 @@ const WARNING_CLEAN: &[&str] = &[
     "trait_generic_methods",
     "default_bodies",
     "implicit_as",
+    "written_as",
     "field_init",
     "ref_fields",
     "view_struct_ties",

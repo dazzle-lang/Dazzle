@@ -1,0 +1,11 @@
+// expect: DZ0413
+//
+// A view made by `as` is tied to the value it came from as `as_cstr()`'s is (spec §6.7,
+// §10.6): pushing onto the `String` may move its text, so `c` is over.
+
+fn main() {
+    let mut name = String("Dazzle")
+    let c = name as &cstr
+    name.push_str(", a language")
+    println!("{}", c)
+}

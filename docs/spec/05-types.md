@@ -576,7 +576,8 @@ string needs a copy, and a copy has to be owned and freed. That owning C string 
 `String`, which keeps a zero after its bytes and frees them when dropped. `String(name)`
 copies, and its `as_cstr()` borrows the copy as a `&cstr` (§14.4). A `String` passed as an
 argument where a C string is wanted is borrowed that way on its own (§7.2). `s.as_str()`
-borrows the text. (D-0039, D-0081, D-0089)
+borrows the text. `s as &cstr` and `s as &str` say the same as those two methods (§10.6).
+(D-0039, D-0081, D-0089)
 
 ## 5.4 Compound types
 

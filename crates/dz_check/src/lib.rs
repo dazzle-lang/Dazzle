@@ -2783,6 +2783,25 @@ impl<'a> Ctx<'a> {
         type_name(self.res, t)
     }
 
+    /// `Mul<f32>` — a trait reference as it would be written, for a diagnostic.
+    pub(crate) fn trait_ref_name(&self, r: &TraitRef) -> String {
+        let name = self.res.symbol(r.trait_sym).name.clone();
+        // A default argument is not shown: `Mul<Vec3>` on a `Vec3` is spelled `Mul`.
+        let params = self.table.type_params(r.trait_sym);
+        let interesting: Vec<&Ty> = r
+            .args
+            .iter()
+            .zip(params)
+            .filter(|(_, p)| p.default.is_none())
+            .map(|(a, _)| a)
+            .collect();
+        if interesting.is_empty() {
+            return name;
+        }
+        let args: Vec<String> = interesting.iter().map(|a| self.name_of(a)).collect();
+        format!("{name}<{}>", args.join(", "))
+    }
+
     /// An insertion just inside the closing brace of the construct `span` covers, with
     /// every line of `lines` indented one step past whatever line the construct opened on.
     ///

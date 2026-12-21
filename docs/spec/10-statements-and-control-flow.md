@@ -312,7 +312,9 @@ every way out of the scope, including `return`, `break`, and an `or` clause that
 
 ## 10.6 Casts
 
-`as` converts a value to another type. It never runs user code and never fails.
+`as` converts a value to another type. The casts below are the language's own: they run no
+code of a program's and never fail. Between any other two types, `x as T` calls the `As<T>`
+the type of `x` implements.
 
 ```dz
 x as i64            // numeric conversion, explicit, may truncate
@@ -322,6 +324,7 @@ p as usize          // a pointer's address, for aligning or hashing
 n as ^mut u8        // an address back to a pointer — `unsafe` (§5.2)
 p as fn(i32) -> i32 // an address as a function, `dlsym`'s — `unsafe`
 b as char           // a `u8` to the character it is; a wider integer is `char::from_u32(n)`
+name as &cstr       // a type's own conversion: `String` implements `As<&cstr>`
 ```
 
 ### Integers and characters
@@ -360,10 +363,58 @@ programmer's word that the address is that function, which no language can check
 fn`, is not an address and converts to none of these. One function type becomes another
 through `^void`. (D-0160)
 
+### A type's own conversion: `As<T>`
+
+**A type says how it converts by implementing `std`'s `As<T>`**, `pub trait As<T> { fn
+convert(&self) -> T }`, and `x as T` calls that `convert`:
+
+```dz
+pub struct Meters {
+    pub v: f32
+}
+
+pub struct Feet {
+    pub v: f32
+}
+
+impl As<Meters> for Feet {
+    fn convert(&self) -> Meters { return Meters{ v: v * 0.3048 } }
+}
+
+fn main() {
+    let height = Feet{ v: 10 } as Meters
+    println!("{}", height.v)
+
+    let name = String("Dazzle")
+    let text = name as &cstr         // `std`'s: a `String`'s text, as C takes it
+    println!("{}", text)
+}
+```
+
+- **The language's own cast always wins.** `n as i64` is never a call, and an enum's `e as
+  i32` is its value even where the enum implements `As<i32>`. An `As<T>` is asked only where
+  no cast above applies, and with none the cast is an error (`DZ0511`).
+- **The value is borrowed, not moved**, as any `&self` method borrows its receiver, and a
+  reference converts as what it refers to does. An untyped literal has the type a `let` would
+  give it (§2.5), so `2.5 as Feet` asks `f64`.
+- **The result may be kept**, by a `let`, a field or a `return`, unlike an argument's own
+  conversion (§7.2). One that borrows is a view, tied to the value it came from as any
+  method's result is (§6.7): `text` above ends when `name` changes, and a view of a temporary
+  cannot be kept, `let c = make_name() as &cstr` being `DZ0407` (§6.5).
+- **One `as` is one conversion.** `x as A as B` is two, both written.
+- **A bound gives a generic body its `as`**: with `S: As<T>`, `s as T` for an `s: &S`. The
+  numbers implement no `As`, their casts being the language's.
+- A `static` may not start as one (§7.7), since it calls a method.
+
+Where an `impl As<T>` may be written follows the orphan rule, which counts `T` (§7.6): `impl
+As<Vec2> for b2::b2Vec2` belongs with `Vec2`. A conversion that should also happen on its
+own, where an argument is passed, implements `ImplicitAs<T>` as well (§7.2), which requires
+`As<T>`. (T-0088)
+
 ### What `as` does not do
 
-**`as` never invokes user code and never fails.** A conversion that can fail is a library
-function returning `T?`, or marked `!->` when it has something to say about the failure.
+**`as` never fails.** A conversion that can fail is a library function returning `T?`, or
+marked `!->` when it has something to say about the failure, and not an `As`.
 For the same reason there is no `as ref` for `^T` → `&T`: that conversion is an `or` clause
 (§5.2), precisely because it is partial.
 

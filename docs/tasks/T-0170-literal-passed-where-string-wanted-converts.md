@@ -15,14 +15,16 @@ greet(name: String)` and `Player("x")` for a constructor taking a `String` are r
 DZ0501 (expected `String`, found `&str`). Argument conversions exist (spec §7.2, D-0089),
 but `std` declares them only from a `String` to text: `ImplicitAs<&str>` and
 `ImplicitAs<&cstr>` for `String`, and `ImplicitAs<&cstr>` for `Path`. The other direction is
-one implementation in `std`, under the same rule:
+one implementation in `std`, under the same rule (written as r303 has it, where `ImplicitAs`
+requires the `As` that does the work, T-0088):
 
 ```dz
-impl ImplicitAs<String> for &str {
+impl As<String> for &str {
     fn convert(&self) -> String {
         return String(self)
     }
 }
+impl ImplicitAs<String> for &str {}
 ```
 
 **What was tried (2026-11-04).** With that `impl` added, `push`, a free function, a
@@ -60,10 +62,10 @@ Confirm first where the copy actually goes today.
 
 | Piece | Where |
 |---|---|
-| An argument converted through `ImplicitAs` | `argument` and `implicit_as` in `crates/dz_check/src/check.rs`; the call is a `hir::Callee::Method` named `convert` |
+| An argument converted through `ImplicitAs` | `argument`, `implicit_as` and `converted` in `crates/dz_check/src/check.rs`; the call is a `hir::Callee::Method` of `As` named `convert` |
 | The help when a type does not convert | `implicit_as_help` in `crates/dz_check/src/check.rs` |
 | Where an `impl ImplicitAs<T>` may be written | `crates/dz_check/src/impls.rs` |
-| The trait, and `String`'s conversions | `crates/dz_project/src/std/core/implicit_as.dz`, `crates/dz_project/src/std/text/string.dz` |
+| The traits, and `String`'s conversions | `crates/dz_project/src/std/core/as.dz`, `core/implicit_as.dz`, `crates/dz_project/src/std/text/string.dz` |
 | Placement: a value built where its container lives (T-0145), a result where the caller keeps it | `crates/dz_flow/src/storing.rs`, `crates/dz_flow/src/placement.rs` |
 | `HashMap::get` | `crates/dz_project/src/std/collections/hash_map.dz` |
 | The rule | spec §7.2, D-0089 |

@@ -2106,6 +2106,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/collections/str_keys.dz", include_str!("std/collections/str_keys.dz")),
     ("<std>/collections/str_set.dz", include_str!("std/collections/str_set.dz")),
     ("<std>/collections/type_map.dz", include_str!("std/collections/type_map.dz")),
+    ("<std>/core/as.dz", include_str!("std/core/as.dz")),
     ("<std>/core/assert.dz", include_str!("std/core/assert.dz")),
     ("<std>/core/assign_ops.dz", include_str!("std/core/assign_ops.dz")),
     ("<std>/core/format.dz", include_str!("std/core/format.dz")),

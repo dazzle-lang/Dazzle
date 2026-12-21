@@ -1,0 +1,13 @@
+let 2.5 from 10
+field 2.5, chained 1.5
+literals 2.5 4
+label amber <amber> 5
+implicit 5 10, written 5
+returned amber
+enum 7 7 a gem
+bound 2.5 -1
+text 5 5, twice 5
+pile 2 two 0
+string Dazzle Dazzle
+path a/b.png
+temporary 9

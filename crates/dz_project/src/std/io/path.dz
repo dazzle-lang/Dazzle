@@ -191,12 +191,16 @@ impl Hash for Path {
     }
 }
 
-/// A `Path` passed where a `cstr` is wanted is its text, borrowed for the call:
-/// `rl::LoadTexture(path)` (spec §7.2).
-impl ImplicitAs<&cstr> for Path {
+/// `path as &cstr` is its text as C takes it, `as_cstr()` (spec §10.6).
+impl As<&cstr> for Path {
     fn convert(&self) -> &cstr {
         return self.as_cstr()
     }
+}
+
+/// A `Path` passed where a `&cstr` is wanted is its text, borrowed for the call:
+/// `rl::LoadTexture(path)` (spec §7.2).
+impl ImplicitAs<&cstr> for Path {
 }
 
 fn is_separator(b: u8) -> bool {

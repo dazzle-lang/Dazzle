@@ -15,11 +15,14 @@ pub struct Feet {
     pub v: f32
 }
 
-/// Declared with the type converted from.
-impl ImplicitAs<Meters> for Feet {
+/// Declared with the type converted from. `ImplicitAs` requires the `As` it calls.
+impl As<Meters> for Feet {
     fn convert(&self) -> Meters {
         return Meters{ v: v * 0.25 }
     }
+}
+
+impl ImplicitAs<Meters> for Feet {
 }
 
 fn distance(d: Meters) -> f32 {
@@ -33,10 +36,13 @@ pub struct Cell {
 
 /// Declared with the type converted *to*: neither `ImplicitAs` nor `Vec2` is this module's,
 /// but `Cell` is, and the orphan rule counts a trait's arguments (§7.6).
-impl ImplicitAs<Cell> for Vec2 {
+impl As<Cell> for Vec2 {
     fn convert(&self) -> Cell {
         return Cell{ x: x as i32, y: y as i32 }
     }
+}
+
+impl ImplicitAs<Cell> for Vec2 {
 }
 
 fn cell_sum(c: Cell) -> i32 {
@@ -48,16 +54,22 @@ pub struct Label {
     pub text: String
 }
 
-impl ImplicitAs<&cstr> for Label {
+impl As<&cstr> for Label {
     fn convert(&self) -> &cstr {
         return text.as_cstr()
     }
 }
 
-impl ImplicitAs<Meters> for Label {
+impl ImplicitAs<&cstr> for Label {
+}
+
+impl As<Meters> for Label {
     fn convert(&self) -> Meters {
         return Meters{ v: text.byte_len() as f32 }
     }
+}
+
+impl ImplicitAs<Meters> for Label {
 }
 
 /// A bound: whatever `S` is, it converts, and each instance calls its own `convert`.

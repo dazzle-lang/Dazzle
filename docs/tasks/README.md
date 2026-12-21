@@ -27,7 +27,7 @@ as it is"). Its notes are `docs/releases/v0.5.0.md`.
 
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
-(T-0029), `As<T>` (T-0088), static and shared libraries (T-0083), two regions in turn
+(T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
 rows. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the

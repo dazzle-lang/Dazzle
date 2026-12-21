@@ -12,16 +12,22 @@ struct Pounds {
     pub lb: f32
 }
 
-impl ImplicitAs<Ounces> for Pounds {
+impl As<Ounces> for Pounds {
     fn convert(&self) -> Ounces {
         return Ounces{ oz: lb * 16 }
     }
 }
 
-impl ImplicitAs<&cstr> for Ounces {
+impl ImplicitAs<Ounces> for Pounds {
+}
+
+impl As<&cstr> for Ounces {
     fn convert(&self) -> &cstr {
         return "oz"
     }
+}
+
+impl ImplicitAs<&cstr> for Ounces {
 }
 
 fn show(s: &cstr) {

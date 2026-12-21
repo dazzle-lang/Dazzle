@@ -572,6 +572,7 @@ impl<'a> Flow<'a> {
         let made = matches!(
             node.kind,
             hir::ExprKind::Call { .. }
+                | hir::ExprKind::Formatted { .. }
                 | hir::ExprKind::StructLit { .. }
                 | hir::ExprKind::ArrayLit(_)
                 | hir::ExprKind::Tuple(_)

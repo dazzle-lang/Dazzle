@@ -1,0 +1,23 @@
+/// A conversion a type makes where it is written: `x as T` calls `convert` on `x` when no
+/// cast of the language's own applies (spec §10.6). `name as &cstr`, for a `String` `name`,
+/// is its text as C takes it.
+///
+/// ```dz
+/// impl As<Meters> for Feet {
+///     fn convert(&self) -> Meters { return Meters{ v: v * 0.3048 } }
+/// }
+///
+/// let m = Feet{ v: 10 } as Meters
+/// ```
+///
+/// The value is borrowed, not moved, and the result may be kept. One that borrows from the
+/// value says so with `in`, as any method does, and is held to it (spec §6.7): a view of a
+/// temporary cannot be kept (`DZ0407`, spec §6.5).
+///
+/// It is written by the module that declares the type converted from, or the type
+/// converted to: `impl As<Vec2> for rl::Vector2` belongs with `Vec2` (spec §7.6). A type
+/// that should also convert on its own, where it is passed as an argument, implements
+/// `ImplicitAs<T>` besides.
+pub trait As<T> {
+    fn convert(&self) -> T
+}

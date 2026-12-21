@@ -2,7 +2,8 @@
 //
 // A `String` converts to a `cstr` only where it is passed as an argument (spec §7.2). A
 // `cstr` kept in a local would point into the string after the string changed or was
-// dropped, and nothing would say so; an argument's conversion is over when the call returns.
+// dropped with nothing at the `let` saying it is a view; an argument's conversion is over when
+// the call returns. `name as &cstr` is the conversion written (spec §10.6).
 
 fn main() {
     let name = String::from("Dazzle")

@@ -225,7 +225,9 @@ fn main() {
 ## DZ0511
 
 `as` converts between numbers, between enums and their integers, and among pointers inside
-`unsafe` — not between unrelated types, such as a struct and a number.
+`unsafe`. Between any other two types it calls the `As<T>` the type converted from implements,
+and is refused where there is none, as between this struct and a number (spec §10.6). Convert
+the part you mean, or write the conversion, `impl As<i32> for Vec2`.
 
 ```dz
 struct Vec2 {

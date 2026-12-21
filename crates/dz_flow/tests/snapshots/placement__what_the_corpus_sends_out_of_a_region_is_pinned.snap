@@ -374,6 +374,9 @@ tests/run/virtual_home
   src/main.dz:46:25 String  heap: stored in `boxed`, which is stored in turn
 tests/run/workers
   src/main.dz:14:21 Seen{…}  heap: a static's value
+tests/run/written_as
+  src/main.dz:47:16 String  heap: returned
+  src/main.dz:85:16 a copy of `self.items`  heap: returned
 tests/bench_programs/ecs_frames
   src/main.dz:358:21 World  shared region: `run_lent`, lent to another thread
 tests/bench_programs/game_frames
@@ -396,4 +399,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-210 programs, 32 importing C++ or fetching with git left out
+211 programs, 32 importing C++ or fetching with git left out

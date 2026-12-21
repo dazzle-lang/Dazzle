@@ -443,7 +443,7 @@ handles (§14.5).
 
 The standard library is **one module, `std`**, carried by the compiler as Dazzle source:
 the language's traits (`Drop`, `Clone`, `Eq`, `Ord`, the operators, `Iterate`, `Format`,
-`ImplicitAs`), its allocators, the containers, and the math, time, text, file and process
+`As`, `ImplicitAs`), its allocators, the containers, and the math, time, text, file and process
 types below. Its names are flat (`std::String`, `std::List`, `std::Vec2`), with one
 declaration to a file, as any project may organise itself (§3.1). A module names it in its
 manifest like any dependency, and usually opens it (§3.2):
@@ -616,11 +616,12 @@ start, so they take time in proportion to the position: they are methods that sa
 is, as a `const &cstr` (§5.3). A `String` keeps a zero after its bytes, and `as_cstr()`
 borrows the text as a `&cstr` tied to the `String`, with no copy — so text from anywhere
 reaches a C function through one. Passed as an argument, a `String` or a `Path` *is* one,
-through `std`'s `ImplicitAs<&cstr>` (§7.2):
+through `std`'s `ImplicitAs<&cstr>` (§7.2), and `as &cstr` writes the same conversion
+anywhere (§10.6). `std` implements `As<&cstr>` for both, and `As<&str>` for `String`:
 
 ```dz
 let owned = String(name)
-rl::LoadFileText(owned)                        // the same as owned.as_cstr()
+rl::LoadFileText(owned)                        // the same as owned.as_cstr(), or owned as &cstr
 rl::DrawText(format!("hp {}", hp), 8, 8, 20, rl::RED)
 ```
 

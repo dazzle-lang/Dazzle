@@ -1,0 +1,39 @@
+// expect: DZ0407
+// expect: DZ0407
+// expect: DZ0407
+//
+// `x as T` may be kept, unlike an argument's conversion, so one that borrows is held to what
+// `as_cstr()` is (spec §6.5, §10.6): the value it views must outlive the statement. A type's
+// own `As` is held to it as `std`'s are. Handing the view to a call in the same statement is
+// fine, and so is a conversion that makes a value of its own.
+
+struct Label {
+    pub text: String
+}
+
+impl As<&str> for Label {
+    fn convert(&self) -> &str {
+        return text.as_str()
+    }
+}
+
+impl As<String> for Label {
+    fn convert(&self) -> String {
+        return text.clone()
+    }
+}
+
+fn text_len(c: &cstr) -> usize {
+    return (c as &str).byte_len
+}
+
+fn main() {
+    let c = format!("{}-{}", 1, 2) as &cstr
+    let s = Label{ text: String("label") } as &str
+    let mut t: &str = "x"
+    t = String("y") as &str
+    println!("{} {} {}", text_len(c), s, t)
+    println!("{}", text_len(format!("{}", 7) as &cstr))
+    let kept = Label{ text: String("label") } as String
+    println!("{}", kept)
+}

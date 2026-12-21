@@ -339,8 +339,8 @@ fn main() {
 **A temporary is dropped at the end of its statement.** A temporary is a value that a call or
 a literal makes and nothing binds, such as the `String` in `String(name).as_cstr()`. (`&make()`
 written out is the exception: it lives to the end of the block, §14.2.) A view into a
-temporary, a `&str`, `&cstr`, slice, reference or pointer taken from it through a method, a
-field, an index or a slice, may be handed to a call in the same statement, which finishes
+temporary, a `&str`, `&cstr`, slice, reference or pointer taken from it through a method, an
+`as` (§10.6), a field, an index or a slice, may be handed to a call in the same statement, which finishes
 first. **Keeping one is `DZ0407`**, whether by `let`, by assignment or by `return`. Bind the
 owner first, `let owned = String(name)`, and take the view from it. A function's result is not
 followed into its arguments, since what it returns need not point into them. (D-0081)

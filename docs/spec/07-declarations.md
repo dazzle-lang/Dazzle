@@ -104,17 +104,21 @@ compound assignment alike. (D-0049)
 
 **An argument converts when its type says how.** A type that implements `std`'s
 `ImplicitAs<T>` (§14.4) is converted to a `T` where it is passed to a parameter of type `T`,
-by calling its `convert(&self) -> T`:
+as if `as T` were written there. `ImplicitAs<T>` requires `As<T>` (§10.6), whose `convert` is
+the conversion, and has no method of its own, so what converts silently can always be
+written, and means the same:
 
 ```dz
-impl ImplicitAs<&cstr> for String { fn convert(&self) -> &cstr { return self.as_cstr() } }  // in std
+impl As<&cstr> for String { fn convert(&self) -> &cstr { return self.as_cstr() } }  // in std
+impl ImplicitAs<&cstr> for String {}
 
 rl::DrawText(format!("score {}", score), 10, 12, 24, rl::LIGHTGRAY)   // a String, as a cstr
 rl::LoadTexture(path)                                                 // a Path, likewise
 ```
 
 - **Only arguments convert**: positional and named ones, and those of a variadic call's
-  fixed part. A `let`, a field, a `return` and an operator's operand never do. What
+  fixed part. A `let`, a field, a `return` and an operator's operand never do: the conversion
+  is written there, `let c = name as &cstr`. What
   `convert` borrows, as `as_cstr` borrows a string's bytes, is used by the call and cannot be
   kept past it.
 - **The argument is borrowed, not moved**, as any `&self` method borrows its receiver, so it
@@ -124,13 +128,15 @@ rl::LoadTexture(path)                                                 // a Path,
   to `&cstr`, is not a `&cstr`.
 - **A conversion never chooses or infers.** A C++ overload set is chosen by exact types
   (§15.3), and a generic parameter is inferred from the argument's own type (§8.1).
-- **It is opt-in.** A method or constructor never converts on its own, unlike C++'s
+- **It is opt-in.** A type with only an `As<T>` converts only where `as` is written. A method
+  or constructor never converts on its own, unlike C++'s
   single-argument constructors, which do unless marked `explicit`. Between two number types
   there is none: neither type is a program's own, so only `std` could declare one, and it
   does not (§5.1).
 
 Where an `impl` of `ImplicitAs` may be written follows the orphan rule, which counts the
-trait's argument (§7.6): `impl ImplicitAs<Vec2> for b2::b2Vec2` belongs with `Vec2`. (D-0089)
+trait's argument (§7.6): `impl ImplicitAs<Vec2> for b2::b2Vec2` belongs with `Vec2`. (D-0089,
+T-0088)
 
 ### Variadic parameters
 

@@ -9,9 +9,10 @@ where: `dz_check` (the `ImplicitAs` call `implicit_as` in `check.rs` inserts), `
 ---
 
 **What is missing.** Since r78 an argument may convert on its own through `ImplicitAs<T>`
-(§7.2, D-0089): `c_len(name)` is really `c_len(ImplicitAs::convert(&name))`. The source does
+(§7.2, D-0089): `c_len(name)` is really `c_len(name as &cstr)`, which calls `As::convert`
+(§10.6, T-0088). The source does
 not show it, and no tool does either. The checker records it, as a `Callee::Method` named
-`convert` on the trait, but nothing reads it back out except the generated C, where it is
+`convert` on `As`, but nothing reads it back out except the generated C, where it is
 `std_String__ImplicitAs_cstr__convert(&name)` (checked 2026-12-05; `dz check --format=json`
 still lists no conversions).
 
@@ -31,6 +32,7 @@ this call actually do with its arguments?" without reading generated C.
 - **`dz expand`** could print the program with each conversion written out, as it already
   does for macros, so a whole file reads as the compiler sees it.
 
-All three read the checked HIR: a `Call` whose callee is `ImplicitAs`'s `convert` and whose
-span is the argument's own. Marking it as implicit (a flag on the node, or a side table of
+All three read the checked HIR: a `Call` whose callee is `As`'s `convert` and whose
+span is the argument's own; one written with `as` is the same node, with the cast's span.
+Marking it as implicit (a flag on the node, or a side table of
 expression ids) lets them tell it apart from a `convert` someone wrote by hand.

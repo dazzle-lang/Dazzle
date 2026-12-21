@@ -2272,11 +2272,12 @@ pub struct Grams {
 }
 
 // Into a type of this module, from one that is not.
-impl ImplicitAs<Grams> for f32 {
+impl As<Grams> for f32 {
     fn convert(&self) -> Grams {
         return Grams{ g: self }
     }
 }
+impl ImplicitAs<Grams> for f32 {}
 
 fn weigh(w: Grams) -> f32 {
     return w.g
@@ -2293,6 +2294,61 @@ fn conversions(name: &String, owned: String, x: f32) -> f32 {
     let _ = c_text(owned)
     let _ = c_text(String::from("x"))
     return weigh(x) + weigh(owned.byte_len() as f32)
+}
+
+// --- r303: `x as T` calls `As<T>` where no cast of the language's own applies (spec §10.6) --
+
+// Only ever written: nothing converts a `Grams` on its own.
+impl As<f64> for Grams {
+    fn convert(&self) -> f64 {
+        return g as f64
+    }
+}
+
+impl As<&str> for Grams {
+    fn convert(&self) -> &str {
+        return "grams"
+    }
+}
+
+// The result may be kept, in a `let`, a field or a `return`, unlike an argument's: it is a
+// value of its own, or a view of a value that is still there.
+fn written_conversions(name: &String, x: f32) -> Grams {
+    let c = name as &cstr
+    let _ = c_text(c)
+    let t: &str = name as &str
+    let _ = t.byte_len
+    let halved: f64 = Grams{ g: x } as f64 / 2
+    let _ = halved
+    let both = [x as Grams, (x * 2) as Grams]
+    return both[0]
+}
+
+fn returned_view(name: &String) -> &str in name@* {
+    return name as &str
+}
+
+// A bound provides `as` in a generic body, `ImplicitAs` as much as `As`, which it requires,
+// and so does `Self` in the default body of a trait that requires it.
+fn made<T, S: As<T>>(s: &S) -> T {
+    return s as T
+}
+
+fn weighed_twice<S: ImplicitAs<Grams>>(s: &S) -> f32 {
+    return weigh(s) + (s as Grams).g
+}
+
+trait Heavy : As<f64> {
+    fn doubled(&self) -> f64 {
+        return (self as f64) * 2
+    }
+}
+
+impl Heavy for Grams {}
+
+fn generic_conversions(x: f32) -> f64 {
+    let g: Grams = made<Grams, f32>(&x)
+    return made<f64, Grams>(&g) + g.doubled() + weighed_twice(&x) as f64
 }
 
 // Ties and `kills` clauses (spec §6.7): every form a signature may use. Nothing checks yet
