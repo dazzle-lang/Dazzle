@@ -625,9 +625,10 @@ asked for: `hex()` and `upper()` for `{:x}` and `{:X}`, `precision()` for `{:.N}
 - On a type with its own `Format`, a spec is that implementation's to interpret, except the
   width, which needs no help. The value is padded as a whole, after whatever it wrote, so
   `{:12}` puts `(1.5, -2)` in twelve columns and leaves the numbers inside it as they are.
-- `Formatter::string(&mut text)` appends to a `String`, and `Formatter::stdout()` and
-  `Formatter::stderr()` write to a stream, for code that formats a value without a format
-  string.
+- `Formatter::stdout()` and `Formatter::stderr()` write to a stream, and
+  `Formatter::string(&mut text)` appends to a `String`, for code that formats a value without a
+  format string. The last is an `unsafe fn` (§5.2): `text` must outlive the formatter, and not
+  be moved while it is used.
 
 **A pointer is written as what it points at**, as a reference is. It goes one level down, so
 what it points at must have a `Format`, and a spec applies to that: `{:x}` of a `^i32`

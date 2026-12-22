@@ -98,7 +98,7 @@ fn generate_expr(f: &mut Formatter, rng: &mut Rng, index: i64, depth: i32, conte
 fn generate(statements: i64) -> String {
     let mut rng = Rng(7)
     let mut text = String()
-    let mut f = Formatter::string(&mut text)
+    let mut f = unsafe { Formatter::string(&mut text) }
     for i in 0..statements {
         f.write_str("let v")
         i.format(&mut f)

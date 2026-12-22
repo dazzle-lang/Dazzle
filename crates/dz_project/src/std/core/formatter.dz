@@ -46,8 +46,11 @@ pub struct Formatter {
 
     /// A formatter appending to a string, as `format!` uses. `loc` is where the text's memory
     /// is recorded as allocated, under `--track-memory`.
-    /// @param out the string to append to, which must outlive the formatter
-    pub fn string(out: &mut String, loc: SourceLocation = #location) -> Formatter {
+    ///
+    /// `unsafe`, since nothing ties the formatter to the string: `out` must outlive it, and must
+    /// not be moved while it is used.
+    /// @param out the string to append to
+    pub unsafe fn string(out: &mut String, loc: SourceLocation = #location) -> Formatter {
         let mut f: Formatter
         f.m_out = out
         f.m_loc = loc

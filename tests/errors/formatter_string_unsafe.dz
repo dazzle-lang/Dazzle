@@ -1,0 +1,14 @@
+// expect: DZ0528
+//
+// A formatter over a `String` is not tied to it, so making one is `unsafe` (spec §12.9; T-0804).
+// This one wrote into `make`'s dead frame.
+
+fn make() -> Formatter {
+    let mut s = String()
+    return Formatter::string(&mut s)
+}
+
+fn main() {
+    let mut f = make()
+    f.write_str("text")
+}

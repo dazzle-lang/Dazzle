@@ -91,7 +91,7 @@ fn generate(count: i64) -> String {
     let mut rng = Rng(2718)
     let mut out = String()
     {
-        let mut f = Formatter::string(&mut out)
+        let mut f = unsafe { Formatter::string(&mut out) }
         f.write_str("[\n")
         for i in 0..count {
             if i > 0 {
@@ -718,7 +718,7 @@ fn to_json<view T>(value: &T) -> String {
     let root = writer.prepare(typeof<T>())
     let mut out = String()
     {
-        let mut f = Formatter::string(&mut out)
+        let mut f = unsafe { Formatter::string(&mut out) }
         let p: ^T = value
         writer.write(&mut f, unsafe {
             p as ^u8
