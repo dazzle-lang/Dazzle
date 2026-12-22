@@ -261,6 +261,35 @@ cargo build -p dz
 python3 tools/fuzz_parallel.py --cases 600 --seed 7
 ```
 
+## Fuzzing where memory goes, and what is dropped
+
+Three scripts written for the audit of 2026-12-22 (`docs/audit-2026-12-22.md`), which test
+what two features do when they meet. Run them after a change to placement, to drops or moves
+in the lowering, or to a container. None is in CI yet: each still fails on bugs the audit
+filed.
+
+- **`tools/fuzz_place.py`** writes programs that make strings, lists, structs, optionals,
+  boxes, tuples and maps and move them between scopes, loops, branches and calls. A model in
+  Python says what each must print and how many values must be dropped. A program that fails
+  with regions and passes with `--regions=0` is a placement bug. `--noleave=1` leaves out
+  `take` and `pop`, which AUD-01 breaks.
+- **`tools/matrix.py`** runs every operation of every container with every kind of element,
+  against a model. A type whose program fails is split, one program for each operation.
+- **`tools/drop_ledger.dz`** is one program of 168 small cases, each putting values in one
+  kind of place; what was made and what was dropped must be equal after each. Put it in
+  `src/main.dz` of a project whose `std` is open. Until AUD-02, AUD-25 and AUD-26 are fixed it
+  ends `142 right, 26 wrong`; then it becomes a program in `tests/run/`.
+
+```bash
+cargo build --release -p dz
+python3 tools/fuzz_place.py --count=40                 # AddressSanitizer, regions on
+python3 tools/fuzz_place.py --count=40 --regions=0     # the same, everything on the heap
+python3 tools/matrix.py --types=arr,str --ops=list,map # all of them without the options
+```
+
+On Windows they work as they are, without the search for leaks, which its AddressSanitizer
+does not have.
+
 ## What the generated C relies on
 
 Spec §1.1 promises that safe Dazzle reaches nothing C leaves undefined. This is the audit

@@ -14,6 +14,13 @@ roguelike, safe code that was wrong and the spec's findings done, every bug open
 fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5
 as it is"). Its notes are `docs/releases/v0.5.0.md`.
 
+**An audit of the whole repository (2026-12-22)**, `docs/audit-2026-12-22.md`, found 88 faults,
+22 of them safe code that reads the wrong memory or gets wrong values. They are T-0784 to
+T-0871, worst first; the tests that would have found them are T-0872 to T-0883, improvements
+T-0884 to T-0894, and what the language should do D-0178 to D-0193, each the user's to decide.
+The audit would fix the first four, T-0784 to T-0787, before any other work, and release them as
+a 0.5.1: they are in 0.4.1 and 0.5.0 too. Whether to is the user's call.
+
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
 (T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083), two regions in turn
@@ -434,20 +441,68 @@ the release workflow and installer (T-0076).
 what 0.5 moved to 0.6, at the top of this section, until the user sets 0.6's plan. Other
 milestones' open tasks come after.
 
-## M2 — Projects, modules, imports, visibility (2 open)
+## M1 — Parser + AST + `dz fmt` (2 open)
+
+- **[T-0814](tasks/T-0814-statement-that-starts-with-mut-import.md)** A statement that starts with `mut`, `import` or `extern` is dropped without a word · bug, parser
+- **[T-0826](tasks/T-0826-dz-fmt-can-write-file-that.md)** `dz fmt` can write a file that no longer parses, and deletes comments · bug, fmt
+
+## M2 — Projects, modules, imports, visibility (3 open)
 
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
+- **[T-0863](tasks/T-0863-project-whose-path-holds-or-does.md)** A project whose path holds `[`, `]`, `?` or `*` does not load · bug, project
 
-## M3 — Type checker: primitives, structs, functions, enums (1 open)
+## M3 — Type checker: primitives, structs, functions, enums (10 open)
 
 - **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
+- **[T-0793](tasks/T-0793-function-value-that-was-never-set.md)** A function value that was never set is null, and calling it crashes · bug, checker
+- **[T-0813](tasks/T-0813-5000000000-as-i64-705032704.md)** `-5000000000 as i64` is `-705032704` · bug, checker
+- **[T-0818](tasks/T-0818-struct-that-holds-itself-by-value.md)** A struct that holds itself by value crashes the compiler · bug, checker
+- **[T-0827](tasks/T-0827-dz-fix-changes-what-program-computes.md)** `dz fix` changes what a program computes · bug, checker
+- **[T-0831](tasks/T-0831-literals-out-range-are-changed-instead.md)** Literals out of range are changed instead of refused · bug, checker
+- **[T-0835](tasks/T-0835-names-declared-twice-are-accepted.md)** Names declared twice are accepted · bug, checker
+- **[T-0839](tasks/T-0839-names-wrong-kind-pass-check-fail.md)** Names of the wrong kind pass the check and fail in the build · bug, checker
+- **[T-0840](tasks/T-0840-const-b-5-as-i64-passes.md)** `const B = 5 as i64` passes the check and does not build · bug, checker
+- **[T-0843](tasks/T-0843-constant-that-depends-on-itself-accepted.md)** A constant that depends on itself is accepted · bug, checker
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (1 open)
+## M4 — Codegen + runtime shim + `dz run` (11 open)
+
+- **[T-0789](tasks/T-0789-shadowed-local-can-take-another-variable.md)** A shadowed local can take another variable's name in the C · bug, codegen
+- **[T-0790](tasks/T-0790-two-different-dazzle-names-can-become.md)** Two different Dazzle names can become one C name, and one function replaces the other · bug, codegen
+- **[T-0807](tasks/T-0807-assigning-whole-base-through-mut-base.md)** Assigning a whole base through `&mut Base` overwrites the derived struct's fields · bug, codegen
+- **[T-0815](tasks/T-0815-const-str-cannot-be-changed-through.md)** A `const &str` cannot be changed through a reference · bug, codegen
+- **[T-0819](tasks/T-0819-local-named-sin-floor-or-round.md)** A local named `sin`, `floor` or `round` breaks the build · bug, codegen
+- **[T-0820](tasks/T-0820-clang-refuses-fairly-ordinary-sizes.md)** clang refuses fairly ordinary sizes · bug, codegen
+- **[T-0856](tasks/T-0856-program-killed-by-crash-says-nothing.md)** A program killed by a crash says nothing · bug, tooling
+- **[T-0858](tasks/T-0858-breakpoint-near-top-function-stops-too.md)** A breakpoint near the top of a function stops too early · bug, codegen
+- **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen
+- **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
+- **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
+
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (14 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
+- **[T-0785](tasks/T-0785-field-moved-out-temporary-dropped-twice.md)** A field moved out of a temporary is dropped twice · bug, codegen
+- **[T-0786](tasks/T-0786-after-switch-with-no-default-nothing.md)** After a `switch` with no `default`, the "nothing matched" path is ignored · bug, flow
+- **[T-0794](tasks/T-0794-call-can-free-through-rc-what.md)** A call can free, through an `Rc`, what one of its own arguments views · bug, ownership
+- **[T-0795](tasks/T-0795-what-drop-frees-through-handle-not.md)** What a `drop` frees through a handle is not counted where values are dropped · bug, ownership
+- **[T-0796](tasks/T-0796-program-code-that-std-calls-back.md)** Program code that `std` calls back is not counted either · bug, ownership
+- **[T-0798](tasks/T-0798-default-tuple-array-string-all-zeros.md)** The default of a tuple, and of an array of `String`, is all zeros · bug, codegen
+- **[T-0808](tasks/T-0808-some-temporaries-are-never-dropped.md)** Some temporaries are never dropped · bug, codegen
+- **[T-0809](tasks/T-0809-early-exit-in-middle-expression-loses.md)** An early exit in the middle of an expression loses values already moved in · bug, codegen
+- **[T-0816](tasks/T-0816-asking-whether-optional-none-counts-as.md)** Asking whether an optional is `none` counts as moving it · bug, flow
+- **[T-0817](tasks/T-0817-node-reached-through-rc-cannot-take.md)** A node reached through an `Rc` cannot take a child · bug, ownership
+- **[T-0828](tasks/T-0828-dz-fix-makes-programs-that-compile.md)** `dz fix` makes programs that compile stop compiling · bug, flow
+- **[T-0837](tasks/T-0837-writing-optional-payload-ends-reference-it.md)** Writing an optional's payload ends the reference it was written through · bug, ownership
+- **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
 
-## M7b — Full C and C++ interop (8 open)
+## M6 — Generics + traits + monomorphization (3 open)
+
+- **[T-0787](tasks/T-0787-hashmap-deque-lose-array-values-take.md)** `HashMap` and `Deque` lose array values, and `take` on an array does not build · bug, codegen
+- **[T-0838](tasks/T-0838-drop-clone-through-bound-end-in.md)** `drop` and `clone` through a bound end in "a gap in the compiler" · bug, checker
+- **[T-0844](tasks/T-0844-some-small-programs-take-compiler-minutes.md)** Some small programs take the compiler minutes or all memory · bug, generics
+
+## M7b — Full C and C++ interop (11 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
@@ -457,8 +512,19 @@ milestones' open tasks come after.
 - **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
+- **[T-0823](tasks/T-0823-after-c-header-changes-old-wrapper.md)** After a C++ header changes, the old wrapper is used for good · bug, interop
+- **[T-0824](tasks/T-0824-after-c-header-changes-program-own.md)** After a C header changes, the program's own C is not compiled again · bug, build
+- **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (6 open)
+## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (5 open)
+
+- **[T-0792](tasks/T-0792-union-variant-named-without-its-payload.md)** A union variant named without its payload leaves the payload uninitialised · bug, checker
+- **[T-0805](tasks/T-0805-switch-used-as-value-reads-uninitialised.md)** A `switch` used as a value reads uninitialised memory when nothing matches · bug, checker
+- **[T-0811](tasks/T-0811-default-given-optional-field-lost.md)** A default given to an optional field is lost · bug, checker
+- **[T-0812](tasks/T-0812-number-given-optional-does-not-take.md)** A number given to an optional does not take its type · bug, checker
+- **[T-0842](tasks/T-0842-complete-switch-over-enum-with-two.md)** A complete `switch` over an enum with two names for one value cannot be written · bug, codegen
+
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (14 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
@@ -466,6 +532,14 @@ milestones' open tasks come after.
 - **[T-0656](tasks/T-0656-signature-help-inside-macro-invocation-pattern.md)** "Signature help inside a macro invocation: the pattern, with the part the cursor is in" · feature, editor
 - **[T-0725](tasks/T-0725-editor-completes-call-parameter-names-name.md)** "The editor completes a call's parameter names, name: …" · feature, lsp
 - **[T-0781](tasks/T-0781-fetched-library-read-only-editor-lists.md)** A fetched library is read-only, and the editor lists the project's libraries · feature, lsp
+- **[T-0829](tasks/T-0829-renaming-in-editor-breaks-programs.md)** Renaming in the editor breaks programs · bug, lsp
+- **[T-0830](tasks/T-0830-rename-can-change-what-program-prints.md)** A rename can change what a program prints · bug, tooling
+- **[T-0857](tasks/T-0857-union-methods-are-invisible-every-tool.md)** A union's methods are invisible to every tool · bug, lsp
+- **[T-0859](tasks/T-0859-completion-offers-wrong-names-misses-right.md)** Completion offers wrong names and misses right ones · bug, lsp
+- **[T-0860](tasks/T-0860-server-gets-slow-on-long-files.md)** The server gets slow on long files and ignores cancelled requests · bug, lsp
+- **[T-0861](tasks/T-0861-vs-code-extension-copy-dz-loses.md)** The VS Code extension's copy of `dz` loses the bundled libclang · bug, editor
+- **[T-0862](tasks/T-0862-server-writes-std-sources-through-links.md)** The server writes `std`'s sources through links in the shared temporary folder · bug, lsp
+- **[T-0870](tasks/T-0870-smaller-editor-tool-faults.md)** Smaller editor and tool faults · bug, lsp
 
 ## M10 — Macros (4 open)
 
@@ -474,13 +548,32 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (5 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (24 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
+- **[T-0788](tasks/T-0788-huge-or-negative-count-makes-containers.md)** A huge or negative count makes containers overlap other memory · bug, stdlib
+- **[T-0797](tasks/T-0797-dropping-box-or-rc-not-safe.md)** Dropping a `Box` or `Rc` is not safe when the value clears its own slot · bug, stdlib
+- **[T-0802](tasks/T-0802-box-guard-hands-out-pointer-that.md)** `Box.guard()` hands out a pointer that outlives the box · bug, stdlib
+- **[T-0803](tasks/T-0803-iter-mut-part-b-gives-slice.md)** `iter_mut().part(a, b)` gives a slice of any length · bug, stdlib
+- **[T-0804](tasks/T-0804-formatter-string-mut-keeps-pointer-with.md)** `Formatter::string(&mut s)` keeps a pointer with no tie · bug, stdlib
+- **[T-0806](tasks/T-0806-clear-on-map-or-set-that.md)** `clear()` on a map or set that never held anything crashes · bug, stdlib
+- **[T-0832](tasks/T-0832-drop-can-see-element-that-was.md)** A `drop` can see an element that was already destroyed · bug, stdlib
+- **[T-0841](tasks/T-0841-str-from-utf8-xs-on-array.md)** `str::from_utf8(&xs)` on an array fails in the C compiler · bug, checker
+- **[T-0845](tasks/T-0845-reading-folder-as-text-ends-program.md)** Reading a folder as text ends the program, and `/proc` files read as empty · bug, stdlib
+- **[T-0866](tasks/T-0866-parsing-numbers-gives-wrong-last-digit.md)** Parsing numbers gives a wrong last digit, or `inf` · bug, stdlib
+- **[T-0867](tasks/T-0867-small-library-faults.md)** Small library faults · bug, stdlib
+- **[T-0886](tasks/T-0886-std-io-errors-say-system-reason.md)** `std/io`'s errors say the system's reason · feature, stdlib
+- **[T-0887](tasks/T-0887-numbers-parsed-from-text-in-every.md)** Numbers parsed from text in every numeric type · feature, stdlib
+- **[T-0888](tasks/T-0888-retain-takes-closure.md)** `retain` takes a closure · feature, stdlib
+- **[T-0890](tasks/T-0890-gaps-in-collections-deque-eq-on.md)** Gaps in the collections: `Deque`, `Eq` on maps and sets, `BinaryHeap`, `HashSet`, `join`, `Format` · feature, stdlib
+- **[T-0891](tasks/T-0891-standard-input-renaming-copying-files-running.md)** Standard input, renaming and copying files, and running another program, in `std` · feature, stdlib
+- **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
+- **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
+- **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
 
 ## M13 — Hot reload (§17.6) (2 open)
 
@@ -507,23 +600,36 @@ milestones' open tasks come after.
 - **[T-0765](tasks/T-0765-c-library-wrappers-are-compiled-with.md)** A C++ library's wrappers are compiled with one parse of its headers, not one per unit · feature, tooling
 - **[T-0783](tasks/T-0783-on-linux-debug-build-with-cmake.md)** On Linux, a debug build with a CMake or C++ library compiles the Dazzle code with TCC · feature, tooling
 
-## M16 — Packages: dependencies that are fetched (2 open)
+## M16 — Packages: dependencies that are fetched (5 open)
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 - **[T-0692](tasks/T-0692-package-named-not-addressed-rl-raylib.md)** "A package is named, not addressed: rl = \"raylib\" finds its repository in an index dz knows, with completion of packages and versions" · feature, project
+- **[T-0791](tasks/T-0791-two-modules-with-same-name-are.md)** Two modules with the same name are merged silently · bug, project
+- **[T-0821](tasks/T-0821-dz-run-from-git-hook-can.md)** `dz` run from a git hook can check a dependency out over the user's own work · bug, packaging
+- **[T-0854](tasks/T-0854-gaps-in-dazzle-lock.md)** Gaps in `dazzle.lock` · bug, packaging
 
-## M18 — Web (2 open)
+## M18 — Web (3 open)
 
 - **[T-0717](tasks/T-0717-files-web-page-downloads-in-background.md)** Files a web page downloads in the background while the program runs · feature, tooling
 - **[T-0736](tasks/T-0736-build-files-per-target-build-target.md)** "A build's files per target: [build.target.<os>] files, so a page ships assets/web and a desktop assets/desktop" · feature, build
+- **[T-0849](tasks/T-0849-web-build-judged-by-index-html.md)** A web build is judged by `index.html` alone · bug, build
 
-## M19 — Threads (3 open)
+## M19 — Threads (8 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
+- **[T-0799](tasks/T-0799-statics-are-dropped-at-exit-while.md)** Statics are dropped at exit while other threads still use them · bug, concurrency
+- **[T-0800](tasks/T-0800-thread-local-static-lent-parallel-code.md)** A `#[thread_local]` static lent to parallel code races with its own thread · bug, concurrency
+- **[T-0801](tasks/T-0801-parallel-for-mut-e-in-refs.md)** `parallel for &mut e in refs` accepts a list that holds one reference twice · bug, concurrency
+- **[T-0810](tasks/T-0810-or-return-inside-parallel-for-pass.md)** `or return` inside a `parallel for` pass is accepted and skips other passes · bug, concurrency
+- **[T-0846](tasks/T-0846-on-macos-web-waiting-threads-burn.md)** On macOS and the web, waiting threads burn a core · bug, runtime
 
-## M22 — Placement finished (6 open)
+## M21 — MSVC (1 open)
+
+- **[T-0836](tasks/T-0836-process-env-can-race-on-windows.md)** `Process::env` can race on Windows · bug, runtime
+
+## M22 — Placement finished (9 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -531,8 +637,11 @@ milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
+- **[T-0784](tasks/T-0784-values-taken-out-local-outlive-region.md)** Values taken out of a local outlive the region they were built in · bug, ownership
+- **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
+- **[T-0834](tasks/T-0834-heap-value-assigned-through-if-let.md)** A heap value assigned through an `if let` alias can leak · bug, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (39 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -551,3 +660,25 @@ milestones' open tasks come after.
 - **[T-0676](tasks/T-0676-range-analysis-compiler-removes-checks-it.md)** Range analysis: the compiler removes the checks it proves and reports the failures that are certain · feature, checker
 - **[T-0777](tasks/T-0777-other-files-too-large-read-lower.md)** The other files too large to read: lower.rs, ties/body.rs, dz_check's lib.rs, clang.rs, run.rs · feature, tooling
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
+- **[T-0822](tasks/T-0822-installers-delete-everything-in-bin-lib.md)** The installers delete everything in `bin` and `lib` under `DAZZLE_HOME` · bug, packaging
+- **[T-0848](tasks/T-0848-misspelled-repeated-keys-in-dazzle-toml.md)** Misspelled and repeated keys in `dazzle.toml` are ignored · bug, project
+- **[T-0850](tasks/T-0850-interrupted-build-can-leave-new-output.md)** An interrupted build can leave new output that looks old · bug, build
+- **[T-0851](tasks/T-0851-two-builds-one-project-at-once.md)** Two builds of one project at once, or an edit during a build, can go wrong · bug, build
+- **[T-0852](tasks/T-0852-compiler-upgraded-in-place-keeps-old.md)** A compiler upgraded in place keeps the old compiler's objects · bug, build
+- **[T-0853](tasks/T-0853-upgrade-removes-working-dz-before-new.md)** An upgrade removes the working `dz` before the new one is known to run · bug, packaging
+- **[T-0855](tasks/T-0855-session-hooks-mislead-in-cloud-sessions.md)** The session hooks mislead in cloud sessions · bug, tooling
+- **[T-0865](tasks/T-0865-small-refusals-messages.md)** Small refusals and messages · bug, checker
+- **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
+- **[T-0869](tasks/T-0869-smaller-build-packaging-points.md)** Smaller build and packaging points · bug, build
+- **[T-0871](tasks/T-0871-corrections-spec-other-documents.md)** Corrections to the spec and the other documents · bug, language
+- **[T-0873](tasks/T-0873-ledger-drops.md)** A ledger of drops · feature, testing
+- **[T-0874](tasks/T-0874-every-container-with-every-kind-element.md)** Every container with every kind of element · feature, testing
+- **[T-0875](tasks/T-0875-handles-in-ties-fuzzer-aliasing-matrix.md)** Handles in the ties fuzzer and the aliasing matrix · feature, testing
+- **[T-0876](tasks/T-0876-tests-threads-thread-local-statics-one.md)** Tests of threads: thread-local statics, one `&mut` twice, exits beside a detached thread · feature, testing
+- **[T-0877](tasks/T-0877-accepted-must-mean-builds.md)** "Accepted" must mean "builds" · feature, testing
+- **[T-0878](tasks/T-0878-mutated-source.md)** Mutated source · feature, testing
+- **[T-0879](tasks/T-0879-tools-must-not-damage-programs.md)** Tools must not damage programs · feature, testing
+- **[T-0880](tasks/T-0880-builds-notice-what-changed.md)** Builds notice what changed · feature, testing
+- **[T-0881](tasks/T-0881-sizes-at-edge.md)** Sizes at the edge · feature, testing
+- **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
+- **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing

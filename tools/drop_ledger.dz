@@ -1,0 +1,1187 @@
+// Every value made must be dropped once. `Loud` counts both; each `t_` function puts values in
+// one kind of place, and the counts are compared after it. Written for the audit of
+// 2026-12-22 (TEST-02). On that day 26 of 168 said WRONG: AUD-02, AUD-25 and AUD-26.
+// Run it as `src/main.dz` of a project with `std = { open = true }`: docs/testing.md.
+
+static RIGHT: Atomic<i32> = Atomic<i32>(0)
+static WRONG: Atomic<i32> = Atomic<i32>(0)
+
+fn tally(name: const &str) {
+    if MADE.load() == GONE.load() {
+        RIGHT.add(1)
+    } else {
+        WRONG.add(1)
+        println!("WRONG {}: made {}, dropped {}", name, MADE.load(), GONE.load())
+    }
+    MADE.store(0)
+    GONE.store(0)
+}
+
+static MADE: Atomic<i32> = Atomic<i32>(0)
+static GONE: Atomic<i32> = Atomic<i32>(0)
+struct Loud { pub s: String }
+impl Drop for Loud { fn drop(&mut self) { if s.byte_len() != 0 { GONE.add(1) } } }
+impl Clone for Loud { fn clone(&mut self, other: &Self) { s = other.s.clone()
+        MADE.add(1) } }
+impl Eq for Loud { fn eq(&self, rhs: &Self) -> bool { return s == rhs.s } }
+impl Hash for Loud { fn hash(&self) -> u64 { return s.hash() } }
+impl Ord for Loud { fn cmp(&self, rhs: &Self) -> Ordering { return s.cmp(&rhs.s) } }
+impl Add for Loud { type Output = Loud
+    fn add(&self, rhs: Self) -> Loud { return mk((s.byte_len() + rhs.s.byte_len()) as i32) } }
+impl Format for Loud { fn format(&self, f: &mut Formatter) { f.write_str(s.as_str()) } }
+fn mk(i: i32) -> Loud {
+    MADE.add(1)
+    return Loud{ s: format!("v{}", i) }
+}
+struct Dflt { pub a: Loud = mk(8)
+    pub n: i32 = 1 }
+struct Gen { pub i: i32
+    pub n: i32 }
+trait Maker { fn make(&self, i: i32) -> Loud
+    fn eat(&self, l: Loud) -> i32
+    fn twice(&self, l: Loud) -> i32 { return self.eat(l) + self.eat(self.make(1)) } }
+struct M1 { pub k: i32 }
+impl Maker for M1 { fn make(&self, i: i32) -> Loud { return mk(i + k) }
+    fn eat(&self, l: Loud) -> i32 { return l.s.byte_len() as i32 } }
+fn many(xs: ..Loud) -> i32 { return xs.len as i32 }
+fn dflt(a: Loud = mk(9), n: i32 = 2) -> i32 { return n + a.s.byte_len() as i32 }
+fn give() -> Loud? { return mk(1) }
+fn none_() -> Loud? { return none }
+fn apply(f: view fn(i32) -> Loud) -> i32 { return f(3).s.byte_len() as i32 }
+fn keep3(l: &Loud) -> bool { return l.s.byte_len() == 2 && l.s.as_str() != "v3" }
+struct Ct { pub a: Loud
+    pub b: Loud
+    pub Ct(x: Loud, y: Loud) { a = x
+        b = y } }
+struct Cu { pub n: i32
+    pub Cu(x: Loud) { n = x.s.byte_len() as i32 } }
+struct Kp { pub a: Loud }
+static KEEP: Kp = Kp{}
+fn worker(l: Loud) { let _n = l.s.byte_len() }
+fn all<..A>(args: ..A) -> i32 { return countof(A) as i32 }
+fn fwd<..A>(args: ..A) -> i32 { return all(..args) }
+fn same<T>(a: T) -> T in a@home { return a }
+fn feed(f: view fn(Loud) -> i32) -> i32 { return f(mk(1)) + f(mk(2)) }
+fn eatl(l: Loud) -> i32 { return l.s.byte_len() as i32 }
+fn risky(i: i32) !-> i32 { let _a = mk(1)
+    let _b = mk(2)
+    if i == 0 { return error("bad {}", i) }
+    return 3 }
+fn sw(i: i32) -> i32 { let a = mk(i)
+    switch i { case 1 { return eatl(a) } case 2 { let _b = mk(3)
+            return 1 } default { return a.s.byte_len() as i32 } } }
+struct Os { pub o: Loud? }
+fn early() -> usize { if let &x = give() { return x.s.byte_len() }
+    return 0 }
+fn mklist() -> List<Loud> { let mut xs = List<Loud>()
+    xs.push(mk(1))
+    xs.push(mk(2))
+    return xs }
+fn two() -> (Loud, Loud) { return (mk(1), mk(2)) }
+union Uu { A { l: Loud }
+    B { x: i32
+        l: Loud }
+    C {} }
+
+struct Two { pub a: Loud
+    pub b: Loud }
+struct Deep { pub t: Two
+    pub c: Loud }
+fn opt(i: i32) -> Loud? {
+    if i % 2 == 0 { return none }
+    return mk(i)
+}
+fn fails(i: i32) !-> Loud {
+    if i % 2 == 0 { return error("no") }
+    return mk(i)
+}
+fn one(a: Loud) -> i32 { return a.s.byte_len() as i32 }
+fn use2(a: Loud, b: Loud) -> i32 { return (a.s.byte_len() + b.s.byte_len()) as i32 }
+fn make2(a: Loud, b: Loud) -> Two in (a@home, b@home) { return Two{ a: a, b: b } }
+struct Bag { pub items: List<Loud>
+    pub fn put(&mut self, a: Loud, b: Loud) -> i32 kills self.items@items sends a to self, b to self { items.push(a)
+        items.push(b)
+        return items.len() as i32 } }
+
+fn ret(c: i32) -> i32 {
+    return use2(mk(1), opt(c) or return -1)
+}
+
+fn t_a_ignored_call() {
+    mk(1)
+}
+
+fn t_a_let_underscore() {
+    let _ = mk(1)
+}
+
+fn t_a_variadic() {
+    let _n = many(mk(1), mk(2), mk(3))
+}
+
+fn t_a_default_param() {
+    let _n = dflt()
+    let _m = dflt(mk(1))
+    let _k = dflt(n: 5)
+}
+
+fn t_a_field_default() {
+    let _a = Dflt{}
+    let _b = Dflt{ a: mk(1) }
+    let _c: Dflt
+}
+
+fn t_a_operator() {
+    let _c = mk(1) + mk(2)
+    let a = mk(3)
+    let _d = a + mk(4)
+    let _e = (mk(5) + mk(6)) + mk(7)
+}
+
+fn t_a_compare() {
+    let _b = mk(1) == mk(2)
+    let _c = mk(1) < mk(2)
+}
+
+fn t_a_iflet_value() {
+    if let x = give() { print!("") } else { print!("") }
+    if let _y = none_() { print!("") }
+}
+
+fn t_a_iflet_ref() {
+    if let &x = give() { let _n = x.s.byte_len() }
+}
+
+fn t_a_or_value() {
+    let _a = give() or mk(5)
+    let _b = none_() or mk(6)
+}
+
+fn t_a_or_ignore() {
+    let _n = (give() or mk(1)).s.byte_len()
+}
+
+fn t_a_tuple_let() {
+    let (a, _b) = two()
+    let _n = a.s.byte_len()
+}
+
+fn t_a_tuple_let_skip() {
+    let (_, b) = two()
+    let _n = b.s.byte_len()
+}
+
+fn t_a_trait_object() {
+    let m = M1{ k: 1 }
+    let t: &Maker = &m
+    let l = t.make(2)
+    let _n = t.eat(l) + t.eat(t.make(5))
+}
+
+fn t_a_closure_result() {
+    let base = mk(1)
+    let _n = apply(fn(i: i32) -> Loud { return mk(i + base.s.byte_len() as i32) })
+}
+
+fn t_a_list_ops() {
+    let mut xs = List<Loud>()
+    for i in 0..8 { xs.push(mk(i)) }
+    xs.pop()
+    xs.remove_at(0)
+    xs.swap_remove_at(0)
+    xs.remove_range(0, 2)
+    xs[0] = mk(9)
+    xs.insert_at(1, mk(10))
+    xs.truncate(2)
+    let ys = xs.clone()
+    xs.clear()
+    let _n = ys.len()
+}
+
+fn t_a_list_retain() {
+    let mut xs = List<Loud>()
+    for i in 0..8 { xs.push(mk(i)) }
+    xs.retain(keep3)
+    xs.sort()
+    xs.reverse()
+}
+
+fn t_a_map_dup_key() {
+    let mut m = HashMap<Loud, Loud>()
+    m.insert(mk(1), mk(2))
+    m.insert(mk(1), mk(3))
+    m.replace(mk(1), mk(4))
+    m.remove(&mk(1))
+    m.insert(mk(5), mk(6))
+}
+
+fn t_a_set_dup() {
+    let mut m = HashSet<Loud>()
+    m.insert(mk(1))
+    m.insert(mk(1))
+    m.remove(&mk(2))
+    let _b = m.contains(&mk(1))
+}
+
+fn t_a_deque() {
+    let mut q = Deque<Loud>()
+    for i in 0..9 { q.push_back(mk(i)) }
+    for _i in 0..3 { q.pop_front() }
+    for i in 0..9 { q.push_front(mk(i)) }
+}
+
+fn t_a_slot() {
+    let mut m = SlotMap<Loud>()
+    let a = m.insert(mk(1))
+    m.insert(mk(2))
+    m.remove(a)
+    m.insert(mk(3))
+}
+
+fn t_a_heap() {
+    let mut h = BinaryHeap<Loud>()
+    for i in 0..5 { h.push(mk(i)) }
+    h.pop()
+}
+
+fn t_a_channel_left() {
+    let (tx, rx) = channel<Loud>()
+    tx.send(mk(1))
+    tx.send(mk(2))
+    let _a = rx.recv() or return
+}
+
+fn t_a_channel_dead() {
+    let tx = { let (t, _r) = channel<Loud>()
+        t }
+    let _b = tx.send(mk(1))
+}
+
+fn t_a_union_change() {
+    let mut u = Uu::A{ l: mk(1) }
+    u = Uu::B{ x: 1, l: mk(2) }
+    u = Uu::C{}
+    u = Uu::A{ l: mk(3) }
+    let _v = u
+}
+
+fn t_a_replace_ignored() {
+    let mut x = mk(1)
+    replace(&mut x, mk(2))
+    take(&mut x)
+    x = mk(3)
+}
+
+fn t_a_reassign() {
+    let mut x = mk(1)
+    for i in 0..3 { x = mk(i) }
+    let mut o: Loud? = mk(4)
+    o = mk(5)
+    o = none
+    o = mk(6)
+}
+
+fn t_a_rc() {
+    let r = Rc<Loud>(mk(1))
+    let s = r.clone()
+    let mut xs = List<Rc<Loud>>()
+    xs.push(s)
+    xs.push(r.clone())
+    let w = Weak<Loud>(&r)
+    xs.clear()
+    let _n = w.clone()
+}
+
+fn t_a_box() {
+    let mut b = Box<Loud>(mk(1))
+    b = Box<Loud>(mk(2))
+    let c = b
+    b = null
+    let _d = c
+}
+
+fn t_a_nested_calls() {
+    let _n = many(mk(1) + mk(2), give() or mk(3), mk(4).clone())
+}
+
+fn t_a_format() {
+    let _s = format!("{} {}", mk(1), mk(2) + mk(3))
+    print!("{}", mk(1).s.byte_len() * 0)
+}
+
+fn t_a_array() {
+    let mut a = [mk(1), mk(2)]
+    a[0] = mk(3)
+    let b = a
+    let _n = b[1].s.byte_len()
+}
+
+fn t_a_loop_break_value() {
+    for i in 0..5 { let v = mk(i)
+        if i == 2 { continue }
+        if i == 3 { break }
+        let _w = v }
+}
+
+fn t_a_while_cond() {
+    let mut i = 0
+    while mk(i).s.byte_len() < 3 { i += 5 }
+}
+
+fn t_a_switch_value() {
+    let k = 2
+    let _v = switch k { case 1 { mk(1) } case 2 { mk(2) } default { mk(3) } }
+    switch k { case 2 { let _x = mk(4) } default {} }
+}
+
+fn t_a_if_value_unused() {
+    let k = 2
+    let _v = if k == 1 { mk(1) } else if k == 2 { mk(2) } else { mk(3) }
+}
+
+fn t_a_struct_nested_move() {
+    let d = Dflt{ a: mk(1) }
+    let e = Dflt{ a: d.a, n: 3 }
+    let _n = e.n
+}
+
+fn t_a_generic_swap() {
+    let mut a = mk(1)
+    let mut b = mk(2)
+    let t = take(&mut a)
+    a = take(&mut b)
+    b = t
+}
+
+fn t_a_extend_append() {
+    let mut a = List<Loud>()
+    let mut b = List<Loud>()
+    for i in 0..4 { a.push(mk(i))
+        b.push(mk(i)) }
+    a.append(&mut b)
+    b.push(mk(1))
+    a.resize(2)
+}
+
+fn t_b_eq_temps() {
+    let _b = mk(1) == mk(2)
+}
+
+fn t_b_lt_temps() {
+    let _c = mk(1) < mk(2)
+}
+
+fn t_b_ge_temps() {
+    let _c = mk(1) >= mk(2)
+}
+
+fn t_b_ne_temps() {
+    let _c = mk(1) != mk(2)
+}
+
+fn t_b_lt_left_temp() {
+    let a = mk(1)
+    let _c = mk(1) < a
+}
+
+fn t_b_lt_right_temp() {
+    let a = mk(1)
+    let _c = a < mk(1)
+}
+
+fn t_b_if_lt_temps() {
+    if mk(1) < mk(2) { print!("") }
+}
+
+fn t_b_iflet_ref_call() {
+    if let &x = give() { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_call_else() {
+    if let &x = give() { let _n = x.s.byte_len() } else { print!("") }
+}
+
+fn t_b_iflet_mut_call() {
+    if let &mut x = give() { x.s.push_str("a") }
+}
+
+fn t_b_iflet_ref_field() {
+    if let &x = (Os{ o: mk(1) }).o { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_box() {
+    if let &x = Box<Loud>(mk(1)) { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_rc() {
+    if let &x = Rc<Loud>(mk(1)) { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_weak() {
+    let r = Rc<Loud>(mk(1))
+    if let &x = Weak<Loud>(&r) { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_local() {
+    let o = give()
+    if let &x = o { let _n = x.s.byte_len() }
+}
+
+fn t_b_iflet_ref_return() {
+    let _n = early()
+}
+
+fn t_b_iflet_first() {
+    if let &x = mklist().first() { let _n = x.s.byte_len() }
+}
+
+fn t_b_switch_temp() {
+    switch (Uu::A{ l: mk(1) }) { case A(&a) { let _n = a.l.s.byte_len() } default {} }
+}
+
+fn t_b_for_temp() {
+    for &x in mklist() { let _n = x.s.byte_len() }
+}
+
+fn t_b_clone_temp() {
+    let _a = mk(4).clone()
+}
+
+fn t_b_add_or() {
+    let _n = many(mk(1) + mk(2), give() or mk(3))
+}
+
+fn t_b_add_arg() {
+    let _n = many(mk(1) + mk(2))
+}
+
+fn t_b_or_arg() {
+    let _n = many(give() or mk(3))
+}
+
+fn t_b_clone_arg() {
+    let _n = many(mk(4).clone())
+}
+
+fn t_b_add_rhs_temp_left_local() {
+    let a = mk(1)
+    let _n = many(a + mk(2))
+}
+
+fn t_b_method_temp() {
+    let _n = mk(1).s.byte_len()
+}
+
+fn t_b_while_let() {
+    let mut xs = mklist()
+    loop { let x = xs.pop() or break
+        let _n = x.s.byte_len() }
+}
+
+fn t_b_index_temp() {
+    let _n = mklist()[0].s.byte_len()
+}
+
+fn t_b_and_temps() {
+    let _b = mk(1) == mk(1) && mk(2) == mk(2) && mk(3) == mk(4)
+}
+
+fn t_c_pack() {
+    let _n = all(mk(1), 5, mk(2))
+}
+
+fn t_c_pack_forward() {
+    let _n = fwd(mk(1), 5, mk(2))
+}
+
+fn t_c_spawn_arg() {
+    let mut t = spawn(worker, mk(1))
+    t.join()
+}
+
+fn t_c_parallel_arg() {
+    parallel {
+        worker(mk(1))
+        worker(mk(2))
+    }
+}
+
+fn t_c_mutex() {
+    let m = Mutex<Loud>(mk(1))
+    { let mut h = m.lock()
+        let v = h.get_mut()
+        v = mk(2) }
+}
+
+fn t_c_defer_() {
+    let _x = mk(1)
+    defer { let _y = mk(2) }
+    let _z = mk(3)
+}
+
+fn t_c_generic_ret() {
+    let _a = same<Loud>(mk(1))
+}
+
+fn t_c_trait_default() {
+    let m = M1{ k: 1 }
+    let _n = m.twice(mk(1))
+}
+
+fn t_c_closure_param() {
+    let _n = feed(fn(l: Loud) -> i32 { return l.s.byte_len() as i32 })
+}
+
+fn t_c_ctor_param() {
+    let _c = Ct(mk(1), mk(2))
+}
+
+fn t_c_ctor_unused_param() {
+    let _c = Cu(mk(1))
+}
+
+fn t_c_take_field() {
+    let mut o = Os{ o: mk(1) }
+    let _t = take(&mut o.o)
+    o.o = mk(2)
+}
+
+fn t_c_result_err() {
+    let _a = risky(0) or { _e -> 5 }
+    let _b = risky(1) or { _e -> 5 }
+}
+
+fn t_c_list_swap() {
+    let mut xs = mklist()
+    let t = take(&mut xs[0])
+    xs[0] = take(&mut xs[1])
+    xs[1] = t
+}
+
+fn t_c_branch_move() {
+    let k = MADE.load() + 2
+    let a = mk(1)
+    if k == 1 { let _n = eatl(a) } else { let _n = eatl(mk(2)) }
+}
+
+fn t_c_loop_move_break() {
+    let a = mk(1)
+    loop { let _n = eatl(a)
+        break }
+}
+
+fn t_c_switch_move() {
+    let k = MADE.load() + 2
+    let a = mk(1)
+    switch k { case 1 { let _n = eatl(a) } default {} }
+}
+
+fn t_c_or_move_none() {
+    let a = mk(1)
+    let _b = none_() or a
+}
+
+fn t_c_or_move_some() {
+    let a = mk(1)
+    let _b = give() or a
+}
+
+fn t_c_cond_field_move() {
+    let k = MADE.load() + 2
+    let d = Dflt{ a: mk(1) }
+    if k == 1 { let _n = eatl(d.a) }
+}
+
+fn t_c_and_move() {
+    let k = MADE.load() + 2
+    let a = mk(1)
+    if k == 1 && eatl(a) > 0 { print!("") }
+}
+
+fn t_c_and_move_yes() {
+    let k = MADE.load() + 1
+    let a = mk(1)
+    if k == 1 && eatl(a) > 0 { print!("") }
+}
+
+fn t_c_pick_move() {
+    let k = MADE.load() + 2
+    let a = mk(1)
+    let b = mk(2)
+    let _v = if k == 1 { a } else { b }
+}
+
+fn t_c_assign_self_fn() {
+    let mut a = mk(1)
+    a = same<Loud>(a)
+    a = same<Loud>(a)
+}
+
+fn t_c_assign_or_none() {
+    let mut a = mk(1)
+    a = none_() or a
+}
+
+fn t_c_assign_or_some() {
+    let mut a = mk(1)
+    a = give() or a
+}
+
+fn t_c_tuples_in_list() {
+    let mut xs = List<(Loud, Loud)>()
+    xs.push((mk(1), mk(2)))
+    xs.push((mk(3), mk(4)))
+    let (_p, _q) = xs.pop() or return
+}
+
+fn t_c_return_in_switch() {
+    let _n = sw(1) + sw(2) + sw(3)
+}
+
+fn t_c_nested_block_break() {
+    outer: for i in 0..3 { let _a = mk(i)
+        for k in 0..3 { let _b = mk(k)
+            if k == 1 { continue outer }
+            if i == 2 { break outer } } }
+}
+
+fn t_c_map_values() {
+    let mut m = HashMap<i32, List<Loud>>()
+    m.insert(1, mklist())
+    if let &mut v = m.get_mut(&1) { v.push(mk(3))
+        v.pop() }
+    m.insert(1, mklist())
+}
+
+fn t_c_box_field_assign() {
+    let mut b = Box<Dflt>(Dflt{ a: mk(1) })
+    if let &mut d = b { d.a = mk(2)
+        d.a = mk(3) }
+}
+
+#[main_thread]
+fn t_c_static_replace() kills KEEP.a {
+    KEEP.a = mk(1)
+    KEEP.a = mk(2)
+    KEEP.a = Loud{}
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_args(c: i32) {
+    let _ = use2(mk(1), opt(c) or return)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_literal(c: i32) {
+    let _t = Two{ a: mk(1), b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_nested_literal(c: i32) {
+    let _t = Deep{ t: Two{ a: mk(1), b: mk(2) }, c: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_nested_inner(c: i32) {
+    let _t = Deep{ t: Two{ a: mk(1), b: opt(c) or return }, c: mk(2) }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_tuple(c: i32) {
+    let _t = (mk(1), opt(c) or return)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_array(c: i32) {
+    let _t = [mk(1), mk(2), opt(c) or return]
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_box(c: i32) {
+    let _t = Box<Two>(Two{ a: mk(1), b: opt(c) or return })
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_rc(c: i32) {
+    let _t = Rc<Two>(Two{ a: mk(1), b: opt(c) or return })
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_push(c: i32) {
+    let mut xs = List<Two>()
+    xs.push(Two{ a: mk(1), b: opt(c) or return })
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_call_of_call(c: i32) {
+    let _t = make2(mk(1), make2(mk(2), opt(c) or return).b)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_call_in_literal(c: i32) {
+    let _t = Two{ a: make2(mk(1), mk(2)).a, b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_if_value(c: i32) {
+    let _t = Two{ a: mk(1), b: if c == 0 { opt(c) or return } else { mk(3) } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_if_first(c: i32) {
+    let _t = Two{ a: if c == 0 { mk(1) } else { mk(2) }, b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_if_first_deep(c: i32) {
+    let _t = Deep{ t: if c == 0 { Two{ a: mk(1), b: mk(2) } } else { Two{ a: mk(3), b: mk(4) } }, c: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_or_first(c: i32) {
+    let _t = Two{ a: opt(1) or mk(5), b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_or_first_none(c: i32) {
+    let _t = Two{ a: opt(0) or mk(5), b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_fails_first(c: i32) {
+    let _t = Two{ a: fails(1) or mk(5), b: fails(c) or { return } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_or_block(c: i32) {
+    let _t = Two{ a: mk(1), b: opt(c) or { let _k = mk(9)
+        return } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_loop_continue(c: i32) {
+    for i in 0..4 { let _t = Two{ a: mk(1), b: opt(i + c) or continue } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_loop_break(c: i32) {
+    for i in 0..4 { let _ = use2(mk(1), opt(i + 1 + c) or break) }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_loop_label(c: i32) {
+    outer: for i in 0..3 { for k in 0..3 { let _t = (mk(1), opt(k + c) or continue outer) } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_method(c: i32) {
+    let mut b = Bag{}
+    b.put(mk(1), opt(c) or return)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_assign_field(c: i32) {
+    let mut t = Two{ a: mk(1), b: mk(2) }
+    t.a = make2(mk(3), opt(c) or return).b
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_local_moved(c: i32) {
+    let x = mk(1)
+    let _t = Two{ a: x, b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_return_value(c: i32) {
+    let _k = ret(c)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_optional_some(c: i32) {
+    let _t: Two? = Two{ a: mk(1), b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_switch_value(c: i32) {
+    let _t = Two{ a: switch c { case 0 { mk(1) } default { mk(2) } }, b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_block_value(c: i32) {
+    let _t = Two{ a: { let _z = mk(7)
+        mk(1) }, b: opt(c) or return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_plain_loop_var(c: i32) {
+    for i in 0..2 { let q = mk(i)
+        if i == c { continue }
+        let _t = Two{ a: q, b: opt(c) or return } }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_cond(c: i32) {
+    if one(mk(1)) + one(opt(c) or return) == 0 { return }
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_binary(c: i32) {
+    let _n = one(mk(1)) + use2(mk(2), opt(c) or return)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_format(c: i32) {
+    let _s = format!("{} {}", one(mk(1)), one(opt(c) or return))
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_print(c: i32) {
+    print!("{}{}", mk(1).s, (opt(c) or return).s)
+}
+
+// an early exit: taken with 0, not taken with 1
+fn t_x_index(c: i32) {
+    let xs = [1, 2, 3]
+    let _n = xs[(use2(mk(1), opt(c) or return) - 4) as usize]
+}
+
+fn main() {
+    t_a_ignored_call()
+    tally("ignored_call")
+    t_a_let_underscore()
+    tally("let_underscore")
+    t_a_variadic()
+    tally("variadic")
+    t_a_default_param()
+    tally("default_param")
+    t_a_field_default()
+    tally("field_default")
+    t_a_operator()
+    tally("operator")
+    t_a_compare()
+    tally("compare")
+    t_a_iflet_value()
+    tally("iflet_value")
+    t_a_iflet_ref()
+    tally("iflet_ref")
+    t_a_or_value()
+    tally("or_value")
+    t_a_or_ignore()
+    tally("or_ignore")
+    t_a_tuple_let()
+    tally("tuple_let")
+    t_a_tuple_let_skip()
+    tally("tuple_let_skip")
+    t_a_trait_object()
+    tally("trait_object")
+    t_a_closure_result()
+    tally("closure_result")
+    t_a_list_ops()
+    tally("list_ops")
+    t_a_list_retain()
+    tally("list_retain")
+    t_a_map_dup_key()
+    tally("map_dup_key")
+    t_a_set_dup()
+    tally("set_dup")
+    t_a_deque()
+    tally("deque")
+    t_a_slot()
+    tally("slot")
+    t_a_heap()
+    tally("heap")
+    t_a_channel_left()
+    tally("channel_left")
+    t_a_channel_dead()
+    tally("channel_dead")
+    t_a_union_change()
+    tally("union_change")
+    t_a_replace_ignored()
+    tally("replace_ignored")
+    t_a_reassign()
+    tally("reassign")
+    t_a_rc()
+    tally("rc")
+    t_a_box()
+    tally("box")
+    t_a_nested_calls()
+    tally("nested_calls")
+    t_a_format()
+    tally("format")
+    t_a_array()
+    tally("array")
+    t_a_loop_break_value()
+    tally("loop_break_value")
+    t_a_while_cond()
+    tally("while_cond")
+    t_a_switch_value()
+    tally("switch_value")
+    t_a_if_value_unused()
+    tally("if_value_unused")
+    t_a_struct_nested_move()
+    tally("struct_nested_move")
+    t_a_generic_swap()
+    tally("generic_swap")
+    t_a_extend_append()
+    tally("extend_append")
+    t_b_eq_temps()
+    tally("eq_temps")
+    t_b_lt_temps()
+    tally("lt_temps")
+    t_b_ge_temps()
+    tally("ge_temps")
+    t_b_ne_temps()
+    tally("ne_temps")
+    t_b_lt_left_temp()
+    tally("lt_left_temp")
+    t_b_lt_right_temp()
+    tally("lt_right_temp")
+    t_b_if_lt_temps()
+    tally("if_lt_temps")
+    t_b_iflet_ref_call()
+    tally("iflet_ref_call")
+    t_b_iflet_ref_call_else()
+    tally("iflet_ref_call_else")
+    t_b_iflet_mut_call()
+    tally("iflet_mut_call")
+    t_b_iflet_ref_field()
+    tally("iflet_ref_field")
+    t_b_iflet_ref_box()
+    tally("iflet_ref_box")
+    t_b_iflet_ref_rc()
+    tally("iflet_ref_rc")
+    t_b_iflet_ref_weak()
+    tally("iflet_ref_weak")
+    t_b_iflet_ref_local()
+    tally("iflet_ref_local")
+    t_b_iflet_ref_return()
+    tally("iflet_ref_return")
+    t_b_iflet_first()
+    tally("iflet_first")
+    t_b_switch_temp()
+    tally("switch_temp")
+    t_b_for_temp()
+    tally("for_temp")
+    t_b_clone_temp()
+    tally("clone_temp")
+    t_b_add_or()
+    tally("add_or")
+    t_b_add_arg()
+    tally("add_arg")
+    t_b_or_arg()
+    tally("or_arg")
+    t_b_clone_arg()
+    tally("clone_arg")
+    t_b_add_rhs_temp_left_local()
+    tally("add_rhs_temp_left_local")
+    t_b_method_temp()
+    tally("method_temp")
+    t_b_while_let()
+    tally("while_let")
+    t_b_index_temp()
+    tally("index_temp")
+    t_b_and_temps()
+    tally("and_temps")
+    t_c_pack()
+    tally("pack")
+    t_c_pack_forward()
+    tally("pack_forward")
+    t_c_spawn_arg()
+    tally("spawn_arg")
+    t_c_parallel_arg()
+    tally("parallel_arg")
+    t_c_mutex()
+    tally("mutex")
+    t_c_defer_()
+    tally("defer_")
+    t_c_generic_ret()
+    tally("generic_ret")
+    t_c_trait_default()
+    tally("trait_default")
+    t_c_closure_param()
+    tally("closure_param")
+    t_c_ctor_param()
+    tally("ctor_param")
+    t_c_ctor_unused_param()
+    tally("ctor_unused_param")
+    t_c_take_field()
+    tally("take_field")
+    t_c_result_err()
+    tally("result_err")
+    t_c_list_swap()
+    tally("list_swap")
+    t_c_branch_move()
+    tally("branch_move")
+    t_c_loop_move_break()
+    tally("loop_move_break")
+    t_c_switch_move()
+    tally("switch_move")
+    t_c_or_move_none()
+    tally("or_move_none")
+    t_c_or_move_some()
+    tally("or_move_some")
+    t_c_cond_field_move()
+    tally("cond_field_move")
+    t_c_and_move()
+    tally("and_move")
+    t_c_and_move_yes()
+    tally("and_move_yes")
+    t_c_pick_move()
+    tally("pick_move")
+    t_c_assign_self_fn()
+    tally("assign_self_fn")
+    t_c_assign_or_none()
+    tally("assign_or_none")
+    t_c_assign_or_some()
+    tally("assign_or_some")
+    t_c_tuples_in_list()
+    tally("tuples_in_list")
+    t_c_return_in_switch()
+    tally("return_in_switch")
+    t_c_nested_block_break()
+    tally("nested_block_break")
+    t_c_map_values()
+    tally("map_values")
+    t_c_box_field_assign()
+    tally("box_field_assign")
+    t_c_static_replace()
+    tally("static_replace")
+    t_x_args(0)
+    tally("exit args 0")
+    t_x_args(1)
+    tally("exit args 1")
+    t_x_literal(0)
+    tally("exit literal 0")
+    t_x_literal(1)
+    tally("exit literal 1")
+    t_x_nested_literal(0)
+    tally("exit nested_literal 0")
+    t_x_nested_literal(1)
+    tally("exit nested_literal 1")
+    t_x_nested_inner(0)
+    tally("exit nested_inner 0")
+    t_x_nested_inner(1)
+    tally("exit nested_inner 1")
+    t_x_tuple(0)
+    tally("exit tuple 0")
+    t_x_tuple(1)
+    tally("exit tuple 1")
+    t_x_array(0)
+    tally("exit array 0")
+    t_x_array(1)
+    tally("exit array 1")
+    t_x_box(0)
+    tally("exit box 0")
+    t_x_box(1)
+    tally("exit box 1")
+    t_x_rc(0)
+    tally("exit rc 0")
+    t_x_rc(1)
+    tally("exit rc 1")
+    t_x_push(0)
+    tally("exit push 0")
+    t_x_push(1)
+    tally("exit push 1")
+    t_x_call_of_call(0)
+    tally("exit call_of_call 0")
+    t_x_call_of_call(1)
+    tally("exit call_of_call 1")
+    t_x_call_in_literal(0)
+    tally("exit call_in_literal 0")
+    t_x_call_in_literal(1)
+    tally("exit call_in_literal 1")
+    t_x_if_value(0)
+    tally("exit if_value 0")
+    t_x_if_value(1)
+    tally("exit if_value 1")
+    t_x_if_first(0)
+    tally("exit if_first 0")
+    t_x_if_first(1)
+    tally("exit if_first 1")
+    t_x_if_first_deep(0)
+    tally("exit if_first_deep 0")
+    t_x_if_first_deep(1)
+    tally("exit if_first_deep 1")
+    t_x_or_first(0)
+    tally("exit or_first 0")
+    t_x_or_first(1)
+    tally("exit or_first 1")
+    t_x_or_first_none(0)
+    tally("exit or_first_none 0")
+    t_x_or_first_none(1)
+    tally("exit or_first_none 1")
+    t_x_fails_first(0)
+    tally("exit fails_first 0")
+    t_x_fails_first(1)
+    tally("exit fails_first 1")
+    t_x_or_block(0)
+    tally("exit or_block 0")
+    t_x_or_block(1)
+    tally("exit or_block 1")
+    t_x_loop_continue(0)
+    tally("exit loop_continue 0")
+    t_x_loop_continue(1)
+    tally("exit loop_continue 1")
+    t_x_loop_break(0)
+    tally("exit loop_break 0")
+    t_x_loop_break(1)
+    tally("exit loop_break 1")
+    t_x_loop_label(0)
+    tally("exit loop_label 0")
+    t_x_loop_label(1)
+    tally("exit loop_label 1")
+    t_x_method(0)
+    tally("exit method 0")
+    t_x_method(1)
+    tally("exit method 1")
+    t_x_assign_field(0)
+    tally("exit assign_field 0")
+    t_x_assign_field(1)
+    tally("exit assign_field 1")
+    t_x_local_moved(0)
+    tally("exit local_moved 0")
+    t_x_local_moved(1)
+    tally("exit local_moved 1")
+    t_x_return_value(0)
+    tally("exit return_value 0")
+    t_x_return_value(1)
+    tally("exit return_value 1")
+    t_x_optional_some(0)
+    tally("exit optional_some 0")
+    t_x_optional_some(1)
+    tally("exit optional_some 1")
+    t_x_switch_value(0)
+    tally("exit switch_value 0")
+    t_x_switch_value(1)
+    tally("exit switch_value 1")
+    t_x_block_value(0)
+    tally("exit block_value 0")
+    t_x_block_value(1)
+    tally("exit block_value 1")
+    t_x_plain_loop_var(0)
+    tally("exit plain_loop_var 0")
+    t_x_plain_loop_var(1)
+    tally("exit plain_loop_var 1")
+    t_x_cond(0)
+    tally("exit cond 0")
+    t_x_cond(1)
+    tally("exit cond 1")
+    t_x_binary(0)
+    tally("exit binary 0")
+    t_x_binary(1)
+    tally("exit binary 1")
+    t_x_format(0)
+    tally("exit format 0")
+    t_x_format(1)
+    tally("exit format 1")
+    t_x_print(0)
+    tally("exit print 0")
+    t_x_print(1)
+    tally("exit print 1")
+    t_x_index(0)
+    tally("exit index 0")
+    t_x_index(1)
+    tally("exit index 1")
+    println!("")
+    println!("{} right, {} wrong", RIGHT.load(), WRONG.load())
+}

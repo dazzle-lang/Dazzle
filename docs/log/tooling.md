@@ -4580,3 +4580,15 @@ that were there already. `crates/dz_project/src/fetch.rs` is all of it but what 
   are, as `dz rename` does, and what it did not fix there it counts as left.
 
 The old `git/` folder is not read, nor deleted: r311 says where it is.
+
+## The audit of 2026-12-22, filed (T-0784 to T-0894, D-0178 to D-0193)
+
+An audit of everything at `7667dfba` is `docs/audit-2026-12-22.md`: a program for each fault, its
+cause in the code and what to do. Each entry has a task, which holds its state; the document stays
+as it was written. What it proposes for the language is a decision each, open.
+
+Its three scripts are in `tools/` and `docs/testing.md` says how to run them: `fuzz_place.py`,
+`matrix.py` and `drop_ledger.dz`. They ran on Linux alone. On Windows a stopped program is ended
+with `taskkill`, AddressSanitizer's DLL is put on the `PATH`, and leaks are not asked for, which
+would end every program at once. There, the first four entries fail as the audit says, the ledger
+gives its 26 wrong of 168, and the matrix finds AUD-04 and AUD-38.

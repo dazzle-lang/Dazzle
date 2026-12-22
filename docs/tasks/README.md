@@ -25,6 +25,13 @@ roguelike, safe code that was wrong and the spec's findings done, every bug open
 fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5
 as it is"). Its notes are `docs/releases/v0.5.0.md`.
 
+**An audit of the whole repository (2026-12-22)**, `docs/audit-2026-12-22.md`, found 88 faults,
+22 of them safe code that reads the wrong memory or gets wrong values. They are T-0784 to
+T-0871, worst first; the tests that would have found them are T-0872 to T-0883, improvements
+T-0884 to T-0894, and what the language should do D-0178 to D-0193, each the user's to decide.
+The audit would fix the first four, T-0784 to T-0787, before any other work, and release them as
+a 0.5.1: they are in 0.4.1 and 0.5.0 too. Whether to is the user's call.
+
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
 (T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083), two regions in turn
