@@ -544,7 +544,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (23 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (22 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -552,7 +552,6 @@ milestones' open tasks come after.
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
 - **[T-0797](tasks/T-0797-dropping-box-or-rc-not-safe.md)** Dropping a `Box` or `Rc` is not safe when the value clears its own slot · bug, stdlib
-- **[T-0802](tasks/T-0802-box-guard-hands-out-pointer-that.md)** `Box.guard()` hands out a pointer that outlives the box · bug, stdlib
 - **[T-0803](tasks/T-0803-iter-mut-part-b-gives-slice.md)** `iter_mut().part(a, b)` gives a slice of any length · bug, stdlib
 - **[T-0804](tasks/T-0804-formatter-string-mut-keeps-pointer-with.md)** `Formatter::string(&mut s)` keeps a pointer with no tie · bug, stdlib
 - **[T-0806](tasks/T-0806-clear-on-map-or-set-that.md)** `clear()` on a map or set that never held anything crashes · bug, stdlib

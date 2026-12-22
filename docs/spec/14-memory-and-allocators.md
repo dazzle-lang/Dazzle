@@ -838,7 +838,7 @@ fixed by copying out what is kept. Handles of different types, an `Rc<List<Strin
 **`Nullable`** is the trait behind this, and any type may implement it. It has `is_null`;
 `guard`, what `or` and `if let` hold for the duration, itself `Nullable`; and `ptr`, the
 value's address or `null`. `Rc` and `Weak` guard with an `Rc`, and `Box` with an
-`Unguarded`, which holds nothing.
+`Unguarded`, a view of its value that keeps nothing alive.
 
 **A handle to a derived struct converts to a handle to its base**, as a reference does
 (§7.3): an `Rc<Button>` is accepted where an `Rc<UiElement>` is wanted, sharing the same

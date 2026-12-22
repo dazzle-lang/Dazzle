@@ -12,13 +12,13 @@ pub trait Nullable {
     type Target
     /// What keeps the target alive while it is used. Itself `Nullable`, with the same
     /// `Target`.
-    type Guard
+    view type Guard
 
     /// Whether the handle refers to nothing — for a `Weak`, also whether what it referred
     /// to is gone.
     fn is_null(&self) -> bool
     /// Something holding the target for as long as it is kept.
-    fn guard(&self) -> Guard
+    fn guard(&self) -> Guard in self@*
     /// The target, or `null` when there is none.
     fn ptr(&self) -> ^mut Target in self@*
 }

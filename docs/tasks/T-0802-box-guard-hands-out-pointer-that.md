@@ -2,7 +2,7 @@
 id: T-0802
 title: `Box.guard()` hands out a pointer that outlives the box
 milestone: M12
-status: open
+status: done
 kind: bug
 area: stdlib
 ---
@@ -15,3 +15,5 @@ As of `7667dfba`:
 
 - `std/memory/unguarded.dz`
 - `box.dz`, about line 93
+
+**Done** (2026-12-22, r316): as the audit suggests: `Unguarded<T>` is a view struct holding a `(&mut T)?`, tied to the box's `@value`, and `Nullable` has a `view type Guard`. `tests/errors/box_guard_kept.dz`.

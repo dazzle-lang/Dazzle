@@ -20072,11 +20072,29 @@ body impl#169 method is_null -> bool
 body impl#169 method guard -> Unguarded<T>
   param _0 self: Box<T>
   block
+    let _1 p: ^mut T
+      block-value: ^mut T
+        block
+          cast: ^mut T
+            field #0: own ^mut T
+              local _0 self: Box<T>
+    if: void
+      binary ==: bool
+        local _1 p: ^mut T
+        null: ^mut T
+      block
+        return: !
+          struct-lit Unguarded: Unguarded<T>
+            #0 (default)
     return: !
       struct-lit Unguarded: Unguarded<T>
         #0
-          field #0: own ^mut T
-            local _0 self: Box<T>
+          block-value: &mut T
+            block
+              ref mut: &mut T
+                index: T
+                  local _1 p: ^mut T
+                  int 0: usize
 body impl#169 method ptr -> ^mut T
   param _0 self: Box<T>
   block
@@ -26224,15 +26242,15 @@ body drop SharedArena -> void
           local _7 prev: ^mut u8
 body field-default Unguarded.0 -> void
   block
-    null: ^mut T
+    none: (&mut T)?
 body impl#180 method is_null -> bool
   param _0 self: Unguarded<T>
   block
     return: !
       binary ==: bool
-        field #0: ^mut T
+        field #0: (&mut T)?
           local _0 self: Unguarded<T>
-        null: ^mut T
+        none: (&mut T)?
 body impl#180 method guard -> Unguarded<T>
   param _0 self: Unguarded<T>
   block
@@ -26241,11 +26259,14 @@ body impl#180 method guard -> Unguarded<T>
 body impl#180 method ptr -> ^mut T
   param _0 self: Unguarded<T>
   block
+    let _1 v: &mut T
+      or: &mut T
+        field #0: (&mut T)?
+          local _0 self: Unguarded<T>
+        return: !
+          null: ^mut T
     return: !
-      block-value: ^mut T
-        block
-          field #0: ^mut T
-            local _0 self: Unguarded<T>
+      local _1 v: &mut T
 body field-default Weak.0 -> void
   block
     null: ^mut RcHeader

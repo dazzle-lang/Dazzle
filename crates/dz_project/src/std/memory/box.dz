@@ -90,8 +90,12 @@ impl<T> Nullable for Box<T> {
         return m_ptr == null
     }
 
-    fn guard(&self) -> Unguarded<T> {
-        return Unguarded<T>{ m_ptr: m_ptr }
+    fn guard(&self) -> Unguarded<T> in self@value {
+        let p = unsafe { m_ptr as ^mut T }
+        if p == null {
+            return Unguarded<T>{}
+        }
+        return Unguarded<T>{ m_value: unsafe { &mut p[0] } }
     }
 
     fn ptr(&self) -> ^mut T {

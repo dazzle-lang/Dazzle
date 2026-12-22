@@ -1,0 +1,19 @@
+// expect: DZ0413
+//
+// What `if let` holds while a `Box`'s value is used, taken by name: it views the value, so it is
+// ended with the box (spec §14.5; T-0802). It was a plain pointer, and wrote into another box.
+
+fn main() {
+    let mut g: Unguarded<i32> = null
+    if true {
+        let b = Box<i32>(1)
+        g = b.guard()
+    }
+    let other = Box<i32>(77)
+    if let &mut v = g {
+        v = 5
+    }
+    if let &o = other {
+        println!("{}", o)
+    }
+}
