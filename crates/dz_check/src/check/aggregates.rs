@@ -266,8 +266,9 @@ impl Body<'_, '_> {
                 ),
                 format!("{list} not initialised"),
                 "a field may be left out when it has a default: its own `= …`, or its \
-                 type's, which a reference and a type whose constructors all take \
-                 arguments do not have (spec §6.2)",
+                 type's, which a reference, a function value and a type whose constructors all \
+                 take arguments do not have; a function that may be missing is \
+                 `(fn())?` (spec §5.4, §6.2)",
             );
         }
         values

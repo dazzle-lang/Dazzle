@@ -43,6 +43,55 @@ impl Body<'_, '_> {
         self.cx.diags.push(d);
     }
 
+    /// `let x: T` with no value, where `T` has no default to build here (spec §6.2).
+    fn refuse_no_default(&mut self, none: crate::NoDefault, d: &Ty, at: Span) {
+        let s = match none {
+            crate::NoDefault::Struct(s) => s,
+            // Judged for each instance.
+            crate::NoDefault::Param => return,
+            crate::NoDefault::NeverNull => {
+                let shown = self.cx.name_of(d);
+                return self.cx.error_help(
+                    codes::NO_DEFAULT_TO_BUILD,
+                    at,
+                    format!("`{shown}` has no default to build here"),
+                    "declared with no value",
+                    "a function value is never null, so it has no default: give the binding a \
+                     value, `let x = …`, or make the function optional, `(fn())?`, which starts \
+                     as `none` (spec §5.4, §6.2)",
+                );
+            }
+        };
+        let name = self.cx.res.symbol(s).name.clone();
+        let foreign = self.cx.ws.module(self.cx.res.symbol(s).module).foreign.is_some();
+        // An imported class is made at its default by its default
+        // constructor, which an abstract class, or one with a member
+        // that cannot be made with none, does not have (T-0368).
+        let help = if foreign {
+            format!(
+                "C++ makes a `{name}` with no arguments by its default \
+                     constructor, and it has none: it is abstract, or a member \
+                     or constructor of it needs arguments; give the binding a \
+                     value, `let x = …`, made by a constructor or function of \
+                     `{name}` (spec §15.2)"
+            )
+        } else {
+            format!(
+                "a type with constructors is default-built only through one \
+                     that takes no arguments and is visible here; give the \
+                     binding a value, `let x = …`, made by a constructor or \
+                     function of `{name}` (spec §6.2)"
+            )
+        };
+        self.cx.error_help(
+            codes::NO_DEFAULT_TO_BUILD,
+            at,
+            format!("`{name}` has no default to build here"),
+            "declared with no value",
+            help,
+        );
+    }
+
     fn warn_while_true(&mut self, w: &dz_ast::WhileStmt) {
         if w.is_loop || !matches!(w.cond.kind, ExprKind::Bool(true)) {
             return;
@@ -220,40 +269,13 @@ impl Body<'_, '_> {
                                 "a reference field must refer to something from the start; \
                                  give the binding a value: `let x = …` (spec §6.2, §6.7)",
                             );
-                        } else if let Some(crate::NoDefault::Struct(s)) = self
-                            .cx
-                            .table
-                            .missing_default(self.cx.res, d, self.cx.module, self.self_ty)
-                        {
-                            let name = self.cx.res.symbol(s).name.clone();
-                            let foreign =
-                                self.cx.ws.module(self.cx.res.symbol(s).module).foreign.is_some();
-                            // An imported class is made at its default by its default
-                            // constructor, which an abstract class, or one with a member
-                            // that cannot be made with none, does not have (T-0368).
-                            let help = if foreign {
-                                format!(
-                                    "C++ makes a `{name}` with no arguments by its default \
-                                     constructor, and it has none: it is abstract, or a member \
-                                     or constructor of it needs arguments; give the binding a \
-                                     value, `let x = …`, made by a constructor or function of \
-                                     `{name}` (spec §15.2)"
-                                )
-                            } else {
-                                format!(
-                                    "a type with constructors is default-built only through one \
-                                     that takes no arguments and is visible here; give the \
-                                     binding a value, `let x = …`, made by a constructor or \
-                                     function of `{name}` (spec §6.2)"
-                                )
-                            };
-                            self.cx.error_help(
-                                codes::NO_DEFAULT_TO_BUILD,
-                                l.pat.span,
-                                format!("`{name}` has no default to build here"),
-                                "declared with no value",
-                                help,
-                            );
+                        } else if let Some(none) = self.cx.table.missing_default(
+                            self.cx.res,
+                            d,
+                            self.cx.module,
+                            self.self_ty,
+                        ) {
+                            self.refuse_no_default(none, d, l.pat.span);
                         }
                         // Built by the constructor that takes no arguments, when it has one.
                         let init = self.default_built(d, l.pat.span).map(|c| c.id);

@@ -1,0 +1,35 @@
+// expect: DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590
+//
+// Generic code that builds its `T` at the default, given a function value or a reference, which have
+// none (spec §6.2, D-0180; T-0793): `replace` puts a value in the place instead.
+
+struct Button {
+    pub label:    String
+    pub on_click: fn()
+}
+
+fn hi() {
+    println!("hi")
+}
+
+fn make<T>() -> T {
+    let x: T
+    return x
+}
+
+fn main() {
+    let mut full = Button{ label: String("x"), on_click: hi }
+    let _was = replace(&mut full.on_click, hi)
+    let _click = take(&mut full.on_click)
+    let _whole = take(&mut full)
+    let mut buttons = List<Button>()
+    buttons.resize(3)
+    let mut fs = List<fn()>()
+    fs.resize(3)
+    let _made = make<fn()>()
+    let _none = make<(fn())?>()
+    let mut refs = List<&Button>()
+    refs.push(&full)
+    refs.resize(3)
+    println!("{}", refs.len())
+}

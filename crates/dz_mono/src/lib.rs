@@ -1479,12 +1479,8 @@ impl Worklist<'_> {
             let Some(i) = params.iter().position(|p| p.param.id == id) else { continue };
             let Some(arg) = args.get(i) else { continue };
             let module = self.res.symbol(owner).module;
-            if !matches!(
-                self.table.missing_default(self.res, arg, module, Some(owner)),
-                Some(NoDefault::Struct(_))
-            ) {
-                continue;
-            }
+            let missing = self.table.missing_default(self.res, arg, module, Some(owner));
+            let Some(missing) = missing.filter(NoDefault::is_certain) else { continue };
             let shown = dz_check::type_name(self.res, arg);
             let tname = self.res.symbol(owner).name.clone();
             self.diags.push(
@@ -1493,11 +1489,13 @@ impl Worklist<'_> {
                     format!("`{tname}::{name}` builds a `{shown}` at its default, and it has none"),
                 )
                 .at(at.0, at.1, format!("`{shown}` has no default `{tname}` can build"))
-                .with_help(format!(
-                    "`{shown}` has no public constructor taking no arguments; build each \
+                .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
+                    format!(
+                        "`{shown}` has no public constructor taking no arguments; build each \
                      element with a constructor and add it (`push`, `insert`), or give it \
                      such a constructor (spec §6.2, §15.2)"
-                )),
+                    )
+                })),
             );
             return;
         }
@@ -1524,11 +1522,8 @@ impl Worklist<'_> {
             _ => None,
         };
         let local = b.local(l);
-        let Some(NoDefault::Struct(_)) =
-            self.table.missing_default(self.res, &local.ty, module, within)
-        else {
-            return;
-        };
+        let missing = self.table.missing_default(self.res, &local.ty, module, within);
+        let Some(missing) = missing.filter(NoDefault::is_certain) else { return };
         let shown = dz_check::type_name(self.res, &local.ty);
         // In `std`'s body, `take(&mut s)` say: the call the program wrote is where it learns
         // it, since the body is the same for every program (invariant 5, D-0141).
@@ -1544,12 +1539,13 @@ impl Worklist<'_> {
                     format!("`{name}` builds a `{shown}` at its default, and it has none here"),
                 )
                 .at(file, span, format!("`{shown}` has no default `{name}` can build"))
-                .with_help(
+                .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
                     "a type with constructors is default-built only through one that takes no \
                      arguments and is visible where it is built; give it one, or use a \
                      function that takes the value to put in its place, such as \
-                     `replace(&mut x, value)` for `take(&mut x)` (spec §6.2, D-0141)",
-                ),
+                     `replace(&mut x, value)` for `take(&mut x)` (spec §6.2, D-0141)"
+                        .to_owned()
+                })),
             );
             return;
         }
@@ -1559,11 +1555,12 @@ impl Worklist<'_> {
                 format!("this instance builds a `{shown}` at its default, and it has none here"),
             )
             .at(b.file, local.span, format!("`{shown}` has no default this function can build"))
-            .with_help(
+            .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
                 "a type with constructors is default-built only through one that takes no \
                  arguments and is visible where it is built; instantiate this with another \
-                 type, or give the binding a value (spec §6.2)",
-            ),
+                 type, or give the binding a value (spec §6.2)"
+                    .to_owned()
+            })),
         );
     }
 
@@ -1675,6 +1672,18 @@ fn table_body(
     self_ty: Option<&Ty>,
 ) -> Body {
     dz_hir::map_body_types(body, |t| table.subst_with(t, map, self_ty))
+}
+
+/// What to do about a `shown` with no default because nothing stands for a function value or
+/// a reference that was not given; `None` for one whose constructors take arguments.
+fn never_null(missing: &NoDefault, shown: &str) -> Option<String> {
+    matches!(missing, NoDefault::NeverNull).then(|| {
+        format!(
+            "`{shown}` is or holds a function value or a reference, which is never null; add or \
+             put in a value of your own (`push`, `insert`, `replace`), or make it optional, such \
+             as `(fn())?`, which starts as `none` (spec §5.4, §6.2)"
+        )
+    })
 }
 
 /// The type parameters a body builds at their default, `construct(x)` with no value.

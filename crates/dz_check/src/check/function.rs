@@ -219,6 +219,8 @@ impl Body<'_, '_> {
             .fields
             .iter()
             .filter(|x| !x.has_default && x.declared_in.is_none())
+            // A reference must be bound first of all, and is reported above.
+            .filter(|x| !matches!(x.ty, Ty::Ref { .. }) && !self.cx.table.holds_reference(&x.ty))
             .filter(|x| {
                 self.cx.table.missing_default(self.cx.res, &x.ty, module, Some(owner)).is_some()
             })

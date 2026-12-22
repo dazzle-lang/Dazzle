@@ -113,6 +113,16 @@ pub enum NoDefault {
     Struct(SymbolId),
     /// A type parameter, which only an instance can answer for.
     Param,
+    /// A function value or a reference: neither is ever null, so nothing stands for one not
+    /// given (spec §5.2, §5.4, D-0180).
+    NeverNull,
+}
+
+impl NoDefault {
+    /// Whether an instance's type has none, which its body cannot be blamed for.
+    pub fn is_certain(&self) -> bool {
+        !matches!(self, NoDefault::Param)
+    }
 }
 
 /// One field of a struct, as the rest of the checker reads it.
@@ -1096,6 +1106,7 @@ impl TypeTable {
         }
         match t {
             Ty::Param(_) => Some(NoDefault::Param),
+            Ty::Fn { .. } | Ty::Ref { .. } => Some(NoDefault::NeverNull),
             Ty::Array { elem, .. } => {
                 self.missing_default_within(res, elem, module, within, depth + 1)
             }
@@ -1103,6 +1114,21 @@ impl TypeTable {
                 .iter()
                 .find_map(|p| self.missing_default_within(res, p, module, within, depth + 1)),
             Ty::Named { sym, args } => {
+                // A union's default is its first variant, with its payload at its defaults.
+                if let Some(ItemSig::Union { variants, .. }) = self.sigs.get(sym) {
+                    let v = variants.first()?;
+                    let own =
+                        v.fields.iter().map(|f| f.has_default).chain(std::iter::repeat(false));
+                    return self
+                        .payload_types(*sym, args, v)
+                        .iter()
+                        .zip(own)
+                        .filter(|(_, has_default)| !has_default)
+                        .find_map(|(t, _)| {
+                            self.missing_default_within(res, t, module, Some(*sym), depth + 1)
+                        })
+                        .filter(|n| matches!(n, NoDefault::NeverNull));
+                }
                 let sig = self.struct_sig(*sym)?;
                 let symbol = res.symbol(*sym);
                 let handle = symbol.module == res.prelude

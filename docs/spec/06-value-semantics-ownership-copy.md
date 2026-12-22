@@ -55,9 +55,10 @@ let v: Vec3          // all fields at defaults: x, y and z are 0
 ```
 
 **A field's default** is its `= expr` initialiser if it has one, and otherwise the zero value
-of its type. Defaults are evaluated in declaration order. A reference has no zero value, so a
-view struct holding one has no defaults: it is built by a literal or a constructor, which
-binds the reference first (§6.7).
+of its type. Defaults are evaluated in declaration order. A function value has no zero value
+(§5.4), so what holds one has no default unless the field declares its own, `= nothing`, or is
+optional, `(fn())?`. (D-0180) A reference has none either, so a view struct holding one has no
+defaults: it is built by a literal or a constructor, which binds the reference first (§6.7).
 
 **`let f: File` is legal only if `File` has a default where it is written**, as in C++
 (`DZ0590`). (D-0115)

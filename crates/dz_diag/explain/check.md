@@ -258,8 +258,9 @@ fn main() {
 
 A struct literal may leave a field out when it has a default: its own `= …`, or its type's
 where the literal is written, as `let x: T` would build it, so a number is 0 and a `List` is
-empty (spec §6.2, D-0132). A reference has no default, and nor has a type whose constructors
-all take arguments. Give those fields, or give the field a default in the declaration.
+empty (spec §6.2, D-0132). A reference and a function value have no default, and nor has a type
+whose constructors all take arguments. Give those fields, or give the field a default in the
+declaration; a function that may be missing is `(fn())?`, which starts as `none`.
 
 ```dz
 struct Name {
@@ -1759,6 +1760,9 @@ constructors are private or all take arguments, and so is the same thing reached
 an array, a tuple or a field of `T`, a constructor that leaves such a field unassigned, or a
 generic body such as `List::resize` instantiated with `T`. Give the value one: call a
 constructor or a function of the type, and for a `List`, add each element with `push`.
+
+A function value, `fn()`, is never null (spec §5.4), so it has no default either, and neither has
+what holds one. Give it a function, or make it optional, `(fn())?`, which starts as `none`.
 
 ```dz
 struct Ticket {

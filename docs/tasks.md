@@ -455,10 +455,9 @@ milestones' open tasks come after.
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 - **[T-0863](tasks/T-0863-project-whose-path-holds-or-does.md)** A project whose path holds `[`, `]`, `?` or `*` does not load · bug, project
 
-## M3 — Type checker: primitives, structs, functions, enums (10 open)
+## M3 — Type checker: primitives, structs, functions, enums (9 open)
 
 - **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
-- **[T-0793](tasks/T-0793-function-value-that-was-never-set.md)** A function value that was never set is null, and calling it crashes · bug, checker
 - **[T-0813](tasks/T-0813-5000000000-as-i64-705032704.md)** `-5000000000 as i64` is `-705032704` · bug, checker
 - **[T-0818](tasks/T-0818-struct-that-holds-itself-by-value.md)** A struct that holds itself by value crashes the compiler · bug, checker
 - **[T-0827](tasks/T-0827-dz-fix-changes-what-program-computes.md)** `dz fix` changes what a program computes · bug, checker

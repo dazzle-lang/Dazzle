@@ -347,6 +347,7 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     // `Pt{ x: 1 }` builds `y` as 0 (D-0132); a field whose type has no default to build
     // must be given.
     ("missing_field", "let t = Tagged{ n: 1 }\nr = t.n", "DZ0512"),
+    ("function_never_given", "let f: fn() -> i32\nr = f()", "DZ0590"),
     ("variant_missing_its_payload", "let s = Asked::Must\nr = 1", "DZ0512"),
     ("unknown_method", "let p = Pt{ x: 1, y: 2 }\np.nope()", "DZ0520"),
     ("wrong_argument_count", "r = take()", "DZ0504"),

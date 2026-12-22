@@ -1,0 +1,36 @@
+// expect: DZ0590, DZ0512, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0512, DZ0590
+//
+// A function value is never null (spec §5.4), so it has no default and must be given (§6.2, D-0180;
+// T-0793). Each of these left a null one, and calling it crashed.
+
+struct Button {
+    pub label:    String
+    pub on_click: fn()
+}
+
+union Act {
+    Call { f: fn() -> i32 }
+    Stop {}
+}
+
+struct Wired {
+    pub f: fn()
+
+    pub Wired() {
+    }
+}
+
+view struct Held {
+    pub f: view fn() -> i32
+}
+
+fn main() {
+    let _a = Button{ label: String("Play") }
+    let _b: fn(i32) -> i32
+    let _c: (i32, fn())
+    let _d: [2]fn()
+    let _e: Act
+    let _f: Button
+    let _g = Act::Call{}
+    let _h: Held
+}

@@ -624,8 +624,8 @@ Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional functi
 (§20). (D-0160)
 
 **Two plain function values compare with `==` and `!=`**, and are equal when they name the
-same function. A function value is never null: one that may be absent is `(fn(…) -> T)?`,
-compared with `none`. Two functions whose code is identical may compare equal where the
+same function. A function value is never null, so it has no default and must be given (§6.2,
+D-0180): one that may be absent is `(fn(…) -> T)?`, compared with `none`. Two functions whose code is identical may compare equal where the
 linker folds them into one, as MSVC's does in an optimised build (`/OPT:ICF`). A `view fn`
 is not compared (DZ0922): it may hold a closure and what it captured, so two have no one
 answer. Functions have no order. (D-0167)
