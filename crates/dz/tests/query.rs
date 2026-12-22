@@ -148,6 +148,32 @@ fn rename_changes_what_means_the_same_and_nothing_else() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// T-0830: a name in an inner block hides one outside it with no error, so a rename that
+/// makes one hide another is refused, whichever of the two is renamed, and says where.
+#[test]
+fn a_rename_that_would_change_what_a_name_means_writes_nothing() {
+    let dir = project("hides");
+    let text = "struct Pair {\n    pub left: i32\n    pub right: i32\n\n    pub fn sum(&self, \
+                more: i32) -> i32 {\n        return left + right + more\n    }\n}\n\nfn main() {\n    \
+                let outer = 1\n    if outer > 0 {\n        let inner = 2\n        \
+                println!(\"{} {}\", outer, inner)\n    }\n    let p = Pair{ left: 1, right: 2 }\n    \
+                println!(\"{}\", p.sum(3))\n}\n";
+    std::fs::write(dir.join("src/main.dz"), text).unwrap();
+    for (what, new, at) in [
+        ("src/main.dz:13:inner", "outer", "src/main.dz:14:27"),
+        ("src/main.dz:11:outer", "inner", "src/main.dz:14:27"),
+        ("Pair::left", "more", "src/main.dz:6:16"),
+    ] {
+        let why = fails(&dir, &["rename", what, new]);
+        assert!(why.contains("nothing changed") && why.contains(at), "{what} to {new}: {why}");
+        assert_eq!(read(&dir, "src/main.dz"), text);
+    }
+    prints(&dir, &["rename", "src/main.dz:13:inner", "outermost"]);
+    let now = read(&dir, "src/main.dz");
+    assert_eq!(now, text.replace("inner", "outermost"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_rename_that_would_not_check_writes_nothing() {
     let dir = project("refused");

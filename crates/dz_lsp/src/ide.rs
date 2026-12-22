@@ -1379,6 +1379,65 @@ pub fn rename(
     Ok(references(a, file, offset, true))
 }
 
+/// Whether every name still means what it did once `spans`, each occurrence of one thing,
+/// have become `new` in `after`: the thing is still named in those places, and in no other. A
+/// name in an inner block hides one outside it with no error (spec §7.1), so a program that
+/// still checks may print something else (T-0830). The place, in `before`'s text, that
+/// changed its meaning.
+pub fn rename_changes_meaning(
+    before: &Analysis,
+    after: &Analysis,
+    spans: &[(FileId, Span)],
+    new: &str,
+) -> Option<(FileId, Span)> {
+    let mut places: Vec<(FileId, Span)> = spans.to_vec();
+    places.sort_by_key(|(f, s)| (f.0, s.start));
+    places.dedup();
+    let old_len = |(_, s): &(FileId, Span)| s.end - s.start;
+    // Where a place of `before` is in `after`: the ones before it in its file have changed
+    // their length.
+    let moved = |file: FileId, offset: u32| -> u32 {
+        places
+            .iter()
+            .filter(|(f, s)| *f == file && s.start < offset)
+            .fold(offset, |at, p| at + new.len() as u32 - old_len(p))
+    };
+    let in_after = |file: FileId| -> Option<FileId> {
+        let path = before.map.get(file).path();
+        after.map.iter().position(|f| f.path() == path).map(|i| FileId(i as u32))
+    };
+    let first = places.first()?;
+    let Some(file) = in_after(first.0) else { return Some(*first) };
+    let mut now: Vec<(FileId, u32)> = references(after, file, moved(first.0, first.1.start), true)
+        .into_iter()
+        .map(|(f, s)| (f, s.start))
+        .collect();
+    now.sort_by_key(|(f, s)| (f.0, *s));
+    now.dedup();
+    for p in &places {
+        let at = in_after(p.0).map(|f| (f, moved(p.0, p.1.start)));
+        match at.and_then(|at| now.iter().position(|n| *n == at)) {
+            Some(i) => {
+                now.remove(i);
+            }
+            None => return Some(*p),
+        }
+    }
+    // Another place names it too: one that said `new` already, and meant something else.
+    let (f, start) = *now.first()?;
+    let path = after.map.get(f).path();
+    let file = before.map.iter().position(|x| x.path() == path);
+    let file = file.map_or(first.0, |i| FileId(i as u32));
+    let start = places.iter().filter(|(x, _)| *x == file).fold(start, |at, p| {
+        if moved(p.0, p.1.start) < start {
+            at + old_len(p) - new.len() as u32
+        } else {
+            at
+        }
+    });
+    Some((file, Span { start, end: start + new.len() as u32 }))
+}
+
 struct Query<'a> {
     a: &'a Analysis,
     res: &'a Resolution,

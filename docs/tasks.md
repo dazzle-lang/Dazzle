@@ -508,7 +508,7 @@ milestones' open tasks come after.
 - **[T-0842](tasks/T-0842-complete-switch-over-enum-with-two.md)** A complete `switch` over an enum with two names for one value cannot be written · bug, codegen
 - **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (14 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (13 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
@@ -517,7 +517,6 @@ milestones' open tasks come after.
 - **[T-0725](tasks/T-0725-editor-completes-call-parameter-names-name.md)** "The editor completes a call's parameter names, name: …" · feature, lsp
 - **[T-0781](tasks/T-0781-fetched-library-read-only-editor-lists.md)** A fetched library is read-only, and the editor lists the project's libraries · feature, lsp
 - **[T-0829](tasks/T-0829-renaming-in-editor-breaks-programs.md)** Renaming in the editor breaks programs · bug, lsp
-- **[T-0830](tasks/T-0830-rename-can-change-what-program-prints.md)** A rename can change what a program prints · bug, tooling
 - **[T-0857](tasks/T-0857-union-methods-are-invisible-every-tool.md)** A union's methods are invisible to every tool · bug, lsp
 - **[T-0859](tasks/T-0859-completion-offers-wrong-names-misses-right.md)** Completion offers wrong names and misses right ones · bug, lsp
 - **[T-0860](tasks/T-0860-server-gets-slow-on-long-files.md)** The server gets slow on long files and ignores cancelled requests · bug, lsp

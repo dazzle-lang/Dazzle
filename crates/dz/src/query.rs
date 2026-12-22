@@ -438,6 +438,23 @@ pub fn rename(args: &[String]) -> ExitCode {
     }
 }
 
+/// Each error by its code and its line, which a rename moves neither of: not by how many
+/// there are, since a rename may mend one and cause another (T-0830).
+fn errors(a: &dz_driver::Analysis) -> Vec<(Option<&'static str>, PathBuf, u32)> {
+    a.diags
+        .iter()
+        .filter(|d| d.severity == dz_diag::Severity::Error)
+        .map(|d| {
+            let at = d.labels.first().map(|l| {
+                let f = a.map.get(l.file);
+                (f.path().to_path_buf(), f.location(l.span.start as usize).line)
+            });
+            let (path, line) = at.unwrap_or_default();
+            (d.code, path, line)
+        })
+        .collect()
+}
+
 fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(), String> {
     let a = &loaded.analysis;
     // A tree with a syntax error is a guess, and a rename through it would miss uses.
@@ -476,17 +493,25 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
         texts.insert(path, (*file, text));
     }
 
-    // Tried on the checker before anything is written: a name already taken, or one that
-    // now hides another, is an error the program did not have.
+    // Tried on the checker before anything is written: a name already taken is an error the
+    // program did not have, and one that now hides another changes what a place means.
     let manifest = loaded.root.as_ref().ok_or("there is no project here")?.join("dazzle.toml");
     let overlay = |p: &Path| {
         let p = std::fs::canonicalize(p).ok()?;
         texts.get(&p).map(|(_, text)| text.clone())
     };
     let after = dz_driver::analyse_with(&manifest, &overlay, Mode::Editor);
-    if after.diags.error_count() > a.diags.error_count() {
+    let (had, has) = (errors(a), errors(&after));
+    if has.iter().any(|e| !had.contains(e)) {
         dz_diag::emit_to_stderr(&after.map, &after.diags);
         return Err(format!("renaming to `{new}` would cause the errors above; nothing changed"));
+    }
+    if let Some((file, span)) = ide::rename_changes_meaning(a, &after, &spans, new) {
+        let (path, line, column) = position(loaded, file, span.start);
+        return Err(format!(
+            "renaming to `{new}` would change what {path}:{line}:{column} means: another `{new}` \
+             is in scope there; nothing changed"
+        ));
     }
 
     for (file, spans) in &by_file {
