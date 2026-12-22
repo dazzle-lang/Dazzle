@@ -1,0 +1,42 @@
+---
+source: crates/dz_fmt/tests/fmt.rs
+expression: fmt(&source)
+input_file: tests/fmt/heads.dz
+---
+// A struct literal right before a block needs its parentheses, since a `{` there begins the
+// block (T-0918); between brackets and in a statement it needs none.
+
+struct P {
+    pub a: i32
+    pub o: i32?
+}
+
+fn id(p: P) -> P {
+    return p
+}
+
+fn main() {
+    if let &x = (P{ a: 1, o: 2 }).o {
+        println!("{}", x)
+    }
+    let p = P{ a: 1, o: 2 }
+    if p.a == (P{ a: 1, o: 2 }).a && id(P{ a: 2, o: 3 }).a == 2 {
+        println!("{}", P{ a: 4, o: 2 }.a)
+    }
+    while (P{ a: 1, o: 2 }).a > 2 {
+    }
+    for i in 0..(P{ a: 3, o: 2 }).a {
+        println!("{}", i)
+    }
+    switch (P{ a: 1, o: 2 }).a {
+        case 1 {
+            println!("one")
+        }
+        default {}
+    }
+    let n = p.o or P{ a: 5, o: 2 }.a
+    if (p.o or {
+        P{ a: 5, o: 2 }.a
+    }) == n {}
+    if [P{ a: 1, o: 2 }].len == 1 && -(P{ a: 1, o: 2 }).a < 0 {}
+}

@@ -93,6 +93,7 @@ fn format_expanded_with(
         pending_blank: false,
         comment_end: usize::MAX,
         opened_end: usize::MAX,
+        in_head: Cell::new(false),
         style,
     };
     p.file_ast(ast);
@@ -165,6 +166,9 @@ struct Printer<'a> {
     /// `out.len()` just after a trailing comment went on a line ending in `{`, which still
     /// opens a scope: no blank line follows it.
     opened_end: usize,
+    /// Whether a head is being printed, `if … {`, where a `{` begins the block: a struct
+    /// literal keeps its parentheses there, `if let &x = (Pair{ a: 1 }).a {` (T-0918).
+    in_head: Cell<bool>,
     /// The project's `[fmt]`: the width lines break at, and whether short arms stay on one line.
     style: Style,
 }
@@ -920,7 +924,7 @@ impl<'a> Printer<'a> {
                 let text = if w.is_loop {
                     format!("{label}loop {{")
                 } else {
-                    format!("{label}while {} {{", self.expr(&w.cond))
+                    format!("{label}while {} {{", self.head(&w.cond))
                 };
                 // A closure in the condition may span lines, each at the statement's indent.
                 self.emit_multiline(&text);
@@ -936,7 +940,7 @@ impl<'a> Printer<'a> {
                 let text = format!(
                     "{label}{parallel}for {} in {} {{",
                     binds.join(", "),
-                    self.expr(&f.iter)
+                    self.head(&f.iter)
                 );
                 // A closure in the head, `xs.filter(fn(x) { … })`, may span lines (T-0447).
                 self.emit_multiline(&text);
@@ -1092,18 +1096,34 @@ impl<'a> Printer<'a> {
             .join("::")
     }
 
+    /// `e` where a struct literal may be written as it is: a statement, or between brackets.
     fn expr(&self, e: &Expr) -> String {
-        self.expr_prec(e, 0)
+        self.expr_where(e, false)
+    }
+
+    /// `e` right before a block's `{`, as [`Printer::in_head`] says.
+    fn head(&self, e: &Expr) -> String {
+        self.expr_where(e, true)
+    }
+
+    fn expr_where(&self, e: &Expr, in_head: bool) -> String {
+        let outer = self.in_head.replace(in_head);
+        let text = self.expr_prec(e, 0);
+        self.in_head.set(outer);
+        text
     }
 
     /// Render `e`, parenthesising it when its own precedence is looser than `min`.
     fn expr_prec(&self, e: &Expr, min: u8) -> String {
-        let prec = expr_precedence(e);
-        let body = self.expr_inner(e);
-        if prec < min {
+        let literal =
+            matches!(e.kind, ExprKind::StructLit { .. } | ExprKind::DotInfer { init: Some(_), .. });
+        if expr_precedence(e) < min || (literal && self.in_head.get()) {
+            let outer = self.in_head.replace(false);
+            let body = self.expr_inner(e);
+            self.in_head.set(outer);
             format!("({body})")
         } else {
-            body
+            self.expr_inner(e)
         }
     }
 
@@ -1201,7 +1221,7 @@ impl<'a> Printer<'a> {
                     .map(|s| match (&s.kind, start) {
                         // `..row_of(e) or return false`: a leading `..` takes the `or` with
                         // its operand, as the parser reads it (T-0520).
-                        (ExprKind::Or { .. }, None) => self.expr(s),
+                        (ExprKind::Or { .. }, None) => self.expr_prec(s, 0),
                         _ => self.expr_prec(s, 6),
                     })
                     .unwrap_or_default()
@@ -1259,9 +1279,9 @@ impl<'a> Printer<'a> {
                         b.mode.prefix(),
                         if b.mutable { "mut " } else { "" },
                         b.pat.as_ref().map_or_else(|| b.name.name.clone(), dump::pat_str),
-                        self.expr(&i.cond)
+                        self.head(&i.cond)
                     ),
-                    None => format!("if {}", self.expr(&i.cond)),
+                    None => format!("if {}", self.head(&i.cond)),
                 };
                 let mut s = format!("{head} {}", self.render_block(&i.then));
                 if let Some(e) = &i.else_branch {
@@ -1271,7 +1291,7 @@ impl<'a> Printer<'a> {
                 s
             }
             ExprKind::Switch(sw) => {
-                let mut s = format!("switch {} {{", self.expr(&sw.subject));
+                let mut s = format!("switch {} {{", self.head(&sw.subject));
                 // `switch x { // why` — or the first `case` would take it as its own.
                 s.push_str(&self.take_trailing_comment(sw.subject.span.end).unwrap_or_default());
                 s.push('\n');
@@ -1296,7 +1316,7 @@ impl<'a> Printer<'a> {
                                 format!("{}({}{})", name.name, mode.prefix(), b.name)
                             }
                             CasePat::Variant(v) => v.name.name.clone(),
-                            CasePat::Value(v) => self.expr(v),
+                            CasePat::Value(v) => self.head(v),
                         })
                         .collect();
                     let head = format!("case {}", pats.join(", "));
@@ -1321,7 +1341,7 @@ impl<'a> Printer<'a> {
                 s
             }
             ExprKind::Return(v) => match v {
-                Some(v) => format!("return {}", self.expr(v)),
+                Some(v) => format!("return {}", self.expr_prec(v, 0)),
                 None => "return".to_owned(),
             },
             ExprKind::Break { label } => match label {
@@ -1517,6 +1537,7 @@ impl<'a> Printer<'a> {
             pending_blank: false,
             comment_end: usize::MAX,
             opened_end: usize::MAX,
+            in_head: Cell::new(false),
             style: self.style,
         };
         sub.block_body(b);
