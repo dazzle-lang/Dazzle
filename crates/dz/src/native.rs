@@ -207,7 +207,7 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
         while running.len() < limit {
             let Some(job) = pending.next() else { break };
             let depfile = job.object.with_extension("d");
-            let one = crate::toolchain::compile_one(cxx, &job.source, &job.object, &depfile);
+            let one = crate::toolchain::compile_one(cxx, &job.source, &job.object, Some(&depfile));
             // `cl.exe` says what is wrong on standard output.
             let stdout =
                 if crate::toolchain::is_msvc(cxx) { Stdio::piped() } else { Stdio::null() };
@@ -497,16 +497,40 @@ pub(crate) fn write_stamp(source: &Path, object: &Path) {
 /// Each is recorded by its full path, since a compiler lists it as the command line named it
 /// and the next build may be run from another folder.
 pub(crate) fn write_stamp_of(source: &Path, object: &Path, counts: impl Fn(&Path) -> bool) {
-    let mut inputs = std::fs::read_to_string(object.with_extension("d"))
-        .map(|d| crate::toolchain::json_dependencies(&d).unwrap_or_else(|| depfile_inputs(&d)))
-        .unwrap_or_default();
+    let mut inputs = listed(&object.with_extension("d")).unwrap_or_default();
     if !inputs.iter().any(|p| p == source) {
         inputs.insert(0, source.to_path_buf());
     }
+    put_stamp(object, &stamp_lines(&inputs, counts));
+}
+
+/// The files a depfile lists, or `None` when it cannot be read.
+pub(crate) fn listed(depfile: &Path) -> Option<Vec<PathBuf>> {
+    let text = std::fs::read_to_string(depfile).ok()?;
+    Some(crate::toolchain::json_dependencies(&text).unwrap_or_else(|| depfile_inputs(&text)))
+}
+
+/// What a stamp says of those of `inputs` that `counts` says, as they are now.
+pub(crate) fn stamp_lines(inputs: &[PathBuf], counts: impl Fn(&Path) -> bool) -> String {
     let inputs = inputs.iter().filter(|p| counts(p)).map(|p| crate::fresh::absolute(p));
-    let stamp: String = inputs.filter_map(|p| Input::of(&p)).map(|i| i.line()).collect();
-    // Through a file renamed onto it: a shared object's stamp is read by every `dz` running.
+    inputs.filter_map(|p| Input::of(&p)).map(|i| i.line()).collect()
+}
+
+/// The stamp of an object compiled from `source` and the files `rest`, a [`stamp_lines`],
+/// says: many objects over one precompiled header read the same ones (T-0765).
+pub(crate) fn write_stamp_over(source: &Path, object: &Path, rest: &str) {
+    put_stamp(object, &(stamp_lines(&[source.to_path_buf()], |_| true) + rest));
+}
+
+/// Through a file renamed onto it: a shared object's stamp is read by every `dz` running.
+fn put_stamp(object: &Path, stamp: &str) {
     let _ = crate::shared::write(&object.with_extension("stamp"), stamp.as_bytes());
+}
+
+/// The files `object`'s stamp lists, or `None` when it has none.
+pub(crate) fn stamped(object: &Path) -> Option<Vec<PathBuf>> {
+    let stamp = std::fs::read_to_string(object.with_extension("stamp")).ok()?;
+    Some(stamp_inputs(&stamp)?.into_iter().map(|i| i.path).collect())
 }
 
 /// The prerequisites in a make-style depfile, as `-MD` writes it: `target: a b \` continued

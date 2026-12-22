@@ -602,15 +602,7 @@ pub fn build(
     let compile = |src_path: &Path, obj: &Path, depfile: Option<&Path>, flags: &[String]| {
         let mut c = crate::toolchain::command(&cc);
         c.args(flags);
-        if let Some(depfile) = depfile {
-            c.args(crate::toolchain::compile_one(&cc, src_path, obj, depfile));
-        } else if msvc {
-            let mut fo = std::ffi::OsString::from("/Fo");
-            fo.push(obj);
-            c.arg("/c").arg(src_path).arg(fo);
-        } else {
-            c.arg("-c").arg(src_path).arg("-o").arg(obj);
-        }
+        c.args(crate::toolchain::compile_one(&cc, src_path, obj, depfile));
         c
     };
     let lookups = crate::native::Lookups::default();

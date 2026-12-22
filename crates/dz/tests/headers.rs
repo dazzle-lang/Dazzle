@@ -155,3 +155,81 @@ fn a_wrapper_that_failed_is_tried_again_when_its_header_is_mended() {
     assert_eq!(project.run().unwrap(), "7", "mended again");
     project.remove();
 }
+
+/// T-0765: the wrappers of a header with many are compiled over one precompiled header, which
+/// every compiler does its own way. Each still has an object of its own, compiled again when the
+/// header changes, and one that does not compile, or calls what the library never defines,
+/// costs nothing until it is called.
+#[test]
+fn many_wrappers_share_one_compiled_header() {
+    let mut header = String::from(
+        "#include <string>\n#include <vector>\nnamespace many {\nint nowhere(int n);\n\
+         template <class T> struct Holder {\n    int n;\n    Holder(int from) : n(from) {}\n    \
+         int get() { return n; }\n    int broken() { return T::none; }\n};\n",
+    );
+    for i in 0..30 {
+        header.push_str(&format!(
+            "inline int step{i}(int n) {{ std::vector<int> v(n, {i}); return int(v.size()) + 100 + {i}; }}\n"
+        ));
+    }
+    header.push_str("}\n");
+    let project = Project::new(
+        "many",
+        &manifest("lib.hpp", "\n[cpp.instantiate]\n\"many::Holder<int>\" = \"IntHolder\"\n"),
+        "lib.hpp",
+        &header,
+        "fn main() {\n    let mut h = lib::IntHolder(4)\n    \
+         println!(\"{} {} {}\", h.get(), lib::many::step3(1), lib::many::step7(2))\n}\n",
+    );
+    // Every file of the cached wrappers, and when it was written.
+    let cached = || {
+        let mut files = std::collections::BTreeMap::new();
+        for folder in std::fs::read_dir(project.dir.join("cache/wrap")).unwrap() {
+            for file in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+                let path = file.unwrap().path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                files.insert(name, modified(&path));
+            }
+        }
+        files.remove("used");
+        files
+    };
+    let of = |files: &std::collections::BTreeMap<String, std::time::SystemTime>, end: &str| {
+        files.keys().filter(|f| f.ends_with(end)).count()
+    };
+
+    assert_eq!(project.run().unwrap(), "4 104 109");
+    let first = cached();
+    let objects = of(&first, ".o") + of(&first, ".obj");
+    assert!(objects > 30, "{objects} objects in {first:?}");
+    // A wrapper compiled by itself lists what it read, and here only the failed one is.
+    assert_eq!(of(&first, ".d"), of(&first, "-failed.d"), "{first:?}");
+    assert_eq!(of(&first, "-failed.txt"), 1, "{first:?}");
+    assert_eq!(of(&first, ".gch") + of(&first, ".tmp"), 0, "left behind: {first:?}");
+
+    // A function called for the first time compiles nothing (spec §15.6).
+    let main = project.dir.join("src/main.dz");
+    let text = std::fs::read_to_string(&main).unwrap();
+    std::fs::write(&main, text.replace("step7", "step9")).unwrap();
+    assert_eq!(project.run().unwrap(), "4 104 111");
+    let objects_of = |files: std::collections::BTreeMap<String, std::time::SystemTime>| {
+        files
+            .into_iter()
+            .filter(|(f, _)| f.ends_with(".o") || f.ends_with(".obj"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(objects_of(first), objects_of(cached()), "a wrapper was compiled again");
+
+    project.edit("lib.hpp", "+ 100 +", "+ 500 +");
+    assert_eq!(project.run().unwrap(), "4 504 511", "the header changed");
+    std::fs::remove_dir_all(project.dir.join("build")).unwrap();
+    assert_eq!(project.run().unwrap(), "4 504 511", "from clean, with the wrappers cached");
+
+    let text = std::fs::read_to_string(&main).unwrap();
+    std::fs::write(&main, text.replace("h.get()", "h.broken()")).unwrap();
+    let said = project.run().expect_err("a wrapper that does not compile is called");
+    assert!(said.contains("did not compile"), "{said}");
+    std::fs::write(&main, text.replace("step9", "nowhere")).unwrap();
+    project.run().expect_err("a function the library never defines is called");
+    project.remove();
+}

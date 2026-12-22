@@ -399,7 +399,7 @@ impl Libraries {
                 cxx,
                 &source,
                 &object,
-                &object.with_extension("d"),
+                Some(&object.with_extension("d")),
             ));
             run(c, cxx, &format!("compile {}", source.display()))?;
             files.insert(0, object);

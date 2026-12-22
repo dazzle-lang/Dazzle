@@ -4633,3 +4633,20 @@ which libclang does not see.
 
 Stamps record full paths. A compiler lists a header as the command line named it, and the next
 build may be run from another folder.
+
+## A C++ library's headers are parsed once for its wrappers (T-0765; 2026-12-22)
+
+Each wrapper is an object of its own, and each parsed the library's headers: 398 s for a first build
+of `examples/imgui` on Windows, about 50 s now. `share` precompiles a module's prelude for the units
+to be compiled over, and deletes it when they are done; the task has the measurements.
+
+- **Batching the units** is what looked best, and is not possible: no linker leaves out one function
+  of an object because nothing calls it before it complains of what that function needs, and ImGui's
+  demo window is such a function. So D-0146's promise, that what is not called costs nothing, needs
+  an object to each.
+- **A unit over the prelude lists no headers.** It read what the prelude did, listed once, so its
+  stamp is its source and those lines. Each used to hash ImGui's 229 headers again.
+- **A name of its own for each build's precompiled header**, since two builds may wrap one library
+  at once into the shared folder. GCC finds the file by its name, which must end in `.gch`; the
+  others are told it. One left by a build that was stopped is deleted by the next after an hour.
+- **A thread to each compile**, not one that starts them all, took 12% off the wrappers' time.

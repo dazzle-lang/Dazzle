@@ -8,11 +8,18 @@
 //! function it never called before, compiles nothing; an object is compiled again only when
 //! its text or a header it read changed (`native::up_to_date`). The link takes the objects
 //! of the wrappers the C names, so a declaration the library never defines (ImGui's demo
-//! window, from a source the recipe leaves out) costs nothing until it is called.
+//! window, from a source the recipe leaves out) costs nothing until it is called. That is why
+//! each has an object of its own: no linker leaves out one wrapper of an object whose others
+//! it needs, and one that calls what is not defined fails the link.
+//!
+//! What every wrapper of a header reads first, the library's headers, is compiled once for
+//! them all ([`Shared`], T-0765): parsed for each, it was nearly all of what a wrapper cost.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use dz_project::Workspace;
 
@@ -22,14 +29,40 @@ use crate::native::fnv1a;
 struct Job {
     module: String,
     source: PathBuf,
+    /// What `source` is to hold.
+    text: String,
     object: PathBuf,
     /// When the stale object at `object` was written, if there is one.
     stale: Option<std::time::SystemTime>,
     /// Whether the C calls it, which makes its failing to compile an error.
     called: bool,
     /// What its module's units are compiled with.
-    flags: std::sync::Arc<Vec<String>>,
+    flags: Arc<Vec<String>>,
+    /// The module's prelude, compiled, or `None` to compile it with this unit.
+    shared: Option<Arc<Shared>>,
 }
+
+/// A module's prelude compiled for its units to be compiled over, for as long as this build
+/// compiles them: it is tens of megabytes, and a build with few units to compile is quicker
+/// without it ([`WORTH_SHARING`]).
+struct Shared {
+    /// The arguments that compile a unit over it.
+    over: Vec<std::ffi::OsString>,
+    /// What it was compiled from, for the stamp of every unit over it.
+    inputs: String,
+    /// The precompiled header, deleted once no unit needs it.
+    file: PathBuf,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+
+/// How many units of a module make its precompiled header worth its cost: ImGui's and Jolt's
+/// was that of 8 or 9 units with clang and `cl`, and of 24 with GCC.
+const WORTH_SHARING: usize = 20;
 
 /// Where a wrapper that did not compile keeps what the compiler said, beside the object it
 /// would have made: a header can declare what no wrapper passes yet (a `va_list`), and
@@ -49,8 +82,9 @@ fn written(path: &Path) -> Option<std::time::SystemTime> {
 }
 
 /// Part of every folder's name: raised when what an earlier `dz` left in one cannot be
-/// trusted. Before 2, a stamp could say that a stale object was current (T-0823).
-const FORMAT: &str = "wrappers 2";
+/// trusted. Before 2, a stamp could say that a stale object was current (T-0823). Before 3,
+/// each unit held the text of the prelude it now includes.
+const FORMAT: &str = "wrappers 3";
 
 /// Compiles the wrappers of every C++ header the program imports, and returns the objects
 /// the C in `c_sources` calls into, each with its header's module. `Ok(None)` when it imports
@@ -116,11 +150,18 @@ pub fn build(
         object: PathBuf,
         calls: bool,
         text: String,
-        flags: std::sync::Arc<Vec<String>>,
+        /// Which of `wrapped` it is of.
+        of: usize,
+    }
+    struct Prelude {
+        flags: Arc<Vec<String>>,
+        header: PathBuf,
+        text: String,
     }
     let mut units: Vec<Unit> = Vec::new();
+    let mut preludes: Vec<Prelude> = Vec::new();
     for (module, foreign) in &wrapped {
-        let flags = std::sync::Arc::new(flags_over(&foreign.flags, &foreign.flags.include_dirs));
+        let flags = Arc::new(flags_over(&foreign.flags, &foreign.flags.include_dirs));
         let mut key = Vec::new();
         // A fetched library's folders are named here without the project that fetched it, so
         // that every project over a library shares its wrappers (T-0782). The name has the
@@ -136,8 +177,12 @@ pub fn build(
             key.push(0);
         }
         let dir = crate::shared::wrap_dir(build_dir, &format!("{:016x}", fnv1a(&key)));
-        for unit in dz_c::wrapper_units(&module.name, &foreign.header) {
-            let stem = format!("{}-{:016x}", unit.name, fnv1a(unit.text.as_bytes()));
+        let wrappers = dz_c::wrapper_units(&module.name, &foreign.header);
+        let prelude = format!("prelude-{:016x}.hpp", fnv1a(wrappers.prelude.as_bytes()));
+        for unit in wrappers.units {
+            // The prelude by its name, which is of its text, so a unit's own name is too.
+            let text = format!("#include \"{prelude}\"\n{}", unit.text);
+            let stem = format!("{}-{:016x}", unit.name, fnv1a(text.as_bytes()));
             // A unit of layout checks only is compiled, to check them, and never linked.
             let calls = unit.symbols.iter().any(|s| called.contains(s));
             units.push(Unit {
@@ -145,18 +190,18 @@ pub fn build(
                 source: dir.join(format!("{stem}.cpp")),
                 object: dir.join(format!("{stem}.{ext}")),
                 calls,
-                text: unit.text,
-                flags: flags.clone(),
+                text,
+                of: preludes.len(),
             });
         }
+        preludes.push(Prelude { flags, header: dir.join(prelude), text: wrappers.prelude });
     }
     let lookups = crate::native::Lookups::default();
     let paths: Vec<PathBuf> = units.iter().map(|u| u.object.clone()).collect();
     let fresh = crate::native::all_up_to_date(&paths, &lookups);
 
     let mut objects = Vec::new();
-    let mut jobs = Vec::new();
-    let mut stale: Vec<(&str, usize)> = Vec::new();
+    let mut jobs: Vec<Vec<Job>> = preludes.iter().map(|_| Vec::new()).collect();
     for (unit, fresh) in units.into_iter().zip(fresh) {
         if unit.calls {
             objects.push((unit.module.to_owned(), unit.object.clone()));
@@ -172,121 +217,270 @@ pub fn build(
             }
             continue;
         }
-        if let Err(e) = crate::shared::write(&unit.source, unit.text.as_bytes()) {
-            return Err(format!("cannot write {}: {e}", unit.source.display()));
-        }
-        match stale.last_mut() {
-            Some((m, n)) if *m == unit.module => *n += 1,
-            _ => stale.push((unit.module, 1)),
-        }
-        jobs.push(Job {
+        jobs[unit.of].push(Job {
             module: unit.module.to_owned(),
             source: unit.source,
+            text: unit.text,
             stale: written(&unit.object),
             object: unit.object,
             called: unit.calls,
-            flags: unit.flags,
+            flags: preludes[unit.of].flags.clone(),
+            shared: None,
         });
     }
-    for (module, n) in stale {
+    let gcc = jobs.iter().any(|j| j.len() >= WORTH_SHARING) && crate::build::is_gcc(cc);
+    for (prelude, jobs) in preludes.iter().zip(&jobs) {
+        let Some(first) = jobs.first() else { continue };
+        let (module, n) = (&first.module, jobs.len());
         eprintln!("   wrapping {module} ({n} file{})", if n == 1 { "" } else { "s" });
+        crate::shared::write(&prelude.header, prelude.text.as_bytes())
+            .map_err(|e| format!("cannot write {}: {e}", prelude.header.display()))?;
     }
-    run(cc, jobs)?;
+    std::thread::scope(|scope| {
+        for (prelude, jobs) in preludes.iter().zip(&mut jobs) {
+            if jobs.len() >= WORTH_SHARING {
+                scope.spawn(move || {
+                    let shared = share(cc, gcc, &prelude.header, &prelude.flags).map(Arc::new);
+                    jobs.iter_mut().for_each(|j| j.shared = shared.clone());
+                });
+            }
+        }
+    });
+    run(cc, jobs.into_iter().flatten().collect())?;
+    if crate::toolchain::is_msvc(cc) {
+        let mut with: Vec<(String, PathBuf)> = Vec::new();
+        for (module, object) in &objects {
+            for of in shared_objects(object) {
+                if !with.iter().any(|(_, o)| *o == of) {
+                    with.push((module.clone(), of));
+                }
+            }
+        }
+        objects.extend(with);
+    }
     Ok(Some(objects))
 }
 
-/// Compiles `jobs`, as many at once as there are cores. Each is compiled beside its object
-/// and renamed onto it, since another build may be compiling the same one.
+/// Compiles a module's prelude, `header`, for its units to be compiled over. `None` when that
+/// fails: each unit is then compiled with it, and says what is wrong.
+fn share(cc: &str, gcc: bool, header: &Path, flags: &[String]) -> Option<Shared> {
+    discard_abandoned(header.parent()?);
+    // Named for this build: another may be compiling the same prelude, and `cl.exe` tells
+    // two of them apart by these names where one program links wrappers over both.
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+    let id = format!("{}.{:x}", std::process::id(), since.as_nanos());
+    let beside = |ext: &str| {
+        let stem = header.file_stem().unwrap_or_default().to_string_lossy();
+        header.with_file_name(format!("{stem}.{id}.{ext}"))
+    };
+    let (to, source, depfile) = (beside("hpp.gch"), beside("cpp"), beside("d"));
+    let object = beside(crate::toolchain::object_ext(cc));
+    let msvc = crate::toolchain::is_msvc(cc);
+    if msvc {
+        let name = header.file_name()?.to_string_lossy();
+        std::fs::write(&source, format!("#include \"{name}\"\n")).ok()?;
+    }
+    let precompiled =
+        crate::toolchain::Precompiled { header, to: &to, source: &source, object: &object };
+    let compiled = crate::toolchain::command(cc)
+        .args(flags)
+        .args(precompiled.compile(cc, gcc, &depfile))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let mut read = crate::native::listed(&depfile).filter(|_| compiled);
+    if let Some(read) = &mut read {
+        // Every unit's stamp names the source it is of, not the one `cl.exe` was given here,
+        // and the object to link with it, without which it is compiled again.
+        read.retain(|p| *p != source);
+        if msvc {
+            read.push(object.clone());
+        }
+    }
+    let _ = std::fs::remove_file(&source);
+    let _ = std::fs::remove_file(&depfile);
+    // Owned by now, so whatever was written is deleted if this gives up.
+    let mut shared =
+        Shared { over: precompiled.over(cc, gcc), inputs: String::new(), file: to.clone() };
+    let Some(read) = read else {
+        let _ = std::fs::remove_file(&object);
+        return None;
+    };
+    shared.inputs = crate::native::stamp_lines(&read, of_no_checkout);
+    Some(shared)
+}
+
+/// Deletes the precompiled headers a build that was stopped left in `dir`: none is used for
+/// an hour.
+fn discard_abandoned(dir: &Path) {
+    let hour = std::time::Duration::from_secs(60 * 60);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "gch")
+            && written(&path).and_then(|w| w.elapsed().ok()).is_some_and(|age| age > hour)
+        {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// The preludes' objects that `cl.exe` wants linked with `object`, which its stamp names
+/// ([`share`]).
+fn shared_objects(object: &Path) -> Vec<PathBuf> {
+    // Another build may have put the object there and be about to stamp it (`run`).
+    let start = std::time::Instant::now();
+    let read = loop {
+        match crate::native::stamped(object) {
+            None if start.elapsed() < std::time::Duration::from_secs(2) => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            read => break read.unwrap_or_default(),
+        }
+    };
+    let prelude = |p: &PathBuf| {
+        p.extension() == object.extension()
+            && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("prelude-"))
+    };
+    read.into_iter().filter(prelude).collect()
+}
+
+/// Compiles `jobs`, as many at once as there are cores, and stops at the first that fails.
+///
+/// A thread to each, which does all of a unit's work: a compile over a shared prelude is short
+/// enough that writing the sources, starting the compilers and stamping the objects from one
+/// thread kept the others waiting (T-0765).
 fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
-    let limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    let mut pending = jobs.into_iter();
-    let mut running = Vec::new();
-    let mut failed: Option<String> = None;
-    loop {
-        while running.len() < limit && failed.is_none() {
-            let Some(job) = pending.next() else { break };
-            let temp = crate::shared::temp_of(&job.object);
-            let one =
-                crate::toolchain::compile_one(cc, &job.source, &temp, &temp.with_extension("d"));
-            let stdout = if crate::toolchain::is_msvc(cc) { Stdio::piped() } else { Stdio::null() };
-            let child = crate::toolchain::command(cc)
-                .args(job.flags.iter())
-                .args(one)
-                .stdout(stdout)
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| format!("cannot run `{cc}`: {e}"))?;
-            running.push((job, temp, child));
-        }
-        if running.is_empty() {
-            break;
-        }
-        let (job, temp, child) = running.remove(0);
-        match child.wait_with_output() {
-            Ok(out) if out.status.success() => {
-                let depfile = temp.with_extension("d");
-                let _ = crate::shared::rename(&depfile, &job.object.with_extension("d"));
-                // Another build compiling the same wrapper may have put it there first, from
-                // the same text and headers, and may be linking it, which Windows refuses to
-                // replace under. The object found stale is not that one: its name does not say
-                // which headers it is of, and it is replaced (T-0823).
-                let by_another = || written(&job.object).is_some_and(|w| Some(w) != job.stale);
-                let placed = if by_another() {
-                    Ok(())
-                } else {
-                    // The old stamp first: stopped between the two, the new object would be
-                    // taken for the old one if the header were put back.
-                    let _ = std::fs::remove_file(job.object.with_extension("stamp"));
-                    crate::shared::rename(&temp, &job.object)
-                };
-                // Never left behind, whatever happened: until T-0507 a failed rename left
-                // both in the shared folder.
-                let _ = std::fs::remove_file(&depfile);
-                let _ = std::fs::remove_file(&temp);
-                if let Err(e) = placed {
-                    if !by_another() {
-                        failed.get_or_insert(format!("cannot write {}: {e}", job.object.display()));
-                        continue;
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let next = AtomicUsize::new(0);
+    // The one that comes first among the jobs, of those that failed at once.
+    let failed: Mutex<Option<(usize, String)>> = Mutex::new(None);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(jobs.len()) {
+            scope.spawn(|| loop {
+                if failed.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                    break;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(job) = jobs.get(i) else { break };
+                if let Err(said) = compile(cc, job) {
+                    let mut failed = failed.lock().unwrap_or_else(|e| e.into_inner());
+                    if !failed.as_ref().is_some_and(|(first, _)| *first < i) {
+                        *failed = Some((i, said));
                     }
                 }
-                stamp(&job.source, &job.object);
-            }
-            Ok(out) => {
-                let _ = std::fs::remove_file(&temp);
-                let said = crate::toolchain::complaints(cc, &out);
-                let failure = failure_of(&job.object);
-                // Remembered with the headers it read, which every compiler lists though the
-                // compile fails, so that a header mended is tried again (T-0823). Without the
-                // list, as when a header is not there, it is tried again each time.
-                let depfile = temp.with_extension("d");
-                let _ = std::fs::remove_file(failure.with_extension("stamp"));
-                let listed = crate::shared::rename(&depfile, &failure.with_extension("d")).is_ok();
-                if listed && crate::shared::write(&failure, said.as_bytes()).is_ok() {
-                    stamp(&job.source, &failure);
-                }
-                let _ = std::fs::remove_file(&depfile);
-                if job.called {
-                    failed.get_or_insert(not_compiled(&job.source, &job.module, &said));
-                }
-            }
-            Err(e) => {
-                failed.get_or_insert(format!("cannot run `{cc}`: {e}"));
-            }
+            });
         }
-    }
-    match failed {
-        Some(f) => Err(f),
+    });
+    match failed.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        Some((_, said)) => Err(said),
         None => Ok(()),
     }
+}
+
+/// Compiles one unit. An error is what stops the build: a unit the C calls that does not
+/// compile, or an object that cannot be written.
+fn compile(cc: &str, job: &Job) -> Result<(), String> {
+    crate::shared::write(&job.source, job.text.as_bytes())
+        .map_err(|e| format!("cannot write {}: {e}", job.source.display()))?;
+    // With its prelude when it does not compile over the shared one, so that whether it
+    // compiles, and what the compiler says, never depend on how many were compiled at once.
+    if let Some(shared) = &job.shared {
+        if compile_over(cc, job, Some(shared))?.is_none() {
+            return Ok(());
+        }
+    }
+    let Some(said) = compile_over(cc, job, None)? else { return Ok(()) };
+    if job.called {
+        return Err(not_compiled(&job.source, &job.module, &said));
+    }
+    Ok(())
+}
+
+/// Compiles one unit, over its module's compiled prelude or with it, beside its object, and
+/// renames it onto that, since another build may be compiling the same one. `Some` is what the
+/// compiler said of a unit it refused.
+fn compile_over(
+    cc: &str,
+    job: &Job,
+    shared: Option<&Arc<Shared>>,
+) -> Result<Option<String>, String> {
+    let msvc = crate::toolchain::is_msvc(cc);
+    let temp = crate::shared::temp_of(&job.object);
+    // One over a compiled prelude read what that did, which was listed then.
+    let depfile = temp.with_extension("d");
+    let list = shared.is_none().then_some(depfile.as_path());
+    let out = crate::toolchain::command(cc)
+        .args(job.flags.iter())
+        .args(shared.iter().flat_map(|s| &s.over))
+        .args(crate::toolchain::compile_one(cc, &job.source, &temp, list))
+        .stdout(if msvc { Stdio::piped() } else { Stdio::null() })
+        .stderr(Stdio::piped())
+        .spawn()
+        .and_then(|child| child.wait_with_output())
+        .map_err(|e| format!("cannot run `{cc}`: {e}"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&temp);
+        let said = crate::toolchain::complaints(cc, &out);
+        if shared.is_none() {
+            // Remembered with the headers it read, which every compiler lists though the
+            // compile fails, so that a header mended is tried again (T-0823). Without the
+            // list, as when a header is not there, it is tried again each time.
+            let failure = failure_of(&job.object);
+            let _ = std::fs::remove_file(failure.with_extension("stamp"));
+            let listed = crate::shared::rename(&depfile, &failure.with_extension("d")).is_ok();
+            if listed && crate::shared::write(&failure, said.as_bytes()).is_ok() {
+                stamp(&job.source, &failure);
+            }
+            let _ = std::fs::remove_file(&depfile);
+        }
+        return Ok(Some(said));
+    }
+    if shared.is_none() {
+        let _ = crate::shared::rename(&depfile, &job.object.with_extension("d"));
+    }
+    // Another build compiling the same wrapper may have put it there first, from the same text
+    // and headers, and may be linking it, which Windows refuses to replace under. The object
+    // found stale is not that one: its name does not say which headers it is of, and it is
+    // replaced (T-0823).
+    let by_another = || written(&job.object).is_some_and(|w| Some(w) != job.stale);
+    let mut kept = by_another();
+    let mut placed = Ok(());
+    if !kept {
+        // The old stamp first: stopped between the two, the new object would be taken for the
+        // old one if the header were put back.
+        let _ = std::fs::remove_file(job.object.with_extension("stamp"));
+        placed = crate::shared::rename(&temp, &job.object);
+        kept = placed.is_err() && by_another();
+    }
+    // Never left behind, whatever happened: until T-0507 a failed rename left both in the
+    // shared folder.
+    let _ = std::fs::remove_file(&depfile);
+    let _ = std::fs::remove_file(&temp);
+    match placed {
+        Err(e) if !kept => return Err(format!("cannot write {}: {e}", job.object.display())),
+        _ => {}
+    }
+    match shared {
+        // The other build's object is over its own prelude, which its stamp names.
+        Some(_) if kept && msvc => {}
+        Some(shared) => {
+            crate::native::write_stamp_over(&job.source, &job.object, &shared.inputs);
+        }
+        None => stamp(&job.source, &job.object),
+    }
+    Ok(None)
 }
 
 /// What a wrapper was compiled from, but for a fetched library's headers: those are in one
 /// project's folder, which may be deleted while others use the wrapper, and its key names their
 /// commit.
 fn stamp(source: &Path, object: &Path) {
-    crate::native::write_stamp_of(source, object, |p| {
-        dz_project::fetch::within_checkout(p).is_none()
-    });
+    crate::native::write_stamp_of(source, object, of_no_checkout);
+}
+
+fn of_no_checkout(path: &Path) -> bool {
+    dz_project::fetch::within_checkout(path).is_none()
 }
 
 fn not_compiled(source: &Path, module: &str, said: &str) -> String {

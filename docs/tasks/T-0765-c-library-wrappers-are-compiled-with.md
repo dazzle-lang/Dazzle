@@ -2,10 +2,49 @@
 id: T-0765
 title: A C++ library's wrappers are compiled with one parse of its headers, not one per unit
 milestone: M15
-status: open
+status: done
 kind: feature
 area: tooling
 ---
+
+**Done (2026-12-22).** A module's prelude, the library's headers and the helpers its wrappers
+use, is precompiled once for a build that has 20 or more of its units to compile, and each unit is
+compiled over it. A first build of `examples/imgui` (2,858 units) on Windows, an i5-13500 with
+clang, its wrappers gone and everything else built:
+
+| | the whole build |
+|---|---|
+| before | 398 s |
+| a precompiled header per module | 60 s |
+| and a thread to each compile | 48 to 52 s |
+
+A sample of the units alone, every core busy, in ms to a unit:
+
+| | before | over a precompiled header |
+|---|---|---|
+| ImGui, clang | 99 | 13 |
+| Jolt, clang | 227 | 33 |
+| ImGui, GCC (MinGW) | 79 | 32 |
+| ImGui, `cl` | 60 | 14 |
+
+Not measured on Linux or macOS.
+
+- **Every unit still has an object of its own** (item 2 below was tried and refused). An object
+  with one wrapper over a function the library never defines fails the link, though nothing calls
+  it: with `link.exe`, lld and GNU ld, with a section to each function and unused ones dropped,
+  debug and optimised, in a program and in a DLL. Batches took 2 to 3 ms a unit.
+- **What is left is starting processes**, 14 ms each on Windows whatever is done with clang: 1, 4,
+  10 or 25 sources to a command took the same. `cl` compiles many sources in one process, and 10 to
+  a command took 4 ms a unit; `dz` gives it one, as it does the others.
+- **Clang** instantiates a header's templates in every file over it unless given
+  `-fpch-instantiate-templates`, which halved Jolt's units.
+- **`cl`** keeps the header's types in an object of the prelude's own, and refuses to link a unit
+  without it (LNK2011). It stays beside the units, whose stamps name it, so it is found for the
+  link and a unit whose prelude's object is gone is compiled again.
+- **A unit that fails over the precompiled header is compiled again with its headers**, so what
+  compiles, and what the compiler says, are as they were. So is every unit when the header cannot
+  be precompiled.
+- **Item 3**, the program's own C over the same header, is not done: it is C, and these are C++.
 
 The user's idea (2026-12-20): a binding's first build on Windows takes minutes. Most of that
 is the C++ wrappers, and not because they are big. ImGui and its two backends with SDL 2 are
@@ -45,7 +84,8 @@ Windows, with every row of CI still building its wrappers warning-free (invarian
 
 | What | Where |
 |---|---|
-| the units, one per declaration | `crates/dz_c/src/wrap.rs`, `wrapper_units` |
-| compiling them, their key and stamps | `crates/dz/src/wrap.rs` `build`, `run` |
+| the units, one per declaration | `crates/dz_c/src/wrap.rs`, `units` |
+| compiling them, their key and stamps | `crates/dz/src/wrap.rs` `build`, `run`, `compile` |
+| the precompiled prelude | `crates/dz/src/wrap.rs` `share`, `shared_objects`; `crates/dz/src/toolchain.rs` `Precompiled` |
 | the flags a header was read with | `crates/dz_project/src/lib.rs` `Foreign::flags` |
 | a compile's command per compiler | `crates/dz/src/toolchain.rs` `compile_one` |

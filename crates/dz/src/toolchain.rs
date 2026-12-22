@@ -322,28 +322,89 @@ pub fn lto(cxx: &str, level: Optimize, gcc: bool) -> String {
 
 pub const THIN_LTO: &str = "-flto=thin";
 
-/// Compiling one file: `source` to `object`, with the headers it read listed in `depfile`.
+/// Compiling one file: `source` to `object`, with the headers it read listed in `depfile`,
+/// if that is given.
 /// `cl.exe` lists them as JSON, which `native::write_stamp` reads as it reads a make rule.
 pub fn compile_one(
     cxx: &str,
     source: &Path,
     object: &Path,
-    depfile: &Path,
+    depfile: Option<&Path>,
 ) -> Vec<std::ffi::OsString> {
     let mut args: Vec<std::ffi::OsString> = Vec::new();
     match family(cxx) {
         Family::Gnu => {
             args.extend(["-c".into(), source.into(), "-o".into(), object.into()]);
-            args.extend(["-MD".into(), "-MF".into(), depfile.into()]);
+            if let Some(depfile) = depfile {
+                args.extend(["-MD".into(), "-MF".into(), depfile.into()]);
+            }
         }
         Family::Msvc => {
             let mut fo = std::ffi::OsString::from("/Fo");
             fo.push(object);
             args.extend(["/c".into(), source.into(), fo]);
-            args.extend(["/sourceDependencies".into(), depfile.into()]);
+            if let Some(depfile) = depfile {
+                args.extend(["/sourceDependencies".into(), depfile.into()]);
+            }
         }
     }
     args
+}
+
+/// A header compiled once for the files that include it first (T-0765).
+pub struct Precompiled<'a> {
+    /// The header, which each of those files includes by its name, from its own folder.
+    pub header: &'a Path,
+    /// Where it is compiled to: a name that ends in `.gch`, since GCC finds one by its name.
+    pub to: &'a Path,
+    /// `cl.exe` compiles a header through a source that includes it, to an object as well,
+    /// which holds the header's types for the debugger and which it wants linked with every
+    /// object compiled over the header (LNK2011). The others use neither.
+    pub source: &'a Path,
+    pub object: &'a Path,
+}
+
+impl Precompiled<'_> {
+    /// The arguments that compile it, after the flags of the files over it, listing what it
+    /// read in `depfile`. `gcc` is whether the compiler is GCC and not clang.
+    pub fn compile(&self, cxx: &str, gcc: bool, depfile: &Path) -> Vec<std::ffi::OsString> {
+        let mut args: Vec<std::ffi::OsString> = Vec::new();
+        match family(cxx) {
+            Family::Gnu => {
+                // Clang leaves the templates a header instantiates to each file over it unless
+                // told, which was more than half the time of each of Jolt's wrappers.
+                if !gcc {
+                    args.push("-fpch-instantiate-templates".into());
+                }
+                args.extend(["-x".into(), "c++-header".into()]);
+                args.extend(compile_one(cxx, self.header, self.to, Some(depfile)));
+            }
+            Family::Msvc => {
+                args.extend(self.msvc("/Yc"));
+                args.extend(compile_one(cxx, self.source, self.object, Some(depfile)));
+            }
+        }
+        args
+    }
+
+    /// The arguments that compile a file over it.
+    pub fn over(&self, cxx: &str, gcc: bool) -> Vec<std::ffi::OsString> {
+        match family(cxx) {
+            // GCC is given the header's name and looks for it with `.gch` after it.
+            Family::Gnu if gcc => vec!["-include".into(), self.to.with_extension("").into()],
+            Family::Gnu => vec!["-include-pch".into(), self.to.into()],
+            Family::Msvc => self.msvc("/Yu"),
+        }
+    }
+
+    /// `cl.exe`'s two flags: which `#include` ends what is precompiled, and the file.
+    fn msvc(&self, through: &str) -> Vec<std::ffi::OsString> {
+        let mut name = std::ffi::OsString::from(through);
+        name.push(self.header.file_name().unwrap_or_default());
+        let mut file = std::ffi::OsString::from("/Fp");
+        file.push(self.to);
+        vec![name, file]
+    }
 }
 
 /// What the libraries the program links with become on the link's command line: `dirs` to
