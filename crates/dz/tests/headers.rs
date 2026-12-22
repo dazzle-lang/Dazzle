@@ -1,11 +1,12 @@
-//! A library's header that changes reaches the C++ wrappers in the per-user cache (spec §15.6,
-//! T-0823).
+//! A library's header that changes reaches everything compiled from it (spec §15.6, §16.6):
+//! the program's own C, which may hold the value of a macro or the body of an inline function
+//! (T-0824), and the C++ wrappers in the per-user cache (T-0823).
 //!
-//! Each project imports one header and has no library source, so nothing but the wrappers can
-//! be what noticed. Each has a cache of its own, as the wrappers of a
+//! Each project imports one header and has no library source, so nothing but the program's C
+//! and the wrappers can be what noticed. Each has a cache of its own, as the wrappers of a
 //! deleted project's path would otherwise still be there.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 struct Project {
@@ -59,6 +60,47 @@ fn manifest(header: &str, more: &str) -> String {
          lib = {{ cpp = \"lib\" }}\nstd = {{ open = true }}\n\n[cpp.libs.lib]\n\
          root = \"vendor\"\ninclude_dirs = [\".\"]\nimport = [\"{header}\"]\nkeeps = []\n{more}"
     )
+}
+
+fn modified(path: &Path) -> std::time::SystemTime {
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
+/// T-0824: the text of the program's C is the same whatever a macro's value or an inline
+/// function's body is, so the headers it was compiled with have to be asked.
+#[test]
+fn the_programs_c_is_compiled_again_when_a_c_header_changes() {
+    let project = Project::new(
+        "c",
+        &manifest("lib.h", ""),
+        "lib.h",
+        "#define LIB_VERSION 7\n#include \"inner.h\"\n",
+        "fn main() {\n    println!(\"{} {}\", lib::LIB_VERSION, lib::lib_step(1))\n}\n",
+    );
+    // Reached through another header, which no import names.
+    std::fs::write(
+        project.dir.join("vendor/inner.h"),
+        "static inline int lib_step(int n) { return n + 1; }\n",
+    )
+    .unwrap();
+    assert_eq!(project.run().unwrap(), "7 2");
+
+    // Nothing changed for an object when only the program's text did, in another file.
+    let objects = project.dir.join("build/c/obj");
+    let runtime = ["dz_rt.o", "dz_rt.obj"].map(|n| objects.join(n));
+    let runtime = runtime.iter().find(|p| p.is_file()).expect("the runtime's object");
+    let compiled = modified(runtime);
+    let main = project.dir.join("src/main.dz");
+    let text = std::fs::read_to_string(&main).unwrap();
+    std::fs::write(&main, text.replace("lib_step(1)", "lib_step(4)")).unwrap();
+    assert_eq!(project.run().unwrap(), "7 5");
+    assert_eq!(modified(runtime), compiled, "a file nothing changed for was compiled again");
+
+    project.edit("lib.h", "LIB_VERSION 7", "LIB_VERSION 8");
+    assert_eq!(project.run().unwrap(), "8 5", "a macro's value");
+    project.edit("inner.h", "n + 1", "n + 9");
+    assert_eq!(project.run().unwrap(), "8 13", "an inline function's body");
+    project.remove();
 }
 
 /// T-0823: a wrapper's text only includes the header, so the object is named the same, and

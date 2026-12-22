@@ -494,6 +494,8 @@ pub(crate) fn write_stamp(source: &Path, object: &Path) {
 }
 
 /// [`write_stamp`] of the inputs `counts` says, where something else tells of the others.
+/// Each is recorded by its full path, since a compiler lists it as the command line named it
+/// and the next build may be run from another folder.
 pub(crate) fn write_stamp_of(source: &Path, object: &Path, counts: impl Fn(&Path) -> bool) {
     let mut inputs = std::fs::read_to_string(object.with_extension("d"))
         .map(|d| crate::toolchain::json_dependencies(&d).unwrap_or_else(|| depfile_inputs(&d)))
@@ -501,8 +503,8 @@ pub(crate) fn write_stamp_of(source: &Path, object: &Path, counts: impl Fn(&Path
     if !inputs.iter().any(|p| p == source) {
         inputs.insert(0, source.to_path_buf());
     }
-    let inputs = inputs.iter().filter(|p| counts(p));
-    let stamp: String = inputs.filter_map(|p| Input::of(p)).map(|i| i.line()).collect();
+    let inputs = inputs.iter().filter(|p| counts(p)).map(|p| crate::fresh::absolute(p));
+    let stamp: String = inputs.filter_map(|p| Input::of(&p)).map(|i| i.line()).collect();
     // Through a file renamed onto it: a shared object's stamp is read by every `dz` running.
     let _ = crate::shared::write(&object.with_extension("stamp"), stamp.as_bytes());
 }

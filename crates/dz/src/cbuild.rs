@@ -280,10 +280,10 @@ fn emit_only(args: &CArgs<'_>, c_dir: &Path) -> ExitCode {
 /// user and shared (`shared::c_object_dir`).
 const SHARED_SOURCES: [&str; 3] = ["std.c", "std.inst.c", "dz_rt.c"];
 
-/// What a compile that succeeded leaves to do: record the key of a project's own object, or
-/// move a shared one onto its name.
+/// What a compile that succeeded leaves to do: record the key of a project's own object and
+/// the headers it read, or move a shared one onto its name.
 enum Done {
-    Key { path: PathBuf, key: String },
+    Key { source: PathBuf, obj: PathBuf, path: PathBuf, key: String },
     Shared { temp: PathBuf, obj: PathBuf },
 }
 
@@ -590,7 +590,8 @@ pub fn build(
     let started = timings.lap("C libraries", started);
 
     // Each `.c` file compiled at once, each into its object, unless the object is current:
-    // its text, the headers' and the command are what built it.
+    // its text, `dz`'s own headers' and the command are what its key names, and the headers
+    // the program imports, with what they include, are what its stamp lists (T-0824).
     let header_files: Vec<&(String, String)> =
         out.files.iter().filter(|(n, _)| n.ends_with(".h")).collect();
     let mut headers: String = header_files.iter().map(|(_, t)| t.as_str()).collect();
@@ -598,10 +599,12 @@ pub fn build(
     let ext = crate::toolchain::object_ext(&cc);
     // The compiler's file, so an upgraded compiler at the same path compiles `std` again.
     let tool = crate::fresh::tool_line(&cc).unwrap_or_default();
-    let compile = |src_path: &Path, obj: &Path, flags: &[String]| {
+    let compile = |src_path: &Path, obj: &Path, depfile: Option<&Path>, flags: &[String]| {
         let mut c = crate::toolchain::command(&cc);
         c.args(flags);
-        if msvc {
+        if let Some(depfile) = depfile {
+            c.args(crate::toolchain::compile_one(&cc, src_path, obj, depfile));
+        } else if msvc {
             let mut fo = std::ffi::OsString::from("/Fo");
             fo.push(obj);
             c.arg("/c").arg(src_path).arg(fo);
@@ -610,6 +613,7 @@ pub fn build(
         }
         c
     };
+    let lookups = crate::native::Lookups::default();
     let mut jobs = Vec::new();
     let mut objects = Vec::new();
     for src in &out.sources {
@@ -643,7 +647,7 @@ pub fn build(
             let temp = crate::shared::temp_of(&obj);
             jobs.push((
                 src.clone(),
-                compile(&dir.join(src), &temp, &flags),
+                compile(&dir.join(src), &temp, None, &flags),
                 Done::Shared { temp, obj },
             ));
             continue;
@@ -654,14 +658,19 @@ pub fn build(
         (&text, &headers, &cc, &flags).hash(&mut h);
         let key = format!("{:016x}", h.finish());
         objects.push(obj.clone());
-        let current = obj.exists() && std::fs::read_to_string(&key_path).is_ok_and(|k| k == key);
+        let current = std::fs::read_to_string(&key_path).is_ok_and(|k| k == key)
+            && crate::native::up_to_date_in(&obj, &lookups);
         if current {
             continue;
         }
+        // Its key goes before the object does, so that a compile that fails or is stopped
+        // leaves nothing that a header put back would make current again.
+        let _ = std::fs::remove_file(&key_path);
+        let compiling = compile(&src_path, &obj, Some(&obj.with_extension("d")), &flags);
         jobs.push((
             src.clone(),
-            compile(&src_path, &obj, &flags),
-            Done::Key { path: key_path, key },
+            compiling,
+            Done::Key { source: src_path, obj, path: key_path, key },
         ));
     }
     let handles: Vec<_> = jobs
@@ -682,7 +691,8 @@ pub fn build(
             // What the compiler said, wherever it said it: `cl.exe` writes to standard output.
             Ok(o) if o.status.success() => {
                 match done {
-                    Done::Key { path, key } => {
+                    Done::Key { source, obj, path, key } => {
+                        crate::native::write_stamp(&source, &obj);
                         let _ = std::fs::write(&path, key);
                     }
                     // Kept if another build put it there first (`shared::place`).

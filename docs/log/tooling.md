@@ -4622,3 +4622,14 @@ brought back T-0756: every wrapper's 229 headers looked up on their own.
 
 A wrapper that did not compile shared the object's stamp and recorded no header, so a mended header
 gave the old error for good, and a broken one linked the old object at the second build.
+
+## The program's own C and the headers it includes (T-0824; 2026-12-22)
+
+The key of a program's object had its text, `dz`'s headers and the flags, and nothing of the
+headers the program imports: an edited macro or inline function was in the library's objects and
+not in the program's. The object has the stamp a library's object has now, from the compiler's own
+list rather than the importer's: `DZ_CFLAGS` can define what makes a header include another one,
+which libclang does not see.
+
+Stamps record full paths. A compiler lists a header as the command line named it, and the next
+build may be run from another folder.

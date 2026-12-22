@@ -494,7 +494,7 @@ milestones' open tasks come after.
 - **[T-0838](tasks/T-0838-drop-clone-through-bound-end-in.md)** `drop` and `clone` through a bound end in "a gap in the compiler" · bug, checker
 - **[T-0844](tasks/T-0844-some-small-programs-take-compiler-minutes.md)** Some small programs take the compiler minutes or all memory · bug, generics
 
-## M7b — Full C and C++ interop (10 open)
+## M7b — Full C and C++ interop (9 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
@@ -504,7 +504,6 @@ milestones' open tasks come after.
 - **[T-0743](tasks/T-0743-imgui-on-raylib-dazzle-lang-imgui.md)** ImGui on raylib, dazzle-lang/imgui-raylib · feature, interop
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
-- **[T-0824](tasks/T-0824-after-c-header-changes-program-own.md)** After a C header changes, the program's own C is not compiled again · bug, build
 - **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
 ## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (4 open)
