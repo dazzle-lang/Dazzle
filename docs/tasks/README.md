@@ -30,7 +30,8 @@ as it is"). Its notes are `docs/releases/v0.5.0.md`.
 T-0871, worst first; the tests that would have found them are T-0872 to T-0883, improvements
 T-0884 to T-0894, and what the language should do D-0178 to D-0193, each the user's to decide.
 The audit would fix the first four, T-0784 to T-0787, before any other work, and release them as
-a 0.5.1: they are in 0.4.1 and 0.5.0 too. Whether to is the user's call.
+a 0.5.1: they are in 0.4.1 and 0.5.0 too. Those four and T-0788 were fixed the same day, and
+T-0895, a leak the placement fuzzer found on the way; whether to release them is the user's call.
 
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields

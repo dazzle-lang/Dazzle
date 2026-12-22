@@ -210,10 +210,10 @@ pub trait Text {
 
     /// The text over and over, as a new `String`: `"-".repeat(20)`.
     /// @param n how many times
-    fn repeat(&self, n: usize) -> String {
+    fn repeat(&self, n: usize, loc: SourceLocation = #location) -> String {
         let t = self.text()
         let mut out = String()
-        out.reserve(t.byte_len * n)
+        out.reserve(array_bytes(n, t.byte_len, loc), loc)
         for _ in 0..n {
             out.push_str(t)
         }

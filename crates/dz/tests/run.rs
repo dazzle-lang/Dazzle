@@ -712,6 +712,38 @@ fn regions_run_without_their_stack() {
     });
 }
 
+/// A container asked for more than an allocation holds panics at the line that asked (spec
+/// §14.4, T-0788), where it got a small block and wrote past it. A program panics once, so
+/// `tests/run/capacity_overflow` runs one request for each name it is given, and each is
+/// written beside its line as `// case: name`.
+#[test]
+fn a_container_asked_for_too_much_panics_at_the_line() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let copy = copy_fixture("capacity_overflow", "dz_capacity_overflow");
+    let built = Command::new(dz()).args(["build", copy.to_str().unwrap()]).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let name = format!("capacity_overflow{}", std::env::consts::EXE_SUFFIX);
+    let exe = copy.join("build/c/bin").join(name);
+    let source = std::fs::read_to_string(copy.join("src/main.dz")).unwrap();
+    let cases: Vec<(usize, String)> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, l)| Some((i + 1, l.split_once("// case: ")?.1.trim().to_owned())))
+        .collect();
+    assert!(cases.len() > 30, "the cases are read from the source: {cases:?}");
+    parallel::for_each(&cases, |(line, case)| {
+        let out = Command::new(&exe).arg(case).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{case}: expected a panic\n{stderr}");
+        assert!(stderr.contains("panic: capacity overflow"), "{case}: {stderr}");
+        assert!(stderr.contains(&format!("main.dz:{line}:")), "{case}, line {line}: {stderr}");
+    });
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
 /// Every program here, built with clang under AddressSanitizer and UBSan, regions on and
 /// off, prints its `expected.txt` and draws no report (T-0132, D-0094). The checker's
 /// promise is that safe code reaches no undefined behaviour (spec §1.1); this is the

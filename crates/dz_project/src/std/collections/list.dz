@@ -20,7 +20,7 @@ pub struct List<view T> {
     pub List(capacity: usize = 0, loc: SourceLocation = #location) {
         m_allocator = unsafe { #placement }
         if capacity > 0 {
-            self.grow_to(capacity, loc)
+            self.grow_to_count(capacity, loc)
         }
     }
 
@@ -636,7 +636,7 @@ pub struct List<view T> {
     /// @param n the new length
     pub fn resize(&mut self, n: usize, loc: SourceLocation = #location) kills self@items, self[*] {
         if n > m_cap {
-            self.grow_to(n, loc)
+            self.grow_to_count(n, loc)
         }
         self.show(m_len, n)
         while m_len < n {
@@ -649,9 +649,16 @@ pub struct List<view T> {
     /// Make room for more elements without growing again.
     /// @param additional how many more elements there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
-        if m_len + additional > m_cap {
-            self.grow_to(m_len + additional, loc)
+        if additional > m_cap - m_len {
+            self.grow_to_count(room_for(m_len, additional, loc), loc)
         }
+    }
+
+    /// `grow_to` for a count the program gave, which may be more than there can be: a panic
+    /// then (T-0788). One element more, as `push` asks, never is.
+    fn grow_to_count(&mut self, wanted: usize, loc: SourceLocation) kills self@items {
+        let _ = array_bytes(wanted, sizeof(T), loc)
+        self.grow_to(wanted, loc)
     }
 
     /// A new allocation of at least `wanted` elements — doubling, so pushing one at a time
@@ -678,6 +685,7 @@ pub struct List<view T> {
     /// A new allocation of exactly `cap` elements, at least the length, with the elements
     /// moved into it; none at all when `cap` is zero.
     fn move_to(&mut self, cap: usize, loc: SourceLocation) kills self@items {
+        let bytes = grown_bytes(cap, sizeof(T), loc)
         let a = unsafe { m_allocator or panic!("a List with no allocator cannot grow") }
         // The allocator may copy the whole old array, room and all.
         self.show(m_len, m_cap)
@@ -690,13 +698,13 @@ pub struct List<view T> {
             // A value's bytes can move anywhere, so the allocator may resize the memory in
             // place, or copy it and free the old, which is the move with no reset (D-0105).
             let old = unsafe { m_data as ^mut u8 }
-            m_data = unsafe { a.realloc(old, m_cap * sizeof(T), cap * sizeof(T), alignof(T), loc) as ^mut T }
+            m_data = unsafe { a.realloc(old, m_cap * sizeof(T), bytes, alignof(T), loc) as ^mut T }
         } else if m_data != null && cap >= m_len &&
-            a.resize_in_place(unsafe { m_data as ^mut u8 }, m_cap * sizeof(T), cap * sizeof(T), alignof(T)) {
+            a.resize_in_place(unsafe { m_data as ^mut u8 }, m_cap * sizeof(T), bytes, alignof(T)) {
             // Resized where it is, in a region whose last allocation it was: nothing moves,
             // and no old block is left in the region until it ends.
         } else {
-            let fresh = unsafe { a.alloc(cap * sizeof(T), alignof(T), loc) as ^mut T }
+            let fresh = unsafe { a.alloc(bytes, alignof(T), loc) as ^mut T }
             for i in 0..m_len {
                 unsafe { construct(fresh[i], move_out(m_data[i])) }
             }

@@ -210,8 +210,8 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// Make room for more entries without growing again.
     /// @param additional how many more entries there must be room for, at least
     pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@items {
-        if m_len + additional > usable_slots(m_slots) {
-            self.grow_to(m_len + additional, loc)
+        if additional > usable_slots(m_slots) - m_len {
+            self.grow_to(room_for(m_len, additional, loc), loc)
         }
     }
 
@@ -390,6 +390,10 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// the markers of removed ones gone. Each key is hashed again: a slot keeps only seven
     /// bits of its hash.
     fn grow_to(&mut self, wanted: usize, loc: SourceLocation) kills self@items {
+        // Past half of what an allocation holds, doubling would wrap to no slots and never end.
+        if wanted > LARGEST_ALLOCATION / 2 {
+            panic!("capacity overflow: {} entries", wanted, loc)
+        }
         let mut slots: usize = CTRL_GROUP
         while usable_slots(slots) < wanted {
             slots *= 2
@@ -398,13 +402,16 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             slots = m_slots
         }
         let a = unsafe { m_allocator or panic!("a HashMap with no allocator cannot grow") }
+        let ctrl_bytes = room_for(array_bytes(slots, 1, loc), CTRL_GROUP, loc)
+        let key_bytes = array_bytes(slots, sizeof(K), loc)
+        let value_bytes = array_bytes(slots, sizeof(V), loc)
         let old_ctrl = unsafe { m_ctrl as ^mut u8 }
         let old_keys = unsafe { m_keys as ^mut K }
         let old_values = unsafe { m_values as ^mut V }
         let old_slots = m_slots
-        m_ctrl = unsafe { a.alloc(slots + CTRL_GROUP, 1, loc) }
-        m_keys = unsafe { a.alloc(slots * sizeof(K), alignof(K), loc) as ^mut K }
-        m_values = unsafe { a.alloc(slots * sizeof(V), alignof(V), loc) as ^mut V }
+        m_ctrl = unsafe { a.alloc(ctrl_bytes, 1, loc) }
+        m_keys = unsafe { a.alloc(key_bytes, alignof(K), loc) as ^mut K }
+        m_values = unsafe { a.alloc(value_bytes, alignof(V), loc) as ^mut V }
         m_slots = slots
         for i in 0..slots + CTRL_GROUP {
             unsafe { m_ctrl[i] = CTRL_EMPTY }

@@ -1,0 +1,53 @@
+// How big a container may be. An index is computed as any number is, and arithmetic wraps
+// (spec §5.1), so a count read from a damaged file, or a negative one cast to `usize`, used to
+// become a small size: the container got a small block and wrote past it (T-0788). Every
+// count a program gives a container goes through here before an allocator is asked for it.
+//
+// Growing by pushing is not such a count: it doubles memory the program already has, which
+// wraps nothing in 64 bits, and checking it there took 10% more instructions of a program
+// that makes short strings, whose growth no longer inlined. In 32 bits it can wrap, twice an
+// array of 2 GiB, and is checked: `grown_bytes`.
+
+/// The most bytes one allocation holds: half the address space, as in C and Rust. No heap has
+/// more, and it leaves an allocator room to add a header, an alignment and an offset to a size
+/// without wrapping, so none of them checks.
+const LARGEST_ALLOCATION: usize = ((1 as usize) << (sizeof(usize) * 8 - 1)) - 1
+
+/// How many bytes `count` elements of `size` bytes take. Panics when it is more than an
+/// allocation holds, which a count that was negative always is.
+/// @param count how many elements
+/// @param size how many bytes each takes
+/// @param loc the line that asked for them, which the panic names
+fn array_bytes(count: usize, size: usize, loc: SourceLocation) -> usize {
+    if size != 0 && count > LARGEST_ALLOCATION / size {
+        panic!("capacity overflow: {} of {} bytes each", count, size, loc)
+    }
+    return count * size
+}
+
+/// `array_bytes` for a container growing by itself, its count checked where a program gave
+/// it: `count` is twice what the container holds, or what `room_for` and `array_bytes` have
+/// passed. Checked again only where twice real memory can wrap.
+/// @param count how many elements
+/// @param size how many bytes each takes
+/// @param loc the line that made it grow, which the panic names
+#[inline]
+fn grown_bytes(count: usize, size: usize, loc: SourceLocation) -> usize {
+    return if sizeof(usize) < 8 {
+        array_bytes(count, size, loc)
+    } else {
+        count * size
+    }
+}
+
+/// `len + additional`, for a container asked to hold more. Panics when that is more than an
+/// allocation holds, even of single bytes.
+/// @param len how many there are, at most `LARGEST_ALLOCATION`
+/// @param additional how many more
+/// @param loc the line that asked for them, which the panic names
+fn room_for(len: usize, additional: usize, loc: SourceLocation) -> usize {
+    if additional > LARGEST_ALLOCATION - len {
+        panic!("capacity overflow: {} more than {}", additional, len, loc)
+    }
+    return len + additional
+}

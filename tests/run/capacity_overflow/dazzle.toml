@@ -1,0 +1,9 @@
+[module]
+name    = "capacity_overflow"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -192,6 +192,11 @@ panic (§5.3);
 `as_slice()` and `as_mut_slice()` view the elements; `first()`, `last()`, `first_mut()` and
 `last_mut()` are a `(&T)?`, `none` when the list is empty, as a map's lookup is (§9.1).
 
+A container asked for more bytes than half the address space, by its constructor, `reserve`,
+`resize` or a `String`'s `repeat`, panics with "capacity overflow" at the line that asked. A
+negative count cast to `usize` always is such a number, since the cast wraps (§5.1): `List<i32>(n
+as usize)` with an `n` of -100 panics.
+
 A list is cloneable when `T` is, and move-only otherwise (§6.3). A clone copies the elements
 into a new allocation, wherever the clone is placed (§14.6). Every call that may allocate
 takes `loc = #location`, so tracking names the line that pushed. So does every call that

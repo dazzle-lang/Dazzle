@@ -292,8 +292,11 @@
         /// Room for more bytes without growing again.
         /// @param additional how many more bytes, at least
         pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@text {
-            let wanted = self.byte_len() + additional
-            if wanted > self.capacity() {
+            let len = self.byte_len()
+            if additional > self.capacity() - len {
+                let wanted = room_for(len, additional, loc)
+                // With the word in front of the text and what rounding adds to it.
+                let _ = room_for(wanted, 2 * STRING_ROUND, loc)
                 self.make_room(wanted, loc)
             }
         }

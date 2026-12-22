@@ -1,0 +1,265 @@
+// A container asked for more than an allocation holds panics, naming the line that asked
+// (spec §14.4, T-0788): a count that was negative before its cast, `1 << 61` of eight bytes,
+// which wrapped to none, and the most a `usize` holds. Each used to get a small block and
+// write past it, or, for a map, never return.
+//
+// Run with no argument it prints what sizes near the edge do right. Run with the name after
+// `case:` on a line, it runs that line, which panics there:
+// `a_container_asked_for_too_much_panics_at_the_line` runs every one.
+
+struct Header {
+    pub count: i32
+}
+
+struct Nothing {
+}
+
+fn counted(h: Header) -> usize {
+    return h.count as usize
+}
+
+fn lists(name: &str, negative: usize, wraps: usize, top: usize) {
+    let mut a = List<u64>()
+    a.push(1)
+    a.push(2)
+    switch name {
+        case "list negative" {
+            a = List<u64>(negative) // case: list negative
+        }
+        case "list wraps" {
+            a = List<u64>(wraps) // case: list wraps
+        }
+        case "list top" {
+            a = List<u64>(top) // case: list top
+        }
+        case "list reserve" {
+            a.reserve(negative) // case: list reserve
+        }
+        case "list reserve wraps" {
+            a.reserve(wraps) // case: list reserve wraps
+        }
+        case "list reserve top" {
+            a.reserve(top) // case: list reserve top
+        }
+        case "list reserve to none" {
+            a.reserve(top - 2) // case: list reserve to none
+        }
+        case "list resize" {
+            a.resize(negative) // case: list resize
+        }
+        case "list resize wraps" {
+            a.resize(wraps) // case: list resize wraps
+        }
+        case "list resize top" {
+            a.resize(top) // case: list resize top
+        }
+        default {}
+    }
+    let mut names = List<String>()
+    names.push(String("one"))
+    switch name {
+        case "names" {
+            names.resize(wraps / 2) // case: names
+        }
+        default {}
+    }
+    println!("unreachable {} {}", a.len(), names.len())
+}
+
+fn queues(name: &str, negative: usize, wraps: usize, top: usize) {
+    let mut d = Deque<u64>()
+    d.push_back(1)
+    switch name {
+        case "deque negative" {
+            d = Deque<u64>(negative) // case: deque negative
+        }
+        case "deque wraps" {
+            d = Deque<u64>(wraps) // case: deque wraps
+        }
+        case "deque top" {
+            d = Deque<u64>(top) // case: deque top
+        }
+        case "deque reserve" {
+            d.reserve(negative) // case: deque reserve
+        }
+        case "deque reserve wraps" {
+            d.reserve(wraps) // case: deque reserve wraps
+        }
+        case "deque reserve top" {
+            d.reserve(top) // case: deque reserve top
+        }
+        default {}
+    }
+    let mut h = BinaryHeap<u64>()
+    h.push(1)
+    switch name {
+        case "heap negative" {
+            h = BinaryHeap<u64>(negative) // case: heap negative
+        }
+        case "heap wraps" {
+            h = BinaryHeap<u64>(wraps) // case: heap wraps
+        }
+        case "heap reserve" {
+            h.reserve(top) // case: heap reserve
+        }
+        default {}
+    }
+    let mut s = SlotMap<u64>()
+    switch name {
+        case "slots negative" {
+            s = SlotMap<u64>(negative) // case: slots negative
+        }
+        case "slots wraps" {
+            s = SlotMap<u64>(wraps) // case: slots wraps
+        }
+        case "slots reserve" {
+            s.reserve(top) // case: slots reserve
+        }
+        default {}
+    }
+    println!("unreachable {} {} {}", d.len(), h.len(), s.len())
+}
+
+fn maps(name: &str, negative: usize, wraps: usize, top: usize) {
+    let mut m = HashMap<i32, u64>()
+    m.insert(1, 1)
+    switch name {
+        case "map negative" {
+            m = HashMap<i32, u64>(negative) // case: map negative
+        }
+        case "map wraps" {
+            m = HashMap<i32, u64>(wraps) // case: map wraps
+        }
+        case "map half" {
+            m = HashMap<i32, u64>(top / 2) // case: map half
+        }
+        case "map top" {
+            m = HashMap<i32, u64>(top) // case: map top
+        }
+        case "map reserve" {
+            m.reserve(negative) // case: map reserve
+        }
+        case "map reserve wraps" {
+            m.reserve(wraps) // case: map reserve wraps
+        }
+        case "map reserve top" {
+            m.reserve(top) // case: map reserve top
+        }
+        default {}
+    }
+    let mut s = HashSet<u8>()
+    switch name {
+        case "set negative" {
+            s = HashSet<u8>(negative) // case: set negative
+        }
+        case "set reserve" {
+            s.reserve(top) // case: set reserve
+        }
+        default {}
+    }
+    println!("unreachable {} {}", m.len(), s.len())
+}
+
+fn texts(name: &str, negative: usize, top: usize) {
+    let mut short = String("short")
+    let mut long = String("long enough to be in memory of its own")
+    switch name {
+        case "string negative" {
+            short.reserve(negative) // case: string negative
+        }
+        case "string top" {
+            short.reserve(top) // case: string top
+        }
+        case "string near top" {
+            short.reserve(top - 12) // case: string near top
+        }
+        case "string most" {
+            short.reserve(top / 2 - 5) // case: string most
+        }
+        case "long negative" {
+            long.reserve(negative) // case: long negative
+        }
+        case "long top" {
+            long.reserve(top) // case: long top
+        }
+        case "long near top" {
+            long.reserve(top - 40) // case: long near top
+        }
+        case "repeat negative" {
+            short = "ab".repeat(negative) // case: repeat negative
+        }
+        case "repeat wraps" {
+            short = "ab".repeat(top / 2 + 2) // case: repeat wraps
+        }
+        default {}
+    }
+    println!("unreachable {} {}", short, long)
+}
+
+/// What the sizes near the edge do that is right.
+fn fine() {
+    // Bits: a capacity near the top rounds up to a word, and does not wrap to none.
+    let mut bits = BitSet(1)
+    println!("{}", bits.capacity() >= 64)
+    bits.reserve(65)
+    println!("{}", bits.capacity() >= 128)
+
+    // An element of no bytes takes no room, however many there are.
+    let mut none_of_them = List<Nothing>()
+    none_of_them.reserve(1000)
+    none_of_them.push(Nothing{})
+    println!("{}", none_of_them.len())
+
+    // No more than there is room for already.
+    let mut xs = List<i32>(100)
+    let room = xs.capacity()
+    for i in 0..60 {
+        xs.push(i)
+    }
+    xs.reserve(room - 60)
+    println!("{}", xs.capacity() == room)
+    xs.reserve(room - 59)
+    println!("{}", xs.capacity() > room)
+    let mut m = HashMap<i32, i32>(100)
+    for i in 0..60 {
+        m.insert(i, i)
+    }
+    let had = m.capacity()
+    m.reserve(had - 60)
+    println!("{}", m.capacity() == had)
+    m.reserve(had - 59)
+    println!("{} {}", m.capacity() > had, m.len())
+    let mut d = Deque<i32>()
+    d.reserve(9)
+    d.reserve(0)
+    println!("{}", d.capacity() >= 9)
+    let mut s = String("0123456789abcdef")
+    let n = s.capacity()
+    s.reserve(n - s.byte_len())
+    println!("{}", s.capacity() == n)
+    s.reserve(n - s.byte_len() + 1)
+    println!("{} {}", s.capacity() > n, s)
+    println!("{}", "ab".repeat(3))
+}
+
+fn main() {
+    let args = Process::args()
+    if args.len() < 2 {
+        fine()
+        return
+    }
+    let name = args[1].as_str()
+    let negative = counted(Header{ count: -100 })
+    let top = -1 as usize
+    let wraps = 1 as usize << sizeof(usize) * 8 - 3
+    println!("{}", name)
+    if name.starts_with("list") || name == "names" {
+        lists(name, negative, wraps, top)
+    } else if name.starts_with("map") || name.starts_with("set") {
+        maps(name, negative, wraps, top)
+    } else if name.starts_with("string") || name.starts_with("long") || name.starts_with("repeat") {
+        texts(name, negative, top)
+    } else {
+        queues(name, negative, wraps, top)
+    }
+}

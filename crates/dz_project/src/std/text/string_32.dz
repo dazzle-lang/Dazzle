@@ -228,9 +228,9 @@
         /// Room for more bytes without growing again.
         /// @param additional how many more bytes, at least
         pub fn reserve(&mut self, additional: usize, loc: SourceLocation = #location) kills self@text {
-            let wanted = self.byte_len() + additional
-            if wanted > self.capacity() {
-                self.make_room(wanted, loc)
+            let len = self.byte_len()
+            if additional > self.capacity() - len {
+                self.make_room(room_for(len, additional, loc), loc)
             }
         }
 
@@ -307,6 +307,7 @@
             } else {
                 m_store[1] * 2
             }
+            let _ = array_bytes(room, 1, loc)
             if m_len >= STRING_ON_HEAP {
                 // Bytes can move anywhere, so the allocator may resize the memory in place.
                 let old = unsafe { m_store[0] as ^mut u8 }

@@ -14,7 +14,7 @@ pub struct BitSet {
     /// An empty set, with room already allocated when a capacity is given.
     /// @param capacity the integers below this have room from the start
     pub BitSet(capacity: usize = 0, loc: SourceLocation = #location) {
-        m_words = List<u64>((capacity + 63) / 64, loc)
+        m_words = List<u64>(words_for(capacity), loc)
     }
 
     /// How many integers are in the set: a population count of every word.
@@ -85,7 +85,7 @@ pub struct BitSet {
     /// Make room for the integers below a bound without growing again.
     /// @param capacity the bound: every integer below it fits
     pub fn reserve(&mut self, capacity: usize, loc: SourceLocation = #location) kills self@items {
-        let words = (capacity + 63) / 64
+        let words = words_for(capacity)
         if words > m_words.len() {
             m_words.reserve(words - m_words.len(), loc)
         }
@@ -160,4 +160,9 @@ impl Iterable for BitSet {
     fn iter(&self) -> BitSetIter {
         return BitSetIter(m_words.as_slice())
     }
+}
+
+/// How many words hold the integers below `capacity`: rounded up with no sum that wraps.
+fn words_for(capacity: usize) -> usize {
+    return capacity / 64 + if capacity % 64 == 0 { 0 } else { 1 }
 }
