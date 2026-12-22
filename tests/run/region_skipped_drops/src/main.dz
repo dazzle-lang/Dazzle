@@ -156,7 +156,8 @@ impl Clone for Tag {
     }
 }
 
-impl Twin for Tag {}
+impl Twin for Tag {
+}
 
 fn traited() -> usize {
     let r = Repeating{ word: String("a word long enough to allocate ") }
@@ -171,8 +172,7 @@ fn traited() -> usize {
     let twins = tag.twin()
     println!("{}", counted)
     let through = by_parameter(&r) + by_object(&c)
-    return built.byte_len() + counted.byte_len() + cached.len() + empty.len() + through +
-        twins.v.text.byte_len()
+    return built.byte_len() + counted.byte_len() + cached.len() + empty.len() + through + twins.v.text.byte_len()
 }
 
 // --- in a generic body -------------------------------------------------------------------
@@ -184,10 +184,48 @@ fn gathered<T>(first: T, n: i32) -> usize {
     return tmp.len()
 }
 
+// --- returned as a copy --------------------------------------------------------------------
+
+fn text(n: i32) -> String {
+    return format!("a text long enough to allocate, {}", n)
+}
+
+// `return kept` moves `kept` out and `return kept.clone()` copies it (T-0895): the copy is what
+// the caller keeps, and what `kept` holds goes with this call.
+fn cloned(n: i32) -> String {
+    let kept = text(n)
+    return kept.clone()
+}
+
+fn cloned_or_moved(n: i32) -> String {
+    let kept = text(n)
+    if n % 2 == 0 {
+        return kept.clone()
+    }
+    return kept
+}
+
+// A copy of what a parameter holds is the caller's own, so the result needs no `in given@home`.
+fn cloned_parameter(given: String) -> String {
+    return given.clone()
+}
+
+fn copied() -> usize {
+    let mut bytes: usize = 0
+    for i in 0..4 {
+        let a = cloned(i)
+        let b = cloned_or_moved(i)
+        let c = cloned_parameter(text(i))
+        bytes += a.byte_len() + b.byte_len() + c.byte_len()
+    }
+    return bytes
+}
+
 fn main() {
     println!("lent {}", lent())
     println!("traited {}", traited())
     println!("numbers {}", gathered<i32>(1, 30))
     println!("texts {}", gathered<String>(String("a text long enough to allocate"), 30))
     println!("noisy {}", gathered<Noisy>(Noisy{ id: 1 }, 3))
+    println!("copied {}", copied())
 }

@@ -218,7 +218,7 @@ tests/run/region_defaults
   src/main.dz:69:26 Store{…}  heap: stored in `stores` on every pass of a loop
 tests/run/region_skipped_drops
   src/main.dz:38:10 List<i32>  heap: assigned to `xs`, which is not a local of this body nor a field of one
-  src/main.dz:191:43 String  heap: passed to `gathered`
+  src/main.dz:228:43 String  heap: passed to `gathered`
 tests/run/region_temporaries
   src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
   src/main.dz:93:22 item.label  heap: stored in `names` on every pass of a loop

@@ -5,3 +5,4 @@ numbers 1
 texts 1
 noisy 1 dropped
 noisy 1
+copied 396

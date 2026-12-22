@@ -6788,14 +6788,15 @@ impl Analysis<'_> {
                 if let Some(returned_id) = value {
                     let returned_ty = self.body.ty(returned_id).clone();
                     let value = self.expr(returned_id);
-                    // `return x` moves a local out in C++ even where Dazzle copies it, so a
-                    // local returned is never a copy here.
-                    let kept =
-                        if matches!(self.body.expr(returned_id).kind, hir::ExprKind::Local(_)) {
-                            value.all_owned()
-                        } else {
-                            self.passed(returned_id, value.clone()).all_owned()
-                        };
+                    // `return x` moves a local, copyable or not, so a local returned is
+                    // never a copy here, but for one returned as `x.clone()` (T-0895).
+                    let moved = !self.body.is_clone(returned_id)
+                        && matches!(self.body.expr(returned_id).kind, hir::ExprKind::Local(_));
+                    let kept = if moved {
+                        value.all_owned()
+                    } else {
+                        self.passed(returned_id, value.clone()).all_owned()
+                    };
                     // What is in the result placement is where the caller wants it.
                     let kept: Vec<usize> = match &self.regions {
                         Some(r) => kept.into_iter().filter(|s| !r.results[*s]).collect(),

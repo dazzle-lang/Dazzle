@@ -1762,3 +1762,11 @@ random number generator, and cost the roguelike's level drafts their region. The
 test, that the check refuses nothing the proposer places, found it. With that fixed no program's
 placement changed, so the proposer was left alone: the shapes that are now refused are on the
 heap, and `taken_from_regions`, where they all are, is the one program that test lets off.
+
+## `return x.clone()` is a copy (T-0895; 2026-12-22)
+
+The placement fuzzer, run for T-0784, found a leak that was not T-0784's and was in 0.4: a
+returned local is a move, and the walks that know it did not look for the mark that says this read
+of the local is a clone. So the copy went to the heap while the caller was told that all of the
+result was in its region, and skipped the drop. With the mark asked for, the copy is placed in the
+result like any other (T-0140), and a function may return a clone of what it was given by value.

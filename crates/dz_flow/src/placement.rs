@@ -2519,8 +2519,10 @@ impl<'a> Cx<'a> {
                 | hir::ExprKind::Tuple(_)
                 | hir::ExprKind::ArrayLit(_) => true,
                 hir::ExprKind::Call { args, .. } => args.contains(&e),
+                // `return x` moves `x`; `return x.clone()` copies it (T-0895).
                 hir::ExprKind::Return(Some(_)) => {
-                    !matches!(self.body.expr(e).kind, hir::ExprKind::Local(_))
+                    self.body.is_clone(e)
+                        || !matches!(self.body.expr(e).kind, hir::ExprKind::Local(_))
                 }
                 _ => false,
             },
@@ -3983,8 +3985,10 @@ impl<'a> Cx<'a> {
                         },
                     },
                     hir::ExprKind::Return(_) => {
-                        // C++ moves a local it returns, so that is never a copy.
-                        let moved = matches!(self.body.expr(e).kind, hir::ExprKind::Local(_));
+                        // A local returned is moved, so that is never a copy, but for one
+                        // returned as `x.clone()` (T-0895).
+                        let moved = matches!(self.body.expr(e).kind, hir::ExprKind::Local(_))
+                            && !self.body.is_clone(e);
                         if copy && !moved {
                             Escape::Stays
                         } else if self.returns_result {

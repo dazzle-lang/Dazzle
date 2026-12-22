@@ -1158,7 +1158,7 @@ fn built_in_region(
 /// (`None`), every site must be placed in the result.
 ///
 /// A local passed without `move` is copied, and a copy is built on the heap (T-0140), so it
-/// is never whole; `return x` is a move.
+/// is never whole; `return x` is a move, and `return x.clone()` is not (T-0895).
 struct Whole<'w, 'a> {
     d: &'w Drops<'a>,
     body: &'w Body,
@@ -1274,7 +1274,7 @@ impl Whole<'_, '_> {
             // `f() or …`: the value is the operand's, or what the clause gives, if it gives
             // anything.
             K::Or { operand, clause } => self.value(*operand, moved) && self.clause(clause),
-            K::Local(l) => moved && self.local(*l),
+            K::Local(l) => moved && !body.is_clone(e) && self.local(*l),
             _ => false,
         }
     }

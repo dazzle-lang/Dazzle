@@ -19,7 +19,8 @@ as it is"). Its notes are `docs/releases/v0.5.0.md`.
 T-0871, worst first; the tests that would have found them are T-0872 to T-0883, improvements
 T-0884 to T-0894, and what the language should do D-0178 to D-0193, each the user's to decide.
 The audit would fix the first four, T-0784 to T-0787, before any other work, and release them as
-a 0.5.1: they are in 0.4.1 and 0.5.0 too. Whether to is the user's call.
+a 0.5.1: they are in 0.4.1 and 0.5.0 too. Those four and T-0788 were fixed the same day, and
+T-0895, a leak the placement fuzzer found on the way; whether to release them is the user's call.
 
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
@@ -626,7 +627,7 @@ milestones' open tasks come after.
 
 - **[T-0836](tasks/T-0836-process-env-can-race-on-windows.md)** `Process::env` can race on Windows · bug, runtime
 
-## M22 — Placement finished (9 open)
+## M22 — Placement finished (8 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -636,7 +637,6 @@ milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
 - **[T-0834](tasks/T-0834-heap-value-assigned-through-if-let.md)** A heap value assigned through an `if let` alias can leak · bug, ownership
-- **[T-0895](tasks/T-0895-return-v-clone-leaks-where-caller.md)** `return v.clone()` leaks where the caller skips the result's drop · bug, ownership
 
 ## none — not scheduled (39 open)
 

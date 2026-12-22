@@ -2254,6 +2254,33 @@ fn main() {
     }
 }
 
+/// `return x.clone()` copies `x`, where `return x` moves it: the copy is built where the caller
+/// keeps the result, and `x` in the body's own region, whose release frees it (T-0895).
+#[test]
+fn a_returned_clone_is_built_where_the_caller_keeps_it() {
+    let a = analyse(
+        r#"
+fn text(i: i32) -> String {
+    return format!("a name long enough for the heap {}", i)
+}
+
+fn cloned(i: i32) -> String {
+    let v = text(i)
+    return v.clone()
+}
+
+fn main() {
+    println!("{}", cloned(1))
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "cloned"),
+        ["text: region: `cloned`", "a copy of `v`: result: where `cloned`'s caller keeps it",]
+    );
+}
+
 fn corpus_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
