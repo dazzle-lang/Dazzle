@@ -557,11 +557,11 @@ milestones' open tasks come after.
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
-- **[T-0911](tasks/T-0911-view-assigned-into-a-field-is-not-followed.md)** a view assigned into a view struct's field or an array's element is not followed · bug, ownership
 - **[T-0912](tasks/T-0912-field-of-a-reference-in-a-mutable-list.md)** a field of `v[0]`, for a `mut` list of references, is C that does not compile · bug, codegen
 - **[T-0913](tasks/T-0913-self-type-behind-a-reference.md)** `-> &Self` in a struct's own method reaches the backend unresolved · bug, codegen
 - **[T-0914](tasks/T-0914-sends-of-a-shared-reference.md)** no signature is accepted for a function that stores a `&i32` in the caller's list · bug, ownership
 - **[T-0915](tasks/T-0915-copy-out-of-a-temporary-list-of-views.md)** `words(text)[1]` is refused as a view of the list, though it is a copy of the view in it · bug, ownership
+- **[T-0916](tasks/T-0916-element-that-is-a-shared-reference.md)** assigning an element that is a `&T` writes through it, into a value that is not `mut` · bug, checker
 
 ## M13 — Hot reload (§17.6) (2 open)
 

@@ -1,0 +1,69 @@
+// Views stored in a view struct's fields and an array's elements, and read out again (spec §6.7,
+// T-0911): what a part holds is what it was last given, and a view copied out of one points where
+// the part's did, not into the struct or the array, so it outlives them. The other half, what a
+// part may not keep, is `tests/errors/view_stored_in_a_part`.
+
+view struct Look {
+    pub text: &str
+
+    pub fn set(&mut self, s: &str) sends s to self {
+        self.text = s
+    }
+}
+
+view struct Outer {
+    pub look: Look
+    pub n:    i32
+}
+
+fn put(h: &mut Look, s: &str) sends s to h {
+    h.text = s
+}
+
+fn main() {
+    let kept = String("kept")
+
+    // Given something shorter-lived first, then something that lasts: only the last counts.
+    let mut h = Look{ text: "" }
+    if kept.byte_len() == 4 {
+        let inner = String("inner")
+        h.text = inner.as_str()
+        println!("{}", h.text)
+        h.text = kept.as_str()
+    }
+    println!("{}", h.text)
+    h.set("literal")
+    put(&mut h, kept.as_str())
+    println!("{}", h.text)
+
+    // Copied out, a view outlives what it was in.
+    let mut out: &str = ""
+    let mut deep: &str = ""
+    if out.byte_len == 0 {
+        let row = [kept.as_str(), "b"]
+        out = row[0]
+        let outer = Outer{ look: Look{ text: kept.as_str() }, n: 1 }
+        deep = outer.look.text
+    }
+    println!("{} {}", out, deep)
+
+    let line = String("one two")
+    let mut words = ["", ""]
+    let mut n = 0
+    for w in line.as_str().split(" ") {
+        words[n] = w
+        n += 1
+    }
+    println!("{} {}", words[1], words[0])
+
+    let mut rows = [Look{ text: "" }, Look{ text: "" }]
+    for &mut r in rows {
+        r.text = line.as_str()
+    }
+    println!("{}", rows[1].text)
+
+    // A field that holds no view changes nothing the struct holds.
+    let mut o = Outer{ look: Look{ text: kept.as_str() }, n: 1 }
+    o.n = 4
+    println!("{} {}", o.look.text, o.n)
+}

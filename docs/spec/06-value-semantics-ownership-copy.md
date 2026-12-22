@@ -968,6 +968,12 @@ with `sends w to xs` (`DZ0421` without), since the caller's container views it f
 view of the function's own local handed there is `DZ0413`. A container of views frees only its
 array when dropped and reads nothing it holds, so it may be made before the text it views. (D-0136)
 
+**So does a view struct, or an array, a tuple or an optional of views**: what is stored in a part
+of one, `h.text = s`, `row[0] = s`, or either through a `&mut`, is held by the whole from then on,
+and a kill of it ends the whole. A new view replaces the old where no other part can hold one. A
+view copied out, `let first = row[0]`, points where the part did, and outlives the array. A
+function that stores one in what it was lent says `sends s to h`, as for a container.
+
 **A view struct's tie on a view field names what the field views**, not the field. So a method
 returning through it gives a result that outlives the view struct, in whatever the struct was
 made from:

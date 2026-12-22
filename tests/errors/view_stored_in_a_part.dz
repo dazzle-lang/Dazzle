@@ -1,0 +1,106 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0421
+//
+// A view stored in a part of a local, a view struct's field, an array's element, or either of
+// them through a `&mut`, a call or a loop, is held by that local from then on (spec §6.7,
+// T-0911). Each of these compiled and read freed memory, but the last, which stores into its
+// caller's without a `sends`.
+
+struct Name {
+    pub text: String
+}
+
+view struct Look {
+    pub text: &str
+
+    pub fn set(&mut self, s: &str) sends s to self {
+        self.text = s
+    }
+}
+
+view struct Outer {
+    pub look: Look
+    pub n:    i32
+}
+
+fn put(h: &mut Look, s: &str) sends s to h {
+    h.text = s
+}
+
+fn grown() {
+    let mut s = String("abc")
+    let mut h = Look{ text: "" }
+    h.text = s.as_str()
+    s.push_str("a long tail of text to move it")
+    println!("{}", h.text)
+}
+
+fn copied_out() {
+    let mut s = String("abc")
+    let row = [s.as_str(), ""]
+    let first = row[0]
+    let deep = Outer{ look: Look{ text: s.as_str() }, n: 1 }
+    let inner = deep.look.text
+    s.push_str("a long tail of text to move it")
+    println!("{}", first)
+    let mut t = String("abc")
+    let other = Outer{ look: Look{ text: t.as_str() }, n: 1 }
+    let kept = other.look.text
+    t.push_str("a long tail of text to move it")
+    println!("{} {}", kept, inner.byte_len)
+}
+
+fn of_an_inner_block(c: bool) {
+    let mut row = ["", ""]
+    let mut nested = Outer{ look: Look{ text: "" }, n: 1 }
+    let mut by_method = Look{ text: "" }
+    let mut by_call = Look{ text: "" }
+    let mut lent = Look{ text: "" }
+    let mut walked = [Look{ text: "" }, Look{ text: "" }]
+    let mut maybe: Look? = Look{ text: "" }
+    let mut pair = (Look{ text: "" }, 2)
+    if c {
+        let a = Name{ text: String("a") }
+        row[0] = a.text.as_str()
+        let b = Name{ text: String("b") }
+        nested.look.text = b.text.as_str()
+        let d = Name{ text: String("d") }
+        by_method.set(d.text.as_str())
+        let e = Name{ text: String("e") }
+        put(&mut by_call, e.text.as_str())
+        let f = Name{ text: String("f") }
+        let r = &mut lent
+        r.text = f.text.as_str()
+        let g = Name{ text: String("g") }
+        for &mut h in walked {
+            h.text = g.text.as_str()
+        }
+        let i = Name{ text: String("i") }
+        if let &mut h = maybe {
+            h.text = i.text.as_str()
+        }
+        let j = Name{ text: String("j") }
+        pair.0.text = j.text.as_str()
+    }
+    println!("{}", row[0])
+    println!("{}", nested.look.text)
+    println!("{}", by_method.text)
+    println!("{}", by_call.text)
+    println!("{}", lent.text)
+    println!("{}", walked[0].text)
+    if let &h = maybe {
+        println!("{}", h.text)
+    }
+    println!("{}", pair.0.text)
+}
+
+fn unsaid(h: &mut Look, s: &str) {
+    h.text = s
+}
+
+fn main() {
+    grown()
+    copied_out()
+    of_an_inner_block(true)
+    let mut h = Look{ text: "" }
+    unsaid(&mut h, "x")
+}
