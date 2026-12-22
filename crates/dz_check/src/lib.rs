@@ -1177,6 +1177,12 @@ impl TypeTable {
     /// body-less `virtual` with a real one is concrete again.
     pub fn abstract_method(&self, sym: SymbolId) -> Option<(SymbolId, String)> {
         let chain = self.with_bases(sym);
+        // Nearly every type has none, and the ties check asks at every call.
+        let none = |m: &FnSig| m.dispatch != Dispatch::Virtual || m.has_body;
+        if chain.iter().all(|s| self.struct_sig(*s).map_or(true, |s| s.methods.values().all(none)))
+        {
+            return None;
+        }
         let mut seen: Vec<&str> = Vec::new();
         let mut found: Option<(SymbolId, String)> = None;
         for s in &chain {

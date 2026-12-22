@@ -3,6 +3,7 @@
 use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -20,8 +21,30 @@ use crate::ItemSig;
 /// private so that a change cannot go round it.
 #[derive(Clone, Default)]
 pub(crate) struct Sigs {
-    map: HashMap<SymbolId, ItemSig>,
+    map: HashMap<SymbolId, ItemSig, BuildHasherDefault<SymbolHasher>>,
     derived: OnceLock<HashMap<SymbolId, Vec<SymbolId>>>,
+}
+
+/// A symbol is a small number of the compiler's own, asked for at nearly every step, so the
+/// map needs no hash that resists chosen keys.
+#[derive(Default)]
+pub(crate) struct SymbolHasher(u64);
+
+impl Hasher for SymbolHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_u32(u32::from(*b));
+        }
+    }
+
+    fn write_u32(&mut self, n: u32) {
+        // The multiplier spreads the number over the high bits, which the map reads too.
+        self.0 = (self.0.rotate_left(5) ^ u64::from(n)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
 }
 
 impl Sigs {

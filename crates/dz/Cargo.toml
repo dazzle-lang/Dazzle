@@ -28,6 +28,10 @@ dz_driver.workspace = true
 dz_lsp.workspace = true
 serde_json.workspace = true
 
+# Its C does not build for the web, where `dz` runs on what WASI gives.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mimalloc = { version = "0.1.52", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 find-msvc-tools = "0.1.15"
 

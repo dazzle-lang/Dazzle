@@ -1634,7 +1634,7 @@ fn report_kept(
                 fields.push(&k.field);
             }
         }
-        let covers = |t: &&dz_check::TieSig| {
+        let covers = |t: &&&dz_check::TieSig| {
             fields.iter().all(|f| t.paths.iter().any(|p| p.root.name == *f))
         };
         // The narrowest that covers them: with `tie @both = m_a, m_b` declared before `tie

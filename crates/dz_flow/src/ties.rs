@@ -563,7 +563,7 @@ fn rewrites(
     for decl in ties::tie_decls(table, sym) {
         let paths: Vec<_> =
             decl.paths.iter().filter_map(|p| export_steps(table, res, sym, args, p)).collect();
-        match decl.name {
+        match &decl.name {
             Some(_) => {
                 let Some((first, first_ty)) = paths.first() else { continue };
                 for (p, _) in &paths[1..] {
@@ -816,6 +816,72 @@ pub struct CallEffects {
 /// Translate every tie in a signature to the caller. The checker has already validated
 /// the signature, but failures are returned intact for incremental/editor callers.
 pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffects, ties::Error> {
+    call_effects_known(scope, bindings, &Known::default())
+}
+
+/// The canonical paths of one signature's clauses, each worked out once: a call's effects are
+/// asked for at every walk of the call.
+#[derive(Default)]
+pub(crate) struct Known {
+    each: Kept<Rc<[Path]>>,
+    one: Kept<Rc<Path>>,
+}
+
+/// What was worked out for each path of a signature, by where the path is.
+type Kept<T> = RefCell<Vec<(*const dz_ast::TiePath, T)>>;
+
+/// Empty: a clone of the signature has paths of its own, and is cloned to change them.
+impl Clone for Known {
+    fn clone(&self) -> Self {
+        Known::default()
+    }
+}
+
+impl Known {
+    /// [`normalize_each`] of `path` in `scope`, whose signature is the one this is kept with.
+    pub(crate) fn each(
+        &self,
+        scope: &Scope<'_>,
+        path: &dz_ast::TiePath,
+    ) -> Result<Rc<[Path]>, ties::Error> {
+        kept(&self.each, scope, path, || Ok(normalize_each(scope, path)?.into()))
+    }
+
+    /// [`normalize`], as [`Self::each`].
+    pub(crate) fn one(
+        &self,
+        scope: &Scope<'_>,
+        path: &dz_ast::TiePath,
+    ) -> Result<Rc<Path>, ties::Error> {
+        kept(&self.one, scope, path, || Ok(Rc::new(normalize(scope, path)?)))
+    }
+}
+
+fn kept<T: Clone>(
+    known: &Kept<T>,
+    scope: &Scope<'_>,
+    path: &dz_ast::TiePath,
+    find: impl FnOnce() -> Result<T, ties::Error>,
+) -> Result<T, ties::Error> {
+    if let Some((_, found)) = known.borrow().iter().find(|(p, _)| std::ptr::eq(*p, path)) {
+        return Ok(found.clone());
+    }
+    let found = find()?;
+    // Only a clause of the signature itself, which lives as long as `known` does: another
+    // path could be freed, and one with a different meaning made at its address.
+    let sig = scope.sig;
+    let ties = sig.params.iter().filter_map(|p| p.tie.as_ref());
+    if sig.kills.iter().chain(&sig.ret_ties).chain(ties).any(|p| std::ptr::eq(p, path)) {
+        known.borrow_mut().push((path, found.clone()));
+    }
+    Ok(found)
+}
+
+pub(crate) fn call_effects_known(
+    scope: &Scope<'_>,
+    bindings: &Bindings,
+    known: &Known,
+) -> Result<CallEffects, ties::Error> {
     let mut effects = CallEffects {
         kills: Vec::new(),
         result: ReturnTie::None,
@@ -824,7 +890,7 @@ pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffect
         incomplete: false,
     };
     for path in &scope.sig.kills {
-        for named in normalize_each(scope, path)? {
+        for named in known.each(scope, path)?.iter() {
             match named.bind(bindings) {
                 Some(place) => effects.kills.push(Kill { place, clause: Some(path.span) }),
                 None => effects.incomplete = true,
@@ -844,7 +910,7 @@ pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffect
     }
     for param in &scope.sig.params {
         let tied = if let Some(path) = &param.tie {
-            match normalize(scope, path)?.bind(bindings) {
+            match known.one(scope, path)?.bind(bindings) {
                 Some(place) => ParameterTie::Known(place),
                 None => ParameterTie::Unknown,
             }
@@ -857,7 +923,7 @@ pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffect
         let mut places = Vec::new();
         let mut named = 0;
         for (index, path) in scope.sig.ret_ties.iter().enumerate() {
-            for path in normalize_each(scope, path)? {
+            for path in known.each(scope, path)?.iter() {
                 named += 1;
                 if let Some(place) = path.bind(bindings) {
                     places.push(place);

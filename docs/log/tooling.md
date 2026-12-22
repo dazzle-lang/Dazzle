@@ -4493,3 +4493,16 @@ something.
   one. A static library is not built with link-time optimisation, whose objects only one
   compiler could link. A library's build is not reused whole from a record as a program's edit
   is; its objects are.
+
+## Where a check's time goes (T-0775; 2026-12-22)
+
+Asked whether lexing and parsing allocate too much, a profile said they are 4% of a check and
+ownership 65%. Two causes, both of work done again: Windows' allocator under a compiler that
+clones small values all the time, answered by mimalloc, and the ties check resolving the same
+signature at every question about a call, answered by keeping a call's signature and its
+canonical paths for the walk. `Known` keys a path by its address and keeps only paths of the
+signature it is stored in, since any other could be freed and its address used again.
+
+A `perf` for Windows needs an administrator, so the profile came from a thread in `dz` that
+stopped the main one every 0.7 ms and read its stack with `RtlVirtualUnwind`, the addresses
+named afterwards by `llvm-symbolizer`. It was 60 lines and is not kept.

@@ -1395,12 +1395,12 @@ impl Walker<'_> {
 
     /// The type of `ty`'s field `name`, which the path's namer must be able to see.
     fn field(&self, ty: &Ty, name: &str, span: Span) -> Result<Ty, Error> {
-        let n = crate::type_name(self.res, ty.peeled());
+        let n = || crate::type_name(self.res, ty.peeled());
         let Ty::Named { sym, args } = ty.peeled() else {
             return Err(error(
                 codes::TIE_PATH_UNRESOLVED,
                 span,
-                format!("`{n}` has no fields"),
+                format!("`{}` has no fields", n()),
                 "no field to name",
                 "a tie path goes through a struct's fields (spec §6.7)",
             ));
@@ -1410,7 +1410,7 @@ impl Walker<'_> {
             return Err(error(
                 codes::TIE_PATH_UNRESOLVED,
                 span,
-                format!("`{n}` has no field `{name}`"),
+                format!("`{}` has no field `{name}`", n()),
                 "no such field",
                 "a tie path goes through a struct's fields (spec §6.7)",
             ));
@@ -1465,7 +1465,6 @@ impl Walker<'_> {
         span: Span,
         depth: usize,
     ) -> Result<Vec<(Ty, Option<String>)>, Error> {
-        let n = crate::type_name(self.res, ty.peeled());
         let mut found = Vec::new();
         if let Ty::Named { sym, args } = ty.peeled() {
             for t in tie_decls(self.table, *sym).iter().filter(|t| t.name.as_deref() == Some(name))
@@ -1479,6 +1478,7 @@ impl Walker<'_> {
             }
         }
         if found.is_empty() {
+            let n = crate::type_name(self.res, ty.peeled());
             return Err(error(
                 codes::TIE_PATH_UNRESOLVED,
                 span,
@@ -1731,13 +1731,13 @@ fn fn_types(
 
 /// The `tie` declarations of `sym` and of the types it inherits from, its own first. A
 /// base's paths start at fields the derived type has too (spec §7.3).
-pub fn tie_decls(table: &TypeTable, sym: SymbolId) -> Vec<TieSig> {
+pub fn tie_decls(table: &TypeTable, sym: SymbolId) -> Vec<&TieSig> {
     let mut out = Vec::new();
     let mut at = Some(sym);
     // A cycle of bases is reported elsewhere; the bound keeps this from following one.
     for _ in 0..64 {
         let Some(s) = at.and_then(|a| table.struct_sig(a)) else { break };
-        out.extend(s.ties.iter().cloned());
+        out.extend(&s.ties);
         at = s.base;
     }
     out

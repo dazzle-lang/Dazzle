@@ -4,7 +4,10 @@
 //! For `&xs[i]` these differ: the target is `xs[*]`, but its address is in `xs@items`.
 //! A later view of the element's owned allocation follows the target, not that address.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use dz_ast::TiePath;
 use dz_check::{FnSig, ItemSig, TypeTable};
@@ -820,6 +823,8 @@ struct Analysis<'a> {
     /// The `Guarded` nodes through which this body may write an `Rc`'s value, with the
     /// `Rc` type (T-0544): read only where a `parallel for`'s pass is walked.
     rc_guard_writes: HashMap<ExprId, Option<Ty>>,
+    /// What [`Self::signature`] found for each call.
+    signatures: RefCell<HashMap<ExprId, Option<Rc<Signature>>>>,
     /// Inside a call to a C or C++ function, whose header says nothing of what it keeps or
     /// kills: what the walk cannot follow there is the recipe's to vouch for (spec §1.1, §15.1).
     foreign: bool,
@@ -1196,6 +1201,7 @@ fn analyse_assuming(
         guards_kept: HashSet::new(),
         passes: Vec::new(),
         rc_guard_writes: HashMap::new(),
+        signatures: RefCell::default(),
         foreign: false,
     };
     if cx.assumed.writes.is_some() {
@@ -2103,8 +2109,7 @@ impl Analysis<'_> {
             births = None;
         }
         if !in_std {
-            let signature =
-                call_signature(self.body, callee, args, expression, self.table, self.res);
+            let signature = self.signature(callee, args, expression);
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
                 if signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false)) {
                     reached.extend(self.table.handles_reached(self.body.ty(*recv)));
@@ -2216,9 +2221,9 @@ impl Analysis<'_> {
             if let (Some(value), Callee::Method { .. } | Callee::BaseMethod { .. }) =
                 (&recv, callee)
             {
-                let writes =
-                    call_signature(self.body, callee, args, expression, self.table, self.res)
-                        .map_or(true, |s| s.sig.takes_self != Some(false));
+                let writes = self
+                    .signature(callee, args, expression)
+                    .map_or(true, |s| s.sig.takes_self != Some(false));
                 if writes {
                     let origins =
                         if value.places.is_empty() { &value.views } else { &value.places };
@@ -2314,9 +2319,7 @@ impl Analysis<'_> {
         if self.regions.is_some() {
             self.region_clauses(callee, args, &values, expression);
         }
-        if let Some(signature) =
-            call_signature(self.body, callee, args, expression, self.table, self.res)
-        {
+        if let Some(signature) = self.signature(callee, args, expression) {
             if !signature.sig.lends.is_empty() {
                 let recv_at = match callee {
                     Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
@@ -2412,6 +2415,7 @@ impl Analysis<'_> {
                     self_ty: None,
                     owner: None,
                     which: Which::Plain,
+                    known: super::Known::default(),
                 };
                 // The type's `lends` is the call's, as a named function's is (§22.12).
                 if !signature.sig.lends.is_empty() {
@@ -2462,7 +2466,7 @@ impl Analysis<'_> {
                 }
                 out
             };
-        let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
+        let signature = self.signature(callee, args, expression);
         // The callee grows an input only where its `kills` clause says, growing killing
         // `@items` (§6.7), and a clause is the most it may kill (T-0137): `age(&mut w.units)`
         // that kills nothing grows nothing, however its parameter's type could grow
@@ -3032,25 +3036,43 @@ impl Analysis<'_> {
         }
     }
 
+    /// [`call_signature`] of the call `expression`, worked out once: a call is asked for it
+    /// several times, and walked again for each pass over the loops it is in.
+    fn signature(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+    ) -> Option<Rc<Signature>> {
+        if let Some(known) = self.signatures.borrow().get(&expression) {
+            return known.clone();
+        }
+        let found = call_signature(self.body, callee, args, expression, self.table, self.res);
+        let found = found.map(Rc::new);
+        self.signatures.borrow_mut().insert(expression, found.clone());
+        found
+    }
+
     fn signature_at(
         &self,
         callee: &Callee,
         args: &[ExprId],
         expression: ExprId,
-    ) -> Option<Signature> {
-        if let Some(s) = call_signature(self.body, callee, args, expression, self.table, self.res) {
+    ) -> Option<Rc<Signature>> {
+        if let Some(s) = self.signature(callee, args, expression) {
             return Some(s);
         }
         let Callee::Value(value) = callee else { return None };
         let Ty::Fn { params, ret, kills, .. } = self.body.ty(*value) else { return None };
-        Some(Signature {
+        Some(Rc::new(Signature {
             sig: dz_check::ties::fn_type_sig(params, ret, kills),
             module: self.module(),
             name: "the function value".into(),
             self_ty: None,
             owner: None,
             which: Which::Plain,
-        })
+            known: super::Known::default(),
+        }))
     }
 
     /// The module this body is in, which a function type's clause is read in.
@@ -3128,7 +3150,7 @@ impl Analysis<'_> {
         args: &[Value],
         broad: bool,
     ) -> Option<Vec<Origin>> {
-        let normalized = super::normalize(scope, path).ok()?;
+        let normalized = signature.known.one(scope, path).ok()?;
         let (root_ty, input) = match normalized.root {
             dz_check::ties::Root::SelfValue => (signature.self_ty.clone()?, recv?),
             dz_check::ties::Root::Param(i) => {
@@ -3352,7 +3374,7 @@ impl Analysis<'_> {
                                 // anywhere under it too, whatever the signature says it is
                                 // in relative to that input (T-0324).
                                 let root = match path {
-                                    Some(p) => super::normalize(&scope, p).ok().map(|n| n.root),
+                                    Some(p) => signature.known.one(&scope, p).ok().map(|n| n.root),
                                     None if bindings.receiver.as_ref() == Some(place) => {
                                         Some(dz_check::ties::Root::SelfValue)
                                     }
@@ -3432,7 +3454,7 @@ impl Analysis<'_> {
                                 // an exact place: its method may return anything under that
                                 // place, an element of the list it views say (T-0461).
                                 let whole = path.map_or(true, |p| {
-                                    super::normalize(&scope, p).is_ok_and(|n| n.steps.is_empty())
+                                    signature.known.one(&scope, p).is_ok_and(|n| n.steps.is_empty())
                                 });
                                 if let Some(held) = whole
                                     .then(|| self.what_it_views(&Origin::at(place.clone())))
@@ -3720,10 +3742,10 @@ impl Analysis<'_> {
         // The callee's `kills` paths in its own frame, worked out once for the call: each
         // kill below asks of each of them for each input, and resolving one is most of what
         // a call costs this walk (T-0291). One that does not resolve names nothing.
-        let kill_paths: Vec<super::Path> = if kills.is_empty() {
+        let kill_paths: Vec<Rc<super::Path>> = if kills.is_empty() {
             Vec::new()
         } else {
-            signature.sig.kills.iter().filter_map(|p| super::normalize(&scope, p).ok()).collect()
+            signature.sig.kills.iter().filter_map(|p| signature.known.one(&scope, p).ok()).collect()
         };
         for exact in kills {
             // The input the clause names this kill through. Where that input may be anywhere
@@ -7470,6 +7492,8 @@ pub(super) struct Signature {
     pub(super) owner: Option<SymbolId>,
     /// With `owner` and `name`, the body a call of it runs.
     pub(super) which: Which,
+    /// The canonical paths of `sig`'s clauses.
+    known: super::Known,
 }
 
 impl Signature {
@@ -7480,7 +7504,7 @@ impl Signature {
         scope: &dz_check::ties::Scope<'_>,
         bindings: &Bindings,
     ) -> Result<super::CallEffects, dz_check::ties::Error> {
-        super::call_effects(scope, bindings)
+        super::call_effects_known(scope, bindings, &self.known)
     }
 
     pub(super) fn scope<'a>(
@@ -7540,6 +7564,7 @@ pub(super) fn body_signature(
                 self_ty: body.params.first().map(|l| body.local(*l).ty.clone()),
                 owner: Some(*owner),
                 which: Which::Ctor(*index),
+                known: super::Known::default(),
             });
         }
         BodyOwner::Copy(owner) => {
@@ -7558,6 +7583,7 @@ pub(super) fn body_signature(
                     _ => None,
                 },
                 which: Which::Impl(*at),
+                known: super::Known::default(),
             });
         }
         // A closure's signature is its parameters, its captures first, and no clause: it
@@ -7587,6 +7613,7 @@ pub(super) fn body_signature(
                 self_ty: None,
                 owner: None,
                 which: Which::Plain,
+                known: super::Known::default(),
             });
         }
         _ => return None,
@@ -7599,6 +7626,7 @@ pub(super) fn body_signature(
         self_ty: self_local.map(|l| l.ty.peeled().clone()),
         owner: self_local.map(|_| home),
         which: Which::Plain,
+        known: super::Known::default(),
         // A body reads its own signature unsubstituted, where `call_effects` already
         // leaves a `T` result unknown.
     })
@@ -7697,10 +7725,11 @@ pub(super) fn call_signature(
     table: &TypeTable,
     res: &Resolution,
 ) -> Option<Signature> {
-    let (mut sig, home, self_ty, name, type_args, method_args) = match callee {
+    let (sig, home, self_ty, name, type_args, method_args) = match callee {
         Callee::Fn { sym, type_args } => {
             let ItemSig::Fn(sig) = table.get(*sym)? else { return None };
-            (sig.clone(), *sym, None, res.symbol(*sym).name.clone(), Vec::new(), type_args.clone())
+            let name = res.symbol(*sym).name.clone();
+            (Cow::Borrowed(sig), *sym, None, name, Vec::new(), type_args.clone())
         }
         Callee::Method { recv, owner, name, method_args } => {
             let recv_ty = body.ty(*recv).peeled();
@@ -7721,11 +7750,12 @@ pub(super) fn call_signature(
                                 _ => None,
                             },
                             which: Which::Impl(index as u32),
+                            known: super::Known::default(),
                         });
                     }
                 }
             }
-            let sig = table.methods_sig(*owner)?.methods.get(name)?.clone();
+            let sig = Cow::Borrowed(table.methods_sig(*owner)?.methods.get(name)?);
             let type_args = match recv_ty {
                 Ty::Named { sym, args } => table.args_as(*sym, args, *owner),
                 _ => Vec::new(),
@@ -7739,7 +7769,7 @@ pub(super) fn call_signature(
                 _ => Vec::new(),
             };
             (
-                table.methods_sig(*owner)?.methods.get(name)?.clone(),
+                Cow::Borrowed(table.methods_sig(*owner)?.methods.get(name)?),
                 *owner,
                 Some(recv_ty.clone()),
                 name.clone(),
@@ -7748,7 +7778,7 @@ pub(super) fn call_signature(
             )
         }
         Callee::Assoc { owner, type_args, name, method_args } => (
-            table.methods_sig(*owner)?.methods.get(name)?.clone(),
+            Cow::Borrowed(table.methods_sig(*owner)?.methods.get(name)?),
             *owner,
             None,
             name.clone(),
@@ -7774,11 +7804,12 @@ pub(super) fn call_signature(
                             _ => None,
                         },
                         which: Which::Impl(index as u32),
+                        known: super::Known::default(),
                     });
                 }
             }
             (
-                table.methods_sig(*trait_sym)?.methods.get(name)?.clone(),
+                Cow::Borrowed(table.methods_sig(*trait_sym)?.methods.get(name)?),
                 *trait_sym,
                 Some(self_ty.clone()),
                 name.clone(),
@@ -7791,9 +7822,9 @@ pub(super) fn call_signature(
         // as a function returning it would (spec §6.7).
         Callee::Ctor { owner, index } => (
             {
-                let mut sig = table.struct_sig(*owner)?.ctors.get(*index)?.clone();
+                let mut sig = Cow::Borrowed(table.struct_sig(*owner)?.ctors.get(*index)?);
                 if table.is_view_struct(*owner) {
-                    sig.ret = body.ty(expression).clone();
+                    sig.to_mut().ret = body.ty(expression).clone();
                 }
                 sig
             },
@@ -7824,7 +7855,7 @@ pub(super) fn call_signature(
         .zip(type_args)
         .collect::<HashMap<_, _>>();
     map.extend(sig.generics.iter().map(|p| p.param.id).zip(method_args));
-    sig = substitute_signature(&sig, &map, self_ty.as_ref());
+    let sig = substitute_signature(&sig, &map, self_ty.as_ref());
     let which = match callee {
         Callee::Ctor { index, .. } => Which::Ctor(*index),
         _ => Which::Plain,
@@ -7836,6 +7867,7 @@ pub(super) fn call_signature(
         self_ty,
         owner: Some(home),
         which,
+        known: super::Known::default(),
     })
 }
 
@@ -7876,7 +7908,7 @@ fn result_roots(
             .sig
             .ret_ties
             .iter()
-            .filter_map(|path| super::normalize(scope, path).ok())
+            .filter_map(|path| signature.known.one(scope, path).ok())
             .filter(|path| path.steps.is_empty())
             .map(|path| path.root)
             .collect();
@@ -7919,7 +7951,7 @@ fn logical_result(
     place: &Place,
 ) -> Place {
     let Some(path) = path else { return place.clone() };
-    let Ok(path) = super::normalize(scope, path) else { return place.clone() };
+    let Ok(path) = signature.known.one(scope, path) else { return place.clone() };
     let Some(mut target) = bindings.get(path.root) else { return place.clone() };
     let mut ty = match path.root {
         dz_check::ties::Root::SelfValue => signature.self_ty.clone().unwrap_or(Ty::Error),
@@ -7927,7 +7959,7 @@ fn logical_result(
         dz_check::ties::Root::Static(sym) => super::static_ty(scope.table, sym),
     };
     let mut storage_owner = None;
-    for step in path.steps {
+    for step in path.steps.iter().cloned() {
         match &step {
             Step::Field(name) => {
                 let owner = ty.clone();
@@ -7990,6 +8022,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
                     _ => None,
                 },
                 which: Which::Impl(index as u32),
+                known: super::Known::default(),
                 // `index` returns a reference, which elides whatever its type.
             });
         }
@@ -8002,6 +8035,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
         self_ty: Some(recv.clone()),
         owner: Some(trait_sym),
         which: Which::Plain,
+        known: super::Known::default(),
     })
 }
 

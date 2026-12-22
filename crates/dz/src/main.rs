@@ -28,6 +28,12 @@ mod wrap;
 use dz_project::Optimize;
 use dz_span::{FileId, SourceMap};
 
+/// The compiler makes and drops small values all the time, and this takes a quarter off a
+/// check on Windows, whose own allocator is slow at it (T-0775).
+#[cfg(not(target_family = "wasm"))]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const USAGE: &str = "\
 dz — the Dazzle compiler
 
