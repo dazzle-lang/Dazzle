@@ -1,0 +1,9 @@
+[module]
+name    = "generic_arrays"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,121 @@
+// A `^T` indexed in a generic body steps by whole `T`s, also in the instance where `T` is an
+// array, which `p[i]` could also mean an element of (T-0787): a map and a deque of arrays lost
+// what they were given, and `take` and `replace` of an array did not build. A pointer written
+// `^[N]T` is still indexed as its array.
+
+fn row(i: i32) -> [16]f32 {
+    let mut m: [16]f32
+    for k in 0..16 {
+        m[k] = (i * 100 + k as i32) as f32
+    }
+    return m
+}
+
+fn wrong(r: &[16]f32, i: i32) -> i32 {
+    let mut bad = 0
+    for k in 0..16 {
+        if r[k] != (i * 100 + k as i32) as f32 {
+            bad += 1
+        }
+    }
+    return bad
+}
+
+fn swap_through<T>(p: ^mut T, i: usize, j: usize) kills p[*] {
+    unsafe {
+        let a = move_out(p[i])
+        let b = move_out(p[j])
+        construct(p[i], b)
+        construct(p[j], a)
+    }
+}
+
+fn a_map() {
+    let mut m = HashMap<i32, [16]f32>()
+    for i in 0..8 {
+        m.insert(i, row(i))
+    }
+    let mut bad = 0
+    for i in 0..8 {
+        if let &r = m.get(&i) {
+            bad += wrong(r, i)
+        } else {
+            println!("no {}", i)
+        }
+    }
+    println!("map: {} of 128 wrong", bad)
+
+    let mut short = HashMap<i32, [2]i32>()
+    for i in 0..40 {
+        short.insert(i, [i * 2, i * 3])
+    }
+    let mut sum = 0
+    for i in 0..40 {
+        if let &v = short.get(&i) {
+            sum += v[0] + v[1]
+        }
+    }
+    println!("short map: {} {}", short.len(), sum)
+}
+
+fn a_deque() {
+    let mut d = Deque<[2]i32>()
+    for i in 0..20 {
+        d.push_back([i, i + 1])
+        if i % 3 == 0 {
+            d.push_front([-i, i])
+        }
+    }
+    let mut sum = 0
+    while d.len() > 0 {
+        let v = d.pop_front() or break
+        sum = sum * 3 % 10007 + v[0] - v[1]
+    }
+    println!("deque: {}", sum)
+}
+
+fn owners() {
+    let mut m = HashMap<i32, [2]String>()
+    for i in 0..12 {
+        m.insert(i, [format!("a name long enough for the heap {}", i), String("b")])
+    }
+    let gone = m.remove(&3)
+    if let &g = gone {
+        println!("owners: {} | {}", g[0], g[1])
+    }
+    if let &v = m.get(&11) {
+        println!("owners: {} | {}, {} left", v[0], v[1], m.len())
+    }
+}
+
+fn taking() {
+    let mut a = [1, 2, 3]
+    let was = take(&mut a)
+    println!("take: {} {} {}, {} {}", was[0], was[1], was[2], a[0], a[2])
+    let old = replace(&mut a, [7, 8, 9])
+    println!("replace: {} {}, {} {}", old[0], old[2], a[0], a[2])
+    let mut names = [String("one, long enough to be on the heap"), String("two")]
+    let first = take(&mut names)
+    println!("take: {} {} [{}]", first[0], first[1], names[0])
+}
+
+fn by_hand() {
+    let mut rows = [[1, 2], [3, 4], [5, 6]]
+    let first: ^mut [2]i32 = &mut rows[0]
+    swap_through<[2]i32>(first, 0, 2)
+    println!("swap: {} {} {} {}", rows[0][0], rows[0][1], rows[2][0], rows[2][1])
+    // Written as a pointer to an array, it is the array's element.
+    let p: ^mut [2]i32 = &mut rows[1]
+    unsafe {
+        p[1] = 40
+        println!("pointer to an array: {} {}", p[0], p[1])
+    }
+}
+
+fn main() {
+    a_map()
+    a_deque()
+    owners()
+    taking()
+    by_hand()
+}

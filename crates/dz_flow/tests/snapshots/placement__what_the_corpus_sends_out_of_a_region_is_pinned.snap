@@ -39,6 +39,9 @@ tests/run/files
   src/main.dz:67:9 String  heap: not kept by `let`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
+tests/run/generic_arrays
+  src/main.dz:80:22 String  heap: stored in `m` on every pass of a loop
+  src/main.dz:80:72 String  heap: stored in `m` on every pass of a loop
 tests/run/handle_upcast
   src/main.dz:74:13 Rc<Button>  heap: a `Weak` can outlive the scope
   src/main.dz:77:16 Rc<UiElement>  heap: a `Weak` can outlive the scope
@@ -406,4 +409,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-215 programs, 34 importing C++ or fetching with git left out
+216 programs, 34 importing C++ or fetching with git left out

@@ -494,9 +494,8 @@ milestones' open tasks come after.
 - **[T-0837](tasks/T-0837-writing-optional-payload-ends-reference-it.md)** Writing an optional's payload ends the reference it was written through · bug, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
 
-## M6 — Generics + traits + monomorphization (3 open)
+## M6 — Generics + traits + monomorphization (2 open)
 
-- **[T-0787](tasks/T-0787-hashmap-deque-lose-array-values-take.md)** `HashMap` and `Deque` lose array values, and `take` on an array does not build · bug, codegen
 - **[T-0838](tasks/T-0838-drop-clone-through-bound-end-in.md)** `drop` and `clone` through a bound end in "a gap in the compiler" · bug, checker
 - **[T-0844](tasks/T-0844-some-small-programs-take-compiler-minutes.md)** Some small programs take the compiler minutes or all memory · bug, generics
 

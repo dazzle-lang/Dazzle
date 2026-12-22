@@ -5192,7 +5192,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::Index { base, index } => {
                 let (base, index) = (*base, *index);
-                self.index(base, index)
+                self.index(e, base, index)
             }
             ExprKind::SliceRange { base, start, end } => {
                 let (base, start, end) = (*base, *start, *end);
@@ -5742,8 +5742,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         member
     }
 
-    fn index(&mut self, base: ExprId, index: ExprId) -> Expr {
+    fn index(&mut self, e: ExprId, base: ExprId, index: ExprId) -> Expr {
         let bty = self.ty(base).clone();
+        let steps = self.body.steps_by_pointee(e, base);
         let b = self.expr(base);
         let i = self.expr(index);
         let span = self.body.expr(base).span;
@@ -5778,8 +5779,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 );
                 Expr::Index(Box::new(s.field("ptr")), Box::new(checked))
             }
-            // A pointer to an array is indexed as the array is, through it.
-            Ty::Ptr { inner, .. } if matches!(**inner, Ty::Array { .. }) => {
+            // A pointer to an array is indexed as the array is, through it; not the `^T` of a
+            // generic body whose `T` is an array here, which is the `i`-th array (T-0787).
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }
+                if !steps && matches!(**inner, Ty::Array { .. }) =>
+            {
                 let Ty::Array { len, .. } = &**inner else { unreachable!() };
                 let checked = Expr::call(
                     "dz_index",

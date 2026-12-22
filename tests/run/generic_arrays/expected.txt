@@ -1,0 +1,10 @@
+map: 0 of 128 wrong
+short map: 40 3900
+deque: -7964
+owners: a name long enough for the heap 3 | b
+owners: a name long enough for the heap 11 | b, 11 left
+take: 1 2 3, 0 0
+replace: 0 0, 7 9
+take: one, long enough to be on the heap two []
+swap: 5 6 1 2
+pointer to an array: 3 40

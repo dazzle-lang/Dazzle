@@ -294,6 +294,17 @@ impl Body {
         arms.is_empty() || !matches!(self.ty(subject).peeled(), Ty::Named { .. })
     }
 
+    /// Whether the [`ExprKind::Index`] `e` of the pointer `base` is the `i`-th of what it
+    /// points at, rather than an element of the one array it points at. The checker chose,
+    /// and the type it gave `e` says which: `p[i]` on a `^mut T` stays a `T` in the instance
+    /// where `T` is `[16]f32`, though there `p` reads as a pointer to an array (T-0787).
+    pub fn steps_by_pointee(&self, e: ExprId, base: ExprId) -> bool {
+        match self.ty(base).peeled_refs() {
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => *self.ty(e) == **inner,
+            _ => false,
+        }
+    }
+
     /// The value nothing holds that `e` is a part of, with the path to the part:
     /// `make().pair.0` is `[pair, 0]` of `make()`. `None` where `e` is a whole value, a part
     /// of a local, an element or a `static`, or is reached through a pointer.
@@ -625,6 +636,8 @@ pub enum ExprKind {
         base: ExprId,
         index: usize,
     },
+    /// `xs[i]` on an array or a slice, or on a pointer. On a `^T` it is the `i`-th `T`, and on
+    /// a `^[N]T` written so it is the array's element: [`Body::steps_by_pointee`] says which.
     Index {
         base: ExprId,
         index: ExprId,
