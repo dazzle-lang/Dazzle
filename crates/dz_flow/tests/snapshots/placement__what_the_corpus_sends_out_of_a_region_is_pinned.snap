@@ -233,6 +233,48 @@ tests/run/process
   src/main.dz:14:29 Process::env  heap: used by an operator
   src/main.dz:15:26 Process::env  heap: used by an operator
   src/main.dz:16:23 Process::env  heap: taken out by `if let`
+tests/run/rc_drops_beside_a_view
+  src/main.dz:17:23 List<String>  heap: assigned to `w.names`, which is not a local of this body nor a field of one
+  src/main.dz:30:19 List<String>  heap: assigned to `w.names`, which is not a local of this body nor a field of one
+  src/main.dz:92:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:92:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:95:22 String  heap: passed to `w.names.push`
+  src/main.dz:103:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:103:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:108:22 String  heap: passed to `w.names.push`
+  src/main.dz:116:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:116:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:121:22 String  heap: passed to `w.names.push`
+  src/main.dz:129:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:129:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:134:22 String  heap: passed to `w.names.push`
+  src/main.dz:142:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:142:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:147:22 String  heap: passed to `w.names.push`
+  src/main.dz:155:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:155:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:160:22 String  heap: passed to `w.names.push`
+  src/main.dz:170:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:170:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:173:22 String  heap: passed to `w.names.push`
+  src/main.dz:182:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:182:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:187:22 String  heap: passed to `w.names.push`
+  src/main.dz:198:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:198:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:205:22 String  heap: passed to `w.names.push`
+  src/main.dz:216:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:216:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:220:22 String  heap: passed to `w.names.push`
+  src/main.dz:228:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:228:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:233:22 String  heap: passed to `w.names.push`
+  src/main.dz:243:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:243:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:248:22 String  heap: passed to `w.names.push`
+  src/main.dz:257:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:257:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:262:22 String  heap: passed to `w.names.push`
 tests/run/rc_guards
   src/main.dz:30:29 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:104:17 Rc<Texture>  heap: a `Weak` can outlive the scope
@@ -501,4 +543,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-224 programs, 34 importing C++ or fetching with git left out
+225 programs, 34 importing C++ or fetching with git left out

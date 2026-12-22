@@ -1,0 +1,371 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// What a `drop` writes through a handle ends the views of that value, wherever the value holding it
+// is dropped (spec §14.5, T-0795): a scope's end, `let _ =`, an assignment, `none` and `null`, a
+// temporary, a part of a tuple, an array or a union, a `break`, a `continue` and a `defer`. Each
+// function printed a string that was freed.
+
+struct World {
+    pub names: List<String>
+    pub item:  D?
+    pub other: List<String>
+}
+
+struct D {
+    pub world: Weak<World>
+}
+
+impl Drop for D {
+    fn drop(&mut self) {
+        if let &mut w = self.world {
+            w.names = List<String>()
+        }
+    }
+}
+
+fn made(world: &Weak<World>) -> D {
+    return D{ world: world.clone() }
+}
+
+fn made_list(world: &Weak<World>) -> List<D> {
+    let mut ds = List<D>()
+    ds.push(made(world))
+    return ds
+}
+
+fn eat(d: D) {
+    let _ = d
+}
+
+fn keep(_d: &D) {}
+
+fn toss<T>(value: T) {
+    let _ = value
+}
+
+union Held {
+    One { d: D }
+    Nothing {}
+}
+
+fn let_underscore() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let _ = d
+        println!("{}", first)
+    }
+}
+
+fn inner_scope() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            let d = D{ world: back.clone() }
+            keep(&d)
+        }
+        println!("{}", first)
+    }
+}
+
+fn optional_none() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut o: D? = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        o = none
+        println!("{}", first)
+    }
+}
+
+fn assigned() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        d = D{ world: null }
+        println!("{}", first)
+    }
+}
+
+fn list_new() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        ds = List<D>()
+        println!("{}", first)
+    }
+}
+
+fn last_rc() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut rc = Rc<D>(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        rc = null
+        println!("{}", first)
+    }
+}
+
+fn a_box() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut bx = Box<D>(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        bx = null
+        println!("{}", first)
+    }
+}
+
+fn param() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        eat(d)
+        println!("{}", first)
+    }
+}
+
+fn temporary() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            keep(&made(&back))
+        }
+        println!("{}", first)
+    }
+}
+
+fn temporary_part() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        println!("{}", made_list(&back).len())
+        println!("{}", first)
+    }
+}
+
+fn statement() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        made(&back)
+        println!("{}", first)
+    }
+}
+
+fn break_out() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        for i in 0..2 {
+            let d = D{ world: back.clone() }
+            keep(&d)
+            if i == 0 {
+                break
+            }
+        }
+        println!("{}", first)
+    }
+}
+
+fn maybe_moved() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            let e = d
+            if w.other.len() > 3 {
+                eat(e)
+            }
+        }
+        println!("{}", first)
+    }
+}
+
+fn destroyed() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            let t = (d, 1)
+            keep(&t.0)
+        }
+        println!("{}", first)
+    }
+}
+
+fn field_none() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        w.item = D{ world: back.clone() }
+        w.item = none
+        println!("{}", first)
+    }
+}
+
+fn owned_for() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        for &d in made_list(&back) {
+            keep(&d)
+        }
+        println!("{}", first)
+    }
+}
+
+fn in_a_tuple() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let t = (d, 1)
+        let _ = t
+        println!("{}", first)
+    }
+}
+
+fn in_an_array() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            let xs = [made(&back), made(&back)]
+            keep(&xs[0])
+        }
+        println!("{}", first)
+    }
+}
+
+fn in_a_union() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        {
+            let u = Held::One{ d: made(&back) }
+            switch &u {
+                case One(&o) {
+                    keep(&o.d)
+                }
+                case Nothing {}
+            }
+        }
+        println!("{}", first)
+    }
+}
+
+fn deferred() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        for i in 0..2 {
+            defer eat(made(&back))
+            println!("{}", i)
+        }
+        println!("{}", first)
+    }
+}
+
+fn continued() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        for i in 0..2 {
+            let d = made(&back)
+            if i == 0 {
+                continue
+            }
+            keep(&d)
+        }
+        println!("{}", first)
+    }
+}
+
+fn generic() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let d = D{ world: back.clone() }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        toss(d)
+        println!("{}", first)
+    }
+}
+
+fn main() {
+    let_underscore()
+    inner_scope()
+    optional_none()
+    assigned()
+    list_new()
+    last_rc()
+    a_box()
+    param()
+    temporary()
+    temporary_part()
+    statement()
+    break_out()
+    maybe_moved()
+    destroyed()
+    field_none()
+    owned_for()
+    in_a_tuple()
+    in_an_array()
+    in_a_union()
+    deferred()
+    continued()
+    generic()
+}

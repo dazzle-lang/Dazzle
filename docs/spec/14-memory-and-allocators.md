@@ -805,8 +805,15 @@ The last is needed because a function lent an `Rc` through `&` may clone it and 
 through the clone, or write through one it keeps in a `#[thread_local]` static. So the
 compiler works out from the bodies, over the whole program, which `Rc` values each function
 writes, itself or through what it calls, drops or is given to call. Nothing is written for
-it, and `std`'s own functions write none. What dies is what the value owns, as when one field
-is written: a view of a plain field stays. (D-0162)
+it. What dies is what the value owns, as when one field is written: a view of a plain field
+stays. (D-0162)
+
+**Code that no line calls counts too.** Wherever a value is dropped, at a scope's end, by an
+assignment, as a temporary, what its `drop` writes this way ends views there, and so do the
+`drop`s of its fields and elements. `std`'s own functions write no `Rc`'s value, but they run what the
+program wrote for a type they are given: `ds.clear()` its `drop`, `ks.contains(&k)` its `eq`, a map
+its `hash`, a copy its `clone`, `println!` its `format`. A method that runs none of these on it,
+`ds.len()`, ends nothing.
 
 ```dz error=DZ0413
 struct Unit {

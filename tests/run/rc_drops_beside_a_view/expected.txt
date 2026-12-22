@@ -1,0 +1,17 @@
+a long enough string for the heap
+1
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap
+true 1
+a long enough string for the heap
+0 false
+a long enough string for the heap
+1
+a long enough string for the heap
+a long enough string for the heap
+a long enough string for the heap

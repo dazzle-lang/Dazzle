@@ -1,0 +1,313 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// `std` runs what the program wrote for a type it is given, and what that writes through a handle
+// ends the views of that value (spec §14.5, T-0796): `drop` for an element a container lets go,
+// `eq` for `contains`, `hash` for a map, `clone` for a list's copy, `format` for printing. Each
+// function printed a string that was freed.
+
+struct World {
+    pub names: List<String>
+    pub item:  D?
+    pub other: List<String>
+}
+
+struct D {
+    pub world: Weak<World>
+}
+
+impl Drop for D {
+    fn drop(&mut self) {
+        if let &mut w = self.world {
+            w.names = List<String>()
+        }
+    }
+}
+
+struct K {
+    pub world: Weak<World>
+    pub n:     i32
+}
+
+fn wipe(k: &K) {
+    let mut c = k.world.clone()
+    if let &mut w = c {
+        w.names = List<String>()
+    }
+}
+
+impl Eq for K {
+    fn eq(&self, rhs: &Self) -> bool {
+        wipe(&self)
+        return self.n == rhs.n
+    }
+}
+
+impl Hash for K {
+    fn hash(&self) -> u64 {
+        wipe(&self)
+        return self.n.hash()
+    }
+}
+
+impl Clone for K {
+    fn clone(&mut self, other: &Self) {
+        wipe(other)
+        self.n = other.n
+    }
+}
+
+impl Format for K {
+    fn format(&self, f: &mut Formatter) {
+        wipe(&self)
+        f.write_str("k")
+    }
+}
+
+fn made(world: &Weak<World>) -> D {
+    return D{ world: world.clone() }
+}
+
+fn list_clear() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        ds.clear()
+        println!("{}", first)
+    }
+}
+
+fn list_truncate() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        ds.truncate(0)
+        println!("{}", first)
+    }
+}
+
+fn list_pop_dropped() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let _ = ds.pop()
+        println!("{}", first)
+    }
+}
+
+fn contains() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let same = ks.contains(&b)
+        println!("{}", same)
+        println!("{}", first)
+    }
+}
+
+fn eq_operator() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let same = ks[0] == b
+        println!("{}", same)
+        println!("{}", first)
+    }
+}
+
+fn map_insert() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    let mut m = HashMap<K, i32>()
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        m.insert(b, 1)
+        println!("{}", first)
+    }
+}
+
+fn map_get() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    let mut m = HashMap<K, i32>()
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        println!("{}", m.contains(&b))
+        println!("{}", first)
+    }
+}
+
+fn list_clone() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let c = ks.clone()
+        println!("{}", c.len())
+        println!("{}", first)
+    }
+}
+
+fn clone() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let c = b.clone()
+        println!("{}", c.n)
+        println!("{}", first)
+    }
+}
+
+fn print() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        println!("{}", b)
+        println!("{}", first)
+    }
+}
+
+fn map_values() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    let mut m = HashMap<i32, D>()
+    m.insert(1, D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        m.clear()
+        println!("{}", first)
+    }
+}
+
+fn list_remove() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let _ = ds.remove_at(0)
+        println!("{}", first)
+    }
+}
+
+fn list_resize() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ds = List<D>()
+    ds.push(D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        ds.resize(0)
+        println!("{}", first)
+    }
+}
+
+fn map_remove() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut m = HashMap<i32, D>()
+    m.insert(1, D{ world: back.clone() })
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        let _ = m.remove(&1)
+        println!("{}", first)
+    }
+}
+
+fn set_insert() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    let mut m = HashSet<K>()
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        println!("{}", m.insert(b))
+        println!("{}", first)
+    }
+}
+
+fn format() {
+    let mut world = Rc<World>(World{})
+    let back = Weak<World>(&world)
+    let mut ks = List<K>()
+    ks.push(K{ world: back.clone(), n: 1 })
+    let b = K{ world: back.clone(), n: 1 }
+    if let &mut w = world {
+        w.names.push(String("a long enough string for the heap"))
+        let first = &w.names[0]
+        println!("{}", format!("{}", b).len())
+        println!("{}", first)
+    }
+}
+
+fn main() {
+    list_clear()
+    list_truncate()
+    list_pop_dropped()
+    contains()
+    eq_operator()
+    map_insert()
+    map_get()
+    list_clone()
+    clone()
+    print()
+    map_values()
+    list_remove()
+    list_resize()
+    map_remove()
+    set_insert()
+    format()
+}

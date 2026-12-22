@@ -2,8 +2,8 @@
 """Fuzz the ties check against the sanitizers (T-0134, D-0094).
 
 Writes small programs out of what the ties check reasons about (spec §6.7): views into
-lists, strings, hash maps, a `Box`, two `Rc`s to one list, a union's payload, a struct's
-fields, and a store with one list per type, its ties per type and a query over a pack of
+lists, strings, hash maps, a `Box`, two `Rc`s to one list, an `Rc` whose value a `drop` or an
+`eq` of the program's writes, a union's payload, a struct's fields, and a store with one list per type, its ties per type and a query over a pack of
 them (§22.8), taken directly, through a call that returns one, by `if let`, by `switch` and by a
 `for` loop; then calls and writes that kill memory, directly, through a helper, through two
 arguments, or on something else; then uses of the views. Every program goes through
@@ -81,6 +81,42 @@ pub struct World {
         items = List<i32>()
         others = List<i32>()
     }
+}
+
+// A value whose `drop`, `eq` and `clone` free what another handle's value owns (T-0795, T-0796).
+pub struct Shelf {
+    pub names: List<String>
+}
+
+pub struct Tag {
+    pub shelf: Weak<Shelf>
+}
+
+fn wipe(t: &Tag) {
+    let mut c = t.shelf.clone()
+    if let &mut s = c {
+        s.names = List<String>()
+    }
+}
+
+impl Drop for Tag {
+    fn drop(&mut self) {
+        wipe(&self)
+    }
+}
+
+impl Eq for Tag {
+    fn eq(&self, _rhs: &Self) -> bool {
+        wipe(&self)
+        return true
+    }
+}
+
+fn tagged(shelf: &Rc<Shelf>) -> Tag {
+    return Tag{ shelf: Weak<Shelf>(shelf) }
+}
+
+fn toss(_t: Tag) {
 }
 
 union Shape {
@@ -496,6 +532,38 @@ CONTAINERS = {
         "kills": [
             ["if let &mut g = rb {", "    grow_names(&mut g)", "}"],
             ["if let &mut g = ra {", "    g.clear()", "}"],
+        ],
+        "reads": {},
+    },
+    # Values that free the shelf's names when they are dropped or compared: by the program's
+    # own code, at a scope's end, and by a container's.
+    "tags": {
+        "setup": [
+            "let mut shelf = Rc<Shelf>(Shelf{ names: List<String>() })",
+            "if let &mut first = shelf {",
+            "    grow_names(&mut first.names)",
+            "}",
+            "let mut tags = List<Tag>()",
+            "for _i in 0..3 {",
+            "    tags.push(tagged(&shelf))",
+            "}",
+            "let mut tag: Tag? = tagged(&shelf)",
+        ],
+        "views": [
+            View("str", ["if let &r_{v} = shelf {", "    let {v} = r_{v}.names.first() or return"], ["}"]),
+            View("str", ["if let &mut r_{v} = shelf {", "    let {v} = r_{v}.names[0].as_str()"], ["}"]),
+        ],
+        "kills": [
+            ["tag = none"],
+            ["tag = tagged(&shelf)"],
+            ["{", "    let _t{n} = tagged(&shelf)", "}"],
+            ["toss(tagged(&shelf))"],
+            ["let _ = tags.pop()"],
+            ["tags.clear()"],
+            ["tags.truncate(1)"],
+            ["println!(\"{}\", tags.contains(&tags[0]))"],
+            ["tags.push(tagged(&shelf))"],
+            ["println!(\"{}\", tags.len())"],
         ],
         "reads": {},
     },

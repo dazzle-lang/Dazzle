@@ -13,19 +13,22 @@
 //! findings depend on the bodies it calls: [`RcWrites::fingerprint`] goes into the cache key
 //! of every body (`crate::cache`).
 //!
-//! `std`'s bodies write none: its generic code cannot open a caller's `T`, and `Rc`'s and
-//! `Weak`'s own methods only count owners. A function value `std` is given to call is the
-//! caller's to count, as any function value given to a call is.
+//! `std`'s bodies write none of their own: its generic code cannot open a caller's `T`, and
+//! `Rc`'s and `Weak`'s own methods only count owners. But it runs what the program wrote for
+//! that `T`: `ds.clear()` its `drop`, `ks.contains(&k)` its `eq` ([`Ops`], T-0795, T-0796). A
+//! function value `std` is given to call is the caller's to count, as any function value
+//! given to a call is.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-use dz_check::TypeTable;
+use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::{assignable, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId};
-use dz_resolve::{Resolution, SymbolId};
+use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 use crate::births::{BirthSet, Births};
+use crate::drop_points::DropPoints;
 
 /// The `Rc` values a function may write: each as the `Rc<T>` every handle of that value's
 /// type stands for, with the birthplaces of the handles it writes through (T-0543), or
@@ -75,8 +78,66 @@ struct Node {
     /// The types of the function values it calls that no caller accounts for: any function
     /// made into a value of a type that fits may be the one called.
     values: Vec<Ty>,
-    /// The types whose `drop` it may run.
-    drops: Vec<SymbolId>,
+}
+
+/// The body of each method of an `impl`, by its name, with the type it is implemented for.
+type Impls = HashMap<String, Vec<(Ty, BodyOwner)>>;
+
+/// Those of `impls` that `name` called on a value of type `ty` may be. A type with no name of its
+/// own, a slice or a reference to one, is told only by its kind.
+fn of_type<'a>(impls: &'a Impls, name: &str, ty: &Ty) -> impl Iterator<Item = &'a BodyOwner> {
+    let (named, kind) = (ty.named(), std::mem::discriminant(ty));
+    impls.get(name).into_iter().flatten().filter_map(move |(of, o)| {
+        let of = of.peeled();
+        let fits = matches!(of, Ty::Param(_))
+            || match of.named() {
+                Some(sym) => Some(sym) == named,
+                None => named.is_none() && std::mem::discriminant(of) == kind,
+            };
+        fits.then_some(o)
+    })
+}
+
+/// What a body of `std` may run of the program's code: on the values of its type parameters,
+/// their `drop` and the trait methods it calls on them by name; and through a trait object,
+/// any implementation of a method.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Ops {
+    drops: bool,
+    names: BTreeSet<String>,
+    dynamic: BTreeSet<String>,
+}
+
+impl Ops {
+    /// Add `other`, saying whether anything was new.
+    fn add(&mut self, other: &Ops) -> bool {
+        let before = (self.drops, self.names.len(), self.dynamic.len());
+        self.drops |= other.drops;
+        self.names.extend(other.names.iter().cloned());
+        self.dynamic.extend(other.dynamic.iter().cloned());
+        before != (self.drops, self.names.len(), self.dynamic.len())
+    }
+}
+
+/// A method's name, for the key of one of its overloads, `add#1` (T-0017).
+fn plain_name(key: &str) -> &str {
+    key.split_once('#').map_or(key, |(name, _)| name)
+}
+
+/// `owner`'s method `name` and its overloads, of those `known`: which one a call reaches is not
+/// asked here.
+fn overloads(owner: SymbolId, name: &str, known: impl Fn(&BodyOwner) -> bool) -> Vec<BodyOwner> {
+    let first = BodyOwner::Method { owner, name: name.to_owned() };
+    let more = (1..).map(|i| BodyOwner::Method { owner, name: format!("{name}#{i}") });
+    std::iter::once(first).chain(more).take_while(known).collect()
+}
+
+/// The parts of a type whose own code a drop, or a method called on it, may reach.
+#[derive(Default)]
+struct Parts {
+    syms: Vec<SymbolId>,
+    /// A type parameter, or a trait object: any type of the program's.
+    any: bool,
 }
 
 /// Every function's [`Writes`], for the calls a body makes.
@@ -89,6 +150,15 @@ pub struct RcWrites {
     made: Vec<(Ty, Writes)>,
     /// Every body's owner by method name, for a call that may run any method of that name.
     by_method: HashMap<String, Vec<BodyOwner>>,
+    /// For each method of an `impl`, its body and the type it is implemented for, `None` for
+    /// every type (`impl<T> Label for T`).
+    by_impl: HashMap<String, Vec<(Option<SymbolId>, BodyOwner)>>,
+    /// The same for `std`'s, by the type as it is written.
+    std_impls: Impls,
+    /// What each of `std`'s bodies may run of the program's.
+    std_ops: HashMap<BodyOwner, Ops>,
+    /// The program's types with a `drop`.
+    droppers: HashSet<SymbolId>,
     /// Every body of the program outside `std`.
     owners: HashSet<BodyOwner>,
     /// Where each handle may have been made (T-0543).
@@ -100,44 +170,68 @@ impl RcWrites {
         let prelude = crate::prelude_files(res);
         let rc_sym = res.lookup(res.prelude, "Rc");
         let births = Births::of(hir, table, res);
-        let mut by_method: HashMap<String, Vec<BodyOwner>> = HashMap::new();
-        let mut owners: HashSet<BodyOwner> = HashSet::new();
-        let mut droppers: HashSet<SymbolId> = HashSet::new();
+        let mut out = RcWrites { births, ..RcWrites::default() };
         let mut program: Vec<&Body> = Vec::new();
+        let mut std_bodies: Vec<&Body> = Vec::new();
         for (_, top) in hir.bodies() {
             if prelude.contains(&top.file) {
+                std_bodies.push(top);
                 continue;
             }
             for body in top.with_closures() {
-                owners.insert(body.owner.clone());
+                out.owners.insert(body.owner.clone());
                 match &body.owner {
-                    BodyOwner::Method { name, .. } | BodyOwner::ImplMethod { name, .. } => {
-                        by_method.entry(name.clone()).or_default().push(body.owner.clone());
+                    BodyOwner::Method { name, .. } => {
+                        let name = plain_name(name).to_owned();
+                        out.by_method.entry(name).or_default().push(body.owner.clone());
+                    }
+                    BodyOwner::ImplMethod { imp, name } => {
+                        let name = plain_name(name);
+                        out.by_method.entry(name.to_owned()).or_default().push(body.owner.clone());
+                        let of = table.impls()[*imp as usize].self_ty.named();
+                        out.by_impl
+                            .entry(name.to_owned())
+                            .or_default()
+                            .push((of, body.owner.clone()));
+                    }
+                    BodyOwner::Copy(sym) => {
+                        let name = "clone".to_owned();
+                        out.by_method.entry(name.clone()).or_default().push(body.owner.clone());
+                        out.by_impl.entry(name).or_default().push((Some(*sym), body.owner.clone()));
                     }
                     BodyOwner::Drop(sym) => {
-                        droppers.insert(*sym);
+                        out.droppers.insert(*sym);
                     }
                     _ => {}
                 }
                 program.push(body);
             }
         }
-        let names = Names { table, owners: &owners, by_method: &by_method };
+        // Nothing opens an `Rc` to write, so nothing writes one: most programs.
+        let guards: Vec<_> = program.iter().map(|b| guard_writes(b, table, rc_sym)).collect();
+        if guards.iter().all(Vec::is_empty) {
+            return RcWrites { births: out.births, ..RcWrites::default() };
+        }
+        out.std_impls = std_impls(&std_bodies, table);
+        out.std_ops = std_ops(&std_bodies, table, res, &out.std_impls);
         let mut nodes: Vec<(BodyOwner, Node)> = Vec::new();
         let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
-        for body in &program {
+        for (body, guards) in program.iter().zip(guards) {
             let mut node = Node::default();
-            for (guarded, rc) in guard_writes(body, table, rc_sym) {
+            for (guarded, rc) in guards {
                 let ExprKind::Guarded { guard, .. } = body.expr(guarded).kind else { continue };
                 match rc {
                     Some(rc) if !rc.has_params() => {
-                        node.direct.add_rc(&rc, &births.local(body, guard));
+                        node.direct.add_rc(&rc, &out.births.local(body, guard));
                     }
                     _ => node.direct.every = true,
                 }
             }
             let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
-            for e in &body.exprs {
+            for (i, e) in body.exprs.iter().enumerate() {
+                if body.is_clone(ExprId(i as u32)) {
+                    node.calls.extend(out.on_type(table, &e.ty, "clone"));
+                }
                 match &e.kind {
                     ExprKind::Call { callee, args } => {
                         match callee {
@@ -146,7 +240,7 @@ impl RcWrites {
                                 Called::Accounted => {}
                                 Called::Any(ty) => node.values.push(ty),
                             },
-                            c => node.calls.extend(names.callee(c)),
+                            c => node.calls.extend(out.callee(table, res, body, c, args)),
                         }
                         // A function value given to a call may be called there: the callee
                         // counts a call through its parameter as its caller's (T-0544).
@@ -162,7 +256,7 @@ impl RcWrites {
                         made_values.push((BodyOwner::Fn(*sym), e.ty.clone()));
                     }
                     ExprKind::MethodItem { owner, name, .. } => {
-                        for o in names.method(*owner, name) {
+                        for o in out.method(table, *owner, name) {
                             made_values.push((o, e.ty.clone()));
                         }
                     }
@@ -174,15 +268,13 @@ impl RcWrites {
                     _ => {}
                 }
             }
-            if !droppers.is_empty() {
-                let mut seen = HashSet::new();
-                let mut found = Vec::new();
-                let tys = body.locals.iter().map(|l| &l.ty).chain(body.exprs.iter().map(|e| &e.ty));
-                for ty in tys {
-                    drops_in(table, ty, &droppers, &mut seen, &mut found);
+            if !out.droppers.is_empty() {
+                for ty in DropPoints::of(body, table).types(body) {
+                    node.calls.extend(out.dropped(table, ty));
                 }
-                node.drops = found;
             }
+            node.calls.sort_by_cached_key(|o| format!("{o:?}"));
+            node.calls.dedup();
             nodes.push((body.owner.clone(), node));
         }
         // The fixpoint: each function writes what it writes itself and what everything it
@@ -195,11 +287,6 @@ impl RcWrites {
                 let mut more = Writes::default();
                 for c in &node.calls {
                     if let Some(w) = by_owner.get(c) {
-                        more.add(w);
-                    }
-                }
-                for d in &node.drops {
-                    if let Some(w) = by_owner.get(&BodyOwner::Drop(*d)) {
                         more.add(w);
                     }
                 }
@@ -221,23 +308,215 @@ impl RcWrites {
             }
         }
         by_owner.retain(|_, w| !w.is_empty());
-        let made = made_values
+        out.made = made_values
             .into_iter()
             .filter_map(|(o, ty)| Some((ty, by_owner.get(&o)?.clone())))
             .collect();
-        RcWrites { by_owner, made, by_method, owners, births }
+        out.by_owner = by_owner;
+        out
+    }
+
+    /// The program's bodies a call by name may run: a free function's, a constructor's, a
+    /// method's and every override of it; an implementation of a trait's method for the
+    /// type it is called on, or every one where that type may be any; and what a function of
+    /// `std` runs of the types it is given.
+    fn callee(
+        &self,
+        table: &TypeTable,
+        res: &Resolution,
+        body: &Body,
+        callee: &Callee,
+        args: &[ExprId],
+    ) -> Vec<BodyOwner> {
+        let mut given: Vec<&Ty> = args.iter().map(|a| body.ty(*a)).collect();
+        let std = |sym: SymbolId| res.symbol(sym).module == res.prelude;
+        let owners = match callee {
+            Callee::Fn { sym, type_args } => {
+                given.extend(type_args);
+                vec![BodyOwner::Fn(*sym)]
+            }
+            Callee::Ctor { owner, index } => vec![BodyOwner::Ctor { owner: *owner, index: *index }],
+            Callee::Method { recv, owner, name, .. } | Callee::BaseMethod { recv, owner, name } => {
+                if res.symbol(*owner).kind == SymbolKind::Trait
+                    && !self
+                        .owners
+                        .contains(&BodyOwner::Method { owner: *owner, name: name.clone() })
+                {
+                    return self.on_type(table, body.ty(*recv), name);
+                }
+                if !std(*owner) {
+                    return self.method(table, *owner, name);
+                }
+                given.push(body.ty(*recv));
+                overloads(*owner, name, |o| self.std_ops.contains_key(o))
+            }
+            Callee::Assoc { owner, name, type_args, method_args } => {
+                if !std(*owner) {
+                    return self.method(table, *owner, name);
+                }
+                given.extend(type_args);
+                given.extend(method_args);
+                overloads(*owner, name, |o| self.std_ops.contains_key(o))
+            }
+            Callee::TraitFn { self_ty, name, .. } => return self.on_type(table, self_ty, name),
+            Callee::Value(_) => return Vec::new(),
+        };
+        let mut out = Vec::new();
+        for o in owners {
+            match self.std_ops.get(&o) {
+                Some(ops) => out.extend(self.run_on(table, ops, &given)),
+                None => out.push(o),
+            }
+        }
+        out
+    }
+
+    /// The bodies `ops` runs, on any of the types `given`.
+    fn run_on(&self, table: &TypeTable, ops: &Ops, given: &[&Ty]) -> Vec<BodyOwner> {
+        let mut out = Vec::new();
+        for ty in given {
+            if ops.drops {
+                out.extend(self.dropped(table, ty.peeled()));
+            }
+            for name in &ops.names {
+                out.extend(self.in_parts(table, ty.peeled(), name));
+            }
+        }
+        for name in &ops.dynamic {
+            out.extend(self.by_method.get(name).into_iter().flatten().cloned());
+        }
+        out
+    }
+
+    /// The bodies the trait method `name` may run on a value of type `ty`.
+    fn on_type(&self, table: &TypeTable, ty: &Ty, name: &str) -> Vec<BodyOwner> {
+        let ty = ty.peeled();
+        // Any type of the program's, whatever `std` says of every type.
+        if matches!(ty, Ty::Param(_) | Ty::Each(_)) {
+            return self.in_parts(table, ty, name);
+        }
+        let own: Vec<BodyOwner> = match ty {
+            Ty::Named { sym, .. } => {
+                let mut syms = table.with_bases(*sym);
+                syms.extend(table.derived_from(*sym).into_iter().map(|(d, _)| d));
+                self.impls_for(name, |s| syms.contains(&s))
+            }
+            _ => Vec::new(),
+        };
+        // None of the program's for the type itself: `std`'s, or one the compiler writes, runs
+        // it on the parts.
+        if !own.is_empty() {
+            return own;
+        }
+        let mut out = Vec::new();
+        let mut std = false;
+        for o in of_type(&self.std_impls, name, ty) {
+            std = true;
+            if let Some(ops) = self.std_ops.get(o) {
+                out.extend(self.run_on(table, ops, &[ty]));
+            }
+        }
+        if std {
+            return out;
+        }
+        self.in_parts(table, ty, name)
+    }
+
+    /// The bodies `name` may run on `ty` or anything it holds.
+    fn in_parts(&self, table: &TypeTable, ty: &Ty, name: &str) -> Vec<BodyOwner> {
+        if !self.by_method.contains_key(name) {
+            return Vec::new();
+        }
+        let parts = parts(table, ty);
+        if parts.any {
+            return self.by_method.get(name).cloned().unwrap_or_default();
+        }
+        self.impls_for(name, |s| parts.syms.contains(&s))
+    }
+
+    fn impls_for(&self, name: &str, of: impl Fn(SymbolId) -> bool) -> Vec<BodyOwner> {
+        let own = self
+            .by_method
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|o| matches!(o, BodyOwner::Method { owner, .. } if of(*owner)));
+        let impls = self.by_impl.get(name).into_iter().flatten();
+        let impls = impls.filter(|(s, _)| s.map_or(true, &of)).map(|(_, o)| o);
+        own.chain(impls).cloned().collect()
+    }
+
+    /// The `drop`s that run when a value of type `ty` dies, its parts' included.
+    fn dropped(&self, table: &TypeTable, ty: &Ty) -> Vec<BodyOwner> {
+        if self.droppers.is_empty() {
+            return Vec::new();
+        }
+        let parts = parts(table, ty);
+        let mut found: Vec<SymbolId> = match parts.any {
+            true => self.droppers.iter().copied().collect(),
+            false => parts.syms.into_iter().filter(|s| self.droppers.contains(s)).collect(),
+        };
+        found.sort_by_key(|s| s.0);
+        found.into_iter().map(BodyOwner::Drop).collect()
+    }
+
+    /// What dropping a value of type `ty` may write.
+    pub fn drop_of(&self, table: &TypeTable, ty: &Ty) -> Writes {
+        let mut out = Writes::default();
+        for o in self.dropped(table, ty) {
+            if let Some(w) = self.by_owner.get(&o) {
+                out.add(w);
+            }
+        }
+        out
+    }
+
+    /// What copying a value of type `ty` with `.clone()` may write.
+    pub fn clone_of(&self, table: &TypeTable, ty: &Ty) -> Writes {
+        let mut out = Writes::default();
+        for o in self.on_type(table, ty, "clone") {
+            if let Some(w) = self.by_owner.get(&o) {
+                out.add(w);
+            }
+        }
+        out
+    }
+
+    /// Whether any type's `drop` writes an `Rc`'s value: where values die need not be looked
+    /// at otherwise.
+    pub fn drops_write(&self) -> bool {
+        self.droppers.iter().any(|s| self.by_owner.contains_key(&BodyOwner::Drop(*s)))
+    }
+
+    /// A method of the program's by name, and every override of it; or, not one this program
+    /// wrote, every method of the name, whichever implementation runs.
+    fn method(&self, table: &TypeTable, owner: SymbolId, name: &str) -> Vec<BodyOwner> {
+        let mut out = overloads(owner, name, |o| self.owners.contains(o));
+        if out.is_empty() {
+            return self.by_method.get(name).cloned().unwrap_or_default();
+        }
+        for (d, _) in table.derived_from(owner) {
+            out.extend(overloads(d, name, |o| self.owners.contains(o)));
+        }
+        out
     }
 
     /// What the call `callee(args)` in `body` may write, through the bodies it runs and the
     /// function values it is given. A call through `body`'s own parameter is its caller's to
     /// count, and writes nothing here.
-    pub fn call(&self, table: &TypeTable, body: &Body, callee: &Callee, args: &[ExprId]) -> Writes {
+    pub fn call(
+        &self,
+        table: &TypeTable,
+        res: &Resolution,
+        body: &Body,
+        callee: &Callee,
+        args: &[ExprId],
+    ) -> Writes {
         let mut out = Writes::default();
         if self.by_owner.is_empty() {
             return out;
         }
         let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
-        let names = Names { table, owners: &self.owners, by_method: &self.by_method };
         let mut add = |this: &Self, called: Called| match called {
             Called::Body(o) => {
                 if let Some(w) = this.by_owner.get(&o) {
@@ -256,7 +535,7 @@ impl RcWrites {
         match callee {
             Callee::Value(f) => add(self, value_called(body, *f, in_closure)),
             c => {
-                for o in names.callee(c) {
+                for o in self.callee(table, res, body, c, args) {
                     add(self, Called::Body(o));
                 }
             }
@@ -367,85 +646,157 @@ fn unwrap(body: &Body, mut e: ExprId) -> ExprId {
     e
 }
 
-/// The bodies a call by name may run: a free function's, a constructor's, a method's and
-/// every override of it, or, where the method is a trait's or not found, every method of
-/// that name.
-struct Names<'a> {
-    table: &'a TypeTable,
-    owners: &'a HashSet<BodyOwner>,
-    by_method: &'a HashMap<String, Vec<BodyOwner>>,
-}
-
-impl Names<'_> {
-    fn callee(&self, callee: &Callee) -> Vec<BodyOwner> {
-        match callee {
-            Callee::Fn { sym, .. } => vec![BodyOwner::Fn(*sym)],
-            Callee::Ctor { owner, index } => vec![BodyOwner::Ctor { owner: *owner, index: *index }],
-            Callee::Method { owner, name, .. } | Callee::BaseMethod { owner, name, .. } => {
-                self.method(*owner, name)
+/// The named types a value of `ty` is or holds: its fields', its payloads', its elements', its
+/// type arguments', those of its bases, and of any type a pointer to it may really be. Not what
+/// it only refers to.
+fn parts(table: &TypeTable, ty: &Ty) -> Parts {
+    fn go(table: &TypeTable, ty: &Ty, inside: bool, out: &mut Parts) {
+        match ty {
+            Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
+                go(table, inner, inside, out)
             }
-            Callee::Assoc { owner, name, .. } => self.method(*owner, name),
-            Callee::TraitFn { name, .. } => self.by_method.get(name).cloned().unwrap_or_default(),
-            Callee::Value(_) => Vec::new(),
-        }
-    }
-
-    fn method(&self, owner: SymbolId, name: &str) -> Vec<BodyOwner> {
-        let own = BodyOwner::Method { owner, name: name.to_owned() };
-        // A trait's method, or one this program did not write: every method of the name
-        // stands in for it, whichever implementation runs.
-        if !self.owners.contains(&own) {
-            return self.by_method.get(name).cloned().unwrap_or_default();
-        }
-        let mut out = vec![own];
-        for (d, _) in self.table.derived_from(owner) {
-            out.push(BodyOwner::Method { owner: d, name: name.to_owned() });
-        }
-        out
-    }
-}
-
-/// The types among `ty`'s parts whose `drop` is one of `droppers`: what dropping a value of
-/// `ty` may run. A type argument counts as a part, since a container drops its elements.
-fn drops_in(
-    table: &TypeTable,
-    ty: &Ty,
-    droppers: &HashSet<SymbolId>,
-    seen: &mut HashSet<SymbolId>,
-    found: &mut Vec<SymbolId>,
-) {
-    match ty {
-        Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
-            drops_in(table, inner, droppers, seen, found)
-        }
-        Ty::Array { elem, .. } => drops_in(table, elem, droppers, seen, found),
-        Ty::Tuple(parts) => {
-            for p in parts {
-                drops_in(table, p, droppers, seen, found);
-            }
-        }
-        Ty::Named { sym, args } => {
-            for a in args {
-                drops_in(table, a, droppers, seen, found);
-            }
-            if !seen.insert(*sym) {
-                return;
-            }
-            let mut syms = vec![*sym];
-            syms.extend(table.derived_from(*sym).into_iter().map(|(d, _)| d));
-            for s in syms {
-                if droppers.contains(&s) && !found.contains(&s) {
-                    found.push(s);
+            Ty::Array { elem, .. } => go(table, elem, inside, out),
+            Ty::Tuple(parts) => parts.iter().for_each(|p| go(table, p, inside, out)),
+            Ty::Named { sym, args } => {
+                // What a declaration's own parameters stand for is in its arguments.
+                for a in args {
+                    go(table, a, inside, out);
                 }
-                if let Some(sig) = table.struct_sig(s) {
-                    for f in &sig.fields {
-                        drops_in(table, &f.ty, droppers, seen, found);
+                if out.syms.contains(sym) {
+                    return;
+                }
+                let mut syms = table.with_bases(*sym);
+                syms.extend(table.derived_from(*sym).into_iter().map(|(d, _)| d));
+                for s in syms {
+                    if out.syms.contains(&s) {
+                        continue;
+                    }
+                    out.syms.push(s);
+                    match table.get(s) {
+                        Some(ItemSig::Struct(sig)) => {
+                            sig.fields.iter().for_each(|f| go(table, &f.ty, true, out))
+                        }
+                        Some(ItemSig::Union { variants, .. }) => {
+                            for v in variants {
+                                v.fields.iter().for_each(|f| go(table, &f.ty, true, out));
+                                if let Some(c) = v.carries {
+                                    go(table, &Ty::plain(c), true, out);
+                                }
+                            }
+                        }
+                        Some(ItemSig::Trait { .. }) => out.any = true,
+                        _ => {}
                     }
                 }
             }
+            _ => out.any |= !inside && ty.has_params(),
         }
-        _ => {}
     }
+    let mut out = Parts::default();
+    go(table, ty, false, &mut out);
+    out
+}
+
+fn std_impls(bodies: &[&Body], table: &TypeTable) -> Impls {
+    let mut impls = Impls::new();
+    for b in bodies {
+        let (name, of) = match &b.owner {
+            BodyOwner::ImplMethod { imp, name } => {
+                (plain_name(name), table.impls()[*imp as usize].self_ty.clone())
+            }
+            BodyOwner::Copy(sym) => ("clone", Ty::plain(*sym)),
+            _ => continue,
+        };
+        impls.entry(name.to_owned()).or_default().push((of, b.owner.clone()));
+    }
+    impls
+}
+
+/// What each of `std`'s bodies may run of the program's, itself or through another of
+/// `std`'s it calls.
+fn std_ops(
+    bodies: &[&Body],
+    table: &TypeTable,
+    res: &Resolution,
+    impls: &Impls,
+) -> HashMap<BodyOwner, Ops> {
+    let own_bodies: HashSet<&BodyOwner> = bodies.iter().map(|b| &b.owner).collect();
+    let mut nodes: Vec<(&BodyOwner, Vec<BodyOwner>)> = Vec::new();
+    let mut ops: HashMap<BodyOwner, Ops> = HashMap::new();
+    for top in bodies {
+        let mut own = Ops::default();
+        let mut calls: Vec<BodyOwner> = Vec::new();
+        for body in top.with_closures() {
+            // `name` called on a value of type `ty`, through a trait or as the operator or the
+            // copy that stands for it.
+            let mut on = |ty: &Ty, name: &str, own: &mut Ops| {
+                let ty = ty.peeled();
+                if ty.named().is_some_and(|s| res.symbol(s).kind == SymbolKind::Trait) {
+                    own.dynamic.insert(name.to_owned());
+                    return;
+                }
+                let before = calls.len();
+                if !matches!(ty, Ty::Param(_)) {
+                    calls.extend(of_type(impls, name, ty).cloned());
+                }
+                if calls.len() == before && ty.has_params() {
+                    own.names.insert(name.to_owned());
+                }
+            };
+            for (i, e) in body.exprs.iter().enumerate() {
+                if body.is_clone(ExprId(i as u32)) {
+                    on(&e.ty, "clone", &mut own);
+                }
+                let ExprKind::Call { callee, .. } = &e.kind else { continue };
+                match callee {
+                    Callee::Method { recv, owner, name, .. }
+                    | Callee::BaseMethod { recv, owner, name }
+                        if res.symbol(*owner).kind == SymbolKind::Trait =>
+                    {
+                        on(body.ty(*recv), name, &mut own)
+                    }
+                    Callee::TraitFn { self_ty, name, .. } => on(self_ty, name, &mut own),
+                    _ => {}
+                }
+            }
+            for e in &body.exprs {
+                let ExprKind::Call { callee, .. } = &e.kind else { continue };
+                match callee {
+                    Callee::Fn { sym, .. } => calls.push(BodyOwner::Fn(*sym)),
+                    Callee::Ctor { owner, index } => {
+                        calls.push(BodyOwner::Ctor { owner: *owner, index: *index })
+                    }
+                    Callee::Method { owner, name, .. }
+                    | Callee::BaseMethod { owner, name, .. }
+                    | Callee::Assoc { owner, name, .. } => {
+                        calls.extend(overloads(*owner, name, |o| own_bodies.contains(o)))
+                    }
+                    _ => {}
+                }
+            }
+            own.drops |= DropPoints::of(body, table).types(body).any(Ty::has_params);
+        }
+        nodes.push((&top.owner, calls));
+        ops.insert(top.owner.clone(), own);
+    }
+    loop {
+        let mut changed = false;
+        for (owner, calls) in &nodes {
+            let mut more = Ops::default();
+            for c in calls {
+                if let Some(o) = ops.get(c) {
+                    more.add(o);
+                }
+            }
+            if let Some(o) = ops.get_mut(owner) {
+                changed |= o.add(&more);
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    ops
 }
 
 /// The `Guarded` nodes of `body` through which it may write the value of an `Rc`, each with

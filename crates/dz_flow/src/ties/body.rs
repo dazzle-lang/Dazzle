@@ -17,6 +17,7 @@ use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::Span;
 
+use crate::drop_points::DropPoints;
 use crate::placement::Staying;
 
 use super::{static_of, Bindings, Index, Mismatch, ParameterTie, Place, ReturnTie, Step};
@@ -825,6 +826,14 @@ struct Analysis<'a> {
     /// handle's place, or the walk lost track of what it does.
     guards_seen: HashSet<ExprId>,
     guards_kept: HashSet<ExprId>,
+    /// Where this body drops values, when some type's `drop` writes through an `Rc` or a `Weak`
+    /// (T-0795).
+    drops: Option<std::rc::Rc<DropPoints>>,
+    /// The `Rc` types whose values this walk has seen written by a call or a drop.
+    written: Vec<Ty>,
+    /// The guards taken in the blocks being walked: the block's depth, and how much of
+    /// [`Self::written`] there was.
+    guards_open: Vec<(LocalId, usize, usize)>,
     /// The `parallel for` loops being walked, innermost last: what each one's body reads of
     /// the `Rc`s from outside it (see [`PassFrame`]).
     passes: Vec<PassFrame>,
@@ -1213,12 +1222,18 @@ fn analyse_assuming(
         guard_watch: Vec::new(),
         guards_seen: HashSet::new(),
         guards_kept: HashSet::new(),
+        drops: None,
+        written: Vec::new(),
+        guards_open: Vec::new(),
         passes: Vec::new(),
         rc_guard_writes: HashMap::new(),
         signatures: RefCell::default(),
         foreign: false,
     };
-    if cx.assumed.writes.is_some() {
+    if let Some(writes) = &cx.assumed.writes {
+        if writes.drops_write() {
+            cx.drops = Some(std::rc::Rc::new(DropPoints::of(body, table)));
+        }
         let rc = res.lookup(res.prelude, "Rc");
         cx.rc_guard_writes = crate::rc_writes::guard_writes(body, table, rc).into_iter().collect();
     }
@@ -2022,7 +2037,7 @@ impl Analysis<'_> {
     /// over the whole program (T-0544); nothing where only signatures are read.
     fn call_writes(&self, callee: &Callee, args: &[ExprId]) -> crate::rc_writes::Writes {
         match &self.assumed.writes {
-            Some(w) => w.call(self.table, self.body, callee, args),
+            Some(w) => w.call(self.table, self.res, self.body, callee, args),
             None => crate::rc_writes::Writes::default(),
         }
     }
@@ -2044,8 +2059,9 @@ impl Analysis<'_> {
     /// body the value is one place for its type, under no parameter. So the call is taken to
     /// write the value of each `Rc` type its writable arguments and receiver reach, of each a
     /// closure given to it captures other than through `&`, and of every one when it calls a
-    /// `view fn` whose captures are not known. `std`'s functions write none: its generic code
-    /// cannot open a caller's `T`, and `Rc`'s and `Weak`'s own methods only count owners.
+    /// `view fn` whose captures are not known. `std`'s functions write none of their own: its
+    /// generic code cannot open a caller's `T`, only call what the program wrote for it, which
+    /// `written` counts; and `Rc`'s and `Weak`'s own methods only count owners.
     /// What dies is what the value owns: a view of a plain field, `n.hits`, still reads valid
     /// memory, as after a write of the field.
     fn rc_values_written(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) {
@@ -2071,8 +2087,11 @@ impl Analysis<'_> {
             Callee::Fn { sym, .. } => prelude(*sym, false),
             Callee::Ctor { owner, .. } | Callee::Assoc { owner, .. } => prelude(*owner, false),
             // A trait's method may run the program's own implementation.
-            Callee::Method { owner, .. } | Callee::BaseMethod { owner, .. } => {
-                prelude(*owner, false)
+            // but on a type of `std`'s, `ds[0]`, it runs `std`'s; what that runs of the
+            // program's is in `written` (T-0796).
+            Callee::Method { recv, owner, .. } | Callee::BaseMethod { recv, owner, .. } => {
+                let on = self.body.ty(*recv).peeled().named();
+                prelude(*owner, on.is_some_and(|s| prelude(s, false)))
             }
             _ => false,
         };
@@ -2155,13 +2174,25 @@ impl Analysis<'_> {
             }
         }
         let span = self.body.expr(expression).span;
+        self.values_written(reached, every, births.as_ref(), span);
+    }
+
+    /// The values of the `Rc`s `reached`, or of `every` one, are written at `at`, through
+    /// handles made at `births` when that is known: this body's views of what they own end.
+    fn values_written(
+        &mut self,
+        reached: Vec<Ty>,
+        every: bool,
+        births: Option<&crate::births::BirthSet>,
+        at: Span,
+    ) {
         for (ty, root) in self.shared.clone() {
             if every || reached.iter().any(|rc| self.table.handles_meet(&ty, rc)) {
                 // Only the values of the handles written through, where their birthplaces
                 // are known (T-0543).
                 // Only those this body has views of can be ended: one kill each, not one for
                 // every birthplace the call may write, which may be thousands.
-                let steps: Vec<Step> = match (&births, self.shared_births.get(&root)) {
+                let steps: Vec<Step> = match (births, self.shared_births.get(&root)) {
                     (Some(b), Some(here)) => {
                         here.iter().filter(|x| b.contains(*x)).map(birth_step).collect()
                     }
@@ -2170,8 +2201,76 @@ impl Analysis<'_> {
                 };
                 for step in steps {
                     let value = Place::local(root).followed_by(&[Step::Storage, step]);
-                    self.kill(value, span, KillKind::Call);
+                    self.kill(value, at, KillKind::Call);
                 }
+            }
+        }
+        if self.drops.is_some() {
+            for ty in reached {
+                if !self.written.contains(&ty) {
+                    self.written.push(ty);
+                }
+            }
+        }
+    }
+
+    /// Values of the types `tys` die at `at`: what their `drop`s, their fields' and their
+    /// elements' write through a handle ends this body's views of it, as a call that wrote it
+    /// would (spec §14.5, T-0795). `value` is one being handed on past the drop.
+    fn dropped(&mut self, tys: &[Ty], at: Span, value: &mut Value) {
+        let Some(writes) = self.assumed.writes.clone() else { return };
+        for ty in tys {
+            self.writes_end(writes.drop_of(self.table, ty), at, value);
+        }
+    }
+
+    /// Code no line of the program calls by name, a `drop` or a `clone`, writes `w` at `at`.
+    fn writes_end(&mut self, w: crate::rc_writes::Writes, at: Span, value: &mut Value) {
+        if !w.is_empty() {
+            if !self.passes.is_empty() {
+                if w.every {
+                    self.pass_writes_handle(None, at, true);
+                }
+                for (rc, _) in &w.rcs {
+                    self.pass_writes_handle(Some(rc.clone()), at, true);
+                }
+            }
+            let mut births = (!w.every).then(crate::births::BirthSet::default);
+            if let Some(all) = &mut births {
+                w.rcs.iter().for_each(|(_, b)| {
+                    all.union(b);
+                });
+            }
+            let reached = w.rcs.into_iter().map(|(t, _)| t).collect();
+            self.held.push(std::mem::take(value));
+            self.values_written(reached, w.every, births.as_ref(), at);
+            *value = self.held.pop().unwrap_or_default();
+        }
+    }
+
+    /// `local` goes out of scope at `at`, and is dropped there unless it was moved out.
+    fn local_dropped(&mut self, local: LocalId, at: Span, value: &mut Value) {
+        if self.drops.as_ref().is_some_and(|d| d.locals.contains(&local)) {
+            self.dropped(&[self.body.local(local).ty.clone()], at, value);
+        }
+    }
+
+    /// The guards taken in the block now ending are dropped. One holds the last share of its
+    /// value only when the handle it came from went meanwhile, and dropping that one counted
+    /// what the value's own drop writes: if nothing did, this drops nothing.
+    fn guards_dropped(&mut self, at: Span, value: &mut Value) {
+        let depth = self.scopes.len();
+        while let Some(&(guard, d, before)) = self.guards_open.last() {
+            if d < depth {
+                break;
+            }
+            self.guards_open.pop();
+            let ty = self.body.local(guard).ty.clone();
+            let Some(writes) = &self.assumed.writes else { continue };
+            let w = writes.drop_of(self.table, &ty);
+            if w.rcs.iter().any(|(t, _)| self.written[before.min(self.written.len())..].contains(t))
+            {
+                self.dropped(&[ty], at, value);
             }
         }
     }
@@ -4076,6 +4175,11 @@ impl Analysis<'_> {
             }
             if self.live {
                 self.block(body);
+            }
+            if self.live {
+                for (local, _) in fresh {
+                    self.local_dropped(*local, self.body.block(body).span, &mut Value::default());
+                }
             }
             let mut next = header.clone();
             let mut held_next = held_header.clone();
@@ -6007,6 +6111,9 @@ impl Analysis<'_> {
             };
         }
         // The guards taken in this block end with it, before its drops (T-0002).
+        if self.drops.is_some() {
+            self.guards_dropped(self.body.block(block).span, &mut value);
+        }
         let depth = self.scopes.len();
         self.guard_watch.retain(|w| w.depth < depth);
         let exits = self.scopes.pop().unwrap();
@@ -6016,6 +6123,7 @@ impl Analysis<'_> {
                 // declared inside a nested block and referenced by a binding outside it.
                 Exit::Drop(local) => {
                     self.drop_reads(local, self.body.local(local).span);
+                    self.local_dropped(local, self.body.block(block).span, &mut value);
                     self.kill(Place::local(local), self.body.block(block).span, KillKind::Drop);
                     self.state.remove(&local);
                     // The block's value is copied or moved out before its locals drop, so a
@@ -6055,6 +6163,7 @@ impl Analysis<'_> {
         for exit in self.scopes.pop().unwrap_or_default().into_iter().rev() {
             if let Exit::Drop(local) = exit {
                 let span = self.body.stmt(stmt).span;
+                self.local_dropped(local, span, &mut Value::default());
                 self.kill(Place::local(local), span, KillKind::Drop);
             }
         }
@@ -6062,8 +6171,12 @@ impl Analysis<'_> {
 
     fn stmt(&mut self, id: StmtId) -> Value {
         let outer = std::mem::replace(&mut self.held_scope, self.scopes.len().saturating_sub(1));
-        let value = self.stmt_inner(id);
+        let mut value = self.stmt_inner(id);
         self.held_scope = outer;
+        if self.live {
+            let tys = self.drops.as_ref().map(|d| d.at_end(self.body, id)).unwrap_or_default();
+            self.dropped(&tys, self.body.stmt(id).span, &mut value);
+        }
         value
     }
 
@@ -6473,6 +6586,7 @@ impl Analysis<'_> {
                     Exit::Drop(local) => {
                         self.drop_reads(local, self.body.local(local).span);
                         let span = self.body.local(local).span;
+                        self.local_dropped(local, span, &mut Value::default());
                         self.kill(Place::local(local), span, KillKind::Drop);
                         self.state.remove(&local);
                     }
@@ -6500,6 +6614,21 @@ impl Analysis<'_> {
     }
 
     fn expr(&mut self, id: ExprId) -> Value {
+        let mut value = self.expr_inner(id);
+        if self.live {
+            if self.body.is_clone(id) && !self.shared.is_empty() {
+                let w = self.assumed.writes.as_ref();
+                let w = w.map(|w| w.clone_of(self.table, self.body.ty(id))).unwrap_or_default();
+                self.writes_end(w, self.body.expr(id).span, &mut value);
+            }
+            if let Some(tys) = self.drops.as_ref().and_then(|d| d.after.get(&id)).cloned() {
+                self.dropped(&tys, self.body.expr(id).span, &mut value);
+            }
+        }
+        value
+    }
+
+    fn expr_inner(&mut self, id: ExprId) -> Value {
         if !self.live {
             return Value::default();
         }
@@ -6724,7 +6853,8 @@ impl Analysis<'_> {
                 };
                 let bound = self.passed(operand, bound);
                 self.bind(binding, bound);
-                let value = self.branches(&[Some(then), else_branch]);
+                let mut value = self.branches(&[Some(then), else_branch]);
+                self.local_dropped(binding, node.span, &mut value);
                 // A guarded `if let` is a C++ block of its own, so its guard, and the
                 // reference it keeps valid, end with it (T-0002).
                 self.guard_watch.retain(|w| w.guard != operand);
@@ -7041,6 +7171,9 @@ impl Analysis<'_> {
                     }
                 }
                 let init = self.expr(init_expr);
+                if self.drops.is_some() {
+                    self.guards_open.push((guard, self.scopes.len(), self.written.len()));
+                }
                 self.sink(init_expr, &init, Refusal::Unfollowed("held by a guard"));
                 self.bind(guard, init.without_owned());
                 let mut target = self.expr(value);

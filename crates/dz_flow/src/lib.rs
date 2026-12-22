@@ -33,6 +33,7 @@ use dz_span::{FileId, SourceMap, Span};
 pub mod arenas;
 pub mod births;
 pub mod cache;
+pub(crate) mod drop_points;
 pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;
