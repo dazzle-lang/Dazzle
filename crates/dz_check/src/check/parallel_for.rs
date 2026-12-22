@@ -14,6 +14,7 @@ use dz_diag::{codes, Diagnostic};
 use dz_hir::{self as hir, ExprId, LocalId};
 use dz_span::Span;
 
+use super::for_loop::ForItem;
 use super::{Body, Slot};
 use crate::threads::Crossing;
 use crate::ty::Ty;
@@ -97,6 +98,47 @@ impl Body<'_, '_> {
             };
             self.pass_crossing(span, &inner, which, "each pass is given", "");
         }
+    }
+
+    /// Two elements of a container may be one `&mut`, or hold it: it copies as any reference
+    /// does. So being two elements does not make them two places, and two passes given them may
+    /// write one at once (spec §22.3, T-0801). What an iterator hands out itself, a query's
+    /// `&mut Position`, its `part` promises is no other pass's; what is behind that is not.
+    /// Says whether it reported one.
+    pub(super) fn parallel_held(&mut self, item: &ForItem, span: Span) -> bool {
+        let held: Vec<Ty> = match item {
+            ForItem::Place { ty, .. } => vec![ty.clone()],
+            ForItem::Value(Ty::Tuple(parts)) => parts
+                .iter()
+                .filter_map(|p| match p {
+                    Ty::Ref { inner, .. } => Some((**inner).clone()),
+                    _ => None,
+                })
+                .collect(),
+            ForItem::Value(_) => return false,
+        };
+        for t in held {
+            let table = &self.cx.table;
+            // A view that is `Share` only reads what it views.
+            if t.is_wildcard()
+                || !table.stored_as_view(&t)
+                || table.parallel_crossing_blocker(&t, Crossing::Share).is_none()
+            {
+                continue;
+            }
+            let name = self.cx.name_of(&t);
+            self.cx.error_help(
+                codes::PARALLEL_LOOP_WRITES,
+                span,
+                format!("two passes of `parallel for` may be given one place, through a `{name}`"),
+                format!("each element is or holds a view that writes, a `{name}`"),
+                "a container may hold one `&mut` twice, so its elements are not known to be \
+                 apart; loop over the values themselves, or over their positions in the \
+                 container that owns them (spec §22.3)",
+            );
+            return true;
+        }
+        false
     }
 
     /// `e` is about to be written: an error if it is a place outside the `parallel for`

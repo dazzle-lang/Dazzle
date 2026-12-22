@@ -128,6 +128,10 @@ writes.
 - **Each pass's element is its own**, so `&mut e` writes it freely. The element crosses to
   the pass's thread as §22.2 says: `Send` when given as `&mut` or a copy, `Share` as `&`
   (DZ0599).
+- **An element is not a `&mut`, and holds none** (DZ0430): a container may hold one `&mut`
+  twice, and two passes would write one place. So a `List<&mut Unit>` is not looped over so,
+  nor is a list of slices that write. A `&mut` an iterator hands out itself, as a query's
+  does, is one its `part` keeps apart.
 - **A loop that consumes an array it owns**, `parallel for e in crates` (§6.4), gives each
   pass its element to own. The pass drops it on its own thread, or hands it on, and the array
   is left empty. So an element whose drop is the main thread's cannot be given one.

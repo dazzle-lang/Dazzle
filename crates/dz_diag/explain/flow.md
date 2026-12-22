@@ -973,6 +973,9 @@ uses from outside the loop is reached by every one of them. Each pass may write 
 is given; anything else it may only read. A total is kept in the elements and summed after the
 loop, or kept in an atomic.
 
+The elements may not be `&mut`s, nor hold one: a `List<&mut Unit>` may hold one `Unit` twice, and
+two passes would write it. Loop over the values themselves.
+
 ```dz
 fn main() {
     let mut xs = [1, 2, 3, 4]

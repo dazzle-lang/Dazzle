@@ -1,0 +1,54 @@
+// expect: DZ0430, DZ0430, DZ0430, DZ0430, DZ0599
+//
+// A container may hold one `&mut` twice, so two passes given its elements may write one place: the
+// elements of a `parallel for` are not `&mut`s, nor anything holding one (spec §22.3; T-0801). What
+// an iterator hands out itself, or a view that only reads, is fine.
+
+struct Unit {
+    pub hp: i32
+}
+
+view struct Aim {
+    pub at: &mut Unit
+}
+
+fn main() {
+    let mut a = Unit{ hp: 0 }
+    let mut names = List<&str>()
+    names.push("one")
+    let mut units = List<Unit>()
+    units.resize(4)
+    parallel for &mut u in units {
+        u.hp += 1
+    }
+    parallel for &n in names {
+        println!("{}", n)
+    }
+    let r = &mut a
+    let mut refs = List<&mut Unit>()
+    refs.push(r)
+    refs.push(r)
+    parallel for &mut u in refs {
+        u.hp += 1
+    }
+    let two = [r, r]
+    parallel for u in two {
+        u.hp += 1
+    }
+    let mut aims = List<Aim>()
+    aims.push(Aim{ at: r })
+    aims.push(Aim{ at: r })
+    parallel for &mut m in aims {
+        m.at.hp += 1
+    }
+    let mut cells = [1, 2, 3, 4]
+    let mut rows = List<&mut []i32>()
+    rows.push(&mut cells[0..2])
+    rows.push(&mut cells[0..2])
+    parallel for &mut row in rows {
+        row[0] += 1
+    }
+    parallel for i in 0..2 {
+        println!("{}", refs[i].hp)
+    }
+}

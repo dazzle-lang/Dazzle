@@ -3,7 +3,7 @@
 use super::*;
 
 /// What one pass of a `for` hands to its bindings (spec §10.4).
-enum ForItem {
+pub(super) enum ForItem {
     /// A value with no home: a range's number, what a consuming loop moves out, an
     /// iterator's `get` that returns by value. Only `e` can take it.
     Value(Ty),
@@ -75,6 +75,7 @@ impl Body<'_, '_> {
             self.parallel_subject(at, subject.id);
         }
         let item = self.for_item(subject_ast, &subject.ty, consuming);
+        let held_twice = f.parallel.is_some_and(|at| self.parallel_held(&item, at));
 
         self.push();
         // What the body makes from here on is a pass's own; anything before is shared by
@@ -112,7 +113,9 @@ impl Body<'_, '_> {
         };
         let parallel = f.parallel.is_some();
         if parallel {
-            self.parallel_elements(&bindings, f.parallel.unwrap_or(f.span));
+            if !held_twice {
+                self.parallel_elements(&bindings, f.parallel.unwrap_or(f.span));
+            }
             self.parallel_loops.push(pass);
         }
         let (body, label, _) = self.loop_body(f.label.as_ref(), |b| {
