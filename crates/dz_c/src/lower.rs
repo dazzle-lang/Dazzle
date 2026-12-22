@@ -4647,15 +4647,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A pack's spread and copies are entries of their own (spec §8.7).
         let items = self.flat_items(args);
         let tys: Vec<Ty> = items.iter().map(|it| self.item_ty(it)).collect();
-        // Whether an entry after this one may leave, `make(2) or return`: a value this one
-        // makes is not yet anyone's, so the way out must drop it (spec §6.4).
-        let leaves_after: Vec<bool> = (0..items.len())
-            .map(|i| {
-                items[i + 1..]
-                    .iter()
-                    .any(|it| matches!(*it, ArgItem::Expr(a) if self.is_control(a)))
-            })
-            .collect();
+        // The last entry that may leave, `make(2) or return`, itself or within a call of its
+        // own: a value an earlier one makes, or moved out of its place, is not yet anyone's,
+        // so the way out must drop it (spec §6.4).
+        let last_leaving = items
+            .iter()
+            .rposition(|it| matches!(*it, ArgItem::Expr(a) if may_leave(self.body, a)))
+            .unwrap_or(0);
         let mut held_for_exit: Vec<String> = Vec::new();
         let mut spread_bases: HashMap<ExprId, (Expr, bool)> = HashMap::new();
         let mut vals: Vec<Expr> = Vec::new();
@@ -4719,21 +4717,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
             };
-            // A value made here, with a drop, before an entry that may leave: held in a local
-            // the way out drops, until the list takes it.
-            let v = match *item {
-                ArgItem::Expr(a) if leaves_after[i] && self.made_fresh(a) => {
-                    match self.g.drop_glue(&tys[i]) {
-                        Some(glue) => {
-                            let t = if is_lvalue(&v) { v } else { self.temp_of(&tys[i], v) };
-                            held_for_exit.push(t.clone().addr().text());
-                            self.stmt_drops.push((t.clone().addr(), glue));
-                            t
-                        }
-                        None => v,
-                    }
-                }
-                _ => v,
+            // A value with a drop, before an entry that may leave: held in a local the way out
+            // drops, until the list takes it.
+            let v = if i < last_leaving && self.hands_over(item) {
+                self.hold_for_exit(v, &tys[i], &mut held_for_exit)
+            } else {
+                v
             };
             let lifted = self.out.last().map_or(0, Vec::len) > before;
             if lifted && !vals.is_empty() {
@@ -4791,17 +4780,23 @@ impl<'g, 'a> Lower<'g, 'a> {
         vals
     }
 
-    /// Whether `e` makes a value of its own, which no place holds yet: a call, a literal, or
-    /// `or` taking one out of a call. A place read is dropped by its scope instead.
-    fn made_fresh(&self, e: ExprId) -> bool {
-        match &self.body.expr(e).kind {
-            ExprKind::Call { .. }
-            | ExprKind::StructLit { .. }
-            | ExprKind::Tuple(_)
-            | ExprKind::ArrayLit(_)
-            | ExprKind::UnionVariant { .. } => true,
-            ExprKind::Or { operand, .. } => self.made_fresh(*operand),
-            _ => false,
+    /// `v`, a value of type `ty` on its way to what will own it, in a local that a way out
+    /// taken before then drops. Whoever takes it unlists it again, by its place in `held`.
+    fn hold_for_exit(&mut self, v: Expr, ty: &Ty, held: &mut Vec<String>) -> Expr {
+        let Some(glue) = self.g.drop_glue(ty) else { return v };
+        let t = if is_lvalue(&v) { v } else { self.temp_of(ty, v) };
+        held.push(t.clone().addr().text());
+        self.stmt_drops.push((t.clone().addr(), glue));
+        t
+    }
+
+    /// Whether `item`'s value is no place's: made here, copied, or moved out of its place,
+    /// which is left empty. A place only read is dropped by its scope instead.
+    fn hands_over(&self, item: &ArgItem) -> bool {
+        match *item {
+            ArgItem::Expr(e) => self.body.is_clone(e) || !names_place(self.body, e),
+            // Moved out of the tuple it is spread from, when it is dropped.
+            ArgItem::Elem { .. } => true,
         }
     }
 
@@ -8806,6 +8801,21 @@ fn names_place(body: &Body, e: ExprId) -> bool {
             | ExprKind::Index { .. }
             | ExprKind::Deref(_)
     )
+}
+
+/// Whether running `e` may leave the statement it is in, by a `return`, a `break` or a
+/// `continue` anywhere in it. Control flow is taken to, whatever its blocks hold.
+fn may_leave(body: &Body, e: ExprId) -> bool {
+    let kind = &body.expr(e).kind;
+    if matches!(kind, ExprKind::Return(_) | ExprKind::Break(_) | ExprKind::Continue(_)) {
+        return true;
+    }
+    let mut leaves = false;
+    let looked = hir::remap_children(kind, &mut |c| {
+        leaves = leaves || may_leave(body, c);
+        c
+    });
+    leaves || looked.is_none()
 }
 
 /// How many of a container's parts `home_placement` looks through for its home (T-0564).

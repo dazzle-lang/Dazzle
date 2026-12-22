@@ -1,0 +1,195 @@
+// An early exit inside an expression drops every value already made or moved for it, once (spec
+// §6.4, §6.5, T-0809): what an earlier argument moved out of a local, took from an `if`, a `switch`
+// or a clone, or holds for a call around the one that leaves. Each was lost. `run` calls every
+// shape once leaving and once not; a line that is not `ok` says how many were made and dropped.
+
+static MADE: Atomic<i32> = Atomic<i32>(0)
+
+static GONE: Atomic<i32> = Atomic<i32>(0)
+
+struct Loud {
+    pub text: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        // Empty is what a move leaves behind.
+        if self.text.byte_len() != 0 {
+            GONE.add(1)
+        }
+    }
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Self) {
+        self.text = other.text.clone()
+        MADE.add(1)
+    }
+}
+
+struct Two {
+    pub a: Loud
+    pub b: Loud
+}
+
+struct Request {
+    pub conn: Loud
+    pub len:  i32
+}
+
+fn mk(n: i32) -> Loud {
+    MADE.add(1)
+    return Loud{ text: format!("number {}", n) }
+}
+
+fn opt(c: bool) -> Loud? {
+    if c {
+        return none
+    }
+    return mk(9)
+}
+
+fn number(c: bool) !-> i32 {
+    if c {
+        return error("not a number")
+    }
+    return 5
+}
+
+fn pair(a: Loud, b: Loud) -> i32 {
+    return (a.text.byte_len() + b.text.byte_len()) as i32
+}
+
+fn len(a: Loud, n: i32 = 1) -> i32 {
+    return a.text.byte_len() as i32 + n
+}
+
+fn count<..A>(args: ..A) -> i32 {
+    return countof(A) as i32
+}
+
+fn moved_local(c: bool) {
+    let conn = mk(1)
+    let _r = Request{
+        conn: conn,
+        len: number(c) or {
+            ignore
+            return
+        },
+    }
+}
+
+fn moved_in_a_loop(c: bool) {
+    for i in 0..3 {
+        let conn = mk(i)
+        let _r = Request{
+            conn: conn,
+            len: number(c && i != 1) or {
+                ignore
+                continue
+            },
+        }
+    }
+}
+
+fn moved_field(c: bool) {
+    let mut t = Two{ a: mk(1), b: mk(2) }
+    let _n = pair(t.a, opt(c) or return)
+    t.a = mk(3)
+}
+
+fn from_an_if(c: bool) {
+    let _t = Two{
+        a: if c {
+            mk(1)
+        } else {
+            mk(2)
+        },
+        b: opt(c) or return,
+    }
+}
+
+fn from_a_clone(c: bool) {
+    let a = mk(1)
+    let _t = Two{ a: a.clone(), b: opt(c) or return }
+}
+
+fn within_calls(c: bool) {
+    let _n = pair(mk(1), Loud{ text: format!("{}", pair(mk(2), opt(c) or return)) })
+    // Made without `mk`, so not counted as made.
+    GONE.sub(1)
+}
+
+fn deep_within(c: bool) {
+    let x = mk(1)
+    for _ in 0..1 {
+        let _n = count(mk(2), len(mk(3), len(x, len(mk(4), number(c) or {
+            ignore
+            break
+        }))))
+        break
+    }
+}
+
+fn by_name(c: bool) {
+    let _n = len(n: len(mk(1)), a: opt(c) or return)
+}
+
+fn in_a_list(c: bool) {
+    let x = mk(1)
+    let _xs = [x, mk(2), opt(c) or return]
+}
+
+fn spread(c: bool) {
+    let t = (mk(1), mk(2))
+    let _n = count(..t, opt(c) or return)
+}
+
+fn failing(c: bool) !-> i32 {
+    let x = mk(1)
+    return pair(x, Loud{ text: format!("{}", number(c) or return) }) + 0
+}
+
+fn in_a_fallible(c: bool) {
+    let n = failing(c) or {
+        ignore
+        0
+    }
+    if n != 0 {
+        GONE.sub(1)
+    }
+}
+
+fn run(name: const &str, f: fn(bool)) {
+    for c in [true, false] {
+        f(c)
+        let made = MADE.load()
+        let gone = GONE.load()
+        let way: const &str = if c {
+            "leaving"
+        } else {
+            "staying"
+        }
+        if made == gone {
+            println!("{} {}: ok, {}", name, way, made)
+        } else {
+            println!("{} {}: made {}, dropped {}", name, way, made, gone)
+        }
+        MADE.store(0)
+        GONE.store(0)
+    }
+}
+
+fn main() {
+    run("a moved local", moved_local)
+    run("a moved local in a loop", moved_in_a_loop)
+    run("a moved field", moved_field)
+    run("from an if", from_an_if)
+    run("from a clone", from_a_clone)
+    run("within calls", within_calls)
+    run("deep within", deep_within)
+    run("by name", by_name)
+    run("in an array", in_a_list)
+    run("a spread", spread)
+    run("a fallible function", in_a_fallible)
+}

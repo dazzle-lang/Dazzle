@@ -1,0 +1,9 @@
+[module]
+name    = "exits_inside_an_expression"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

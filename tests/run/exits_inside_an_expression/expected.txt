@@ -1,0 +1,22 @@
+a moved local leaving: ok, 1
+a moved local staying: ok, 1
+a moved local in a loop leaving: ok, 3
+a moved local in a loop staying: ok, 3
+a moved field leaving: ok, 2
+a moved field staying: ok, 4
+from an if leaving: ok, 1
+from an if staying: ok, 2
+from a clone leaving: ok, 2
+from a clone staying: ok, 3
+within calls leaving: ok, 2
+within calls staying: ok, 3
+deep within leaving: ok, 4
+deep within staying: ok, 4
+by name leaving: ok, 1
+by name staying: ok, 2
+in an array leaving: ok, 2
+in an array staying: ok, 3
+a spread leaving: ok, 2
+a spread staying: ok, 3
+a fallible function leaving: ok, 1
+a fallible function staying: ok, 1
