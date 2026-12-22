@@ -7,12 +7,12 @@
 //! and a tag moved upstream changes nothing until the entry is deleted. The commit is
 //! git's own hash of the whole tree, so it is the content hash too.
 //!
-//! Each commit is checked out once into the per-user cache, `<cache>/git/<repo>-<url
-//! hash>/<commit>/`, and from there a fetched source is source: a dependency's
-//! `dazzle.toml` is read from the checkout, a recipe's `root` is relative to it.
+//! Each commit is checked out once into the project's own `build/deps/<repository>-<commit,
+//! 12 digits>/` (T-0782), its files read-only, and from there a fetched source is source: a
+//! dependency's `dazzle.toml` is read from the checkout, a recipe's `root` is relative to it.
 //!
 //! Only `dz` itself fetches, by running the system's `git`. Analysis for the editor is
-//! offline (`online: false`): it reads a checkout already in the cache and otherwise says
+//! offline (`online: false`): it reads a checkout already there and otherwise says
 //! the source is not fetched yet, as it does for a CMake library not yet built.
 
 use std::collections::BTreeMap;
@@ -56,8 +56,6 @@ pub fn is_commit(s: &str) -> bool {
 /// Why a source has no checkout.
 #[derive(Debug)]
 pub enum FetchError {
-    /// No per-user cache to keep checkouts in.
-    NoCache,
     /// Offline (the editor), and the commit is not checked out yet, or not in the lockfile.
     NotFetched,
     /// `git` could not be run at all.
@@ -68,7 +66,7 @@ pub enum FetchError {
     Git(String),
 }
 
-/// The lockfile and the cache, for one load of a workspace.
+/// The lockfile and the checkouts, for one load of a workspace.
 pub struct Fetcher {
     /// `dazzle.lock` beside the root manifest.
     path: PathBuf,
@@ -77,7 +75,8 @@ pub struct Fetcher {
     /// What this load used, which is what the lockfile will hold.
     used: BTreeMap<(String, Pin), String>,
     online: bool,
-    cache: Option<PathBuf>,
+    /// Where the checkouts are ([`deps_dir`]).
+    deps: PathBuf,
 }
 
 impl Fetcher {
@@ -90,6 +89,7 @@ impl Fetcher {
         diags: &mut Diagnostics,
     ) -> Self {
         let path = root_manifest.with_file_name("dazzle.lock");
+        let deps = deps_dir(root_manifest.parent().unwrap_or(Path::new("")));
         let mut locked = BTreeMap::new();
         if let Ok(text) = std::fs::read_to_string(&path) {
             let file = map.add(path.clone(), text.clone());
@@ -117,11 +117,11 @@ impl Fetcher {
                 }
             }
         }
-        Fetcher { path, locked, used: BTreeMap::new(), online, cache: crate::user_cache_dir() }
+        Fetcher { path, locked, used: BTreeMap::new(), online, deps }
     }
 
     /// The checkout of `url` at `pin`, fetched first when this load is online and it is
-    /// not in the cache yet.
+    /// not there yet.
     pub fn checkout(&mut self, url: &str, pin: &Pin) -> Result<PathBuf, FetchError> {
         let key = (url.to_owned(), pin.clone());
         let commit = match (self.locked.get(&key), pin) {
@@ -130,8 +130,7 @@ impl Fetcher {
             (None, Pin::Version(_)) if !self.online => return Err(FetchError::NotFetched),
             (None, Pin::Version(v)) => resolve_version(url, v)?,
         };
-        let cache = self.cache.clone().ok_or(FetchError::NoCache)?;
-        let dir = cache.join("git").join(repo_dir(url)).join(&commit);
+        let dir = self.deps.join(checkout_name(url, &commit));
         if !dir.is_dir() {
             if !self.online {
                 return Err(FetchError::NotFetched);
@@ -180,52 +179,88 @@ fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Whether `dir` is in a checkout of one commit in the per-user cache, or under one. Such a
-/// checkout is made once, in a folder named for its commit, and never rewritten, so what is
-/// in it is known by its path alone: a build from it need not read it to know it is the same
-/// (T-0758). A path that cannot be made canonical is not.
-pub fn is_pinned_checkout(dir: &Path) -> bool {
-    let Some(git) = crate::user_cache_dir().map(|c| c.join("git")) else { return false };
-    let (Ok(dir), Ok(git)) = (std::fs::canonicalize(dir), std::fs::canonicalize(git)) else {
-        return false;
-    };
-    // `<cache>/git/<repository>/<commit>/…`
-    dir.strip_prefix(&git).is_ok_and(|rest| rest.components().count() >= 2)
+/// Where the project at `root` keeps what it fetches: `build/deps/` in it, as an absolute path,
+/// since what is there is named in `#line`s and in stamps. A folder that is itself a checkout,
+/// a binding opened in the editor, reads those of the project that fetched it.
+pub fn deps_dir(root: &Path) -> PathBuf {
+    let root =
+        std::env::current_dir().map(|cwd| cwd.join(root)).unwrap_or_else(|_| root.to_owned());
+    let root = crate::normalize(&root);
+    match checkouts_in(&root).first() {
+        Some(at) => root.components().take(*at).collect(),
+        None => root.join("build").join("deps"),
+    }
 }
 
-/// Where the checkout of `url` at `commit` is, or would be, in the per-user cache: for a
+/// Where the checkout of `url` at `commit` is, or would be, in the project at `root`: for a
 /// tool or a test that reads a fetched source, as the lockfile pins it.
-pub fn checkout_dir(url: &str, commit: &str) -> Option<PathBuf> {
-    Some(crate::user_cache_dir()?.join("git").join(repo_dir(url)).join(commit))
+pub fn checkout_dir(root: &Path, url: &str, commit: &str) -> PathBuf {
+    deps_dir(root).join(checkout_name(url, commit))
 }
 
-/// `imgui-3f2a…`: the repository's name, for a person looking in the cache, and a hash of
-/// the whole URL, so two repositories of one name do not share a folder.
-fn repo_dir(url: &str) -> String {
+/// How many digits of a commit a checkout's folder is named by. Not all: Windows' tools stop at
+/// a path of 260 characters, a project's own is often 70, and raylib's longest is 114.
+const NAMED_DIGITS: usize = 12;
+
+/// `SDL-5d249570393f`: the repository's name, for a person looking for it, and the start of its
+/// commit. The commit is the hash of all that is in it, so the URL need not be told apart: two
+/// that serve one commit serve the same files.
+fn checkout_name(url: &str, commit: &str) -> String {
     let name = url.trim_end_matches('/').trim_end_matches(".git");
     let name = name.rsplit(['/', ':', '\\']).next().unwrap_or("repo");
     let name: String = name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
-    // FNV-1a: stable across Rust releases and machines, unlike `DefaultHasher`.
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in url.bytes() {
-        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
-    }
-    format!("{name}-{h:016x}")
+    format!("{name}-{}", commit[..NAMED_DIGITS.min(commit.len())].to_ascii_lowercase())
+}
+
+/// Every place in `path` that is a checkout, `build/deps/<name>-<commit>`: how many components
+/// come before its `<name>`.
+fn checkouts_in(path: &Path) -> Vec<usize> {
+    let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+    let named = |s: &str| {
+        s.rsplit_once('-').is_some_and(|(_, c)| {
+            c.len() == NAMED_DIGITS && c.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    };
+    (2..parts.len())
+        .filter(|&i| parts[i - 2] == "build" && parts[i - 1] == "deps" && named(&parts[i]))
+        .collect()
+}
+
+/// Whether `path` is a checkout of one commit in a project's `build/deps/`, or in one. Such a
+/// checkout is made once, in a folder named for its commit, read-only and never rewritten, so
+/// what is in it is known by its path alone: a build from it need not read it to know it is the
+/// same (T-0758). One that is not there is not.
+pub fn is_pinned_checkout(path: &Path) -> bool {
+    std::fs::canonicalize(path).is_ok_and(|p| !checkouts_in(&p).is_empty())
+}
+
+/// `path` from its checkout on, `imgui-5d249570393f/backends`, when it is in one: the same in
+/// every project that fetched it, and what is there is too.
+pub fn within_checkout(path: &Path) -> Option<PathBuf> {
+    let at = *checkouts_in(path).last()?;
+    Some(path.components().skip(at).collect())
+}
+
+/// Whether a glob whose fixed start is `base` reached `path` by going into a checkout: a
+/// project's `**/*.dz` does not mean the sources of what it fetched, though a fetched
+/// module's own patterns, which start in its checkout, do.
+pub(crate) fn glob_entered_checkout(base: &str, path: &Path) -> bool {
+    checkouts_in(path).len() > checkouts_in(Path::new(base)).len()
 }
 
 /// `git` with no prompt for a password, which would hang a build waiting on a terminal
 /// nobody is looking at, and none of the user's hooks: a fetched dependency is not their
 /// repository. A global `core.hooksPath` runs its `post-checkout` in the temporary
 /// checkout too, and one that starts an indexer in the background held its files open
-/// while the checkout was renamed into the cache, which on Windows then failed "being
+/// while the checkout was renamed into place, which on Windows then failed "being
 /// used by another process" (os error 32). A hooks folder that does not exist runs none.
 fn git() -> Command {
     let mut c = Command::new("git");
     c.env("GIT_TERMINAL_PROMPT", "0");
-    c.args(["-c", "core.hooksPath=.dz-no-hooks"]);
+    c.args(["-c", "core.hooksPath=.dz-no-hooks", "-c", "core.longpaths=true"]);
     c
 }
 
@@ -286,7 +321,9 @@ fn resolve_version(url: &str, version: &str) -> Result<String, FetchError> {
 fn fetch(url: &str, pin: &Pin, commit: &str, dir: &Path) -> Result<(), FetchError> {
     let parent = dir.parent().expect("a checkout has a parent");
     std::fs::create_dir_all(parent).map_err(|e| FetchError::Git(e.to_string()))?;
-    let tmp = parent.join(format!(".{commit}-{}", std::process::id()));
+    // Named as a checkout is, so that one left behind is not taken for the project's sources.
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = parent.join(format!(".{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| FetchError::Git(e.to_string()))?;
     let result = (|| {
@@ -349,21 +386,42 @@ fn fetch(url: &str, pin: &Pin, commit: &str, dir: &Path) -> Result<(), FetchErro
         Ok(())
     })();
     match result {
-        Ok(()) => match install_checkout(&tmp, dir) {
-            Ok(()) => Ok(()),
-            // Another process put the same checkout there first: it is the same commit.
-            Err(_) if dir.is_dir() => {
-                let _ = std::fs::remove_dir_all(&tmp);
-                Ok(())
+        Ok(()) => {
+            lock_files(&tmp);
+            match install_checkout(&tmp, dir) {
+                Ok(()) => Ok(()),
+                // Another process put the same checkout there first: it is the same commit.
+                Err(_) if dir.is_dir() => {
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    Ok(())
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    Err(FetchError::Git(e.to_string()))
+                }
             }
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&tmp);
-                Err(FetchError::Git(e.to_string()))
-            }
-        },
+        }
         Err(e) => {
             let _ = std::fs::remove_dir_all(&tmp);
             Err(e)
+        }
+    }
+}
+
+/// Every file under `dir` made read-only, git's own left as git made them: nothing notices an
+/// edit in a checkout, since it is known by its commit, so an editor should refuse it. A file
+/// that cannot be is left: it is a guard, not what the build relies on.
+fn lock_files(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() && entry.file_name() != ".git" {
+            lock_files(&entry.path());
+        } else if kind.is_file() {
+            if let Ok(meta) = entry.metadata() {
+                let mut perms = meta.permissions();
+                perms.set_readonly(true);
+                let _ = std::fs::set_permissions(entry.path(), perms);
+            }
         }
     }
 }
@@ -401,11 +459,33 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_folder_names_the_repository_and_tells_urls_apart() {
-        let a = repo_dir("https://github.com/ocornut/imgui");
-        assert!(a.starts_with("imgui-"), "{a}");
-        assert_eq!(a, repo_dir("https://github.com/ocornut/imgui"));
-        assert_ne!(a, repo_dir("https://example.com/fork/imgui.git"));
-        assert!(repo_dir("git@github.com:ocornut/imgui.git").starts_with("imgui-"));
+    fn a_checkout_is_named_by_its_repository_and_commit() {
+        let commit = "5d249570393f7a37e037abf22cd6012a4cc56a71";
+        assert_eq!(checkout_name("https://github.com/libsdl-org/SDL", commit), "SDL-5d249570393f");
+        assert_eq!(checkout_name("git@github.com:ocornut/imgui.git", commit), "imgui-5d249570393f");
+    }
+
+    #[test]
+    fn a_checkout_reads_the_ones_beside_it() {
+        let app = std::env::current_dir().unwrap().join("app");
+        let deps = app.join("build").join("deps");
+        assert_eq!(deps_dir(Path::new("app")), deps);
+        let commit = "5d249570393f7a37e037abf22cd6012a4cc56a71";
+        let ui = checkout_dir(&app, "https://example.com/ui", commit);
+        assert_eq!(ui, deps.join("ui-5d249570393f"));
+        assert_eq!(deps_dir(&ui), deps);
+    }
+
+    #[test]
+    fn a_glob_stays_out_of_what_was_fetched() {
+        let fetched = Path::new("app/build/deps/ui-5d249570393f/src/lib.dz");
+        assert!(glob_entered_checkout("app/", fetched));
+        assert!(!glob_entered_checkout("app/build/deps/ui-5d249570393f/src/", fetched));
+        assert_eq!(
+            within_checkout(fetched),
+            Some(Path::new("ui-5d249570393f").join("src").join("lib.dz"))
+        );
+        // A project may call its own folders so.
+        assert!(!glob_entered_checkout("app/", Path::new("app/src/build/deps/lib.dz")));
     }
 }

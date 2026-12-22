@@ -68,8 +68,8 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
 - **Every path is relative to the manifest**, or to the library's `root` when it has one.
 - **`git`** fetches the library's source instead of keeping it in the repository:
   `git = "https://github.com/ocornut/imgui"`, with `version = "1.93.0"`, a release tag, or
-  `rev`, a commit in full. The source is pinned in `dazzle.lock` and fetched into the
-  per-user cache exactly as a git dependency is (§3.2). Every path, `root` included, is then
+  `rev`, a commit in full. The source is pinned in `dazzle.lock` and fetched into
+  `build/deps/` exactly as a git dependency is (§3.2). Every path, `root` included, is then
   relative to the fetched repository. A `cmake` library (below) may be fetched too, and its
   CMake build runs as a vendored one's does, on the commit the lockfile pins. `version` or
   `rev` without `git` is an error. (D-0110)

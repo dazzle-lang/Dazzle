@@ -60,8 +60,8 @@ No example: the mistake is in `dazzle.toml`, not in Dazzle source.
 
 ## DZ0008
 
-The editor found a git source that is not in the cache yet. The language server never
-touches the network, so it reads only what a build already fetched; `dz build` or
+The editor found a git source that is not in the project's `build/deps/` yet. The language
+server never touches the network, so it reads only what a build already fetched; `dz build` or
 `dz check` fetches it, pins its commit in `dazzle.lock`, and the editor then sees it
 (spec §3.2).
 

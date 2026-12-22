@@ -498,14 +498,13 @@ milestones' open tasks come after.
 - **[T-0515](tasks/T-0515-profiler-lock-waits-thread-start-costs.md)** Profiler: lock waits, thread start costs, drops per type · feature, tooling
 - **[T-0516](tasks/T-0516-profiler-asyncify-cost-per-frame-on.md)** Profiler: Asyncify's cost per frame on the web · feature, tooling
 
-## M15 — `dz bench`, and the C++ comparison (7 open)
+## M15 — `dz bench`, and the C++ comparison (6 open)
 
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 - **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
 - **[T-0525](tasks/T-0525-why-ecs-in-dazzle-first-ran.md)** Why an ECS in Dazzle first ran 1.6x Goose's time, and what is left to look at · feature, bench
 - **[T-0758](tasks/T-0758-edit-build-on-windows-6-5.md)** An edit's build on Windows is 6.5 s with C++ libraries, of which about 1.2 s is compiling · feature, tooling
 - **[T-0765](tasks/T-0765-c-library-wrappers-are-compiled-with.md)** A C++ library's wrappers are compiled with one parse of its headers, not one per unit · feature, tooling
-- **[T-0782](tasks/T-0782-fetched-libraries-sources-builds-are-kept.md)** Fetched libraries, sources and builds, are kept in the project's build folder, not per user · feature, tooling
 - **[T-0783](tasks/T-0783-on-linux-debug-build-with-cmake.md)** On Linux, a debug build with a CMake or C++ library compiles the Dazzle code with TCC · feature, tooling
 
 ## M16 — Packages: dependencies that are fetched (2 open)

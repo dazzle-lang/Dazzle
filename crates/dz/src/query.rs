@@ -459,7 +459,9 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
         let source = a.map.get(*file);
         let path = std::fs::canonicalize(source.path())
             .map_err(|e| format!("cannot change {}: {e}", source.path().display()))?;
-        if cache.as_ref().is_some_and(|c| path.starts_with(c)) {
+        if dz_project::fetch::is_pinned_checkout(&path)
+            || cache.as_ref().is_some_and(|c| path.starts_with(c))
+        {
             return Err(format!(
                 "`{asked}` is used in {}, a fetched dependency, which is not yours to change",
                 path.display()

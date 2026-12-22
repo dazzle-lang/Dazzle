@@ -1301,3 +1301,55 @@ fn fix_writes_the_kill_of_a_body_that_indexes_its_array() {
     assert!(text.contains("pub fn add(&mut self, v: i32) kills self@items {"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
+
+/// A library fetched with git is not the project's to change: its files are read-only, and a
+/// build takes them for what their commit holds (T-0782).
+#[test]
+fn a_fetched_library_is_left_as_it_is() {
+    if !Command::new("git").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("skipping: git is not available");
+        return;
+    }
+    let dir = project(
+        "fetched",
+        "fn main() {\n    while true {\n        greet::hello()\n        break\n    }\n}\n",
+    );
+    let lib = dir.join("greet");
+    std::fs::create_dir_all(lib.join("src")).unwrap();
+    std::fs::write(
+        lib.join("dazzle.toml"),
+        "[module]\nname = \"greet\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+    )
+    .unwrap();
+    let text = "pub fn hello() {\n    while true {\n        break\n    }\n}\n";
+    std::fs::write(lib.join("src/lib.dz"), text).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&lib)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            .args(["-c", "core.autocrlf=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "release"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    let url = lib.to_string_lossy().replace('\\', "/");
+    let manifest = dir.join("dazzle.toml");
+    let mut toml = std::fs::read_to_string(&manifest).unwrap();
+    toml.push_str(&format!("greet = {{ git = \"{url}\", rev = \"{commit}\" }}\n"));
+    std::fs::write(&manifest, toml).unwrap();
+
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(source(&dir).contains("loop {"), "{}", source(&dir));
+    let fetched = dz_project::fetch::checkout_dir(&dir, &url, &commit).join("src/lib.dz");
+    let now = std::fs::read_to_string(fetched).unwrap().replace("\r\n", "\n");
+    assert_eq!(now, text);
+    let _ = std::fs::remove_dir_all(&dir);
+}

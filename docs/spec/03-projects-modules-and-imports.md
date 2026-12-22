@@ -183,11 +183,16 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
   nothing until its entry is deleted. The commit is git's hash of the whole tree, so it is
   also the content's hash. `dz` rewrites the lockfile when a source is new or no longer
   used. The lockfiles of dependencies are not read.
-- **The `dz` commands fetch** what is not yet in the per-user cache, by running `git`. Each
-  commit is checked out once and shared by every project. `dz fetch` does only that, and
-  builds the C and C++ libraries (§15.1), so the slow part of a first build can be done
-  ahead of it. A source that cannot be fetched is `DZ0007`. The editor never fetches: there,
-  a source not yet in the cache is `DZ0008`.
+- **The `dz` commands fetch** what the project does not have yet, by running `git`, into its
+  own `build/deps/`, a folder for each: `build/deps/SDL-5d249570393f/`, the repository and the
+  start of its commit. `dz fetch` does only that, and builds the C and C++ libraries (§15.1),
+  so the slow part of a first build can be done ahead of it. A source that cannot be fetched
+  is `DZ0007`. The editor never fetches: there, a source not there yet is `DZ0008`.
+- **What is fetched is read-only**, since nothing notices an edit in it: a source is known by
+  its commit. To change a library, keep a copy of your own and name it by `path`. No project
+  shares its copy with another, so deleting a project deletes all it fetched, and deleting
+  `build/` has the next build fetch it again. The project's own `sources` never match a file
+  in `build/deps/`.
 - **Fetched source is source.** The repository's `dazzle.toml`, at its root, is read like
   any dependency's, and its own dependencies are resolved from it. Nothing in it is run,
   except a `[cpp.libs]` recipe with a CMake build, which is built as one in the repository

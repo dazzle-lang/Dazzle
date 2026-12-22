@@ -13,6 +13,11 @@ as a vendored one's does. Chosen by the user on 2026-11-17, in T-0077 ("git + re
 version"; CMake "allow, lockfile-pinned"; fetching "on build/check, rust does that too");
 spec §3.2, §15.1, r142.**
 
+**Revised 2026-12-22 (r311, T-0782), the user's call:** a source is fetched into the project's own
+`build/deps/`, read-only, not into the per-user cache. Deleting a project frees all it used,
+nothing piles up out of sight, and a library's files can be opened and searched in the project.
+It costs a download and a copy for each project. The rest stands.
+
 **Before.** Every dependency was a `path`, and a C library not in the repository was a git
 submodule under `examples/vendor/`, so `git clone` without `--recursive` could not build the
 examples, and each library's version was recorded only in the submodule's commit.

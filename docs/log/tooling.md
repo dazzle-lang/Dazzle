@@ -4551,3 +4551,32 @@ stb_image went from 6.7 s to between 2.2 and 2.5 s; what is left is mostly check
 
 SDL's headers include `intrin.h`, which no program had under the shipped TCC: `tools/release.py`
 mends it, and `__debugbreak`, whose instruction TCC's assembler did not read.
+
+## Fetched libraries in the project (T-0782, r311; 2026-12-22)
+
+A git source was checked out into the per-user cache, shared by every project: 769 MB on the user's
+PC, of libraries nothing used any more too, and nowhere a person reading a binding would look. It
+is `build/deps/<repository>-<commit>/` of the project now, beside the CMake builds and objects
+that were there already. `crates/dz_project/src/fetch.rs` is all of it but what follows.
+
+- **The folder's name** has 12 digits of the commit and nothing of the URL. The commit is the hash
+  of what is there, so two URLs that serve one commit serve the same files; and Windows' tools
+  stop at 260 characters, which a project's path, a 40-digit commit and raylib's longest file, 114,
+  come too near.
+- **Known by its path** still (T-0758), so a build does not read SDL's tree to see it is the same:
+  any `build/deps/<name>-<12 digits>` is a checkout, whichever project it is in. The files are
+  made read-only as they are put there, so an editor refuses the edit nothing would notice.
+- **A binding opened in the editor** is a project itself, in a checkout: it reads the ones beside
+  it (`deps_dir`), as nothing would fetch into its own `build/`.
+- **A project's `**/*.dz`** goes into `build/deps/` and took a library's sources for its own:
+  `glob_entries` leaves them out, by every caller, the build stamp too.
+- **The C++ wrappers stay per user** until they are quick to compile (T-0765), and stay shared:
+  their folder's key had ImGui's include folder in it, now a different one in each project, so it
+  takes the path from the checkout on. Their stamps no longer list a checkout's headers, whose
+  commit the key names: deleting the project that compiled them would have made every other
+  compile them again.
+- **`dz fix` wrote into a checkout**, one every project shared until now, since it asked only
+  whether a file was on the disk; it would have failed on a read-only one. It leaves them as they
+  are, as `dz rename` does, and what it did not fix there it counts as left.
+
+The old `git/` folder is not read, nor deleted: r311 says where it is.

@@ -78,7 +78,7 @@ pub fn build(
     // importing module's, not the whole program's: the program's own folders in the key made
     // every project over a binding compile its wrappers again, and every program that added
     // a recipe of its own (T-0757).
-    let flags_of = |cpp: &dz_project::CppFlags| {
+    let flags_over = |cpp: &dz_project::CppFlags, dirs: &[PathBuf]| {
         let mut flags: Vec<String> = language(cc, false, cpp_standard);
         flags.extend(opt.iter().cloned());
         // The library's headers are not the project's to fix, nor are the casts a wrapper
@@ -86,8 +86,8 @@ pub fn build(
         // not a warning.
         flags.push(no_warnings(cc));
         flags.extend(cpp.defines.iter().map(|d| define(cc, d)));
-        flags.extend(cpp.include_dirs.iter().map(|d| include_dir(cc, d)));
-        std::sync::Arc::new(flags)
+        flags.extend(dirs.iter().map(|d| include_dir(cc, d)));
+        flags
     };
     let tool = crate::fresh::tool_line(cc).unwrap_or_default();
     let ext = object_ext(cc);
@@ -104,9 +104,17 @@ pub fn build(
     }
     let mut units: Vec<Unit> = Vec::new();
     for (module, foreign) in &wrapped {
-        let flags = flags_of(&foreign.flags);
+        let flags = std::sync::Arc::new(flags_over(&foreign.flags, &foreign.flags.include_dirs));
         let mut key = Vec::new();
-        for part in [cc, &tool, &module.name].into_iter().chain(flags.iter().map(String::as_str)) {
+        // A fetched library's folders are named here without the project that fetched it, so
+        // that every project over a library shares its wrappers (T-0782). The name has the
+        // commit, which says what the headers there hold, so no stamp lists them (`stamp`).
+        let dirs = foreign.flags.include_dirs.iter();
+        let dirs = dirs.map(|d| dz_project::fetch::within_checkout(d).unwrap_or_else(|| d.clone()));
+        let flags_key = flags_over(&foreign.flags, &dirs.collect::<Vec<_>>());
+        for part in
+            [cc, &tool, &module.name].into_iter().chain(flags_key.iter().map(String::as_str))
+        {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
         }
@@ -217,7 +225,7 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
                         continue;
                     }
                 }
-                crate::native::write_stamp(&job.source, &job.object);
+                stamp(&job.source, &job.object);
             }
             Ok(out) => {
                 let _ = std::fs::remove_file(&temp);
@@ -225,7 +233,7 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
                 let said = crate::toolchain::complaints(cc, &out);
                 let failure = failure_of(&job.object);
                 if crate::shared::write(&failure, said.as_bytes()).is_ok() {
-                    crate::native::write_stamp(&job.source, &failure);
+                    stamp(&job.source, &failure);
                 }
                 if job.called {
                     failed.get_or_insert(not_compiled(&job.source, &job.module, &said));
@@ -240,6 +248,15 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
         Some(f) => Err(f),
         None => Ok(()),
     }
+}
+
+/// What a wrapper was compiled from, but for a fetched library's headers: those are in one
+/// project's folder, which may be deleted while others use the wrapper, and its key names their
+/// commit.
+fn stamp(source: &Path, object: &Path) {
+    crate::native::write_stamp_of(source, object, |p| {
+        dz_project::fetch::within_checkout(p).is_none()
+    });
 }
 
 fn not_compiled(source: &Path, module: &str, said: &str) -> String {

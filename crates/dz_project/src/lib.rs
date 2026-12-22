@@ -2249,7 +2249,8 @@ pub fn std_source(pseudo: &Path) -> Option<&'static str> {
 /// `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) with `dazzle` appended, made
 /// absolute. `None` where there is none, or it cannot be created.
 /// Every path `pattern` matches, folders too, sorted: how a manifest's `sources` are
-/// expanded, and how a build stamp expands them again to compare.
+/// expanded, and how a build stamp expands them again to compare. What the project fetched
+/// into its `build/deps/` is left out (T-0782).
 pub fn glob_entries(pattern: &str) -> Result<Vec<PathBuf>, glob::PatternError> {
     // A pattern with nothing to match is a path, and matches itself if it exists. Asked
     // as a pattern, an absolute one is walked a folder at a time from the drive's root,
@@ -2259,7 +2260,11 @@ pub fn glob_entries(pattern: &str) -> Result<Vec<PathBuf>, glob::PatternError> {
         let path = PathBuf::from(pattern);
         return Ok(if path.exists() { vec![path] } else { Vec::new() });
     }
-    let mut out: Vec<PathBuf> = glob::glob(pattern)?.flatten().collect();
+    let base = &pattern[..pattern.find(['*', '?', '[']).unwrap_or(0)];
+    let mut out: Vec<PathBuf> = glob::glob(pattern)?
+        .flatten()
+        .filter(|path| !fetch::glob_entered_checkout(base, path))
+        .collect();
     out.sort();
     Ok(out)
 }
@@ -3249,14 +3254,8 @@ impl<'a> Loader<'a> {
                 codes::GIT_NOT_FETCHED,
                 format!("`{url}` at {} is not fetched yet", pin.describe()),
             )
-            .at(file, at, "not in the cache")
+            .at(file, at, "not in `build/deps`")
             .with_help("`dz build` or `dz check` fetches it; the editor never does (spec §3.2)"),
-            E::NoCache => Diagnostic::error(
-                codes::GIT_FETCH_FAILED,
-                format!("cannot fetch `{url}`: there is no per-user cache to keep it in"),
-            )
-            .at(file, at, "nowhere to put it")
-            .with_help("set `DZ_CACHE_DIR` to a folder `dz` may write"),
             E::NoGit(e) => Diagnostic::error(
                 codes::GIT_FETCH_FAILED,
                 format!("cannot fetch `{url}`: `git` could not be run ({e})"),

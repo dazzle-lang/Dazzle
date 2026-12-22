@@ -1,6 +1,6 @@
 //! Sources fetched with git (spec §3.2, §15.1; T-0077): a Dazzle module and a C++ recipe,
 //! each from a repository named by URL and pinned by `version` or `rev`, the commit
-//! recorded in `dazzle.lock`, and each commit checked out once into the per-user cache.
+//! recorded in `dazzle.lock`, and each commit checked out once into the project's `build/deps/`.
 //!
 //! The repositories are made here, in a temporary folder, and named by path, which git
 //! fetches like any URL: the test needs no network. It needs `git`, and the header case
@@ -27,8 +27,8 @@ fn have_git() -> bool {
     Command::new("git").arg("--version").output().is_ok_and(|o| o.status.success())
 }
 
-/// A folder of its own for one test, with the cache inside it so nothing outside is
-/// touched, and every `dz_driver::analyse` in it sees the same cache.
+/// A folder of its own for one test, with the per-user cache inside it so nothing outside is
+/// touched.
 struct Sandbox {
     dir: PathBuf,
 }
@@ -109,6 +109,38 @@ fn git_sources() {
     the_editor_never_fetches();
     a_recipe_is_fetched_and_its_root_is_the_checkout();
     a_missing_version_is_one_error_at_the_url();
+    a_checkout_is_read_only_and_not_the_projects_source();
+}
+
+/// A checkout is in the project, so its files are locked, and a pattern of the project's that
+/// goes everywhere does not take them for its own (T-0782).
+fn a_checkout_is_read_only_and_not_the_projects_source() {
+    let s = Sandbox::new("wide");
+    let commit = s.repo(
+        "greet",
+        &[
+            ("dazzle.toml", LIB_MANIFEST),
+            ("src/lib.dz", "pub fn hello() -> i32 {\n    return 5\n}\n"),
+        ],
+        "v1.0.0",
+    );
+    let deps = format!("greet = {{ git = \"{}\", version = \"1.0.0\" }}", s.url("greet"));
+    let app = s.app(&deps, "", "fn main() {\n    println!(\"{}\", greet::hello())\n}\n");
+    let manifest = app.join("dazzle.toml");
+    let wide = std::fs::read_to_string(&manifest).unwrap().replace("src/**/*.dz", "**/*.dz");
+    std::fs::write(&manifest, wide).unwrap();
+    // Twice: the first load reads the project's sources before it fetches.
+    for _ in 0..2 {
+        let a = s.analyse(&app, dz_driver::Mode::Build);
+        let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+        assert!(!a.diags.has_errors(), "{rendered}");
+        let ws = a.ws.as_ref().unwrap();
+        assert_eq!(ws.module(ws.root).sources.len(), 1);
+    }
+    let checkout = dz_project::fetch::checkout_dir(&app, &s.url("greet"), &commit);
+    assert!(dz_project::fetch::is_pinned_checkout(&checkout.join("src")));
+    let source = checkout.join("src/lib.dz");
+    assert!(std::fs::metadata(source).unwrap().permissions().readonly());
 }
 
 fn a_dazzle_module_is_fetched_by_version_and_pinned() {
@@ -189,7 +221,7 @@ fn the_editor_never_fetches() {
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     assert!(errors(&a).contains(&codes::GIT_NOT_FETCHED), "{rendered}");
     assert!(!app.join("dazzle.lock").exists(), "the editor wrote the lockfile");
-    assert!(!s.dir.join("cache/git").exists(), "the editor fetched");
+    assert!(!app.join("build").exists(), "the editor fetched");
 
     // Once a build has fetched it, the editor reads the checkout.
     let built = s.analyse(&app, dz_driver::Mode::Build);
@@ -225,10 +257,10 @@ fn a_recipe_is_fetched_and_its_root_is_the_checkout() {
     assert!(!a.diags.has_errors(), "{rendered}");
     let ws = a.ws.as_ref().unwrap();
     let lib = ws.modules().flat_map(|m| &m.cpp.libs).find(|l| l.name == "tiny").unwrap();
-    let cache = std::fs::canonicalize(s.dir.join("cache")).unwrap();
+    let deps = std::fs::canonicalize(app.join("build/deps")).unwrap();
     let include =
         lib.include_dirs.iter().map(|d| std::fs::canonicalize(d).unwrap()).next().unwrap();
-    assert!(include.starts_with(&cache), "{include:?} is not in the cache");
+    assert!(include.starts_with(&deps), "{include:?} is not in the project");
 }
 
 fn a_missing_version_is_one_error_at_the_url() {

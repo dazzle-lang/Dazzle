@@ -592,10 +592,11 @@ fn fix_pass(
             })
         });
         // Only a file that is the project's own, on disk: never the standard library's
-        // sources, which the compiler carries.
-        let on_disk =
-            fix.edits.iter().all(|e| map.try_get(e.file).is_some_and(|f| f.path().is_file()));
-        if clashes || !on_disk {
+        // sources, which the compiler carries, nor a fetched library's, which are read-only
+        // and known by their commit (T-0782).
+        let ours = |path: &Path| path.is_file() && !dz_project::fetch::is_pinned_checkout(path);
+        let ours = fix.edits.iter().all(|e| map.try_get(e.file).is_some_and(|f| ours(f.path())));
+        if clashes || !ours {
             continue;
         }
         for e in &fix.edits {

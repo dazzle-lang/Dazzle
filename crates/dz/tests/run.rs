@@ -113,7 +113,7 @@ fn manifests(dir: &Path) -> Vec<String> {
             if let Some((_, rest)) = line.split_once("git = \"") {
                 let url = rest.split('"').next().unwrap_or_default();
                 if let Some((_, commit)) = pins.iter().find(|(u, _)| u == url) {
-                    todo.extend(dz_project::fetch::checkout_dir(url, commit));
+                    todo.push(dz_project::fetch::checkout_dir(dir, url, commit));
                 }
             }
         }
@@ -1479,7 +1479,7 @@ fn the_imgui_binding_checks_and_passes_its_tests() {
 
 /// The binding at `url`, at the commit the example at `example` pins, checks with nothing but
 /// what awaits review, and `dz test` passes on it, in a copy so its build is not written into
-/// the cache.
+/// the checkout.
 fn binding_checks_and_passes_its_tests(example: &str, url: &str) {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
@@ -1490,7 +1490,7 @@ fn binding_checks_and_passes_its_tests(example: &str, url: &str) {
     assert!(out.status.success(), "dz fetch failed\n{}", String::from_utf8_lossy(&out.stderr));
     let pins = locked(&example);
     let (_, commit) = pins.iter().find(|(u, _)| u == url).expect("the example pins the binding");
-    let checkout = dz_project::fetch::checkout_dir(url, commit).unwrap();
+    let checkout = dz_project::fetch::checkout_dir(&example, url, commit);
     let name = url.rsplit('/').next().unwrap();
     let dir = std::env::temp_dir().join(format!("dz_{name}_binding_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -4565,6 +4565,14 @@ fn copy_project(from: &Path, scratch_name: &str) -> PathBuf {
     let to = std::env::temp_dir().join(scratch_name);
     let _ = std::fs::remove_dir_all(&to);
     copy_dir(from, &to);
+    // What the original fetched (T-0782), so the copy does not download it again: a name with
+    // a dot first is a fetch another test is in the middle of.
+    let fetched = Path::new("build").join("deps");
+    for e in std::fs::read_dir(from.join(&fetched)).into_iter().flatten().flatten() {
+        if !e.file_name().to_string_lossy().starts_with('.') {
+            copy_dir(&e.path(), &to.join(&fetched).join(e.file_name()));
+        }
+    }
     // A dependency outside the fixture (`breakout_sim` plays `examples/breakout/game`) is
     // not copied with it, so its relative path is made absolute against the original.
     let manifest = to.join("dazzle.toml");
