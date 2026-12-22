@@ -205,6 +205,30 @@ fn renaming_an_unread_variable_renames_its_assignments() {
     assert_eq!(v["diagnostics"].as_array().map(Vec::len), Some(0), "{v}");
 }
 
+/// T-0827: taking the old `move(…)` off leaves the brackets where what is outside them would
+/// take part of what was inside, and where a comment is in them.
+#[test]
+fn taking_move_off_does_not_change_what_is_computed() {
+    let dir = project(
+        "move_brackets",
+        "fn two() -> i32 {\n    return 2\n}\n\nfn main() {\n    let a = 2\n    let p = false\n    \
+         let q = true\n    let n = [1, 2]\n    println!(\"{}\", 3 * move(a + 1))\n    \
+         println!(\"{}\", !move(p && q))\n    println!(\"{}\", -move(a))\n    \
+         println!(\"{}\", 3 * move(two()) + move(n[1]))\n    \
+         println!(\"{}\", move(/* why */ a))\n    println!(\"{}\", move(-a) as i64)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for want in
+        ["3 * (a + 1))", "!(p && q))", ", -a)", "3 * two() + n[1])", "/* why */ a", "(-a) as i64"]
+    {
+        assert!(text.contains(want), "`{want}` in:\n{text}");
+    }
+    assert!(!text.contains("move"), "{text}");
+    assert_eq!(json(&dir)["errors"], 0);
+}
+
 /// T-0649: a positional method's old name is renamed to its `_at` one, every one of them,
 /// while a map's `insert` and `remove`, which take a key, are left as they are.
 #[test]

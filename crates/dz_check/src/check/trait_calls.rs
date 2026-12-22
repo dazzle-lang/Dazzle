@@ -103,19 +103,34 @@ impl Body<'_, '_> {
     /// `move(x)`, written where `x` alone now means the same (D-0106): `DZ0423`, with the fix
     /// that unwraps it. Certain: where `x` owns something it moves anyway, and where it is
     /// plain data the move and the copy are the same bytes, the source unread after either.
+    /// The brackets go too only where nothing outside them could take part of what was inside,
+    /// `3 * move(a + 1)`, and where they hold nothing else, a comment say (T-0827).
     pub(super) fn move_removed(&mut self, e: &Expr, inner: &Expr) {
-        let edits = vec![
-            dz_diag::Edit {
-                file: self.cx.file,
-                span: Span { start: e.span.start, end: inner.span.start },
-                text: String::new(),
-            },
-            dz_diag::Edit {
-                file: self.cx.file,
-                span: Span { start: inner.span.end, end: e.span.end },
-                text: String::new(),
-            },
-        ];
+        let word = Span { start: e.span.start, end: e.span.start + "move".len() as u32 };
+        let binds = matches!(
+            inner.kind,
+            ExprKind::Path(_)
+                | ExprKind::Call { .. }
+                | ExprKind::Field { .. }
+                | ExprKind::Index { .. }
+        );
+        let bare = inner.span.start == word.end + 1 && e.span.end == inner.span.end + 1;
+        let edits = if !binds || !bare {
+            vec![dz_diag::Edit { file: self.cx.file, span: word, text: String::new() }]
+        } else {
+            vec![
+                dz_diag::Edit {
+                    file: self.cx.file,
+                    span: Span { start: e.span.start, end: inner.span.start },
+                    text: String::new(),
+                },
+                dz_diag::Edit {
+                    file: self.cx.file,
+                    span: Span { start: inner.span.end, end: e.span.end },
+                    text: String::new(),
+                },
+            ]
+        };
         self.cx.diags.push(
             dz_diag::Diagnostic::error(codes::MOVE_REMOVED, "`move` is no longer written")
                 .at(self.cx.file, e.span, "write the value alone")
