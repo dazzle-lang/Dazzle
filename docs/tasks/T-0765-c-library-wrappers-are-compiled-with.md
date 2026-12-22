@@ -35,6 +35,9 @@ target and every binding, published or not.
 3. The same PCH could serve the program's own C (T-0758's item 5), which includes the same
    headers in every module.
 
+Once they are quick, the wrappers move from the per-user cache to the project's `build/`
+(T-0782): until then each project would wait minutes for its own.
+
 Done when a first build of `examples/imgui` wraps in seconds rather than minutes, measured on
 Windows, with every row of CI still building its wrappers warning-free (invariant 7).
 

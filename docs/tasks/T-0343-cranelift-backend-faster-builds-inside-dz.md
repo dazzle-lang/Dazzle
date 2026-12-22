@@ -24,6 +24,9 @@ user; macros and `static inline` functions in C headers still need a C compiler;
 weaker than clang's; it targets x86-64, aarch64, riscv64 and s390x only, so C output stays for
 consoles, 32-bit embedded and shipping; and it is a large Rust dependency of `dz`.
 
+**With C and C++ libraries**, a program built by Cranelift reaches them as one built by TCC
+does, each library a DLL of its own (T-0779), so it is not kept out of such projects.
+
 **What it builds on.** T-0338 builds the C backend's lowering as data (drops written out,
 temporaries named, every type concrete), so a Cranelift backend lowers from the same form
 rather than from C text. Start once `dz_c` is the only backend (T-0341, T-0342).

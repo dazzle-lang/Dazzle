@@ -62,7 +62,8 @@ changed nothing.
 5. **A precompiled header for the program's C.** Each module's C includes the same
    imported headers; a PCH of them, built once per set of imports and flags, leaves the
    0.37 s front end mostly to the module's own code.
-6. **Debug builds link the program's C and C++ libraries as one DLL.** SDL, the C++
+6. **Debug builds link the program's C and C++ libraries as DLLs** (now T-0779: one each, and
+   TCC for the program). SDL, the C++
    libraries' sources and their wrappers change only when a recipe does, yet every link
    reads them: linking only the program's own objects took lld ~0.2 s against
    0.47–0.9 s (measured with `/force:unresolved`, its phases only). A development build

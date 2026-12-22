@@ -32,9 +32,19 @@ changes with `dz`, the compiler and the flags. T-0765 makes those cheap to build
   frameworks for macOS) may already be enough; for others, the binding's own CI built at its
   tag and attached to the release. A Linux system's package (`pkg-config`) is a third source
   worth weighing.
-- **Kept in the per-user cache**, by hash, as git checkouts are; `dz fetch` downloads them,
-  and offline only what is there is used.
+- **Kept in the project's `build/`**, by hash, as git checkouts will be (T-0782);
+  `dz fetch` downloads them, and offline only what is there is used.
 - A way to refuse them, for a build that must be from source: a manifest key or a flag.
+
+**A shipped library is a DLL for debug builds** (T-0779), used as it is, and a static library for
+a release build that wants one file. A C++ one is linked with its wrappers into one DLL, from
+its static library, since `dz` generates the wrappers on the user's machine.
+
+**Settled (2026-12-22, the user):** prebuilt libraries are how a first build becomes fast, as
+Odin ships SDL's; a project that uses one needs its headers, and neither its C sources nor a
+compiler for them. Until then a library is built in each project's `build/` (T-0780, dropped).
+Measured the same day: SDL 2 is 182 s of a game's 344 s first build on Windows, ImGui's wrappers
+150 s, which T-0765 is for.
 
 Questions for the user: the recipe's spelling; whether a system's packages count; whether
 `dz` downloads binaries by default or only when a project says so.
