@@ -1618,6 +1618,45 @@ fn build_flags_choose_the_branches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// T-0898: a C++ library with no source of its own still has wrappers, which are C++. On Windows
+/// they were linked beside the objects of the TCC shipped with `dz`, which no linker there reads.
+#[test]
+fn a_cpp_library_that_is_only_a_header_builds() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_cpp_header_only",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         lib = { cpp = \"lib\" }\nstd = { open = true }\n\n[cpp.libs.lib]\n\
+         root = \"vendor\"\ninclude_dirs = [\".\"]\nimport = [\"lib.hpp\"]\nkeeps = []\n",
+        "fn main() {\n    let mut c = lib::Counter(5)\n    println!(\"{}\", c.next())\n}\n",
+    );
+    std::fs::create_dir_all(dir.join("vendor")).unwrap();
+    std::fs::write(
+        dir.join("vendor/lib.hpp"),
+        "class Counter {\npublic:\n    int n;\n    Counter(int from) : n(from) {}\n    \
+         int next() { return ++n; }\n};\n",
+    )
+    .unwrap();
+    // With no compiler named, which is what went wrong, and with the row's own.
+    for named in [false, true] {
+        for mode in ["--debug", "--release"] {
+            let mut cmd = Command::new(dz());
+            cmd.args(["run", dir.to_str().unwrap(), mode]);
+            if !named {
+                cmd.env_remove("DZ_CC").env_remove("DZ_CXX");
+            }
+            let out = cmd.output().expect("failed to run dz");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{mode}, a compiler named: {named}\n{stderr}");
+            assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "6", "{mode}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// T-0757: a project's C++ wrappers are compiled once, however its path is spelt. `dz build`
 /// in the project and `dz build <its absolute path>`, which the editor's F5 runs, spelt the
 /// recipe's include folder two ways, and every wrapper was compiled again, minutes of them.

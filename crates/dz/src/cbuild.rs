@@ -1815,7 +1815,9 @@ pub(crate) fn cmake_compilers(
 }
 
 /// Why the bundled TCC cannot build this project's libraries, if it cannot: one built by its own
-/// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link.
+/// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link. On
+/// Windows a C++ header alone too: the wrappers over it are C++, whose objects no linker there
+/// takes beside TCC's (T-0898).
 fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
     for (_, lib) in ws.cpp_libs() {
         let name = &lib.name;
@@ -1829,6 +1831,9 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
         if lib.flags.iter().any(|f| f.contains("objective-c")) {
             return Some(format!("`{name}` is compiled as Objective-C"));
         }
+    }
+    if let Some(m) = cpp_header(ws).filter(|_| cfg!(windows)) {
+        return Some(format!("`{}` is a C++ header", m.name));
     }
     if !ws.link_inputs().frameworks.is_empty() {
         return Some("the program links macOS frameworks".to_owned());
@@ -1876,6 +1881,12 @@ fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
     })
 }
 
+/// A C++ header the program imports, whose wrappers are C++ (spec §15.6) though the library may
+/// have no source of its own.
+fn cpp_header(ws: &dz_project::Workspace) -> Option<&dz_project::Module> {
+    ws.modules().find(|m| m.foreign.as_ref().is_some_and(|f| f.header.cpp))
+}
+
 /// How the analysed program is optimised: `--debug`, `--release` or `--shipping`, else the
 /// manifest's `[build] optimize`, as the workspace was loaded with (spec §16.5).
 pub fn optimize_of(analysis: &crate::build::Analysis) -> Optimize {
@@ -1896,16 +1907,17 @@ fn user_obj_dir(c_dir: &Path) -> PathBuf {
 /// (`build::find_compiler`); `cc` if none is found, so the error names it. Windows rarely has
 /// a `cc`. `cl` is found where Visual Studio put it when it is not on the `PATH`.
 ///
-/// Where Microsoft's headers are read and a library is built with CMake or has C++ sources,
-/// it is a compiler that uses those headers (T-0768): Visual Studio's own clang, else the
-/// first of the three that is not MinGW's, else `cl.exe`, and MinGW's only where there is
-/// nothing else. Such a library's headers are set up by the compiler that builds it, or
+/// Where Microsoft's headers are read and a library is built with CMake, has C++ sources or is
+/// a C++ header, it is a compiler that uses those headers (T-0768): Visual Studio's own clang,
+/// else the first of the three that is not MinGW's, else `cl.exe`, and MinGW's only where there
+/// is nothing else. Such a library's headers are set up by the compiler that builds it, or
 /// include the C++ library's, so built by MinGW's they cannot be read with Microsoft's, nor
 /// Visual Studio's C++ headers compiled by a clang older than they ask for.
 fn system_c_compiler(ws: &dz_project::Workspace) -> String {
     let on_path = || ["cc", "clang", "gcc"].into_iter();
     let runs = |c: &&str| crate::build::version_of(c).is_some();
-    if dz_project::reads_microsoft_headers() && (has_cpp_sources(ws) || has_cmake(ws)) {
+    let cpp = || has_cpp_sources(ws) || cpp_header(ws).is_some();
+    if dz_project::reads_microsoft_headers() && (cpp() || has_cmake(ws)) {
         let matching = crate::toolchain::visual_studio_clang()
             .or_else(|| {
                 on_path().find(|c| runs(c) && !crate::build::is_mingw(c)).map(str::to_owned)

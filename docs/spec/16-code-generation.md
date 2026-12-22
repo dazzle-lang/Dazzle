@@ -261,7 +261,8 @@ compiler named explicitly is not probed first**: if it is not there, the build f
 rather than quietly using another one. A compiler that is named builds all of the program.
 
 **TCC cannot build every library**: not one built with CMake, one with C++ sources or compiled
-as Objective-C, nor link macOS frameworks. In a debug build with such a library:
+as Objective-C, nor link macOS frameworks, nor on Windows one that is only a C++ header, since
+the wrappers over it (§15.6) are C++. In a debug build with such a library:
 
 - **On Windows** that system compiler builds the libraries, each a DLL of its own beside the
   program, and TCC still builds the Dazzle code. An edit then takes as long as Dazzle's own code
@@ -276,7 +277,7 @@ as Objective-C, nor link macOS frameworks. In a debug build with such a library:
 An optimised build has its libraries inside it, whatever the system.
 
 On Windows, C headers are read with Microsoft's where the Windows SDK is installed. So a
-project with a library built with CMake, or with C++ sources, takes a compiler that uses
+project with a library built with CMake, or in C++, takes a compiler that uses
 those: the clang Visual Studio installs, else the first of the three that is not MinGW's,
 else `cl.exe`, and MinGW's only where there is no other. CMake sets a library's headers up
 for the compiler that builds it, and Visual Studio's C++ headers refuse a clang older than
