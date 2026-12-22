@@ -9,7 +9,7 @@ area: project
 
 From the audit of 2026-12-22, [AUD-08](../audit-2026-12-22.md#aud-08): **critical**, run and seen. The program that shows it, what it does, what it should do, the cause and a suggested fix and test are in that entry.
 
-**Needs the user's decision first**: D-0188.
+**The rule is settled**: D-0188 (2026-12-22).
 
 ## Where the code is
 

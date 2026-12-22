@@ -1,9 +1,16 @@
 ---
 id: D-0190
-title: A trait whose methods must be trusted
-status: open
+title: `ParallelIterate::part` is an `unsafe fn`
+status: decided
 ---
 
-**Open: the user has not decided it.** Raised by the audit of 2026-12-22, [LANG-13](../audit-2026-12-22.md#lang-13). T-0803 waits for it.
+**Decided by the user, 2026-12-22.** Raised by the audit of that day, [LANG-13](../audit-2026-12-22.md#lang-13). Built by T-0803, which writes it into the spec and §21; until then the compiler does what it did.
 
-Behind T-0803 (AUD-20). `ParallelIterate.part` promises that parts do not overlap, and any safe program can write one that breaks it. **The audit suggests: make `part` an `unsafe fn` in the trait**, so writing or calling one needs `unsafe`. It is smaller than adding `unsafe trait`.
+`part` cuts an iterator into the pieces a `parallel for` gives its threads. Any safe code could call
+it, with bounds past the end, or twice for one element.
+
+**`part` is an `unsafe fn` in the trait**, whose callers uphold that the pieces are within the length
+and do not overlap. An iterator made of another calls that one's `part`, so handing one element of a
+list out twice takes `unsafe` somewhere. No `unsafe trait` is added.
+
+**`std`'s own check their bounds as well**, `SliceIterMut` as `SliceIter` does, and panic.

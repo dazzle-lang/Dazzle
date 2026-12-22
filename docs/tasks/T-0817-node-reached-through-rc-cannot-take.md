@@ -11,6 +11,8 @@ From the audit of 2026-12-22, [AUD-40](../audit-2026-12-22.md#aud-40): **high**,
 
 Related: T-0794 (AUD-11).
 
+Done with T-0794, whose rule is D-0185.
+
 ## Where the code is
 
 As of `7667dfba`:

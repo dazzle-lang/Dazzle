@@ -28,7 +28,9 @@ as it is"). Its notes are `docs/releases/v0.5.0.md`.
 **An audit of the whole repository (2026-12-22)**, `docs/audit-2026-12-22.md`, found 88 faults,
 22 of them safe code that reads the wrong memory or gets wrong values. They are T-0784 to
 T-0871, worst first; the tests that would have found them are T-0872 to T-0883, improvements
-T-0884 to T-0894, and what the language should do D-0178 to D-0193, each the user's to decide.
+T-0884 to T-0894, and what the language should do D-0178 to D-0193. The user settled the seven
+that critical bugs waited for the same day (D-0179, D-0180, D-0185 to D-0188, D-0190); the other
+nine are open.
 The audit would fix the first four, T-0784 to T-0787, before any other work, and release them as
 a 0.5.1: they are in 0.4.1 and 0.5.0 too. Those four and T-0788 were fixed the same day, and
 T-0895, a leak the placement fuzzer found on the way; whether to release them is the user's call.
