@@ -77,3 +77,13 @@ views (`std::string_view`, `std::span`) and handles, and import that header (spe
 A library's own templates, such as `JPH::Array<BodyID>`, are instantiated as before.
 
 No example: the mistake is in `dazzle.toml`, not in Dazzle source.
+
+## DZ0010
+
+Two modules of one program have the same name (spec §3.2): two libraries each depend on a `util`
+of their own, or two versions of one library are reached by two paths. A module's name is what
+tells its types and functions from another's, so a program has one of each. Rename one in its
+`dazzle.toml`, or, for two versions of a library, have every module depend on the same one.
+`a_b` and `a::b` are different names.
+
+No example: it takes several modules, each with its own `dazzle.toml`.

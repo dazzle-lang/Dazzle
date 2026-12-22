@@ -90,6 +90,10 @@ Every file in `game/src/**` is part of module `game`. It sees every other file's
 module-visible declarations without importing anything. Moving `player.dz` from
 `gameplay/` to `entities/` changes nothing anywhere, which is the point.
 
+**A program has one module of each name** (`DZ0010`), whichever of its modules depends on it.
+Two libraries that each bring a different `util` cannot be in one program until one is renamed,
+and neither can two versions of one library: every module must depend on the same one. (D-0188)
+
 ## 3.2 Imports
 
 **What a module can name is declared once, in its `dazzle.toml`, and holds in every one of

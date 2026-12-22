@@ -1,0 +1,6 @@
+[module]
+name = "libone"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+util = { path = "../util_one" }

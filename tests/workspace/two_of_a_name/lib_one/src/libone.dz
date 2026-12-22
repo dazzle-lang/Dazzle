@@ -1,0 +1,3 @@
+pub fn ask() -> i32 {
+    return util::which()
+}

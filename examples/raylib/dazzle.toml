@@ -1,5 +1,5 @@
 [module]
-name    = "raylib"
+name    = "window"
 sources = ["src/**/*.dz"]
 
 # M7b's criterion (spec §15.1, §19): **raylib compiled from its own source**, with no prebuilt

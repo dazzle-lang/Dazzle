@@ -592,11 +592,10 @@ milestones' open tasks come after.
 - **[T-0765](tasks/T-0765-c-library-wrappers-are-compiled-with.md)** A C++ library's wrappers are compiled with one parse of its headers, not one per unit · feature, tooling
 - **[T-0783](tasks/T-0783-on-linux-debug-build-with-cmake.md)** On Linux, a debug build with a CMake or C++ library compiles the Dazzle code with TCC · feature, tooling
 
-## M16 — Packages: dependencies that are fetched (5 open)
+## M16 — Packages: dependencies that are fetched (4 open)
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 - **[T-0692](tasks/T-0692-package-named-not-addressed-rl-raylib.md)** "A package is named, not addressed: rl = \"raylib\" finds its repository in an index dz knows, with completion of packages and versions" · feature, project
-- **[T-0791](tasks/T-0791-two-modules-with-same-name-are.md)** Two modules with the same name are merged silently · bug, project
 - **[T-0821](tasks/T-0821-dz-run-from-git-hook-can.md)** `dz` run from a git hook can check a dependency out over the user's own work · bug, packaging
 - **[T-0854](tasks/T-0854-gaps-in-dazzle-lock.md)** Gaps in `dazzle.lock` · bug, packaging
 

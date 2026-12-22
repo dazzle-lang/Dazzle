@@ -2477,6 +2477,7 @@ impl<'a> Loader<'a> {
         self.by_path.insert(canonical, id);
 
         let (name, name_span) = self.module_name(file, &doc);
+        self.one_module_of_a_name(file, &name, name_span);
         let version = match doc.table("module").and_then(|t| t.get("version")) {
             Some(v) => match as_str(v) {
                 Some(s) => s.to_owned(),
@@ -2524,6 +2525,36 @@ impl<'a> Loader<'a> {
         module.namespaces = loaded.namespaces;
 
         Some(id)
+    }
+
+    /// Reports `name` when a module loaded already has it: names are what tells two modules'
+    /// types and functions apart, in messages and in the C (spec §3.2, D-0188).
+    fn one_module_of_a_name(&mut self, file: FileId, name: &str, span: Span) {
+        // A name missing, or taken from the standard library, is reported already.
+        if name.is_empty() {
+            return;
+        }
+        let Some(first) = self.modules.iter().find(|m| m.name == name && !m.embedded) else {
+            return;
+        };
+        let at = |f: FileId| self.map.get(f).path().display().to_string();
+        self.diags.push(
+            Diagnostic::error(
+                codes::MODULE_NAME_TAKEN,
+                format!(
+                    "this program has two modules named `{name}`: {} and {}",
+                    at(first.manifest),
+                    at(file)
+                ),
+            )
+            .at(file, span, "the second module of this name")
+            .with_secondary(first.manifest, first.name_span, "the first")
+            .with_help(
+                "a program has one module of each name, whichever of its modules depends on it \
+                 (spec §3.2): rename one, or, when they are two versions of one library, have \
+                 every module depend on the same one",
+            ),
+        );
     }
 
     fn module_name(&mut self, file: FileId, doc: &Document) -> (String, Span) {

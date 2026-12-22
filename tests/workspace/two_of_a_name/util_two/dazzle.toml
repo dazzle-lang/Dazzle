@@ -1,0 +1,3 @@
+[module]
+name = "util"
+sources = ["src/**/*.dz"]

@@ -171,6 +171,16 @@ fn private_access_across_modules_is_rejected() {
     assert_eq!(private, 2, "{}", r.rendered);
 }
 
+/// Two paths to two modules named `util`, which were merged into the first (spec §3.2, T-0791).
+#[test]
+fn two_modules_of_one_name_are_rejected() {
+    let r = check(&fixture("two_of_a_name/app"));
+    assert_eq!(r.codes, [dz_diag::codes::MODULE_NAME_TAKEN], "{}", r.rendered);
+    for manifest in ["util_one/dazzle.toml", "util_two/dazzle.toml"] {
+        assert!(r.rendered.replace('\\', "/").contains(manifest), "{}", r.rendered);
+    }
+}
+
 #[test]
 fn circular_module_dependencies_are_rejected() {
     let r = check(&fixture("cycle/a"));

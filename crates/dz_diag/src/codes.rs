@@ -132,6 +132,8 @@ pub const GIT_NOT_FETCHED: &str = "DZ0008";
 /// A `[cpp.instantiate]` key naming a template of C++'s standard library, which does not
 /// cross into Dazzle (D-0147, spec §15.4).
 pub const INSTANTIATE_STD: &str = "DZ0009";
+/// Two modules of one program have the same name (spec §3.2, D-0188).
+pub const MODULE_NAME_TAKEN: &str = "DZ0010";
 
 // --- DZ03xx: name resolution and visibility ------------------------------------
 

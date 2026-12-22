@@ -1,0 +1,7 @@
+[module]
+name = "app"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+libone = { path = "../lib_one" }
+libtwo = { path = "../lib_two" }

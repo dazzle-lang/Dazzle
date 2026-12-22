@@ -1,0 +1,5 @@
+// Two libraries, each with a `util` of its own: one program has one module of a name (spec
+// §3.2, D-0188; T-0791). Both callers used to get the first one's code.
+fn main() {
+    let _sum = libone::ask() + libtwo::ask()
+}
