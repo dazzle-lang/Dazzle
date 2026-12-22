@@ -1646,7 +1646,8 @@ fn a_cpp_library_that_is_only_a_header_builds() {
             let mut cmd = Command::new(dz());
             cmd.args(["run", dir.to_str().unwrap(), mode]);
             if !named {
-                cmd.env_remove("DZ_CC").env_remove("DZ_CXX");
+                // Its flags too: they are for the compiler the row names, `/WX` on msvc's.
+                cmd.env_remove("DZ_CC").env_remove("DZ_CXX").env_remove("DZ_CFLAGS");
             }
             let out = cmd.output().expect("failed to run dz");
             let stderr = String::from_utf8_lossy(&out.stderr);
