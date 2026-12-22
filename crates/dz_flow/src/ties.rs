@@ -10,7 +10,7 @@
 //! diagnostics and fixes are ready to enable together (T-0107 steps 2d/2e).
 
 mod access;
-mod body;
+pub(crate) mod body;
 mod held;
 mod narrow;
 mod report;
@@ -60,6 +60,17 @@ pub enum Step {
     /// is rewritten to that tie's first path, which names no such element. Another type's
     /// part is apart from it; anything else may be in it.
     Part(Index),
+}
+
+impl Step {
+    /// The step for a place named outside the body that made it, where one of its locals says
+    /// nothing: an element it indexed is any element.
+    pub(crate) fn anywhere(self) -> Step {
+        match self {
+            Step::Element(Index::Literal(_) | Index::Offset(..)) => Step::Elements,
+            step => step,
+        }
+    }
 }
 
 /// Which element an index names, as far as the checker can tell without running it: a

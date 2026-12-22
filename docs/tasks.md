@@ -479,14 +479,12 @@ milestones' open tasks come after.
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (9 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (7 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
-- **[T-0794](tasks/T-0794-call-can-free-through-rc-what.md)** A call can free, through an `Rc`, what one of its own arguments views · bug, ownership
 - **[T-0808](tasks/T-0808-some-temporaries-are-never-dropped.md)** Some temporaries are never dropped · bug, codegen
 - **[T-0809](tasks/T-0809-early-exit-in-middle-expression-loses.md)** An early exit in the middle of an expression loses values already moved in · bug, codegen
 - **[T-0816](tasks/T-0816-asking-whether-optional-none-counts-as.md)** Asking whether an optional is `none` counts as moving it · bug, flow
-- **[T-0817](tasks/T-0817-node-reached-through-rc-cannot-take.md)** A node reached through an `Rc` cannot take a child · bug, ownership
 - **[T-0828](tasks/T-0828-dz-fix-makes-programs-that-compile.md)** `dz fix` makes programs that compile stop compiling · bug, flow
 - **[T-0837](tasks/T-0837-writing-optional-payload-ends-reference-it.md)** Writing an optional's payload ends the reference it was written through · bug, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership

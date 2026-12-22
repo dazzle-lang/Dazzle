@@ -82,6 +82,30 @@ pub fn report(
     for k in &a.aliased_kills {
         let killed = show(&k.killed);
         let (through, other) = (&k.through, &k.other);
+        if k.by_handle {
+            let place = match (other.as_str(), k.other_span) {
+                ("self", _) | (_, None) => k.span,
+                (_, Some(at)) => at,
+            };
+            let mut d = Diagnostic::error(
+                codes::ALIASED_KILL,
+                format!(
+                    "this call frees `{killed}` through another handle to it, and `{other}` \
+                     points there"
+                ),
+            )
+            .at(file, place, format!("`{other}` points into `{killed}`, or holds it"));
+            if place != k.span {
+                d = d.with_secondary(file, k.span, format!("this call frees `{killed}`"));
+            }
+            diags.push(d.with_help(format!(
+                "the function, or one it calls, opens an `Rc` or a `Weak` that may be to the same \
+                 value and frees part of it, and inside it `{other}` would then point at freed \
+                 memory: give it a copy, `.clone()`, of what it reads, or do the freeing after the \
+                 call (spec §14.5, D-0185)"
+            )));
+            continue;
+        }
         let mut d = Diagnostic::error(
             codes::ALIASED_KILL,
             format!("this call kills `{killed}` through `{through}`, and `{other}` reaches it"),
@@ -1345,6 +1369,8 @@ fn tie_path_held(
                 out.push(TieStep::Elements(Span::DUMMY));
                 ty = match &ty {
                     Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
+                    // A guard's place starts at the value it holds, past the handle's pointer.
+                    _ if i == 1 && super::is_guard(body, place.local) => ty.clone(),
                     _ => dz_check::ties::path_element(table, &ty).unwrap_or(Ty::Error),
                 };
             }

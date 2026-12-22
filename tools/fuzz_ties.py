@@ -119,6 +119,20 @@ fn tagged(shelf: &Rc<Shelf>) -> Tag {
 fn toss(_t: Tag) {
 }
 
+// A view and a handle in one call, which frees what the handle's value owns and then reads the
+// view (T-0794).
+fn wipe_then_read(t: &Tag, s: &str) {
+    wipe(t)
+    println!("{}", s)
+}
+
+fn wipe_a_then_read(mut a: Rc<Shelf>, s: &str) {
+    if let &mut a = a {
+        a.names.clear()
+    }
+    println!("{}", s)
+}
+
 union Shape {
     Text { s: String }
     Many { xs: List<i32> }
@@ -565,7 +579,12 @@ CONTAINERS = {
             ["tags.push(tagged(&shelf))"],
             ["println!(\"{}\", tags.len())"],
         ],
-        "reads": {},
+        "reads": {
+            "str": [
+                "wipe_then_read(&tagged(&shelf), {v})",
+                "wipe_a_then_read(shelf.clone(), {v})",
+            ],
+        },
     },
     "u": {
         "setup": ["let mut u = Shape::Text{ s: String::from(LONG) }"],

@@ -29,6 +29,7 @@ use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 use crate::births::{BirthSet, Births};
 use crate::drop_points::DropPoints;
+use crate::ties::Step;
 
 /// The `Rc` values a function may write: each as the `Rc<T>` every handle of that value's
 /// type stands for, with the birthplaces of the handles it writes through (T-0543), or
@@ -37,11 +38,61 @@ use crate::drop_points::DropPoints;
 pub struct Writes {
     pub every: bool,
     pub rcs: Vec<(Ty, BirthSet)>,
+    /// What it frees or moves of those values, by its path in the value: `names` for
+    /// `w.names = List<String>()`, the empty path for a value replaced whole (D-0185).
+    pub frees: Vec<(Ty, BirthSet, Vec<Step>)>,
+    /// The `Rc` types whose values it opens, to read or to write: a function given a handle of
+    /// any other can take no view through it (T-0817).
+    opens: Vec<Ty>,
+    /// It opens an `Rc` of a type parameter.
+    opens_any: bool,
 }
 
+/// How long a path in [`Writes::frees`] is kept, and how many for one type: a shorter path, and
+/// the empty one, say more is freed.
+const FREED_STEPS: usize = 6;
+const FREED_PATHS: usize = 24;
+
 impl Writes {
+    /// Whether it writes no `Rc`'s value.
     pub fn is_empty(&self) -> bool {
         !self.every && self.rcs.is_empty()
+    }
+
+    /// Whether it may take a view into the value of an `Rc` that `held` may share one with.
+    pub fn opens(&self, table: &TypeTable, held: &Ty) -> bool {
+        self.opens_any || self.opens.iter().any(|t| table.handles_meet(t, held))
+    }
+
+    fn add_opened(&mut self, rc: &Ty) -> bool {
+        let new = !self.opens.contains(rc);
+        if new {
+            self.opens.push(rc.clone());
+        }
+        new
+    }
+
+    fn add_freed(&mut self, rc: &Ty, births: &BirthSet, path: &[Step]) -> bool {
+        // One already there frees this too.
+        let over = |p: &[Step]| p.len() <= path.len() && p.iter().zip(path).all(|(a, b)| a == b);
+        for (t, had, p) in &mut self.frees {
+            if t == rc && over(p) {
+                return had.union(births);
+            }
+        }
+        if self.frees.iter().filter(|(t, ..)| t == rc).count() < FREED_PATHS {
+            self.frees.push((rc.clone(), births.clone(), path.to_vec()));
+            return true;
+        }
+        let mut all = births.clone();
+        self.frees.retain(|(t, had, _)| {
+            if t == rc {
+                all.union(had);
+            }
+            t != rc
+        });
+        self.frees.push((rc.clone(), all, Vec::new()));
+        true
     }
 
     /// Add `other`, saying whether anything was new.
@@ -54,6 +105,14 @@ impl Writes {
         for (rc, births) in &other.rcs {
             changed |= self.add_rc(rc, births);
         }
+        for (rc, births, path) in &other.frees {
+            changed |= self.add_freed(rc, births, path);
+        }
+        for rc in &other.opens {
+            changed |= self.add_opened(rc);
+        }
+        changed |= other.opens_any && !self.opens_any;
+        self.opens_any |= other.opens_any;
         changed
     }
 
@@ -218,6 +277,20 @@ impl RcWrites {
         let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
         for (body, guards) in program.iter().zip(guards) {
             let mut node = Node::default();
+            for e in &body.exprs {
+                let ExprKind::Guarded { guard, .. } = &e.kind else { continue };
+                match &body.local(*guard).ty {
+                    t if t.named() != rc_sym => {}
+                    t if t.has_params() => node.direct.opens_any = true,
+                    t => {
+                        node.direct.add_opened(t);
+                    }
+                }
+            }
+            let frees = match guards.is_empty() {
+                true => Vec::new(),
+                false => crate::ties::body::frees_through_rcs(body, table, res),
+            };
             for (guarded, rc) in guards {
                 let ExprKind::Guarded { guard, .. } = body.expr(guarded).kind else { continue };
                 match rc {
@@ -225,6 +298,17 @@ impl RcWrites {
                         node.direct.add_rc(&rc, &out.births.local(body, guard));
                     }
                     _ => node.direct.every = true,
+                }
+            }
+            for (rc, path) in frees {
+                let path: Vec<Step> =
+                    path.into_iter().map(Step::anywhere).take(FREED_STEPS).collect();
+                let births = node.direct.rcs.iter().find(|(t, _)| *t == rc);
+                match births.cloned() {
+                    Some((_, births)) => {
+                        node.direct.add_freed(&rc, &births, &path);
+                    }
+                    None => node.direct.every = true,
                 }
             }
             let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
@@ -307,7 +391,7 @@ impl RcWrites {
                 break;
             }
         }
-        by_owner.retain(|_, w| !w.is_empty());
+        by_owner.retain(|_, w| *w != Writes::default());
         out.made = made_values
             .into_iter()
             .filter_map(|(o, ty)| Some((ty, by_owner.get(&o)?.clone())))
@@ -485,7 +569,8 @@ impl RcWrites {
     /// Whether any type's `drop` writes an `Rc`'s value: where values die need not be looked
     /// at otherwise.
     pub fn drops_write(&self) -> bool {
-        self.droppers.iter().any(|s| self.by_owner.contains_key(&BodyOwner::Drop(*s)))
+        let writes = |s: &SymbolId| self.by_owner.get(&BodyOwner::Drop(*s));
+        self.droppers.iter().filter_map(writes).any(|w| !w.is_empty())
     }
 
     /// A method of the program's by name, and every override of it; or, not one this program

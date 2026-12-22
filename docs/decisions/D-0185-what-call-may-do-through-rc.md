@@ -22,3 +22,5 @@ D-0162 has it, and nothing is written in a signature.
   code there, it comes back to the user with that code, and is not landed as it is.
 
 T-0817 is the same check being too strict, and is done with it.
+
+**Built** in r325. It refused none of the examples, the roguelike included.

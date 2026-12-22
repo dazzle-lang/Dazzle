@@ -805,8 +805,34 @@ The last is needed because a function lent an `Rc` through `&` may clone it and 
 through the clone, or write through one it keeps in a `#[thread_local]` static. So the
 compiler works out from the bodies, over the whole program, which `Rc` values each function
 writes, itself or through what it calls, drops or is given to call. Nothing is written for
-it. What dies is what the value owns, as when one field is written: a view of a plain field
-stays. (D-0162)
+it. What dies is the part it frees, `lines@items` for a push, as when the caller writes it: a
+view of another part, or of a plain field, stays. (D-0162, D-0185)
+
+**Nor may a call free what it was given a view of.** What a function frees through its `Rc`s is
+worked out by path, `names` or `actors@items`, and a call whose receiver, argument or captured
+view is in what dies is `DZ0420`: inside the function the two are taken as separate, and it would
+read freed memory.
+
+```dz error=DZ0420
+struct Unit {
+    pub name: String
+}
+
+fn rename(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other { m.name = String("z") }
+    println!("{}", text)
+}
+
+fn main() {
+    let rc = Rc<Unit>(Unit{ name: String("a name") })
+    let mut other = rc.clone()
+    if let &n = rc { rename(n.name.as_str(), &mut other) }    // `text` is what `rename` frees
+}
+```
+
+The same goes for a method that clears the list its own `self` is in. Copy what is read
+afterwards first, `let name = self.name.clone()`. A function that frees another part of the
+value is accepted, and views of the rest stay. (D-0185)
 
 **Code that no line calls counts too.** Wherever a value is dropped, at a scope's end, by an
 assignment, as a temporary, what its `drop` writes this way ends views there, and so do the

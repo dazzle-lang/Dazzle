@@ -107,6 +107,9 @@ names. There are no hidden paths into a caller's memory:
   when anything it views is killed.
 - **A closure is a view** (§7.8). It captures by reference, its captures are views placed by
   the same rule, and it kills nothing it captured (`DZ0438`).
+- **A call given a view and a handle to the same `Rc`** frees nothing the view is in (`DZ0420`,
+  D-0185). The callee's body cannot tell: it takes its parameters as separate. So what each
+  function frees is summed over the whole program, by path, and a path left out is a hole.
 - **A `drop` and a `clone` are calls** no line shows. Where one runs is `drop_points.rs`'s to
   say, and it must say every place: one left out is a view that outlives what it views (T-0795).
 - **An `Rc`'s value** may be reached from any `Rc` of its type, so the check takes every

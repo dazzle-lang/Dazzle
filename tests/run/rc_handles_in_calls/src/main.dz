@@ -1,0 +1,323 @@
+// Calls given a view into an `Rc`'s value beside a handle to it, which free some other part of it
+// (spec §14.5, D-0185, T-0794), and a tree of `Rc` nodes built by `push`, by a method and by a
+// function, none of which opens the child it is given (T-0817).
+
+struct Unit {
+    pub name: String
+    pub hits: i32
+    pub tags: List<String>
+}
+
+struct Actor {
+    pub name:  String
+    pub scene: Weak<Scene>
+
+    pub fn die(&self) {
+        let mut s = self.scene.clone()
+        if let &mut s = s {
+            s.actors.clear()
+        }
+        println!("{} died", self.name)
+    }
+
+    pub fn log(&self) {
+        let mut s = self.scene.clone()
+        if let &mut s = s {
+            s.lines.push(String("a line"))
+        }
+        println!("{} logged", self.name)
+    }
+}
+
+struct Scene {
+    pub actors: List<Actor>
+    pub lines:  List<String>
+    pub count:  i32
+}
+
+struct Holder {
+    pub items: List<Bomb>
+}
+
+struct Bomb {
+    pub holder: Weak<Holder>
+}
+
+impl Drop for Bomb {
+    fn drop(&mut self) {
+        if let &mut h = self.holder {
+            h.items = List<Bomb>()
+        }
+    }
+}
+
+struct Node {
+    pub value:    i32
+    pub label:    String
+    pub children: List<Rc<Node>>
+    pub parent:   Weak<Node>
+
+    pub fn add(&mut self, kid: Rc<Node>) kills self.children@items sends kid to self {
+        self.children.push(kid)
+    }
+
+    pub fn steal(&mut self, kid: Rc<Node>) kills self.children@items {
+        if let &k = kid {
+            let first = &k.children[0]
+            self.children.clear()
+            if let &f = first {
+                println!("{}", f.label)
+            }
+        }
+    }
+}
+
+fn node(label: &str) -> Rc<Node> {
+    return Rc<Node>(Node{ value: 0, label: String(label), children: List<Rc<Node>>(), parent: null })
+}
+
+fn add_to(n: &mut Node, kid: Rc<Node>) kills n.children@items sends kid to n {
+    n.children.push(kid)
+}
+
+fn visit(n: &mut Rc<Node>) {
+    if let &mut n = n {
+        n.value += 1
+        for i in 0..n.children.len() {
+            visit(&mut n.children[i])
+        }
+    }
+}
+
+fn relabel(n: &mut Rc<Node>) {
+    if let &mut n = n {
+        n.label = String("a new label that is on the heap")
+        for i in 0..n.children.len() {
+            relabel(&mut n.children[i])
+        }
+    }
+}
+
+fn rename(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String("z")
+    }
+    println!("{}", text)
+}
+
+fn rename_other(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String("z")
+    }
+    println!("{}", text)
+}
+
+fn hit_all(u: &Unit, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.hits += 1
+    }
+    println!("{} {}", u.name, u.hits)
+}
+
+fn rename_deep(text: &str, other: &mut Rc<Unit>) {
+    rename(text, other)
+}
+
+fn whole(u: &Unit, other: &mut Rc<Unit>) {
+    let s = u.name.as_str()
+    if let &mut m = other {
+        m.name = String("z")
+    }
+    println!("{}", s)
+}
+
+fn replace(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m = Unit{ name: String("z"), hits: 1, tags: List<String>() }
+    }
+    println!("{}", text)
+}
+
+fn hit(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.hits += 1
+    }
+    println!("{}", text)
+}
+
+fn tag(text: &str, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.tags.push(String("a tag"))
+    }
+    println!("{}", text)
+}
+
+fn count(n: &i32, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m = Unit{ name: String("z"), hits: 1, tags: List<String>() }
+    }
+    println!("{}", n)
+}
+
+view struct Look {
+    pub text: &str
+}
+
+fn look(l: Look, other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String("z")
+    }
+    println!("{}", l.text)
+}
+
+fn twice(f: fn(&str), text: &str) {
+    f(text)
+    f(text)
+}
+
+fn unit() -> Rc<Unit> {
+    return Rc<Unit>(Unit{ name: String("a long enough name to live on the heap"), hits: 0, tags: List<String>() })
+}
+
+fn another_field() {
+    let rc = unit()
+    let mut other = rc.clone()
+    if let &n = rc {
+        tag(n.name.as_str(), &mut other)
+    }
+}
+
+fn plain_field() {
+    let rc = unit()
+    let mut other = rc.clone()
+    if let &n = rc {
+        hit(n.name.as_str(), &mut other)
+    }
+}
+
+fn plain_value() {
+    let rc = unit()
+    let mut other = rc.clone()
+    if let &n = rc {
+        count(&n.hits, &mut other)
+    }
+}
+
+fn plain_beside_all() {
+    let rc = unit()
+    let mut other = rc.clone()
+    if let &n = rc {
+        hit_all(&n, &mut other)
+        println!("{}", n.name)
+    }
+}
+
+fn a_copy() {
+    let rc = unit()
+    let mut other = rc.clone()
+    if let &n = rc {
+        let name = n.name.clone()
+        rename(name.as_str(), &mut other)
+    }
+}
+
+fn another_value() {
+    let rc = unit()
+    let mut other = Rc<Unit>(Unit{ name: String("b"), hits: 0, tags: List<String>() })
+    if let &n = rc {
+        rename_other(n.name.as_str(), &mut other)
+    }
+}
+
+fn logs() {
+    let mut scene = Rc<Scene>(Scene{ actors: List<Actor>(), lines: List<String>(), count: 0 })
+    let back = Weak<Scene>(&scene)
+    if let &mut s = scene {
+        s.actors.push(Actor{ name: String("an actor with a name on the heap"), scene: back.clone() })
+        s.actors[0].log()
+    }
+}
+
+fn logs_in_a_loop() {
+    let mut scene = Rc<Scene>(Scene{ actors: List<Actor>(), lines: List<String>(), count: 0 })
+    let back = Weak<Scene>(&scene)
+    if let &mut s = scene {
+        s.actors.push(Actor{ name: String("an actor with a name on the heap"), scene: back.clone() })
+        for &a in s.actors {
+            a.log()
+        }
+    }
+}
+
+fn pushed() {
+    let mut root = node("root")
+    let kid = node("kid")
+    if let &mut r = root {
+        r.children.push(kid)
+    }
+}
+
+fn pushed_null() {
+    let mut root = node("root")
+    if let &mut r = root {
+        r.children.push(null)
+    }
+}
+
+fn added() {
+    let mut root = node("root")
+    let kid = node("kid")
+    if let &mut r = root {
+        r.add(kid)
+    }
+}
+
+fn added_by_function() {
+    let mut root = node("root")
+    let kid = node("kid")
+    if let &mut r = root {
+        add_to(&mut r, kid)
+    }
+}
+
+fn with_parent() {
+    let mut root = node("root")
+    let mut kid = node("kid")
+    if let &mut k = kid {
+        k.parent = Weak<Node>(&root)
+    }
+    if let &mut r = root {
+        r.children.push(kid)
+        println!("{}", r.children.len())
+    }
+}
+
+fn visited() {
+    let mut root = node("root")
+    let kid = node("kid")
+    if let &mut r = root {
+        r.children.push(kid)
+    }
+    visit(&mut root)
+    relabel(&mut root)
+    if let &r = root {
+        println!("{} {}", r.value, r.label)
+    }
+}
+
+fn main() {
+    another_field()
+    plain_field()
+    plain_value()
+    plain_beside_all()
+    a_copy()
+    another_value()
+    logs()
+    logs_in_a_loop()
+    pushed()
+    pushed_null()
+    added()
+    added_by_function()
+    with_parent()
+    visited()
+}

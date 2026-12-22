@@ -280,6 +280,36 @@ tests/run/rc_guards
   src/main.dz:104:17 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:106:9 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:112:18 Rc<Texture>  heap: a `Weak` can outlive the scope
+tests/run/rc_handles_in_calls
+  src/main.dz:26:26 String  heap: passed to `s.lines.push`
+  src/main.dz:49:23 List<Bomb>  heap: assigned to `h.items`, which is not a local of this body nor a field of one
+  src/main.dz:76:12 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:76:44 String  heap: passed to `Rc<Node>`
+  src/main.dz:76:69 List<Rc<Node>>  heap: passed to `Rc<Node>`
+  src/main.dz:94:19 String  heap: assigned to `n.label`, which is not a local of this body nor a field of one
+  src/main.dz:103:18 String  heap: assigned to `m.name`, which is not a local of this body nor a field of one
+  src/main.dz:110:18 String  heap: assigned to `m.name`, which is not a local of this body nor a field of one
+  src/main.dz:129:18 String  heap: assigned to `m.name`, which is not a local of this body nor a field of one
+  src/main.dz:136:25 String  heap: assigned to `m`, which is not a local of this body nor a field of one
+  src/main.dz:136:53 List<String>  heap: assigned to `m`, which is not a local of this body nor a field of one
+  src/main.dz:150:21 String  heap: passed to `m.tags.push`
+  src/main.dz:157:25 String  heap: assigned to `m`, which is not a local of this body nor a field of one
+  src/main.dz:157:53 List<String>  heap: assigned to `m`, which is not a local of this body nor a field of one
+  src/main.dz:168:18 String  heap: assigned to `m.name`, which is not a local of this body nor a field of one
+  src/main.dz:179:12 Rc<Unit>  heap: a `Weak` can outlive the scope
+  src/main.dz:179:33 String  heap: passed to `Rc<Unit>`
+  src/main.dz:179:98 List<String>  heap: passed to `Rc<Unit>`
+  src/main.dz:226:21 Rc<Unit>  heap: a `Weak` can outlive the scope
+  src/main.dz:226:42 String  heap: passed to `Rc<Unit>`
+  src/main.dz:226:70 List<String>  heap: passed to `Rc<Unit>`
+  src/main.dz:233:21 Rc<Scene>  heap: a `Weak` can outlive the scope
+  src/main.dz:233:46 List<Actor>  heap: passed to `Rc<Scene>`
+  src/main.dz:233:68 List<String>  heap: passed to `Rc<Scene>`
+  src/main.dz:236:36 String  heap: passed to `s.actors.push`
+  src/main.dz:242:21 Rc<Scene>  heap: a `Weak` can outlive the scope
+  src/main.dz:242:46 List<Actor>  heap: passed to `Rc<Scene>`
+  src/main.dz:242:68 List<String>  heap: passed to `Rc<Scene>`
+  src/main.dz:245:36 String  heap: passed to `s.actors.push`
 tests/run/region_arena
   src/main.dz:49:20 String  heap: stored in `names` on every pass of a loop
 tests/run/region_defaults
@@ -543,4 +573,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-225 programs, 34 importing C++ or fetching with git left out
+226 programs, 34 importing C++ or fetching with git left out

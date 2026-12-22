@@ -95,6 +95,9 @@ pub struct AliasedKill {
     pub other: String,
     /// The other argument in this body; the receiver has none of its own.
     pub other_span: Option<Span>,
+    /// It is killed through an `Rc` the function reaches, by its body, and not by a clause of
+    /// its (D-0185): `through` is empty.
+    pub by_handle: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,6 +326,9 @@ pub struct BodyAnalysis {
     /// The functions with no `in` whose results the body returns: a clause read off them now
     /// is `@*`, and is the narrow one once they say theirs, so `dz fix` waits for them.
     pub returned_unsaid: Vec<Called>,
+    /// What the body frees in the values of the `Rc`s it opens, by the `Rc`'s type and the
+    /// path in its value; asked for by [`frees_through_rcs`] alone.
+    pub shared_kills: Vec<(Ty, Vec<Step>)>,
     /// Only effects visible to callers, reduced to the narrowest set of paths.
     pub actual: Vec<Place>,
     /// In source-clause order, in the same coordinates as `actual`.
@@ -960,6 +966,17 @@ struct Assumed {
     /// Which `Rc` values each function writes, worked out over the whole program (T-0544).
     /// `None` where only signatures are read: a help's trial, or placement.
     writes: Option<std::rc::Rc<crate::rc_writes::RcWrites>>,
+    /// Only what the body itself frees through its `Rc`s is asked ([`frees_through_rcs`]): what
+    /// the functions it calls do is theirs.
+    freeing: bool,
+}
+
+/// What `body` frees or moves in the values of the `Rc`s it opens, each by its path there, not
+/// counting what the functions it calls write through handles of their own (D-0185). Where the
+/// walk could not follow something, all of each.
+pub fn frees_through_rcs(body: &Body, table: &TypeTable, res: &Resolution) -> Vec<(Ty, Vec<Step>)> {
+    let assumed = Assumed { freeing: true, ..Assumed::default() };
+    analyse_assuming(body, table, res, None, None, None, assumed).0.shared_kills
 }
 
 /// The homes walk (D-0097, T-0200 stage 2): what the body does with the memory its inputs
@@ -1462,6 +1479,9 @@ fn analyse_assuming(
         };
         cx.result.mismatches =
             super::compare_ties(&ties(&cx.result.declared), &ties(&cx.result.actual));
+    }
+    if cx.assumed.freeing {
+        cx.result.shared_kills = cx.shared_kills();
     }
     // A body the walk could not follow keeps every guard: a kill may be where it did not look.
     if cx.result.incomplete.is_empty() && cx.result.unfollowed.is_empty() {
@@ -2042,6 +2062,120 @@ impl Analysis<'_> {
         }
     }
 
+    /// See [`BodyAnalysis::shared_kills`].
+    fn shared_kills(&self) -> Vec<(Ty, Vec<Step>)> {
+        if !self.result.incomplete.is_empty() || !self.result.unfollowed.is_empty() {
+            return self.shared.iter().map(|(t, _)| (t.clone(), Vec::new())).collect();
+        }
+        let mut out: Vec<(Ty, Vec<Step>)> = Vec::new();
+        for k in &self.result.kills {
+            let Some((ty, _)) = self.shared.iter().find(|(_, r)| *r == k.place.local) else {
+                continue;
+            };
+            // Past the pointer and the handle's birthplace: the guard itself going is no write.
+            let Some([Step::Storage, _, path @ ..]) = k.place.steps.get(..) else { continue };
+            if !self.owns_memory(&k.place) {
+                continue;
+            }
+            let freed = (ty.clone(), path.to_vec());
+            if !out.contains(&freed) {
+                out.push(freed);
+            }
+        }
+        out
+    }
+
+    /// Those of `handles` whose values the call may take a view into: it opens one that may
+    /// be the same. `push(kid)` opens none (T-0817).
+    fn opened(&self, handles: &Handles, callee: &Callee, args: &[ExprId]) -> Handles {
+        let some = !handles.receiver.is_empty() || handles.params.iter().any(|p| !p.is_empty());
+        let known = some && !self.shared.is_empty() && self.assumed.writes.is_some();
+        let w = known.then(|| self.call_writes(callee, args));
+        let opens = |held: &Vec<Ty>| -> Vec<Ty> {
+            let kept = |t: &&Ty| w.as_ref().map_or(true, |w| w.opens(self.table, t));
+            held.iter().filter(kept).cloned().collect()
+        };
+        Handles {
+            receiver: opens(&handles.receiver),
+            params: handles.params.iter().map(opens).collect(),
+        }
+    }
+
+    /// Where the values of `root`'s type may be that handles made at `births` hold, or all of
+    /// them where that is not known: only those this body has views of (T-0543).
+    fn values_of(&self, root: LocalId, births: Option<&crate::births::BirthSet>) -> Vec<Place> {
+        let steps: Vec<Step> = match (births, self.shared_births.get(&root)) {
+            (Some(b), Some(here)) => {
+                here.iter().filter(|x| b.contains(*x)).map(birth_step).collect()
+            }
+            (Some(_), None) => Vec::new(),
+            (None, _) => vec![Step::Elements],
+        };
+        let at = |step| Place::local(root).followed_by(&[Step::Storage, step]);
+        steps.into_iter().map(at).collect()
+    }
+
+    /// A call may not free, through an `Rc` it reaches some other way, what its receiver or one
+    /// of its arguments views (spec §14.5, D-0185): inside it they are taken as separate, so the
+    /// view would be read after. Tested by path, so a function that replaces `names` may be
+    /// given a view of `children`; what each frees is worked out from the bodies.
+    fn freed_through_an_rc(
+        &mut self,
+        callee: &Callee,
+        (recv, called): (Option<&Value>, Option<&Value>),
+        args: &[ExprId],
+        values: &[Value],
+        expression: ExprId,
+    ) {
+        if self.shared.is_empty() || self.assumed.writes.is_none() {
+            return;
+        }
+        // What is given: the receiver, each argument, and a closure called, which hands its
+        // body what it captured as arguments are handed.
+        let mut given: Vec<(String, Option<Span>, Vec<Origin>)> = Vec::new();
+        if let Some(r) = recv {
+            let at = if r.places.is_empty() { &r.views } else { &r.places };
+            given.push(("self".into(), None, at.clone()));
+        }
+        let names = self.signature(callee, args, expression);
+        let name = |i: usize| {
+            let p = names.as_ref().and_then(|s| s.sig.params.get(i));
+            p.map_or_else(|| "an argument".to_owned(), |p| p.name.clone())
+        };
+        for (i, (a, v)) in args.iter().zip(values).enumerate() {
+            given.push((name(i), Some(self.body.expr(*a).span), v.held_views()));
+        }
+        if let (Callee::Value(f), Some(v)) = (callee, called) {
+            let at = self.body.expr(*f).span;
+            given.push(("the closure".into(), Some(at), v.held_views()));
+        }
+        let shared = |o: &Origin| self.shared.iter().any(|(_, root)| *root == o.target.local);
+        given.retain(|(.., origins)| origins.iter().any(shared));
+        if given.is_empty() {
+            return;
+        }
+        let written = self.call_writes(callee, args);
+        let freed = self.places_freed(&written);
+        let span = self.body.expr(expression).span;
+        for (other, other_span, origins) in given {
+            let meets = |f: &&Place| {
+                origins.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f))
+            };
+            let Some(killed) = freed.iter().find(meets) else { continue };
+            if self.reported.insert(span) {
+                self.result.aliased_kills.push(AliasedKill {
+                    span,
+                    killed: killed.clone(),
+                    through: String::new(),
+                    other,
+                    other_span,
+                    by_handle: true,
+                });
+            }
+            return;
+        }
+    }
+
     /// A pass of the innermost `parallel for` being walked writes the value of an `Rc` at
     /// `at`: any two `Rc`s of a type may hold one value, so another pass may write it too
     /// (spec §22.4, T-0544).
@@ -2065,7 +2199,7 @@ impl Analysis<'_> {
     /// What dies is what the value owns: a view of a plain field, `n.hits`, still reads valid
     /// memory, as after a write of the field.
     fn rc_values_written(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) {
-        if self.shared.is_empty() {
+        if self.shared.is_empty() || self.assumed.freeing {
             return;
         }
         // What the callee's body writes, through handles of any kind: one it is lent through
@@ -2095,14 +2229,11 @@ impl Analysis<'_> {
             }
             _ => false,
         };
-        // The birthplaces of every handle written through, or `None` where one is not known.
+        self.writes_freed(&written, self.body.expr(expression).span);
+        // What the call is given a handle to write: its types, and the birthplaces of each, or
+        // `None` where one is not known.
         let mut births = self.births().map(|_| crate::births::BirthSet::default());
-        for (_, b) in &written.rcs {
-            if let Some(all) = &mut births {
-                all.union(b);
-            }
-        }
-        let mut reached: Vec<Ty> = written.rcs.into_iter().map(|(t, _)| t).collect();
+        let mut reached: Vec<Ty> = Vec::new();
         let mut every = written.every;
         // A closure's captures are what it is given: one bound here is known, any other
         // function value may capture anything.
@@ -2189,24 +2320,48 @@ impl Analysis<'_> {
         for (ty, root) in self.shared.clone() {
             if every || reached.iter().any(|rc| self.table.handles_meet(&ty, rc)) {
                 // Only the values of the handles written through, where their birthplaces
-                // are known (T-0543).
-                // Only those this body has views of can be ended: one kill each, not one for
-                // every birthplace the call may write, which may be thousands.
-                let steps: Vec<Step> = match (births, self.shared_births.get(&root)) {
-                    (Some(b), Some(here)) => {
-                        here.iter().filter(|x| b.contains(*x)).map(birth_step).collect()
-                    }
-                    (Some(_), None) => Vec::new(),
-                    (None, _) => vec![Step::Elements],
-                };
-                for step in steps {
-                    let value = Place::local(root).followed_by(&[Step::Storage, step]);
+                // are known, and only those this body has views of can be ended: one kill
+                // each, not one for every birthplace the call may write, which may be
+                // thousands.
+                for value in self.values_of(root, births) {
                     self.kill(value, at, KillKind::Call);
                 }
             }
         }
+        self.now_written(reached);
+    }
+
+    /// `w` is written at `at`: this body's views of what it frees end, each by its path in the
+    /// value (D-0185).
+    fn writes_freed(&mut self, w: &crate::rc_writes::Writes, at: Span) {
+        for freed in self.places_freed(w) {
+            self.kill(freed, at, KillKind::Call);
+        }
+        self.now_written(w.rcs.iter().map(|(t, _)| t.clone()));
+    }
+
+    /// Where, in the values this body has views of, `w` frees something.
+    fn places_freed(&self, w: &crate::rc_writes::Writes) -> Vec<Place> {
+        let mut out: Vec<Place> = Vec::new();
+        for (ty, root) in &self.shared {
+            if w.every {
+                out.extend(self.values_of(*root, None));
+                continue;
+            }
+            for (rc, births, path) in &w.frees {
+                if self.table.handles_meet(ty, rc) {
+                    let at = self.values_of(*root, self.births().map(|_| births));
+                    out.extend(at.into_iter().map(|p| p.followed_by(path)));
+                }
+            }
+        }
+        out
+    }
+
+    /// Notes the types of `Rc` whose values were written, for [`Self::guards_dropped`].
+    fn now_written(&mut self, tys: impl IntoIterator<Item = Ty>) {
         if self.drops.is_some() {
-            for ty in reached {
+            for ty in tys {
                 if !self.written.contains(&ty) {
                     self.written.push(ty);
                 }
@@ -2235,15 +2390,8 @@ impl Analysis<'_> {
                     self.pass_writes_handle(Some(rc.clone()), at, true);
                 }
             }
-            let mut births = (!w.every).then(crate::births::BirthSet::default);
-            if let Some(all) = &mut births {
-                w.rcs.iter().for_each(|(_, b)| {
-                    all.union(b);
-                });
-            }
-            let reached = w.rcs.into_iter().map(|(t, _)| t).collect();
             self.held.push(std::mem::take(value));
-            self.values_written(reached, w.every, births.as_ref(), at);
+            self.writes_freed(&w, at);
             *value = self.held.pop().unwrap_or_default();
         }
     }
@@ -2277,6 +2425,7 @@ impl Analysis<'_> {
 
     fn call_inner(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) -> Value {
         let held_start = self.held.len();
+        let mut called = None;
         let recv = match callee {
             Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
                 let mut value = self.expr(*recv);
@@ -2288,7 +2437,7 @@ impl Analysis<'_> {
                 Some(value)
             }
             Callee::Value(value) => {
-                self.expr(*value);
+                called = Some(self.expr(*value));
                 None
             }
             _ => None,
@@ -2368,6 +2517,8 @@ impl Analysis<'_> {
             }
         }
         let arg_spans: Vec<Span> = args.iter().map(|a| self.body.expr(*a).span).collect();
+        let callers = (recv.as_ref(), called.as_ref());
+        self.freed_through_an_rc(callee, callers, args, &values, expression);
         let boxed = self.regions.is_some() && crate::placement::boxes_argument(self.res, callee);
         for (i, (arg, value)) in args.iter().zip(&values).enumerate() {
             self.read(value, self.body.expr(*arg).span);
@@ -2451,8 +2602,9 @@ impl Analysis<'_> {
             // `invoke` reports only where a clause or tie depends on that parameter.
             self.hold_sent(&signature, recv.as_ref(), &values, span);
             let handles = self.handles_of(callee, args);
+            let opened = self.opened(&handles, callee, args);
             let mut result =
-                self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &handles, span);
+                self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span);
             // What an `in self@home` result takes out of a container of views points where
             // it did, not into the container.
             let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
@@ -2539,7 +2691,8 @@ impl Analysis<'_> {
                 }
                 self.hold_sent(&signature, None, &values, span);
                 let handles = self.handles_of(callee, args);
-                let result = self.invoke(&signature, None, &values, &arg_spans, &handles, span);
+                let opened = self.opened(&handles, callee, args);
+                let result = self.invoke(&signature, None, &values, &arg_spans, &opened, span);
                 if !signature.sig.lends.is_empty() {
                     self.lent_apart(&signature, None, None, args, &values, &handles, span);
                 }
@@ -4017,6 +4170,7 @@ impl Analysis<'_> {
                             through: through.clone(),
                             other: other.clone(),
                             other_span: *other_span,
+                            by_handle: false,
                         });
                     }
                 }
