@@ -1,0 +1,56 @@
+// expect: DZ0553, DZ0553, DZ0553, DZ0553, DZ0553, DZ0553, DZ0553, DZ0553, DZ0553
+//
+// A constant's value and a default's are computed in a function of their own, so a view of
+// what that function computed is gone once it returns (spec §5.3, T-0771).
+struct Loud {
+    pub id: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop")
+    }
+}
+
+fn two() -> i32 {
+    return 2
+}
+
+const CALLED: &[]i32 = &[two(), 1]
+
+const ROW: [2]i32 = [two(), 1]
+
+const OF_CALLED: &[]i32 = ROW
+
+const DROPS: &[]Loud = &[Loud{ id: 1 }]
+
+const NESTED: [1]&[]i32 = [&[two()]]
+
+const PAIR: (i32, &[]i32) = (1, &[two()])
+
+const LOCAL: &[]i32 = {
+    let xs = [1, 2]
+    &xs
+}
+
+view struct Defaults {
+    pub rows: &[]i32 = &[two(), 3]
+}
+
+struct S {
+    pub n: i32
+
+    pub fn add(&self, xs: &[]i32 = &[two(), 4]) -> i32 {
+        return self.n + xs[1]
+    }
+}
+
+fn last(xs: &[]i32 = &[two(), 5]) -> i32 {
+    return xs[1]
+}
+
+fn main() {
+    println!("{} {} {} {}", CALLED[0], OF_CALLED[0], DROPS[0].id, NESTED[0][0])
+    println!("{} {} {}", PAIR.1[0], LOCAL[0], Defaults{}.rows[0])
+    println!("{} {}", S{ n: 1 }.add(), last())
+}

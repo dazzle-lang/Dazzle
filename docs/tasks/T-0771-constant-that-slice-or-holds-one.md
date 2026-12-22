@@ -2,7 +2,7 @@
 id: T-0771
 title: A constant that is a slice, or holds one, checks clean and is wrong in the C
 milestone: M3
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -31,12 +31,14 @@ the C, and its slices view arrays local to it. The second gives the constant's f
 type of the array's address and its reader the slice's. The same holds for a constant `view
 struct` with a slice in it.
 
-**What it would take.** The array behind `&[…]` in a constant is an object of its own, as a
-constant array of constants is since T-0769, and the slice points at it. Where its elements
-are not constants (`&[f(), 2]`) nothing holds the array, so the constant is refused.
+**A default was the same.** `pub rows: &[]i32 = &[7, 8]` in a `view struct` printed `0`, and a
+parameter's `xs: &[]i32 = &[1, 2]` did not compile in C. `const Q: &P = &P{ x: 3 }`,
+a reference to a value that is no array, handed back a local's address too.
 
-Done when both programs print the right number, `&[f(), 2]` in a constant is refused with a
-code, and a case of each is in the corpora.
+**What was done (r309).** What a constant or a default views is made a constant of its own
+where it is written with constants (`dz_check::lift`), and a view of anything else that it
+hands back is `DZ0553`. A constant declared in a type keeps §7.3's narrower rule, so
+`pub const R: &[]i32 = &[1, 2, 3]` is refused there.
 
 ## Where the code is
 
@@ -45,3 +47,6 @@ code, and a case of each is in the corpora.
 | which constants are objects | `crates/dz_check/src/storage.rs`, `constant_object`, `of_constants` |
 | a constant's initialiser | `crates/dz_c/src/lower.rs`, `constant_text`, `initializer` |
 | a constant's C | `crates/dz_c/src/glue.rs`, `const_fn`, `built_once` |
+| what a constant or a default views, lifted out | `crates/dz_check/src/lift.rs` |
+| the refusal | `crates/dz_flow/src/ties/body.rs`, `dying_views`; `crates/dz_flow/src/lib.rs`, `report_dying_views` |
+| a parameter's default as a function | `crates/dz_c/src/lower.rs`, `default_arg` |

@@ -1,0 +1,6 @@
+[module]
+name    = "constant_views"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

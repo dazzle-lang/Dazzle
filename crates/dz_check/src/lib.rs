@@ -28,6 +28,7 @@ mod build;
 mod check;
 mod export;
 mod impls;
+pub mod lift;
 mod moves;
 pub mod reuse;
 mod sigs;

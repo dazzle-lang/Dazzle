@@ -935,12 +935,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => None,
         };
         let ret = if value_body {
-            // A default the checker gave its field's type to convert to: a slice (T-0436).
-            if matches!(body.owner, BodyOwner::FieldDefault { .. }) && body.ret != Ty::Void {
-                body.ret.clone()
-            } else {
-                body_value_ty(body)
-            }
+            body_value_ty(body)
         } else {
             let ret = ctor_value.unwrap_or_else(|| body.ret.clone());
             if body.fallible {
@@ -3854,7 +3849,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.push(Stmt::Assign { place: Expr::raw(n.clone()), op: "=", value: v })
             }
             Dest::Return => {
-                let ret = self.body.ret.clone();
+                // A constant's or a default's is its value's type, where it is given none.
+                let ret = if dz_check::lift::is_value(&self.body.owner) {
+                    body_value_ty(self.body)
+                } else {
+                    self.body.ret.clone()
+                };
                 let v = self.coerce(v, ty, &ret);
                 if self.body.fallible {
                     self.return_result(v, false);
@@ -5266,6 +5266,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&ty);
                 let vals = self.args_in_order(&parts);
                 let vals = self.settle_typed(&parts, vals);
+                let part_tys = self.flat_tys(&parts);
+                let vals = match &ty {
+                    Ty::Tuple(tys) if tys.len() == vals.len() && tys.len() == part_tys.len() => {
+                        let each = vals.into_iter().zip(&part_tys).zip(tys);
+                        each.map(|((v, from), to)| self.coerce(v, from, to)).collect()
+                    }
+                    _ => vals,
+                };
                 Expr::Compound(c, vals)
             }
             ExprKind::ArrayLit(parts) => {
@@ -8129,7 +8137,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => {
                 if !self.g.value_fns.contains(fn_name) {
                     self.g.value_fns.insert(fn_name.to_owned());
-                    let body = default_body(callee, d);
+                    let body = dz_check::lift::default_body(callee, d);
                     self.g.request(fn_name.to_owned(), body);
                 }
                 // The default's body is its function's, so it takes the result placement
@@ -8148,24 +8156,6 @@ impl<'g, 'a> Lower<'g, 'a> {
     // `out_loop_labels` carries a loop's labels out of the closure that lowered its body.
 }
 
-/// A body whose value is expression `d` of `callee`: a copy with no parameters, whose root
-/// is a block of `d` alone, for a default argument computed by a function of its own.
-fn default_body(callee: &Body, d: ExprId) -> Body {
-    let mut b = callee.clone();
-    b.params.clear();
-    b.param_defaults.clear();
-    b.fallible = false;
-    let span = b.expr(d).span;
-    let stmt = hir::StmtId(b.stmts.len() as u32);
-    b.stmts.push(hir::Stmt { span, kind: StmtKind::Expr(d) });
-    let block = BlockId(b.blocks.len() as u32);
-    b.blocks.push(hir::Block { span, stmts: vec![stmt] });
-    b.root = block;
-    b.ret = b.expr(d).ty.clone();
-    b
-}
-
-/// Is `e` something C can take the address of?
 /// The type of a value body's value (a constant's, a static's, a default's): its root
 /// block's last expression.
 pub fn body_value_ty(body: &Body) -> Ty {

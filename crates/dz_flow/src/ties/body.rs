@@ -302,6 +302,9 @@ pub struct BodyAnalysis {
     /// Views of the body's own locals handed to a container of views it was lent, by the
     /// local, the parameter and where: each would dangle once the call returns (T-0313).
     pub view_escapes: Vec<(LocalId, LocalId, Span)>,
+    /// What a constant or a default views and hands back that is gone by then: a value it
+    /// computed (spec §5.3, T-0771).
+    pub dying_views: Vec<Span>,
     pub invalid_uses: Vec<InvalidUse>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,
@@ -1354,7 +1357,31 @@ fn analyse_assuming(
     if let Some(init) = body.base_init {
         cx.expr(init);
     }
-    cx.block(body.root);
+    // Not where memory is placed, which reads the block the value is in.
+    let handed_back =
+        dz_check::lift::is_value(&body.owner) && cx.regions.is_none() && cx.homes.is_none();
+    match dz_check::storage::single_expr(body).filter(|_| handed_back) {
+        // What a constant or a default hands back outlives the function that computes it, so
+        // it may view nothing of that function's (spec §5.3, T-0771).
+        Some(e) => {
+            cx.scopes.push(Vec::new());
+            let value = cx.expr(e);
+            for o in value.held_views() {
+                let local = o.target.local;
+                if super::static_of(local).is_none() {
+                    let l = body.local(local);
+                    // `[]` has nothing to read.
+                    if !matches!(l.ty, Ty::Array { len: 0, .. }) {
+                        cx.result.dying_views.push(l.span);
+                    }
+                }
+            }
+            cx.scopes.pop();
+        }
+        None => {
+            cx.block(body.root);
+        }
+    }
     // An `unsafe` block left by a `return` or a jump did not end its moves out.
     cx.end_moves_out(0);
     // By-value parameters are owned by this body and drop after its local scopes. A view
@@ -1446,6 +1473,26 @@ impl Analysis<'_> {
             }
         }
         Some(Origin::at(Place::local(local)))
+    }
+
+    /// Whether `place` is a constant object or a part of one, which is there for the whole
+    /// program and views nothing that is not (`storage::constant_object`), so a view of it is
+    /// exactly one of nothing that dies.
+    fn in_object(&self, place: ExprId) -> bool {
+        let mut at = place;
+        while let hir::ExprKind::Field { base, .. }
+        | hir::ExprKind::TupleIndex { base, .. }
+        | hir::ExprKind::Index { base, .. } = self.body.expr(at).kind
+        {
+            at = base;
+        }
+        let array = matches!(self.body.ty(at), Ty::Array { .. });
+        let object = match &self.body.expr(at).kind {
+            hir::ExprKind::Const(_) => array,
+            hir::ExprKind::AssocConst { name, .. } => array || dz_check::lift::is_lifted_name(name),
+            _ => false,
+        };
+        object && !self.body.held.iter().any(|(e, _)| *e == at)
     }
 
     fn targets(&self, expression: ExprId, value: &Value) -> Vec<Origin> {
@@ -6420,7 +6467,8 @@ impl Analysis<'_> {
                 // Any other reference to a value that holds no view is a formatting macro's
                 // argument, whose value lasts as long as its statement does and is never kept
                 // (spec §6.5, §12.9).
-                let exact = views.is_empty() && value.exact && !value.unknown;
+                let exact =
+                    views.is_empty() && !value.unknown && (value.exact || self.in_object(place));
                 Value { views, unknown: value.unknown, exact, ..Value::default() }
             }
             hir::ExprKind::Deref(inner) => {
@@ -6466,7 +6514,8 @@ impl Analysis<'_> {
                 }
                 let mut views = self.targets(base, &value);
                 views.extend(self.temporary(id));
-                Value { views, unknown: value.unknown, ..Value::default() }
+                let exact = views.is_empty() && !value.unknown && self.in_object(base);
+                Value { views, unknown: value.unknown, exact, ..Value::default() }
             }
             hir::ExprKind::DataPtr(base) => {
                 let value = self.expr(base);
@@ -7044,16 +7093,18 @@ impl Analysis<'_> {
                 // Each part is held while the next is evaluated, as a call's arguments
                 // are, so a kill in a later part ends a view in an earlier one.
                 let held_start = self.held.len();
+                let mut exact = true;
                 for e in parts {
                     let value = self.expr(e);
                     let value = self.passed(e, value);
+                    exact &= self.followed(e, &value) && value.held_views().is_empty();
                     self.held.push(value.held());
                 }
                 let parts = self.held.split_off(held_start);
                 if !self.live {
                     return Value::default();
                 }
-                Value { parts, ..Value::default() }
+                Value { parts, exact, ..Value::default() }
             }
             // A closure is in every view its captures are, taken as one (spec §7.8).
             hir::ExprKind::Closure { env, .. } => {
@@ -7080,7 +7131,9 @@ impl Analysis<'_> {
             hir::ExprKind::Const(_) | hir::ExprKind::AssocConst { .. } => match self.temporary(id) {
                 Some(at) => Value { places: vec![at], ..Value::default() },
                 None => Value {
-                    exact: matches!(node.kind, hir::ExprKind::Const(_)),
+                    exact: matches!(node.kind, hir::ExprKind::Const(_))
+                        || matches!(node.ty, Ty::Slice { mutable: false, .. } | Ty::ConstSlice(_))
+                        || self.in_object(id),
                     ..Value::default()
                 },
             },

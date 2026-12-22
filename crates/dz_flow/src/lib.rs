@@ -197,6 +197,29 @@ pub fn moved_at_block_ends(
     cx.ends.unwrap_or_default()
 }
 
+/// `DZ0553` for each value a constant or a default computes, views and hands back.
+fn report_dying_views(body: &hir::Body, views: &[Span], diags: &mut Diagnostics) {
+    let mut said: Vec<Span> = Vec::new();
+    for span in views {
+        if said.contains(span) {
+            continue;
+        }
+        said.push(*span);
+        diags.push(
+            Diagnostic::error(
+                codes::STATIC_INITIALISER,
+                "a constant or a default may only view what is built from constants",
+            )
+            .at(body.file, *span, "computed here, and gone once it is viewed")
+            .with_help(
+                "write what it views with literals, constants, and structs and arrays of those, \
+                 which are there for the whole program; what a call returns, what is behind a \
+                 `&mut`, and what has a drop are not (spec §5.3)",
+            ),
+        );
+    }
+}
+
 fn check_body(
     hir: &Hir,
     body: &hir::Body,
@@ -229,6 +252,12 @@ fn check_body(
     let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
     ties::report(hir, &walked, table, res, map, &analysis, diags);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
+    report_dying_views(body, &analysis.dying_views, diags);
+    for value in dz_check::lift::default_values(body, table) {
+        let walked = ties::with_held(&value, hir, table, map);
+        let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
+        report_dying_views(&value, &analysis.dying_views, diags);
+    }
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);
@@ -477,7 +506,7 @@ impl<'a> Flow<'a> {
         // A field's default is its value, as a constant's is; it has a type only when the
         // checker gave it its field's to convert to (T-0436).
         let wants_value = !matches!(self.body.ret, Ty::Void | Ty::Error | Ty::Never)
-            && !matches!(self.body.owner, hir::BodyOwner::FieldDefault { .. });
+            && !dz_check::lift::is_value(&self.body.owner);
         if wants_value && !diverges && !self.body.blocks[self.body.root.index()].stmts.is_empty() {
             let ret = self.type_name(&self.body.ret);
             self.error(

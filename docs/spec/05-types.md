@@ -374,6 +374,12 @@ const SIZES: [2]i32 = [N, N * 2]           // one object
 const TABLE: [2]i32 = [compute(), N]       // made at each use
 ```
 
+**What a constant or a default views is one object too**, where it is built from constants:
+the array of `const ROW: &[]i32 = &[1, 2, 3]`, the value of `&P{ x: 3 }`, and what a field's, a
+payload's or a parameter's default takes a view of. Nothing holds one that is not, `&[f(), 2]`,
+once the constant or default is computed, so handing back a view of it is `DZ0553`. A call in a
+constant may view it, `sum(&[f(), 2])`, as the call is over by then.
+
 **Indexing an array or slice is bounds-checked in every build**, release included. It is safe
 code, so an out-of-range `buf[i]` panics with the file, line, index and length rather than
 reading past the end. A loop over `0..xs.len` pays nothing for the check, since the optimiser

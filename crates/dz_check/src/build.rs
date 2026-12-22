@@ -421,6 +421,7 @@ impl BodyBuilder {
             method_keys: self.method_keys,
             arg_orders,
             held: Vec::new(),
+            lifted: Vec::new(),
             pack_param: self.pack_param,
             closures: self.closures,
             captures: self.captures,

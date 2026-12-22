@@ -477,7 +477,8 @@ pub const BAD_VARIANT: &str = "DZ0551";
 pub const RETURN_IN_BASE_INIT: &str = "DZ0552";
 /// A `static` whose initialiser runs code: a call, a read of another static, anything but
 /// constants and literals built of them. It is built before `main`, in an order C++ does not
-/// promise across files (spec §7.7).
+/// promise across files (spec §7.7). And a constant or a default that views a value it
+/// computes, which is gone once it is handed back (spec §5.3, T-0771).
 pub const STATIC_INITIALISER: &str = "DZ0553";
 /// A variadic parameter `xs: ..T` that is not last, has a default, or is written where a
 /// function cannot take one; or a spread `..xs` that is not the only argument for it, or

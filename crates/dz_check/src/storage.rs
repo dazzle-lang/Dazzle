@@ -40,7 +40,8 @@ pub fn constant_value<'h>(hir: &'h Hir, body: &Body, e: ExprId) -> Option<(&'h B
 }
 
 /// Whether `body` is a constant that is one object for the whole program: an array built from
-/// constants alone. A slice of it never dies (spec §5.3). A constant array of anything else, a
+/// constants alone, or any value so built that a constant or a default views
+/// (`crate::lift`). A view of it never dies (spec §5.3). A constant array of anything else, a
 /// call's result say, is computed at each use, and is a temporary there.
 pub fn constant_object(hir: &Hir, table: &TypeTable, body: &Body) -> bool {
     if !matches!(body.owner, BodyOwner::Const(_) | BodyOwner::AssocConst { .. }) {
@@ -48,7 +49,11 @@ pub fn constant_object(hir: &Hir, table: &TypeTable, body: &Body) -> bool {
     }
     let Some(e) = single_expr(body) else { return false };
     let ty = body.ty(e);
-    if !matches!(ty, Ty::Array { .. }) {
+    // `const S: &[]i32 = A` is a slice of the object `A` is.
+    if body.ret != Ty::Void && body.ret != *ty {
+        return false;
+    }
+    if !matches!(ty, Ty::Array { .. }) && !crate::lift::is_lifted(&body.owner) {
         return false;
     }
     // `[]` holds nothing, whatever its elements would be (T-0438). Any other array of values
@@ -89,6 +94,16 @@ fn of_constants(hir: &Hir, table: &TypeTable, body: &Body, e: ExprId, depth: usi
             // call, or a function a loader fills in once the program runs.
             None => matches!(ex.ty, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char),
         },
+        // A view of an object is the same whenever it is taken.
+        ExprKind::Ref { mutable: false, place, .. } => {
+            let mut at = *place;
+            while let ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } =
+                body.expr(at).kind
+            {
+                at = base;
+            }
+            constant_value(hir, body, at).is_some_and(|(b, _)| constant_object(hir, table, b))
+        }
         ExprKind::Unary { operand, .. } | ExprKind::Cast { operand, .. } => all(&[*operand]),
         ExprKind::Binary { lhs, rhs, .. } => all(&[*lhs, *rhs]),
         ExprKind::ArrayLit(parts) | ExprKind::Tuple(parts) => all(parts),
@@ -154,9 +169,10 @@ pub fn temporary_root(hir: &Hir, table: &TypeTable, body: &Body, place: ExprId) 
         // A constant is its value, computed where it is used, but for an array built from
         // constants alone, which is one object (T-0438, T-0769).
         ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
-            let object = matches!(body.ty(place), Ty::Array { .. })
-                && constant_value(hir, body, place)
-                    .map_or(true, |(b, _)| constant_object(hir, table, b));
+            let object = match constant_value(hir, body, place) {
+                Some((b, _)) => constant_object(hir, table, b),
+                None => matches!(body.ty(place), Ty::Array { .. }),
+            };
             (!object).then_some(place)
         }
         ExprKind::Int(_)
@@ -165,6 +181,8 @@ pub fn temporary_root(hir: &Hir, table: &TypeTable, body: &Body, place: ExprId) 
         | ExprKind::Char(_)
         | ExprKind::Null
         | ExprKind::NoneOpt
+        | ExprKind::EnumVariant { .. }
+        | ExprKind::UnionVariant { .. }
         | ExprKind::Unary { .. }
         | ExprKind::Binary { .. }
         | ExprKind::Cast { .. }
@@ -208,6 +226,10 @@ pub fn arrays_viewed(body: &Body, table: &TypeTable) -> HashSet<ExprId> {
         Some(StmtKind::Expr(e)) => Some(*e),
         _ => None,
     };
+    // A constant's or a default's own value, where it is written as what it views.
+    if crate::lift::is_value(&body.owner) {
+        single_expr(body).into_iter().for_each(|e| wanted(e, &body.ret));
+    }
     for s in &body.stmts {
         match &s.kind {
             StmtKind::Let { local: Some(local), init: Some(init) } => {

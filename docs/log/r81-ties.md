@@ -2704,3 +2704,26 @@ literal's, tuple's and array's parts and for a call's arguments, wherever a valu
 to run in order. A temporary holds the array's address there now:
 `dz_flow::ties::arrays_sliced` says which arrays, and `settled` in `dz_c` is where.
 `tests/run/arrays_viewed_in_place` has each.
+
+## T-0771, r309: what a constant or a default views (2026-12-21)
+
+A constant, a field's default and a parameter's are each a C function that hands its value back,
+and `&[1, 2]` in one viewed a local of that function. The checks walked those bodies and never
+asked what the value they hand back views; a parameter's default was not walked at all.
+
+`dz_check::lift` runs as a body is finished. Each value such a body views that is written with
+nothing but constants becomes a constant of its own, `AssocConst` with a `.` in its name, which
+no source can write, and the view is of that. `storage::constant_object` then takes it for an
+object, whatever its type. The rest of the compiler needed nothing new: the C and the checks
+already knew a constant object.
+
+What is not lifted stays a local, and `dz_flow` refuses a value that still views one
+(`dying_views`). So the rule about what is constant is in one place, and a shape the lift does
+not know is refused rather than wrong.
+
+Lifted bodies hang off the body they came from (`Body::lifted`) and `Hir::push` adds them before
+it, so a function checked again takes them with it when it is popped.
+
+A tuple's slice part had the array's type in the typed tree, so `(1, &[2, 3])` as an
+`(i32, &[]i32)` did not compile in C anywhere, constant or not. The literal has the wanted type
+now.

@@ -75,7 +75,11 @@ pub struct Hir {
 }
 
 impl Hir {
+    /// Adds `body`, after what was lifted out of it, so that it is still the last.
     pub fn push(&mut self, body: Body) -> BodyId {
+        for l in &body.lifted {
+            self.push(l.clone());
+        }
         let id = BodyId(self.bodies.len() as u32);
         self.index.insert(body.owner.clone(), id);
         self.bodies.push(std::rc::Rc::new(body));
@@ -106,8 +110,11 @@ impl Hir {
 
     /// Drop the body pushed last: a body checked again replaces it (T-0475).
     pub fn pop(&mut self) {
-        if let Some(b) = self.bodies.pop() {
-            self.index.remove(&b.owner);
+        let Some(b) = self.bodies.pop() else { return };
+        self.index.remove(&b.owner);
+        for l in &b.lifted {
+            self.index.remove(&l.owner);
+            self.bodies.pop();
         }
     }
 
@@ -240,6 +247,10 @@ pub struct Body {
     /// (T-0767); empty in what the checker builds, so no other phase meets a local nothing
     /// declares.
     pub held: Vec<(ExprId, LocalId)>,
+    /// The values its own value, or its parameters' defaults, take views of, each a constant
+    /// of its own with no name in the source (`dz_check::lift`, T-0771). [`Hir::push`] makes
+    /// them bodies of the program.
+    pub lifted: Vec<Body>,
     /// The pack parameter, `args: ..T` (spec §8.7), whose tuple C++ takes as one parameter
     /// per element and builds at the top of the body, so that the function is called, and
     /// taken as a value, with the elements as its arguments.

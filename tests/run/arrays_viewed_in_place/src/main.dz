@@ -54,6 +54,7 @@ fn kept(t: &Table, yes: bool) {
     let mut assigned: &[]i32 = &[0]
     let mut constant: &[]i32 = &[0]
     let mut maybe: (&[]i32)? = none
+    let mut pair: (i32, &[]i32) = (0, &[0])
     let mut look = Look{ rows: ROW, n: 0, more: ROW }
     let mut called: &[]i32 = &[0]
     let mut chosen: &[]i32 = &[0]
@@ -61,6 +62,7 @@ fn kept(t: &Table, yes: bool) {
         assigned = t.nest[three() - 2]
         constant = Table::FIXED
         maybe = t.rows
+        pair = (three(), t.rows)
         look = Look{ rows: t.nest[three() - 3], n: three(), more: Table::FIXED }
         called = same(t.nest[three() - 2], three())
         chosen = same(if yes {
@@ -70,7 +72,7 @@ fn kept(t: &Table, yes: bool) {
         }, three())
     }
     println!("{} {} {}", assigned[1], constant[1], (maybe or &[0])[1])
-    println!("{} {}", look.rows[1], look.more[0])
+    println!("{} {} {}", pair.1[1], look.rows[1], look.more[0])
     println!("{} {}", called[0], chosen[1])
 }
 

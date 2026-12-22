@@ -81,6 +81,10 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
             let checked = body.expr(&c.value, Some(&declared));
             if !declared.is_error() {
                 body.expect(&declared, &checked.ty, c.value.span);
+                // The slice is made in the constant's own function, as a field's default's is.
+                if crate::lift::makes_slice(&declared, &checked.ty) {
+                    body.hir.set_ret(declared);
+                }
             }
             body.finish_value(c.value.span, checked);
         }
@@ -1292,6 +1296,9 @@ fn check_member(
                              those, or `&STATIC` / `unsafe { &mut STATIC }` (spec §7.3)",
                         );
                     }
+                    if crate::lift::makes_slice(&declared, &checked.ty) {
+                        body.hir.set_ret(declared);
+                    }
                 }
                 body.finish_value(c.value.span, checked);
             }
@@ -1329,9 +1336,7 @@ fn check_member(
                     // An array where the field is a slice is viewed by its default's own
                     // function, where a constant array is still the object in static
                     // storage: a slice made where the default is used would view a copy.
-                    if matches!(expected.peeled_refs(), Ty::Slice { .. } | Ty::ConstSlice(_))
-                        && matches!(checked.ty.peeled_refs(), Ty::Array { .. })
-                    {
+                    if crate::lift::makes_slice(&expected, &checked.ty) {
                         body.hir.set_ret(expected.clone());
                     }
                     body.finish_value(default.span, checked);
@@ -2072,6 +2077,7 @@ impl<'a, 'c> Body<'a, 'c> {
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
         crate::moves::insert(&mut body, &self.cx.table);
+        crate::lift::lift(&mut body, &self.cx.table);
         self.cx.hir.push(body);
         retypes
     }
@@ -5932,9 +5938,20 @@ impl<'a, 'c> Body<'a, 'c> {
                     }
                     _ => elems.iter().map(|x| self.expr(x, None)).collect(),
                 };
-                let ty = Ty::Tuple(checked.iter().map(|c| c.ty.defaulted()).collect());
+                let mut tys: Vec<Ty> = checked.iter().map(|c| c.ty.defaulted()).collect();
+                // An array where the tuple is wanted to hold a slice is one there, as an
+                // array's element is: `(1, &[2, 3])` as an `(i32, &[]i32)` (T-0771).
+                if let Some(Ty::Tuple(want)) = expected.map(|t| self.subst(t)) {
+                    if want.len() == tys.len() {
+                        for (ty, want) in tys.iter_mut().zip(want) {
+                            if crate::lift::makes_slice(&want, ty) && assignable(&want, ty) {
+                                *ty = want;
+                            }
+                        }
+                    }
+                }
                 let parts = checked.iter().map(|c| c.id).collect();
-                self.mk(e, ty, hir::ExprKind::Tuple(parts))
+                self.mk(e, Ty::Tuple(tys), hir::ExprKind::Tuple(parts))
             }
             ExprKind::Ref { mutable, expr } => {
                 // What the reference is wanted to point at is the operand's context, so
