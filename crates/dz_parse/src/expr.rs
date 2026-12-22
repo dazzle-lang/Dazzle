@@ -400,10 +400,10 @@ impl<'a> Parser<'a> {
                     // follows the `>`, so `n.len < max` stays a comparison (spec §8.1).
                     let mut generics = Vec::new();
                     if self.at(TokenKind::Lt) {
-                        let saved = self.pos_checkpoint();
+                        let saved = self.checkpoint();
                         match self.try_parse_generic_args() {
                             Some(args) if self.at(TokenKind::LParen) => generics = args,
-                            Some(_) => self.restore_checkpoint(saved),
+                            Some(_) => self.restore(saved),
                             None => {}
                         }
                     }

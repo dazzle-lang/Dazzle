@@ -401,8 +401,7 @@ impl<'a> Parser<'a> {
     /// requiring the closing `>` to be followed by something that can only continue a
     /// path or a call. If that fails, the cursor is restored and `<` is a comparison.
     pub(crate) fn try_parse_generic_args(&mut self) -> Option<Vec<Type>> {
-        let saved_pos = self.pos_checkpoint();
-        let saved_diags = self.diags.len();
+        let saved = self.checkpoint();
 
         let args = self.speculative_args();
         if args.is_some() && self.eat_gt() {
@@ -423,13 +422,11 @@ impl<'a> Parser<'a> {
                     | TokenKind::Eof
             );
             if follows {
-                self.truncate_diags(saved_diags);
                 return args;
             }
         }
 
-        self.restore_checkpoint(saved_pos);
-        self.truncate_diags(saved_diags);
+        self.restore(saved);
         None
     }
 
@@ -446,8 +443,7 @@ impl<'a> Parser<'a> {
     /// What is left, `x as T < a > -b`, would be a chained comparison, an error (spec §11.1),
     /// so reading it as `(x as T<a>) - b` loses nothing.
     fn try_parse_cast_generic_args(&mut self) -> Option<Vec<Type>> {
-        let saved_pos = self.pos_checkpoint();
-        let saved_diags = self.diags.len();
+        let saved = self.checkpoint();
 
         let args = self.speculative_args();
         if args.is_some() {
@@ -475,14 +471,12 @@ impl<'a> Parser<'a> {
                         | TokenKind::Move
                 );
                 if !operand {
-                    self.truncate_diags(saved_diags);
                     return args;
                 }
             }
         }
 
-        self.restore_checkpoint(saved_pos);
-        self.truncate_diags(saved_diags);
+        self.restore(saved);
         None
     }
 
@@ -498,9 +492,9 @@ impl<'a> Parser<'a> {
             if self.at_end() || self.at(TokenKind::Terminator) {
                 return None;
             }
-            let before = self.pos_checkpoint();
+            let before = self.pos;
             let ty = self.parse_type();
-            if matches!(ty.kind, TypeKind::Error) || self.pos_checkpoint() == before {
+            if matches!(ty.kind, TypeKind::Error) || self.pos == before {
                 return None;
             }
             args.push(ty);

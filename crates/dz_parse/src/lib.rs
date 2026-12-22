@@ -662,20 +662,20 @@ impl<'a> Parser<'a> {
         docs
     }
 
-    /// Save the cursor so a speculative parse can be undone (see
+    /// Save where the parser is so a speculative parse can be undone (see
     /// [`Parser::try_parse_generic_args`]).
-    pub(crate) fn pos_checkpoint(&self) -> usize {
-        self.pos
+    pub(crate) fn checkpoint(&self) -> Checkpoint {
+        Checkpoint { pos: self.pos, diags: self.diags.len(), last_error_at: self.last_error_at }
     }
 
-    pub(crate) fn restore_checkpoint(&mut self, pos: usize) {
-        self.pos = pos;
+    /// Back to `at`, as if nothing had been read since: what was reported is discarded, and is
+    /// not remembered as reported, or the parse that follows would keep quiet about the same
+    /// token (`return a < }`, T-0814).
+    pub(crate) fn restore(&mut self, at: Checkpoint) {
+        self.pos = at.pos;
         self.pending_gt = None;
-    }
-
-    /// Discard diagnostics produced by a speculative parse that was rolled back.
-    pub(crate) fn truncate_diags(&mut self, len: usize) {
-        self.diags.truncate(len);
+        self.diags.truncate(at.diags);
+        self.last_error_at = at.last_error_at;
     }
 
     /// Detect a loop that is failing to make progress and force it forward.
@@ -785,6 +785,13 @@ impl<'a> Parser<'a> {
             }
         }
     }
+}
+
+/// Where a speculative parse began: [`Parser::checkpoint`].
+pub(crate) struct Checkpoint {
+    pos: usize,
+    diags: usize,
+    last_error_at: Option<usize>,
 }
 
 /// Tokens that can begin a top-level declaration, used as resynchronisation points.

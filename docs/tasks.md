@@ -444,9 +444,8 @@ the release workflow and installer (T-0076).
 what 0.5 moved to 0.6, at the top of this section, until the user sets 0.6's plan. Other
 milestones' open tasks come after.
 
-## M1 — Parser + AST + `dz fmt` (2 open)
+## M1 — Parser + AST + `dz fmt` (1 open)
 
-- **[T-0814](tasks/T-0814-statement-that-starts-with-mut-import.md)** A statement that starts with `mut`, `import` or `extern` is dropped without a word · bug, parser
 - **[T-0826](tasks/T-0826-dz-fmt-can-write-file-that.md)** `dz fmt` can write a file that no longer parses, and deletes comments · bug, fmt
 
 ## M2 — Projects, modules, imports, visibility (3 open)

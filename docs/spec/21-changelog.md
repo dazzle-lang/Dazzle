@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r333 | 2026-12-22 | **A statement that starts with `mut`, `import` or `extern` and is no declaration is refused** (§7.9, T-0814). `mut x = 5` was skipped with nothing said, and the program ran without it. Write `x = 5`, or `let mut x = 5` for a new variable. |
 | r332 | 2026-12-22 | **`as` converts a negative literal whole** (§2.5, §10.6, T-0813), as it does one with no minus: `-5000000000 as i64` is -5000000000, where it was cut to an `i32` first and gave -705032704. |
 | r331 | 2026-12-22 | **A number given for a `T?` is a `T`** (§2.5, §9.1, T-0812), wherever one is wanted: a binding, a field, an argument, a `return`. `let a: u8? = 300` is refused, where it stored 44, and `let b: i64? = 5000000000` is accepted, where it was held to an `i32`. |
 | r330 | 2026-12-22 | **An `or return` inside a `parallel for` is refused** (§22.3, T-0810), as `return` always was: no pass may leave the function. A bare one was accepted, and quietly ended the passes its thread had left. Write `or continue` to end the one pass. |

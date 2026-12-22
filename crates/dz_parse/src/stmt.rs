@@ -52,6 +52,33 @@ impl<'a> Parser<'a> {
         Block { span: self.span_from(start), stmts }
     }
 
+    /// Reports a statement that starts as a declaration does, `mut x = 5`, and is none, and
+    /// skips it. It was skipped with nothing said, and the program ran without it (T-0814).
+    fn not_a_declaration(&mut self) {
+        let span = self.peek_token().span;
+        let (msg, label, help) = match self.peek() {
+            TokenKind::Mut => (
+                "a statement does not begin with `mut`".to_owned(),
+                "`mut` goes after `let`",
+                "write `x = …` to change a variable, and `let mut x = …` to make one that can be \
+                 changed (spec §7.1)",
+            ),
+            TokenKind::Import => (
+                "an `import` goes at the top of a file".to_owned(),
+                "not in a function's body",
+                "move it above the file's first declaration (spec §3.2)",
+            ),
+            _ => (
+                format!("expected a statement, found {}", self.describe_current()),
+                "not the start of a statement",
+                "a body may declare a `fn`, a `struct`, a `union`, an `enum`, a `const` and the \
+                 like beside its statements (spec §7.9)",
+            ),
+        };
+        self.error_help(codes::EXPECTED_TOKEN, span, msg, label, help);
+        self.recover_to_statement_end();
+    }
+
     pub(crate) fn parse_stmt(&mut self) -> Stmt {
         let start = self.start();
         let docs = self.eat_docs();
@@ -123,7 +150,7 @@ impl<'a> Parser<'a> {
                         StmtKind::Item(Box::new(item))
                     }
                     None => {
-                        self.recover_to_statement_end();
+                        self.not_a_declaration();
                         StmtKind::Error
                     }
                 }
@@ -145,7 +172,7 @@ impl<'a> Parser<'a> {
                     StmtKind::Item(Box::new(item))
                 }
                 None => {
-                    self.recover_to_statement_end();
+                    self.not_a_declaration();
                     StmtKind::Error
                 }
             },

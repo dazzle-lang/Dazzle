@@ -67,6 +67,71 @@ fn expr_shape(source: &str) -> String {
         .join(" ")
 }
 
+// --- every error is said -------------------------------------------------
+
+/// Invariant 1: an error node in the tree comes with a diagnostic, or the program would run
+/// without what was dropped (T-0814). Held over every source file of the tests, and over the
+/// parser's own corpus with each of its tokens taken out in turn.
+#[test]
+fn an_error_node_always_comes_with_a_diagnostic() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() && !path.ends_with("build") {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|x| x == "dz") {
+                out.push(path);
+            }
+        }
+    }
+    let silent = |source: &str| {
+        let mut map = SourceMap::new();
+        let id = map.add("t.dz", source.to_owned());
+        let lexed = dz_lex::lex(id, source);
+        let parsed = dz_parse::parse(id, source, &lexed.tokens);
+        lexed.diagnostics.is_empty()
+            && parsed.diagnostics.is_empty()
+            && dz_ast::dump::dump(source, &parsed.ast)
+                .lines()
+                // What a string holds is printed too.
+                .any(|l| l.split('"').next().is_some_and(|l| l.contains("<error")))
+    };
+    let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let mut files = Vec::new();
+    sources(&tests, &mut files);
+    assert!(files.len() > 100, "the corpora were not found");
+    for path in &files {
+        let source = std::fs::read_to_string(path).unwrap();
+        assert!(!silent(&source), "{} has an error nobody reports", path.display());
+        if path.parent().is_some_and(|d| d.ends_with("tests/parse")) {
+            let mut map = SourceMap::new();
+            let id = map.add("t.dz", source.clone());
+            for t in dz_lex::lex(id, &source).tokens {
+                let (a, b) = (t.span.start as usize, t.span.end as usize);
+                let without = format!("{}{}", &source[..a], &source[b..]);
+                assert!(
+                    !silent(&without),
+                    "{} without its {a}..{b}: {:?}",
+                    path.display(),
+                    &source[a..b]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_statement_that_starts_as_a_declaration_and_is_none_is_reported() {
+    for line in ["mut x = 5", "import 5 + 7 garbage", "extern x", "import std::List"] {
+        let p = parse_str(&format!("fn f() {{\n    let mut x = 1\n    {line}\n    g(x)\n}}\n"));
+        assert_eq!(p.codes, vec!["DZ0201"], "{line}");
+        assert!(p.dump.contains("call"), "the next statement is lost:\n{}", p.dump);
+    }
+    // And the ones that are declarations stay so.
+    let p = parse_str("fn f() {\n    fn g() {}\n    const A = 1\n    pub struct P {}\n}\n");
+    assert!(p.codes.is_empty(), "{:?}", p.codes);
+}
+
 // --- precedence ----------------------------------------------------------
 
 #[test]
