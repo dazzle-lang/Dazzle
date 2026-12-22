@@ -1,0 +1,25 @@
+// expect: DZ0512, DZ0512
+//
+// `Event::Named` with no braces is `Event::Named{}`: a field with no default is missing.
+
+struct Named {
+    pub id: i32
+
+    pub Named(id: i32) {
+        self.id = id
+    }
+}
+
+union Event {
+    Named { who: Named }
+    Seen { by: Named, n: i32 = 1 }
+    Sized { w: i32 = 2, text: String }
+    Quit {}
+}
+
+fn main() {
+    let a = Event::Named
+    let b = Event::Seen
+    let _c = Event::Sized
+    let _d = Event::Quit
+}

@@ -274,20 +274,12 @@ impl Body<'_, '_> {
             Some(ItemSig::Union { variants, .. }) => {
                 match variants.iter().position(|v| v.name == seg.name.name) {
                     Some(index) => {
-                        let carries = variants[index].carries.is_some();
                         let args = self.variant_args(path, owner, expected, None);
-                        // `ButtonState::Idle` with no braces builds a carried struct from
-                        // its defaults, so a field without one is as missing as in `Idle{}`.
-                        let kind = if carries {
-                            self.union_variant_literal(owner, &args, index, &[], seg.name.span)
-                        } else {
-                            hir::ExprKind::UnionVariant {
-                                owner,
-                                index,
-                                payload: Vec::new(),
-                                whole: false,
-                            }
-                        };
+                        // `ButtonState::Idle` with no braces is `Idle{}`: a payload is built
+                        // from its defaults, and a field without one is missing. It was left
+                        // unwritten, and a `Box` in it dropped as whatever was there (T-0792).
+                        let kind =
+                            self.union_variant_literal(owner, &args, index, &[], seg.name.span);
                         (Ty::Named { sym: owner, args }, kind)
                     }
                     None => (Ty::Error, hir::ExprKind::Error),

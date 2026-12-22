@@ -1,0 +1,51 @@
+// A variant named with no braces is built as with empty ones, each field at its default
+// (spec §7.5, T-0792). Its payload was left as whatever the memory held.
+
+struct Point {
+    pub x: i32 = 4
+    pub y: i32
+}
+
+union Shape {
+    Dot {}
+    Rect { w: i32 = 2, h: i32 = 3 }
+    Label { text: String, at: Point }
+    Held { to: Box<Point> }
+}
+
+/// What the stack held before, for a payload left unwritten to show.
+fn dirty(n: i32) -> i32 {
+    let mut xs: [64]i32
+    for &mut x in xs {
+        x = n + 1
+    }
+    return xs[63]
+}
+
+fn show(s: &Shape) {
+    switch s {
+        case Dot { println!("dot") }
+        case Rect(&r) { println!("rect {}", r.w * r.h) }
+        case Label(&l) { println!("label '{}' {} {}", l.text, l.at.x, l.at.y) }
+        case Held(&h) { println!("held {}", h.to == null) }
+    }
+}
+
+fn main() {
+    println!("{}", dirty(9))
+    show(&Shape::Rect)
+    show(&Shape::Rect{})
+    let mut l = Shape::Label
+    show(&l)
+    switch l {
+        case Label(&mut x) { x.text.push_str("a longer text that goes to the heap for sure") }
+        default {}
+    }
+    show(&l)
+    let h = Shape::Held
+    show(&h)
+    let all = [Shape::Dot, Shape::Rect, Shape::Rect{ w: 5 }]
+    for &s in all {
+        show(s)
+    }
+}

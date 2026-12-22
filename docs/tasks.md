@@ -514,9 +514,8 @@ milestones' open tasks come after.
 - **[T-0824](tasks/T-0824-after-c-header-changes-program-own.md)** After a C header changes, the program's own C is not compiled again · bug, build
 - **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
-## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (5 open)
+## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (4 open)
 
-- **[T-0792](tasks/T-0792-union-variant-named-without-its-payload.md)** A union variant named without its payload leaves the payload uninitialised · bug, checker
 - **[T-0805](tasks/T-0805-switch-used-as-value-reads-uninitialised.md)** A `switch` used as a value reads uninitialised memory when nothing matches · bug, checker
 - **[T-0811](tasks/T-0811-default-given-optional-field-lost.md)** A default given to an optional field is lost · bug, checker
 - **[T-0812](tasks/T-0812-number-given-optional-does-not-take.md)** A number given to an optional does not take its type · bug, checker

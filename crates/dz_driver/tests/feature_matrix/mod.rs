@@ -37,6 +37,10 @@ pub union Choice<T> {
     Neither {}
 }
 
+pub union Asked {
+    Must { tag: Tag }
+}
+
 pub struct Res {
     pub n: i32
 }
@@ -156,7 +160,7 @@ pub fn place(x: i32, y: i32 = 2, z: i32 = 3) -> i32 {
 /// The names `DECLS` exports, for a selective import from the other module.
 pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_i32, some_i32, \
                            fails, take, keep, sum, add_to, pair, first_of, count_of, Counter, \
-                           apply, add3, Tag, Tagged, each_of, place";
+                           apply, add3, Tag, Tagged, Asked, each_of, place";
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
@@ -342,6 +346,7 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     // `Pt{ x: 1 }` builds `y` as 0 (D-0132); a field whose type has no default to build
     // must be given.
     ("missing_field", "let t = Tagged{ n: 1 }\nr = t.n", "DZ0512"),
+    ("variant_missing_its_payload", "let s = Asked::Must\nr = 1", "DZ0512"),
     ("unknown_method", "let p = Pt{ x: 1, y: 2 }\np.nope()", "DZ0520"),
     ("wrong_argument_count", "r = take()", "DZ0504"),
     ("named_argument_unknown", "r = place(1, w: 2)", "DZ0558"),

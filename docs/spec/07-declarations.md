@@ -619,7 +619,8 @@ switch s {
 ```
 
 **A variant with no payload is written with empty braces**, `Point {}`, and built as
-`Shape::Point` or `Shape::Point{}`.
+`Shape::Point` or `Shape::Point{}`. The two are the same for any variant: `Shape::Circle` is
+`Shape::Circle{}`, and is refused where a field has no default (`DZ0512`).
 
 **A payload field may have a default**, as a struct field may (§6.2, §7.3): `Rect { w: f32,
 h: f32 = 1 }`. The default is checked against the field's type, and a variant literal may

@@ -1,0 +1,9 @@
+10
+rect 6
+rect 6
+label '' 4 0
+label 'a longer text that goes to the heap for sure' 4 0
+held true
+dot
+rect 6
+rect 15
