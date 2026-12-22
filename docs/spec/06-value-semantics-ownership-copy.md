@@ -348,8 +348,15 @@ they live to the end of the block, §14.2.) A view into a
 temporary, a `&str`, `&cstr`, slice, reference or pointer taken from it through a method, an
 `as` (§10.6), a field, an index or a slice, may be handed to a call in the same statement, which finishes
 first. **Keeping one is `DZ0407`**, whether by `let`, by assignment or by `return`. Bind the
-owner first, `let owned = String(name)`, and take the view from it. A function's result is not
-followed into its arguments, since what it returns need not point into them. (D-0081)
+owner first, `let owned = String(name)`, and take the view from it. However else a view of one
+gets out, through a call's result, an `or`, a tuple, a container or an `if let`, using it once the
+statement is over is `DZ0413`, as for a view of anything that has died (§6.7). (D-0081)
+
+What a branch makes ends with the branch: a temporary in a block's value, on the right of `or`,
+`&&` or `||`, or in a `while` condition is dropped as that is done, before what is around it goes
+on, so its value may not be a view of one: `show(name or make().as_str())` is `DZ0413`. A
+temporary with no drop, `pair()` in `let x = pair().first()`, has only its storage to lose, and
+lasts to the end of its block.
 
 **A type with an `own` field and no `drop` is an error** (`DZ0412`): it owns a resource and
 never releases it. (D-0004)

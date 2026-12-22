@@ -1,0 +1,146 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// A value used where it is made lasts to the end of its statement, or of the branch, `or`,
+// condition or block it is made in, and every view into it ends with it, however the view got
+// out: through `or`, a call, a tuple, a container, `if let` or a `switch` (spec §6.5, T-0910).
+// Each of these compiled and read freed memory, but for the ones over `Pair`, which has no
+// drop: those read a stack slot of a block that had ended.
+
+struct Name {
+    pub text: String
+}
+
+struct Pair {
+    pub x: i32
+    pub y: i32
+
+    pub fn first(&self) -> &i32 in self.x {
+        return &self.x
+    }
+}
+
+union Shape {
+    Label { name: Name }
+    Empty {}
+}
+
+fn named(s: &str) -> Name {
+    return Name{ text: String(s) }
+}
+
+fn all() -> List<Name> {
+    let mut l = List<Name>()
+    l.push(named("one"))
+    return l
+}
+
+fn maybe() -> Name? {
+    return named("maybe")
+}
+
+fn shape() -> Shape {
+    return Shape::Label{ name: named("shape") }
+}
+
+fn pair() -> Pair {
+    return Pair{ x: 7, y: 8 }
+}
+
+fn boxed() -> Box<Name> {
+    return Box<Name>(named("boxed"))
+}
+
+fn same(s: &str) -> &str in s {
+    return s
+}
+
+fn numbers() -> [2]i32 {
+    return [4, 5]
+}
+
+fn returned(k: &str) -> &str in k {
+    return same(named("returned").text.as_str())
+}
+
+fn handed_on() {
+    let first = all().first() or return
+    println!("{}", first.text)
+
+    let through = same(named("through").text.as_str())
+    println!("{}", through)
+
+    let both = (named("tuple").text.as_str(), 1)
+    println!("{}", both.0)
+
+    let held = boxed() or return
+    println!("{}", held.text)
+
+    let made = same(format!("{} is a number", 12).as_str())
+    println!("{}", made)
+
+    let owned = named("k")
+    let copied = same(owned.text.clone().as_str())
+    println!("{}", copied)
+}
+
+fn stored() {
+    let mut texts = List<&str>()
+    texts.push(named("pushed").text.as_str())
+    println!("{}", texts[0])
+
+    let mut inside = List<&str>()
+    if let &x = maybe() {
+        inside.push(x.text.as_str())
+    }
+    println!("{}", inside[0])
+
+    let mut arms = List<&str>()
+    switch shape() {
+        case Label(&l) {
+            arms.push(l.name.text.as_str())
+        }
+        case Empty {}
+    }
+    println!("{}", arms[0])
+
+    let mut walked = List<&i32>()
+    for &n in numbers() {
+        walked.push(n)
+    }
+    println!("{}", walked[0])
+
+    let mut branch = List<&i32>()
+    if texts.len() == 1 {
+        branch.push(pair().first())
+    }
+    println!("{}", branch[0])
+}
+
+fn on_a_branch(c: bool) {
+    let none_here: (&i32)? = none
+    let number: i32 = 1 + (none_here or pair().first())
+    println!("{}", number)
+
+    let k = 3
+    let chosen = if c {
+        pair().first()
+    } else {
+        &k
+    }
+    println!("{}", chosen)
+
+    let block = {
+        named("block").text.as_str()
+    }
+    println!("{}", block)
+
+    let no_text: (&str)? = none
+    println!("{}", no_text or named("or").text.as_str())
+}
+
+fn main() {
+    println!("{}", returned("k"))
+    handed_on()
+    stored()
+    on_a_branch(true)
+}

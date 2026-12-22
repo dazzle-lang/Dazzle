@@ -6,13 +6,18 @@
 //! it never ended: a slice of one, stored in a variable of an outer block, was read after its
 //! storage was gone. Which values are temporaries is `dz_check::storage`'s to say, which the
 //! C is written from too.
+//!
+//! A value used where it is made, `make()` in `make().first()`, dies sooner, with its
+//! statement, and has a local too: a view into one, `let x = make().first() or return`, was
+//! one of nothing, and read after its owner was dropped. One with no drop has only its
+//! storage to lose, a C local of its block.
 
 use std::borrow::Cow;
 
 use dz_check::storage::temporary_root;
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
-use dz_hir::{Body, ExprId, ExprKind, Hir, Local, LocalId, LocalKind};
+use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, StmtKind};
 use dz_span::SourceMap;
 
 /// `body`, with a local for each temporary it takes a view of. Borrowed where there is none,
@@ -49,25 +54,117 @@ pub fn with_held<'a>(
             held.push((id, value));
         }
     }
-    if held.is_empty() {
+    let made = used_where_made(body, table, &held);
+    if held.is_empty() && made.is_empty() {
         return Cow::Borrowed(body);
     }
     let mut body = body.clone();
-    for (viewer, value) in held {
+    let local = |body: &mut Body, value: ExprId| {
+        let copied = body.is_clone(value);
         let e = body.expr(value);
         let (span, ty) = (e.span, e.ty.clone());
         let id = LocalId(body.locals.len() as u32);
-        let name = shown(map.get(body.file).text().get(span.range()));
+        let mut name = shown(map.get(body.file).text().get(span.range()));
+        // A `.clone()` is written where its receiver is, so it is not the receiver it names.
+        if copied && name != UNNAMED && !name.ends_with(".clone()") {
+            name.push_str(".clone()");
+        }
         body.locals.push(Local { name, ty, mutable: false, span, kind: LocalKind::Let });
+        id
+    };
+    for (viewer, value) in held {
+        let id = local(&mut body, value);
         body.held.push((viewer, id));
+    }
+    for value in made {
+        let id = local(&mut body, value);
+        body.made.push((value, id));
     }
     Cow::Owned(body)
 }
+
+/// The values `body` calls a method on, takes a part of, or binds a part of by reference,
+/// `if let &x = make()`, where it makes them: each is a temporary, which what is `in` it dies
+/// with. Not one already `held` to the end of its block,
+/// nor a view, which is no place of its own.
+fn used_where_made(body: &Body, table: &TypeTable, held: &[(ExprId, ExprId)]) -> Vec<ExprId> {
+    let mut out: Vec<ExprId> = Vec::new();
+    let refers = |l: LocalId| matches!(body.local(l).ty, Ty::Ref { .. });
+    // An array a `for` walks is its own iterator.
+    let walked = body.stmts.iter().filter_map(|s| match s.kind {
+        StmtKind::For { subject, .. } if matches!(body.ty(subject), Ty::Array { .. }) => {
+            Some(subject)
+        }
+        _ => None,
+    });
+    let used = body.exprs.iter().filter_map(|e| {
+        let used = match e.kind {
+            ExprKind::Call {
+                callee: Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. },
+                ..
+            } => recv,
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. }
+            | ExprKind::SliceRange { base, .. } => base,
+            ExprKind::DataPtr(base) => base,
+            ExprKind::IfLet { binding, operand, .. } if refers(binding) => operand,
+            ExprKind::Switch { subject, ref arms, .. }
+                if arms.iter().any(|a| a.binding.is_some_and(refers)) =>
+            {
+                subject
+            }
+            _ => return None,
+        };
+        Some(used)
+    });
+    for used in used.chain(walked) {
+        let makes = body.is_clone(used)
+            || matches!(
+                body.expr(used).kind,
+                ExprKind::Call { .. }
+                    | ExprKind::Formatted { .. }
+                    | ExprKind::StructLit { .. }
+                    | ExprKind::UnionVariant { .. }
+                    | ExprKind::ArrayLit(_)
+                    | ExprKind::Tuple(_)
+                    | ExprKind::Block(_)
+                    | ExprKind::If { .. }
+                    | ExprKind::IfLet { .. }
+                    | ExprKind::Switch { .. }
+                    | ExprKind::Or { .. }
+            );
+        if makes
+            && !matches!(
+                body.ty(used),
+                Ty::Void
+                    | Ty::Never
+                    | Ty::Ref { .. }
+                    | Ty::Ptr { .. }
+                    | Ty::OwnPtr { .. }
+                    | Ty::Slice { .. }
+                    | Ty::ConstSlice(_)
+                    | Ty::Str
+                    | Ty::ConstStr
+                    | Ty::CStr
+            )
+            && (table.needs_drop(body.ty(used)) || !table.placed_as_view(body.ty(used)))
+            && !held.iter().any(|(_, value)| *value == used)
+            && !out.contains(&used)
+        {
+            out.push(used);
+        }
+    }
+    out
+}
+
+/// What a message calls a temporary too long to show.
+pub(super) const UNNAMED: &str = "a temporary";
 
 /// What a message calls it: the value as it is written, `[1, 2]`, when that is short.
 fn shown(text: Option<&str>) -> String {
     match text {
         Some(t) if !t.is_empty() && t.len() <= 32 && !t.contains(['\n', '\r', '`']) => t.to_owned(),
-        _ => "a temporary".to_owned(),
+        _ => UNNAMED.to_owned(),
     }
 }

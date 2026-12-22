@@ -1,0 +1,9 @@
+[module]
+name    = "temporary_views"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -166,6 +166,12 @@ one, for a slice of its array, and for a constant array that is made at each use
 have storage of their own is decided in one place, `dz_check::storage`, which the checks and
 the C both read, so the two cannot disagree on what dies (T-0769).
 
+A value used where it is made, `make()` in `make().first()`, dies sooner: with its statement, or
+with the branch, `or`, condition or block value it is made in, each a C block of its own. It is a
+root too, for as long (`Body::made`, T-0910). Here the two could disagree: `on_its_own` in the ties
+walk must be called wherever `nested` in `dz_c`'s `lower.rs` ends temporaries before the statement
+does, or a view of one is read after it. With no drop it has only its storage to lose, a C local.
+
 A constant and a default hand their value back from a function of their own, so what it views is
 checked as a return is, with nothing it could be tied to: only what outlives every function. The
 values `dz_check::lift` makes constants do; a view of any other is `DZ0553` (T-0771).

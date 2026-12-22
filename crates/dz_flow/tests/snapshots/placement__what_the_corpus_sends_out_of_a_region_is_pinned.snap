@@ -522,6 +522,8 @@ tests/run/temporary_parts
   src/main.dz:155:17 Rc<i32>  heap: a `Weak` can outlive the scope
   src/main.dz:163:24 shared  heap: stored in `texts` on every pass of a loop
   src/main.dz:171:17 two  heap: stored in `xs` on every pass of a loop
+tests/run/temporary_views
+  src/main.dz:130:12 all  heap: made by a `while` condition, on every pass
 tests/run/threads
   src/main.dz:107:46 String  heap: passed to `spawn`
   src/main.dz:111:42 String  heap: passed to `spawn`
@@ -593,4 +595,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-231 programs, 34 importing C++ or fetching with git left out
+232 programs, 34 importing C++ or fetching with git left out

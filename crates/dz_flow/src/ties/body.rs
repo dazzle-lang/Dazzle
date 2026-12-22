@@ -750,6 +750,12 @@ struct Analysis<'a> {
     /// in, as `dz_c` keeps it (`held`), so `let s = if k { &[1, 2] } else { &a }` holds the
     /// array as long as `s` may be read.
     held_scope: usize,
+    /// The temporaries the statement being walked has made ([`hir::Body::made`]), which die as
+    /// it ends.
+    made: Vec<LocalId>,
+    /// Whether what is being walked is a C block of its own inside its statement, where a
+    /// temporary with no drop ends too ([`Self::on_its_own`]).
+    own_block: bool,
     /// The arrays taken as slices with no `&` written, each a view of its own place
     /// (`storage::arrays_viewed`, T-0769).
     arrays_viewed: HashSet<ExprId>,
@@ -1233,6 +1239,8 @@ fn analyse_assuming(
         pointees: HashMap::new(),
         elements: HashMap::new(),
         held_scope: 0,
+        made: Vec::new(),
+        own_block: false,
         arrays_viewed: dz_check::storage::arrays_viewed(body, table),
         value_blocks: HashSet::new(),
         discarded: None,
@@ -1528,6 +1536,59 @@ impl Analysis<'_> {
             }
         }
         Some(Origin::at(Place::local(local)))
+    }
+
+    /// `value`, of the expression `e`, given a place of its own when it is a temporary used where
+    /// it is made ([`hir::Body::made`]): a view of it is in that place, and dies with it.
+    fn made_here(&mut self, e: ExprId, value: &mut Value) {
+        let Some(&(_, local)) = self.body.made.iter().find(|(at, _)| *at == e) else { return };
+        // A loop's condition makes another on every pass, where the last one was.
+        self.kill(Place::local(local), self.body.expr(e).span, KillKind::Drop);
+        if !value.unknown {
+            self.state.insert(local, value.clone().held());
+        }
+        value.places = vec![Origin::at(Place::local(local))];
+        if self.own_block || self.table.needs_drop(&self.body.local(local).ty) {
+            self.made.push(local);
+        } else if let Some(scope) = self.scopes.get_mut(self.held_scope) {
+            // Nothing drops it, so only its storage ends, with its block.
+            if !scope.contains(&Exit::Drop(local)) {
+                scope.push(Exit::Drop(local));
+            }
+        }
+    }
+
+    /// The value of `e`, which runs only sometimes, `b` in `a or b` and `a && b`, or once a
+    /// pass, or is a block's value: it is C statements of its own, and the temporaries it makes
+    /// end with them, before the rest of the statement reads the value. A view of one is dead
+    /// there, and said so there: what reads it next may be an operator, which names no place.
+    fn on_its_own(&mut self, e: ExprId) -> Value {
+        let outer = (std::mem::take(&mut self.made), std::mem::replace(&mut self.own_block, true));
+        let mut value = self.expr(e);
+        let span = self.body.expr(e).span;
+        self.made_end(span, &mut value);
+        // A part copied out, `{ make().ready }`, is where the temporary was, and no view of it.
+        let ty = self.body.ty(e);
+        if self.live && (super::points(ty) || super::contains_views(ty, self.table)) {
+            self.read(&Value { views: value.views.clone(), ..Value::default() }, span);
+        }
+        (self.made, self.own_block) = outer;
+        value
+    }
+
+    /// The temporaries of the statement that ends at `span` are dropped, the last made first,
+    /// with the views into them, those `value` hands on included.
+    fn made_end(&mut self, span: Span, value: &mut Value) {
+        for local in std::mem::take(&mut self.made).into_iter().rev() {
+            let at = Place::local(local);
+            self.kill(at.clone(), span, KillKind::Drop);
+            self.state.remove(&local);
+            for origin in value.origins_mut() {
+                if origin.dead.is_none() && origin.ended_by(&at, Reach::All) {
+                    origin.dead = Some(BodyKill { place: at.clone(), span, kind: KillKind::Drop });
+                }
+            }
+        }
     }
 
     /// Whether `place` is a constant object or a part of one, which is there for the whole
@@ -4310,7 +4371,7 @@ impl Analysis<'_> {
             self.scopes = scope_entry.clone();
             self.live = true;
             if let Some(cond) = cond {
-                self.expr(cond);
+                self.on_its_own(cond);
             }
             if let (Some(key), Some((span, _))) = (iterator_key, &iterator) {
                 if let Some(value) = self.state.get(&key).cloned() {
@@ -6258,7 +6319,7 @@ impl Analysis<'_> {
                         && i + 1 == stmts.len()
                         && !matches!(self.body.ty(e), Ty::Void | Ty::Never) =>
                 {
-                    let value = self.expr(e);
+                    let value = self.on_its_own(e);
                     self.passed(e, value)
                 }
                 _ => self.stmt(stmt),
@@ -6325,8 +6386,13 @@ impl Analysis<'_> {
 
     fn stmt(&mut self, id: StmtId) -> Value {
         let outer = std::mem::replace(&mut self.held_scope, self.scopes.len().saturating_sub(1));
+        let made = std::mem::take(&mut self.made);
+        let own_block = std::mem::replace(&mut self.own_block, false);
         let mut value = self.stmt_inner(id);
         self.held_scope = outer;
+        self.made_end(self.body.stmt(id).span, &mut value);
+        self.made = made;
+        self.own_block = own_block;
         if self.live {
             let tys = self.drops.as_ref().map(|d| d.at_end(self.body, id)).unwrap_or_default();
             self.dropped(&tys, self.body.stmt(id).span, &mut value);
@@ -6507,7 +6573,9 @@ impl Analysis<'_> {
                         (element, iterator)
                     }
                     None => {
+                        let outer = std::mem::replace(&mut self.own_block, true);
                         let value = self.expr(subject);
+                        self.own_block = outer;
                         match self.iterated_view(subject, &value) {
                             // A view struct's `Iterate` (T-0206): what `get` hands back is
                             // in what the struct views, named whole at `[*]` as an iterable
@@ -6770,6 +6838,7 @@ impl Analysis<'_> {
     fn expr(&mut self, id: ExprId) -> Value {
         let mut value = self.expr_inner(id);
         if self.live {
+            self.made_here(id, &mut value);
             if self.body.is_clone(id) && !self.shared.is_empty() {
                 let w = self.assumed.writes.as_ref();
                 let w = w.map(|w| w.clone_of(self.table, self.body.ty(id))).unwrap_or_default();
@@ -7067,7 +7136,7 @@ impl Analysis<'_> {
                 // call is checked as its value is used.
                 let error = matches!(self.body.ty(operand), Ty::Fallible(_));
                 let fallback = match clause {
-                    hir::OrClause::Value(e) => self.expr(e),
+                    hir::OrClause::Value(e) => self.on_its_own(e),
                     hir::OrClause::Block { binding, body } => {
                         if let Some(binding) = binding {
                             let owned = if error { value.owned.clone() } else { Vec::new() };
@@ -7444,7 +7513,7 @@ impl Analysis<'_> {
                     let entry = self.state.clone();
                     let held_entry = self.held.clone();
                     let scope_entry = self.scopes.clone();
-                    let right = self.expr(rhs);
+                    let right = self.on_its_own(rhs);
                     self.sink(rhs, &right, Refusal::Unfollowed("used by an operator"));
                     if self.live {
                         merge_state(&mut self.state, &entry);

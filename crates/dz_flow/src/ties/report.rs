@@ -13,7 +13,9 @@ use dz_hir::{Body, BodyOwner, Hir};
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{SourceMap, Span};
 
-use super::body::{analyse_body_assuming, body_signature, BodyAnalysis, Called, KillKind};
+use super::body::{
+    analyse_body_assuming, body_signature, BodyAnalysis, Called, InvalidUse, KillKind,
+};
 use super::narrow::{Narrower, NarrowerKills};
 use super::{canonical_place, export_steps, minimal, ties, Mismatch, Place, Step};
 
@@ -182,10 +184,31 @@ pub fn report(
         }
         None => d.with_help(otherwise),
     };
-    for u in &a.invalid_uses {
+    let made = |u: &InvalidUse| body.made.iter().any(|(_, l)| *l == u.killed.place.local);
+    // DZ0407 refused keeping a view of a temporary where it was kept, so its uses are not refused
+    // again.
+    let uses: Vec<&InvalidUse> = a
+        .invalid_uses
+        .iter()
+        .filter(|u| !(made(u) && refused.contains(&body.local(u.killed.place.local).span)))
+        .collect();
+    for u in uses.iter().copied() {
         let tie = show(&u.tie);
         let killed = show(&u.killed.place);
         // A `return` of a view into something the function owns, which dies as it returns.
+        if made(u) && u.killed.span == u.span {
+            let d = Diagnostic::error(
+                codes::USE_AFTER_KILL,
+                format!("this hands on a view into `{killed}`, which ends with it"),
+            )
+            .at(file, u.span, format!("points into `{tie}`, gone once this is done"));
+            diags.push(d.with_help(
+                "what a branch, an `or` or a block makes ends with it, before what is around it \
+                 reads the value: bind it to a `let` outside, and take the view from that \
+                 (spec §6.5)",
+            ));
+            continue;
+        }
         if u.killed.span == u.span && u.killed.kind == KillKind::Drop {
             diags.push(
                 Diagnostic::error(
@@ -290,6 +313,12 @@ pub fn report(
                      `{stat}` as a parameter, which the caller keeps apart (spec §6.7)"
                 ))
             }
+            // A value of the statement that made it, which is over (spec §6.5).
+            None if made(u) => d.with_help(
+                "a value used where it is made lasts to the end of its statement, or of its block \
+                 when it has no drop, and every view into it ends with it: bind it first so it lives on, `let owned = …`, and take the view from \
+                 `owned` (spec §6.5)",
+            ),
             None => narrowed(
                 d,
                 narrower_kills(u),
@@ -300,8 +329,7 @@ pub fn report(
         });
     }
     // One diagnostic each, in order: the aliased kills, then the uses.
-    let places =
-        a.aliased_kills.iter().map(|k| &k.killed).chain(a.invalid_uses.iter().map(|u| &u.tie));
+    let places = a.aliased_kills.iter().map(|k| &k.killed).chain(uses.iter().map(|u| &u.tie));
     for (d, place) in diags.iter_mut().skip(start).zip(places) {
         if let Some(note) = shared(place) {
             d.notes.push(format!("note: {note}"));

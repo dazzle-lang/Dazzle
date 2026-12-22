@@ -247,6 +247,10 @@ pub struct Body {
     /// (T-0767); empty in what the checker builds, so no other phase meets a local nothing
     /// declares.
     pub held: Vec<(ExprId, LocalId)>,
+    /// The values used where they are made, `make()` in `make().first()`, each with a local
+    /// standing for it: it lives to the end of its statement (spec §6.5), or of its block when
+    /// it has no drop. Filled in with [`Body::held`], and only there.
+    pub made: Vec<(ExprId, LocalId)>,
     /// The values its own value, or its parameters' defaults, take views of, each a constant
     /// of its own with no name in the source (`dz_check::lift`, T-0771). [`Hir::push`] makes
     /// them bodies of the program.

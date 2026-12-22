@@ -1,0 +1,161 @@
+// A view of a value used where it is made is good until that value's statement ends (spec §6.5,
+// T-0910): what is read, copied out or handed to a call before then is fine, `if let &x` over a
+// `Box` a call made among it, which 0.6's development refused for a while. The other half,
+// what may not be kept, is `tests/errors/temporary_view_kept`.
+
+struct Name {
+    pub text: String
+}
+
+impl Drop for Name {
+    fn drop(&mut self) {
+        println!("drop {}", self.text)
+    }
+}
+
+struct Pair {
+    pub x: i32
+    pub y: i32
+
+    pub fn first(&self) -> &i32 in self.x {
+        return &self.x
+    }
+
+    pub fn plus(&self, o: Pair) -> Pair {
+        return Pair{ x: self.x + o.x, y: self.y + o.y }
+    }
+}
+
+struct Holder {
+    pub inside: Box<Name>
+}
+
+union Shape {
+    Label { name: Name }
+    Empty {}
+}
+
+view struct Look {
+    pub text: &str
+
+    pub fn read(&self) -> &str in self.text@* {
+        return self.text
+    }
+}
+
+fn named(s: &str) -> Name {
+    return Name{ text: String(s) }
+}
+
+fn all() -> List<Name> {
+    let mut l = List<Name>()
+    l.push(named("one"))
+    return l
+}
+
+fn boxed() -> Box<Name> {
+    return Box<Name>(named("boxed"))
+}
+
+fn holder() -> Holder {
+    return Holder{ inside: Box<Name>(named("held")) }
+}
+
+fn shape() -> Shape {
+    return Shape::Label{ name: named("shape") }
+}
+
+fn pair() -> Pair {
+    return Pair{ x: 7, y: 8 }
+}
+
+fn look(n: &Name) -> Look in n.text@* {
+    return Look{ text: n.text.as_str() }
+}
+
+fn same(s: &str) -> &str in s {
+    return s
+}
+
+fn words(s: &str) -> List<&str> in s {
+    let mut l = List<&str>()
+    for w in s.split(" ") {
+        l.push(w)
+    }
+    return l
+}
+
+fn show(s: &str) {
+    println!("show {}", s)
+}
+
+fn boxes() {
+    if let &x = boxed() {
+        println!("in {}", x.text)
+    }
+    if let &x = Box<Name>(named("new")) {
+        println!("in {}", x.text)
+    } else {
+        println!("nothing")
+    }
+    if let &x = holder().inside {
+        println!("in {}", x.text)
+    }
+    let size = if let &x = boxed() {
+        x.text.byte_len()
+    } else {
+        0
+    }
+    println!("size {}", size)
+    show((boxed() or return).text.as_str())
+}
+
+fn within_a_statement() {
+    show((all().first() or return).text.as_str())
+    show(same(named("through").text.as_str()))
+    let size = (all().first() or return).text.byte_len()
+    println!("size {}", size)
+    let copy = (all().first() or return).text.clone()
+    println!("copy {}", copy)
+    if let &x = all().first() {
+        println!("first {}", x.text)
+    }
+    switch shape() {
+        case Label(&l) {
+            println!("label {}", l.name.text)
+        }
+        case Empty {}
+    }
+    let mut n = 0
+    while (all().first() or return).text.byte_len() == 3 && n < 2 {
+        n += 1
+    }
+    println!("passes {}", n)
+}
+
+// What is not in the temporary outlives it: a view it only held, and a value with no drop, which
+// lasts to the end of its block.
+fn past_it() {
+    let line = String("ab cd")
+    let word: &str = words(line.as_str()).first() or return
+    println!("word {}", word)
+
+    let kept = named("kept")
+    let text = look(&kept).read()
+    println!("text {}", text)
+
+    let x = pair().first()
+    println!("x {}", x)
+    let sum = pair().plus(pair()).plus(pair())
+    println!("sum {} {}", sum.x, sum.y)
+    let small = {
+        pair().x
+    }
+    println!("small {}", small)
+}
+
+fn main() {
+    boxes()
+    within_a_statement()
+    past_it()
+}
