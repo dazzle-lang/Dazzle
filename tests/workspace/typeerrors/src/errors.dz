@@ -2855,3 +2855,10 @@ fn first_level(xs: &[]u8) -> u8 {
 fn referenced_literal_out_of_range() -> u8 {
     return first_level(&[300])
 }
+
+// A `switch` on an integer whose value is used, with nothing for the other integers.
+fn switch_with_no_value(n: i32) -> i32 {
+    return switch n { // DZ0513
+        case 1 { 2 }
+    }
+}

@@ -2,7 +2,7 @@
 id: T-0805
 title: A `switch` used as a value reads uninitialised memory when nothing matches
 milestone: M8
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -16,3 +16,7 @@ Related: T-0786 (AUD-03).
 As of `7667dfba`:
 
 - `crates/dz_check/src/check/patterns.rs`, about line 247
+
+**Done** (2026-12-22, r314): `DZ0513` where the value is used and no `default` gives one; both
+`bool`s are enough. `tests/errors/switch_value_with_no_default.dz`, `typed`, `typeerrors` and the
+feature matrix.

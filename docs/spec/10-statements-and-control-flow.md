@@ -120,8 +120,9 @@ switch state {
 
 **An integer, a `char`, a `bool` or a `&str` is matched against constants** instead of
 variants. A label is anything known while compiling, of the subject's type: a literal, a
-`const`, or arithmetic on those. There is no exhaustiveness requirement: with no matching arm
-and no `default`, nothing runs.
+`const`, or arithmetic on those. With no matching arm
+and no `default`, nothing runs. So where the `switch`'s value is used it needs a `default`
+(`DZ0513`), unless it is on a `bool` and has both.
 
 ```dz
 switch key {

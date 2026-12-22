@@ -302,6 +302,22 @@ impl Body<'_, '_> {
         if default.is_none() && scalar.is_some() && !every_bool && matches!(ty, Ty::Never) {
             ty = Ty::Void;
         }
+        // Where its value is used, a constant no label names would leave it with none: it was
+        // read as whatever memory held (T-0805). An `if` with no `else` has no value either.
+        if wanted
+            && default.is_none()
+            && scalar.is_some()
+            && !every_bool
+            && !matches!(ty, Ty::Void | Ty::Never | Ty::Error)
+        {
+            self.cx.error_help(
+                codes::NON_EXHAUSTIVE_SWITCH,
+                s.span,
+                "this `switch` has no value when no arm matches",
+                "its value is used, and it has no `default`",
+                "add a `default { … }` that gives the value for everything else (spec §10.3)",
+            );
+        }
         for body in hir_arms.iter().map(|a| a.body).chain(default) {
             self.settle_literal_block(body, &ty, "arms");
         }

@@ -307,6 +307,10 @@ A `switch` on an enum or union covers every variant, or has a `default` (spec §
 adding a variant later finds every place that has to handle it. An editor and `dz check
 --format=json` carry the missing arms as a fix.
 
+A `switch` on an integer, a `char`, a `&str` or a `bool` may leave values out, and then does
+nothing for them. Where its own value is used, `let x = switch n { … }`, it needs a `default`
+to have one for those, unless it is on a `bool` and has both.
+
 ```dz
 enum Dir {
     Up

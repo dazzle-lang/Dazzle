@@ -323,6 +323,7 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
         "DZ0507",
     ),
     ("non_exhaustive_switch", "let s = Step::Go\nswitch s {\n    case Go {}\n}", "DZ0513"),
+    ("switch_value_with_no_default", "let n = 3\nr = switch n {\n    case 1 { 2 }\n}", "DZ0513"),
     ("duplicate_case", "let n = 1\nswitch n {\n    case 1 {}\n    case 1 {}\n    default {}\n}", "DZ0548"),
     ("function_as_case_label", "let n = 1\nswitch n {\n    case some_i32 {}\n    default {}\n}", "DZ0501"),
     ("run_time_case_label","let n = 1\nlet m = 2\nswitch n {\n    case m {}\n    default {}\n}", "DZ0547"),

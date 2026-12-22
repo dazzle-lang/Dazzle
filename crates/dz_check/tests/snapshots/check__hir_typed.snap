@@ -34529,6 +34529,29 @@ body fn inferred_variant -> Shape
 body const SWITCH_LIMIT -> void
   block
     int 10: i32
+body fn switch_without_default -> i32
+  param _0 b: bool
+  param _1 n: i32
+  block
+    switch: void
+      local _1 n: i32
+      case  bind _
+        int 1: i32
+        block
+          call stream_write: void
+            int 0: i32
+            str "one\n": &str
+    return: !
+      switch: i32
+        local _0 b: bool
+        case  bind _
+          bool true: bool
+          block
+            int 1: i32
+        case  bind _
+          bool false: bool
+          block
+            int 0: i32
 body fn switch_on_constants -> i32
   param _0 n: i32
   param _1 s: &str

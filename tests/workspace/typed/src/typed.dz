@@ -514,6 +514,17 @@ fn inferred_variant() -> Shape {
 // exhaustiveness required.
 const SWITCH_LIMIT = 10
 
+/// Both `bool`s are every value, and a statement needs none, so neither has a `default`.
+fn switch_without_default(b: bool, n: i32) -> i32 {
+    switch n {
+        case 1 { println!("one") }
+    }
+    return switch b {
+        case true { 1 }
+        case false { 0 }
+    }
+}
+
 fn switch_on_constants(n: i32, s: &str, c: char) -> i32 {
     let a = switch n {
         case 0 { 1 }

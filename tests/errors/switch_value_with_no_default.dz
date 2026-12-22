@@ -1,0 +1,29 @@
+// expect: DZ0513, DZ0513, DZ0513, DZ0513, DZ0513, DZ0513
+//
+// A `switch` on a value, not on variants, whose own value is used needs a `default` (spec
+// §10.3): there is no value for a subject no label names. One used as a statement does not,
+// nor one on a `bool` with both.
+
+fn returned(k: i32) -> i32 {
+    return switch k {
+        case 1 { 2 }
+    }
+}
+
+fn takes(_n: i32) {}
+
+fn main() {
+    let k = 3
+    let a = switch k { case 1 { 2 } }
+    let b = switch 'a' { case 'b' { 2 } }
+    let c = switch "s" { case "b" { "x" } }
+    let d = switch k == 3 { case false { 2 } }
+    takes(switch k { case 1, 2 { 2 } })
+
+    let ok = switch k == 3 { case false { 2 } case true { 3 } }
+    let also = switch k { case 1 { 2 } default { 0 } }
+    switch k {
+        case 1 { println!("one") }
+    }
+    println!("{} {} {} {} {} {} {}", a, b, c, d, ok, also, returned(1))
+}
