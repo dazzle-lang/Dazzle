@@ -4611,3 +4611,14 @@ Found on the way: a C struct with a field `free` or `abs` did not build; `impl T
 one for `&mut []i32` ran one body for both; and a *method* called `drop`, which `DZ0221` says never
 runs when the value dies, did run then wherever the value had other parts to drop.
 `tests/run/parallel_results` relied on that, and now writes `impl Drop`.
+
+## A wrapper of a C++ header that changed (T-0823; 2026-12-22)
+
+A wrapper's object is named for its text, which only includes the header, so an edited header gives
+the same name. `run` kept whatever object had that name, for another build may be linking it, and
+stamped it as made from the new header. It replaces the one it found stale now, told from another
+build's by when it was written. Looking its stamp up again would have been simpler, and would have
+brought back T-0756: every wrapper's 229 headers looked up on their own.
+
+A wrapper that did not compile shared the object's stamp and recorded no header, so a mended header
+gave the old error for good, and a broken one linked the old object at the second build.

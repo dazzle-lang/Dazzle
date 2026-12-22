@@ -23,6 +23,8 @@ struct Job {
     module: String,
     source: PathBuf,
     object: PathBuf,
+    /// When the stale object at `object` was written, if there is one.
+    stale: Option<std::time::SystemTime>,
     /// Whether the C calls it, which makes its failing to compile an error.
     called: bool,
     /// What its module's units are compiled with.
@@ -32,9 +34,23 @@ struct Job {
 /// Where a wrapper that did not compile keeps what the compiler said, beside the object it
 /// would have made: a header can declare what no wrapper passes yet (a `va_list`), and
 /// that is an error only for a program that calls it.
+///
+/// Its stem is its own, so its stamp and its list of headers are too: sharing the object's, a
+/// failure under an edited header said that the object of the header before was current
+/// (T-0823).
 fn failure_of(object: &Path) -> PathBuf {
-    object.with_extension("failed")
+    let stem = object.file_stem().unwrap_or_default().to_string_lossy();
+    object.with_file_name(format!("{stem}-failed.txt"))
 }
+
+/// When the file at `path` was written, if there is one.
+fn written(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Part of every folder's name: raised when what an earlier `dz` left in one cannot be
+/// trusted. Before 2, a stamp could say that a stale object was current (T-0823).
+const FORMAT: &str = "wrappers 2";
 
 /// Compiles the wrappers of every C++ header the program imports, and returns the objects
 /// the C in `c_sources` calls into, each with its header's module. `Ok(None)` when it imports
@@ -112,8 +128,9 @@ pub fn build(
         let dirs = foreign.flags.include_dirs.iter();
         let dirs = dirs.map(|d| dz_project::fetch::within_checkout(d).unwrap_or_else(|| d.clone()));
         let flags_key = flags_over(&foreign.flags, &dirs.collect::<Vec<_>>());
-        for part in
-            [cc, &tool, &module.name].into_iter().chain(flags_key.iter().map(String::as_str))
+        for part in [FORMAT, cc, &tool, &module.name]
+            .into_iter()
+            .chain(flags_key.iter().map(String::as_str))
         {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
@@ -165,6 +182,7 @@ pub fn build(
         jobs.push(Job {
             module: unit.module.to_owned(),
             source: unit.source,
+            stale: written(&unit.object),
             object: unit.object,
             called: unit.calls,
             flags: unit.flags,
@@ -209,10 +227,16 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
                 let depfile = temp.with_extension("d");
                 let _ = crate::shared::rename(&depfile, &job.object.with_extension("d"));
                 // Another build compiling the same wrapper may have put it there first, from
-                // the same text, and may be linking it, which Windows refuses to replace under.
-                let placed = if job.object.is_file() {
+                // the same text and headers, and may be linking it, which Windows refuses to
+                // replace under. The object found stale is not that one: its name does not say
+                // which headers it is of, and it is replaced (T-0823).
+                let by_another = || written(&job.object).is_some_and(|w| Some(w) != job.stale);
+                let placed = if by_another() {
                     Ok(())
                 } else {
+                    // The old stamp first: stopped between the two, the new object would be
+                    // taken for the old one if the header were put back.
+                    let _ = std::fs::remove_file(job.object.with_extension("stamp"));
                     crate::shared::rename(&temp, &job.object)
                 };
                 // Never left behind, whatever happened: until T-0507 a failed rename left
@@ -220,7 +244,7 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
                 let _ = std::fs::remove_file(&depfile);
                 let _ = std::fs::remove_file(&temp);
                 if let Err(e) = placed {
-                    if !job.object.is_file() {
+                    if !by_another() {
                         failed.get_or_insert(format!("cannot write {}: {e}", job.object.display()));
                         continue;
                     }
@@ -229,12 +253,18 @@ fn run(cc: &str, jobs: Vec<Job>) -> Result<(), String> {
             }
             Ok(out) => {
                 let _ = std::fs::remove_file(&temp);
-                let _ = std::fs::remove_file(temp.with_extension("d"));
                 let said = crate::toolchain::complaints(cc, &out);
                 let failure = failure_of(&job.object);
-                if crate::shared::write(&failure, said.as_bytes()).is_ok() {
+                // Remembered with the headers it read, which every compiler lists though the
+                // compile fails, so that a header mended is tried again (T-0823). Without the
+                // list, as when a header is not there, it is tried again each time.
+                let depfile = temp.with_extension("d");
+                let _ = std::fs::remove_file(failure.with_extension("stamp"));
+                let listed = crate::shared::rename(&depfile, &failure.with_extension("d")).is_ok();
+                if listed && crate::shared::write(&failure, said.as_bytes()).is_ok() {
                     stamp(&job.source, &failure);
                 }
+                let _ = std::fs::remove_file(&depfile);
                 if job.called {
                     failed.get_or_insert(not_compiled(&job.source, &job.module, &said));
                 }
