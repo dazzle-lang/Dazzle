@@ -68,7 +68,8 @@ pub fn parse(path: &Path, text: &str) -> Parsed {
 }
 
 /// The formatted text, or `None` when the source has syntax errors: formatting it would drop
-/// whatever did not parse (invariant 10).
+/// whatever did not parse (invariant 10). `None` too where the formatter would change more
+/// than the layout, a fault of its own.
 pub fn format(parsed: &Parsed) -> Option<String> {
     if parsed.diagnostics.has_errors() {
         return None;
@@ -84,7 +85,7 @@ pub fn format(parsed: &Parsed) -> Option<String> {
     } else {
         dz_fmt::Style { max_width: cfg.max_width, compact_arms: cfg.compact_arms }
     };
-    Some(dz_fmt::format_with(file, &parsed.ast, &parsed.comments, style))
+    dz_fmt::format_checked(file, &parsed.ast, &parsed.comments, style).ok()
 }
 
 /// A standard-library pseudo-path (`<std>/text/string.dz`) names nothing an editor can open or

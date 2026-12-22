@@ -1711,7 +1711,18 @@ fn cmd_fmt(args: &[String]) -> ExitCode {
             continue;
         };
         let file = map.get(id);
-        let formatted = dz_fmt::format_with(file, &parsed.ast, &lexed.comments, style);
+        let formatted = match dz_fmt::format_checked(file, &parsed.ast, &lexed.comments, style) {
+            Ok(text) => text,
+            // The formatter's fault, not the file's, which is left as it is (T-0826).
+            Err(why) => {
+                eprintln!(
+                    "error: {path} was not formatted: {why}. This is a fault in `dz fmt`; the \
+                     file is unchanged"
+                );
+                failed = true;
+                continue;
+            }
+        };
 
         if to_stdout {
             print!("{formatted}");

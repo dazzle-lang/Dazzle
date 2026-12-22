@@ -548,3 +548,153 @@ fn an_array_with_an_element_over_several_lines_breaks_past_the_width() {
         "fn f(a: bool) {\n    let x = [1, if a {\n        2\n    } else {\n        3\n    }]\n}\n",
     );
 }
+
+/// T-0826: a comment after a closure's line is not the closure's, one beside a macro's
+/// invocation is kept, a block comment in an array does not move right at each run, and one
+/// after `defer` or a whole `switch` stays by it.
+#[test]
+fn comments_beside_an_expression_keep_their_place() {
+    let source = "fn main() {
+    xs.sort_by(fn(a, b) { return a.hp < b.hp }) // weakest first
+    let q = area(1, // the width
+        bigger!(2, 3))
+    let t = [
+        1,
+        /* one
+             two
+           three */
+        2,
+    ]
+    defer // why
+        g()
+    switch x { case 1 { g() } } // after all
+}
+";
+    let want = "fn main() {
+    xs.sort_by(fn(a, b) { return a.hp < b.hp }) // weakest first
+    let q = area(1, bigger!(2, 3)) // the width
+    let t = [
+        1,
+        /* one
+             two
+           three */
+        2,
+    ]
+    // why
+    defer g()
+    switch x {
+        case 1 {
+            g()
+        }
+    } // after all
+}
+";
+    let out = fmt(source);
+    let squeezed: String = out.lines().map(squeeze_before_comment).collect();
+    assert_eq!(squeezed, want, "{out}");
+    assert_eq!(fmt(&out), out);
+}
+
+/// A line with one space before its trailing comment, which keeps the column it was written at.
+fn squeeze_before_comment(line: &str) -> String {
+    match line.split_once("//") {
+        Some((code, comment)) if !code.trim().is_empty() => {
+            format!("{} //{comment}\n", code.trim_end())
+        }
+        _ => format!("{line}\n"),
+    }
+}
+
+/// T-0826: what the formatter would damage is not written.
+#[test]
+fn a_formatted_file_that_would_lose_something_is_refused() {
+    let checked = |source: &str, drop_comment: bool| {
+        let mut map = SourceMap::new();
+        let id = map.add("t.dz", source.to_owned());
+        let lexed = dz_lex::lex(id, source);
+        let parsed = dz_parse::parse(id, source, &lexed.tokens);
+        // What a faulty formatter would do: it is not told of a comment.
+        let told = if drop_comment { &lexed.comments[1..] } else { &lexed.comments[..] };
+        assert!(parsed.diagnostics.is_empty());
+        let style = dz_fmt::Style::default();
+        dz_fmt::format_checked_against(map.get(id), &parsed.ast, told, &lexed.comments, style)
+    };
+    let source = "// first\nfn main() {\n  let x = 1 // second\n}\n";
+    assert!(checked(source, false).is_ok());
+    assert_eq!(checked(source, true), Err("the result loses a comment"));
+}
+
+/// T-0826: a comment may be written after any token, and the formatter must keep it, the tree
+/// and its own answer. Each file of its corpus is formatted once for each token and each kind of
+/// comment put after it.
+#[test]
+fn a_comment_after_every_token_is_kept_and_changes_nothing() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fmt");
+    let mut wrong: Vec<String> = Vec::new();
+    let mut tried = 0;
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+    files.sort();
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = files
+            .iter()
+            .filter(|p| p.extension().is_some_and(|x| x == "dz"))
+            .map(|path| scope.spawn(|| commented(path)))
+            .collect();
+        for r in runs {
+            let (n, mut bad) = r.join().unwrap();
+            tried += n;
+            wrong.append(&mut bad);
+        }
+    });
+    assert!(tried > 1000, "{tried} places are too few");
+    let shown: Vec<&String> = wrong.iter().take(12).collect();
+    assert!(wrong.is_empty(), "{} of {tried} went wrong:\n{shown:#?}", wrong.len());
+}
+
+/// How many places of `path` a comment was put in, and what went wrong at each.
+fn commented(path: &std::path::Path) -> (usize, Vec<String>) {
+    let name = corpus_name(path);
+    let source = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let mut map = SourceMap::new();
+    let id = map.add(&name, source.clone());
+    let tokens = dz_lex::lex(id, &source).tokens;
+    let (mut tried, mut wrong) = (0, Vec::new());
+    for t in &tokens {
+        for comment in [" // added\n", " /* added */", "\n/* added\n     over\n   lines */\n"] {
+            let mut text = source.clone();
+            text.insert_str(t.span.end as usize, comment);
+            let before = run(&name, &text);
+            // A line break ends a statement, so some of them are no program any more.
+            if !before.codes.is_empty() {
+                continue;
+            }
+            tried += 1;
+            let after = run(&name, &before.formatted);
+            let squeeze = |cs: &[String]| {
+                let mut cs: Vec<String> =
+                    cs.iter().map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+                cs.sort();
+                cs
+            };
+            let what = if !after.codes.is_empty() {
+                format!("does not parse ({:?})", after.codes)
+            } else if after.dump != before.dump {
+                "changes the tree".to_owned()
+            } else if squeeze(&after.comments) != squeeze(&before.comments) {
+                "loses a comment".to_owned()
+            } else if after.formatted != before.formatted {
+                "is not the same formatted twice".to_owned()
+            } else {
+                continue;
+            };
+            let line = source[..t.span.end as usize].lines().count();
+            let of = source.lines().nth(line - 1).unwrap_or("").trim();
+            wrong.push(format!(
+                "{what}: {:?} after `{}` in {name}:{line} `{of}`",
+                comment.trim(),
+                &source[t.span.range()]
+            ));
+        }
+    }
+    (tried, wrong)
+}

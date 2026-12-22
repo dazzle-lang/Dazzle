@@ -72,6 +72,7 @@ fn format_expanded_with(
     style: Style,
 ) -> String {
     let cursor = Cell::new(0);
+    let as_written = RefCell::new(Vec::new());
     let consumed = RefCell::new(HashSet::new());
     let src = file.text();
     // Any private-use character the source does not contain can stand in for the place
@@ -86,6 +87,7 @@ fn format_expanded_with(
         synthetic,
         consumed: &consumed,
         next_comment: &cursor,
+        as_written: &as_written,
         mark,
         raw_break,
         out: String::new(),
@@ -94,6 +96,7 @@ fn format_expanded_with(
         comment_end: usize::MAX,
         opened_end: usize::MAX,
         in_head: Cell::new(false),
+        ends: u32::MAX,
         style,
     };
     p.file_ast(ast);
@@ -146,6 +149,9 @@ struct Printer<'a> {
     /// block inside an expression — an `if` body, an `or { … }` — so a comment written in
     /// such a block is placed there, rather than left queued until after the block.
     next_comment: &'a Cell<usize>,
+    /// What is printed as the source has it, a macro's body or an invocation: the comments
+    /// in it are printed with it.
+    as_written: &'a RefCell<Vec<Span>>,
     /// Offsets that stand for many nodes, and those already asked about (see
     /// [`format_expanded`]).
     synthetic: &'a HashSet<u32>,
@@ -169,6 +175,8 @@ struct Printer<'a> {
     /// Whether a head is being printed, `if … {`, where a `{` begins the block: a struct
     /// literal keeps its parentheses there, `if let &x = (Pair{ a: 1 }).a {` (T-0918).
     in_head: Cell<bool>,
+    /// Where the block being printed ends: a comment after it is not one of its own.
+    ends: u32,
     /// The project's `[fmt]`: the width lines break at, and whether short arms stay on one line.
     style: Style,
 }
@@ -236,12 +244,11 @@ impl<'a> Printer<'a> {
     /// where the source had one, so comments stay attached to whatever they were written
     /// above.
     fn emit_comments_before(&mut self, offset: u32) {
-        while self.next_comment.get() < self.comments.len() {
-            let c = self.comments[self.next_comment.get()];
+        while let Some(c) = self.next_comment() {
             if c.span.start >= offset {
                 break;
             }
-            self.next_comment.set(self.next_comment.get() + 1);
+            self.pass_comment();
 
             // Written after code — an opening `{`, a closing `}`, anything with no
             // trailing-comment call of its own — it stays after what was printed last,
@@ -263,29 +270,27 @@ impl<'a> Printer<'a> {
                     // Interior lines keep their indentation *relative to the comment's first
                     // line*, so ASCII art and commented-out code survive being re-indented,
                     // and a second pass changes nothing.
-                    let text = self.text(c.span).to_owned();
-                    let column = self.column_of(c.span.start);
-                    self.flush_blank();
-                    let mut lines = text.split('\n');
-                    if let Some(first) = lines.next() {
-                        self.write_indent();
-                        self.out.push_str(first.trim_end());
-                        self.out.push('\n');
-                    }
-                    for l in lines {
-                        let l = l.trim_end();
-                        let leading = l.len() - l.trim_start_matches([' ', '\t']).len();
-                        let rest = &l[leading.min(column)..];
-                        if !rest.is_empty() {
-                            self.write_indent();
-                            self.out.push_str(rest);
-                        }
-                        self.out.push('\n');
-                    }
+                    let text = self.block_comment(c);
+                    self.emit_multiline(&text);
                 }
             }
             self.comment_end = self.out.len();
         }
+    }
+
+    /// `c`, a block comment, with its later lines relative to its first.
+    fn block_comment(&self, c: Comment) -> String {
+        let column = self.column_of(c.span.start);
+        let lines = self.text(c.span).split('\n').enumerate().map(|(i, l)| {
+            let l = l.trim_end();
+            let leading = l.len() - l.trim_start_matches([' ', '\t']).len();
+            if i == 0 {
+                l
+            } else {
+                &l[leading.min(column)..]
+            }
+        });
+        lines.collect::<Vec<_>>().join("\n")
     }
 
     /// A trailing comment on the same source line as `end`, e.g. `let a = 1 // why`.
@@ -296,13 +301,18 @@ impl<'a> Printer<'a> {
     }
 
     /// The next comment, rendered by [`Self::trailing_text`] and passed over, if it is a
-    /// line comment on the same source line as `offset`.
+    /// line comment on the same source line as `offset`, and inside the block being printed:
+    /// `xs.sort_by(fn(a, b) { return a < b }) // why` has one after the closure's statement
+    /// that is not the closure's (T-0826).
     fn take_trailing_comment(&self, offset: u32) -> Option<String> {
-        let c = *self.comments.get(self.next_comment.get())?;
-        if c.kind != CommentKind::Line || self.line_of(c.span.start) != self.line_of(offset) {
+        let c = self.next_comment()?;
+        if c.kind != CommentKind::Line
+            || c.span.start >= self.ends
+            || self.line_of(c.span.start) != self.line_of(offset)
+        {
             return None;
         }
-        self.next_comment.set(self.next_comment.get() + 1);
+        self.pass_comment();
         Some(self.trailing_text(c))
     }
 
@@ -647,30 +657,42 @@ impl<'a> Printer<'a> {
                 let body = self.text(m.body).to_owned();
                 let s = format!("{vis}macro {} -> {} {}", m.name.name, m.kind.name, body);
                 self.verbatim_block(&s);
-                self.skip_comments_before(m.body.end);
+                self.printed_as_written(m.body);
             }
             ItemKind::MacroInvocation(c) => {
                 let raw = self.text(c.span).to_owned();
                 self.verbatim_block(&raw);
-                self.skip_comments_before(c.span.end);
+                self.printed_as_written(c.span);
                 self.emit_trailing_comment(c.span.end);
             }
             ItemKind::Error => self.line("/* <error> */"),
         }
     }
 
-    /// Emit multi-line raw source, re-indenting only its first line.
-    /// Pass over the comments before `end` without printing them: they are inside text
-    /// just reproduced as written, which already holds them.
-    fn skip_comments_before(&self, end: u32) {
-        while let Some(c) = self.comments.get(self.next_comment.get()) {
-            if c.span.start >= end {
-                break;
+    /// The comments inside `span` are placed: they are in text just reproduced as written.
+    /// Not the ones before it that are still waiting, as in `area(1, // the width` above a
+    /// macro's invocation, which were passed over with them and lost (T-0826).
+    fn printed_as_written(&self, span: Span) {
+        self.as_written.borrow_mut().push(span);
+    }
+
+    /// The next comment still to be placed.
+    fn next_comment(&self) -> Option<Comment> {
+        loop {
+            let c = *self.comments.get(self.next_comment.get())?;
+            let as_written = self.as_written.borrow();
+            if !as_written.iter().any(|s| s.start <= c.span.start && c.span.start < s.end) {
+                return Some(c);
             }
-            self.next_comment.set(self.next_comment.get() + 1);
+            self.pass_comment();
         }
     }
 
+    fn pass_comment(&self) {
+        self.next_comment.set(self.next_comment.get() + 1);
+    }
+
+    /// Emit multi-line raw source, re-indenting only its first line.
     fn verbatim_block(&mut self, text: &str) {
         self.flush_blank();
         let mut lines = text.lines();
@@ -893,7 +915,7 @@ impl<'a> Printer<'a> {
             StmtKind::Macro(c) => {
                 let raw = self.text(c.span).to_owned();
                 self.verbatim_block(&raw);
-                self.skip_comments_before(c.span.end);
+                self.printed_as_written(c.span);
                 self.emit_trailing_comment(c.span.end);
             }
             StmtKind::Let(l) => {
@@ -960,6 +982,12 @@ impl<'a> Printer<'a> {
                 // `defer` takes a statement, so render the inner one and prefix it. The
                 // pending blank line has to be settled first, or it lands between `defer`
                 // and its statement.
+                // So do the comments between them, or they were cut out of the middle of
+                // what was printed (T-0826).
+                for c in self.own_line_comments_before(inner.span.start) {
+                    self.emit_multiline(&c);
+                    self.comment_end = self.out.len();
+                }
                 self.flush_blank();
                 let mark = self.out.len();
                 let indent_at = self.indent;
@@ -1258,14 +1286,15 @@ impl<'a> Printer<'a> {
                 let ret =
                     c.ret.as_ref().map(|r| format!(" {arrow} {}", self.ty(r))).unwrap_or_default();
                 let head = format!("fn({}){ret}", params.join(", "));
+                // A comment still waiting is printed in the block, from before it or inside.
+                let holds_comment =
+                    self.next_comment().is_some_and(|x| x.span.start < c.body.span.end);
                 let block = self.render_block(&c.body);
                 // One statement, `fn(a, b) { return a.hp < b.hp }`, stays on its line when
                 // it fits, as a short arm does (spec §7.8, D-0133).
                 let lines: Vec<&str> = block.lines().collect();
-                let one = (c.body.stmts.len() == 1
-                    && lines.len() == 3
-                    && !self.comment_inside(c.body.span))
-                .then(|| format!("{{ {} }}", lines[1].trim()));
+                let one = (c.body.stmts.len() == 1 && lines.len() == 3 && !holds_comment)
+                    .then(|| format!("{{ {} }}", lines[1].trim()));
                 let width = |b: &str| (self.indent + 1) * INDENT.len() + head.len() + 1 + b.len();
                 match one {
                     Some(b) if width(&b) <= self.style.max_width => format!("{head} {b}"),
@@ -1293,7 +1322,14 @@ impl<'a> Printer<'a> {
             ExprKind::Switch(sw) => {
                 let mut s = format!("switch {} {{", self.head(&sw.subject));
                 // `switch x { // why` — or the first `case` would take it as its own.
-                s.push_str(&self.take_trailing_comment(sw.subject.span.end).unwrap_or_default());
+                // Not one after the whole of a `switch` written on one line.
+                let first = sw.arms.first().map(|a| a.span.start);
+                let first = first.or(sw.default.as_ref().map(|d| d.span.start));
+                if self.next_comment().is_some_and(|c| c.span.start < first.unwrap_or(e.span.end)) {
+                    s.push_str(
+                        &self.take_trailing_comment(sw.subject.span.end).unwrap_or_default(),
+                    );
+                }
                 s.push('\n');
                 // A comment on its own line before an arm is that arm's, above its `case`.
                 // Left for the arm's body to place, it went inside the next arm with a body
@@ -1363,7 +1399,7 @@ impl<'a> Printer<'a> {
                 }
             }
             ExprKind::MacroCall(c) => {
-                self.skip_comments_before(c.span.end);
+                self.printed_as_written(c.span);
                 // As written, its later lines made relative to the line it starts on: the
                 // statement around it indents every line it prints, so keeping them
                 // absolute would push them further right on each pass.
@@ -1425,7 +1461,7 @@ impl<'a> Printer<'a> {
         // A comment after the `[` itself stays on its line; one after a first element on
         // that line is the element's.
         let first = elems.first().map_or(span.end, |x| x.span.start);
-        if self.comments.get(self.next_comment.get()).is_some_and(|c| c.span.start < first) {
+        if self.next_comment().is_some_and(|c| c.span.start < first) {
             if let Some(text) = self.take_trailing_comment(span.start) {
                 s.push_str(&text);
             }
@@ -1457,12 +1493,15 @@ impl<'a> Printer<'a> {
     /// lines, which goes on a line of its own.
     fn own_line_comments_before(&self, offset: u32) -> Vec<String> {
         let mut out = Vec::new();
-        while let Some(c) = self.comments.get(self.next_comment.get()) {
+        while let Some(c) = self.next_comment() {
             if c.span.start >= offset {
                 break;
             }
-            self.next_comment.set(self.next_comment.get() + 1);
-            out.push(self.text(c.span).trim_end().to_owned());
+            self.pass_comment();
+            out.push(match c.kind {
+                CommentKind::Line => self.text(c.span).trim_end().to_owned(),
+                CommentKind::Block => self.block_comment(c),
+            });
         }
         out
     }
@@ -1530,6 +1569,7 @@ impl<'a> Printer<'a> {
             synthetic: self.synthetic,
             consumed: self.consumed,
             next_comment: self.next_comment,
+            as_written: self.as_written,
             mark: self.mark,
             raw_break: self.raw_break,
             out: "{\n".to_owned(),
@@ -1538,6 +1578,7 @@ impl<'a> Printer<'a> {
             comment_end: usize::MAX,
             opened_end: usize::MAX,
             in_head: Cell::new(false),
+            ends: b.span.end,
             style: self.style,
         };
         sub.block_body(b);
@@ -1582,6 +1623,58 @@ impl<'a> Printer<'a> {
             None => rendered,
         }
     }
+}
+
+// --- the check --------------------------------------------------------------
+
+/// [`format_with`], held to invariant 10: the text it gives parses to the same tree and has
+/// every comment, or it is not given (T-0826). The error says what would have changed. A fault
+/// of the formatter then costs a file its formatting, never its contents.
+pub fn format_checked(
+    file: &SourceFile,
+    ast: &SourceFileAst,
+    comments: &[Comment],
+    style: Style,
+) -> Result<String, &'static str> {
+    format_checked_against(file, ast, comments, comments, style)
+}
+
+/// [`format_checked`], told of `comments` and held to `all`: a test's way to a formatter that
+/// loses one.
+#[doc(hidden)]
+pub fn format_checked_against(
+    file: &SourceFile,
+    ast: &SourceFileAst,
+    comments: &[Comment],
+    all: &[Comment],
+    style: Style,
+) -> Result<String, &'static str> {
+    let out = format_with(file, ast, comments, style);
+    if out == file.text() {
+        return Ok(out);
+    }
+    let id = dz_span::FileId(0);
+    let lexed = dz_lex::lex(id, &out);
+    let parsed = dz_parse::parse(id, &out, &lexed.tokens);
+    if lexed.diagnostics.has_errors() || parsed.diagnostics.has_errors() {
+        return Err("the result does not parse");
+    }
+    if dump::dump(&out, &parsed.ast) != dump::dump(file.text(), ast) {
+        return Err("the result is another program");
+    }
+    // By their words, in any order: a comment may move with what it is about.
+    let words = |src: &str, comments: &[Comment]| {
+        let mut all: Vec<String> = comments
+            .iter()
+            .map(|c| src[c.span.range()].split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+        all.sort();
+        all
+    };
+    if words(&out, &lexed.comments) != words(file.text(), all) {
+        return Err("the result loses a comment");
+    }
+    Ok(out)
 }
 
 // --- helpers ---------------------------------------------------------------
