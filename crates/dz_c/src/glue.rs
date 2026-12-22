@@ -44,10 +44,51 @@ impl<'a> Gen<'a> {
         if self.helpers.insert(name.clone()) {
             let c = self.c_ty(t);
             let _ = writeln!(self.helper_protos, "static {c} {name}({c}* v);");
-            let _ =
-                write!(self.helper_defs, "static {c} {name}({c}* v) {{\n    return *v;\n}}\n\n");
+            let body = match self.own_table("r", t) {
+                Some(set) => format!("    {c} r = *v;\n{set}    return r;\n"),
+                None => "    return *v;\n".to_owned(),
+            };
+            let _ = write!(self.helper_defs, "static {c} {name}({c}* v) {{\n{body}}}\n\n");
         }
         name
+    }
+
+    /// Gives `v`, a `t` just read through a pointer, the table of `t` itself, where `t` has
+    /// `virtual` methods: a `&Base` may refer to a derived struct, and a copy of its base part
+    /// that kept the derived table ran the derived type's methods and drop on a value too
+    /// small for them (T-0807).
+    fn own_table(&mut self, v: &str, t: &Ty) -> Option<String> {
+        let Ty::Named { sym, args } = t else { return None };
+        let poly = self.is_poly(*sym);
+        poly.then(|| format!("    {v}.dz_vt = &{};\n", self.poly_table(*sym, args)))
+    }
+
+    /// The function that stores a `t` where a reference or a pointer says, for a struct that
+    /// others inherit: what is there may be one of them, so the fields of `t` are written and
+    /// nothing else (spec §7.3, D-0191). Its last bytes may be padding that the derived struct
+    /// keeps a field in, and its table is the derived struct's. `None` for any other type,
+    /// which a plain assignment stores (T-0807).
+    pub fn base_store_fn(&mut self, t: &Ty) -> Option<String> {
+        let Ty::Named { sym, .. } = t else { return None };
+        let s = self.table.struct_sig(*sym)?.clone();
+        if s.is_union || !self.inherited_from(*sym) || self.wrapped(*sym).is_some() {
+            return None;
+        }
+        let name = format!("dz_store__{}", self.mangle(t));
+        if self.helpers.insert(name.clone()) {
+            let c = self.c_ty(t);
+            let mut body = String::new();
+            for f in &s.fields {
+                let f = field_name(f);
+                let _ = writeln!(body, "    to->{f} = v.{f};");
+            }
+            let _ = writeln!(self.helper_protos, "static void {name}({c}* to, {c} v);");
+            let _ = write!(
+                self.helper_defs,
+                "static void {name}({c}* to, {c} v) {{\n    (void)to;\n    (void)v;\n{body}}}\n\n"
+            );
+        }
+        Some(name)
     }
 
     fn poly_drop_glue(&mut self, sym: SymbolId, args: &[Ty]) -> String {
@@ -406,6 +447,7 @@ impl<'a> Gen<'a> {
                 let s = table.struct_sig(*sym)?;
                 let fields = self.table.field_types(*sym, args, &s.fields);
                 let mut body = format!("    {c} v = *src;\n    (void)at;\n");
+                body.push_str(&self.own_table("v", t).unwrap_or_default());
                 for (f, ft) in s.fields.iter().zip(&fields) {
                     let f = field_name(f);
                     if let Some(g) = self.placed_copy_glue(ft) {
@@ -443,6 +485,7 @@ impl<'a> Gen<'a> {
         let c = self.c_ty(t);
         let _ = writeln!(self.helper_protos, "static {c} {name}({c}* src);");
         let mut body = format!("    {c} v = *src;\n");
+        body.push_str(&self.own_table("v", t).unwrap_or_default());
         match t {
             Ty::Named { sym, args } => match self.table.get(*sym) {
                 Some(ItemSig::Struct(s)) => {

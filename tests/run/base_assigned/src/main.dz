@@ -1,0 +1,136 @@
+// What a `&mut Base` refers to may be a derived struct: storing a whole base there writes the
+// base's own fields and nothing else, and reading one there gives a base (spec §7.3, T-0807).
+
+struct Pos {
+    pub x:     i32
+    pub layer: u8
+}
+
+// `hp` and `on` sit in what is padding in a `Pos` of its own.
+struct Actor : Pos {
+    pub hp: u8
+    pub on: bool
+    pub id: u8
+}
+
+struct Named {
+    pub text: String
+    pub kind: u16
+}
+
+struct Player : Named {
+    pub hp:   u16
+    pub wide: u32
+}
+
+struct Loud {
+    pub n: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+struct Shape {
+    pub label: Loud
+
+    pub virtual fn name(&self) -> i32 {
+        return self.label.n
+    }
+
+    pub fn whole(&self) -> i32 {
+        return self.name()
+    }
+}
+
+struct Square : Shape {
+    pub side:  i32
+    pub inner: Loud
+
+    pub override fn name(&self) -> i32 {
+        return self.inner.n + self.side
+    }
+}
+
+struct Sized {
+    pub n: i32
+
+    pub virtual fn size(&self) -> i64 {
+        return self.n as i64
+    }
+
+    pub fn again(&self) -> Sized {
+        return self
+    }
+}
+
+struct Large : Sized {
+    pub far: [4]i64
+
+    pub override fn size(&self) -> i64 {
+        return self.far[3]
+    }
+}
+
+fn move_to(p: &mut Pos, to: Pos) {
+    p = to
+}
+
+fn swap_in(p: &mut Pos, with: Pos) -> Pos {
+    return std::replace(p, with)
+}
+
+fn take_out(p: &mut Pos) -> Pos {
+    return std::take(p)
+}
+
+fn rename(n: &mut Named) kills n {
+    n = Named{ text: String("a new name that is long enough for the heap"), kind: 2 }
+}
+
+fn relabel(s: &mut Shape) kills s {
+    s = Shape{ label: Loud{ n: 5 } }
+}
+
+fn size_of(s: &Sized) -> i64 {
+    return s.size()
+}
+
+fn main() {
+    let mut a = Actor{ x: 1, layer: 2, hp: 100, on: true, id: 9 }
+    move_to(&mut a, Pos{ x: 7, layer: 8 })
+    println!("{} {} {} {} {}", a.x, a.layer, a.hp, a.on, a.id)
+    let old = swap_in(&mut a, Pos{ x: 3, layer: 4 })
+    println!("{} {}: {} {} {} {} {}", old.x, old.layer, a.x, a.layer, a.hp, a.on, a.id)
+    let taken = take_out(&mut a)
+    println!("{} {}: {} {} {} {} {}", taken.x, taken.layer, a.x, a.layer, a.hp, a.on, a.id)
+
+    // The old text is dropped, and `hp` beside it is not.
+    let mut p = Player{ text: String("a name that is long enough for the heap"), kind: 1, hp: 77, wide: 5 }
+    rename(&mut p)
+    println!("{} {} {} {}", p.text, p.kind, p.hp, p.wide)
+
+    // The object is a `Square` still, and only the base's part was dropped.
+    let mut s = Square{ label: Loud{ n: 1 }, side: 30, inner: Loud{ n: 4 } }
+    relabel(&mut s)
+    println!("{} {} {}", s.whole(), s.label.n, s.side)
+
+    // A base read through a reference to a derived struct runs the base's methods.
+    let l = Large{ n: 1, far: [9, 9, 9, 9] }
+    let r: &Sized = &l
+    let copy: Sized = r
+    println!("{} {} {}", size_of(r), size_of(&copy), size_of(&l.again()))
+    let at: ^Sized = &l
+    let read = unsafe {
+        at^
+    }
+    let first = unsafe {
+        at[0]
+    }
+    let cloned = r.clone()
+    let mut all = List<Sized>()
+    all.push(r)
+    println!("{} {} {} {}", size_of(&read), size_of(&first), size_of(&cloned), size_of(&all[0]))
+}

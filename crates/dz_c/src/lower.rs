@@ -2203,13 +2203,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // The new value is stored before the old one is dropped (spec §6.6, D-0179), so
                 // a `drop` that reaches this place finds the new one there. Where the old
                 // value's drop runs only `std`'s code nothing can look, and it is dropped where
-                // it is, which costs no copy; and so is one that a reference or a pointer may say
-                // only the base of (T-0807). A constructor's opening assignment builds the
+                // it is, which costs no copy. A constructor's opening assignment builds the
                 // field: nothing was there.
                 let building = self.ctor_init_targets.contains(&target);
-                let seen = !building
-                    && !self.g.drop_is_std_only(&ty)
-                    && !(self.is_poly_ty(&ty) && (through || self.behind_pointer(target)));
+                // What a reference or a pointer says is a base may be a derived struct: its
+                // base's fields are written, and only what they held is dropped (T-0807). Taken
+                // out first, since a drop leaves zeros over the whole of what it drops, the
+                // bytes the derived struct keeps a field in too.
+                let behind = through || self.behind_pointer(target);
+                let store = if behind { self.g.base_store_fn(&ty) } else { None };
+                let seen = !building && (store.is_some() || !self.g.drop_is_std_only(&ty));
+                let sliced = store.is_some() && self.is_poly_ty(&ty);
                 if in_place {
                     let p = if place.is_simple() {
                         place
@@ -2234,13 +2238,25 @@ impl<'g, 'a> Lower<'g, 'a> {
                         value: Expr::raw("true"),
                     });
                     self.out_all(drop);
-                } else if let Some(glue) = self.g.drop_glue(&ty).filter(|_| !building) {
+                } else if let Some(glue) = match sliced {
+                    true => self.g.exact_drop_glue(&ty),
+                    false => self.g.drop_glue(&ty),
+                }
+                .filter(|_| !building)
+                {
                     let p = if place.is_simple() {
                         place.clone()
                     } else {
                         self.pointer_temp(&ty, place.clone()).deref()
                     };
-                    let old = if seen { self.temp_of(&ty, p.clone()) } else { p.clone() };
+                    let old = match seen {
+                        true if sliced => {
+                            let taken = Expr::call(self.g.move_out_fn(&ty), vec![p.clone().addr()]);
+                            self.temp_of(&ty, taken)
+                        }
+                        true => self.temp_of(&ty, p.clone()),
+                        false => p.clone(),
+                    };
                     let mut drops = match &flags {
                         // What a move took is not dropped again (spec §6.5, T-0618).
                         Some(parts) => self.drop_parts(old, &ty, parts),
@@ -2249,7 +2265,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if !seen {
                         self.out_all(drops.drain(..));
                     }
-                    self.push(Stmt::Assign { place: p, op: "=", value: v });
+                    self.push(stored(store, p, v));
                     self.out_all(drops);
                     for (_, flag) in flags.iter().flatten() {
                         self.push(Stmt::Assign {
@@ -2259,7 +2275,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         });
                     }
                 } else {
-                    self.push(Stmt::Assign { place, op: "=", value: v });
+                    self.push(stored(store, place, v));
                 }
             }
             _ => {
@@ -3571,7 +3587,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Ref { inner, .. }
                     if !is_view(inner) && self.g.mangle(inner) == self.g.mangle(to) =>
                 {
-                    v.deref()
+                    // A copy of what may be a derived struct's base part is a base.
+                    match self.is_poly_ty(to).then(|| self.g.copy_glue(to)).flatten() {
+                        Some(copy) => Expr::call(copy, vec![v]),
+                        None => v.deref(),
+                    }
                 }
                 _ => v,
             },
@@ -5047,15 +5067,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let v = self.expr_value(e);
                 let p = self.unowned(e, v);
                 let at = self.call_placement(e);
-                return Expr::call(glue, vec![p.addr(), at]);
+                let p = self.copied_from(e, p);
+                return Expr::call(glue, vec![p, at]);
             }
             if let Some(glue) = self.g.copy_glue(&ty) {
                 let v = self.expr_value(e);
                 let p = self.unowned(e, v);
-                return Expr::call(glue, vec![p.addr()]);
+                let p = self.copied_from(e, p);
+                return Expr::call(glue, vec![p]);
             }
         }
         self.expr_value(e)
+    }
+
+    /// The address of `p`, the value of `e`, for the function that copies it, which takes a
+    /// plain pointer: a place behind a `^T` is `const` to C.
+    fn copied_from(&mut self, e: ExprId, p: Expr) -> Expr {
+        if !self.through_read_only(e) {
+            return p.addr();
+        }
+        let c = self.g.c_ty(self.ty(e));
+        Expr::cast(format!("{c}*"), p.addr())
     }
 
     /// Holds the temporary `place` is a part of, `make()` for `&make().name` or
@@ -6691,7 +6723,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         Some(&v) => self.expr(v),
                         None => self.g.default_built(&ty, None),
                     };
-                    self.push(Stmt::Assign { place, op: "=", value: v });
+                    // `std::replace`, and `take` through it, fill a place a reference named,
+                    // which may be the base of a derived struct (T-0807). Every other
+                    // `construct` makes a whole value in raw storage.
+                    let replace = self.g.res.lookup(self.g.res.prelude, "replace");
+                    let refills = matches!(self.body.owner, BodyOwner::Fn(f) if Some(f) == replace);
+                    let store = if refills { self.g.base_store_fn(&ty) } else { None };
+                    self.push(stored(store, place, v));
                     return Expr::raw("0");
                 }
                 "destroy" => {
@@ -8812,6 +8850,14 @@ fn never_returns(body: &Body) -> bool {
 /// The C name of a function's hidden result placement: where its caller wants its result
 /// built (spec §14.6, T-0117 stage 2).
 const RESULT_PLACEMENT: &str = "dz_result";
+
+/// `v` stored in `place`: by `store`, `Gen::base_store_fn`'s, where there is one.
+fn stored(store: Option<String>, place: Expr, v: Expr) -> Stmt {
+    match store {
+        Some(f) => Stmt::Expr(Expr::call(f, vec![place.addr(), v])),
+        None => Stmt::Assign { place, op: "=", value: v },
+    }
+}
 
 /// Whether `e` names a place, which reading leaves where it is: a local, a static, a constant,
 /// a field, a tuple part, an element or a dereference. Anything else is a value, owned by what

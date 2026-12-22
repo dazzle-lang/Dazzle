@@ -98,3 +98,12 @@ One more the survey had not predicted: **a base's `drop` makes the derived type
 move-only.** C++ deletes the base's copy operations, so a copy Dazzle allowed would have
 been refused by the C++ compiler — a generated-code error, which invariant 7 forbids.
 `base_has_drop` is asked by both `copyable` and `trivially_copyable`.
+
+## A base stored or read through a reference (T-0807, r334; 2026-12-22)
+
+A `&Base` may refer to a derived struct, and two things the C did there took it for a base. A store
+was a struct assignment, which writes the padding too, and C lets a derived struct's fields sit in no
+padding of its base, but Dazzle's layout does put them there. A read copied the method table with the
+fields. Both are now decided by one question, whether another struct inherits this one, asked where a
+value is stored behind a pointer and where one is copied out from behind it. A field store costs no
+more than a struct one: the compilers merge them.

@@ -2,6 +2,8 @@
 source: crates/dz_flow/tests/placement.rs
 expression: out
 ---
+tests/run/base_assigned
+  src/main.dz:90:22 String  heap: assigned to `n`, which is not a local of this body nor a field of one
 tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
 tests/run/bit_set
@@ -701,4 +703,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-239 programs, 34 importing C++ or fetching with git left out
+240 programs, 34 importing C++ or fetching with git left out

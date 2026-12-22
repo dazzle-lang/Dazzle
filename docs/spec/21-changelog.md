@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r334 | 2026-12-22 | **Assigning a whole base through a `&mut Base` writes the base's own fields, and nothing else** (§7.3; D-0191, T-0807). Given a derived struct, `p = Pos{ … }` also wrote over what the derived struct kept in the base's padding, and turned one with `virtual` methods into a base. It stays what it was now, with new values in the base's fields, and so for `std::replace` and `std::take`. A base read through a reference, `let a: Actor = r` or `r.clone()`, is a base: it kept the derived type's `virtual` methods, which then read past its end. |
 | r333 | 2026-12-22 | **A statement that starts with `mut`, `import` or `extern` and is no declaration is refused** (§7.9, T-0814). `mut x = 5` was skipped with nothing said, and the program ran without it. Write `x = 5`, or `let mut x = 5` for a new variable. |
 | r332 | 2026-12-22 | **`as` converts a negative literal whole** (§2.5, §10.6, T-0813), as it does one with no minus: `-5000000000 as i64` is -5000000000, where it was cut to an `i32` first and gave -705032704. |
 | r331 | 2026-12-22 | **A number given for a `T?` is a `T`** (§2.5, §9.1, T-0812), wherever one is wanted: a binding, a field, an argument, a `return`. `let a: u8? = 300` is refused, where it stored 44, and `let b: i64? = 5000000000` is accepted, where it was held to an `i32`. |

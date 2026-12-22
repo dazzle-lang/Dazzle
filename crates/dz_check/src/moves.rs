@@ -107,7 +107,24 @@ impl Walk<'_> {
         self.read(e);
         if self.moves(e) {
             self.wrap.push(e);
+        } else if self.copies_a_base(e) {
+            self.body.clones.push(e);
         }
+    }
+
+    /// Whether `e` is a struct with `virtual` methods copied from where `self`, a pointer or
+    /// an index says: a derived struct may be there, and a copy of its base part is a base,
+    /// so it is made as `.clone()` makes one, not byte for byte (spec §7.3, T-0807).
+    fn copies_a_base(&self, e: ExprId) -> bool {
+        let node = self.body.expr(e);
+        matches!(&node.ty, Ty::Named { sym, .. }
+            if self.table.struct_sig(*sym).is_some_and(|s| s.polymorphic))
+            && matches!(
+                node.kind,
+                hir::ExprKind::Local(_) | hir::ExprKind::Deref(_) | hir::ExprKind::Index { .. }
+            )
+            && !self.owned_place(e)
+            && !self.body.is_clone(e)
     }
 
     /// Whether a by-value read of `e` is a move.
@@ -291,7 +308,9 @@ impl Walk<'_> {
                 }
             }
             hir::ExprKind::Return(Some(v)) => {
-                if matches!(self.body.expr(v).kind, hir::ExprKind::Local(_)) {
+                if matches!(self.body.expr(v).kind, hir::ExprKind::Local(_))
+                    && !self.copies_a_base(v)
+                {
                     self.read(v);
                 } else {
                     self.value(v);

@@ -1751,12 +1751,16 @@ impl<'a> Gen<'a> {
         if fields.is_empty() || self.table.struct_sig(sym).map_or(true, |s| s.base.is_some()) {
             return Vec::new();
         }
-        let derived = (0..self.res.symbols.len() as u32)
-            .any(|i| self.table.struct_sig(SymbolId(i)).is_some_and(|s| s.base == Some(sym)));
-        if derived {
+        if self.inherited_from(sym) {
             return Vec::new();
         }
         fields.iter().map(|f| (f.index, names::field(&f.name))).collect()
+    }
+
+    /// Whether a struct of the program inherits from `sym` (spec §7.3).
+    fn inherited_from(&self, sym: SymbolId) -> bool {
+        (0..self.res.symbols.len() as u32)
+            .any(|i| self.table.struct_sig(SymbolId(i)).is_some_and(|s| s.base == Some(sym)))
     }
 
     /// `^mut OwnerArena`, what an arena slot holds.

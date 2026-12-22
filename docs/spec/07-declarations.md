@@ -402,6 +402,12 @@ implicit and cost nothing. A **by-value** `Derived` where a `Base` is wanted is 
 mismatch (`DZ0501`): copying it would silently drop everything the derived type adds, which
 is C++'s slicing.
 
+**Assigning a whole base through a `&mut Base` writes the base's own fields, and nothing
+else**, whatever the reference refers to: `p = Pos{ x: 1, y: 2 }` on a `&mut Pos` moves an
+`Actor` there and leaves the rest of it as it was, its `virtual` methods included. What the
+base's fields held is dropped (§6.6). `std::replace` and `std::take` do the same. A base read
+through a reference is a base: `let q: Pos = p` has a `Pos`'s methods. (D-0191)
+
 **A base's fields and methods are the derived type's**, in scope unqualified inside its
 methods exactly as its own are. A base's field or method may not be redeclared (`DZ0542`): a
 name means one thing in a type, whichever declaration it came from.
