@@ -1,0 +1,16 @@
+7 -1
+if let &x: made 1, dropped 1
+4
+if let &mut x: made 1, dropped 1
+2
+break and continue: made 4, dropped 4
+6
+until none: made 4, dropped 4
+12
+comparisons: made 7, dropped 7
+1
+== none: made 2, dropped 2
+9
+clone: made 3, dropped 3
+true
+an overridden method: made 2, dropped 2

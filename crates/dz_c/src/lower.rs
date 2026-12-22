@@ -4010,7 +4010,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let bc = self.g.c_ty(&bt);
                 let name = self.names[binding.index()].clone();
                 let drop = match (&oty, &bt) {
-                    (Ty::Optional(_), Ty::Ref { .. }) => None,
+                    // Bound by reference, what the optional holds stays in it, and goes with
+                    // it as the statement ends.
+                    (Ty::Optional(_), Ty::Ref { .. }) => {
+                        if let Some(glue) = self.g.drop_glue(&oty).filter(|_| made) {
+                            self.stmt_drops.push((o.clone().addr(), glue));
+                        }
+                        None
+                    }
                     (Ty::Optional(_), _) if made => self.g.drop_glue(&bt),
                     _ => None,
                 };
@@ -4087,14 +4094,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A value the switch owns, not a place it reads: `switch rx.recv() or unreachable`,
         // whose C is the temporary the `or` filled, as simple as a local's name. Asked of the
         // Dazzle expression, since its C cannot tell the two apart (T-0639).
-        let owned = !by_pointer && !names_place(self.body, subject);
         let s = if s.is_simple() {
-            if owned {
-                if let Some(glue) = self.g.drop_glue(&sty) {
-                    self.stmt_drops.push((s.clone().addr(), glue));
-                }
+            if by_pointer {
+                s
+            } else {
+                self.unowned(subject, s)
             }
-            s
         } else if !by_pointer && is_union && is_lvalue(&s) {
             // A union in a place, `g->item.kind`: an arm's `&mut` binding writes its payload,
             // so the switch reads it where it is, through a pointer taken once, never a copy
@@ -4922,8 +4927,17 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// a fresh local, a name like any place's, and were never dropped (T-0389).
     fn place(&mut self, e: ExprId) -> Expr {
         let v = self.expr(e);
-        let made = self.is_control(e) && !self.held_roots.contains_key(&e);
-        if is_lvalue(&v) && !made {
+        self.unowned(e, v)
+    }
+
+    /// `v`, the value of `e`, where whoever asked only reads it: a place is left as it is, and
+    /// a value made here, which nobody owns, is put in a temporary the statement drops. The one
+    /// answer to whether an expression made a value nobody owns: a receiver, the right side of
+    /// a comparison, what `.clone()` copies, an `if let &x` and a `switch` each had their own,
+    /// and some never dropped it (T-0808).
+    fn unowned(&mut self, e: ExprId, v: Expr) -> Expr {
+        let held = names_place(self.body, e) || self.held_roots.contains_key(&e);
+        if is_lvalue(&v) && held {
             return v;
         }
         let ty = self.ty(e).clone();
@@ -4932,6 +4946,18 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.stmt_drops.push((t.clone().addr(), glue));
         }
         t
+    }
+
+    /// `v`, the value of argument `item`, as a parameter of type `to` takes it. One given by
+    /// value where a reference is wanted, `a == make()` calling `eq(&self, rhs: &Self)`, is
+    /// only lent: the statement drops it.
+    fn coerce_arg(&mut self, item: Option<ExprId>, v: Expr, from: &Ty, to: &Ty) -> Expr {
+        let lent = matches!(to, Ty::Ref { .. }) && !matches!(from, Ty::Ref { .. });
+        let v = match item {
+            Some(e) if lent && self.g.drop_glue(from).is_some() => self.unowned(e, v),
+            _ => v,
+        };
+        self.coerce(v, from, to)
     }
 
     /// The value of `part`, at `path` of the value `root` makes, moved out of it (spec §6.4):
@@ -5015,13 +5041,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             let placed = self.placement.and_then(|p| p.placed(e)).is_some();
             if let Some(glue) = self.g.placed_copy_glue(&ty).filter(|_| placed) {
                 let v = self.expr_value(e);
-                let p = if is_lvalue(&v) { v } else { self.temp_of(&ty, v) };
+                let p = self.unowned(e, v);
                 let at = self.call_placement(e);
                 return Expr::call(glue, vec![p.addr(), at]);
             }
             if let Some(glue) = self.g.copy_glue(&ty) {
                 let v = self.expr_value(e);
-                let p = if is_lvalue(&v) { v } else { self.temp_of(&ty, v) };
+                let p = self.unowned(e, v);
                 return Expr::call(glue, vec![p.addr()]);
             }
         }
@@ -5952,20 +5978,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                         // end, as any other (spec §6.5). `Process::env("PATH") != none`
                         // leaked the variable's text.
                         let oty = self.ty(o_id).clone();
-                        let made = matches!(
-                            self.body.expr(o_id).kind,
-                            ExprKind::Call { .. }
-                                | ExprKind::Block(_)
-                                | ExprKind::If { .. }
-                                | ExprKind::IfLet { .. }
-                                | ExprKind::Switch { .. }
-                        );
                         let o = match self.g.drop_glue(&oty) {
-                            Some(glue) if made && !matches!(oty, Ty::Ref { .. }) => {
-                                let t = if is_lvalue(&o) { o } else { self.temp_of(&oty, o) };
-                                self.stmt_drops.push((t.clone().addr(), glue));
-                                t
-                            }
+                            Some(_) if !matches!(oty, Ty::Ref { .. }) => self.unowned(o_id, o),
                             _ => o,
                         };
                         let (has, _) = opt_parts(o, self.g.niche(inner));
@@ -7233,10 +7247,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             None => Vec::new(),
         };
         let given_tys = self.flat_tys(args);
+        let given_ids: Vec<_> = self.flat_items(args).iter().map(item_expr).collect();
         let given_n = given.len();
         for (i, v) in given.into_iter().enumerate() {
             let v = match (param_tys.get(i), given_tys.get(i)) {
-                (Some(pt), Some(at)) => self.coerce(v, at, pt),
+                (Some(pt), Some(at)) => {
+                    self.coerce_arg(given_ids.get(i).copied().flatten(), v, at, pt)
+                }
                 _ => v,
             };
             vals.push(v);
@@ -7481,7 +7498,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let given = self.args_in_order(args);
         for ((v, a), p) in given.into_iter().zip(args).zip(&sig.params) {
             let at = self.ty(*a).clone();
-            let v = self.coerce(v, &at, &p.ty);
+            let v = self.coerce_arg(Some(*a), v, &at, &p.ty);
             if self.g.is_class_value(&p.ty) {
                 // Its bytes, which the wrapper moves into the call and then destroys.
                 let t = self.temp_of(&p.ty, v);
@@ -8075,9 +8092,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let p = if p.is_simple() { p } else { self.temp_of(&pty, p) };
         let mut vals = vec![p.clone()];
         let given = self.args_in_order(args);
-        let given_tys = self.flat_tys(args);
-        for ((v, at), want) in given.into_iter().zip(&given_tys).zip(&params) {
-            vals.push(self.coerce(v, at, want));
+        for ((v, item), want) in given.into_iter().zip(self.flat_items(args)).zip(&params) {
+            let at = self.item_ty(&item);
+            vals.push(self.coerce_arg(item_expr(&item), v, &at, want));
         }
         if self.g.passes_result(&ret) {
             let p = self.result_arg();

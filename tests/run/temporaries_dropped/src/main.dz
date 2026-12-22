@@ -1,0 +1,193 @@
+// A value an expression makes and nobody takes is dropped once, as its statement ends (spec §6.5,
+// T-0808): what an `if let &x` looks into, the right side of a comparison, what `.clone()` copies.
+// Each was never dropped. Every line says how many were made and dropped.
+
+static MADE: Atomic<i32> = Atomic<i32>(0)
+
+static GONE: Atomic<i32> = Atomic<i32>(0)
+
+struct Loud {
+    pub n:    i32
+    pub text: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        // Empty is what a move leaves behind.
+        if self.text.byte_len() != 0 {
+            GONE.add(1)
+        }
+    }
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Self) {
+        self.n = other.n
+        self.text = other.text.clone()
+        MADE.add(1)
+    }
+}
+
+impl Eq for Loud {
+    fn eq(&self, rhs: &Self) -> bool {
+        return self.n == rhs.n
+    }
+}
+
+impl Ord for Loud {
+    fn cmp(&self, rhs: &Self) -> Ordering {
+        return self.n.cmp(&rhs.n)
+    }
+}
+
+fn mk(n: i32) -> Loud {
+    MADE.add(1)
+    return Loud{ n: n, text: format!("number {}", n) }
+}
+
+fn give(n: i32) -> Loud? {
+    if n < 0 {
+        return none
+    }
+    return mk(n)
+}
+
+fn tally(name: const &str) {
+    println!("{}: made {}, dropped {}", name, MADE.load(), GONE.load())
+    MADE.store(0)
+    GONE.store(0)
+}
+
+fn by_reference(n: i32) -> i32 {
+    if let &x = give(n) {
+        return x.n
+    } else {
+        return -1
+    }
+}
+
+fn changed() -> i32 {
+    if let &mut x = give(3) {
+        x.n += 1
+        return x.n
+    }
+    return 0
+}
+
+fn in_a_loop() -> i32 {
+    let mut sum = 0
+    for i in -1..5 {
+        if let &x = give(i) {
+            if x.n == 1 {
+                continue
+            }
+            if x.n == 3 {
+                break
+            }
+            sum += x.n
+        }
+    }
+    return sum
+}
+
+fn until_none() -> i32 {
+    let mut n = 3
+    let mut sum = 0
+    loop {
+        if let &x = give(n) {
+            sum += x.n
+            n -= 1
+        } else {
+            break
+        }
+    }
+    return sum
+}
+
+fn compared() -> i32 {
+    let a = mk(2)
+    let mut n = 0
+    if a == mk(2) {
+        n += 1
+    }
+    if mk(1) < a && a < mk(3) || a >= mk(9) {
+        n += 1
+    }
+    while a > mk(n) {
+        n += 1
+    }
+    if a == (give(-1) or mk(2)) {
+        n += 10
+    }
+    let other = a != if n > 0 {
+        mk(2)
+    } else {
+        mk(3)
+    }
+    if other {
+        n += 100
+    }
+    return n
+}
+
+fn absent() -> i32 {
+    let mut n = 0
+    if give(1) != none {
+        n += 1
+    }
+    let empty = if n == 1 {
+        give(2)
+    } else {
+        none
+    } == none
+    if empty {
+        n += 10
+    }
+    return n
+}
+
+fn cloned() -> i32 {
+    let a = mk(4).clone()
+    let b = (give(5) or mk(6)).clone().clone()
+    return a.n + b.n
+}
+
+struct Judge {
+    pub Judge() {}
+
+    pub virtual fn same(&self, a: &Loud, b: &Loud) -> bool {
+        return false
+    }
+}
+
+struct Strict : Judge {
+    pub Strict() : Judge() {}
+
+    pub override fn same(&self, a: &Loud, b: &Loud) -> bool {
+        return a.n == b.n
+    }
+}
+
+fn judged(j: &Judge) -> bool {
+    let a = mk(1)
+    return j.same(&a, &mk(1))
+}
+
+fn main() {
+    println!("{} {}", by_reference(7), by_reference(-1))
+    tally("if let &x")
+    println!("{}", changed())
+    tally("if let &mut x")
+    println!("{}", in_a_loop())
+    tally("break and continue")
+    println!("{}", until_none())
+    tally("until none")
+    println!("{}", compared())
+    tally("comparisons")
+    println!("{}", absent())
+    tally("== none")
+    println!("{}", cloned())
+    tally("clone")
+    println!("{}", judged(&Strict()))
+    tally("an overridden method")
+}
