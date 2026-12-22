@@ -275,6 +275,25 @@ impl Body {
         self.arg_orders.iter().find(|(c, _)| *c == e).map(|(_, o)| o.as_slice())
     }
 
+    /// Whether a `switch` may run none of its blocks, so that what follows it is also reached
+    /// with nothing done (spec §10.3). Only a `switch` over an enum or a union has to be
+    /// exhaustive (`DZ0513`); one over an integer, a `char`, a `bool` or text, with no
+    /// `default`, runs nothing for a value no label names. A `bool` with both labels written
+    /// out has no such value.
+    pub fn switch_may_skip(&self, subject: ExprId, arms: &[Arm], default: Option<BlockId>) -> bool {
+        if default.is_some() {
+            return false;
+        }
+        if matches!(self.ty(subject).peeled(), Ty::Bool) {
+            let names = |b: bool| {
+                let is = |v: &ExprId| matches!(self.expr(*v).kind, ExprKind::Bool(x) if x == b);
+                arms.iter().any(|a| a.values.iter().any(is))
+            };
+            return !(names(true) && names(false));
+        }
+        arms.is_empty() || !matches!(self.ty(subject).peeled(), Ty::Named { .. })
+    }
+
     /// Every span in the body, by where it is stored: what [`Body::relocate`] moves, and
     /// all of it, so a body moved to where its text now is points where a fresh check
     /// would (T-0023).

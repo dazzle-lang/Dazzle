@@ -1,0 +1,15 @@
+// A `switch` over an integer or a `bool` that no `case` has to match, with no `default`, may
+// run nothing (spec §10.3): returning in every arm is not returning on every path (T-0786).
+// expect: DZ0405, DZ0405
+
+fn no_value(k: i32) -> i32 {
+    switch k {
+        case 1 { return 1 }
+    }
+}
+
+fn half_a_bool(b: bool) -> i32 {
+    switch b {
+        case true { return 1 }
+    }
+}

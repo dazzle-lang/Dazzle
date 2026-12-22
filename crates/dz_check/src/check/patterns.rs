@@ -294,7 +294,14 @@ impl Body<'_, '_> {
             }
         }
 
-        let ty = result.unwrap_or(Ty::Void);
+        let mut ty = result.unwrap_or(Ty::Void);
+        // With no `default`, a constant no label names runs nothing (spec §10.3), so a jump in
+        // every arm does not make the `switch` one that never ends: as an `if` with no `else`
+        // (T-0786). Two `bool` labels leave no other value.
+        let every_bool = ["bool true", "bool false"].iter().all(|k| seen.iter().any(|s| s == k));
+        if default.is_none() && scalar.is_some() && !every_bool && matches!(ty, Ty::Never) {
+            ty = Ty::Void;
+        }
         for body in hir_arms.iter().map(|a| a.body).chain(default) {
             self.settle_literal_block(body, &ty, "arms");
         }

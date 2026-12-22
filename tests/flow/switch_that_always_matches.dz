@@ -1,0 +1,53 @@
+// A `switch` whose every path leaves the function is one nothing follows: over an enum or a
+// union, which must name every variant, over a `bool` with both labels, and over anything
+// with a `default` (spec §10.3). Half of a pair with switch_that_matches_nothing.dz (T-0786).
+// expect: (none)
+
+enum Way { Left, Right }
+
+union Shape {
+    Dot {}
+    Circle { r: i32 }
+}
+
+fn over_an_enum(w: Way) -> i32 {
+    switch w {
+        case Left { return 1 }
+        case Right { return 2 }
+    }
+}
+
+fn over_a_union(s: &Shape) -> i32 {
+    switch s {
+        case Dot { return 0 }
+        case Circle(c) { return c.r }
+    }
+}
+
+fn over_a_bool(b: bool) -> i32 {
+    switch b {
+        case true { return 1 }
+        case false { return 0 }
+    }
+}
+
+fn with_a_default(k: i32) -> i32 {
+    switch k {
+        case 1 { return 1 }
+        default { return 0 }
+    }
+}
+
+fn a_view_an_arm_ends(w: Way) {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    let r = xs[0].as_str()
+    switch w {
+        case Left {
+            xs.clear()
+            return
+        }
+        case Right { }
+    }
+    println!("{}", r)
+}

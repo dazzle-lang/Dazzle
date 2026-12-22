@@ -6657,6 +6657,7 @@ impl Analysis<'_> {
                 if !self.live {
                     return Value::default();
                 }
+                let skips = self.body.switch_may_skip(subject, &arms, default);
                 let mut blocks = Vec::new();
                 for arm in arms {
                     if let Some(binding) = arm.binding {
@@ -6673,6 +6674,10 @@ impl Analysis<'_> {
                 }
                 if let Some(default) = default {
                     blocks.push(Some(default));
+                }
+                // No arm has to match: what follows is reached with nothing done (T-0786).
+                if skips {
+                    blocks.push(None);
                 }
                 self.branches(&blocks)
             }

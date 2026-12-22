@@ -1192,14 +1192,12 @@ impl<'a> Flow<'a> {
             }
             hir::ExprKind::Switch { subject, arms, default } => {
                 self.place_only(subject);
-                if arms.is_empty() && default.is_none() {
-                    return false;
-                }
+                // Where no arm has to match, the path past them all is one more branch
+                // (T-0786); elsewhere "every arm diverges" means the whole switch does.
+                let skips = self.body.switch_may_skip(subject, &arms, default);
                 let branches: Vec<Branch> = arms.iter().map(|a| Branch::Block(a.body)).collect();
-                // Without a `default` the checker proved the arms exhaustive (DZ0513), so
-                // there is no fall-through path and "every arm diverges" really does mean
-                // the whole switch does.
-                self.branches(&branches, default.map(Branch::Block))
+                let other = default.map(Branch::Block).or(skips.then_some(Branch::Nothing));
+                self.branches(&branches, other)
             }
             hir::ExprKind::Or { operand, clause } => {
                 self.consumed(operand);

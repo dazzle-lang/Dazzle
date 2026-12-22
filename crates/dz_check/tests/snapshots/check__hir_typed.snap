@@ -34318,7 +34318,7 @@ body fn switch_on_constants -> i32
         default
           block
             int 0: i32
-    switch: !
+    switch: void
       local _1 s: &str
       case  bind _
         str "idle": &str

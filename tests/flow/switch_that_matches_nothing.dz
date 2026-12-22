@@ -1,0 +1,68 @@
+// A `switch` over an integer, a `char`, a `bool` or text need not name every value: with no
+// matching arm and no `default`, nothing runs, and what follows is reached (spec §10.3). So a
+// jump in every arm does not leave the code after it unreached (T-0786). Half of a pair with
+// switch_that_always_matches.dz.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0415, DZ0421
+
+fn after_return(key: i32) {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    let r = xs[0].as_str()
+    switch key {
+        case 1 { return }
+    }
+    xs.clear()
+    println!("{}", r)
+}
+
+fn after_break(key: char) {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    loop {
+        let r = xs[0].as_str()
+        switch key {
+            case 'q' { break }
+        }
+        xs.clear()
+        println!("{}", r)
+    }
+}
+
+fn after_continue(key: &str) {
+    let mut xs = List<String>()
+    for _i in 0..3 {
+        xs.push(String("a"))
+        let r = xs[0].as_str()
+        switch key {
+            case "skip" { continue }
+        }
+        xs.clear()
+        println!("{}", r)
+    }
+}
+
+fn after_panic(key: bool) {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    let r = xs[0].as_str()
+    switch key {
+        case true { panic!("no") }
+    }
+    xs.clear()
+    println!("{}", r)
+}
+
+fn undeclared_kill(xs: &mut List<i32>, key: u8) {
+    switch key {
+        case 0 { return }
+        case 1, 2 { return }
+    }
+    xs.push(1)
+}
+
+fn undeclared_send(s: String, xs: &mut List<String>, key: i32) kills xs@items {
+    switch key {
+        case 0 { return }
+    }
+    xs.push(s)
+}
