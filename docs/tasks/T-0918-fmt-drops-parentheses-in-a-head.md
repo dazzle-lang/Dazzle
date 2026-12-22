@@ -4,7 +4,7 @@ title: '`dz fmt` takes the parentheses off a struct literal in the head of an `i
 milestone: M8
 status: done
 kind: bug
-area: formatter
+area: fmt
 ---
 
 `if let &x = (Pair{ a: 1 }).a {` was printed without its parentheses, and the file no longer parsed: a `{` right after a head begins the block. The same in `while`, `for`, `switch` and `case`. Found on 2026-12-22, formatting the drop ledger (T-0873).
