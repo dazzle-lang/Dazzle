@@ -585,11 +585,10 @@ milestones' open tasks come after.
 - **[T-0758](tasks/T-0758-edit-build-on-windows-6-5.md)** An edit's build on Windows is 6.5 s with C++ libraries, of which about 1.2 s is compiling · feature, tooling
 - **[T-0783](tasks/T-0783-on-linux-debug-build-with-cmake.md)** On Linux, a debug build with a CMake or C++ library compiles the Dazzle code with TCC · feature, tooling
 
-## M16 — Packages: dependencies that are fetched (4 open)
+## M16 — Packages: dependencies that are fetched (3 open)
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 - **[T-0692](tasks/T-0692-package-named-not-addressed-rl-raylib.md)** "A package is named, not addressed: rl = \"raylib\" finds its repository in an index dz knows, with completion of packages and versions" · feature, project
-- **[T-0821](tasks/T-0821-dz-run-from-git-hook-can.md)** `dz` run from a git hook can check a dependency out over the user's own work · bug, packaging
 - **[T-0854](tasks/T-0854-gaps-in-dazzle-lock.md)** Gaps in `dazzle.lock` · bug, packaging
 
 ## M18 — Web (3 open)

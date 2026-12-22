@@ -4656,3 +4656,8 @@ to be compiled over, and deletes it when they are done; the task has the measure
 Written for `~/.dazzle`, which is nobody else's, they emptied `bin` and `lib` first, so that nothing
 of an older release stayed. `DAZZLE_HOME` may name any folder. A list of what was placed does the
 same job and cannot reach anything else.
+
+## A fetch from inside a git hook (T-0821; 2026-12-22)
+
+`dz check` in a `post-checkout` or `pre-commit` hook had `GIT_DIR` and `GIT_WORK_TREE` set by git, and
+every `git -C <checkout>` it ran obeyed those before its own folder.

@@ -110,6 +110,33 @@ fn git_sources() {
     a_recipe_is_fetched_and_its_root_is_the_checkout();
     a_missing_version_is_one_error_at_the_url();
     a_checkout_is_read_only_and_not_the_projects_source();
+    a_dz_run_from_a_git_hook_leaves_that_repository_alone();
+}
+
+/// Git tells a hook which repository it is run for through the environment, and the fetch
+/// took that one for its own: the dependency was checked out over it (T-0821).
+fn a_dz_run_from_a_git_hook_leaves_that_repository_alone() {
+    let s = Sandbox::new("hook");
+    let greet = "pub fn hello() {}\n";
+    s.repo("greet", &[("dazzle.toml", LIB_MANIFEST), ("src/lib.dz", greet)], "v1.0.0");
+    let head = s.repo("theirs", &[("notes.txt", "notes")], "v1.0.0");
+    let theirs = s.dir.join("theirs");
+    let deps = format!("greet = {{ git = \"{}\", version = \"1.0.0\" }}", s.url("greet"));
+    let app = s.app(&deps, "", "fn main() {\n    greet::hello()\n}\n");
+    // This test is the only one of its program, so nobody else reads these.
+    let vars = [
+        ("GIT_DIR", theirs.join(".git")),
+        ("GIT_WORK_TREE", theirs.clone()),
+        ("GIT_INDEX_FILE", theirs.join(".git/index")),
+    ];
+    vars.iter().for_each(|(k, v)| std::env::set_var(k, v));
+    let a = s.analyse(&app, dz_driver::Mode::Build);
+    vars.iter().for_each(|(k, _)| std::env::remove_var(k));
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    assert!(errors(&a).is_empty(), "{rendered}");
+    assert_eq!(git(&theirs, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(&theirs, &["status", "--porcelain"]), "");
+    assert_eq!(std::fs::read_to_string(theirs.join("notes.txt")).unwrap(), "notes");
 }
 
 /// A checkout is in the project, so its files are locked, and a pattern of the project's that

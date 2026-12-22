@@ -256,13 +256,46 @@ pub(crate) fn glob_entered_checkout(base: &str, path: &Path) -> bool {
 /// repository. A global `core.hooksPath` runs its `post-checkout` in the temporary
 /// checkout too, and one that starts an indexer in the background held its files open
 /// while the checkout was renamed into place, which on Windows then failed "being
-/// used by another process" (os error 32). A hooks folder that does not exist runs none.
+/// used by another process" (os error 32). The hooks folder given is a file, this program, so
+/// it holds none: a relative path was looked for in the checkout, whose files are not ours,
+/// and one in a temporary folder could be made by anybody.
+///
+/// And none of the repository the caller is in: git tells the hooks it runs which one that is
+/// through the environment, and a `dz` run from one checked the dependency out over it
+/// (T-0821).
 fn git() -> Command {
     let mut c = Command::new("git");
+    for name in CALLERS_REPOSITORY {
+        c.env_remove(name);
+    }
     c.env("GIT_TERMINAL_PROMPT", "0");
-    c.args(["-c", "core.hooksPath=.dz-no-hooks", "-c", "core.longpaths=true"]);
+    let no_hooks = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/dev/null"));
+    let mut hooks = std::ffi::OsString::from("core.hooksPath=");
+    hooks.push(no_hooks);
+    c.arg("-c").arg(hooks).args(["-c", "core.longpaths=true"]);
     c
 }
+
+/// What `git rev-parse --local-env-vars` lists, the variables that say which repository a
+/// command is about, but for the three that carry settings (`GIT_CONFIG_PARAMETERS`,
+/// `GIT_CONFIG_COUNT` and what it counts): git hands those on to a submodule's commands too, and
+/// a CI job passes the credentials for a private repository in them.
+const CALLERS_REPOSITORY: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+];
 
 fn run(cmd: &mut Command) -> Result<String, FetchError> {
     let out = cmd.output().map_err(|e| FetchError::NoGit(e.to_string()))?;
@@ -298,7 +331,7 @@ fn resolve_version(url: &str, version: &str) -> Result<String, FetchError> {
     // is listed only when asked for too.
     let patterns: Vec<String> =
         refs.iter().flat_map(|r| [r.clone(), format!("{r}^{{}}")]).collect();
-    let listing = run(git().arg("ls-remote").arg("--tags").arg(url).args(&patterns))?;
+    let listing = run(git().args(["ls-remote", "--tags", "--", url]).args(&patterns))?;
     for r in &refs {
         // An annotated tag lists itself and then, as `<ref>^{}`, the commit it tags.
         let peeled = format!("{r}^{{}}");
@@ -346,7 +379,7 @@ fn fetch(url: &str, pin: &Pin, commit: &str, dir: &Path) -> Result<(), FetchErro
         for refspec in &tries {
             let mut f = git();
             at(&mut f);
-            match run(f.args(["fetch", "-q", "--depth", "1", url]).args(refspec)) {
+            match run(f.args(["fetch", "-q", "--depth", "1", "--", url]).args(refspec)) {
                 Ok(_) => {
                     let mut has = git();
                     at(&mut has);
@@ -364,6 +397,7 @@ fn fetch(url: &str, pin: &Pin, commit: &str, dir: &Path) -> Result<(), FetchErro
             if let Err(e) = run(all.args([
                 "fetch",
                 "-q",
+                "--",
                 url,
                 "+refs/heads/*:refs/remotes/origin/*",
                 "+refs/tags/*:refs/tags/*",
