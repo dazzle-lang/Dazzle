@@ -4899,6 +4899,56 @@ impl<'g, 'a> Lower<'g, 'a> {
         t
     }
 
+    /// The value of `part`, at `path` of the value `root` makes, moved out of it (spec §6.4):
+    /// the rest is dropped as the statement ends, and the part is whoever takes it to drop.
+    fn take_part(&mut self, root: ExprId, part: ExprId, path: &[usize]) -> Expr {
+        let (rty, pty) = (self.ty(root).clone(), self.ty(part).clone());
+        let v = self.expr(root);
+        let whole = if is_lvalue(&v) { v } else { self.temp_of(&rty, v) };
+        // `part` is read from the temporary just made, not from another of its own.
+        self.held_roots.insert(root, whole.clone());
+        let at = self.expr(part);
+        self.held_roots.remove(&root);
+        let taken = self.temp_of(&pty, at.clone());
+        let mut rest = Vec::new();
+        if !self.drops_beside(whole, &rty, path, &mut rest) {
+            let c = self.g.c_ty(&pty);
+            self.reset(at, &pty, &c);
+        }
+        // They run last first (`flush_stmt_drops`).
+        self.stmt_drops.extend(rest.into_iter().rev());
+        taken
+    }
+
+    /// The drops of all of `place`, a `ty`, but the part at `path`, in the order the type's
+    /// own drop runs them. Whether the part was left out: a type that is only dropped whole
+    /// is, and the part has to be reset for it.
+    fn drops_beside(
+        &mut self,
+        place: Expr,
+        ty: &Ty,
+        path: &[usize],
+        out: &mut Vec<(Expr, String)>,
+    ) -> bool {
+        let Some((&first, deeper)) = path.split_first() else { return true };
+        let Some(order) = self.g.drop_order(ty) else {
+            if let Some(glue) = self.g.drop_glue(ty) {
+                out.push((place.addr(), glue));
+            }
+            return false;
+        };
+        let mut left_out = true;
+        for (i, name, part) in order {
+            let at = place.clone().field(name);
+            if i == first {
+                left_out &= self.drops_beside(at, &part, deeper, out);
+            } else if let Some(glue) = self.g.drop_glue(&part) {
+                out.push((at.addr(), glue));
+            }
+        }
+        left_out
+    }
+
     /// A pointer to the value of `e`, which is of type `T` (a place, or a temporary) or of
     /// type `&T` (already a pointer).
     fn pointer_to(&mut self, e: ExprId) -> Expr {
@@ -5133,11 +5183,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::TupleIndex { base, index } => {
                 let (base, index) = (*base, *index);
                 let bty = self.ty(base).clone();
-                let b = self.expr(base);
+                // As a field is: a part of a tuple nothing holds leaves the rest to be dropped.
                 if matches!(bty, Ty::Ref { .. } | Ty::Ptr { .. }) {
-                    b.arrow(format!("v{index}"))
+                    self.expr(base).arrow(format!("v{index}"))
                 } else {
-                    b.field(format!("v{index}"))
+                    self.place(base).field(format!("v{index}"))
                 }
             }
             ExprKind::Index { base, index } => {
@@ -5364,6 +5414,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let ity = self.ty(inner).clone();
                 if self.g.drop_glue(&ity).is_none() {
                     return self.expr(inner);
+                }
+                if let Some((root, path)) = self.body.part_of_temporary(inner) {
+                    return self.take_part(root, inner, &path);
                 }
                 let p = self.expr(inner);
                 if !is_lvalue(&p) {

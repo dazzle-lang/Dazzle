@@ -328,6 +328,13 @@ tests/run/switch_owns_its_value
   src/main.dz:23:25 standing  heap: passed to `tx.send`
 tests/run/take_replace
   src/main.dz:39:39 String  heap: passed to `replace`
+tests/run/temporary_parts
+  src/main.dz:91:15 deep  heap: stored in `t.a`
+  src/main.dz:125:20 loud  heap: the value of a block
+  src/main.dz:149:13 two  heap: moved to `_`
+  src/main.dz:155:17 Rc<i32>  heap: a `Weak` can outlive the scope
+  src/main.dz:163:24 shared  heap: stored in `texts` on every pass of a loop
+  src/main.dz:171:17 two  heap: stored in `xs` on every pass of a loop
 tests/run/threads
   src/main.dz:107:46 String  heap: passed to `spawn`
   src/main.dz:111:42 String  heap: passed to `spawn`
@@ -399,4 +406,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-214 programs, 34 importing C++ or fetching with git left out
+215 programs, 34 importing C++ or fetching with git left out

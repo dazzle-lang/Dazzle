@@ -1,0 +1,46 @@
+// A part of a value nothing holds, `make().name`, moves out of it as a part of a local does,
+// so not out of a type with a `drop`, which needs the whole value; and what the value is made
+// from is taken as it is anywhere else, here by a call (spec §6.4, T-0785).
+// expect: DZ0401, DZ0440
+
+struct Two {
+    pub a: String
+    pub b: i32
+}
+
+struct Session {
+    pub log: String
+    pub id: i32
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {}
+}
+
+fn wrap(s: String) -> Two {
+    return Two{ a: String("new"), b: s.len() as i32 }
+}
+
+fn open_session() -> Session {
+    return Session{ log: String("log"), id: 1 }
+}
+
+fn given_away(s: String) {
+    let n = wrap(s).b
+    println!("{} {}", n, s)
+}
+
+fn out_of_a_drop() {
+    let log = open_session().log
+    println!("{}", log)
+}
+
+// Read in place, copied, or plain, a part moves nothing; and a type with no `drop` gives one up.
+fn allowed() {
+    println!("{} {}", open_session().log, open_session().id)
+    let copy = open_session().log.clone()
+    let n = open_session().log.len()
+    let id = open_session().id
+    let text = wrap(String("x")).a
+    println!("{} {} {} {}", copy, n, id, text)
+}

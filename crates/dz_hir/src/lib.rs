@@ -294,6 +294,36 @@ impl Body {
         arms.is_empty() || !matches!(self.ty(subject).peeled(), Ty::Named { .. })
     }
 
+    /// The value nothing holds that `e` is a part of, with the path to the part:
+    /// `make().pair.0` is `[pair, 0]` of `make()`. `None` where `e` is a whole value, a part
+    /// of a local, an element or a `static`, or is reached through a pointer.
+    ///
+    /// Taking such a part by value moves it out, as a part of a local moves (spec §6.4), so
+    /// what is dropped as the statement ends is the rest of the temporary (T-0785).
+    pub fn part_of_temporary(&self, e: ExprId) -> Option<(ExprId, Vec<usize>)> {
+        let mut at = e;
+        let mut path = Vec::new();
+        while let ExprKind::Field { base, index } | ExprKind::TupleIndex { base, index } =
+            self.expr(at).kind
+        {
+            if matches!(self.ty(base), Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. }) {
+                return None;
+            }
+            path.push(index);
+            at = base;
+        }
+        let held = matches!(
+            self.expr(at).kind,
+            ExprKind::Local(_)
+                | ExprKind::Index { .. }
+                | ExprKind::Deref(_)
+                | ExprKind::Static(_)
+                | ExprKind::Error
+        );
+        path.reverse();
+        (!held && !path.is_empty()).then_some((at, path))
+    }
+
     /// Every span in the body, by where it is stored: what [`Body::relocate`] moves, and
     /// all of it, so a body moved to where its text now is points where a fresh check
     /// would (T-0023).

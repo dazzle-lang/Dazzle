@@ -3937,9 +3937,21 @@ impl<'a> Cx<'a> {
                     {
                         Escape::Stays
                     }
-                    // A field read follows the field: a copy of it leaves the value alone.
+                    // A field read follows the field: a copy of it leaves the value alone. A
+                    // part moved out of a value nothing holds, `xs.push(two().a)`, takes the
+                    // region with it, but what is beside the part is dropped and its memory
+                    // not kept by anything: not stored as surely as the whole would be
+                    // (T-0785).
                     hir::ExprKind::Field { .. } | hir::ExprKind::TupleIndex { .. } => {
-                        self.fate(p, depth)
+                        match self.fate(p, depth) {
+                            Escape::Into { container, kept, call, arg, .. } => {
+                                Escape::Into { container, direct: false, kept, call, arg }
+                            }
+                            Escape::IntoHome { recv, input, .. } => {
+                                Escape::IntoHome { recv, input, direct: false }
+                            }
+                            other => other,
+                        }
                     }
                     hir::ExprKind::Call { callee, args } => match callee {
                         // Every Dazzle method borrows its receiver (spec §7.3).

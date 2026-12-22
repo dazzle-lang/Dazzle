@@ -1,0 +1,86 @@
+let
+  drop b
+  have a
+  drop a
+argument
+  eat b
+  drop b
+  drop a
+return
+  drop a
+  have b
+  drop b
+assign
+  drop a
+  drop b
+  drop a
+  have c b
+  drop b
+  drop c
+deep
+  drop c
+  drop a
+  have b
+  drop b
+tuple
+  drop first
+  have third
+  drop third
+plain part of a tuple
+  7
+  drop third
+  drop first
+or
+  drop other
+  have title
+  drop title
+  drop other
+  have fallback
+  drop fallback
+of a literal
+  drop l2
+  have l1
+  drop l1
+of an if
+  drop b
+  have a
+  drop a
+  drop beside
+  have arg
+  drop arg
+of an or
+  drop beside
+  have popped
+  drop b
+  have a
+  drop a
+  drop popped
+in a literal
+  drop third
+  drop a
+  have b first
+  drop first
+  drop b
+an argument of what makes it
+  drop beside
+  have given
+  drop given
+discarded
+  drop a
+  drop b
+  drop a
+  drop b
+lent only
+  a
+  drop b
+  drop a
+std's own types
+  2 owners
+  a text long enough to be on the heap a text long enough to be on the heap
+  2 owners
+each pass
+  drop b
+  drop b
+end
+  drop a
+  drop a

@@ -6591,7 +6591,8 @@ impl Analysis<'_> {
                     self.state.remove(&local);
                 } else {
                     self.kill_places(&value.places, node.span, KillKind::Move);
-                    if value.places.is_empty() {
+                    // A part of a value nothing holds, `make().name`, has no place to end.
+                    if value.places.is_empty() && self.body.part_of_temporary(inner).is_none() {
                         self.incomplete(node.span, "a move out of unknown storage");
                     }
                 }

@@ -1,0 +1,174 @@
+// A part taken out of a value nothing holds, `make().name`, is moved out of it, as a part of a
+// local is (spec §6.4): the rest is dropped as the statement ends, and the part once, by
+// whoever took it (T-0785). It was copied out and then dropped with the whole.
+
+struct Loud {
+    pub s: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", s)
+    }
+}
+
+struct Two {
+    pub a: Loud
+    pub b: Loud
+}
+
+struct Deep {
+    pub i: Two
+    pub c: Loud
+}
+
+struct Named {
+    pub title: Loud?
+    pub other: Loud
+}
+
+fn loud(name: &str) -> Loud {
+    return Loud{ s: String(name) }
+}
+
+fn two() -> Two {
+    return Two{ a: loud("a"), b: loud("b") }
+}
+
+fn deep() -> Deep {
+    return Deep{ i: two(), c: loud("c") }
+}
+
+fn pair() -> (Loud, i32, Loud) {
+    return (loud("first"), 7, loud("third"))
+}
+
+fn named(some: bool) -> Named {
+    let mut n = Named{ title: none, other: loud("other") }
+    if some {
+        n.title = loud("title")
+    }
+    return n
+}
+
+struct Shared {
+    pub count: Rc<i32>
+    pub text:  String
+}
+
+fn shared(r: &Rc<i32>) -> Shared {
+    return Shared{ count: r.clone(), text: String("a text long enough to be on the heap") }
+}
+
+fn eat(l: Loud) {
+    println!("  eat {}", l.s)
+}
+
+fn returned() -> Loud {
+    return two().b
+}
+
+fn around(l: Loud) -> Two in l@home {
+    return Two{ a: l, b: loud("beside") }
+}
+
+fn main() {
+    println!("let")
+    if true {
+        let x = two().a
+        println!("  have {}", x.s)
+    }
+    println!("argument")
+    eat(two().b)
+    println!("return")
+    if true {
+        let x = returned()
+        println!("  have {}", x.s)
+    }
+    println!("assign")
+    if true {
+        let mut t = two()
+        t.a = deep().c
+        println!("  have {} {}", t.a.s, t.b.s)
+    }
+    println!("deep")
+    if true {
+        let x = deep().i.b
+        println!("  have {}", x.s)
+    }
+    println!("tuple")
+    if true {
+        let x = pair().2
+        println!("  have {}", x.s)
+    }
+    println!("plain part of a tuple")
+    println!("  {}", pair().1)
+    println!("or")
+    if true {
+        let x = named(true).title or loud("fallback")
+        println!("  have {}", x.s)
+    }
+    if true {
+        let x = named(false).title or loud("fallback")
+        println!("  have {}", x.s)
+    }
+    println!("of a literal")
+    if true {
+        let x = Two{ a: loud("l1"), b: loud("l2") }.a
+        println!("  have {}", x.s)
+    }
+    println!("of an if")
+    for i in 0..2 {
+        let x = if i == 0 {
+            two()
+        } else {
+            around(loud("arg"))
+        }.a
+        println!("  have {}", x.s)
+    }
+    println!("of an or")
+    if true {
+        let mut xs = List<Two>()
+        xs.push(around(loud("popped")))
+        let x = (xs.pop() or two()).a
+        println!("  have {}", x.s)
+        let y = (xs.pop() or two()).a
+        println!("  have {}", y.s)
+    }
+    println!("in a literal")
+    if true {
+        let t = Two{ a: two().b, b: pair().0 }
+        println!("  have {} {}", t.a.s, t.b.s)
+    }
+    println!("an argument of what makes it")
+    if true {
+        let x = around(loud("given")).a
+        println!("  have {}", x.s)
+    }
+    println!("discarded")
+    let _ = two().a
+    two().a
+    println!("lent only")
+    println!("  {}", two().a.s)
+    println!("std's own types")
+    if true {
+        let r = Rc<i32>(5)
+        let keep = r.clone()
+        for _i in 0..2 {
+            let _x = shared(&r).count
+        }
+        println!("  {} owners", r.count())
+        let mut texts = List<String>()
+        for _i in 0..3 {
+            texts.push(shared(&r).text)
+        }
+        println!("  {} {}", texts[0], texts[2])
+        println!("  {} owners", keep.count())
+    }
+    println!("each pass")
+    let mut xs = List<Loud>()
+    for _i in 0..2 {
+        xs.push(two().a)
+    }
+    println!("end")
+}

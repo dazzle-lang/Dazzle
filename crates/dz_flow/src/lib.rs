@@ -952,7 +952,9 @@ impl<'a> Flow<'a> {
                 false
             }
             hir::ExprKind::Deref(inner) => self.place_only(inner),
-            _ => false,
+            hir::ExprKind::Local(_) => false,
+            // The value a part is read of, `make(s).name`: what makes it runs here (T-0785).
+            _ => self.place_only(e),
         }
     }
 
@@ -988,7 +990,8 @@ impl<'a> Flow<'a> {
                         // same expression (invariant 6 in CLAUDE.md).
                         self.check_live(&p, span);
                         self.walk_place_bases(inner);
-                        self.refuse_move_out_of_drop(&p, span);
+                        let root = self.body.local(p.local).ty.clone();
+                        self.refuse_move_out_of_drop(root, &p.path, span);
                         // A move ends its source whatever the type: a copyable value is
                         // moved-from afterwards like any other (spec §6.4, §18.33).
                         self.moved.insert(p, span);
@@ -1019,6 +1022,10 @@ impl<'a> Flow<'a> {
                         self.place_only(inner);
                     }
                     Denotes::Temporary => {
+                        if let Some((root, path)) = self.body.part_of_temporary(inner) {
+                            let root = self.body.ty(root).clone();
+                            self.refuse_move_out_of_drop(root, &path, span);
+                        }
                         self.value(inner);
                     }
                 }
@@ -1435,9 +1442,9 @@ impl<'a> Flow<'a> {
     /// A field moved out of a value whose type has a `drop` of its own: that `drop` runs on
     /// the whole value, which would be missing a part, and never runs on a moved-from one,
     /// so it cannot be given the value without it (spec §6.4, T-0618). Rust's E0509.
-    fn refuse_move_out_of_drop(&mut self, p: &Place, span: Span) {
-        let mut ty = self.body.local(p.local).ty.clone();
-        for &i in &p.path {
+    fn refuse_move_out_of_drop(&mut self, root: Ty, path: &[usize], span: Span) {
+        let mut ty = root;
+        for &i in path {
             if let Ty::Named { sym, .. } = &ty {
                 let own =
                     self.table.struct_sig(*sym).is_some_and(|s| s.drop.is_some() || s.cpp_owned)

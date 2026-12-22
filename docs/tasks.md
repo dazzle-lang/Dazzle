@@ -479,10 +479,9 @@ milestones' open tasks come after.
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (13 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (12 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
-- **[T-0785](tasks/T-0785-field-moved-out-temporary-dropped-twice.md)** A field moved out of a temporary is dropped twice · bug, codegen
 - **[T-0794](tasks/T-0794-call-can-free-through-rc-what.md)** A call can free, through an `Rc`, what one of its own arguments views · bug, ownership
 - **[T-0795](tasks/T-0795-what-drop-frees-through-handle-not.md)** What a `drop` frees through a handle is not counted where values are dropped · bug, ownership
 - **[T-0796](tasks/T-0796-program-code-that-std-calls-back.md)** Program code that `std` calls back is not counted either · bug, ownership

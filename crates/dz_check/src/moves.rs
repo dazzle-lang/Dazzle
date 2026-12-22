@@ -18,6 +18,8 @@
 //!
 //! - **plain data**, which copies: a copy and a move of it are the same bytes;
 //! - **a read written `a.clone()`**, which is the copy asked for ([`hir::Body::clones`]);
+//! - **a whole value nothing holds**, `make()`: it is the reader's already. A part of one,
+//!   `make().name`, is moved out of it, as a part of a local is (T-0785);
 //! - **a place the function does not own** — through a reference, a pointer, an index or
 //!   a `static` — which flow refuses to move out of (`DZ0402`);
 //! - **`return x` of a whole local**, which C++ already moves, and which a written move
@@ -115,7 +117,8 @@ impl Walk<'_> {
         if matches!(node.ty, Ty::Ref { .. } | Ty::Error) || self.body.is_clone(e) {
             return false;
         }
-        self.owned_place(e) && !self.table.plain(&node.ty)
+        !self.table.plain(&node.ty)
+            && (self.owned_place(e) || self.body.part_of_temporary(e).is_some())
     }
 
     /// A local this function owns, or a field of one reached without a pointer: what a
@@ -142,7 +145,10 @@ impl Walk<'_> {
                 self.value(index);
             }
             hir::ExprKind::Deref(inner) => self.read(inner),
-            _ => {}
+            hir::ExprKind::Local(_) => {}
+            // The value a part is read of, `make(s).name`: what it is made from is taken as
+            // it is anywhere else (T-0785).
+            _ => self.read(e),
         }
     }
 
