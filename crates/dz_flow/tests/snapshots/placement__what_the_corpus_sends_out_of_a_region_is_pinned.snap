@@ -26,6 +26,11 @@ tests/run/deque
 tests/run/element_eq
   src/main.dz:24:35 String::from  heap: passed to `names[…].eq`
 tests/run/elements_guard: regions are off
+tests/run/empty_containers
+  src/main.dz:138:15 String  heap: handed on by `take` from `list` (line 139)
+  src/main.dz:144:16 String  heap: handed on by `take` from `map` (line 145)
+  src/main.dz:156:21 String  heap: handed on by `take` from `deque` (line 157)
+  src/main.dz:173:27 String  heap: handed on by `take` from `full` (line 176)
 tests/run/error_owned
   src/main.dz:44:17 word  heap: not kept by `let`
   src/main.dz:44:28 String::from  heap: not kept by `let`
@@ -588,4 +593,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-230 programs, 34 importing C++ or fetching with git left out
+231 programs, 34 importing C++ or fetching with git left out

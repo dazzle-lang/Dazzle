@@ -191,6 +191,10 @@ pub struct HashMap<view K: Hash + Eq, view V> {
 
     /// Drop every entry and keep the allocation.
     pub fn clear(&mut self) kills self@items, self[*] {
+        // Nothing allocated yet, so there are no control bytes to write.
+        if m_slots == 0 {
+            return
+        }
         for i in 0..m_slots {
             if self.full(i) {
                 unsafe {

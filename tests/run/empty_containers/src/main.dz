@@ -1,0 +1,189 @@
+// Every method of every container that means something with nothing in it, on a new one and on one
+// just taken from, neither of which has any memory (T-0806): `clear()` on a `HashMap` wrote its
+// control bytes through a null pointer.
+fn no_text(s: &String) -> bool {
+    return s.is_empty()
+}
+
+fn some_count(_k: &String, v: &mut i32) -> bool {
+    return v > 0
+}
+
+fn above_zero(v: &i32) -> bool {
+    return v > 0
+}
+
+fn slot_no_text(_k: Key<String>, v: &mut String) -> bool {
+    return v.is_empty()
+}
+
+fn lists(xs: &mut List<String>) kills xs@items, xs[*] {
+    let mut other = List<String>()
+    xs.append(&mut other)
+    xs.clear()
+    xs.truncate(0)
+    xs.resize(0)
+    xs.reserve(0)
+    xs.shrink_to_fit()
+    xs.reverse()
+    xs.remove_range(0, 0)
+    xs.retain(no_text)
+    xs.sort_by(fn(a, b) { return a < b })
+    xs.sort()
+    println!("List {} {} {} {} {}", xs.len(), xs.is_empty(), xs.as_slice().len(), xs.as_mut_slice().len(), xs.clone().len())
+    println!("  {} {} {} {} {} {}", xs.get(0) == none, xs.get_mut(0) == none, xs.first() == none, xs.first_mut() == none, xs.last() == none, xs.last_mut() == none)
+    println!("  {} {} {}", xs.pop() == none, xs.slice(0, 1) == none, xs.slice(0, 0) == none)
+    println!("  {} {}", xs == &other, xs.contains(&String("a")))
+    for &x in xs {
+        println!("{}", x)
+    }
+    for &mut x in xs {
+        x.clear()
+    }
+}
+
+fn maps(m: &mut HashMap<String, i32>) kills m@items, m[*] {
+    m.clear()
+    m.reserve(0)
+    m.retain(some_count)
+    let k = String("a")
+    println!("HashMap {} {} {} {}", m.len(), m.is_empty(), m.slot_count(), m.clone().len())
+    println!("  {} {} {} {}", m.get(&k) == none, m.get_mut(&k) == none, m.contains(&k), m.remove(&k) == none)
+    println!("  {} {}", m.get_str("a") == none, m.contains_str("a"))
+    for &key, v in m {
+        println!("{} {}", key, v)
+    }
+    for _, &mut v in m {
+        v = 0
+    }
+    for &key in m.keys() {
+        println!("{}", key)
+    }
+    for v in m.values() {
+        println!("{}", v)
+    }
+    for &mut v in m.values_mut() {
+        v = 0
+    }
+}
+
+fn sets(s: &mut HashSet<i32>) kills s@items, s[*] {
+    s.clear()
+    s.reserve(0)
+    s.retain(above_zero)
+    println!("HashSet {} {} {} {} {}", s.len(), s.is_empty(), s.contains(&1), s.remove(&1), s.clone().len())
+    for v in s {
+        println!("{}", v)
+    }
+}
+
+fn deques(d: &mut Deque<String>) kills d@items, d[*] {
+    d.clear()
+    d.reserve(0)
+    println!("Deque {} {} {}", d.len(), d.is_empty(), d.clone().len())
+    println!("  {} {} {} {}", d.front() == none, d.front_mut() == none, d.back() == none, d.back_mut() == none)
+    println!("  {} {}", d.pop_front() == none, d.pop_back() == none)
+    for &x in d {
+        println!("{}", x)
+    }
+}
+
+fn heaps(h: &mut BinaryHeap<i32>) kills h@items {
+    h.clear()
+    h.reserve(0)
+    println!("BinaryHeap {} {} {} {} {}", h.len(), h.is_empty(), h.peek() == none, h.pop() == none, h.as_slice().len())
+}
+
+fn bits(b: &mut BitSet) kills b@items {
+    let other = BitSet()
+    b.clear()
+    b.reserve(0)
+    b.union_with(&other)
+    b.intersect_with(&other)
+    b.difference_with(&other)
+    println!("BitSet {} {} {} {} {}", b.len(), b.is_empty(), b.contains(3), b.remove(3), b == &other)
+    for n in b {
+        println!("{}", n)
+    }
+}
+
+fn slots(s: &mut SlotMap<String>, gone: Key<String>) kills s@items, s[*] {
+    s.clear()
+    s.reserve(0)
+    s.retain(slot_no_text)
+    println!("SlotMap {} {} {} {}", s.len(), s.is_empty(), s.values().len(), s.values_mut().len())
+    println!("  {} {} {} {}", s.get(gone) == none, s.get_mut(gone) == none, s.contains(gone), s.remove(gone) == none)
+    for _, &v in s {
+        println!("{}", v)
+    }
+}
+
+fn strings(s: &mut String) kills s@text {
+    s.clear()
+    s.truncate(0)
+    s.reserve(0)
+    s.push_str("")
+    s.insert_str_at(0, "")
+    println!("String {} {} '{}' {}", s.byte_len(), s.is_empty(), s.as_str(), s.is_char_boundary(0))
+    println!("  {}", s.pop() == none)
+    println!("  '{}' {}", s.clone(), s == &String())
+    for c in s {
+        println!("{}", c)
+    }
+}
+
+fn main() {
+    let mut list = List<String>()
+    lists(&mut list)
+    list.push(String("a word that is long enough for the heap"))
+    let list_kept = take(&mut list)
+    lists(&mut list)
+
+    let mut map = HashMap<String, i32>()
+    maps(&mut map)
+    map.insert(String("a word that is long enough for the heap"), 1)
+    let map_kept = take(&mut map)
+    maps(&mut map)
+
+    let mut set = HashSet<i32>()
+    sets(&mut set)
+    let _ = set.insert(4)
+    let set_kept = take(&mut set)
+    sets(&mut set)
+
+    let mut deque = Deque<String>()
+    deques(&mut deque)
+    deque.push_back(String("a word that is long enough for the heap"))
+    let deque_kept = take(&mut deque)
+    deques(&mut deque)
+
+    let mut heap = BinaryHeap<i32>()
+    heaps(&mut heap)
+    heap.push(4)
+    let heap_kept = take(&mut heap)
+    heaps(&mut heap)
+
+    let mut bit = BitSet()
+    bits(&mut bit)
+    let _ = bit.insert(4)
+    let bit_kept = take(&mut bit)
+    bits(&mut bit)
+
+    let mut full = SlotMap<String>()
+    let key = full.insert(String("a word that is long enough for the heap"))
+    let mut slot = SlotMap<String>()
+    slots(&mut slot, key)
+    let full_kept = take(&mut full)
+    slots(&mut full, key)
+
+    let mut text = String()
+    strings(&mut text)
+    text.push_str("a word that is long enough for the heap")
+    let text_kept = take(&mut text)
+    strings(&mut text)
+
+    let types = TypeMap()
+    println!("TypeMap {} {}", types.len(), types.get<i32>() == none)
+
+    println!("kept {} {} {} {} {} {} {} {}", list_kept.len(), map_kept.len(), set_kept.len(), deque_kept.len(), heap_kept.len(), bit_kept.len(), full_kept.len(), text_kept.byte_len())
+}

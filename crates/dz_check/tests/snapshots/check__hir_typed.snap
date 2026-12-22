@@ -2245,6 +2245,13 @@ body method HashMap::values_mut -> HashMapValuesMut<K, V>
 body method HashMap::clear -> void
   param _0 self: HashMap<K, V>
   block
+    if: void
+      binary ==: bool
+        field #4: usize
+          local _0 self: HashMap<K, V>
+        int 0: usize
+      block
+        return: !
     for _1 i
       range: usize..usize
         int 0: i32
