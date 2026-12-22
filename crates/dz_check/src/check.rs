@@ -54,7 +54,9 @@ pub(crate) use self::decls::item;
 use self::format::format_literal;
 use self::function::{default_ctor, has_default_built, warn_saved_references};
 use self::generics::{instantiate_self, pointee, spread, unify, value_params};
-use self::literals::{default_literal, literals_only, report_untyped_past_default, untyped_int};
+use self::literals::{
+    default_literal, literals_only, report_untyped_past_default, untyped_int, wide_negative,
+};
 use self::or_clause::fallible_result;
 use self::overloads::literal_shaped;
 use self::places::{read_only_view, unnamed_in_c};

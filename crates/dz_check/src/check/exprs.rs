@@ -484,7 +484,9 @@ impl Body<'_, '_> {
                 let target = self.subst(&target);
                 // `"x" as cstr`: a literal is typed by what it is cast to (spec §18.39). Only
                 // for `cstr`, so a numeric literal still meets its cast as `{integer}`.
-                let hint = matches!(target, Ty::CStr).then_some(&target);
+                // A negative one past an `i32` is typed here, as `wide_negative` says.
+                let wide = wide_negative(expr);
+                let hint = matches!(target, Ty::CStr).then_some(&target).or(wide.as_ref());
                 let mark = self.hir.mark();
                 let from = self.expr(expr, hint);
                 if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {

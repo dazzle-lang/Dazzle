@@ -301,6 +301,16 @@ pub(super) fn default_literal(cx: &Ctx, t: &Ty) -> bool {
     })
 }
 
+/// An `i64` for `-5000000000`, a negative literal past an `i32` with nothing to type it, where
+/// `as` converts it: whole, as it does a literal with no minus (T-0391), not cut to an `i32`
+/// before the minus is taken (T-0813).
+pub(super) fn wide_negative(e: &Expr) -> Option<Ty> {
+    let ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } = &e.kind else { return None };
+    let ExprKind::Int(text) = &operand.kind else { return None };
+    let v = parse_int_literal(text).filter(|_| crate::literal_suffix_type(text).is_none())?;
+    (-v < i32::MIN as i128).then_some(Ty::Int(IntTy::I64))
+}
+
 /// Whether `e` is made of number literals and operators alone, `(3 - 3)` or `-2.5`: what
 /// has no type but a literal's, and can be checked again with one at no cost (D-0134).
 pub(super) fn literals_only(e: &Expr) -> bool {

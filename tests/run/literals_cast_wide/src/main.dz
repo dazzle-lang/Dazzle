@@ -1,0 +1,13 @@
+// `as` converts a literal whole (spec §2.5, §10.6, T-0813). A minus before
+// it cut it to an `i32` first: `-5000000000 as i64` was -705032704.
+
+fn main() {
+    println!("{} {}", -5000000000 as i64, 5000000000 as i64)
+    println!("{} {}", -9223372036854775808 as i64, 18446744073709551615 as u64)
+    println!("{} {}", -5000000000 as isize, -5000000000 as f64)
+    // What fits an `i32` is one, as before, and what does not fit its target wraps.
+    println!("{} {} {}", -1 as u32, -1 as u64, -1 as u8)
+    println!("{} {} {}", 300 as u8, -129 as i8, -2147483648 as i32)
+    println!("{} {}", -5000000000 as i32, -5000000000 as u16)
+    println!("{} {}", -5 as i8, -40000 as i16)
+}

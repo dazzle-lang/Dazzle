@@ -1,0 +1,9 @@
+[module]
+name    = "literals_cast_wide"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

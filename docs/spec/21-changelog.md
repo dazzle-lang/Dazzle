@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r332 | 2026-12-22 | **`as` converts a negative literal whole** (§2.5, §10.6, T-0813), as it does one with no minus: `-5000000000 as i64` is -5000000000, where it was cut to an `i32` first and gave -705032704. |
 | r331 | 2026-12-22 | **A number given for a `T?` is a `T`** (§2.5, §9.1, T-0812), wherever one is wanted: a binding, a field, an argument, a `return`. `let a: u8? = 300` is refused, where it stored 44, and `let b: i64? = 5000000000` is accepted, where it was held to an `i32`. |
 | r330 | 2026-12-22 | **An `or return` inside a `parallel for` is refused** (§22.3, T-0810), as `return` always was: no pass may leave the function. A bare one was accepted, and quietly ended the passes its thread had left. Write `or continue` to end the one pass. |
 | r329 | 2026-12-22 | **A view stored in a part of a view struct or an array is followed** (§6.7; T-0911). `h.text = s.as_str()`, then a change to `s`, then a use of `h.text` read freed memory, and so did `row[0] = …`, a store through a `&mut`, and a method or function whose `sends` stores one. Each is `DZ0413` now. A function that stores a view in a view struct it was lent needs the `sends` clause a caller's list already asked for: `fn put(h: &mut Look, s: &str) sends s to h`, `DZ0421` without. |
