@@ -20,5 +20,7 @@ order is T-0163's.
   on whether the thread has ended. §7.7 says so, and to join the threads where a drop matters.
 - A thread a C library started is not seen, as before: stop the library first.
 
+**Built** in r326.
+
 Never dropping statics, as Rust does, is simpler and the same every time, and was set aside: a static
 that closes or saves something at the end would stop doing it.

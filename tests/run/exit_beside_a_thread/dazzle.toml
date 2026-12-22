@@ -1,0 +1,9 @@
+[module]
+name    = "exit_beside_a_thread"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

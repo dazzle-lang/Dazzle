@@ -32,6 +32,21 @@ tests/run/error_owned
   src/main.dz:60:32 a copy of `kept[…]`  heap: passed to `spawn`
 tests/run/error_ring
   src/main.dz:19:23 String::from  heap: assigned to `errs[…].message`, which is not a local of this body nor a field of one
+tests/run/exit_after_threads
+  src/main.dz:28:53 String  heap: a static's value
+  src/main.dz:30:54 String  heap: a static's value
+tests/run/exit_beside_a_thread
+  src/main.dz:25:52 String  heap: a static's value
+  src/main.dz:27:57 List<String>  heap: a static's value
+  src/main.dz:39:21 String  heap: passed to `xs.push`
+tests/run/exit_in_parallel
+  src/main.dz:15:52 String  heap: a static's value
+  src/main.dz:17:57 List<String>  heap: a static's value
+  src/main.dz:34:17 String  heap: passed to `xs.push`
+tests/run/exit_on_a_thread
+  src/main.dz:15:52 String  heap: a static's value
+  src/main.dz:17:57 List<String>  heap: a static's value
+  src/main.dz:35:17 String  heap: passed to `xs.push`
 tests/run/files
   src/main.dz:19:42 Path  heap: passed to `….eq`
   src/main.dz:19:69 Path  heap: passed to `….eq`
@@ -573,4 +588,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-226 programs, 34 importing C++ or fetching with git left out
+230 programs, 34 importing C++ or fetching with git left out

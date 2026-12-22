@@ -404,6 +404,9 @@ void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* c
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);
 void dz_thread_statics_drop(void);
+// Whether the program's statics may be dropped as it ends: no other thread of its own is
+// running, which might be using one (spec §7.7, D-0186).
+bool dz_statics_unused(void);
 // The type table's row `id` (spec §13.5), in `dz_glue.c`.
 const void* dz_reflect_entry(uint32_t id);
 /* `fill` run once, by the first thread to ask, every caller returning only once it has: the
@@ -2295,6 +2298,21 @@ bool dz_native_rc_count_add_unless_zero(size_t* count) {
 
 // --- threads (spec §22.3) ------------------------------------------------------------
 
+// The threads `spawn` started that have not ended, `#[thread_local]` drops included. A static
+// may be dropped only when there is none (D-0186). A thread calling `exit` is one itself.
+static _Atomic size_t dz_threads_running = 0;
+
+static void dz_thread_statics_finish(void);
+
+static void dz_thread_counted(void) {
+    atomic_fetch_add_explicit(&dz_threads_running, 1, memory_order_relaxed);
+}
+// The last a thread does with the program's statics: what it wrote in them is seen by the
+// thread that then finds none running.
+static void dz_thread_uncounted(void) {
+    atomic_fetch_sub_explicit(&dz_threads_running, 1, memory_order_release);
+}
+
 #if defined(_WIN32)
 // `Mutex`'s lock: an SRW lock, which is one pointer-sized word that is zero when free, as a
 // `Mutex`'s state is, so it needs no constructor and can start in a static; as the C++ shim's.
@@ -2314,23 +2332,32 @@ void dz_native_signal_notify(size_t* signal) { WakeAllConditionVariable((PCONDIT
 
 // `spawn`'s thread: `entry(context)` on a new thread; 0 when none could start. The handle is
 // the thread's own, from `_beginthreadex`, which sets up the C library for the thread.
-typedef struct dz_thread_start { void (*entry)(uint8_t*); uint8_t* context; } dz_thread_start;
+typedef struct dz_thread_start {
+    void (*entry)(uint8_t*);
+    uint8_t* context;
+    bool counted;
+} dz_thread_start;
 
 static unsigned __stdcall dz_thread_main(void* raw) {
     const dz_thread_start start = *(dz_thread_start*)raw;
     free(raw);
     dz_guard_stack(0);
     start.entry(start.context);
+    dz_thread_statics_finish();
+    if (start.counted) { dz_thread_uncounted(); }
     return 0;
 }
 
-size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
+static size_t dz_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool counted) {
     dz_thread_start* start = (dz_thread_start*)malloc(sizeof(dz_thread_start));
     if (start == NULL) { return 0; }
     start->entry = entry;
     start->context = context;
+    start->counted = counted;
+    if (counted) { dz_thread_counted(); }
     const uintptr_t handle = _beginthreadex(NULL, 0, &dz_thread_main, start, 0, NULL);
     if (handle == 0) {
+        if (counted) { dz_thread_uncounted(); }
         free(start);
         return 0;
     }
@@ -2368,6 +2395,17 @@ void dz_thread_statics_register(void) {
     InitOnceExecuteOnce(&dz_thread_statics_once, &dz_thread_statics_slot_make, NULL, NULL);
     if (FlsGetValue(dz_thread_statics_slot) == NULL) {
         FlsSetValue(dz_thread_statics_slot, (void*)1);
+    }
+}
+
+// The same for a thread of the runtime's own, before it is counted as ended: a drop may use
+// the program's other statics. A drop that builds another is given a few rounds, as POSIX
+// gives a key's destructors.
+static void dz_thread_statics_finish(void) {
+    InitOnceExecuteOnce(&dz_thread_statics_once, &dz_thread_statics_slot_make, NULL, NULL);
+    for (int i = 0; i < 4 && FlsGetValue(dz_thread_statics_slot) != NULL; ++i) {
+        FlsSetValue(dz_thread_statics_slot, NULL);
+        dz_thread_statics_drop();
     }
 }
 #else
@@ -2445,6 +2483,7 @@ typedef struct dz_thread_start {
     void (*entry)(uint8_t*);
     uint8_t* context;
     dz_thread_handle* handle;
+    bool counted;
 } dz_thread_start;
 
 static void* dz_thread_main(void* raw) {
@@ -2455,6 +2494,8 @@ static void* dz_thread_main(void* raw) {
     // Read by `join` after `pthread_join`, which orders it after this write.
     handle->guard = dz_guard_memory();
     start.entry(start.context);
+    dz_thread_statics_finish();
+    if (start.counted) { dz_thread_uncounted(); }
     switch (atomic_exchange_explicit(&handle->state, DZ_THREAD_ENDED, memory_order_acq_rel)) {
         case DZ_THREAD_JOINING: break; // `join` frees the guard and the handle.
         case DZ_THREAD_DETACHED:
@@ -2512,7 +2553,7 @@ static bool dz_web_drop(size_t raw) {
 }
 #endif
 
-size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
+static size_t dz_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool counted) {
 #if defined(__EMSCRIPTEN__)
     dz_web_reap();
 #endif
@@ -2528,7 +2569,10 @@ size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
     start->entry = entry;
     start->context = context;
     start->handle = handle;
+    start->counted = counted;
+    if (counted) { dz_thread_counted(); }
     if (pthread_create(&handle->id, NULL, &dz_thread_main, start) != 0) {
+        if (counted) { dz_thread_uncounted(); }
         free(start);
         free(handle);
         return 0;
@@ -2581,6 +2625,16 @@ void dz_thread_statics_register(void) {
         _tlv_atexit(&dz_thread_statics_end, NULL);
     }
 }
+
+// The same for a thread of the runtime's own, before it is counted as ended: a drop may use
+// the program's other statics. A drop that builds another is given a few rounds, as POSIX
+// gives a key's destructors. What `_tlv_atexit` runs after finds nothing left.
+static void dz_thread_statics_finish(void) {
+    for (int i = 0; i < 4 && dz_thread_statics_registered; ++i) {
+        dz_thread_statics_registered = false;
+        dz_thread_statics_drop();
+    }
+}
 #else
 static pthread_key_t dz_thread_statics_key;
 static pthread_once_t dz_thread_statics_once = PTHREAD_ONCE_INIT;
@@ -2595,8 +2649,23 @@ void dz_thread_statics_register(void) {
         pthread_setspecific(dz_thread_statics_key, (void*)1);
     }
 }
+
+// The same for a thread of the runtime's own, before it is counted as ended: a drop may use
+// the program's other statics. A drop that builds another is given a few rounds, as POSIX
+// gives a key's destructors.
+static void dz_thread_statics_finish(void) {
+    pthread_once(&dz_thread_statics_once, &dz_thread_statics_key_make);
+    for (int i = 0; i < 4 && pthread_getspecific(dz_thread_statics_key) != NULL; ++i) {
+        pthread_setspecific(dz_thread_statics_key, NULL);
+        dz_thread_statics_drop();
+    }
+}
 #endif
 #endif
+
+size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
+    return dz_thread_begin(entry, context, true);
+}
 
 // 0 not run, 1 running, 2 done. A thread that finds it running yields until it is done: what
 // it waits for is one fill of a table, run once a program.
@@ -2771,6 +2840,16 @@ static void dz_pool_stop(void) {
     dz_pool_workers = 0;
 }
 
+// The workers are not counted among the threads running, as they hold nothing of the
+// program's between blocks. One still in a block, which `exit` was called inside, may.
+bool dz_statics_unused(void) {
+    if (atomic_load_explicit(&dz_threads_running, memory_order_acquire) != 0) { return false; }
+    dz_pool_acquire();
+    const bool idle = dz_pool_open == 0;
+    dz_pool_release();
+    return idle;
+}
+
 // A library is set up on whichever thread the program calls it from, which is the one its
 // statics belong to. The process stays the program's: its handlers, its folder and its
 // arguments are not touched.
@@ -2793,7 +2872,7 @@ static size_t dz_pool_start(void) {
     dz_pool_handles = (size_t*)calloc(wanted, sizeof(size_t));
     if (dz_pool_handles == NULL) { return 0; }
     for (size_t i = 0; i < wanted; ++i) {
-        const size_t handle = dz_native_thread_start(&dz_pool_worker, NULL);
+        const size_t handle = dz_thread_begin(&dz_pool_worker, NULL, false);
         if (handle == 0) { break; }
         dz_pool_handles[dz_pool_workers++] = handle;
     }

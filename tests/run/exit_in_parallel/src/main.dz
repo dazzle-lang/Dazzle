@@ -1,0 +1,48 @@
+// `exit` in one call of a `parallel` block, while another still uses a static: none is dropped (spec
+// §7.7, D-0186, T-0799).
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if !self.name.is_empty() {
+            println!("drop {}", self.name)
+        }
+    }
+}
+
+static ENDS: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("never printed") })
+
+static LINES: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+
+static ROUNDS: Atomic<i32> = Atomic<i32>(0)
+
+fn stop() {
+    while ROUNDS.load() < 200 {
+        Time::sleep(Duration::from_millis(1))
+    }
+    println!("ended inside")
+    Process::exit(0)
+}
+
+fn work() {
+    let mut i = 0
+    loop {
+        let mut lines = LINES.lock()
+        let xs = lines.get_mut()
+        xs.push(format!("text number {} that is long enough for the heap", i))
+        if xs.len() > 50 {
+            xs.clear()
+        }
+        i += 1
+        ROUNDS.store(i)
+    }
+}
+
+fn main() {
+    parallel {
+        stop()
+        work()
+    }
+}

@@ -590,7 +590,9 @@ pub fn lower(
         for (_, get, _) in &list {
             let _ = writeln!(tail, "    (void){get}();");
         }
-        tail.push_str("}\n\nstatic void dz_statics_drop(void) {\n");
+        tail.push_str(
+            "}\n\nstatic void dz_statics_drop(void) {\n    if (!dz_statics_unused()) { return; }\n",
+        );
         for (_, _, drop) in list.iter().rev() {
             if let Some(d) = drop {
                 let _ = writeln!(tail, "    {d}");

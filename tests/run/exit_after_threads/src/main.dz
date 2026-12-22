@@ -1,0 +1,58 @@
+// Every thread has ended and the workers of `parallel` are idle as `main` returns, so the statics are
+// dropped, in order (spec §7.7, D-0186, T-0799). A thread's own `#[thread_local]` drops come before
+// it counts as ended, and may use the program's statics.
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if !self.name.is_empty() {
+            println!("drop {}", self.name)
+        }
+    }
+}
+
+struct Tally {
+    pub on: bool
+}
+
+impl Drop for Tally {
+    fn drop(&mut self) {
+        if self.on {
+            DROPPED.add(1)
+        }
+    }
+}
+
+static FIRST: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("first") })
+
+static SECOND: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("second") })
+
+static DONE: Atomic<i32> = Atomic<i32>(0)
+
+static DROPPED: Atomic<i32> = Atomic<i32>(0)
+
+#[thread_local]
+static MINE: Tally = Tally{ on: false }
+
+fn count() {
+    DONE.add(1)
+}
+
+fn work() {
+    MINE.on = true
+    DONE.add(1)
+}
+
+fn main() {
+    let mut a = spawn(work)
+    let mut b = spawn(work)
+    a.join()
+    b.join()
+    parallel {
+        count()
+        count()
+    }
+    println!("{} done, {} dropped", DONE.load(), DROPPED.load())
+}

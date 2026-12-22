@@ -1,0 +1,60 @@
+// A detached thread runs on as `main` returns, using statics the whole time: none is dropped then
+// (spec §7.7, D-0186, T-0799). Dropping them freed the list and the config under it.
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if !self.name.is_empty() {
+            println!("drop {}", self.name)
+        }
+    }
+}
+
+struct Config {
+    pub names: List<String>
+}
+
+fn config() -> Config {
+    let mut names = List<String>()
+    names.push(String("a name long enough to be on the heap"))
+    return Config{ names: names }
+}
+
+static ENDS: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("never printed") })
+
+static LINES: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+
+static CONFIG: Once<Config> = Once<Config>(config)
+
+static ROUNDS: Atomic<i32> = Atomic<i32>(0)
+
+fn work() {
+    let mut i = 0
+    loop {
+        {
+            let mut lines = LINES.lock()
+            let xs = lines.get_mut()
+            xs.push(format!("text number {} that is long enough for the heap", i))
+            if xs.len() > 50 {
+                xs.clear()
+            }
+        }
+        if CONFIG.get().names[0].len() != 36 {
+            println!("the config is gone")
+        }
+        i += 1
+        ROUNDS.store(i)
+    }
+}
+
+fn main() {
+    {
+        let _t = spawn(work)
+    }
+    while ROUNDS.load() < 200 {
+        Time::sleep(Duration::from_millis(1))
+    }
+    println!("main ends")
+}

@@ -611,7 +611,7 @@ t.join()
 - `join()` waits for the thread to finish, and everything it wrote is then visible. Joining
   again does nothing.
 - A `Thread` dropped without being joined **detaches**: the thread runs on, and ends with the
-  program.
+  program. The program's statics are then not dropped (§7.7).
 - A thread returns nothing. It shares through an atomic (§22.9) or a `Mutex<T>` (§22.10).
 
 What crosses is checked, so a program with no `unsafe` that starts threads has no data

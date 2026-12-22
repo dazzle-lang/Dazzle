@@ -599,12 +599,11 @@ milestones' open tasks come after.
 - **[T-0736](tasks/T-0736-build-files-per-target-build-target.md)** "A build's files per target: [build.target.<os>] files, so a page ships assets/web and a desktop assets/desktop" · feature, build
 - **[T-0849](tasks/T-0849-web-build-judged-by-index-html.md)** A web build is judged by `index.html` alone · bug, build
 
-## M19 — Threads (7 open)
+## M19 — Threads (6 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
-- **[T-0799](tasks/T-0799-statics-are-dropped-at-exit-while.md)** Statics are dropped at exit while other threads still use them · bug, concurrency
 - **[T-0810](tasks/T-0810-or-return-inside-parallel-for-pass.md)** `or return` inside a `parallel for` pass is accepted and skips other passes · bug, concurrency
 - **[T-0846](tasks/T-0846-on-macos-web-waiting-threads-burn.md)** On macOS and the web, waiting threads burn a core · bug, runtime
 - **[T-0897](tasks/T-0897-function-that-gives-its-parameter-parallel.md)** A function that gives its `&` parameter to a `parallel` block may be given a `#[thread_local]` static · bug, concurrency

@@ -1485,3 +1485,13 @@ that may be `m` itself. The indexed loop is accepted.
   static, never for where a function runs (spec §22.5), but the function's own check
   dropped a call's need inside it, where the `parallel for` check held it. raylib's binding
   0.3.1 freed with `MemFree` that way; 0.3.2 marks raylib's allocators `thread_safe`.
+
+## Statics at exit, beside running threads (T-0799, r326; 2026-12-22)
+
+D-0186 asks two things at exit: is this the main thread, and has every other ended. The second
+answers the first, since a thread calling `exit` has not ended, so there is one count and nothing that
+says which thread is which.
+
+The count goes down after a thread's thread-local drops, or a drop that adds to an atomic static could
+find it gone. Those ran in a key's destructor, after the thread's function returned, so they moved to
+its end.

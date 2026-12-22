@@ -949,7 +949,10 @@ static SEED: u64 = 1
 - **Nothing moves out of a static**, and a move-only one is not copied either (`DZ0402`). It
   belongs to the program rather than to any function, exactly as a borrow does.
 - **Every static with something to drop is dropped when the program ends**, after `main`
-  returns or on `exit`, in an order the program can rely on:
+  returns or on `exit`, if no other thread the program started is still running (§22.11).
+  Otherwise none is, as that thread may be using one, and the system takes the memory back: `join`
+  the threads where a static's drop matters. The threads behind `parallel` do not count, unless
+  `exit` is called inside a block. (D-0186) The order is one the program can rely on:
   - a module's statics before those of the modules it uses, so a drop can still read what
     its module depends on;
   - within a module, in reverse order of declaration.
