@@ -616,21 +616,28 @@ fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
     })
 }
 
-/// One C name per local: its own name, made unique within the body.
+/// One C name per local: its own name, or for one that shadows another, the first of `v_1`,
+/// `v_2`, … that no local of the body is written as: given a program's own `v_1`, a second `v`
+/// hid it, and its reads read the wrong variable (T-0789).
 fn local_names(body: &Body) -> Vec<String> {
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    body.locals
+    let written: Vec<String> = body.locals.iter().map(|l| sanitize(&l.name)).collect();
+    let all: HashSet<&str> = written.iter().map(String::as_str).collect();
+    // How many names each has been given: none yet, its own, or that many made from it.
+    let mut given: HashMap<&str, usize> = HashMap::new();
+    written
         .iter()
-        .map(|local| {
-            let base = sanitize(&local.name);
-            let n = seen.entry(base.clone()).or_insert(0);
-            *n += 1;
-            if *n == 1 && base != "self" {
-                base
-            } else if base == "self" && *n == 1 {
-                "self".to_owned()
-            } else {
-                format!("{base}_{}", *n - 1)
+        .map(|base| {
+            let n = given.entry(base).or_insert(0);
+            if *n == 0 {
+                *n = 1;
+                return base.clone();
+            }
+            loop {
+                let name = format!("{base}_{n}");
+                *n += 1;
+                if !all.contains(name.as_str()) {
+                    return name;
+                }
             }
         })
         .collect()

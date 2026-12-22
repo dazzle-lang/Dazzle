@@ -4592,3 +4592,9 @@ Its three scripts are in `tools/` and `docs/testing.md` says how to run them: `f
 with `taskkill`, AddressSanitizer's DLL is put on the `PATH`, and leaks are not asked for, which
 would end every program at once. There, the first four entries fail as the audit says, the ledger
 gives its 26 wrong of 168, and the matrix finds AUD-04 and AUD-38.
+
+## A shadowed local's C name (T-0789; 2026-12-22)
+
+C has one name for a thing in a body where Dazzle may have several, so the second `v` is `v_1`. It
+was given without looking whether the program had a `v_1` of its own, and then the inner block's
+reads of that one read the shadowing `v`. The names a body writes are collected first now.

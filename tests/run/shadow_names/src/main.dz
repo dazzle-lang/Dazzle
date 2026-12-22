@@ -1,0 +1,78 @@
+// A name that shadows another beside a variable already called `v_1`, as the C calls the second
+// `v`: each read is of the variable its name says (T-0789). One function to each kind of binding.
+
+fn locals() -> i32 {
+    let v = 1
+    let v_1 = 20
+    if v == 1 {
+        let v = 3
+        return v_1 + v
+    }
+    return 0
+}
+
+fn parameters(x: i32, x_1: &str) -> String {
+    if x == 1 {
+        let x = String("inner")
+        if x.len() == 5 {
+            return String(x_1)
+        }
+    }
+    return String("none")
+}
+
+fn loops() -> i32 {
+    let i_1 = 100
+    let mut sum = 0
+    for i in 0..2 {
+        sum += i
+        for i in 5..7 {
+            sum += i + i_1
+        }
+    }
+    return sum
+}
+
+fn if_lets(a: i32?, b: i32?) -> i32 {
+    let n_1 = 1000
+    if let n = a {
+        if let n = b {
+            return n + n_1
+        }
+        return n
+    }
+    return 0
+}
+
+fn closures() -> i32 {
+    let k = 1
+    let k_1 = 50
+    let add = fn(k: i32) -> i32 { return k + k_1 }
+    return add(k)
+}
+
+// The one called `x_1` comes last, and there are two of those as well.
+fn declared_after() -> i32 {
+    let x = 1
+    let mut sum = x
+    {
+        let x = 2
+        sum += x
+    }
+    let x_1 = 10
+    {
+        let x_1 = 20
+        sum += x_1
+    }
+    let x_2 = 100
+    return sum + x_1 + x_2
+}
+
+fn main() {
+    println!("{}", locals())
+    println!("{}", parameters(1, "outer"))
+    println!("{}", loops())
+    println!("{}", if_lets(1, 2))
+    println!("{}", closures())
+    println!("{}", declared_after())
+}
