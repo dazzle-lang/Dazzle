@@ -6579,6 +6579,13 @@ impl Analysis<'_> {
                 self.region_assign(target, op, &value, node.span);
                 self.homes_assign(target, op, &value, node.span);
                 let ty = self.body.ty(target);
+                // What is written: through a reference it is what that refers to. A `&T`
+                // that is an element of an array or a part of a tuple, the only one that is
+                // assigned, is itself replaced, as a `&str` is (§5.2, T-0916).
+                let written = match ty {
+                    Ty::Ref { mutable: true, inner } => &**inner,
+                    _ => ty,
+                };
                 // Writing a local replaces any `Rc` in it, which the ties check counts as no
                 // kill, since guards are what keep a view of its value valid (T-0002).
                 if let hir::ExprKind::Local(local) = self.body.expr(target).kind {
@@ -6607,7 +6614,7 @@ impl Analysis<'_> {
                         }
                     }
                     // So does assigning one of a local tuple's parts: `t.0 = b.first()`.
-                    if super::points(ty) && !matches!(ty, Ty::Ref { .. }) {
+                    if super::points(ty) && !matches!(ty, Ty::Ref { mutable: true, .. }) {
                         if let Some((local, path)) = self.tuple_path(target) {
                             let part = self.state.get_mut(&local).and_then(|value| {
                                 path.iter().try_fold(value, |v, &i| v.parts.get_mut(i))
@@ -6621,8 +6628,6 @@ impl Analysis<'_> {
                 }
                 let destination = self.expr(target);
                 self.guards_meet_origins(&destination.places, destination.unknown);
-                // Through a reference it is what that refers to which is written.
-                let written = if let Ty::Ref { inner, .. } = ty { inner } else { ty };
                 if op == hir::AssignOp::Assign && self.is_view(written) {
                     if !self.followed(value_expr, &value) {
                         self.unchecked(node.span, "what this view points into is not known");
@@ -6638,7 +6643,7 @@ impl Analysis<'_> {
                         for origin in &destination.views {
                             self.kill(origin.target.clone(), node.span, KillKind::Assign);
                         }
-                    } else if moves_memory(ty.peeled_refs(), self.table) {
+                    } else if moves_memory(written, self.table) {
                         // The slot itself stays where it is: a view of it, or of another
                         // element, survives, and only what the old value owned dies.
                         for place in &destination.places {

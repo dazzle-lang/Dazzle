@@ -1,0 +1,52 @@
+// A `&T` that is an element of an array or a list, or a part of a tuple, is replaced when it is
+// assigned, as a `&str` there is: nothing is written into what it referred to (spec §5.2, T-0916).
+
+struct Name {
+    pub text: String
+    pub n:    i32
+}
+
+fn main() {
+    let a = 1
+    let b = 2
+    let mut h = [&a, &a]
+    h[0] = &b
+    println!("{} {} {}", a, h[0], h[1])
+    let mut t = (&a, 7)
+    t.0 = &b
+    println!("{} {} {}", a, t.0, t.1)
+    let mut v = List<&i32>()
+    v.push(&a)
+    v.push(&a)
+    v[1] = &b
+    println!("{} {} {}", a, v[0], v[1])
+    for &mut x in h {
+        x = &a
+    }
+    println!("{} {} {}", b, h[0], h[1])
+    for &mut x in v {
+        x = &b
+    }
+    println!("{} {} {}", a, v[0], v[1])
+
+    // A field of an element of a `mut` list of references is read through both (T-0912).
+    let k = Name{ text: String("k"), n: 1 }
+    let j = Name{ text: String("j"), n: 2 }
+    let mut n = List<&Name>()
+    n.push(&k)
+    println!("{} {}", n[0].text, n[0].n)
+    n[0] = &j
+    println!("{} {} {}", n[0].text, n[0].n, k.text)
+
+    // One that is a `&mut` is written through, as a `&mut` is anywhere.
+    let mut c = 5
+    let mut m = [&mut c]
+    m[0] = 6
+    println!("{}", c)
+
+    // A value read through a reference is stored in an element that holds values.
+    let r = &b
+    let mut w = [1, 1]
+    w[0] = r
+    println!("{} {}", w[0], w[1])
+}

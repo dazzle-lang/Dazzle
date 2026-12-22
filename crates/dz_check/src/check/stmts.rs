@@ -391,8 +391,18 @@ impl Body<'_, '_> {
                 // Assigning to a `&mut T` writes the `T` it refers to (spec §5.2). A `&T` is
                 // typed the same way, so the one error about it is that it is read-only.
                 // `b[i] = v` through `IndexMut` is the same: its `index_mut` returns the `&mut`.
-                // So is a view struct's reference field, once bound (§6.7).
-                if let (
+                // So is a view struct's reference field, once bound (§6.7). A `&T` that is an
+                // element of an array or a part of a tuple is replaced, as a `&str` there is:
+                // `h[0] = &b` points `h[0]` at `b` (§5.2, T-0916).
+                let element = match &target.kind {
+                    ExprKind::Index { base, .. } | ExprKind::Field { base, .. } => matches!(
+                        self.expr_quiet(base).peeled_refs(),
+                        Ty::Array { .. } | Ty::Slice { .. } | Ty::Tuple(_)
+                    ),
+                    _ => false,
+                };
+                if element && matches!(t.ty, Ty::Ref { mutable: false, .. }) {
+                } else if let (
                     ExprKind::Path(_) | ExprKind::Index { .. } | ExprKind::Field { .. },
                     Ty::Ref { inner, .. },
                 ) = (&target.kind, &t.ty)
@@ -409,7 +419,9 @@ impl Body<'_, '_> {
                     break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
                 }
                 let v = self.expr(value, Some(&t.ty));
+                self.writing_part = element;
                 self.require_mutable(target);
+                self.writing_part = false;
                 if self.literal_reads_at(value.span, true).is_empty() && !self.literal_only(value) {
                     let vt = self.subst(&v.ty).peeled_refs().clone();
                     self.want_literal_type(target.span, &vt);

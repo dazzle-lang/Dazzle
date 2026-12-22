@@ -180,6 +180,12 @@ writable is behind it.
 reference cannot be pointed elsewhere: `x = 1` and `x += 1` on an `x: &mut i32` change the
 caller's integer. Through a `&T` that is an error (`DZ0507`). (D-0044)
 
+**An element that is a `&T` is replaced.** In a `mut` array, list or tuple of references,
+`h[0] = &b` and `t.0 = &b` point the element at `b`, as they do for a `&str`, and `for &mut r in
+h { r = &b }` does it for each. What the element referred to is not written: `h[0] = 5` and
+`h[0].x = 5` are errors, whatever `mut` thing holds the `&T`. The element is then tied to what
+it refers to (§6.7).
+
 ### Converting between them
 
 **A reference becomes a pointer for free.** Forming a pointer changes nothing, so a reference

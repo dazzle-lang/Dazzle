@@ -1,11 +1,13 @@
 ---
 id: T-0912
-title: a field of `v[0]`, for a `mut` list of references, is C that does not compile
+title: assigning a `&str` through `v[0]` or a `&mut &str` is C that does not compile
 milestone: M12
 status: open
 kind: bug
 area: codegen
 ---
+
+**What is left** (2026-12-22, after T-0916): `v[0] = text` on a `List<&str>`, and `h = s` in `fn put(h: &mut &str, s: &str) sends s to h`: "invalid type argument of unary `*`". A `&str` is `Ref { inner: Str }`, and a `&mut &str` becomes `Ref { mutable: true, inner: Str }`, which `c_ty` reads as the view itself, `dz_str`, and not a pointer to one; so do `index_mut`'s result and a `[]T` element's. It needs a `dz_str*` there, and every place that asks `is_view` of what a reference refers to has to ask it of a `&` only. The rest of this task, reading a field of a `&T` element, is fixed.
 
 Found on 2026-12-22, doing T-0910. Valid code, a C error in what `dz` writes:
 

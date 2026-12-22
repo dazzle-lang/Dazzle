@@ -1,0 +1,34 @@
+// expect: DZ0507, DZ0507, DZ0507, DZ0507, DZ0507, DZ0501, DZ0501, DZ0507
+// What a `&T` refers to is only read, whatever `mut` thing holds the `&T` (spec §5.2, T-0916).
+
+struct P {
+    pub x: i32
+
+    pub fn set(&mut self) {
+        x = 5
+    }
+}
+
+fn main() {
+    let a = P{ x: 1 }
+    let n = 1
+    let mut list = List<&P>()
+    list.push(&a)
+    list[0].x = 5
+    list[0].set()
+    for &mut p in list {
+        p.x = 5
+    }
+    let mut array = [&a, &a]
+    array[0].x = 5
+    let mut numbers = [&n, &n]
+    let p: &mut i32 = &mut numbers[0]
+    p = 5
+    numbers[1] = 5
+    let mut more = List<&i32>()
+    more.push(&n)
+    more[0] = 5
+    let still = (&n, 1)
+    still.0 = &n
+    println!("{} {}", a.x, n)
+}

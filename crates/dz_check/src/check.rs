@@ -249,6 +249,9 @@ struct Body<'a, 'c> {
     /// Set while a place's mutability is asked rather than needed: choosing between a
     /// method's `&self` and `&mut self` overloads writes nothing a closure captured.
     asking_mutability: bool,
+    /// Whether an element of an array or a part of a tuple is what is being assigned: one that
+    /// is a `&T` is then replaced, so it is as writable as what holds it (§5.2, T-0916).
+    writing_part: bool,
     hir: BodyBuilder,
 }
 
@@ -343,6 +346,7 @@ impl<'a, 'c> Body<'a, 'c> {
             closure_frames: Vec::new(),
             or_blocks: Vec::new(),
             asking_mutability: false,
+            writing_part: false,
             hir,
         }
     }

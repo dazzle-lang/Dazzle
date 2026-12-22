@@ -1,0 +1,50 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+// A reference stored in an element is followed as one stored in a local is (spec §6.7, T-0916).
+
+fn array() {
+    let a = 1
+    let mut h = [&a, &a]
+    {
+        let c = 3
+        h[0] = &c
+    }
+    println!("{}", h[0])
+}
+
+fn list() {
+    let a = 1
+    let mut h = List<&i32>()
+    h.push(&a)
+    {
+        let c = 3
+        h[0] = &c
+    }
+    println!("{}", h[0])
+}
+
+fn tuple() {
+    let a = 1
+    let mut h = (&a, 1)
+    {
+        let c = 3
+        h.0 = &c
+    }
+    println!("{}", h.0)
+}
+
+fn freed() {
+    let mut s = List<i32>()
+    s.push(1)
+    let a = 1
+    let mut h = [&a, &a]
+    h[0] = &s[0]
+    s.push(2)
+    println!("{}", h[0])
+}
+
+fn main() {
+    array()
+    list()
+    tuple()
+    freed()
+}

@@ -82,27 +82,40 @@ impl Body<'_, '_> {
             ExprKind::Field { base, .. } => {
                 // A view struct's reference field is written through, as the reference
                 // allows, whatever holds it (spec 5.2, 6.7).
-                if let Ty::Ref { mutable, .. } = self.expr_quiet(e) {
-                    return Some(mutable);
-                }
                 let base_ty = self.expr_quiet(base);
+                if let Ty::Ref { mutable, .. } = self.expr_quiet(e) {
+                    // A tuple's `&T` part is replaced when it is assigned (§5.2, T-0916).
+                    let replaced = self.writing_part
+                        && !mutable
+                        && matches!(base_ty.peeled_refs(), Ty::Tuple(_));
+                    if !replaced {
+                        return Some(mutable);
+                    }
+                }
                 // A location is a constant of the program (spec §12.7).
                 if is_source_location(&base_ty) {
                     return Some(false);
                 }
                 match &base_ty {
-                    Ty::Ptr { mutable, .. }
-                    | Ty::OwnPtr { mutable, .. }
-                    | Ty::Ref { mutable, .. } => Some(*mutable),
+                    Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. } => {
+                        Some(writes_through(&base_ty))
+                    }
                     _ => self.place_mutability(base),
                 }
             }
             ExprKind::Index { base, .. } => {
+                // An array's `&T` element is replaced when it is assigned; `&mut h[0]` would be
+                // a `&mut T` to what is only lent to be read (§5.2, T-0916).
+                if !self.writing_part
+                    && matches!(self.expr_quiet(e), Ty::Ref { mutable: false, .. })
+                {
+                    return Some(false);
+                }
                 let base_ty = self.expr_quiet(base);
                 match &base_ty {
-                    Ty::Ptr { mutable, .. }
-                    | Ty::OwnPtr { mutable, .. }
-                    | Ty::Ref { mutable, .. } => Some(*mutable),
+                    Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. } => {
+                        Some(writes_through(&base_ty))
+                    }
                     // A slice is a view, so its own binding says nothing about its
                     // elements: writability is in the type (spec §5.3, §18.22).
                     Ty::Slice { mutable, .. } => Some(*mutable),
@@ -235,6 +248,13 @@ impl Body<'_, '_> {
                     (format!("field `{}`", name.name), help)
                 }
             },
+            // A `&T` element: only what it refers to is read-only, whatever holds it.
+            ExprKind::Index { .. }
+                if !self.writing_part
+                    && matches!(self.expr_quiet(e), Ty::Ref { mutable: false, .. }) =>
+            {
+                ("what this element refers to".to_owned(), self.read_only_ref_help(e))
+            }
             ExprKind::Index { base, .. } => match self.expr_quiet(base) {
                 Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. } => {
                     self.through_read_only_pointer(base)
@@ -510,7 +530,7 @@ impl Body<'_, '_> {
             return;
         }
         let (ok, help) = match base_ty {
-            Ty::Ref { mutable, .. } => (*mutable, None),
+            Ty::Ref { .. } => (writes_through(base_ty), None),
             Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => (
                 *mutable,
                 Some(
@@ -547,6 +567,19 @@ impl Body<'_, '_> {
                 help,
             );
         }
+    }
+}
+
+/// Whether what `ty`, a reference or a pointer, refers to in the end may be written: every
+/// reference on the way has to be a `&mut`. Indexing a `mut` list of `&T` gives a
+/// `&mut &T`, which replaces the element and only reads what it refers to (T-0916).
+fn writes_through(ty: &Ty) -> bool {
+    match ty {
+        Ty::Ref { mutable, inner } => {
+            *mutable && (!matches!(**inner, Ty::Ref { .. }) || writes_through(inner))
+        }
+        Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => *mutable,
+        _ => true,
     }
 }
 

@@ -2166,10 +2166,17 @@ impl<'g, 'a> Lower<'g, 'a> {
         let target_ty = self.ty(target).clone();
         // Assigning to a `&mut T` writes what it refers to, unless a view struct's constructor
         // is binding its reference field (spec §5.2, §6.7).
-        let through = matches!(target_ty, Ty::Ref { .. })
-            && !matches!(self.ty(value), Ty::Ref { .. })
-            && !bind;
-        let ty = if through { target_ty.peeled_refs().clone() } else { target_ty };
+        // Where what it refers to is itself a reference, `v[0] = &b` on a `List<&i32>`, it is
+        // that reference that is written (T-0916).
+        let given_ref = matches!(self.ty(value), Ty::Ref { .. });
+        let holds_ref = matches!(&target_ty, Ty::Ref { mutable: true, inner }
+            if matches!(**inner, Ty::Ref { .. }));
+        let through = matches!(target_ty, Ty::Ref { .. }) && (!given_ref || holds_ref) && !bind;
+        let ty = match &target_ty {
+            Ty::Ref { inner, .. } if through && given_ref => (**inner).clone(),
+            _ if through => target_ty.peeled_refs().clone(),
+            _ => target_ty,
+        };
         let v = if self.is_control(value) {
             let c = self.g.c_ty(self.ty(value));
             let name = self.fresh("t");
@@ -3026,15 +3033,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         let name = self.names[b.index()].clone();
         let by_ref = matches!(bt, Ty::Ref { .. });
         let lent = matches!(pass.ty, Ty::Ref { .. });
-        // A reference to a view or a trait object is that value in C, not a pointer to it.
-        let pointer = |l: &mut Self, t: &Ty| match t {
-            Ty::Ref { inner, .. } => !is_view(inner) && l.g.trait_object(t).is_none(),
-            _ => false,
-        };
-        let init = match (pointer(self, &bt), pointer(self, &pass.ty)) {
-            (true, false) => pass.item.clone().addr(),
-            (false, true) => pass.item.clone().deref(),
-            _ => pass.item.clone(),
+        let init = match self.pointers(&bt).cmp(&self.pointers(&pass.ty)) {
+            std::cmp::Ordering::Greater => pass.item.clone().addr(),
+            std::cmp::Ordering::Less => pass.item.clone().deref(),
+            std::cmp::Ordering::Equal => pass.item.clone(),
         };
         self.push(Stmt::Decl { ty: c.clone(), name: name.clone(), init: Some(init) });
         if by_ref || lent || !pass.owned {
@@ -3045,6 +3047,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.reset(pass.item.clone(), &bt, &c);
         }
         self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+    }
+
+    /// How many pointers C holds a `t` as: one for a `&T`, two for a `&mut &T`, which names
+    /// the slot a `&T` is in (T-0916). A reference to a view or a trait object is that value
+    /// in C, not a pointer to it.
+    fn pointers(&self, t: &Ty) -> usize {
+        match t {
+            Ty::Ref { .. } if self.g.trait_object(t).is_some() => 0,
+            Ty::Ref { inner, .. } if is_view(inner) => 0,
+            Ty::Ref { inner, .. } if self.g.ref_to_ref(t) => self.pointers(inner),
+            Ty::Ref { inner, .. } => 1 + self.pointers(inner),
+            _ => 0,
+        }
     }
 
     /// An element no binding takes: `get` still runs, and what it hands out by value is
@@ -5757,6 +5772,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A field of a value nothing holds (`holder().name`) is read from a temporary that is
         // dropped whole as the statement ends, not copied out of it and the rest forgotten.
         let b = if through { self.expr(base) } else { self.place(base) };
+        // A `&mut &T`, what indexing a `mut` list of references gives, is two pointers in C.
+        let b = match &bty {
+            Ty::Ref { mutable: true, inner }
+                if matches!(&**inner, Ty::Ref { inner, .. } if !is_view(inner))
+                    && self.g.trait_object(inner).is_none() =>
+            {
+                b.deref()
+            }
+            _ => b,
+        };
         let name = match bty.peeled() {
             Ty::Named { sym, .. } => match self.g.table.struct_sig(*sym) {
                 Some(s) => s.fields.get(index).map(field_name),
