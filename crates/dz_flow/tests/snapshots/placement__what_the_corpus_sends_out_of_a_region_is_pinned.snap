@@ -19,6 +19,8 @@ tests/run/collections
 tests/run/default_bodies
   src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
   src/main.dz:160:40 String  heap: returned
+tests/run/defaults_in_parts
+  src/main.dz:36:15 T{…}  heap: a field's default
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
 tests/run/element_eq
@@ -473,4 +475,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-221 programs, 34 importing C++ or fetching with git left out
+222 programs, 34 importing C++ or fetching with git left out

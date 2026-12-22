@@ -1116,13 +1116,19 @@ impl Worklist<'_> {
                 _ => {}
             }
         }
+        // What a tuple of defaults holds: no tuple a program writes has a `Defaults` in it.
+        fn defaults(b: &Body, e: dz_hir::ExprId) -> bool {
+            match &b.expr(e).kind {
+                ExprKind::Defaults => true,
+                ExprKind::Tuple(parts) => parts.iter().any(|p| defaults(b, *p)),
+                _ => false,
+            }
+        }
         for s in &b.stmts {
             // `let x: T` for a type parameter is a `Defaults` expression (T-0566).
             match &s.kind {
                 StmtKind::Let { local: Some(l), init: None } => self.refuse_default_binding(b, *l),
-                StmtKind::Let { local: Some(l), init: Some(e) }
-                    if matches!(b.expr(*e).kind, ExprKind::Defaults) =>
-                {
+                StmtKind::Let { local: Some(l), init: Some(e) } if defaults(b, *e) => {
                     self.refuse_default_binding(b, *l)
                 }
                 _ => {}

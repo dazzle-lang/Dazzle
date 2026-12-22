@@ -456,6 +456,19 @@ pub(super) fn default_ctor(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> Option
     sig.ctors.iter().position(|c| c.required() == 0 && reachable(c))
 }
 
+/// Whether `t` at its default is an expression `default_built` writes: a call, a literal, or
+/// a tuple with one of those in it.
+pub(super) fn has_default_built(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> bool {
+    match t {
+        // One a pack is spliced into has as many parts as its instance says.
+        Ty::Tuple(parts) if parts.iter().any(|p| ty::pack_entry(p).is_some()) => false,
+        Ty::Tuple(parts) => {
+            parts.iter().any(|p| matches!(p, Ty::Param(_)) || has_default_built(cx, p, within))
+        }
+        _ => default_ctor(cx, t, within).is_some() || default_literal(cx, t),
+    }
+}
+
 /// DZ0927 (T-0760): `let start = i`, with `i` a `&mut` to plain data, is another reference to
 /// `i`'s place (D-0035), so a write through `i` changes what `start` reads. That is the
 /// program the spec gives, but a value saved and then changed through the reference it came

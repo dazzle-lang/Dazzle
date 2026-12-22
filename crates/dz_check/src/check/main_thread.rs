@@ -60,6 +60,43 @@ impl Body<'_, '_> {
         self.needs_main_thread_as(span, why, true);
     }
 
+    /// The constructors a `t` at its default runs where no call of them is in the tree: an
+    /// array's elements', and those of a field or a payload whose type is given (T-0798).
+    pub(super) fn note_default_ctors(&mut self, span: Span, t: &Ty, depth: usize) {
+        // A type cannot hold itself inline; the bound only keeps a mistake from looping.
+        if depth > 32 {
+            return;
+        }
+        if let (Some(index), Ty::Named { sym, .. }) = (default_ctor(self.cx, t, self.self_ty), t) {
+            let Some(sig) = self.cx.table.struct_sig(*sym) else { return };
+            let sig = sig.ctors[index].clone();
+            let name = self.cx.res.symbol(*sym).name.clone();
+            return self.note_main_thread_call(span, &sig, &name);
+        }
+        let parts = match t {
+            Ty::Array { elem, .. } => vec![elem.as_ref().clone()],
+            Ty::Tuple(parts) => parts.clone(),
+            Ty::Named { sym, args } => match self.cx.table.get(*sym) {
+                Some(ItemSig::Struct(s)) if !self.cx.is_prelude_handle(*sym) => {
+                    // A default written, or one the checker wrote, is held to this itself.
+                    let types = self.cx.table.field_types(*sym, args, &s.fields);
+                    let own = |f: &crate::FieldSig| {
+                        !f.has_default && !has_default_built(self.cx, &f.ty, Some(*sym))
+                    };
+                    s.fields.iter().zip(types).filter(|(f, _)| own(f)).map(|(_, t)| t).collect()
+                }
+                Some(ItemSig::Union { variants, .. }) => variants
+                    .first()
+                    .map_or(Vec::new(), |v| self.cx.table.payload_types(*sym, args, v)),
+                _ => return,
+            },
+            _ => return,
+        };
+        for p in &parts {
+            self.note_default_ctors(span, p, depth + 1);
+        }
+    }
+
     /// A value made here, or taken by value, that runs a `#[main_thread]` drop when it
     /// dies: wherever it is made or kept, it must die on the main thread (spec §22.5).
     pub(super) fn note_main_thread_value(&mut self, span: Span, ty: &Ty) {

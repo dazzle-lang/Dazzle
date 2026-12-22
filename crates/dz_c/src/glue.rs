@@ -546,25 +546,8 @@ impl<'a> Gen<'a> {
                 let f = self.union_default_fn(*sym, args);
                 Expr::call(f, vec![])
             }
-            // An element that is not zero at its default, a struct or a location, is set one
-            // by one.
-            Ty::Array { len, elem }
-                if matches!(&**elem, Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation))
-                    || matches!(&**elem, Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Struct(_)))) =>
-            {
-                let c = self.c_ty(t);
-                let e = self.default_value(elem);
-                let name = format!("dz_default__{}", self.mangle(t));
-                if self.helpers.insert(name.clone()) {
-                    let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
-                    let _ = write!(
-                        self.helper_defs,
-                        "static {c} {name}(void) {{\n    {c} v;\n    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {}; }}\n    return v;\n}}\n\n",
-                        e.text()
-                    );
-                }
-                Expr::call(name, vec![])
-            }
+            Ty::Array { .. } if !self.default_is_zero(t) => self.default_parts(t, None),
+            Ty::Tuple(_) if !self.default_is_zero(t) => self.default_parts(t, None),
             // An array is a struct holding a C array, `{ int64_t v[10]; }`: zero is `{ { 0 }
             // }`, since gcc's `-Wmissing-braces` (in `-Wall`) takes `{ 0 }` for the
             // array's first element.
@@ -577,6 +560,153 @@ impl<'a> Gen<'a> {
                 Expr::Compound(c, vec![])
             }
         }
+    }
+
+    /// A `t` as `let x: T` builds it (spec §6.2): by its constructor that takes no arguments
+    /// where it has one, which [`Self::default_value`], what such a constructor starts from,
+    /// does not run. What is a part of a value at its default is built here (T-0798). In
+    /// `placement`, C text for a `^mut Allocator`, where it takes one; the heap's when `None`.
+    pub fn default_built(&mut self, t: &Ty, placement: Option<&str>) -> Expr {
+        match t {
+            Ty::Array { .. } | Ty::Tuple(_) if !self.default_is_zero(t) => {
+                self.default_parts(t, placement)
+            }
+            Ty::Named { sym, args } => {
+                if let Some(e) = self.default_ctor_call(*sym, args, placement) {
+                    return e;
+                }
+                match placement {
+                    Some(p)
+                        if self.foreign_c_name(*sym).is_none()
+                            && self.wrapped(*sym).is_none()
+                            && self.defaults_take_placement(*sym, &[]) =>
+                    {
+                        let f = self.default_except_in(*sym, args, &[], true);
+                        Expr::call(f, vec![Expr::raw(p)])
+                    }
+                    _ => self.default_value(t),
+                }
+            }
+            _ => self.default_value(t),
+        }
+    }
+
+    /// The constructor `sym` is default-built through, by its index, as `dz_check`'s
+    /// `default_ctor` picks it: the program's own checks have judged that it is visible.
+    pub(crate) fn default_ctor(&self, sym: SymbolId) -> Option<usize> {
+        let sig = self.table.struct_sig(sym)?;
+        let s = self.res.symbol(sym);
+        // A handle is `null` at its default (spec §14.5), and a C++ class C++'s to make.
+        let handle = s.module == self.res.prelude && matches!(&*s.name, "Box" | "Rc" | "Weak");
+        if sig.is_union || handle || self.ws.module(s.module).foreign.is_some() {
+            return None;
+        }
+        let first = |public: bool| {
+            sig.ctors
+                .iter()
+                .position(|c| c.required() == 0 && (!public || c.vis == dz_ast::Vis::Public))
+        };
+        first(true).or_else(|| first(false))
+    }
+
+    fn default_ctor_call(
+        &mut self,
+        sym: SymbolId,
+        args: &[Ty],
+        placement: Option<&str>,
+    ) -> Option<Expr> {
+        let index = self.default_ctor(sym)?;
+        let member = BodyOwner::Ctor { owner: sym, index };
+        let ctor = self.member_name(sym, args, &member, &format!("new{index}"))?;
+        let body = self.member_body(sym, args, &member)?;
+        let name = if body.param_defaults.is_empty() {
+            ctor
+        } else {
+            // Its parameters' defaults are the program's expressions, so the call is lowered
+            // as a body of its own, which is asked for by name.
+            let name = format!("{ctor}__made");
+            if self.value_fns.insert(name.clone()) {
+                let made = dz_check::lift::made_body(&body, Ty::Named { sym, args: args.to_vec() });
+                let what = Self::what(&member, &[args, &[]]);
+                self.request(name.clone(), what, made);
+            }
+            name
+        };
+        let at = match placement {
+            Some(p) if self.named_takes_result(&name) => vec![Expr::raw(p)],
+            _ => self.heap_args(&name),
+        };
+        Some(Expr::call(name, at))
+    }
+
+    /// Whether every byte of a `t` at its default is zero.
+    fn default_is_zero(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation) => false,
+            Ty::Array { elem, .. } => self.default_is_zero(elem),
+            Ty::Tuple(parts) => parts.iter().all(|p| self.default_is_zero(p)),
+            Ty::Named { sym, args } => match self.table.get(*sym) {
+                Some(ItemSig::Struct(_)) => self.foreign_c_name(*sym).is_some(),
+                Some(ItemSig::Union { variants, .. }) => variants.first().map_or(true, |v| {
+                    v.carries.is_none()
+                        && !v.fields.iter().any(|f| f.has_default)
+                        && self
+                            .table
+                            .payload_types(*sym, args, v)
+                            .iter()
+                            .all(|p| self.default_is_zero(p))
+                }),
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    /// `dz_default__t()` for an array or a tuple with a part that is not zero at its default:
+    /// each such part is built as a value of its own is. `dz_default__t__in(at)` builds them in
+    /// a placement.
+    fn default_parts(&mut self, t: &Ty, placement: Option<&str>) -> Expr {
+        let mut name = format!("dz_default__{}", self.mangle(t));
+        if placement.is_some() {
+            name.push_str("__in");
+        }
+        if self.helpers.insert(name.clone()) {
+            let c = self.c_ty(t);
+            let (param, at) = match placement {
+                Some(_) => {
+                    let alloc = self.allocator_ptr();
+                    (format!("DZ_UNUSED {} dz_result", self.c_ty(&alloc)), Some("dz_result"))
+                }
+                None => ("void".to_owned(), None),
+            };
+            let mut body = format!("    {c} v;\n");
+            match t {
+                Ty::Array { len, elem } => {
+                    let e = self.default_built(elem, at);
+                    let _ = writeln!(
+                        body,
+                        "    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {}; }}",
+                        e.text()
+                    );
+                }
+                Ty::Tuple(parts) => {
+                    body.push_str("    memset(&v, 0, sizeof v);\n");
+                    for (i, p) in parts.iter().enumerate() {
+                        let e = self.default_built(p, at);
+                        if !is_zero(&e) {
+                            let _ = writeln!(body, "    v.v{i} = {};", e.text());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            let _ = writeln!(self.helper_protos, "static {c} {name}({param});");
+            let _ = write!(
+                self.helper_defs,
+                "static {c} {name}({param}) {{\n{body}    return v;\n}}\n\n"
+            );
+        }
+        Expr::call(name, placement.map(Expr::raw).into_iter().collect())
     }
 
     /// `dz_default__T()`: a struct with every field at its default.
@@ -711,7 +841,7 @@ impl<'a> Gen<'a> {
         let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n    v.tag = 0;\n");
         if let Some(first) = variants.first().cloned() {
             if let Some(carried) = first.carries {
-                let d = self.default_value(&Ty::plain(carried));
+                let d = self.default_built(&Ty::plain(carried), None);
                 let _ = writeln!(body, "    v.u.v0 = {};", d.text());
             } else {
                 for (i, f) in first.fields.iter().enumerate() {
@@ -859,7 +989,7 @@ impl<'a> Gen<'a> {
             }
         }
         let ft = self.table.payload_types(owner, args, &v)[index].clone();
-        self.default_value(&ft)
+        self.default_built(&ft, None)
     }
 
     /// Field `index` of `sym` at its default: the initialiser written for it, or its type's.
@@ -921,7 +1051,7 @@ impl<'a> Gen<'a> {
             }
         }
         let ft = self.table.field_types(sym, args, &s.fields)[index].clone();
-        self.default_value(&ft)
+        self.default_built(&ft, None)
     }
 
     /// The function that resets a moved-from `t` in place (spec §6.4, D-0116), or `None`

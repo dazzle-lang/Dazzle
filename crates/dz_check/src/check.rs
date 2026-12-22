@@ -52,7 +52,7 @@ use self::conformance::{check_impl, check_overrides, report_duplicate_methods};
 use self::decls::function_body;
 pub(crate) use self::decls::item;
 use self::format::format_literal;
-use self::function::{default_ctor, warn_saved_references};
+use self::function::{default_ctor, has_default_built, warn_saved_references};
 use self::generics::{instantiate_self, pointee, spread, unify, value_params};
 use self::literals::{default_literal, literals_only, report_untyped_past_default, untyped_int};
 use self::or_clause::fallible_result;
@@ -492,6 +492,21 @@ impl<'a, 'c> Body<'a, 'c> {
         // `take` leaves behind stays in the home of what it empties (T-0566).
         if let Ty::Param(_) = t {
             return Some(self.hir.expr(span, t.clone(), hir::ExprKind::Defaults));
+        }
+        // A tuple's parts are each built as a `let` of their type is (T-0798), and one that
+        // is plain is its zero.
+        if let Ty::Tuple(parts) = t {
+            if !has_default_built(self.cx, t, self.self_ty) {
+                return None;
+            }
+            let mut vals = Vec::with_capacity(parts.len());
+            for p in parts {
+                vals.push(match self.default_built(p, span) {
+                    Some(c) => c.id,
+                    None => self.hir.expr(span, p.clone(), hir::ExprKind::Defaults).id,
+                });
+            }
+            return Some(self.hir.expr(span, t.clone(), hir::ExprKind::Tuple(vals)));
         }
         let Ty::Named { sym, args } = t else { return None };
         let Some(index) = default_ctor(self.cx, t, self.self_ty) else {

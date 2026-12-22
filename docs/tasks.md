@@ -480,13 +480,12 @@ milestones' open tasks come after.
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (12 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (11 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 - **[T-0794](tasks/T-0794-call-can-free-through-rc-what.md)** A call can free, through an `Rc`, what one of its own arguments views · bug, ownership
 - **[T-0795](tasks/T-0795-what-drop-frees-through-handle-not.md)** What a `drop` frees through a handle is not counted where values are dropped · bug, ownership
 - **[T-0796](tasks/T-0796-program-code-that-std-calls-back.md)** Program code that `std` calls back is not counted either · bug, ownership
-- **[T-0798](tasks/T-0798-default-tuple-array-string-all-zeros.md)** The default of a tuple, and of an array of `String`, is all zeros · bug, codegen
 - **[T-0808](tasks/T-0808-some-temporaries-are-never-dropped.md)** Some temporaries are never dropped · bug, codegen
 - **[T-0809](tasks/T-0809-early-exit-in-middle-expression-loses.md)** An early exit in the middle of an expression loses values already moved in · bug, codegen
 - **[T-0816](tasks/T-0816-asking-whether-optional-none-counts-as.md)** Asking whether an optional is `none` counts as moving it · bug, flow
@@ -514,11 +513,12 @@ milestones' open tasks come after.
 - **[T-0824](tasks/T-0824-after-c-header-changes-program-own.md)** After a C header changes, the program's own C is not compiled again · bug, build
 - **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
-## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (3 open)
+## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (4 open)
 
 - **[T-0811](tasks/T-0811-default-given-optional-field-lost.md)** A default given to an optional field is lost · bug, checker
 - **[T-0812](tasks/T-0812-number-given-optional-does-not-take.md)** A number given to an optional does not take its type · bug, checker
 - **[T-0842](tasks/T-0842-complete-switch-over-enum-with-two.md)** A complete `switch` over an enum with two names for one value cannot be written · bug, codegen
+- **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (14 open)
 

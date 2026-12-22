@@ -74,7 +74,10 @@ binds the reference first (§6.7).
 takes no arguments.** `let x: T`, and a field written with no `= …`, run that constructor
 with its parameters at their defaults, as `T()` would, and are placed where that call would
 be (§14.6). So a field `items: List<u8>` means `items: List<u8> = List<u8>()`. A type without
-constructors is built from its fields' defaults, as `T{}` would be. (D-0115)
+constructors is built from its fields' defaults, as `T{}` would be, and a tuple or an array
+from its parts', each built as a `let` of its type is: `let p: (String, [2]Counter)` runs
+`Counter()` twice. So are a field of a type parameter, a variant's payload and what `resize`
+adds to a list. (D-0115)
 
 **A generic body is checked once**, so its `let x: T` is a demand on each instance: a type
 argument with no default there is `DZ0590` at that `let`, naming the instance.

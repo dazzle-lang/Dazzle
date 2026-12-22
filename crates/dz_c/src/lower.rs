@@ -1644,14 +1644,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(sym) = self.g.res.lookup(self.g.res.prelude, "ScopeArena") else { return };
         let ty = Ty::Named { sym, args: Vec::new() };
         let c = self.g.c_ty(&ty);
-        let v = match self.no_argument_ctor(&ty) {
-            Some(f) => {
-                // Built on the heap: nothing places a value made at its defaults.
-                let heap = self.g.heap_args(&f);
-                Expr::call(f, heap)
-            }
-            None => self.g.default_value(&ty),
-        };
+        // Built on the heap: nothing places a value made at its defaults.
+        let v = self.g.default_built(&ty, None);
         let name = region_name(id);
         self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
         // The region's site, a hash of where its block starts, by which
@@ -1940,14 +1934,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             // `let x: T` runs the constructor with no arguments, when `T` has one
             // (spec §7.2).
             None => {
-                let v = match self.no_argument_ctor(&lt) {
-                    Some(f) => {
-                        // Built on the heap: nothing places a value made at its defaults.
-                        let heap = self.g.heap_args(&f);
-                        Expr::call(f, heap)
-                    }
-                    None => self.g.default_value(&lt),
-                };
+                // Built on the heap: nothing places a value made at its defaults.
+                let v = self.g.default_built(&lt, None);
                 self.bind_local(nrv, c, &name, v);
             }
         }
@@ -2259,20 +2247,23 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     /// The C function of `t`'s constructor that takes no arguments, if it declares one.
-    fn no_argument_ctor(&mut self, t: &Ty) -> Option<String> {
-        let Ty::Named { sym, args } = t else { return None };
-        let index =
-            self.g.table.struct_sig(*sym)?.ctors.iter().position(|c| c.params.is_empty())?;
-        let member = BodyOwner::Ctor { owner: *sym, index };
-        self.g.member_name(*sym, args, &member, &format!("new{index}"))
-    }
-
     /// `let x: T` in an instance, `T` now `ty` (T-0566): built as `let x: U` is where `U` is
     /// written (`dz_check`'s `default_built`), by the constructor that needs no argument, its
     /// defaults given, or as a literal of its fields' defaults; in the placement chosen for
     /// `e`, which an instance whose type keeps no allocator leaves unused.
     fn defaults(&mut self, e: ExprId, ty: &Ty) -> Expr {
-        let Ty::Named { sym, args } = ty else { return self.g.default_value(ty) };
+        let Ty::Named { sym, args } = ty else {
+            if !matches!(ty, Ty::Tuple(_) | Ty::Array { .. }) {
+                return self.g.default_value(ty);
+            }
+            // Its parts are built in the placement chosen for the whole.
+            let placed = self.placement.and_then(|p| p.placed(e)).is_some();
+            let at = placed.then(|| {
+                let p = self.call_placement(e);
+                if p.is_simple() { p } else { self.temp_of(&self.g.allocator_ptr(), p) }.text()
+            });
+            return self.g.default_built(ty, at.as_deref());
+        };
         let (sym, args) = (*sym, args.clone());
         let Some(sig) = self.g.table.struct_sig(sym).cloned() else {
             return self.g.default_value(ty);
@@ -2281,12 +2272,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if sig.is_union || foreign {
             return self.g.default_value(ty);
         }
-        let ctor = sig
-            .ctors
-            .iter()
-            .position(|c| c.required() == 0 && c.vis == dz_ast::Vis::Public)
-            .or_else(|| sig.ctors.iter().position(|c| c.required() == 0));
-        if let Some(index) = ctor {
+        if let Some(index) = self.g.default_ctor(sym) {
             let member = BodyOwner::Ctor { owner: sym, index };
             let fname = self.g.member_name(sym, &args, &member, &format!("new{index}"));
             let body = self.g.member_body(sym, &args, &member);
@@ -2307,7 +2293,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 self.call_span = outer;
                 if self.g.takes_result(&b.owner) {
-                    let p = self.call_placement(e);
+                    // `T__new0__made` hands on the placement it is given.
+                    let made = self.value_body && self.body.owner == b.owner;
+                    let p = if made { Expr::raw(RESULT_PLACEMENT) } else { self.call_placement(e) };
                     vals.push(p);
                 }
                 return Expr::call(fname, vals);
@@ -6644,7 +6632,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 "construct" => {
                     let v = match args.get(1) {
                         Some(&v) => self.expr(v),
-                        None => self.g.default_value(&ty),
+                        None => self.g.default_built(&ty, None),
                     };
                     self.push(Stmt::Assign { place, op: "=", value: v });
                     return Expr::raw("0");

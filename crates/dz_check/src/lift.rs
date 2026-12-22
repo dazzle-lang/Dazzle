@@ -62,6 +62,15 @@ pub fn value_body(body: &Body, e: ExprId) -> Body {
     b
 }
 
+/// A body of `ctor`'s own that is one `t` at its defaults: the constructor called with its
+/// parameters at theirs, which the C asks for where no expression of the program builds it.
+pub fn made_body(ctor: &Body, t: Ty) -> Body {
+    let mut b = ctor.clone();
+    let e = ExprId(b.exprs.len() as u32);
+    b.exprs.push(Expr { span: b.span, ty: t, kind: ExprKind::Defaults });
+    value_body(&b, e)
+}
+
 /// The body of the parameter's default `e`, one of `body.param_defaults`. An array, or a
 /// reference to one, where the parameter is a slice is converted there, where the array is.
 pub fn default_body(body: &Body, e: ExprId) -> Body {

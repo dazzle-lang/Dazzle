@@ -257,6 +257,7 @@ impl Body<'_, '_> {
                         }
                         // Built by the constructor that takes no arguments, when it has one.
                         let init = self.default_built(d, l.pat.span).map(|c| c.id);
+                        self.note_default_ctors(l.pat.span, d, 0);
                         (d.clone(), init)
                     }
                     (None, Some(init)) => {

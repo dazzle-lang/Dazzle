@@ -1,0 +1,128 @@
+// What a tuple, an array, a generic type's field and a union's payload hold at their default
+// is built as `let x: T` is (spec §6.2, T-0798): a `String` there grows, a struct has the
+// defaults it declares, and a constructor with no arguments runs.
+
+struct Named {
+    pub n: i32 = 7
+    pub text: String = String("seven")
+}
+
+struct Made {
+    pub n: i32
+    pub items: List<i32>
+
+    pub Made() {
+        self.n = 9
+    }
+}
+
+/// Its constructor's parameter has a default, so it is called with none.
+struct Stepped {
+    pub by: i32
+
+    pub Stepped(by: i32 = 5) {
+        self.by = by
+    }
+}
+
+struct Holds {
+    pub pair: (String, i32)
+    pub names: [2]String
+    pub other: i32 = 2
+}
+
+struct Generic<T> {
+    pub value: T
+    pub pair: (T, i32)
+    pub both: [2]T
+}
+
+union First {
+    Pair { of: (String, Stepped), made: Made }
+    None {}
+}
+
+const LONG: const &str = "a longer text that goes to the heap for sure, yes"
+
+fn tuples() {
+    let mut p: (String, i32)
+    p.0.push_str(LONG)
+    println!("{} {}", p.0.len(), p.1)
+
+    let mut q: (List<i32>, HashMap<i32, i32>, Named, Made, Stepped)
+    q.0.push(1)
+    q.1.insert(3, 4)
+    q.3.items.push(1)
+    println!("{} {} {} {} {} {}", q.0.len(), q.1.len(), q.2.n, q.2.text, q.3.n, q.4.by)
+
+    let mut deep: (i32, (Named, [2]String))
+    let inner = &mut deep.1
+    inner.1[1].push_str(LONG)
+    println!("{} {}", inner.0.n, inner.1[1].len())
+}
+
+fn arrays() {
+    let mut s: [2]String
+    s[1].push_str(LONG)
+    println!("{} {}", s[0].len(), s[1].len())
+    let mut m: [2]Made
+    m[1].items.push(3)
+    println!("{} {} {}", m[0].n, m[1].n, m[1].items.len())
+    let mut t: [3](Stepped, String)
+    t[2].1.push_str(LONG)
+    println!("{} {}", t[2].0.by, t[2].1.len())
+    let u: [2]First
+    show(&u[1])
+}
+
+fn fields() {
+    let mut h = Holds{ other: 1 }
+    h.pair.0.push_str(LONG)
+    h.names[1].push_str(LONG)
+    println!("{} {} {}", h.pair.0.len(), h.names[1].len(), h.other)
+    let g: Generic<Stepped>
+    let both = &g.both
+    println!("{} {} {}", g.value.by, g.pair.0.by, both[1].by)
+    let mut w: Generic<String>
+    w.pair.0.push_str(LONG)
+    println!("{}", w.pair.0.len())
+}
+
+fn show(f: &First) {
+    switch f {
+        case Pair(&p) { println!("{} {} {}", p.of.0.len(), p.of.1.by, p.made.n) }
+        case None { println!("none") }
+    }
+}
+
+fn emptied() {
+    let mut p = (String("x"), Stepped(1))
+    let was = take(&mut p)
+    p.0.push_str(LONG)
+    println!("{} {} {} {}", was.0, was.1.by, p.0.len(), p.1.by)
+    let mut s = [String("a"), String("b")]
+    let old = take(&mut s)
+    s[0].push_str(LONG)
+    println!("{} {}", old[1], s[0].len())
+}
+
+fn resized() {
+    let mut xs = List<(String, Stepped)>()
+    xs.resize(3)
+    xs[1].0.push_str(LONG)
+    println!("{} {}", xs[1].0.len(), xs[2].1.by)
+    let mut ys = List<Made>()
+    ys.resize(2)
+    ys[1].items.push(4)
+    println!("{} {}", ys[0].n, ys[1].items.len())
+}
+
+fn main() {
+    tuples()
+    arrays()
+    fields()
+    let f: First
+    show(&f)
+    emptied()
+    resized()
+}

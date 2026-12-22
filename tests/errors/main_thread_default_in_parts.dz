@@ -1,0 +1,56 @@
+// expect: DZ0592, DZ0592, DZ0592, DZ0592
+//
+// A constructor of the main thread runs for each element of an array built at its default,
+// for a tuple's part, a generic type's field and a payload, as `let w: Window` runs it (spec
+// §6.2, §22.5; T-0798), so a function that builds one says so too.
+
+static OPEN: i32 = 1
+
+struct Window {
+    pub n: i32
+
+    #[main_thread]
+    pub Window() {
+        self.n = OPEN
+    }
+}
+
+struct Of<T> {
+    pub value: T
+}
+
+union Shown {
+    One { of: Window }
+    None {}
+}
+
+fn array() -> i32 {
+    let w: [2]Window
+    return w[0].n
+}
+
+fn tuple() -> i32 {
+    let w: (Window, i32)
+    return w.0.n
+}
+
+fn generic() -> i32 {
+    let w: Of<Window>
+    return w.value.n
+}
+
+fn payload() {
+    let _w: Shown
+}
+
+#[main_thread]
+fn said() -> i32 {
+    let w: [2]Window
+    return w[1].n
+}
+
+#[main_thread]
+fn main() {
+    println!("{} {} {} {}", array(), tuple(), generic(), said())
+    payload()
+}

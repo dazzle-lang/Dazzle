@@ -358,8 +358,7 @@ fn check_member(
                     // a default of its own, written by the compiler, `items: List<u8> =
                     // List<u8>()`, placed as a written one is.
                     let t = cx.table.struct_sig(sym).map(|s| s.fields[index].ty.clone());
-                    let built =
-                        |t: &Ty| default_ctor(cx, t, Some(sym)).is_some() || default_literal(cx, t);
+                    let built = |t: &Ty| has_default_built(cx, t, Some(sym));
                     if let Some(t) = t.filter(built) {
                         let owner = BodyOwner::FieldDefault { owner: sym, index };
                         let mut body = Body::new(cx, Some(sym), Ty::Void, owner, f.ty.span);
