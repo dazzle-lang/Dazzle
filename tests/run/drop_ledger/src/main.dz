@@ -1,9 +1,9 @@
 // Every value made must be dropped once. `Loud` counts both; each `t_` function puts values in
-// one kind of place, and the counts are compared after it. Written for the audit of
-// 2026-12-22 (TEST-02). On that day 26 of 168 said WRONG: AUD-02, AUD-25 and AUD-26.
-// Run it as `src/main.dz` of a project with `std = { open = true }`: docs/testing.md.
+// one kind of place, and the counts are compared after it: a line saying WRONG is a leak or a
+// value dropped twice. Written for the audit of 2026-12-22 (TEST-02), when 26 of 168 said so.
 
 static RIGHT: Atomic<i32> = Atomic<i32>(0)
+
 static WRONG: Atomic<i32> = Atomic<i32>(0)
 
 fn tally(name: const &str) {
@@ -18,90 +18,266 @@ fn tally(name: const &str) {
 }
 
 static MADE: Atomic<i32> = Atomic<i32>(0)
+
 static GONE: Atomic<i32> = Atomic<i32>(0)
-struct Loud { pub s: String }
-impl Drop for Loud { fn drop(&mut self) { if s.byte_len() != 0 { GONE.add(1) } } }
-impl Clone for Loud { fn clone(&mut self, other: &Self) { s = other.s.clone()
-        MADE.add(1) } }
-impl Eq for Loud { fn eq(&self, rhs: &Self) -> bool { return s == rhs.s } }
-impl Hash for Loud { fn hash(&self) -> u64 { return s.hash() } }
-impl Ord for Loud { fn cmp(&self, rhs: &Self) -> Ordering { return s.cmp(&rhs.s) } }
-impl Add for Loud { type Output = Loud
-    fn add(&self, rhs: Self) -> Loud { return mk((s.byte_len() + rhs.s.byte_len()) as i32) } }
-impl Format for Loud { fn format(&self, f: &mut Formatter) { f.write_str(s.as_str()) } }
+
+struct Loud {
+    pub s: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if s.byte_len() != 0 {
+            GONE.add(1)
+        }
+    }
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Self) {
+        s = other.s.clone()
+        MADE.add(1)
+    }
+}
+
+impl Eq for Loud {
+    fn eq(&self, rhs: &Self) -> bool {
+        return s == rhs.s
+    }
+}
+
+impl Hash for Loud {
+    fn hash(&self) -> u64 {
+        return s.hash()
+    }
+}
+
+impl Ord for Loud {
+    fn cmp(&self, rhs: &Self) -> Ordering {
+        return s.cmp(&rhs.s)
+    }
+}
+
+impl Add for Loud {
+    type Output = Loud
+    fn add(&self, rhs: Self) -> Loud {
+        return mk((s.byte_len() + rhs.s.byte_len()) as i32)
+    }
+}
+
+impl Format for Loud {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(s.as_str())
+    }
+}
+
 fn mk(i: i32) -> Loud {
     MADE.add(1)
     return Loud{ s: format!("v{}", i) }
 }
-struct Dflt { pub a: Loud = mk(8)
-    pub n: i32 = 1 }
-struct Gen { pub i: i32
-    pub n: i32 }
-trait Maker { fn make(&self, i: i32) -> Loud
+
+struct Dflt {
+    pub a: Loud = mk(8)
+    pub n: i32 = 1
+}
+
+struct Gen {
+    pub i: i32
+    pub n: i32
+}
+
+trait Maker {
+    fn make(&self, i: i32) -> Loud
     fn eat(&self, l: Loud) -> i32
-    fn twice(&self, l: Loud) -> i32 { return self.eat(l) + self.eat(self.make(1)) } }
-struct M1 { pub k: i32 }
-impl Maker for M1 { fn make(&self, i: i32) -> Loud { return mk(i + k) }
-    fn eat(&self, l: Loud) -> i32 { return l.s.byte_len() as i32 } }
-fn many(xs: ..Loud) -> i32 { return xs.len as i32 }
-fn dflt(a: Loud = mk(9), n: i32 = 2) -> i32 { return n + a.s.byte_len() as i32 }
-fn give() -> Loud? { return mk(1) }
-fn none_() -> Loud? { return none }
-fn apply(f: view fn(i32) -> Loud) -> i32 { return f(3).s.byte_len() as i32 }
-fn keep3(l: &Loud) -> bool { return l.s.byte_len() == 2 && l.s.as_str() != "v3" }
-struct Ct { pub a: Loud
+    fn twice(&self, l: Loud) -> i32 {
+        return self.eat(l) + self.eat(self.make(1))
+    }
+}
+
+struct M1 {
+    pub k: i32
+}
+
+impl Maker for M1 {
+    fn make(&self, i: i32) -> Loud {
+        return mk(i + k)
+    }
+    fn eat(&self, l: Loud) -> i32 {
+        return l.s.byte_len() as i32
+    }
+}
+
+fn many(xs: ..Loud) -> i32 {
+    return xs.len as i32
+}
+
+fn dflt(a: Loud = mk(9), n: i32 = 2) -> i32 {
+    return n + a.s.byte_len() as i32
+}
+
+fn give() -> Loud? {
+    return mk(1)
+}
+
+fn none_() -> Loud? {
+    return none
+}
+
+fn apply(f: view fn(i32) -> Loud) -> i32 {
+    return f(3).s.byte_len() as i32
+}
+
+fn keep3(l: &Loud) -> bool {
+    return l.s.byte_len() == 2 && l.s.as_str() != "v3"
+}
+
+struct Ct {
+    pub a: Loud
     pub b: Loud
-    pub Ct(x: Loud, y: Loud) { a = x
-        b = y } }
-struct Cu { pub n: i32
-    pub Cu(x: Loud) { n = x.s.byte_len() as i32 } }
-struct Kp { pub a: Loud }
+    pub Ct(x: Loud, y: Loud) {
+        a = x
+        b = y
+    }
+}
+
+struct Cu {
+    pub n: i32
+    pub Cu(x: Loud) {
+        n = x.s.byte_len() as i32
+    }
+}
+
+struct Kp {
+    pub a: Loud
+}
+
 static KEEP: Kp = Kp{}
-fn worker(l: Loud) { let _n = l.s.byte_len() }
-fn all<..A>(args: ..A) -> i32 { return countof(A) as i32 }
-fn fwd<..A>(args: ..A) -> i32 { return all(..args) }
-fn same<T>(a: T) -> T in a@home { return a }
-fn feed(f: view fn(Loud) -> i32) -> i32 { return f(mk(1)) + f(mk(2)) }
-fn eatl(l: Loud) -> i32 { return l.s.byte_len() as i32 }
-fn risky(i: i32) !-> i32 { let _a = mk(1)
+
+fn worker(l: Loud) {
+    let _n = l.s.byte_len()
+}
+
+fn all<..A>(args: ..A) -> i32 {
+    return countof(A) as i32
+}
+
+fn fwd<..A>(args: ..A) -> i32 {
+    return all(..args)
+}
+
+fn same<T>(a: T) -> T in a@home {
+    return a
+}
+
+fn feed(f: view fn(Loud) -> i32) -> i32 {
+    return f(mk(1)) + f(mk(2))
+}
+
+fn eatl(l: Loud) -> i32 {
+    return l.s.byte_len() as i32
+}
+
+fn risky(i: i32) !-> i32 {
+    let _a = mk(1)
     let _b = mk(2)
-    if i == 0 { return error("bad {}", i) }
-    return 3 }
-fn sw(i: i32) -> i32 { let a = mk(i)
-    switch i { case 1 { return eatl(a) } case 2 { let _b = mk(3)
-            return 1 } default { return a.s.byte_len() as i32 } } }
-struct Os { pub o: Loud? }
-fn early() -> usize { if let &x = give() { return x.s.byte_len() }
-    return 0 }
-fn mklist() -> List<Loud> { let mut xs = List<Loud>()
+    if i == 0 {
+        return error("bad {}", i)
+    }
+    return 3
+}
+
+fn sw(i: i32) -> i32 {
+    let a = mk(i)
+    switch i {
+        case 1 {
+            return eatl(a)
+        }
+        case 2 {
+            let _b = mk(3)
+            return 1
+        }
+        default {
+            return a.s.byte_len() as i32
+        }
+    }
+}
+
+struct Os {
+    pub o: Loud?
+}
+
+fn early() -> usize {
+    if let &x = give() {
+        return x.s.byte_len()
+    }
+    return 0
+}
+
+fn mklist() -> List<Loud> {
+    let mut xs = List<Loud>()
     xs.push(mk(1))
     xs.push(mk(2))
-    return xs }
-fn two() -> (Loud, Loud) { return (mk(1), mk(2)) }
-union Uu { A { l: Loud }
-    B { x: i32
-        l: Loud }
-    C {} }
+    return xs
+}
 
-struct Two { pub a: Loud
-    pub b: Loud }
-struct Deep { pub t: Two
-    pub c: Loud }
+fn two() -> (Loud, Loud) {
+    return (mk(1), mk(2))
+}
+
+union Uu {
+    A { l: Loud }
+    B { x: i32, l: Loud }
+    C {}
+}
+
+struct Two {
+    pub a: Loud
+    pub b: Loud
+}
+
+struct Deep {
+    pub t: Two
+    pub c: Loud
+}
+
 fn opt(i: i32) -> Loud? {
-    if i % 2 == 0 { return none }
+    if i % 2 == 0 {
+        return none
+    }
     return mk(i)
 }
+
 fn fails(i: i32) !-> Loud {
-    if i % 2 == 0 { return error("no") }
+    if i % 2 == 0 {
+        return error("no")
+    }
     return mk(i)
 }
-fn one(a: Loud) -> i32 { return a.s.byte_len() as i32 }
-fn use2(a: Loud, b: Loud) -> i32 { return (a.s.byte_len() + b.s.byte_len()) as i32 }
-fn make2(a: Loud, b: Loud) -> Two in (a@home, b@home) { return Two{ a: a, b: b } }
-struct Bag { pub items: List<Loud>
-    pub fn put(&mut self, a: Loud, b: Loud) -> i32 kills self.items@items sends a to self, b to self { items.push(a)
+
+fn one(a: Loud) -> i32 {
+    return a.s.byte_len() as i32
+}
+
+fn use2(a: Loud, b: Loud) -> i32 {
+    return (a.s.byte_len() + b.s.byte_len()) as i32
+}
+
+fn make2(a: Loud, b: Loud) -> Two in (a@home, b@home) {
+    return Two{ a: a, b: b }
+}
+
+struct Bag {
+    pub items: List<Loud>
+    pub fn put(
+        &mut self,
+        a: Loud,
+        b: Loud
+    ) -> i32 kills self.items@items sends a to self, b to self {
+        items.push(a)
         items.push(b)
-        return items.len() as i32 } }
+        return items.len() as i32
+    }
+}
 
 fn ret(c: i32) -> i32 {
     return use2(mk(1), opt(c) or return -1)
@@ -135,7 +311,7 @@ fn t_a_operator() {
     let _c = mk(1) + mk(2)
     let a = mk(3)
     let _d = a + mk(4)
-    let _e = (mk(5) + mk(6)) + mk(7)
+    let _e = mk(5) + mk(6) + mk(7)
 }
 
 fn t_a_compare() {
@@ -144,12 +320,20 @@ fn t_a_compare() {
 }
 
 fn t_a_iflet_value() {
-    if let x = give() { print!("") } else { print!("") }
-    if let _y = none_() { print!("") }
+    if let x = give() {
+        print!("")
+    } else {
+        print!("")
+    }
+    if let _y = none_() {
+        print!("")
+    }
 }
 
 fn t_a_iflet_ref() {
-    if let &x = give() { let _n = x.s.byte_len() }
+    if let &x = give() {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_a_or_value() {
@@ -185,7 +369,9 @@ fn t_a_closure_result() {
 
 fn t_a_list_ops() {
     let mut xs = List<Loud>()
-    for i in 0..8 { xs.push(mk(i)) }
+    for i in 0..8 {
+        xs.push(mk(i))
+    }
     xs.pop()
     xs.remove_at(0)
     xs.swap_remove_at(0)
@@ -200,7 +386,9 @@ fn t_a_list_ops() {
 
 fn t_a_list_retain() {
     let mut xs = List<Loud>()
-    for i in 0..8 { xs.push(mk(i)) }
+    for i in 0..8 {
+        xs.push(mk(i))
+    }
     xs.retain(keep3)
     xs.sort()
     xs.reverse()
@@ -225,9 +413,15 @@ fn t_a_set_dup() {
 
 fn t_a_deque() {
     let mut q = Deque<Loud>()
-    for i in 0..9 { q.push_back(mk(i)) }
-    for _i in 0..3 { q.pop_front() }
-    for i in 0..9 { q.push_front(mk(i)) }
+    for i in 0..9 {
+        q.push_back(mk(i))
+    }
+    for _i in 0..3 {
+        q.pop_front()
+    }
+    for i in 0..9 {
+        q.push_front(mk(i))
+    }
 }
 
 fn t_a_slot() {
@@ -240,7 +434,9 @@ fn t_a_slot() {
 
 fn t_a_heap() {
     let mut h = BinaryHeap<Loud>()
-    for i in 0..5 { h.push(mk(i)) }
+    for i in 0..5 {
+        h.push(mk(i))
+    }
     h.pop()
 }
 
@@ -252,8 +448,10 @@ fn t_a_channel_left() {
 }
 
 fn t_a_channel_dead() {
-    let tx = { let (t, _r) = channel<Loud>()
-        t }
+    let tx = {
+        let (t, _r) = channel<Loud>()
+        t
+    }
     let _b = tx.send(mk(1))
 }
 
@@ -274,7 +472,9 @@ fn t_a_replace_ignored() {
 
 fn t_a_reassign() {
     let mut x = mk(1)
-    for i in 0..3 { x = mk(i) }
+    for i in 0..3 {
+        x = mk(i)
+    }
     let mut o: Loud? = mk(4)
     o = mk(5)
     o = none
@@ -317,26 +517,55 @@ fn t_a_array() {
 }
 
 fn t_a_loop_break_value() {
-    for i in 0..5 { let v = mk(i)
-        if i == 2 { continue }
-        if i == 3 { break }
-        let _w = v }
+    for i in 0..5 {
+        let v = mk(i)
+        if i == 2 {
+            continue
+        }
+        if i == 3 {
+            break
+        }
+        let _w = v
+    }
 }
 
 fn t_a_while_cond() {
     let mut i = 0
-    while mk(i).s.byte_len() < 3 { i += 5 }
+    while mk(i).s.byte_len() < 3 {
+        i += 5
+    }
 }
 
 fn t_a_switch_value() {
     let k = 2
-    let _v = switch k { case 1 { mk(1) } case 2 { mk(2) } default { mk(3) } }
-    switch k { case 2 { let _x = mk(4) } default {} }
+    let _v = switch k {
+        case 1 {
+            mk(1)
+        }
+        case 2 {
+            mk(2)
+        }
+        default {
+            mk(3)
+        }
+    }
+    switch k {
+        case 2 {
+            let _x = mk(4)
+        }
+        default {}
+    }
 }
 
 fn t_a_if_value_unused() {
     let k = 2
-    let _v = if k == 1 { mk(1) } else if k == 2 { mk(2) } else { mk(3) }
+    let _v = if k == 1 {
+        mk(1)
+    } else if k == 2 {
+        mk(2)
+    } else {
+        mk(3)
+    }
 }
 
 fn t_a_struct_nested_move() {
@@ -356,8 +585,10 @@ fn t_a_generic_swap() {
 fn t_a_extend_append() {
     let mut a = List<Loud>()
     let mut b = List<Loud>()
-    for i in 0..4 { a.push(mk(i))
-        b.push(mk(i)) }
+    for i in 0..4 {
+        a.push(mk(i))
+        b.push(mk(i))
+    }
     a.append(&mut b)
     b.push(mk(1))
     a.resize(2)
@@ -390,41 +621,61 @@ fn t_b_lt_right_temp() {
 }
 
 fn t_b_if_lt_temps() {
-    if mk(1) < mk(2) { print!("") }
+    if mk(1) < mk(2) {
+        print!("")
+    }
 }
 
 fn t_b_iflet_ref_call() {
-    if let &x = give() { let _n = x.s.byte_len() }
+    if let &x = give() {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_call_else() {
-    if let &x = give() { let _n = x.s.byte_len() } else { print!("") }
+    if let &x = give() {
+        let _n = x.s.byte_len()
+    } else {
+        print!("")
+    }
 }
 
 fn t_b_iflet_mut_call() {
-    if let &mut x = give() { x.s.push_str("a") }
+    if let &mut x = give() {
+        x.s.push_str("a")
+    }
 }
 
 fn t_b_iflet_ref_field() {
-    if let &x = (Os{ o: mk(1) }).o { let _n = x.s.byte_len() }
+    if let &x = (Os{ o: mk(1) }).o {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_box() {
-    if let &x = Box<Loud>(mk(1)) { let _n = x.s.byte_len() }
+    if let &x = Box<Loud>(mk(1)) {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_rc() {
-    if let &x = Rc<Loud>(mk(1)) { let _n = x.s.byte_len() }
+    if let &x = Rc<Loud>(mk(1)) {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_weak() {
     let r = Rc<Loud>(mk(1))
-    if let &x = Weak<Loud>(&r) { let _n = x.s.byte_len() }
+    if let &x = Weak<Loud>(&r) {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_local() {
     let o = give()
-    if let &x = o { let _n = x.s.byte_len() }
+    if let &x = o {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_iflet_ref_return() {
@@ -432,15 +683,24 @@ fn t_b_iflet_ref_return() {
 }
 
 fn t_b_iflet_first() {
-    if let &x = mklist().first() { let _n = x.s.byte_len() }
+    if let &x = mklist().first() {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_switch_temp() {
-    switch (Uu::A{ l: mk(1) }) { case A(&a) { let _n = a.l.s.byte_len() } default {} }
+    switch (Uu::A{ l: mk(1) }) {
+        case A(&a) {
+            let _n = a.l.s.byte_len()
+        }
+        default {}
+    }
 }
 
 fn t_b_for_temp() {
-    for &x in mklist() { let _n = x.s.byte_len() }
+    for &x in mklist() {
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_clone_temp() {
@@ -474,8 +734,10 @@ fn t_b_method_temp() {
 
 fn t_b_while_let() {
     let mut xs = mklist()
-    loop { let x = xs.pop() or break
-        let _n = x.s.byte_len() }
+    loop {
+        let x = xs.pop() or break
+        let _n = x.s.byte_len()
+    }
 }
 
 fn t_b_index_temp() {
@@ -508,14 +770,18 @@ fn t_c_parallel_arg() {
 
 fn t_c_mutex() {
     let m = Mutex<Loud>(mk(1))
-    { let mut h = m.lock()
+    {
+        let mut h = m.lock()
         let v = h.get_mut()
-        v = mk(2) }
+        v = mk(2)
+    }
 }
 
 fn t_c_defer_() {
     let _x = mk(1)
-    defer { let _y = mk(2) }
+    defer {
+        let _y = mk(2)
+    }
     let _z = mk(3)
 }
 
@@ -547,8 +813,12 @@ fn t_c_take_field() {
 }
 
 fn t_c_result_err() {
-    let _a = risky(0) or { _e -> 5 }
-    let _b = risky(1) or { _e -> 5 }
+    let _a = risky(0) or { _e ->
+        5
+    }
+    let _b = risky(1) or { _e ->
+        5
+    }
 }
 
 fn t_c_list_swap() {
@@ -561,19 +831,30 @@ fn t_c_list_swap() {
 fn t_c_branch_move() {
     let k = MADE.load() + 2
     let a = mk(1)
-    if k == 1 { let _n = eatl(a) } else { let _n = eatl(mk(2)) }
+    if k == 1 {
+        let _n = eatl(a)
+    } else {
+        let _n = eatl(mk(2))
+    }
 }
 
 fn t_c_loop_move_break() {
     let a = mk(1)
-    loop { let _n = eatl(a)
-        break }
+    loop {
+        let _n = eatl(a)
+        break
+    }
 }
 
 fn t_c_switch_move() {
     let k = MADE.load() + 2
     let a = mk(1)
-    switch k { case 1 { let _n = eatl(a) } default {} }
+    switch k {
+        case 1 {
+            let _n = eatl(a)
+        }
+        default {}
+    }
 }
 
 fn t_c_or_move_none() {
@@ -589,26 +870,36 @@ fn t_c_or_move_some() {
 fn t_c_cond_field_move() {
     let k = MADE.load() + 2
     let d = Dflt{ a: mk(1) }
-    if k == 1 { let _n = eatl(d.a) }
+    if k == 1 {
+        let _n = eatl(d.a)
+    }
 }
 
 fn t_c_and_move() {
     let k = MADE.load() + 2
     let a = mk(1)
-    if k == 1 && eatl(a) > 0 { print!("") }
+    if k == 1 && eatl(a) > 0 {
+        print!("")
+    }
 }
 
 fn t_c_and_move_yes() {
     let k = MADE.load() + 1
     let a = mk(1)
-    if k == 1 && eatl(a) > 0 { print!("") }
+    if k == 1 && eatl(a) > 0 {
+        print!("")
+    }
 }
 
 fn t_c_pick_move() {
     let k = MADE.load() + 2
     let a = mk(1)
     let b = mk(2)
-    let _v = if k == 1 { a } else { b }
+    let _v = if k == 1 {
+        a
+    } else {
+        b
+    }
 }
 
 fn t_c_assign_self_fn() {
@@ -639,24 +930,36 @@ fn t_c_return_in_switch() {
 }
 
 fn t_c_nested_block_break() {
-    outer: for i in 0..3 { let _a = mk(i)
-        for k in 0..3 { let _b = mk(k)
-            if k == 1 { continue outer }
-            if i == 2 { break outer } } }
+    outer: for i in 0..3 {
+        let _a = mk(i)
+        for k in 0..3 {
+            let _b = mk(k)
+            if k == 1 {
+                continue outer
+            }
+            if i == 2 {
+                break outer
+            }
+        }
+    }
 }
 
 fn t_c_map_values() {
     let mut m = HashMap<i32, List<Loud>>()
     m.insert(1, mklist())
-    if let &mut v = m.get_mut(&1) { v.push(mk(3))
-        v.pop() }
+    if let &mut v = m.get_mut(&1) {
+        v.push(mk(3))
+        v.pop()
+    }
     m.insert(1, mklist())
 }
 
 fn t_c_box_field_assign() {
     let mut b = Box<Dflt>(Dflt{ a: mk(1) })
-    if let &mut d = b { d.a = mk(2)
-        d.a = mk(3) }
+    if let &mut d = b {
+        d.a = mk(2)
+        d.a = mk(3)
+    }
 }
 
 #[main_thread]
@@ -724,17 +1027,38 @@ fn t_x_call_in_literal(c: i32) {
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_if_value(c: i32) {
-    let _t = Two{ a: mk(1), b: if c == 0 { opt(c) or return } else { mk(3) } }
+    let _t = Two{
+        a: mk(1),
+        b: if c == 0 {
+            opt(c) or return
+        } else {
+            mk(3)
+        },
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_if_first(c: i32) {
-    let _t = Two{ a: if c == 0 { mk(1) } else { mk(2) }, b: opt(c) or return }
+    let _t = Two{
+        a: if c == 0 {
+            mk(1)
+        } else {
+            mk(2)
+        },
+        b: opt(c) or return,
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_if_first_deep(c: i32) {
-    let _t = Deep{ t: if c == 0 { Two{ a: mk(1), b: mk(2) } } else { Two{ a: mk(3), b: mk(4) } }, c: opt(c) or return }
+    let _t = Deep{
+        t: if c == 0 {
+            Two{ a: mk(1), b: mk(2) }
+        } else {
+            Two{ a: mk(3), b: mk(4) }
+        },
+        c: opt(c) or return,
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
@@ -749,28 +1073,46 @@ fn t_x_or_first_none(c: i32) {
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_fails_first(c: i32) {
-    let _t = Two{ a: fails(1) or mk(5), b: fails(c) or { return } }
+    let _t = Two{
+        a: fails(1) or mk(5),
+        b: fails(c) or {
+            return
+        },
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_or_block(c: i32) {
-    let _t = Two{ a: mk(1), b: opt(c) or { let _k = mk(9)
-        return } }
+    let _t = Two{
+        a: mk(1),
+        b: opt(c) or {
+            let _k = mk(9)
+            return
+        },
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_loop_continue(c: i32) {
-    for i in 0..4 { let _t = Two{ a: mk(1), b: opt(i + c) or continue } }
+    for i in 0..4 {
+        let _t = Two{ a: mk(1), b: opt(i + c) or continue }
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_loop_break(c: i32) {
-    for i in 0..4 { let _ = use2(mk(1), opt(i + 1 + c) or break) }
+    for i in 0..4 {
+        let _ = use2(mk(1), opt(i + 1 + c) or break)
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_loop_label(c: i32) {
-    outer: for i in 0..3 { for k in 0..3 { let _t = (mk(1), opt(k + c) or continue outer) } }
+    outer: for i in 0..3 {
+        for k in 0..3 {
+            let _t = (mk(1), opt(k + c) or continue outer)
+        }
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
@@ -803,25 +1145,46 @@ fn t_x_optional_some(c: i32) {
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_switch_value(c: i32) {
-    let _t = Two{ a: switch c { case 0 { mk(1) } default { mk(2) } }, b: opt(c) or return }
+    let _t = Two{
+        a: switch c {
+            case 0 {
+                mk(1)
+            }
+            default {
+                mk(2)
+            }
+        },
+        b: opt(c) or return,
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_block_value(c: i32) {
-    let _t = Two{ a: { let _z = mk(7)
-        mk(1) }, b: opt(c) or return }
+    let _t = Two{
+        a: {
+            let _z = mk(7)
+            mk(1)
+        },
+        b: opt(c) or return,
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_plain_loop_var(c: i32) {
-    for i in 0..2 { let q = mk(i)
-        if i == c { continue }
-        let _t = Two{ a: q, b: opt(c) or return } }
+    for i in 0..2 {
+        let q = mk(i)
+        if i == c {
+            continue
+        }
+        let _t = Two{ a: q, b: opt(c) or return }
+    }
 }
 
 // an early exit: taken with 0, not taken with 1
 fn t_x_cond(c: i32) {
-    if one(mk(1)) + one(opt(c) or return) == 0 { return }
+    if one(mk(1)) + one(opt(c) or return) == 0 {
+        return
+    }
 }
 
 // an early exit: taken with 0, not taken with 1

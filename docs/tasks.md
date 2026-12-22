@@ -624,7 +624,7 @@ milestones' open tasks come after.
 - **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
 - **[T-0834](tasks/T-0834-heap-value-assigned-through-if-let.md)** A heap value assigned through an `if let` alias can leak · bug, ownership
 
-## none — not scheduled (39 open)
+## none — not scheduled (38 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -654,7 +654,6 @@ milestones' open tasks come after.
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-0869](tasks/T-0869-smaller-build-packaging-points.md)** Smaller build and packaging points · bug, build
 - **[T-0871](tasks/T-0871-corrections-spec-other-documents.md)** Corrections to the spec and the other documents · bug, language
-- **[T-0873](tasks/T-0873-ledger-drops.md)** A ledger of drops · feature, testing
 - **[T-0874](tasks/T-0874-every-container-with-every-kind-element.md)** Every container with every kind of element · feature, testing
 - **[T-0875](tasks/T-0875-handles-in-ties-fuzzer-aliasing-matrix.md)** Handles in the ties fuzzer and the aliasing matrix · feature, testing
 - **[T-0876](tasks/T-0876-tests-threads-thread-local-statics-one.md)** Tests of threads: thread-local statics, one `&mut` twice, exits beside a detached thread · feature, testing

@@ -1,0 +1,9 @@
+[module]
+name    = "drop_ledger"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
