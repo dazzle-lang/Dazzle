@@ -1,0 +1,29 @@
+drop box, long enough for the heap
+  sees true true true 0 
+drop box one, long enough for the heap
+  sees false true true 0 
+drop box two, long enough for the heap
+  sees true true true 0 
+box now true
+drop rc, long enough for the heap
+  sees true true true 0 
+weak gone true true true
+drop optional, long enough for the heap
+  sees true true true 0 
+drop optional one, long enough for the heap
+  sees true true false 0 
+drop optional two, long enough for the heap
+  sees true true true 0 
+optional now true
+drop first, long enough for the heap
+  sees true true true 0 
+drop first too, long enough for the heap
+  sees true true true 0 
+drop second, long enough for the heap
+  sees true true true 0 
+drop second too, long enough for the heap
+  sees true true true 0 
+drop plain one, long enough for the heap
+  sees true true true 0 plain two, long enough for the heap
+end w
+drop plain two, long enough for the heap

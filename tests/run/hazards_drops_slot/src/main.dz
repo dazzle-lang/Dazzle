@@ -1,0 +1,79 @@
+// A value whose `drop` clears, replaces or reads the place it was in: an assignment stores first and
+// drops after (D-0179), and a `Box` and an `Rc` are empty before their value goes. Each value is
+// dropped once, and what it finds in its place is the new one.
+struct World {
+    pub name: String
+    pub boxed: Box<Child>
+    pub shared: Rc<Child>
+    pub maybe: Child?
+    pub list: List<Child>
+    pub plain: Child
+    pub kept: Rc<Child>
+}
+
+struct Child {
+    pub label: String
+    pub world: Weak<World>
+    pub me: Weak<Child>
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        if self.label.is_empty() {
+            return
+        }
+        println!("drop {}", self.label)
+        // Going already, so its own `Weak` finds nothing to keep.
+        if let &m = self.me {
+            println!("still there: {}", m.label)
+        }
+        if let &mut w = self.world {
+            println!("  sees {} {} {} {} {}", w.boxed == null, w.shared == null, &w.maybe == none, w.list.len(), w.plain.label)
+            w.kept = self.me.guard()
+            w.boxed = null
+            w.shared = null
+            w.maybe = none
+            w.list = List<Child>()
+        }
+    }
+}
+
+fn child(world: &Weak<World>, label: &str) -> Child {
+    return Child{ label: String(format!("{}, long enough for the heap", label)), world: world.clone() }
+}
+
+fn main() {
+    let mut world = Rc<World>(World{ name: String("w") })
+    let back = Weak<World>(&world)
+    let mut w = world or return
+    w.boxed = Box<Child>(child(&back, "box"))
+    w.boxed = null
+    w.boxed = Box<Child>(child(&back, "box one"))
+    w.boxed = Box<Child>(child(&back, "box two"))
+    println!("box now {}", w.boxed == null)
+    w.shared = Rc<Child>(child(&back, "rc"))
+    let weak = Weak<Child>(&w.shared)
+    if let &mut c = w.shared {
+        c.me = weak.clone()
+    }
+    w.shared = null
+    println!("weak gone {} {} {}", weak == null, w.shared == null, w.kept == null)
+    w.maybe = child(&back, "optional")
+    w.maybe = none
+    w.maybe = child(&back, "optional one")
+    w.maybe = child(&back, "optional two")
+    println!("optional now {}", &w.maybe == none)
+    let mut first = List<Child>()
+    first.push(child(&back, "first"))
+    first.push(child(&back, "first too"))
+    w.list = first
+    w.list = List<Child>()
+    let mut second = List<Child>()
+    second.push(child(&back, "second"))
+    second.push(child(&back, "second too"))
+    w.list = second
+    w.list = List<Child>()
+    w.plain = child(&back, "plain one")
+    w.plain = child(&back, "plain two")
+    println!("end {}", w.name)
+}

@@ -310,7 +310,8 @@ light lifetime system: a tie belongs to a type, and is never a generic parameter
 A type's `drop` runs deterministically, at these points:
 
 - at the end of the enclosing scope, in **reverse declaration order**;
-- before a value is overwritten by assignment;
+- when a value is overwritten by assignment, once the new one is in its place, so a `drop` that
+  reaches the place finds the new value (D-0179);
 - when the value's owner is dropped, its fields in reverse declaration order.
 
 It never runs on a moved-from value, a returned local included, nor on a field moved out of
@@ -383,7 +384,7 @@ functions, mapped back to Dazzle lines (§16.3). In the table, `Buffer` is a str
 | `a.clone()` of a type with no `impl Clone` | a function that copies field by field, cloning each field that is not plain; of plain data, a C struct assignment |
 | plain data used by value | a C struct assignment, nothing more |
 | a move | a C struct assignment that takes the bytes, then a reset of the source: all zero (`memset`), or the type's reset function where a default is a constant or a table pointer must stay (§6.4) |
-| `b = v`, for a `b` with a drop | `v` into a temporary, then `b`'s drop, then the store. `b = a.clone()` is the same, so assigning a value to itself needs no guard. A `b` a move may have taken is dropped only if its flag says it is there, and the flag is set again |
+| `b = v`, for a `b` with a drop | `v` into a temporary, `b` into another, the store, then the drop of what `b` was. Where that drop runs only `std`'s code, which nothing can tell, it is dropped where it is, before the store. `b = a.clone()` is the same, so assigning a value to itself needs no guard. A `b` a move may have taken is dropped only if its flag says it is there, and the flag is set again |
 | the end of a scope | a call of each local's drop function, last declared first, with the scope's `defer`s among them, each under its flag where a move may have taken it; `return`, `break` and `continue` drop every scope they leave |
 | a temporary | a named C local, dropped at the end of its statement |
 | a move-only type | no copy function: nothing in the program copies one |

@@ -2140,6 +2140,28 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Whether `target` is what a pointer points to, which may be a type deriving from the
+    /// pointer's: a base of it copied out is not the value its drop expects.
+    fn behind_pointer(&self, target: ExprId) -> bool {
+        match self.body.expr(target).kind {
+            ExprKind::Deref(_) => true,
+            ExprKind::Index { base, .. } => {
+                matches!(self.ty(base).peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. })
+            }
+            _ => false,
+        }
+    }
+
+    fn is_poly_ty(&self, ty: &Ty) -> bool {
+        matches!(ty, Ty::Named { sym, .. } if self.g.is_poly(*sym))
+    }
+
+    fn out_all(&mut self, stmts: impl IntoIterator<Item = Stmt>) {
+        for s in stmts {
+            self.push(s);
+        }
+    }
+
     fn assign(&mut self, target: ExprId, op: AssignOp, value: ExprId, bind: bool) {
         let target_ty = self.ty(target).clone();
         // Assigning to a `&mut T` writes what it refers to, unless a view struct's constructor
@@ -2178,17 +2200,32 @@ impl<'g, 'a> Lower<'g, 'a> {
         let flags = if through { None } else { self.flags_under(target) };
         match op {
             AssignOp::Assign => {
-                // The old value is dropped before the new one takes its place (spec §6.6),
-                // unless this is a constructor's opening assignment, which builds the field.
+                // The new value is stored before the old one is dropped (spec §6.6, D-0179), so
+                // a `drop` that reaches this place finds the new one there. Where the old
+                // value's drop runs only `std`'s code nothing can look, and it is dropped where
+                // it is, which costs no copy; and so is one that a reference or a pointer may say
+                // only the base of (T-0807). A constructor's opening assignment builds the
+                // field: nothing was there.
                 let building = self.ctor_init_targets.contains(&target);
+                let seen = !building
+                    && !self.g.drop_is_std_only(&ty)
+                    && !(self.is_poly_ty(&ty) && (through || self.behind_pointer(target)));
                 if in_place {
                     let p = if place.is_simple() {
                         place
                     } else {
                         self.pointer_temp(&ty, place).deref()
                     };
-                    if let Some(glue) = self.g.drop_glue(&ty) {
-                        self.push(Stmt::Expr(Expr::call(glue, vec![p.clone().addr()])));
+                    let glue = self.g.drop_glue(&ty);
+                    let old = glue.as_ref().map(|_| match seen {
+                        true => self.temp_of(&ty, p.clone()),
+                        false => p.clone(),
+                    });
+                    let mut drop = glue
+                        .zip(old)
+                        .map(|(glue, old)| Stmt::Expr(Expr::call(glue, vec![old.addr()])));
+                    if !seen {
+                        self.out_all(drop.take());
                     }
                     self.push(Stmt::Assign { place: p.clone().field("value"), op: "=", value: v });
                     self.push(Stmt::Assign {
@@ -2196,22 +2233,24 @@ impl<'g, 'a> Lower<'g, 'a> {
                         op: "=",
                         value: Expr::raw("true"),
                     });
+                    self.out_all(drop);
                 } else if let Some(glue) = self.g.drop_glue(&ty).filter(|_| !building) {
                     let p = if place.is_simple() {
                         place.clone()
                     } else {
                         self.pointer_temp(&ty, place.clone()).deref()
                     };
-                    match &flags {
+                    let old = if seen { self.temp_of(&ty, p.clone()) } else { p.clone() };
+                    let mut drops = match &flags {
                         // What a move took is not dropped again (spec §6.5, T-0618).
-                        Some(parts) => {
-                            for s in self.drop_parts(p.clone(), &ty, parts) {
-                                self.push(s);
-                            }
-                        }
-                        None => self.push(Stmt::Expr(Expr::call(glue, vec![p.clone().addr()]))),
+                        Some(parts) => self.drop_parts(old, &ty, parts),
+                        None => vec![Stmt::Expr(Expr::call(glue, vec![old.addr()]))],
+                    };
+                    if !seen {
+                        self.out_all(drops.drain(..));
                     }
                     self.push(Stmt::Assign { place: p, op: "=", value: v });
+                    self.out_all(drops);
                     for (_, flag) in flags.iter().flatten() {
                         self.push(Stmt::Assign {
                             place: Expr::raw(flag.clone()),

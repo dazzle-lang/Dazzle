@@ -74,9 +74,13 @@ impl<T> Drop for Box<T> {
         } else {
             align
         }
-        let at = unsafe { m_ptr as usize }
+        let value = unsafe { m_ptr as ^mut T }
+        let at = unsafe { value as usize }
         let allocator = unsafe { ((at - sizeof(BoxHeader)) as ^mut BoxHeader)[0].allocator }
-        unsafe { destroy(m_ptr[0]) }
+        // The box is empty before its value goes: the value's `drop` may reach this box, and
+        // would drop the value again (D-0179).
+        m_ptr = null
+        unsafe { destroy(value[0]) }
         let a = unsafe { allocator or return }
         a.free(unsafe { (at - header) as ^mut u8 }, header + size, align)
     }

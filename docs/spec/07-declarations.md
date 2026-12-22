@@ -677,7 +677,7 @@ cheap to store or compare.
 
 **A union owns its active payload.** A variant may hold a `String`, a `List` or a struct with
 a `drop`. The union drops whichever variant is active when it dies, drops the old variant
-before a new one is assigned, and moves by moving the active payload. A union is copyable
+when a new one is assigned, and moves by moving the active payload. A union is copyable
 only when every variant is. (D-0052)
 
 ### Methods

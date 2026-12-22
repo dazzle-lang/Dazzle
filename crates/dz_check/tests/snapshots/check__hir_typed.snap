@@ -20026,42 +20026,50 @@ body drop Box -> void
           block-value: usize
             block
               local _3 align: usize
-    let _5 at: usize
+    let _5 value: ^mut T
+      block-value: ^mut T
+        block
+          cast: ^mut T
+            field #0: own ^mut T
+              local _0 self: Box<T>
+    let _6 at: usize
       block-value: usize
         block
           cast: usize
-            field #0: own ^mut T
-              local _0 self: Box<T>
-    let _6 allocator: ^mut Allocator
+            local _5 value: ^mut T
+    let _7 allocator: ^mut Allocator
       block-value: ^mut Allocator
         block
           field #0: ^mut Allocator
             index: BoxHeader
               cast: ^mut BoxHeader
                 binary -: usize
-                  local _5 at: usize
+                  local _6 at: usize
                   type-query BoxHeader::size: usize
               int 0: usize
+    assign =
+      field #0: own ^mut T
+        local _0 self: Box<T>
+      null: own ^mut T
     block-value: void
       block
         builtin destroy: void
           index: T
-            field #0: own ^mut T
-              local _0 self: Box<T>
+            local _5 value: ^mut T
             int 0: usize
-    let _7 a: &mut Allocator
+    let _8 a: &mut Allocator
       block-value: &mut Allocator
         block
           or: &mut Allocator
-            local _6 allocator: ^mut Allocator
+            local _7 allocator: ^mut Allocator
             return: !
     call-method Allocator::free: void
-      local _7 a: &mut Allocator
+      local _8 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8
             binary -: usize
-              local _5 at: usize
+              local _6 at: usize
               local _4 header: usize
       binary +: usize
         local _4 header: usize
@@ -20737,13 +20745,25 @@ body method Rc::weak_count -> usize
 body drop Rc -> void
   param _0 self: Rc<T>
   block
-    let _1 h: &mut RcHeader
+    let _1 block: ^mut RcHeader
+      block-value: ^mut RcHeader
+        block
+          field #0: ^mut RcHeader
+            local _0 self: Rc<T>
+    let _2 h: &mut RcHeader
       block-value: &mut RcHeader
         block
           or: &mut RcHeader
-            field #0: ^mut RcHeader
-              local _0 self: Rc<T>
+            local _1 block: ^mut RcHeader
             return: !
+    assign =
+      field #0: ^mut RcHeader
+        local _0 self: Rc<T>
+      null: ^mut RcHeader
+    assign =
+      field #1: ^mut T
+        local _0 self: Rc<T>
+      null: ^mut T
     if: void
       unary !: bool
         block-value: bool
@@ -20751,45 +20771,43 @@ body drop Rc -> void
             call rc_release: bool
               ref mut: &mut usize
                 field #0: usize
-                  local _1 h: &mut RcHeader
+                  local _2 h: &mut RcHeader
       block
         return: !
-    let _2 drop_value: fn(^mut u8) -> void
+    let _3 drop_value: fn(^mut u8) -> void
       field #5: fn(^mut u8) -> void
-        local _1 h: &mut RcHeader
+        local _2 h: &mut RcHeader
     call-value: void
-      local _2 drop_value: fn(^mut u8) -> void
+      local _3 drop_value: fn(^mut u8) -> void
       block-value: ^mut u8
         block
           cast: ^mut u8
-            field #0: ^mut RcHeader
-              local _0 self: Rc<T>
+            local _1 block: ^mut RcHeader
     if: void
       block-value: bool
         block
           call rc_release: bool
             ref mut: &mut usize
               field #1: usize
-                local _1 h: &mut RcHeader
+                local _2 h: &mut RcHeader
       block
-        let _3 a: &mut Allocator
+        let _4 a: &mut Allocator
           block-value: &mut Allocator
             block
               or: &mut Allocator
                 field #2: ^mut Allocator
-                  local _1 h: &mut RcHeader
+                  local _2 h: &mut RcHeader
                 return: !
         call-method Allocator::free: void
-          local _3 a: &mut Allocator
+          local _4 a: &mut Allocator
           block-value: ^mut u8
             block
               cast: ^mut u8
-                field #0: ^mut RcHeader
-                  local _0 self: Rc<T>
+                local _1 block: ^mut RcHeader
           field #3: usize
-            local _1 h: &mut RcHeader
+            local _2 h: &mut RcHeader
           field #4: usize
-            local _1 h: &mut RcHeader
+            local _2 h: &mut RcHeader
 body copy Rc -> void
   param _0 self: Rc<T>
   param _1 other: &Rc<T>

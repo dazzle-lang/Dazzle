@@ -58,6 +58,32 @@ tests/run/hash_map_churn
 tests/run/hazards_drops
   src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
   src/main.dz:160:26 res  heap: kept as `Res?`
+tests/run/hazards_drops_slot
+  src/main.dz:36:22 List<Child>  heap: assigned to `w.list`, which is not a local of this body nor a field of one
+  src/main.dz:46:21 Rc<World>  heap: a `Weak` can outlive the scope
+  src/main.dz:46:31 World{…}  heap: passed to `Rc<World>`
+  src/main.dz:46:44 String  heap: passed to `Rc<World>`
+  src/main.dz:49:15 Box<Child>  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:49:26 child  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:51:15 Box<Child>  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:51:26 child  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:52:15 Box<Child>  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:52:26 child  heap: assigned to `w.boxed`, which is not a local of this body nor a field of one
+  src/main.dz:54:16 Rc<Child>  heap: a `Weak` can outlive the scope
+  src/main.dz:54:26 child  heap: passed to `Rc<Child>`
+  src/main.dz:61:15 child  heap: assigned to `w.maybe`, which is not a local of this body nor a field of one
+  src/main.dz:63:15 child  heap: assigned to `w.maybe`, which is not a local of this body nor a field of one
+  src/main.dz:64:15 child  heap: assigned to `w.maybe`, which is not a local of this body nor a field of one
+  src/main.dz:66:21 List<Child>  heap: stored in `w.list` (line 69)
+  src/main.dz:67:16 child  heap: stored in `first`: stored in `w.list` (line 69)
+  src/main.dz:68:16 child  heap: stored in `first`: stored in `w.list` (line 69)
+  src/main.dz:70:14 List<Child>  heap: assigned to `w.list`, which is not a local of this body nor a field of one
+  src/main.dz:71:22 List<Child>  heap: stored in `w.list` (line 74)
+  src/main.dz:72:17 child  heap: stored in `second`: stored in `w.list` (line 74)
+  src/main.dz:73:17 child  heap: stored in `second`: stored in `w.list` (line 74)
+  src/main.dz:75:14 List<Child>  heap: assigned to `w.list`, which is not a local of this body nor a field of one
+  src/main.dz:76:15 child  heap: assigned to `w.plain`, which is not a local of this body nor a field of one
+  src/main.dz:77:15 child  heap: assigned to `w.plain`, which is not a local of this body nor a field of one
 tests/run/hazards_handles
   src/main.dz:43:17 Rc<Node>  heap: a `Weak` can outlive the scope
   src/main.dz:43:38 String::from  heap: passed to `Rc<Node>`
@@ -475,4 +501,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-223 programs, 34 importing C++ or fetching with git left out
+224 programs, 34 importing C++ or fetching with git left out

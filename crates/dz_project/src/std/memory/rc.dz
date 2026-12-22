@@ -62,7 +62,12 @@ pub struct Rc<T> {
 
 impl<T> Drop for Rc<T> {
     fn drop(&mut self) {
-        let h = unsafe { m_header or return }
+        let block = unsafe { m_header }
+        let h = unsafe { block or return }
+        // The `Rc` is null before its value goes: the value's `drop` may reach this `Rc`, and
+        // would count the same owner out twice (D-0179).
+        m_header = null
+        m_value = null
         if !unsafe { rc_release<T>(&mut h.strong) } {
             return
         }
@@ -70,12 +75,12 @@ impl<T> Drop for Rc<T> {
         // not `m_value`: an `Rc<Plain>` of a `Fancy` that adds the first `virtual` points 8
         // bytes into the `Fancy`, past its vtable (D-0104).
         let drop_value = h.drop_value
-        drop_value(unsafe { m_header as ^mut u8 })
+        drop_value(unsafe { block as ^mut u8 })
         // Then the `Rc`s' share of `weak`: a `Weak` may still hold the allocation to read
         // `strong`, so it is freed by whichever of this and the last `Weak` goes second.
         if unsafe { rc_release<T>(&mut h.weak) } {
             let a = unsafe { h.allocator or return }
-            a.free(unsafe { m_header as ^mut u8 }, h.size, h.align)
+            a.free(unsafe { block as ^mut u8 }, h.size, h.align)
         }
     }
 }

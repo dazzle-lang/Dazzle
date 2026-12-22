@@ -1,0 +1,9 @@
+[module]
+name    = "hazards_drops_slot"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
