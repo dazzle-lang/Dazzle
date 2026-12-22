@@ -36,7 +36,7 @@ impl<view T> ParallelIterate for SliceIter<T> {
         return m_slice.len - m_index
     }
 
-    fn part(&self, start: usize, end: usize) -> SliceIter<T> {
+    unsafe fn part(&self, start: usize, end: usize) -> SliceIter<T> {
         return SliceIter<T>(m_slice[m_index + start..m_index + end])
     }
 }

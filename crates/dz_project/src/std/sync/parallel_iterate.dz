@@ -8,8 +8,7 @@
 /// The promise an implementation makes is that two parts over ranges that do not overlap hand
 /// out no element in common, so each pass is given an element no other pass is given. A part
 /// may hand out fewer elements than it covers, as a query that skips does, and then the counts
-/// `indexed()` gives in the loop have gaps, since each part counts from its `start`. An
-/// iterator that hands out `&mut` keeps it inside `unsafe`, as a container keeps its `kills`.
+/// `indexed()` gives in the loop have gaps, since each part counts from its `start`.
 ///
 /// ```dz
 /// parallel for &mut e in enemies {
@@ -21,8 +20,9 @@ pub trait ParallelIterate {
     fn passes(&self) -> usize
 
     /// A range of the passes, counted from where the iterator stands, as an iterator of their
-    /// own: `start <= end <= passes()`.
+    /// own. `unsafe`: `start <= end <= passes()`, and no two parts in use at once overlap, which
+    /// `parallel for` keeps. An iterator made of another calls that one's `part`.
     /// @param start the first pass of the range
     /// @param end the pass after the last
-    fn part(&self, start: usize, end: usize) -> Self
+    unsafe fn part(&self, start: usize, end: usize) -> Self
 }

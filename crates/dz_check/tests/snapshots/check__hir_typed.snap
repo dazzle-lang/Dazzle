@@ -8800,27 +8800,33 @@ body impl#53 method part -> SliceIterMut<T>
   param _1 start: usize
   param _2 end: usize
   block
-    let _3 p: ^mut T
+    let _3 range: &[]T
+      slice: &[]T
+        field #0: &[]T
+          local _0 self: SliceIterMut<T>
+        binary +: usize
+          field #1: usize
+            local _0 self: SliceIterMut<T>
+          local _1 start: usize
+        binary +: usize
+          field #1: usize
+            local _0 self: SliceIterMut<T>
+          local _2 end: usize
+    let _4 p: ^mut T
       block-value: ^mut T
         block
           cast: ^mut T
             data-ptr: ^T
-              field #0: &[]T
-                local _0 self: SliceIterMut<T>
+              local _3 range: &[]T
     return: !
       call-ctor SliceIterMut#0: SliceIterMut<T>
         block-value: &mut []T
           block
             slice: &mut []T
-              local _3 p: ^mut T
-              binary +: usize
-                field #1: usize
-                  local _0 self: SliceIterMut<T>
-                local _1 start: usize
-              binary +: usize
-                field #1: usize
-                  local _0 self: SliceIterMut<T>
-                local _2 end: usize
+              local _4 p: ^mut T
+              int 0: usize
+              len: usize
+                local _3 range: &[]T
 body impl#54 method get_str -> (&V)?
   param _0 self: HashMap<String, V>
   param _1 key: &str

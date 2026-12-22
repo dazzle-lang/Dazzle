@@ -1,0 +1,27 @@
+// expect: DZ0528, DZ0528, DZ0533
+//
+// Cutting an iterator into ranges is for `parallel for`, which keeps them apart and within the
+// passes; code that does it by hand says `unsafe`, and so does an implementation (spec §22.3,
+// D-0190; T-0803).
+
+struct Two {
+}
+
+impl ParallelIterate for Two {
+    fn passes(&self) -> usize {
+        return 2
+    }
+
+    fn part(&self, _start: usize, _end: usize) -> Two {
+        return Two{}
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.resize(4)
+    let whole = xs.iter_mut()
+    let _one = whole.part(0, 2)
+    let _two = whole.part(0, 2)
+    println!("{}", Two{}.passes())
+}

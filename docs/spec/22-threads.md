@@ -106,7 +106,9 @@ parallel for &mut e in enemies {
 what `for` would: a range, an array, a slice, or a container through the iterator it hands
 out. That iterator splits between threads only if it implements `std`'s
 **`ParallelIterate`**, as a `List`'s does (DZ0432). Its `passes()` counts what is left, and
-its `part(start, end)` is an iterator of its own over those passes alone.
+its `part(start, end)` is an iterator of its own over those passes alone. `part` is an
+`unsafe fn` (§5.2): whoever calls it keeps the ranges within `passes()` and apart, as the loop
+does, and an iterator made of another passes that on when it calls that one's `part`. (D-0190)
 
 **Pass counts.** The passes are cut into one range per core, in order. A pass count from
 `indexed()` counts each range from the pass it starts at, so every pass's count is its own,

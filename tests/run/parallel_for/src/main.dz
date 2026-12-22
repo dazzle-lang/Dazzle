@@ -76,7 +76,7 @@ impl ParallelIterate for Evens {
         return end - at
     }
 
-    fn part(&self, start: usize, stop: usize) -> Evens {
+    unsafe fn part(&self, start: usize, stop: usize) -> Evens {
         let p = unsafe {
             slice.ptr as ^mut i32
         }
