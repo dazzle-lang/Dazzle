@@ -41,6 +41,13 @@ impl Body<'_, '_> {
         ) {
             self.stmt_position = false;
         }
+        // A number given for a `T?` is a `T`, typed and held to its range as one, then wrapped:
+        // `let a: u8? = 300` stored 44 (spec §2.5, §9.1, T-0812).
+        let number = expected.filter(|_| literals_only(e)).and_then(|t| match self.subst(t) {
+            Ty::Optional(t) if t.is_numeric() => Some((*t).clone()),
+            _ => None,
+        });
+        let expected = number.as_ref().or(expected);
         let mut checked = self.expr_inner(e, expected);
         // A `const &str` read where no `const &str` is wanted is a plain `str`: one C++ type,
         // so nothing converts, and every operation on text applies (spec §5.3). Where a place

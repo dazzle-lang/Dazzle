@@ -1,0 +1,45 @@
+// A number given for a `T?` is typed as a `T`, then wrapped (spec §2.5, §9.1, T-0812). It was typed
+// as nothing at all wanted it: an `i32`, or an `f64`, cut to fit after.
+
+struct Row {
+    pub big:   i64?
+    pub ratio: f32?
+}
+
+fn big() -> i64? {
+    return -5000000000
+}
+
+fn pick(c: bool) -> u64? {
+    return if c {
+        18446744073709551615
+    } else {
+        1
+    }
+}
+
+fn echo(n: i64?) -> i64 {
+    return n or 0
+}
+
+fn main() {
+    let a: i64? = 5000000000
+    let b: u8? = 255
+    let c: i8? = -128
+    let d: f32? = 0.1
+    let e: f64? = 3
+    let f: i64? = 4000000000 + 4000000000
+    println!("{} {} {} {} {} {}", a or 0, b or 0, c or 0, d or 0.0, e or 0.0, f or 0)
+    let r = Row{ big: -5000000000, ratio: 2 }
+    println!("{} {}", r.big or 0, r.ratio or 0.0)
+    println!("{} {} {}", big() or 0, pick(true) or 0, echo(6000000000))
+    let mut xs = List<i64?>()
+    xs.push(7000000000)
+    xs.push(none)
+    if let x = xs[0] {
+        println!("{} {}", x, xs.len())
+    }
+    let mut n: i64? = none
+    n = 8000000000
+    println!("{} {}", n or 0, n == 8000000000)
+}

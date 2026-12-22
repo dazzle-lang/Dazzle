@@ -1,0 +1,31 @@
+// expect: DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502
+//
+// A number given for a `T?` is held to the range of `T` (spec §2.5, §9.1, T-0812). Each was cut to
+// it: 300 for a `u8?` was 44.
+
+struct Settings {
+    pub volume: u8? = 256
+}
+
+fn take(n: i8?) -> i8 {
+    return n or 0
+}
+
+fn give() -> u16? {
+    return 70000
+}
+
+fn main() {
+    let _a: u8? = 300
+    let _b: u8? = -1
+    let _c: i8? = -129
+    let mut xs = List<u8?>()
+    xs.push(300)
+    println!("{}", take(128))
+    let _s = Settings{ volume: 999 }
+    let _g = give()
+    // In range.
+    let _d: i64? = 5000000000
+    let _e: i8? = -128
+    let _f: u64? = 18446744073709551615
+}

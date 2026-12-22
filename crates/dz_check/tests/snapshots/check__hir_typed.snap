@@ -41810,7 +41810,7 @@ body fn small_conveniences -> usize
       binary ==: bool
         field #2: usize?
           local _1 p: PickPanel
-        int 3: i32
+        int 3: usize
       block
         assign +=
           local _2 n: usize
