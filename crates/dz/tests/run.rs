@@ -4405,6 +4405,7 @@ const WARNING_CLEAN: &[&str] = &[
     "moves",
     "names",
     "shadow_names",
+    "clashing_names",
     "value_shapes",
     "packs",
     "pack_types",

@@ -538,7 +538,7 @@ fn describe_named(
                     .get(&(owner, String::new(), f.name.clone()))
                     .cloned()
                     .unwrap_or_default();
-                let member = if foreign { f.name.clone() } else { field_name(&f.name) };
+                let member = field_name(f);
                 row.fields.push(FieldRow {
                     name: f.name.clone(),
                     ty: id,
@@ -588,10 +588,7 @@ fn describe_named(
                             fields.push(FieldRow {
                                 name: f.name.clone(),
                                 ty: id,
-                                offset: format!(
-                                    "{base} + offsetof({payload}, {})",
-                                    field_name(&f.name)
-                                ),
+                                offset: format!("{base} + offsetof({payload}, {})", field_name(f)),
                                 vis: "Public",
                                 owning,
                                 tag,

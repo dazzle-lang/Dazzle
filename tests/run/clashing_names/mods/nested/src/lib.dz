@@ -1,0 +1,15 @@
+pub fn which() -> i32 {
+    return 2
+}
+
+pub struct C {
+    pub n: i32
+
+    pub fn who(&self) -> i32 {
+        return 2
+    }
+}
+
+pub trait Named {
+    fn named(&self) -> i32
+}

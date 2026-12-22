@@ -1,0 +1,6 @@
+[module]
+name    = "opt_a"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

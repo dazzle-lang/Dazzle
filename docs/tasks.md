@@ -468,9 +468,8 @@ milestones' open tasks come after.
 - **[T-0840](tasks/T-0840-const-b-5-as-i64-passes.md)** `const B = 5 as i64` passes the check and does not build · bug, checker
 - **[T-0843](tasks/T-0843-constant-that-depends-on-itself-accepted.md)** A constant that depends on itself is accepted · bug, checker
 
-## M4 — Codegen + runtime shim + `dz run` (10 open)
+## M4 — Codegen + runtime shim + `dz run` (9 open)
 
-- **[T-0790](tasks/T-0790-two-different-dazzle-names-can-become.md)** Two different Dazzle names can become one C name, and one function replaces the other · bug, codegen
 - **[T-0807](tasks/T-0807-assigning-whole-base-through-mut-base.md)** Assigning a whole base through `&mut Base` overwrites the derived struct's fields · bug, codegen
 - **[T-0815](tasks/T-0815-const-str-cannot-be-changed-through.md)** A `const &str` cannot be changed through a reference · bug, codegen
 - **[T-0819](tasks/T-0819-local-named-sin-floor-or-round.md)** A local named `sin`, `floor` or `round` breaks the build · bug, codegen

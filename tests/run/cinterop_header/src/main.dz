@@ -5,4 +5,9 @@
 fn main() {
     println!("doubled {}", shl::shl_double(21))
     println!("quadrupled {}", shl::shl_quadruple(5))
+    // A C struct's fields keep the names its header gives them (T-0790).
+    let mut o = shl::shl_odd{ free: 1, abs: 2 }
+    o.x_0 = 3
+    o.RGB = 4
+    println!("odd {} {} {} {}", o.free, o.abs, o.x_0, o.RGB)
 }

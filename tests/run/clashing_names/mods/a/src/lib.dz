@@ -1,0 +1,7 @@
+pub struct b_C {
+    pub n: i32
+
+    pub fn who(&self) -> i32 {
+        return 3
+    }
+}

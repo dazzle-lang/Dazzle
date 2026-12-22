@@ -10,7 +10,7 @@ use dz_hir::ty::{FloatTy, IntTy, Ty};
 use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::fast::{FastMap, FastSet};
-use crate::Gen;
+use crate::{names, Gen};
 
 pub fn int_name(i: IntTy) -> &'static str {
     match i {
@@ -67,6 +67,16 @@ impl Gen<'_> {
     /// A short name for a type, for building the names of the types and functions made
     /// from it. Readable, and the same in every build, so an edit elsewhere renames nothing.
     pub fn mangle(&self, t: &Ty) -> String {
+        self.mangled(t, false)
+    }
+
+    /// `t` in a function's name. Types that are one type to C, `&[]i32` and `&mut []i32`,
+    /// may each implement a trait, or instantiate a function, so there they are two (T-0790).
+    pub fn mangle_exact(&self, t: &Ty) -> String {
+        self.mangled(t, true)
+    }
+
+    fn mangled(&self, t: &Ty, exact: bool) -> String {
         match t {
             Ty::Void => "void".into(),
             Ty::Never => "never".into(),
@@ -74,29 +84,40 @@ impl Gen<'_> {
             Ty::Char => "char".into(),
             Ty::Int(i) => i.name().into(),
             Ty::Float(f) => f.name().into(),
+            Ty::ConstStr if exact => "kstr".into(),
             Ty::Str | Ty::ConstStr => "str".into(),
+            Ty::ConstCStr if exact => "kcstr".into(),
+            Ty::RawCStr if exact => "rcstr".into(),
             Ty::CStr | Ty::ConstCStr | Ty::RawCStr => "cstr".into(),
             // `^T` and `^mut T` apart: C spells the first `T const*` (`c_ty`).
             Ty::Ptr { inner, mutable: false } | Ty::OwnPtr { inner, mutable: false } => {
-                format!("pc_{}", self.mangle(inner))
+                format!("pc_{}", self.mangled(inner, exact))
             }
-            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => format!("p_{}", self.mangle(inner)),
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+                format!("p_{}", self.mangled(inner, exact))
+            }
             // `&T` and `&mut T` apart: a trait may be implemented for each, differently.
-            Ty::Ref { inner, mutable: true } => format!("rm_{}", self.mangle(inner)),
-            Ty::Ref { inner, .. } => format!("r_{}", self.mangle(inner)),
-            Ty::Optional(inner) => format!("opt_{}", self.mangle(inner)),
-            Ty::Fallible(inner) => format!("res_{}", self.mangle(inner)),
-            Ty::Array { len, elem } => format!("arr{len}_{}", self.mangle(elem)),
-            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => format!("sl_{}", self.mangle(elem)),
+            Ty::Ref { inner, mutable: true } => format!("rm_{}", self.mangled(inner, exact)),
+            Ty::Ref { inner, .. } => format!("r_{}", self.mangled(inner, exact)),
+            Ty::Optional(inner) => format!("opt_{}", self.mangled(inner, exact)),
+            Ty::Fallible(inner) => format!("res_{}", self.mangled(inner, exact)),
+            Ty::Array { len, elem } => format!("arr{len}_{}", self.mangled(elem, exact)),
+            Ty::Slice { elem, mutable: true } if exact => {
+                format!("slm_{}", self.mangled(elem, exact))
+            }
+            Ty::ConstSlice(elem) if exact => format!("ksl_{}", self.mangled(elem, exact)),
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => {
+                format!("sl_{}", self.mangled(elem, exact))
+            }
             Ty::Tuple(ts) => {
-                let parts: Vec<String> = ts.iter().map(|t| self.mangle(t)).collect();
+                let parts: Vec<String> = ts.iter().map(|t| self.mangled(t, exact)).collect();
                 format!("tup{}_{}", ts.len(), parts.join("_"))
             }
-            Ty::Range(inner) => format!("range_{}", self.mangle(inner)),
+            Ty::Range(inner) => format!("range_{}", self.mangled(inner, exact)),
             Ty::Fn { params, ret, view, .. } => {
-                let parts: Vec<String> = params.iter().map(|t| self.mangle(t)).collect();
+                let parts: Vec<String> = params.iter().map(|t| self.mangled(t, exact)).collect();
                 let kind = if *view { "vfn" } else { "fn" };
-                format!("{kind}{}_{}_{}", params.len(), parts.join("_"), self.mangle(ret))
+                format!("{kind}{}_{}_{}", params.len(), parts.join("_"), self.mangled(ret, exact))
             }
             Ty::Named { sym, args } => {
                 if let Some(m) = self.wrapped_mangle(*sym) {
@@ -108,22 +129,25 @@ impl Gen<'_> {
                 // type C builds from one, `[2]Matrix` among them (T-0706).
                 let module = self.module_c(s.module);
                 let base = if self.ws.module(s.module).foreign.is_some() {
-                    format!("c__{module}_{}", sanitize(&s.name))
+                    format!("c__{module}_{}", names::type_part(&s.name))
                 } else {
-                    format!("{module}_{}", sanitize(&s.name))
+                    format!("{module}_{}", names::type_part(&s.name))
                 };
                 if args.is_empty() {
                     base
                 } else {
-                    let parts: Vec<String> = args.iter().map(|t| self.mangle(t)).collect();
+                    let parts: Vec<String> = args.iter().map(|t| self.mangled(t, exact)).collect();
                     format!("{base}_{}_{}", args.len(), parts.join("_"))
                 }
             }
             Ty::Builtin(b) => format!("builtin_{b:?}"),
             Ty::Variant(sym, i, args) => {
-                format!("{}_v{i}", self.mangle(&Ty::Named { sym: *sym, args: args.clone() }))
+                format!(
+                    "{}_v{i}",
+                    self.mangled(&Ty::Named { sym: *sym, args: args.clone() }, exact)
+                )
             }
-            other => format!("unsupported_{}", sanitize(&format!("{other:?}"))),
+            other => format!("unsupported_{}", names::item(&format!("{other:?}"))),
         }
     }
 
@@ -407,7 +431,7 @@ impl Gen<'_> {
                 if let Some((v, tys)) = tys {
                     for (f, t) in v.fields.iter().zip(&tys) {
                         let c = self.c_ty(t);
-                        let _ = write!(fields, " {c} {};", field_name(&f.name));
+                        let _ = write!(fields, " {c} {};", field_name(f));
                     }
                 }
                 if fields.is_empty() {
@@ -448,7 +472,7 @@ impl Gen<'_> {
         match self.table.get(sym) {
             Some(ItemSig::Struct(s)) => {
                 let fields = self.table.field_types(sym, args, &s.fields);
-                let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+                let names: Vec<String> = s.fields.iter().map(field_name).collect();
                 let mut body = String::new();
                 // An allocator's table, where a one-word `^Allocator` finds it (D-0103).
                 if self.is_thin_impl(sym) {
@@ -658,35 +682,58 @@ pub fn section<'a>(deps: &TypeDeps<'a>, roots: impl IntoIterator<Item = &'a str>
     out
 }
 
-pub fn field_name(name: &str) -> String {
-    sanitize(name)
+/// Hashes `t` as far as a function's name (`Gen::mangle_exact`) tells types apart: not by
+/// what a function type kills, say.
+pub fn hash_as_named(t: &Ty, h: &mut impl std::hash::Hasher) {
+    let mut all = |tag: u8, ts: &[&Ty]| {
+        h.write_u8(tag);
+        h.write_usize(ts.len());
+        ts.iter().for_each(|t| hash_as_named(t, h));
+    };
+    match t {
+        Ty::Ptr { inner, mutable } | Ty::OwnPtr { inner, mutable } => {
+            all(2 + u8::from(*mutable), &[inner]);
+        }
+        Ty::Ref { inner, mutable } => all(4 + u8::from(*mutable), &[inner]),
+        Ty::Optional(t) => all(6, &[t]),
+        Ty::Fallible(t) => all(7, &[t]),
+        Ty::Slice { elem, mutable } => all(u8::from(*mutable), &[elem]),
+        Ty::ConstSlice(elem) => all(8, &[elem]),
+        Ty::Range(t) => all(9, &[t]),
+        Ty::Tuple(ts) => all(10, &ts.iter().collect::<Vec<_>>()),
+        Ty::Fn { params, ret, view, .. } => {
+            all(11 + u8::from(*view), &params.iter().chain([&**ret]).collect::<Vec<_>>());
+        }
+        Ty::Array { len, elem } => {
+            all(13, &[elem]);
+            h.write_u64(*len);
+        }
+        Ty::Named { sym, args } => {
+            all(14, &args.iter().collect::<Vec<_>>());
+            h.write_u32(sym.0);
+        }
+        Ty::Variant(sym, i, args) => {
+            all(15, &args.iter().collect::<Vec<_>>());
+            h.write_u32(sym.0);
+            h.write_usize(*i);
+        }
+        Ty::Int(i) => h.write(i.name().as_bytes()),
+        Ty::Float(f) => h.write(f.name().as_bytes()),
+        other => {
+            use std::hash::Hash as _;
+            std::mem::discriminant(other).hash(h);
+            if let Ty::Builtin(b) = other {
+                std::mem::discriminant(b).hash(h);
+            }
+        }
+    }
 }
 
-/// A Dazzle name as a C identifier: letters, digits and `_`, never a C keyword.
-pub fn sanitize(name: &str) -> String {
-    let mut s: String =
-        name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
-    if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
-        s.insert(0, '_');
+/// A field as C calls it: a C library's own name for its struct's, else [`names::field`].
+pub fn field_name(f: &dz_check::FieldSig) -> String {
+    if f.foreign {
+        names::foreign_field(&f.name)
+    } else {
+        names::field(&f.name)
     }
-    if is_c_keyword(&s) {
-        s.push('_');
-    }
-    s
-}
-
-/// The words a name of the program's must not be in C. A `match`, not a list searched in
-/// order: every name lowered is asked, millions of times in a large program (T-0403).
-#[rustfmt::skip]
-fn is_c_keyword(s: &str) -> bool {
-    matches!(
-        s,
-        "auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do"
-            | "double" | "else" | "enum" | "extern" | "float" | "for" | "goto" | "if"
-            | "inline" | "int" | "long" | "register" | "restrict" | "return" | "short"
-            | "signed" | "sizeof" | "static" | "struct" | "switch" | "typedef" | "union"
-            | "unsigned" | "void" | "volatile" | "while" | "bool" | "true" | "false"
-            | "main" | "errno" | "stdin" | "stdout" | "stderr" | "assert" | "NULL" | "abs"
-            | "exit" | "free" | "malloc" | "printf"
-    )
 }

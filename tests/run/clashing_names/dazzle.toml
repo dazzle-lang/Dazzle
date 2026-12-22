@@ -1,0 +1,15 @@
+[module]
+name    = "clashing_names"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+a_b = { path = "mods/a_b" }
+nested = { path = "mods/nested" }
+a = { path = "mods/a" }
+opt_a = { path = "mods/opt_a" }
+dz_rt = { path = "mods/rt" }
+dz_glue = { path = "mods/glue" }
+
+[build]
+output = "executable"

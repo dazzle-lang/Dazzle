@@ -4598,3 +4598,16 @@ gives its 26 wrong of 168, and the matrix finds AUD-04 and AUD-38.
 C has one name for a thing in a body where Dazzle may have several, so the second `v` is `v_1`. It
 was given without looking whether the program had a `v_1` of its own, and then the inner block's
 reads of that one read the shadowing `v`. The names a body writes are collected first now.
+
+## Each Dazzle name has a C name of its own (T-0790; 2026-12-22)
+
+`crates/dz_c/src/names.rs` now makes every name in the C, by rules a name can be read back
+through: a part of a name that could be taken for a joint between two is marked, `_0u` for an
+underscore, and an ordinary name is written as before. Its tests build over 200,000 names and break
+each rule in turn to see the tests notice. If two functions ever do meet, `Gen::already` reports it
+(`DZ0801`) where one used to run in the other's place.
+
+Found on the way: a C struct with a field `free` or `abs` did not build; `impl Tr for &[]i32` beside
+one for `&mut []i32` ran one body for both; and a *method* called `drop`, which `DZ0221` says never
+runs when the value dies, did run then wherever the value had other parts to drop.
+`tests/run/parallel_results` relied on that, and now writes `impl Drop`.

@@ -131,6 +131,8 @@ pub struct FieldSig {
     /// that turns a field into a location has to ask this and not the type it was reached
     /// through (spec §7.3, 18.32).
     pub declared_in: Option<SymbolId>,
+    /// A field of an imported struct, which C knows by the name its header gives it.
+    pub foreign: bool,
     /// An imported C bit-field, `unsigned flags : 3`. Read and written like any other
     /// member; its address cannot be taken, in C++ or here (spec §15.2).
     pub bitfield: bool,
@@ -2186,6 +2188,7 @@ impl Ctx<'_> {
                                     has_default: true,
                                     span: span(x.loc),
                                     decl: span(x.loc),
+                                    foreign: true,
                                     bitfield: x.bitfield,
                                     bit_width: x.width,
                                     read_only: x.read_only,
@@ -5558,6 +5561,7 @@ impl<'a> Ctx<'a> {
             has_default: f.default.is_some(),
             span: f.name.span,
             decl: f.span,
+            foreign: false,
             // Dazzle has no bit-fields of its own; only an imported C struct brings them.
             bitfield: false,
             bit_width: 0,

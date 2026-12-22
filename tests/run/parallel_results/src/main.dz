@@ -10,7 +10,9 @@ struct Mesh {
 /// Says when it is dropped, so what a block that leaves early made can be seen to go.
 struct Noisy {
     pub name: String
+}
 
+impl Drop for Noisy {
     fn drop(&mut self) {
         println!("drop {}", name)
     }

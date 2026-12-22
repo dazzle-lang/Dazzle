@@ -1,0 +1,6 @@
+[module]
+name    = "dz_glue"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

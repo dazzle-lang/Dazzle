@@ -20,7 +20,7 @@ use dz_hir::ty::Ty;
 use dz_hir::BodyOwner;
 use dz_resolve::SymbolId;
 
-use crate::types::sanitize;
+use crate::names;
 use crate::Gen;
 
 impl Gen<'_> {
@@ -110,7 +110,7 @@ impl Gen<'_> {
             let (ret, params) = self.poly_slot_sig(sym, args, decl, &key);
             let mut all = vec!["void* self".to_owned()];
             all.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
-            let _ = writeln!(def, "    {ret} (*{})({});", sanitize(&key), all.join(", "));
+            let _ = writeln!(def, "    {ret} (*{})({});", names::field(&key), all.join(", "));
         }
         def.push_str("};\n");
         // Function pointers only, so it can be defined after every type.
@@ -152,7 +152,7 @@ impl Gen<'_> {
             let Some(imp) = imp else { continue };
             let iargs = self.table.args_as(sym, args, imp);
             let member = BodyOwner::Method { owner: imp, name: key.clone() };
-            let Some(f) = self.member_name(imp, &iargs, &member, &sanitize(&key)) else {
+            let Some(f) = self.member_name(imp, &iargs, &member, &names::method(&key)) else {
                 self.unsupported(format!("the body of `virtual` method `{key}`"));
                 continue;
             };
@@ -160,7 +160,7 @@ impl Gen<'_> {
             let by_ref = body.as_deref().map_or(true, crate::lower::self_behind_pointer);
             let (ret, params) = self.poly_slot_sig(sym, args, decl, &key);
             let ic = self.c_ty(&Ty::Named { sym: imp, args: iargs });
-            let thunk = format!("{name}__{}", sanitize(&key));
+            let thunk = format!("{name}__{}", names::method(&key));
             let mut list = vec!["void* self".to_owned()];
             list.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
             let recv = if by_ref { format!("({ic}*)self") } else { format!("*({ic}*)self") };
@@ -178,7 +178,7 @@ impl Gen<'_> {
                 list.join(", "),
                 call.join(", ")
             );
-            fields.push(format!(".{} = {thunk}", sanitize(&key)));
+            fields.push(format!(".{} = {thunk}", names::field(&key)));
         }
         let _ =
             writeln!(self.vtable_defs, "static const {tt} {name} = {{ {} }};", fields.join(", "));

@@ -10,7 +10,8 @@ use dz_hir::{Body, BodyOwner, ExprId, ExprKind};
 use dz_resolve::SymbolId;
 
 use crate::ir::Expr;
-use crate::types::{field_name, sanitize};
+use crate::names;
+use crate::types::field_name;
 use crate::{BodyRef, Gen};
 
 impl<'a> Gen<'a> {
@@ -88,7 +89,7 @@ impl<'a> Gen<'a> {
             Ty::Named { sym, args } => match self.table.get(*sym) {
                 Some(ItemSig::Struct(s)) => {
                     let fields = self.table.field_types(*sym, args, &s.fields);
-                    let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+                    let names: Vec<String> = s.fields.iter().map(field_name).collect();
                     // The type's own `drop` first, then its own fields, last declared first,
                     // then the same for each base, nearest first, as a C++ destructor, its
                     // members' and its bases' run (spec §6.5, §7.3). A base's fields are the
@@ -130,11 +131,8 @@ impl<'a> Gen<'a> {
                         }
                         for (f, ft) in var.fields.iter().zip(&tys).rev() {
                             if let Some(g) = self.drop_glue(ft) {
-                                let _ = writeln!(
-                                    case,
-                                    "        {g}(&v->u.v{i}.{});",
-                                    field_name(&f.name)
-                                );
+                                let _ =
+                                    writeln!(case, "        {g}(&v->u.v{i}.{});", field_name(f));
                             }
                         }
                         if !case.is_empty() {
@@ -251,7 +249,7 @@ impl<'a> Gen<'a> {
                     return None;
                 }
                 let fields = self.table.field_types(*sym, args, &s.fields);
-                let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+                let names: Vec<String> = s.fields.iter().map(field_name).collect();
                 let mut out = Vec::new();
                 let mut end = fields.len();
                 // In `make_drop_glue`'s order: its own fields, last declared first, then each
@@ -409,7 +407,7 @@ impl<'a> Gen<'a> {
                 let fields = self.table.field_types(*sym, args, &s.fields);
                 let mut body = format!("    {c} v = *src;\n    (void)at;\n");
                 for (f, ft) in s.fields.iter().zip(&fields) {
-                    let f = field_name(&f.name);
+                    let f = field_name(f);
                     if let Some(g) = self.placed_copy_glue(ft) {
                         let _ = writeln!(body, "    v.{f} = {g}(&src->{f}, at);");
                     } else if let Some(g) = self.copy_glue(ft) {
@@ -465,7 +463,7 @@ impl<'a> Gen<'a> {
                         let fields = self.table.field_types(*sym, args, &s.fields);
                         for (f, ft) in s.fields.iter().zip(&fields) {
                             if let Some(g) = self.copy_glue(ft) {
-                                let f = field_name(&f.name);
+                                let f = field_name(f);
                                 let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
                             }
                         }
@@ -487,7 +485,7 @@ impl<'a> Gen<'a> {
                         }
                         for (f, ft) in var.fields.iter().zip(&tys) {
                             if let Some(g) = self.copy_glue(ft) {
-                                let f = field_name(&f.name);
+                                let f = field_name(f);
                                 let _ =
                                     writeln!(case, "        v.u.v{i}.{f} = {g}(&src->u.v{i}.{f});");
                             }
@@ -633,7 +631,7 @@ impl<'a> Gen<'a> {
         let in_place = self.approx_size(&t) > crate::lower::LARGE_RETURN;
         let v = if in_place { "(*p)" } else { "v" };
         let n = s.fields.len();
-        let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+        let names: Vec<String> = s.fields.iter().map(field_name).collect();
         let mut body = if in_place {
             "    memset(p, 0, sizeof *p);\n".to_owned()
         } else {
@@ -721,7 +719,7 @@ impl<'a> Gen<'a> {
                     if is_zero(&d) {
                         continue;
                     }
-                    let _ = writeln!(body, "    v.u.v0.{} = {};", field_name(&f.name), d.text());
+                    let _ = writeln!(body, "    v.u.v0.{} = {};", field_name(f), d.text());
                 }
             }
         }
@@ -955,7 +953,7 @@ impl<'a> Gen<'a> {
                 let mut lines = String::new();
                 let mut zero = true;
                 for (i, (f, ft)) in s.fields.iter().zip(&fields).enumerate() {
-                    let place = format!("v->{}", field_name(&f.name));
+                    let place = format!("v->{}", field_name(f));
                     let owner = f.declared_in.unwrap_or(sym);
                     let line = self.reset_member(&place, ft, || Some((owner, i)), sym, &args);
                     zero &= line.starts_with("    memset(");
@@ -992,7 +990,7 @@ impl<'a> Gen<'a> {
                             }
                             None => {
                                 for (k, (f, ft)) in var.fields.iter().zip(&tys).enumerate() {
-                                    let place = format!("v->u.v{vi}.{}", field_name(&f.name));
+                                    let place = format!("v->u.v{vi}.{}", field_name(f));
                                     let seen = self.payload_default_seen(sym, vi, k, ft);
                                     let line = if seen || !self.table.copyable(ft) {
                                         match self.reset_fn(ft) {
@@ -1228,7 +1226,7 @@ impl<'a> Gen<'a> {
     /// Nothing is skipped: a literal runs no code, so when it is built is not observable.
     pub fn static_place(&mut self, sym: SymbolId, ty: &Ty) -> Option<String> {
         let s = self.res.symbol(sym);
-        let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
+        let name = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
         let get = format!("{name}__get");
         if self.constant_statics.contains(&name) {
             return Some(name);
@@ -1291,7 +1289,8 @@ impl<'a> Gen<'a> {
         let _ = writeln!(self.static_globals, "{tls}{c} {name};\n{tls}uint8_t {name}__state;");
         self.static_externs.push(format!("extern {tls}{c} {name};"));
         self.static_externs.push(format!("extern {tls}uint8_t {name}__state;"));
-        let init = self.request(format!("{name}__init"), body);
+        let what = Self::what(&body.owner, &[]);
+        let init = self.request(format!("{name}__init"), what, body);
         let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
         let _ = writeln!(self.helper_protos, "static void {get}_slow(void);");
         // The getter gives the value's own address whichever way it goes, so a body reading it
@@ -1308,7 +1307,7 @@ impl<'a> Gen<'a> {
     /// value.
     pub fn assoc_const_fn(&mut self, owner: SymbolId, name: &str) -> Option<(String, Ty, bool)> {
         let body = self.hir.find(&BodyOwner::AssocConst { owner, name: name.to_owned() })?;
-        let f = format!("{}__{}", self.owner_c(owner, &[]), sanitize(name));
+        let f = format!("{}__{}", self.owner_c(owner, &[]), names::assoc_const(name));
         let ty = crate::lower::body_value_ty(body);
         let shown = format!("{}::{name}", self.res.symbol(owner).name);
         let (f, in_place) = self.constant(owner, f, &shown, body);
@@ -1339,7 +1338,7 @@ impl<'a> Gen<'a> {
     /// read in place. Any other constant's function computes its value.
     pub fn const_fn(&mut self, sym: SymbolId) -> Option<(String, bool)> {
         let s = self.res.symbol(sym);
-        let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
+        let name = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
         let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
         let body = self.hir.find(&BodyOwner::Const(sym))?;
         Some(self.constant(sym, name, &shown, body))
@@ -1359,9 +1358,7 @@ impl<'a> Gen<'a> {
     ) -> (String, bool) {
         let in_place = crate::lower::constant_text(self, body).is_some();
         if in_place || !dz_check::storage::constant_object(self.hir, self.table, body) {
-            if !self.requested.contains(&name) {
-                self.request(name.clone(), body);
-            }
+            let name = self.request(name, Self::what(&body.owner, &[]), body);
             return (name, in_place);
         }
         let get = format!("{name}__get");

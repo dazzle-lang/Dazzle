@@ -41,6 +41,7 @@ mod ir;
 mod layout;
 mod lower;
 mod moved;
+mod names;
 mod num;
 mod pieces;
 mod poly;
@@ -53,7 +54,7 @@ mod wrap;
 pub use layout::Layout;
 pub use pieces::Pieces;
 use pieces::{FnPiece, Helper, Program};
-use types::{sanitize, Types};
+use types::Types;
 pub use wrap::{units as wrapper_units, Unit as WrapperUnit};
 
 /// A region's site, as the region stack sees it (`ScopeArena::m_site`): a hash of `key`,
@@ -168,7 +169,8 @@ pub struct Gen<'a> {
     map: &'a SourceMap,
     types: Types,
     queue: VecDeque<Request<'a>>,
-    requested: HashSet<String>,
+    /// The functions asked for, by C name, and what each is ([`Gen::what`]).
+    requested: HashMap<String, u64>,
     /// Every body asked for, by C name, so a call can read its callee's parameters.
     bodies: HashMap<String, BodyRef<'a>>,
     /// Prototypes of every function, so any may call any.
@@ -324,7 +326,7 @@ impl<'a> Gen<'a> {
             map,
             types: Types::default(),
             queue: VecDeque::new(),
-            requested: HashSet::new(),
+            requested: HashMap::new(),
             bodies: HashMap::new(),
             protos: Vec::new(),
             defs: Vec::new(),
@@ -548,7 +550,7 @@ pub fn lower(
     // it lowered again too.
     let mut records = Vec::new();
     for &m in &lowered {
-        let stem = ws.module(m).name.replace("::", "_");
+        let stem = module_stem(&ws.module(m).name);
         let mut facts = String::new();
         for (name, f) in fresh.fns.iter().filter(|(_, f)| f.module == stem && !f.instance) {
             let out = match g.out_form(name) {
@@ -664,8 +666,7 @@ pub fn lower(
             "this is a gap in the compiler, not a mistake in the program: please report it",
         ));
     }
-    let mut stems: Vec<String> =
-        lowered.iter().map(|m| ws.module(*m).name.replace("::", "_")).collect();
+    let mut stems: Vec<String> = lowered.iter().map(|m| module_stem(&ws.module(*m).name)).collect();
     stems.sort();
     let order = module_order(ws);
     // Everything the files are put together from that is not a piece (T-0424).
@@ -1092,6 +1093,11 @@ fn arena_slot(field: &str) -> String {
     format!("dz_arena_{field}")
 }
 
+/// The stem of the files a module's C goes in, `game.c` and `game.inst.c`.
+pub fn module_stem(name: &str) -> String {
+    names::file_stem(name)
+}
+
 /// Whether an optimised build copies `body`, lowered into `file`, into each file that calls
 /// it: where the C++ output defines a body in a header, so that every file compiling a call
 /// sees it, as a C++ compiler sees a template's or an inline function's. A generic
@@ -1300,7 +1306,7 @@ impl<'a> Gen<'a> {
                         .and_then(|s| s.methods.get(name))
                         .is_some_and(|m| !m.has_body);
                     if !abstract_method {
-                        let _ = self.member_name(*owner, &[], &b.owner, &sanitize(name));
+                        let _ = self.member_name(*owner, &[], &b.owner, &names::method(name));
                     }
                 }
                 BodyOwner::Ctor { owner, index } if !self.table.is_generic(*owner) => {
@@ -1331,17 +1337,46 @@ impl<'a> Gen<'a> {
 
     /// A module's name as part of a C identifier.
     fn module_c(&self, m: ModuleId) -> String {
-        sanitize(&self.ws.module(m).name.replace("::", "_"))
+        names::module(&self.ws.module(m).name)
     }
 
     /// The name of a type's functions: its module, its name and its arguments.
     fn owner_c(&self, owner: SymbolId, args: &[Ty]) -> String {
-        self.mangle(&Ty::Named { sym: owner, args: args.to_vec() })
+        self.mangle_exact(&Ty::Named { sym: owner, args: args.to_vec() })
     }
 
-    /// Asks for `body` to be emitted under `name`, once.
-    fn request(&mut self, name: String, body: impl Into<BodyRef<'a>>) -> String {
-        if self.requested.insert(name.clone()) {
+    /// What the function `owner` at `args` is, to tell it from another of its C name.
+    fn what(owner: &BodyOwner, args: &[&[Ty]]) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut h = fast::FxHasher::default();
+        owner.hash(&mut h);
+        for list in args {
+            list.len().hash(&mut h);
+            for t in *list {
+                types::hash_as_named(t, &mut h);
+            }
+        }
+        h.finish()
+    }
+
+    /// Whether the function `what` was asked for already, under `name`. Another asked for under
+    /// that name is the compiler's mistake: its calls would run the first one's body (T-0790).
+    fn already(&mut self, name: &str, what: u64) -> bool {
+        match self.requested.get(name) {
+            None => false,
+            Some(before) => {
+                if *before != what {
+                    self.unsupported(format!("two functions the C calls `{name}`"));
+                }
+                true
+            }
+        }
+    }
+
+    /// Asks for `body`, the function `what`, to be emitted under `name`, once.
+    fn request(&mut self, name: String, what: u64, body: impl Into<BodyRef<'a>>) -> String {
+        if !self.already(&name, what) {
+            self.requested.insert(name.clone(), what);
             let body = body.into();
             // A body the checker wrote is the module's own, emitted in its file whoever calls
             // it (`request_modules` asks for every one); one `dz_mono` made from a generic is an
@@ -1360,7 +1395,7 @@ impl<'a> Gen<'a> {
                         | BodyOwner::Static(_)
                 );
             let module = self.res.module_of_file(body.file).unwrap_or(self.ws.root);
-            let stem = self.ws.module(module).name.replace("::", "_");
+            let stem = module_stem(&self.ws.module(module).name);
             let file = if own { format!("{stem}.c") } else { format!("{stem}.inst.c") };
             self.bodies.insert(name.clone(), body.clone());
             // Another module's own body, in a build that lowers only some: named, and its body
@@ -1392,18 +1427,20 @@ impl<'a> Gen<'a> {
                 return Some(s.name.clone());
             }
         }
-        let base = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
+        let base = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
         if args.is_empty() {
-            let body = self.hir.find(&BodyOwner::Fn(sym))?;
-            Some(self.request(base, body))
+            let owner = BodyOwner::Fn(sym);
+            let body = self.hir.find(&owner)?;
+            Some(self.request(base, Self::what(&owner, &[]), body))
         } else {
             let name = format!(
                 "{base}__{}",
-                args.iter().map(|a| self.mangle(a)).collect::<Vec<_>>().join("_")
+                args.iter().map(|a| self.mangle_exact(a)).collect::<Vec<_>>().join("_")
             );
             let inst = self.mono.instance(sym, args)?;
-            let body = inst.find(&BodyOwner::Fn(sym))?;
-            Some(self.request(name, body))
+            let owner = BodyOwner::Fn(sym);
+            let body = inst.find(&owner)?;
+            Some(self.request(name, Self::what(&owner, &[args]), body))
         }
     }
 
@@ -1417,7 +1454,8 @@ impl<'a> Gen<'a> {
         suffix: &str,
     ) -> Option<String> {
         let name = format!("{}__{}", self.owner_c(owner_sym, args), suffix);
-        if self.requested.contains(&name) {
+        let what = Self::what(member, &[args]);
+        if self.already(&name, what) {
             return Some(name);
         }
         let body = if args.is_empty() || !self.table.is_generic(owner_sym) {
@@ -1425,7 +1463,7 @@ impl<'a> Gen<'a> {
         } else {
             self.mono.instance(owner_sym, args)?.find(member)?
         };
-        Some(self.request(name, body))
+        Some(self.request(name, what, body))
     }
 
     /// A method with type parameters of its own, at `method_args`.
@@ -1436,14 +1474,20 @@ impl<'a> Gen<'a> {
         name: &str,
         method_args: &[Ty],
     ) -> Option<String> {
-        let margs: Vec<String> = method_args.iter().map(|a| self.mangle(a)).collect();
-        let cname =
-            format!("{}__{}__{}", self.owner_c(owner, owner_args), sanitize(name), margs.join("_"));
-        if self.requested.contains(&cname) {
+        let margs: Vec<String> = method_args.iter().map(|a| self.mangle_exact(a)).collect();
+        let cname = format!(
+            "{}__{}__{}",
+            self.owner_c(owner, owner_args),
+            names::method(name),
+            margs.join("_")
+        );
+        let member = BodyOwner::Method { owner, name: name.to_owned() };
+        let what = Self::what(&member, &[owner_args, method_args]);
+        if self.already(&cname, what) {
             return Some(cname);
         }
         let inst = self.mono.method_instance(owner, owner_args, name, method_args)?;
-        Some(self.request(cname, &inst.body))
+        Some(self.request(cname, what, &inst.body))
     }
 
     /// The function implementation `imp` has for `method`, with the implementation's
@@ -1457,12 +1501,18 @@ impl<'a> Gen<'a> {
     ) -> Option<String> {
         let sig = &self.table.impls()[imp];
         let self_ty = self.table.subst(&sig.self_ty, map);
-        let trait_name = sanitize(&self.res.symbol(sig.trait_ref.trait_sym).name);
+        // Two modules may each have a trait of one name, and a type may implement both
+        // (T-0790). `std`'s, which most are, go by their name alone.
+        let tr = self.res.symbol(sig.trait_ref.trait_sym);
+        let mut trait_name = names::type_part(&tr.name);
+        if tr.module != self.ws.prelude {
+            trait_name = format!("{}_{trait_name}", self.module_c(tr.module));
+        }
         let trait_args: Vec<String> = sig
             .trait_ref
             .args
             .iter()
-            .map(|a| self.mangle(&self.table.subst_with(a, map, Some(&self_ty))))
+            .map(|a| self.mangle_exact(&self.table.subst_with(a, map, Some(&self_ty))))
             .collect();
         let impl_args: Vec<Ty> = sig
             .generics
@@ -1471,23 +1521,24 @@ impl<'a> Gen<'a> {
             .collect();
         let mut name = format!(
             "{}__{}{}__{}",
-            self.mangle(&self_ty),
+            self.mangle_exact(&self_ty),
             trait_name,
             if trait_args.is_empty() {
                 String::new()
             } else {
                 format!("_{}", trait_args.join("_"))
             },
-            sanitize(method)
+            names::method(method)
         );
         if !method_args.is_empty() {
-            let margs: Vec<String> = method_args.iter().map(|a| self.mangle(a)).collect();
+            let margs: Vec<String> = method_args.iter().map(|a| self.mangle_exact(a)).collect();
             let _ = write!(name, "__{}", margs.join("_"));
         }
-        if self.requested.contains(&name) {
+        let owner = BodyOwner::ImplMethod { imp: imp as u32, name: method.to_owned() };
+        let what = Self::what(&owner, &[&impl_args, method_args]);
+        if self.already(&name, what) {
             return Some(name);
         }
-        let owner = BodyOwner::ImplMethod { imp: imp as u32, name: method.to_owned() };
         let body = if !method_args.is_empty() {
             let mi = self.mono.module(sig.module).and_then(|m| {
                 m.impl_methods.iter().find(|i| {
@@ -1513,7 +1564,7 @@ impl<'a> Gen<'a> {
             let hir = self.hir;
             match hir.find(&owner) {
                 // The checker's own body, so that `request` takes it for its module's.
-                Some(b) => return Some(self.request(name, b)),
+                Some(b) => return Some(self.request(name, what, b)),
                 // A default the implementation inherits from its trait (spec §7.6).
                 None => self
                     .mono
@@ -1525,7 +1576,7 @@ impl<'a> Gen<'a> {
         } else {
             self.mono.impl_instance(imp, &impl_args)?.find(&owner)?
         };
-        Some(self.request(name, body))
+        Some(self.request(name, what, body))
     }
 
     /// `std`'s `Error`, what a failed `!->` call carries (spec §9.2, T-0617).
@@ -1703,7 +1754,7 @@ impl<'a> Gen<'a> {
         if derived {
             return Vec::new();
         }
-        fields.iter().map(|f| (f.index, types::field_name(&f.name))).collect()
+        fields.iter().map(|f| (f.index, names::field(&f.name))).collect()
     }
 
     /// `^mut OwnerArena`, what an arena slot holds.

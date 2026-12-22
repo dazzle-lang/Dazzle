@@ -31,7 +31,7 @@ use dz_hir::ty::Ty;
 use dz_project::ModuleId;
 use dz_resolve::SymbolId;
 
-use crate::types::{field_name, sanitize};
+use crate::names;
 use crate::Gen;
 
 /// What a wrapper calls: a free function, or a member of a class, both by their index in
@@ -52,7 +52,7 @@ pub struct Unit {
 }
 
 fn prefix(module: &str) -> String {
-    format!("dzw_{}", sanitize(&module.replace("::", "_")))
+    format!("dzw_{}_", names::module(module))
 }
 
 /// The wrapper of `target` called with its first `arity` parameters: the rest are defaults,
@@ -66,13 +66,13 @@ pub fn symbol(module: &str, header: &Header, target: Target, arity: usize) -> St
                 DeclKind::Fn { params, .. } => params.len(),
                 _ => 0,
             };
-            (format!("{p}_{}_{i}", sanitize(&d.name)), n)
+            (format!("{p}_{}__{i}", names::item(&d.name)), n)
         }
         Target::Method(i, k) => {
             let d = &header.decls[i];
             let m = &methods(d)[k];
-            let name = if m.is_ctor { "new".to_owned() } else { sanitize(&m.name) };
-            (format!("{p}_{}_{name}_{i}_{k}", sanitize(&d.name)), m.params.len())
+            let name = if m.is_ctor { "new".to_owned() } else { names::item(&m.name) };
+            (format!("{p}_{}__{name}__{i}_{k}", names::item(&d.name)), m.params.len())
         }
     };
     if arity < all {
@@ -84,18 +84,18 @@ pub fn symbol(module: &str, header: &Header, target: Target, arity: usize) -> St
 
 /// The wrapper that destroys a class `decl` (its destructor, or its heap box's `delete`).
 pub fn drop_symbol(module: &str, header: &Header, decl: usize) -> String {
-    format!("{}_{}_drop_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+    format!("{}_{}__drop_{decl}", prefix(module), names::item(&header.decls[decl].name))
 }
 
 /// The wrapper that makes a moved-from class `decl` again with its default constructor.
 pub fn reset_symbol(module: &str, header: &Header, decl: usize) -> String {
-    format!("{}_{}_reset_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+    format!("{}_{}__reset_{decl}", prefix(module), names::item(&header.decls[decl].name))
 }
 
 /// The wrapper that makes a class `decl` at its default, by its default constructor
 /// (T-0368), given where for a panic.
 pub fn default_symbol(module: &str, header: &Header, decl: usize) -> String {
-    format!("{}_{}_default_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+    format!("{}_{}__default_{decl}", prefix(module), names::item(&header.decls[decl].name))
 }
 
 /// A class's destructor as C++ names it, for a panic: `hz::Owner::~Owner`.
@@ -108,12 +108,12 @@ fn dtor_name(cpp: &str) -> String {
 
 /// The wrapper that gives the address of global variable `decl` (T-0364).
 pub fn static_symbol(module: &str, header: &Header, decl: usize) -> String {
-    format!("{}_{}_at_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+    format!("{}_{}__at_{decl}", prefix(module), names::item(&header.decls[decl].name))
 }
 
 /// The wrapper that turns a pointer to class `decl` into one to its `base`th base (T-0018).
 pub fn up_symbol(module: &str, header: &Header, decl: usize, base: usize) -> String {
-    format!("{}_{}_up{base}_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+    format!("{}_{}__up{base}_{decl}", prefix(module), names::item(&header.decls[decl].name))
 }
 
 fn methods(d: &Decl) -> &[Method] {
@@ -656,8 +656,8 @@ impl Gen<'_> {
     pub(crate) fn wrapped_mangle(&self, sym: SymbolId) -> Option<String> {
         let (m, i) = self.wrapped(sym)?;
         let d = &self.ws.module(m).foreign.as_ref()?.header.decls[i];
-        let path = d.cpp.trim_start_matches("::").replace("::", "_");
-        Some(format!("{}_{}", self.module_c(m), sanitize(&path)))
+        let path = d.cpp.trim_start_matches("::");
+        Some(format!("cpp__{}_{}", self.module_c(m), names::type_part(path)))
     }
 
     /// A C++ class as C holds it (see the module's comment): a struct of its size and
@@ -698,7 +698,7 @@ impl Gen<'_> {
             !layout.packed && matches!(lines.first(), Some(Line::Bits(..) | Line::Fill(..)));
         let align = format!("_Alignas({}) ", layout.align);
         let align = if wrap_body || layout.packed { "" } else { align.as_str() };
-        let field = |i: usize| format!("{} {}", ctys[i], field_name(&names[i]));
+        let field = |i: usize| format!("{} {}", ctys[i], names::foreign_field(&names[i]));
         let mut body = String::new();
         for (n, line) in lines.iter().enumerate() {
             let first = if n == 0 { align } else { "" };

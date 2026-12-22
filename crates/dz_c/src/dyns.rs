@@ -16,7 +16,7 @@ use dz_hir::ty::Ty;
 use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::ir::Expr;
-use crate::types::sanitize;
+use crate::names;
 use crate::Gen;
 
 impl Gen<'_> {
@@ -113,9 +113,9 @@ impl Gen<'_> {
             let (ret, params) = self.slot_signature(&sig);
             let mut all = vec!["void* self".to_owned()];
             all.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
-            let _ = writeln!(def, "    {ret} (*{})({});", sanitize(&m), all.join(", "));
+            let _ = writeln!(def, "    {ret} (*{})({});", names::field(&m), all.join(", "));
         }
-        def.push_str("    char unused;\n};\n");
+        def.push_str("    char dz_unused;\n};\n");
         // The table holds function pointers only, so it can be defined after every type.
         let entry = self.types.entry(&vt);
         entry.def = def;
@@ -162,7 +162,7 @@ impl Gen<'_> {
             let body = self.requested_body(&f);
             let by_ref = body.as_deref().map_or(true, crate::lower::self_behind_pointer);
             let (ret, params) = self.slot_signature(&sig);
-            let thunk = format!("{name}__{}", sanitize(&m));
+            let thunk = format!("{name}__{}", names::method(&m));
             let c = self.c_ty(concrete);
             let mut list = vec!["void* self".to_owned()];
             list.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
@@ -179,7 +179,7 @@ impl Gen<'_> {
                 list.join(", "),
                 args.join(", ")
             );
-            slots.push(format!(".{} = {thunk}", sanitize(&m)));
+            slots.push(format!(".{} = {thunk}", names::field(&m)));
         }
         let vt = format!("{tname}__vtable");
         let c = self.c_ty(concrete);

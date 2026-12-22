@@ -32,7 +32,7 @@ struct Header {
 
 /// `name`, or with a `_` after it where C or C++ keeps the word.
 fn free_name(name: &str) -> String {
-    let name = crate::types::sanitize(name);
+    let name = crate::names::field(name);
     if cname::is_keyword(&name) {
         format!("{name}_")
     } else {

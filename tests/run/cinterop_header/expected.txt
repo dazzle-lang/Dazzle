@@ -1,2 +1,3 @@
 doubled 42
 quadrupled 20
+odd 1 2 3 4

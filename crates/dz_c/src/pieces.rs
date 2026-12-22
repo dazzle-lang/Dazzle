@@ -902,7 +902,7 @@ pub fn assemble<'p>(
     };
     let mut owner: FastMap<&str, String> = FastMap::default();
     for &m in order {
-        let stem = ws.module(m).name.replace("::", "_");
+        let stem = crate::module_stem(&ws.module(m).name);
         let Some(fns) = own.get(&format!("{stem}.c")) else { continue };
         for inst in needs(&file_words(fns)) {
             owner.entry(inst).or_insert_with(|| format!("{stem}.inst.c"));

@@ -17,6 +17,14 @@ extern "C" {
 #define SHLDEF inline
 #endif
 
+/* Fields named as functions of C's own library, and one as a mark in a C name dz makes. */
+typedef struct {
+    int free;
+    int abs;
+    int x_0;
+    int RGB;
+} shl_odd;
+
 SHLDEF int shl_double(int v);
 
 #ifdef SHL_IMPLEMENTATION

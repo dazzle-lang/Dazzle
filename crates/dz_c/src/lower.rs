@@ -28,7 +28,8 @@ use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::fast::FastMap;
 use crate::ir::{print_block, Expr, Stmt, TRACE_LINE};
-use crate::types::{field_name, int_name, sanitize, unsigned_of};
+use crate::names;
+use crate::types::{field_name, int_name, unsigned_of};
 use crate::Gen;
 
 /// Marks a local's name as a pointer to it, read as `*p`: a local a `parallel for`'s pass
@@ -620,7 +621,7 @@ fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
 /// `v_2`, … that no local of the body is written as: given a program's own `v_1`, a second `v`
 /// hid it, and its reads read the wrong variable (T-0789).
 fn local_names(body: &Body) -> Vec<String> {
-    let written: Vec<String> = body.locals.iter().map(|l| sanitize(&l.name)).collect();
+    let written: Vec<String> = body.locals.iter().map(|l| names::local(&l.name)).collect();
     let all: HashSet<&str> = written.iter().map(String::as_str).collect();
     // How many names each has been given: none yet, its own, or that many made from it.
     let mut given: HashMap<&str, usize> = HashMap::new();
@@ -1137,11 +1138,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if let Some(bsig) = table.struct_sig(bsym) {
                     let tys = self.g.table.field_types(bsym, &bargs, &bsig.fields);
                     for (f, ft) in bsig.fields.iter().zip(&tys) {
-                        let place = target.clone().field(field_name(&f.name));
+                        let place = target.clone().field(field_name(f));
                         if let Some(glue) = self.g.drop_glue(ft) {
                             self.push(Stmt::Expr(Expr::call(glue, vec![place.clone().addr()])));
                         }
-                        let value = t.clone().field(field_name(&f.name));
+                        let value = t.clone().field(field_name(f));
                         self.push(Stmt::Assign { place, op: "=", value });
                     }
                 }
@@ -1771,7 +1772,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let through = matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. });
         let reach = |base: Expr, path: &[String], arrow: bool| {
             path.iter().enumerate().fold(base, |v, (i, f)| {
-                let f = field_name(f);
+                let f = names::field(f);
                 if i == 0 && arrow {
                     v.arrow(f)
                 } else {
@@ -1826,7 +1827,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let slot = at(o.clone(), crate::arena_slot(&f)).addr();
         let mut parent = at(o, f);
         for p in path {
-            parent = parent.field(field_name(&p));
+            parent = parent.field(names::field(&p));
         }
         let arena = Expr::call("dz_arena_get", vec![slot, parent]);
         let alloc = self.g.allocator_ptr();
@@ -3795,7 +3796,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let packed = |p: &Expr| -> Expr {
             let mut acc: Option<Expr> = None;
             for (i, f) in s.fields.iter().enumerate() {
-                let x = Expr::cast("uint64_t", Expr::cast(u, p.clone().arrow(field_name(&f.name))));
+                let x = Expr::cast("uint64_t", Expr::cast(u, p.clone().arrow(field_name(f))));
                 let x = if i == 0 {
                     x
                 } else {
@@ -5164,7 +5165,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     (*owner, owner_args.clone(), name.clone(), method_args.clone());
                 let f = if margs.is_empty() {
                     let member = BodyOwner::Method { owner, name: name.clone() };
-                    self.g.member_name(owner, &oargs, &member, &sanitize(&name))
+                    self.g.member_name(owner, &oargs, &member, &names::method(&name))
                 } else {
                     self.g.method_instance_name(owner, &oargs, &name, &margs)
                 };
@@ -5669,12 +5670,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         let b = if through { self.expr(base) } else { self.place(base) };
         let name = match bty.peeled() {
             Ty::Named { sym, .. } => match self.g.table.struct_sig(*sym) {
-                Some(s) => s.fields.get(index).map(|f| field_name(&f.name)),
+                Some(s) => s.fields.get(index).map(field_name),
                 None => None,
             },
             Ty::Variant(sym, vi, _) => match self.g.table.get(*sym) {
                 Some(ItemSig::Union { variants, .. }) => {
-                    variants.get(*vi).and_then(|v| v.fields.get(index)).map(|f| field_name(&f.name))
+                    variants.get(*vi).and_then(|v| v.fields.get(index)).map(field_name)
                 }
                 _ => None,
             },
@@ -6361,7 +6362,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(sig) = self.g.table.struct_sig(sym) else {
             return self.unsupported("a literal of a type that is not a struct");
         };
-        let names: Vec<String> = sig.fields.iter().map(|f| field_name(&f.name)).collect();
+        let names: Vec<String> = sig.fields.iter().map(field_name).collect();
         let field_tys = self.g.table.field_types(sym, &args, &sig.fields);
         let given: Vec<ExprId> = fields.iter().flatten().copied().collect();
         let mut vals = self.as_written(&given).into_iter();
@@ -6602,7 +6603,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 ],
             );
         }
-        let names: Vec<String> = v.fields.iter().map(|f| field_name(&f.name)).collect();
+        let names: Vec<String> = v.fields.iter().map(field_name).collect();
         let v = v.clone();
         let field_tys = self.g.table.payload_types(owner, &args, &v);
         let given: Vec<ExprId> = payload.iter().flatten().copied().collect();
@@ -6981,7 +6982,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                         };
                         let (f, b) = if method_args.is_empty() {
                             let member = BodyOwner::Method { owner: *owner, name: name.clone() };
-                            let f = self.g.member_name(*owner, &oargs, &member, &sanitize(name));
+                            let f =
+                                self.g.member_name(*owner, &oargs, &member, &names::method(name));
                             let b = self.g.member_body(*owner, &oargs, &member);
                             (f, b)
                         } else {
@@ -6995,7 +6997,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 C::Assoc { owner, type_args, name, method_args } => {
                     let (f, b) = if method_args.is_empty() {
                         let member = BodyOwner::Method { owner: *owner, name: name.clone() };
-                        let f = self.g.member_name(*owner, type_args, &member, &sanitize(name));
+                        let f =
+                            self.g.member_name(*owner, type_args, &member, &names::method(name));
                         let b = self.g.member_body(*owner, type_args, &member);
                         (f, b)
                     } else {
@@ -7046,7 +7049,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         _ => Vec::new(),
                     };
                     let member = BodyOwner::Method { owner, name: name.clone() };
-                    let f = self.g.member_name(owner, &oargs, &member, &sanitize(name));
+                    let f = self.g.member_name(owner, &oargs, &member, &names::method(name));
                     let b = self.g.member_body(owner, &oargs, &member);
                     (f, Some(*recv), b)
                 }
@@ -7184,7 +7187,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() }))
                 .map(crate::BodyRef::from)?;
             let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
-            Some((b, format!("{tname}__{}", sanitize(&name))))
+            Some((b, format!("{tname}__{}", names::method(&name))))
         });
         let outer = self.call_defaults.replace(CallDefaults {
             callee: callee_body.clone().map(|b| (b, fname.clone())),
@@ -7537,7 +7540,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 .fields
                 .iter()
                 .filter(|f| matches!(f.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
-                .filter_map(|f| f.tie.clone().map(|t| (t, field_name(&f.name))))
+                .filter_map(|f| f.tie.clone().map(|t| (t, field_name(f))))
                 .collect();
             for (tie, field) in &arrays {
                 let killed = sig.kills.iter().any(|path| {
@@ -7545,7 +7548,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         && match path.steps.first() {
                             None => true,
                             Some(dz_ast::TieStep::Tie(t)) => t.name == *tie,
-                            Some(dz_ast::TieStep::Field(f)) => field_name(&f.name) == *field,
+                            Some(dz_ast::TieStep::Field(f)) => names::field(&f.name) == *field,
                             Some(dz_ast::TieStep::Elements(_)) => false,
                             // One type's part, which may be any of them: not checked here.
                             Some(dz_ast::TieStep::Keyed(..)) => true,
@@ -7574,7 +7577,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 .fields
                 .iter()
                 .filter(|f| f.tie.is_some() && matches!(f.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
-                .map(|f| field_name(&f.name))
+                .map(field_name)
                 .collect();
             if !check_trusted || elements_killed || arrays.is_empty() {
                 continue;
@@ -8053,8 +8056,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             let p = self.result_arg();
             vals.push(p);
         }
-        let slot =
-            Expr::Cast(format!("const {table}*"), Box::new(p.arrow("dz_vt"))).arrow(sanitize(name));
+        let slot = Expr::Cast(format!("const {table}*"), Box::new(p.arrow("dz_vt")))
+            .arrow(names::field(name));
         let call = Expr::CallPtr(Box::new(slot), vals);
         // A method that lends `&T` read as the `T` it lends, as `call` does.
         let lends = matches!(&ret, Ty::Ref { inner, .. } if !matches!(**inner, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr));
@@ -8117,7 +8120,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 match b.param_defaults.get(i).copied().flatten() {
                     Some(d) => {
                         let tname = self.g.mangle(&Ty::Named { sym: trait_sym, args: Vec::new() });
-                        let at = format!("{tname}__{}__default{i}", sanitize(name));
+                        let at = format!("{tname}__{}__default{i}", names::method(name));
                         let v = self.default_arg(&b, d, &at);
                         vals.push(v);
                     }
@@ -8138,7 +8141,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             let p = self.result_arg();
             vals.push(p);
         }
-        let slot = self.g.handle_table(trait_sym, h).arrow(sanitize(name));
+        let slot = self.g.handle_table(trait_sym, h).arrow(names::field(name));
         Expr::CallPtr(Box::new(slot), vals)
     }
 
@@ -8202,7 +8205,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if !self.g.value_fns.contains(fn_name) {
                     self.g.value_fns.insert(fn_name.to_owned());
                     let body = dz_check::lift::default_body(callee, d);
-                    self.g.request(fn_name.to_owned(), body);
+                    let what = Gen::what(&body.owner, &[]);
+                    self.g.request(fn_name.to_owned(), what, body);
                 }
                 // The default's body is its function's, so it takes the result placement
                 // that function takes (spec §14.6): nothing placed a default's value, which

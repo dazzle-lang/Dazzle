@@ -184,19 +184,19 @@ tests/run/parallel_rc
   src/main.dz:101:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
   src/main.dz:150:20 List<Sprite>  shared region: `main`, lent to another thread
 tests/run/parallel_results
-  src/main.dz:76:26 build  heap: given to a call in `parallel`
-  src/main.dz:84:17 parse  heap: given to a call in `parallel`
-  src/main.dz:85:17 parse  heap: given to a call in `parallel`
+  src/main.dz:78:26 build  heap: given to a call in `parallel`
   src/main.dz:86:17 parse  heap: given to a call in `parallel`
-  src/main.dz:95:20 noisy  heap: given to a call in `parallel`
-  src/main.dz:96:17 parse  heap: given to a call in `parallel`
-  src/main.dz:97:17 parse  heap: given to a call in `parallel`
+  src/main.dz:87:17 parse  heap: given to a call in `parallel`
+  src/main.dz:88:17 parse  heap: given to a call in `parallel`
+  src/main.dz:97:20 noisy  heap: given to a call in `parallel`
   src/main.dz:98:17 parse  heap: given to a call in `parallel`
-  src/main.dz:99:21 noisy  heap: given to a call in `parallel`
-  src/main.dz:107:17 parse  heap: given to a call in `parallel`
-  src/main.dz:108:17 parse  heap: given to a call in `parallel`
-  src/main.dz:119:21 pass_name  heap: given to a call in `parallel`
-  src/main.dz:120:24 label  heap: given to a call in `parallel`
+  src/main.dz:99:17 parse  heap: given to a call in `parallel`
+  src/main.dz:100:17 parse  heap: given to a call in `parallel`
+  src/main.dz:101:21 noisy  heap: given to a call in `parallel`
+  src/main.dz:109:17 parse  heap: given to a call in `parallel`
+  src/main.dz:110:17 parse  heap: given to a call in `parallel`
+  src/main.dz:121:21 pass_name  heap: given to a call in `parallel`
+  src/main.dz:122:24 label  heap: given to a call in `parallel`
 tests/run/parallel_systems
   src/main.dz:104:65 List<f64>  heap: stored in `other` on every pass of a loop
   src/main.dz:106:21 World  shared region: `main`, lent to another thread
@@ -473,4 +473,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-218 programs, 34 importing C++ or fetching with git left out
+220 programs, 34 importing C++ or fetching with git left out

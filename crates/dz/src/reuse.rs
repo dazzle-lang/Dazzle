@@ -228,7 +228,7 @@ impl Records {
         if !moved.is_empty() {
             match self.store() {
                 Some(pieces) => {
-                    let stem = |m: &dz_project::Module| m.name.replace("::", "_");
+                    let stem = |m: &dz_project::Module| dz_c::module_stem(&m.name);
                     let moved: HashSet<String> =
                         moved.iter().map(|m| stem(ws.module(*m))).collect();
                     let stems: Vec<String> = modules.iter().map(|m| stem(m)).collect();

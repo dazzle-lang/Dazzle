@@ -31,7 +31,7 @@ pub struct Layout {
 impl Layout {
     /// The field a Dazzle struct calls `name`, which C calls by the output's name for it.
     pub fn field(&self, name: &str) -> Option<&FieldAt> {
-        let c = crate::types::field_name(name);
+        let c = crate::names::field(name);
         self.fields.iter().find(|f| f.name == c)
     }
 }

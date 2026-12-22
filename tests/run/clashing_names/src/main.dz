@@ -1,0 +1,193 @@
+// Names that differ in Dazzle and once met in the C, where one's body ran for both (T-0790).
+// Each line prints two answers, or more, that must not be the same.
+
+fn 甲() -> i32 {
+    return 1
+}
+
+fn 乙() -> i32 {
+    return 2
+}
+
+struct Aé {
+    pub n: i32
+
+    pub fn who(&self) -> i32 {
+        return 1
+    }
+}
+
+struct Aè {
+    pub n: i32
+
+    pub fn who(&self) -> i32 {
+        return 2
+    }
+}
+
+// An instance, and a function called what the C called the instance.
+fn size_of<T>(_x: T) -> i32 {
+    return 1
+}
+
+fn size_of__i32(_x: i32) -> i32 {
+    return 2
+}
+
+struct Pair<T> {
+    pub a: T
+}
+
+struct Pair_1_f32 {
+    pub a: i32
+}
+
+// A union, whose variants are structs in the C, and a struct called what one of them was.
+union Shape {
+    Dot{ x: i32 }
+    Line{ x: i32  y: i32 }
+}
+
+struct Shape_v0 {
+    pub text: String
+}
+
+// Words C keeps, and those with the underscore that was put after them.
+struct Kept {
+    pub int: i32
+    pub int_: i32
+    pub NAN: i32
+    pub dz_vt: i32
+
+    pub fn free(&self) -> i32 {
+        return 1
+    }
+
+    pub fn free_(&self) -> i32 {
+        return 2
+    }
+}
+
+// What the compiler calls a constructor, and a method called that.
+struct Made {
+    pub n: i32
+
+    pub Made() {
+        self.n = 1
+    }
+
+    pub fn new0(&self) -> i32 {
+        return 2
+    }
+}
+
+// One type with two modules' traits of one name.
+struct Both {
+    pub n: i32
+}
+
+impl a_b::Named for Both {
+    fn named(&self) -> i32 {
+        return 1
+    }
+}
+
+impl nested::Named for Both {
+    fn named(&self) -> i32 {
+        return 2
+    }
+}
+
+fn first<T: a_b::Named>(x: &T) -> i32 {
+    return x.named()
+}
+
+fn second<T: nested::Named>(x: &T) -> i32 {
+    return x.named()
+}
+
+struct T {
+    pub n: i32
+}
+
+/// A method called `drop` is not the type's drop (DZ0221), which had the same C name and ran
+/// it as each value died.
+struct Tidy {
+    pub text: String
+
+    pub fn drop(&mut self) -> i32 {
+        println!("asked to drop {}", text)
+        return 1
+    }
+}
+
+/// One trait for a slice and for a slice that can be written through.
+trait Kind {
+    fn kind(&self) -> i32
+}
+
+impl Kind for &[]i32 {
+    fn kind(&self) -> i32 {
+        return 1
+    }
+}
+
+impl Kind for &mut []i32 {
+    fn kind(&self) -> i32 {
+        return 2
+    }
+}
+
+fn kind_of<view T: Kind>(x: T) -> i32 {
+    return x.kind()
+}
+
+fn locals() {
+    let NAN = 1
+    let EXIT_SUCCESS = 2
+    let INT64_MAX = 3
+    let dz_str = "4"
+    let self_value = 5
+    let clashing_names_T = 6
+    let size_of__i32 = 7
+    println!("{} {} {} {} {} {} {}", NAN, EXIT_SUCCESS, INT64_MAX, dz_str, self_value,
+        clashing_names_T, size_of__i32)
+}
+
+fn main() {
+    println!("{} {}", 甲(), 乙())
+    println!("{} {}", Aé{ n: 0 }.who(), Aè{ n: 0 }.who())
+    println!("{} {}", size_of(3), size_of__i32(3))
+    println!("{} {}", Pair<f32>{ a: 1.5 }.a, Pair_1_f32{ a: 2 }.a)
+
+    let line = Shape::Line{ x: 1, y: 2 }
+    let named = Shape_v0{ text: String("one of its own") }
+    switch line {
+        case Line(l) { println!("{} {} {}", l.x, l.y, named.text) }
+        case Dot(d) { println!("{}", d.x) }
+    }
+
+    let k = Kept{ int: 1, int_: 2, NAN: 3, dz_vt: 4 }
+    println!("{} {} {} {}", k.int, k.int_, k.NAN, k.dz_vt)
+    println!("{} {}", k.free(), k.free_())
+    let m = Made()
+    println!("{} {}", m.n, m.new0())
+
+    println!("{} {}", a_b::which(), nested::which())
+    println!("{} {} {}", a_b::C{ n: 0 }.who(), nested::C{ n: 0 }.who(), a::b_C{ n: 0 }.who())
+    let both = Both{ n: 0 }
+    println!("{} {}", first(&both), second(&both))
+    println!("{} {}", dz_rt::which(), dz_glue::which())
+    // `clashing_names::T?` and `opt_a::T`, side by side.
+    let maybe: T? = T{ n: 1 }
+    let other: opt_a::T? = opt_a::T{ n: 2 }
+    println!("{} {}", (maybe or T{ n: 0 }).n, (other or opt_a::T{ n: 0 }).n)
+    let mut tidy = Tidy{ text: String("once") }
+    println!("{}", tidy.drop())
+    let mut xs = [1, 2, 3]
+    let read: &[]i32 = &xs
+    print!("{} ", kind_of(read))
+    let written: &mut []i32 = &mut xs
+    println!("{}", kind_of(written))
+    locals()
+}
