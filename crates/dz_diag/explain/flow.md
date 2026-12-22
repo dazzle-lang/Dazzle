@@ -1349,3 +1349,52 @@ fn main() {
     let _ = mix(&out)
 }
 ```
+
+## DZ0441
+
+Each thread that names a `#[thread_local]` static has one of its own (spec §7.7). A reference to it is
+to the one of the thread that took it, which may write it by name while another thread reads through
+the reference. So no such reference is given to a call in `parallel`, used in a pass of a `parallel
+for` or looped over by one (spec §22.3). Copy the value into a local and lend that, or name the static
+in the code that runs there, for that thread's own.
+
+```dz
+#[thread_local]
+static HITS: i32 = 0
+
+fn hit() {
+    HITS += 1
+}
+
+fn show(n: &i32) {
+    println!("{}", n)
+}
+
+fn main() {
+    parallel {
+        hit()
+        show(&HITS)
+    }
+}
+```
+
+```dz
+#[thread_local]
+static HITS: i32 = 0
+
+fn hit() {
+    HITS += 1
+}
+
+fn show(n: &i32) {
+    println!("{}", n)
+}
+
+fn main() {
+    let hits = HITS
+    parallel {
+        hit()
+        show(&hits)
+    }
+}
+```

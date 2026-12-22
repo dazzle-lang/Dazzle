@@ -332,6 +332,10 @@ pub const RESULT_IN_MISSING: &str = "DZ0439";
 /// value missing a part: `take(&mut h.f)` or `replace(&mut h.f, …)` leaves the field in place
 /// (spec §6.4, T-0618).
 pub const MOVE_OUT_OF_DROP: &str = "DZ0440";
+/// A reference to a `#[thread_local]` static, or into one, given to code that runs on another
+/// thread: it reaches this thread's copy, which this thread goes on writing by name (spec
+/// §22.3, D-0187).
+pub const THREAD_LOCAL_LENT: &str = "DZ0441";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 

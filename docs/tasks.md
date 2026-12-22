@@ -610,9 +610,9 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 - **[T-0799](tasks/T-0799-statics-are-dropped-at-exit-while.md)** Statics are dropped at exit while other threads still use them · bug, concurrency
-- **[T-0800](tasks/T-0800-thread-local-static-lent-parallel-code.md)** A `#[thread_local]` static lent to parallel code races with its own thread · bug, concurrency
 - **[T-0810](tasks/T-0810-or-return-inside-parallel-for-pass.md)** `or return` inside a `parallel for` pass is accepted and skips other passes · bug, concurrency
 - **[T-0846](tasks/T-0846-on-macos-web-waiting-threads-burn.md)** On macOS and the web, waiting threads burn a core · bug, runtime
+- **[T-0897](tasks/T-0897-function-that-gives-its-parameter-parallel.md)** A function that gives its `&` parameter to a `parallel` block may be given a `#[thread_local]` static · bug, concurrency
 
 ## M21 — MSVC (1 open)
 

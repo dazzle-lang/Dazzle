@@ -1,0 +1,86 @@
+// expect: DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441
+//
+// Each thread that names a `#[thread_local]` static has its own, but a reference to it is to the copy
+// of the thread that took it, which goes on writing it by name. So none goes to another thread (spec
+// §22.3, D-0187; T-0800): `watch` read strings one half written. A copy of the value may.
+
+struct Word {
+    pub text: const &str
+    pub hits: i32
+
+    pub fn shown(&self) {
+        println!("{}", self.text)
+    }
+}
+
+#[thread_local]
+static WORD: Word = Word{ text: "a", hits: 0 }
+
+#[thread_local]
+static ALL: List<i32> = List<i32>()
+
+fn flip() {
+    WORD.text = "b"
+}
+
+fn watch(w: &Word) {
+    println!("{}", w.text)
+}
+
+fn count(n: &i32) {
+    println!("{}", n)
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn number(n: i32) {
+    println!("{}", n + WORD.hits)
+}
+
+fn spread(xs: &mut List<i32>) kills xs@items lends xs {
+    parallel {
+        flip()
+        grow(xs)
+    }
+}
+
+fn main() {
+    parallel {
+        flip()
+        watch(&WORD)
+    }
+    let kept = &WORD.hits
+    parallel {
+        flip()
+        count(kept)
+    }
+    parallel {
+        flip()
+        WORD.shown()
+    }
+    parallel {
+        flip()
+        grow(&mut ALL)
+    }
+    spread(&mut ALL)
+    parallel for _i in 0..4 {
+        WORD.hits += 1
+        count(kept)
+    }
+    parallel for &mut x in ALL {
+        x += 1
+    }
+    parallel for &x in ALL {
+        number(x)
+    }
+    let mine = WORD
+    parallel {
+        flip()
+        watch(&mine)
+        number(WORD.hits)
+    }
+    let mut t = spawn(number, WORD.hits)
+    t.join()
+}

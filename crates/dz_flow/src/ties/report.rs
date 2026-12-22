@@ -333,6 +333,24 @@ pub fn report(
                 ),
         );
     }
+    for (sym, at) in &a.thread_locals_lent {
+        let name = &res.symbol(*sym).name;
+        diags.push(
+            Diagnostic::error(
+                codes::THREAD_LOCAL_LENT,
+                format!(
+                    "a reference into the `#[thread_local]` static `{name}` goes to another thread"
+                ),
+            )
+            .at(file, *at, format!("points at this thread's `{name}`"))
+            .with_help(format!(
+                "each thread that names `{name}` has its own, and this reference is to the one of \
+                 the thread it was taken on, which may write it at the same time: copy the value \
+                 into a local first and lend that, or name `{name}` in the code that runs there, \
+                 for that thread's own (spec §7.7, §22.3)"
+            )),
+        );
+    }
     for r in &a.pass_handle_reads {
         let rc = dz_check::type_name_in_file(res, file, &r.rc);
         let mut d = Diagnostic::error(

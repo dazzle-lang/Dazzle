@@ -370,6 +370,9 @@ pub struct BodyAnalysis {
     /// write: a reference to it, a `Box` holding it, a view struct viewing it (spec §22.3,
     /// T-0276).
     pub pass_alias_reads: Vec<PassReadsAlias>,
+    /// References to a `#[thread_local]` static, or into one, given to code on another thread,
+    /// where they would reach this thread's copy (spec §22.3, D-0187): the static, and where.
+    pub thread_locals_lent: Vec<(SymbolId, Span)>,
     /// `parallel for` loops whose passes write the value of an `Rc`, through a handle of
     /// their own or in a call: every pass may write that one value (spec §22.4, T-0544).
     pub pass_handle_writes: Vec<PassWritesHandle>,
@@ -1651,6 +1654,9 @@ impl Analysis<'_> {
     /// of the loop ([`Self::pass_handle_reads`], [`Self::pass_alias_reads`]). Every read of a
     /// local comes here, the `Local` arm's and a tuple part's, which reads its tuple directly.
     fn pass_read(&mut self, local: LocalId, value: &Value, span: Span) {
+        if self.passes.iter().any(|frame| local.index() < frame.first_local) {
+            self.thread_local_lent(&value.views, span);
+        }
         for frame in &mut self.passes {
             if local.index() >= frame.first_local {
                 continue;
@@ -2501,6 +2507,10 @@ impl Analysis<'_> {
                 may_grow(self.table, self.body.ty(*r)) && may_kill(dz_check::ties::Root::SelfValue);
             let at = self.body.expr(*r).span;
             found.extend(reach(self, origins, value.unknown, write, grows, at));
+            // A receiver taken by value is copied before the block starts.
+            if signature.as_ref().map_or(true, |s| s.sig.takes_self.is_some()) {
+                self.thread_local_lent(&origins.clone(), at);
+            }
             // Its handles are read here; what the method writes through them, or any other
             // handle, is its body's, below (spec §22.4, D-0165).
             found.extend(self.handle_accesses(*r, false, at));
@@ -2544,6 +2554,7 @@ impl Analysis<'_> {
                 .as_ref()
                 .and_then(|s| s.sig.params.get((*i)?))
                 .is_some_and(|p| read_only(&p.ty));
+            self.thread_local_lent(&value.views, *span);
             let ty = self.body.ty(*arg);
             // A handle it reaches is read, however it is lent: the call writes an `Rc`'s value
             // only where its body does, which `call_writes` below says (spec §22.4, D-0165).
@@ -2635,6 +2646,21 @@ impl Analysis<'_> {
         }
     }
 
+    /// `origins` are reached by code on another thread: each that is in a `#[thread_local]`
+    /// static is this thread's copy, which this thread goes on writing by name (D-0187).
+    fn thread_local_lent(&mut self, origins: &[Origin], at: Span) {
+        if self.regions.is_some() || self.homes.is_some() {
+            return;
+        }
+        for o in origins {
+            let Some(sym) = static_of(self.canonical(o.clone()).target.local) else { continue };
+            let found = (sym, at);
+            if self.table.is_thread_local(sym) && !self.result.thread_locals_lent.contains(&found) {
+                self.result.thread_locals_lent.push(found);
+            }
+        }
+    }
+
     /// Record that this body lets another thread change what `local` reaches.
     fn lend_to_thread(&mut self, local: LocalId, at: Span) {
         if !self.result.lent.iter().any(|(l, _)| *l == local) {
@@ -2674,6 +2700,7 @@ impl Analysis<'_> {
                 dz_check::ties::Root::Static(_) => continue,
             };
             let at = at.unwrap_or(signature.sig.span);
+            self.thread_local_lent(&value, at);
             // The callee may grow what it lends only where its clause kills it: growing
             // kills `@items` (§6.7). Only then does its memory need the heap, and only what
             // the kill names, by the fields it goes through below the lent path: `kills
@@ -6322,6 +6349,7 @@ impl Analysis<'_> {
                 // grown there if it may own memory, so what it is in is lent (spec §22.6,
                 // §22.12): on the heap if it is this body's, in `lends` if a parameter's.
                 if parallel {
+                    self.thread_local_lent(&element, self.body.expr(subject).span);
                     let writes_growing = bindings.iter().flatten().any(|l| {
                         matches!(&self.body.local(*l).ty,
                             Ty::Ref { mutable: true, inner } if may_grow(self.table, inner))

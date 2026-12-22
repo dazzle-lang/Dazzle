@@ -254,6 +254,10 @@ The check reads each call's arguments, as §6.7 reads them for a call's kills:
 - A view (§6.7), a query included, may cross into a parallel loop or a `parallel` block,
   which wait for every call. It never crosses into `spawn`, which does not wait, so `spawn`'s
   arguments are values.
+- A reference into a `#[thread_local]` static (§7.7) does not cross, nor is one looped over
+  (DZ0441): it is to the copy of the thread that took it, which may write that by name
+  meanwhile. A copy of the value crosses, and code that names the static has its thread's
+  own. (D-0187)
 - A view taken by value writes what it views, unless that is `Share`. The exception: it only
   reads a type's part (§22.8) that nothing it holds can write.
 
