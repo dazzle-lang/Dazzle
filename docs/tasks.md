@@ -634,9 +634,9 @@ milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
-- **[T-0784](tasks/T-0784-values-taken-out-local-outlive-region.md)** Values taken out of a local outlive the region they were built in · bug, ownership
 - **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
 - **[T-0834](tasks/T-0834-heap-value-assigned-through-if-let.md)** A heap value assigned through an `if let` alias can leak · bug, ownership
+- **[T-0895](tasks/T-0895-return-v-clone-leaks-where-caller.md)** `return v.clone()` leaks where the caller skips the result's drop · bug, ownership
 
 ## none — not scheduled (39 open)
 

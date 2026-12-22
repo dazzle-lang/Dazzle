@@ -1,0 +1,222 @@
+// Taken through a reference, by a function lent it, and kept in places that outlive every block.
+
+fn from_ref_local() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        let r = &mut tmp
+        names.push(r.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_ref_field() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut d = doc(i)
+        let r = &mut d
+        names.push(take(&mut r.title))
+    }
+    show(&names)
+}
+
+fn from_get_mut() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        if let &mut e = tmp.get_mut(0) {
+            names.push(take(&mut e))
+        }
+    }
+    show(&names)
+}
+
+struct W {
+    pub title_: String
+
+    pub fn title(&mut self) -> &mut String in self {
+        return &mut title_
+    }
+}
+
+fn wrap(i: i32) -> W {
+    return W{ title_: text(i) }
+}
+
+fn from_method_ref() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut w = wrap(i)
+        names.push(take(w.title()))
+    }
+    show(&names)
+}
+
+struct Holder {
+    pub name: String
+
+    pub Holder(from: &mut List<String>) kills from@items, from[*] {
+        name = from.pop() or String()
+    }
+}
+
+fn from_ctor() {
+    let mut names = List<String>()
+    let mut hs = List<Holder>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        let h = Holder(&mut tmp)
+        hs.push(h)
+    }
+    churn()
+    for &mut h in hs {
+        println!("{}", h.name)
+    }
+    show(&names)
+}
+
+fn hand(d: &mut Doc, out: &mut List<String>) kills d.title, out@items sends d to out {
+    out.push(take(&mut d.title))
+}
+
+fn from_sends() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut d = doc(i)
+        hand(&mut d, &mut names)
+    }
+    show(&names)
+}
+
+fn stash(mut d: Doc, out: &mut List<String>) kills out@items sends d.title to out {
+    out.push(take(&mut d.title))
+}
+
+fn from_stash() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        stash(doc(i), &mut names)
+    }
+    show(&names)
+}
+
+fn stash_stash_pop(mut d: List<String>, out: &mut List<String>) kills out@items sends d to out {
+    out.push(d.pop() or String())
+}
+
+fn from_stash_pop() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        stash_stash_pop(make(i), &mut names)
+    }
+    show(&names)
+}
+
+fn switch_them(a: &mut String, b: &mut String) kills a, b sends a to b, b to a {
+    let held = take(&mut a)
+    a = take(&mut b)
+    b = held
+}
+
+fn from_swap() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut s = text(i)
+        let mut t = String("seventeen letters or more")
+        switch_them(&mut s, &mut t)
+        names.push(t)
+    }
+    show(&names)
+}
+
+fn move_half(xs: &mut List<String>) -> List<String> in xs@home kills xs@items, xs[*] {
+    let mut out = List<String>()
+    out.push(xs.pop() or String())
+    return out
+}
+
+fn from_split() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        let mut other = move_half(&mut tmp)
+        names.append(&mut other)
+    }
+    show(&names)
+}
+
+static KEPT: String = String()
+
+fn from_static() {
+    for i in 0..3 {
+        let mut tmp = make(i)
+        unsafe {
+            KEPT = tmp.pop() or String()
+        }
+    }
+    churn()
+    println!("{}", unsafe {
+        KEPT.as_str()
+    })
+}
+
+fn from_channel() {
+    let (tx, rx) = channel<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        tx.send(tmp.pop() or String())
+    }
+    churn()
+    for _ in 0..3 {
+        println!("{}", rx.recv() or String())
+    }
+}
+
+static SHARED: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+
+fn from_mutex() {
+    for i in 0..3 {
+        let mut tmp = make(i)
+        let mut held = SHARED.lock()
+        let v = held.get_mut()
+        v.push(tmp.pop() or String())
+    }
+    churn()
+    let held = SHARED.lock()
+    for &n in held.get() {
+        println!("{}", n)
+    }
+}
+
+struct Cell {
+    pub names: List<String>
+
+    pub fn add(&mut self, s: String) kills self sends s to self {
+        names.push(s)
+    }
+}
+
+fn from_rc() {
+    let mut r = Rc<Cell>(Cell{})
+    for i in 0..3 {
+        let mut tmp = make(i)
+        if let &mut c = r {
+            c.add(tmp.pop() or String())
+        }
+    }
+    if let &c = r {
+        show(&c.names)
+    }
+}
+
+fn from_defer() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        defer names.push(tmp.pop() or String())
+        if i == 7 {
+            println!("no")
+        }
+    }
+    show(&names)
+}

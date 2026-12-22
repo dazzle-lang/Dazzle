@@ -647,6 +647,11 @@ struct Regions {
     result: Vec<usize>,
     /// The `&mut` arguments whose lending keeps what the container holds ([`lend_keeps`]).
     lend_kept: HashSet<ExprId>,
+    /// The sites that are a container of `std`'s made empty here, `List<String>()`: what is in
+    /// the region is the container's own array. An element is there only once it is stored
+    /// ([`Regions::stored`]), where any other value's parts are where it is: a function that
+    /// returned a list built its elements in the list's region too (T-0784).
+    empty: HashSet<usize>,
 }
 
 /// The facts [`analyse_homes`] adds to the walk (D-0097, T-0200): which input's home each
@@ -1090,6 +1095,12 @@ pub(crate) fn analyse_regions(
             }
         }
     }
+    regions.empty = sites
+        .iter()
+        .enumerate()
+        .filter(|(_, (call, _, _))| made_empty(body, res, *call))
+        .map(|(i, _)| i)
+        .collect();
     // A site in a lent container's home: outside every region of the body, as a by-value
     // parameter's value is, so the body's end does not release it and a `return` may not
     // take it; it may go only into the container's input (D-0097).
@@ -2317,7 +2328,7 @@ impl Analysis<'_> {
             self.homes_call(callee, args, &values, expression);
         }
         if self.regions.is_some() {
-            self.region_clauses(callee, args, &values, expression);
+            self.region_clauses(callee, recv.as_ref(), args, &values, expression);
         }
         if let Some(signature) = self.signature(callee, args, expression) {
             if !signature.sig.lends.is_empty() {
@@ -4239,6 +4250,12 @@ impl Analysis<'_> {
     /// ([`Self::region_assign`]), and the container then holds it.
     fn region_store(&mut self, container: LocalId, arg: ExprId, value: &Value, call: ExprId) {
         let owned = self.passed(arg, value.clone()).all_owned();
+        self.region_keep(container, owned, call);
+    }
+
+    /// [`Self::region_store`] of what is in the regions `owned`: an argument's own, or what a
+    /// `sends` hands on from a place `call` is lent.
+    fn region_keep(&mut self, container: LocalId, owned: Vec<usize>, call: ExprId) {
         if owned.is_empty() {
             return;
         }
@@ -4708,6 +4725,7 @@ impl Analysis<'_> {
     fn region_clauses(
         &mut self,
         callee: &Callee,
+        recv_value: Option<&Value>,
         args: &[ExprId],
         values: &[Value],
         expression: ExprId,
@@ -4715,6 +4733,7 @@ impl Analysis<'_> {
         let Some(signature) = self.signature_at(callee, args, expression) else {
             return;
         };
+        let unfollowed = Value { unknown: true, ..Value::default() };
         let recv = match callee {
             Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => Some(*recv),
             _ => None,
@@ -4734,23 +4753,19 @@ impl Analysis<'_> {
         };
         if program_callee {
             // Lent `&mut` directly, or through a local `&mut` reference to it.
-            let mut lent: Vec<ExprId> = args
-                .iter()
-                .filter_map(|a| match self.body.expr(*a).kind {
-                    hir::ExprKind::Ref { mutable: true, place, .. } => Some(place),
-                    hir::ExprKind::Local(_)
-                        if matches!(self.body.ty(*a), Ty::Ref { mutable: true, .. }) =>
-                    {
-                        Some(*a)
-                    }
-                    _ => None,
-                })
-                .collect();
-            if let (Some(r), Some(true)) = (recv, sig.takes_self) {
-                lent.push(r);
+            // What owns no memory, a counter or a random number's state, has no home to
+            // build in.
+            let builds =
+                |cx: &Self, e: ExprId| crate::storing::owns(cx.table, cx.body.ty(e).peeled_refs());
+            let mut containers: Vec<LocalId> = Vec::new();
+            for (a, v) in args.iter().zip(values) {
+                if matches!(self.body.ty(*a), Ty::Ref { mutable: true, .. }) && builds(self, *a) {
+                    containers.extend(self.containers_of(*a, v));
+                }
             }
-            let containers: Vec<LocalId> =
-                lent.iter().flat_map(|p| self.containers_of(*p)).collect();
+            if let (Some(r), Some(true)) = (recv.filter(|r| builds(self, *r)), sig.takes_self) {
+                containers.extend(self.containers_of(r, recv_value.unwrap_or(&unfollowed)));
+            }
             if let Some(r) = &mut self.regions {
                 r.built_into.extend(containers);
             }
@@ -4763,6 +4778,17 @@ impl Analysis<'_> {
             let i = sig.params.iter().position(|p| p.name == name)?;
             args.get(i).copied()
         };
+        let value_of = |e: ExprId| -> &Value {
+            if Some(e) == recv {
+                return recv_value.unwrap_or(&unfollowed);
+            }
+            args.iter().position(|a| *a == e).and_then(|i| values.get(i)).unwrap_or(&unfollowed)
+        };
+        // A method of `std`'s container keeps its array: what leaves is an element.
+        let own_array = |e: ExprId| -> Option<Ty> {
+            let method = matches!(callee, Callee::Method { .. } | Callee::BaseMethod { .. });
+            (method && !program_callee).then(|| self.body.ty(e).peeled_refs().clone())
+        };
         let mut result = Vec::new();
         // A constructor's argument it makes a field of the value (T-0671), as `in a@home`. A
         // copy carries none of the regions of what it copies, only its own site's
@@ -4771,6 +4797,18 @@ impl Analysis<'_> {
             if self.ctor_keeps(callee, i) {
                 let kept = self.passed(args[i], v.clone());
                 result.extend(kept.all_owned());
+            }
+        }
+        // What a constructor of the program's own takes out of a place it is lent `&mut` is in
+        // the value it makes, and no clause says it: its `self` is no input (D-0097).
+        if program_callee && matches!(callee, Callee::Ctor { .. }) {
+            let out = self.body.ty(expression);
+            if crate::storing::owns(self.table, out) {
+                for (a, v) in args.iter().zip(values) {
+                    if matches!(self.body.ty(*a), Ty::Ref { mutable: true, .. }) {
+                        result.extend(self.regions_held(*a, v, None, Some(out)));
+                    }
+                }
             }
         }
         for path in &sig.ret_home {
@@ -4784,7 +4822,8 @@ impl Analysis<'_> {
                     result.extend(v.all_owned());
                 }
             } else {
-                result.extend(self.regions_held(a));
+                let out = self.body.ty(expression);
+                result.extend(self.regions_held(a, value_of(a), own_array(a).as_ref(), Some(out)));
             }
         }
         for send in &sig.sends {
@@ -4795,7 +4834,8 @@ impl Analysis<'_> {
                     let by_ref = matches!(self.body.ty(what), Ty::Ref { .. } | Ty::Ptr { .. })
                         || Some(what) == recv;
                     if by_ref {
-                        let owned = self.regions_held(what);
+                        let array = own_array(what);
+                        let owned = self.regions_held(what, value_of(what), array.as_ref(), None);
                         let span = self.body.expr(expression).span;
                         self.refuse(&owned, Refusal::Passed(expression), span);
                     }
@@ -4813,15 +4853,12 @@ impl Analysis<'_> {
             if !by_ref {
                 continue;
             }
-            let owned = self.regions_held(what);
+            let owned = self.regions_held(what, value_of(what), own_array(what).as_ref(), None);
             if owned.is_empty() {
                 continue;
             }
             match self.local_root(to_place) {
-                Some(container) => {
-                    let value = Value { owned, ..Value::default() };
-                    self.region_store(container, to_place, &value, expression);
-                }
+                Some(container) => self.region_keep(container, owned, expression),
                 None => {
                     let span = self.body.expr(expression).span;
                     self.refuse(&owned, Refusal::Passed(expression), span);
@@ -4833,47 +4870,59 @@ impl Analysis<'_> {
         }
     }
 
-    /// The regions what a place holds is in: for a local container, what was stored into
-    /// it, and its own regions too when a callee may have built into it
-    /// ([`Regions::built_into`]).
-    fn regions_held(&self, e: ExprId) -> Vec<usize> {
+    /// The regions of what may leave a place by a call's clause: `e`, of value `value`, is the
+    /// argument or receiver the clause names. A local's own regions hold everything in it, but
+    /// for a container made empty here ([`Regions::empty`]), whose array alone is there: its
+    /// elements are in what was stored into it, or, where a callee may have built into it
+    /// ([`Regions::built_into`]), there too. The array leaves only within a value that may hold
+    /// the container, `take(&mut xs)`, and never by a method of the container itself: `array` is
+    /// the type of such a method's receiver or argument, and `out` that of the call's result.
+    fn regions_held(
+        &self,
+        e: ExprId,
+        value: &Value,
+        array: Option<&Ty>,
+        out: Option<&Ty>,
+    ) -> Vec<usize> {
         let Some(regions) = &self.regions else { return Vec::new() };
-        let mut out = Vec::new();
-        for container in self.containers_of(e) {
+        let mut held = Vec::new();
+        for container in self.containers_of(e, value) {
             let Some(v) = self.state.get(&container) else { continue };
             let built = regions.built_into.contains(&container);
-            for s in v.owned.iter().copied() {
-                if (built || regions.stored.contains(&(container, s))) && !out.contains(&s) {
-                    out.push(s);
+            for s in v.all_owned() {
+                let made = self.body.exprs.get(regions.sites[s].0 .0 as usize).map(|c| &c.ty);
+                let leaves = built
+                    || regions.stored.contains(&(container, s))
+                    || !regions.empty.contains(&s)
+                    || made.map_or(true, |made| {
+                        array != Some(made) && out.map_or(true, |o| may_hold(self.table, o, made))
+                    });
+                if leaves && !held.contains(&s) {
+                    held.push(s);
                 }
             }
         }
-        out
+        held
     }
 
-    /// The local containers a call's argument or receiver `e` is: the local it is a path of,
-    /// or, for a local reference (`let s = &mut bag`), what it views (T-0202). A clause read at
-    /// the call is about those, as much as about a container lent directly.
-    fn containers_of(&self, e: ExprId) -> Vec<LocalId> {
+    /// The locals a call's argument or receiver `e`, of value `value`, is in or refers into: the
+    /// local it is a path of, and every one it views, through a `&mut` in a local, a pattern's
+    /// `&mut e`, a method's `&mut` result. A clause read at the call is about those, as much as
+    /// about a container lent directly (T-0202, T-0784). One the walk lost track of may refer
+    /// into any.
+    fn containers_of(&self, e: ExprId, value: &Value) -> Vec<LocalId> {
         let place = match self.body.expr(e).kind {
             hir::ExprKind::Ref { place, .. } => place,
             _ => e,
         };
-        if let Some(container) = self.local_root(place) {
-            return vec![container];
+        let mut out: Vec<LocalId> = self.local_root(place).into_iter().collect();
+        if value.unknown {
+            out.extend(self.state.keys().filter(|l| !out.contains(l)).collect::<Vec<_>>());
+            return out;
         }
-        let hir::ExprKind::Local(l) = self.body.expr(place).kind else { return Vec::new() };
-        if self.body.params.contains(&l) || !matches!(self.body.local(l).ty, Ty::Ref { .. }) {
-            return Vec::new();
-        }
-        let Some(v) = self.state.get(&l) else { return Vec::new() };
-        let mut out: Vec<LocalId> = Vec::new();
-        for o in v.views.iter().chain(&v.places) {
+        for o in value.origins() {
             let t = o.target.local;
-            let local = !self.body.params.contains(&t)
-                && static_of(t).is_none()
-                && !matches!(self.body.local(t).ty, Ty::Ref { .. } | Ty::Ptr { .. });
-            if local && !out.contains(&t) {
+            if static_of(t).is_none() && !out.contains(&t) {
                 out.push(t);
             }
         }
@@ -7678,6 +7727,19 @@ pub(crate) fn lend_keeps(
         return false;
     };
     !signature.sig.kills_unknown && arg < signature.sig.params.len()
+}
+
+/// Whether `call` makes a container of `std`'s with nothing in it, `List<String>()` or
+/// `HashMap<K, V>(100)`: a constructor given no more than numbers.
+fn made_empty(body: &Body, res: &Resolution, call: ExprId) -> bool {
+    let hir::ExprKind::Call { callee: Callee::Ctor { owner, .. }, args } = &body.expr(call).kind
+    else {
+        return false;
+    };
+    res.symbol(*owner).module == res.prelude
+        && args.iter().all(|a| {
+            body.ty(*a).is_integral() || matches!(body.expr(*a).kind, hir::ExprKind::DefaultArg(_))
+        })
 }
 
 /// Which of a call's arguments, by index, are arrays given where a slice is wanted (T-0298).

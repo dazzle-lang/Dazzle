@@ -1,0 +1,209 @@
+// A struct, a union, a `Box` or an optional a function returned, and a part taken out of it.
+
+fn late(i: i32) -> String {
+    let mut s = String()
+    s = text(i)
+    return take(&mut s)
+}
+
+fn from_assigned_take() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        names.push(late(i))
+    }
+    let s = late(8)
+    show(&names)
+    println!("{}", s)
+}
+
+fn late_assigned_format(i: i32) -> String {
+    let mut s = String()
+    s = format!("a text that is long enough {}", i)
+    return take(&mut s)
+}
+
+fn from_assigned_format() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        names.push(late_assigned_format(i))
+    }
+    let s = late_assigned_format(8)
+    show(&names)
+    println!("{}", s)
+}
+
+struct P {
+    pub name: String
+}
+
+fn from_field_assigned() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut p = P{}
+        p.name = format!("a text that is long enough {}", i)
+        names.push(take(&mut p.name))
+    }
+    show(&names)
+}
+
+fn from_replace_call() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut s = text(i)
+        names.push(replace(&mut s, String("x")))
+    }
+    show(&names)
+}
+
+fn from_box() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut b = Box<Doc>(doc(i))
+        if let &mut v = b {
+            names.push(take(&mut v.title))
+        }
+    }
+    show(&names)
+}
+
+fn boxed(i: i32) -> Box<Doc> {
+    return Box<Doc>(doc(i))
+}
+
+fn from_box_made() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut b = boxed(i)
+        if let &mut v = b {
+            names.push(take(&mut v.title))
+        }
+    }
+    show(&names)
+}
+
+fn from_for_mut() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut xs = make(i)
+        for &mut e in xs {
+            names.push(take(&mut e))
+        }
+    }
+    show(&names)
+}
+
+fn docs(i: i32) -> List<Doc> {
+    let mut xs = List<Doc>()
+    xs.push(doc(i))
+    return xs
+}
+
+fn from_for_mut_doc() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut xs = docs(i)
+        for &mut e in xs {
+            names.push(take(&mut e.title))
+        }
+    }
+    show(&names)
+}
+
+union Named {
+    Name { text: String }
+    Nothing {}
+}
+
+fn named(i: i32) -> Named {
+    return Named::Name{ text: text(i) }
+}
+
+fn from_union() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut u = named(i)
+        switch u {
+            case Name(&mut n) {
+                names.push(take(&mut n.text))
+            }
+            case Nothing {}
+        }
+    }
+    show(&names)
+}
+
+fn maybe_if_let_opt(i: i32) -> String? {
+    return text(i)
+}
+
+fn from_if_let_opt() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut o = maybe_if_let_opt(i)
+        if let &mut v = o {
+            names.push(take(&mut v))
+        }
+    }
+    show(&names)
+}
+
+struct H {
+    pub xs: List<String>
+}
+
+fn from_struct_field() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut h = H{ xs: make(i) }
+        names.push(h.xs.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_then_push() {
+    let mut names = List<String>()
+    let mut packs = List<Doc>()
+    for i in 0..3 {
+        let mut p = doc(i)
+        names.push(take(&mut p.title))
+        packs.push(p)
+    }
+    show(&names)
+    println!("{}", packs.len())
+    for &p in packs {
+        show(&p.lines)
+    }
+}
+
+fn from_then_last() {
+    let mut names = List<String>()
+    let mut last = Doc{}
+    for i in 0..3 {
+        let mut p = doc(i)
+        names.push(take(&mut p.title))
+        last = p
+    }
+    show(&names)
+    show(&last.lines)
+}
+
+struct Bag {
+    pub items: List<String>
+
+    pub fn last(&mut self) -> String in self@home kills self {
+        return items.pop() or String()
+    }
+}
+
+fn bag(i: i32) -> Bag {
+    return Bag{ items: make(i) }
+}
+
+fn from_own_method() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut b = bag(i)
+        names.push(b.last())
+    }
+    show(&names)
+}

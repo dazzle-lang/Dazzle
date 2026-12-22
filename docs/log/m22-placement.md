@@ -1744,3 +1744,21 @@ The roguelike's heap sites went from 66 to 64, its formulas' trees and text. `st
 `BinaryHeap(list)` keeps its list, so `tests/run/binary_heap`'s line left the corpus
 snapshot. The test is `what_a_constructor_keeps_goes_where_the_value_constructed_goes`.
 
+## What is taken out of a value a call returned (T-0784; 2026-12-22)
+
+`names.push(tmp.pop() or String())`, with `tmp` a list some function returned, freed the string
+with `tmp`'s region while `names` still held it. A function builds what it returns, elements and
+all, where the caller keeps the result; the region check took a list's elements to be only what
+this body stored in it (T-0392), so it saw nothing leave.
+
+The rule is turned round: everything in a local is in the local's regions, unless the local is a
+container made empty here, whose region has only its array. The clauses `in x@home` and `sends`
+are also read against what the argument refers to, as the walk knows it, where they were read
+against how the argument was written, so an element reached by `for &mut e in xs` or through a
+`Box` counts.
+
+The first version of the rule also asked of a call lent `&mut` something that owns no memory, a
+random number generator, and cost the roguelike's level drafts their region. The corpus's own
+test, that the check refuses nothing the proposer places, found it. With that fixed no program's
+placement changed, so the proposer was left alone: the shapes that are now refused are on the
+heap, and `taken_from_regions`, where they all are, is the one program that test lets off.

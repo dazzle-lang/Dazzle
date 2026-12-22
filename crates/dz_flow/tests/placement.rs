@@ -2196,6 +2196,64 @@ fn main() {
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
 
+/// What a call returned holds its parts where it is, so a part taken out of it into something
+/// that outlives it keeps it out of the block's region; one only read, or taken out and
+/// dropped, does not. A container made empty here is the array alone, so one that hands on
+/// what it was given from the heap stays in its region (spec §14.6, T-0784).
+#[test]
+fn a_part_taken_out_of_what_a_call_returned_goes_where_it_is_kept() {
+    let a = analyse(
+        r#"
+fn make(i: i32) -> List<String> {
+    let mut xs = List<String>()
+    xs.push(format!("a name long enough for the heap {}", i))
+    return xs
+}
+
+fn kept() -> usize {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.push(tmp.pop() or String())
+    }
+    return names.len()
+}
+
+fn read() -> usize {
+    let mut n: usize = 0
+    for i in 0..3 {
+        let tmp = make(i)
+        n += tmp[0].byte_len()
+    }
+    return n
+}
+
+fn dropped() -> usize {
+    let mut n: usize = 0
+    for i in 0..3 {
+        let mut tmp = make(i)
+        let last = tmp.pop() or String()
+        n += last.byte_len()
+    }
+    return n
+}
+
+fn main() {
+    println!("{} {} {}", kept(), read(), dropped())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    let of = |name: &str| {
+        let ds = decisions(&a, &p, name);
+        ds.into_iter().find(|d| d.starts_with("make:")).expect("the call of `make`")
+    };
+    assert!(of("kept").starts_with("make: heap"), "{}", of("kept"));
+    for name in ["read", "dropped"] {
+        assert_eq!(of(name), format!("make: region: each pass of a loop in `{name}`"));
+    }
+}
+
 fn corpus_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -2209,8 +2267,14 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Programs that take things out of values that calls made and keep them longer, which is the
+/// region check's to see: the proposer does not follow what leaves a value a call returned, so
+/// here it places what the check then sends to the heap (T-0784). What each of them prints is
+/// their test, and the snapshot below pins where everything in them goes.
+const CHECK_REFUSES: &[&str] = &["taken_from_regions"];
+
 /// The corpus: std and every program that checks clean. The check must refuse nothing the
-/// proposer placed; if it does, one of the two is wrong.
+/// proposer placed; if it does, one of the two is wrong, but for [`CHECK_REFUSES`].
 #[test]
 fn the_region_check_refuses_nothing_the_proposer_places_in_the_corpus() {
     let root = corpus_root();
@@ -2237,7 +2301,8 @@ fn the_region_check_refuses_nothing_the_proposer_places_in_the_corpus() {
             if prelude && std_seen {
                 continue;
             }
-            for call in b.demoted() {
+            let expected = CHECK_REFUSES.iter().any(|n| dir.ends_with(n)) && !prelude;
+            for call in b.demoted().iter().filter(|_| !expected) {
                 let site = b.sites.iter().find(|s| s.call == *call).unwrap();
                 let file = a.map.get(b.file);
                 let at = file.location(site.span.start as usize);

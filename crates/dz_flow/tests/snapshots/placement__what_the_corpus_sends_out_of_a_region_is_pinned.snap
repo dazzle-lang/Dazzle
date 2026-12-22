@@ -331,6 +331,70 @@ tests/run/switch_owns_its_value
   src/main.dz:23:25 standing  heap: passed to `tx.send`
 tests/run/take_replace
   src/main.dz:39:39 String  heap: passed to `replace`
+tests/run/taken_from_regions
+  src/containers.dz:6:23 make  heap: stored in `names` (line 7)
+  src/containers.dz:15:23 make  heap: stored in `names` (line 16)
+  src/containers.dz:24:23 make  heap: stored in `names` (line 25)
+  src/containers.dz:33:23 make  heap: stored in `names` (line 34)
+  src/containers.dz:42:23 make  heap: stored in `names` (line 43)
+  src/containers.dz:55:26 pair  heap: stored in `names` (line 56)
+  src/containers.dz:67:21 pair  heap: stored in `names` (line 68)
+  src/containers.dz:82:21 mapped  heap: stored in `names` (line 83)
+  src/containers.dz:91:21 mapped  heap: stored in `names` (line 92)
+  src/containers.dz:92:33 String  heap: moved on, once taken out of `m`
+  src/containers.dz:106:21 queue  heap: stored in `names` (line 107)
+  src/containers.dz:121:26 slots  heap: stored in `names` (line 122)
+  src/containers.dz:136:21 grid  heap: stored in `names` (line 138)
+  src/containers.dz:145:17 make  heap: returned (line 147)
+  src/containers.dz:153:21 both  heap: stored in `names` (line 154)
+  src/containers.dz:165:23 a copy of `base`  heap: stored in `names` (line 166)
+  src/containers.dz:174:20 make  heap: stored in `names` (line 176)
+  src/containers.dz:185:15 make  heap: stored in `names` (line 186)
+  src/containers.dz:198:23 maybe  heap: stored in `names` (line 199)
+  src/containers.dz:208:13 make  heap: stored in `names` (line 212)
+  src/containers.dz:210:13 make  heap: stored in `names` (line 212)
+  src/parts.dz:4:17 String  heap: taken out by `take` and moved on (line 6)
+  src/parts.dz:5:9 text  heap: returned (line 6)
+  src/parts.dz:20:17 String  heap: taken out by `take` and moved on (line 22)
+  src/parts.dz:21:9 String  heap: returned (line 22)
+  src/parts.dz:42:21 P{…}  heap: taken out by `take` and moved on (line 44)
+  src/parts.dz:43:18 String  heap: stored in `names` (line 44)
+  src/parts.dz:52:21 text  heap: taken out by `replace` and moved on (line 53)
+  src/parts.dz:53:36 String  heap: handed on by `replace` from `s`
+  src/parts.dz:61:21 Box<Doc>  heap: taken out by `take` and moved on (line 63)
+  src/parts.dz:61:30 doc  heap: taken out by `take` and moved on (line 63)
+  src/parts.dz:76:21 boxed  heap: taken out by `take` and moved on (line 78)
+  src/parts.dz:87:22 make  heap: stored in `names` (line 89)
+  src/parts.dz:104:22 docs  heap: stored in `names` (line 106)
+  src/parts.dz:124:21 named  heap: taken out by `take` and moved on (line 127)
+  src/parts.dz:142:21 maybe_if_let_opt  heap: taken out by `take` and moved on (line 144)
+  src/parts.dz:157:28 make  heap: stored in `names` (line 158)
+  src/parts.dz:182:21 doc  heap: moved to `last` on every pass of a loop
+  src/parts.dz:205:21 bag  heap: lent to `b.last`, which may build in it, and taken out by `b.last` and moved on (line 206)
+  src/ways.dz:6:23 make  heap: stored in `names` (line 8)
+  src/ways.dz:16:21 doc  heap: taken out by `take` and moved on (line 18)
+  src/ways.dz:26:23 make  heap: stored in `names` (line 28)
+  src/ways.dz:49:21 wrap  heap: stored in `names` (line 50)
+  src/ways.dz:67:23 make  heap: stored in `hs` (line 69)
+  src/ways.dz:85:21 doc  heap: lent to `hand`, which may build in it, and its elements sent on by `hand` (line 86)
+  src/ways.dz:98:15 doc  heap: passed to `stash`
+  src/ways.dz:110:25 make  heap: stored in `names` on every pass of a loop
+  src/ways.dz:124:21 text  heap: stored in `names` (line 127)
+  src/ways.dz:141:23 make  heap: stored in `names` (line 143)
+  src/ways.dz:142:25 move_half  heap: stored in `names` (line 143)
+  src/ways.dz:148:23 String  heap: a static's value
+  src/ways.dz:152:23 make  heap: stored in `KEPT` (line 154)
+  src/ways.dz:154:33 String  heap: assigned to `KEPT` on every pass of a loop
+  src/ways.dz:166:23 make  heap: passed to `tx.send` (line 167)
+  src/ways.dz:167:30 String  heap: passed to `tx.send`
+  src/ways.dz:175:58 List<String>  heap: a static's value
+  src/ways.dz:179:23 make  heap: passed to `v.push` (line 182)
+  src/ways.dz:182:29 String  heap: passed to `v.push`
+  src/ways.dz:200:17 Rc<Cell>  heap: a `Weak` can outlive the scope
+  src/ways.dz:200:26 Cell{…}  heap: passed to `Rc<Cell>`
+  src/ways.dz:202:23 make  heap: passed to `c.add` (line 204)
+  src/ways.dz:204:32 String  heap: passed to `c.add`
+  src/ways.dz:215:23 make  heap: stored in `names` (line 216)
 tests/run/temporary_parts
   src/main.dz:91:15 deep  heap: stored in `t.a`
   src/main.dz:125:20 loud  heap: the value of a block
@@ -409,4 +473,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-216 programs, 34 importing C++ or fetching with git left out
+217 programs, 34 importing C++ or fetching with git left out

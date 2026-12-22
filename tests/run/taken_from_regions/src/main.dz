@@ -1,0 +1,137 @@
+// What is taken out of a value lives where it goes, not where the value it came from was
+// (spec §14.6, T-0784). A function that returns a list builds its elements where the list is
+// placed, so a list kept in a loop's region has its strings there, and one popped into a list
+// that outlives the loop was freed under it. Every function here takes something out of a
+// value some call made and keeps it past the block the value is in; each prints what it kept
+// after enough has been allocated to write over freed memory.
+
+fn text(i: i32) -> String {
+    return format!("a name long enough for the heap {}", i)
+}
+
+fn make(i: i32) -> List<String> {
+    let mut xs = List<String>()
+    xs.push(text(i))
+    xs.push(text(i + 100))
+    return xs
+}
+
+fn churn() {
+    let mut junk = List<String>()
+    for i in 0..40 {
+        junk.push(format!("junk junk junk junk junk junk junk {}", i))
+    }
+}
+
+fn show(names: &List<String>) {
+    churn()
+    for &n in names {
+        println!("{}", n)
+    }
+}
+
+struct Doc {
+    pub title: String
+    pub lines: List<String>
+}
+
+fn doc(i: i32) -> Doc {
+    return Doc{ title: text(i), lines: make(i) }
+}
+
+fn main() {
+    println!("pop")
+    from_pop()
+    println!("remove_at")
+    from_remove_at()
+    println!("swap_remove")
+    from_swap_remove()
+    println!("append")
+    from_append()
+    println!("take_index")
+    from_take_index()
+    println!("tuple_part")
+    from_tuple_part()
+    println!("tuple_index")
+    from_tuple_index()
+    println!("map_remove")
+    from_map_remove()
+    println!("map_replace")
+    from_map_replace()
+    println!("deque")
+    from_deque()
+    println!("slot_map")
+    from_slot_map()
+    println!("nested")
+    from_nested()
+    println!("both")
+    from_both()
+    println!("clone")
+    from_clone()
+    println!("copy")
+    from_copy()
+    println!("filled_twice")
+    from_filled_twice()
+    println!("or_value")
+    from_or_value()
+    println!("if_value")
+    from_if_value()
+    println!("assigned_take")
+    from_assigned_take()
+    println!("assigned_format")
+    from_assigned_format()
+    println!("field_assigned")
+    from_field_assigned()
+    println!("replace_call")
+    from_replace_call()
+    println!("box")
+    from_box()
+    println!("box_made")
+    from_box_made()
+    println!("for_mut")
+    from_for_mut()
+    println!("for_mut_doc")
+    from_for_mut_doc()
+    println!("union")
+    from_union()
+    println!("if_let_opt")
+    from_if_let_opt()
+    println!("struct_field")
+    from_struct_field()
+    println!("then_push")
+    from_then_push()
+    println!("then_last")
+    from_then_last()
+    println!("own_method")
+    from_own_method()
+    println!("ref_local")
+    from_ref_local()
+    println!("ref_field")
+    from_ref_field()
+    println!("get_mut")
+    from_get_mut()
+    println!("method_ref")
+    from_method_ref()
+    println!("ctor")
+    from_ctor()
+    println!("sends")
+    from_sends()
+    println!("stash")
+    from_stash()
+    println!("stash_pop")
+    from_stash_pop()
+    println!("swap")
+    from_swap()
+    println!("split")
+    from_split()
+    println!("static")
+    from_static()
+    println!("channel")
+    from_channel()
+    println!("mutex")
+    from_mutex()
+    println!("rc")
+    from_rc()
+    println!("defer")
+    from_defer()
+}

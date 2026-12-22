@@ -1,0 +1,215 @@
+// A container a function returned, and an element taken out of it.
+
+fn from_pop() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_remove_at() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.push(tmp.remove_at(0))
+    }
+    show(&names)
+}
+
+fn from_swap_remove() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.push(tmp.swap_remove_at(0))
+    }
+    show(&names)
+}
+
+fn from_append() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.append(&mut tmp)
+    }
+    show(&names)
+}
+
+fn from_take_index() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = make(i)
+        names.push(take(&mut tmp[0]))
+    }
+    show(&names)
+}
+
+fn pair(i: i32) -> (List<String>, i32) {
+    return (make(i), i)
+}
+
+fn from_tuple_part() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut (a, n) = pair(i)
+        names.push(a.pop() or String())
+        if n == 9 {
+            println!("no")
+        }
+    }
+    show(&names)
+}
+
+fn from_tuple_index() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut t = pair(i)
+        names.push(t.0.pop() or String())
+    }
+    show(&names)
+}
+
+fn mapped(i: i32) -> HashMap<i32, String> {
+    let mut m = HashMap<i32, String>()
+    m.insert(1, text(i))
+    return m
+}
+
+fn from_map_remove() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut m = mapped(i)
+        names.push(m.remove(&1) or String())
+    }
+    show(&names)
+}
+
+fn from_map_replace() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut m = mapped(i)
+        names.push(m.replace(1, String("x")) or String())
+    }
+    show(&names)
+}
+
+fn queue(i: i32) -> Deque<String> {
+    let mut m = Deque<String>()
+    m.push_back(text(i))
+    return m
+}
+
+fn from_deque() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut d = queue(i)
+        names.push(d.pop_front() or String())
+    }
+    show(&names)
+}
+
+fn slots(i: i32) -> (SlotMap<String>, Key<String>) {
+    let mut m = SlotMap<String>()
+    let k = m.insert(text(i))
+    return (m, k)
+}
+
+fn from_slot_map() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut (m, k) = slots(i)
+        names.push(m.remove(k) or String())
+    }
+    show(&names)
+}
+
+fn grid(i: i32) -> List<List<String>> {
+    let mut g = List<List<String>>()
+    g.push(make(i))
+    return g
+}
+
+fn from_nested() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut g = grid(i)
+        let mut row = g.pop() or List<String>()
+        names.push(row.pop() or String())
+    }
+    show(&names)
+}
+
+fn both(i: i32) -> List<String> {
+    let mut a = make(i)
+    let mut b = make(i + 10)
+    a.append(&mut b)
+    return a
+}
+
+fn from_both() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut b = both(i)
+        names.append(&mut b)
+    }
+    let kept = both(7)
+    show(&names)
+    show(&kept)
+}
+
+fn from_clone() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let base = make(i)
+        let mut tmp = base.clone()
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_copy() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let base = make(i)
+        let mut tmp = base
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_filled_twice() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = List<String>()
+        tmp = make(i)
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}
+
+fn maybe(i: i32) -> List<String>? {
+    return make(i)
+}
+
+fn from_or_value() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = maybe(i) or List<String>()
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}
+
+fn from_if_value() {
+    let mut names = List<String>()
+    for i in 0..3 {
+        let mut tmp = if i > 0 {
+            make(i)
+        } else {
+            make(9)
+        }
+        names.push(tmp.pop() or String())
+    }
+    show(&names)
+}

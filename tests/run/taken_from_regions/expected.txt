@@ -1,0 +1,216 @@
+pop
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+remove_at
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+swap_remove
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+append
+a name long enough for the heap 0
+a name long enough for the heap 100
+a name long enough for the heap 1
+a name long enough for the heap 101
+a name long enough for the heap 2
+a name long enough for the heap 102
+take_index
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+tuple_part
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+tuple_index
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+map_remove
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+map_replace
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+deque
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+slot_map
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+nested
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+both
+a name long enough for the heap 0
+a name long enough for the heap 100
+a name long enough for the heap 10
+a name long enough for the heap 110
+a name long enough for the heap 1
+a name long enough for the heap 101
+a name long enough for the heap 11
+a name long enough for the heap 111
+a name long enough for the heap 2
+a name long enough for the heap 102
+a name long enough for the heap 12
+a name long enough for the heap 112
+a name long enough for the heap 7
+a name long enough for the heap 107
+a name long enough for the heap 17
+a name long enough for the heap 117
+clone
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+copy
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+filled_twice
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+or_value
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+if_value
+a name long enough for the heap 109
+a name long enough for the heap 101
+a name long enough for the heap 102
+assigned_take
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+a name long enough for the heap 8
+assigned_format
+a text that is long enough 0
+a text that is long enough 1
+a text that is long enough 2
+a text that is long enough 8
+field_assigned
+a text that is long enough 0
+a text that is long enough 1
+a text that is long enough 2
+replace_call
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+box
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+box_made
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+for_mut
+a name long enough for the heap 0
+a name long enough for the heap 100
+a name long enough for the heap 1
+a name long enough for the heap 101
+a name long enough for the heap 2
+a name long enough for the heap 102
+for_mut_doc
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+union
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+if_let_opt
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+struct_field
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+then_push
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+3
+a name long enough for the heap 0
+a name long enough for the heap 100
+a name long enough for the heap 1
+a name long enough for the heap 101
+a name long enough for the heap 2
+a name long enough for the heap 102
+then_last
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+a name long enough for the heap 2
+a name long enough for the heap 102
+own_method
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+ref_local
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+ref_field
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+get_mut
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+method_ref
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+ctor
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+sends
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+stash
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+stash_pop
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+swap
+a name long enough for the heap 0
+a name long enough for the heap 1
+a name long enough for the heap 2
+split
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+static
+a name long enough for the heap 102
+channel
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+mutex
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+rc
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
+defer
+a name long enough for the heap 100
+a name long enough for the heap 101
+a name long enough for the heap 102
