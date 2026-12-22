@@ -1,0 +1,48 @@
+// What crosses between Dazzle and a library built by another compiler (T-0779): `parts` is
+// C++ behind a C header, a DLL of its own in a debug build by the bundled TCC on Windows.
+
+fn visited(large: parts::PartsLarge, small: parts::PartsSmall, scale: f32) -> parts::PartsLarge {
+    return parts::PartsLarge{ d: large.d * 2, i: large.i + 1, f: (small.x + small.y) * scale }
+}
+
+fn main() {
+    // The library's variables, read and written on both sides.
+    println!("count {} table {}", parts::parts_count, parts::parts_table[2])
+    parts::parts_count += 10
+    println!("other {}", other::other_counts())
+    println!("count {}", parts::parts_count)
+    parts::parts_table[0] = 7
+    println!("table {}", parts::parts_table[0])
+    // A function pointer in a variable, by the name a macro gives it.
+    println!("step {}", parts::parts_step(21))
+
+    // Structs by value, each of a size the calling convention passes its own way.
+    let bits = parts::parts_bits()
+    println!("bits {} {} {} sum {}", bits.kind, bits.level, bits.wide, parts::parts_bits_sum(bits))
+    let flags = parts::parts_flags(parts::PartsFlags{ on: false, mode: 99, after: 7 })
+    println!("flags {} {} {}", flags.on, flags.mode, flags.after)
+    let small = parts::parts_small(parts::PartsSmall{ x: 1.5, y: 2 }, 2)
+    println!("small {} {}", small.x, small.y)
+    let odd = parts::parts_odd(parts::PartsOdd{ bytes: [1, 2, 3] }, 4)
+    println!("odd {} {} {}", odd.bytes[0], odd.bytes[1], odd.bytes[2])
+    let large = parts::parts_large(5, parts::PartsLarge{ d: 1.5, i: 6, f: 2.5 }, 0.25)
+    println!("large {} {} {}", large.d, large.i, large.f)
+    let back = parts::parts_visit(visited, large)
+    println!("back {} {} {}", back.d, back.i, back.f)
+
+    // Memory made on one side and freed on the other.
+    let mut sum = 0
+    for i in 0..100 {
+        unsafe {
+            let made = parts::parts_make(50)
+            sum += made[i % 50]
+            c::free(made as ^mut void)
+            let ours = c::malloc(4 * sizeof(i32)) as ^mut i32
+            for j in 0..4 {
+                ours[j] = j
+            }
+            sum += parts::parts_take(ours, 4)
+        }
+    }
+    println!("freed both ways {}", sum)
+}

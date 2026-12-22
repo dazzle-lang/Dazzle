@@ -37,7 +37,8 @@ fn failure_of(object: &Path) -> PathBuf {
 }
 
 /// Compiles the wrappers of every C++ header the program imports, and returns the objects
-/// the C in `c_sources` calls into. `Ok(None)` when it imports none.
+/// the C in `c_sources` calls into, each with its header's module. `Ok(None)` when it imports
+/// none.
 pub fn build(
     ws: &Workspace,
     cc: &str,
@@ -45,7 +46,7 @@ pub fn build(
     opt: &[String],
     cpp_standard: &str,
     c_sources: &[String],
-) -> Result<Option<Vec<PathBuf>>, String> {
+) -> Result<Option<Vec<(String, PathBuf)>>, String> {
     use crate::toolchain::{define, include_dir, language, no_warnings, object_ext};
     let wrapped: Vec<_> = ws
         .modules()
@@ -133,7 +134,7 @@ pub fn build(
     let mut stale: Vec<(&str, usize)> = Vec::new();
     for (unit, fresh) in units.into_iter().zip(fresh) {
         if unit.calls {
-            objects.push(unit.object.clone());
+            objects.push((unit.module.to_owned(), unit.object.clone()));
         }
         if fresh {
             continue;

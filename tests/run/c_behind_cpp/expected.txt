@@ -1,0 +1,12 @@
+count 1 table 30
+other 3
+count 12
+table 7
+step 42
+bits 3 9 78187493520 sum 30
+flags true 100 9
+small 3 4
+odd 5 6 7
+large 1.75 11 2.5
+back 3.5 12 8
+freed both ways 81450

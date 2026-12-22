@@ -2,7 +2,7 @@
 id: T-0779
 title: A debug build links each C and C++ library as a DLL of its own, and TCC builds the Dazzle code
 milestone: M15
-status: open
+status: done
 kind: feature
 area: tooling
 ---
@@ -40,25 +40,15 @@ libraries.
 All 12 of its C files took TCC 0.31 s. A DLL took 2.0 to 2.4 s to link,
 and is made again only when its library changes, or the program calls a wrapper it did not have.
 
-**What it takes:**
-
-- The DLLs are in the project's `build/`, as its libraries are, beside the program.
-- TCC reaches a DLL's variables (glad's function pointers, 40 here) only when they are declared
-  `dllimport`. By hand that was glad's own `GLAD_API_CALL_EXPORT`; `dz` needs a way that works
-  for any header.
-- The wrappers call back `dz_cpp_anchor` and `dz_panic_cpp`: two pointers the program hands the
-  DLL at its start.
-- SDL's header includes `immintrin.h`, turned off by hand with `SDL_DISABLE_*`; the shipped TCC
-  has `tools/tcc/dz_tcc_intrin.h`, not tried with SDL.
-- TCC links `msvcrt.dll` and the DLL has its own C runtime: memory allocated in one and freed
-  in the other, and a `FILE*` passed across, must be looked at.
-- To check: a debugger over both halves, `[build] cc` naming a compiler (it means every build
-  today), and Linux, where TCC's objects are already the system's.
+**Done for Windows (r310)**, as `docs/log/tooling.md` says: an edit of that game is 2.2 to 2.5 s
+by the clock. Linux is T-0783. A debugger over both halves was not tried.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| why TCC is refused | `crates/dz/src/cbuild.rs`, `beyond_tcc`, `c_compiler` |
+| the DLLs: symbols, which share one, linking, the glue | `crates/dz/src/dlls.rs` |
+| which compiler builds what, the way back | `crates/dz/src/cbuild.rs`: `c_compiler`, `beyond_tcc`, `without_dlls`, `no_dlls` |
 | the wrappers, what they call back | `crates/dz/src/wrap.rs`; `crates/dz_c/src/wrap.rs` |
-| the link | `crates/dz/src/cbuild.rs`, `link_with` |
+| where each file includes `dz_dlls.h` | `crates/dz_c/src/pieces.rs`, `prelude` |
+| the tests | `tests/run/c_behind_cpp`; `crates/dz/tests/run.rs`, `the_bundled_tcc_links_a_library_s_dll_only_when_it_has_to` |

@@ -173,17 +173,6 @@ fn values() {
     let mut m = hz::Matrix{}
     m.m[1][2] = 5
     println!("matrix {} {}", m.at(1, 2), m.m.len)
-    // A type over-aligned for `malloc` keeps its alignment on the stack and in a `List`.
-    let one = hz::Aligned{ x: 2 }
-    let mut aligned = List<hz::Aligned>()
-    for i in 0..5 {
-        aligned.push(hz::Aligned{ x: i as f32 })
-    }
-    let mut off = one.misaligned_by()
-    for &a in aligned {
-        off += a.misaligned_by()
-    }
-    println!("aligned {}", off)
     // A `const` method writing a `mutable` member, on a local and on a static.
     let c = hz::Hits{ base: 2 }
     println!("mutable {} {} {}", c.get(), c.get(), hz::Statics::K)

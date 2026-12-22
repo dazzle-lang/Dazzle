@@ -69,7 +69,6 @@ int takes_int(int x) { return x; }
 unsigned takes_unsigned(unsigned x) { return x; }
 
 int Matrix::at(int r, int c) const { return m[r][c]; }
-int Aligned::misaligned_by() const { return (int)(((std::uintptr_t)this) % 32); }
 
 int call_twice(IntFn f, int x) { return f(f(x)); }
 static IntFn stored;

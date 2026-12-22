@@ -1,0 +1,14 @@
+// A C++ type aligned past 16 bytes keeps its alignment on the stack and in a `List` (T-0369).
+
+fn main() {
+    let one = wide::Aligned{ x: 2 }
+    let mut aligned = List<wide::Aligned>()
+    for i in 0..5 {
+        aligned.push(wide::Aligned{ x: i as f32 })
+    }
+    let mut off = one.misaligned_by()
+    for &a in aligned {
+        off += a.misaligned_by()
+    }
+    println!("aligned {}", off)
+}

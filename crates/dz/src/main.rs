@@ -10,6 +10,7 @@ mod api;
 mod bind;
 mod build;
 mod cbuild;
+mod dlls;
 mod doc;
 mod files;
 mod fresh;

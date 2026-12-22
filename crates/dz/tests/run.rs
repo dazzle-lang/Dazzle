@@ -372,8 +372,10 @@ fn bundled_tcc() -> Option<PathBuf> {
 /// With a TCC shipped beside `dz` and no compiler named, a debug build through C is built by
 /// it (T-0347), and every program of the C backend's list prints its `expected.txt`. The
 /// build's stamp names the compiler it used (`fresh.rs`), which is how the test knows it was
-/// TCC and not one found on the `PATH`. A program with a library TCC cannot build, one built
-/// with CMake, builds with the system's compiler and says why. Not where no TCC is bundled.
+/// TCC and not one found on the `PATH`. A library TCC cannot build, one with CMake or C++
+/// sources, is a DLL of the system's compiler on Windows, and TCC builds the program (T-0779);
+/// elsewhere the system's compiler builds all of it and `dz` says why. Not where no TCC is
+/// bundled.
 #[test]
 fn the_bundled_tcc_builds_every_c_program() {
     let Some(tcc) = bundled_tcc() else {
@@ -421,14 +423,79 @@ fn the_bundled_tcc_builds_every_c_program() {
         let ours: Vec<&str> =
             stderr.lines().filter(|l| l.contains(".dz:") && l.contains("warning:")).collect();
         assert!(ours.is_empty(), "{name}: TCC warns on the generated C:\n{}", ours.join("\n"));
-        if beyond_tcc(dir) {
+        if name == "cpp_over_aligned" && cfg!(windows) {
+            assert!(!by_tcc, "{name}: TCC cannot align what is on the stack to 32");
+            assert!(
+                stderr.contains("is aligned to 32 bytes"),
+                "{name}: no note says why\n{stderr}"
+            );
+        } else if beyond_tcc(dir) && !cfg!(windows) {
             assert!(!by_tcc, "{name}: a CMake or C++ library built by the bundled TCC");
             assert!(stderr.contains("cannot build"), "{name}: no note says why not TCC\n{stderr}");
         } else {
-            assert!(by_tcc, "{name}: not built by the bundled TCC {}: {used:?}", tcc.display());
+            assert!(
+                by_tcc,
+                "{name}: not built by the bundled TCC {}: {used:?}\n{stderr}",
+                tcc.display()
+            );
         }
         let _ = std::fs::remove_dir_all(&copy);
     });
+}
+
+/// On Windows, a library TCC cannot build is a DLL of its own beside the program (T-0779). It
+/// is linked again only when it changes or the program needs more of it, comes back when it was
+/// deleted, and is gone from beside a program that does not use it.
+#[test]
+fn the_bundled_tcc_links_a_library_s_dll_only_when_it_has_to() {
+    if !cfg!(windows) || bundled_tcc().is_none() {
+        eprintln!("skipping: libraries are DLLs only on Windows, with a TCC beside dz");
+        return;
+    }
+    let dir = copy_fixture("c_behind_cpp", "dz_library_dlls");
+    let build = |args: &[&str]| {
+        let out = Command::new(dz())
+            .args(["build", dir.to_str().unwrap()])
+            .args(args)
+            .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{args:?}: {stderr}");
+        stderr
+    };
+    let edit = |file: &str, from: &str, to: &str| {
+        let text = std::fs::read_to_string(dir.join(file)).unwrap();
+        assert!(text.contains(from), "{file} has no {from:?}");
+        std::fs::write(dir.join(file), text.replace(from, to)).unwrap();
+    };
+    let bin = dir.join("build/c/bin");
+    let (parts, other) = (bin.join("parts.dll"), bin.join("other.dll"));
+
+    let first = build(&[]);
+    assert!(first.contains("linking parts.dll") && first.contains("linking other.dll"), "{first}");
+    assert!(parts.is_file() && other.is_file(), "each library is a DLL beside the program");
+
+    // Dazzle's own code, a call to a library taken out of it included.
+    edit("src/main.dz", "step {}\", parts::parts_step(21)", "stepped\"");
+    let edited = build(&[]);
+    assert!(!edited.contains("linking"), "an edit links no library: {edited}");
+
+    std::fs::remove_file(&parts).unwrap();
+    let again = build(&[]);
+    assert!(parts.is_file() && !again.contains("linking"), "a deleted DLL is put back: {again}");
+
+    edit("vendor/parts/other.cpp", "{1.0, 2, 3.0f}", "{1.0, 4, 3.0f}");
+    let changed = build(&[]);
+    assert!(
+        changed.contains("linking other.dll") && !changed.contains("linking parts.dll"),
+        "a changed library alone is linked: {changed}"
+    );
+
+    build(&["--release"]);
+    assert!(!parts.exists() && !other.exists(), "a release build has its libraries inside it");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Whether the build in `project` compiled its program with `compiler`, as its stamps say
@@ -1612,17 +1679,17 @@ fn cpp_hazards_panic_where_each_flag_says() {
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            Some("src/main.dz:308"),
+            Some("src/main.dz:297"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            Some("src/main.dz:312"),
+            Some("src/main.dz:301"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            Some("src/main.dz:315"),
+            Some("src/main.dz:304"),
         ),
         (
             "THROWS_IN_DTOR",
@@ -1636,7 +1703,7 @@ fn cpp_hazards_panic_where_each_flag_says() {
         ),
         // T-0379: a value none of the enum's variants has panics at the `switch`, where it
         // would fall through every case and leave the result unset.
-        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:327")),
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:316")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {

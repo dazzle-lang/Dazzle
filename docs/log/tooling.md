@@ -4514,3 +4514,40 @@ of them. A script moved the items, so what was compared afterwards was the whole
 file's lines against the new ones', and then what the two compilers say and write for the whole
 corpus. The files that are left, and the functions inside them, are T-0777; what the phases
 after the checker work out again for themselves is T-0778.
+
+## Each library a DLL, and TCC for the rest (T-0779, r310; 2026-12-22)
+
+TCC's objects are ELF, which no Windows linker reads, so a project with a CMake or C++ library was
+built by clang or MSVC throughout. A DLL is what both read. `crates/dz/src/dlls.rs` reads the
+symbols of the libraries' objects and archives, decides which share a DLL, links those that are not
+current, and writes TCC a `.def` for each. A one-line edit of a game over SDL 2, ImGui, glad and
+stb_image went from 6.7 s to between 2.2 and 2.5 s; what is left is mostly checking that nothing changed
+(T-0758).
+
+- **One DLL a library** is the user's rule, so that one shipped built (T-0766) is used as it is.
+  Two share one only where they must: when one uses the other's C++ (a `?` name) or its variables,
+  or each calls the other. SDL is its own; ImGui, its backends and its wrappers are one.
+- **A DLL's variables** need `dllimport`, which a library's header does not say, and TCC refuses to
+  hear it in a second declaration. `dz_dlls.h`, included after the headers, declares the pointer
+  the loader fills in, `__imp_x`, and defines `x` as what it points at. It works through a macro
+  that names the variable, glad's way.
+- **Memory.** TCC links `msvcrt.dll`, whose heap is its own, and the DLLs the Universal CRT, whose
+  heap is the process's; freeing across the two ended the program with no message. The program's
+  `malloc` and `free` are now ours, over the process's heap. A `FILE*` cannot be mended so.
+- **Bit-fields.** TCC packs them as GCC does on Linux; MSVC and clang on Windows do not put two
+  types of different sizes in one unit. `-mms-bitfields` makes them agree, but for a `bool` beside
+  an 8-bit field, which TCC kept apart: `tcc_bitfields` in `tools/release.py` changes that line of
+  the TCC it builds, the first change to its source. Thirty struct shapes were compared, and
+  seventeen passed by value, returned and given to a callback, between a clang DLL and TCC.
+- **Alignment.** TCC aligns a function's stack to 16 bytes whatever a type asks, so a program
+  that holds a type aligned to more is built by the system's compiler (`over_aligned`).
+  `cpphazards` printed `aligned 16` for `aligned 0` until then.
+- **The wrappers' two calls back**, `dz_cpp_anchor` and `dz_panic_cpp`, go through pointers the
+  program hands each DLL before `main`.
+- **When it cannot be done** (those types, a header TCC refuses, a library that calls the program, a link
+  that fails), `dz` builds all of it with the system's compiler, as before, and says why. A marker in
+  `build/c/obj/dlls/` keeps the next build from trying again, by recipes, `dz` and TCC. MinGW is
+  left out: its C runtime may be either of Windows' two.
+
+SDL's headers include `intrin.h`, which no program had under the shipped TCC: `tools/release.py`
+mends it, and `__debugbreak`, whose instruction TCC's assembler did not read.

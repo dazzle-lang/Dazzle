@@ -1,0 +1,31 @@
+[module]
+name    = "c_behind_cpp"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+parts = { cpp = "parts" }
+other = { cpp = "other" }
+c     = { cpp = "cstdlib" }
+std   = { open = true }
+
+# A library written in C++ with a C header, as many are. The bundled TCC cannot build it, so on
+# Windows it is a DLL the system's compiler makes, and everything that crosses crosses between
+# two compilers and two C runtimes (T-0779).
+[cpp.libs.parts]
+root         = "vendor/parts"
+sources      = ["parts.cpp"]
+include_dirs = ["include"]
+import       = ["parts.h"]
+keeps        = []
+same_thread  = ["parts_visit"]
+
+# One that calls the first through C, so it is a DLL of its own that links the other.
+[cpp.libs.other]
+root         = "vendor/parts"
+sources      = ["other.cpp"]
+include_dirs = ["include"]
+import       = ["other.h"]
+keeps        = []
+
+[cpp.libs.cstdlib]
+import = ["stdlib.h"]

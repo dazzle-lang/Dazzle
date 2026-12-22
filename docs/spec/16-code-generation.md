@@ -256,12 +256,24 @@ running the build wins:
 4. `cc` in the manifest's `[build]` table.
 
 With none of them, a debug build uses the TCC shipped with `dz`, and an optimised build the
-first of `cc`, `clang` and `gcc` on the path, then the native MSVC toolset on Windows. A
-debug build uses that system compiler too, with a note saying why, when the project has a
-library TCC cannot build: one built with CMake, one with C++ sources or compiled as
-Objective-C, or macOS frameworks to link. **A compiler named explicitly is not probed
-first**: if it is not there, the build fails saying so, rather than quietly using another
-one.
+first of `cc`, `clang` and `gcc` on the path, then the native MSVC toolset on Windows. **A
+compiler named explicitly is not probed first**: if it is not there, the build fails saying so,
+rather than quietly using another one. A compiler that is named builds all of the program.
+
+**TCC cannot build every library**: not one built with CMake, one with C++ sources or compiled
+as Objective-C, nor link macOS frameworks. In a debug build with such a library:
+
+- **On Windows** that system compiler builds the libraries, each a DLL of its own beside the
+  program, and TCC still builds the Dazzle code. An edit then takes as long as Dazzle's own code
+  does; a DLL is linked again when its library changes, or the program calls more of it. C++
+  libraries that use each other's C++, and the wrappers over them, share one DLL. Memory
+  allocated on one side may be freed on the other, with C's `malloc` and `free`; a `FILE*` may
+  not cross. Where TCC cannot build a program this way, `dz` says why and does as below: a
+  library that calls the program by name, a header TCC refuses, a type aligned to more than 16
+  bytes, which TCC cannot keep on the stack. So it does with MinGW's compiler.
+- **Elsewhere** the system compiler builds the whole program, with a note saying why.
+
+An optimised build has its libraries inside it, whatever the system.
 
 On Windows, C headers are read with Microsoft's where the Windows SDK is installed. So a
 project with a library built with CMake, or with C++ sources, takes a compiler that uses

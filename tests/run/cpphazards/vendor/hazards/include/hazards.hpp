@@ -84,14 +84,10 @@ std::size_t huge_size();
 int takes_int(int x);
 unsigned takes_unsigned(unsigned x);
 
-// An array of arrays, and a type over-aligned for `malloc`.
+// An array of arrays.
 struct Matrix {
     int m[2][3];
     int at(int r, int c) const;
-};
-struct alignas(32) Aligned {
-    float x;
-    int misaligned_by() const;  // how far `this` is from its alignment
 };
 
 // A `const` method that writes a `mutable` member.

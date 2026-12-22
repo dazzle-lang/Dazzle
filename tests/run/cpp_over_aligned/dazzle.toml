@@ -1,0 +1,16 @@
+[module]
+name    = "cpp_over_aligned"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+wide = { cpp = "wide" }
+std  = { open = true }
+
+# Out of `cpphazards`, since the bundled TCC cannot keep a stack aligned past 16 bytes: a program
+# that holds this class is built by the system's compiler throughout (T-0779).
+[cpp.libs.wide]
+root         = "vendor/wide"
+sources      = ["wide.cpp"]
+include_dirs = ["."]
+import       = ["wide.hpp"]
+keeps        = []

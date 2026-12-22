@@ -366,7 +366,30 @@ pub fn build(
         }
     }
 
-    let cc = c_compiler(compilers.cc, optimize, ws, library.is_some());
+    let Chosen { cc, native } = c_compiler(compilers.cc, optimize, ws, library.is_some(), c_dir);
+    // What compiles the libraries: another compiler where they are DLLs (T-0779).
+    let native_cc = native.clone().unwrap_or_else(|| cc.clone());
+    let without_dlls = |why: &str, remember: bool, timings: &mut dz_driver::Timings| {
+        let compilers = Compilers { cc: Some(&native_cc), cxx: compilers.cxx };
+        let marker = no_dlls(c_dir, ws);
+        eprintln!(
+            "note: `{native_cc}` builds the whole program, as the TCC shipped with dz cannot \
+             build it with its libraries as DLLs: {}",
+            why.trim_end()
+        );
+        let _ = std::fs::create_dir_all(marker.parent().unwrap_or(c_dir));
+        // What is in the program's own code is looked at each time, and may change with it.
+        if remember {
+            let _ = std::fs::write(&marker, format!("{why}\n"));
+        }
+        let again =
+            build(analysis, c_dir, mode, optimize, compilers, line_directives, None, timings);
+        if again.is_err() {
+            // It fails without them too, so they were not why: try them again next time.
+            let _ = std::fs::remove_file(&marker);
+        }
+        again
+    };
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     if tcc && library.is_some() {
@@ -512,13 +535,13 @@ pub fn build(
     // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let mut lib_opt = library_flags(&opt, web);
+    let mut lib_opt = library_flags(&optimisation_flags(&native_cc, optimize), web);
     lib_opt.extend(pic);
     if threads {
         lib_opt.push("-pthread".into());
     }
-    let mut lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &lib_opt, &standard)
-    {
+    let built = crate::native::build_libraries(ws, &native_cc, c_dir, &lib_opt, &standard);
+    let mut lib_objects = match built {
         Ok(objects) => objects,
         Err(diags) => {
             dz_diag::emit_to_stderr(&analysis.map, &diags);
@@ -531,25 +554,47 @@ pub fn build(
         .iter()
         .map(|s| std::fs::read_to_string(c_dir.join(s)).unwrap_or_default())
         .collect();
-    let cxx = cxx_of(&cc, ws, compilers.cxx);
-    let wrapped = match crate::wrap::build(ws, &cxx, c_dir, &lib_opt, &standard, &texts) {
-        Ok(Some(objects)) => {
-            lib_objects.extend(objects);
-            true
+    if native.is_some() {
+        if let Some(why) = crate::dlls::over_aligned(ws, &texts) {
+            return without_dlls(&why, false, timings);
         }
-        Ok(None) => false,
+    }
+    let cxx = cxx_of(&native_cc, ws, compilers.cxx);
+    let wrappers = match crate::wrap::build(ws, &cxx, c_dir, &lib_opt, &standard, &texts) {
+        Ok(wrappers) => wrappers,
         Err(e) => {
             eprintln!("error: {e}");
             return Err(ExitCode::FAILURE);
         }
     };
+    let wrapped = wrappers.is_some();
+    let wrappers = wrappers.unwrap_or_default();
+    let mut dll_header = String::new();
+    let mut dlls = None;
+    if native.is_some() {
+        let read = crate::dlls::Libraries::read(&lib_objects, &wrappers, &ws.link_inputs());
+        let read = read.and_then(|libraries| {
+            let (extra, text) = libraries
+                .write_header(c_dir, &foreign_variables(ws))
+                .map_err(|e| format!("cannot write the header of their variables: {e}"))?;
+            flags.extend(extra);
+            dll_header = text;
+            Ok(libraries)
+        });
+        match read {
+            Ok(libraries) => dlls = Some(libraries),
+            Err(why) => return without_dlls(&why, true, timings),
+        }
+    }
+    lib_objects.extend(wrappers.into_iter().map(|(_, object)| object));
     let started = timings.lap("C libraries", started);
 
     // Each `.c` file compiled at once, each into its object, unless the object is current:
     // its text, the headers' and the command are what built it.
     let header_files: Vec<&(String, String)> =
         out.files.iter().filter(|(n, _)| n.ends_with(".h")).collect();
-    let headers: String = header_files.iter().map(|(_, t)| t.as_str()).collect();
+    let mut headers: String = header_files.iter().map(|(_, t)| t.as_str()).collect();
+    headers.push_str(&dll_header);
     let ext = crate::toolchain::object_ext(&cc);
     // The compiler's file, so an upgraded compiler at the same path compiles `std` again.
     let tool = crate::fresh::tool_line(&cc).unwrap_or_default();
@@ -629,6 +674,8 @@ pub fn build(
         })
         .collect();
     let mut failed = false;
+    // What TCC refused of a program whose libraries are DLLs, which another compiler may take.
+    let mut refused = String::new();
     for h in handles {
         let (src, out, done) = h.join().expect("a compile thread");
         match out {
@@ -651,6 +698,10 @@ pub fn build(
                     eprintln!("{}", warnings.trim_end());
                 }
             }
+            Ok(o) if dlls.is_some() => {
+                refused.push_str(&crate::toolchain::complaints(&cc, &o));
+                done.discard();
+            }
             Ok(o) => {
                 eprintln!(
                     "error: {cc} failed on {src}:\n{}",
@@ -666,9 +717,27 @@ pub fn build(
             }
         }
     }
-    let started = timings.lap("C compiler", started);
+    let mut started = timings.lap("C compiler", started);
     if failed {
         return Err(ExitCode::FAILURE);
+    }
+    if !refused.is_empty() {
+        // Every file includes the same headers, so every file says the same again.
+        let error = |l: &&str| !l.starts_with("In file included");
+        let first = refused.lines().find(error).unwrap_or("nothing more");
+        return without_dlls(&format!("it says\n{first}"), true, timings);
+    }
+    let mut linked = None;
+    if let Some(libraries) = &dlls {
+        match libraries.link(c_dir, &objects, &cxx) {
+            Ok(made) => linked = Some(made),
+            Err(why) => return without_dlls(&why, true, timings),
+        }
+        started = timings.lap("library DLLs", started);
+    }
+    if cfg!(windows) && !web {
+        let used = linked.as_ref().map_or(&[][..], |l| &l.dlls);
+        crate::dlls::take_away(c_dir, &bin_dir, used);
     }
 
     let name = ws.module(ws.root).name.replace("::", "_");
@@ -735,20 +804,38 @@ pub fn build(
     // A library with C++ sources, or the wrappers over a C++ header, need the C++ runtime,
     // which only the C++ driver adds: the same compiler's, so its objects and flags still
     // agree.
-    let driver = match wrapped || has_cpp_sources(ws) {
+    let driver = match dlls.is_none() && (wrapped || has_cpp_sources(ws)) {
         true => cxx,
         false => cc.clone(),
     };
     let mut link = crate::toolchain::command(&driver);
-    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
+    link.args(&objects);
+    match &linked {
+        // The DLLs hold the libraries and what those link (T-0779).
+        Some(linked) => link.arg(&linked.glue).args(&linked.defs),
+        None => link.args(&lib_objects),
+    };
+    link.arg("-o").arg(&exe);
     if library.is_some() {
         link.args(crate::library::shared_flags(&exe, &cc));
     }
-    link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
-    for f in &inputs.frameworks {
-        link.args(["-framework", f.as_str()]);
+    match &linked {
+        // Dazzle's code may call the system too, through what TCC has the exports of.
+        Some(linked) => {
+            let has = |l: &&String| {
+                let def = Path::new(&cc).with_file_name("lib").join(format!("{l}.def"));
+                def.is_file()
+            };
+            link.args(linked.system.iter().filter(has).map(|l| format!("-l{l}")));
+        }
+        None => {
+            link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
+            for f in &inputs.frameworks {
+                link.args(["-framework", f.as_str()]);
+            }
+            link.args(&inputs.flags);
+        }
     }
-    link.args(&inputs.flags);
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     if tcc && cfg!(windows) && !web {
@@ -902,6 +989,48 @@ pub fn build(
                 let _ = std::fs::remove_file(no_lto);
             }
             return again;
+        }
+        timings.lap("link", started);
+        return Ok(Built {
+            exe,
+            cc,
+            libs: lib_objects,
+            store: out.store,
+            layout: out.layout,
+            facts: out.facts,
+            reflects: out.reflects,
+            placements,
+        });
+    }
+    if let Some(linked) = linked {
+        let made = match crate::toolchain::fit_line(link, &cc, &c_dir.join("link.rsp")) {
+            Ok(mut link) => link.output(),
+            Err(e) => Err(e),
+        };
+        match made {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => {
+                let said = crate::toolchain::complaints(&cc, &o);
+                return without_dlls(&format!("it says\n{}", said.trim()), true, timings);
+            }
+            Err(e) => {
+                eprintln!("error: cannot run `{cc}`: {e}");
+                return Err(ExitCode::FAILURE);
+            }
+        }
+        // Beside the program, where Windows looks first. In the stamp too, so a build finds
+        // one that was deleted.
+        for dll in &linked.dlls {
+            let to = bin_dir.join(dll.file_name().unwrap_or_default());
+            if let Err(e) = crate::dlls::place(dll, &to) {
+                eprintln!(
+                    "error: cannot write {}: {e}\n  = help: a program still running keeps its \
+                     libraries open: close it and build again",
+                    to.display()
+                );
+                return Err(ExitCode::FAILURE);
+            }
+            lib_objects.push(to);
         }
         timings.lap("link", started);
         return Ok(Built {
@@ -1561,7 +1690,8 @@ pub fn build_libraries_for(
     compilers: Compilers<'_>,
 ) -> Result<(), dz_diag::Diagnostics> {
     let root = ws.module(ws.root);
-    let cc = c_compiler(compilers.cc, optimize, ws, root.is_library());
+    let chosen = c_compiler(compilers.cc, optimize, ws, root.is_library(), c_dir);
+    let cc = chosen.native.unwrap_or(chosen.cc);
     let mut opt =
         library_flags(&optimisation_flags(&cc, optimize), ws.target == dz_project::Target::Web);
     if root.is_library() {
@@ -1571,6 +1701,39 @@ pub fn build_libraries_for(
     crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard).map(|_| ())
 }
 
+/// The C compiler of a build, for the C `dz` writes.
+struct Chosen {
+    cc: String,
+    /// The system's, which builds the libraries as DLLs where `cc` is the bundled TCC and
+    /// cannot build them itself (T-0779).
+    native: Option<String>,
+}
+
+/// The variables the program's C headers declare.
+fn foreign_variables(ws: &dz_project::Workspace) -> std::collections::BTreeSet<String> {
+    ws.modules()
+        .filter_map(|m| m.foreign.as_ref())
+        .filter(|f| !f.header.cpp)
+        .flat_map(|f| &f.header.decls)
+        .filter(|d| matches!(d.kind, dz_project::cppimport::DeclKind::Static { .. }))
+        .map(|d| d.cpp.trim_start_matches("::").to_owned())
+        .collect()
+}
+
+/// Where a build whose libraries could not be DLLs records why, so the next one does not try
+/// again: for these recipes, this `dz` and this TCC, any of which may change the answer.
+fn no_dlls(c_dir: &Path, ws: &dz_project::Workspace) -> PathBuf {
+    let mut key = String::new();
+    let tools = [std::env::current_exe().ok(), crate::toolchain::bundled_tcc().map(Path::to_owned)];
+    for tool in tools.into_iter().flatten() {
+        key.push_str(&crate::fresh::tool_line(&tool.to_string_lossy()).unwrap_or_default());
+    }
+    for (_, lib) in ws.cpp_libs() {
+        key.push_str(&format!("{lib:?}"));
+    }
+    crate::dlls::dir_of(c_dir).join(format!("none-{:016x}", fnv1a(key.as_bytes())))
+}
+
 /// The C compiler of a build of `ws`; `library` when what it builds is one for C to link,
 /// which the bundled TCC does not build.
 fn c_compiler(
@@ -1578,12 +1741,14 @@ fn c_compiler(
     optimize: Optimize,
     ws: &dz_project::Workspace,
     library: bool,
-) -> String {
+    c_dir: &Path,
+) -> Chosen {
+    let alone = |cc: String| Chosen { cc, native: None };
     if ws.target == dz_project::Target::Web {
-        return web_c_compiler(chosen);
+        return alone(web_c_compiler(chosen));
     }
     if let Some(cc) = named_c_compiler(chosen, ws) {
-        return cc;
+        return alone(cc);
     }
     if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
         let why = if library {
@@ -1593,13 +1758,28 @@ fn c_compiler(
             beyond_tcc(ws)
         };
         let Some(why) = why else {
-            return tcc.to_string_lossy().into_owned();
+            return alone(tcc.to_string_lossy().into_owned());
         };
         let cc = system_c_compiler(ws);
+        // On Windows the system's compiler builds the libraries as DLLs, which TCC links. Not
+        // MinGW's, whose C runtime may be either of Windows' two (`dlls.rs`).
+        if cfg!(windows) && !library && !crate::build::is_mingw(&cc) {
+            let marker = no_dlls(c_dir, ws);
+            let Ok(why) = std::fs::read_to_string(&marker) else {
+                return Chosen { cc: tcc.to_string_lossy().into_owned(), native: Some(cc) };
+            };
+            eprintln!(
+                "note: `{cc}` builds the whole program, as its libraries could not be DLLs \
+                 before: {}; delete {} to try again",
+                why.lines().next().unwrap_or("").trim_end_matches(':'),
+                marker.display()
+            );
+            return alone(cc);
+        }
         eprintln!("note: {why}, which the TCC shipped with dz cannot build, so `{cc}` builds it");
-        return cc;
+        return alone(cc);
     }
-    system_c_compiler(ws)
+    alone(system_c_compiler(ws))
 }
 
 /// The C compiler named for this build: `--cc`, else `DZ_CC`, else the manifest's `[build]
@@ -1634,7 +1814,7 @@ pub(crate) fn cmake_compilers(
     (cc, cxx)
 }
 
-/// Why the bundled TCC cannot build this project, if it cannot: a library built by its own
+/// Why the bundled TCC cannot build this project's libraries, if it cannot: one built by its own
 /// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link.
 fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
     for (_, lib) in ws.cpp_libs() {

@@ -322,6 +322,13 @@ def tcc_headers(dest, work):
     edit_header(include, "_mingw_impl.h", r"^#ifndef __SIZEOF_INT128__$",
                 "#if !defined(__SIZEOF_INT128__) && !defined(__TINYC__)",
                 "TCC has no 128-bit integer, and warns of the mode that would make one.")
+    edit_header(include, "_mingw_impl.h",
+                r"^(void __cdecl (?:__MINGW_ATTRIB_NORETURN )?__(?:debugbreak|fastfail)\(.*\);)$",
+                r"__MINGW_INTRIN_INLINE \1",
+                "__debugbreak's and __fastfail's prototypes static, as their definitions are: "
+                "intrin.h declares them again (see intrin-impl.h below).", count=2)
+    edit_header(include, "_mingw_impl.h", r"\"int \{\$\}(3|0x29)\"(:(?=\)))?", r'"int $\1"',
+                "their one instruction as TCC's assembler reads it.", count=2)
     edit_header(include, "winnt.h", r"^(# *include) <(x86intrin|emmintrin)\.h>",
                 r"\1 <dz_tcc_intrin.h>",
                 "its intrinsics from dz_tcc_intrin.h, not GCC's x86intrin.h and emmintrin.h, "
@@ -373,6 +380,25 @@ def tcc_headers(dest, work):
                 "alloca and _alloca as TCC builds them in, not a function.")
     edit_header(include, "malloc.h", r"__builtin_alloca\(\(x\)\)", "alloca((x))",
                 "TCC's alloca in place of GCC's builtin.")
+    # SDL's SDL_cpuinfo.h includes intrin.h, whose prototype of _alloca meets malloc.h's macro.
+    edit_header(include, "intrin.h", r"^#ifdef __GNUC__\n#undef _alloca\n"
+                r"#define _alloca\(x\) __builtin_alloca\(\(x\)\)$",
+                "#if defined(__GNUC__) || defined(__TINYC__)\n#undef _alloca\n"
+                "#define _alloca(x) alloca((x))",
+                "_alloca as TCC builds it in, not a function.")
+    edit_header(include, "intrin.h", r"^#include <psdk_inc/intrin-impl\.h>$",
+                "#include <psdk_inc/intrin-impl.h>\n#include <dz_tcc_intrin.h>",
+                "the intrinsics GCC's own headers give, from dz_tcc_intrin.h.", count=1)
+    edit_header(include, "intrin.h",
+                r"^ *__MACHINE\w+\([\w ]*\b(?:_mm_[mls]fence|_mm_[gs]etcsr|_mm_pause|_mm_clflush"
+                r"|_m_prefetchw|__rdtsc)\(.*\n", "",
+                "no prototypes of what dz_tcc_intrin.h defines, static.", count=9)
+    edit_header(include, "stdlib.h", r"^(  __MINGW_EXTENSION __int64 __cdecl _abs64\(__int64\);)$",
+                r"  __MINGW_INTRIN_INLINE \1",
+                "_abs64's prototype static, as its definition is: intrin.h declares it again.",
+                count=1)
+    edit_header(include, "stdlib.h", r"__builtin_llabs\(x\)", "x < 0 ? -x : x",
+                "TCC has no builtin of it.", count=1)
 
     # Beside LICENSE-TCC.txt, at the top of the release: `dest` is its `lib/tcc/`.
     (dest.parent.parent / "LICENSE-MinGW-w64.txt").write_text(
@@ -403,6 +429,21 @@ def tcc_runtime_extras(dest, work):
     members = sorted(p.name for p in objects.glob("*.o"))
     subprocess.run([str(tcc), "-ar", "rcs", str(lib), *members], cwd=objects, check=True)
     remove_tree(objects)
+
+
+def tcc_bitfields(src):
+    """One change to TCC: under `-mms-bitfields`, which `dz` passes where a library is a DLL
+    (T-0779), a `bool` bit-field shares its byte with an 8-bit one beside it. MSVC and clang
+    let fields share when their types have one size; TCC asked for the same type."""
+    path = src / "tccgen.c"
+    text = path.read_text(encoding="utf-8")
+    line = "\t\tbt = f->type.t & VT_BTYPE;\n\t\tif ((bit_pos + bit_size > size * 8)\n"
+    if text.count(line) != 1:
+        sys.exit("error: tccgen.c has no struct_layout to change (tools/release.py, tcc_bitfields)")
+    first, rest = line.split("\n", 1)
+    note = "\t\t/* Changed for Dazzle: MSVC compares the types' sizes. */\n"
+    fixed = f"{first}\n{note}\t\tif (bt == VT_BOOL)\n\t\t    bt = VT_BYTE;\n{rest}"
+    path.write_text(text.replace(line, fixed), encoding="utf-8", newline="\n")
 
 
 def cmd_tcc(args):
@@ -438,6 +479,7 @@ def cmd_tcc(args):
         # the build is run from its own after it, and by path: `cmd` looks in the current
         # folder only where `NoDefaultCurrentDirectoryInExePath` is unset.
         win32 = src / "win32"
+        tcc_bitfields(src)
         script = src / "dz-build.bat"
         script.write_text(
             f'@call "{vcvars64()}" >nul || exit /b 1\n'
@@ -476,6 +518,9 @@ def cmd_tcc(args):
         "TinyCC, in lib/tcc/, is under the GNU Lesser General Public License 2.1, below.\n"
         f"Its source is {TCC_REPO[: -len('.git')]}/tree/{TCC_COMMIT}\n"
         "(the project's own repository is https://repo.or.cz/tinycc.git).\n"
+        + ("Changed for Dazzle: in struct_layout, in tccgen.c, a bool bit-field counts as an\n"
+           "8-bit one under -mms-bitfields; tcc_bitfields in Dazzle's tools/release.py makes the\n"
+           "change.\n" if is_windows(args.target) else "") +
         "It is a program of its own, which dz runs; replacing it with another build of TinyCC\n"
         "is replacing the files in lib/tcc/.\n\n" + licence
     )
