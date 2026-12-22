@@ -3,12 +3,48 @@
 #     irm https://dazzle-lang.github.io/install.ps1 | iex
 #
 # Settings, all optional, read from the environment:
-#   DAZZLE_HOME            where it goes (default %USERPROFILE%\.dazzle; dz ends up in its bin\)
+#   DAZZLE_HOME            where it goes (default %USERPROFILE%\.dazzle; dz ends up in its bin\).
+#                          Other files in it are left alone, and one in the way stops the install
 #   DAZZLE_VERSION         a release tag such as v0.1.0 (default: the latest)
 #   DAZZLE_NO_MODIFY_PATH  set to 1 to leave the user's PATH alone
 #
 # Everything is in one function called on the last line, so a download cut short runs
 # nothing at all.
+
+# Moves the unpacked release $new into $to. The files it puts there are listed in
+# $to\.dazzle-files, and only what an earlier install listed is ever deleted: $to may hold other
+# programs. A file in the way that is not an earlier install's stops it before anything has
+# changed. An install older than the list is known by its bin\dz.exe: its files are replaced one
+# by one, and what a release no longer has stays.
+function Move-DazzleFiles($new, $to) {
+    $list = Join-Path $to '.dazzle-files'
+    # .NET's, whose paths start with $new as it is written, in a short 8.3 form too.
+    $files = @([IO.Directory]::GetFiles($new, '*', 'AllDirectories') |
+            ForEach-Object { $_.Substring($new.Length).TrimStart('\') })
+    $old = @()
+    if (Test-Path -LiteralPath $list) { $old = @(Get-Content -LiteralPath $list) }
+    if ((Test-Path -LiteralPath $list) -or -not (Test-Path -LiteralPath (Join-Path $to 'bin\dz.exe'))) {
+        foreach ($f in $files) {
+            $at = Join-Path $to $f
+            if (($old -notcontains $f) -and (Test-Path -LiteralPath $at)) {
+                throw "$at is not from an earlier install of dz, so it is left alone and nothing was installed; set DAZZLE_HOME to a folder of its own"
+            }
+        }
+    }
+    New-Item -ItemType Directory -Force -Path $to | Out-Null
+    # Both, until it is done, so that one cut short is still known for what it is.
+    Set-Content -LiteralPath $list -Value @($old + $files | Sort-Object -Unique)
+    foreach ($f in $old) {
+        $at = Join-Path $to $f
+        if (Test-Path -LiteralPath $at) { Remove-Item -Force -LiteralPath $at }
+    }
+    foreach ($f in $files) {
+        $at = Join-Path $to $f
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $at) | Out-Null
+        Move-Item -LiteralPath (Join-Path $new $f) -Destination $at -Force
+    }
+    Set-Content -LiteralPath $list -Value $files
+}
 
 function Install-Dazzle {
     $ErrorActionPreference = 'Stop'
@@ -40,14 +76,7 @@ function Install-Dazzle {
         if ($want -ne $got) { throw "$archive does not match its checksum; try again" }
 
         Expand-Archive (Join-Path $tmp $archive) -DestinationPath $tmp
-        # Replace what an earlier install left, but only what a release puts there.
-        New-Item -ItemType Directory -Force -Path $home_ | Out-Null
-        foreach ($dir in 'bin', 'lib') {
-            $old = Join-Path $home_ $dir
-            if (Test-Path $old) { Remove-Item -Recurse -Force $old }
-        }
-        Get-ChildItem (Join-Path $tmp 'dazzle-x86_64-windows') |
-            Move-Item -Destination $home_ -Force
+        Move-DazzleFiles (Join-Path $tmp 'dazzle-x86_64-windows') $home_
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }

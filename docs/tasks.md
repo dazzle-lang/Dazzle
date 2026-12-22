@@ -621,7 +621,7 @@ milestones' open tasks come after.
 - **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
 - **[T-0834](tasks/T-0834-heap-value-assigned-through-if-let.md)** A heap value assigned through an `if let` alias can leak · bug, ownership
 
-## none — not scheduled (38 open)
+## none — not scheduled (37 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -640,7 +640,6 @@ milestones' open tasks come after.
 - **[T-0676](tasks/T-0676-range-analysis-compiler-removes-checks-it.md)** Range analysis: the compiler removes the checks it proves and reports the failures that are certain · feature, checker
 - **[T-0777](tasks/T-0777-other-files-too-large-read-lower.md)** The other files too large to read: lower.rs, ties/body.rs, dz_check's lib.rs, clang.rs, run.rs · feature, tooling
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
-- **[T-0822](tasks/T-0822-installers-delete-everything-in-bin-lib.md)** The installers delete everything in `bin` and `lib` under `DAZZLE_HOME` · bug, packaging
 - **[T-0848](tasks/T-0848-misspelled-repeated-keys-in-dazzle-toml.md)** Misspelled and repeated keys in `dazzle.toml` are ignored · bug, project
 - **[T-0850](tasks/T-0850-interrupted-build-can-leave-new-output.md)** An interrupted build can leave new output that looks old · bug, build
 - **[T-0851](tasks/T-0851-two-builds-one-project-at-once.md)** Two builds of one project at once, or an edit during a build, can go wrong · bug, build

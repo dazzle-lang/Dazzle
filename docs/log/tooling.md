@@ -4650,3 +4650,9 @@ to be compiled over, and deletes it when they are done; the task has the measure
   at once into the shared folder. GCC finds the file by its name, which must end in `.gch`; the
   others are told it. One left by a build that was stopped is deleted by the next after an hour.
 - **A thread to each compile**, not one that starts them all, took 12% off the wrappers' time.
+
+## The installers delete only what they installed (T-0822; 2026-12-22)
+
+Written for `~/.dazzle`, which is nobody else's, they emptied `bin` and `lib` first, so that nothing
+of an older release stayed. `DAZZLE_HOME` may name any folder. A list of what was placed does the
+same job and cannot reach anything else.

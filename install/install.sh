@@ -4,7 +4,8 @@
 #     curl -fsSL https://dazzle-lang.github.io/install.sh | sh
 #
 # Settings, all optional, read from the environment:
-#   DAZZLE_HOME            where it goes (default ~/.dazzle; dz ends up in its bin/)
+#   DAZZLE_HOME            where it goes (default ~/.dazzle; dz ends up in its bin/). Other
+#                          files in it are left alone, and one in the way stops the install
 #   DAZZLE_VERSION         a release tag such as v0.1.0 (default: the latest)
 #   DAZZLE_NO_MODIFY_PATH  set to 1 to leave shell startup files alone
 #
@@ -71,6 +72,43 @@ profile() {
     esac
 }
 
+# Moves the unpacked release $1 into $2. The files it puts there are listed in
+# $2/.dazzle-files, and only what an earlier install listed is ever deleted: $2 may be
+# ~/.local, whose bin/ holds other programs. A file in the way that is not an earlier
+# install's stops it before anything has changed. An install older than the list is known by
+# its bin/dz: its files are replaced one by one, and what a release no longer has stays.
+place() {
+    list="$2/.dazzle-files"
+    (cd "$1" && find . ! -type d | sed 's|^\./||') >"$tmp/new"
+    if [ -f "$list" ] || [ ! -e "$2/bin/dz" ]; then
+        while IFS= read -r f; do
+            if [ -e "$2/$f" ] && ! grep -qsxF -- "$f" "$list"; then
+                err "$2/$f is not from an earlier install of dz, so it is left alone and nothing was installed; set DAZZLE_HOME to a folder of its own"
+            fi
+        done <"$tmp/new"
+    fi
+    mkdir -p "$2"
+    : >"$tmp/old"
+    if [ -f "$list" ]; then cp "$list" "$tmp/old"; fi
+    # Both, until it is done, so that one cut short is still known for what it is.
+    sort -u "$tmp/old" "$tmp/new" >"$list"
+    while IFS= read -r f; do
+        rm -f "$2/$f"
+        case "$f" in
+            */*) (cd "$2" && rmdir -p "${f%/*}" 2>/dev/null) || true ;;
+        esac
+    done <"$tmp/old"
+    while IFS= read -r f; do
+        case "$f" in
+            */*) mkdir -p "$2/${f%/*}" ;;
+        esac
+        # A program that is running cannot be written over, but its name can be given away.
+        rm -f "$2/$f"
+        mv "$1/$f" "$2/$f"
+    done <"$tmp/new"
+    cp "$tmp/new" "$list"
+}
+
 main() {
     home="${DAZZLE_HOME:-$HOME/.dazzle}"
     target=$(target)
@@ -96,12 +134,7 @@ main() {
     fi
 
     tar -xzf "$tmp/$archive" -C "$tmp"
-    # Replace what an earlier install left, but only what a release puts there.
-    mkdir -p "$home"
-    rm -rf "$home/bin" "$home/lib"
-    for entry in "$tmp/dazzle-$target"/*; do
-        mv "$entry" "$home/"
-    done
+    place "$tmp/dazzle-$target" "$home"
     say "installed $("$home/bin/dz" --version) in $home"
 
     bin="$home/bin"
