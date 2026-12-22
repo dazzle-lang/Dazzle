@@ -1,6 +1,6 @@
 ---
 id: T-0772
-title: With --cc cl, CMake finds no rc.exe where the newest Windows SDK has no tools
+title: With --cc cl beside another C++ compiler, CMake runs without the environment of cl.exe
 milestone: M7b
 status: done
 kind: bug
@@ -15,18 +15,20 @@ RC Pass 1: command "rc /fo ..." failed: no such file or directory
 ```
 
 With `cl.exe`, CMake links through the Windows SDK's `rc.exe` and `mt.exe`, and finds them on
-the path. Outside a Developer Prompt the path is the one `find-msvc-tools` makes, which names
-the tools of the newest SDK whose libraries are installed, and nothing says that folder has
-them: `rc` was not on the path the runner's was given.
+the path, which outside a Developer Prompt is the one `dz` gives it from `find-msvc-tools`.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| CMake's environment | `crates/dz/src/toolchain.rs`, `cmake_command`, `sdk_tools` |
+| CMake's environment | `crates/dz/src/toolchain.rs`, `environment`, `cmake_command` |
+| the compilers a CMake library is built with | `crates/dz/src/native.rs`, `cbuild::cmake_compilers` |
 
-## Done (2026-12-21)
+## Done (2026-12-22)
 
-Where no folder on that path has `rc.exe`, `dz` adds the newest SDK's that does. Tested with
-made-up SDK folders; the machine it was written on has `rc.exe` where it is looked for, so the
-CI row is what shows the whole of it: `a_header_set_up_for_another_compiler_says_which`.
+The first fix, of 2026-12-21, took the newest SDK on the runner to have no tools and looked for
+an older one's. That was a guess, and CI failed the same way. The cause is that the row sets
+`DZ_CXX=clang++`: `dz` gave CMake the environment of the C++ compiler alone, so with `--cc cl`
+beside it CMake had none of `cl.exe`'s. It has it now where either compiler is `cl.exe`, and the
+first fix is gone. With `DZ_CC=clang DZ_CXX=clang++`, `dz check --cc cl tests/run/cmake` failed as
+CI did, and passes.

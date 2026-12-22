@@ -66,55 +66,36 @@ pub fn command_for(cxx: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
+/// The compiler whose environment a build with `cc` and `cxx` runs in: `cl.exe`'s where either
+/// is it, since the other finds its own tools. `--cc cl` with `DZ_CXX=clang++` ran CMake
+/// without it, and CMake, which links C by `cl.exe`'s rules, found no `rc.exe` (T-0772).
+pub fn environment<'a>(cc: Option<&'a str>, cxx: &'a str) -> &'a str {
+    cc.filter(|cc| is_msvc(cc)).unwrap_or(cxx)
+}
+
 /// CMake needs to find Ninja itself. Visual Studio's CMake workload installs
-/// both, but an ordinary Windows shell often has neither on PATH. With `cl.exe` it also links
-/// through the Windows SDK's `rc.exe` and `mt.exe` ([`sdk_tools`]).
+/// both, but an ordinary Windows shell often has neither on PATH.
 pub fn cmake_command(cxx: &str, program: &str) -> Command {
     #[cfg(windows)]
     if is_msvc(cxx) {
         static TOOLS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-        let mut cmd = command_for(cxx, program);
-        let path = cmd
-            .get_envs()
-            .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
-            .and_then(|(_, v)| v.map(std::ffi::OsStr::to_owned))
-            .or_else(|| std::env::var_os("PATH"))
-            .unwrap_or_default();
-        let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-        let had = dirs.len();
-        dirs.extend(sdk_tools(&dirs));
         if let Some(dir) = TOOLS.get_or_init(vs_cmake_dir) {
-            dirs.extend([dir.join("CMake/bin"), dir.join("Ninja")]);
-        }
-        if dirs.len() > had {
+            let mut cmd = command_for(cxx, program);
+            let path = cmd
+                .get_envs()
+                .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
+                .and_then(|(_, v)| v.map(std::ffi::OsStr::to_owned))
+                .or_else(|| std::env::var_os("PATH"))
+                .unwrap_or_default();
+            let dirs =
+                std::env::split_paths(&path).chain([dir.join("CMake/bin"), dir.join("Ninja")]);
             if let Ok(path) = std::env::join_paths(dirs) {
                 cmd.env("PATH", path);
             }
+            return cmd;
         }
-        return cmd;
     }
     command_for(cxx, program)
-}
-
-/// The Windows SDK's folder with `rc.exe`, where no folder of `path` has it (T-0772).
-///
-/// `cl.exe`'s environment names the tools of the newest SDK whose libraries are installed,
-/// `Windows Kits/10/bin/<version>/x64`, and an SDK can be there with its libraries and
-/// without its tools, as on GitHub's runners. The tools of an older one beside it do.
-#[cfg(any(windows, test))]
-fn sdk_tools(path: &[PathBuf]) -> Option<PathBuf> {
-    let has = |dir: &Path| dir.join("rc.exe").is_file();
-    if path.iter().any(|dir| has(dir)) {
-        return None;
-    }
-    let version = |dir: &Path| -> Option<Vec<u32>> {
-        dir.parent()?.file_name()?.to_str()?.split('.').map(|n| n.parse().ok()).collect()
-    };
-    path.iter()
-        .filter_map(|dir| Some((dir.file_name()?, dir.parent()?.parent()?.read_dir().ok()?)))
-        .flat_map(|(host, versions)| versions.flatten().map(move |v| v.path().join(host)))
-        .filter(|dir| has(dir))
-        .max_by_key(|dir| version(dir))
 }
 
 #[cfg(windows)]
@@ -584,6 +565,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_build_runs_in_the_environment_of_cl_where_either_compiler_is_it() {
+        assert_eq!(environment(Some("C:/VC/bin/cl.exe"), "clang++"), "C:/VC/bin/cl.exe");
+        assert_eq!(environment(Some("clang"), "cl"), "cl");
+        assert_eq!(environment(Some("clang"), "clang++"), "clang++");
+        assert_eq!(environment(None, "cl"), "cl");
+    }
+
+    #[test]
     fn cl_is_told_by_its_name() {
         assert_eq!(family("cl"), Family::Msvc);
         assert_eq!(family("CL.EXE"), Family::Msvc);
@@ -592,25 +581,6 @@ mod tests {
         for gnu in ["clang++", "g++", "c++", "/usr/bin/clang++-18", "clang-cl"] {
             assert_eq!(family(gnu), Family::Gnu, "{gnu}");
         }
-    }
-
-    /// The newest SDK with tools is found from the one named without them, `10.0.9.0` being
-    /// older than `10.0.10.0` (T-0772).
-    #[test]
-    fn an_sdk_without_its_tools_uses_the_newest_that_has_them() {
-        let dir = std::env::temp_dir().join(format!("dz_sdk_tools_{}", std::process::id()));
-        let of = |version: &str| dir.join("bin").join(version).join("x64");
-        for version in ["10.0.9.0", "10.0.10.0", "10.0.28000.0"] {
-            std::fs::create_dir_all(of(version)).unwrap();
-        }
-        let named = [dir.join("elsewhere"), of("10.0.28000.0")];
-        assert_eq!(sdk_tools(&named), None);
-        for version in ["10.0.9.0", "10.0.10.0"] {
-            std::fs::write(of(version).join("rc.exe"), "").unwrap();
-        }
-        assert_eq!(sdk_tools(&named), Some(of("10.0.10.0")));
-        assert_eq!(sdk_tools(&[of("10.0.9.0")]), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Visual Studio's own clang is found from its `cl.exe`, and only where it is installed

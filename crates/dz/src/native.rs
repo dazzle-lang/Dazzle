@@ -644,6 +644,7 @@ pub fn build_cmake_libraries(
     // `clang` while the program was linked by `cc`, MinGW's gcc, on a Windows with both.
     let (cc, cxx) = crate::cbuild::cmake_compilers(chosen, ws);
     // Under `cl.exe`'s environment, so CMake and Ninja use the same linker and SDK.
+    let env = crate::toolchain::environment(Some(&cc), &cxx).to_owned();
     let runs = |tool: &str| {
         // Run once per file it is: on Windows starting CMake and Ninja took 0.2 s a build
         // (T-0758). One found on the `PATH` is known by its path, size and time; one only
@@ -652,7 +653,7 @@ pub fn build_cmake_libraries(
         if line.as_deref().is_some_and(tool_ran) {
             return true;
         }
-        let ok = crate::toolchain::cmake_command(&cxx, tool)
+        let ok = crate::toolchain::cmake_command(&env, tool)
             .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -774,7 +775,7 @@ pub fn build_cmake_libraries(
             );
         }
 
-        let mut configure = crate::toolchain::cmake_command(&cxx, "cmake");
+        let mut configure = crate::toolchain::cmake_command(&env, "cmake");
         configure.arg("-S").arg(absolute(&build.source)).arg("-B").arg(&build_dir);
         if let Some(g) = generator {
             configure.args(["-G", g]);
@@ -802,9 +803,9 @@ pub fn build_cmake_libraries(
         for (k, v) in &build.options {
             configure.arg(format!("-D{k}={v}"));
         }
-        let mut build_cmd = crate::toolchain::cmake_command(&cxx, "cmake");
+        let mut build_cmd = crate::toolchain::cmake_command(&env, "cmake");
         build_cmd.arg("--build").arg(&build_dir).args(["--config", build.config, "--parallel"]);
-        let mut install = crate::toolchain::cmake_command(&cxx, "cmake");
+        let mut install = crate::toolchain::cmake_command(&env, "cmake");
         install.arg("--install").arg(&build_dir).args(["--config", build.config]);
 
         let _ = std::fs::remove_dir_all(&install_dir);
@@ -926,7 +927,8 @@ fn write_usage(
     {
         return;
     }
-    let mut configure = crate::toolchain::cmake_command(cxx, "cmake");
+    let env = crate::toolchain::environment(cc, cxx);
+    let mut configure = crate::toolchain::cmake_command(env, "cmake");
     configure.arg("-S").arg(&source).arg("-B").arg(&build);
     if let Some(g) = generator {
         configure.args(["-G", g]);
