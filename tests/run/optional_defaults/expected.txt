@@ -1,0 +1,19 @@
+5 200 0.5
+label 5 -1
+3 2
+owned
+square 4
+1 9
+11 key
+16 5
+111 107 12
+text
+17
+nothing
+17
+computed
+5 0
+square
+4 1
+5 const 6 7
+8 static -2

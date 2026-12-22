@@ -115,6 +115,24 @@ pub fn makes_slice(to: &Ty, from: &Ty) -> bool {
     }
 }
 
+/// Whether a value of type `from` is converted where a `to` is declared, `static S: i32? = 5`:
+/// an array made a slice, a `T` wrapped in its `T?`, a handle to a derived struct made one to
+/// its base (spec §5.3, §9.1, §7.3). Its body then hands back a `to`, as a `let` of that type
+/// holds one: what reads it was given a `T` (T-0811). A reference is converted where it is read.
+pub fn converts(to: &Ty, from: &Ty) -> bool {
+    if to.is_wildcard() || from.is_wildcard() {
+        return false;
+    }
+    match (to, from) {
+        _ if makes_slice(to, from) => true,
+        (Ty::Tuple(to), Ty::Tuple(from)) => to.iter().zip(from).any(|(t, f)| converts(t, f)),
+        (Ty::Optional(to), Ty::Optional(from)) => converts(to, from),
+        (Ty::Optional(_), _) => true,
+        (Ty::Named { .. }, Ty::Named { .. }) => to != from,
+        _ => false,
+    }
+}
+
 /// Lifts out what `body`'s value, or the defaults of its parameters, take views of.
 pub fn lift(body: &mut Body, table: &TypeTable) {
     let values: Vec<ExprId> = if is_value(&body.owner) {

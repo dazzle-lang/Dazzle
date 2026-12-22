@@ -2321,14 +2321,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let skip =
                     usize::from(b.params.first().is_some_and(|p| b.local(*p).name == "self"));
                 let mut vals = Vec::new();
-                for (i, p) in b.params.iter().skip(skip).enumerate() {
+                for (i, _) in b.params.iter().skip(skip).enumerate() {
                     let Some(d) = b.param_defaults.get(i).copied().flatten() else {
                         self.call_span = outer;
                         return self.unsupported("a constructor with no arguments that needs one");
                     };
-                    let v = self.default_arg(&b, d, &format!("{fname}__default{i}"));
-                    let (from, to) = (b.expr(d).ty.clone(), b.local(*p).ty.clone());
-                    vals.push(self.coerce(v, &from, &to));
+                    vals.push(self.default_arg(&b, d, &format!("{fname}__default{i}")));
                 }
                 self.call_span = outer;
                 if self.g.takes_result(&b.owner) {
@@ -3404,6 +3402,20 @@ impl<'g, 'a> Lower<'g, 'a> {
                     vec![Expr::cast("void (*)(void)", v), Expr::raw("NULL")],
                 )
             }
+            // An `(i32, u8)` where an `(i32?, u8)` is wanted: part by part (T-0811).
+            Ty::Tuple(parts)
+                if matches!(from, Ty::Tuple(given) if given.len() == parts.len())
+                    && self.g.mangle(from) != self.g.mangle(to) =>
+            {
+                let Ty::Tuple(given) = from else { unreachable!() };
+                let t = if v.is_simple() { v } else { self.temp_of(from, v) };
+                let c = self.g.c_ty(to);
+                let each = given.iter().zip(parts).enumerate();
+                let vals = each
+                    .map(|(i, (f, p))| self.coerce(t.clone().field(format!("v{i}")), f, p))
+                    .collect();
+                Expr::Compound(c, vals)
+            }
             // A reference read where the optional it refers to is wanted, `let x = xs[i]` on a
             // `List<T?>`: the value, not the reference wrapped as the next arm would (T-0729).
             Ty::Optional(_)
@@ -3885,11 +3897,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             Dest::Return => {
                 // A constant's or a default's is its value's type, where it is given none.
-                let ret = if dz_check::lift::is_value(&self.body.owner) {
-                    body_value_ty(self.body)
-                } else {
-                    self.body.ret.clone()
-                };
+                let ret =
+                    if self.value_body { body_value_ty(self.body) } else { self.body.ret.clone() };
                 let v = self.coerce(v, ty, &ret);
                 if self.body.fallible {
                     self.return_result(v, false);
@@ -8188,6 +8197,21 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// place, anything else through a function of its own, named `fn_name`, which computes
     /// it from the callee's body as the callee's instance writes it.
     fn default_arg(&mut self, callee: &Body, d: ExprId, fn_name: &str) -> Expr {
+        let v = self.default_value(callee, d, fn_name);
+        // Converted where the parameter is of another type, as a written argument is
+        // (T-0811). A slice is made in the default's own function already.
+        let first = callee.params.len().saturating_sub(callee.param_defaults.len());
+        let at = callee.param_defaults.iter().position(|x| *x == Some(d));
+        let Some(p) = at.and_then(|i| callee.params.get(first + i)) else { return v };
+        let (from, to) = (callee.expr(d).ty.clone(), callee.local(*p).ty.clone());
+        if !dz_check::lift::converts(&to, &from) || dz_check::lift::makes_slice(&to, &from) {
+            return v;
+        }
+        self.coerce(v, &from, &to)
+    }
+
+    /// The default `d` as a value of its own type.
+    fn default_value(&mut self, callee: &Body, d: ExprId, fn_name: &str) -> Expr {
         let ex = callee.expr(d);
         match &ex.kind {
             // An intrinsic names where the call is, not where the default is written
@@ -8488,6 +8512,10 @@ pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
     let block = body.block(body.root);
     let [s] = block.stmts.as_slice() else { return None };
     let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
+    // One converted to its declared type is built by its function, which converts it.
+    if body.ret != Ty::Void {
+        return None;
+    }
     fn no_strings(body: &Body, e: ExprId) -> bool {
         match &body.expr(e).kind {
             ExprKind::Str(_) => false,

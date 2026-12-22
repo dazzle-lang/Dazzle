@@ -62,8 +62,8 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
             let checked = body.expr(&c.value, Some(&declared));
             if !declared.is_error() {
                 body.expect(&declared, &checked.ty, c.value.span);
-                // The slice is made in the constant's own function, as a field's default's is.
-                if crate::lift::makes_slice(&declared, &checked.ty) {
+                // Converted in the constant's own function, as a field's default is.
+                if crate::lift::converts(&declared, &checked.ty) {
                     body.hir.set_ret(declared);
                 }
             }
@@ -91,6 +91,9 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                          array or variant literal of those, or a constructor called with them, \
                          `List<T>()`; fill it in from `main` if it needs more (spec §7.7)",
                     );
+                }
+                if crate::lift::converts(&declared, &checked.ty) {
+                    body.hir.set_ret(declared);
                 }
             }
             body.finish_value(s.value.span, checked);
@@ -166,6 +169,9 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                     let mut body = Body::new(cx, Some(sym), Ty::Void, owner, default.span);
                     let checked = body.expr(default, Some(&expected));
                     body.expect(&expected, &checked.ty, default.span);
+                    if crate::lift::converts(&expected, &checked.ty) {
+                        body.hir.set_ret(expected.clone());
+                    }
                     body.finish_value(default.span, checked);
                 }
             }
@@ -304,7 +310,7 @@ fn check_member(
                              those, or `&STATIC` / `unsafe { &mut STATIC }` (spec §7.3)",
                         );
                     }
-                    if crate::lift::makes_slice(&declared, &checked.ty) {
+                    if crate::lift::converts(&declared, &checked.ty) {
                         body.hir.set_ret(declared);
                     }
                 }
@@ -344,7 +350,7 @@ fn check_member(
                     // An array where the field is a slice is viewed by its default's own
                     // function, where a constant array is still the object in static
                     // storage: a slice made where the default is used would view a copy.
-                    if crate::lift::makes_slice(&expected, &checked.ty) {
+                    if crate::lift::converts(&expected, &checked.ty) {
                         body.hir.set_ret(expected.clone());
                     }
                     body.finish_value(default.span, checked);

@@ -1,0 +1,143 @@
+// A default, a constant and a static are converted to the type they are declared with, as a
+// `let` with a type is (spec §9.1, §7.7, T-0811): a `T` given for a `T?`, and a `Box` of a derived
+// struct given for one of its base. They were passed as they were, so a field lost its value
+// and the rest did not compile.
+
+const LIMIT: i32? = 5
+
+const NAME: (const &str)? = "const"
+
+const PAIR: (i32?, u8) = (6, 7)
+
+static START: i32? = 8
+
+static WORD: (const &str)? = "static"
+
+static MISSING: i32? = none
+
+struct Shape {
+    pub sides: i32
+
+    pub Shape(n: i32) {
+        self.sides = n
+    }
+
+    pub virtual fn name(&self) -> const &str {
+        return "shape"
+    }
+}
+
+struct Square : Shape {
+    pub Square() : Shape(4) {}
+
+    pub override fn name(&self) -> const &str {
+        return "square"
+    }
+}
+
+struct Point {
+    pub x: i32 = 1
+    pub y: i32 = 2
+}
+
+struct Settings {
+    pub width: i32? = 5
+    pub small: u8? = 200
+    pub ratio: f64? = 0.5
+    pub label: (const &str)? = "label"
+    pub at:    Point? = Point{ x: 3 }
+    pub limit: i32? = LIMIT
+    pub empty: i32? = none
+    pub text:  String? = String("owned")
+    pub shape: Box<Shape> = Box<Square>(Square())
+}
+
+struct Generic<T> {
+    pub n: T? = none
+    pub m: i32? = 9
+}
+
+union Event {
+    Key { code: i32? = 11, name: const &str = "key" }
+    Quit {}
+}
+
+struct Made {
+    pub n: i32
+
+    pub Made(a: i32? = 12, b: (&str)? = "made") {
+        self.n = (a or 0) + (b or "").byte_len as i32
+    }
+}
+
+fn number(a: i32? = 5, b: u8? = 6, c: i32? = none) -> i32 {
+    return (a or 0) + (b or 0) as i32 + (c or 100)
+}
+
+fn text(s: (&str)? = "text", p: Point? = Point{ y: 7 }) -> i32 {
+    println!("{}", s or "nothing")
+    if let v = p {
+        return v.x * 10 + v.y
+    }
+    return 0
+}
+
+fn computed(a: i32? = 2 + 3, s: String? = String("computed")) -> i32 {
+    if let &t = s {
+        println!("{}", t)
+    }
+    return a or 0
+}
+
+fn shape(s: Box<Shape> = Box<Square>(Square())) -> const &str {
+    if let &v = s {
+        return v.name()
+    }
+    return "no shape"
+}
+
+trait Counter {
+    fn step(&self, by: i32? = 3) -> i32
+}
+
+impl Counter for Point {
+    fn step(&self, by: i32?) -> i32 {
+        return self.x + (by or 0)
+    }
+}
+
+fn main() {
+    let s = Settings{}
+    println!("{} {} {}", s.width or 0, s.small or 0, s.ratio or 0.0)
+    println!("{} {} {}", s.label or "", s.limit or 0, s.empty or -1)
+    if let p = s.at {
+        println!("{} {}", p.x, p.y)
+    }
+    if let &t = s.text {
+        println!("{}", t)
+    }
+    if let &v = s.shape {
+        println!("{} {}", v.name(), v.sides)
+    }
+
+    let g: Generic<i64>
+    println!("{} {}", g.n or 1, g.m or 0)
+    let key = Event::Key{}
+    switch key {
+        case Key(k) {
+            println!("{} {}", k.code or 0, k.name)
+        }
+        default {}
+    }
+    println!("{} {}", Made().n, Made(1).n)
+
+    println!("{} {} {}", number(), number(1), number(c: 1))
+    println!("{}", text())
+    println!("{}", text(none))
+    println!("{} {}", computed(), computed(none, none))
+    println!("{}", shape())
+    println!("{} {}", Point{}.step(), Point{}.step(none))
+
+    println!("{} {} {} {}", LIMIT or 0, NAME or "", PAIR.0 or 0, PAIR.1)
+    println!("{} {} {}", START or 0, WORD or "", MISSING or -2)
+}

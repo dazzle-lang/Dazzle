@@ -23,6 +23,93 @@ tests/run/defaults_in_parts
   src/main.dz:36:15 T{…}  heap: a field's default
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
+tests/run/drop_ledger
+  src/main.dz:64:16 mk  heap: returned
+  src/main.dz:93:39 self.make  heap: passed to `self.eat`
+  src/main.dz:114:19 mk  heap: not inside the body's blocks
+  src/main.dz:154:19 Kp{…}  heap: a static's value
+  src/main.dz:173:14 mk  heap: passed to a function value
+  src/main.dz:173:25 mk  heap: passed to a function value
+  src/main.dz:287:5 mk  heap: outlives `t_a_ignored_call` (line 286)
+  src/main.dz:291:13 mk  heap: not kept by `let`
+  src/main.dz:295:19 mk  heap: passed to `many`
+  src/main.dz:295:26 mk  heap: passed to `many`
+  src/main.dz:295:33 mk  heap: passed to `many`
+  src/main.dz:318:23 mk  heap: passed to `….eq`
+  src/main.dz:319:22 mk  heap: passed to `….cmp`
+  src/main.dz:323:16 give  heap: taken out by `if let`
+  src/main.dz:328:17 none_  heap: taken out by `if let`
+  src/main.dz:361:13 t.make  heap: passed to `t.eat` (line 362)
+  src/main.dz:362:31 t.make  heap: passed to `t.eat`
+  src/main.dz:373:17 mk  heap: stored in `xs` on every pass of a loop
+  src/main.dz:379:13 mk  heap: assigned to `xs[…]`, which is not a local of this body nor a field of one
+  src/main.dz:390:17 mk  heap: stored in `xs` on every pass of a loop
+  src/main.dz:417:21 mk  heap: stored in `q` on every pass of a loop
+  src/main.dz:423:22 mk  heap: stored in `q` on every pass of a loop
+  src/main.dz:438:16 mk  heap: stored in `h` on every pass of a loop
+  src/main.dz:445:13 mk  heap: passed to `tx.send`
+  src/main.dz:446:13 mk  heap: passed to `tx.send`
+  src/main.dz:455:22 mk  heap: passed to `tx.send`
+  src/main.dz:468:21 mk  heap: handed on by `replace` from `x`
+  src/main.dz:476:13 mk  heap: assigned to `x` on every pass of a loop
+  src/main.dz:478:24 mk  heap: kept as `Loud?`
+  src/main.dz:485:13 Rc<Loud>  heap: a `Weak` can outlive the scope
+  src/main.dz:485:22 mk  heap: passed to `Rc<Loud>`
+  src/main.dz:504:34 give  heap: passed to `many`
+  src/main.dz:504:44 mk  heap: passed to `many`
+  src/main.dz:504:51 mk  heap: passed to `many`
+  src/main.dz:514:12 mk  heap: assigned to `a[…]`, which is not a local of this body nor a field of one
+  src/main.dz:534:11 mk  heap: made by a `while` condition, on every pass
+  src/main.dz:578:17 mk  heap: taken out by `take` and moved on (line 580)
+  src/main.dz:579:17 mk  heap: taken out by `take` and moved on (line 581)
+  src/main.dz:589:16 mk  heap: stored in `a` on every pass of a loop
+  src/main.dz:590:16 mk  heap: handed on by `a.append` from `b` (line 592)
+  src/main.dz:593:12 mk  heap: handed on by `a.append` from `b` (line 592)
+  src/main.dz:598:23 mk  heap: passed to `….eq`
+  src/main.dz:602:22 mk  heap: passed to `….cmp`
+  src/main.dz:606:23 mk  heap: passed to `….cmp`
+  src/main.dz:610:23 mk  heap: passed to `….eq`
+  src/main.dz:620:18 mk  heap: passed to `a.cmp`
+  src/main.dz:624:16 mk  heap: passed to `….cmp`
+  src/main.dz:662:17 Rc<Loud>  heap: a `Weak` can outlive the scope
+  src/main.dz:662:26 mk  heap: passed to `Rc<Loud>`
+  src/main.dz:668:13 Rc<Loud>  heap: a `Weak` can outlive the scope
+  src/main.dz:668:22 mk  heap: passed to `Rc<Loud>`
+  src/main.dz:711:34 give  heap: passed to `many`
+  src/main.dz:711:44 mk  heap: passed to `many`
+  src/main.dz:719:19 give  heap: passed to `many`
+  src/main.dz:719:29 mk  heap: passed to `many`
+  src/main.dz:723:19 mk  heap: passed to `many`
+  src/main.dz:748:23 mk  heap: passed to `….eq`
+  src/main.dz:748:41 mk  heap: passed to `….eq`
+  src/main.dz:748:59 mk  heap: passed to `….eq`
+  src/main.dz:752:18 mk  heap: passed to `all`
+  src/main.dz:752:28 mk  heap: passed to `all`
+  src/main.dz:756:18 mk  heap: passed to `fwd`
+  src/main.dz:756:28 mk  heap: passed to `fwd`
+  src/main.dz:760:31 mk  heap: passed to `spawn`
+  src/main.dz:766:16 mk  heap: given to a call in `parallel`
+  src/main.dz:767:16 mk  heap: given to a call in `parallel`
+  src/main.dz:772:25 mk  heap: passed to `Mutex<Loud>`
+  src/main.dz:776:13 mk  heap: assigned to `v`, which is not a local of this body nor a field of one
+  src/main.dz:794:22 mk  heap: passed to `m.twice`
+  src/main.dz:806:17 mk  heap: passed to `Cu`
+  src/main.dz:825:18 mklist  heap: stored in `xs[…]` (line 827)
+  src/main.dz:906:17 mk  heap: stored in `a` (line 907)
+  src/main.dz:951:16 mk  heap: passed to `v.push`
+  src/main.dz:960:15 mk  heap: assigned to `d.a`, which is not a local of this body nor a field of one
+  src/main.dz:961:15 mk  heap: assigned to `d.a`, which is not a local of this body nor a field of one
+  src/main.dz:967:14 mk  heap: assigned to `KEEP.a`, which is not a local of this body nor a field of one
+  src/main.dz:968:14 mk  heap: assigned to `KEEP.a`, which is not a local of this body nor a field of one
+  src/main.dz:969:14 Loud{…}  heap: assigned to `KEEP.a`, which is not a local of this body nor a field of one
+  src/main.dz:1009:14 Rc<Two>  heap: a `Weak` can outlive the scope
+  src/main.dz:1009:30 mk  heap: passed to `Rc<Two>`
+  src/main.dz:1009:40 opt  heap: passed to `Rc<Two>`
+  src/main.dz:1127:11 make2  heap: stored in `t.a`
+  src/main.dz:1127:17 mk  heap: stored in `t.a`
+  src/main.dz:1127:24 opt  heap: stored in `t.a`
+  src/main.dz:1143:28 mk  heap: kept as `Two?`
+  src/main.dz:1143:38 opt  heap: kept as `Two?`
 tests/run/element_eq
   src/main.dz:24:35 String::from  heap: passed to `names[…].eq`
 tests/run/elements_guard: regions are off
@@ -52,6 +139,11 @@ tests/run/exit_on_a_thread
   src/main.dz:15:52 String  heap: a static's value
   src/main.dz:17:57 List<String>  heap: a static's value
   src/main.dz:35:17 String  heap: passed to `xs.push`
+tests/run/exits_inside_an_expression
+  src/main.dz:126:24 mk  heap: passed to `count`
+  src/main.dz:144:14 mk  heap: passed to `count` (line 145)
+  src/main.dz:144:21 mk  heap: passed to `count` (line 145)
+  src/main.dz:145:25 opt  heap: passed to `count`
 tests/run/files
   src/main.dz:19:42 Path  heap: passed to `….eq`
   src/main.dz:19:69 Path  heap: passed to `….eq`
@@ -191,6 +283,9 @@ tests/run/method_values
   src/main.dz:80:21 String::from  heap: passed to a function value
 tests/run/null_defaults
   src/main.dz:30:40 Rc<i32>  heap: a `Weak` can outlive the scope
+tests/run/optional_defaults
+  src/main.dz:85:43 String  heap: not inside the body's blocks
+  src/main.dz:92:26 Box<Square>  heap: not inside the body's blocks
 tests/run/optional_owned
   src/main.dz:49:17 String::from  heap: moved to `_`, once taken out of `source` (line 52)
   src/main.dz:64:69 Rc<i32>  heap: a `Weak` can outlive the scope
@@ -515,6 +610,17 @@ tests/run/taken_from_regions
   src/ways.dz:202:23 make  heap: passed to `c.add` (line 204)
   src/ways.dz:204:32 String  heap: passed to `c.add`
   src/ways.dz:215:23 make  heap: stored in `names` (line 216)
+tests/run/temporaries_dropped
+  src/main.dz:110:13 mk  heap: passed to `a.eq`
+  src/main.dz:113:25 mk  heap: passed to `a.cmp`
+  src/main.dz:113:39 mk  heap: passed to `a.cmp`
+  src/main.dz:116:15 mk  heap: passed to `a.cmp`
+  src/main.dz:119:14 give  heap: passed to `a.eq`
+  src/main.dz:119:26 mk  heap: passed to `a.eq`
+  src/main.dz:123:9 mk  heap: passed to `a.eq` (line 122)
+  src/main.dz:125:9 mk  heap: passed to `a.eq` (line 122)
+  src/main.dz:135:8 give  heap: used by an operator
+  src/main.dz:139:9 give  heap: used by an operator (line 138)
 tests/run/temporary_parts
   src/main.dz:91:15 deep  heap: stored in `t.a`
   src/main.dz:125:20 loud  heap: the value of a block
@@ -595,4 +701,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-233 programs, 34 importing C++ or fetching with git left out
+239 programs, 34 importing C++ or fetching with git left out

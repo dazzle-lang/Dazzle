@@ -478,7 +478,7 @@ milestones' open tasks come after.
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (6 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (8 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 - **[T-0816](tasks/T-0816-asking-whether-optional-none-counts-as.md)** Asking whether an optional is `none` counts as moving it · bug, flow
@@ -486,6 +486,8 @@ milestones' open tasks come after.
 - **[T-0837](tasks/T-0837-writing-optional-payload-ends-reference-it.md)** Writing an optional's payload ends the reference it was written through · bug, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
 - **[T-0917](tasks/T-0917-clone-of-an-or-or-if-is-not-run.md)** '`.clone()` of an `or`, an `if` or a `switch` does not call the `clone`' · bug, codegen
+- **[T-0919](tasks/T-0919-call-whose-value-ignored-at-end.md)** A call whose value is ignored, at the end of a function that returns nothing, goes to the heap · bug, memory
+- **[T-0920](tasks/T-0920-array-t-given-where-array-t.md)** An array of T given where an array of T? is wanted does not build · bug, checker
 
 ## M6 — Generics + traits + monomorphization (2 open)
 
@@ -504,9 +506,8 @@ milestones' open tasks come after.
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
 - **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
-## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (3 open)
+## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (2 open)
 
-- **[T-0811](tasks/T-0811-default-given-optional-field-lost.md)** A default given to an optional field is lost · bug, checker
 - **[T-0842](tasks/T-0842-complete-switch-over-enum-with-two.md)** A complete `switch` over an enum with two names for one value cannot be written · bug, codegen
 - **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
 

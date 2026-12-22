@@ -282,11 +282,12 @@ impl Body<'_, '_> {
                 };
                 let mut tys: Vec<Ty> = checked.iter().map(|c| c.ty.defaulted()).collect();
                 // An array where the tuple is wanted to hold a slice is one there, as an
-                // array's element is: `(1, &[2, 3])` as an `(i32, &[]i32)` (T-0771).
+                // array's element is: `(1, &[2, 3])` as an `(i32, &[]i32)` (T-0771). So is a
+                // `T` a `T?`: `(6, 7)` as an `(i32?, u8)` (T-0811).
                 if let Some(Ty::Tuple(want)) = expected.map(|t| self.subst(t)) {
                     if want.len() == tys.len() {
                         for (ty, want) in tys.iter_mut().zip(want) {
-                            if crate::lift::makes_slice(&want, ty) && assignable(&want, ty) {
+                            if crate::lift::converts(&want, ty) && assignable(&want, ty) {
                                 *ty = want;
                             }
                         }

@@ -2297,8 +2297,9 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// Programs that take things out of values that calls made and keep them longer, which is the
 /// region check's to see: the proposer does not follow what leaves a value a call returned, so
 /// here it places what the check then sends to the heap (T-0784). What each of them prints is
-/// their test, and the snapshot below pins where everything in them goes.
-const CHECK_REFUSES: &[&str] = &["taken_from_regions"];
+/// their test, and the snapshot below pins where everything in them goes. The ledger also ends a
+/// function with a call it ignores (T-0919).
+const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger"];
 
 /// The corpus: std and every program that checks clean. The check must refuse nothing the
 /// proposer placed; if it does, one of the two is wrong, but for [`CHECK_REFUSES`].
