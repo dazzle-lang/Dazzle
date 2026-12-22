@@ -3155,22 +3155,8 @@ impl Analysis<'_> {
         expression: ExprId,
         values: &mut [Value],
     ) {
-        if !args.iter().any(|a| matches!(self.body.ty(*a), Ty::Array { .. })) {
-            return;
-        }
-        let params: Vec<Ty> = match callee {
-            Callee::Value(value) => match self.body.ty(*value) {
-                Ty::Fn { params, .. } => params.clone(),
-                _ => return,
-            },
-            _ => match call_signature(self.body, callee, args, expression, self.table, self.res) {
-                Some(s) => s.sig.params.iter().map(|p| p.ty.clone()).collect(),
-                None => return,
-            },
-        };
-        for ((arg, value), param) in args.iter().zip(values.iter_mut()).zip(&params) {
-            let slice = matches!(param, Ty::Slice { .. } | Ty::ConstSlice(_));
-            if slice && matches!(self.body.ty(*arg), Ty::Array { .. }) && value.views.is_empty() {
+        for i in sliced_args(self.body, callee, args, expression, self.table, self.res) {
+            if let Some(value) = values.get_mut(i).filter(|v| v.views.is_empty()) {
                 value.views = value.places.clone();
             }
         }
@@ -7605,6 +7591,49 @@ pub(crate) fn lend_keeps(
         return false;
     };
     !signature.sig.kills_unknown && arg < signature.sig.params.len()
+}
+
+/// Which of a call's arguments, by index, are arrays given where a slice is wanted (T-0298).
+fn sliced_args(
+    body: &Body,
+    callee: &Callee,
+    args: &[ExprId],
+    expression: ExprId,
+    table: &TypeTable,
+    res: &Resolution,
+) -> Vec<usize> {
+    if !args.iter().any(|a| matches!(body.ty(*a), Ty::Array { .. })) {
+        return Vec::new();
+    }
+    let params: Vec<Ty> = match callee {
+        Callee::Value(value) => match body.ty(*value) {
+            Ty::Fn { params, .. } => params.clone(),
+            _ => return Vec::new(),
+        },
+        _ => match call_signature(body, callee, args, expression, table, res) {
+            Some(s) => s.sig.params.iter().map(|p| p.ty.clone()).collect(),
+            None => return Vec::new(),
+        },
+    };
+    let sliced = |(i, (arg, param)): (usize, (&ExprId, &Ty))| {
+        (matches!(param, Ty::Slice { .. } | Ty::ConstSlice(_))
+            && matches!(body.ty(*arg), Ty::Array { .. }))
+        .then_some(i)
+    };
+    args.iter().zip(&params).enumerate().filter_map(sliced).collect()
+}
+
+/// Every array in `body` taken as a slice with no `&` written: `storage::arrays_viewed`, and
+/// the arguments of calls. What views one must view it where it is, never a copy (T-0769).
+pub fn arrays_sliced(body: &Body, table: &TypeTable, res: &Resolution) -> HashSet<ExprId> {
+    let mut out = dz_check::storage::arrays_viewed(body, table);
+    for (i, e) in body.exprs.iter().enumerate() {
+        if let hir::ExprKind::Call { callee, args, .. } = &e.kind {
+            let sliced = sliced_args(body, callee, args, ExprId(i as u32), table, res);
+            out.extend(sliced.into_iter().map(|a| args[a]));
+        }
+    }
+    out
 }
 
 pub(super) fn call_signature(

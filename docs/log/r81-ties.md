@@ -2696,3 +2696,11 @@ thing for a call's arguments and fixed it there. `arrays_viewed` lists each plac
 A held constant that owns memory was dropped twice in a first version, once by the block that
 held it and once by the `let` that took it. It is held only where a slice is made of it; read by
 value, it is the reader's.
+
+CI on Linux then found what Windows had printed right by chance (2026-12-22): `a = PAIR` put
+the array in a local of the block before making the slice, as an assignment holds any value it
+evaluates first, so the slice was of the copy. The same held for `s = t.rows`, for a struct
+literal's, tuple's and array's parts and for a call's arguments, wherever a value beside it had
+to run in order. A temporary holds the array's address there now:
+`dz_flow::ties::arrays_sliced` says which arrays, and `settled` in `dz_c` is where.
+`tests/run/arrays_viewed_in_place` has each.

@@ -252,6 +252,9 @@ struct Lower<'g, 'a> {
     held_roots: HashMap<ExprId, Expr>,
     /// The arrays taken as slices with no `&` written (`storage::arrays_viewed`).
     arrays_viewed: HashSet<ExprId>,
+    /// Those, and the calls' arguments taken so (`dz_flow::ties::arrays_sliced`): each is
+    /// viewed where it is, never in a copy that dies with its block (T-0769).
+    arrays_sliced: HashSet<ExprId>,
     /// `stmt_drops` below this belong to the statement around the branch being lowered
     /// (`f(make(), if c { a } else { b })`): the branch's own statements leave them be.
     stmt_mark: usize,
@@ -448,6 +451,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         stmt_drops: Vec::new(),
         held_roots: HashMap::new(),
         arrays_viewed: HashSet::new(),
+        arrays_sliced: HashSet::new(),
         stmt_mark: 0,
         call_span: None,
         call_expr: None,
@@ -953,6 +957,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         self.find_moves();
         self.arrays_viewed = storage::arrays_viewed(body, self.g.table);
+        self.arrays_sliced = dz_flow::ties::arrays_sliced(body, self.g.table, self.g.res);
         let mut params = Vec::new();
         // The parameters' names, which the out form's wrapper passes on.
         let mut args = Vec::new();
@@ -2165,7 +2170,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // The value is evaluated before the place it goes to, for `+=` as for `=`.
         let v = if !v.is_simple() {
             let vt = self.ty(value).clone();
-            self.temp_of(&vt, v)
+            self.settled(Some(value), &vt, v)
         } else {
             v
         };
@@ -4651,14 +4656,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                         elem
                     }
                 }
-                ArgItem::Expr(a) if self.is_control(a) => {
-                    let c = self.g.c_ty(self.ty(a));
-                    let name = self.fresh("t");
-                    self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
-                    let at = self.ty(a).clone();
-                    self.value_into(a, Dest::Var(name.clone(), at));
-                    Expr::raw(name)
-                }
+                ArgItem::Expr(a) if self.is_control(a) => match self.sliced_branch(a) {
+                    Some(v) => v,
+                    None => {
+                        let c = self.g.c_ty(self.ty(a));
+                        let name = self.fresh("t");
+                        self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+                        let at = self.ty(a).clone();
+                        self.value_into(a, Dest::Var(name.clone(), at));
+                        Expr::raw(name)
+                    }
+                },
                 ArgItem::Expr(a) => {
                     let v = self.expr(a);
                     // A union's literal passed by value is built in a local, member by
@@ -4696,6 +4704,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 for (i, earlier) in vals.iter_mut().enumerate() {
                     if !earlier.is_simple() {
                         let ety = tys[i].clone();
+                        if self.views_in_place(item_expr(&items[i]), earlier) {
+                            *earlier = self.pointer_temp(&ety, earlier.clone()).deref();
+                            continue;
+                        }
                         let c = self.g.c_ty(&ety);
                         let name = self.fresh("a");
                         self.push(Stmt::Decl {
@@ -4724,7 +4736,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if vals[i].has_call() || (scalar && !is_constant(&vals[i])) {
                     let ty = tys[i].clone();
                     let v = std::mem::replace(&mut vals[i], Expr::raw("0"));
-                    vals[i] = self.hold(v, &ty);
+                    vals[i] = if self.views_in_place(item_expr(&items[i]), &v) {
+                        self.pointer_temp(&ty, v).deref()
+                    } else {
+                        self.hold(v, &ty)
+                    };
                 }
             }
         }
@@ -6407,10 +6423,79 @@ impl<'g, 'a> Lower<'g, 'a> {
             return vals;
         }
         let tys = self.flat_tys(ids);
+        let of: Vec<Option<ExprId>> = self.flat_items(ids).iter().map(item_expr).collect();
         tys.iter()
+            .zip(of)
             .zip(vals)
-            .map(|(t, v)| if v.is_simple() { v } else { self.temp_of(t, v) })
+            .map(|((t, e), v)| if v.is_simple() { v } else { self.settled(e, t, v) })
             .collect()
+    }
+
+    /// Whether `v`, the value of `e`, is an array a slice is made of, there already: the slice
+    /// views it, so a temporary may hold only its address.
+    fn views_in_place(&self, e: Option<ExprId>, v: &Expr) -> bool {
+        e.is_some_and(|e| self.arrays_sliced.contains(&e)) && is_lvalue(v)
+    }
+
+    /// `v`, the value of `e`, evaluated into a temporary: its address, where a slice views it.
+    fn settled(&mut self, e: Option<ExprId>, ty: &Ty, v: Expr) -> Expr {
+        if self.views_in_place(e, &v) {
+            self.pointer_temp(ty, v).deref()
+        } else {
+            self.temp_of(ty, v)
+        }
+    }
+
+    /// `f(if wide { t.rows } else { ROW })` for a slice `f` takes: whichever array it is, where
+    /// that is, when each outlives the branches. Any other is a value of its own. Only an
+    /// argument may be one: the checker refuses it where a slice is kept.
+    fn sliced_branch(&mut self, e: ExprId) -> Option<Expr> {
+        if !self.arrays_sliced.contains(&e)
+            || !self.is_control(e)
+            || !self.hands_on_places(e, self.body.expr(e).span)
+        {
+            return None;
+        }
+        let ty = self.ty(e).clone();
+        let c = self.g.c_ty(&ty);
+        let name = self.fresh("p");
+        self.push(Stmt::Decl { ty: format!("{c}*"), name: name.clone(), init: None });
+        let to = Ty::Ref { mutable: false, inner: ty.into() };
+        self.value_into(e, Dest::Var(name.clone(), to));
+        Some(Expr::raw(name).deref())
+    }
+
+    /// Whether every value `e` may be is a place that was there before `within`, the whole
+    /// expression it is part of.
+    fn hands_on_places(&self, e: ExprId, within: dz_span::Span) -> bool {
+        let body = self.body;
+        let tail = |b: BlockId| match body.block(b).stmts.last().map(|s| &body.stmt(*s).kind) {
+            Some(StmtKind::Expr(e)) => self.hands_on_places(*e, within),
+            _ => false,
+        };
+        match &body.expr(e).kind {
+            ExprKind::Block(b) => tail(*b),
+            ExprKind::If { then, else_branch: Some(other), .. } => tail(*then) && tail(*other),
+            ExprKind::Switch { arms, default, .. } => {
+                arms.iter().map(|a| a.body).chain(*default).all(tail)
+            }
+            ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } => {
+                self.hands_on_places(*base, within)
+            }
+            ExprKind::Index { base, .. } if matches!(body.ty(*base), Ty::Array { .. }) => {
+                self.hands_on_places(*base, within)
+            }
+            ExprKind::Local(l) => {
+                let at = body.local(*l).span;
+                at.start < within.start || at.start >= within.end
+            }
+            // One computed where it is named is held as a temporary (`held`).
+            ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
+                storage::temporary_root(self.g.hir, self.g.table, body, e).is_none()
+            }
+            ExprKind::Static(_) | ExprKind::Deref(_) => true,
+            _ => false,
+        }
     }
 
     fn union_lit(
@@ -8084,6 +8169,10 @@ fn default_body(callee: &Body, d: ExprId) -> Body {
 /// The type of a value body's value (a constant's, a static's, a default's): its root
 /// block's last expression.
 pub fn body_value_ty(body: &Body) -> Ty {
+    // One the checker gave the type it is converted to: a slice (T-0436).
+    if body.ret != Ty::Void {
+        return body.ret.clone();
+    }
     let block = body.block(body.root);
     match block.stmts.last().map(|s| &body.stmt(*s).kind) {
         Some(StmtKind::Expr(e)) => body.expr(*e).ty.clone(),
@@ -8645,6 +8734,15 @@ fn opt_parts(o: Expr, niche: bool) -> (Expr, Expr) {
     }
 }
 
+/// The expression an argument is, where it is one of its own.
+fn item_expr(item: &ArgItem) -> Option<ExprId> {
+    match *item {
+        ArgItem::Expr(e) => Some(e),
+        _ => None,
+    }
+}
+
+/// Is `e` something C can take the address of?
 fn is_lvalue(e: &Expr) -> bool {
     match e {
         // A local's name, or one named in place, `t_1.value` (`or_in_place`).

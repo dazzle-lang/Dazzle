@@ -1,0 +1,6 @@
+[module]
+name    = "arrays_viewed_in_place"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

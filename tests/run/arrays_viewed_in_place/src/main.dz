@@ -1,0 +1,89 @@
+// An array given where a slice is wanted is viewed where it is (spec §5.3, T-0769). The C once
+// viewed a copy, in a local of the block the slice was made in, wherever the array had to be
+// evaluated first, and read it after the block.
+const ROW: [2]i32 = [1, 2]
+
+enum Side {
+    Left
+    Right
+}
+
+struct Table {
+    pub rows: [2]i32
+    pub nest: [2][2]i32
+    pub const FIXED: [2]i32 = [6, 7]
+}
+
+view struct Look {
+    pub rows: &[]i32
+    pub n:    i32
+    pub more: &[]i32
+}
+
+fn three() -> i32 {
+    return 3
+}
+
+fn same(xs: &[]i32, n: i32) -> &[]i32 in xs {
+    let _ = n
+    return xs
+}
+
+fn pick(t: &Table, wide: bool) -> &[]i32 in t@* {
+    return same(if wide {
+        t.rows
+    } else {
+        t.nest[1]
+    }, three())
+}
+
+fn on(t: &Table, side: Side) -> &[]i32 in t@* {
+    return same(switch side {
+        case Left { t.rows }
+        case Right {
+            t.nest[0]
+        }
+    }, three())
+}
+
+fn sum(xs: &[]i32, n: i32) -> i32 {
+    return xs[0] + xs[1] + n
+}
+
+fn kept(t: &Table, yes: bool) {
+    let mut assigned: &[]i32 = &[0]
+    let mut constant: &[]i32 = &[0]
+    let mut maybe: (&[]i32)? = none
+    let mut look = Look{ rows: ROW, n: 0, more: ROW }
+    let mut called: &[]i32 = &[0]
+    let mut chosen: &[]i32 = &[0]
+    if yes {
+        assigned = t.nest[three() - 2]
+        constant = Table::FIXED
+        maybe = t.rows
+        look = Look{ rows: t.nest[three() - 3], n: three(), more: Table::FIXED }
+        called = same(t.nest[three() - 2], three())
+        chosen = same(if yes {
+            t.nest[0]
+        } else {
+            ROW
+        }, three())
+    }
+    println!("{} {} {}", assigned[1], constant[1], (maybe or &[0])[1])
+    println!("{} {}", look.rows[1], look.more[0])
+    println!("{} {}", called[0], chosen[1])
+}
+
+fn main() {
+    let t = Table{ rows: [8, 9], nest: [[10, 11], [12, 13]] }
+    kept(&t, true)
+    println!("{} {} {}", pick(&t, true)[1], pick(&t, false)[1], on(&t, .Right)[0])
+    // Values made by the branches, which the call alone views.
+    println!("{}", sum(if three() == 3 {
+        [1, 2]
+    } else {
+        [3, 4]
+    }, three()))
+    let all: [2]&[]i32 = [ROW, t.nest[three() - 3]]
+    println!("{} {}", all[0][1], all[1][1])
+}
