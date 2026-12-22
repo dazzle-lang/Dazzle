@@ -25,4 +25,4 @@ on `tests/run/named_arguments`.
 |---|---|
 | Completion | `crates/dz_lsp/src/ide.rs`, `complete`, `complete_scope` |
 | Finding the call and its active argument | `crates/dz_lsp/src/ide.rs`, `signature_help` |
-| Which parameters have no names | `crates/dz_check/src/check.rs`, `unnamed_in_c` |
+| Which parameters have no names | `crates/dz_check/src/check/places.rs`, `unnamed_in_c` |

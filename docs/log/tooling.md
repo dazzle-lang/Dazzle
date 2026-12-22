@@ -4506,3 +4506,11 @@ signature it is stored in, since any other could be freed and its address used a
 A `perf` for Windows needs an administrator, so the profile came from a thread in `dz` that
 stopped the main one every 0.7 ms and read its stack with `RtlVirtualUnwind`, the addresses
 named afterwards by `llvm-symbolizer`. It was 60 lines and is not kept.
+
+## `check.rs` by topic (T-0776; 2026-12-22)
+
+15,794 lines became 24 files under `check/` and a `check.rs` with `Body`, its scopes and the list
+of them. A script moved the items, so what was compared afterwards was the whole of the old
+file's lines against the new ones', and then what the two compilers say and write for the whole
+corpus. The files that are left, and the functions inside them, are T-0777; what the phases
+after the checker work out again for themselves is T-0778.

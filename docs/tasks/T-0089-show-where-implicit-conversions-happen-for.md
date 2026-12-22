@@ -5,7 +5,7 @@ milestone: M12
 status: open
 kind: feature
 area: llm-tooling
-where: `dz_check` (the `ImplicitAs` call `implicit_as` in `check.rs` inserts), `dz` CLI, `dz_lsp`
+where: `dz_check` (the `ImplicitAs` call `implicit_as` in `check/coerce.rs` inserts), `dz` CLI, `dz_lsp`
 ---
 
 **What is missing.** Since r78 an argument may convert on its own through `ImplicitAs<T>`

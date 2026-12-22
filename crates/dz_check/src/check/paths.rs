@@ -1,0 +1,549 @@
+//! A name used as a value: a local, an item, a method (spec §3.3).
+
+use super::*;
+
+impl Body<'_, '_> {
+    pub(super) fn path_symbol(&self, p: &Path) -> Option<SymbolId> {
+        self.path_head(p).map(|(sym, _)| sym)
+    }
+
+    /// The symbol a path leads to before its members, and how many segments reaching it
+    /// took: one for a name in scope, two through a module alias, and one more for each
+    /// C++ namespace walked through on the way (spec §15.2).
+    pub(super) fn path_head(&self, p: &Path) -> Option<(SymbolId, usize)> {
+        // Modules first — `rl::shapes::Rectangle` through a public dependency (spec §3.2) —
+        // then `Layer::Ui`, whose leading segment is a type in scope. Without the second the
+        // path resolved to nothing and, because "nothing" types as `Ty::Error`, it was
+        // accepted in silence rather than reported (spec §3.3).
+        let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        self.cx.res.path_item(self.cx.module, self.cx.file, &names)
+    }
+
+    pub(super) fn path_expr(&mut self, p: &Path, e: &Expr, expected: Option<&Ty>) -> Checked {
+        let Some(first) = p.segments.first() else {
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        };
+
+        // `T::is_trivially_copyable`, `i32::size`, `Vec3::is_copyable` — a compile-time
+        // query about a type rather than a path to a value (spec §5.5).
+        if p.segments.len() == 2 {
+            if let Some((ty, kind)) = self.path_type_query(first, &p.segments[1].name) {
+                return self.mk(e, ty, kind);
+            }
+        }
+
+        // A local wins over everything for a bare name.
+        if p.segments.len() == 1 {
+            if let Some(l) = self.local(&first.name.name).cloned() {
+                let kind = match l.slot {
+                    Slot::Local(id) => {
+                        if let Some(t) = self.literal_typed.get_mut(&id) {
+                            t.reads.insert((e.span.start, e.span.end));
+                        }
+                        hir::ExprKind::Local(id)
+                    }
+                    // An unqualified field in a method body is `self.field` (spec §7.3).
+                    Slot::SelfField { index } => match self.self_local {
+                        Some(base) => {
+                            let self_ty = self.self_local_ty.clone().unwrap_or(Ty::Error);
+                            let base = self.hir.expr(e.span, self_ty, hir::ExprKind::Local(base));
+                            hir::ExprKind::Field { base: base.id, index }
+                        }
+                        None => hir::ExprKind::Error,
+                    },
+                    Slot::Capture(k) => {
+                        let cap = self.capture(k, e.span);
+                        hir::ExprKind::Deref(cap)
+                    }
+                };
+                return self.mk(e, l.ty.clone(), kind);
+            }
+            // A field of `self` that is not in scope bare is one its method may not see: a
+            // base's private field, which the resolver let through for the checker to judge
+            // (spec §4, §7.3). Without this it became an error no one reported, and the
+            // build failed on it (T-0570).
+            if let Some(Ty::Named { sym, .. }) = self.self_local_ty.clone() {
+                let field = self
+                    .cx
+                    .table
+                    .struct_sig(sym)
+                    .and_then(|s| s.fields.iter().find(|f| f.name == first.name.name).cloned());
+                if let Some(f) = field {
+                    let declarer = self.cx.table.field_declarer(sym, &f.name);
+                    let errors = self.cx.diags.len();
+                    self.check_member_visible(
+                        declarer,
+                        &f.name,
+                        f.vis,
+                        f.span,
+                        first.name.span,
+                        "field",
+                    );
+                    if self.cx.diags.len() > errors {
+                        return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                    }
+                }
+            }
+            if dz_resolve::BUILTIN_FNS.contains(&first.name.name.as_str()) {
+                // Only meaningful when called; `call` handles that before reaching here.
+                return self.mk(e, Ty::Error, hir::ExprKind::Error);
+            }
+            // `cstr("x")`, `i32(3)`: a builtin type is not a function, and conversion is
+            // `as` (spec §10.6). Without this the name went silently wrong, and the only
+            // message left was a later one about whatever consumed the result.
+            let name = first.name.name.as_str();
+            if crate::builtin_type(name).is_some() {
+                let help = if name == "cstr" {
+                    "a string literal is a `cstr` wherever one is wanted, or write `\"…\" as cstr` \
+                     (spec §5.3)"
+                        .to_owned()
+                } else {
+                    format!("convert with `as`: `x as {name}` (spec §10.6)")
+                };
+                self.cx.error_help(
+                    codes::NOT_CALLABLE,
+                    first.name.span,
+                    format!("`{name}` is a type, not a function or a value"),
+                    "a type",
+                    help,
+                );
+                return self.mk(e, Ty::Error, hir::ExprKind::Error);
+            }
+        }
+
+        let Some((sym, used)) = self.path_head(p) else {
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        };
+        let symbol_kind = self.cx.res.symbol(sym).kind;
+
+        // `Type::Variant`, `module::Type::Variant`, `header::ns::Type::Variant`
+        let tail = &p.segments[used.min(p.segments.len())..];
+
+        if let Some(seg) = tail.first() {
+            let (ty, kind) = self.assoc_item(sym, seg, p, expected);
+            return self.mk(e, ty, kind);
+        }
+
+        let (ty, kind) = match symbol_kind {
+            SymbolKind::Fn => {
+                match self.cx.table.get(sym).cloned() {
+                    Some(ItemSig::Fn(sig)) => {
+                        let seg = &p.segments[used.clamp(1, p.segments.len()) - 1];
+                        let type_args = self.fn_value_type_args(&sig, seg, expected, e.span);
+                        let map: HashMap<u32, Ty> = sig
+                            .generics
+                            .iter()
+                            .map(|g| g.param.id)
+                            .zip(type_args.iter().cloned())
+                            .collect();
+                        // Substituted as one list, so a pack's types are spliced in.
+                        let params = match self.cx.table.subst(&Ty::Tuple(value_params(&sig)), &map)
+                        {
+                            Ty::Tuple(params) => params,
+                            _ => Vec::new(),
+                        };
+                        (
+                            Ty::Fn {
+                                params,
+                                ret: Rc::new(self.value_ret(
+                                    self.cx.table.subst(&sig.ret, &map),
+                                    sig.fallible,
+                                    expected,
+                                )),
+                                // Its own clauses, held to the type it is stored in (§6.7).
+                                kills: if sig.kills_unknown {
+                                    FnKills::Unknown
+                                } else {
+                                    FnKills::Known {
+                                        names: sig.params.iter().map(|p| p.name.clone()).collect(),
+                                        results: sig.ret_ties.iter().cloned().collect(),
+                                        paths: sig.kills.iter().cloned().collect(),
+                                        statics: sig.statics.clone().into(),
+                                        sends: sig.sends.iter().cloned().collect(),
+                                        homes: sig.ret_home.iter().cloned().collect(),
+                                        lends: sig.lends.iter().cloned().collect(),
+                                        // For the type arguments it is named with, so a
+                                        // call through it resolves `m@[List<T>]` (T-0284).
+                                        keys: sig
+                                            .tie_keys
+                                            .iter()
+                                            .map(|(s, k)| (*s, self.cx.table.subst(k, &map)))
+                                            .collect(),
+                                    }
+                                },
+                                // Where it may run, held to the type as its clauses are (§22.5).
+                                main_thread: MainThread(sig.main_thread),
+                                view: false,
+                            },
+                            hir::ExprKind::FnItem { sym, type_args },
+                        )
+                    }
+                    _ => (Ty::Error, hir::ExprKind::Error),
+                }
+            }
+            SymbolKind::Const => match self.cx.table.get(sym) {
+                // An imported integer constant is untyped as a literal is, and its range is
+                // checked against a narrow context as a literal's (spec §5.1, T-0021).
+                Some(ItemSig::Const(Ty::IntLit))
+                    if self.cx.table.foreign_ints.contains_key(&sym) =>
+                {
+                    let v = self.cx.table.foreign_ints[&sym];
+                    match expected.map(|t| self.subst(t)) {
+                        Some(Ty::Int(i))
+                            if v < i.range(self.cx.ws.target.pointer_bits()).0
+                                || v > i.range(self.cx.ws.target.pointer_bits()).1 =>
+                        {
+                            let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
+                            let n = i.name();
+                            let name = self.cx.res.symbol(sym).name.clone();
+                            self.cx.error_help(
+                                codes::LITERAL_OUT_OF_RANGE,
+                                e.span,
+                                format!("`{name}` is `{v}`, which does not fit in `{n}`"),
+                                format!("outside the range of `{n}`"),
+                                format!(
+                                    "valid values are {lo} to {hi}; an imported constant converts \
+                                     only where its value fits, as a literal does (spec §5.1)"
+                                ),
+                            );
+                            (Ty::Error, hir::ExprKind::Const(sym))
+                        }
+                        _ => (Ty::IntLit, hir::ExprKind::Const(sym)),
+                    }
+                }
+                Some(ItemSig::Const(t)) => (t.clone(), hir::ExprKind::Const(sym)),
+                _ => (Ty::Error, hir::ExprKind::Error),
+            },
+            SymbolKind::Static => match self.cx.table.get(sym) {
+                Some(ItemSig::Static(t)) => {
+                    let t = t.clone();
+                    self.note_static(e.span, sym, &t);
+                    (t, hir::ExprKind::Static(sym))
+                }
+                _ => (Ty::Error, hir::ExprKind::Error),
+            },
+            // A bare type name in value position is only meaningful as a constructor
+            // call, which `call` handles before reaching here.
+            _ => (Ty::plain(sym), hir::ExprKind::Error),
+        };
+        self.mk(e, ty, kind)
+    }
+
+    fn assoc_item(
+        &mut self,
+        owner: SymbolId,
+        seg: &PathSegment,
+        path: &Path,
+        expected: Option<&Ty>,
+    ) -> (Ty, hir::ExprKind) {
+        // Resolution left `Type::name` here because some trait declares `name` (D-0123).
+        // Called, it was a trait's function; as a value it is nothing the type has.
+        let symbol = self.cx.res.symbol(owner);
+        if symbol.member(&seg.name.name).is_none()
+            && !dz_resolve::TYPE_QUERIES.contains(&seg.name.name.as_str())
+            && self.cx.res.some_trait_declares(&seg.name.name, self.cx.ws.layer_end(self.cx.module))
+        {
+            let shown = symbol.name.clone();
+            self.cx.error_help(
+                codes::NO_SUCH_MEMBER,
+                seg.name.span,
+                format!("`{shown}` has no member `{}`", seg.name.name),
+                "not found",
+                format!(
+                    "a trait's function with no receiver is called on the type, \
+                     `{shown}::{}()`, and is not a value (spec §7.6)",
+                    seg.name.name
+                ),
+            );
+            return (Ty::Error, hir::ExprKind::Error);
+        }
+        match self.cx.table.get(owner) {
+            Some(ItemSig::Enum { variants, .. }) => {
+                match variants.iter().position(|v| v.name == seg.name.name) {
+                    Some(index) => (Ty::plain(owner), hir::ExprKind::EnumVariant { owner, index }),
+                    // Name resolution already reported the unknown variant.
+                    None => (Ty::Error, hir::ExprKind::Error),
+                }
+            }
+            Some(ItemSig::Struct(st)) if st.consts.iter().any(|c| c.name == seg.name.name) => {
+                let c = st.consts.iter().find(|c| c.name == seg.name.name).cloned();
+                let Some(c) = c else { return (Ty::Error, hir::ExprKind::Error) };
+                self.check_member_visible(owner, &c.name, c.vis, c.span, seg.name.span, "constant");
+                (c.ty, hir::ExprKind::AssocConst { owner, name: c.name })
+            }
+            Some(ItemSig::Union { variants, .. }) => {
+                match variants.iter().position(|v| v.name == seg.name.name) {
+                    Some(index) => {
+                        let carries = variants[index].carries.is_some();
+                        let args = self.variant_args(path, owner, expected, None);
+                        // `ButtonState::Idle` with no braces builds a carried struct from
+                        // its defaults, so a field without one is as missing as in `Idle{}`.
+                        let kind = if carries {
+                            self.union_variant_literal(owner, &args, index, &[], seg.name.span)
+                        } else {
+                            hir::ExprKind::UnionVariant {
+                                owner,
+                                index,
+                                payload: Vec::new(),
+                                whole: false,
+                            }
+                        };
+                        (Ty::Named { sym: owner, args }, kind)
+                    }
+                    None => (Ty::Error, hir::ExprKind::Error),
+                }
+            }
+            Some(ItemSig::Struct(_))
+                if self
+                    .cx
+                    .table
+                    .methods_sig(owner)
+                    .is_some_and(|s| s.overloads.contains_key(&seg.name.name)) =>
+            {
+                let at = path.segments.iter().position(|s| std::ptr::eq(s, seg)).unwrap_or(0);
+                let owner_seg = at.checked_sub(1).and_then(|i| path.segments.get(i));
+                self.method_value(owner, owner_seg, seg, expected)
+            }
+            _ => (Ty::Error, hir::ExprKind::Error),
+        }
+    }
+
+    /// The result of a function or method named as a value: `!-> T` for one that may fail, so
+    /// a call through it is a fallible call (spec §9). One that cannot fail has `-> T`, but
+    /// named where a fallible function type is wanted it is that type, since never failing is
+    /// one way to keep its promise; C gives it a function returning its value as a success
+    /// (spec §8.1). A value already of a plain function type has no such conversion.
+    fn value_ret(&self, ret: Ty, fallible: bool, expected: Option<&Ty>) -> Ty {
+        if fallible {
+            return Ty::fallible(ret);
+        }
+        match expected.map(|t| self.subst(t)) {
+            Some(Ty::Fn { ret: want, .. })
+                if matches!(*want, Ty::Fallible(_)) && !matches!(ret, Ty::Fallible(_)) =>
+            {
+                Ty::fallible(ret)
+            }
+            _ => ret,
+        }
+    }
+
+    /// `Counter::add` as a value: a function whose first parameter is the receiver, `&mut
+    /// Counter` for a `&mut self` method, followed by the method's own (spec §8.1, T-0261).
+    /// `Pair<i32>::bump` instantiates the owner; a generic method's arguments are written,
+    /// `World::remove<Health>`, or come from the function type it is given to.
+    fn method_value(
+        &mut self,
+        owner: SymbolId,
+        owner_seg: Option<&PathSegment>,
+        seg: &PathSegment,
+        expected: Option<&Ty>,
+    ) -> (Ty, hir::ExprKind) {
+        let name = seg.name.name.clone();
+        let generic = !self.cx.table.type_params(owner).is_empty();
+        let owner_args = match owner_seg {
+            Some(s) if generic => self.cx.type_args(owner, s),
+            _ => Vec::new(),
+        };
+        let Some((sig, _)) = self.method_by_args(owner, &owner_args, &name, &[], seg.span, None)
+        else {
+            return (Ty::Error, hir::ExprKind::Error);
+        };
+        self.check_member_visible(owner, &name, sig.vis, sig.span, seg.name.span, "method");
+        // The receiver is the first parameter, by the reference the method takes it as.
+        let mut value_sig = sig.clone();
+        if let Some(mutable) = sig.takes_self {
+            let receiver = Ty::Ref {
+                mutable,
+                inner: Rc::new(Ty::Named { sym: owner, args: owner_args.clone() }),
+            };
+            value_sig.params.insert(
+                0,
+                crate::ParamSig {
+                    name: "self".to_owned(),
+                    ty: receiver,
+                    has_default: false,
+                    caller_default: None,
+                    c_cast: None,
+                    tie: None,
+                    into: None,
+                    ty_span: None,
+                    nonnull: false,
+                    frees: false,
+                    span_len: None,
+                },
+            );
+            value_sig.takes_self = None;
+        }
+        let method_args = self.fn_value_type_args(&value_sig, seg, expected, seg.span);
+        let map: HashMap<u32, Ty> = value_sig
+            .generics
+            .iter()
+            .map(|g| g.param.id)
+            .zip(method_args.iter().cloned())
+            .collect();
+        let params = match self.cx.table.subst(&Ty::Tuple(value_params(&value_sig)), &map) {
+            Ty::Tuple(params) => params,
+            _ => Vec::new(),
+        };
+        let ty = Ty::Fn {
+            params,
+            ret: Rc::new(self.value_ret(
+                self.cx.table.subst(&value_sig.ret, &map),
+                sig.fallible,
+                expected,
+            )),
+            // Its own clauses, held to the type it is stored in, as a function's are (§6.7).
+            kills: if sig.kills_unknown {
+                FnKills::Unknown
+            } else {
+                FnKills::Known {
+                    names: value_sig.params.iter().map(|p| p.name.clone()).collect(),
+                    results: sig.ret_ties.iter().cloned().collect(),
+                    paths: sig.kills.iter().cloned().collect(),
+                    statics: sig.statics.clone().into(),
+                    sends: sig.sends.iter().cloned().collect(),
+                    homes: sig.ret_home.iter().cloned().collect(),
+                    lends: sig.lends.iter().cloned().collect(),
+                    keys: sig
+                        .tie_keys
+                        .iter()
+                        .map(|(s, k)| (*s, self.cx.table.subst(k, &map)))
+                        .collect(),
+                }
+            },
+            main_thread: MainThread(sig.main_thread),
+            view: false,
+        };
+        (ty, hir::ExprKind::MethodItem { owner, owner_args, name, method_args })
+    }
+
+    /// Check a struct literal and build its node. Values come back in *declaration*
+    /// order, with `None` where the field's declared default applies, so no consumer has
+    /// to consult the declaration to know what order to emit initialisers in.
+    /// Building a value of a type with a body-less `virtual fn`: there is nothing for the
+    /// vtable slot to point at, so no such value can exist (spec §7.3, 18.32).
+    pub(super) fn refuse_abstract(&mut self, sym: SymbolId, span: Span) {
+        let Some((owner, method)) = self.cx.table.abstract_method(sym) else { return };
+        let name = self.cx.res.symbol(sym).name.clone();
+        let owner = self.cx.res.symbol(owner).name.clone();
+        let help = if owner == name {
+            format!(
+                "give `{method}` a body, or build a struct that inherits from `{name}` \
+                 and overrides it (spec §7.3)"
+            )
+        } else {
+            format!(
+                "`{name}` inherits `{owner}::{method}` and does not override it — add \
+                 `override fn {method}(…) {{ … }}` to `{name}` (spec §7.3)"
+            )
+        };
+        self.cx.error_help(
+            codes::ABSTRACT_TYPE,
+            span,
+            format!("`{name}` is abstract and cannot be built"),
+            format!("`{owner}::{method}` has no body"),
+            help,
+        );
+    }
+
+    /// Is this checked expression known while compiling: a literal, a `const`, or operators
+    /// and casts over those?
+    pub(super) fn is_constant(&self, id: hir::ExprId) -> bool {
+        match self.hir.kind(id) {
+            hir::ExprKind::Int(_)
+            | hir::ExprKind::Float(_)
+            | hir::ExprKind::Bool(_)
+            | hir::ExprKind::Char(_)
+            | hir::ExprKind::Str(_)
+            | hir::ExprKind::Const(_) => true,
+            hir::ExprKind::Unary { operand, .. } | hir::ExprKind::Cast { operand, .. } => {
+                self.is_constant(*operand)
+            }
+            hir::ExprKind::Binary { lhs, rhs, .. } => {
+                self.is_constant(*lhs) && self.is_constant(*rhs)
+            }
+            _ => false,
+        }
+    }
+
+    /// What a `static` may start as: a constant, `null`, `none`, or a struct, array, tuple or
+    /// variant literal of those (spec §7.7). A struct literal's omitted fields take their
+    /// declared defaults, which are themselves checked where they are declared.
+    pub(super) fn is_static_initialiser(&self, id: hir::ExprId) -> bool {
+        if self.is_constant(id) {
+            return true;
+        }
+        match self.hir.kind(id) {
+            hir::ExprKind::Null | hir::ExprKind::NoneOpt | hir::ExprKind::EnumVariant { .. } => {
+                true
+            }
+            // A function's address is fixed before the program starts, as in C, so a `fn`
+            // may start as one: what a `Once` is built with (spec §7.7, §22.13).
+            hir::ExprKind::FnItem { .. } => true,
+            hir::ExprKind::StructLit { fields, .. } => {
+                fields.iter().flatten().all(|f| self.is_static_initialiser(*f))
+            }
+            hir::ExprKind::UnionVariant { payload, .. } => {
+                payload.iter().flatten().all(|f| self.is_static_initialiser(*f))
+            }
+            hir::ExprKind::ArrayLit(parts) | hir::ExprKind::Tuple(parts) => {
+                parts.iter().all(|p| self.is_static_initialiser(*p))
+            }
+            // A constructor called with values of those: `List<String>()`, `HashMap<K, V>()`,
+            // `Mutex(0)`. It runs when the program starts, in §7.7's order, as a field default
+            // that calls one already did: `static S: Names = Names{}` with `items = List()`
+            // was accepted where `static S: List<String> = List()` was not (T-0761).
+            hir::ExprKind::Call { callee: hir::Callee::Ctor { .. }, args } => {
+                args.iter().all(|a| self.is_static_initialiser(*a))
+            }
+            _ => false,
+        }
+    }
+
+    /// What a constant declared in a type may be: anything a `static` may start as, or the
+    /// address of a static, bare or in a block (spec §7.3).
+    pub(super) fn is_assoc_const_value(&self, id: hir::ExprId) -> bool {
+        if self.is_static_initialiser(id) {
+            return true;
+        }
+        match self.hir.kind(id) {
+            hir::ExprKind::Ref { place, .. } => {
+                let mut at = *place;
+                loop {
+                    match self.hir.kind(at) {
+                        hir::ExprKind::Static(_) => return true,
+                        hir::ExprKind::Field { base, .. } => at = *base,
+                        _ => return false,
+                    }
+                }
+            }
+            hir::ExprKind::Block(b) => match self.hir.block_value(*b) {
+                Some(v) => self.is_assoc_const_value(v),
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The `static` a place is rooted in, when writing the place writes the static itself:
+    /// `HEAP`, `HEAP.used`, `TABLE[i]` — but not `HEAP.ptr^`, which writes through a
+    /// pointer the static merely holds (spec §7.7).
+    pub(super) fn static_root(&mut self, e: &Expr) -> Option<SymbolId> {
+        match &e.kind {
+            ExprKind::Path(p) => {
+                if p.segments.len() == 1 && self.local(&p.segments[0].name.name).is_some() {
+                    return None;
+                }
+                let sym = self.path_symbol(p)?;
+                (self.cx.res.symbol(sym).kind == SymbolKind::Static).then_some(sym)
+            }
+            ExprKind::Field { base, .. } | ExprKind::Index { base, .. } => {
+                match self.expr_quiet(base) {
+                    Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. } | Ty::Slice { .. } => None,
+                    _ => self.static_root(base),
+                }
+            }
+            _ => None,
+        }
+    }
+}

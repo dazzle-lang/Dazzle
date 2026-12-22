@@ -174,7 +174,8 @@ crates/
                       hygiene, between parsing and resolution (spec §12); a token the macro
                       wrote has the invocation's `#name` as its span, a captured one its own
   dz_resolve/         module symbol tables, name resolution, visibility (spec §3, §4)
-  dz_check/           the type checker (spec §5, §7, §9, §10, §11)
+  dz_check/           the type checker (spec §5, §7, §9, §10, §11); a body's checks are in
+                      `src/check/`, one file per topic, listed at the top of `check.rs`
   dz_flow/            ownership, moves, drops, definite return (spec §6)
   dz_mono/            monomorphization: which instances each module needs (spec §8.4)
   dz_c/               C11 emission, the runtime, and the C side of the C++ wrappers (spec §16,

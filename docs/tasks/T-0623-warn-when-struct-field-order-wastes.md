@@ -34,6 +34,6 @@ program, and a `tests/errors` case. Warnings are made as `Diagnostic::warning` i
 
 | Where | |
 |---|---|
-| `crates/dz_check/src/check.rs` | where a struct's declaration is checked; `Diagnostic::warning` as `WHILE_TRUE` makes it |
+| `crates/dz_check/src/check/decls.rs` | where a struct's declaration is checked; `Diagnostic::warning` as `WHILE_TRUE` makes it |
 | `crates/dz_c/src/lib.rs`, `arena_fields` | which structs hold the hidden arena pointer |
 | `docs/spec/07-declarations.md`, §7.3 Layout | the rule the warning helps with |

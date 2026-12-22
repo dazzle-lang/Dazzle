@@ -455,7 +455,7 @@ milestone: M12
 status: open
 kind: deferral
 area: checker
-where: `dz_check/src/check.rs`, `iterate_item`
+where: `dz_check/src/check/for_loop.rs`, `iterate_item`
 ---
 
 What is missing or wrong, why it matters, and what has been tried.

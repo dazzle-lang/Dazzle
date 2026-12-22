@@ -32,7 +32,7 @@ Wanted for a type that implements one trait at many arguments with one body, the
 
 | Piece | Location |
 |---|---|
-| The refusal | `check_impl` in `crates/dz_check/src/check.rs` (DZ0801) |
+| The refusal | `check_impl` in `crates/dz_check/src/check/conformance.rs` (DZ0801) |
 | Its test | `tests/errors/impl_parameter_only_in_trait_arguments.dz` |
 | Which implementation a call reaches | `TypeTable::resolve_impl` in `crates/dz_check/src/impls.rs` |
 | Implementation instances | `want_impl`, `instantiate_impl` in `crates/dz_mono/src/lib.rs` |

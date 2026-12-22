@@ -62,8 +62,8 @@ Confirm first where the copy actually goes today.
 
 | Piece | Where |
 |---|---|
-| An argument converted through `ImplicitAs` | `argument`, `implicit_as` and `converted` in `crates/dz_check/src/check.rs`; the call is a `hir::Callee::Method` of `As` named `convert` |
-| The help when a type does not convert | `implicit_as_help` in `crates/dz_check/src/check.rs` |
+| An argument converted through `ImplicitAs` | `argument` in `crates/dz_check/src/check/args.rs`, `implicit_as` and `converted` in `coerce.rs`; the call is a `hir::Callee::Method` of `As` named `convert` |
+| The help when a type does not convert | `implicit_as_help` in `crates/dz_check/src/check/coerce.rs` |
 | Where an `impl ImplicitAs<T>` may be written | `crates/dz_check/src/impls.rs` |
 | The traits, and `String`'s conversions | `crates/dz_project/src/std/core/as.dz`, `core/implicit_as.dz`, `crates/dz_project/src/std/text/string.dz` |
 | Placement: a value built where its container lives (T-0145), a result where the caller keeps it | `crates/dz_flow/src/storing.rs`, `crates/dz_flow/src/placement.rs` |

@@ -30,7 +30,7 @@ naming what it uses, in the order first used) instead of refused, and each call 
 the same way. The checker gives the lifted function one parameter per capture, its type the
 captured local's type at the call, `&T` or `&mut T` by whether the body writes it (a write is
 an assignment to it or through it, a `&mut self` method on it, or passing it where `&mut` is
-wanted: what closures already decide, `crates/dz_check/src/check.rs`, closure captures), and
+wanted: what closures already decide, `crates/dz_check/src/check/closures.rs`, closure captures), and
 rewrites each call to pass `&x` or `&mut x`. From there `dz_flow`, `parallel` and `dz_c` see
 an ordinary call: rule 4's "as if passed as arguments" is then true by construction. A
 capture's type must be the same at every call, which it is, since every call is in the
@@ -48,7 +48,7 @@ still not built.
 | Piece | Where |
 |---|---|
 | The lifting, and today's refusal | `crates/dz_macro/src/locals.rs` (`value_path`, `not_built`) |
-| Closure captures, worked out from use | `crates/dz_check/src/check.rs` (closures) |
+| Closure captures, worked out from use | `crates/dz_check/src/check/closures.rs` (closures) |
 | What a call passes, checked | `crates/dz_flow/src/` |
 | `parallel`'s argument check | `crates/dz_check/src/check/parallel.rs` |
 | The rule | `docs/decisions/D-0172-declarations-inside-function-body.md`, spec §7.9 |

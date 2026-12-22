@@ -1,0 +1,568 @@
+//! Whether a place may be written, and how to say why it may not (spec §6.2).
+
+use super::*;
+
+/// The help for writing `self` or a field of it in a method that takes `&self` (spec §7.3).
+const SELF_FIELD_HELP: &str = "a field is written through `&mut self`, a `let mut` value or a \
+     `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)";
+
+impl Body<'_, '_> {
+    /// Report if `e` is not something that can be assigned to.
+    pub(super) fn require_mutable(&mut self, e: &Expr) {
+        self.parallel_write(e);
+        if self.refuse_const_member(e) {
+            return;
+        }
+        if let ExprKind::Field { base, .. } = &e.kind {
+            if is_source_location(&self.expr_quiet(base)) {
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    "cannot assign to a field of a `SourceLocation`",
+                    "a location's fields are read-only",
+                    "a `SourceLocation` names where code is, a constant of the program: take \
+                     another with `#location` (spec §12.7)",
+                );
+                return;
+            }
+        }
+        match self.place_mutability(e) {
+            Some(true) => {}
+            Some(false) => {
+                let (desc, help) = self.describe_place(e);
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    format!("cannot assign to {desc}"),
+                    "not mutable",
+                    help,
+                );
+            }
+            None => {
+                self.cx.error(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    "cannot assign to this expression",
+                    "not a place",
+                );
+            }
+        }
+    }
+
+    /// `Some(mutable)` when `e` denotes a place, `None` when it is a value.
+    pub(super) fn place_mutability(&mut self, e: &Expr) -> Option<bool> {
+        match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => {
+                let name = &p.segments[0].name.name;
+                match self.local(name) {
+                    // A `&mut T` cannot be pointed elsewhere, so assigning to one writes
+                    // through it — `for &mut e in xs { e += 1 }` (spec §5.2, §10.4).
+                    // A view struct's reference field, unqualified, is the same (6.7).
+                    Some(Local { ty: Ty::Ref { mutable, .. }, .. }) => Some(*mutable),
+                    // A closure writing a name around it captures it as `&mut`, which the
+                    // name must allow (spec §7.8).
+                    Some(&Local { slot: Slot::Capture(k), mutable, .. }) => {
+                        if !self.asking_mutability {
+                            self.capture_written(k, e.span);
+                        }
+                        Some(mutable)
+                    }
+                    Some(l) => Some(l.mutable),
+                    // A `static` is a variable, written inside `unsafe` (§7.7); a
+                    // module-level `const` is never assignable.
+                    None => Some(self.static_root(e).is_some()),
+                }
+            }
+            ExprKind::Path(_) if self.static_root(e).is_some() => Some(true),
+            // Through a pointer, mutability comes from the pointer, not the binding.
+            ExprKind::Deref(inner) => match self.expr_quiet(inner) {
+                Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => Some(mutable),
+                _ => Some(false),
+            },
+            ExprKind::Field { base, .. } => {
+                // A view struct's reference field is written through, as the reference
+                // allows, whatever holds it (spec 5.2, 6.7).
+                if let Ty::Ref { mutable, .. } = self.expr_quiet(e) {
+                    return Some(mutable);
+                }
+                let base_ty = self.expr_quiet(base);
+                // A location is a constant of the program (spec §12.7).
+                if is_source_location(&base_ty) {
+                    return Some(false);
+                }
+                match &base_ty {
+                    Ty::Ptr { mutable, .. }
+                    | Ty::OwnPtr { mutable, .. }
+                    | Ty::Ref { mutable, .. } => Some(*mutable),
+                    _ => self.place_mutability(base),
+                }
+            }
+            ExprKind::Index { base, .. } => {
+                let base_ty = self.expr_quiet(base);
+                match &base_ty {
+                    Ty::Ptr { mutable, .. }
+                    | Ty::OwnPtr { mutable, .. }
+                    | Ty::Ref { mutable, .. } => Some(*mutable),
+                    // A slice is a view, so its own binding says nothing about its
+                    // elements: writability is in the type (spec §5.3, §18.22).
+                    Ty::Slice { mutable, .. } => Some(*mutable),
+                    // A fixed array *is* the value, so it follows the binding.
+                    _ => self.place_mutability(base),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The help for writing a parameter that is not `mut`: the fix is in the signature, not
+    /// in a `let mut` (spec §7.2).
+    fn param_write_help(&self, name: &str) -> Option<String> {
+        let local = self.local(name)?;
+        let Slot::Local(id) = local.slot else { return None };
+        // A reference or pointer is made writable by its type, and `self` by `&mut self`;
+        // only a parameter taken by value is made writable by `mut`.
+        let by_value = name != "self"
+            && !matches!(local.ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        (by_value && self.hir.local_kind(id) == LocalKind::Param && !local.mutable).then(|| {
+            format!(
+                "a parameter is written only when it is `mut`: declare it as `mut {name}` in \
+                 the signature (spec §7.2)"
+            )
+        })
+    }
+
+    /// The help for writing through a `for` or `case` binding that was not bound to write:
+    /// the fix is in the binding, not in a `let mut` (spec §10.3, §10.4).
+    fn binding_write_help(&self, name: &str) -> Option<String> {
+        if let Some(help) = self.param_write_help(name) {
+            return Some(help);
+        }
+        let local = self.local(name)?;
+        let Slot::Local(id) = local.slot else { return None };
+        if self.hir.local_kind(id) != LocalKind::Binding {
+            return None;
+        }
+        if self.if_let_bindings.contains(&id) {
+            return Some(format!(
+                "`{name}` is a copy of the value, or a read-only reference to it; bind it as \
+                 `if let &mut {name}` to change the value where it lives (spec §9.4)"
+            ));
+        }
+        Some(match local.ty.peeled() {
+            Ty::Variant(..) => format!(
+                "`{name}` is a copy of the payload, or a read-only reference to it; bind it as \
+                 `&mut {name}` to change the payload itself (spec §10.3)"
+            ),
+            _ => format!(
+                "`{name}` is a copy of the element, or a read-only reference to it; bind it as \
+                 `&mut {name}` to change the element itself (spec §10.4)"
+            ),
+        })
+    }
+
+    /// The help for writing through a view's `&mut` field that was reached through a `&`,
+    /// when `e` is, or reaches through, such a field (spec §5.2, D-0096).
+    fn read_only_view_help(&self, e: &Expr) -> Option<String> {
+        let field = match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => {
+                let name = &p.segments[0].name.name;
+                let is_field = matches!(
+                    self.local(name),
+                    Some(Local { slot: Slot::SelfField { .. }, mutable: false, .. })
+                );
+                (is_field && self.read_only_fields.contains(name)).then(|| name.clone())
+            }
+            ExprKind::Field { name, .. } if self.read_only_views.contains(&e.span) => {
+                Some(name.name.clone())
+            }
+            _ => None,
+        };
+        if let Some(field) = field {
+            return Some(format!(
+                "`{field}` is a `&mut` reached through a `&`, so it reads as `&`: nothing \
+                 reachable through a `&` is written. Take `&mut self`, or a `&mut`, to write \
+                 through it (spec §5.2)"
+            ));
+        }
+        match &e.kind {
+            ExprKind::Field { base, .. } | ExprKind::Index { base, .. } => {
+                self.read_only_view_help(base)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn describe_place(&mut self, e: &Expr) -> (String, String) {
+        if let Some(help) = self.read_only_view_help(e) {
+            return ("memory behind a read-only reference".to_owned(), help);
+        }
+        match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => {
+                let name = p.segments[0].name.name.clone();
+                let local = self.local(&name).map(|l| (l.slot, l.ty.clone()));
+                if let Some(help) = self.binding_write_help(&name) {
+                    (format!("`{name}`"), help)
+                } else if let Some((Slot::SelfField { .. }, _)) = local {
+                    (format!("field `{name}`"), SELF_FIELD_HELP.to_owned())
+                } else if name == "self" && local.is_some() {
+                    ("`self`".to_owned(), SELF_FIELD_HELP.to_owned())
+                } else if let Some((_, Ty::Ref { mutable: false, .. })) = local {
+                    (format!("`{name}`"), self.read_only_ref_help(e))
+                } else if local.is_some() {
+                    (
+                        format!("`{name}`"),
+                        format!("declare it as `let mut {name}` to allow assignment"),
+                    )
+                } else {
+                    (
+                        format!("`{name}`"),
+                        "constants and functions cannot be assigned to".to_owned(),
+                    )
+                }
+            }
+            ExprKind::Deref(ptr) => self.through_read_only_pointer(ptr),
+            ExprKind::Field { base, name, .. } => match self.expr_quiet(base).peeled_refs() {
+                Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. } => {
+                    self.through_read_only_pointer(base)
+                }
+                Ty::Ref { mutable: false, .. } => {
+                    (format!("field `{}`", name.name), self.read_only_ref_help(base))
+                }
+                // A value: the fault is with whatever holds it, a local that is not `mut`,
+                // `self` in a `&self` method, or a reference further back (T-0459).
+                _ => {
+                    let (_, help) = self.describe_place(base);
+                    (format!("field `{}`", name.name), help)
+                }
+            },
+            ExprKind::Index { base, .. } => match self.expr_quiet(base) {
+                Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. } => {
+                    self.through_read_only_pointer(base)
+                }
+                Ty::Slice { mutable: false, elem } => {
+                    let elem = self.cx.name_of(&elem);
+                    (
+                        "an element of a read-only slice".to_owned(),
+                        format!(
+                            "`[]{elem}` is a read-only view; write `[]mut {elem}` to allow \
+                             assignment through it (spec §5.3)"
+                        ),
+                    )
+                }
+                // A fixed array is a value, so the fault is with whatever holds it.
+                _ => self.describe_place(base),
+            },
+            _ => ("this".to_owned(), "not a mutable place".to_owned()),
+        }
+    }
+
+    /// Is this member access a C array member of an imported struct (spec §15.2)?
+    /// Whether a member of `base`, of type `base_ty`, is part of one of an imported C
+    /// union's members: `u.b`, or `u.key.down` (spec §15.2, T-0380). A pointer or a
+    /// reference leads to another object, whose own members decide.
+    pub(super) fn in_c_union(&mut self, base: &Expr, base_ty: &Ty) -> bool {
+        let union = base_ty
+            .peeled_refs()
+            .named()
+            .and_then(|sym| self.cx.table.struct_sig(sym))
+            .is_some_and(|s| s.is_union);
+        if union {
+            return true;
+        }
+        match (&base.kind, base_ty) {
+            (_, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) => false,
+            (ExprKind::Field { base: inner, .. }, _) => {
+                let inner_ty = self.expr_quiet(inner);
+                self.in_c_union(inner, &inner_ty)
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn is_c_array_member(&self, base_ty: &Ty, field_ty: &Ty) -> bool {
+        matches!(field_ty, Ty::Array { .. })
+            && base_ty.peeled().named().is_some_and(|sym| {
+                self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.is_some()
+            })
+    }
+
+    /// The imported `const` member place `e` is, or is a part of, by its name: `k.k`, or
+    /// `k.inner.x` where `inner` is one. A place reached through a reference or a pointer
+    /// is another object, whose own members decide.
+    fn const_member(&mut self, e: &Expr) -> Option<String> {
+        match &e.kind {
+            ExprKind::Field { base, name, .. } => {
+                let base_ty = self.expr_quiet(base);
+                let own = base_ty.peeled().named().and_then(|sym| {
+                    let sig = self.cx.table.struct_sig(sym)?;
+                    sig.fields.iter().find(|f| f.name == name.name && f.read_only).map(|_| ())
+                });
+                if own.is_some() {
+                    return Some(name.name.clone());
+                }
+                match base_ty {
+                    Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => None,
+                    _ => self.const_member(base),
+                }
+            }
+            ExprKind::Index { base, .. } => match self.expr_quiet(base) {
+                Ty::Array { .. } => self.const_member(base),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Refuses a write to an imported `const` member, which C++ makes undefined (spec
+    /// §15.2, T-0384): `true` where it did.
+    fn refuse_const_member(&mut self, e: &Expr) -> bool {
+        let Some(name) = self.const_member(e) else { return false };
+        self.cx.error_help(
+            codes::CONST_MEMBER_WRITE,
+            e.span,
+            format!("`{name}` is `const` in the header, so it cannot be written"),
+            "a `const` member",
+            "a literal sets it, as C++'s aggregate initialisation does; writing it afterwards \
+             is undefined in C++, so build a new value instead (spec §15.2)",
+        );
+        true
+    }
+
+    /// A constant written to an imported bit-field must fit its width, as one written to
+    /// an integer must fit the integer (spec §15.2, T-0382): C would truncate it, and warn.
+    /// A value known only as the program runs is truncated, as C does.
+    pub(super) fn check_bitfield_constant(&mut self, field: &crate::FieldSig, value: &Expr) {
+        let w = field.bit_width;
+        let Ty::Int(it) = &field.ty else { return };
+        if w == 0 || w >= 64 {
+            return;
+        }
+        let Some(n) = self.cx.const_int(value) else { return };
+        let (lo, hi) = if it.is_signed() {
+            (-(1i128 << (w - 1)), (1i128 << (w - 1)) - 1)
+        } else {
+            (0, (1i128 << w) - 1)
+        };
+        if n < lo || n > hi {
+            let name = &field.name;
+            self.cx.error_help(
+                codes::LITERAL_OUT_OF_RANGE,
+                value.span,
+                format!("`{n}` does not fit in `{name}`, a {w}-bit field"),
+                format!("outside the range of a {w}-bit {}", it.name()),
+                format!("valid values are {lo} to {hi} (spec §15.2)"),
+            );
+        }
+    }
+
+    /// The imported bit-field place `e` is, with its declaration, where it is one.
+    pub(super) fn bitfield_of(&mut self, e: &Expr) -> Option<crate::FieldSig> {
+        let ExprKind::Field { base, name, .. } = &e.kind else { return None };
+        let base_ty = self.expr_quiet(base);
+        let sym = base_ty.peeled().named()?;
+        let sig = self.cx.table.struct_sig(sym)?;
+        sig.fields.iter().find(|f| f.name == name.name && f.bit_width > 0).cloned()
+    }
+
+    /// The name of the imported member with no address `e` reads, when it reads one: a C
+    /// bit-field, or any member of a packed C++ class (spec §15.2, T-0383).
+    ///
+    /// A place inside such a member by value has no address either, and is named by it: an
+    /// element of a packed array member, `o.xs[1]`, or a member of a packed class member,
+    /// `o.inner.v`, at the same byte (T-0399). Not through a reference or pointer, whose
+    /// pointee is aligned.
+    pub(super) fn bitfield_name(&mut self, e: &Expr) -> Option<String> {
+        let (base, name) = match &e.kind {
+            ExprKind::Field { base, name, .. } => (base, Some(name)),
+            ExprKind::Index { base, .. } => (base, None),
+            _ => return None,
+        };
+        let base_ty = self.expr_quiet(base);
+        if let Some(name) = name {
+            let own = base_ty.peeled().named().and_then(|sym| self.cx.table.struct_sig(sym));
+            if let Some(sig) = own {
+                let hit = sig
+                    .fields
+                    .iter()
+                    .find(|f| f.name == name.name && (f.bitfield || sig.packed))
+                    .map(|f| f.name.clone());
+                if hit.is_some() {
+                    return hit;
+                }
+            }
+        }
+        if matches!(base_ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            return None;
+        }
+        self.bitfield_name(base)
+    }
+
+    /// `DZ0706` where `recv`, a method call's receiver, is a member with no address: a
+    /// bit-field, or a member of a packed C++ class, or a place inside one. A method is handed
+    /// its receiver's address, `self` being a reference (T-0399). Reading the member by
+    /// value stays allowed, so the help says to copy it out.
+    pub(super) fn refuse_unaddressable_receiver(&mut self, place: &Expr) {
+        let Some(name) = self.bitfield_name(place) else { return };
+        let (what, why) = if self.bitfield_of(place).is_some() {
+            ("is a C bit-field", "what it names is a few bits inside another member")
+        } else {
+            (
+                "is a member of a packed C++ class",
+                "it may sit at a byte its type's alignment does not allow, which no reference \
+                 may point at",
+            )
+        };
+        self.cx.error_help(
+            codes::BITFIELD_ADDRESS,
+            place.span,
+            format!("`{name}` {what}, so it has no address"),
+            "a method call takes its address",
+            format!(
+                "copy it into a local first and call the method on the local; {why} (spec §15.2)"
+            ),
+        );
+    }
+
+    /// A write through a `^T`, which promises its pointee is only read (spec §5.2, §18.37).
+    /// The help for writing through `e`, a `&T`: nothing is written through one, so the
+    /// fix is where the reference came from, the signature for a parameter and the call
+    /// that handed it out for anything else (spec §5.2, T-0459).
+    fn read_only_ref_help(&mut self, e: &Expr) -> String {
+        let pointee = match self.expr_quiet(e) {
+            Ty::Ref { inner, .. } => self.cx.name_of(&inner),
+            other => self.cx.name_of(&other),
+        };
+        let named = match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => Some(p.segments[0].name.name.clone()),
+            _ => None,
+        };
+        let slot = named.as_deref().and_then(|n| self.local(n)).map(|l| l.slot);
+        let param =
+            matches!(slot, Some(Slot::Local(id)) if self.hir.local_kind(id) == LocalKind::Param);
+        match named {
+            Some(name) if matches!(slot, Some(Slot::SelfField { .. })) => format!(
+                "the field `{name}` is a `&{pointee}`, and nothing is written through a `&`: \
+                 declare it `&mut {pointee}` (spec §5.2)"
+            ),
+            Some(name) if param => format!(
+                "`{name}` is a `&{pointee}`, and nothing is written through a `&`: take it as \
+                 `&mut {pointee}` (spec §5.2)"
+            ),
+            Some(name) => format!(
+                "`{name}` is a `&{pointee}`, and nothing is written through a `&`: get a \
+                 `&mut {pointee}` instead, as `get_mut` hands out through a `&mut` where \
+                 `get` hands out a `&` (spec §5.2)"
+            ),
+            None => format!(
+                "this is a `&{pointee}`, and nothing is written through a `&`: get a `&mut \
+                 {pointee}` instead, as `get_mut` hands out through a `&mut` where `get` \
+                 hands out a `&` (spec §5.2)"
+            ),
+        }
+    }
+
+    fn through_read_only_pointer(&mut self, ptr: &Expr) -> (String, String) {
+        let t = self.expr_quiet(ptr);
+        let n = self.cx.name_of(&t);
+        (
+            "memory behind a read-only pointer".to_owned(),
+            format!("`{n}` is only read through; a `^mut` pointer allows writing (spec §5.2)"),
+        )
+    }
+
+    /// `construct` and `destroy` write the place they are given (spec §14.3), so it has to
+    /// be one that may be written — `m_data[i]` through an `own ^mut T`, not through a `^T`.
+    pub(super) fn require_writable(&mut self, e: &Expr, what: &str) {
+        self.parallel_write(e);
+        if self.place_mutability(e) == Some(false) {
+            let (desc, help) = self.describe_place(e);
+            self.cx.error_help(
+                codes::NOT_MUTABLE,
+                e.span,
+                format!("`{what}` cannot write to {desc}"),
+                "not writable",
+                help,
+            );
+        }
+    }
+
+    /// Whether a method called on `base` may take `&mut self`, as
+    /// [`Self::require_mutable_receiver`] decides, saying nothing.
+    pub(super) fn receiver_mutable(&mut self, base: &Expr, base_ty: &Ty) -> bool {
+        match base_ty {
+            Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => {
+                *mutable
+            }
+            _ => {
+                let asking = std::mem::replace(&mut self.asking_mutability, true);
+                let m = self.place_mutability(base).unwrap_or(true);
+                self.asking_mutability = asking;
+                m
+            }
+        }
+    }
+
+    pub(super) fn require_mutable_receiver(&mut self, base: &Expr, base_ty: &Ty, method: &str) {
+        self.parallel_write(base);
+        if !matches!(base_ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
+            && self.refuse_const_member(base)
+        {
+            return;
+        }
+        let (ok, help) = match base_ty {
+            Ty::Ref { mutable, .. } => (*mutable, None),
+            Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => (
+                *mutable,
+                Some(
+                    "the method takes `&mut self`, and a `^T` is only read through — \
+                     take a `^mut T` (spec §5.2)",
+                ),
+            ),
+            _ => {
+                let ok = self.place_mutability(base).unwrap_or(true);
+                (ok, None)
+            }
+        };
+        if !ok {
+            let param = match &base.kind {
+                ExprKind::Path(p) if p.segments.len() == 1 => {
+                    self.param_write_help(&p.segments[0].name.name)
+                }
+                _ => None,
+            };
+            let help = match self.read_only_view_help(base).or(param) {
+                Some(h) => h,
+                None => help
+                    .unwrap_or(
+                        "the method takes `&mut self` — bind with `let mut`, or take `&mut` \
+                         here (spec §7.3)",
+                    )
+                    .to_owned(),
+            };
+            self.cx.error_help(
+                codes::NOT_MUTABLE,
+                base.span,
+                format!("`{method}` needs a mutable receiver"),
+                "this is not mutable",
+                help,
+            );
+        }
+    }
+}
+
+/// A view's writable reference, as it reads when reached through a `&`: `&mut T` as `&T`,
+/// `[]mut T` as `[]T` (spec §5.2, D-0096). `None` for any other type, which is unchanged.
+pub(super) fn read_only_view(ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Ref { mutable: true, inner } => Some(Ty::Ref { mutable: false, inner: inner.clone() }),
+        Ty::Slice { mutable: true, elem } => Some(Ty::Slice { mutable: false, elem: elem.clone() }),
+        _ => None,
+    }
+}
+
+/// Whether `sig`'s parameter `k` is one its C header gives no name, which the import calls
+/// `arg0`, `arg1`, …: an argument is never passed to it by that name (spec §7.2). A header
+/// that names its third parameter `arg2` is taken to have named none.
+pub(super) fn unnamed_in_c(sig: &FnSig, k: usize) -> bool {
+    sig.kills_unknown && sig.params[k].name == format!("arg{k}")
+}

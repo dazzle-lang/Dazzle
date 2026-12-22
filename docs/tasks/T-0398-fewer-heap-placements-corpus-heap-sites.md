@@ -122,7 +122,7 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 | A value assigned to a local or a field of one (reason 1) | `placement.rs`'s `held_target` (the `Assign` arm), `assigned_local`, `field_root`; the check's `region_assign` and `local_root` in `ties/body.rs` |
 | The region check | `crates/dz_flow/src/ties/body.rs` |
 | Field defaults placed (reason 6) | `placement.rs`'s `result_functions` and `placed_literal`; `dz_c/src/glue.rs`'s `default_except_in` and `field_default_in`; the constructor prologue and `struct_lit` in `dz_c/src/lower.rs` |
-| A value at its default written as `T()` or `T{}` (reason 7) | `dz_check/src/check.rs`: `default_ctor`, `default_literal`, `Body::default_built`, the `let` with no value and `MemberKind::Field` |
+| A value at its default written as `T()` or `T{}` (reason 7) | `dz_check/src/check.rs` and `check/`: `default_ctor`, `default_literal`, `Body::default_built`, the `let` with no value and `MemberKind::Field` |
 | Counting it | `dz placements <dir>`; the corpus test in `crates/dz_flow/tests/placement.rs` prints "N of M sites placed" per bench program |
 
 **Done when** each reason above is built or decided against, and the table is measured again.

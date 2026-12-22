@@ -5,7 +5,7 @@ milestone: M10
 status: open
 kind: deferral
 area: checker
-where: `dz_check/src/check.rs`, the `T::fields` query
+where: `dz_check/src/check/generics.rs`, the `T::fields` query
 ---
 
 **What is missing.** Iterating a *type parameter's* fields at compile time:

@@ -1,0 +1,681 @@
+//! `switch`, `if let` and the patterns they bind (spec §10.2, §10.3).
+
+use super::*;
+
+impl Body<'_, '_> {
+    /// Bind a pattern, returning the locals it introduced in source order. `None` is a
+    /// `_`, which binds nothing but still occupies its position.
+    pub(super) fn bind_pattern(
+        &mut self,
+        p: &Pat,
+        ty: &Ty,
+        mutable: bool,
+        kind: LocalKind,
+    ) -> Vec<Option<LocalId>> {
+        match &p.kind {
+            PatKind::Ident(i) => {
+                vec![Some(self.bind(&i.name, ty.clone(), mutable, kind, p.span))]
+            }
+            PatKind::Tuple(elems) => match ty {
+                Ty::Tuple(parts) if parts.len() == elems.len() => {
+                    let parts = parts.clone();
+                    let mut out = Vec::new();
+                    for (e, t) in elems.iter().zip(&parts) {
+                        out.extend(self.bind_pattern(e, t, mutable, kind));
+                    }
+                    out
+                }
+                _ => {
+                    if !ty.is_wildcard() {
+                        let t = self.cx.name_of(ty);
+                        let n = elems.len();
+                        self.cx.error(
+                            codes::TYPE_MISMATCH,
+                            p.span,
+                            format!("cannot destructure `{t}` into {n} bindings"),
+                            "not a tuple of the right size",
+                        );
+                    }
+                    let mut out = Vec::new();
+                    for e in elems {
+                        out.extend(self.bind_pattern(e, &Ty::Error, mutable, kind));
+                    }
+                    out
+                }
+            },
+            PatKind::Wild | PatKind::Error => vec![None],
+        }
+    }
+
+    pub(super) fn switch(&mut self, s: &SwitchExpr, e: &Expr, expected: Option<&Ty>) -> Checked {
+        let wanted = self.value_wanted(expected);
+        if wanted {
+            self.pending_nones.push(Vec::new());
+        }
+        let subject = self.expr(&s.subject, None);
+        let peeled = subject.ty.peeled().clone();
+        // A combination of flags matches no arm (D-0175).
+        if self.cx.table.is_flags_enum(&peeled) {
+            let n = self.cx.name_of(&peeled);
+            self.cx.error_help(
+                codes::SWITCH_OVER_FLAGS,
+                s.subject.span,
+                format!("`{n}` is a set of flags, which `switch` cannot match"),
+                "may be several flags at once",
+                "a `#[flags]` enum's value is any combination of its flags, which no arm \
+                 names: test each with `has`, `if f.has(.A) { … }`, or compare the whole value \
+                 with `==` (spec §7.4)",
+            );
+        }
+        let sym = peeled.named();
+
+        // An enum or union is matched by variant. Anything else that `==` is exact on — an
+        // integer, a `char`, a `bool`, a `str` — is matched against constants (spec §10.3).
+        let mut scalar: Option<Ty> = None;
+        let variants: Vec<crate::VariantSig> = match sym.and_then(|id| self.cx.table.get(id)) {
+            Some(ItemSig::Enum { variants, .. }) | Some(ItemSig::Union { variants, .. }) => {
+                variants.clone()
+            }
+            _ => {
+                match peeled.defaulted() {
+                    t @ (Ty::Int(_) | Ty::Char | Ty::Bool | Ty::Str) => scalar = Some(t),
+                    _ if peeled.is_wildcard() => {}
+                    _ => {
+                        let n = self.cx.name_of(&peeled);
+                        let help = if matches!(peeled, Ty::Float(_) | Ty::FloatLit) {
+                            "a float is never matched exactly; compare it with `<` and `>` \
+                             in an `if` instead (spec §10.3)"
+                        } else {
+                            "`switch` matches the variants of an enum or a tagged union, or \
+                             an integer, `char`, `bool` or `str` against constants (spec §10.3)"
+                        };
+                        self.cx.error_help(
+                            codes::TYPE_MISMATCH,
+                            s.subject.span,
+                            format!("cannot switch on `{n}`"),
+                            "not something `switch` can match",
+                            help,
+                        );
+                    }
+                }
+                Vec::new()
+            }
+        };
+        let is_union =
+            matches!(sym.and_then(|id| self.cx.table.get(id)), Some(ItemSig::Union { .. }));
+
+        let mut covered: Vec<String> = Vec::new();
+        // Constant labels already seen, by value, for DZ0548.
+        let mut seen: Vec<String> = Vec::new();
+        let mut result: Option<Ty> = None;
+        let mut hir_arms: Vec<hir::Arm> = Vec::new();
+
+        for arm in &s.arms {
+            self.push();
+            let mut indices = Vec::new();
+            let mut values = Vec::new();
+            let mut binding = None;
+            for pat in &arm.patterns {
+                if let Some(ty) = &scalar {
+                    if let Some(v) = self.case_value(pat, ty, &mut seen) {
+                        values.push(v);
+                    }
+                    continue;
+                }
+                let pat = match pat {
+                    CasePat::Variant(v) => v,
+                    CasePat::Value(value) => {
+                        // `case Idle` split over lines lands here as a one-name path.
+                        if let ExprKind::Path(p) = &value.kind {
+                            if p.segments.len() == 1 && !variants.is_empty() {
+                                let name = &p.segments[0].name;
+                                if let Some(i) = variants.iter().position(|v| v.name == name.name) {
+                                    self.note_duplicate_variant(
+                                        &covered,
+                                        &variants[i].name,
+                                        name.span,
+                                    );
+                                    covered.push(variants[i].name.clone());
+                                    indices.push(i);
+                                    continue;
+                                }
+                            }
+                        }
+                        if !variants.is_empty() {
+                            let owner = sym
+                                .map(|id| self.cx.res.symbol(id).name.clone())
+                                .unwrap_or_default();
+                            self.cx.error_help(
+                                codes::BAD_CASE_LABEL,
+                                value.span,
+                                format!("a `case` on `{owner}` names a variant"),
+                                "not a variant name",
+                                "an enum or union is matched by variant: `case Idle`, \
+                                 `case Walking(w)` (spec §10.3)",
+                            );
+                        }
+                        continue;
+                    }
+                };
+                let known = variants.iter().find(|v| v.name == pat.name.name).cloned();
+                if let Some(v) = &known {
+                    self.note_duplicate_variant(&covered, &v.name, pat.name.span);
+                }
+                match &known {
+                    Some(v) => {
+                        covered.push(v.name.clone());
+                        if let Some(i) = variants.iter().position(|x| x.name == v.name) {
+                            indices.push(i);
+                        }
+                        if let Some(b) = &pat.binding {
+                            // The payload's type is the variant's field list, not the
+                            // union — without that, `c.radius` had nothing to resolve
+                            // against. `c` copies it, `&c` and `&mut c` refer to it, as a
+                            // `for` binding does (spec §10.3, §10.4).
+                            let index = variants.iter().position(|x| x.name == v.name);
+                            let args = match &peeled {
+                                Ty::Named { args, .. } => args.clone(),
+                                _ => Vec::new(),
+                            };
+                            // A variant carrying a struct binds that struct, methods and all
+                            // (spec §7.5, 18.45).
+                            let payload = match (is_union, sym, index) {
+                                (true, Some(_), Some(i)) if variants[i].carries.is_some() => {
+                                    variants[i].carries.map_or(Ty::Error, Ty::plain)
+                                }
+                                (true, Some(owner), Some(i)) => Ty::Variant(owner, i, args),
+                                _ => Ty::Error,
+                            };
+                            let ty = self.case_binding_type(pat, payload, &s.subject, &subject.ty);
+                            binding =
+                                Some(self.bind(&b.name, ty, false, LocalKind::Binding, b.span));
+                        }
+                    }
+                    None => {
+                        if !variants.is_empty() {
+                            let owner = sym
+                                .map(|id| self.cx.res.symbol(id).name.clone())
+                                .unwrap_or_default();
+                            let names: Vec<String> =
+                                variants.iter().map(|v| v.name.clone()).collect();
+                            let suggestion = dz_resolve::closest(
+                                &pat.name.name,
+                                names.iter().map(String::as_str),
+                            );
+                            let mut d = dz_diag::Diagnostic::error(
+                                codes::NO_SUCH_FIELD,
+                                format!("`{owner}` has no variant `{}`", pat.name.name),
+                            )
+                            .at(
+                                self.cx.file,
+                                pat.name.span,
+                                "unknown variant",
+                            );
+                            if let Some(x) = suggestion {
+                                d = d.did_you_mean(&x);
+                            }
+                            self.cx.diags.push(d);
+                        }
+                        if let Some(b) = &pat.binding {
+                            binding = Some(self.bind(
+                                &b.name,
+                                Ty::Error,
+                                true,
+                                LocalKind::Binding,
+                                b.span,
+                            ));
+                        }
+                    }
+                }
+            }
+            let body = self.block_valued(&arm.body, expected, wanted);
+            result = Some(match result {
+                Some(prev) => self.join_arms(&prev, &body.ty, arm.body.span, "switch", wanted),
+                None => body.ty.clone(),
+            });
+            hir_arms.push(hir::Arm {
+                span: arm.span,
+                variants: indices,
+                values,
+                binding,
+                body: body.id,
+            });
+            self.pop();
+        }
+
+        let mut default = None;
+        if let Some(d) = &s.default {
+            let c = self.block_valued(d, expected, wanted);
+            default = Some(c.id);
+            result = Some(match result {
+                Some(prev) => self.join_arms(&prev, &c.ty, d.span, "switch", wanted),
+                None => c.ty,
+            });
+        } else if !variants.is_empty() {
+            let uncovered: Vec<&_> =
+                variants.iter().filter(|v| !covered.contains(&v.name)).collect();
+            if !uncovered.is_empty() {
+                let owner = sym.map(|id| self.cx.res.symbol(id).name.clone()).unwrap_or_default();
+                let list = uncovered
+                    .iter()
+                    .map(|v| format!("`{}`", v.name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                // The arms this wants are already known exactly, so the diagnostic carries
+                // them as an edit and not only as a sentence (spec §17.4). A variant that
+                // carries a payload needs a binding, and `_` is the one that says the arm
+                // does not use it yet — a named binding would come with an unused-variable
+                // warning the moment the fix was applied.
+                let arms: Vec<String> = uncovered
+                    .iter()
+                    // A variant has a payload either by naming a struct (`carries`) or by
+                    // declaring fields of its own; an enum's variants and a union's empty
+                    // ones have neither, and take no binding (spec §7.5, 18.45).
+                    .map(|v| {
+                        if v.carries.is_some() || !v.fields.is_empty() {
+                            format!("case {}(_) {{}}", v.name)
+                        } else {
+                            format!("case {} {{}}", v.name)
+                        }
+                    })
+                    .collect();
+                let fix = self.cx.insert_inside_braces(s.span, &arms);
+                let mut d = Diagnostic::error(
+                    codes::NON_EXHAUSTIVE_SWITCH,
+                    format!("`switch` on `{owner}` is not exhaustive"),
+                )
+                .at(self.cx.file, s.span, format!("{list} not covered"))
+                .with_help("add the missing arms, or a `default` arm (spec §10.3)");
+                if let Some(edit) = fix {
+                    let what = if arms.len() == 1 { "arm" } else { "arms" };
+                    d = d.with_fix(format!("add the missing {what}"), vec![edit]);
+                }
+                self.cx.diags.push(d);
+            }
+        }
+
+        let ty = result.unwrap_or(Ty::Void);
+        for body in hir_arms.iter().map(|a| a.body).chain(default) {
+            self.settle_literal_block(body, &ty, "arms");
+        }
+        let kind = hir::ExprKind::Switch { subject: subject.id, arms: hir_arms, default };
+        let c = self.mk(e, ty, kind);
+        self.settle_pending_nones(wanted, c, e.span)
+    }
+
+    /// Give the `none` arms of the `if` or `switch` just built the type its arms joined to
+    /// (spec §9.1, 18.53). When they are all `none`, the enclosing arm may still decide, so
+    /// they wait there; with nothing enclosing, the function's `T?` return type decides, as
+    /// it always has for `none`, and otherwise there is nothing to go by.
+    pub(super) fn settle_pending_nones(&mut self, wanted: bool, c: Checked, span: Span) -> Checked {
+        if !wanted {
+            return c;
+        }
+        let Some(scope) = self.pending_nones.pop() else { return c };
+        if scope.is_empty() {
+            return c;
+        }
+        if !ty::is_pending_none(&c.ty) && (matches!(c.ty, Ty::Optional(_)) || c.ty.is_error()) {
+            for (id, _) in scope {
+                self.hir.set_expr_type(id, c.ty.clone());
+            }
+            return c;
+        }
+        if ty::is_pending_none(&c.ty) {
+            if let Some(outer) = self.pending_nones.last_mut() {
+                outer.extend(scope);
+                outer.push((c.id, span));
+                return c;
+            }
+        }
+        let fallback = match &self.ret {
+            Ty::Optional(inner) => Ty::Optional(inner.clone()),
+            _ => Ty::Error,
+        };
+        for (id, at) in scope {
+            // A block waiting only because its value is a `none` is not a second mistake.
+            if fallback.is_error() && matches!(self.hir.kind(id), hir::ExprKind::NoneOpt) {
+                self.cx.error_help(
+                    codes::NO_CONTEXT_FOR_LITERAL,
+                    at,
+                    "`none` needs an optional type here",
+                    "nothing here expects a `T?`",
+                    "`none` is the empty case of `T?`; give the binding a type, `let x: i32? = …`, \
+                     or make another arm a value (spec §9.1)",
+                );
+            }
+            self.hir.set_expr_type(id, fallback.clone());
+        }
+        if ty::is_pending_none(&c.ty) {
+            self.hir.set_expr_type(c.id, fallback.clone());
+            return Checked { ty: fallback, id: c.id };
+        }
+        c
+    }
+
+    /// A handle reached by `or` or `if let`: its guard, held in a hidden local until the
+    /// enclosing block ends, and the target read out of that guard as a pointer — as
+    /// writable as `writable` says (spec §14.5, 18.62). What the `or` or `if let` then does
+    /// with the pointer is exactly what it does with a `^T`.
+    ///
+    /// `subject` is the handle, or a reference to one. `None` when it is not a handle.
+    pub(super) fn guarded_handle(
+        &mut self,
+        subject: &Checked,
+        ast: &Expr,
+    ) -> Option<(Checked, Ty, bool)> {
+        let (handle_ty, via_ref) = match &subject.ty {
+            Ty::Ref { mutable, inner } => ((**inner).clone(), Some(*mutable)),
+            t => (t.clone(), None),
+        };
+        let r = self.nullable(&handle_ty, ast.span)?;
+        let span = ast.span;
+        let guard = self.nullable_call(&r, subject.id, &handle_ty, "guard", span);
+        let guard_ty = guard.ty.clone();
+        let target = match self.nullable(&guard_ty, span) {
+            Some(gr) => {
+                let local = self.hir.local("_guard", guard_ty.clone(), false, span, LocalKind::Let);
+                let read = self.hir.expr(span, guard_ty.clone(), hir::ExprKind::Local(local));
+                let ptr = self.nullable_call(&gr, read.id, &guard_ty, "ptr", span);
+                Some((local, ptr))
+            }
+            None => None,
+        };
+        let Some((local, ptr)) = target else {
+            let (h, g) = (self.cx.name_of(&handle_ty), self.cx.name_of(&guard_ty));
+            self.cx.error_help(
+                codes::NOT_FALLIBLE,
+                span,
+                format!("`{h}`'s guard `{g}` is not `Nullable`"),
+                "its target cannot be read through the guard",
+                "a `Nullable` implementation's `Guard` must itself be `Nullable` (spec §14.5)",
+            );
+            return Some((Checked { ty: Ty::Error, id: subject.id }, Ty::Error, true));
+        };
+        let target_ty = match &ptr.ty {
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
+            _ => Ty::Error,
+        };
+        // Writable when the handle is: through a `&mut`, or a place that may be written.
+        // What the handle points at is not the handle, but a read-only handle handing out
+        // a writable target would make `&self` methods able to change what they share.
+        let writable = match via_ref {
+            Some(m) => m,
+            None => self.place_mutability(ast).unwrap_or(true),
+        };
+        let ty = Ty::ptr(writable, target_ty.clone());
+        let c = self.hir.expr(
+            span,
+            ty,
+            hir::ExprKind::Guarded { guard: local, init: guard.id, value: ptr.id },
+        );
+        Some((c, target_ty, writable))
+    }
+
+    /// The type of an `if let` binding, which holds what is inside the subject as a `for`
+    /// binding holds an element (spec §9.4, 18.61): `v` a copy that cannot be changed (`mut v`
+    /// one that can), `&v` a read-only reference, `&mut v` a writable one.
+    ///
+    /// `writable` is what the subject's own type says — a `^mut T` or a `&mut T?` — and
+    /// `None` when it is a value, whose place decides. `borrowed` is set when the payload
+    /// lives somewhere the `if let` does not own, so `v` can only copy it: an optional held
+    /// in a local is taken out of a temporary and may be moved.
+    pub(super) fn if_let_binding(
+        &mut self,
+        b: &dz_ast::IfBinding,
+        subject: &Expr,
+        payload: &Ty,
+        writable: Option<bool>,
+        borrowed: bool,
+    ) -> Ty {
+        let n = &b.name.name;
+        // `if let &v = xs.get(i)`: a reference or nothing holds the reference already, and
+        // `&v` or `&mut v` binds it, as it did when a lookup gave `^T` (T-0323).
+        if let (Ty::Ref { mutable, inner }, BindMode::Ref | BindMode::RefMut) = (payload, b.mode) {
+            if b.mode == BindMode::Ref {
+                return Ty::Ref { mutable: false, inner: inner.clone() };
+            }
+            if !*mutable {
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    b.name.span,
+                    format!("cannot refer to this value with `&mut {n}`"),
+                    "it is a read-only reference",
+                    "a lookup that may change what it finds is the `_mut` one, `get_mut(…)`, \
+                     whose result is a `(&mut T)?`; or read it with `&` (spec §9.4)",
+                );
+            }
+            return Ty::Ref { mutable: true, inner: inner.clone() };
+        }
+        match b.mode {
+            BindMode::Value => {
+                if borrowed && !payload.is_wildcard() && !self.cx.table.plain(payload) {
+                    let t = self.cx.name_of(payload);
+                    self.cx.error_help(
+                        codes::IMPLICIT_COPY,
+                        b.name.span,
+                        format!("`{n}` would be a copy of a `{t}`, which is not plain data"),
+                        "a copy of the value",
+                        format!("refer to it with `if let &{n}` or `&mut {n}` (spec §6.3, §9.4)"),
+                    );
+                    self.suggest_reference(&b.name);
+                    return Ty::Error;
+                }
+                payload.clone()
+            }
+            BindMode::Ref => Ty::reference(false, payload.clone()),
+            BindMode::RefMut => {
+                let ok = match writable {
+                    Some(w) => w,
+                    None if payload.is_wildcard() => true,
+                    // A temporary optional is the `if let`'s own, so it may be written.
+                    None => self.place_mutability(subject).unwrap_or(true),
+                };
+                if !ok && !payload.is_wildcard() {
+                    self.cx.error_help(
+                        codes::NOT_MUTABLE,
+                        b.name.span,
+                        format!("cannot refer to this value with `&mut {n}`"),
+                        "it is read-only here",
+                        "take it out of a `let mut`, a `&mut` or a `^mut`, or read it with \
+                         `&` (spec §9.4)",
+                    );
+                }
+                // Writable as asked either way, so the writes in the block are not each
+                // reported again: the mistake is the binding, once (invariant 6).
+                Ty::reference(true, payload.clone())
+            }
+        }
+    }
+
+    /// The type of a `case` payload binding, which follows the `for` rules exactly (spec
+    /// §10.3, 18.43): `case Circle(c)` is a copy that cannot be changed, `&c` a read-only
+    /// reference, and `&mut c` a writable one — which needs the union itself to be writable.
+    fn case_binding_type(
+        &mut self,
+        pat: &VariantPat,
+        payload: Ty,
+        subject: &Expr,
+        subject_ty: &Ty,
+    ) -> Ty {
+        match pat.mode {
+            // `case Has(_)` binds nothing, so it copies nothing (T-0562).
+            BindMode::Value if pat.binding.as_ref().is_some_and(|b| b.name == "_") => payload,
+            BindMode::Value => {
+                if let Ty::Variant(owner, index, args) = &payload {
+                    let fields = match self.cx.table.get(*owner) {
+                        Some(ItemSig::Union { variants, .. }) => {
+                            variants.get(*index).map(|v| v.fields.clone()).unwrap_or_default()
+                        }
+                        _ => Vec::new(),
+                    };
+                    let types = self.cx.table.field_types(*owner, args, &fields);
+                    if let Some(t) =
+                        types.iter().find(|t| !t.is_wildcard() && !self.cx.table.plain(t))
+                    {
+                        let t = self.cx.name_of(t);
+                        let n = pat.binding.as_ref().map_or("c".to_owned(), |b| b.name.clone());
+                        self.cx.error_help(
+                            codes::IMPLICIT_COPY,
+                            pat.span,
+                            format!("`{n}` would be a copy of a payload holding a `{t}`, which is not plain data"),
+                            "a copy of the payload",
+                            format!(
+                                "refer to the payload with `{}(&{n})` (spec §6.3, §10.3)",
+                                pat.name.name
+                            ),
+                        );
+                        if let Some(b) = &pat.binding {
+                            self.suggest_reference(b);
+                        }
+                    }
+                } else if payload.named().is_some() && !self.cx.table.plain(&payload) {
+                    // A carried struct that is not plain data (spec §7.5, 18.45, D-0106).
+                    let t = self.cx.name_of(&payload);
+                    let n = pat.binding.as_ref().map_or("c".to_owned(), |b| b.name.clone());
+                    self.cx.error_help(
+                        codes::IMPLICIT_COPY,
+                        pat.span,
+                        format!("`{n}` would be a copy of a `{t}`, which is not plain data"),
+                        "a copy of the payload",
+                        format!(
+                            "refer to the payload with `{}(&{n})` (spec §6.3, §10.3)",
+                            pat.name.name
+                        ),
+                    );
+                    if let Some(b) = &pat.binding {
+                        self.suggest_reference(b);
+                    }
+                }
+                payload
+            }
+            BindMode::Ref => Ty::reference(false, payload),
+            BindMode::RefMut => {
+                let ty = subject_ty;
+                let writable = match ty {
+                    Ty::Ref { mutable, .. }
+                    | Ty::Ptr { mutable, .. }
+                    | Ty::OwnPtr { mutable, .. } => *mutable,
+                    _ if ty.is_wildcard() => true,
+                    _ => self.place_mutability(subject) == Some(true),
+                };
+                if !writable {
+                    self.cx.error_help(
+                        codes::NOT_MUTABLE,
+                        pat.span,
+                        "cannot change the payload of a read-only value",
+                        "`&mut` on something that cannot be written",
+                        "switch on a `let mut` binding, a `&mut` or a `^mut`, or read the payload \
+                         with a plain binding (spec §10.3)",
+                    );
+                }
+                // Writable as asked either way, so the writes in the arm are not each
+                // reported again: the mistake is the binding, once (invariant 6).
+                Ty::reference(true, payload)
+            }
+        }
+    }
+
+    /// `case A` twice in one `switch`. The second arm could never run.
+    fn note_duplicate_variant(&mut self, covered: &[String], name: &str, span: Span) {
+        if covered.iter().any(|c| c == name) {
+            self.cx.error_help(
+                codes::DUPLICATE_CASE,
+                span,
+                format!("`{name}` is already matched by an earlier `case`"),
+                "matched twice",
+                "an arm runs only for what no earlier arm matched, so this one never would; \
+                 remove it (spec §10.3)",
+            );
+        }
+    }
+
+    /// One label of a `switch` on an integer, `char`, `bool` or `str` (spec §10.3): a
+    /// constant of the subject's type. Returns the checked label, or `None` where it was
+    /// not one (already reported).
+    fn case_value(
+        &mut self,
+        pat: &CasePat,
+        ty: &Ty,
+        seen: &mut Vec<String>,
+    ) -> Option<hir::ExprId> {
+        let synthetic;
+        let value: &Expr = match pat {
+            CasePat::Value(v) => v,
+            CasePat::Variant(v) => {
+                if let Some(b) = &v.binding {
+                    let n = self.cx.name_of(ty);
+                    self.cx.error_help(
+                        codes::BAD_CASE_LABEL,
+                        v.span,
+                        format!("a `case` on `{n}` has no payload to bind"),
+                        format!("`{}` binds nothing here", b.name),
+                        "only a union variant carries a payload; write the constant alone \
+                         (spec §10.3)",
+                    );
+                    return None;
+                }
+                // A bare name is a constant here, not a variant.
+                synthetic = Expr {
+                    span: v.span,
+                    kind: ExprKind::Path(Path {
+                        span: v.span,
+                        segments: vec![PathSegment {
+                            span: v.name.span,
+                            name: v.name.clone(),
+                            generics: Vec::new(),
+                        }],
+                    }),
+                };
+                &synthetic
+            }
+        };
+        let checked = self.expr(value, Some(ty));
+        // A label of the wrong type is one mistake: reported as a mismatch, and not also
+        // as "not a constant" (invariant 6).
+        if checked.ty.is_error() || !assignable(&self.subst(ty), &self.subst(&checked.ty)) {
+            self.expect(ty, &checked.ty, value.span);
+            return None;
+        }
+        if !self.is_constant(checked.id) {
+            self.cx.error_help(
+                codes::BAD_CASE_LABEL,
+                value.span,
+                "a `case` label must be a constant",
+                "computed at run time",
+                "a label is a literal, a `const`, or arithmetic on those — something known \
+                 while compiling. To compare against a value only known at run time, use `if` \
+                 (spec §10.3)",
+            );
+            return None;
+        }
+        // Integer labels compare by value, so `case 4, 2 + 2` is caught; the rest by what
+        // was written, which is exact for literals and misses only two differently named
+        // constants that happen to be equal.
+        let key = match self.cx.const_int(value) {
+            Some(n) => Some(format!("int {n}")),
+            None => match self.hir.kind(checked.id) {
+                hir::ExprKind::Char(c) => Some(format!("char {c}")),
+                hir::ExprKind::Bool(b) => Some(format!("bool {b}")),
+                hir::ExprKind::Str(s) => Some(format!("str {s}")),
+                hir::ExprKind::Const(sym) => Some(format!("const {sym:?}")),
+                _ => None,
+            },
+        };
+        if let Some(key) = key {
+            if seen.contains(&key) {
+                self.cx.error_help(
+                    codes::DUPLICATE_CASE,
+                    value.span,
+                    "this value is already matched by an earlier `case`",
+                    "matched twice",
+                    "an arm runs only for what no earlier arm matched, so this label never \
+                     would; remove it (spec §10.3)",
+                );
+            } else {
+                seen.push(key);
+            }
+        }
+        Some(checked.id)
+    }
+}

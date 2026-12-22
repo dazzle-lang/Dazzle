@@ -37,5 +37,5 @@ has working code for each, so the section quotes them. Then the help of `DZ0514`
 | What | Where |
 |---|---|
 | the C-interop spec the section joins | `docs/spec/15-c-interoperability.md` |
-| `DZ0514`'s help and its `dz explain` text | `crates/dz_check/src/check.rs` (comparison), `crates/dz_diag/src/explain.rs` |
+| `DZ0514`'s help and its `dz explain` text | `crates/dz_check/src/check/operators.rs` (comparison), `crates/dz_diag/src/explain.rs` |
 | working code to quote | `examples/sokol/src/`, `examples/rgfw/src/`, `examples/sdl3/src/` |

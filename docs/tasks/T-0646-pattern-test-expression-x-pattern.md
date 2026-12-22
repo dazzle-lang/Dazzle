@@ -67,7 +67,7 @@ alternative to the 2024 edition's let chains, which Rust took instead.
 | `crates/dz_parse/src/expr.rs`, the Pratt table (§11.1) and `parse_if` (~778) | where `is` would parse |
 | `crates/dz_lex/src/token.rs`, the keyword table | `is` is not a keyword yet |
 | `crates/dz_hir/src/lib.rs`, `ExprKind::Switch` and its arms | `is` tests what one `case` label tests; it can lower to a `switch` of that arm and a `default` |
-| `crates/dz_check/src/check.rs`, `switch` (~13292) | how a label is checked against the subject, and how a payload is bound |
+| `crates/dz_check/src/check/patterns.rs`, `switch` | how a label is checked against the subject, and how a payload is bound |
 | `crates/dz_flow/src/` (`placement.rs`, `storing.rs`, `no_heap.rs`, `release.rs`, `rc_writes.rs`), `crates/dz_c/src/lower.rs` | every pass that matches `Switch`, where a new node would need a case |
 | `examples/roguelike/game/src/actor.dz` (`Actor::is`), `tactics.dz`, `tests/run/roguelike_sim/src/main.dz` | the one use of `is` as a name, to rename |
 | `docs/spec/09-errors-and-absence.md` §9.4 *`if let`*, `10-statements-and-control-flow.md` §10.1, §10.3, `11-operators.md` §11.1 | the rules to change |

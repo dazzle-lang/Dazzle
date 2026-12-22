@@ -13,7 +13,7 @@ those are built (every fix a diagnostic carries, T-0073 has the rest). What is l
 
 - **Add `impl Drop`** for a struct that owns something: a field `own ^T`, or one whose type
   has a `drop`. Where the struct has an `own` field and no `drop`, the compiler already
-  says `DZ0412` (`crates/dz_check/src/check.rs`, `check_owns_are_released`) but offers no
+  says `DZ0412` (`crates/dz_check/src/check/decls.rs`, `check_owns_are_released`) but offers no
   fix: give it one, `certain: false`, that writes `impl Drop for Name { fn drop(&mut self)
   {} }` after the struct, with a body that releases each `own` field the way `std` does
   (read how `std`'s own `drop`s free an `own ^T` before choosing the call). Offer the same
@@ -32,7 +32,7 @@ turns each diagnostic's fix into one); an action with no diagnostic needs a quer
 
 | What | Where |
 |---|---|
-| DZ0412, raised with no fix | `crates/dz_check/src/check.rs`: `check_owns_are_released` |
+| DZ0412, raised with no fix | `crates/dz_check/src/check/decls.rs`: `check_owns_are_released` |
 | DZ0513's fix, filling missing arms | `codes::NON_EXHAUSTIVE_SWITCH` where `crates/dz_check` raises it |
 | Fixes turned into code actions | `crates/dz_lsp/src/lib.rs` |
 | Editor queries and their tests | `crates/dz_lsp/src/ide.rs`, `crates/dz_lsp/tests/ide.rs` |

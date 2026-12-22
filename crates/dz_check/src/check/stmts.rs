@@ -1,0 +1,872 @@
+//! Blocks, statements and jumps (spec §10).
+
+use super::*;
+
+impl Body<'_, '_> {
+    /// `while true { … }` is `loop { … }` that definite return cannot see never ends (spec
+    /// §10.2, D-0102): a warning, with `while true` rewritten as `loop` (T-0226). Only where
+    /// both are written as such in this file, since a `while` a macro wrote has its tokens
+    /// at the invocation (§12) and no edit could reach it.
+    /// `ignore` as a statement: legal inside an `or { … }` clause, where it says the error
+    /// is dropped on purpose, and nowhere else (spec §9.4, D-0019).
+    fn ignore_stmt(&mut self, span: Span) {
+        match self.or_blocks.last_mut() {
+            Some(clause) => clause.ignored = true,
+            None => self.cx.error_help(
+                codes::IGNORE_OUTSIDE_OR,
+                span,
+                "`ignore` is only written in an `or` clause",
+                "no failure is being handled here",
+                "`ignore` drops the failure an `or` was given: `f() or ignore`, or \
+                 `f() or { ignore; return }` (spec §9.4)",
+            ),
+        }
+    }
+
+    /// An `or { … }` clause given an `Error` that leaves by `return` and neither binds the
+    /// error nor says `ignore`. In a `!->` function it reads as `or return` and does the
+    /// opposite: it returns success and the error is gone (spec §9.5, D-0019).
+    pub(super) fn warn_error_dropped(&mut self, at: Span) {
+        let help = if self.fallible {
+            "to pass the error on, write `or return`; to drop it on purpose, say so with \
+             `or { ignore; return }`; or bind it, `or { e -> … }` (spec §9.5)"
+        } else {
+            "to drop it on purpose, say so with `or { ignore; return }`, or bind it and use \
+             it, `or { e -> … }` (spec §9.5)"
+        };
+        let d = dz_diag::Diagnostic::warning(
+            codes::ERROR_DROPPED_UNSAID,
+            "this `return` drops the error without saying so",
+        )
+        .at(self.cx.file, at, "the error is dropped here")
+        .with_help(help);
+        self.cx.diags.push(d);
+    }
+
+    fn warn_while_true(&mut self, w: &dz_ast::WhileStmt) {
+        if w.is_loop || !matches!(w.cond.kind, ExprKind::Bool(true)) {
+            return;
+        }
+        let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
+        let text = file.text();
+        let (kw, cond) = (w.keyword, w.cond.span);
+        let at = |s: Span| text.get(s.start as usize..s.end as usize);
+        if at(kw) != Some("while") || at(cond) != Some("true") || kw.end > cond.start {
+            return;
+        }
+        let d = dz_diag::Diagnostic::warning(codes::WHILE_TRUE, "`while true` is `loop`")
+            .at(self.cx.file, kw.to(cond), "write `loop` here")
+            .with_help(
+                "`loop { … }` says the loop ends only by `break` or `return`, so nothing has \
+                 to follow it (spec §10.2)",
+            )
+            .with_fix(
+                "write `loop`",
+                vec![dz_diag::Edit { file: self.cx.file, span: kw.to(cond), text: "loop".into() }],
+            );
+        self.cx.diags.push(d);
+    }
+
+    pub(super) fn block(&mut self, b: &Block, expected: Option<&Ty>) -> CheckedBlock {
+        self.block_valued(b, expected, expected.is_some())
+    }
+
+    /// A `return` in `: Base(…)`: the base is built before the constructor body starts, so
+    /// there is no constructor yet to return from and no object to leave half-built. True
+    /// when it was reported (spec §7.3).
+    pub(super) fn refuse_return_in_base_init(&mut self, span: Span) -> bool {
+        if !self.in_base_init {
+            return false;
+        }
+        self.cx.error_help(
+            codes::RETURN_IN_BASE_INIT,
+            span,
+            "a base initialiser cannot `return`",
+            "the base is built before the constructor begins",
+            "give the argument a value to fall back on — `x or 0`, `x or { … }` — or \
+             `panic` (spec §7.3)",
+        );
+        true
+    }
+
+    /// Whether the expression starting here has its value used: something expects a type
+    /// of it, or it is not a statement of its own — `let x = switch …` has no expected type
+    /// and still keeps what its arms produce. Taken on entry, before a sub-expression can
+    /// reset `stmt_position`.
+    pub(super) fn value_wanted(&mut self, expected: Option<&Ty>) -> bool {
+        let statement = std::mem::replace(&mut self.stmt_position, false);
+        expected.is_some() || !statement
+    }
+
+    /// A block whose final expression is its value exactly when `wanted` says so.
+    pub(super) fn block_valued(
+        &mut self,
+        b: &Block,
+        expected: Option<&Ty>,
+        wanted: bool,
+    ) -> CheckedBlock {
+        let split = split_nested_lets(b);
+        let b = split.as_ref().unwrap_or(b);
+        self.push();
+        let mut result = Ty::Void;
+        let mut stmts = Vec::new();
+        let last = b.stmts.len().saturating_sub(1);
+        for (i, s) in b.stmts.iter().enumerate() {
+            // Only the constructor's own opening statements bind: taken here, so a block
+            // nested in one of them, or anything after the first other statement, does not.
+            let binding = std::mem::take(&mut self.binding_prefix);
+            // `ignore` does nothing, so it has no place in the tree: it is checked, and gone.
+            if let StmtKind::Ignore = s.kind {
+                self.ignore_stmt(s.span);
+                continue;
+            }
+            if i == last {
+                if let StmtKind::Expr(e) = &s.kind {
+                    // The final expression is the block's value only when something wants
+                    // one; otherwise it is an ordinary statement, and `or ignore` is legal.
+                    self.stmt_position = !wanted;
+                    // A bare `none` as an arm's value, with nothing yet to say whose `none`:
+                    // the `if` or `switch` around it types it once its arms are joined.
+                    let defer_none = wanted
+                        && matches!(e.kind, ExprKind::None)
+                        && !matches!(expected.map(|t| self.subst(t)), Some(Ty::Optional(_)))
+                        && !self.pending_nones.is_empty();
+                    let c = if defer_none {
+                        let c = self.mk(e, ty::pending_none(), hir::ExprKind::NoneOpt);
+                        if let Some(scope) = self.pending_nones.last_mut() {
+                            scope.push((c.id, e.span));
+                        }
+                        c
+                    } else {
+                        self.expr(e, expected)
+                    };
+                    self.stmt_position = false;
+                    // A `T?` that is the block's value is used, not discarded; a fallible
+                    // call is unconsumed either way, having nowhere to be kept (spec §9.7).
+                    if !wanted || matches!(c.ty, Ty::Fallible(_)) {
+                        self.check_unused(&c.ty, e);
+                    }
+                    result = c.ty.clone();
+                    // An element read through `Index` as the value of an arm or a block that
+                    // nothing gives a type is the element's value, as `let x = xs[i]` is
+                    // (D-0140, T-0493). A type that is wanted reads it already.
+                    if wanted && expected.is_none() {
+                        if let Some(t) = self.read_element(e, &c, "this value") {
+                            result = t;
+                        }
+                    }
+                    stmts.push(self.hir.stmt(s.span, hir::StmtKind::Expr(c.id)));
+                    continue;
+                }
+            }
+            let id = match &s.kind {
+                StmtKind::Assign { target, op: AssignOp::Assign, value } if binding => {
+                    match self.bind_ref_field(target, value) {
+                        Some(kind) => {
+                            self.binding_prefix = !self.unbound.is_empty();
+                            self.hir.stmt(s.span, kind)
+                        }
+                        None => self.stmt(s),
+                    }
+                }
+                _ => self.stmt(s),
+            };
+            stmts.push(id);
+            // A `parallel` block's `let`s, bound after it (spec §22.3).
+            stmts.append(&mut self.parallel_after);
+        }
+        self.pop();
+        CheckedBlock { ty: result, id: self.hir.block(b.span, stmts) }
+    }
+
+    pub(super) fn stmt(&mut self, s: &Stmt) -> StmtId {
+        let kind = match &s.kind {
+            // Removed by the driver before this phase (spec §12.10).
+            StmtKind::CfgIf(_) | StmtKind::Macro(_) => hir::StmtKind::Error,
+            StmtKind::Let(l) => {
+                let declared = l.ty.as_ref().map(|written| {
+                    let t = self.cx.lower_type(written);
+                    // A function type here says what a declaration's does (§6.7), as one in
+                    // a parameter or a field does.
+                    let found = crate::ties::check_fn_types(
+                        &self.cx.table,
+                        self.cx.res,
+                        self.cx.module,
+                        &t,
+                        Some(written),
+                        written.span,
+                    );
+                    self.cx.report_fn_types(found);
+                    self.subst(&t)
+                });
+                let (ty, init) = match (&declared, &l.init) {
+                    (Some(d), Some(init)) => {
+                        let c = self.expr(init, Some(d));
+                        self.expect(d, &c.ty, init.span);
+                        self.reject_temporary_slice(d, init, &c.ty);
+                        (d.clone(), Some(c.id))
+                    }
+                    (Some(d), None) => {
+                        self.note_main_thread_value(l.pat.span, d);
+                        // `let it: HashMapIter<K, V>` would start at its defaults, and a
+                        // reference field has none (spec §6.2, §6.7).
+                        if self.cx.table.holds_reference(d) {
+                            let shown = self.cx.name_of(d);
+                            self.cx.error_help(
+                                codes::REF_FIELD_UNBOUND,
+                                l.pat.span,
+                                format!("`{shown}` holds a reference, so it has no defaults"),
+                                "declared with no value",
+                                "a reference field must refer to something from the start; \
+                                 give the binding a value: `let x = …` (spec §6.2, §6.7)",
+                            );
+                        } else if let Some(crate::NoDefault::Struct(s)) = self
+                            .cx
+                            .table
+                            .missing_default(self.cx.res, d, self.cx.module, self.self_ty)
+                        {
+                            let name = self.cx.res.symbol(s).name.clone();
+                            let foreign =
+                                self.cx.ws.module(self.cx.res.symbol(s).module).foreign.is_some();
+                            // An imported class is made at its default by its default
+                            // constructor, which an abstract class, or one with a member
+                            // that cannot be made with none, does not have (T-0368).
+                            let help = if foreign {
+                                format!(
+                                    "C++ makes a `{name}` with no arguments by its default \
+                                     constructor, and it has none: it is abstract, or a member \
+                                     or constructor of it needs arguments; give the binding a \
+                                     value, `let x = …`, made by a constructor or function of \
+                                     `{name}` (spec §15.2)"
+                                )
+                            } else {
+                                format!(
+                                    "a type with constructors is default-built only through one \
+                                     that takes no arguments and is visible here; give the \
+                                     binding a value, `let x = …`, made by a constructor or \
+                                     function of `{name}` (spec §6.2)"
+                                )
+                            };
+                            self.cx.error_help(
+                                codes::NO_DEFAULT_TO_BUILD,
+                                l.pat.span,
+                                format!("`{name}` has no default to build here"),
+                                "declared with no value",
+                                help,
+                            );
+                        }
+                        // Built by the constructor that takes no arguments, when it has one.
+                        let init = self.default_built(d, l.pat.span).map(|c| c.id);
+                        (d.clone(), init)
+                    }
+                    (None, Some(init)) => {
+                        // The binding takes the value's own type: a `const &str` stays one (§5.3).
+                        // A bare number takes the type its first use wants (§2.5, T-0475).
+                        let found = self.literal_types.get(&(init.span.start, init.span.end));
+                        let found = found.cloned();
+                        let before = self.cx.diags.len();
+                        let c = self.expr_inner(init, found.as_ref().map(|(t, _)| t));
+                        if let Some((t, at)) = &found {
+                            self.literal_typed_by_use(before, init.span, t, *at);
+                        }
+                        if matches!(c.ty, Ty::Void) {
+                            self.cx.error(
+                                codes::TYPE_MISMATCH,
+                                init.span,
+                                "cannot bind a value of type `void`",
+                                "this expression produces no value",
+                            );
+                        }
+                        // A binding is not an escape hatch for a fallible call: there is
+                        // no `T!` to hold, so it must be consumed here (spec §9.7).
+                        if matches!(c.ty, Ty::Fallible(_)) {
+                            self.cx.error_help(
+                                codes::UNUSED_RESULT,
+                                init.span,
+                                "fallible call not consumed",
+                                "a failure cannot be stored, only handled",
+                                "add an `or` clause: `let v = f() or return`, or \
+                                 `let v = f() or <fallback>` (spec §9.7)",
+                            );
+                        }
+                        // Bound as the clause the help offers would leave it, the value of a
+                        // call that succeeded, and `void` as nothing at all: every use of the
+                        // binding was a second error otherwise (T-0590).
+                        let ty = match &c.ty {
+                            Ty::Fallible(inner) => (**inner).clone(),
+                            Ty::Void => Ty::Error,
+                            _ => self.element_read(init, &l.pat, &c),
+                        };
+                        (ty, Some(c.id))
+                    }
+                    // The parser already reported `let` with neither.
+                    (None, None) => (Ty::Error, None),
+                };
+                let locals = self.bind_pattern(&l.pat, &ty, l.mutable, LocalKind::Let);
+                // `let k = 7`: `k` is `i32` because nothing typed the `7` (§2.5, T-0475).
+                if let (PatKind::Ident(name), None, Some(init), [Some(local)]) =
+                    (&l.pat.kind, &l.ty, &l.init, locals.as_slice())
+                {
+                    if ty.is_numeric() && self.literal_only(init) {
+                        let at = Span { start: name.span.end, end: name.span.end };
+                        let t = ty.clone();
+                        self.note_literal_typed(*local, &name.name, init.span, at, false, &t);
+                    }
+                }
+                // `let start = i` of a `&mut usize` is another reference (D-0035), which a
+                // later write through `i` changes: kept to warn of once the body is done.
+                if let (PatKind::Ident(_), None, [Some(local)], Some(init)) =
+                    (&l.pat.kind, &l.ty, locals.as_slice(), init)
+                {
+                    if let hir::ExprKind::Local(from) = *self.hir.kind(init) {
+                        let plain = match self.hir.local_ty(from) {
+                            Ty::Ref { mutable: true, inner } => {
+                                let inner = (**inner).clone();
+                                self.cx.table.copyable(&inner) && !matches!(inner, Ty::Error)
+                            }
+                            _ => false,
+                        };
+                        if plain && from != *local {
+                            self.ref_copies.push((*local, from, s.span));
+                        }
+                    }
+                }
+                let depth = self.closure_frames.len();
+                if let (false, [Some(local)], Some(init)) = (l.mutable, locals.as_slice(), init) {
+                    if let Some(writes) = self.closure_writes.get(&(depth, init)).copied() {
+                        self.closure_locals.insert((depth, *local), writes);
+                    }
+                }
+                match (&l.pat.kind, init) {
+                    (PatKind::Tuple(_), Some(init)) => hir::StmtKind::LetTuple { locals, init },
+                    _ => hir::StmtKind::Let { local: locals.into_iter().next().flatten(), init },
+                }
+            }
+            StmtKind::Assign { target, op, value } => 'assign: {
+                // A reference field a constructor binds too late is one mistake, reported
+                // once at the constructor (`DZ0574`), not again as a write through it.
+                if *op == AssignOp::Assign && !self.unbound.is_empty() {
+                    let late = self
+                        .self_field_target(target)
+                        .and_then(|index| self.unbound.iter().find(|(i, _)| *i == index))
+                        .cloned();
+                    if let Some(entry) = late {
+                        let kind = self.bind_ref_field(target, value);
+                        self.unbound.push(entry);
+                        if let Some(kind) = kind {
+                            break 'assign kind;
+                        }
+                    }
+                }
+                // `expr_inner`: a `const &str` place takes only a `const &str` (spec §5.3).
+                let writing = std::mem::replace(
+                    &mut self.writing_member,
+                    (*op == AssignOp::Assign).then_some(target.span),
+                );
+                let mut t = self.expr_inner(target, None);
+                self.writing_member = writing;
+                // Assigning to a `&mut T` writes the `T` it refers to (spec §5.2). A `&T` is
+                // typed the same way, so the one error about it is that it is read-only.
+                // `b[i] = v` through `IndexMut` is the same: its `index_mut` returns the `&mut`.
+                // So is a view struct's reference field, once bound (§6.7).
+                if let (
+                    ExprKind::Path(_) | ExprKind::Index { .. } | ExprKind::Field { .. },
+                    Ty::Ref { inner, .. },
+                ) = (&target.kind, &t.ty)
+                {
+                    t.ty = (**inner).clone();
+                }
+                // `out += format!(…)` on a type that is not a number: its `AddAssign`, in
+                // place (spec §11.2, D-0131).
+                if *op != AssignOp::Assign
+                    && !op.is_bitwise()
+                    && !t.ty.is_wildcard()
+                    && !t.ty.is_numeric()
+                {
+                    break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
+                }
+                let v = self.expr(value, Some(&t.ty));
+                self.require_mutable(target);
+                if self.literal_reads_at(value.span, true).is_empty() && !self.literal_only(value) {
+                    let vt = self.subst(&v.ty).peeled_refs().clone();
+                    self.want_literal_type(target.span, &vt);
+                }
+                if *op == AssignOp::Assign {
+                    self.expect(&t.ty, &v.ty, value.span);
+                    self.own_store(&t.ty, value, v.id);
+                    self.reject_temporary_slice(&t.ty, value, &v.ty);
+                    if let Some(field) = self.bitfield_of(target) {
+                        self.check_bitfield_constant(&field, value);
+                    }
+                } else {
+                    // Compound assignment desugars to `a = a op b` (spec §11.2). The bitwise
+                    // ones take integers, as `&`, `|`, `^^`, `<<` and `>>` do (T-0473).
+                    if op.is_bitwise() && !t.ty.is_wildcard() && !t.ty.is_integral() {
+                        let name = self.cx.name_of(&t.ty);
+                        let o = op.as_str();
+                        self.cx.error(
+                            codes::INVALID_OPERANDS,
+                            target.span,
+                            format!("`{o}` needs an integer, found `{name}`"),
+                            "not an integer",
+                        );
+                    } else if !t.ty.is_wildcard() && !t.ty.is_numeric() {
+                        let name = self.cx.name_of(&t.ty);
+                        let o = op.as_str();
+                        self.cx.error(
+                            codes::INVALID_OPERANDS,
+                            target.span,
+                            format!("`{o}` cannot be applied to `{name}`"),
+                            "not a numeric type",
+                        );
+                    }
+                    // A shift's count is any integer, as in `a << b` (T-0535).
+                    if matches!(op, AssignOp::Shl | AssignOp::Shr) {
+                        if !v.ty.is_wildcard() && !v.ty.is_integral() {
+                            let name = self.cx.name_of(&v.ty);
+                            let o = op.as_str();
+                            self.cx.error(
+                                codes::INVALID_OPERANDS,
+                                value.span,
+                                format!("`{o}` needs an integer count, found `{name}`"),
+                                "not an integer",
+                            );
+                        }
+                    } else {
+                        self.expect(&t.ty, &v.ty, value.span);
+                    }
+                    if matches!(op, AssignOp::Div | AssignOp::Rem) && t.ty.is_integral() {
+                        self.reject_zero_divisor(op.as_str(), value);
+                    }
+                }
+                hir::StmtKind::Assign { target: t.id, op: *op, value: v.id, bind: false }
+            }
+            StmtKind::Expr(e) => {
+                self.stmt_position = true;
+                let c = self.expr(e, None);
+                self.stmt_position = false;
+                self.check_unused(&c.ty, e);
+                hir::StmtKind::Expr(c.id)
+            }
+            StmtKind::While(w) => {
+                let c = self.expr(&w.cond, Some(&Ty::Bool));
+                self.require_bool(&c.ty, w.cond.span, "while");
+                self.warn_while_true(w);
+                let (body, label, left) =
+                    self.loop_body(w.label.as_ref(), |b| b.block(&w.body, None).id);
+                hir::StmtKind::While { cond: c.id, body, label, forever: w.is_loop && !left }
+            }
+            StmtKind::For(f) => self.for_stmt(f),
+            StmtKind::Defer(inner) => {
+                let outer = std::mem::replace(&mut self.deferred, true);
+                let inner = self.stmt(inner);
+                self.deferred = outer;
+                hir::StmtKind::Defer(inner)
+            }
+            StmtKind::Parallel(b) => self.parallel_stmt(b),
+            // Nested declarations are checked by the top-level walk.
+            StmtKind::Ignore => {
+                self.ignore_stmt(s.span);
+                hir::StmtKind::Error
+            }
+            StmtKind::Item(_) | StmtKind::Error => hir::StmtKind::Error,
+        };
+        self.hir.stmt(s.span, kind)
+    }
+
+    /// Check a loop's body with the loop on the stack `break` and `continue` resolve
+    /// against, and hand back the label C++ needs if a nested loop jumps to this one.
+    pub(super) fn loop_body(
+        &mut self,
+        label: Option<&Ident>,
+        check: impl FnOnce(&mut Self) -> BlockId,
+    ) -> (BlockId, Option<hir::LoopLabel>, bool) {
+        let id = self.next_loop;
+        self.next_loop += 1;
+        self.loops.push(LoopFrame {
+            id,
+            label: label.map(|l| l.name.clone()),
+            breaks: false,
+            continues: false,
+            left: false,
+            parallel: false,
+        });
+        let body = check(self);
+        let frame = self.loops.pop().expect("pushed above");
+        let label = (frame.breaks || frame.continues).then(|| hir::LoopLabel {
+            id,
+            name: frame.label.unwrap_or_default(),
+            breaks: frame.breaks,
+            continues: frame.continues,
+        });
+        (body, label, frame.left)
+    }
+
+    /// `break` / `continue`, optionally naming a loop (spec §10.2). `None` targets the
+    /// innermost loop; `Some(id)` a loop further out, which C++ reaches with a `goto`.
+    pub(super) fn loop_jump(
+        &mut self,
+        label: Option<&Ident>,
+        span: Span,
+        is_break: bool,
+    ) -> Option<u32> {
+        let word = if is_break { "break" } else { "continue" };
+        if self.loops.is_empty() {
+            self.cx.error_help(
+                codes::JUMP_OUTSIDE_LOOP,
+                span,
+                format!("`{word}` outside a loop"),
+                "not inside a `for` or `while`",
+                format!("`{word}` leaves or restarts the loop it is written in (spec §10.2)"),
+            );
+            return None;
+        }
+        let Some(label) = label else {
+            self.leaves_pass(span, word, Some(self.loops.len() - 1));
+            if is_break {
+                if let Some(innermost) = self.loops.last_mut() {
+                    innermost.left = true;
+                }
+            }
+            return None;
+        };
+        let Some(depth) = self.loops.iter().rposition(|f| f.label.as_deref() == Some(&label.name))
+        else {
+            let known: Vec<String> = self
+                .loops
+                .iter()
+                .filter_map(|f| f.label.as_ref().map(|l| format!("`{l}`")))
+                .collect();
+            let help = if known.is_empty() {
+                format!("label a loop to name it: `{}: for … {{ … }}` (spec §10.2)", label.name)
+            } else {
+                format!("the enclosing loops are labelled {} (spec §10.2)", known.join(", "))
+            };
+            self.cx.error_help(
+                codes::JUMP_OUTSIDE_LOOP,
+                label.span,
+                format!("no enclosing loop is labelled `{}`", label.name),
+                "unknown label",
+                help,
+            );
+            return None;
+        };
+        self.leaves_pass(span, word, Some(depth));
+        if is_break {
+            self.loops[depth].left = true;
+        }
+        if depth == self.loops.len() - 1 {
+            return None;
+        }
+        let frame = &mut self.loops[depth];
+        if is_break {
+            frame.breaks = true;
+        } else {
+            frame.continues = true;
+        }
+        Some(frame.id)
+    }
+
+    /// The type an `if` or `switch` takes from the arms so far, `prev`, and the next, `next`,
+    /// at `span`. Arms that disagree give no value, which is all a statement needs; where a
+    /// value is wanted they are an error here, at the arm that disagrees, rather than a
+    /// `void` the binding then refuses (T-0493).
+    pub(super) fn join_arms(
+        &mut self,
+        prev: &Ty,
+        next: &Ty,
+        span: Span,
+        what: &str,
+        wanted: bool,
+    ) -> Ty {
+        if let Some(t) = join(prev, next) {
+            return t;
+        }
+        if !wanted {
+            return Ty::Void;
+        }
+        let (a, b) = (self.cx.name_of(&prev.defaulted()), self.cx.name_of(&next.defaulted()));
+        let article = if what == "if" { "an" } else { "a" };
+        self.cx.error_help(
+            codes::TYPE_MISMATCH,
+            span,
+            format!("this `{what}`'s arms disagree: `{a}` and `{b}`"),
+            format!("this arm is `{b}`"),
+            format!(
+                "every arm of {article} `{what}` that gives a value gives the same type; write \
+                 the type it should be, `let x: T = …`, or convert the arm that differs"
+            ),
+        );
+        Ty::Error
+    }
+
+    /// An arm, or an array's element, whose value is an untyped literal takes the type its
+    /// `if`, `switch` or array settled on, `ty`, and an integer is range-checked as a literal
+    /// written with that type is; `others` names the parts that gave the type. Nothing gave
+    /// the literal a type while it was checked, so `if k { x } else { 300 }` with `x: u8`
+    /// wrapped 300 to 44 unseen (T-0493), and `[x.cos(), -1.0]` with `x: f32` kept an `f64`
+    /// element that MSVC's `/WX` refused to narrow (T-0739). An arm that is itself an `if`
+    /// or a block passes it on to its own arms, and arithmetic on literals to its operands.
+    pub(super) fn settle_literal_arm(&mut self, id: hir::ExprId, ty: &Ty, others: &str) {
+        if !matches!(ty, Ty::Int(_) | Ty::Float(_)) || !self.hir.ty(id).is_untyped_literal() {
+            return;
+        }
+        let value = match self.hir.kind(id) {
+            hir::ExprKind::Int(v) => Some(*v),
+            hir::ExprKind::Float(_) => None,
+            hir::ExprKind::Unary { op: UnaryOp::Neg, operand } => {
+                let operand = *operand;
+                match self.hir.kind(operand) {
+                    // Checked as the negative number it is: `-128` fits in `i8`.
+                    hir::ExprKind::Int(v) => {
+                        let v = -*v;
+                        self.hir.set_expr_type(operand, ty.clone());
+                        Some(v)
+                    }
+                    _ => {
+                        self.settle_literal_arm(operand, ty, others);
+                        None
+                    }
+                }
+            }
+            hir::ExprKind::Binary { lhs, rhs, .. } => {
+                let (lhs, rhs) = (*lhs, *rhs);
+                self.settle_literal_arm(lhs, ty, others);
+                self.settle_literal_arm(rhs, ty, others);
+                None
+            }
+            hir::ExprKind::Block(b) => {
+                let b = *b;
+                self.settle_literal_block(b, ty, others);
+                None
+            }
+            hir::ExprKind::If { then, else_branch, .. } => {
+                let (then, other) = (*then, *else_branch);
+                self.settle_literal_block(then, ty, others);
+                if let Some(b) = other {
+                    self.settle_literal_block(b, ty, others);
+                }
+                None
+            }
+            _ => return,
+        };
+        if let (Some(v), Ty::Int(it)) = (value, ty) {
+            let (lo, hi) = it.range(self.cx.ws.target.pointer_bits());
+            if v < lo || v > hi {
+                let n = it.name();
+                self.cx.error_help(
+                    codes::LITERAL_OUT_OF_RANGE,
+                    self.hir.span(id),
+                    format!("`{v}` does not fit in `{n}`, the type of the other {others}"),
+                    format!("outside the range of `{n}`"),
+                    format!("valid values are {lo} to {hi}"),
+                );
+            }
+        }
+        self.hir.set_expr_type(id, ty.clone());
+    }
+
+    pub(super) fn settle_literal_block(&mut self, b: BlockId, ty: &Ty, others: &str) {
+        if let Some(tail) = self.hir.block_tail(b) {
+            self.settle_literal_arm(tail, ty, others);
+        }
+    }
+
+    pub(super) fn require_bool(&mut self, t: &Ty, span: Span, what: &str) {
+        if t.is_wildcard() || matches!(t, Ty::Bool) {
+            return;
+        }
+        let name = self.cx.name_of(t);
+        self.cx.error_help(
+            codes::CONDITION_NOT_BOOL,
+            span,
+            format!("`{what}` needs a `bool`, found `{name}`"),
+            format!("this is `{name}`"),
+            "there is no truthiness in Dazzle — compare explicitly, e.g. `x != 0` or \
+             `p != null` (spec §10.1)",
+        );
+    }
+
+    /// A fallible call must be consumed in the statement it appears in; discarding a `T?`
+    /// is a warning (spec §9.7).
+    fn check_unused(&mut self, t: &Ty, e: &Expr) {
+        // An `or` clause has already consumed it. A block, an `if` and a `switch` have
+        // already checked their own last statements, where the unconsumed call is; asking
+        // again here reported one call once per enclosing block (invariant 6).
+        if matches!(
+            e.kind,
+            ExprKind::Or { .. }
+                | ExprKind::Block(_)
+                | ExprKind::Unsafe(_)
+                | ExprKind::If(_)
+                | ExprKind::Switch(_)
+        ) {
+            return;
+        }
+        // A statement with no effect is a mistake, whatever its type: one diagnostic for it,
+        // not this one and a discarded `T?`'s warning at the same place (invariant 6). One
+        // whose expression is already wrong has had its error.
+        if !matches!(t, Ty::Error) && has_no_effect(e) {
+            let (label, help) = match (&e.kind, t) {
+                (ExprKind::Path(_), Ty::Fn { .. }) => (
+                    "this names a function and does not call it",
+                    "to call it, add its arguments in parentheses: `name(…)` (spec §10.8)",
+                ),
+                _ => (
+                    "this is worked out and thrown away",
+                    "keep its value, `let name = …`, or remove the statement (spec §10.8)",
+                ),
+            };
+            self.cx.error_help(
+                codes::STATEMENT_HAS_NO_EFFECT,
+                e.span,
+                "this statement does nothing",
+                label,
+                help,
+            );
+            return;
+        }
+        match t {
+            Ty::Fallible(_) => {
+                self.cx.error_help(
+                    codes::UNUSED_RESULT,
+                    e.span,
+                    "fallible call not consumed",
+                    "this may fail, and the failure is discarded",
+                    "add an `or` clause: `or return` to propagate, `or <value>` to fall \
+                     back, or `or ignore` to drop it deliberately (spec §9.7)",
+                );
+            }
+            Ty::Optional(_) => {
+                let name = self.cx.name_of(t);
+                self.cx.diags.push(
+                    dz_diag::Diagnostic::warning(codes::UNUSED_RESULT, format!("unused `{name}`"))
+                        .at(self.cx.file, e.span, "this may be absent, and that is discarded"),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The type a call expression has.
+///
+/// A `!->` call yields a `Ty::Fallible`, which is not a type anyone can write (spec §9):
+/// it exists only between the call and the `or` clause that must consume it in the same
+/// statement, and the consumption rule is what stops it going anywhere else.
+/// Whether an expression, as a statement, can do nothing at all: it is made only of literals,
+/// names, field reads, indexing, operators, casts, references, ranges and closures, with no
+/// call anywhere in it (spec §10.8, T-0731). An operator a type defines is read for its value,
+/// as `==` and `+` are everywhere else. What may do something is left alone: a call, a macro,
+/// an `or`, a block, `if` and `switch`, control flow, `move`, which drops what it moves, and a
+/// read through a raw pointer, which may be a device's register.
+fn has_no_effect(e: &Expr) -> bool {
+    let fields = |fs: &[FieldInit]| fs.iter().all(|f| has_no_effect(&f.value));
+    match &e.kind {
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Str(_)
+        | ExprKind::RawStr(_)
+        | ExprKind::Char(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Null
+        | ExprKind::None
+        | ExprKind::Path(_)
+        | ExprKind::Closure(_) => true,
+        ExprKind::DotInfer { init, .. } => init.as_deref().map_or(true, fields),
+        ExprKind::DotLit(fs) | ExprKind::StructLit { fields: fs, .. } => fields(fs),
+        ExprKind::ArrayLit(es) | ExprKind::Tuple(es) => es.iter().all(has_no_effect),
+        ExprKind::Index { base, index } => has_no_effect(base) && has_no_effect(index),
+        ExprKind::Binary { lhs, rhs, .. } => has_no_effect(lhs) && has_no_effect(rhs),
+        ExprKind::Field { base, .. } => has_no_effect(base),
+        ExprKind::Unary { operand, .. } => has_no_effect(operand),
+        ExprKind::Cast { expr, .. } | ExprKind::Ref { expr, .. } => has_no_effect(expr),
+        ExprKind::Range { start, end, .. } => {
+            start.as_deref().map_or(true, has_no_effect)
+                && end.as_deref().map_or(true, has_no_effect)
+        }
+        _ => false,
+    }
+}
+
+/// Does this expression have no type of its own, so that it needs one from context?
+///
+/// `.Variant`, `none` and an empty array literal are the three. Each already reports
+/// `DZ0521` when there is nothing to read a type from, so this only decides which side of a
+/// comparison to check first.
+pub(super) fn needs_context(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::DotInfer { .. } | ExprKind::None => true,
+        ExprKind::ArrayLit(elems) => elems.is_empty(),
+        _ => false,
+    }
+}
+
+/// `let ((a, b), c) = e` as `let (tuple·0, c) = e` and then `let (a, b) = tuple·0`: one
+/// level of a tuple at a time, which is what a `let` of a tuple binds (`LetTuple`, whose
+/// names are one list). `None` when no `let` in the block nests (spec §10.1, T-0455).
+fn split_nested_lets(b: &Block) -> Option<Block> {
+    let nests = |p: &dz_ast::Pat| match &p.kind {
+        PatKind::Tuple(elems) => elems.iter().any(|e| matches!(e.kind, PatKind::Tuple(_))),
+        _ => false,
+    };
+    if !b.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Let(l) if nests(&l.pat))) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(b.stmts.len());
+    let mut hidden = 0usize;
+    let mut todo: std::collections::VecDeque<Stmt> = b.stmts.iter().cloned().collect();
+    while let Some(s) = todo.pop_front() {
+        let StmtKind::Let(l) = &s.kind else {
+            out.push(s);
+            continue;
+        };
+        if !nests(&l.pat) {
+            out.push(s);
+            continue;
+        }
+        let PatKind::Tuple(elems) = &l.pat.kind else { unreachable!() };
+        let mut outer = Vec::with_capacity(elems.len());
+        let mut inner = Vec::new();
+        for e in elems {
+            if !matches!(e.kind, PatKind::Tuple(_)) {
+                outer.push(e.clone());
+                continue;
+            }
+            // A name no source can write, for the part the next `let` takes apart.
+            let name = Ident { span: e.span, name: format!("tuple·{hidden}") };
+            hidden += 1;
+            let whole = Expr {
+                span: e.span,
+                kind: ExprKind::Path(Path {
+                    span: e.span,
+                    segments: vec![dz_ast::PathSegment {
+                        span: e.span,
+                        name: name.clone(),
+                        generics: Vec::new(),
+                    }],
+                }),
+            };
+            outer.push(dz_ast::Pat { span: e.span, kind: PatKind::Ident(name) });
+            // Its own nesting is taken apart when this one comes round in its turn.
+            inner.push(Stmt {
+                span: e.span,
+                docs: Default::default(),
+                kind: StmtKind::Let(dz_ast::LetStmt {
+                    span: e.span,
+                    mutable: l.mutable,
+                    pat: e.clone(),
+                    ty: None,
+                    init: Some(whole),
+                }),
+            });
+        }
+        let mut first = l.clone();
+        first.pat = dz_ast::Pat { span: l.pat.span, kind: PatKind::Tuple(outer) };
+        out.push(Stmt { span: s.span, docs: s.docs.clone(), kind: StmtKind::Let(first) });
+        for (i, st) in inner.into_iter().enumerate() {
+            todo.insert(i, st);
+        }
+    }
+    Some(Block { span: b.span, stmts: out })
+}

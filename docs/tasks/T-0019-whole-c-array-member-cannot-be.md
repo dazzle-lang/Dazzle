@@ -5,7 +5,7 @@ milestone: M7b
 status: open
 kind: deferral
 area: checker
-where: `dz_check/src/check.rs`, C array member access (`codes::C_ARRAY_BY_VALUE`)
+where: `dz_check/src/check/access.rs`, C array member access (`codes::C_ARRAY_BY_VALUE`)
 ---
 
 **What works and what does not.** An imported C struct with an array member — `float

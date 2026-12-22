@@ -35,7 +35,7 @@ implemented by `Rc<T>`, which the checker reads in place of the names.
    (`crates/dz_check/src/threads.rs`) on `Rc`: the marker means nothing for threads.
 4. The conversion: declare `ConvertsToBase` in `std`, implemented by `Box`, `Rc` and `Weak`;
    refuse an `impl` of it outside `std` (as an `impl` of `Send` or `Share` is); and make
-   `is_prelude_handle`, `handle_upcast` (`check.rs`) and `dz_c`'s `lower.rs` ask for the
+   `is_prelude_handle`, `handle_upcast` (`check/coerce.rs`) and `dz_c`'s `lower.rs` ask for the
    trait, keeping `Box`'s `virtual` rule (`DZ0588`). Leave the speed-only uses
    (`unguarded` leaving a guard out, placement's `Rc(…)`) on the names.
 5. Tests: a program's own handle, implementing the trait with `unsafe` inside as `Rc`
@@ -52,5 +52,5 @@ implemented by `Rc<T>`, which the checker reads in place of the names.
 | One place per type, and the call rule | `shared_root`, `rc_values_written`, `unguarded`, `crates/dz_flow/src/ties/body.rs` |
 | How the shared place is shown | `report.rs`, `crates/dz_flow/src/ties/` (`rc_sym`) |
 | Handle fields with no default | `missing_default_within`, `crates/dz_check/src/lib.rs` |
-| Conversion, left on the names | `is_prelude_handle` (`dz_check/src/lib.rs`), `handle_upcast` (`dz_check/src/check.rs`), `crates/dz_c/src/lower.rs` |
+| Conversion, left on the names | `is_prelude_handle` (`dz_check/src/lib.rs`), `handle_upcast` (`dz_check/src/check/coerce.rs`), `crates/dz_c/src/lower.rs` |
 | How `Send` and `Share` are found | `prelude_trait`, `crates/dz_check/src/lib.rs` |

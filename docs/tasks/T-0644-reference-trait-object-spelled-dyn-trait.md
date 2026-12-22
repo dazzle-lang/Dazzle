@@ -51,7 +51,7 @@ D-0006 gets a "revised since" line.
 | `crates/dz_lex/src/token.rs`, the keyword table (`"own" => Own`, line ~424) | add `dyn` |
 | `crates/dz_parse/src/ty.rs`, `parse_type` | parse `dyn Path` after `&`, `&mut`, `^`, `^mut` |
 | `crates/dz_ast` | the type node gains a `dyn` flag; `dump` prints it |
-| `crates/dz_check/src/check.rs` (comments at 128, 2216, 2299, 9629, 10044, 11163 name trait objects) | where a trait named as a type is accepted; refuse the bare form, accept the `dyn` one |
+| `crates/dz_check/src/check/coerce.rs` and the files beside it, whose comments name trait objects | where a trait named as a type is accepted; refuse the bare form, accept the `dyn` one |
 | `crates/dz_c/src/dyns.rs`, `trait_object` | recognises a pointer to a trait by the symbol's kind; unchanged if the HIR keeps `Ty::Ref { inner: Named(trait) }` |
 | `crates/dz_fmt` | prints `dyn` |
 | `crates/dz_project/src/std/**` | every `&Trait` in `std` (`Format`, `Allocator`, …) |
