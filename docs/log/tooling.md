@@ -4752,3 +4752,8 @@ left it off. Every key names the compiler's file now, by size and time.
 
 A misspelled key of `[module]` or `[build]`, an unknown table and a repeated key were read past. They
 are `DZ0004` now, as `[cpp]`, `[fmt]`, flags and dependencies had it.
+
+## A breakpoint near a function's top (T-0858; 2026-12-23)
+
+The C before a body's first statement is at the line of the function's head, where it counted as the lines
+after it and took their breakpoints.

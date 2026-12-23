@@ -50,8 +50,11 @@ fn gdb_shows_dazzle_values_as_their_values() {
     let script = root.join("editors/vscode/dazzle_gdb.py");
     let mut gdb = Command::new("gdb");
     gdb.args(["-batch", "-nx", "-ex", &format!("source {}", script.display())]);
+    // Near the top of `main` a breakpoint stopped before the lines above it had run, what the
+    // function begins with being counted as the lines after its head (T-0858).
+    gdb.args(["-ex", "break main.dz:10", "-ex", "run", "-ex", "print xs"]);
     // The line of the `show(…)` call, after every value is made.
-    gdb.args(["-ex", "break main.dz:17", "-ex", "run"]);
+    gdb.args(["-ex", "break main.dz:17", "-ex", "continue"]);
     // The C adds `_` to a name C or the runtime keeps for itself (`short`, `long`).
     let shown = ["short_", "long_", "xs", "names", "some", "empty", "view", "part"];
     for name in shown {
@@ -67,6 +70,7 @@ fn gdb_shows_dazzle_values_as_their_values() {
     assert_eq!(
         printed,
         [
+            "List of 1 = {3}",
             "\"hi there\"",
             "\"a text longer than fifteen bytes, kept apart\"",
             "List of 2 = {3, 5}",

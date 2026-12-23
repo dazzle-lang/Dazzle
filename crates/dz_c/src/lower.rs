@@ -941,6 +941,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.g.decl_line(self.body.file, self.body.span)
     }
 
+    /// Puts what comes before a body's first statement, its frame, its regions and a parameter's
+    /// guard, at the declaration's line. With no line of its own, each C line of it counted on from
+    /// there as the next Dazzle line, so a breakpoint near the top stopped before the lines above
+    /// it had run (T-0858).
+    fn at_the_head(&self, stmts: &mut Vec<Stmt>) {
+        if !self.g.line_directives || self.file_name.is_empty() {
+            return;
+        }
+        let Some(f) = self.g.map.try_get(self.body.file) else { return };
+        let line = f.location(self.body.span.start as usize).line;
+        stmts.insert(0, Stmt::Line(line, self.file_name.clone()));
+    }
+
     fn line_of(&mut self, span: dz_span::Span) {
         // The statement's line in the function's frame (T-0577), written each time, not once
         // a change of line as `#line` is: a loop comes back to a line already written.
@@ -1333,6 +1346,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             .filter(|(_, u)| !u.read)
             .map(|(i, _)| self.names[i].clone())
             .collect();
+        self.at_the_head(&mut stmts);
         let (text, named) = print_marked(&mut stmts, &params, &unread);
         let params: Vec<String> = params
             .into_iter()
@@ -3019,6 +3033,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.trace = saved_trace;
 
         let mut stmts = stmts;
+        self.at_the_head(&mut stmts);
         // A pass reads what the subject left only as far as it needs: not a range's end.
         let (text, _) = print_marked(&mut stmts, &[], &HashSet::new());
         let mut def =
