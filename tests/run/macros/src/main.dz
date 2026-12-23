@@ -50,6 +50,111 @@ macro count -> expr {
     expand { $xs.len as i32 }
 }
 
+// An `expr` capture is one value wherever it is written, so what is beside it takes none of it
+// apart (spec §12.3, D-0183).
+macro sq -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * $a }
+}
+
+macro sq_twice -> expr {
+    pattern { ( $a: expr ) }
+    expand { sq!($a) + sq!($a) }
+}
+
+macro neg -> expr {
+    pattern { ( $a: expr ) }
+    expand { -$a }
+}
+
+macro sum_of -> expr {
+    pattern { ( $p: expr ) }
+    expand { $p.sum() }
+}
+
+macro same -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand { if $a == $b { "same" } else { "not" } }
+}
+
+macro product -> expr {
+    pattern { ( $xs: [,]expr ) }
+    expand { 1 #for x in $xs { * $x } }
+}
+
+macro twice_all -> expr {
+    pattern { ( $xs: [*]expr ) }
+    expand { 2 * $xs }
+}
+
+macro weighed -> expr {
+    syntax Item { $n: expr => $w: expr }
+    pattern { ( $items: [,]Item ) }
+    expand { 0 #for i in $items { + $i.n * $i.w } }
+}
+
+// The brackets are no part of it where they would mean something else, or nothing.
+macro list -> expr {
+    pattern { ( $xs: [,]expr ) }
+    expand { [$xs] }
+}
+
+macro part -> expr {
+    pattern { ( $xs: expr , $r: expr ) }
+    expand { $xs[$r].len }
+}
+
+macro named -> expr {
+    pattern { ( $v: expr , $a: expr , $b: expr ) }
+    expand {
+        switch $v {
+            case $a { "first" }
+            case $b { "second" }
+            default { "other" }
+        }
+    }
+}
+
+macro place -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand { digits($a, $b) }
+}
+
+macro or_else -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand { $a or $b }
+}
+
+struct Pair {
+    pub a: i32
+    pub b: i32
+
+    pub fn sum(&self) -> i32 {
+        return self.a + self.b
+    }
+}
+
+impl Eq for Pair {
+    fn eq(&self, rhs: &Self) -> bool {
+        return self.a == rhs.a && self.b == rhs.b
+    }
+}
+
+fn digits(a: i32, b: i32, c: i32) -> i32 {
+    return a * 100 + b * 10 + c
+}
+
+fn fails() !-> void {
+    return error("no")
+}
+
+fn above_zero(x: i32) -> i32? {
+    if x > 0 {
+        return x
+    }
+    return none
+}
+
 // --- statement macros ---------------------------------------------------------------------
 
 // `tmp` is the macro's own: a caller's `tmp` is a different variable (spec §12.4).
@@ -96,6 +201,39 @@ macro log -> stmt {
     }
 }
 
+macro each -> stmt {
+    pattern { ( $r: expr ) }
+    expand {
+        for i in $r {
+            print!("{},", i)
+        }
+        println!("")
+    }
+}
+
+macro room -> stmt {
+    pattern { ( $name: ident , $n: expr ) }
+    expand { let mut $name: [$n]i32 }
+}
+
+macro set -> stmt {
+    pattern { ( $to: expr , $v: expr ) }
+    expand { $to = $v }
+}
+
+macro then_say -> stmt {
+    pattern { ( $e: expr , $what: literal ) }
+    expand {
+        $e
+        println!($what)
+    }
+}
+
+macro later -> stmt {
+    pattern { ( $e: expr ) }
+    expand { defer $e }
+}
+
 // --- declaration macros ---------------------------------------------------------------------
 
 macro record -> decl {
@@ -123,6 +261,48 @@ macro record -> decl {
 }
 
 #record Size(w: f32, h: f32 = 2, d: f32 = 0.5)
+
+macro doubled -> decl {
+    pattern { $n: ident = $v: expr }
+    expand { const $n: i32 = $v * 2 }
+}
+
+#doubled AREA = 1 + 2
+
+fn grouped() {
+    println!("{} {} {} {}", sq!(1 + 2), 2 * sq!(1 + 2), sq_twice!(1 + 1), AREA)
+    println!("{} {}", neg!(1 - 5), neg!(-3))
+    println!("{} {} {}", product!(1 + 1, 2 + 1), twice_all!(1 + 1), weighed!(1 + 1 => 2 + 3, 4 => 5))
+    let mut p = Pair{ a: 3, b: 4 }
+    println!("{} {}", sum_of!(&p), sum_of!(Pair{ a: 1, b: 1 }))
+    println!("{} {}", same!(p, Pair{ a: 3, b: 4 }), same!(p.a + 1, 3))
+    println!("{}", sq!(1 +
+        2 +
+        digits(
+            0,
+            0,
+            2,
+        )))
+
+    let xs = list!(1 + 1, 2, 3 * 2)
+    println!("{} {} {}", xs[0], xs[1], xs[2])
+    println!("{} {} {}", part!(xs, 1..), part!(xs, ..2), part!(xs, 0..1 + 1))
+    println!("{} {}", named!(3, 1 + 2, 9), named!(-1, 1, -1))
+    let two = (1, 2)
+    println!("{}", place!(..two, 3))
+    println!("{} {}", or_else!(above_zero(0), 1 + 2), or_else!(above_zero(5), 6))
+    each!(0..3)
+    each!(1 + 1..=4)
+
+    room!(spare, 1 + 2)
+    set!(spare[1 + 1], 7)
+    let q = &mut p
+    set!(q.b, -8)
+    println!("{} {} {}", spare.len, spare[2], p.b)
+    then_say!(fails() or ignore, "gone on")
+    later!(fails() or { println!("last") })
+    then_say!(if p.a > 2 { println!("above") } else { println!("below") }, "and after")
+}
 
 fn main() {
     let a = 3
@@ -162,4 +342,6 @@ fn main() {
     println!("{}", hits.n)
     engine::tally!(once)
     println!("{}", once.n)
+
+    grouped()
 }

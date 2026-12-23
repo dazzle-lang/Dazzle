@@ -182,11 +182,15 @@ the grammar it is in. An invocation that does not fit is an error (DZ0602, §12.
 
 In `expand`:
 
-- `$x` emits a capture exactly as it was written. A repeated capture emits all of its
-  elements, with the separators between them; an absent one emits nothing. So an `expr`
-  capture written twice is evaluated twice, as in C's macros and Rust's: `if $a > $b { $a }
-  else { $b }` calls `next_id()` twice in `max!(next_id(), 3)`. An `expr` macro binds one
-  it uses twice, `let a = $a`, as §12.1's `max!` does.
+- `$x` emits a capture as it was written. A repeated capture emits all of its elements, with
+  the separators between them; an absent one emits nothing.
+- **An `expr` capture is one value**, as if written in brackets, so nothing beside it in
+  `expand` takes it apart, as in Rust and unlike C's macros. `$a * $a` of `1 + 2` is 9, `-$a`
+  of `1 - 5` is 4, `$p.sum()` of `&p` is `(&p).sum()`, and `if $a == $b { … }` may be given a
+  struct literal. Each element of a repeated `expr` is one value too. (D-0183)
+- An `expr` capture written twice is evaluated twice, as in C's macros and Rust's: `if $a >
+  $b { $a } else { $b }` calls `next_id()` twice in `max!(next_id(), 3)`. An `expr` macro
+  binds one it uses twice, `let a = $a`, as §12.1's `max!` does.
 - `$x.field` is a capture inside a `syntax` capture. Inside `#for`, `$v` and `$v.field` are
   the current element.
 - `#for v in $xs { … }` emits its body once for each element of `$xs`.

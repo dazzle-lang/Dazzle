@@ -6,7 +6,7 @@ in an operand
 34 long enough to be kept on the heap short
 4
 2 1
-trace start at line 151
+trace start at line 331
 failed: a > b in macros
 [info] 3 and 9
 [warn] nothing to say
@@ -16,3 +16,21 @@ failed: a > b in macros
 0.5
 3
 1
+9 18 8 6
+4 3
+6 4 30
+7 2
+same not
+25
+2 2 6
+2 2 2
+first second
+123
+3 5
+0,1,2,
+2,3,4,
+3 7 -8
+gone on
+above
+and after
+last

@@ -18,8 +18,9 @@ use crate::table::{cap_kind, CapKind};
 /// What one capture matched.
 #[derive(Clone, Debug)]
 pub(crate) enum Binding {
-    /// A fragment: tokens `start..end` of the invocation.
-    Tokens { start: usize, end: usize },
+    /// A fragment: tokens `start..end` of the invocation. An `expr` is written as one value
+    /// (spec §12.3, D-0183); any other kind is written as it was.
+    Tokens { start: usize, end: usize, expr: bool },
     /// A `syntax` rule, with its own captures.
     Rule { start: usize, end: usize, captures: Captures },
     /// A repetition, with the whole run (separators included) and each element.
@@ -32,7 +33,7 @@ impl Binding {
     /// The tokens this binding covers, to emit it as written.
     pub(crate) fn range(&self) -> Option<(usize, usize)> {
         match self {
-            Binding::Tokens { start, end }
+            Binding::Tokens { start, end, .. }
             | Binding::Rule { start, end, .. }
             | Binding::Many { start, end, .. } => Some((*start, *end)),
             Binding::Absent => None,
@@ -285,7 +286,7 @@ impl<'a> Matcher<'a> {
                 match len {
                     Ok(n) => {
                         *pos += n;
-                        Ok(Binding::Tokens { start, end: *pos })
+                        Ok(Binding::Tokens { start, end: *pos, expr: f == Fragment::Expr })
                     }
                     Err(d) => {
                         // The parser's own words, at the token it stopped on: the same

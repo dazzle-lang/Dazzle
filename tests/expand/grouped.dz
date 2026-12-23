@@ -1,0 +1,49 @@
+// An `expr` capture is written as one value, so brackets show where the code around it would have
+// taken it apart, and nowhere else (spec §12.3, D-0183).
+
+macro sq -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * $a }
+}
+
+macro product -> expr {
+    pattern { ( $xs: [,]expr ) }
+    expand { 1 #for x in $xs { * $x } }
+}
+
+macro same -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand { if $a == $b { 1 } else { 0 } }
+}
+
+macro half -> expr {
+    pattern { ( $p: expr ) }
+    expand { $p.half() }
+}
+
+struct Size {
+    pub w: i32
+
+    pub fn half(&self) -> i32 {
+        return self.w / 2
+    }
+}
+
+impl Eq for Size {
+    fn eq(&self, rhs: &Self) -> bool {
+        return self.w == rhs.w
+    }
+}
+
+fn four() -> i32 {
+    return 4
+}
+
+fn main() {
+    let xs = [1, 2]
+    let s = Size{ w: 8 }
+    println!("{} {}", sq!(1 + 2), 2 * sq!(-3))
+    println!("{} {}", sq!(four()), sq!(xs[1]))
+    println!("{}", product!(1 + 1, xs[0], 5))
+    println!("{} {}", same!(s, Size{ w: 8 }), half!(&s))
+}
