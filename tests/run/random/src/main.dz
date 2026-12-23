@@ -38,6 +38,14 @@ fn ranges() {
     }
     println!("every face of a die: {}", seen[0] && seen[1] && seen[2] && seen[3] && seen[4] && seen[5])
 
+    // A span past the largest `f64` was infinite, and every draw the low end (T-0979).
+    let mut below = 0
+    for _ in 0..1000 {
+        if Random::range(-1.7e308, 1.7e308) < 0.0 {
+            below += 1
+        }
+    }
+    println!("f64, all of it: {} {}", ranges_of(-1.7e308, 1.7e308), below > 400 && below < 600)
     println!("empty range gives lo: {} {}", Random::range(7, 7), Random::range(3.5, 1.0))
 }
 

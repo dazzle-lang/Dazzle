@@ -7,6 +7,7 @@ i64: true
 f32: true
 f64: true
 every face of a die: true
+f64, all of it: true true
 empty range gives lo: 7 3.5
 unit floats: true
 chance near a quarter: true

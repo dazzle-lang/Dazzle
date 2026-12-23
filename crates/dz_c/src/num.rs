@@ -42,10 +42,11 @@ impl Gen<'_> {
                 }
                 let t = f.name();
                 // `Number::uniform` (spec §14.4), as the C++ shim's `num::uniform`: the top
-                // 53 bits scaled into `[x, a)`, never `a` even where rounding would reach it.
+                // 53 bits scaled into `[x, a)`, never `a` even where rounding would reach it. A
+                // span past the largest `f64` is infinite, and each end is scaled apart (T-0979).
                 if name == "uniform" {
                     let body = format!(
-                        "if (!(x < a)) {{ return x; }}\n    const double unit = (double)(bits >> 11) * (1.0 / 9007199254740992.0);\n    const double wide = (double)x + ((double)a - (double)x) * unit;\n    const {c} r = ({c})wide;\n    return r < a ? r : x;"
+                        "if (!(x < a)) {{ return x; }}\n    const double unit = (double)(bits >> 11) * (1.0 / 9007199254740992.0);\n    const double span = (double)a - (double)x;\n    const double wide = span <= 1.7976931348623157e308 ? (double)x + span * unit : (double)x * (1.0 - unit) + (double)a * unit;\n    const {c} r = ({c})wide;\n    return r < a ? r : x;"
                     );
                     let params = format!("{c} x, {c} a, uint64_t bits");
                     let f = self.num_helper(&format!("dz_num_uniform_{t}"), c, &params, &body);
