@@ -1064,6 +1064,14 @@ pub fn build(
     }
     let mut exe = link_with(link, &driver, exe, c_dir, ws, timings, started)?;
     if web {
+        // What the page is made of, which the link wrote beside it: in the stamp too, since the
+        // page's own text is the same for a debug build and a release (T-0849).
+        for part in ["js", "wasm", "data"] {
+            let part = exe.with_extension(part);
+            if part.is_file() {
+                lib_objects.push(part);
+            }
+        }
         exe = web_page(&exe, &name)?;
     }
     Ok(Built {

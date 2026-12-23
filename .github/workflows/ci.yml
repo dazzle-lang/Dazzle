@@ -493,3 +493,4 @@ jobs:
           emcc --version | head -n1
           node --version
           cargo test -p dz --test run web -- --ignored
+          cargo test -p dz --test stamp web -- --ignored

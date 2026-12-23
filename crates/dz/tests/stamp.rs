@@ -400,3 +400,29 @@ fn an_upgraded_compiler_compiles_everything_again() {
     assert!(skipped(&build()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A page's text is the same whatever the program, so a debug build after a release one was
+/// said to be up to date with the release's `.wasm`, and so was one whose `.wasm` was gone
+/// (T-0849). Only with Emscripten, and slow: CI's web job runs it, with `--ignored`.
+#[test]
+#[ignore = "needs Emscripten"]
+fn a_web_build_is_judged_by_its_program_too() {
+    let dir = project("web");
+    let web = |more: &[&str]| dz(&dir, &[&["build", "--target", "web"], more].concat(), &[]);
+    let wasm = dir.join("build/web/stamped.wasm");
+    let find = || {
+        assert!(wasm.is_file(), "{} is where the program is", wasm.display());
+        std::fs::read(&wasm).unwrap()
+    };
+    assert!(!skipped(&web(&[])));
+    assert!(skipped(&web(&[])));
+    let debug = find();
+    assert!(!skipped(&web(&["--release"])));
+    assert_ne!(find(), debug);
+    assert!(!skipped(&web(&[])));
+    assert_eq!(find(), debug);
+    std::fs::remove_file(&wasm).unwrap();
+    assert!(!skipped(&web(&[])));
+    assert_eq!(find(), debug);
+    let _ = std::fs::remove_dir_all(&dir);
+}

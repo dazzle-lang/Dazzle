@@ -561,11 +561,10 @@ milestones' open tasks come after.
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 - **[T-0692](tasks/T-0692-package-named-not-addressed-rl-raylib.md)** "A package is named, not addressed: rl = \"raylib\" finds its repository in an index dz knows, with completion of packages and versions" · feature, project
 
-## M18 — Web (3 open)
+## M18 — Web (2 open)
 
 - **[T-0717](tasks/T-0717-files-web-page-downloads-in-background.md)** Files a web page downloads in the background while the program runs · feature, tooling
 - **[T-0736](tasks/T-0736-build-files-per-target-build-target.md)** "A build's files per target: [build.target.<os>] files, so a page ships assets/web and a desktop assets/desktop" · feature, build
-- **[T-0849](tasks/T-0849-web-build-judged-by-index-html.md)** A web build is judged by `index.html` alone · bug, build
 
 ## M19 — Threads (5 open)
 
