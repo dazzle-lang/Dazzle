@@ -1,0 +1,11 @@
+// A function of the program's own named as a built-in one is the program's, called and as a value
+// (spec §8.1, T-0839).
+
+fn destroy(n: i32) -> i32 {
+    return n * 2
+}
+
+fn main() {
+    let f = destroy
+    println!("{} {}", destroy(3), f(4))
+}

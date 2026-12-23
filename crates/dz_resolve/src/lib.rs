@@ -72,14 +72,10 @@ impl SymbolKind {
     }
 
     /// [`SymbolKind::describe`] with its article, for a message that reads as English.
-    /// `enum` is the only vowel-initial kind, but spelling the rule out is cheaper than
-    /// remembering the exception at every call site.
+    /// `enum` is the only one said with a vowel first; `union` is written with one.
     pub fn describe_a(&self) -> String {
         let word = self.describe();
-        let article = match word.chars().next() {
-            Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
-            _ => "a",
-        };
+        let article = if *self == SymbolKind::Enum { "an" } else { "a" };
         format!("{article} {word}")
     }
 

@@ -4201,8 +4201,7 @@ impl<'a> Ctx<'a> {
             if name == "Error" {
                 return self.error_ty();
             }
-            // Name resolution already reported anything genuinely missing.
-            return Ty::Error;
+            return self.not_a_type(p, span);
         }
 
         // `T::Item`, and `C::Iter::Item` through a projection's own bounds (spec §8.5).
@@ -4231,10 +4230,61 @@ impl<'a> Ctx<'a> {
             };
             // A namespace the path stopped inside is not a type.
             if used != names.len() || self.res.symbol(sym).kind == SymbolKind::Namespace {
-                return Ty::Error;
+                return self.not_a_type(p, span);
             }
             return self.named_or_error(sym, &p.segments[used - 1], span);
         }
+        self.not_a_type(p, span)
+    }
+
+    /// Whether nothing has said yet what is wrong at `span`. A name that resolves to nothing,
+    /// or that an import which failed would have given, is told by name resolution, and one
+    /// mistake is one error (invariant 6), so nothing is added to a program it refused.
+    pub(crate) fn untold(&self, span: Span) -> bool {
+        !self.res.diagnostics.has_errors()
+            && !self.diags.iter().any(|d| {
+                d.severity == dz_diag::Severity::Error
+                    && d.primary_span().is_some_and(|(f, s)| {
+                        f == self.file && s.start < span.end && span.start < s.end
+                    })
+            })
+    }
+
+    /// A path to something that is not a type, where one is written: a parameter's name, `m: n`,
+    /// a variant, `m: Kind::A`, a method or a namespace (spec §3.3, T-0839). It was an error no
+    /// one was told of, until the backend met it.
+    fn not_a_type(&mut self, p: &Path, span: Span) -> Ty {
+        if !self.untold(span) {
+            return Ty::Error;
+        }
+        let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        let shown = names.join("::");
+        let found = self.res.path_item(self.module, self.file, &names);
+        let member = found.filter(|(_, used)| *used < names.len()).map(|(sym, used)| {
+            let s = self.res.symbol(sym);
+            (names[..used].join("::"), s.kind, s.member(names[used]).map(|m| m.sort))
+        });
+        let (what, help) = match &member {
+            Some((owner, _, Some(dz_resolve::MemberSort::Variant))) => (
+                format!("`{shown}` is a variant, not a type"),
+                format!("a variant is one value of its type: write `{owner}`"),
+            ),
+            Some((owner, _, Some(_))) => (
+                format!("`{shown}` is a member of `{owner}`, not a type"),
+                "a type is named here: a struct, a union, an enum or a built-in one".to_owned(),
+            ),
+            _ if found.is_some() => (
+                format!("`{shown}` is not a type"),
+                "a type is named here: a struct, a union, an enum or a built-in one".to_owned(),
+            ),
+            _ => (
+                format!("`{shown}` is a value, not a type"),
+                "write the type itself; to have the same one twice, make the function generic, \
+                 `fn f<T>(a: T, b: T)` (spec §8.1)"
+                    .to_owned(),
+            ),
+        };
+        self.error_help(codes::TYPE_MISMATCH, span, what, "not a type", help);
         Ty::Error
     }
 

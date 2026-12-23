@@ -84,8 +84,22 @@ impl Body<'_, '_> {
                     }
                 }
             }
-            if dz_resolve::BUILTIN_FNS.contains(&first.name.name.as_str()) {
-                // Only meaningful when called; `call` handles that before reaching here.
+            // Only meaningful when called, which `call` handles before reaching here. A
+            // function of the program's own with the name is the program's (T-0839).
+            if dz_resolve::BUILTIN_FNS.contains(&first.name.name.as_str())
+                && self.path_head(p).is_none()
+            {
+                let name = &first.name.name;
+                self.cx.error_help(
+                    codes::NOT_CALLABLE,
+                    first.name.span,
+                    format!("`{name}` is built in, and is not a value"),
+                    "only called",
+                    format!(
+                        "the compiler writes `{name}` where it is called, so there is no function \
+                         to point at: call it, or write a function that does"
+                    ),
+                );
                 return self.mk(e, Ty::Error, hir::ExprKind::Error);
             }
             // `cstr("x")`, `i32(3)`: a builtin type is not a function, and conversion is
@@ -112,6 +126,11 @@ impl Body<'_, '_> {
         }
 
         let Some((sym, used)) = self.path_head(p) else {
+            // Only a module: a name nothing declares may be a binding whose own mistake was told.
+            let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+            if self.cx.res.module_prefix(self.cx.file, &names).is_some() {
+                self.not_a_value(p, e.span, "a module");
+            }
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         };
         let symbol_kind = self.cx.res.symbol(sym).kind;
@@ -121,6 +140,10 @@ impl Body<'_, '_> {
 
         if let Some(seg) = tail.first() {
             let (ty, kind) = self.assoc_item(sym, seg, p, expected);
+            if matches!(kind, hir::ExprKind::Error) {
+                // A trait's method, say, which only a call has a use for.
+                self.not_a_value(p, seg.name.span, "a member that is only called");
+            }
             return self.mk(e, ty, kind);
         }
 
@@ -224,9 +247,44 @@ impl Body<'_, '_> {
             },
             // A bare type name in value position is only meaningful as a constructor
             // call, which `call` handles before reaching here.
-            _ => (Ty::plain(sym), hir::ExprKind::Error),
+            _ => {
+                let what = symbol_kind.describe_a();
+                self.not_a_value(p, e.span, &what);
+                (Ty::Error, hir::ExprKind::Error)
+            }
         };
         self.mk(e, ty, kind)
+    }
+
+    /// `let p = Player`: a path to `what`, a type or a module, where a value is wanted (spec
+    /// §3.3, T-0839).
+    fn not_a_value(&mut self, p: &Path, span: Span, what: &str) {
+        if !self.cx.untold(span) {
+            return;
+        }
+        let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        let shown = names.join("::");
+        let sig = self.path_head(p).and_then(|(sym, _)| self.cx.table.get(sym));
+        let help = match sig {
+            Some(ItemSig::Struct(_)) => format!(
+                "a value of it is made with a literal, `{shown}{{ … }}`, or by calling its \
+                 constructor, `{shown}(…)` (spec §7.3)"
+            ),
+            Some(ItemSig::Enum { variants, .. } | ItemSig::Union { variants, .. }) => {
+                let first = variants.first().map_or("…", |v| v.name.as_str());
+                format!(
+                    "a value of it is one of its variants, `{shown}::{first}` (spec §7.4, §7.5)"
+                )
+            }
+            _ => format!("`{shown}` is named where it is used: it holds no value of its own"),
+        };
+        self.cx.error_help(
+            codes::NOT_CALLABLE,
+            span,
+            format!("`{shown}` is {what}, not a value"),
+            "a value is wanted here",
+            help,
+        );
     }
 
     fn assoc_item(

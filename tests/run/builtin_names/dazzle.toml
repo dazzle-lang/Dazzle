@@ -1,0 +1,9 @@
+[module]
+name    = "builtin_names"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

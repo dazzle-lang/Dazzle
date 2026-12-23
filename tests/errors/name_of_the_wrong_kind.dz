@@ -1,0 +1,54 @@
+// expect: DZ0503, DZ0503, DZ0503, DZ0503, DZ0503, DZ0503, DZ0503, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// A type, a trait or a module is no value, and a parameter, a variant or a method no type (spec
+// §3.3, T-0839). Each passed the check, and failed in the build as a gap in the compiler.
+
+struct Player {
+    pub x: i32 = 1
+
+    pub fn go(&self) {}
+}
+
+enum Kind {
+    Ghost
+    Orc
+}
+
+union Shape {
+    Dot {}
+    Line { length: i32 }
+}
+
+trait Draw {
+    fn draw(&self)
+}
+
+fn kind() -> Kind {
+    return Kind
+}
+
+fn values() {
+    let a = Player
+    let b = sizeof
+    let c = Draw::draw
+    let d = std
+    let e = Player.x
+    let f = Shape()
+}
+
+fn param(n: i32, m: n) {}
+
+fn variant(k: Kind::Ghost) {}
+
+fn payload(s: Shape::Line) {}
+
+fn method(m: Player::go) {}
+
+fn local() {
+    let n = 3
+    let m: n = 4
+}
+
+fn main() {
+    values()
+}
