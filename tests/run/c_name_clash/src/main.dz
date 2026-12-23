@@ -29,4 +29,10 @@ fn main() {
         our_list.push(pair_from_c(p))
     }
     println!("{} {} {}", their_list.len(), our_list[1].b, their_list[0].a)
+    // A local named as a function or a type of the library's, which C would hide with it
+    // (T-0819).
+    let clash_pairs = native::clash_pairs()
+    let Pair = native::clash_pairs().two[1]
+    let again: native::Pair = native::Pair{ a: Pair.b, b: clash_pairs.two[0].a }
+    println!("{} {}", again.a, again.b)
 }

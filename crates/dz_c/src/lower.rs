@@ -432,7 +432,7 @@ struct CallDefaults<'a> {
 }
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
-    let names = local_names(body);
+    let names = local_names(body, &library_names(g, body));
     let local_set = names.iter().cloned().collect();
     let file_name = g
         .map
@@ -620,8 +620,17 @@ fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
 /// One C name per local: its own name, or for one that shadows another, the first of `v_1`,
 /// `v_2`, … that no local of the body is written as: given a program's own `v_1`, a second `v`
 /// hid it, and its reads read the wrong variable (T-0789).
-fn local_names(body: &Body) -> Vec<String> {
-    let written: Vec<String> = body.locals.iter().map(|l| names::local(&l.name)).collect();
+///
+/// `library` is what the body's C calls by a C library's own name, which a local would hide.
+fn local_names(body: &Body, library: &HashSet<&str>) -> Vec<String> {
+    let named = |l: &hir::Local| {
+        let name = names::local(&l.name);
+        if library.contains(name.as_str()) {
+            return name + "_";
+        }
+        name
+    };
+    let written: Vec<String> = body.locals.iter().map(named).collect();
     let all: HashSet<&str> = written.iter().map(String::as_str).collect();
     // How many names each has been given: none yet, its own, or that many made from it.
     let mut given: HashMap<&str, usize> = HashMap::new();
@@ -642,6 +651,43 @@ fn local_names(body: &Body) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// The names an imported C library gives the functions, variables and types `body` uses: C
+/// has them as they are, so `let area = shapes::area(a)` would hide the function from a second
+/// call (T-0819).
+fn library_names<'a>(g: &Gen<'a>, body: &Body) -> HashSet<&'a str> {
+    let mut out = HashSet::new();
+    let (ws, res) = (g.ws, g.res);
+    if !ws.modules().any(|m| m.foreign.is_some()) {
+        return out;
+    }
+    let mut add = |s: SymbolId| {
+        if ws.module(res.symbol(s).module).foreign.is_some() {
+            out.extend(res.cpp_path(s).and_then(|p| p.strip_prefix("::")));
+        }
+    };
+    for e in &body.exprs {
+        match &e.kind {
+            ExprKind::Call { callee: hir::Callee::Fn { sym, .. }, .. }
+            | ExprKind::FnItem { sym, .. }
+            | ExprKind::Static(sym) => add(*sym),
+            _ => {}
+        }
+        let mut ty = &e.ty;
+        while let Ty::Ptr { inner, .. }
+        | Ty::OwnPtr { inner, .. }
+        | Ty::Ref { inner, .. }
+        | Ty::Optional(inner)
+        | Ty::Array { elem: inner, .. } = ty
+        {
+            ty = inner;
+        }
+        if let Ty::Named { sym, .. } = ty {
+            add(*sym);
+        }
+    }
+    out
 }
 
 impl<'g, 'a> Lower<'g, 'a> {

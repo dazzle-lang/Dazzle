@@ -1,0 +1,72 @@
+// T-0819: a local may be called what a function of the C library is, though the body calls that
+// function after it: C has one name for both, and a local hides the function.
+
+struct Turn {
+    pub sin:   f64
+    pub cos:   f64
+    pub floor: i32
+}
+
+// A parameter hides it too.
+fn powers(pow: f64, sqrt: f64) -> f64 {
+    return pow.pow(2.0) + sqrt.sqrt()
+}
+
+fn half(x: f32) -> f32 {
+    let sinf = x.sin()
+    let floorf = x.floor()
+    let fabsf = (sinf - x.sin()).abs()
+    return floorf + fabsf + (x * 0.5).floor()
+}
+
+fn copied(memcpy: [40]i32) -> i32 {
+    let memset = memcpy
+    let mut memcmp: [40]i32
+    memcmp[39] = 1
+    memcmp[0] = memset[0]
+    let again = memcmp
+    return again[0] + again[39]
+}
+
+fn main() {
+    let angle: f64 = 0.5
+    let sin = angle.sin()
+    let cos = angle.cos()
+    println!("{}", (sin * sin + cos * cos).round())
+    println!("{}", angle.sin() - sin + (angle.cos() - cos))
+
+    // C's own types are names there too.
+    let int32_t: i64 = 5
+    let size_t: usize = 9
+    println!("{} {}", int32_t as i32 + 1, size_t as u8)
+
+    let floor = 2.75.floor()
+    let round = 2.75.round()
+    let ceil = 2.25.ceil()
+    let trunc = (-2.75).trunc()
+    println!("{} {} {} {}", floor, round, ceil, trunc)
+    println!("{} {} {} {}", 3.5.floor(), 3.5.round(), 3.5.ceil(), 3.5.trunc())
+
+    let log = 1.0.ln()
+    let exp = 0.0.exp()
+    let log2 = 8.0.log2().round()
+    let log10 = 1000.0.log10().round()
+    println!("{} {} {} {}", log, exp, log2, log10)
+    println!("{} {} {} {}", 1.0.ln(), 0.0.exp(), 4.0.log2(), 100.0.log10().round())
+
+    let tan = 0.0.tan()
+    let atan2 = 0.0.atan2(1.0)
+    let fabs = (-1.5).abs()
+    let fmod = 7.5.rem_euclid(2.0)
+    let rest = 7.5
+    println!("{}", rest % 2.0)
+    println!("{} {} {} {}", tan, atan2, fabs, fmod)
+    println!("{} {} {} {}", 0.0.tan(), 0.0.atan2(1.0), (-2.5).abs(), 8.5.rem_euclid(2.0))
+
+    println!("{} {}", powers(3.0, 16.0), half(5.0))
+    let mut sevens: [40]i32
+    sevens[0] = 7
+    println!("{}", copied(sevens))
+    let t = Turn{ sin: sin, cos: cos, floor: 2 }
+    println!("{} {}", t.floor, t.sin == angle.sin() && t.cos == angle.cos())
+}

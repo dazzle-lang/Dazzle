@@ -210,10 +210,32 @@ pub fn local(name: &str) -> String {
     if out.starts_with("dz_") {
         out.insert_str(0, "_0n");
     }
-    if is_reserved(&out) || is_macro(&out) || out == "self_value" {
+    if is_reserved(&out) || is_macro(&out) || is_called(&out) || out == "self_value" {
         out.push('_');
     }
     out
+}
+
+/// Whether a body's own C calls the C library's function `s`, which a local called that would
+/// hide: `let sin = angle.sin()`, then another `sin()` (T-0819). The mathematics is a `float`'s
+/// too, `sinf`; the memory's are what a value is copied, cleared and moved with. The types
+/// of `<stdint.h>` are as easily hidden, from a cast.
+fn is_called(s: &str) -> bool {
+    matches!(s, "memcpy" | "memset" | "memcmp" | "offsetof")
+        || s.strip_suffix("_t").is_some_and(|t| !t.is_empty() && !t.contains('_'))
+        || is_libm(s)
+        || s.strip_suffix('f').is_some_and(is_libm)
+}
+
+/// The functions of `<math.h>` that a number's methods and `%` are ([`crate::num`]).
+#[rustfmt::skip]
+pub fn is_libm(s: &str) -> bool {
+    matches!(
+        s,
+        "sqrt" | "floor" | "ceil" | "round" | "trunc" | "sin" | "cos" | "tan" | "asin" | "acos"
+            | "atan" | "atan2" | "exp" | "log" | "log2" | "log10" | "sinh" | "cosh" | "tanh"
+            | "fabs" | "fmod" | "pow"
+    )
 }
 
 /// A field of a struct the C output defines, or a function in a table: apart from the

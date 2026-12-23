@@ -22,7 +22,11 @@ impl Gen<'_> {
                     FloatTy::F32 => ("float", "f"),
                     FloatTy::F64 => ("double", ""),
                 };
-                let libm = |base: &str| format!("{base}{suffix}");
+                let libm = |base: &str| {
+                    // A local of that name would hide it (T-0819).
+                    debug_assert!(crate::names::is_libm(base), "{base} is not in `is_libm`");
+                    format!("{base}{suffix}")
+                };
                 let simple = match name {
                     "sqrt" | "floor" | "ceil" | "round" | "trunc" | "sin" | "cos" | "tan"
                     | "asin" | "acos" | "atan" | "exp" | "log2" | "log10" | "sinh" | "cosh"
