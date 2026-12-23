@@ -1,0 +1,77 @@
+// expect: DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0590, DZ0512, DZ0512, DZ0512
+//
+// An enum starts as its variant that is 0, so one with none has no default (spec §6.2, §7.4,
+// D-0192): each of these held a 0 that is none of its variants, and a `switch` on it panicked.
+
+enum Failure : u32 {
+    Short = 1
+    Long
+}
+
+struct Report {
+    pub why:  Failure
+    pub line: i32
+}
+
+struct Later : Report {
+    pub count: i32
+}
+
+union Outcome {
+    Failed { why: Failure, line: i32 }
+    Waiting {}
+}
+
+struct Pair<T> {
+    pub a: T
+    pub n: i32
+}
+
+struct Left {
+    pub why: Failure
+
+    pub Left() {}
+}
+
+struct Inherits : Report {
+    pub count: i32
+
+    pub Inherits(count: i32) {
+        self.count = count
+    }
+}
+
+struct Reads {
+    pub why:  Failure
+    pub code: u32
+
+    pub Reads(why: Failure) {
+        self.code = self.why as u32
+        self.why = why
+    }
+}
+
+struct Calls {
+    pub why: Failure
+
+    pub Calls(why: Failure) {
+        self.tell()
+        self.why = why
+    }
+
+    pub fn tell(&self) {
+        println!("{}", self.why.name())
+    }
+}
+
+fn main() {
+    let _a: Failure
+    let _b: (i32, [2]Failure)
+    let _c: Report
+    let _d: Later
+    let _e: Outcome
+    let _f: Pair<Failure>
+    let _g = Report{ line: 1 }
+    let _h = Outcome::Failed{ line: 1 }
+    let _i = Pair<Failure>{ n: 1 }
+}

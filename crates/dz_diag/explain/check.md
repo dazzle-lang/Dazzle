@@ -1762,7 +1762,12 @@ generic body such as `List::resize` instantiated with `T`. Give the value one: c
 constructor or a function of the type, and for a `List`, add each element with `push`.
 
 A function value, `fn()`, is never null (spec §5.4), so it has no default either, and neither has
-what holds one. Give it a function, or make it optional, `(fn())?`, which starts as `none`.
+what holds one. Give it a function, or make it optional, `(fn())?`, which starts as `none`. An enum
+starts as its variant that is 0 (spec §7.4), so one with none, `enum Failure { Odd = 1  Even }`, has no
+default: give it a value, make it optional, or give the enum a variant that is 0.
+
+A constructor assigns each field whose type has no default, inherited ones included, before it reads
+that field or calls a method of `self`.
 
 ```dz
 struct Ticket {

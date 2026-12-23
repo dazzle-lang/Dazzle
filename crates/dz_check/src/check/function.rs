@@ -212,20 +212,9 @@ impl Body<'_, '_> {
     /// parameter may be such a type.
     fn require_field_values(&mut self, f: &FnDecl) {
         let Some(owner) = self.self_ty else { return };
-        let Some(sig) = self.cx.table.struct_sig(owner) else { return };
         let Some(body) = &f.body else { return };
-        let module = self.cx.res.symbol(owner).module;
-        let needed: Vec<String> = sig
-            .fields
-            .iter()
-            .filter(|x| !x.has_default && x.declared_in.is_none())
-            // A reference must be bound first of all, and is reported above.
-            .filter(|x| !matches!(x.ty, Ty::Ref { .. }) && !self.cx.table.holds_reference(&x.ty))
-            .filter(|x| {
-                self.cx.table.missing_default(self.cx.res, &x.ty, module, Some(owner)).is_some()
-            })
-            .map(|x| x.name.clone())
-            .collect();
+        let needed: Vec<String> =
+            fields_to_give(self.cx, owner).into_iter().map(|(_, name)| name).collect();
         if needed.is_empty() {
             return;
         }
@@ -468,6 +457,133 @@ pub(super) fn has_default_built(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> b
             parts.iter().any(|p| matches!(p, Ty::Param(_)) || has_default_built(cx, p, within))
         }
         _ => default_ctor(cx, t, within).is_some() || default_literal(cx, t),
+    }
+}
+
+/// The fields a constructor of `owner` must assign: each with neither a declared default nor one
+/// its type can give, by index and name (spec §6.2). A base with no constructor is built from its
+/// fields' defaults, so its own count too; one with a constructor is built through it.
+fn fields_to_give(cx: &Ctx, owner: SymbolId) -> Vec<(usize, String)> {
+    let Some(sig) = cx.table.struct_sig(owner) else { return Vec::new() };
+    let built = |s: SymbolId| cx.table.struct_sig(s).is_some_and(|s| !s.ctors.is_empty());
+    let through_base = sig.base.is_some_and(built);
+    let needs = |x: &crate::FieldSig| {
+        if x.has_default || x.declared_in.is_some_and(|b| through_base || built(b)) {
+            return false;
+        }
+        // A reference must be bound first of all, and is reported for itself.
+        if matches!(x.ty, Ty::Ref { .. }) || cx.table.holds_reference(&x.ty) {
+            return false;
+        }
+        let by = x.declared_in.unwrap_or(owner);
+        cx.table.missing_default(cx.res, &x.ty, cx.res.symbol(by).module, Some(by)).is_some()
+    };
+    let fields = sig.fields.iter().enumerate();
+    fields.filter(|(_, x)| needs(x)).map(|(i, x)| (i, x.name.clone())).collect()
+}
+
+/// A constructor that reads a field its type gives no default before assigning it, or uses the
+/// whole of `self`, whose methods may: a function value there would be null, and an enum none of
+/// its variants (spec §6.2, D-0180, D-0192). One never assigned at the body's top level is
+/// reported by `require_field_values`. An assignment inside a block counts to that block's end.
+pub(super) fn refuse_read_before_given(cx: &mut Ctx, body: &hir::Body) {
+    enum Next {
+        Expr(hir::ExprId),
+        Stmt(hir::StmtId),
+        Block(hir::BlockId),
+        /// The value of an assignment to this field is behind us.
+        Given(usize),
+        /// A block has ended: what it assigned may not have been.
+        Unset(Vec<(usize, String)>),
+    }
+    let BodyOwner::Ctor { owner, .. } = &body.owner else { return };
+    let mut unset = fields_to_give(cx, *owner);
+    let Some(me) = body.locals.iter().position(|l| l.name == "self") else { return };
+    let is_self =
+        |e: hir::ExprId| matches!(body.expr(e).kind, hir::ExprKind::Local(l) if l.index() == me);
+    let field = |e: hir::ExprId| match body.expr(e).kind {
+        hir::ExprKind::Field { base, index } if is_self(base) => Some(index),
+        _ => None,
+    };
+    let given = |s: hir::StmtId| match &body.stmt(s).kind {
+        hir::StmtKind::Assign { target, op: AssignOp::Assign, value, .. } => {
+            field(*target).map(|index| (index, *value))
+        }
+        _ => None,
+    };
+    let stmts = &body.block(body.root).stmts;
+    unset.retain(|(i, _)| stmts.iter().any(|s| given(*s).is_some_and(|(index, _)| index == *i)));
+    if unset.is_empty() {
+        return;
+    }
+    // The last first, as `dz_hir::walk` has it.
+    let mut next: Vec<Next> = stmts.iter().rev().map(|s| Next::Stmt(*s)).collect();
+    while let Some(n) = next.pop() {
+        let e = match n {
+            Next::Given(index) => {
+                unset.retain(|(i, _)| *i != index);
+                continue;
+            }
+            Next::Unset(before) => {
+                unset = before;
+                continue;
+            }
+            Next::Block(b) => {
+                next.push(Next::Unset(unset.clone()));
+                next.extend(body.block(b).stmts.iter().rev().map(|s| Next::Stmt(*s)));
+                continue;
+            }
+            Next::Stmt(s) => {
+                if let Some((index, value)) = given(s) {
+                    next.extend([Next::Given(index), Next::Expr(value)]);
+                    continue;
+                }
+                match &body.stmt(s).kind {
+                    hir::StmtKind::Let { init, .. } => next.extend(init.map(Next::Expr)),
+                    hir::StmtKind::LetTuple { init: e, .. } | hir::StmtKind::Expr(e) => {
+                        next.push(Next::Expr(*e));
+                    }
+                    hir::StmtKind::Assign { target, value, .. } => {
+                        next.extend([Next::Expr(*value), Next::Expr(*target)]);
+                    }
+                    hir::StmtKind::While { cond: e, body: b, .. }
+                    | hir::StmtKind::For { subject: e, body: b, .. } => {
+                        next.extend([Next::Block(*b), Next::Expr(*e)]);
+                    }
+                    hir::StmtKind::Defer(inner) => next.push(Next::Stmt(*inner)),
+                    hir::StmtKind::Parallel { calls, .. } => {
+                        next.extend(calls.iter().rev().map(|c| Next::Expr(*c)));
+                    }
+                    hir::StmtKind::Item(_) | hir::StmtKind::Error => {}
+                }
+                continue;
+            }
+            Next::Expr(e) => e,
+        };
+        let early = if let Some(index) = field(e) {
+            let Some((_, n)) = unset.iter().find(|(i, _)| *i == index) else { continue };
+            (n.clone(), format!("`{n}` is read before this constructor gives it a value"))
+        } else if is_self(e) {
+            let Some((_, n)) = unset.first() else { continue };
+            (n.clone(), format!("`self` is used before this constructor gives `{n}` a value"))
+        } else {
+            let blocks = dz_hir::walk::blocks_of(body, e);
+            next.extend(blocks.into_iter().rev().map(Next::Block));
+            next.extend(dz_hir::walk::children(body, e).into_iter().rev().map(Next::Expr));
+            continue;
+        };
+        let (name, what) = early;
+        return cx.error_help(
+            codes::NO_DEFAULT_TO_BUILD,
+            body.expr(e).span,
+            what,
+            format!("nothing is in `{name}` yet"),
+            format!(
+                "`{name}`'s type has no default, so nothing may read it, and no method be \
+                 called, until it is assigned: move `{name} = …` above this, or give the \
+                 field a default where it is declared (spec §6.2)"
+            ),
+        );
     }
 }
 

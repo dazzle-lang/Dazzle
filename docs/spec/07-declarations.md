@@ -375,8 +375,8 @@ begins a block. (D-0175)
 **An unlisted field takes its default.** That is its own `= …` if it has one, and otherwise
 its type's default where the literal is written, as `let x: T` would build it (§6.2): a
 number is 0, a `List` empty, a `Point` its own defaults. A field whose type has no default
-there must be listed (`DZ0512`): a reference, a view struct, and a type whose constructors
-all take arguments. (D-0132)
+there must be listed (`DZ0512`): a reference, a view struct, a function value, an enum with no
+variant that is 0, and a type whose constructors all take arguments. (D-0132)
 
 A type that has a constructor is not built with a literal (`DZ0543`; see Constructors below).
 
@@ -436,7 +436,8 @@ name means one thing in a type, whichever declaration it came from.
   constructor's parameters: `Button(r: Rect, text: const &str) : UiElement(r) { … }`.
   Leaving it out is an error (`DZ0543`).
 - **A base without a constructor is default-initialised** (§6.2) and needs nothing written,
-  though `: Base()` may be written to say so.
+  though `: Base()` may be written to say so. A field of it whose type has no default is assigned
+  by the derived constructor, as its own is (`DZ0590`).
 - **A type that has a constructor, its own or an inherited one, is not built with a struct
   literal** (`DZ0543`). The constructor is what establishes the type's invariant, and a
   literal would step around it.
@@ -534,6 +535,11 @@ let s = Sprite::Selected
 - **Each variant has a name of its own** (`DZ0302`).
 - **A variant without `= n` is one more than the one before**, and the first is 0. A value the
   backing type does not hold is refused, written or not (`DZ0502`).
+- **An enum starts as its variant that is 0**, wherever that one is declared: `let s: Sprite` is
+  `Sprite::None`. One with no such variant, `enum Failure { Odd = 1  Even }`, has no default, so a
+  binding, a field and an array of it are given their values, or are optional, `Failure?` (`DZ0590`,
+  §6.2). A `#[flags]` enum starts as 0, no flag, and a C header's as C zeroes it, whatever its
+  enumerators are. (D-0192)
 - **An enum does not convert implicitly to its backing type** (`DZ0501`); use `as`.
 - **A `switch` on an enum must be exhaustive** or carry a `default` arm (`DZ0513`).
 - **Two variants with one value are two names of it**, as C headers often have, so an arm that

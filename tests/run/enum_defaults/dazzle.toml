@@ -1,0 +1,15 @@
+[module]
+name    = "enum_defaults"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+c   = { cpp = "door" }
+std = { open = true }
+
+[build]
+output = "executable"
+
+[cpp.libs.door]
+root         = "vendor/door"
+include_dirs = ["."]
+import       = ["door.h"]

@@ -118,6 +118,9 @@ pub enum NoDefault {
     /// A function value or a reference: neither is ever null, so nothing stands for one not
     /// given (spec §5.2, §5.4, D-0180).
     NeverNull,
+    /// This enum has no variant that is 0, so the 0 a value starts as would be none of them
+    /// (spec §7.4, D-0192).
+    Enum(SymbolId),
 }
 
 impl NoDefault {
@@ -1001,6 +1004,18 @@ impl TypeTable {
         Some(from.map_or(index as i128, |(i, v)| v + (index - i) as i128))
     }
 
+    /// Does the enum `sym` name no variant for 0, so that it has no default (spec §7.4,
+    /// D-0192)? A header's enum is C's, which zeroes one and may hold any number in it, and
+    /// 0 of a `#[flags]` enum is no flag.
+    fn enum_without_zero(&self, sym: SymbolId) -> bool {
+        match self.sigs.get(&sym) {
+            Some(ItemSig::Enum { variants, foreign: false, flags: false, .. }) => {
+                (0..variants.len()).all(|i| self.enum_value(sym, i) != Some(0))
+            }
+            _ => false,
+        }
+    }
+
     /// Where a type's methods are: a struct's or trait's signature, or a union's methods
     /// (spec §7.5). For method lookup only — a union has no fields or constructors, and
     /// asking [`TypeTable::struct_sig`] about one rightly says so.
@@ -1137,7 +1152,10 @@ impl TypeTable {
                         .find_map(|(t, _)| {
                             self.missing_default_within(res, t, module, Some(*sym), depth + 1)
                         })
-                        .filter(|n| matches!(n, NoDefault::NeverNull));
+                        .filter(|n| matches!(n, NoDefault::NeverNull | NoDefault::Enum(_)));
+                }
+                if self.enum_without_zero(*sym) {
+                    return Some(NoDefault::Enum(*sym));
                 }
                 let sig = self.struct_sig(*sym)?;
                 let symbol = res.symbol(*sym);

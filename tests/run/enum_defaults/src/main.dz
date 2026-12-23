@@ -1,0 +1,98 @@
+// An enum starts as its variant that is 0, wherever that one is written; one with none has no
+// default, so its values are given (spec §6.2, §7.4, D-0192).
+
+enum Side {
+    Left
+    Right
+}
+
+enum Order {
+    Late = 5
+    Now = 0
+}
+
+enum Failure : u32 {
+    Short = 1
+    Long
+}
+
+#[flags]
+enum Window : u32 {
+    Resizable = 0x4
+    Hidden = 0x80
+}
+
+struct Report {
+    pub why:  Failure = Failure::Long
+    pub all:  [2]Failure = [Failure::Short, Failure::Long]
+    pub next: Failure?
+    pub side: Side
+}
+
+struct Base {
+    pub why: Failure
+}
+
+struct Given : Base {
+    pub count: i32
+
+    // An inherited field with no default is given here as its own is.
+    pub Given(why: Failure) {
+        self.count = why as i32
+        self.why = why
+        self.count += self.why as i32
+    }
+}
+
+union Outcome {
+    Waiting {}
+    Failed { why: Failure }
+}
+
+fn say(why: Failure) -> const &str {
+    switch why {
+        case Short {
+            return "short"
+        }
+        case Long {
+            return "long"
+        }
+    }
+}
+
+fn main() {
+    let side: Side
+    let order: Order
+    let window: Window
+    println!("{} {} {}", side.name(), order.name(), window as u32)
+
+    let r: Report
+    println!("{} {} {} {}", say(r.why), say(r.all[0]), r.next == none, r.side.name())
+
+    let g = Given(Failure::Short)
+    println!("{} {}", say(g.why), g.count)
+
+    let o: Outcome
+    switch o {
+        case Waiting {
+            println!("waiting")
+        }
+        case Failed(f) {
+            println!("{}", say(f.why))
+        }
+    }
+
+    // Nothing here is built at a default: each value is put in.
+    let mut whys = List<Failure>()
+    whys.push(Failure::Long)
+    whys.push(Failure::Short)
+    let mut by = HashMap<i32, Failure>()
+    by.insert(1, whys.pop() or Failure::Long)
+    let was = replace(&mut whys[0], Failure::Short)
+    println!("{} {} {}", say(was), say(whys[0]), by.len())
+
+    // A header's enum is C's: zeroed, as C zeroes it, whatever its enumerators are.
+    let door: c::DoorDesc
+    let which: c::DoorSide
+    println!("{} {}", door.side as i32, which as i32)
+}

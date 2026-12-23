@@ -52,7 +52,9 @@ use self::conformance::{check_impl, check_overrides, report_duplicate_methods};
 use self::decls::function_body;
 pub(crate) use self::decls::item;
 use self::format::format_literal;
-use self::function::{default_ctor, has_default_built, warn_saved_references};
+use self::function::{
+    default_ctor, has_default_built, refuse_read_before_given, warn_saved_references,
+};
 pub(crate) use self::generics::instantiate_self;
 use self::generics::{pointee, spread, unify, value_params};
 use self::literals::{
@@ -559,6 +561,7 @@ impl<'a, 'c> Body<'a, 'c> {
         report_literals_past_type(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
         warn_saved_references(self.cx, &body, &self.ref_copies);
+        refuse_read_before_given(self.cx, &body);
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
         crate::moves::insert(&mut body, &self.cx.table);

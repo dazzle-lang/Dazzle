@@ -1494,13 +1494,15 @@ impl Worklist<'_> {
                     format!("`{tname}::{name}` builds a `{shown}` at its default, and it has none"),
                 )
                 .at(at.0, at.1, format!("`{shown}` has no default `{tname}` can build"))
-                .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
-                    format!(
-                        "`{shown}` has no public constructor taking no arguments; build each \
+                .with_help(
+                    nothing_to_start_as(self.res, &missing, &shown).unwrap_or_else(|| {
+                        format!(
+                            "`{shown}` has no public constructor taking no arguments; build each \
                      element with a constructor and add it (`push`, `insert`), or give it \
                      such a constructor (spec §6.2, §15.2)"
-                    )
-                })),
+                        )
+                    }),
+                ),
             );
             return;
         }
@@ -1544,13 +1546,15 @@ impl Worklist<'_> {
                     format!("`{name}` builds a `{shown}` at its default, and it has none here"),
                 )
                 .at(file, span, format!("`{shown}` has no default `{name}` can build"))
-                .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
-                    "a type with constructors is default-built only through one that takes no \
+                .with_help(
+                    nothing_to_start_as(self.res, &missing, &shown).unwrap_or_else(|| {
+                        "a type with constructors is default-built only through one that takes no \
                      arguments and is visible where it is built; give it one, or use a \
                      function that takes the value to put in its place, such as \
                      `replace(&mut x, value)` for `take(&mut x)` (spec §6.2, D-0141)"
-                        .to_owned()
-                })),
+                            .to_owned()
+                    }),
+                ),
             );
             return;
         }
@@ -1560,12 +1564,14 @@ impl Worklist<'_> {
                 format!("this instance builds a `{shown}` at its default, and it has none here"),
             )
             .at(b.file, local.span, format!("`{shown}` has no default this function can build"))
-            .with_help(never_null(&missing, &shown).unwrap_or_else(|| {
-                "a type with constructors is default-built only through one that takes no \
+            .with_help(nothing_to_start_as(self.res, &missing, &shown).unwrap_or_else(
+                || {
+                    "a type with constructors is default-built only through one that takes no \
                  arguments and is visible where it is built; instantiate this with another \
                  type, or give the binding a value (spec §6.2)"
-                    .to_owned()
-            })),
+                        .to_owned()
+                },
+            )),
         );
     }
 
@@ -1680,16 +1686,26 @@ fn table_body(
     dz_hir::map_body_types(body, |t| table.subst_with(t, map, self_ty))
 }
 
-/// What to do about a `shown` with no default because nothing stands for a function value or
-/// a reference that was not given; `None` for one whose constructors take arguments.
-fn never_null(missing: &NoDefault, shown: &str) -> Option<String> {
-    matches!(missing, NoDefault::NeverNull).then(|| {
-        format!(
+/// What to do about a `shown` with no default because nothing stands for a value that was not
+/// given: a function value, a reference, or an enum with no variant that is 0 (D-0192). `None`
+/// for one whose constructors take arguments.
+fn nothing_to_start_as(res: &Resolution, missing: &NoDefault, shown: &str) -> Option<String> {
+    match missing {
+        NoDefault::NeverNull => Some(format!(
             "`{shown}` is or holds a function value or a reference, which is never null; add or \
              put in a value of your own (`push`, `insert`, `replace`), or make it optional, such \
              as `(fn())?`, which starts as `none` (spec §5.4, §6.2)"
-        )
-    })
+        )),
+        NoDefault::Enum(sym) => {
+            let name = &res.symbol(*sym).name;
+            Some(format!(
+                "an enum starts as its variant that is 0, and `{name}` has none; add or put in a \
+                 value of your own (`push`, `insert`, `replace`), make it optional, `{name}?`, \
+                 which starts as `none`, or give `{name}` a variant that is 0 (spec §6.2, §7.4)"
+            ))
+        }
+        NoDefault::Struct(_) | NoDefault::Param => None,
+    }
 }
 
 /// The type parameters a body builds at their default, `construct(x)` with no value.

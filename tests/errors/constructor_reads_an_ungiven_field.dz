@@ -1,0 +1,89 @@
+// expect: DZ0590, DZ0590, DZ0590, DZ0590, DZ0590
+//
+// A function value has no default, so a constructor gives it one before anything reads it, and an
+// inherited field is given as its own is (spec §6.2, §7.3, D-0180, T-0934). Calling each of these
+// crashed.
+
+struct Button {
+    pub on_click: fn()
+}
+
+struct Labelled : Button {
+    pub width: i32
+
+    pub Labelled(width: i32) {
+        self.width = width
+    }
+}
+
+struct Calls {
+    pub on_click: fn()
+
+    pub Calls(f: fn()) {
+        self.on_click()
+        on_click = f
+    }
+}
+
+struct CallsAMethod {
+    pub on_click: fn()
+
+    pub CallsAMethod(f: fn()) {
+        if true {
+            self.click()
+        }
+        self.on_click = f
+    }
+
+    pub fn click(&self) {
+        self.on_click()
+    }
+}
+
+struct Copies {
+    pub on_click: fn()
+    pub other:    fn()
+
+    pub Copies(f: fn()) {
+        self.other = self.on_click
+        self.on_click = f
+    }
+}
+
+// What a branch assigns is not assigned after it.
+struct InABranch {
+    pub on_click: fn()
+
+    pub InABranch(f: fn(), early: bool) {
+        if early {
+            self.on_click = f
+            self.on_click()
+        }
+        self.on_click()
+        self.on_click = f
+    }
+}
+
+struct Given {
+    pub count:    i32
+    pub on_click: fn()
+
+    pub Given(f: fn()) {
+        self.count = 1
+        if self.count > 0 {
+            self.on_click = f
+            self.click()
+        }
+        self.count += self.count
+        self.on_click = f
+        self.click()
+    }
+
+    pub fn click(&self) {
+        self.on_click()
+    }
+}
+
+fn main() {
+    println!("{}", 1)
+}

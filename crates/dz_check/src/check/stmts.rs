@@ -49,6 +49,20 @@ impl Body<'_, '_> {
             crate::NoDefault::Struct(s) => s,
             // Judged for each instance.
             crate::NoDefault::Param => return,
+            crate::NoDefault::Enum(s) => {
+                let (shown, name) = (self.cx.name_of(d), self.cx.res.symbol(s).name.clone());
+                return self.cx.error_help(
+                    codes::NO_DEFAULT_TO_BUILD,
+                    at,
+                    format!("`{shown}` has no default to build here"),
+                    "declared with no value",
+                    format!(
+                        "an enum starts as its variant that is 0, and `{name}` has none: give the \
+                         binding a value, `let x = …`, make it optional, `{name}?`, which starts \
+                         as `none`, or give `{name}` a variant that is 0 (spec §6.2, §7.4)"
+                    ),
+                );
+            }
             crate::NoDefault::NeverNull => {
                 let shown = self.cx.name_of(d);
                 return self.cx.error_help(

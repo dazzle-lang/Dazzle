@@ -1,0 +1,24 @@
+// expect: DZ0590, DZ0590, DZ0590
+//
+// Generic code that builds its `T` at the default, given an enum with no variant that is 0 (spec
+// §6.2, §7.4, D-0192): `replace` puts a value in the place instead.
+
+enum Failure : u32 {
+    Short = 1
+    Long
+}
+
+fn make<T>() -> T {
+    let x: T
+    return x
+}
+
+fn main() {
+    let mut why = Failure::Long
+    let _was = replace(&mut why, Failure::Short)
+    let _taken = take(&mut why)
+    let mut whys = List<Failure>()
+    whys.resize(3)
+    let _made = make<Failure>()
+    let _none = make<Failure?>()
+}

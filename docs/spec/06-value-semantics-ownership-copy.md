@@ -57,7 +57,8 @@ let v: Vec3          // all fields at defaults: x, y and z are 0
 **A field's default** is its `= expr` initialiser if it has one, and otherwise the zero value
 of its type. Defaults are evaluated in declaration order. A function value has no zero value
 (§5.4), so what holds one has no default unless the field declares its own, `= nothing`, or is
-optional, `(fn())?`. (D-0180) A reference has none either, so a view struct holding one has no
+optional, `(fn())?`. (D-0180) An enum's is its variant that is 0, and one with no such variant
+has no default either (§7.4). (D-0192) A reference has none either, so a view struct holding one has no
 defaults: it is built by a literal or a constructor, which binds the reference first (§6.7).
 
 **`let f: File` is legal only if `File` has a default where it is written**, as in C++
@@ -69,6 +70,7 @@ defaults: it is built by a literal or a constructor, which binds the reference f
 - A type without constructors needs a default for each field: its declared one, or its
   type's, judged from the type that declares the field.
 - An array or a tuple needs one for each element.
+- An enum needs a variant that is 0 (§7.4).
 - `Box`, `Rc` and `Weak` default to `null` (§14.5).
 
 **A value built at its default, of a type with constructors, is built by the constructor that
@@ -85,7 +87,8 @@ argument with no default there is `DZ0590` at that `let`, naming the instance.
 
 **A constructor gives every field a value.** At its top level, before any `return`, it must
 assign each field that has no declared default and whose type has no default there, a field
-of a type parameter included (`DZ0590`).
+of a type parameter included, and one inherited from a base with no constructor (`DZ0590`).
+Until it has, nothing may read that field, and no method of `self` be called (`DZ0590`).
 
 This is why `clone` is safe to write: it always runs on a value at its defaults, so an early
 `return` out of it leaves a valid empty value, not a half-built one.

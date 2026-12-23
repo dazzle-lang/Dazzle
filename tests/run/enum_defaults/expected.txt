@@ -1,0 +1,6 @@
+Left Now 0
+long short true Left
+short 2
+waiting
+long short 1
+0 0
