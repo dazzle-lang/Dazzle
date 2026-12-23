@@ -446,6 +446,21 @@ def tcc_bitfields(src):
     path.write_text(text.replace(line, fixed), encoding="utf-8", newline="\n")
 
 
+def tcc_stack_args(src):
+    """Another, on x86-64 Linux: a struct aligned past 16 bytes and passed by value arrives as it
+    was sent. The function rounded where it looks for one up to its alignment, and its caller,
+    which aligns the stack to 16, put it at the next 16, so every field was read from beside it
+    (T-0982)."""
+    path = src / "x86_64-gen.c"
+    text = path.read_text(encoding="utf-8")
+    line = "        *palign = (align + 7) & ~7;\n"
+    if text.count(line) != 1:
+        sys.exit("error: x86_64-gen.c has no argument to align (tools/release.py, tcc_stack_args)")
+    note = "        /* Changed for Dazzle: the caller aligns the stack to 16 and no further. */\n"
+    fixed = f"{line}{note}        if (*palign > 16)\n            *palign = 16;\n"
+    path.write_text(text.replace(line, fixed), encoding="utf-8", newline="\n")
+
+
 def cmd_tcc(args):
     """Builds TinyCC at TCC_COMMIT into `<out>/lib/tcc/`, laid out as `dz` looks for it
     (`toolchain::bundled_tcc`) and as TCC finds its own files when `dz` passes it `-B`: on
@@ -505,6 +520,7 @@ def cmd_tcc(args):
                 check=True,
             )
     else:
+        tcc_stack_args(src)
         subprocess.run(["./configure", *tcc_configure_args(args.target)], cwd=src, check=True)
         jobs = f"-j{os.cpu_count() or 2}"
         subprocess.run(["make", jobs, "tcc", "libtcc1.a"], cwd=src, check=True)
@@ -520,7 +536,10 @@ def cmd_tcc(args):
         "(the project's own repository is https://repo.or.cz/tinycc.git).\n"
         + ("Changed for Dazzle: in struct_layout, in tccgen.c, a bool bit-field counts as an\n"
            "8-bit one under -mms-bitfields; tcc_bitfields in Dazzle's tools/release.py makes the\n"
-           "change.\n" if is_windows(args.target) else "") +
+           "change.\n" if is_windows(args.target) else
+           "Changed for Dazzle: in classify_x86_64_arg, in x86_64-gen.c, an argument on the stack\n"
+           "is aligned to 16 bytes at the most; tcc_stack_args in Dazzle's tools/release.py makes\n"
+           "the change.\n") +
         "It is a program of its own, which dz runs; replacing it with another build of TinyCC\n"
         "is replacing the files in lib/tcc/.\n\n" + licence
     )
