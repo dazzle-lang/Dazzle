@@ -3542,6 +3542,39 @@ impl<'g, 'a> Lower<'g, 'a> {
                     .collect();
                 Expr::Compound(c, vals)
             }
+            // A `[2]i32` where a `[2]i32?` is wanted: element by element (T-0920).
+            Ty::Array { len, elem }
+                if matches!(from, Ty::Array { len: given, .. } if given == len)
+                    && self.g.mangle(from) != self.g.mangle(to) =>
+            {
+                let Ty::Array { elem: given, .. } = from else { unreachable!() };
+                let t = if v.is_simple() { v } else { self.temp_of(from, v) };
+                let (out, i) = (self.fresh("conv"), self.fresh("i"));
+                let ty = self.g.c_ty(to);
+                // None to convert: GCC warns of a loop below zero.
+                if *len == 0 {
+                    return Expr::Compound(ty, vec![Expr::raw("{  }")]);
+                }
+                self.push(Stmt::Decl { ty, name: out.clone(), init: None });
+                let at = |a: Expr| Expr::raw(format!("{}[{i}]", a.field("v").text()));
+                let body = self.nested(|l| {
+                    let value = l.coerce(at(t.clone()), given, elem);
+                    l.push(Stmt::Assign { place: at(Expr::raw(out.clone())), op: "=", value });
+                });
+                self.push(Stmt::For {
+                    init: Box::new(Stmt::Decl {
+                        ty: "size_t".into(),
+                        name: i.clone(),
+                        init: Some(Expr::raw("0")),
+                    }),
+                    cond: Expr::binary("<", Expr::raw(i.clone()), Expr::raw(format!("{len}"))),
+                    step: Expr::raw(format!("{i}++")),
+                    body,
+                    brk: None,
+                    cont: None,
+                });
+                Expr::raw(out)
+            }
             // A reference read where the optional it refers to is wanted, `let x = xs[i]` on a
             // `List<T?>`: the value, not the reference wrapped as the next arm would (T-0729).
             Ty::Optional(_)

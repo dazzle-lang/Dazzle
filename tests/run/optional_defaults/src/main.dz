@@ -15,6 +15,20 @@ static WORD: (const &str)? = "static"
 
 static MISSING: i32? = none
 
+const NUMBERS: [2]i32 = [1, 2]
+
+const NAMES: [2]const &str = ["a", "b"]
+
+/// An array of `T` where one of `T?` is wanted, converted element by element (T-0920).
+const NUMBERS_MAYBE: [2]i32? = NUMBERS
+
+static NAMES_MAYBE: [2](const &str)? = NAMES
+
+struct Arrays {
+    pub flat: [2]i32? = NUMBERS
+    pub deep: [2][2]i32? = [NUMBERS, NUMBERS]
+}
+
 struct Shape {
     pub sides: i32
 
@@ -106,6 +120,42 @@ impl Counter for Point {
     }
 }
 
+fn total(a: [2]i32?) -> i32 {
+    return (a[0] or 0) + (a[1] or 0)
+}
+
+fn handed_back() -> [2]i32? {
+    let xs = [5, 6]
+    return xs
+}
+
+#[main_thread]
+fn arrays() {
+    let xs = [3, 4]
+    let a: [2]i32? = xs
+    println!("{} {}", a[0] or 0, a[1] or 0)
+    println!("{} {} {}", total(xs), total(NUMBERS), handed_back()[1] or 0)
+    let s = Arrays{}
+    println!("{} {} {}", s.flat[1] or 0, s.deep[1][0] or 0, NUMBERS_MAYBE[1] or 0)
+    println!("{}", NAMES_MAYBE[1] or "none")
+
+    let words = [String("x"), String("y")]
+    let mut owned: [2]String? = words
+    println!("{}", owned[1].clone() or String("none"))
+    owned[0] = none
+    println!("{}", owned[0].clone() or String("none"))
+
+    let pairs = [(1, 2), (3, 4)]
+    let parts: [2](i32?, i32) = pairs
+    println!("{} {}", parts[1].0 or 0, parts[1].1)
+    let nothing: [0]i32 = []
+    let still: [0]i32? = nothing
+    println!("{}", still.len)
+    let mut later: [2]i32?
+    later = xs
+    println!("{}", later[0] or 0)
+}
+
 fn main() {
     let s = Settings{}
     println!("{} {} {}", s.width or 0, s.small or 0, s.ratio or 0.0)
@@ -140,4 +190,5 @@ fn main() {
 
     println!("{} {} {} {}", LIMIT or 0, NAME or "", PAIR.0 or 0, PAIR.1)
     println!("{} {} {}", START or 0, WORD or "", MISSING or -2)
+    arrays()
 }

@@ -126,6 +126,7 @@ pub fn converts(to: &Ty, from: &Ty) -> bool {
     match (to, from) {
         _ if makes_slice(to, from) => true,
         (Ty::Tuple(to), Ty::Tuple(from)) => to.iter().zip(from).any(|(t, f)| converts(t, f)),
+        (Ty::Array { elem: to, .. }, Ty::Array { elem: from, .. }) => converts(to, from),
         (Ty::Optional(to), Ty::Optional(from)) => converts(to, from),
         (Ty::Optional(_), _) => true,
         (Ty::Named { .. }, Ty::Named { .. }) => to != from,

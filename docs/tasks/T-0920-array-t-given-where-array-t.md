@@ -2,7 +2,7 @@
 id: T-0920
 title: An array of T given where an array of T? is wanted does not build
 milestone: M5
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-22
@@ -24,3 +24,11 @@ converted too. Test in `tests/run/optional_defaults`.
 
 - `crates/dz_c/src/lower.rs`: `coerce`
 - `crates/dz_check/src/lift.rs`: `converts`
+
+## Done (2026-12-23)
+
+`coerce` in `crates/dz_c/src/lower.rs` has an arm for an array wanted with another element type: a
+new array filled by a loop, each element converted as it would be alone, so an array of arrays or
+of tuples is too. `lift::converts` answers for one, so a constant, a static, a field's default and a
+parameter's are converted where they are declared.
+Test: `tests/run/optional_defaults`.
