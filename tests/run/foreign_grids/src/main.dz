@@ -1,0 +1,45 @@
+// Arrays of more than one dimension across the C boundary (T-0955, T-0968, spec §15.2): each
+// goes by reference, read only where the header says `const`, however many arrays down.
+fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+fn thrice(x: i32) -> i32 {
+    return x * 3
+}
+
+fn main() {
+    let mut m: [4][4]f32
+    c::ident(&mut m)
+    println!("{} {}", m[2][2], m[2][1])
+    c::scale(&mut m, 2.5)
+    // A `let` and a `&`, where the header reads only.
+    let fixed = m
+    println!("{} {}", c::trace(&fixed), c::trace_mat(&fixed))
+
+    let mut deep: [2][3][4]i32
+    deep[1][2][3] = 24
+    println!("{}", c::cube(&deep))
+
+    unsafe {
+        c::put(&mut m[1], 3, 7.5)
+        println!("{} {}", m[1][3], c::row(&m[1], 3))
+    }
+
+    let mut fs: [2]fn(i32) -> i32 = [twice, thrice]
+    println!("{} {}", c::call_one(&mut fs, 7), c::call_raw(&mut fs, 7))
+
+    let mut g: c::Grid
+    g.m[3][3] = 9.0
+    println!("{} {}", c::corner(&g), g.k[1][1])
+
+    let mut two: [2][2]f32
+    cc::ccg::ident(&mut two)
+    println!("{}", cc::ccg::trace(&two))
+    unsafe {
+        println!("{}", cc::ccg::dflt(&mut two[0]))
+    }
+    let board = cc::ccg::Board()
+    let by: [2][2]i32 = [[1, 10], [100, 1000]]
+    println!("{}", board.sum(&by))
+}

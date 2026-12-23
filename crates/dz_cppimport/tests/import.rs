@@ -1535,3 +1535,23 @@ fn an_import_keeps_the_defines_its_headers_mention() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The `const` of `const float m[4][4]` is its `float`'s, under both arrays (T-0968): nothing may
+/// be written through the parameter, the field or the variable. Without it, all may.
+#[test]
+fn const_is_seen_through_every_array() {
+    let header = "#pragma once
+struct Grid { const int fixed[2][2]; int free[2][2]; };
+extern \"C\" {
+float sum(const float m[4][4]);
+void clear(float m[4][4]);
+}
+";
+    let Some(h) = import_text("t0968", "grids.hpp", header) else { return };
+    let param = |name: &str| match &h.decl(name).unwrap().kind {
+        DeclKind::Fn { params, .. } => params[0].ty.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(param("sum"), CType::Ref { mutable: false, .. }), "{:?}", param("sum"));
+    assert!(matches!(param("clear"), CType::Ref { mutable: true, .. }), "{:?}", param("clear"));
+}

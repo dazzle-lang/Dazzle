@@ -1,0 +1,26 @@
+[module]
+name    = "foreign_grids"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "grids" }
+cc  = { cpp = "ccgrids" }
+
+[build]
+output = "executable"
+
+# Arrays of arrays, from a C header and a C++ one (spec §15.2, T-0955, T-0968).
+[cpp.libs.grids]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["grids.h"]
+keeps        = []
+thread_safe  = true
+
+[cpp.libs.ccgrids]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["ccgrids.hpp"]
+keeps        = []
+thread_safe  = true

@@ -2600,7 +2600,7 @@ impl Walker {
             let name = string(clang_getCursorSpelling(v));
             let full = format!("{owner}::{name}");
             let t = clang_getCursorType(v);
-            if clang_isConstQualifiedType(t) == 0 {
+            if !read_only(t) {
                 self.skip(
                     full,
                     vloc,
@@ -2649,7 +2649,7 @@ impl Walker {
     unsafe fn variable(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let t = clang_getCursorType(c);
-        let constant = clang_isConstQualifiedType(t) != 0;
+        let constant = read_only(t);
         if constant {
             if let Some((ty, value)) = self.constant(c) {
                 // `extern const int N;` and then `const int N = 4;`: one constant.
@@ -2707,7 +2707,6 @@ impl Walker {
             }
             let param_ty = clang_getCursorType(p);
             let array = self.array_parameter(param_ty);
-            let is_array = array.is_some();
             let (ty, c_cast) = match array {
                 Some(found) => found,
                 None => (self.map_type(param_ty), self.mismatched_spelling(param_ty)),
@@ -2718,12 +2717,13 @@ impl Walker {
                 return None;
             }
             // A default argument is an expression below the parameter; its type is not
-            // (spec §15.2). Nor is an array's length, `float rgb[3]`, the first one below it.
+            // (spec §15.2). Nor is an array's length, `float rgb[3]`, which is an expression
+            // below it too, one for each dimension written.
             let exprs = children(p)
                 .into_iter()
                 .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
                 .count();
-            let has_default = exprs > usize::from(is_array);
+            let has_default = exprs > lengths_written(param_ty);
             let nonnull = matches!(ty, CType::Ptr { .. } | CType::CStr)
                 && (nonnull[i as usize] || nonnull_param(p));
             params.push(Param { name: pname, ty, c_cast, has_default, nonnull });
@@ -2748,12 +2748,12 @@ impl Walker {
             }
         };
         let elem = clang_getArrayElementType(t);
-        let mutable = clang_isConstQualifiedType(elem) == 0;
+        let mutable = !read_only(t);
         let ty = match self.map_type(t) {
             CType::Unsupported(w) => CType::Unsupported(w),
             array => CType::Ref { mutable, referent: Box::new(array) },
         };
-        Some((ty, Some(format!("{} *", spelling(elem)))))
+        Some((ty, Some(pointer_to(elem))))
     }
 
     /// One record's members. An anonymous `union { … };` or `struct { … };` written inside
@@ -2836,9 +2836,7 @@ impl Walker {
                 );
                 continue;
             }
-            let read_only = clang_isConstQualifiedType(fty) != 0
-                || (fty.kind == CXType_ConstantArray
-                    && clang_isConstQualifiedType(clang_getArrayElementType(fty)) != 0);
+            let read_only = read_only(fty);
             match self.map_type(clang_getCursorType(f)) {
                 ty if refused(&ty, Place::Field).is_some() => {
                     let reason = refused(&ty, Place::Field).unwrap_or_default();
@@ -3042,6 +3040,10 @@ impl Walker {
             {
                 return Some(spelling(t));
             }
+        }
+        // `float (*m)[4]`: Dazzle's array is a struct in C, whose pointer is another (T-0955).
+        if signature.kind == CXType_ConstantArray {
+            return Some(spelling(t));
         }
         // `const char *` is `cstr`, which is that type already.
         if clang_isConstQualifiedType(pointee) != 0
@@ -3479,7 +3481,7 @@ impl Walker {
             CXType_Double => CType::Float { bits: 64 },
             CXType_Pointer => {
                 let pointee = clang_getPointeeType(t);
-                let mutable = clang_isConstQualifiedType(pointee) == 0;
+                let mutable = !read_only(pointee);
                 let canonical = clang_getCanonicalType(pointee);
                 match canonical.kind {
                     CXType_Char_S | CXType_Char_U if !mutable => CType::CStr,
@@ -3521,7 +3523,7 @@ impl Walker {
             // move, and §6.4 spells a move its own way, so it is left out.
             CXType_LValueReference => {
                 let referent = clang_getPointeeType(t);
-                let mutable = clang_isConstQualifiedType(referent) == 0;
+                let mutable = !read_only(referent);
                 match self.map_type(referent) {
                     // A standard library type by reference is one by value (D-0147).
                     CType::Std(x) => CType::Std(x),
@@ -3951,6 +3953,63 @@ fn size_type(name: &str) -> Option<CType> {
 
 unsafe fn spelling(t: CXType) -> String {
     string(clang_getTypeSpelling(t))
+}
+
+/// Whether C lets nothing be written through a `t`: it is `const`, or an array of what is. The
+/// `const` of `const float m[4][4]` is its `float`'s, two arrays down (T-0968).
+unsafe fn read_only(t: CXType) -> bool {
+    let mut t = t;
+    loop {
+        let canonical = clang_getCanonicalType(t);
+        if clang_isConstQualifiedType(t) != 0 || clang_isConstQualifiedType(canonical) != 0 {
+            return true;
+        }
+        if !matches!(canonical.kind, CXType_ConstantArray | CXType_IncompleteArray) {
+            return false;
+        }
+        t = clang_getArrayElementType(canonical);
+    }
+}
+
+/// How many array lengths are written out in a parameter of type `t`: 2 in `float m[4][4]`, 1 in
+/// `float (*m)[4]` and `int (&a)[4]`, and none in `mat4 m`.
+unsafe fn lengths_written(t: CXType) -> usize {
+    match t.kind {
+        CXType_ConstantArray => 1 + lengths_written(clang_getArrayElementType(t)),
+        CXType_IncompleteArray => lengths_written(clang_getArrayElementType(t)),
+        CXType_Pointer | CXType_LValueReference | CXType_RValueReference => {
+            let pointee = clang_getPointeeType(t);
+            // The parentheses of `(*m)[4]` are a type libclang has no kind for.
+            let inner = clang_getCanonicalType(pointee);
+            let parens = pointee.kind == CXType_Unexposed && inner.kind == CXType_ConstantArray;
+            lengths_written(if parens { inner } else { pointee })
+        }
+        _ => 0,
+    }
+}
+
+/// A pointer to `t`, as C writes it.
+unsafe fn pointer_to(t: CXType) -> String {
+    pointer_spelling(&spelling(t))
+}
+
+/// A pointer to the type spelled `t`: the `*` goes where its declarator has the name, inside
+/// what an array or a function pointer puts around it (T-0955).
+fn pointer_spelling(t: &str) -> String {
+    if let Some(mut at) = t.find("(*") {
+        at += 2;
+        // A function giving a function pointer: the name is in the innermost.
+        while t[at..].starts_with("(*") {
+            at += 2;
+        }
+        let star = if t[at..].starts_with('[') { "(*)" } else { "*" };
+        return format!("{}{star}{}", &t[..at], &t[at..]);
+    }
+    match t.find('[') {
+        // `std::array<int[2]>`'s is inside its arguments, and is no array of its own.
+        Some(at) if t.ends_with(']') => format!("{} (*){}", t[..at].trim_end(), &t[at..]),
+        _ => format!("{t} *"),
+    }
 }
 
 /// The documentation comment above a declaration, with its markers taken off.
