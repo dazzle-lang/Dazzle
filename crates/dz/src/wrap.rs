@@ -6,11 +6,11 @@
 //! They are kept in the project's `build/wrap/`, in a folder named for the module, the compiler
 //! and its flags, so calling a function the program never called before compiles nothing, nor do
 //! its tests after it; an object is compiled again only when its text or a header it read
-//! changed (`native::up_to_date`). The link takes the objects
-//! of the wrappers the C names, so a declaration the library never defines (ImGui's demo
-//! window, from a source the recipe leaves out) costs nothing until it is called. That is why
-//! each has an object of its own: no linker leaves out one wrapper of an object whose others
-//! it needs, and one that calls what is not defined fails the link.
+//! changed (`native::up_to_date`), which one stamp says of a whole folder (`checked.rs`). The
+//! link takes the objects of the wrappers the C names, so a declaration the library never
+//! defines (ImGui's demo window, from a source the recipe leaves out) costs nothing until it is
+//! called. That is why each has an object of its own: no linker leaves out one wrapper of an
+//! object whose others it needs, and one that calls what is not defined fails the link.
 //!
 //! What every wrapper of a header reads first, the library's headers, is compiled once for
 //! them all ([`Shared`], T-0765): parsed for each, it was nearly all of what a wrapper cost.
@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use dz_project::Workspace;
 
+use crate::checked::Folder;
 use crate::native::fnv1a;
 
 /// One wrapper to compile.
@@ -142,8 +143,8 @@ pub fn build(
     let tool = crate::fresh::tool_line(cc).unwrap_or_default();
     let ext = object_ext(cc);
 
-    // Every unit, then one check of them all: their stamps name the same headers, which are
-    // looked up once (T-0756), and read on every core.
+    // Every unit, then one check of them all: they read the same headers, which are looked up
+    // once (T-0756).
     struct Unit<'a> {
         module: &'a str,
         source: PathBuf,
@@ -154,6 +155,7 @@ pub fn build(
         of: usize,
     }
     struct Prelude {
+        dir: PathBuf,
         flags: Arc<Vec<String>>,
         header: PathBuf,
         text: String,
@@ -190,26 +192,61 @@ pub fn build(
                 of: preludes.len(),
             });
         }
-        preludes.push(Prelude { flags, header: dir.join(prelude), text: wrappers.prelude });
+        let header = dir.join(prelude);
+        preludes.push(Prelude { dir, flags, header, text: wrappers.prelude });
     }
     let lookups = crate::native::Lookups::default();
-    let paths: Vec<PathBuf> = units.iter().map(|u| u.object.clone()).collect();
-    let fresh = crate::native::all_up_to_date(&paths, &lookups);
+    // What each folder's stamp says, and for what it does not, the objects' own (T-0758), which
+    // are then in the folder's for the next build. An object goes before a failure to make it.
+    let mut names: Vec<HashSet<String>> = preludes.iter().map(|_| HashSet::new()).collect();
+    for unit in &units {
+        for path in [unit.object.clone(), failure_of(&unit.object)] {
+            names[unit.of].extend(path.file_name().map(|n| n.to_string_lossy().into_owned()));
+        }
+    }
+    let mut folders: Vec<Folder> = std::thread::scope(|scope| {
+        let opened: Vec<_> = (preludes.iter().zip(&names))
+            .map(|(p, names)| scope.spawn(|| Folder::open(&p.dir, names, &lookups)))
+            .collect();
+        opened
+            .into_iter()
+            .map(|f| f.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    let told = |unit: &Unit| {
+        let (folder, failure) = (&folders[unit.of], failure_of(&unit.object));
+        folder.holds(&unit.object) || folder.holds(&failure) && !folder.has(&unit.object)
+    };
+    let own: Vec<bool> = units.iter().map(|u| !told(u)).collect();
+    let paths: Vec<PathBuf> =
+        units.iter().zip(&own).filter(|(_, own)| **own).map(|(u, _)| u.object.clone()).collect();
+    let mut stamps = crate::native::all_current(&paths, &lookups).into_iter();
 
     let mut objects = Vec::new();
     let mut jobs: Vec<Vec<Job>> = preludes.iter().map(|_| Vec::new()).collect();
-    for (unit, fresh) in units.into_iter().zip(fresh) {
+    let mut refused = None;
+    for (unit, own) in units.into_iter().zip(own) {
         if unit.calls {
             objects.push((unit.module.to_owned(), unit.object.clone()));
         }
-        if fresh {
+        let folder = &mut folders[unit.of];
+        if own {
+            if let Some(stamp) = stamps.next().flatten() {
+                folder.add(&unit.object, &unit.source, &stamp);
+                continue;
+            }
+        } else if folder.holds(&unit.object) {
             continue;
         }
         let failure = failure_of(&unit.object);
-        if crate::native::up_to_date_in(&failure, &lookups) {
-            if unit.calls {
+        let failed = !own || {
+            let stamp = crate::native::current_in(&failure, &lookups);
+            stamp.map(|s| folder.add(&failure, &unit.source, &s)).is_some()
+        };
+        if failed {
+            if unit.calls && refused.is_none() {
                 let said = std::fs::read_to_string(&failure).unwrap_or_default();
-                return Err(not_compiled(&unit.source, unit.module, &said));
+                refused = Some(not_compiled(&unit.source, unit.module, &said));
             }
             continue;
         }
@@ -223,6 +260,10 @@ pub fn build(
             flags: preludes[unit.of].flags.clone(),
             shared: None,
         });
+    }
+    folders.iter().for_each(Folder::save);
+    if let Some(said) = refused {
+        return Err(said);
     }
     let gcc = jobs.iter().any(|j| j.len() >= WORTH_SHARING) && crate::build::is_gcc(cc);
     for (prelude, jobs) in preludes.iter().zip(&jobs) {

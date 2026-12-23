@@ -210,6 +210,17 @@ fn many_wrappers_share_one_compiled_header() {
     assert_eq!(of(&first, "-failed.txt"), 1, "{first:?}");
     assert_eq!(of(&first, ".gch") + of(&first, ".tmp"), 0, "left behind: {first:?}");
 
+    // As if written a while ago, so that their times are trusted from the next build on.
+    let folder = std::fs::read_dir(project.dir.join("build/wrap")).unwrap().next().unwrap();
+    let folder = folder.unwrap().path();
+    let compiled = first.keys().filter(|f| !f.ends_with(".stamp")).map(|f| folder.join(f));
+    for file in compiled.chain([project.dir.join("vendor/lib.hpp")]) {
+        let earlier = modified(&file) - std::time::Duration::from_secs(100);
+        let file = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        file.set_modified(earlier).unwrap();
+    }
+    let first = cached();
+
     // A function called for the first time compiles nothing (spec §15.6).
     let main = project.dir.join("src/main.dz");
     let text = std::fs::read_to_string(&main).unwrap();
@@ -221,7 +232,22 @@ fn many_wrappers_share_one_compiled_header() {
             .filter(|(f, _)| f.ends_with(".o") || f.ends_with(".obj"))
             .collect::<Vec<_>>()
     };
-    assert_eq!(objects_of(first), objects_of(cached()), "a wrapper was compiled again");
+    let second = cached();
+    assert_eq!(objects_of(first), objects_of(second.clone()), "a wrapper was compiled again");
+
+    // T-0758: that build left one stamp for the folder, and the next asks no object's own. But
+    // `cl.exe`'s say which compiled header to link with each.
+    assert!(second.contains_key("checked"), "{second:?}");
+    if of(&second, ".obj") == 0 {
+        for stamp in second.keys().filter(|f| f.ends_with(".stamp")) {
+            std::fs::remove_file(folder.join(stamp)).unwrap();
+        }
+        std::fs::write(&main, text.replace("step7", "step8")).unwrap();
+        assert_eq!(project.run().unwrap(), "4 104 110");
+        assert_eq!(of(&cached(), ".stamp"), 0, "a wrapper was compiled again");
+        assert_eq!(objects_of(second), objects_of(cached()), "a wrapper was compiled again");
+        std::fs::write(&main, text.replace("step7", "step9")).unwrap();
+    }
 
     project.edit("lib.hpp", "+ 100 +", "+ 500 +");
     assert_eq!(project.run().unwrap(), "4 504 511", "the header changed");

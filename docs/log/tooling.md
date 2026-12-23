@@ -4708,3 +4708,14 @@ DLLs: 1.65 s, and 1.25 s after this. The build stamp was a third of it, 0.52 s, 
   apart, which is the wrapper's own source. Little of the time was there: opening some 800 files is
   what is left of both.
 - **A cached import's files are asked of Windows once**, a folder at a time, not twice each.
+
+## One stamp for a folder of wrappers (T-0758; 2026-12-23)
+
+An edit's build opened the stamp of every C++ wrapper twice, some 800 files for the ImGui example, to
+read the same 228 headers in each. A folder has one now, `build/wrap/<module>-<key>/checked`: the
+headers, and each object by its size and time. The edit's build went from 1.27 s to 1.11 s.
+
+It is written by the build that checked the objects' own stamps, which stay, and are asked again
+once a header changes. They are written one by one as the wrappers compile, so a build that is
+stopped keeps what it did. The folder's needs no deleting when an object is compiled again: it says
+what one object, by its size and time, was compiled from, and the new one is another.

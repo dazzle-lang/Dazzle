@@ -110,8 +110,20 @@ Items 1 and 2; 3 to 6 are still to do, and the task stays open for them.
 | library DLLs and link | 93 ms |
 | build stamp | 194 ms, 80 of it opening the same stamps |
 
-Still to do: 3, one stamp per wrapper folder (~0.15 s); 4 and 5 only matter with clang, which a
-release build or `--cc` uses.
+- **3. One stamp per wrapper folder**, later on 2026-12-23: `checked`, in the folder, lists the
+  files its wrappers read and each object by size and time, so an edit's build opens four files
+  in place of some 800 (`crates/dz/src/checked.rs`). The objects' own stamps are still written as
+  they compile, and asked once a header has changed. With `cl.exe` those of the wrappers a program
+  calls are still read, for the compiled header to link with each. On the same example and PC, two
+  runs of eight edits with each `dz`, in turns:
+
+| | Before | After |
+|---|---|---|
+| the whole build | 1,262 and 1,268 ms | 1,108 and 1,111 ms |
+| C libraries | 146 and 142 ms | 89 and 89 ms |
+| build stamp | 180 and 184 ms | 126 and 128 ms |
+
+Still to do: 4 and 5, which only matter with clang, as a release build or `--cc` uses.
 
 
 ## Where the code is
@@ -120,7 +132,7 @@ release build or `--cc` uses.
 |---|---|
 | the CMake builds' key, the tree walk, the `--version` runs | `crates/dz/src/native.rs` `build_cmake_libraries`, `tree_hash` |
 | the build stamp, its tree walk and its hashing | `crates/dz/src/fresh.rs` `try_write`, `tree_signature` |
-| the wrappers' stamps and their check | `crates/dz/src/wrap.rs` `build`; `crates/dz/src/native.rs` `Lookups`, `all_up_to_date` |
+| the wrappers' stamps and their check | `crates/dz/src/checked.rs` (a folder's); `crates/dz/src/wrap.rs` `build`; `crates/dz/src/native.rs` `Lookups`, `all_current` (an object's own) |
 | the link | `crates/dz/src/cbuild.rs` `link_with`; the response file in `crates/dz/src/toolchain.rs` |
 | what each phase is timed as | `crates/dz/src/cbuild.rs`, `crates/dz_driver/src/lib.rs` (`--timings`) |
 | files carried beside the program | T-0716 |

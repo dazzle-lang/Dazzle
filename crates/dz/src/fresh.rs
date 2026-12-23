@@ -244,7 +244,12 @@ fn try_write(
     // headers, and a line already taken is passed over unread: parsing ImGui's again and
     // again was 0.4 s of every build on Windows (T-0758).
     let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for part in parts {
+    // A folder's stamp says it of all the wrappers in it, but for those just compiled.
+    let (lists, told) = crate::checked::inputs_of(parts);
+    for input in stamp_inputs(&lists.concat())? {
+        inputs.entry(input.path.clone()).or_insert(input);
+    }
+    for part in parts.iter().filter(|p| !told.contains(*p)) {
         let part = part.as_path();
         if !part.is_file() {
             continue;

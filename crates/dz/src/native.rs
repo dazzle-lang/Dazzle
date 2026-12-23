@@ -339,7 +339,7 @@ pub(crate) fn stamp_inputs(stamp: &str) -> Option<Vec<Input>> {
 const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The time a file must be older than for a stamp written at `written` to trust its time.
-fn settled_before(written: std::time::SystemTime) -> u128 {
+pub(crate) fn settled_before(written: std::time::SystemTime) -> u128 {
     nanos(written).map_or(0, |w| w.saturating_sub(SETTLED.as_nanos()))
 }
 
@@ -379,7 +379,7 @@ impl Lookups {
     /// those times if so, since a stamp written long enough after it can trust them all. The
     /// wrappers of a library list the same headers, the first line of each apart, which is its
     /// own source, so one answer does for them all (T-0758).
-    fn settled(&self, lines: &str) -> Option<u128> {
+    pub(crate) fn settled(&self, lines: &str) -> Option<u128> {
         if let Some(seen) = self.lists.read().unwrap_or_else(|e| e.into_inner()).get(lines) {
             return *seen;
         }
@@ -416,18 +416,16 @@ impl Lookups {
     }
 }
 
-/// [`up_to_date_in`] for each of `objects`, in order, checked on as many threads as there
-/// are cores: reading the stamps is what is left once each file is looked up once.
-pub(crate) fn all_up_to_date(objects: &[PathBuf], lookups: &Lookups) -> Vec<bool> {
+/// [`current_in`] for each of `objects`, in order, checked on as many threads as there are
+/// cores: reading the stamps is what is left once each file is looked up once.
+pub(crate) fn all_current(objects: &[PathBuf], lookups: &Lookups) -> Vec<Option<String>> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let chunk = objects.len().div_ceil(threads).max(1);
     std::thread::scope(|scope| {
         let checks: Vec<_> = objects
             .chunks(chunk)
             .map(|some| {
-                scope.spawn(move || {
-                    some.iter().map(|o| up_to_date_in(o, lookups)).collect::<Vec<bool>>()
-                })
+                scope.spawn(move || some.iter().map(|o| current_in(o, lookups)).collect::<Vec<_>>())
             })
             .collect();
         checks
@@ -439,30 +437,31 @@ pub(crate) fn all_up_to_date(objects: &[PathBuf], lookups: &Lookups) -> Vec<bool
 
 /// [`up_to_date`], looking files up through `lookups`.
 pub(crate) fn up_to_date_in(object: &Path, lookups: &Lookups) -> bool {
+    current_in(object, lookups).is_some()
+}
+
+/// What the stamp of `object` says, if it is up to date.
+pub(crate) fn current_in(object: &Path, lookups: &Lookups) -> Option<String> {
     if !object.exists() {
-        return false;
+        return None;
     }
     let stamp_path = object.with_extension("stamp");
-    let Ok(stamp) = std::fs::read_to_string(&stamp_path) else { return false };
-    if stamp.is_empty() {
-        return false;
-    }
-    let Some(written) = std::fs::metadata(&stamp_path).ok().and_then(|m| m.modified().ok()) else {
-        return false;
-    };
+    let stamp = std::fs::read_to_string(&stamp_path).ok().filter(|s| !s.is_empty())?;
+    let written = std::fs::metadata(&stamp_path).ok()?.modified().ok()?;
     // What nearly always settles it, without a line of the list parsed again.
     let (own, shared) = stamp.split_at(stamp.find('\n').map_or(stamp.len(), |i| i + 1));
     let trusted = |lines: &str| lookups.settled(lines).is_some_and(|t| t < settled_before(written));
     if trusted(shared) && trusted(own) {
-        return true;
+        return Some(stamp);
     }
-    let Some(inputs) = stamp_inputs(&stamp) else { return false };
-    let Some(hashed) = inputs_hold(&inputs, written, lookups) else { return false };
+    let inputs = stamp_inputs(&stamp)?;
+    let hashed = inputs_hold(&inputs, written, lookups)?;
     if let Some(fresh) = refreshed(inputs, &hashed) {
         let text: String = fresh.iter().map(Input::line).collect();
         let _ = crate::shared::replace(&stamp_path, text.as_bytes());
+        return Some(text);
     }
-    true
+    Some(stamp)
 }
 
 /// Whether every one of `inputs` still has the content a stamp written at `written`
@@ -1207,7 +1206,7 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{all_up_to_date, cxx_driver_for, depfile_inputs, up_to_date, write_stamp, Lookups};
+    use super::{all_current, cxx_driver_for, depfile_inputs, up_to_date, write_stamp, Lookups};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
@@ -1281,7 +1280,9 @@ mod tests {
             write_stamp(&source, &object);
             objects.push(object);
         }
-        let all = |objects: &[PathBuf]| all_up_to_date(objects, &Lookups::default());
+        let all = |objects: &[PathBuf]| -> Vec<bool> {
+            all_current(objects, &Lookups::default()).iter().map(Option::is_some).collect()
+        };
         assert!(all(&objects).iter().all(|fresh| *fresh));
         // One unit's own source changed: that one alone, where it is.
         std::fs::write(dir.join("u17.cpp"), "#include \"shared.h\" // seventeen").unwrap();
