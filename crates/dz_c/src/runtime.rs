@@ -1848,10 +1848,10 @@ static bool dz_io_failed_windows(void) {
     return false;
 }
 
-// A path as Windows wants it: UTF-16 and zero-terminated, `suffix` after it, so a name outside
+// Text as Windows wants it: UTF-16 and zero-terminated, `suffix` after it, so a name outside
 // ASCII opens. In `small` when it fits, which is nearly always, else allocated (freed by
 // `dz_wpath_done`).
-static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
+static wchar_t* dz_wide(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
     // A name with a zero in it would be cut there, and `safe.txt\0.png` open `safe.txt`. No name
     // on Windows has a `|`, so this one is not found (T-0867).
     if (s.len > 0 && memchr(s.ptr, 0, s.len) != NULL) { s = dz_str_of("|", 1); }
@@ -1867,6 +1867,30 @@ static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t
 }
 
 static void dz_wpath_done(wchar_t* p, wchar_t* small) { if (p != small) { free(p); } }
+
+// A path as Windows wants it. One past 247 characters, a folder's most, is given whole and after
+// `\\?\`, without which Windows takes no path past 259 unless the machine and the program both say
+// otherwise (T-0969). A relative one counts the folder it is from.
+static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
+    wchar_t* p = dz_wide(s, suffix, small, cap);
+    const size_t n = wcslen(p);
+    if (n == 0) { return p; }
+    const bool rooted = p[0] == L'/' || p[0] == L'\\' || (n > 1 && p[1] == L':');
+    if (n + (rooted ? 0 : (size_t)GetCurrentDirectoryW(0, NULL)) < 248) { return p; }
+    const bool share = (p[0] == L'/' || p[0] == L'\\') && (p[1] == L'/' || p[1] == L'\\');
+    // `\\?\` or `\\.\` already, which says how it is to be read.
+    if (share && (p[2] == L'?' || p[2] == L'.') && (p[3] == L'/' || p[3] == L'\\')) { return p; }
+    const DWORD room = GetFullPathNameW(p, 0, NULL, NULL);
+    wchar_t* whole = room == 0 ? NULL : (wchar_t*)malloc(((size_t)room + 8) * sizeof(wchar_t));
+    if (whole == NULL) { return p; }
+    // A share, `\\server\folder`, is `\\?\UNC\server\folder`: one of its two is written over.
+    const size_t at = share ? 6 : 4;
+    const DWORD got = GetFullPathNameW(p, room, whole + at, NULL);
+    if (got == 0 || got >= room) { free(whole); return p; }
+    memcpy(whole, share ? L"\\\\?\\UNC\\" : L"\\\\?\\", (share ? 8 : 4) * sizeof(wchar_t));
+    if (p != small) { free(p); }
+    return whole;
+}
 
 #define DZ_WITH_WPATH(path, suffix, var) wchar_t var##_small[260]; wchar_t* var = dz_wpath(path, suffix, var##_small, sizeof var##_small / sizeof var##_small[0])
 #define DZ_WPATH_DONE(var) dz_wpath_done(var, var##_small)
@@ -2446,7 +2470,8 @@ struct opt_f32 dz_native_text_parse_f32(dz_str text) {
 // (`dz_native_process_env_done`): one kept here for the next call to free was freed while
 // another thread read it (T-0836).
 struct opt_str dz_native_process_env(dz_str name) {
-    DZ_WITH_WPATH(name, L"", wname);
+    wchar_t wname_small[260];
+    wchar_t* wname = dz_wide(name, L"", wname_small, sizeof wname_small / sizeof wname_small[0]);
     const DWORD size = GetEnvironmentVariableW(wname, NULL, 0);
     wchar_t* value = size == 0 ? NULL : (wchar_t*)malloc(size * sizeof(wchar_t));
     if (value != NULL) { GetEnvironmentVariableW(wname, value, size); }

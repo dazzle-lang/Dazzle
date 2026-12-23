@@ -25,6 +25,32 @@ fn paths() {
     println!("absolute {} {} {} {}", Path("a:b").is_absolute(), Path("1:/x").is_absolute(), Path("c:").is_absolute(), Path("ab:/x").is_absolute())
 }
 
+// Past the 259 characters Windows takes of a path said plainly (T-0969).
+fn long_paths(root: &Path) !-> void {
+    let part = "a".repeat(100)
+    let mut deep = root.clone()
+    for _ in 0..4 {
+        deep = deep / part.as_str()
+    }
+    Directory::create(&deep) or return
+    let file = deep / "é.txt"
+    File::write_text(&file, "far down") or return
+    let list = Directory::list(&deep) or return
+    println!("{} {} {}", file.as_str().byte_len > 400, deep.is_dir(), file.is_file())
+    println!("{} {}", list.len(), list[0].file_name())
+    println!("{}", File::read_text(&file) or return)
+    let moved = file.modified() or return
+    println!("{}", moved.as_nanos() > 0)
+    let up = deep / ".." / part.as_str() / "é.txt"
+    println!("{}", up.exists())
+    File::remove(&file) or return
+    println!("{}", file.exists())
+    for _ in 0..4 {
+        Directory::remove(&deep) or return
+        deep = deep.parent()
+    }
+}
+
 fn disk(root: &Path) !-> void {
     let nested = root / "saves" / "slot1"
     Directory::create(&nested) or return
@@ -166,6 +192,9 @@ fn main() {
         name.push(digits[count] as char)
     }
     let root = Path(name.as_str())
+    long_paths(&root) or { e ->
+        println!("long paths failed: {} (code {})", e.message, e.code)
+    }
     disk(&root) or { e ->
         println!("disk failed: {} (code {})", e.message, e.code)
     }

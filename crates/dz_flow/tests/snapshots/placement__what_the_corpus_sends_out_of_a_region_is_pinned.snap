@@ -171,16 +171,19 @@ tests/run/exits_inside_an_expression
   src/main.dz:144:21 mk  heap: passed to `count` (line 145)
   src/main.dz:145:25 opt  heap: passed to `count`
 tests/run/files
-  src/main.dz:19:42 Path  heap: passed to `….eq`
-  src/main.dz:19:69 Path  heap: passed to `….eq`
-  src/main.dz:57:13 File::read_bytes  heap: not kept by `let`
-  src/main.dz:59:9 List<u8>  heap: not kept by `let`
-  src/main.dz:88:19 File::read_text  heap: moved to `_` (line 92)
-  src/main.dz:90:9 String  heap: moved to `_` (line 92)
-  src/main.dz:93:13 File::read_text  heap: not kept by `let`
-  src/main.dz:95:9 String  heap: not kept by `let`
-  src/main.dz:99:13 File::read_text  heap: not kept by `let`
-  src/main.dz:101:9 String  heap: not kept by `let`
+  src/main.dz:24:42 Path  heap: passed to `….eq`
+  src/main.dz:24:69 Path  heap: passed to `….eq`
+  src/main.dz:50:16 deep.parent  heap: assigned to `deep` on every pass of a loop
+  src/main.dz:88:13 File::read_bytes  heap: not kept by `let`
+  src/main.dz:90:9 List<u8>  heap: not kept by `let`
+  src/main.dz:122:19 File::read_text  heap: moved to `_` (line 126)
+  src/main.dz:124:9 String  heap: moved to `_` (line 126)
+  src/main.dz:127:13 File::read_text  heap: not kept by `let`
+  src/main.dz:129:9 String  heap: not kept by `let`
+  src/main.dz:133:13 File::read_text  heap: not kept by `let`
+  src/main.dz:135:9 String  heap: not kept by `let`
+  src/main.dz:162:13 Directory::list  heap: not kept by `let`
+  src/main.dz:164:9 List<Path>  heap: not kept by `let`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
 tests/run/generic_arrays
@@ -751,4 +754,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-266 programs, 39 importing C++ or fetching with git left out
+267 programs, 42 importing C++ or fetching with git left out

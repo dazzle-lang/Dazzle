@@ -18,6 +18,12 @@ dotfile ext '' stem .gitignore
 empty parent '' join x
 eq true false
 absolute false false true false
+true true true
+1 é.txt
+far down
+true
+true
+false
 created true true
 text 22 bytes, exists true is_file true is_dir false
 bytes 5 250 255
