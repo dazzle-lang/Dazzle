@@ -53,7 +53,7 @@ pub fn lex(file: FileId, src: &str) -> LexResult {
         not_nfc: Vec::new(),
     };
     lexer.run();
-    let tokens = apply_terminator_rules(lexer.tokens);
+    let tokens = apply_terminator_rules(src, lexer.tokens);
     LexResult { tokens, diagnostics: lexer.diags, comments: lexer.comments }
 }
 
@@ -994,7 +994,7 @@ impl<'a> Lexer<'a> {
 ///
 /// Doing this as a pass over the finished stream, rather than inline, keeps the scanner
 /// free of lookahead and makes each rule independently testable.
-fn apply_terminator_rules(tokens: Vec<Token>) -> Vec<Token> {
+fn apply_terminator_rules(text: &str, tokens: Vec<Token>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     for tok in tokens {
         if tok.kind == TokenKind::Terminator {
@@ -1002,7 +1002,19 @@ fn apply_terminator_rules(tokens: Vec<Token>) -> Vec<Token> {
                 // Nothing to terminate yet, or the previous token already terminated.
                 None => continue,
                 Some(prev) if prev.kind == TokenKind::Terminator => continue,
-                Some(prev) if prev.kind.suppresses_following_terminator() => continue,
+                // A line that plainly goes on; a `;` written after `?` or `..` ends its
+                // statement all the same, `let x: i32?; next()` (T-0962). After an opening
+                // bracket there is nothing to end.
+                Some(prev)
+                    if prev.kind.suppresses_following_terminator()
+                        && (text.as_bytes().get(tok.span.start as usize) != Some(&b';')
+                            || matches!(
+                                prev.kind,
+                                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace
+                            )) =>
+                {
+                    continue
+                }
                 _ => {}
             }
             out.push(tok);

@@ -130,6 +130,20 @@ fn newlines_terminate_but_operators_suppress() {
     assert_eq!(kinds("f(a,\nb\n)"), vec![Ident, LParen, Ident, Comma, Ident, RParen, Eof]);
 }
 
+/// A line that plainly goes on is one thing, a `;` somebody wrote another: `let x: i32?; next()`
+/// is two statements, and so are they after `>>` and `..` (T-0962).
+#[test]
+fn a_written_semicolon_ends_a_statement_where_a_line_break_would_not() {
+    use TokenKind::*;
+    assert_eq!(kinds("i32?; b"), vec![Ident, Question, Terminator, Ident, Eof]);
+    assert_eq!(kinds("i32?\nb"), vec![Ident, Question, Ident, Eof]);
+    assert_eq!(kinds("B<i32>>; b"), vec![Ident, Lt, Ident, Shr, Terminator, Ident, Eof]);
+    assert_eq!(kinds("3..; b"), vec![Int, DotDot, Terminator, Ident, Eof]);
+    // Nothing to end after an opening bracket, or before a closing one.
+    assert_eq!(kinds("{; b"), vec![LBrace, Ident, Eof]);
+    assert_eq!(kinds("(i32?;)"), vec![LParen, Ident, Question, RParen, Eof]);
+}
+
 #[test]
 fn block_comments_nest() {
     assert!(error_codes("/* a /* b */ c */").is_empty());

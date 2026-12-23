@@ -29,6 +29,9 @@ A line break is not a terminator where the line plainly goes on:
 - right after an opening `(`, `[` or `{`;
 - right before a closing `)` or `]`.
 
+A `;` that is written ends its statement after an operator too: `let x: i32?; next()` is two
+statements.
+
 So a call wraps across lines with no continuation character:
 
 ```dz
