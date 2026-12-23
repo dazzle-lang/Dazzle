@@ -454,11 +454,10 @@ milestones' open tasks come after.
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (3 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (2 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
-- **[T-0919](tasks/T-0919-call-whose-value-ignored-at-end.md)** A call whose value is ignored, at the end of a function that returns nothing, goes to the heap · bug, memory
 
 ## M7b — Full C and C++ interop (7 open)
 

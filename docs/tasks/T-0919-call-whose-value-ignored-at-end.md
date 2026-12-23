@@ -2,7 +2,7 @@
 id: T-0919
 title: A call whose value is ignored, at the end of a function that returns nothing, goes to the heap
 milestone: M5
-status: open
+status: done
 kind: bug
 area: memory
 filed: 2026-12-22
@@ -33,3 +33,14 @@ same case as `taken_from_regions`. A change to placement is measured: `python3 t
 
 - `crates/dz_flow/src/ties/body.rs`: where a value is recorded as returned, "The value is returned"
 - `crates/dz_flow/src/placement.rs`: the region check, "Step 2"; the reason's text, `Refusal::Outlives`
+
+## Done (2026-12-23)
+
+The walk of a block took its last expression for what the block hands on, wanted or not. One that
+nothing takes gives nothing now, in a function that returns nothing, an `if` or a loop's body
+(`block_scope`, `crates/dz_flow/src/ties/body.rs`): `mk()` goes in the block's own region.
+`drop_ledger` stays in `CHECK_REFUSES` for `t_c_list_swap`.
+
+**Measured** on Windows: the C of all 19 bench programs is the same before and after, so there was
+nothing to time. In the pinned snapshot, the ledger's ignored calls left the heap.
+Test: `an_ignored_last_call_stays_in_its_block` in `crates/dz_flow/tests/placement.rs`.

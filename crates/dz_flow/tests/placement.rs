@@ -2305,8 +2305,8 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// Programs that take things out of values that calls made and keep them longer, which is the
 /// region check's to see: the proposer does not follow what leaves a value a call returned, so
 /// here it places what the check then sends to the heap (T-0784). What each of them prints is
-/// their test, and the snapshot below pins where everything in them goes. The ledger also ends a
-/// function with a call it ignores (T-0919).
+/// their test, and the snapshot below pins where everything in them goes. The ledger is here for
+/// its `t_c_list_swap`.
 const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger"];
 
 /// The corpus: std and every program that checks clean. The check must refuse nothing the
@@ -4597,6 +4597,63 @@ fn main() {
         ["List<i32>: result: where `returned`'s caller keeps it"]
     );
     for f in ["local", "returned"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
+/// What a block ends with and nothing takes is dropped as its statement ends, so it goes in the
+/// block's region, the last statement of a function that returns nothing as much as one with
+/// another after it (T-0919). One that is a block's value is still handed out of it.
+#[test]
+fn an_ignored_last_call_stays_in_its_block() {
+    let a = analyse(
+        r#"
+struct Name {
+    pub text: String
+}
+
+fn mk() -> Name {
+    return Name{ text: String("one") }
+}
+
+fn last() {
+    mk()
+}
+
+fn nested(c: bool) {
+    if c {
+        mk()
+    } else {
+        for _ in 0..2 {
+            mk()
+        }
+    }
+}
+
+fn handed(c: bool) -> usize {
+    let n = if c {
+        mk()
+    } else {
+        Name{ text: String("two") }
+    }
+    return n.text.byte_len()
+}
+
+fn main() {
+    last()
+    nested(true)
+    println!("{}", handed(true))
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(decisions(&a, &p, "last"), ["mk: region: `last`"]);
+    assert_eq!(
+        decisions(&a, &p, "nested"),
+        ["mk: region: an `if` in `nested`", "mk: region: each pass of a loop in `nested`"]
+    );
+    assert_eq!(decisions(&a, &p, "handed"), ["mk: region: `handed`", "String: region: `handed`"]);
+    for f in ["last", "nested", "handed"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
     }
 }

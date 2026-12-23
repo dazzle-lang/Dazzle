@@ -6628,6 +6628,8 @@ impl Analysis<'_> {
         let mut value = Value::default();
         let stmts = self.body.block(block).stmts.clone();
         let taken = self.value_blocks.contains(&block);
+        // A constant's or a default's own block gives its value, with nothing to mark it.
+        let given = block == self.body.root && dz_check::lift::is_value(&self.body.owner);
         for (i, &stmt) in stmts.iter().enumerate() {
             if !self.live {
                 break;
@@ -6640,6 +6642,12 @@ impl Analysis<'_> {
                 {
                     let value = self.on_its_own(e);
                     self.passed(e, value)
+                }
+                // What a call hands back that nothing takes is dropped as its statement ends,
+                // the last statement of a function too: the block does not hand it on (T-0919).
+                hir::StmtKind::Expr(_) if !taken && !given => {
+                    self.stmt(stmt);
+                    Value::default()
                 }
                 _ => self.stmt(stmt),
             };

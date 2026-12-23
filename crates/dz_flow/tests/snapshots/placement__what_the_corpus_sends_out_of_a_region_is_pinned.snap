@@ -32,7 +32,6 @@ tests/run/drop_ledger
   src/main.dz:154:19 Kp{…}  heap: a static's value
   src/main.dz:173:14 mk  heap: passed to a function value
   src/main.dz:173:25 mk  heap: passed to a function value
-  src/main.dz:287:5 mk  heap: outlives `t_a_ignored_call` (line 286)
   src/main.dz:291:13 mk  heap: not kept by `let`
   src/main.dz:295:19 mk  heap: passed to `many`
   src/main.dz:295:26 mk  heap: passed to `many`
@@ -156,6 +155,10 @@ tests/run/exit_on_a_thread
   src/main.dz:15:52 String  heap: a static's value
   src/main.dz:17:57 List<String>  heap: a static's value
   src/main.dz:35:17 String  heap: passed to `xs.push`
+tests/run/exit_on_a_thread_yielding
+  src/main.dz:15:52 String  heap: a static's value
+  src/main.dz:17:57 List<String>  heap: a static's value
+  src/main.dz:35:17 String  heap: passed to `xs.push`
 tests/run/exits_inside_an_expression
   src/main.dz:126:24 mk  heap: passed to `count`
   src/main.dz:144:14 mk  heap: passed to `count` (line 145)
@@ -164,12 +167,14 @@ tests/run/exits_inside_an_expression
 tests/run/files
   src/main.dz:19:42 Path  heap: passed to `….eq`
   src/main.dz:19:69 Path  heap: passed to `….eq`
-  src/main.dz:60:19 File::read_text  heap: moved to `_` (line 64)
-  src/main.dz:62:9 String  heap: moved to `_` (line 64)
-  src/main.dz:65:13 File::read_text  heap: not kept by `let`
-  src/main.dz:67:9 String  heap: not kept by `let`
-  src/main.dz:71:13 File::read_text  heap: not kept by `let`
-  src/main.dz:73:9 String  heap: not kept by `let`
+  src/main.dz:57:13 File::read_bytes  heap: not kept by `let`
+  src/main.dz:59:9 List<u8>  heap: not kept by `let`
+  src/main.dz:88:19 File::read_text  heap: moved to `_` (line 92)
+  src/main.dz:90:9 String  heap: moved to `_` (line 92)
+  src/main.dz:93:13 File::read_text  heap: not kept by `let`
+  src/main.dz:95:9 String  heap: not kept by `let`
+  src/main.dz:99:13 File::read_text  heap: not kept by `let`
+  src/main.dz:101:9 String  heap: not kept by `let`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
 tests/run/generic_arrays
@@ -306,8 +311,8 @@ tests/run/optional_asked
   src/main.dz:40:25 String  heap: kept as `String?`
   src/main.dz:69:25 slot  heap: used by an operator
 tests/run/optional_defaults
-  src/main.dz:85:43 String  heap: not inside the body's blocks
-  src/main.dz:92:26 Box<Square>  heap: not inside the body's blocks
+  src/main.dz:99:43 String  heap: not inside the body's blocks
+  src/main.dz:106:26 Box<Square>  heap: not inside the body's blocks
 tests/run/optional_owned
   src/main.dz:49:17 String::from  heap: moved to `_`, once taken out of `source` (line 52)
   src/main.dz:64:69 Rc<i32>  heap: a `Weak` can outlive the scope
@@ -330,17 +335,17 @@ tests/run/packs
   src/main.dz:65:70 String  heap: passed to `how_many`
   src/main.dz:74:20 String  heap: passed to `around`
 tests/run/parallel
-  src/main.dz:156:35 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:156:60 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:156:80 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:170:35 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:170:60 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:170:80 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:177:19 Renderer  shared region: `main`, lent to another thread
-  src/main.dz:178:20 Renderer  shared region: `main`, lent to another thread
-  src/main.dz:215:30 String  heap: given to a call in `parallel` (line 217)
-  src/main.dz:222:18 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:223:18 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:175:35 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:175:60 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:175:80 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:189:35 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:189:60 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:189:80 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:196:19 Renderer  shared region: `main`, lent to another thread
+  src/main.dz:197:20 Renderer  shared region: `main`, lent to another thread
+  src/main.dz:234:30 String  heap: given to a call in `parallel` (line 236)
+  src/main.dz:241:18 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:242:18 List<i32>  shared region: `main`, lent to another thread
 tests/run/parallel_for
   src/main.dz:128:23 List<Enemy>  shared region: `main`, lent to another thread
   src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
@@ -520,6 +525,8 @@ tests/run/roguelike_sim
   src/main.dz:871:51 String  shared region: `main`, lent to another thread
   src/main.dz:874:27 play  heap: stored in `g.said` (line 875)
   src/main.dz:905:21 World  shared region: `main`, lent to another thread
+tests/run/self_type
+  src/main.dz:81:54 String  heap: stored in `node.next`
 tests/run/shared_reads
   src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
   src/main.dz:79:18 List<Velocity>  shared region: `main`, lent to another thread
@@ -738,4 +745,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-256 programs, 36 importing C++ or fetching with git left out
+259 programs, 37 importing C++ or fetching with git left out
