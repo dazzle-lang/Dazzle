@@ -26,6 +26,8 @@ held 0 1 77 250 255
 a zero in a name: false false
 nothing opened: true
 a file in the way: already exists true
+append from 3
+and then 8
 append size 8 read 4 'defg' at 7
 missing: not found true
 binary as text: invalid data true
@@ -33,5 +35,6 @@ a folder as text: true
 listed in order: data.bin log.txt saves 
 modified is recent true and not earlier true
 as_cstr length true
+listing a file: not found true
 cleaned false false
 remove twice: not found true

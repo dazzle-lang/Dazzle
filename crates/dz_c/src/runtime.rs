@@ -1831,6 +1831,7 @@ static bool dz_io_failed_windows(void) {
     switch (GetLastError()) {
         case ERROR_FILE_NOT_FOUND:
         case ERROR_PATH_NOT_FOUND:
+        case ERROR_DIRECTORY:  // A file where a folder should be: `ENOTDIR` elsewhere.
         case ERROR_INVALID_DRIVE:
         case ERROR_BAD_NETPATH:
         case ERROR_INVALID_NAME: g_last_error = IO_NOT_FOUND; break;
@@ -1870,6 +1871,8 @@ static void dz_wpath_done(wchar_t* p, wchar_t* small) { if (p != small) { free(p
 
 static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
 
+static void dz_seek_end(FILE* f) { (void)_fseeki64(f, 0, SEEK_END); }
+
 size_t dz_native_file_open(dz_str path, uint32_t mode) {
     static const wchar_t* const modes[] = {L"rb", L"wb", L"ab", L"r+b"};
     DZ_WITH_WPATH(path, L"", p);
@@ -1881,6 +1884,8 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     if (f == NULL) { dz_io_failed(); }
     DZ_WPATH_DONE(p);
     if (f == NULL) { return 0; }
+    // C says 0 until the first write to a file opened to append, whose end is where it is (T-0980).
+    if (mode == 2) { dz_seek_end(f); }
     dz_io_ok();
     return (size_t)(uintptr_t)f;
 }
@@ -1915,6 +1920,8 @@ static void dz_path_done(char* p, char* small) { if (p != small) { free(p); } }
 
 static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
 
+static void dz_seek_end(FILE* f) { (void)fseeko(f, 0, SEEK_END); }
+
 size_t dz_native_file_open(dz_str path, uint32_t mode) {
     static const char* const modes[] = {"rb", "wb", "ab", "r+b"};
     DZ_WITH_PATH(path, p);
@@ -1930,6 +1937,8 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     if (f == NULL) { dz_io_failed(); }
     DZ_PATH_DONE(p);
     if (f == NULL) { return 0; }
+    // C says 0 until the first write to a file opened to append, whose end is where it is (T-0980).
+    if (mode == 2) { dz_seek_end(f); }
     dz_io_ok();
     return (size_t)(uintptr_t)f;
 }

@@ -74,7 +74,10 @@ fn disk(root: &Path) !-> void {
     File::write_text(&log_path, "abc") or return
     {
         let mut log = File::open(&log_path, .Append) or return
+        // Where the first write goes (T-0980).
+        println!("append from {}", log.position() or 99)
         log.write("defgh" as &[]u8) or return
+        println!("and then {}", log.position() or 99)
     }
     {
         // In a block of its own: the file closes at its end, and Windows will not delete a
@@ -129,6 +132,11 @@ fn disk(root: &Path) !-> void {
     println!("modified is recent {} and not earlier {}", before.as_secs() > 1_700_000_000, after >= before)
     println!("as_cstr length {}", (log_path.as_cstr() as &str).byte_len == log_path.as_str().byte_len)
 
+    // No directory is there: the same answer on every system (T-0980).
+    let _ = Directory::list(&text_path) or { e ->
+        println!("listing a file: not found {}", e.code == IoError::NotFound as u32)
+        List<Path>()
+    }
     File::remove(&text_path) or return
     File::remove(&bin_path) or return
     File::remove(&log_path) or return
