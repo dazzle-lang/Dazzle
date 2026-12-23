@@ -4,7 +4,8 @@
 ///
 /// It appends to a `String` that outlives it — what `format!` builds — or writes to
 /// standard output or standard error, for `print!` and `eprint!`. An implementation only
-/// ever adds text, with `write_str` and `write_char`:
+/// ever adds text, with `write_str` and `write_char`. One built at its default,
+/// `let mut f: Formatter`, writes nowhere:
 ///
 /// ```dz
 /// impl Format for Vec2 {
@@ -20,8 +21,10 @@
 pub struct Formatter {
     m_out: ^mut String = null
     /// Which stream the text goes to — 0 standard output, 1 standard error — or -1 when it
-    /// goes into `m_out`, and 2 when it stays in `m_buf` as a panic's message.
-    m_stream: i32 = -1
+    /// goes into `m_out`, and 2 when it stays in `m_buf` as a panic's message. A formatter at
+    /// its default is that last one: it has no string, and writing through `m_out` was a
+    /// write through a null pointer from safe code (T-0950).
+    m_stream: i32 = 2
     /// Text for the stream not written yet, so an invocation is one write rather than one
     /// per piece. It never ends inside a character.
     m_buf: [512]u8
@@ -52,6 +55,7 @@ pub struct Formatter {
     /// @param out the string to append to
     pub unsafe fn string(out: &mut String, loc: SourceLocation = #location) -> Formatter {
         let mut f: Formatter
+        f.m_stream = -1
         f.m_out = out
         f.m_loc = loc
         return f

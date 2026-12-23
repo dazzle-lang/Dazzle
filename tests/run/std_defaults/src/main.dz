@@ -1,0 +1,78 @@
+// Every public type of `std` with a pointer in it that has a default, at that default: each is
+// safe to use, and a `Formatter` wrote through a null pointer (T-0950, spec §1.1).
+struct P {
+    a: i32
+}
+
+fn formatters() {
+    let mut f: Formatter
+    f.write_str("nowhere")
+    f.write_char('é')
+    5.format(&mut f)
+    f.set_spec("08")
+    println!("{} {} {}", f.hex(), f.fill(), f.width() or 0)
+    f.flush()
+    // More than it can keep.
+    for _ in 0..200 {
+        f.write_str("0123456789")
+    }
+    // Where a default is made for you.
+    let mut many: List<Formatter>
+    many.resize(2)
+    many[1].write_str("nowhere")
+    let mut out = String()
+    {
+        let mut real = unsafe {
+            Formatter::string(&mut out)
+        }
+        real.write_str("kept")
+        let mut taken = take(&mut real)
+        taken.write_str(" and moved")
+        real.write_str("nowhere")
+    }
+    println!("{}", out)
+}
+
+fn handles() {
+    let weak: Weak<P>
+    println!("{} {}", weak.is_null(), weak.clone().is_null())
+    let rc: Rc<P>
+    println!("{} {} {}", rc.count(), rc.is_null(), Weak(&rc).is_null())
+    let boxed: Box<P>
+    println!("{}", boxed.is_null())
+}
+
+fn containers() {
+    let mut list: List<String>
+    let mut map: HashMap<i32, String>
+    let mut set: HashSet<i32>
+    let mut deque: Deque<i32>
+    let mut heap: BinaryHeap<i32>
+    let mut slots: SlotMap<i32>
+    let bits: BitSet
+    let text: String
+    let key: Key<i32>
+    println!("{} {} {}", list.pop() == none, map.remove(&3) == none, set.contains(&3))
+    println!("{} {} {}", deque.pop_front() == none, heap.pop() == none, slots.get(key) == none)
+    println!("{} [{}]", bits.contains(9), text)
+}
+
+fn others() {
+    let field: FieldInfo
+    println!("[{}] {}", field.name(), field.tag_value("range") == none)
+    let variant: VariantInfo
+    println!("[{}] {}", variant.name(), variant.fields().len)
+    let path: Path
+    println!("[{}] {}", path.as_str(), path.exists())
+    let e: Error
+    println!("{} [{}] {}", e.code, e.message, e.location.line)
+    let mut file: File
+    println!("{}", (file.position() or 7) == 7)
+}
+
+fn main() {
+    formatters()
+    handles()
+    containers()
+    others()
+}
