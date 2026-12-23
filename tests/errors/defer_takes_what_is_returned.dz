@@ -1,0 +1,89 @@
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+//
+// T-0945: a local a function returns moves to its caller (spec §6.4), so a `defer`, which runs
+// after the `return`, may not move it, replace it or change the memory it owns.
+
+struct Note {
+    pub name: String
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {}
+}
+
+fn note() -> Note {
+    return Note{ name: String("a text too long to be kept in place") }
+}
+
+fn eat(n: Note) {
+    println!("{}", n.name)
+}
+
+fn moved() -> Note {
+    let a = note()
+    defer eat(a)
+    return a
+}
+
+fn moved_as_an_optional() -> Note? {
+    let a = note()
+    defer eat(a)
+    return a
+}
+
+fn moved_from_a_fallible() !-> Note {
+    let a = note()
+    defer eat(a)
+    return a
+}
+
+fn moved_parameter(a: Note) -> Note in a@home {
+    defer eat(a)
+    return a
+}
+
+fn replaced() !-> Note {
+    let mut a = note()
+    defer a = note()
+    return a
+}
+
+fn part_replaced() -> Note {
+    let mut a = note()
+    defer {
+        a.name = String("another text too long to be kept in place")
+    }
+    return a
+}
+
+fn grown() -> String {
+    let mut s = String("a text too long to be kept in place")
+    defer s.push_str(", and more of it")
+    return s
+}
+
+fn grown_through_a_reference() -> String {
+    let mut s = String("a text too long to be kept in place")
+    let r = &mut s
+    defer r.push_str(", and more of it")
+    return s
+}
+
+fn on_one_way_out(early: bool) -> List<i32> {
+    let mut xs = List<i32>()
+    defer xs.push(1)
+    if early {
+        return List<i32>()
+    }
+    return xs
+}
+
+fn main() {}

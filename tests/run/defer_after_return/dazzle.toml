@@ -1,0 +1,9 @@
+[module]
+name    = "defer_after_return"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

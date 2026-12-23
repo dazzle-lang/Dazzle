@@ -532,6 +532,22 @@ pub fn report(
             ),
         );
     }
+    for (local, returned, span) in &a.given_away {
+        let name = &body.local(*local).name;
+        diags.push(
+            Diagnostic::error(
+                codes::USE_AFTER_MOVE,
+                format!("`{name}` was returned, and this `defer` would change what the caller got"),
+            )
+            .at(file, *span, "a `defer` runs after the `return` has handed the value over")
+            .with_secondary(file, *returned, "returned here")
+            .with_help(
+                "a local a function returns moves to the caller (spec §6.4); a `defer` may still \
+                 read it, but not move it, replace it or change the memory it owns: do that before \
+                 the `return`, or return a copy, `.clone()`",
+            ),
+        );
+    }
     for (span, value) in &a.untied_returns {
         diags.push(
             Diagnostic::error(

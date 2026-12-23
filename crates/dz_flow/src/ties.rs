@@ -758,6 +758,13 @@ fn part_of(table: &TypeTable, ty: &Ty, name: &str) -> Option<Ty> {
     }
 }
 
+/// Whether `ty`'s field `name` has a tie, `@text`: the memory views of it point into.
+fn is_tied(table: &TypeTable, ty: &Ty, name: &str) -> bool {
+    let Ty::Named { sym, .. } = ty.peeled() else { return false };
+    let field = table.struct_sig(*sym).and_then(|s| s.fields.iter().find(|f| f.name == name));
+    field.is_some_and(|f| f.tie.is_some())
+}
+
 fn internal_path_error(span: Span) -> ties::Error {
     // Resolution normally makes this impossible. Keep error recovery total when the
     // editor supplies an incomplete signature/table rather than panicking in flow.

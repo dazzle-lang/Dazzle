@@ -99,7 +99,12 @@ pub fn out_kind(g: &Gen<'_>, b: &Body) -> Option<OutKind> {
 
 /// The local every `return` of `b` returns, declared in its top-level block. A `!->` body's
 /// `return error(…)`, and the `return` of an `or return`, return its error instead.
+/// `None` too where a `defer` runs after the `return`: it may write to the local, and what is
+/// returned is the value as the `return` found it (spec §6.4, T-0945), so it is copied out.
 fn returned_local(b: &Body) -> Option<LocalId> {
+    if defers(b) {
+        return None;
+    }
     let root = b.block(b.root);
     let mut found: Option<LocalId> = None;
     let mut returns = |v: ExprId| -> bool {
@@ -134,6 +139,11 @@ fn returned_local(b: &Body) -> Option<LocalId> {
         .iter()
         .any(|s| matches!(b.stmt(*s).kind, StmtKind::Let { local: Some(x), .. } if x == l))
         .then_some(l)
+}
+
+/// Whether `b` has a `defer`.
+fn defers(b: &Body) -> bool {
+    b.stmts.iter().any(|s| matches!(s.kind, StmtKind::Defer(_)))
 }
 
 /// The local every `return` of `b` returns, built where its caller wants the value: one
@@ -3489,11 +3499,13 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// before the `return`: what is returned is the value as the `return` found it (spec
     /// §6.4). Even a plain place can change: `return r.n` reads a parameter its drop is about
     /// to destroy, and a `defer` may write to a local named. Only the local the `return`
-    /// hands back as it is stays named, since its drop is left out (`returned_local`).
+    /// hands back as it is stays named, since its drop is left out (`returned_local`), and only
+    /// where no `defer` runs.
     fn held_past_drops(&mut self, x: Expr) -> Expr {
         let has_drops =
             !self.stmt_drops.is_empty() || self.scopes.iter().any(|s| !s.drops.is_empty());
-        let kept = self.returned_local.as_ref().is_some_and(|k| *k == x.clone().addr().text());
+        let kept = self.returned_local.as_ref().is_some_and(|k| *k == x.clone().addr().text())
+            && !defers(self.body);
         if !has_drops || kept || is_constant(&x) {
             return x;
         }

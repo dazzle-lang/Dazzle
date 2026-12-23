@@ -1,0 +1,26 @@
+// expect: DZ0420
+// expect: DZ0420
+//
+// T-0945: a call that grows a `String` through one argument and is lent it through another would
+// read freed memory inside the callee, which is checked with its parameters apart. A `String`'s
+// text is a tie's memory, whatever the string keeps to find it.
+
+struct Named {
+    pub name: String
+}
+
+fn grow(a: &mut String, b: &String) kills a@text {
+    let was = b.as_str()
+    a.push_str(", and a tail too long to be kept in place")
+    println!("{}", was)
+}
+
+fn main() {
+    let mut s = String("a text too long to be kept in place")
+    let other = String("another")
+    grow(&mut s, &other)
+    grow(&mut s, &s)
+    let mut n = Named{ name: String("a name too long to be kept in place") }
+    grow(&mut n.name, &s)
+    grow(&mut n.name, &n.name)
+}

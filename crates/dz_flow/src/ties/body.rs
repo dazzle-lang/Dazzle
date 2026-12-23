@@ -348,6 +348,9 @@ pub struct BodyAnalysis {
     /// A pointer of unknown provenance returned under a tie, outside `unsafe` (T-0114): the
     /// `return`, then the value.
     pub untied_returns: Vec<(Span, Span)>,
+    /// A local a `return` handed to the caller whose memory a `defer` moves, frees or grows
+    /// after it (spec §6.4, T-0945): the local, the `return`, and what the `defer` does.
+    pub given_away: Vec<(LocalId, Span, Span)>,
     /// A call outside `unsafe` of a C or C++ function returning a reference into nothing but
     /// the raw pointers it was given (spec §15.2, T-0378).
     pub untied_references: Vec<Span>,
@@ -787,6 +790,9 @@ struct Analysis<'a> {
     loops: Vec<Loop>,
     /// The locals and deferred statements of each active lexical scope, in declaration order.
     scopes: Vec<Vec<Exit>>,
+    /// While the scopes a `return` leaves end: the local it returned as it is, which is the
+    /// caller's from there on, and the `return`.
+    returning: Option<(LocalId, Span)>,
     /// Which of `scopes` a temporary `&` holds dies with (T-0767): the one its statement is
     /// in, as `dz_c` keeps it (`held`), so `let s = if k { &[1, 2] } else { &a }` holds the
     /// array as long as `s` may be read.
@@ -1271,6 +1277,7 @@ fn analyse_assuming(
         live: true,
         loops: Vec::new(),
         scopes: Vec::new(),
+        returning: None,
         result: BodyAnalysis::default(),
         expected_return: ReturnTie::None,
         expected_exact: Vec::new(),
@@ -6048,6 +6055,9 @@ impl Analysis<'_> {
         let mut ty = super::root_ty(self.body, self.table, place.local);
         for step in &place.steps {
             match step {
+                // What a tie names is what views point into, whatever type it is kept as: a
+                // `String`'s `@text` is two words, which may say where the text is.
+                Step::Field(name) if super::is_tied(self.table, &ty, name) => return true,
                 // `field_of` looks through references and pointers to the struct.
                 Step::Field(name) => match super::part_of(self.table, &ty, name) {
                     Some(t) => ty = t,
@@ -6080,6 +6090,22 @@ impl Analysis<'_> {
         if kind == KillKind::Call {
             for viewed in self.viewed_through(&place, 0) {
                 self.kill_spelt(viewed, 0, None, span, kind);
+            }
+        }
+        if let Some((local, at)) = self.returning {
+            // The caller's copy holds the same memory: this would free it, or leave it with two
+            // owners. Its drop is left out, being the caller's.
+            let given = (local, at, span);
+            // Through a reference to it as well: `defer r.push_str(…)`, `r` a `&mut` of it.
+            let reached = [Some(&place), also].into_iter().flatten().any(|p| {
+                p.local == local || self.canonical(Origin::at(p.clone())).target.local == local
+            });
+            if reached
+                && kind != KillKind::Drop
+                && self.owns_memory(&place)
+                && !self.result.given_away.contains(&given)
+            {
+                self.result.given_away.push(given);
             }
         }
         self.guards_meet(Some(&place), kind);
@@ -7622,6 +7648,15 @@ impl Analysis<'_> {
             }
             hir::ExprKind::Return(value) => {
                 let held_start = self.held.len();
+                // A local returned as it is moves to the caller there (spec §6.4).
+                let given = value.and_then(|v| match self.body.expr(v).kind {
+                    hir::ExprKind::Local(l) if !self.body.is_clone(v) => Some(l),
+                    _ => None,
+                });
+                let given = given.filter(|l| {
+                    let ty = &self.body.local(*l).ty;
+                    !matches!(ty, Ty::Ref { .. }) && !self.table.plain(ty)
+                });
                 if let Some(returned_id) = value {
                     let returned_ty = self.body.ty(returned_id).clone();
                     let value = self.expr(returned_id);
@@ -7807,7 +7842,9 @@ impl Analysis<'_> {
                     // its views must survive the drops and defers that follow.
                     self.held.push(value.held());
                 }
+                let outer = std::mem::replace(&mut self.returning, given.map(|l| (l, node.span)));
                 self.unwind(0);
+                self.returning = outer;
                 for value in self.held.split_off(held_start) {
                     self.read(&value, node.span);
                 }

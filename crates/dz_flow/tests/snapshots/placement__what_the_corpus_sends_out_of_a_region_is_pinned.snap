@@ -52,6 +52,8 @@ tests/run/default_bodies
   src/main.dz:234:44 String  heap: passed to `x.repeat`
 tests/run/defaults_in_parts
   src/main.dz:36:15 T{…}  heap: a field's default
+tests/run/defer_after_return
+  src/main.dz:95:16 plain_field_as_an_optional  heap: taken out by `if let`
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
 tests/run/drop_ledger

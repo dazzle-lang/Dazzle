@@ -1,0 +1,101 @@
+// What a `return` hands back is the value as it found it, whatever a `defer` does after it, and
+// however large it is (spec §6.4, §10.5, T-0945). A `defer` may still read what is returned.
+
+struct Note {
+    pub name: String
+    pub n:    i32
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+fn note(n: i32) -> Note {
+    return Note{ name: format!("note {}, too long to be kept in place", n), n: n }
+}
+
+struct Wide {
+    pub x:    i32
+    pub rest: [40]i32
+}
+
+fn wide() -> Wide {
+    let mut w = Wide{ x: 1 }
+    defer w.x = 5
+    return w
+}
+
+fn wide_or_not() !-> Wide {
+    let mut w = Wide{ x: 1 }
+    defer w.x = 5
+    return w
+}
+
+fn three() -> [3]i32 {
+    let mut v = [1, 2, 3]
+    defer v[0] = 5
+    return v
+}
+
+fn number() !-> i32 {
+    let mut v = 1
+    defer v = 5
+    return v
+}
+
+fn plain_field() -> Note {
+    let mut a = note(1)
+    defer a.n = 5
+    return a
+}
+
+fn plain_field_as_an_optional() -> Note? {
+    let mut a = note(1)
+    defer a.n = 5
+    return a
+}
+
+fn read() -> Note {
+    let a = note(2)
+    let r = &a
+    defer println!("still {}", r.name)
+    defer println!("still {}", a.n)
+    return a
+}
+
+// Written before the `return`, or on a way out that returns something else.
+fn other(early: bool) -> Note {
+    let mut a = note(3)
+    if early {
+        defer a = note(4)
+        a.n = 6
+    }
+    let b = note(5)
+    defer {
+        println!("{}", a.name)
+    }
+    a.name.push_str("!")
+    return b
+}
+
+fn copied() -> String {
+    let mut s = String("a text too long to be kept in place")
+    defer s.push_str(", and more")
+    return s.clone()
+}
+
+fn main() {
+    println!("{} {}", wide().x, (wide_or_not() or {
+        Wide{}
+    }).x)
+    println!("{} {}", three()[0], number() or 0)
+    println!("{}", plain_field().n)
+    if let a = plain_field_as_an_optional() {
+        println!("{}", a.n)
+    }
+    println!("{}", read().name)
+    println!("{}", other(true).name)
+    println!("{}", copied())
+}
