@@ -1,10 +1,9 @@
 //! A library's header that changes reaches everything compiled from it (spec §15.6, §16.6):
 //! the program's own C, which may hold the value of a macro or the body of an inline function
-//! (T-0824), and the C++ wrappers in the per-user cache (T-0823).
+//! (T-0824), and the C++ wrappers (T-0823).
 //!
 //! Each project imports one header and has no library source, so nothing but the program's C
-//! and the wrappers can be what noticed. Each has a cache of its own, as the wrappers of a
-//! deleted project's path would otherwise still be there.
+//! and the wrappers can be what noticed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,12 +26,11 @@ impl Project {
 
     /// `dz run`: what the program printed, or what `dz` said when it did not build.
     fn run(&self) -> Result<String, String> {
-        let out = Command::new(env!("CARGO_BIN_EXE_dz"))
-            .arg("run")
-            .current_dir(&self.dir)
-            .env("DZ_CACHE_DIR", self.dir.join("cache"))
-            .output()
-            .expect("failed to run dz");
+        self.dz(Command::new(env!("CARGO_BIN_EXE_dz")).arg("run").current_dir(&self.dir))
+    }
+
+    fn dz(&self, command: &mut Command) -> Result<String, String> {
+        let out = command.output().expect("failed to run dz");
         match out.status.success() {
             true => Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned()),
             false => Err(String::from_utf8_lossy(&out.stderr).into_owned()),
@@ -118,8 +116,8 @@ fn a_wrapper_is_compiled_again_when_its_cpp_header_changes() {
     assert_eq!(project.run().unwrap(), "1 2");
     project.edit("lib.hpp", "n += 001", "n += 100");
     assert_eq!(project.run().unwrap(), "100 200");
-    // The cache is what was wrong, so a build from clean said the same.
-    std::fs::remove_dir_all(project.dir.join("build")).unwrap();
+    // The wrapper is what was wrong, so a new build of the program over it said the same.
+    std::fs::remove_dir_all(project.dir.join("build/c")).unwrap();
     assert_eq!(project.run().unwrap(), "100 200");
     project.edit("lib.hpp", "n += 100", "n += 001");
     assert_eq!(project.run().unwrap(), "1 2");
@@ -181,15 +179,20 @@ fn many_wrappers_share_one_compiled_header() {
         "fn main() {\n    let mut h = lib::IntHolder(4)\n    \
          println!(\"{} {} {}\", h.get(), lib::many::step3(1), lib::many::step7(2))\n}\n",
     );
-    // Every file of the cached wrappers, and when it was written.
+    // Every file of the wrappers, in the project's one folder of them (T-0921), and when it was
+    // written.
     let cached = || {
         let mut files = std::collections::BTreeMap::new();
-        for folder in std::fs::read_dir(project.dir.join("cache/wrap")).unwrap() {
-            for file in std::fs::read_dir(folder.unwrap().path()).unwrap() {
-                let path = file.unwrap().path();
-                let name = path.file_name().unwrap().to_string_lossy().into_owned();
-                files.insert(name, modified(&path));
-            }
+        let folders: Vec<PathBuf> = std::fs::read_dir(project.dir.join("build/wrap"))
+            .unwrap()
+            .map(|folder| folder.unwrap().path())
+            .collect();
+        assert_eq!(folders.len(), 1, "{folders:?}");
+        assert!(folders[0].file_name().unwrap().to_string_lossy().starts_with("lib-"));
+        for file in std::fs::read_dir(&folders[0]).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            files.insert(name, modified(&path));
         }
         files.remove("used");
         files
@@ -222,8 +225,16 @@ fn many_wrappers_share_one_compiled_header() {
 
     project.edit("lib.hpp", "+ 100 +", "+ 500 +");
     assert_eq!(project.run().unwrap(), "4 504 511", "the header changed");
-    std::fs::remove_dir_all(project.dir.join("build")).unwrap();
-    assert_eq!(project.run().unwrap(), "4 504 511", "from clean, with the wrappers cached");
+
+    // The program compiled again, by a `dz` run from another folder, over the same wrappers.
+    let wrappers = objects_of(cached());
+    std::fs::remove_dir_all(project.dir.join("build/c")).unwrap();
+    let elsewhere = project.dir.parent().unwrap();
+    let name = project.dir.file_name().unwrap();
+    let mut dz = Command::new(env!("CARGO_BIN_EXE_dz"));
+    let printed = project.dz(dz.arg("run").arg(name).current_dir(elsewhere));
+    assert_eq!(printed.unwrap(), "4 504 511", "from another folder");
+    assert_eq!(wrappers, objects_of(cached()), "a wrapper was compiled again");
 
     let text = std::fs::read_to_string(&main).unwrap();
     std::fs::write(&main, text.replace("h.get()", "h.broken()")).unwrap();

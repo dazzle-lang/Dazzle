@@ -972,13 +972,13 @@ directly. A C++ one never is, since C cannot read it. (D-0146)
   and over each class's destructor and default constructor. Each is a file of its own,
   compiled by the project's C++ compiler (§16.5) with the recipe's include dirs and defines,
   at the build's optimisation level.
-- **They are compiled once.** The objects are kept in the per-user cache, in a folder for
-  the compiler, its flags and the header's module. Another project importing the same
-  library reuses them, and so does this one when it calls a function it never called before:
-  the first build of ImGui compiles every wrapper, in parallel, and calling `ImGui::Button`
-  for the first time later compiles nothing. A wrapper is compiled again only when its text,
-  or a header it reads, has changed. The link takes only the wrappers the program calls, so
-  a declaration whose definition the recipe leaves out costs nothing until it is called.
+- **They are compiled once for each project.** The objects are kept in its `build/wrap/`, in
+  a folder for the header's module, the compiler and its flags. The first build of ImGui
+  compiles every wrapper, in parallel, and calling `ImGui::Button` for the first time later
+  compiles nothing. The program, its tests and its profiled build use the same ones. A
+  wrapper is compiled again only when its text, or a header it reads, has changed. The link
+  takes only the wrappers the program calls, so a declaration whose definition the recipe
+  leaves out costs nothing until it is called.
 - **What crosses is what C has**: numbers, enums, pointers, and references as pointers. A
   class passed by value is passed as a pointer to it and moved from, and one returned is
   built in the caller's place. A printf-like variadic is passed its text after a `"%s"`

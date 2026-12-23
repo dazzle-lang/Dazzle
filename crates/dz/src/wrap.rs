@@ -3,10 +3,10 @@
 //! For each C++ header a program imports, `dz_c` writes the wrappers over everything it
 //! declares, one translation unit to each declaration (`dz_c::wrapper_units`), and this
 //! compiles them with the C compiler's C++ mode, under the flags the header was read with.
-//! They are kept in the per-user cache, in a folder named for the compiler, its flags and
-//! the module, so another project importing the same library, or this one after calling a
-//! function it never called before, compiles nothing; an object is compiled again only when
-//! its text or a header it read changed (`native::up_to_date`). The link takes the objects
+//! They are kept in the project's `build/wrap/`, in a folder named for the module, the compiler
+//! and its flags, so calling a function the program never called before compiles nothing, nor do
+//! its tests after it; an object is compiled again only when its text or a header it read
+//! changed (`native::up_to_date`). The link takes the objects
 //! of the wrappers the C names, so a declaration the library never defines (ImGui's demo
 //! window, from a source the recipe leaves out) costs nothing until it is called. That is why
 //! each has an object of its own: no linker leaves out one wrapper of an object whose others
@@ -92,7 +92,7 @@ const FORMAT: &str = "wrappers 3";
 pub fn build(
     ws: &Workspace,
     cc: &str,
-    build_dir: &Path,
+    c_dir: &Path,
     opt: &[String],
     cpp_standard: &str,
     c_sources: &[String],
@@ -125,10 +125,9 @@ pub fn build(
         }
     }
     // A library's wrappers are compiled under the flags its header was read with, the
-    // importing module's, not the whole program's: the program's own folders in the key made
-    // every project over a binding compile its wrappers again, and every program that added
-    // a recipe of its own (T-0757).
-    let flags_over = |cpp: &dz_project::CppFlags, dirs: &[PathBuf]| {
+    // importing module's, not the whole program's: a program that added a recipe of its own
+    // compiled every other library's wrappers again (T-0757).
+    let flags_over = |cpp: &dz_project::CppFlags| {
         let mut flags: Vec<String> = language(cc, false, cpp_standard);
         flags.extend(opt.iter().cloned());
         // The library's headers are not the project's to fix, nor are the casts a wrapper
@@ -136,7 +135,7 @@ pub fn build(
         // not a warning.
         flags.push(no_warnings(cc));
         flags.extend(cpp.defines.iter().map(|d| define(cc, d)));
-        flags.extend(dirs.iter().map(|d| include_dir(cc, d)));
+        flags.extend(cpp.include_dirs.iter().map(|d| include_dir(cc, d)));
         flags
     };
     let tool = crate::fresh::tool_line(cc).unwrap_or_default();
@@ -161,22 +160,15 @@ pub fn build(
     let mut units: Vec<Unit> = Vec::new();
     let mut preludes: Vec<Prelude> = Vec::new();
     for (module, foreign) in &wrapped {
-        let flags = Arc::new(flags_over(&foreign.flags, &foreign.flags.include_dirs));
+        let flags = Arc::new(flags_over(&foreign.flags));
         let mut key = Vec::new();
-        // A fetched library's folders are named here without the project that fetched it, so
-        // that every project over a library shares its wrappers (T-0782). The name has the
-        // commit, which says what the headers there hold, so no stamp lists them (`stamp`).
-        let dirs = foreign.flags.include_dirs.iter();
-        let dirs = dirs.map(|d| dz_project::fetch::within_checkout(d).unwrap_or_else(|| d.clone()));
-        let flags_key = flags_over(&foreign.flags, &dirs.collect::<Vec<_>>());
-        for part in [FORMAT, cc, &tool, &module.name]
-            .into_iter()
-            .chain(flags_key.iter().map(String::as_str))
-        {
+        // A fetched library's folder has its commit in its name, which says what the headers
+        // there hold, so no stamp lists them (`stamp`).
+        for part in [FORMAT, cc, &tool].into_iter().chain(flags.iter().map(String::as_str)) {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
         }
-        let dir = crate::shared::wrap_dir(build_dir, &format!("{:016x}", fnv1a(&key)));
+        let dir = crate::shared::wrap_dir(c_dir, &module.name, &format!("{:016x}", fnv1a(&key)));
         let wrappers = dz_c::wrapper_units(&module.name, &foreign.header);
         let prelude = format!("prelude-{:016x}.hpp", fnv1a(wrappers.prelude.as_bytes()));
         for unit in wrappers.units {
@@ -472,9 +464,8 @@ fn compile_over(
     Ok(None)
 }
 
-/// What a wrapper was compiled from, but for a fetched library's headers: those are in one
-/// project's folder, which may be deleted while others use the wrapper, and its key names their
-/// commit.
+/// What a wrapper was compiled from, but for a fetched library's headers: they are never edited,
+/// and their folder, whose name has their commit, is in the name of the wrapper's own.
 fn stamp(source: &Path, object: &Path) {
     crate::native::write_stamp_of(source, object, of_no_checkout);
 }

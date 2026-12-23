@@ -1,7 +1,8 @@
 //! What every program shares, compiled once for all of them (T-0182, T-0350): the objects of
-//! `std` and the runtime, and the C wrappers over an imported C++ header (T-0352), in a
-//! per-user cache. A new project, a build from clean or `dz test`'s harness then starts with
-//! them already compiled, as a C program starts with its standard library already built.
+//! `std` and the runtime, in a per-user cache. A new project, a build from clean or `dz test`'s
+//! harness then starts with them already compiled, as a C program starts with its standard
+//! library already built. And what every build of one project shares: the C wrappers over an
+//! imported C++ header (T-0352), in its `build/`, as what else is built of a library is (T-0921).
 //!
 //! Each folder is named for what is in it, so anything that changes it (another `dz`, another
 //! compiler or flag, a harness) gets a folder of its own and a stale one is never used.
@@ -31,38 +32,49 @@ const C_KEEP: usize = 48;
 /// the `C_KEEP`: every build that links `std`'s objects uses them, so they age with them.
 pub fn c_object_dir(build: &Path, key: &str) -> PathBuf {
     let root = root(build).join("c");
-    let (dir, new) = open(&root, key, C_KEEP);
+    let (dir, new) = open(&root, STD, key, C_KEEP);
     if new {
         // The C++ output's folders, `std-<hash>/` at the cache's top (T-0182), which nothing
         // since that backend went (T-0342) uses or prunes: one could be most of a gigabyte. A
         // `dz` from before 0.4 still using one makes it again.
-        prune(root.parent().unwrap_or(&root), &dir, 0);
+        prune(root.parent().unwrap_or(&root), STD, &dir, 0);
     }
     dir
 }
 
-/// How many folders of C++ wrappers the cache keeps beyond those used in the last hour: one
+/// What the name of a folder shared by every project starts with.
+const STD: &str = "std-";
+
+/// How many folders of C++ wrappers a project keeps beyond those used in the last hour: one
 /// for each library, compiler and set of flags (T-0352).
 const WRAP_KEEP: usize = 16;
 
-/// The folder of one C++ library's wrappers (`wrap.rs`), `wrap/std-<key>/`: their sources,
-/// objects and stamps, `key` a hash of the compiler, its flags and the module.
-pub fn wrap_dir(build: &Path, key: &str) -> PathBuf {
-    open(&root(build).join("wrap"), key, WRAP_KEEP).0
+/// The folder of one C++ library's wrappers (`wrap.rs`), `build/wrap/<module>-<key>/` in the
+/// project: their sources, objects and stamps, `key` a hash of the compiler and its flags.
+///
+/// `c_dir` is where the build's C goes, `build/c/` or a folder under it. The wrappers are beside
+/// that `c/`, since a program, its tests and its profiled build use the same ones.
+pub fn wrap_dir(c_dir: &Path, module: &str, key: &str) -> PathBuf {
+    let c = c_dir.ancestors().find(|d| d.file_name().is_some_and(|n| n == "c"));
+    let build = c.and_then(Path::parent).unwrap_or(c_dir);
+    // Absolute, since the objects' stamps name the files in it.
+    let root = crate::fresh::absolute(build).join("wrap");
+    open(&root, "", &format!("{}-{key}", dz_c::module_stem(module)), WRAP_KEEP).0
 }
 
-/// The folder `root/std-<key>/`, made if it is not there and marked used now, and whether it
-/// was made. Making one prunes `root` to `keep`, so the cache grows only by what is in use.
+/// The folder `root/<prefix><key>/`, made if it is not there and marked used now, and whether
+/// it was made. Making one prunes those of `root` that start with `prefix` to `keep`, so it
+/// grows only by what is in use.
 ///
 /// A folder that is there but empty, which pruning can leave on Windows (see `prune`), is not
 /// new: whoever asked for it finds its object missing and compiles it again, into the folder.
-fn open(root: &Path, key: &str, keep: usize) -> (PathBuf, bool) {
-    let dir = root.join(format!("std-{key}"));
+fn open(root: &Path, prefix: &str, key: &str, keep: usize) -> (PathBuf, bool) {
+    let dir = root.join(format!("{prefix}{key}"));
     let new = !dir.exists();
     let _ = std::fs::create_dir_all(&dir);
     mark_used(&dir);
     if new {
-        prune(root, &dir, keep);
+        prune(root, prefix, &dir, keep);
     }
     (dir, new)
 }
@@ -124,23 +136,18 @@ fn root(build: &Path) -> PathBuf {
     if let Some(dir) = dz_project::user_cache_dir() {
         return dir;
     }
-    let dir = build.join("obj").join("shared");
     // Absolute, since the files in it are named in `#line`s and by objects' stamps.
-    if dir.is_absolute() {
-        dir
-    } else {
-        std::env::current_dir().map(|cwd| cwd.join(&dir)).unwrap_or(dir)
-    }
+    crate::fresh::absolute(&build.join("obj").join("shared"))
 }
 
-/// Remove all but the `keep` most recently used folders, never `current` and never one used
-/// within `IN_USE`.
+/// Remove all but the `keep` most recently used folders whose names start with `prefix`, never
+/// `current` and never one used within `IN_USE`.
 ///
 /// A folder with no `used` goes by its own time and does not count toward `keep`. A new one
 /// is being made by another build, and is kept. An old one is what `remove_dir_all` left: on
 /// Windows it can empty a folder and fail to remove it, as it did 50 of the 80 in one user's
 /// cache (2026-12-09), and those took places among the `keep` that folders in use needed.
-fn prune(root: &Path, current: &Path, keep: usize) {
+fn prune(root: &Path, prefix: &str, current: &Path, keep: usize) {
     let Ok(entries) = std::fs::read_dir(root) else { return };
     let now = std::time::SystemTime::now();
     let recent =
@@ -148,7 +155,7 @@ fn prune(root: &Path, current: &Path, keep: usize) {
     let mut used = Vec::new();
     let mut gone = Vec::new();
     for entry in entries.flatten() {
-        if !entry.file_name().to_string_lossy().starts_with("std-") {
+        if !entry.file_name().to_string_lossy().starts_with(prefix) {
             continue;
         }
         let path = entry.path();
@@ -308,7 +315,7 @@ mod tests {
             (0..3).map(|i| folder(&root, &format!("std-busy{i}"), Duration::ZERO)).collect();
         // Not the cache's: never touched, whatever its age.
         let other = folder(&root, "notes", day * 100);
-        prune(&root, &busy[0], KEEP);
+        prune(&root, STD, &busy[0], KEEP);
         for dir in busy.iter().chain(&old[..KEEP - 3]).chain([&other]) {
             assert!(dir.exists(), "{} was removed", dir.display());
         }
@@ -346,13 +353,13 @@ mod tests {
     #[test]
     fn a_folder_used_again_counts_as_recent() {
         let root = scratch("reused");
-        let (dir, new) = open(&root, "reused", 8);
+        let (dir, new) = open(&root, STD, "reused", 8);
         assert!(new);
         last_used_ago(&dir, Duration::from_secs(2 * 24 * 60 * 60));
-        let (again, new) = open(&root, "reused", 8);
+        let (again, new) = open(&root, STD, "reused", 8);
         assert_eq!(again, dir);
         assert!(!new);
-        prune(&root, &root.join("std-other"), 0);
+        prune(&root, STD, &root.join("std-other"), 0);
         assert!(dir.join("used").exists(), "a folder used just now was pruned");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -370,7 +377,7 @@ mod tests {
         let emptied = root.join("std-emptied");
         std::fs::create_dir_all(&emptied).unwrap();
         made_ago(&emptied, day * 3);
-        prune(&root, &newest, 2);
+        prune(&root, STD, &newest, 2);
         for dir in [&newest, &older, &making] {
             assert!(dir.exists(), "{} was removed", dir.display());
         }
@@ -394,6 +401,19 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         // Nothing left beside it.
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// T-0921: a program, its tests, its profiled build and its web build compile their C in
+    /// folders of their own, and use one folder of wrappers, which the key tells apart.
+    #[test]
+    fn every_build_of_a_project_uses_one_folder_of_wrappers() {
+        let root = std::env::temp_dir().join(format!("dz_shared_wrap_{}", std::process::id()));
+        let build = root.join("build");
+        let of = |c_dir: &str| super::wrap_dir(&build.join(c_dir), "imgui", "0123");
+        for c_dir in ["c", "c/test", "c/web/profile"] {
+            assert_eq!(of(c_dir), build.join("wrap").join("imgui-0123"));
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }

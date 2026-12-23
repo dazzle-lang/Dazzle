@@ -16,8 +16,8 @@ Today, in `%LOCALAPPDATA%\dazzle` on the user's PC: 769 MB of git checkouts (`gi
 C++ wrappers (`wrap/`). CMake builds and a recipe's objects are in the project already.
 
 **Done (r311)**, as `docs/log/tooling.md` says: checkouts are in `build/deps/`, read-only, and the
-project's own globs leave them out. The C++ wrappers are still per user: they move after T-0765,
-since they take minutes to compile, once for each library now and once for each project then.
+project's own globs leave them out. The C++ wrappers followed (r336, T-0921), once they compiled
+in under a minute (T-0765).
 `std`'s objects, the header answers and the compilers' probes (67 MB) are `dz`'s own, not a
 library's, and stay.
 

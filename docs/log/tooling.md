@@ -4661,3 +4661,13 @@ same job and cannot reach anything else.
 
 `dz check` in a `post-checkout` or `pre-commit` hook had `GIT_DIR` and `GIT_WORK_TREE` set by git, and
 every `git -C <checkout>` it ran obeyed those before its own folder.
+
+## The C++ wrappers are in the project (T-0921; 2026-12-22)
+
+The last of T-0782: `build/wrap/<module>-<key>/`, where the per-user cache had `wrap/std-<key>/`. It
+is beside `build/c/` and not in it, since a program, `dz test`, `dz bench`, `--profile` and the web
+each write their C in a folder of their own there, and would have compiled the wrappers once each.
+The key says what differs, and the oldest folders go as they did in the cache.
+
+A library's folder is in the key as it is again, not from its checkout on. The user's old `wrap/`
+is neither read nor deleted, as `git/` is not: a `dz` 0.5 still uses both.

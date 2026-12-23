@@ -22,6 +22,8 @@ The user's answers on the design:
   once, up front, and kept in the per-user cache. Calling a function the program never
   called before, such as `ImGui::Button` in a new project, then compiles nothing. Wrapping
   only what was called would compile something on every such edit.
+  **Amended 2026-12-22 by the user (T-0782, T-0921, r336):** they are kept in the project's
+  `build/`, as the library is, and each project compiles its own.
 - **A class is a C struct of the same layout**: the same size and alignment, its public
   fields at their offsets, and the rest padding. So a class is still a value in Dazzle, a
   field of a struct or an element of a `List`, and its fields are read without a call. A
