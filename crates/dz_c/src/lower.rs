@@ -2121,7 +2121,26 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn find_moves(&mut self) {
         let body = self.body;
         let mut found: Vec<(LocalId, Vec<usize>)> = Vec::new();
-        for x in &body.exprs {
+        for (i, x) in body.exprs.iter().enumerate() {
+            // A tuple's parts, which a spread passes one by one (spec §8.7, T-0952).
+            if let ExprKind::Spread { .. } = x.kind {
+                let spread = ExprId(i as u32);
+                let Some((l, path)) = moved_path(body, self.spread_place(spread)) else { continue };
+                for (index, ty) in self.spread_parts(spread).iter().enumerate() {
+                    if ty.has_params()
+                        || self.g.drop_glue(ty).is_none()
+                        || self.g.drop_is_std_only(ty)
+                    {
+                        continue;
+                    }
+                    let mut path = path.clone();
+                    path.push(index);
+                    if !found.contains(&(l, path.clone())) {
+                        found.push((l, path));
+                    }
+                }
+                continue;
+            }
             let ExprKind::Move(inner) = x.kind else { continue };
             let ty = body.ty(inner);
             // A pack's elements are still parameters here, each lowered on its own.
@@ -2232,10 +2251,15 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Clears the flag of what the move of `inner` takes, if it has one.
     fn clear_moved_flag(&mut self, inner: ExprId) {
         let Some((l, at)) = moved_path(self.body, inner) else { return };
+        self.clear_flag(l, &at);
+    }
+
+    /// [`Self::clear_moved_flag`] of the part of `l` at `at`.
+    fn clear_flag(&mut self, l: LocalId, at: &[usize]) {
         if !self.live_on.contains(&l) {
             return;
         }
-        let flag = self.moves.get(&l).and_then(|m| m.iter().find(|(p, _)| *p == at));
+        let flag = self.moves.get(&l).and_then(|m| m.iter().find(|(p, _)| p == at));
         if let Some((_, flag)) = flag.cloned() {
             self.push(Stmt::Assign { place: Expr::raw(flag), op: "=", value: Expr::raw("false") });
         }
@@ -2643,6 +2667,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             t => t.peeled_refs().clone(),
         };
         let behind = matches!(subject_ty, Ty::Ref { .. } | Ty::Ptr { .. });
+        // How many elements the passes have taken, of an array whose drop must know.
+        let mut taken: Option<String> = None;
         let (init, cond, step, pass) = match &looked {
             Ty::Range(elem) => {
                 // A range held in a variable, or counted with `indexed()`: the value is held
@@ -2696,13 +2722,47 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.temp_of(&looked, s)
                 };
                 // A consuming loop is given the array, moved out of its place, and so drops
-                // it: each pass moves its element out, leaving it empty, so the drop at the
-                // end of the scope around the loop drops only what a `break` or a `return`
-                // left (spec §10.4, §6.5; T-0440).
+                // it: each pass takes its element, and the drop at the end of the scope around
+                // the loop is of what a `break` or a `return` left (spec §10.4, §6.5; T-0440),
+                // the elements past the last pass's. A program's own `drop` never runs on one
+                // a pass took (§6.4, T-0952); `std`'s find nothing in it, so there the whole
+                // array is dropped, in one call.
                 // A loop by reference over an array that is no place's, `[a, b]` or a call's,
                 // owns it as well: nothing else will drop it (T-0642).
                 let made = is_array && !behind && !names_place(self.body, subject);
-                if (consuming || made) && !in_place {
+                if consuming && !in_place && !self.g.drop_is_std_only(&elem) {
+                    if let (Some(glue), Ty::Array { len, .. }) = (self.g.drop_glue(&elem), &looked)
+                    {
+                        let from = self.fresh("taken");
+                        self.push(Stmt::Decl {
+                            ty: "size_t".into(),
+                            name: from.clone(),
+                            init: Some(Expr::raw("0")),
+                        });
+                        let k = self.fresh("i");
+                        let left = Expr::Index(
+                            Box::new(s.clone().field("v")),
+                            Box::new(Expr::raw(k.clone())),
+                        );
+                        self.part_drops.push(vec![Stmt::For {
+                            init: Box::new(Stmt::Decl {
+                                ty: "size_t".into(),
+                                name: k.clone(),
+                                init: Some(Expr::raw(format!("{len}"))),
+                            }),
+                            // Last first, as a whole array's are.
+                            cond: Expr::raw(format!("{k}-- > {from}")),
+                            step: Expr::raw("(void)0"),
+                            body: vec![Stmt::Expr(Expr::call(glue, vec![left.addr()]))],
+                            brk: None,
+                            cont: None,
+                        }]);
+                        let entry = format!("{PARTS}{}", self.part_drops.len() - 1);
+                        let at = s.clone().addr();
+                        self.scopes.last_mut().expect("a scope").drops.push((at, entry));
+                        taken = Some(from);
+                    }
+                } else if (consuming || made) && !in_place {
                     if let Some(glue) = self.g.drop_glue(&looked) {
                         let at = s.clone().addr();
                         self.scopes.last_mut().expect("a scope").drops.push((at, glue));
@@ -2781,6 +2841,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             // A pass's bindings are a scope inside the loop's, so a `break` or `continue`
             // drops them as it drops the body's locals.
             l.scopes.push(Scope { drops: Vec::new(), lp: None });
+            if let Some(n) = taken {
+                l.push(Stmt::Expr(Expr::raw(format!("{n}++"))));
+            }
             l.bind_pass(bindings, shape, pass, count.as_deref());
             l.block_into(body, Dest::None);
             l.end_scope();
@@ -3223,7 +3286,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if pass.moved && is_lvalue(&pass.item) {
             self.reset(pass.item.clone(), &bt, &c);
         }
-        self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+        self.drop_local(b, Expr::raw(name).addr(), glue);
     }
 
     /// How many pointers C holds a `t` as: one for a `&T`, two for a `&mut &T`, which names
@@ -3245,7 +3308,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         if is_lvalue(&pass.item) && !pass.owned {
             return;
         }
-        match (pass.owned && !pass.moved, self.g.drop_glue(&pass.ty)) {
+        match (pass.owned, self.g.drop_glue(&pass.ty)) {
+            // An array's, where it stands: the loop owns it, and no longer drops it.
+            (true, Some(glue)) if pass.moved && is_lvalue(&pass.item) => {
+                let c = self.g.c_ty(&pass.ty);
+                self.push(Stmt::Expr(Expr::call(glue, vec![pass.item.clone().addr()])));
+                self.reset(pass.item, &pass.ty, &c);
+            }
             (true, Some(glue)) => {
                 let t = self.temp_of(&pass.ty, pass.item);
                 self.push(Stmt::Expr(Expr::call(glue, vec![t.addr()])));
@@ -4558,6 +4627,20 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     fn or_expr(&mut self, operand: ExprId, clause: &hir::OrClause, ty: &Ty, dest: Dest) {
         let oty = self.ty(operand).clone();
+        // `x or ignore` has no value of its own, but `x` has one, which nothing takes: it is
+        // dropped (spec §9.3, T-0951).
+        let ignored = match (clause, oty.peeled_refs()) {
+            (hir::OrClause::Ignore, Ty::Optional(inner) | Ty::Fallible(inner))
+                if !matches!(oty, Ty::Ref { .. }) =>
+            {
+                Some((**inner).clone())
+            }
+            _ => None,
+        };
+        let (ty, dest) = match &ignored {
+            Some(inner) => (inner, Dest::None),
+            None => (ty, dest),
+        };
         // A call in its out form is asked to write where the value and the error go; whether
         // it is one is only known once it is lowered, so the slots it would need are only
         // made by the call if it is.
@@ -4652,8 +4735,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         });
         let at = self.body.expr(operand).span;
         let rehome = self.error_elsewhere(operand);
+        // As above: a call through a function value gives its error with its result, and that one
+        // owns its message as well (T-0951).
+        let freed = names_place(self.body, operand)
+            || (self.placement)
+                .and_then(|p| p.region_for(operand))
+                .is_some_and(|(_, b)| self.regions.contains(&b));
         let bad = self.nested(|l| {
+            l.error_freed = freed;
             l.error_rehome = rehome;
+            if let Some(place) = error.clone().filter(|_| !freed && l.drops_error(clause)) {
+                let ty = l.g.error_ty();
+                if let Some(glue) = l.g.drop_glue(&ty) {
+                    l.push(Stmt::Expr(Expr::call(glue, vec![place.addr()])));
+                }
+            }
             l.or_failure(clause, at, &dest, error.map(OutError::Field), false)
         });
         self.push(Stmt::If { cond: ok, then: good, els: bad });
@@ -4999,6 +5095,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let t = self.temp_of(&ety, elem.clone());
                         let c = self.g.c_ty(&ety);
                         self.reset(elem, &ety, &c);
+                        let ArgItem::Elem { spread, index } = *item else { unreachable!() };
+                        if let Some((l, mut path)) =
+                            moved_path(self.body, self.spread_place(spread))
+                        {
+                            path.push(index);
+                            self.clear_flag(l, &path);
+                        }
                         t
                     } else {
                         elem
@@ -6029,7 +6132,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let v = self.expr(init);
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
                 if let Some(glue) = self.g.drop_glue(&gty) {
-                    self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+                    self.drop_local(guard, Expr::raw(name).addr(), glue);
                 }
                 self.expr(value)
             }

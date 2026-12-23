@@ -1,0 +1,6 @@
+[module]
+name    = "moved_never_dropped"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

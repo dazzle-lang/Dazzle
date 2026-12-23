@@ -1,0 +1,168 @@
+// A value moved out of its place is dropped by what took it, and never where it was (spec §6.4,
+// D-0116), whatever moved it: a `for` over an array, the body from the loop's binding, a pack's
+// spread, a thread's arguments (T-0952). A default whose fields are not empty shows a drop of what
+// a move left. What `or ignore` ignores is dropped there (T-0951).
+
+struct Guard {
+    pub n: i32 = 777
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        print!("~{} ", n)
+    }
+}
+
+fn guard(n: i32) -> Guard {
+    return Guard{ n: n }
+}
+
+fn eat(g: Guard) -> i32 {
+    return g.n
+}
+
+fn two(a: Guard, b: Guard) -> i32 {
+    return a.n + b.n
+}
+
+fn line(what: &str) {
+    println!("| {}", what)
+}
+
+fn arrays() {
+    let whole = [guard(1), guard(2)]
+    for g in whole {
+        print!("{} ", g.n)
+    }
+    line("each read")
+    let taken = [guard(3), guard(4), guard(5)]
+    for g in taken {
+        print!("{} ", eat(g))
+    }
+    line("each moved in the body")
+    let some = [guard(6), guard(7), guard(8), guard(9)]
+    for g in some {
+        if g.n == 6 {
+            continue
+        }
+        if g.n == 7 {
+            let kept = g
+            break
+        }
+    }
+    line("left by a break")
+    let unnamed = [guard(10), guard(11)]
+    for _ in unnamed {
+        print!("pass ")
+    }
+    line("not named")
+}
+
+fn first() -> Guard {
+    let all = [guard(12), guard(13), guard(14)]
+    for g in all {
+        return g
+    }
+    return guard(0)
+}
+
+fn nested() {
+    let rows = [[guard(15), guard(16)], [guard(17), guard(18)]]
+    for row in rows {
+        for g in row {
+            if g.n == 15 {
+                break
+            }
+            print!("{} ", eat(g))
+        }
+    }
+    line("arrays of arrays")
+}
+
+fn iterators() {
+    let mut ns = List<i32>()
+    ns.push(20)
+    ns.push(21)
+    for g in ns.map(fn(n) { return guard(n) }) {
+        print!("{} ", eat(g))
+    }
+    line("an iterator's")
+    for a, b in ns.map(fn(n) { return (guard(n), guard(n * 10)) }) {
+        print!("{} ", eat(a) + b.n)
+    }
+    line("one of two")
+}
+
+fn hand_on<..T>(f: fn(..T) -> i32, xs: ..T) -> i32 {
+    return f(..xs)
+}
+
+fn packs() {
+    print!("{} ", hand_on(two, guard(30), guard(31)))
+    line("a pack handed on")
+    let both = (guard(32), guard(33))
+    print!("{} ", two(..both))
+    line("a tuple spread")
+}
+
+fn work(g: Guard, k: i32) {
+    let mine = g
+    print!("{} ", mine.n + k)
+}
+
+fn threads() {
+    let mut t = spawn(work, guard(40), 5)
+    t.join()
+    line("a thread's argument")
+    let one = [guard(41)]
+    parallel for g in one {
+        let mine = g
+    }
+    line("a parallel pass's")
+}
+
+fn maybe(n: i32) -> Guard? {
+    return guard(n)
+}
+
+fn tries(n: i32) !-> Guard {
+    if n == 0 {
+        return error("{} is none of them", n)
+    }
+    return guard(n)
+}
+
+fn pair(n: i32) !-> (Guard, i32) {
+    return (guard(n), n)
+}
+
+fn ignored() {
+    maybe(50) or ignore
+    line("an optional's value")
+    tries(51) or ignore
+    tries(0) or ignore
+    line("a fallible call's")
+    pair(52) or ignore
+    line("a tuple's")
+    let mut all = List<Guard>()
+    all.push(guard(53))
+    all.push(guard(54))
+    all.pop() or ignore
+    line("a list's last")
+    let f = tries
+    f(55) or ignore
+    f(0) or ignore
+    line("a function value's")
+}
+
+fn main() {
+    arrays()
+    print!("{} ", first().n)
+    line("returned from the loop")
+    nested()
+    iterators()
+    packs()
+    threads()
+    ignored()
+    line("the rest of the list")
+}

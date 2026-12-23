@@ -1,0 +1,18 @@
+1 ~1 2 ~2 | each read
+~3 3 ~4 4 ~5 5 | each moved in the body
+~6 ~7 ~9 ~8 | left by a break
+~10 pass ~11 pass | not named
+~14 ~13 12 ~12 | returned from the loop
+~15 ~16 ~17 17 ~18 18 | arrays of arrays
+~20 20 ~21 21 | an iterator's
+~20 220 ~200 ~21 231 ~210 | one of two
+~31 ~30 61 | a pack handed on
+~33 ~32 65 | a tuple spread
+45 ~40 | a thread's argument
+~41 | a parallel pass's
+~50 | an optional's value
+~51 | a fallible call's
+~52 | a tuple's
+~54 | a list's last
+~55 | a function value's
+~53 | the rest of the list
