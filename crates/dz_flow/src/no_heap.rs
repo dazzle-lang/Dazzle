@@ -46,6 +46,10 @@ struct Why {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Summary {
     heap: Option<Why>,
+    /// It allocates in the placement its caller gives it. A call placement decided gives it one
+    /// that is judged there; a default built where nothing is placed, an array's element, gives
+    /// it the heap.
+    result: bool,
     through: BTreeSet<usize>,
     calls: BTreeSet<usize>,
 }
@@ -93,12 +97,16 @@ struct Edge {
     /// The call is a site placement decided, so an allocator it leaves out is the one
     /// placement passes, not the parameter's default.
     placed: bool,
+    /// The site it is, is in the body's own result placement.
+    in_result: bool,
 }
 
 /// What one body does, before its callees' summaries are read.
 struct Facts {
     file: FileId,
     direct: Vec<Why>,
+    /// It builds something but a call's value in its result placement.
+    result: bool,
     through: Vec<(usize, Span)>,
     /// Its function-valued parameters it calls, and where.
     calls: Vec<(usize, Span)>,
@@ -118,7 +126,7 @@ pub fn any_marked(hir: &Hir, table: &TypeTable) -> bool {
 pub fn reached(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashSet<BodyOwner> {
     let unplaced = Placements::default();
     let allocator = res.lookup(res.prelude, "Allocator");
-    let cx = Cx { hir, table, res, placements: &unplaced, allocator };
+    let cx = Cx { hir, table, res, placements: &unplaced, allocator, builds: Default::default() };
     let marked = hir
         .bodies()
         .filter(|(_, b)| sig_of(table, &b.owner).is_some_and(|s| s.no_heap.is_some()))
@@ -168,7 +176,8 @@ pub fn check(
         return out;
     }
 
-    let cx = Cx { hir, table, res, placements, allocator: res.lookup(res.prelude, "Allocator") };
+    let allocator = res.lookup(res.prelude, "Allocator");
+    let cx = Cx { hir, table, res, placements, allocator, builds: Default::default() };
     let (facts, order) = cx.walk(marked.iter().map(|(b, _)| b.owner.clone()).collect());
 
     // Summaries only grow, from nothing, so this ends.
@@ -234,13 +243,13 @@ pub fn check(
             );
         }
         for e in &f.edges {
-            let (heap, through, calls) = edge_effect(e, &sums, hir, table, body.file);
+            let Effect { heap, through, calls, .. } = edge_effect(e, &sums, hir, table, body.file);
             for i in calls {
                 report(
                     e.at,
                     format!(
-                        "`{}` calls `{}`, which its caller passes",
-                        e.name,
+                        "{} calls `{}`, which its caller passes",
+                        quoted(&e.name),
                         param_name(body, i)
                     ),
                     None,
@@ -250,7 +259,7 @@ pub fn check(
             if let Some(cause) = heap {
                 report(
                     e.at,
-                    format!("`{}` allocates on the heap", e.name),
+                    format!("{} allocates on the heap", quoted(&e.name)),
                     Some(&cause),
                     "a function that `#[no_heap]` code calls must not allocate on the heap \
                      either, nor anything it calls",
@@ -260,8 +269,8 @@ pub fn check(
                 report(
                     e.at,
                     format!(
-                        "`{}` grows `{}`, which its caller placed, maybe on the heap",
-                        e.name,
+                        "{} grows `{}`, which its caller placed, maybe on the heap",
+                        quoted(&e.name),
                         param_name(body, i)
                     ),
                     None,
@@ -274,6 +283,15 @@ pub fn check(
     out
 }
 
+/// What an edge is called in a message: a name in quotes, or a description as it is.
+fn quoted(name: &str) -> String {
+    if name.contains('`') {
+        name.to_owned()
+    } else {
+        format!("`{name}`")
+    }
+}
+
 /// A body's summary from its facts and its callees' summaries so far.
 fn summarise(
     f: &Facts,
@@ -283,44 +301,62 @@ fn summarise(
 ) -> Summary {
     let mut s = Summary {
         heap: f.direct.first().cloned(),
+        result: f.result,
         through: f.through.iter().map(|(i, _)| *i).collect(),
         calls: f.calls.iter().map(|(i, _)| *i).collect(),
     };
     for e in &f.edges {
-        let (heap, through, calls) = edge_effect(e, sums, hir, table, f.file);
+        let effect = edge_effect(e, sums, hir, table, f.file);
         if s.heap.is_none() {
-            s.heap = heap;
+            s.heap = effect.heap;
         }
-        s.through.extend(through);
-        s.calls.extend(calls);
+        s.result |= effect.result;
+        s.through.extend(effect.through);
+        s.calls.extend(effect.calls);
     }
     s
 }
 
-/// What a call does to its caller: a heap allocation, with where it is, the caller's
-/// parameters it allocates through, and the caller's function-valued parameters it calls.
+/// What a call does to its caller: a heap allocation, with where it is, one in the caller's own
+/// result placement, the caller's parameters it allocates through, and the caller's
+/// function-valued parameters it calls.
+#[derive(Default)]
+struct Effect {
+    heap: Option<Why>,
+    result: bool,
+    through: BTreeSet<usize>,
+    calls: BTreeSet<usize>,
+}
+
+/// See [`Effect`].
 fn edge_effect(
     e: &Edge,
     sums: &HashMap<BodyOwner, Summary>,
     hir: &Hir,
     table: &TypeTable,
     file: FileId,
-) -> (Option<Why>, BTreeSet<usize>, BTreeSet<usize>) {
-    let mut through = BTreeSet::new();
-    let mut calls = BTreeSet::new();
+) -> Effect {
+    let Effect { mut heap, mut result, mut through, mut calls } = Effect::default();
     let targets = match &e.targets {
         Ok(t) => t,
         Err(why) => {
-            return (Some(Why { what: why.clone(), file, span: e.at }), through, calls);
+            heap = Some(Why { what: why.clone(), file, span: e.at });
+            return Effect { heap, result, through, calls };
         }
     };
-    let mut heap = None;
     for t in targets {
         let Some(s) = sums.get(t) else { continue };
         if heap.is_none() {
             heap = s.heap.clone();
         }
         let Some(callee) = hir.find(t) else { continue };
+        if s.result {
+            result |= e.in_result;
+            if !e.placed && heap.is_none() {
+                let what = "built where nothing is placed, so on the heap".to_owned();
+                heap = Some(Why { what, file: callee.file, span: callee.span });
+            }
+        }
         let offset = callee.params.len() - sig_of(table, t).map_or(0, |s| s.params.len());
         // A function the callee calls, which this call passes: what it may be.
         for &j in &s.calls {
@@ -370,18 +406,25 @@ fn edge_effect(
                     Some(r) => r.clone(),
                     // Left out: placement passes the allocator where the call is a site;
                     // elsewhere the parameter's default is `Allocators::Global`.
-                    None if e.placed => continue,
+                    None if e.placed => {
+                        result |= e.in_result;
+                        continue;
+                    }
                     None => Some(Root::bad("its default allocator, the heap")),
                 }
             };
-            let Some(root) = root else { continue };
+            // What a constructor allocates for the value it makes is where that value is.
+            let Some(root) = root else {
+                result |= e.in_result;
+                continue;
+            };
             if let (None, Some(bad)) = (&heap, &root.bad) {
                 heap = Some(Why { what: format!("`{}` grows {bad}", e.name), file, span: e.at });
             }
             through.extend(root.params);
         }
     }
-    (heap, through, calls)
+    Effect { heap, result, through, calls }
 }
 
 /// A parameter's name, `self` included.
@@ -411,6 +454,17 @@ struct Cx<'a> {
     res: &'a Resolution,
     placements: &'a Placements,
     allocator: Option<SymbolId>,
+    /// The type parameters each generic body builds at their default, itself or in what it
+    /// calls: `List::resize`, `take`.
+    builds: std::cell::RefCell<HashMap<BodyOwner, Vec<u32>>>,
+}
+
+/// What building a type at its default runs (spec §6.2): its constructor that takes no
+/// arguments, or each field's default, and for a type parameter, whatever its type says.
+#[derive(Default)]
+struct Built {
+    bodies: Vec<BodyOwner>,
+    params: Vec<u32>,
 }
 
 /// One body being read: what each local is bound from, and which expressions are live.
@@ -452,6 +506,175 @@ impl<'a> Cx<'a> {
         (facts, order)
     }
 
+    /// What building a `ty` at its default runs, as the backend builds it.
+    fn built(&self, ty: &Ty, out: &mut Built, depth: usize) {
+        // A type cannot hold itself inline; the bound only keeps a mistake from looping.
+        if depth > 32 {
+            return;
+        }
+        match ty {
+            Ty::Param(p) => out.params.push(p.id),
+            Ty::Array { elem, .. } => self.built(elem, out, depth + 1),
+            Ty::Tuple(parts) => parts.iter().for_each(|p| self.built(p, out, depth + 1)),
+            Ty::Named { sym, args } => match self.table.get(*sym) {
+                Some(ItemSig::Struct(s)) => {
+                    let symbol = self.res.symbol(*sym);
+                    let std = symbol.module == self.res.prelude;
+                    if std && matches!(&*symbol.name, "Box" | "Rc" | "Weak") {
+                        return;
+                    }
+                    if let Some(index) = s.ctors.iter().position(|c| c.required() == 0) {
+                        // `std`'s containers start empty, with no memory (`made_empty`).
+                        if std {
+                            return;
+                        }
+                        out.bodies.push(BodyOwner::Ctor { owner: *sym, index });
+                        return;
+                    }
+                    for index in 0..s.fields.len() {
+                        self.field_built(*sym, args, index, out, depth + 1);
+                    }
+                }
+                Some(ItemSig::Union { variants, .. }) => {
+                    let Some(v) = variants.first() else { return };
+                    if let Some(c) = v.carries {
+                        self.built(&Ty::plain(c), out, depth + 1);
+                    }
+                    for index in 0..v.fields.len() {
+                        self.payload_built(*sym, args, 0, index, out, depth + 1);
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    /// The same for field `index` of a literal of `sym` that leaves it out. Whether it is
+    /// built where the literal is placed: not one with no default of its own, which the backend
+    /// builds by its type.
+    fn field_built(
+        &self,
+        sym: SymbolId,
+        args: &[Ty],
+        index: usize,
+        out: &mut Built,
+        depth: usize,
+    ) -> bool {
+        let Some(s) = self.table.struct_sig(sym) else { return false };
+        let Some(f) = s.fields.get(index) else { return false };
+        let owner = BodyOwner::FieldDefault { owner: f.declared_in.unwrap_or(sym), index };
+        if self.hir.find(&owner).is_some() {
+            out.bodies.push(owner);
+            return true;
+        }
+        if let Some(t) = self.table.field_types(sym, args, &s.fields).get(index) {
+            self.built(t, out, depth);
+        }
+        false
+    }
+
+    /// The same for a payload field a variant's literal leaves out.
+    fn payload_built(
+        &self,
+        sym: SymbolId,
+        args: &[Ty],
+        variant: usize,
+        index: usize,
+        out: &mut Built,
+        depth: usize,
+    ) -> bool {
+        let owner = BodyOwner::PayloadDefault { owner: sym, variant, index };
+        if self.hir.find(&owner).is_some() {
+            out.bodies.push(owner);
+            return true;
+        }
+        let Some(ItemSig::Union { variants, .. }) = self.table.get(sym) else { return false };
+        let Some(v) = variants.get(variant) else { return false };
+        if let Some(t) = self.table.payload_types(sym, args, v).get(index) {
+            self.built(t, out, depth);
+        }
+        false
+    }
+
+    /// The type an expression is built at its default as: `let x: T`, and what a container
+    /// constructs in memory of its own.
+    fn default_of<'b>(&self, body: &'b Body, e: ExprId) -> Option<&'b Ty> {
+        let node = body.expr(e);
+        match &node.kind {
+            hir::ExprKind::Defaults => Some(&node.ty),
+            hir::ExprKind::Builtin { name, args } if name == "construct" && args.len() == 1 => {
+                Some(body.ty(args[0]))
+            }
+            _ => None,
+        }
+    }
+
+    /// The type parameters of `owner` it builds at their default.
+    fn builds(&self, owner: &BodyOwner) -> Vec<u32> {
+        if let Some(b) = self.builds.borrow().get(owner) {
+            return b.clone();
+        }
+        // While it is being worked out, a call of itself adds nothing.
+        self.builds.borrow_mut().insert(owner.clone(), Vec::new());
+        let mut out = Built::default();
+        if let Some(body) = self.hir.find(owner) {
+            for i in 0..body.exprs.len() as u32 {
+                if let Some(t) = self.default_of(body, ExprId(i)) {
+                    self.built(t, &mut out, 0);
+                }
+                if let hir::ExprKind::Call { callee, .. } = &body.expr(ExprId(i)).kind {
+                    for t in self.built_in_call(body, callee) {
+                        self.built(&t, &mut out, 0);
+                    }
+                }
+            }
+        }
+        out.params.sort_unstable();
+        out.params.dedup();
+        self.builds.borrow_mut().insert(owner.clone(), out.params.clone());
+        out.params
+    }
+
+    /// The types, as `body` has them, that a call of a generic function builds at their default.
+    fn built_in_call(&self, body: &Body, callee: &Callee) -> Vec<Ty> {
+        let Some((_, owner)) = callee_owner(self.res, callee) else { return Vec::new() };
+        let ids = self.builds(&owner);
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let map = self.type_args(body, callee, &owner);
+        ids.iter()
+            .filter_map(|id| map.iter().find(|(p, _)| p == id))
+            .map(|(_, t)| t.clone())
+            .collect()
+    }
+
+    /// Which type each type parameter of the function a call names stands for there.
+    fn type_args(&self, body: &Body, callee: &Callee, owner: &BodyOwner) -> Vec<(u32, Ty)> {
+        let mut out: Vec<(u32, Ty)> = Vec::new();
+        let own = sig_of(self.table, owner).map_or(&[][..], |s| &s.generics);
+        let (of, of_args, args): (Option<SymbolId>, Vec<Ty>, &[Ty]) = match callee {
+            Callee::Fn { type_args, .. } => (None, Vec::new(), type_args),
+            Callee::Method { recv, owner, method_args, .. } => {
+                let of = match body.ty(*recv).peeled() {
+                    Ty::Named { sym, args } => self.table.args_as(*sym, args, *owner),
+                    _ => Vec::new(),
+                };
+                (Some(*owner), of, method_args)
+            }
+            Callee::Assoc { owner, type_args, method_args, .. } => {
+                (Some(*owner), type_args.clone(), method_args)
+            }
+            _ => return out,
+        };
+        out.extend(own.iter().map(|g| g.param.id).zip(args.iter().cloned()));
+        if let Some(of) = of {
+            out.extend(self.table.type_params(of).iter().map(|g| g.param.id).zip(of_args));
+        }
+        out
+    }
+
     fn facts(&self, body: &Body) -> Facts {
         let sites = self
             .placements
@@ -467,6 +690,7 @@ impl<'a> Cx<'a> {
             facts: Facts {
                 file: body.file,
                 direct: Vec::new(),
+                result: false,
                 through: Vec::new(),
                 calls: Vec::new(),
                 edges: Vec::new(),
@@ -484,6 +708,66 @@ impl<'a> Cx<'a> {
 impl Reader<'_, '_> {
     fn heap(&mut self, span: Span, what: String) {
         self.facts.direct.push(Why { what, file: self.body.file, span });
+    }
+
+    /// The body builds `built` at `at`, in the placement of the site `e` where it is `placed`.
+    fn build(&mut self, at: Span, name: String, built: Built, e: Option<ExprId>, placed: bool) {
+        if built.bodies.is_empty() {
+            return;
+        }
+        let site = e.and_then(|e| self.sites.get(&e)).filter(|_| placed);
+        let recv = match site {
+            Some(_) => Root::default(),
+            None => Root::bad("a value built where nothing is placed, so on the heap"),
+        };
+        self.facts.edges.push(Edge {
+            at,
+            name,
+            targets: Ok(built.bodies),
+            recv: Some(recv),
+            args: Vec::new(),
+            fns: Vec::new(),
+            placed: site.is_some(),
+            in_result: matches!(site, Some(Decision::Result { .. })),
+        });
+    }
+
+    /// A literal's fields left out, each built at its default (spec §7.1).
+    fn omitted(&mut self, e: ExprId, kind: &hir::ExprKind) {
+        let node = self.body.expr(e);
+        let Ty::Named { sym, args } = node.ty.peeled() else { return };
+        let (sym, args, span) = (*sym, args.clone(), node.span);
+        let (fields, variant) = match kind {
+            hir::ExprKind::StructLit { fields, .. } => (fields, None),
+            hir::ExprKind::UnionVariant { payload, index, whole: false, .. } => {
+                (payload, Some(*index))
+            }
+            _ => return,
+        };
+        for (index, given) in fields.iter().enumerate() {
+            if given.is_some() {
+                continue;
+            }
+            let mut built = Built::default();
+            let cx = self.cx;
+            let (placed, field) = match variant {
+                None => (
+                    cx.field_built(sym, &args, index, &mut built, 0),
+                    cx.table.struct_sig(sym).and_then(|s| s.fields.get(index)),
+                ),
+                Some(v) => (
+                    cx.payload_built(sym, &args, v, index, &mut built, 0),
+                    match cx.table.get(sym) {
+                        Some(ItemSig::Union { variants, .. }) => {
+                            variants.get(v).and_then(|v| v.fields.get(index))
+                        }
+                        _ => None,
+                    },
+                ),
+            };
+            let name = field.map_or_else(|| "…".to_owned(), |f| f.name.clone());
+            self.build(span, format!("the default of `{name}`"), built, Some(e), placed);
+        }
     }
 
     // --- what each local is bound from -----------------------------------------------
@@ -719,12 +1003,20 @@ impl Reader<'_, '_> {
 
     fn stmt(&mut self, s: StmtId, tail: bool) {
         match self.body.stmt(s).kind.clone() {
-            hir::StmtKind::Let { init, .. } => {
-                if let Some(i) = init {
+            hir::StmtKind::Let { local, init } => match (init, local) {
+                (Some(i), _) => {
                     self.by_value.push(i);
                     self.expr(i);
                 }
-            }
+                (None, Some(l)) => {
+                    let local = self.body.local(l);
+                    let (at, name) = (local.span, format!("the default of `{}`", local.name));
+                    let mut built = Built::default();
+                    self.cx.built(&local.ty, &mut built, 0);
+                    self.build(at, name, built, None, false);
+                }
+                (None, None) => {}
+            },
             hir::StmtKind::LetTuple { init, .. } => {
                 self.by_value.push(init);
                 self.expr(init);
@@ -770,6 +1062,19 @@ impl Reader<'_, '_> {
             let what = format!("heap: {why}");
             self.heap(node.span, what);
         }
+        let called = matches!(
+            kind,
+            hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. } | hir::ExprKind::Defaults
+        );
+        if !called && matches!(self.sites.get(&e), Some(Decision::Result { .. })) {
+            self.facts.result = true;
+        }
+        if let Some(t) = self.cx.default_of(self.body, e) {
+            let mut built = Built::default();
+            self.cx.built(t, &mut built, 0);
+            self.build(node.span, "this default".to_owned(), built, Some(e), true);
+        }
+        self.omitted(e, &kind);
         match &kind {
             hir::ExprKind::Call { callee, args } => self.call(e, callee, args),
             hir::ExprKind::Builtin { name, args } if name.starts_with("assert") => {
@@ -874,7 +1179,7 @@ impl Reader<'_, '_> {
             .collect();
         let edge = Edge {
             at: span,
-            name,
+            name: name.clone(),
             targets,
             recv: recv.map(|r| self.root(r)),
             args: args
@@ -886,8 +1191,18 @@ impl Reader<'_, '_> {
                 .collect(),
             fns,
             placed: self.sites.contains_key(&e),
+            in_result: matches!(self.sites.get(&e), Some(Decision::Result { .. })),
         };
         self.facts.edges.push(edge);
+        // What it builds at the types it is given, which its own body does not know.
+        let mut built = Built::default();
+        for t in self.cx.built_in_call(self.body, callee) {
+            self.cx.built(&t, &mut built, 0);
+        }
+        if !built.bodies.is_empty() {
+            let name = format!("a default `{name}` builds");
+            self.build(span, name, built, None, false);
+        }
     }
 
     /// What a function value may be: a function or method named, a function-valued
@@ -1031,12 +1346,20 @@ impl Reader<'_, '_> {
                 args: Vec::new(),
                 fns: Vec::new(),
                 placed: true,
+                in_result: false,
             });
         }
     }
 
     fn drops_of(&self, ty: &Ty, out: &mut Vec<BodyOwner>, seen: &mut Vec<Ty>) {
-        let Ty::Named { sym, args } = ty else { return };
+        let (sym, args) = match ty {
+            Ty::Array { elem: inner, .. } | Ty::Optional(inner) => {
+                return self.drops_of(inner, out, seen);
+            }
+            Ty::Tuple(parts) => return parts.iter().for_each(|p| self.drops_of(p, out, seen)),
+            Ty::Named { sym, args } => (sym, args),
+            _ => return,
+        };
         if seen.contains(ty) || seen.len() > 8 {
             return;
         }
@@ -1061,6 +1384,20 @@ impl Reader<'_, '_> {
             for f in table.field_types(*sym, args, &s.fields) {
                 self.drops_of(&f, out, seen);
             }
+        }
+        if let Some(ItemSig::Union { variants, .. }) = table.get(*sym) {
+            for v in variants {
+                for f in table.payload_types(*sym, args, v) {
+                    self.drops_of(&f, out, seen);
+                }
+                if let Some(c) = v.carries {
+                    self.drops_of(&Ty::plain(c), out, seen);
+                }
+            }
+        }
+        // A container of `std`'s drops what it holds, which is behind a pointer.
+        if prelude {
+            args.iter().for_each(|a| self.drops_of(a, out, seen));
         }
     }
 }

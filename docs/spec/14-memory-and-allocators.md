@@ -1015,7 +1015,9 @@ allocates on the heap** (`DZ0437`). (D-0144)
 
 - Each placement that would be the heap is an error at the allocation, with the reason the
   editor shows for it. So is a call that leads to one, pointing at both.
-- A value the function builds and keeps is in its region and is fine.
+- A value the function builds and keeps is in its region and is fine. A default a literal is given
+  goes where the literal does; one built for an array, or in a container, does not have a place,
+  and is refused if it allocates.
 - A container it is lent grows wherever its caller put it, which may be the heap, so growing
   one is refused.
 - A function value it calls must be one known by name, followed through the functions that

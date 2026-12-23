@@ -109,7 +109,45 @@ fn labels(n: i32) -> usize {
     return all.len() + joined(&all).len()
 }
 
+struct Tag {
+    pub text: String = String("a tag whose text is too long to be kept in the string")
+    pub seen: List<i32>
+    pub n:    i32 = 3
+}
+
+struct Spot {
+    pub at: (i32, f32)
+    pub n:  i32
+
+    pub Spot() {
+        self.n = 4
+    }
+}
+
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+// Defaults that allocate nothing, or build what they do in the region of the literal they are
+// left out of (T-0896).
+#[no_heap]
+fn defaults() -> usize {
+    let t = Tag{}
+    let spots: [3]Spot
+    let pair: Pair<Spot>
+    let lists: [2]List<i32>
+    let mut mine = List<i32>()
+    mine.push(1)
+    let was = take(&mut mine)
+    let mut more = List<Spot>()
+    more.resize(2)
+    let n = t.n + spots[2].n + pair.b.n + more[1].n
+    return t.text.len() + n as usize + lists[1].len() + was.len()
+}
+
 fn main() {
+    println!("defaults {}", defaults())
     println!("labels {}", labels(3))
     let mut w = World{ particles: List<Particle>() }
     for i in 0..5 {

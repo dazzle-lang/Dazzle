@@ -1,3 +1,4 @@
+defaults 69
 labels 39
 energy 5500
 4 words, 4 lengths

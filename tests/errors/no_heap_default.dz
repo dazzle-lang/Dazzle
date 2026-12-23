@@ -1,0 +1,109 @@
+// expect: DZ0437, DZ0437, DZ0437, DZ0437, DZ0437, DZ0437, DZ0437, DZ0437, DZ0437
+//
+// What a default allocates is allocated by the function that builds it, though no line of it is a
+// call: a field left out of a literal, an array's elements, a type parameter's type, a payload, and
+// what a container builds for itself (spec §14.6, D-0144, T-0896). So is what a `drop` in an array,
+// a tuple or an optional does.
+
+struct D {
+    pub l: Rc<i32> = Rc(1)
+    pub n: i32 = 2
+}
+
+struct Made {
+    pub r: Rc<i32>
+
+    pub Made() {
+        self.r = Rc(7)
+    }
+}
+
+struct Of<T> {
+    pub t: T
+}
+
+struct Text {
+    pub s: String = String("a text that is too long to be kept in the string itself")
+}
+
+union Kind {
+    A { d: D }
+    B {}
+}
+
+struct Loud {
+    pub n: i32 = 0
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        let r = Rc(self.n)
+        println!("{}", r or unreachable)
+    }
+}
+
+#[no_heap]
+fn literal() -> i32 {
+    let d = D{}
+    return d.n
+}
+
+#[no_heap]
+fn array() {
+    let xs: [2]Made
+    let _ = xs.len
+}
+
+#[no_heap]
+fn parameter() {
+    let g: Of<Made>
+    let _ = &g
+}
+
+#[no_heap]
+fn texts() -> usize {
+    let xs: [2]Text
+    return xs[0].s.len()
+}
+
+#[no_heap]
+fn payload() {
+    let k: Kind
+    let _ = &k
+}
+
+#[no_heap]
+fn emptied(m: &mut Made) {
+    let _was = take(&mut m)
+}
+
+#[no_heap]
+fn sized() {
+    let mut xs = List<Made>()
+    xs.resize(3)
+}
+
+#[no_heap]
+fn drops_an_array() {
+    let xs = [Loud{ n: 1 }, Loud{ n: 2 }]
+    let _ = xs.len
+}
+
+#[no_heap]
+fn drops_a_tuple() {
+    let t = (Loud{ n: 1 }, 2)
+    let _ = t.1
+}
+
+fn main() {
+    println!("{}", literal())
+    array()
+    parameter()
+    println!("{}", texts())
+    payload()
+    let mut m = Made()
+    emptied(&mut m)
+    sized()
+    drops_an_array()
+    drops_a_tuple()
+}

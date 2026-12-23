@@ -480,10 +480,6 @@ milestones' open tasks come after.
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
 
-## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (1 open)
-
-- **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
-
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (7 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
