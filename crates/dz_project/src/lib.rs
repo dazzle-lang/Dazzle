@@ -2280,6 +2280,38 @@ pub fn pattern_in(root: &Path, pattern: &str) -> String {
     format!("{}/{pattern}", written(root).trim_end_matches('/'))
 }
 
+/// The files a `sources` list has named so far. One named two ways, `src/a.dz` and
+/// `src/../src/a.dz`, or `SRC/A.DZ` where the system does not tell them apart, is one file, and
+/// was loaded twice (T-0975).
+#[derive(Default)]
+struct NamedFiles {
+    /// By the file's own name in lower case, so the system is asked which file a path is only
+    /// where two have one name.
+    by_name: HashMap<std::ffi::OsString, Vec<(PathBuf, Option<PathBuf>)>>,
+}
+
+impl NamedFiles {
+    /// Whether `path` is a file not named yet, which it then is.
+    fn is_new(&mut self, path: &Path) -> bool {
+        let name = path.file_name().unwrap_or_default().to_ascii_lowercase();
+        let same = self.by_name.entry(name).or_default();
+        if same.iter().any(|(p, _)| p == path) {
+            return false;
+        }
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let mut own = None;
+        if !same.is_empty() {
+            let this = real(path);
+            if same.iter_mut().any(|(p, r)| *r.get_or_insert_with(|| real(p)) == this) {
+                return false;
+            }
+            own = Some(this);
+        }
+        same.push((path.to_path_buf(), own));
+        true
+    }
+}
+
 /// `pattern` as the path it is, up to where it first matches more than one name, and whether
 /// that is all of it.
 fn as_written(pattern: &str) -> (String, bool) {
@@ -2952,6 +2984,7 @@ impl<'a> Loader<'a> {
             .collect();
 
         let mut out: Vec<PathBuf> = Vec::new();
+        let mut named = NamedFiles::default();
         for pattern in patterns {
             let Value::Str(pat, span) = pattern else {
                 self.type_error(file, pattern, "module.sources entry", "a string");
@@ -2990,7 +3023,7 @@ impl<'a> Loader<'a> {
                 if !inside {
                     continue;
                 }
-                if !out.contains(&entry) {
+                if named.is_new(&entry) {
                     out.push(entry);
                 }
             }
@@ -4500,6 +4533,10 @@ impl<'a> Loader<'a> {
             }
         };
         let mut found = 0usize;
+        let mut named = NamedFiles::default();
+        for p in out.iter() {
+            named.is_new(p);
+        }
         for p in &matches {
             if source_language(p).is_none() {
                 if !is_glob {
@@ -4525,7 +4562,7 @@ impl<'a> Loader<'a> {
             {
                 return;
             }
-            if !out.contains(p) {
+            if named.is_new(p) {
                 out.push(p.clone());
             }
         }

@@ -104,3 +104,30 @@ fn what_is_written_twice_is_an_error() {
         assert!(said[0].starts_with(&format!("{what} is written twice")), "{said:?}");
     }
 }
+
+/// A file named two ways is one file, and its declarations are declared once (T-0975); two of one
+/// name in two folders are two.
+#[test]
+fn one_file_named_two_ways_is_loaded_once() {
+    let dir = std::env::temp_dir().join(format!("dz_keys_twice_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src/sub")).unwrap();
+    for f in ["src/a.dz", "src/sub/a.dz", "src/b.dz"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let sources = "\"src/a.dz\", \"src/../src/a.dz\", \"./src/*.dz\", \"src/sub/../**/*.dz\"";
+    let text = format!("[module]\nname = \"twice\"\nsources = [{sources}]\n{DEPS}");
+    std::fs::write(dir.join("dazzle.toml"), text).unwrap();
+    let mut diags = Diagnostics::default();
+    let ws = dz_project::load(&dir, &mut SourceMap::new(), &mut diags).unwrap();
+    let mut names: Vec<String> = ws
+        .module(ws.root)
+        .sources
+        .iter()
+        .map(|p| std::fs::canonicalize(p).unwrap().to_string_lossy().replace('\\', "/"))
+        .collect();
+    names.sort();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(names[2].ends_with("src/sub/a.dz"), "{names:?}");
+}
