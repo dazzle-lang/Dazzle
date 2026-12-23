@@ -9525,28 +9525,39 @@ body fn write_float -> void
   param _1 value: f64
   param _2 single: bool
   block
-    let _3 buf: [336]u8
-      (uninitialised)
-    let _5 precision: i32
+    let _4 precision: i32
       if-let: i32
         call-method Formatter::precision: u32?
           local _0 f: &mut Formatter
-        bind _4 p
+        bind _3 p
         block
+          if: void
+            binary >: bool
+              local _3 p: u32
+              int 24: u32
+            block
+              call write_long_float: void
+                local _0 f: &mut Formatter
+                local _1 value: f64
+                local _2 single: bool
+                local _3 p: u32
+              return: !
           cast: i32
-            local _4 p: u32
+            local _3 p: u32
         block
           block-value: i32
             block
               unary -: i32
                 int 1: i32
+    let _5 buf: [336]u8
+      (uninitialised)
     let _6 n: usize
       call format_float: usize
         local _1 value: f64
-        local _5 precision: i32
+        local _4 precision: i32
         local _2 single: bool
         slice: &mut []u8
-          local _3 buf: [336]u8
+          local _5 buf: [336]u8
           int 0: usize
           int 336: usize
     call-method Formatter::write_number: void
@@ -9555,9 +9566,62 @@ body fn write_float -> void
         block
           cast: &str
             slice: &mut []u8
-              local _3 buf: [336]u8
+              local _5 buf: [336]u8
               int 0: usize
               local _6 n: usize
+body fn write_long_float -> void
+  param _0 f: &mut Formatter
+  param _1 value: f64
+  param _2 single: bool
+  param _3 precision: u32
+  block
+    let _4 buf: [1400]u8
+      (uninitialised)
+    let _5 exact: u32
+      if: u32
+        binary <: bool
+          local _3 precision: u32
+          int 1074: u32
+        block
+          local _3 precision: u32
+        block
+          block-value: u32
+            block
+              int 1074: u32
+    let _6 n: usize
+      call format_float: usize
+        local _1 value: f64
+        cast: i32
+          local _5 exact: u32
+        local _2 single: bool
+        slice: &mut []u8
+          local _4 buf: [1400]u8
+          int 0: usize
+          int 1400: usize
+    call-method Formatter::write_number: void
+      local _0 f: &mut Formatter
+      block-value: &str
+        block
+          cast: &str
+            slice: &mut []u8
+              local _4 buf: [1400]u8
+              int 0: usize
+              local _6 n: usize
+    if: void
+      binary ==: bool
+        binary -: f64
+          local _1 value: f64
+          local _1 value: f64
+        float 0: f64
+      block
+        for _
+          range: u32..u32
+            local _5 exact: u32
+            local _3 precision: u32
+          block
+            call-method Formatter::write_char: void
+              local _0 f: &mut Formatter
+              char '0': char
 body fn format_float -> usize
   param _0 value: f64
   param _1 precision: i32
@@ -9600,6 +9664,9 @@ body field-default Formatter.11 -> void
   block
     int 0: usize
 body field-default Formatter.13 -> void
+  block
+    int 0: usize
+body field-default Formatter.14 -> void
   block
     int 0: usize
 body method Formatter::string -> Formatter
@@ -9702,6 +9769,10 @@ body method Formatter::write_str_slowly -> void
                       local _2 held: [64]u8
                       int 0: usize
                       local _3 n: usize
+        assign =
+          field #14: usize
+            local _0 self: Formatter
+          int 0: usize
         assign +=
           field #11: usize
             local _0 self: Formatter
@@ -10031,9 +10102,85 @@ body method Formatter::write_number -> void
           len: usize
             local _2 bytes: &[]u8
         return: !
+    if: void
+      binary &&: bool
+        binary &&: bool
+          field #10: bool
+            local _0 self: Formatter
+          binary ==: bool
+            field #11: usize
+              local _0 self: Formatter
+            int 0: usize
+        binary ==: bool
+          field #13: usize
+            local _0 self: Formatter
+          int 0: usize
+      block
+        call-method Formatter::write_long: void
+          local _0 self: Formatter
+          local _1 text: &str
+        return: !
     call-method Formatter::write_str: void
       local _0 self: Formatter
       local _1 text: &str
+body method Formatter::write_long -> void
+  param _0 self: Formatter
+  param _1 text: &str
+  block
+    if: void
+      binary !=: bool
+        field #1: i32
+          local _0 self: Formatter
+        int 2: i32
+      block
+        call-method Formatter::flush: void
+          local _0 self: Formatter
+        if: void
+          binary &&: bool
+            binary >=: bool
+              field #1: i32
+                local _0 self: Formatter
+              int 0: i32
+            binary >: bool
+              len: usize
+                local _1 text: &str
+              int 512: usize
+          block
+            call-method Formatter::write_padded: void
+              local _0 self: Formatter
+              local _1 text: &str
+              cast: usize
+                or: u32
+                  field #8: u32?
+                    local _0 self: Formatter
+                  int 0: u32
+            return: !
+    let _2 at: usize
+      if: usize
+        binary <: bool
+          field #1: i32
+            local _0 self: Formatter
+          int 0: i32
+        block
+          block-value: usize
+            block
+              call-method String::byte_len: usize
+                field #0: ^mut String
+                  local _0 self: Formatter
+        block
+          block-value: usize
+            block
+              field #3: usize
+                local _0 self: Formatter
+    call-method Formatter::write_str: void
+      local _0 self: Formatter
+      local _1 text: &str
+    assign =
+      field #14: usize
+        local _0 self: Formatter
+      binary +: usize
+        local _2 at: usize
+        int 1: usize
 body method Formatter::end_padded -> void
   param _0 self: Formatter
   param _1 width: usize
@@ -10054,13 +10201,29 @@ body method Formatter::end_padded -> void
               local _0 self: Formatter
             local _1 width: usize
           block
-            call-method Formatter::write_fill: void
-              local _0 self: Formatter
-              char ' ': char
-              binary -: usize
-                local _1 width: usize
-                field #11: usize
+            if: void
+              binary >: bool
+                field #14: usize
                   local _0 self: Formatter
+                int 0: usize
+              block
+                call-method Formatter::pad_long: void
+                  local _0 self: Formatter
+                  local _1 width: usize
+              block
+                block-value: void
+                  block
+                    call-method Formatter::write_fill: void
+                      local _0 self: Formatter
+                      char ' ': char
+                      binary -: usize
+                        local _1 width: usize
+                        field #11: usize
+                          local _0 self: Formatter
+        assign =
+          field #14: usize
+            local _0 self: Formatter
+          int 0: usize
         return: !
     let _2 held: [64]u8
       field #12: [64]u8
@@ -10072,7 +10235,8 @@ body method Formatter::end_padded -> void
       field #13: usize
         local _0 self: Formatter
       int 0: usize
-    let _4 text: &str
+    call-method Formatter::write_padded: void
+      local _0 self: Formatter
       block-value: &str
         block
           cast: &str
@@ -10080,27 +10244,157 @@ body method Formatter::end_padded -> void
               local _2 held: [64]u8
               int 0: usize
               local _3 n: usize
+      local _1 width: usize
+body method Formatter::pad_long -> void
+  param _0 self: Formatter
+  param _1 width: usize
+  block
+    let _2 at: usize
+      binary -: usize
+        field #14: usize
+          local _0 self: Formatter
+        int 1: usize
+    if: void
+      binary <: bool
+        field #1: i32
+          local _0 self: Formatter
+        int 0: i32
+      block
+        let _3 first: u8
+          block-value: u8
+            block
+              index: u8
+                cast: &[]u8
+                  call-method String::as_str: &str
+                    field #0: ^mut String
+                      local _0 self: Formatter
+                local _2 at: usize
+        let _4 sign: usize
+          if: usize
+            binary &&: bool
+              field #9: bool
+                local _0 self: Formatter
+              binary ==: bool
+                local _3 first: u8
+                cast: u8
+                  char '-': char
+            block
+              int 1: usize
+            block
+              block-value: usize
+                block
+                  int 0: usize
+        let _5 fill: &str
+          if: &str
+            field #9: bool
+              local _0 self: Formatter
+            block
+              str "0000000000000000": &str
+            block
+              block-value: &str
+                block
+                  str "                ": &str
+        let _6 left: usize
+          binary -: usize
+            local _1 width: usize
+            field #11: usize
+              local _0 self: Formatter
+        while
+          binary >: bool
+            local _6 left: usize
+            int 0: usize
+          block
+            let _7 n: usize
+              if: usize
+                binary <: bool
+                  local _6 left: usize
+                  int 16: usize
+                block
+                  local _6 left: usize
+                block
+                  block-value: usize
+                    block
+                      int 16: usize
+            block-value: void
+              block
+                call-method String::insert_str_at: void
+                  field #0: ^mut String
+                    local _0 self: Formatter
+                  binary +: usize
+                    local _2 at: usize
+                    local _4 sign: usize
+                  call sub: &str
+                    local _5 fill: &str
+                    int 0: usize
+                    local _7 n: usize
+                  field #4: SourceLocation
+                    local _0 self: Formatter
+            assign -=
+              local _6 left: usize
+              local _7 n: usize
+        return: !
+    if: void
+      binary <: bool
+        binary -: usize
+          field #3: usize
+            local _0 self: Formatter
+          local _2 at: usize
+        field #11: usize
+          local _0 self: Formatter
+      block
+        return: !
+    let _8 held: [512]u8
+      field #2: [512]u8
+        local _0 self: Formatter
+    let _9 end: usize
+      field #3: usize
+        local _0 self: Formatter
+    assign =
+      field #3: usize
+        local _0 self: Formatter
+      local _2 at: usize
+    call-method Formatter::write_padded: void
+      local _0 self: Formatter
+      block-value: &str
+        block
+          cast: &str
+            slice: &[]u8
+              local _8 held: [512]u8
+              local _2 at: usize
+              local _9 end: usize
+      local _1 width: usize
+body method Formatter::write_padded -> void
+  param _0 self: Formatter
+  param _1 text: &str
+  param _2 width: usize
+  block
+    let _3 held: &[]u8
+      cast: &[]u8
+        local _1 text: &str
+    let _4 n: usize
+      len: usize
+        local _3 held: &[]u8
     if: void
       binary >=: bool
-        local _3 n: usize
-        local _1 width: usize
+        local _4 n: usize
+        local _2 width: usize
       block
         call-method Formatter::write_str: void
           local _0 self: Formatter
-          local _4 text: &str
+          local _1 text: &str
         return: !
     let _5 sign: usize
       if: usize
         binary ||: bool
           binary ==: bool
             index: u8
-              local _2 held: [64]u8
+              local _3 held: &[]u8
               int 0: usize
             cast: u8
               char '-': char
           binary ==: bool
             index: u8
-              local _2 held: [64]u8
+              local _3 held: &[]u8
               int 0: usize
             cast: u8
               char '+': char
@@ -10114,7 +10408,7 @@ body method Formatter::end_padded -> void
       binary |: u32
         cast: u32
           index: u8
-            local _2 held: [64]u8
+            local _3 held: &[]u8
             local _5 sign: usize
         int 32: u32
     if: void
@@ -10134,21 +10428,21 @@ body method Formatter::end_padded -> void
         call-method Formatter::write_str: void
           local _0 self: Formatter
           call sub: &str
-            local _4 text: &str
+            local _1 text: &str
             int 0: usize
             local _5 sign: usize
         call-method Formatter::write_fill: void
           local _0 self: Formatter
           char '0': char
           binary -: usize
-            local _1 width: usize
-            local _3 n: usize
+            local _2 width: usize
+            local _4 n: usize
         call-method Formatter::write_str: void
           local _0 self: Formatter
           call sub: &str
-            local _4 text: &str
+            local _1 text: &str
             local _5 sign: usize
-            local _3 n: usize
+            local _4 n: usize
       block
         block-value: void
           block
@@ -10156,11 +10450,11 @@ body method Formatter::end_padded -> void
               local _0 self: Formatter
               char ' ': char
               binary -: usize
-                local _1 width: usize
-                local _3 n: usize
+                local _2 width: usize
+                local _4 n: usize
             call-method Formatter::write_str: void
               local _0 self: Formatter
-              local _4 text: &str
+              local _1 text: &str
 body method Formatter::write_fill -> void
   param _0 self: Formatter
   param _1 c: char

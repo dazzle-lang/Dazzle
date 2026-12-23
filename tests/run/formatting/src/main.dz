@@ -150,6 +150,7 @@ fn main() {
         println!("{}", e.message)
         0
     }
+    long_numbers()
 }
 
 fn missing(p: ^Vec2) !-> i32 {
@@ -181,6 +182,35 @@ fn checked(n: i32) !-> i32 {
 
 fn show<T: Format>(x: T) {
     println!("show {}", x)
+}
+
+struct Tall {
+    pub x: f64
+}
+
+impl Format for Tall {
+    fn format(&self, f: &mut Formatter) {
+        self.x.format(f)
+        f.write_str("!")
+    }
+}
+
+/// A number longer than what a `Formatter` holds back, and than a float's buffer once was
+/// (T-0977): every digit asked for, and right-aligned as any other.
+fn long_numbers() {
+    let big = format!("{:.40}", 1e300)
+    println!("{} {}", big.byte_len(), big.as_str().ends_with(".0000000000000000000000000000000000000000"))
+    println!("{:.60}", 0.1)
+    let deep = format!("{:.1100}", 5e-324)
+    println!("{} {}", deep.byte_len(), deep.as_str().ends_with("0000"))
+    println!("{:.30} {:.30}", 0.0 / 0.0, -1.0 / 0.0)
+    println!("[{:72}] [{:072}]", 1e65, -1e65)
+    println!("{}", format!("[{:72}] [{:072}] [{:4}]", 1e65, -1e65, -1e65))
+    // Past the stream's buffer, and a value that is more than its number.
+    let wide = format!("[{:600.550}]", 0.5)
+    println!("{} {}", wide.byte_len(), wide.as_str().starts_with(format!("[{}0.5", " ".repeat(48)).as_str()))
+    println!("[{:72}]", Tall{ x: 1e65 })
+    println!("{}", format!("[{:72}]", Tall{ x: 1e65 }))
 }
 
 macro log -> stmt {

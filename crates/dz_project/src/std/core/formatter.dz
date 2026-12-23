@@ -43,6 +43,9 @@ pub struct Formatter {
     /// ends: if nothing follows it, it is right-aligned, and otherwise written as it is.
     m_held: [64]u8
     m_held_len: usize = 0
+    /// One that does not fit there is written where it goes, and what pads it put before it at
+    /// the end: one more than where it starts, in `m_out` or `m_buf`, and 0 for none.
+    m_long: usize = 0
 
     /// The current argument's precision and width, set and cleared together.
     tie @spec = m_precision, m_width
@@ -106,6 +109,8 @@ pub struct Formatter {
                 m_held_len = 0
                 self.write_str(unsafe { held[0..n] as &str })
             }
+            // As it does a number too long to hold.
+            m_long = 0
             m_written += count_chars(s as &[]u8)
         }
         if m_stream < 0 {
@@ -230,7 +235,28 @@ pub struct Formatter {
             m_held_len = bytes.len
             return
         }
+        if m_counting && m_written == 0 && m_held_len == 0 {
+            self.write_long(text)
+            return
+        }
         self.write_str(text)
+    }
+
+    /// [`write_number`] of one longer than `m_held`, `{:400}` of `1e300`: written, and where it
+    /// starts kept, so `end_padded` can put before it what its width still asks for.
+    fn write_long(&mut self, text: &str) {
+        if m_stream != 2 {
+            self.flush()
+            if m_stream >= 0 && text.byte_len > 512 {
+                // Past the buffer it is out before its end is known, so it is taken as the whole
+                // of its argument here.
+                self.write_padded(text, (m_width or 0) as usize)
+                return
+            }
+        }
+        let at = if m_stream < 0 { unsafe { m_out.byte_len() } } else { m_used }
+        self.write_str(text)
+        m_long = at + 1
     }
 
     /// The end of an argument written under a `width`: a number still held is
@@ -239,14 +265,50 @@ pub struct Formatter {
         m_counting = false
         if m_held_len == 0 {
             if m_written < width {
-                self.write_fill(' ', width - m_written)
+                if m_long > 0 {
+                    self.pad_long(width)
+                } else {
+                    self.write_fill(' ', width - m_written)
+                }
             }
+            m_long = 0
             return
         }
         let held = m_held
         let n = m_held_len
         m_held_len = 0
-        let text = unsafe { held[0..n] as &str }
+        self.write_padded(unsafe { held[0..n] as &str }, width)
+    }
+
+    /// The number `write_long` wrote, which nothing followed, right-aligned in `width`.
+    fn pad_long(&mut self, width: usize) {
+        let at = m_long - 1
+        if m_stream < 0 {
+            let first = unsafe { (m_out.as_str() as &[]u8)[at] }
+            let sign: usize = if m_zero && first == '-' as u8 { 1 } else { 0 }
+            let fill = if m_zero { "0000000000000000" } else { "                " }
+            let mut left = width - m_written
+            while left > 0 {
+                let n = if left < 16 { left } else { 16 }
+                unsafe { m_out.insert_str_at(at + sign, sub(fill, 0, n), m_loc) }
+                left -= n
+            }
+            return
+        }
+        // A panic's message was cut where its buffer ended, and nothing more fits in it.
+        if m_used - at < m_written {
+            return
+        }
+        let held = m_buf
+        let end = m_used
+        m_used = at
+        self.write_padded(unsafe { held[at..end] as &str }, width)
+    }
+
+    /// A number's text right-aligned in `width`, with zeros after its sign under `{:0N}`.
+    fn write_padded(&mut self, text: &str, width: usize) {
+        let held = text as &[]u8
+        let n = held.len
         if n >= width {
             self.write_str(text)
             return
