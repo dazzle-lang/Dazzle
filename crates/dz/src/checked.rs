@@ -232,7 +232,7 @@ mod tests {
             let list = format!("x: {} {}\n", source.display(), self.path("lib.hpp").display());
             std::fs::write(made.with_extension("d"), list.replace('\\', "/")).unwrap();
             let _ = std::fs::remove_file(made.with_extension("stamp"));
-            write_stamp(&source, &made);
+            write_stamp(&source, &made, SystemTime::now());
         }
 
         /// What a build does: which of the three the folder's stamp told it are current, and

@@ -202,7 +202,7 @@ pub fn build_libraries(
 fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
     let limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let mut pending = jobs.into_iter();
-    let mut running: Vec<(Job<'_>, Child)> = Vec::new();
+    let mut running: Vec<(Job<'_>, Child, std::time::SystemTime)> = Vec::new();
     loop {
         while running.len() < limit {
             let Some(job) = pending.next() else { break };
@@ -215,6 +215,7 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
             // `cl.exe` says what is wrong on standard output.
             let stdout =
                 if crate::toolchain::is_msvc(cxx) { Stdio::piped() } else { Stdio::null() };
+            let began = std::time::SystemTime::now();
             let spawned = crate::toolchain::command(cxx)
                 .args(&job.args)
                 .args(one)
@@ -222,7 +223,7 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
                 .stderr(Stdio::piped())
                 .spawn();
             match spawned {
-                Ok(child) => running.push((job, child)),
+                Ok(child) => running.push((job, child, began)),
                 Err(e) => diags.push(Diagnostic::error(
                     codes::CPP_LIBRARY_FAILED,
                     format!("could not run {cxx}: {e}"),
@@ -232,9 +233,9 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
         if running.is_empty() {
             return;
         }
-        let (job, child) = running.remove(0);
+        let (job, child, began) = running.remove(0);
         match child.wait_with_output() {
-            Ok(out) if out.status.success() => write_stamp(&job.source, &job.object),
+            Ok(out) if out.status.success() => write_stamp(&job.source, &job.object, began),
             Ok(out) => {
                 // A failed compile may leave a stale object behind; the stamp is what says
                 // an object is good, and it is only written on success.
@@ -522,19 +523,32 @@ pub(crate) fn refreshed(mut inputs: Vec<Input>, hashed: &[usize]) -> Option<Vec<
 
 /// Record what an object was compiled from: the source, and every header the compiler's
 /// depfile names: a make rule, or `cl.exe`'s JSON (T-0253).
-pub(crate) fn write_stamp(source: &Path, object: &Path) {
-    write_stamp_of(source, object, |_| true);
+///
+/// The compile began at `began`. Nothing is recorded where one of them was edited since: what
+/// it says now may not be what the compiler read, so the object is made again (T-0851).
+pub(crate) fn write_stamp(source: &Path, object: &Path, began: std::time::SystemTime) {
+    write_stamp_of(source, object, began, |_| true);
 }
 
 /// [`write_stamp`] of the inputs `counts` says, where something else tells of the others.
 /// Each is recorded by its full path, since a compiler lists it as the command line named it
 /// and the next build may be run from another folder.
-pub(crate) fn write_stamp_of(source: &Path, object: &Path, counts: impl Fn(&Path) -> bool) {
+pub(crate) fn write_stamp_of(
+    source: &Path,
+    object: &Path,
+    began: std::time::SystemTime,
+    counts: impl Fn(&Path) -> bool,
+) {
     let mut inputs = listed(&object.with_extension("d")).unwrap_or_default();
     if !inputs.iter().any(|p| p == source) {
         inputs.insert(0, source.to_path_buf());
     }
-    put_stamp(object, &stamp_lines(&inputs, counts));
+    match stamp_lines(&inputs, began, counts) {
+        Some(lines) => put_stamp(object, &lines),
+        None => {
+            let _ = std::fs::remove_file(object.with_extension("stamp"));
+        }
+    }
 }
 
 /// The files a depfile lists, or `None` when it cannot be read.
@@ -543,16 +557,29 @@ pub(crate) fn listed(depfile: &Path) -> Option<Vec<PathBuf>> {
     Some(crate::toolchain::json_dependencies(&text).unwrap_or_else(|| depfile_inputs(&text)))
 }
 
-/// What a stamp says of those of `inputs` that `counts` says, as they are now.
-pub(crate) fn stamp_lines(inputs: &[PathBuf], counts: impl Fn(&Path) -> bool) -> String {
+/// What a stamp says of those of `inputs` that `counts` says, as they are now, or `None` when
+/// one was edited after `began`, when what was made from them began to be.
+pub(crate) fn stamp_lines(
+    inputs: &[PathBuf],
+    began: std::time::SystemTime,
+    counts: impl Fn(&Path) -> bool,
+) -> Option<String> {
     let inputs = inputs.iter().filter(|p| counts(p)).map(|p| crate::fresh::absolute(p));
-    inputs.filter_map(|p| Input::of(&p)).map(|i| i.line()).collect()
+    let inputs: Vec<Input> = inputs.filter_map(|p| Input::of(&p)).collect();
+    // A time still to come is no edit: a file unpacked from an archive may have one.
+    let (began, now) = (nanos(began)?, nanos(std::time::SystemTime::now())?);
+    if inputs.iter().any(|i| i.modified > began && i.modified <= now) {
+        return None;
+    }
+    Some(inputs.iter().map(Input::line).collect())
 }
 
 /// The stamp of an object compiled from `source` and the files `rest`, a [`stamp_lines`],
-/// says: many objects over one precompiled header read the same ones (T-0765).
+/// says: many objects over one precompiled header read the same ones (T-0765). `source` is
+/// `dz`'s own and named for its text, so nobody edits it.
 pub(crate) fn write_stamp_over(source: &Path, object: &Path, rest: &str) {
-    put_stamp(object, &(stamp_lines(&[source.to_path_buf()], |_| true) + rest));
+    let own = Input::of(&crate::fresh::absolute(source)).map(|i| i.line());
+    put_stamp(object, &(own.unwrap_or_default() + rest));
 }
 
 /// Through a file renamed onto it: a shared object's stamp is read by every `dz` running.
@@ -1025,68 +1052,87 @@ fn write_usage(
     let _ = std::fs::write(file, out);
 }
 
-/// A CMake build tree held by this process (T-0409): a file beside the tree, made only if
-/// none is there, and removed when dropped. `std`'s file locks are newer than the Rust this
-/// workspace promises to build with, so it is a file that exists, kept fresh by a thread
-/// while it is held: one left by a `dz` that was killed goes stale and is taken over.
-struct TreeLock {
-    path: PathBuf,
-    done: std::sync::mpsc::Sender<()>,
-    beat: Option<std::thread::JoinHandle<()>>,
+/// A folder one `dz` at a time builds into: a CMake library's tree (T-0409), a project's
+/// `build/c` (T-0851). Held through the system's own lock on a file beside it, which goes with
+/// the process however it ends, so a build that was stopped never keeps the next one waiting.
+/// The file stays: removing it could take it from under another `dz` that had just opened it.
+///
+/// `std`'s file locks are newer than the Rust this workspace promises to build with.
+pub(crate) struct TreeLock {
+    _file: std::fs::File,
 }
 
 impl TreeLock {
-    /// How often a held lock is touched, and how long untouched before it is stale.
-    const BEAT: std::time::Duration = std::time::Duration::from_secs(2);
-    const STALE: std::time::Duration = std::time::Duration::from_secs(20);
-
-    /// Wait until `path` is this process's. `None` when the folder cannot hold the file, and
-    /// the build goes on unguarded, as it did before there was a lock.
-    fn take(path: &Path, lib: &str) -> Option<TreeLock> {
+    /// Wait until `path` is this process's, saying so when that takes a while. `None` when the
+    /// folder cannot hold the file or lock it, and the build goes on unguarded.
+    pub(crate) fn take(path: &Path, what: &str) -> Option<TreeLock> {
         std::fs::create_dir_all(path.parent()?).ok()?;
+        let start = std::time::Instant::now();
         let mut said = false;
         loop {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
-                Ok(_) => break,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let age = std::fs::metadata(path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| t.elapsed().ok());
-                    if age.is_some_and(|a| a > Self::STALE) {
-                        let _ = std::fs::remove_file(path);
-                        continue;
-                    }
-                    if !said {
-                        eprintln!("   waiting for another `dz`, which is building {lib}");
-                        said = true;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                }
-                Err(_) => return None,
+            match lock(path) {
+                Ok(file) => return Some(TreeLock { _file: file }),
+                Err(e) if !held_elsewhere(&e) => return None,
+                Err(_) => {}
             }
+            // A scanner may hold a file of Windows' for a moment, which is no build.
+            if !said && start.elapsed() > std::time::Duration::from_millis(300) {
+                eprintln!("   waiting for another `dz`, which is building {what}");
+                said = true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        let (done, stop) = std::sync::mpsc::channel::<()>();
-        let file = path.to_path_buf();
-        let beat = std::thread::spawn(move || {
-            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
-                stop.recv_timeout(Self::BEAT)
-            {
-                let _ = std::fs::write(&file, std::process::id().to_string());
-            }
-        });
-        Some(TreeLock { path: path.to_path_buf(), done, beat: Some(beat) })
+    }
+
+    /// The lock of a build into `c_dir`, a project's `build/c` or a folder of its own under it.
+    pub(crate) fn of_build(c_dir: &Path) -> Option<TreeLock> {
+        TreeLock::take(&c_dir.join("obj").join("building.lock"), "this project")
     }
 }
 
-impl Drop for TreeLock {
-    fn drop(&mut self) {
-        let _ = self.done.send(());
-        if let Some(beat) = self.beat.take() {
-            let _ = beat.join();
-        }
-        let _ = std::fs::remove_file(&self.path);
+/// `path` open and shared with nobody, which is as good as a lock.
+#[cfg(windows)]
+fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(path)
+}
+
+#[cfg(windows)]
+fn held_elsewhere(e: &std::io::Error) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    e.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
+}
+
+#[cfg(unix)]
+fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        fn flock(fd: std::os::raw::c_int, operation: std::os::raw::c_int) -> std::os::raw::c_int;
     }
+    // Exclusive, and without waiting: the same numbers on Linux and macOS.
+    const LOCK_EX_NB: std::os::raw::c_int = 2 | 4;
+    let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
+    // SAFETY: the descriptor is open, `file` being alive, and `flock` touches no memory.
+    match unsafe { flock(file.as_raw_fd(), LOCK_EX_NB) } {
+        0 => Ok(file),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+#[cfg(unix)]
+fn held_elsewhere(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::WouldBlock
+}
+
+/// The playground's `dz` has one process and no locks, and builds nothing.
+#[cfg(not(any(unix, windows)))]
+fn lock(_: &Path) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn held_elsewhere(_: &std::io::Error) -> bool {
+    false
 }
 
 /// The C++ driver of the same family as the C compiler `cc`: `clang++` for `clang`, `g++`
@@ -1209,6 +1255,7 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use super::TreeLock;
     use super::{all_current, cxx_driver_for, depfile_inputs, up_to_date, write_stamp, Lookups};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
@@ -1230,7 +1277,7 @@ mod tests {
 
         // Just written: its time is too close to the stamp's to trust, so it is hashed.
         std::fs::write(&source, "int a = 1;").unwrap();
-        write_stamp(&source, &object);
+        write_stamp(&source, &object, SystemTime::now());
         assert!(up_to_date(&object));
         std::fs::write(&source, "int a = 2;").unwrap();
         assert!(!up_to_date(&object), "a same-length edit was missed");
@@ -1238,7 +1285,7 @@ mod tests {
         // Settled: the same size and time are taken as unchanged, without reading it.
         std::fs::write(&source, "int a = 1;").unwrap();
         set_time(Duration::from_secs(3600));
-        write_stamp(&source, &object);
+        write_stamp(&source, &object, SystemTime::now());
         assert!(up_to_date(&object));
         let recorded = std::fs::metadata(&source).unwrap().modified().unwrap();
         std::fs::write(&source, "int a = 3;").unwrap();
@@ -1280,7 +1327,7 @@ mod tests {
                 format!("{}: {} {}\n", object.display(), source.display(), header.display()),
             )
             .unwrap();
-            write_stamp(&source, &object);
+            write_stamp(&source, &object, SystemTime::now());
             objects.push(object);
         }
         let all = |objects: &[PathBuf]| -> Vec<bool> {
@@ -1295,6 +1342,54 @@ mod tests {
         // The header they share changed: every one.
         std::fs::write(&header, "long shared;").unwrap();
         assert!(all(&objects).iter().all(|fresh| !*fresh));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-0851: a file edited while it was compiled may not be what the compiler read, so the
+    /// object is not recorded as made from it.
+    #[test]
+    fn an_input_edited_during_the_compile_leaves_no_stamp() {
+        let dir = std::env::temp_dir().join(format!("dz_stamp_during_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (source, object) = (dir.join("a.c"), dir.join("a.o"));
+        std::fs::write(&source, "int a = 1;").unwrap();
+        std::fs::write(&object, "object").unwrap();
+        let time = |t: SystemTime| {
+            std::fs::File::options().write(true).open(&source).unwrap().set_modified(t).unwrap()
+        };
+        let now = SystemTime::now();
+        let second = Duration::from_secs(1);
+        // Compiled over the last ten seconds, and edited before, in the middle, or in a year.
+        for (edited, stamped) in [(now - 11 * second, true), (now - 5 * second, false)] {
+            time(edited);
+            write_stamp(&source, &object, now - 10 * second);
+            assert_eq!(object.with_extension("stamp").exists(), stamped);
+        }
+        time(now + 365 * 24 * 60 * 60 * second);
+        write_stamp(&source, &object, now - 10 * second);
+        assert!(up_to_date(&object), "a time to come was taken for an edit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-0851: one holder at a time, and the next has it as soon as the first lets go.
+    #[test]
+    fn a_folder_is_built_by_one_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("dz_tree_lock_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = TreeLock::of_build(&dir).expect("a lock");
+        let inside = std::sync::atomic::AtomicBool::new(true);
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| {
+                let held = TreeLock::of_build(&dir);
+                assert!(!inside.load(std::sync::atomic::Ordering::SeqCst), "two at once");
+                held.is_some()
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            inside.store(false, std::sync::atomic::Ordering::SeqCst);
+            drop(first);
+            assert!(second.join().unwrap());
+        });
         let _ = std::fs::remove_dir_all(&dir);
     }
 

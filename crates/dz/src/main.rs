@@ -423,6 +423,7 @@ fn cmd_fetch(b: &BuildArgs) -> ExitCode {
     }
     let optimize = ws.module(ws.root).build.optimize;
     let c_dir = project_root(&b.path).join("build").join("c");
+    let _held = native::TreeLock::of_build(&c_dir);
     if let Err(lib_diags) = cbuild::build_libraries_for(&ws, &c_dir, optimize, compilers) {
         dz_diag::emit_to_stderr(&map, &lib_diags);
         return failure(&lib_diags);
@@ -950,6 +951,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     }
     let mut timings = dz_driver::Timings::default();
     let optimize = cbuild::optimize_of(&analysis);
+    let held = native::TreeLock::of_build(&c_dir);
     let exe = match cbuild::build(
         &analysis,
         &c_dir,
@@ -963,6 +965,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         Ok(b) => b.exe,
         Err(code) => return code,
     };
+    drop(held);
 
     // `--profile`: each test is a run of its own, so each writes its profile to a file of
     // its own, and they are added up into one report once all have run (T-0510).

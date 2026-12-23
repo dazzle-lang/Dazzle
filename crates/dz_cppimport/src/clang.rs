@@ -86,11 +86,14 @@ fn cache() -> &'static Cache {
 
 /// Every file an import in this process read, each header's own includes and the system
 /// headers under them, sorted and without repeats: what a build that imported them must
-/// be built again for when one changes (`dz build`'s stamp).
-pub fn files_read() -> Vec<PathBuf> {
+/// be built again for when one changes (`dz build`'s stamp). Each with its size and time as
+/// it was read, which it no longer has when it was edited since.
+pub fn files_read() -> Vec<(PathBuf, u64, Option<SystemTime>)> {
     let Ok(map) = cache().lock() else { return Vec::new() };
-    let mut out: Vec<PathBuf> =
-        map.values().flat_map(|(_, stamps)| stamps.iter().map(|s| s.path.clone())).collect();
+    let mut out: Vec<_> = map
+        .values()
+        .flat_map(|(_, stamps)| stamps.iter().map(|s| (s.path.clone(), s.len, s.modified)))
+        .collect();
     out.sort();
     out.dedup();
     out
@@ -134,13 +137,22 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
         args.push("-resource-dir".to_owned());
         args.push(dir.display().to_string());
     }
+    let began = SystemTime::now();
     // SAFETY: libclang is loaded on this thread, and everything handed to it outlives the
     // calls; `parse` disposes of what it creates on every path out.
     let (header, inputs) = unsafe { parse(req, &args)? };
-    if let Some((path, full)) = &disk {
-        crate::disk::store(path, full, &header, &inputs);
+    let mut stamps: Vec<Stamp> = inputs.iter().map(|p| Stamp::of(p)).collect();
+    // One edited while it was read may not be what was read, so nothing keeps this answer: its
+    // stamp is of no file there is, and the next to ask reads the header again (T-0851). A
+    // time still to come is no edit.
+    let now = SystemTime::now();
+    let during = |s: &Stamp| s.modified.is_some_and(|m| m > began && m <= now);
+    if stamps.iter().any(during) {
+        stamps.iter_mut().filter(|s| during(s)).for_each(|s| s.len = u64::MAX);
+    } else if let Some((path, full)) = &disk {
+        crate::disk::store(path, full, &header, &inputs, began);
     }
-    Ok(remember(key, Arc::new(header), inputs.iter().map(|p| Stamp::of(p)).collect()))
+    Ok(remember(key, Arc::new(header), stamps))
 }
 
 /// Keep `header`, read from the files of `stamps`, in this process's cache under `key`, and return the

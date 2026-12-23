@@ -54,7 +54,7 @@ pub fn libclang_major(_cross: bool) -> Option<u32> {
 /// Every file an import in this process read. A WebAssembly build reads none: its one
 /// header is built in.
 #[cfg(target_family = "wasm")]
-pub fn files_read() -> Vec<std::path::PathBuf> {
+pub fn files_read() -> Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)> {
     Vec::new()
 }
 

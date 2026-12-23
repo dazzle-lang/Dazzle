@@ -297,3 +297,76 @@ fn an_objects_stamp_goes_before_it_is_compiled_again() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A step for `standing_in` that waits a second, long enough for another build to begin.
+const WAIT: (&str, &str) =
+    ("echo compiled >>seen.log; sleep 1", "(echo compiled>>seen.log& ping -n 2 127.0.0.1 >nul)");
+
+/// A step that puts `next.h` in place of `file`, once.
+fn edits(file: &str) -> (String, String) {
+    (
+        format!("[ -f edited ] || {{ cat next.h > {file}; echo > edited; }}"),
+        format!("if not exist edited (type next.h>{file}& echo x>edited)"),
+    )
+}
+
+/// An edit made while a library is compiled is not in the object, so the next build makes the
+/// object again (T-0851).
+#[test]
+fn a_library_edited_while_it_is_compiled_is_compiled_again() {
+    let dir = with_library("during");
+    std::fs::write(dir.join("next.h"), "#define VALUE 2\n").unwrap();
+    let (sh, cmd) = edits("value.h");
+    let Some(cc) = standing_in(&dir, ("", ""), (&sh, &cmd)) else { return };
+    let run = || {
+        let out = dz(&dir, &["run", "--cc", &cc], &[]);
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    assert_eq!(run(), "1");
+    assert_eq!(run(), "2", "the edit was recorded as built");
+    assert!(skipped(&dz(&dir, &["build", "--cc", &cc], &[])));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// So is one made after the import to a header that declared nothing when it was read, though
+/// the C compiled since is of the new text (T-0851).
+#[test]
+fn a_header_edited_after_it_is_read_is_read_again() {
+    let dir = with_library("reread");
+    std::fs::write(dir.join("tally.h"), "#include \"value.h\"\nint tally(void);\n").unwrap();
+    std::fs::write(dir.join("value.h"), "/* nothing yet */\n").unwrap();
+    std::fs::write(dir.join("next.h"), "#define LIMIT 20\n").unwrap();
+    // The library does not include it: only the import says it was read.
+    std::fs::write(dir.join("tally.c"), "int tally(void) { return 1; }\n").unwrap();
+    std::fs::write(
+        dir.join("src/main.dz"),
+        "fn main() {\n    println!(\"{}\", tally::tally())\n}\n",
+    )
+    .unwrap();
+    let (sh, cmd) = edits("value.h");
+    let Some(cc) = standing_in(&dir, ("", ""), (&sh, &cmd)) else { return };
+    let build = || dz(&dir, &["build", "--cc", &cc], &[]);
+    assert!(!skipped(&build()));
+    assert!(!skipped(&build()), "the edit was recorded as read");
+    assert!(skipped(&build()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two builds of one project at once: the second waits, and then has nothing to do (T-0851).
+#[test]
+fn two_builds_at_once_take_turns() {
+    let dir = with_library("turns");
+    let Some(cc) = standing_in(&dir, WAIT, ("", "")) else { return };
+    let outs: Vec<Output> = std::thread::scope(|scope| {
+        let runs: Vec<_> =
+            (0..2).map(|_| scope.spawn(|| dz(&dir, &["run", "--cc", &cc], &[]))).collect();
+        runs.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    for out in &outs {
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "1");
+    }
+    let seen = std::fs::read_to_string(dir.join("seen.log")).unwrap();
+    assert_eq!(seen.split_whitespace().count(), 1, "both built the library");
+    assert_eq!(outs.iter().filter(|o| skipped(o)).count(), 1, "one found it up to date");
+    let _ = std::fs::remove_dir_all(&dir);
+}

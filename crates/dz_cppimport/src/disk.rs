@@ -116,12 +116,23 @@ pub(crate) fn load(path: &Path, full_key: &str) -> Option<(Header, Vec<Stamp>)> 
     Some((entry.header, entry.inputs.iter().map(|i| Stamp::of(&i.path)).collect()))
 }
 
-/// Store `header`, read from `inputs`, at `path`. Best effort: an entry that cannot be
-/// written means the next process parses the header again, nothing worse.
-pub(crate) fn store(path: &Path, full_key: &str, header: &Header, inputs: &[PathBuf]) {
+/// Store `header`, read from `inputs` by a parse that began at `began`, at `path`. Best
+/// effort: an entry that cannot be written means the next process parses the header again,
+/// nothing worse. None is where an input was edited since the parse began.
+pub(crate) fn store(
+    path: &Path,
+    full_key: &str,
+    header: &Header,
+    inputs: &[PathBuf],
+    began: SystemTime,
+) {
     let Some(inputs) = inputs.iter().map(|p| Input::of(p)).collect::<Option<Vec<_>>>() else {
         return;
     };
+    let now = SystemTime::now();
+    if inputs.iter().any(|i| i.modified.is_some_and(|m| m > began && m <= now)) {
+        return;
+    }
     let entry = Entry { key: full_key.to_owned(), header: header.clone(), inputs };
     let Ok(text) = serde_json::to_vec(&entry) else { return };
     let Some(dir) = path.parent() else { return };
@@ -246,7 +257,7 @@ mod tests {
         std::fs::write(&file, "int f(long *p);\n").unwrap();
         let key = full_key("lib.h\0-std=c++17");
         let path = path_of(&dir, &key);
-        store(&path, &key, &header(&file), std::slice::from_ref(&file));
+        store(&path, &key, &header(&file), std::slice::from_ref(&file), SystemTime::now());
         let (loaded, inputs) = load(&path, &key).expect("stored");
         assert_eq!(loaded, header(&file));
         assert_eq!(inputs, [Stamp::of(&file)]);
@@ -262,7 +273,7 @@ mod tests {
         std::fs::write(&file, "int f(long *p);\n").unwrap();
         let key = full_key("lib.h");
         let path = path_of(&dir, &key);
-        store(&path, &key, &header(&file), std::slice::from_ref(&file));
+        store(&path, &key, &header(&file), std::slice::from_ref(&file), SystemTime::now());
         // Written again with the same contents: a new time, but it holds.
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&file, "int f(long *p);\n").unwrap();

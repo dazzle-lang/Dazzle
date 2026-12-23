@@ -271,8 +271,15 @@ fn try_write(
             inputs.entry(part.to_path_buf()).or_insert(of(part)?);
         }
     }
-    for p in dz_project::cppimport::files_read() {
-        if let Some(input) = of(&p) {
+    // One edited since the import read it is recorded as no file is, so the next build reads
+    // it: the objects may be of the new text, but the declarations are of the old (T-0851).
+    for (p, len, modified) in dz_project::cppimport::files_read() {
+        let Some(mut input) = of(&p) else { continue };
+        if input.len != len || modified.and_then(crate::native::nanos) != Some(input.modified) {
+            input.hash = !input.hash;
+            input.modified = 0;
+            inputs.insert(p, input);
+        } else {
             inputs.entry(p).or_insert(input);
         }
     }

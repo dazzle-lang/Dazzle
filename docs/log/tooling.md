@@ -4732,3 +4732,12 @@ defines both for that compiler, by `floor` and `ceil`. No test had called `trunc
 Everything a build says of what it made is removed before the thing is made again, and written after.
 Two places wrote it only after. The per-module records were the worse: the store of pieces was new and
 the record old, and an edit undone then matched the old record and took the edit's C.
+
+## Two builds at once, and an edit during one (T-0851; 2026-12-23)
+
+A project's `build/c` is locked while it is built, with the system's own file lock rather than a file
+that exists: whatever ends the process lets go of it. The heartbeat file CMake trees used is gone.
+
+What a build records of its inputs is taken after the compile, when the compiler's list of them is
+known, so an edit made meanwhile was recorded as built. The start is noted now, and an input newer
+than it is not recorded at all.

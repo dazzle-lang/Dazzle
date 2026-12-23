@@ -319,6 +319,7 @@ fn share(cc: &str, gcc: bool, header: &Path, flags: &[String]) -> Option<Shared>
     }
     let precompiled =
         crate::toolchain::Precompiled { header, to: &to, source: &source, object: &object };
+    let began = std::time::SystemTime::now();
     let compiled = crate::toolchain::command(cc)
         .args(flags)
         .args(precompiled.compile(cc, gcc, &depfile))
@@ -326,25 +327,28 @@ fn share(cc: &str, gcc: bool, header: &Path, flags: &[String]) -> Option<Shared>
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
-    let mut read = crate::native::listed(&depfile).filter(|_| compiled);
-    if let Some(read) = &mut read {
-        // Every unit's stamp names the source it is of, not the one `cl.exe` was given here,
-        // and the object to link with it, without which it is compiled again.
+    // Every unit's stamp names the source it is of, not the one `cl.exe` was given here.
+    let read = crate::native::listed(&depfile).filter(|_| compiled).map(|mut read| {
         read.retain(|p| *p != source);
-        if msvc {
-            read.push(object.clone());
-        }
-    }
+        read
+    });
     let _ = std::fs::remove_file(&source);
     let _ = std::fs::remove_file(&depfile);
     // Owned by now, so whatever was written is deleted if this gives up.
     let mut shared =
         Shared { over: precompiled.over(cc, gcc), inputs: String::new(), file: to.clone() };
-    let Some(read) = read else {
+    // Nor when a header was edited meanwhile: which of the two texts it holds is not known.
+    let lines = read.and_then(|r| crate::native::stamp_lines(&r, began, of_no_checkout));
+    let Some(mut lines) = lines else {
         let _ = std::fs::remove_file(&object);
         return None;
     };
-    shared.inputs = crate::native::stamp_lines(&read, of_no_checkout);
+    if msvc {
+        // And the object to link with it, without which it is compiled again.
+        let now = std::time::SystemTime::now();
+        lines += &crate::native::stamp_lines(&[object], now, |_| true)?;
+    }
+    shared.inputs = lines;
     Some(shared)
 }
 
@@ -447,6 +451,7 @@ fn compile_over(
     // One over a compiled prelude read what that did, which was listed then.
     let depfile = temp.with_extension("d");
     let list = shared.is_none().then_some(depfile.as_path());
+    let began = std::time::SystemTime::now();
     let out = crate::toolchain::command(cc)
         .args(job.flags.iter())
         .args(shared.iter().flat_map(|s| &s.over))
@@ -467,7 +472,7 @@ fn compile_over(
             let _ = std::fs::remove_file(failure.with_extension("stamp"));
             let listed = crate::shared::rename(&depfile, &failure.with_extension("d")).is_ok();
             if listed && crate::shared::write(&failure, said.as_bytes()).is_ok() {
-                stamp(&job.source, &failure);
+                stamp(&job.source, &failure, began);
             }
             let _ = std::fs::remove_file(&depfile);
         }
@@ -504,15 +509,15 @@ fn compile_over(
         Some(shared) => {
             crate::native::write_stamp_over(&job.source, &job.object, &shared.inputs);
         }
-        None => stamp(&job.source, &job.object),
+        None => stamp(&job.source, &job.object, began),
     }
     Ok(None)
 }
 
 /// What a wrapper was compiled from, but for a fetched library's headers: they are never edited,
 /// and their folder, whose name has their commit, is in the name of the wrapper's own.
-fn stamp(source: &Path, object: &Path) {
-    crate::native::write_stamp_of(source, object, of_no_checkout);
+fn stamp(source: &Path, object: &Path, began: std::time::SystemTime) {
+    crate::native::write_stamp_of(source, object, began, of_no_checkout);
 }
 
 fn of_no_checkout(path: &Path) -> bool {

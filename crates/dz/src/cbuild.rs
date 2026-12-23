@@ -52,6 +52,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         c_dir = c_dir.join("profile");
     }
     if args.emit_only {
+        let _held = crate::native::TreeLock::of_build(&c_dir);
         return emit_only(&args, &c_dir);
     }
     // Said before anything is analysed, as a missing system compiler is not: without
@@ -80,6 +81,10 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         eprintln!("{}", crate::web::NO_EMCC);
         return ExitCode::FAILURE;
     }
+    // One `dz` at a time in the folder, from asking whether the last build still holds until
+    // the program is there: a `dz run` beside an editor's build wrote the same C and the same
+    // objects as it did (T-0851). Let go before the program runs, for as long as that takes.
+    let held = std::cell::Cell::new(crate::native::TreeLock::of_build(&c_dir));
     let done = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
         // What goes beside the program, copied before it runs (T-0716).
         if let (Some((from, entries)), Some(bin)) = (carried, exe.parent()) {
@@ -89,6 +94,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        drop(held.take());
         let program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
         let profile = crate::profile::path_for(&crate::project_root(args.entry), program);
         // A page runs in a browser, served from localhost (T-0501).
@@ -672,6 +678,7 @@ pub fn build(
             Done::Key { source: src_path, obj, path: key_path, key },
         ));
     }
+    let began = std::time::SystemTime::now();
     let handles: Vec<_> = jobs
         .into_iter()
         .map(|(src, mut c, done)| {
@@ -691,7 +698,7 @@ pub fn build(
             Ok(o) if o.status.success() => {
                 match done {
                     Done::Key { source, obj, path, key } => {
-                        crate::native::write_stamp(&source, &obj);
+                        crate::native::write_stamp(&source, &obj, began);
                         let _ = std::fs::write(&path, key);
                     }
                     // Kept if another build put it there first (`shared::place`).
