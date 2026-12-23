@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r341 | 2026-12-23 | **A constant that needs itself is refused** (§7.1, `DZ0929`, T-0843): `const A: i32 = B` with `const B: i32 = A`, and so is the default of a parameter or a field that is worked out from itself, `fn f(a: i32 = f())`. Each compiled, and overflowed the stack when it was used. |
 | r340 | 2026-12-23 | **A `const` takes its type from an `as` in its value, and says when it needs one written** (§7.1, `DZ0521`, T-0840): `const B = 5 as i64` is an `i64`, which passed the check and did not build. A constant whose value is a call, an array, a struct or a variant, with no type written, was accepted and could not be used; it is refused, with the type to write. |
 | r339 | 2026-12-23 | **What a type declares under one name is one thing** (§7.3, §7.4, §7.5, `DZ0302`, T-0835): two variants of an enum or union, two constants, or a constant, function or variant with the name of another of them, all reached as `T::name`, are refused, and so is a payload with one field twice (`DZ0519`). Each was accepted, and the first or the last of them used. |
 | r338 | 2026-12-23 | **A `dazzle.toml` says only what it can say** (§3.1, `DZ0004`, T-0848): a table or key it does not have, such as `optimise` or `[dependancies]`, is an error that names the one meant, and so is a key or table written twice. Both were read past, so a setting misspelled did nothing. |

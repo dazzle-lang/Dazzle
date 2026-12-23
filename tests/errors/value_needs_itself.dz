@@ -1,0 +1,36 @@
+// expect: DZ0929, DZ0929, DZ0929, DZ0929, DZ0929
+//
+// A constant, and the default of a parameter or a field, is worked out where it is used, so one
+// that needs itself, by whatever way round, is refused (spec §7.1, T-0843). It compiled, and
+// overflowed the stack.
+
+const WIDTH: i32 = HEIGHT * 2
+
+const HEIGHT: i32 = DEPTH + 1
+
+const DEPTH: i32 = WIDTH
+
+const LOOSE = LOOSE_TOO
+
+const LOOSE_TOO = LOOSE
+
+fn step(by: i32 = step()) -> i32 {
+    return by
+}
+
+fn left(a: i32, b: i32 = right(1)) -> i32 {
+    return a + b
+}
+
+fn right(a: i32, b: i32 = left(1)) -> i32 {
+    return a + b
+}
+
+struct Node {
+    pub value: i32 = Node{}.value
+}
+
+fn main() {
+    println!("{} {} {} {}", WIDTH, step(), left(1), Node{}.value)
+    println!("{}", LOOSE)
+}

@@ -828,3 +828,6 @@ pub const REFERENCE_SAVED_AS_VALUE: &str = "DZ0927";
 /// A struct or union that holds itself by value, `struct Node { next: Node? }`, through any
 /// field, optional, array, tuple or other type: it would have no size (spec §7.3, T-0818).
 pub const HOLDS_ITSELF: &str = "DZ0928";
+/// A constant, or the default of a parameter or a field, that is worked out from itself, `const
+/// A: i32 = B` with `const B: i32 = A` (spec §7.1, T-0843).
+pub const VALUE_NEEDS_ITSELF: &str = "DZ0929";

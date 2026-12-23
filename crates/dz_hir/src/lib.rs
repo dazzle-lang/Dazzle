@@ -29,6 +29,7 @@ use dz_span::{FileId, Span};
 
 pub mod dump;
 pub mod ty;
+pub mod walk;
 
 /// Re-exported so consumers of the HIR do not have to depend on `dz_ast` for the
 /// operators its nodes store.

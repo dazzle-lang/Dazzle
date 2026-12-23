@@ -42948,6 +42948,105 @@ body fn float_remainders -> f64
         cast: f64
           local _1 angle: f32
         float 2.5: f64
+body const LAST_ID -> void
+  block
+    binary -: i32
+      binary +: i32
+        const FIRST_ID: i32
+        const COUNT: i32
+      int 1: i32
+body const FIRST_ID -> void
+  block
+    int 100: i32
+body const COUNT -> void
+  block
+    int 8: i32
+body fn padded -> i32
+  param _0 n: i32
+  param _1 by: i32
+  block
+    return: !
+      binary +: i32
+        local _0 n: i32
+        local _1 by: i32
+body fn countdown -> i32
+  param _0 from: i32
+  block
+    if: void
+      binary ==: bool
+        local _0 from: i32
+        int 0: i32
+      block
+        return: !
+          int 0: i32
+    return: !
+      call countdown: i32
+        binary -: i32
+          local _0 from: i32
+          int 1: i32
+body field-default Inner.0 -> void
+  block
+    const COUNT: i32
+body field-default Outer.0 -> void
+  block
+    struct-lit Inner: Inner
+      #0 (default)
+body field-default Outer.1 -> void
+  block
+    struct-lit Inner: Inner
+      #0
+        call countdown: i32
+body fn values_in_any_order -> void
+  block
+    formatted: void
+      bind _0 arg·
+        ref: &i32
+          const LAST_ID: i32
+      bind _1 arg·
+        ref: &i32
+          call padded: i32
+            int 3: i32
+      bind _2 arg·
+        ref: &i32
+          field #0: i32
+            field #0: Inner
+              struct-lit Outer: Outer
+                #0 (default)
+                #1 (default)
+      block
+        let _3 fmt·: Formatter
+          call-assoc Formatter::stream: Formatter
+            int 0: i32
+        call-method Formatter::begin_arg: void
+          local _3 fmt·: Formatter
+          str "": &str
+          str "": &str
+        call-method Format::format: void
+          deref: i32
+            local _0 arg·: &i32
+          ref mut: &mut Formatter
+            local _3 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _3 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: i32
+            local _1 arg·: &i32
+          ref mut: &mut Formatter
+            local _3 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _3 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: i32
+            local _2 arg·: &i32
+          ref mut: &mut Formatter
+            local _3 fmt·: Formatter
+        call-method Formatter::finish: void
+          local _3 fmt·: Formatter
+          str "\n": &str
 body field-default Fixture.0 -> void
   block
     int 1: i32

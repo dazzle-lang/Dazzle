@@ -27,6 +27,7 @@ use dz_span::{FileId, SourceMap, Span};
 mod build;
 mod check;
 mod contain;
+mod cycles;
 mod export;
 mod impls;
 pub mod lift;
@@ -2052,7 +2053,9 @@ impl<'a> Ctx<'a> {
         // What an exported struct holds is in its header (spec §15.5), so every field is
         // known by now.
         run(self, &|cx, it| cx.check_export(it));
+        let made = self.hir.len();
         run(self, &check::item);
+        self.check_value_cycles(made);
     }
 }
 

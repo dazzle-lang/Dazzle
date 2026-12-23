@@ -14,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 use dz_ast::TieStep;
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
+pub(crate) use dz_hir::walk::children;
+use dz_hir::walk::stmt_exprs;
 use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, Hir, LocalId, StmtId};
 use dz_project::ModuleId;
 use dz_resolve::Resolution;
@@ -214,137 +216,7 @@ fn direct(body: &Body, s: StmtId) -> Vec<ExprId> {
 
 /// Whether a statement may return, anywhere inside it.
 fn returns(body: &Body, s: StmtId) -> bool {
-    let mut exprs = Vec::new();
-    stmt_exprs(body, s, &mut exprs);
-    exprs.iter().any(|e| matches!(body.expr(*e).kind, hir::ExprKind::Return(_)))
-}
-
-fn stmt_exprs(body: &Body, s: StmtId, out: &mut Vec<ExprId>) {
-    match &body.stmt(s).kind {
-        hir::StmtKind::Let { init, .. } => out.extend(init.iter().flat_map(|e| subtree(body, *e))),
-        hir::StmtKind::LetTuple { init, .. } | hir::StmtKind::Expr(init) => {
-            out.extend(subtree(body, *init))
-        }
-        hir::StmtKind::Assign { target, value, .. } => {
-            out.extend(subtree(body, *target));
-            out.extend(subtree(body, *value));
-        }
-        hir::StmtKind::While { cond, body: b, .. } => {
-            out.extend(subtree(body, *cond));
-            block_exprs(body, *b, out);
-        }
-        hir::StmtKind::For { subject, body: b, .. } => {
-            out.extend(subtree(body, *subject));
-            block_exprs(body, *b, out);
-        }
-        hir::StmtKind::Defer(inner) => stmt_exprs(body, *inner, out),
-        hir::StmtKind::Parallel { calls, .. } => {
-            for c in calls {
-                out.extend(subtree(body, *c));
-            }
-        }
-        hir::StmtKind::Item(_) | hir::StmtKind::Error => {}
-    }
-}
-
-fn block_exprs(body: &Body, b: BlockId, out: &mut Vec<ExprId>) {
-    for s in &body.block(b).stmts {
-        stmt_exprs(body, *s, out);
-    }
-}
-
-/// `e` and everything under it, blocks included.
-fn subtree(body: &Body, e: ExprId) -> Vec<ExprId> {
-    let mut out = vec![e];
-    let mut i = 0;
-    while i < out.len() {
-        let x = out[i];
-        out.extend(children(body, x));
-        let mut inner = Vec::new();
-        for b in blocks_of(body, x) {
-            block_exprs(body, b, &mut inner);
-        }
-        out.extend(inner);
-        i += 1;
-    }
-    out
-}
-
-fn blocks_of(body: &Body, e: ExprId) -> Vec<BlockId> {
-    match &body.expr(e).kind {
-        hir::ExprKind::Block(b) => vec![*b],
-        hir::ExprKind::If { then, else_branch, .. }
-        | hir::ExprKind::IfLet { then, else_branch, .. } => {
-            let mut v = vec![*then];
-            v.extend(else_branch.iter().copied());
-            v
-        }
-        hir::ExprKind::Switch { arms, default, .. } => {
-            let mut v: Vec<BlockId> = arms.iter().map(|a| a.body).collect();
-            v.extend(default.iter().copied());
-            v
-        }
-        hir::ExprKind::Formatted { body: b, .. } => vec![*b],
-        hir::ExprKind::Or { clause: hir::OrClause::Block { body: b, .. }, .. } => vec![*b],
-        _ => Vec::new(),
-    }
-}
-
-/// The expressions directly under `e`, not counting the blocks it holds.
-pub(crate) fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
-    use hir::ExprKind as K;
-    match &body.expr(e).kind {
-        K::Field { base, .. }
-        | K::TupleIndex { base, .. }
-        | K::Deref(base)
-        | K::Len(base)
-        | K::DataPtr(base)
-        | K::Move(base)
-        | K::Spread { base, .. }
-        | K::Ref { place: base, .. }
-        | K::Unary { operand: base, .. }
-        | K::Cast { operand: base, .. } => vec![*base],
-        K::Index { base, index } => vec![*base, *index],
-        K::SliceRange { base, start, end } => {
-            [Some(base), start.as_ref(), end.as_ref()].into_iter().flatten().copied().collect()
-        }
-        K::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
-        K::Range { start, end, .. } => [start, end].into_iter().flatten().copied().collect(),
-        K::StructLit { fields, .. } | K::UnionVariant { payload: fields, .. } => {
-            fields.iter().flatten().copied().collect()
-        }
-        K::Tuple(parts)
-        | K::ArrayLit(parts)
-        | K::Expanded(parts)
-        | K::Closure { env: parts, .. }
-        | K::Builtin { args: parts, .. }
-        | K::Intrinsic { args: parts, .. }
-        | K::Formatted { args: parts, .. } => parts.clone(),
-        K::Expand { over, pattern, .. } => over.iter().copied().chain([*pattern]).collect(),
-        K::Call { callee, args } => {
-            let mut out = match callee {
-                Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => vec![*recv],
-                Callee::Value(v) => vec![*v],
-                _ => Vec::new(),
-            };
-            out.extend(args.iter().copied());
-            out
-        }
-        K::If { cond, .. } => vec![*cond],
-        K::IfLet { operand, .. } => vec![*operand],
-        K::Switch { subject, arms, .. } => {
-            let mut out = vec![*subject];
-            out.extend(arms.iter().flat_map(|a| a.values.iter().copied()));
-            out
-        }
-        K::Guarded { init, value, .. } => vec![*init, *value],
-        K::Or { operand, clause } => match clause {
-            hir::OrClause::Value(v) => vec![*operand, *v],
-            _ => vec![*operand],
-        },
-        K::Return(Some(v)) => vec![*v],
-        _ => Vec::new(),
-    }
+    stmt_exprs(body, s).iter().any(|e| matches!(body.expr(*e).kind, hir::ExprKind::Return(_)))
 }
 
 /// One body's expressions, each with the expression or statement it is directly under.
@@ -705,9 +577,7 @@ fn first_touch(
                 continue;
             }
         }
-        let mut exprs = Vec::new();
-        stmt_exprs(body, *s, &mut exprs);
-        if exprs
+        if stmt_exprs(body, *s)
             .iter()
             .any(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(l) if l == map || l == key))
         {

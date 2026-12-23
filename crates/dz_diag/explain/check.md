@@ -2891,3 +2891,27 @@ fn main() {
     println!("{}", last.value)
 }
 ```
+
+## DZ0929
+
+A constant is worked out from its value wherever it is used, and so is a default a call or a
+literal leaves out. One worked out from itself, directly or by way of another, never has a
+value (spec §7.1). Give one of them a value of its own.
+
+```dz
+const WIDTH: i32 = HEIGHT * 2
+const HEIGHT: i32 = WIDTH / 2
+
+fn main() {
+    println!("{} {}", WIDTH, HEIGHT)
+}
+```
+
+```dz
+const WIDTH: i32 = HEIGHT * 2
+const HEIGHT: i32 = 360
+
+fn main() {
+    println!("{} {}", WIDTH, HEIGHT)
+}
+```

@@ -21,6 +21,9 @@ let _ = returns_something()   // explicitly discard
   `as` and other constants, so `const MASK = 0xFF as u8` is a `u8` and `const N = 4` an `i32`.
   Any other, a call or a struct's literal say, needs its type written, `const ORIGIN: Point =
   Point{}` (`DZ0521`).
+- **A `const` may use others, in any order, and never itself** (`DZ0929`), directly or by way
+  of another: it would have no value. Nor may the default of a parameter or a field, which is
+  worked out where it is used as a constant is (§7.2, §7.3).
 - **A name may be shadowed in an inner scope, never in the same one** (`DZ0306`). A second
   `let b` in one block is far more often a slip than a new value, and nothing else would
   catch it.

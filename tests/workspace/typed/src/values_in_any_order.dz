@@ -1,0 +1,33 @@
+// Constants and defaults that use one another, written in any order, where none needs itself: a
+// call that gives the argument does not take its default, and what a function does is its own
+// (spec §7.1, §7.2, T-0843).
+
+const LAST_ID: i32 = FIRST_ID + COUNT - 1
+
+const FIRST_ID: i32 = 100
+
+const COUNT: i32 = 8
+
+fn padded(n: i32, by: i32 = padded(1, 2)) -> i32 {
+    return n + by
+}
+
+fn countdown(from: i32 = COUNT) -> i32 {
+    if from == 0 {
+        return 0
+    }
+    return countdown(from - 1)
+}
+
+struct Inner {
+    pub depth: i32 = COUNT
+}
+
+struct Outer {
+    pub inner: Inner = Inner{}
+    pub again: Inner = Inner{ depth: countdown() }
+}
+
+fn values_in_any_order() {
+    println!("{} {} {}", LAST_ID, padded(3), Outer{}.inner.depth)
+}
