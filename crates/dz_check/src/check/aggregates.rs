@@ -413,7 +413,10 @@ impl Body<'_, '_> {
         let mut ids = Vec::new();
         let mut found: Option<Ty> = None;
         for x in elems {
-            let c = self.expr(x, want_elem.as_ref());
+            let mut c = self.expr(x, want_elem.as_ref());
+            if want_elem.is_none() {
+                c = self.part_value(x, c);
+            }
             match &want_elem {
                 Some(w) => self.expect(w, &c.ty, x.span),
                 // No annotation: the first element sets the type and the rest must join

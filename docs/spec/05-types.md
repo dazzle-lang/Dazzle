@@ -623,7 +623,8 @@ Tuples exist mainly for multiple return values. They have positional access, `t.
 `t.1`, and destructuring, `let (x, y) = point()`, nested as deep as the tuple is: `let ((x,
 y), z) = …`. An `if let` takes them apart the same way (§9.4). A tuple is also
 what a pack is kept in, `(..T)`, and `..t` spreads one into a call's arguments or another
-tuple, `(..t, 3)` (§8.7). A tuple may have any number of elements.
+tuple, `(..t, 3)` (§8.7). A tuple may have any number of elements. One made of elements read from
+a container, `(xs[0], xs[1])`, holds their values, as `let x = xs[0]` does (§11.2).
 
 Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional function, as
 `(&T)?` is an optional reference, since a `?` after a function type belongs to its result

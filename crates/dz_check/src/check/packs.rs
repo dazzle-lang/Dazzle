@@ -817,7 +817,10 @@ impl Body<'_, '_> {
         let mut tys = Vec::with_capacity(slots.len());
         for (i, s) in slots.iter().enumerate() {
             let w = want.as_ref().map(|w| &w[i]);
-            let c = self.slot_value(s, w, Want::Hint);
+            let mut c = self.slot_value(s, w, Want::Hint);
+            if let (Slot::Arg(a), None) = (s, w) {
+                c = self.part_value(a, c);
+            }
             tys.push(match (s, &c.ty) {
                 (Slot::Run { ty, .. }, _) => ty.clone(),
                 (Slot::Expand { .. }, Ty::Tuple(entry)) if entry.len() == 1 => entry[0].clone(),

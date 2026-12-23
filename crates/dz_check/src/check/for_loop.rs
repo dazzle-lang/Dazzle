@@ -392,6 +392,17 @@ impl Body<'_, '_> {
         }
     }
 
+    /// A part of a tuple or an array literal that nothing gives a type, checked as `c`: an
+    /// element read by indexing is its value, as `let x = xs[i]` is, so `(xs[0], xs[1])` holds
+    /// two numbers and not two references a later write shows through (spec §11.2, D-0178).
+    pub(super) fn part_value(&mut self, part: &Expr, c: Checked) -> Checked {
+        match self.read_element(part, &c, "this value") {
+            Some(Ty::Error) => self.mk(part, Ty::Error, hir::ExprKind::Error),
+            Some(t) => self.hir.expr(part.span, t, hir::ExprKind::Deref(c.id)),
+            None => c,
+        }
+    }
+
     pub(super) fn suggest_reference(&mut self, name: &Ident) {
         let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
         let s = name.span;

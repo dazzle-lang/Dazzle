@@ -1,0 +1,14 @@
+// expect: DZ0402, DZ0402, DZ0402
+//
+// An element that is not plain data is not moved out of its container by a tuple or an array, as
+// `let s = names[0]` does not: `&names[0]` refers to it (spec §11.2, D-0178).
+
+fn main() {
+    let mut names = List<String>()
+    names.push(String("ann"))
+    let t = (names[0], 1)
+    let u = [names[0]]
+    let pair = (1, 2)
+    let v = (..pair, names[0])
+    println!("{}", names.len())
+}

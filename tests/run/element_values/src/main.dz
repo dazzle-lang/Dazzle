@@ -1,0 +1,88 @@
+// An element read by indexing is its value wherever nothing gives it a type: in a tuple, an array,
+// a spread, and as an argument that decides a type parameter, as `let x = xs[i]` is (spec §11.2,
+// D-0178).
+
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+struct Kept<T> {
+    pub value: T
+
+    pub Kept(value: T) {
+        self.value = value
+    }
+}
+
+fn same<T>(x: T) -> T in x@home {
+    return x
+}
+
+fn above<T: Ord>(a: T, b: T) -> bool {
+    return a > b
+}
+
+fn numbers() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    return xs
+}
+
+fn swapped() {
+    let mut xs = numbers()
+    let t = (xs[0], xs[1])
+    xs[0] = t.1
+    xs[1] = t.0
+    println!("{} {}", xs[0], xs[1])
+
+    let (a, b) = (xs[0], xs[1])
+    xs[0] = b
+    xs[1] = a
+    println!("{} {}", xs[0], xs[1])
+}
+
+fn kept() {
+    let mut xs = numbers()
+    let nested = ((xs[0], 1), [xs[0], xs[1]])
+    let beside = [xs[0], 5]
+    let pair = (3, 4)
+    let spread = (..pair, xs[0])
+    let mut points = List<Point>()
+    points.push(Point{ x: 1, y: 2 })
+    let of = (points[0], points[0].y)
+    xs[0] = 9
+    points[0].x = 9
+    println!("{} {} {} {}", nested.0.0, nested.1[0], beside[0], beside[1])
+    println!("{} {} {}", spread.2, of.0.x, of.1)
+}
+
+fn arguments() {
+    let mut xs = numbers()
+    let y = same(xs[0])
+    let held = Kept(xs[0])
+    xs[0] = 9
+    println!("{} {} {}", y, held.value, above(xs[0], 5))
+}
+
+// `&` still asks for the element itself, and a view is the view it was.
+fn asked_for() {
+    let text = String("one two")
+    let mut words = List<&str>()
+    words.push(text.cut_bytes(0, 3))
+    let w = (words[0], 1)
+    words.clear()
+
+    let mut names = List<String>()
+    names.push(String("ann"))
+    let r = (&names[0], names[0].clone())
+    println!("{} {} {}", w.0, r.0, r.1)
+}
+
+fn main() {
+    swapped()
+    kept()
+    arguments()
+    asked_for()
+}

@@ -210,8 +210,13 @@ See D-0025.
   type, is the element's value too. `let s = if k { xs[0] } else { 4 }` is the element's
   value, as over an array, so it joins the literal; `if k { xs[0] } else { xs[1] }` is a copy,
   not a reference.
+- **A part of a tuple or an array literal** that nothing gives a type is too. `let t = (xs[0],
+  xs[1])` holds two values, so it swaps: `xs[0] = t.1` and `xs[1] = t.0`. `(names[0], 1)` on a
+  `List<String>` is `DZ0402`, and `(&names[0], 1)` refers to the element.
+- **An argument that decides a type parameter** is the element's value where it is plain data:
+  `bigger(xs[0], 5)` compares two `i32`s.
 
-See D-0140.
+See D-0140, D-0178.
 
 ### Slicing
 

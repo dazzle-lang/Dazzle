@@ -71,7 +71,16 @@ impl Body<'_, '_> {
                 if !p.ty.has_params() || is_closure(a) {
                     continue;
                 }
-                let actual = self.arg_quiet(a);
+                let mut actual = self.arg_quiet(a);
+                // `bigger(xs[0], 5)`: plain data read out of a container is a value where the
+                // parameter is one, as it is in a `let` (spec §8.1, §11.2, D-0178).
+                if let (Ty::Param(t), Ty::Ref { inner, .. }) = (&p.ty, &actual) {
+                    let element = matches!(&a.kind, ExprKind::Index { index, .. }
+                        if !matches!(index.kind, ExprKind::Range { .. }));
+                    if element && !t.view && self.cx.table.plain(inner) {
+                        actual = (**inner).clone();
+                    }
+                }
                 unify(&p.ty, &actual.defaulted(), &mut map);
             }
             for &(a, k) in &paired {

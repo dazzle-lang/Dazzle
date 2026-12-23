@@ -309,7 +309,13 @@ impl Body<'_, '_> {
                     Some(Ty::Tuple(want)) if want.len() == elems.len() => {
                         elems.iter().zip(&want).map(|(x, w)| self.expr(x, Some(w))).collect()
                     }
-                    _ => elems.iter().map(|x| self.expr(x, None)).collect(),
+                    _ => elems
+                        .iter()
+                        .map(|x| {
+                            let c = self.expr(x, None);
+                            self.part_value(x, c)
+                        })
+                        .collect(),
                 };
                 let mut tys: Vec<Ty> = checked.iter().map(|c| c.ty.defaulted()).collect();
                 // An array where the tuple is wanted to hold a slice is one there, as an
