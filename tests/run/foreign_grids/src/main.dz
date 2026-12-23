@@ -42,4 +42,14 @@ fn main() {
     let board = cc::ccg::Board()
     let by: [2][2]i32 = [[1, 10], [100, 1000]]
     println!("{}", board.sum(&by))
+
+    // A field under another C type, by reference: `println!` takes one (T-0970).
+    let mut l: c::Letters
+    l.a = 65
+    l.n = 70000
+    l.wide = 5_000_000_000
+    l.text[1] = 9
+    let a = &mut l.a
+    a += 1
+    println!("{} {} {} {} {} {}", l.a, l.n, l.wide, l.b, l.text[1], c::letter(&l))
 }

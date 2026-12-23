@@ -19,4 +19,12 @@ typedef struct Grid {
     float m[4][4];
     const int k[2][2];
 } Grid;
+typedef struct Letters {
+    char a;
+    long n;
+    long long wide;
+    unsigned char b;
+    char text[4];
+} Letters;
+static inline int letter(const Letters* l) { return l->a; }
 static inline float corner(const Grid* g) { return g->m[3][3]; }

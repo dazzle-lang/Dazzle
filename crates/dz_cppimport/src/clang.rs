@@ -2901,7 +2901,11 @@ impl Walker {
                     bitfield,
                     width,
                     read_only,
-                    c_cast: self.mismatched_spelling(fty),
+                    // A number under another C type than Dazzle has for it, `char`, is the same
+                    // value, and its address another pointer (T-0970). A bit-field has none.
+                    c_cast: self
+                        .mismatched_spelling(fty)
+                        .or_else(|| (!bitfield && mismatched(fty)).then(|| spelling(fty))),
                 }),
             }
         }
@@ -3097,16 +3101,7 @@ impl Walker {
         {
             return None;
         }
-        let mismatched = matches!(
-            clang_getCanonicalType(pointee).kind,
-            CXType_Char_S
-                | CXType_Char_U
-                | CXType_Long
-                | CXType_ULong
-                | CXType_LongLong
-                | CXType_ULongLong
-        );
-        mismatched.then(|| spelling(t))
+        mismatched(pointee).then(|| spelling(t))
     }
 
     /// `signature` is the function type a pointer points at; `whole` is the pointer, whose
@@ -3999,6 +3994,20 @@ fn size_type(name: &str) -> Option<CType> {
 
 unsafe fn spelling(t: CXType) -> String {
     string(clang_getTypeSpelling(t))
+}
+
+/// Whether `t` is a number C counts another type than the one Dazzle has for it, `int8_t` for
+/// `char` and `int32_t` or `int64_t` for `long`, though it holds the same values.
+unsafe fn mismatched(t: CXType) -> bool {
+    matches!(
+        clang_getCanonicalType(t).kind,
+        CXType_Char_S
+            | CXType_Char_U
+            | CXType_Long
+            | CXType_ULong
+            | CXType_LongLong
+            | CXType_ULongLong
+    )
 }
 
 /// Whether C lets nothing be written through a `t`: it is `const`, or an array of what is. The
