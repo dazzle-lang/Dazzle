@@ -1,0 +1,91 @@
+// `Self` in a type is that type, wherever a signature or a field writes it (spec §7.3): alone,
+// behind a reference, inside another type, with the parameters of a generic one (T-0913, T-0925).
+pub struct Point {
+    pub n: i32
+
+    pub fn make(n: i32) -> Self {
+        return Self{ n: n }
+    }
+    pub fn me(&self) -> &Self in self {
+        return &self
+    }
+    pub fn part(&mut self) -> &mut Self in self {
+        return &mut self
+    }
+    pub fn maybe(n: i32) -> Self? {
+        return Self{ n: n }
+    }
+    pub fn checked(n: i32) !-> Self {
+        if n < 0 {
+            return error("{} is negative", n)
+        }
+        return Self{ n: n }
+    }
+    pub fn plus(&self, other: &Self) -> (Self, i32) {
+        return (Self{ n: self.n + other.n }, 1)
+    }
+    pub fn all(&self) -> List<Self> {
+        let mut out = List<Self>()
+        out.push(Self{ n: self.n })
+        return out
+    }
+}
+
+pub struct Node<T> {
+    pub value: T
+    pub next:  Box<Self>
+    pub kids:  List<Self>
+
+    pub fn first(&self) -> &Self in self {
+        return &self
+    }
+    pub fn leaf(value: T) -> Self in value@home {
+        return Self{ value: value, next: null, kids: List<Self>() }
+    }
+}
+
+union Tree {
+    Leaf { n: i32 }
+    Many { trees: List<Self> }
+
+    pub fn leaf(n: i32) -> Self {
+        return Tree::Leaf{ n: n }
+    }
+    pub fn sum(&self) -> i32 {
+        switch self {
+            case Leaf(&l) {
+                return l.n
+            }
+            case Many(&m) {
+                let mut total = 0
+                for &t in m.trees {
+                    total += t.sum()
+                }
+                return total
+            }
+        }
+    }
+}
+
+fn main() {
+    let mut p = Point::make(3)
+    p.part().n += 1
+    println!("{} {}", p.me().n, (Point::maybe(5) or Point::make(0)).n)
+    println!("{}", (Point::checked(-1) or Point::make(6)).n)
+    println!("{} {}", p.plus(&p).0.n, p.all().len())
+    let f: fn(i32) -> Point = Point::make
+    println!("{}", f(9).n)
+
+    let mut node = Node<String>::leaf(String("root"))
+    node.kids.push(Node<String>::leaf(String("kid")))
+    node.next = Box<Node<String>>(Node<String>::leaf(String("next")))
+    println!("{} {}", node.first().value, node.kids[0].value)
+    if let &next = node.next {
+        println!("{}", next.value)
+    }
+
+    let mut trees = List<Tree>()
+    trees.push(Tree::leaf(2))
+    trees.push(Tree::leaf(40))
+    println!("{}", Tree::Many{ trees: trees }.sum())
+}

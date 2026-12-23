@@ -449,11 +449,10 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M4 — Codegen + runtime shim + `dz run` (3 open)
+## M4 — Codegen + runtime shim + `dz run` (2 open)
 
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
-- **[T-0925](tasks/T-0925-field-whose-type-names-self-stops.md)** A field whose type names Self stops the C backend · bug, codegen
 
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (5 open)
 
@@ -490,7 +489,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -505,7 +504,6 @@ milestones' open tasks come after.
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
-- **[T-0913](tasks/T-0913-self-type-behind-a-reference.md)** `-> &Self` in a struct's own method reaches the backend unresolved · bug, codegen
 - **[T-0914](tasks/T-0914-sends-of-a-shared-reference.md)** no signature is accepted for a function that stores a `&i32` in the caller's list · bug, ownership
 - **[T-0915](tasks/T-0915-copy-out-of-a-temporary-list-of-views.md)** `words(text)[1]` is refused as a view of the list, though it is a copy of the view in it · bug, ownership
 

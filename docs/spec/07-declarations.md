@@ -278,6 +278,10 @@ be ambiguous. Name a getter `get_position()`, or the field `m_position`.
 **What is reached as `T::name` is one thing** (`DZ0302`): a type's functions, constants and
 variants share one namespace, so no two of them have one name.
 
+**`Self` is the type it is written in**, in a function's signature, its body and a field's type:
+in `struct Node<T>`, `Box<Self>` is `Box<Node<T>>`. In a trait it is the type that implements it
+(§7.6).
+
 ### Methods in `impl` blocks
 
 **A struct's methods may also be written in `impl` blocks**, in any file of the module that

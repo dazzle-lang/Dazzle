@@ -53,7 +53,8 @@ use self::decls::function_body;
 pub(crate) use self::decls::item;
 use self::format::format_literal;
 use self::function::{default_ctor, has_default_built, warn_saved_references};
-use self::generics::{instantiate_self, pointee, spread, unify, value_params};
+pub(crate) use self::generics::instantiate_self;
+use self::generics::{pointee, spread, unify, value_params};
 use self::literals::{
     default_literal, literals_only, report_literals_past_type, untyped_int, wide_negative,
 };

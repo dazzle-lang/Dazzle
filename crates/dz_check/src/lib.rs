@@ -5212,7 +5212,7 @@ impl<'a> Ctx<'a> {
                     .iter()
                     .map(|v| VariantSig {
                         name: v.name.name.clone(),
-                        fields: v.fields.iter().map(|f| self.field_sig(f)).collect(),
+                        fields: v.fields.iter().map(|f| self.field_sig(sym, f)).collect(),
                         span: v.name.span,
                         carries: if v.has_payload { None } else { self.carried_struct(v) },
                     })
@@ -5486,7 +5486,7 @@ impl<'a> Ctx<'a> {
                     });
                 }
                 MemberKind::Field(f) => {
-                    let mut field = self.field_sig(f);
+                    let mut field = self.field_sig(sym, f);
                     // Visibility lives on the member, not the field node.
                     field.vis = m.vis;
                     // A view lives only where a reference does, so only a `view struct`,
@@ -5684,7 +5684,20 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn finish_struct_sig(&mut self, _sym: SymbolId, mut sig: StructSig) -> StructSig {
+    fn finish_struct_sig(&mut self, sym: SymbolId, mut sig: StructSig) -> StructSig {
+        // In a struct or a union `Self` is that type, and is put in place here once for all that
+        // reads the signature: a call, the generated C (T-0913). In a trait it is whatever
+        // implements it, and stays.
+        if self.res.symbol(sym).kind != SymbolKind::Trait {
+            let own = self.self_type_of(sym);
+            let special = sig.ctors.iter_mut().chain(&mut sig.copy).chain(&mut sig.drop);
+            for f in sig.methods.values_mut().chain(special) {
+                *f = check::instantiate_self(f, &own);
+            }
+            for c in &mut sig.consts {
+                c.ty = ty::substitute_with(&c.ty, &HashMap::new(), Some(&own));
+            }
+        }
         // A tie standing for a whole field is the field's own, as fields tied together are
         // one span of validity; everything that reads a field reads this (spec §6.7).
         for t in &sig.ties {
@@ -5709,8 +5722,10 @@ impl<'a> Ctx<'a> {
         );
     }
 
-    fn field_sig(&mut self, f: &Field) -> FieldSig {
-        let mut ty = self.lower_type(&f.ty);
+    fn field_sig(&mut self, of: SymbolId, f: &Field) -> FieldSig {
+        // `Self` is the type the field is in, and nothing after this puts it in place (T-0925).
+        let own = self.self_type_of(of);
+        let mut ty = ty::substitute_with(&self.lower_type(&f.ty), &HashMap::new(), Some(&own));
         if f.is_own {
             // `own ^T` is written as a pointer; the parser records `own` separately when
             // it appears as a field modifier.

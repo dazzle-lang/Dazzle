@@ -713,7 +713,7 @@ fn unify_list(ps: &[Ty], qs: &[Ty], out: &mut HashMap<u32, Ty>) {
 ///
 /// A trait writes `Self` for "the implementing type", so reading `Eq::eq` off a `T: Eq`
 /// means `fn eq(&self, rhs: &T) -> bool`. Nothing else in the signature changes.
-pub(super) fn instantiate_self(sig: &FnSig, self_ty: &Ty) -> FnSig {
+pub(crate) fn instantiate_self(sig: &FnSig, self_ty: &Ty) -> FnSig {
     let empty = HashMap::new();
     let sub = |t: &Ty| ty::substitute_with(t, &empty, Some(self_ty));
     FnSig {
