@@ -347,7 +347,7 @@ fn main() {
 **A temporary is dropped at the end of its statement.** A temporary is a value that a call or
 a literal makes and nothing binds, such as the `String` in `String(name).as_cstr()`. (`&make()`
 written out is the exception, and so are `&make().x` and a slice of an array `make()[0..2]`:
-they live to the end of the block, §14.2.) A view into a
+they live to the end of the block, §14.2, or in a `while` condition until it runs again.) A view into a
 temporary, a `&str`, `&cstr`, slice, reference or pointer taken from it through a method, an
 `as` (§10.6), a field, an index or a slice, may be handed to a call in the same statement, which finishes
 first. **Keeping one is `DZ0407`**, whether by `let`, by assignment or by `return`. Bind the

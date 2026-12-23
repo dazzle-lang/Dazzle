@@ -1,0 +1,6 @@
+[module]
+name    = "branch_lent"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

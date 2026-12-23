@@ -8,6 +8,9 @@ tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
 tests/run/bit_set
   src/main.dz:73:86 BitSet  heap: passed to `set.eq`
+tests/run/branch_lent
+  src/main.dz:93:18 make  heap: made by a `while` condition, on every pass
+  src/main.dz:103:16 make  heap: made by a `while` condition, on every pass (line 102)
 tests/run/channels
   src/main.dz:28:18 String  heap: passed to `out.send`
   src/main.dz:69:44 String::from  heap: passed to `spawn`
@@ -21,6 +24,9 @@ tests/run/collections
 tests/run/default_bodies
   src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
   src/main.dz:160:40 String  heap: returned
+  src/main.dz:197:36 String  heap: not inside the body's blocks
+  src/main.dz:230:47 String  heap: passed to `x.repeat`
+  src/main.dz:234:44 String  heap: passed to `x.repeat`
 tests/run/defaults_in_parts
   src/main.dz:36:15 T{…}  heap: a field's default
 tests/run/deque
@@ -745,4 +751,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-261 programs, 38 importing C++ or fetching with git left out
+266 programs, 39 importing C++ or fetching with git left out

@@ -2590,9 +2590,48 @@ impl<'a> Cx<'a> {
                     let at = Some(self.body.stmt(s).span);
                     Err(("made by a `while` condition, on every pass".to_owned(), at))
                 }
+                _ if self.lent_in_statement(e) => self.lent_from_branch(e, block),
                 _ => Ok(Target::Block(block)),
             },
         }
+    }
+
+    /// Whether `e`, or what a call makes of it, is lent with a written `&` or as a slice before its
+    /// statement ends: it then lives to the end of the block that statement is in (spec §6.5).
+    fn lent_in_statement(&self, mut e: ExprId) -> bool {
+        while let Some(Up::Expr(p)) = self.up.get(&e) {
+            if matches!(
+                self.body.expr(*p).kind,
+                hir::ExprKind::Ref { temporary: false, .. } | hir::ExprKind::SliceRange { .. }
+            ) {
+                return true;
+            }
+            e = *p;
+        }
+        false
+    }
+
+    /// Where a lent value made in `block` goes. The last line of a block whose value is used is no
+    /// statement of its own, but part of the one the block is in, so in
+    /// `let v = if c { look(&make()) } else { 0 }` what is lent outlives the branch, and its region
+    /// is of the block the `let` is in (T-0986).
+    fn lent_from_branch(&self, mut e: ExprId, mut block: BlockId) -> Proposal {
+        while let Some(s) = self.statement_of(e) {
+            if matches!(self.body.stmt(s).kind, hir::StmtKind::While { .. }) {
+                let at = Some(self.body.stmt(s).span);
+                return Err(("made by a `while` condition, on every pass".to_owned(), at));
+            }
+            if !self.is_tail_value(s) {
+                break;
+            }
+            let Some(&(_, _, Some(by))) = self.stmt_block.get(&s).and_then(|b| self.blocks.get(b))
+            else {
+                break;
+            };
+            let Some(&outer) = self.expr_block.get(&by) else { break };
+            (e, block) = (by, outer);
+        }
+        Ok(Target::Block(block))
     }
 
     /// Whether `e` is the value an initialiser's body is, or a part of it held by literals

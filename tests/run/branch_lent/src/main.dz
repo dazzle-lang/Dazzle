@@ -1,0 +1,121 @@
+// A value lent with `&` in the last line of a branch lives to the end of the block the statement is
+// in (spec §6.5), so its memory must too: its `drop` read what the branch's region had freed
+// (T-0986). In a `while`'s condition each pass makes one, and drops the last pass's (T-0987).
+
+struct Named {
+    pub id:   i32
+    pub text: String
+}
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        println!("  drop {}", text)
+    }
+}
+
+fn make(id: i32) -> Named {
+    return Named{ id: id, text: format!("number {}, whose text is too long to be kept in place", id) }
+}
+
+fn id_of(x: &Named) -> i32 {
+    return x.id
+}
+
+fn same(x: Named) -> Named in x@home {
+    return x
+}
+
+fn maybe(id: i32) !-> Named {
+    if id == 0 {
+        return error("zero")
+    }
+    return make(id)
+}
+
+fn of_if(n: i32) -> i32 {
+    let v = if n == 1 {
+        id_of(&make(1)) * 2
+    } else {
+        0
+    }
+    println!("  of_if has {}", v)
+    return v
+}
+
+fn of_switch(n: i32) -> Named {
+    let v = switch n {
+        case 1 {
+            maybe(id_of(&make(2)) - 2) or make(3)
+        }
+        default {
+            make(4)
+        }
+    }
+    println!("  of_switch has {}", v.id)
+    return v
+}
+
+fn of_nested(n: i32) -> i32 {
+    return id_of(&make(5)) + if n > 0 {
+        if n == 1 {
+            id_of(&same(make(6)))
+        } else {
+            1
+        }
+    } else {
+        2
+    }
+}
+
+fn of_or(n: i32) -> i32 {
+    let v = maybe(n - 1) or {
+        println!("  none")
+        same(make(id_of(&make(7)) + 1))
+    }
+    return v.id
+}
+
+fn in_loop() -> i32 {
+    let mut sum = 0
+    for i in 0..3 {
+        sum += if i % 2 == 0 {
+            id_of(&make(10 + i))
+        } else {
+            1
+        }
+        println!("  pass {}", i)
+    }
+    return sum
+}
+
+fn in_condition(limit: i32) -> i32 {
+    let mut k = 0
+    while id_of(&make(20 + k)) < limit {
+        k += 1
+        println!("  body {}", k)
+    }
+    return k
+}
+
+fn in_branch_of_condition(n: i32) -> i32 {
+    let mut k = 0
+    while if n == 1 {
+        id_of(&make(30 + k))
+    } else {
+        40
+    } < 32 {
+        k += 1
+    }
+    return k
+}
+
+fn main() {
+    println!("if {}", of_if(1))
+    println!("if {}", of_if(2))
+    println!("switch {}", of_switch(1).id)
+    println!("nested {}", of_nested(1))
+    println!("or {}", of_or(1))
+    println!("loop {}", in_loop())
+    println!("condition {}", in_condition(22))
+    println!("branch of a condition {}", in_branch_of_condition(1))
+}

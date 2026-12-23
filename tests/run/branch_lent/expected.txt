@@ -1,0 +1,32 @@
+  of_if has 2
+  drop number 1, whose text is too long to be kept in place
+if 2
+  of_if has 0
+if 0
+  of_switch has 3
+  drop number 2, whose text is too long to be kept in place
+switch 3
+  drop number 3, whose text is too long to be kept in place
+  drop number 6, whose text is too long to be kept in place
+  drop number 5, whose text is too long to be kept in place
+nested 11
+  none
+  drop number 8, whose text is too long to be kept in place
+  drop number 7, whose text is too long to be kept in place
+or 8
+  pass 0
+  drop number 10, whose text is too long to be kept in place
+  pass 1
+  pass 2
+  drop number 12, whose text is too long to be kept in place
+loop 23
+  body 1
+  drop number 20, whose text is too long to be kept in place
+  body 2
+  drop number 21, whose text is too long to be kept in place
+  drop number 22, whose text is too long to be kept in place
+condition 2
+  drop number 30, whose text is too long to be kept in place
+  drop number 31, whose text is too long to be kept in place
+  drop number 32, whose text is too long to be kept in place
+branch of a condition 2

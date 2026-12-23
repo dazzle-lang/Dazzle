@@ -356,6 +356,8 @@ struct Lower<'g, 'a> {
     /// The depth of `out` and of `scopes` where the statement being lowered began.
     stmt_out_depth: usize,
     stmt_scope_depth: usize,
+    /// While a `while`'s condition is lowered: what a pass holds takes the last pass's place.
+    in_while_cond: bool,
     /// Set by `parallel` for the call it lowers next: `call` then leaves the C type of each
     /// argument it passes in `call_arg_tys`, for the job's argument struct.
     want_arg_tys: bool,
@@ -510,6 +512,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         ctor_init_targets: Vec::new(),
         stmt_out_depth: 1,
         stmt_scope_depth: 0,
+        in_while_cond: false,
         fn_c_name: name.to_owned(),
         lifted: String::new(),
         lifted_count: 0,
@@ -1619,7 +1622,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let outer = (self.stmt_out_depth, self.stmt_scope_depth);
         self.stmt_out_depth = self.out.len();
         self.stmt_scope_depth = self.scopes.len();
+        let in_cond = std::mem::take(&mut self.in_while_cond);
         self.stmt_inner(id);
+        self.in_while_cond = in_cond;
         (self.stmt_out_depth, self.stmt_scope_depth) = outer;
         self.parallel_result_taken(id);
     }
@@ -1713,7 +1718,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let body = *body;
                 let stmts = self.nested(|l| {
                     l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+                    let outer = std::mem::replace(&mut l.in_while_cond, true);
                     let c = l.expr(cond);
+                    l.in_while_cond = outer;
                     // The condition's value is kept before its temporaries are dropped:
                     // `while item.label().len() > n` reads the `String` it then drops.
                     let c = if l.stmt_drops.len() > l.stmt_mark && !c.is_simple() {
@@ -5480,6 +5487,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                 ty: "bool".into(),
                 name: flag.clone(),
                 init: Some(Expr::raw("false")),
+            });
+        }
+        // A `while`'s condition makes one on each pass: the last pass's is dropped first (T-0987).
+        if let (Some(glue), true) = (&glue, self.in_while_cond) {
+            let last = Expr::raw(name.clone()).addr();
+            self.push(Stmt::If {
+                cond: Expr::raw(flag.clone()),
+                then: vec![Stmt::Expr(Expr::call(glue.clone(), vec![last]))],
+                els: Vec::new(),
             });
         }
         self.push(Stmt::Assign { place: Expr::raw(name.clone()), op: "=", value: v });
