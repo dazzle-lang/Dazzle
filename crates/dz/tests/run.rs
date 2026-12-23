@@ -423,12 +423,20 @@ fn the_bundled_tcc_builds_every_c_program() {
         let ours: Vec<&str> =
             stderr.lines().filter(|l| l.contains(".dz:") && l.contains("warning:")).collect();
         assert!(ours.is_empty(), "{name}: TCC warns on the generated C:\n{}", ours.join("\n"));
-        if name == "cpp_over_aligned" && cfg!(windows) {
+        // Its types are aligned past what TCC keeps the stack to (T-0967). Where a C++ library
+        // already rules TCC out, that is what the note says.
+        if name.ends_with("_over_aligned") && (cfg!(windows) || !beyond_tcc(dir)) {
             assert!(!by_tcc, "{name}: TCC cannot align what is on the stack to 32");
-            assert!(
-                stderr.contains("is aligned to 32 bytes"),
-                "{name}: no note says why\n{stderr}"
-            );
+            assert!(stderr.contains("is aligned to "), "{name}: no note says why\n{stderr}");
+            // Asked for by name, TCC builds it all the same, and on the heap all is aligned
+            // (T-0982).
+            if name == "parallel_over_aligned" {
+                let out = Command::new(dz())
+                    .args(["run", copy.to_str().unwrap(), "--cc", tcc.to_str().unwrap()])
+                    .output()
+                    .expect("failed to run dz");
+                assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected, "{name}");
+            }
         } else if beyond_tcc(dir) && !cfg!(windows) {
             assert!(!by_tcc, "{name}: a CMake or C++ library built by the bundled TCC");
             assert!(stderr.contains("cannot build"), "{name}: no note says why not TCC\n{stderr}");

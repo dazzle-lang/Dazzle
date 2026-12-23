@@ -583,10 +583,33 @@ pub fn build(
         .iter()
         .map(|s| std::fs::read_to_string(c_dir.join(s)).unwrap_or_default())
         .collect();
-    if native.is_some() {
-        if let Some(why) = crate::dlls::over_aligned(ws, &texts) {
+    if let Some(why) = tcc.then(|| crate::dlls::over_aligned(ws, &texts)).flatten() {
+        if native.is_some() {
             return without_dlls(&why, false, timings);
         }
+        // The bundled TCC, which nobody asked for by name, gives way to a compiler that puts the
+        // type where it says (T-0967). With no other installed there is none to give way to, and
+        // only what counts on the address, SSE's aligned moves among it, sees the difference.
+        let named = named_c_compiler(compilers.cc, ws).is_some();
+        // Not MinGW's GCC where there is a choice: it aligns a local as it says, and a value
+        // passed whole only to 16 (T-0983).
+        let other = not_mingw().unwrap_or_else(|| system_c_compiler(ws));
+        let runs = crate::toolchain::is_msvc(&other) || crate::build::version_of(&other).is_some();
+        if !named && runs {
+            eprintln!("note: {why}, so `{other}` builds the program");
+            let compilers = Compilers { cc: Some(&other), cxx: compilers.cxx };
+            return build(
+                analysis,
+                c_dir,
+                mode,
+                optimize,
+                compilers,
+                line_directives,
+                None,
+                timings,
+            );
+        }
+        eprintln!("note: {why}");
     }
     let cxx = cxx_of(&native_cc, ws, compilers.cxx);
     let wrappers = match crate::wrap::build(ws, res, &cxx, c_dir, &lib_opt, &standard, &texts) {
@@ -1952,24 +1975,30 @@ fn user_obj_dir(c_dir: &Path) -> PathBuf {
 /// include the C++ library's, so built by MinGW's they cannot be read with Microsoft's, nor
 /// Visual Studio's C++ headers compiled by a clang older than they ask for.
 fn system_c_compiler(ws: &dz_project::Workspace) -> String {
-    let on_path = || ["cc", "clang", "gcc"].into_iter();
-    let runs = |c: &&str| crate::build::version_of(c).is_some();
     let cpp = || has_cpp_sources(ws) || cpp_header(ws).is_some();
     if dz_project::reads_microsoft_headers() && (cpp() || has_cmake(ws)) {
-        let matching = crate::toolchain::visual_studio_clang()
-            .or_else(|| {
-                on_path().find(|c| runs(c) && !crate::build::is_mingw(c)).map(str::to_owned)
-            })
-            .or_else(crate::toolchain::native_compiler);
-        if let Some(cc) = matching {
+        if let Some(cc) = not_mingw() {
             return cc;
         }
     }
-    on_path()
-        .find(runs)
+    C_COMPILERS
+        .into_iter()
+        .find(|c| crate::build::version_of(c).is_some())
         .map(str::to_owned)
         .or_else(crate::toolchain::native_compiler)
         .unwrap_or_else(|| "cc".to_owned())
+}
+
+/// The C compilers looked for on the path, in order.
+const C_COMPILERS: [&str; 3] = ["cc", "clang", "gcc"];
+
+/// The first C compiler installed that is not MinGW's: Visual Studio's clang, one on the path, or
+/// `cl.exe`.
+fn not_mingw() -> Option<String> {
+    let fits = |c: &&str| crate::build::version_of(c).is_some() && !crate::build::is_mingw(c);
+    crate::toolchain::visual_studio_clang()
+        .or_else(|| C_COMPILERS.into_iter().find(fits).map(str::to_owned))
+        .or_else(crate::toolchain::native_compiler)
 }
 
 /// Whether a library the workspace uses is built by its own CMake (spec §15.1).

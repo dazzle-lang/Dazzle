@@ -1,0 +1,34 @@
+// What is aligned past 16 bytes is at its alignment on the stack: a local, an element of an array, a
+// field, a copy of what was passed. The bundled TCC aligns the stack to 16, so `dz` has another compiler
+// build such a program where one is installed (T-0967).
+
+struct Holder {
+    pub n:    u8
+    pub wide: wide::Wide32
+}
+
+// MinGW's GCC aligns what is passed to 16 (T-0983), so it is the copy that is asked.
+fn whole(w: wide::Wide64, n: i32) -> bool {
+    let mine = w
+    return wide::at_64(&mine) && mine.n == n
+}
+
+fn deeper(n: i32) -> bool {
+    let odd = n as u8
+    let mut w: wide::Wide32
+    w.x[0] = odd as f32
+    let ok = wide::at_32(&w) && w.x[0] == odd as f32
+    if n == 0 {
+        return ok
+    }
+    return ok && deeper(n - 1)
+}
+
+fn main() {
+    let some = [wide::Wide32{}, wide::Wide32{}, wide::Wide32{}]
+    println!("{} {}", wide::at_32(&some[0]), wide::at_32(&some[1]))
+    let h = Holder{ n: 1, wide: wide::Wide32{} }
+    println!("{} {}", h.n, wide::at_32(&h.wide))
+    println!("{}", whole(wide::Wide64{ n: 7 }, 7))
+    println!("{}", deeper(9))
+}

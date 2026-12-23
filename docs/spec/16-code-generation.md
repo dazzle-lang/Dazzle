@@ -260,6 +260,9 @@ first of `cc`, `clang` and `gcc` on the path, then the native MSVC toolset on Wi
 compiler named explicitly is not probed first**: if it is not there, the build fails saying so,
 rather than quietly using another one. A compiler that is named builds all of the program.
 
+TCC keeps the stack aligned to 16 bytes, so where nothing names it, a program with a type of a C
+library's aligned further than that is built by the first of the others there is, with a note.
+
 **TCC cannot build every library**: not one built with CMake, one with C++ sources or compiled
 as Objective-C, nor link macOS frameworks, nor on Windows one that is only a C++ header, since
 the wrappers over it (§15.6) are C++. In a debug build with such a library:
