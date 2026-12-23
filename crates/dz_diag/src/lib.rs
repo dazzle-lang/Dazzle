@@ -94,6 +94,36 @@ pub struct Diagnostic {
     pub fix: Option<Fix>,
 }
 
+/// Suggest the closest name from `candidates`, for "did you mean" help.
+pub fn closest<'a>(target: &str, candidates: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut best: Option<(usize, &str)> = None;
+    // Allow roughly one edit per three characters, with a floor for short names.
+    let limit = (target.chars().count() / 3).max(1) + 1;
+    for c in candidates {
+        let d = edit_distance(target, c);
+        if d <= limit && best.map_or(true, |(bd, _)| d < bd) {
+            best = Some((d, c));
+        }
+    }
+    best.map(|(_, c)| c.to_owned())
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for i in 1..=a.len() {
+        cur[0] = i;
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
 impl Diagnostic {
     /// Every place the diagnostic points: its labels and its fix's edits.
     pub fn places(&self) -> impl Iterator<Item = (FileId, Span)> + '_ {

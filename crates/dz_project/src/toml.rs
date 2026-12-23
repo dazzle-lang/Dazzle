@@ -13,7 +13,7 @@
 //! multi-line strings, literal (single-quoted) strings, floats, datetimes, dotted keys,
 //! and arrays of tables (`[[x]]`). Each is rejected with a diagnostic that says so.
 
-use dz_diag::{codes, Diagnostic, Diagnostics};
+use dz_diag::{codes, Diagnostic, Diagnostics, Label};
 use dz_span::{FileId, Span};
 
 #[derive(Debug, Clone)]
@@ -168,6 +168,11 @@ impl<'a> Parser<'a> {
                     self.error(span, "unclosed table header", "expected `]`");
                 }
                 let header_span = Span::new(start, self.pos);
+                let first = std::iter::once(&current).chain(&doc.tables).find(|t| t.name == name);
+                if let Some(first) = first.filter(|t| !t.name.is_empty()) {
+                    let first = first.header_span;
+                    self.written_twice(&format!("[{name}]"), first, header_span);
+                }
 
                 doc.tables.push(std::mem::replace(
                     &mut current,
@@ -177,7 +182,7 @@ impl<'a> Parser<'a> {
             }
 
             match self.entry() {
-                Some(e) => current.entries.push(e),
+                Some(e) => self.add(&mut current.entries, e),
                 None => {
                     // Unparseable line: report once and move to the next.
                     let start = self.pos;
@@ -197,6 +202,24 @@ impl<'a> Parser<'a> {
         // first header.
         doc.tables.retain(|t| !t.name.is_empty() || !t.entries.is_empty());
         doc
+    }
+
+    /// `entry` after `entries`, unless its key is there already, which is reported: of two
+    /// values TOML has no rule for which counts.
+    fn add(&mut self, entries: &mut Vec<Entry>, entry: Entry) {
+        match entries.iter().find(|e| e.key == entry.key) {
+            Some(first) => self.written_twice(&entry.key, first.key_span, entry.key_span),
+            None => entries.push(entry),
+        }
+    }
+
+    fn written_twice(&mut self, what: &str, first: Span, again: Span) {
+        self.diags.push(
+            Diagnostic::error(codes::MANIFEST_BAD_VALUE, format!("`{what}` is written twice"))
+                .at(self.file, again, "written again")
+                .with_label(Label::secondary(self.file, first, "the first"))
+                .with_help("keep one of them (spec §3.1)"),
+        );
     }
 
     fn table_name(&mut self) -> String {
@@ -422,7 +445,7 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
             match self.entry() {
-                Some(e) => entries.push(e),
+                Some(e) => self.add(&mut entries, e),
                 None => break,
             }
             self.skip_trivia(false);

@@ -32,6 +32,9 @@ No example: the mistake is in `dazzle.toml`, not in Dazzle source.
 A key has the wrong type — a string where an array is wanted — or a value outside the set
 the key takes, such as an `optimize` that is not `debug`, `release` or `shipping`.
 
+A table or key that `dazzle.toml` does not have is this error too, and so is one written twice:
+read past, `optimise = "release"` would be a build that is quietly not optimised.
+
 No example: the mistake is in `dazzle.toml`, not in Dazzle source.
 
 ## DZ0005

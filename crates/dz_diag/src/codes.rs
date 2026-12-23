@@ -117,7 +117,8 @@ pub const MANIFEST_MISSING: &str = "DZ0001";
 pub const MANIFEST_SYNTAX: &str = "DZ0002";
 /// A required manifest table or key is absent.
 pub const MANIFEST_MISSING_FIELD: &str = "DZ0003";
-/// A manifest key has the wrong type, or a value outside its allowed set.
+/// A manifest key has the wrong type, or a value outside its allowed set; or a table or key
+/// is one a manifest does not have, or is written twice (T-0848).
 pub const MANIFEST_BAD_VALUE: &str = "DZ0004";
 /// A module's source patterns matched nothing.
 pub const MANIFEST_NO_SOURCES: &str = "DZ0005";

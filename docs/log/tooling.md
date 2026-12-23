@@ -4747,3 +4747,8 @@ than it is not recorded at all.
 Objects were keyed by the compiler's name, so a new compiler at the same path linked the old one's
 objects; where that failed under link-time optimisation, `dz` recorded that the toolchain has none and
 left it off. Every key names the compiler's file now, by size and time.
+
+## A manifest says only what it can (T-0848; 2026-12-23)
+
+A misspelled key of `[module]` or `[build]`, an unknown table and a repeated key were read past. They
+are `DZ0004` now, as `[cpp]`, `[fmt]`, flags and dependencies had it.

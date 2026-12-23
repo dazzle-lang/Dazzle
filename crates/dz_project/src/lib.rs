@@ -2468,6 +2468,7 @@ impl<'a> Loader<'a> {
 
         let src = self.map.get(file).text().to_owned();
         let doc = toml::parse(file, &src, self.diags);
+        self.known_tables(file, &doc);
 
         let root_dir = manifest_path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let id = ModuleId(self.modules.len() as u32);
@@ -2525,6 +2526,114 @@ impl<'a> Loader<'a> {
         module.namespaces = loaded.namespaces;
 
         Some(id)
+    }
+
+    /// Every table of the manifest is one `dazzle.toml` has, with keys it has: one misspelled
+    /// was a setting quietly ignored (D-0133). `[cpp]`'s, `[fmt]`'s and what each dependency
+    /// and flag holds are checked where they are read.
+    fn known_tables(&mut self, file: FileId, doc: &Document) {
+        const TABLES: &[&str] =
+            &["module", "dependencies", "names", "flags", "build", "cpp", "fmt"];
+        for table in &doc.tables {
+            let parts: Vec<&str> = table.name.split('.').collect();
+            match parts[..] {
+                [""] => {
+                    for entry in &table.entries {
+                        self.diags.push(
+                            Diagnostic::error(
+                                codes::MANIFEST_BAD_VALUE,
+                                format!("`{}` is in no table", entry.key),
+                            )
+                            .at(file, entry.key_span, "above the first table")
+                            .with_help(
+                                "every key of a dazzle.toml is in a table: write it under \
+                                 `[module]`, `[build]` or whichever it belongs to (spec §3.1)",
+                            ),
+                        );
+                    }
+                }
+                ["module"] => {
+                    self.known_keys(file, table, &["name", "version", "sources", "exclude"])
+                }
+                ["build"] => self.known_keys(
+                    file,
+                    table,
+                    &[
+                        "cc",
+                        "cxx",
+                        "cpp_standard",
+                        "output",
+                        "init",
+                        "shutdown",
+                        "optimize",
+                        "type_info",
+                        "track_memory",
+                        "check_trusted",
+                        "regions",
+                        "target",
+                        "files",
+                    ],
+                ),
+                ["build", "target"] if table.entries.is_empty() => {}
+                ["build", "target", os] => {
+                    if self.check_target(file, table, os) {
+                        let keys: &[&str] = match os {
+                            "web" => &["cc", "cxx", "asyncify"],
+                            "windows" => &["cc", "cxx", "console"],
+                            _ => &["cc", "cxx"],
+                        };
+                        self.known_keys(file, table, keys);
+                    }
+                }
+                ["dependencies" | "names" | "flags" | "fmt"] | ["cpp", ..] => {}
+                [of @ ("dependencies" | "flags"), name] => self.diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("unknown table `[{}]`", table.name),
+                    )
+                    .at(file, table.header_span, "not a table dazzle.toml has")
+                    .with_help(format!(
+                        "write it as an entry of `[{of}]`: `{name} = {{ … }}` (spec §3.1)"
+                    )),
+                ),
+                _ => {
+                    let d = Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("unknown table `[{}]`", table.name),
+                    )
+                    .at(file, table.header_span, "not a table dazzle.toml has");
+                    self.diags.push(match dz_diag::closest(parts[0], TABLES.iter().copied()) {
+                        Some(near) if parts.len() == 1 => d.did_you_mean(&format!("[{near}]")),
+                        _ => d.with_help(format!(
+                            "the tables are {} (spec §3.1)",
+                            TABLES
+                                .iter()
+                                .map(|t| format!("`[{t}]`"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )),
+                    });
+                }
+            }
+        }
+    }
+
+    /// Every key of `table` is one of `keys`.
+    fn known_keys(&mut self, file: FileId, table: &Table, keys: &[&str]) {
+        for entry in table.entries.iter().filter(|e| !keys.contains(&e.key.as_str())) {
+            // Said where `console` is read, with where it belongs.
+            if entry.key == "console" && table.name.starts_with("build") {
+                continue;
+            }
+            let d = unknown_key(file, entry, &table.name);
+            self.diags.push(match dz_diag::closest(&entry.key, keys.iter().copied()) {
+                Some(near) => d.did_you_mean(&near),
+                None => d.with_help(format!(
+                    "the keys here are {} (spec §3.1)",
+                    keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")
+                )),
+            });
+        }
     }
 
     /// Reports `name` when a module loaded already has it: names are what tells two modules'
@@ -2723,7 +2832,6 @@ impl<'a> Loader<'a> {
     ) -> LoadedDeps {
         let mut out = LoadedDeps::default();
         let Some(table) = doc.table("dependencies") else { return out };
-        let mut seen: Vec<(String, Span)> = Vec::new();
 
         for entry in &table.entries {
             let key = entry.key.as_str();
@@ -2754,22 +2862,6 @@ impl<'a> Loader<'a> {
                 );
                 continue;
             }
-            if let Some((_, prev_span)) = seen.iter().find(|(k, _)| k == key) {
-                self.diags.push(
-                    Diagnostic::error(
-                        codes::MANIFEST_BAD_VALUE,
-                        format!("duplicate dependency `{key}`"),
-                    )
-                    .at(file, entry.key_span, "declared twice")
-                    .with_label(dz_diag::Label::secondary(
-                        file,
-                        *prev_span,
-                        "first declared here",
-                    )),
-                );
-                continue;
-            }
-            seen.push((key.to_owned(), entry.key_span));
 
             let open = self.bool_field(file, key, fields, "open");
             let public = self.bool_field(file, key, fields, "pub");
@@ -3190,16 +3282,6 @@ impl<'a> Loader<'a> {
                     continue;
                 }
             };
-            if out.iter().any(|f| f.name == name) {
-                self.diags.push(
-                    Diagnostic::error(
-                        codes::MANIFEST_BAD_VALUE,
-                        format!("flag `{name}` is declared twice"),
-                    )
-                    .at(file, entry.key_span, "declared again"),
-                );
-                continue;
-            }
             out.push(FlagDecl { name, span: entry.key_span, default, doc: doc_text });
         }
         out
@@ -3948,14 +4030,12 @@ impl<'a> Loader<'a> {
             let key = entry.key.as_str();
             if !allowed.contains(&key) {
                 let list = allowed.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ");
-                self.diags.push(
-                    Diagnostic::error(
-                        codes::MANIFEST_BAD_VALUE,
-                        format!("unknown key `{key}` in `[{}]`", table.name),
-                    )
-                    .at(file, entry.key_span, "not a key of this table")
-                    .with_help(format!("the keys here are {list} (spec §15.1)")),
-                );
+                let d = unknown_key(file, entry, &table.name)
+                    .with_help(format!("the keys here are {list} (spec §15.1)"));
+                self.diags.push(match dz_diag::closest(key, allowed.iter().copied()) {
+                    Some(near) => d.did_you_mean(&near),
+                    None => d,
+                });
                 continue;
             }
             if matches!(
@@ -4289,6 +4369,15 @@ impl<'a> Loader<'a> {
                 .with_help(format!("valid values are {list}")),
         );
     }
+}
+
+/// A key the table named `table` does not have.
+fn unknown_key(file: FileId, entry: &toml::Entry, table: &str) -> Diagnostic {
+    Diagnostic::error(
+        codes::MANIFEST_BAD_VALUE,
+        format!("unknown key `{}` in `[{table}]`", entry.key),
+    )
+    .at(file, entry.key_span, "not a key of this table")
 }
 
 /// The lists one C++ table contributes, gathered before they become a [`CppConfig`].

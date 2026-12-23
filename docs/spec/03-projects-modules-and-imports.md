@@ -69,6 +69,9 @@ import       = ["raylib.h"]        # the headers Dazzle code sees of it
 "The root's counts" marks a setting read only from the root project's manifest, the one
 `dz` was given: it applies to the whole program, so a dependency's value is ignored.
 
+A table or key that is not one of these, or of §15.1's for `[cpp]`, is an error, and so is one
+written twice.
+
 A workspace is a root project that depends on sibling projects, by convention in `libs/`:
 
 ```
