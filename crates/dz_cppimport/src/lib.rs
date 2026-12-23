@@ -568,7 +568,14 @@ impl ConstValue {
     /// own, which is written by its name.
     pub fn c_literal(&self) -> Option<String> {
         match self {
-            ConstValue::Int(v) => Some(format!("{v}")),
+            // Past an `int` it says its own width: MSVC reads a bare 3000000000 as unsigned,
+            // and C has no negative literal for the lowest value of a type (T-0949).
+            ConstValue::Int(v) => Some(match *v {
+                v if v == i128::from(i64::MIN) => "(-9223372036854775807LL - 1)".to_owned(),
+                v if v > i128::from(i64::MAX) => format!("{v}ULL"),
+                v if v <= i128::from(i32::MIN) || v > i128::from(i32::MAX) => format!("{v}LL"),
+                v => format!("{v}"),
+            }),
             ConstValue::Float { value, single } => {
                 Some(format!("{value:?}{}", if *single { "f" } else { "" }))
             }

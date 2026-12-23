@@ -212,6 +212,8 @@ impl Body<'_, '_> {
                 {
                     let v = self.cx.table.foreign_ints[&sym];
                     match expected.map(|t| self.subst(t)) {
+                        // And it is a float where one is wanted, as `5` is (spec §2.5).
+                        Some(Ty::Float(f)) => (Ty::Float(f), hir::ExprKind::Const(sym)),
                         Some(Ty::Int(i))
                             if v < i.range(self.cx.ws.target.pointer_bits()).0
                                 || v > i.range(self.cx.ws.target.pointer_bits()).1 =>
@@ -231,8 +233,18 @@ impl Body<'_, '_> {
                             );
                             (Ty::Error, hir::ExprKind::Const(sym))
                         }
+                        // It is of the type wanted, as the literal is: left untyped, it was
+                        // an `i32` once checking was done, and `0xFFFFFFFF` was -1 (T-0949).
+                        Some(t @ Ty::Int(_)) => (t, hir::ExprKind::Const(sym)),
                         _ => (Ty::IntLit, hir::ExprKind::Const(sym)),
                     }
+                }
+                Some(ItemSig::Const(Ty::FloatLit)) => {
+                    let t = match expected.map(|t| self.subst(t)) {
+                        Some(t @ Ty::Float(_)) => t,
+                        _ => Ty::FloatLit,
+                    };
+                    (t, hir::ExprKind::Const(sym))
                 }
                 Some(ItemSig::Const(t)) => (t.clone(), hir::ExprKind::Const(sym)),
                 _ => (Ty::Error, hir::ExprKind::Error),

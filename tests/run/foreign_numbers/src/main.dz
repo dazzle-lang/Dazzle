@@ -1,0 +1,84 @@
+// An imported integer constant has no type of its own: it is a literal of its value (spec
+// §15.2, D-0038), whole wherever its type is a wide one. Each was an `i32`, cut to it, where
+// nothing refused it (T-0949).
+
+const WIDE: i64 = c::BIG
+const ROOM = c::SMALL * 2
+
+fn wants(n: u32) -> u32 { return n }
+fn twice(n: i64) -> i64 { return n * 2 }
+
+fn named(kind: i64) -> const &str {
+    switch kind {
+        case c::LOW { return "low" }
+        case c::MASK { return "mask" }
+        case -c::BIG { return "minus big" }
+        default { return "other" }
+    }
+}
+
+fn main() {
+    let a: i64 = c::MASK
+    println!("{} {} {}", a, c::BIG as i64, WIDE)
+
+    // Unsigned ones past an `i64`, and negative ones.
+    let full: u64 = c::FULL
+    let ones: u64 = c::ALL_ONES
+    let high: u64 = c::HIGH
+    println!("{} {} {}", full, ones, high)
+    let lowest: i64 = c::LOWEST
+    let neg: i64 = c::NEG
+    let shifted: i64 = c::SHIFTED
+    println!("{} {} {}", lowest, neg, shifted)
+    let neg_hex: u32 = c::NEG_HEX
+    let neg_unsigned: u32 = c::NEG_UNSIGNED
+    let byte: i8 = -c::EIGHT
+    println!("{} {} {}", neg_hex, neg_unsigned, byte)
+
+    // On either side of an operator.
+    let y: i64 = 5
+    let bits: u32 = 0xF0F0F0F0
+    println!("{} {} {}", c::MASK > y, c::BIG + y, y + c::BIG)
+    println!("{} {} {}", bits & c::MASK, c::MASK & bits, ~c::MASK & y)
+    println!("{} {}", (1 as u64) << c::SMALL, c::low_bits(c::FULL))
+
+    // Labels, lengths, arms, elements, optionals and ranges.
+    println!("{} {} {} {}", named(4294967295), named(1), named(-5000000000), named(7))
+    let room: [c::SMALL]u8
+    println!("{} {}", room.len(), ROOM)
+    let on = y > 3
+    println!("{} {}", if on { c::MASK } else { y }, if on { y } else { -c::BIG })
+    let xs = [y, c::BIG, -c::BIG]
+    println!("{} {}", xs[1], xs[2])
+    let some: u32? = c::MASK
+    println!("{}", some or 0)
+    for i in c::BIG..=c::BIG {
+        println!("{}", twice(i))
+    }
+
+    // A binding takes the type its first use wants, as one of a literal does (§2.5).
+    let flags = c::LOW | c::SMALL
+    let mask = c::MASK
+    println!("{} {}", wants(flags), wants(mask))
+
+    // `as` converts it whole, and a float is one of the type wanted.
+    println!("{} {} {}", c::MASK as u32, c::FULL as i32, -c::BIG as i64)
+    let half: f32 = 0.5
+    let f: f64 = c::BIG
+    println!("{} {} {}", c::MASK as f64, f, c::RATIO * half)
+
+    // An enumerator in the type it has, and by what its header calls it.
+    let top: i32 = c::TOP
+    let under: i64 = c::UNDER
+    println!("{} {}", top, under)
+
+    // A C++ header's, whose values the C writes.
+    let cmask: i64 = cc::CC_MASK
+    let cfull: u64 = cc::CC_FULL
+    let clowest: i64 = cc::CC_LOWEST
+    println!("{} {} {}", cmask, cfull, clowest)
+    let wide_top: i64 = cc::num::WIDE_TOP
+    let huge_top: u64 = cc::num::HUGE_TOP
+    println!("{} {} {}", wide_top, huge_top, cc::num::Scoped::Far as i64)
+    println!("{} {}", cc::num::LIMIT, cc::num::Box::FAR)
+}

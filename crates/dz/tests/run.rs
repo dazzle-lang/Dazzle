@@ -6859,6 +6859,67 @@ fn an_imported_constant_is_range_checked_as_a_literal() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An imported integer constant is refused wherever a literal of its value would be (spec
+/// §15.2, D-0038, T-0949): with nothing to type it, past an `i32`; as an operand, a label, an
+/// element and an arm of a type that does not hold it; and twice in one `switch`.
+/// `tests/run/foreign_numbers` has the uses that hold.
+#[test]
+fn an_imported_constant_that_does_not_fit_is_refused_as_a_literal() {
+    let source = "fn take(n: u32) {}\n\
+        fn main() {\n\
+        \x20   let a = c::MASK\n\
+        \x20   println!(\"{}\", c::BIG)\n\
+        \x20   take(c::BIG)\n\
+        \x20   let i: i8 = -c::OVER\n\
+        \x20   let s: i32 = 5\n\
+        \x20   let t = s & c::MASK\n\
+        \x20   let u = c::MASK > s\n\
+        \x20   let k: u8 = 1\n\
+        \x20   let p = if s > 3 { k } else { c::OVER2 }\n\
+        \x20   let q: u8? = c::OVER2\n\
+        \x20   switch s {\n\
+        \x20       case c::ONE { }\n\
+        \x20       case 1 { }\n\
+        \x20       default { }\n\
+        \x20   }\n\
+        \x20   let z = s / c::NIL\n\
+        }\n";
+    let dir = scratch(
+        "dz_import_const_refused",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
+        source,
+    );
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\n#define MASK 0xFFFFFFFF\n#define BIG 5000000000\n#define OVER 129\n\
+         #define OVER2 300\n#define NIL 0\nenum E { ONE = 1 };\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    for (code, line) in [
+        ("DZ0502", 3),
+        ("DZ0502", 4),
+        ("DZ0502", 5),
+        ("DZ0502", 6),
+        ("DZ0502", 8),
+        ("DZ0502", 9),
+        ("DZ0502", 11),
+        ("DZ0502", 12),
+        ("DZ0548", 15),
+        ("DZ0580", 18),
+    ] {
+        let at = format!("main.dz:{line}:");
+        let found = stderr.split("error[").any(|d| d.starts_with(code) && d.contains(&at));
+        assert!(found, "no {code} on line {line}:\n{stderr}");
+    }
+    assert_eq!(stderr.matches("error[").count(), 10, "and nothing else:\n{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // --- code quality ---------------------------------------------------------
 
 /// Write a throwaway project and return its directory.

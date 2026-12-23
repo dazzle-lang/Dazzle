@@ -13,7 +13,7 @@ impl Body<'_, '_> {
             // so it takes the one `let` would — `i32` or `f64` (spec §2.5) — and is checked
             // again with it, leaving no untyped node behind for codegen.
             // So does arithmetic on literals alone, `(3 - 3).sign()` (D-0134).
-            if matches!(recv.ty, Ty::IntLit | Ty::FloatLit) && literals_only(base) {
+            if matches!(recv.ty, Ty::IntLit | Ty::FloatLit) && self.literals_only(base) {
                 let wanted = recv.ty.defaulted();
                 self.hir.rollback(mark);
                 recv = self.expr(base, Some(&wanted));

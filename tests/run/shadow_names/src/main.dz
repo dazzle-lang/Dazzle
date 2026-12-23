@@ -68,6 +68,18 @@ fn declared_after() -> i32 {
     return sum + x_1 + x_2
 }
 
+// A local is not the constant whose name it takes: each of these was judged by the constant's
+// value, a division by zero and no character (T-0949).
+const ZERO = 0
+
+const HUGE = 0xD800
+
+fn beside_constants(ZERO: i32, HUGE: u8) -> i32 {
+    println!("{} {}", 7 / ZERO, HUGE as char)
+    let ZERO = 3
+    return 7 % ZERO + 8 / (ZERO - 1)
+}
+
 fn main() {
     println!("{}", locals())
     println!("{}", parameters(1, "outer"))
@@ -75,4 +87,5 @@ fn main() {
     println!("{}", if_lets(1, 2))
     println!("{}", closures())
     println!("{}", declared_after())
+    println!("{}", beside_constants(2, 65))
 }

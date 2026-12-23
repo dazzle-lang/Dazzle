@@ -733,7 +733,7 @@ impl Body<'_, '_> {
         // Integer labels compare by value, so `case 4, 2 + 2` is caught; the rest by what
         // was written, which is exact for literals and misses only two differently named
         // constants that happen to be equal.
-        let key = match self.cx.const_int(value) {
+        let key = match self.const_int(value) {
             Some(n) => Some(format!("int {n}")),
             None => match self.hir.kind(checked.id) {
                 hir::ExprKind::Char(c) => Some(format!("char {c}")),

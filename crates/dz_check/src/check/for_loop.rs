@@ -97,7 +97,10 @@ impl Body<'_, '_> {
             if let (Some(local), PatKind::Ident(name), ExprKind::Range { start, end, .. }) =
                 (local, &b.pat.kind, &subject_ast.kind)
             {
-                let (s, e) = (start.as_deref().map(untyped_int), end.as_deref().map(untyped_int));
+                let (s, e) = (
+                    start.as_deref().map(|x| self.untyped_int(x)),
+                    end.as_deref().map(|x| self.untyped_int(x)),
+                );
                 let first = match (s, e) {
                     (Some(Some(s)), Some(Some(_)) | None) => Some(s),
                     (None, Some(Some(e))) => Some(e),

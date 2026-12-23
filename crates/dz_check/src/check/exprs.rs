@@ -57,10 +57,12 @@ impl Body<'_, '_> {
         }
         // A number given for a `T?` is a `T`, typed and held to its range as one, then wrapped:
         // `let a: u8? = 300` stored 44 (spec §2.5, §9.1, T-0812).
-        let number = expected.filter(|_| literals_only(e)).and_then(|t| match self.subst(t) {
-            Ty::Optional(t) if t.is_numeric() => Some((*t).clone()),
-            _ => None,
-        });
+        let number = expected
+            .and_then(|t| match self.subst(t) {
+                Ty::Optional(t) if t.is_numeric() => Some((*t).clone()),
+                _ => None,
+            })
+            .filter(|_| self.literals_only(e));
         let expected = number.as_ref().or(expected);
         let mut checked = self.expr_inner(e, expected);
         // A `const &str` read where no `const &str` is wanted is a plain `str`: one C++ type,
@@ -451,12 +453,9 @@ impl Body<'_, '_> {
                 // `128` alone does not fit, and checking it first rejected the most negative
                 // value of every signed type (spec §2.5).
                 if *op == UnaryOp::Neg {
-                    if let ExprKind::Int(text) = &operand.kind {
-                        let want = match crate::literal_suffix_type(text) {
-                            Some(t) => Some(t),
-                            None => expected.map(|t| self.subst(t)),
-                        };
-                        if let (Some(Ty::Int(i)), Some(v)) = (want, parse_int_literal(text)) {
+                    if let Some((v, suffix)) = self.whole_number(operand) {
+                        let want = suffix.or_else(|| expected.map(|t| self.subst(t)));
+                        if let Some(Ty::Int(i)) = want {
                             let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
                             if -v < lo || -v > hi {
                                 let n = i.name();
@@ -527,8 +526,8 @@ impl Body<'_, '_> {
                 let target = self.subst(&target);
                 // `"x" as cstr`: a literal is typed by what it is cast to (spec §18.39). Only
                 // for `cstr`, so a numeric literal still meets its cast as `{integer}`.
-                // A negative one past an `i32` is typed here, as `wide_negative` says.
-                let wide = wide_negative(expr);
+                // One past an `i32` is typed here, as `wide_operand` says.
+                let wide = self.wide_operand(expr);
                 let hint = matches!(target, Ty::CStr).then_some(&target).or(wide.as_ref());
                 let mark = self.hir.mark();
                 let from = self.expr(expr, hint);

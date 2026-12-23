@@ -3255,6 +3255,9 @@ impl<'a> Ctx<'a> {
                 }
             }
             ExprKind::Path(p) => {
+                if let Some(v) = self.foreign_const(p, module, file) {
+                    return self.table.foreign_ints.get(&v).copied();
+                }
                 let sym = self.const_symbol(p, module, file)?;
                 let (decl, m, f) = self.consts.get(&sym)?;
                 self.fold_int(&decl.value, *m, *f, depth + 1)
@@ -3271,6 +3274,18 @@ impl<'a> Ctx<'a> {
             return None;
         }
         self.consts.contains_key(&sym).then_some(sym)
+    }
+
+    /// The imported constant with no type of its own a path names, as [`Self::const_symbol`]
+    /// finds one of Dazzle's: an integer macro or an enumerator, or a float macro (§15.2).
+    fn foreign_const(&self, p: &Path, module: ModuleId, file: FileId) -> Option<SymbolId> {
+        let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        let (sym, used) = self.res.path_item(module, file, &names)?;
+        let untyped = |t: &Ty| t.is_untyped_literal();
+        let named = used == names.len()
+            && !self.consts.contains_key(&sym)
+            && matches!(self.table.get(sym), Some(ItemSig::Const(t)) if untyped(t));
+        named.then_some(sym)
     }
 
     /// `t` as written in `file` of `module`, which need not be the one being read.
@@ -3320,6 +3335,10 @@ impl<'a> Ctx<'a> {
                 }
             },
             ExprKind::Path(p) => {
+                if let Some(sym) = self.foreign_const(p, module, file) {
+                    let Some(ItemSig::Const(t)) = self.table.get(sym) else { return Ty::Error };
+                    return t.clone();
+                }
                 let Some(sym) = self.const_symbol(p, module, file) else { return Ty::Error };
                 let Some((decl, m, f)) = self.consts.get(&sym).cloned() else {
                     return Ty::Error;

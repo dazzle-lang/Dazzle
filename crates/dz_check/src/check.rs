@@ -57,11 +57,8 @@ use self::function::{
 };
 pub(crate) use self::generics::instantiate_self;
 use self::generics::{pointee, spread, unify, value_params};
-use self::literals::{
-    default_literal, literals_only, report_literals_past_type, untyped_int, wide_negative,
-};
+use self::literals::{default_literal, report_literals_past_type};
 use self::or_clause::fallible_result;
-use self::overloads::literal_shaped;
 use self::places::{read_only_view, unnamed_in_c};
 use self::stmts::needs_context;
 
@@ -606,6 +603,27 @@ impl<'a, 'c> Body<'a, 'c> {
 
     fn local(&self, name: &str) -> Option<&Local> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
+    }
+
+    /// [`Ctx::const_int`] inside a body, where a local is not the constant whose name it
+    /// takes: `5 / N` of a parameter `N` was refused beside a `const N = 0` (T-0949).
+    fn const_int(&self, e: &Expr) -> Option<i128> {
+        fn names_a_local(cx: &Body<'_, '_>, e: &Expr) -> bool {
+            match &e.kind {
+                ExprKind::Unary { operand, .. } => names_a_local(cx, operand),
+                ExprKind::Binary { lhs, rhs, .. } => {
+                    names_a_local(cx, lhs) || names_a_local(cx, rhs)
+                }
+                ExprKind::Path(p) => {
+                    matches!(&p.segments[..], [one] if cx.local(&one.name.name).is_some())
+                }
+                _ => false,
+            }
+        }
+        if names_a_local(self, e) {
+            return None;
+        }
+        self.cx.const_int(e)
     }
 
     /// The field of `self` an assignment's target names, `m_map` or `self.m_map`.

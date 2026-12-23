@@ -691,8 +691,10 @@ impl Body<'_, '_> {
         if !matches!(ty, Ty::Int(_) | Ty::Float(_)) || !self.hir.ty(id).is_untyped_literal() {
             return;
         }
+        let foreign = |s: &SymbolId| self.cx.table.foreign_ints.get(s).copied();
         let value = match self.hir.kind(id) {
             hir::ExprKind::Int(v) => Some(*v),
+            hir::ExprKind::Const(sym) => foreign(sym),
             hir::ExprKind::Float(_) => None,
             hir::ExprKind::Unary { op: UnaryOp::Neg, operand } => {
                 let operand = *operand;
@@ -702,6 +704,11 @@ impl Body<'_, '_> {
                         let v = -*v;
                         self.hir.set_expr_type(operand, ty.clone());
                         Some(v)
+                    }
+                    hir::ExprKind::Const(sym) if foreign(sym).is_some() => {
+                        let v = foreign(sym).map(|v| -v);
+                        self.hir.set_expr_type(operand, ty.clone());
+                        v
                     }
                     _ => {
                         self.settle_literal_arm(operand, ty, others);

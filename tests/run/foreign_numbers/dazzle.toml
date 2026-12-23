@@ -1,0 +1,20 @@
+[module]
+name    = "foreign_numbers"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+c   = { cpp = "cnum" }
+cc  = { cpp = "ccnum" }
+std = { open = true }
+
+# Integer macros and enumerators past an `i32`, from a C header, which the C names, and from
+# a C++ one, whose values it writes (spec §15.2, T-0949).
+[cpp.libs.cnum]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["cnum.h"]
+
+[cpp.libs.ccnum]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["ccnum.hpp"]

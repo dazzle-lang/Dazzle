@@ -5694,6 +5694,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.held(e, v).deref()
     }
 
+    /// The value of the imported integer constant `e` is, or is the negative of.
+    fn foreign_int(&self, e: ExprId) -> Option<i128> {
+        match self.body.expr(e).kind {
+            ExprKind::Const(sym) => self.g.table.foreign_ints.get(&sym).copied(),
+            ExprKind::Unary { op: UnaryOp::Neg, operand } => self.foreign_int(operand).map(|v| -v),
+            _ => None,
+        }
+    }
+
+    /// The value of imported integer constant `sym`, where an `i32` does not hold it.
+    fn wide_foreign_int(&self, sym: SymbolId) -> Option<i128> {
+        let v = *self.g.table.foreign_ints.get(&sym)?;
+        (v < i128::from(i32::MIN) || v > i128::from(i32::MAX)).then_some(v)
+    }
+
     fn expr_value(&mut self, e: ExprId) -> Expr {
         if let Some(at) = self.held_roots.get(&e) {
             return at.clone();
@@ -5731,6 +5746,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if let Some(v) = self.g.wrapped_const(sym) {
                     let c = self.g.c_ty(&ty);
                     return Expr::Cast(c, Box::new(Expr::raw(v)));
+                }
+                // A C header's integer past an `i32` is written as its value: `-1u` by name is a
+                // warning of MSVC's, and an enumerator past an `int` is one to it (T-0949).
+                if let (Some(v), Ty::Int(_) | Ty::Float(_)) = (self.wide_foreign_int(sym), &ty) {
+                    return int_literal(v, &ty);
                 }
                 // A C header's constant, an enumerator or a macro: its own name (spec §15.2).
                 if self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some() {
@@ -5956,6 +5976,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Cast { operand, .. } => {
                 let operand = *operand;
                 let from = self.ty(operand).clone();
+                // A header's constant cut to a narrower type is the value it makes, as a
+                // literal is (`folded_int`): MSVC warns of a constant a cast cuts (C4310).
+                if let (Some(v), Ty::Int(i)) = (self.foreign_int(operand), &ty) {
+                    let bits = self.g.ws.target.pointer_bits();
+                    if wrap_int(v, *i, bits) != v {
+                        return int_literal(wrap_int(v, *i, bits), &ty);
+                    }
+                }
                 // `&Vec3` as `&Vec2`, which it begins with: the same address as the base's
                 // pointer, how `Vec2::eq(self, rhs)` reaches the base's implementation (spec
                 // §7.3, T-0619).

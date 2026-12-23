@@ -189,24 +189,6 @@ impl Body<'_, '_> {
     }
 }
 
-/// Is `e` a number written out, `0.5`, `-1` or `2.0 * 3.0`, which has no type of its own
-/// until its context gives it one (spec §2.5)? Decided from the syntax, so asking costs
-/// nothing: probing the left operand of every operator instead would check a long sum
-/// `a + b + c + …` once more at each level.
-pub(super) fn literal_shaped(e: &Expr) -> bool {
-    use BinaryOp::*;
-    match &e.kind {
-        ExprKind::Int(_) | ExprKind::Float(_) => true,
-        ExprKind::Unary { op: UnaryOp::Neg | UnaryOp::BitNot, operand } => literal_shaped(operand),
-        ExprKind::Binary {
-            op: Add | Sub | Mul | Div | Rem | BitAnd | BitOr | BitXor | Shl | Shr,
-            lhs,
-            rhs,
-        } => literal_shaped(lhs) && literal_shaped(rhs),
-        _ => false,
-    }
-}
-
 /// Can `actual` be passed where some instantiation of the generic `pattern` is wanted? Its
 /// parameters are solved from `actual` as a call solves them, any left unsolved become
 /// wildcards, which fit anything, and the result must fit as `assignable` says. A type that

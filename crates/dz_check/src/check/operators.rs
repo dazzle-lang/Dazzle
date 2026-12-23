@@ -518,7 +518,7 @@ impl Body<'_, '_> {
         rhs: &Expr,
         expected: Option<&Ty>,
     ) -> Option<(Checked, Checked)> {
-        if expected.is_some() || !literal_shaped(lhs) || literal_shaped(rhs) {
+        if expected.is_some() || !self.literal_shaped(lhs) || self.literal_shaped(rhs) {
             return None;
         }
         let b = self.expr(rhs, None);
@@ -532,7 +532,7 @@ impl Body<'_, '_> {
     /// An integer division whose divisor is a constant zero, which would panic every time it
     /// ran (spec §5.1, §11). A float's divides to an infinity or NaN, as IEEE 754 says.
     pub(super) fn reject_zero_divisor(&mut self, op: &str, divisor: &Expr) {
-        if self.cx.const_int(divisor) == Some(0) {
+        if self.const_int(divisor) == Some(0) {
             self.cx.error_help(
                 codes::DIVISION_BY_ZERO,
                 divisor.span,
@@ -556,7 +556,7 @@ impl Body<'_, '_> {
     ) -> Checked {
         // `2.5 as Meters`: `convert` takes the literal's address, so it has the type a `let`
         // would give it, as a method's receiver does (spec §2.5).
-        if matches!(from.ty, Ty::IntLit | Ty::FloatLit) && literals_only(operand) {
+        if matches!(from.ty, Ty::IntLit | Ty::FloatLit) && self.literals_only(operand) {
             let wanted = from.ty.defaulted();
             self.hir.rollback(mark);
             from = self.expr(operand, Some(&wanted));
@@ -738,7 +738,7 @@ impl Body<'_, '_> {
         if has(self, &a.ty) {
             return Some(a.clone());
         }
-        if !literal_shaped(lhs) {
+        if !self.literal_shaped(lhs) {
             return None;
         }
         use dz_hir::ty::FloatTy::*;

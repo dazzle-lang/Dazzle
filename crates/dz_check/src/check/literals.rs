@@ -13,6 +13,108 @@ impl Body<'_, '_> {
             }
             ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand: expr } => self.literal_only(expr),
             ExprKind::Binary { lhs, rhs, .. } => self.literal_only(lhs) && self.literal_only(rhs),
+            ExprKind::Path(_) => self.foreign_number(e),
+            _ => false,
+        }
+    }
+
+    /// The value of the imported integer constant `e` names, a macro or an enumerator, which
+    /// behaves as a literal of that value does wherever one may stand (spec §15.2, D-0038).
+    pub(super) fn foreign_int(&self, e: &Expr) -> Option<i128> {
+        self.cx.table.foreign_ints.get(&self.foreign_const(e)?).copied()
+    }
+
+    /// Whether `e` names an imported constant with no type of its own, an integer or a float.
+    pub(super) fn foreign_number(&self, e: &Expr) -> bool {
+        self.foreign_const(e).is_some_and(|sym| {
+            matches!(self.cx.table.get(sym), Some(ItemSig::Const(t)) if t.is_untyped_literal())
+        })
+    }
+
+    /// The constant `e` names, where no local has its name.
+    fn foreign_const(&self, e: &Expr) -> Option<SymbolId> {
+        let ExprKind::Path(p) = &e.kind else { return None };
+        if self.cx.table.foreign_ints.is_empty() {
+            return None;
+        }
+        if p.segments.len() == 1 && self.local(&p.segments[0].name.name).is_some() {
+            return None;
+        }
+        let (sym, used) = self.path_head(p)?;
+        (used == p.segments.len() && self.cx.res.symbol(sym).kind == SymbolKind::Const)
+            .then_some(sym)
+    }
+
+    /// The integer `e` is, written as a literal or named as an imported constant, and the
+    /// type its suffix gives it.
+    pub(super) fn whole_number(&self, e: &Expr) -> Option<(i128, Option<Ty>)> {
+        match &e.kind {
+            ExprKind::Int(text) => {
+                Some((parse_int_literal(text)?, crate::literal_suffix_type(text)))
+            }
+            ExprKind::Path(_) => Some((self.foreign_int(e)?, None)),
+            _ => None,
+        }
+    }
+
+    /// An untyped integer, `7`, `-7` or an imported constant, as written: no suffix (§2.5).
+    /// Its own span.
+    pub(super) fn untyped_int(&self, e: &Expr) -> Option<Span> {
+        match &e.kind {
+            ExprKind::Int(text) if crate::literal_suffix_type(text).is_none() => Some(e.span),
+            ExprKind::Path(_) => self.foreign_int(e).map(|_| e.span),
+            ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => self.untyped_int(operand),
+            _ => None,
+        }
+    }
+
+    /// The type a number past an `i32` with nothing to type it is converted from by `as`:
+    /// whole, not cut to an `i32` first. An `i64` for `-5000000000`, as for a literal with no
+    /// minus (T-0391, T-0813), and for an imported constant the first of `i64` and `u64` that
+    /// holds it, since C's text for one is read at its type (T-0949).
+    pub(super) fn wide_operand(&self, e: &Expr) -> Option<Ty> {
+        let past = |v: i128| (v < i32::MIN as i128 || v > i32::MAX as i128).then_some(v);
+        let holds = |v: i128| match v > i64::MAX as i128 {
+            true => Ty::Int(IntTy::U64),
+            false => Ty::Int(IntTy::I64),
+        };
+        if let ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } = &e.kind {
+            let (v, None) = self.whole_number(operand)? else { return None };
+            return (-v < i32::MIN as i128).then_some(Ty::Int(IntTy::I64));
+        }
+        self.foreign_int(e).and_then(past).map(holds)
+    }
+
+    /// Whether `e` is made of number literals, imported constants and operators alone,
+    /// `(3 - 3)` or `-2.5`: what has no type but a literal's, and can be checked again with
+    /// one at no cost (D-0134).
+    pub(super) fn literals_only(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Int(_) | ExprKind::Float(_) => true,
+            ExprKind::Path(_) => self.foreign_number(e),
+            ExprKind::Unary { operand, .. } => self.literals_only(operand),
+            ExprKind::Binary { lhs, rhs, .. } => self.literals_only(lhs) && self.literals_only(rhs),
+            _ => false,
+        }
+    }
+
+    /// Is `e` a number written out, `0.5`, `-1` or `2.0 * 3.0`, or an imported constant, which
+    /// has no type of its own until its context gives it one (spec §2.5)? Decided from the
+    /// syntax and the names, so asking costs nothing: probing the left operand of every
+    /// operator instead would check a long sum `a + b + c + …` once more at each level.
+    pub(super) fn literal_shaped(&self, e: &Expr) -> bool {
+        use BinaryOp::*;
+        match &e.kind {
+            ExprKind::Int(_) | ExprKind::Float(_) => true,
+            ExprKind::Path(_) => self.foreign_number(e),
+            ExprKind::Unary { op: UnaryOp::Neg | UnaryOp::BitNot, operand } => {
+                self.literal_shaped(operand)
+            }
+            ExprKind::Binary {
+                op: Add | Sub | Mul | Div | Rem | BitAnd | BitOr | BitXor | Shl | Shr,
+                lhs,
+                rhs,
+            } => self.literal_shaped(lhs) && self.literal_shaped(rhs),
             _ => false,
         }
     }
@@ -215,7 +317,7 @@ impl Body<'_, '_> {
             return true;
         }
         let scalar = |n: i128| (0..0xD800).contains(&n) || (0xE000..=0x10FFFF).contains(&n);
-        match self.cx.const_int(operand) {
+        match self.const_int(operand) {
             Some(n) if scalar(n) => true,
             Some(n) => {
                 self.cx.error_help(
@@ -271,7 +373,7 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
             format!("the largest value an `{name}` holds is {max} (spec §2.5)"),
         );
     }
-    for (span, by, width, ty) in hir.shifts_past_width() {
+    for (span, by, width, ty) in hir.shifts_past_width(&cx.table.foreign_ints) {
         let name = cx.name_of(&ty);
         let kept = by.rem_euclid(width as i128);
         let d = dz_diag::Diagnostic::warning(
@@ -285,7 +387,7 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
         );
         cx.diags.push(d);
     }
-    for (span, v) in hir.untyped_past_default() {
+    for (span, v, named) in hir.untyped_past_default(&cx.table.foreign_ints) {
         // A literal another error is about already, a `return 5000000000` where nothing is
         // returned, gets no second one (invariant 6).
         let reported = cx.diags.iter().any(|d| {
@@ -296,6 +398,22 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
             continue;
         }
         let suffixes = if v < 0 { "`i64`" } else { "`i64` or `u64`" };
+        if let Some(sym) = named {
+            let name = &cx.res.symbol(sym).name;
+            let (what, wide) =
+                (format!("`{name}` is `{v}`"), if v > i64::MAX as i128 { "u64" } else { "i64" });
+            cx.error_help(
+                codes::LITERAL_OUT_OF_RANGE,
+                span,
+                format!("{what}, which does not fit in `i32`, the type a number with nothing to type it takes"),
+                "outside the range of `i32`".to_owned(),
+                format!(
+                    "give it a type that holds it, `let n: {wide} = …` or `… as {wide}`; an imported \
+                     constant has no type of its own, as a literal has none (spec §2.5, §15.2)"
+                ),
+            );
+            continue;
+        }
         cx.error_help(
             codes::LITERAL_OUT_OF_RANGE,
             span,
@@ -306,15 +424,6 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
                  `let n: i64 = …` (spec §2.5)"
             ),
         );
-    }
-}
-
-/// An untyped integer literal, `7` or `-7`, as written: no suffix (§2.5). Its own span.
-pub(super) fn untyped_int(e: &Expr) -> Option<Span> {
-    match &e.kind {
-        ExprKind::Int(text) if crate::literal_suffix_type(text).is_none() => Some(e.span),
-        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => untyped_int(operand),
-        _ => None,
     }
 }
 
@@ -334,25 +443,4 @@ pub(super) fn default_literal(cx: &Ctx, t: &Ty) -> bool {
     sig.fields.iter().any(|f| {
         matches!(&f.ty, Ty::Named { sym, .. } if cx.table.struct_sig(*sym).is_some_and(|s| !s.is_union))
     })
-}
-
-/// An `i64` for `-5000000000`, a negative literal past an `i32` with nothing to type it, where
-/// `as` converts it: whole, as it does a literal with no minus (T-0391), not cut to an `i32`
-/// before the minus is taken (T-0813).
-pub(super) fn wide_negative(e: &Expr) -> Option<Ty> {
-    let ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } = &e.kind else { return None };
-    let ExprKind::Int(text) = &operand.kind else { return None };
-    let v = parse_int_literal(text).filter(|_| crate::literal_suffix_type(text).is_none())?;
-    (-v < i32::MIN as i128).then_some(Ty::Int(IntTy::I64))
-}
-
-/// Whether `e` is made of number literals and operators alone, `(3 - 3)` or `-2.5`: what
-/// has no type but a literal's, and can be checked again with one at no cost (D-0134).
-pub(super) fn literals_only(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Int(_) | ExprKind::Float(_) => true,
-        ExprKind::Unary { operand, .. } => literals_only(operand),
-        ExprKind::Binary { lhs, rhs, .. } => literals_only(lhs) && literals_only(rhs),
-        _ => false,
-    }
 }

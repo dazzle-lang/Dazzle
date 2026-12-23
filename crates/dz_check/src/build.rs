@@ -5,8 +5,11 @@
 //! could disagree. This module is only the arenas and the push helpers; the decisions live
 //! in `check.rs` next to the rule each one enforces.
 
+use std::collections::HashMap;
+
 use dz_hir::ty::{FloatTy, Ty};
 use dz_hir::{self as hir, BlockId, BodyOwner, ExprId, LocalId, LocalKind, StmtId};
+use dz_resolve::SymbolId;
 use dz_span::{FileId, Span};
 
 /// An expression's type together with the node the checker built for it.
@@ -364,16 +367,19 @@ impl BodyBuilder {
 
     /// The shifts by a literal that is negative, or not less than the width of what is shifted:
     /// each one's span, the count, and the width and type shifted (spec §5.1).
-    pub(crate) fn shifts_past_width(&self) -> Vec<(Span, i128, u32, Ty)> {
-        let count = |id: ExprId| match self.exprs[id.index()].kind {
+    /// `foreign` holds the imported integer constants, each a literal of its value.
+    pub(crate) fn shifts_past_width(
+        &self,
+        foreign: &HashMap<SymbolId, i128>,
+    ) -> Vec<(Span, i128, u32, Ty)> {
+        let int = |id: ExprId| match self.exprs[id.index()].kind {
             hir::ExprKind::Int(v) => Some(v),
-            hir::ExprKind::Unary { op: hir::UnaryOp::Neg, operand } => {
-                match self.exprs[operand.index()].kind {
-                    hir::ExprKind::Int(v) => Some(-v),
-                    _ => None,
-                }
-            }
+            hir::ExprKind::Const(sym) => foreign.get(&sym).copied(),
             _ => None,
+        };
+        let count = |id: ExprId| match self.exprs[id.index()].kind {
+            hir::ExprKind::Unary { op: hir::UnaryOp::Neg, operand } => int(operand).map(|v| -v),
+            _ => int(id),
         };
         let past = |shifted: ExprId, by: ExprId| {
             let ty = self.exprs[shifted.index()].ty.peeled_refs().defaulted();
@@ -406,11 +412,18 @@ impl BodyBuilder {
 
     /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose
     /// value does not fit one: each one's span and value. `-5` with nothing to type it is a
-    /// negation of `5`, read as the one literal `-5`, so `-2147483648` fits (T-0571).
-    pub(crate) fn untyped_past_default(&self) -> Vec<(Span, i128)> {
+    /// negation of `5`, read as the one literal `-5`, so `-2147483648` fits (T-0571). An
+    /// imported constant, one of `foreign`, is a literal of its value, with its symbol.
+    pub(crate) fn untyped_past_default(
+        &self,
+        foreign: &HashMap<SymbolId, i128>,
+    ) -> Vec<(Span, i128, Option<SymbolId>)> {
         let (lo, hi) = (i32::MIN as i128, i32::MAX as i128);
         let int = |id: ExprId| match self.exprs[id.index()] {
-            hir::Expr { ty: Ty::IntLit, kind: hir::ExprKind::Int(v), .. } => Some(v),
+            hir::Expr { ty: Ty::IntLit, kind: hir::ExprKind::Int(v), .. } => Some((v, None)),
+            hir::Expr { ty: Ty::IntLit, kind: hir::ExprKind::Const(sym), .. } => {
+                foreign.get(&sym).map(|v| (*v, Some(sym)))
+            }
             _ => None,
         };
         let mut negated = std::collections::HashSet::new();
@@ -425,10 +438,10 @@ impl BodyBuilder {
         let mut past = Vec::new();
         for (i, e) in self.exprs.iter().enumerate() {
             if let hir::ExprKind::Unary { op: hir::UnaryOp::Neg, operand } = e.kind {
-                if let (Ty::IntLit, Some(v)) = (&e.ty, int(operand)) {
+                if let (Ty::IntLit, Some((v, named))) = (&e.ty, int(operand)) {
                     negated.insert(operand);
                     if (-v < lo || -v > hi) && !cast.contains(&ExprId(i as u32)) {
-                        past.push((e.span, -v));
+                        past.push((e.span, -v, named));
                     }
                 }
             }
@@ -437,8 +450,8 @@ impl BodyBuilder {
             if negated.contains(&ExprId(i as u32)) || cast.contains(&ExprId(i as u32)) {
                 continue;
             }
-            if let Some(v) = int(ExprId(i as u32)).filter(|v| *v < lo || *v > hi) {
-                past.push((e.span, v));
+            if let Some((v, named)) = int(ExprId(i as u32)).filter(|(v, _)| *v < lo || *v > hi) {
+                past.push((e.span, v, named));
             }
         }
         past

@@ -1262,6 +1262,10 @@ unsafe fn evaluate(c: CXCursor) -> Option<ConstValue> {
     let kind = clang_EvalResult_getKind(result);
     let single = matches!(clang_getCanonicalType(clang_getCursorType(c)).kind, CXType_Float);
     let value = match kind {
+        // An unsigned one past an `i64`'s range, `1ULL << 63`, is not its bits read as signed.
+        CXEval_Int if clang_EvalResult_isUnsignedInt(result) != 0 => {
+            Some(ConstValue::Int(i128::from(clang_EvalResult_getAsUnsigned(result))))
+        }
         CXEval_Int => Some(ConstValue::Int(i128::from(clang_EvalResult_getAsLongLong(result)))),
         CXEval_Float => {
             Some(ConstValue::Float { value: clang_EvalResult_getAsDouble(result), single })
@@ -4853,6 +4857,13 @@ pub(crate) fn number(body: &[&str]) -> Option<ConstValue> {
     } else {
         digits.parse().ok()?
     };
+    // C's `-` on an unsigned number wraps at its width, which is the target's to say: `-1u` is
+    // 4294967295, and `-0x80000000`, whose hexadecimal does not fit an `int`, 2147483648. clang
+    // is asked for those, as for any other expression.
+    let decimal = !hex && !digits.starts_with('0');
+    if negative && (lower.contains('u') || (!decimal && v > i128::from(i32::MAX))) {
+        return None;
+    }
     Some(ConstValue::Int(if negative { -v } else { v }))
 }
 
