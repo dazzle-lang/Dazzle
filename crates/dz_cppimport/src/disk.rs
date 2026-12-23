@@ -21,7 +21,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-use crate::clang::by_hand;
+use crate::clang::{by_hand, unchanged, Stamp};
 use crate::Header;
 
 /// Bumped when an entry's layout changes.
@@ -92,15 +92,28 @@ pub(crate) fn path_of(dir: &Path, full_key: &str) -> PathBuf {
     dir.join("headers").join(format!("{:016x}.json", fnv1a(full_key.as_bytes())))
 }
 
-/// The header stored at `path` for `full_key`, and the files it was read from, if every one
-/// of them is unchanged.
-pub(crate) fn load(path: &Path, full_key: &str) -> Option<(Header, Vec<PathBuf>)> {
+/// The header stored at `path` for `full_key`, and the files it was read from as they are now,
+/// if every one of them is unchanged.
+///
+/// Their sizes and times are asked for a folder at a time (`unchanged`), and only where one
+/// differs is each file asked and read: file by file, and again to stamp what was loaded, was
+/// most of loading ImGui's four imports on Windows (T-0758).
+pub(crate) fn load(path: &Path, full_key: &str) -> Option<(Header, Vec<Stamp>)> {
     let text = std::fs::read(path).ok()?;
     let entry: Entry = serde_json::from_slice(&text).ok()?;
-    if entry.key != full_key || !entry.inputs.iter().all(Input::holds) {
+    if entry.key != full_key {
         return None;
     }
-    Some((entry.header, entry.inputs.into_iter().map(|i| i.path).collect()))
+    let timed = entry.inputs.iter().all(|i| i.modified.is_some());
+    let as_stored = |i: &Input| Stamp { path: i.path.clone(), len: i.len, modified: i.modified };
+    let stamps: Vec<Stamp> = entry.inputs.iter().map(as_stored).collect();
+    if timed && unchanged(&stamps) {
+        return Some((entry.header, stamps));
+    }
+    if !entry.inputs.iter().all(Input::holds) {
+        return None;
+    }
+    Some((entry.header, entry.inputs.iter().map(|i| Stamp::of(&i.path)).collect()))
 }
 
 /// Store `header`, read from `inputs`, at `path`. Best effort: an entry that cannot be
@@ -236,7 +249,7 @@ mod tests {
         store(&path, &key, &header(&file), std::slice::from_ref(&file));
         let (loaded, inputs) = load(&path, &key).expect("stored");
         assert_eq!(loaded, header(&file));
-        assert_eq!(inputs, std::slice::from_ref(&file));
+        assert_eq!(inputs, [Stamp::of(&file)]);
         // Another key with the same file name is not this one.
         assert!(load(&path, &full_key("other.h")).is_none());
         let _ = std::fs::remove_dir_all(&dir);

@@ -4695,3 +4695,16 @@ The cache of parsed headers (T-0101) is keyed by `LIBCLANG_PATH`, which picks th
 first was stored under a key no later process asks for. The next build parsed them again, stored
 the first of those rightly, and so on: the ImGui example's eight imports took five or six builds
 to be all cached, at 0.2 to 0.3 s each. The key takes the user's own setting (`by_hand`) now.
+
+## An edit's build on Windows, measured again (T-0758; 2026-12-23)
+
+The ImGui example, one word of a string changed, with the release `dz`, TCC and the libraries as
+DLLs: 1.65 s, and 1.25 s after this. The build stamp was a third of it, 0.52 s, and is 0.19 s.
+
+- **The build stamp passes over a line it has taken.** A library's wrappers list the same 228
+  headers, and each list was parsed and looked up in a sorted map of paths, which on Windows
+  compares them component by component.
+- **The check of the wrappers' stamps asks of a list once** (`Lookups::settled`), its first line
+  apart, which is the wrapper's own source. Little of the time was there: opening some 800 files is
+  what is left of both.
+- **A cached import's files are asked of Windows once**, a folder at a time, not twice each.

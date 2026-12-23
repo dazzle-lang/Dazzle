@@ -338,6 +338,11 @@ pub(crate) fn stamp_inputs(stamp: &str) -> Option<Vec<Input>> {
 /// read and hashed instead, as git does with its index ("racy" entries).
 const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The time a file must be older than for a stamp written at `written` to trust its time.
+fn settled_before(written: std::time::SystemTime) -> u128 {
+    nanos(written).map_or(0, |w| w.saturating_sub(SETTLED.as_nanos()))
+}
+
 /// An object is up to date when its stamp exists and every file it lists still has the
 /// content it had when the object was compiled.
 ///
@@ -362,12 +367,32 @@ pub(crate) fn up_to_date(object: &Path) -> bool {
 pub(crate) struct Lookups {
     meta: std::sync::RwLock<std::collections::HashMap<PathBuf, Option<SizeAndTime>>>,
     hash: std::sync::RwLock<std::collections::HashMap<PathBuf, Option<u64>>>,
+    /// What [`Lookups::settled`] said of each list, by its text.
+    lists: std::sync::RwLock<std::collections::HashMap<String, Option<u128>>>,
 }
 
 /// A file's size and its time in nanoseconds since the epoch, where it has one.
 type SizeAndTime = (u64, Option<u128>);
 
 impl Lookups {
+    /// Whether every file of a stamp's lines has the size and time they record: the newest of
+    /// those times if so, since a stamp written long enough after it can trust them all. The
+    /// wrappers of a library list the same headers, the first line of each apart, which is its
+    /// own source, so one answer does for them all (T-0758).
+    fn settled(&self, lines: &str) -> Option<u128> {
+        if let Some(seen) = self.lists.read().unwrap_or_else(|e| e.into_inner()).get(lines) {
+            return *seen;
+        }
+        let newest = stamp_inputs(lines).and_then(|inputs| {
+            inputs.iter().try_fold(0, |newest, i| {
+                let same = i.modified != 0 && self.meta(&i.path)? == (i.len, Some(i.modified));
+                same.then_some(i.modified.max(newest))
+            })
+        });
+        self.lists.write().unwrap_or_else(|e| e.into_inner()).insert(lines.to_owned(), newest);
+        newest
+    }
+
     /// `path`'s size and time, `None` for a file that is not there.
     fn meta(&self, path: &Path) -> Option<SizeAndTime> {
         if let Some(seen) = self.meta.read().unwrap_or_else(|e| e.into_inner()).get(path) {
@@ -419,13 +444,19 @@ pub(crate) fn up_to_date_in(object: &Path, lookups: &Lookups) -> bool {
     }
     let stamp_path = object.with_extension("stamp");
     let Ok(stamp) = std::fs::read_to_string(&stamp_path) else { return false };
-    let Some(inputs) = stamp_inputs(&stamp) else { return false };
-    if inputs.is_empty() {
+    if stamp.is_empty() {
         return false;
     }
     let Some(written) = std::fs::metadata(&stamp_path).ok().and_then(|m| m.modified().ok()) else {
         return false;
     };
+    // What nearly always settles it, without a line of the list parsed again.
+    let (own, shared) = stamp.split_at(stamp.find('\n').map_or(stamp.len(), |i| i + 1));
+    let trusted = |lines: &str| lookups.settled(lines).is_some_and(|t| t < settled_before(written));
+    if trusted(shared) && trusted(own) {
+        return true;
+    }
+    let Some(inputs) = stamp_inputs(&stamp) else { return false };
     let Some(hashed) = inputs_hold(&inputs, written, lookups) else { return false };
     if let Some(fresh) = refreshed(inputs, &hashed) {
         let text: String = fresh.iter().map(Input::line).collect();
@@ -445,7 +476,7 @@ pub(crate) fn inputs_hold(
     written: std::time::SystemTime,
     lookups: &Lookups,
 ) -> Option<Vec<usize>> {
-    let settled = nanos(written).map_or(0, |w| w.saturating_sub(SETTLED.as_nanos()));
+    let settled = settled_before(written);
     let mut hashed = Vec::new();
     for (i, input) in inputs.iter().enumerate() {
         let (len, modified) = lookups.meta(&input.path)?;

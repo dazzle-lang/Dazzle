@@ -240,7 +240,10 @@ fn try_write(
     let of = |path: &Path| Input::known(path, &before);
 
     // What each object was compiled from, and what the link read: each object's stamp names
-    // the files it was compiled from.
+    // the files it was compiled from. The wrappers of a library list the same few hundred
+    // headers, and a line already taken is passed over unread: parsing ImGui's again and
+    // again was 0.4 s of every build on Windows (T-0758).
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for part in parts {
         let part = part.as_path();
         if !part.is_file() {
@@ -250,8 +253,14 @@ fn try_write(
             // As the object's stamp recorded them, hashed when it was compiled: the object
             // was compiled from exactly those, and this build linked it.
             let stamp = std::fs::read_to_string(part.with_extension("stamp")).ok()?;
-            for input in stamp_inputs(&stamp)? {
-                inputs.entry(input.path.clone()).or_insert(input);
+            for line in stamp.lines() {
+                if taken.contains(line) {
+                    continue;
+                }
+                for input in stamp_inputs(line)? {
+                    inputs.entry(input.path.clone()).or_insert(input);
+                }
+                taken.insert(line.to_owned());
             }
         } else {
             inputs.entry(part.to_path_buf()).or_insert(of(part)?);

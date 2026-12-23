@@ -18,14 +18,14 @@ use crate::*;
 
 /// A file an import read, as it was when it was read.
 #[derive(Debug, Clone, PartialEq)]
-struct Stamp {
-    path: PathBuf,
-    len: u64,
-    modified: Option<SystemTime>,
+pub(crate) struct Stamp {
+    pub(crate) path: PathBuf,
+    pub(crate) len: u64,
+    pub(crate) modified: Option<SystemTime>,
 }
 
 impl Stamp {
-    fn of(path: &Path) -> Stamp {
+    pub(crate) fn of(path: &Path) -> Stamp {
         let meta = std::fs::metadata(path).ok();
         Stamp {
             path: path.to_path_buf(),
@@ -42,7 +42,7 @@ impl Stamp {
 /// the editor made (T-0023). Listing a folder gives every file's size and time in one call,
 /// without opening any, and the files are in a handful of folders. A file the listing does
 /// not settle (a link, a name spelt another way) is asked directly, as everywhere else.
-fn unchanged(stamps: &[Stamp]) -> bool {
+pub(crate) fn unchanged(stamps: &[Stamp]) -> bool {
     if !cfg!(windows) {
         return stamps.iter().all(|s| *s == Stamp::of(&s.path));
     }
@@ -122,8 +122,8 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
         (crate::disk::path_of(dir, &full), full)
     });
     if let Some((path, full)) = &disk {
-        if let Some((header, inputs)) = crate::disk::load(path, full) {
-            return Ok(remember(key, Arc::new(header), &inputs));
+        if let Some((header, stamps)) = crate::disk::load(path, full) {
+            return Ok(remember(key, Arc::new(header), stamps));
         }
     }
     let lib = ensure_loaded(Reader::of(req)).map_err(ImportError::Unavailable)?;
@@ -140,13 +140,12 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
     if let Some((path, full)) = &disk {
         crate::disk::store(path, full, &header, &inputs);
     }
-    Ok(remember(key, Arc::new(header), &inputs))
+    Ok(remember(key, Arc::new(header), inputs.iter().map(|p| Stamp::of(p)).collect()))
 }
 
-/// Keep `header`, read from `inputs`, in this process's cache under `key`, and return the
+/// Keep `header`, read from the files of `stamps`, in this process's cache under `key`, and return the
 /// one to use.
-fn remember(key: String, header: Arc<Header>, inputs: &[PathBuf]) -> Arc<Header> {
-    let stamps: Vec<Stamp> = inputs.iter().map(|p| Stamp::of(p)).collect();
+fn remember(key: String, header: Arc<Header>, stamps: Vec<Stamp>) -> Arc<Header> {
     if let Ok(mut map) = cache().lock() {
         // Another thread may have parsed the same header meanwhile. Its entry stands, so an
         // unchanged header is one `Arc` for the whole process: a module is shared by

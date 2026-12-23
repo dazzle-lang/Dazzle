@@ -95,8 +95,23 @@ Items 1 and 2; 3 to 6 are still to do, and the task stays open for them.
 - **2. The build stamp reuses what it knew.** `Input::known` takes the hash the last stamp of
   the same build recorded for a file whose size and settled time are unchanged, as T-0186's
   check trusts them, so the imported headers and `SDL2-static.lib` are not read again.
-- **Not measured on Windows**; measured here only on a loaded machine, so the numbers wait
-  for the next measurement there.
+- **Measured on Windows on 2026-12-23**, on `examples/imgui` (SDL 2, ImGui and two backends; not the
+  game above, and another PC): 1.65 s. Then the build stamp stopped parsing the same lists of
+  headers again, and a cached import asks for each file once: 1.25 s. Item 6 was T-0779, and an
+  import that was parsed again for no reason T-0923. Where it goes now:
+
+| Phase | Time |
+|---|---|
+| CMake builds | 59 ms |
+| C and C++ headers | 47 ms |
+| Dazzle's phases, manifests to emit C | 535 ms, of it 166 emit C and 123 the type check |
+| C libraries | 146 ms, half of it opening the wrappers' stamps |
+| C compiler (TCC) | 104 ms |
+| library DLLs and link | 93 ms |
+| build stamp | 194 ms, 80 of it opening the same stamps |
+
+Still to do: 3, one stamp per wrapper folder (~0.15 s); 4 and 5 only matter with clang, which a
+release build or `--cc` uses.
 
 
 ## Where the code is
