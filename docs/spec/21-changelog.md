@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r344 | 2026-12-23 | **A `dazzle.lock` that cannot be read is an error** (§3.2, `DZ0004`, T-0854): an entry with a malformed commit, or none, and a `rev`'s entry that names another commit. Each was resolved again and the file rewritten with nothing said, or built that other commit. `dz` leaves such a file as it is, and says so when it writes one |
 | r343 | 2026-12-23 | **Writing a payload in place leaves the reference it is written through** (§6.7, T-0837): after `if let &mut p = o`, `p = fresh()` or `replace(&mut p, fresh())` no longer ends `p`, which was `DZ0413`. The optional holds what it held. Writing `o`, or a payload that has another inside it that is referred to, still ends the reference. |
 | r342 | 2026-12-23 | **An arm covers every name of its value** (§7.4, `DZ0548`, T-0842): in `enum E { A = 1  B = 1 }`, `case A` matches `B` too, `case A, B` may name both, and a second arm for `B` is refused. A `switch` that named both could not be built, and one that named either was not exhaustive. |
 | r341 | 2026-12-23 | **A constant that needs itself is refused** (§7.1, `DZ0929`, T-0843): `const A: i32 = B` with `const B: i32 = A`, and so is the default of a parameter or a field that is worked out from itself, `fn f(a: i32 = f())`. Each compiled, and overflowed the stack when it was used. |

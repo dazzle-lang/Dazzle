@@ -1046,6 +1046,8 @@ pub struct Workspace {
     /// Every source pattern loading expanded, from where `dz` ran, with what it matched:
     /// what a build stamp expands again to see a file added or removed (`dz build`).
     globs: Vec<(String, Vec<PathBuf>)>,
+    /// Whether this load wrote `dazzle.lock`, which `dz` says: it is checked in.
+    pub lockfile_written: bool,
 }
 
 /// The parts of loading a workspace that can take far longer than reading its manifests.
@@ -1214,6 +1216,7 @@ pub fn load_for(
         target,
         load_times: LoadTimes::default(),
         globs: Vec::new(),
+        lockfile_written: false,
     };
     let started = std::time::Instant::now();
     import_headers(&mut layer, &[prelude], &mut added, loader.map, loader.diags);
@@ -1229,14 +1232,21 @@ pub fn load_for(
     // dependency anyway, marked implicit, which name resolution treats as not nameable.
     let mut modules = loader.modules;
     let globs = loader.globs;
+    let mut lockfile_written = false;
     // Only after a load with no error, since a source that failed to fetch is missing from
     // what was used, and writing then would drop its pinned commit.
     if let Some(fetcher) = loader.fetcher.take().filter(|_| !diags.has_errors()) {
-        if let Err(e) = fetcher.save() {
-            diags.push(Diagnostic::warning(
+        match fetcher.save() {
+            // Read like any file from here on, so that a build knows when it is changed or gone.
+            Ok(Some(text)) => {
+                map.add(fetcher.lockfile().to_path_buf(), text);
+                lockfile_written = true;
+            }
+            Ok(None) => {}
+            Err(e) => diags.push(Diagnostic::warning(
                 codes::GIT_FETCH_FAILED,
                 format!("could not write `{}`: {e}", fetcher.lockfile().display()),
-            ));
+            )),
         }
     }
     // Not an imported header, which is C declarations and depends on nothing.
@@ -1302,6 +1312,7 @@ pub fn load_for(
         target,
         load_times,
         globs,
+        lockfile_written,
     };
     // Every module, not just the root: a dependency compiled at a different optimisation
     // level is the classic way to get a binary that behaves differently from either.

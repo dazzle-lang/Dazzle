@@ -111,6 +111,50 @@ fn git_sources() {
     a_missing_version_is_one_error_at_the_url();
     a_checkout_is_read_only_and_not_the_projects_source();
     a_dz_run_from_a_git_hook_leaves_that_repository_alone();
+    a_lockfile_that_pins_nothing_is_an_error_and_is_kept();
+}
+
+/// Such an entry was resolved again, and the file written over, with nothing said (T-0854).
+fn a_lockfile_that_pins_nothing_is_an_error_and_is_kept() {
+    let s = Sandbox::new("lock");
+    let greet = "pub fn hello() {}\n";
+    let commit = s.repo("greet", &[("dazzle.toml", LIB_MANIFEST), ("src/lib.dz", greet)], "v1.0.0");
+    let url = s.url("greet");
+    let source = "fn main() {\n    greet::hello()\n}\n";
+    let app = s.app(&format!("greet = {{ git = \"{url}\", version = \"1.0.0\" }}"), "", source);
+    let lock = app.join("dazzle.lock");
+    let a = s.analyse(&app, dz_driver::Mode::Build);
+    assert!(errors(&a).is_empty());
+    assert!(a.ws.as_ref().unwrap().lockfile_written);
+    assert!(a.map.iter().any(|f| f.path().ends_with("dazzle.lock")), "a build does not know it");
+    let a = s.analyse(&app, dz_driver::Mode::Build);
+    assert!(errors(&a).is_empty() && !a.ws.as_ref().unwrap().lockfile_written);
+
+    let good = std::fs::read_to_string(&lock).unwrap();
+    let short = good.replace(&commit, &commit[..12]);
+    let conflict = format!("<<<<<<< ours\n{good}=======\n");
+    let no_url = good.replace("url = ", "address = ");
+    for bad in [short, conflict, no_url, "git = 1\n".to_owned()] {
+        std::fs::write(&lock, &bad).unwrap();
+        let a = s.analyse(&app, dz_driver::Mode::Build);
+        let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+        assert!(!errors(&a).is_empty(), "{bad}");
+        assert!(rendered.contains("dazzle.lock"), "{rendered}");
+        assert_eq!(std::fs::read_to_string(&lock).unwrap(), bad);
+    }
+
+    // A `rev` says which commit itself, so an entry of another is wrong whatever it is.
+    s.app(&format!("greet = {{ git = \"{url}\", rev = \"{commit}\" }}"), "", source);
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    std::fs::write(
+        &lock,
+        format!("git = [{{ url = \"{url}\", rev = \"{commit}\", commit = \"{other}\" }}]\n"),
+    )
+    .unwrap();
+    let a = s.analyse(&app, dz_driver::Mode::Build);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    assert_eq!(errors(&a), vec![codes::MANIFEST_BAD_VALUE], "{rendered}");
+    assert!(rendered.contains("not the commit its `rev` names"), "{rendered}");
 }
 
 /// Git tells a hook which repository it is run for through the environment, and the fetch

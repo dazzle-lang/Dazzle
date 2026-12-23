@@ -189,7 +189,8 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
   resolved to. So every machine builds the same code, and a tag moved upstream changes
   nothing until its entry is deleted. The commit is git's hash of the whole tree, so it is
   also the content's hash. `dz` rewrites the lockfile when a source is new or no longer
-  used. The lockfiles of dependencies are not read.
+  used, and says so. An entry it cannot read, or a `rev`'s that names another commit, is an
+  error (`DZ0004`), and the file is left as it is. The lockfiles of dependencies are not read.
 - **The `dz` commands fetch** what the project does not have yet, by running `git`, into its
   own `build/deps/`, a folder for each: `build/deps/SDL-5d249570393f/`, the repository and the
   start of its commit. `dz fetch` does only that, and builds the C and C++ libraries (§15.1),

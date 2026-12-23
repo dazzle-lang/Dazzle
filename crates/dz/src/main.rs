@@ -1308,6 +1308,9 @@ fn analyse_selecting_for_build(
         select,
     );
     if let Some(ws) = &analysis.ws {
+        if ws.lockfile_written {
+            eprintln!("wrote dazzle.lock, which pins what the project fetches: check it in");
+        }
         native::explain_unread_headers(ws, compilers, &mut analysis.diags);
     }
     allow_for_fuzzing(&mut analysis.diags);

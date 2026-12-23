@@ -19,8 +19,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dz_diag::Diagnostics;
-use dz_span::SourceMap;
+use dz_diag::{codes, Diagnostic, Diagnostics};
+use dz_span::{FileId, SourceMap, Span};
 
 use crate::toml::{self, Value};
 
@@ -80,8 +80,9 @@ pub struct Fetcher {
 }
 
 impl Fetcher {
-    /// The lockfile beside `root_manifest`, read if it exists. A lockfile that does not
-    /// parse is reported and read as empty, so each source is resolved again.
+    /// The lockfile beside `root_manifest`, read if it exists. One that cannot be read is an
+    /// error, so nothing is built from a commit nobody pinned and it is not written over: what
+    /// is wrong with it may be a merge (T-0854).
     pub fn new(
         root_manifest: &Path,
         online: bool,
@@ -91,31 +92,16 @@ impl Fetcher {
         let path = root_manifest.with_file_name("dazzle.lock");
         let deps = deps_dir(root_manifest.parent().unwrap_or(Path::new("")));
         let mut locked = BTreeMap::new();
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            let file = map.add(path.clone(), text.clone());
-            let doc = toml::parse(file, &text, diags);
-            let entries = doc.table("").and_then(|t| t.get("git"));
-            if let Some(Value::Array(items, _)) = entries {
-                for item in items {
-                    let Value::InlineTable(fields, _) = item else { continue };
-                    let get = |k: &str| {
-                        fields.iter().find(|f| f.key == k).and_then(|f| match &f.value {
-                            Value::Str(s, _) => Some(s.clone()),
-                            _ => None,
-                        })
-                    };
-                    let pin = match (get("version"), get("rev")) {
-                        (Some(v), None) => Pin::Version(v),
-                        (None, Some(r)) => Pin::Rev(r),
-                        _ => continue,
-                    };
-                    if let (Some(url), Some(commit)) = (get("url"), get("commit")) {
-                        if is_commit(&commit) {
-                            locked.insert((url, pin), commit);
-                        }
-                    }
-                }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let file = map.add(path.clone(), text.clone());
+                read_entries(file, &text, &mut locked, diags);
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => diags.push(Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                format!("cannot read `{}`: {e}", path.display()),
+            )),
         }
         Fetcher { path, locked, used: BTreeMap::new(), online, deps }
     }
@@ -143,14 +129,14 @@ impl Fetcher {
 
     /// Write the lockfile when what this load used differs from what it held: a new
     /// source, one resolved again, or one no longer used. Never offline, since the editor
-    /// does not decide what a build pins. `Ok(true)` when it was written.
-    pub fn save(&self) -> std::io::Result<bool> {
+    /// does not decide what a build pins. The text it was given, when it was written.
+    pub fn save(&self) -> std::io::Result<Option<String>> {
         if !self.online || self.used == self.locked {
-            return Ok(false);
+            return Ok(None);
         }
         // Nothing fetched and nothing locked: no lockfile to write or keep.
         if self.used.is_empty() && !self.path.exists() {
-            return Ok(false);
+            return Ok(None);
         }
         let mut text = String::from(
             "# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it\n\
@@ -166,12 +152,81 @@ impl Fetcher {
             ));
         }
         text.push_str("]\n");
-        std::fs::write(&self.path, text)?;
-        Ok(true)
+        // Whole or not at all, so one cut short does not lose what was pinned.
+        let part = self.path.with_file_name(format!(".dazzle.lock.{}", std::process::id()));
+        let written =
+            std::fs::write(&part, &text).and_then(|()| std::fs::rename(&part, &self.path));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written.map(|()| Some(text))
     }
 
     pub fn lockfile(&self) -> &Path {
         &self.path
+    }
+}
+
+/// What the lockfile `text` pins, into `locked`; an entry that pins nothing is an error.
+fn read_entries(
+    file: FileId,
+    text: &str,
+    locked: &mut BTreeMap<(String, Pin), String>,
+    diags: &mut Diagnostics,
+) {
+    let before = diags.len();
+    let doc = toml::parse(file, text, diags);
+    if diags.len() != before {
+        return;
+    }
+    let mut bad = |at: Span, label: &str| {
+        diags.push(
+            Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                "`dazzle.lock` has an entry that pins nothing",
+            )
+            .at(file, at, label)
+            .with_help(
+                "put back the lockfile as it was checked in, or delete the entry, and the next \
+                     build pins its source again (spec §3.2)",
+            ),
+        );
+    };
+    let Some(entries) = doc.table("").and_then(|t| t.get("git")) else { return };
+    let Value::Array(items, _) = entries else {
+        return bad(entries.span(), "expected a list of entries");
+    };
+    for item in items {
+        let Value::InlineTable(fields, at) = item else {
+            bad(item.span(), "expected `{ url = \"…\", version = \"…\", commit = \"…\" }`");
+            continue;
+        };
+        let get = |k: &str| {
+            fields.iter().find(|f| f.key == k).and_then(|f| match &f.value {
+                Value::Str(s, span) => Some((s.clone(), *span)),
+                _ => None,
+            })
+        };
+        let pin = match (get("version"), get("rev")) {
+            (Some((v, _)), None) => Pin::Version(v),
+            (None, Some((r, _))) => Pin::Rev(r),
+            _ => {
+                bad(*at, "expected a `version` or a `rev`");
+                continue;
+            }
+        };
+        let (Some((url, _)), Some((commit, commit_at))) = (get("url"), get("commit")) else {
+            bad(*at, "expected a `url` and a `commit`");
+            continue;
+        };
+        if !is_commit(&commit) {
+            bad(commit_at, "expected a commit's 40 hex digits");
+        } else if matches!(&pin, Pin::Rev(r) if !r.eq_ignore_ascii_case(&commit)) {
+            // Built, it would be other code than the manifest names.
+            bad(commit_at, "not the commit its `rev` names");
+        } else {
+            locked.insert((url, pin), commit);
+        }
     }
 }
 
