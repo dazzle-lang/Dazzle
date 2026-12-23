@@ -6981,8 +6981,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let Some(&first) = args.first() else {
                     return self.unsupported("`str_from_utf8` with no argument");
                 };
-                let st = self.ty(first).clone();
+                let given = self.ty(first).clone();
                 let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
+                // An array, or a reference to one, is viewed as the slice, as any argument is.
+                let st = Ty::Slice { mutable: false, elem: std::rc::Rc::new(Ty::Int(IntTy::U8)) };
+                let v = self.coerce_arg(Some(first), v, &given, &st);
                 let v = if v.is_simple() { v } else { self.temp_of(&st, v) };
                 let opt = self.g.c_ty(&Ty::Optional(std::rc::Rc::new(Ty::Str)));
                 let ptr = v.clone().field("ptr");

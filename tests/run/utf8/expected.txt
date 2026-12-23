@@ -12,6 +12,8 @@ after pop 'héllo ✓' 7
 truncate 'hé'
 pop empty true
 from_utf8 ✓ true
+of an array ✓ true
+of a literal OK
 replacement �� 2
 from_u32 A?😀? 4
 as_bytes 3 397 226
