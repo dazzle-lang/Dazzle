@@ -30,7 +30,8 @@ use dz_flow::placement::{Decision, Site};
 use dz_flow::ties::BodyKillsCache;
 use dz_hir::ty::Ty;
 use dz_hir::{
-    BlockId, Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind, StmtKind,
+    BlockId, Body, BodyOwner, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, OrClause,
+    StmtKind,
 };
 use dz_lex::{Comment, Token, TokenKind};
 use dz_project::ModuleId;
@@ -40,6 +41,7 @@ use dz_resolve::{
 use dz_span::{FileId, SourceMap, Span};
 
 mod api;
+mod context;
 pub use api::{api_modules, ApiItem, ApiModule};
 
 // ---------------------------------------------------------------------------
@@ -2602,7 +2604,8 @@ impl<'a> Query<'a> {
 
     /// Fields and methods of a struct, or a union's methods (spec §7.5); its private ones
     /// only from inside it (spec §4).
-    fn type_members(&self, owner: SymbolId, private: bool, out: &mut Completions) {
+    /// `values`: only what is called on a value, `list.push`, and not `List::with_capacity`.
+    fn type_members(&self, owner: SymbolId, private: bool, values: bool, out: &mut Completions) {
         let Some(sig) = self.table.and_then(|t| t.methods_sig(owner)) else { return };
         for f in &sig.fields {
             if private || f.vis != Vis::Private {
@@ -2611,21 +2614,255 @@ impl<'a> Query<'a> {
         }
         for key in &sig.method_keys {
             let Some(m) = sig.methods.get(key) else { continue };
-            if private || m.vis != Vis::Private {
+            if (private || m.vis != Vis::Private) && !(values && m.takes_self.is_none()) {
                 let name = ident_prefix(key);
                 out.push(name, CompletionKind::Method, Some(self.signature(name, m)));
             }
         }
     }
 
+    /// The locals of `body` a name typed at `offset` may mean, latest first, so a shadowing `let`
+    /// wins the one slot per name: declared before it, in a block not ended yet. Every local
+    /// declared above was offered, those of the loop just closed among them (T-0859).
+    fn locals_at(&self, body: &'a Body, offset: u32) -> Vec<&'a Local> {
+        // What a pattern binds lives in the block after it, not in the one it is written in.
+        let mut bound: HashMap<LocalId, BlockId> = HashMap::new();
+        for s in &body.stmts {
+            if let StmtKind::For { bindings, body: block, .. } = &s.kind {
+                bound.extend(bindings.iter().flatten().map(|l| (*l, *block)));
+            }
+        }
+        for e in &body.exprs {
+            match &e.kind {
+                ExprKind::IfLet { binding, then, .. } => {
+                    bound.insert(*binding, *then);
+                }
+                ExprKind::Switch { arms, .. } => {
+                    bound.extend(arms.iter().filter_map(|a| Some((a.binding?, a.body))));
+                }
+                ExprKind::Or { clause: OrClause::Block { binding: Some(l), body }, .. } => {
+                    bound.insert(*l, *body);
+                }
+                _ => {}
+            }
+        }
+        let within = |s: Span, at: u32| s.start <= at && at <= s.end;
+        let alive = |i: usize, l: &Local| {
+            if l.kind == LocalKind::Param {
+                return true;
+            }
+            let block = match bound.get(&LocalId(i as u32)) {
+                Some(b) => Some(body.block(*b).span),
+                None => body
+                    .blocks
+                    .iter()
+                    .map(|b| b.span)
+                    .filter(|s| within(*s, l.span.start))
+                    .min_by_key(|s| s.len()),
+            };
+            block.map_or(true, |s| within(s, offset))
+        };
+        let locals = body.locals.iter().enumerate().rev();
+        locals.filter(|(i, l)| l.span.start <= offset && alive(*i, l)).map(|(_, l)| l).collect()
+    }
+
+    /// The type parameters in scope at `offset`: those of the declarations around it.
+    fn type_params_at(&self, file: FileId, offset: u32, out: &mut Completions) {
+        let Some(parsed) = self.a.files.values().flatten().find(|f| f.file == file) else { return };
+        let within = |s: Span| s.start <= offset && offset <= s.end;
+        let mut add = |g: &dz_ast::Generics| {
+            for p in &g.params {
+                out.push(&p.name.name, CompletionKind::Type, None);
+            }
+        };
+        let mut items = Vec::new();
+        for item in &parsed.ast.items {
+            every_branch(
+                item,
+                &|i: &Item| match &i.kind {
+                    ItemKind::CfgIf(c) => Some(c),
+                    _ => None,
+                },
+                &mut items,
+            );
+        }
+        for item in items.into_iter().filter(|i| within(i.span)) {
+            let members = match &item.kind {
+                ItemKind::Fn(f) => {
+                    add(&f.generics);
+                    continue;
+                }
+                ItemKind::Struct(s) => {
+                    add(&s.generics);
+                    &s.members
+                }
+                ItemKind::Union(u) => {
+                    add(&u.generics);
+                    &u.methods
+                }
+                ItemKind::Trait(t) => {
+                    add(&t.generics);
+                    &t.items
+                }
+                ItemKind::Impl(i) => {
+                    add(&i.generics);
+                    &i.items
+                }
+                _ => continue,
+            };
+            for m in members.iter().filter(|m| m.file.is_none() && within(m.span)) {
+                if let MemberKind::Fn(f) | MemberKind::Ctor(f) = &m.kind {
+                    add(&f.generics);
+                }
+            }
+        }
+    }
+
+    /// The type whose body, or whose `impl`, holds `offset`: what is private to it may be named
+    /// there, in a function that takes no `self` too.
+    fn enclosing_type(&self, file: FileId, offset: u32) -> Option<SymbolId> {
+        let module = self.module_of(file)?;
+        let decls = self.decls(file);
+        let d = decls.iter().find(|d| d.span.start <= offset && offset <= d.span.end)?;
+        match d.kind {
+            DeclKind::Struct | DeclKind::Union => self.res.lookup(module, &d.name),
+            DeclKind::Impl => self.res.lookup(module, d.impl_for.as_deref()?),
+            _ => None,
+        }
+    }
+
+    /// The fields a struct literal, or a union variant's, has yet to be given (spec §17.4).
+    fn literal_fields(
+        &self,
+        file: FileId,
+        lit: &context::Literal,
+        offset: u32,
+        out: &mut Completions,
+    ) {
+        let Some(module) = self.module_of(file) else { return };
+        let path: Vec<&str> = lit.path.iter().map(String::as_str).collect();
+        let own = self.enclosing_type(file, offset);
+        let named = |path: &[&str]| -> Option<SymbolId> {
+            let (mut sym, rest) = match self.res.module_prefix(file, path) {
+                Some((_, used)) if used == path.len() => return None,
+                Some((m, used)) => (self.res.lookup(m, path[used]), &path[used + 1..]),
+                None if path[0] == "Self" => (own, &path[1..]),
+                None => (self.res.lookup_in_file(module, file, path[0]), &path[1..]),
+            };
+            for seg in rest {
+                sym = sym.and_then(|s| self.res.inner(s, seg));
+            }
+            sym
+        };
+        let variant_fields = || {
+            let (name, owner) = path.split_last().filter(|(_, owner)| !owner.is_empty())?;
+            let variant = self.variants(named(owner)?)?.iter().find(|v| v.name == *name)?;
+            match variant.carries {
+                Some(s) => self.fields(s),
+                None => Some(variant.fields.as_slice()),
+            }
+        };
+        let sym = named(&path);
+        let fields = sym.and_then(|s| self.fields(s)).or_else(variant_fields);
+        for f in fields.unwrap_or_default() {
+            let shown = f.vis != Vis::Private || sym.is_none() || sym == own;
+            if shown && !lit.given.contains(&f.name) {
+                out.push(&f.name, CompletionKind::Field, Some(type_name(self.res, &f.ty)));
+            }
+        }
+    }
+
+    /// The variants a `case` may still name (spec §10.3, §17.4). `text` is the text completed: the
+    /// `switch`'s subject is read where this analysis has it, which is the same place as long as
+    /// nothing before it changed since.
+    fn case_variants(
+        &self,
+        file: FileId,
+        text: &str,
+        arm: &context::CaseArm,
+        out: &mut Completions,
+    ) -> bool {
+        let (start, end) = arm.subject;
+        let seen = self.a.map.get(file).text();
+        if seen.as_bytes().get(..end as usize) != text.as_bytes().get(..end as usize) {
+            return false;
+        }
+        let Some(hir) = self.hir else { return false };
+        let subject = hir
+            .bodies_and_closures()
+            .map(|(_, b)| b)
+            .filter(|b| b.file == file)
+            .flat_map(|b| b.exprs.iter().map(move |e| (b, e)))
+            .filter(|(_, e)| start <= e.span.start && e.span.end <= end && !e.span.is_empty())
+            .max_by_key(|(_, e)| e.span.len());
+        let Some((body, e)) = subject else { return false };
+        let Some(Adt::Struct(sym)) = self.adt_in(body, &e.ty) else { return false };
+        let Some(variants) = self.variants(sym) else { return false };
+        let owner = &self.res.symbol(sym).name;
+        for v in variants.iter().filter(|v| !arm.given.contains(&v.name)) {
+            let detail = Some(format!("{owner}::{}", v.name));
+            out.push(&v.name, CompletionKind::Variant, detail);
+        }
+        true
+    }
+
+    /// What a value of a type with no declaration, `str` or `f32`, can be called with: the traits
+    /// the language gives it, and the `impl`s written for it (T-0414, T-0859).
+    fn builtin_methods(&self, ty: &Ty, out: &mut Completions) {
+        fn reached(ty: &Ty) -> &Ty {
+            match ty {
+                Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+                    reached(inner)
+                }
+                _ => ty,
+            }
+        }
+        let ty = reached(ty);
+        let Some(table) = self.table else { return };
+        let mut offer = |d: &Decl| {
+            if d.kind == DeclKind::Method && takes_self(&d.header) && d.name != "drop" {
+                out.push(&d.name, CompletionKind::Method, Some(d.header.clone()));
+            }
+        };
+        let name = type_name(self.res, ty);
+        for &given in api::GIVEN {
+            if dz_check::language_implements(&name, given) {
+                let decl = table.prelude_trait_named(given).and_then(|t| self.decl_of(t));
+                decl.iter().flat_map(|(_, d)| &d.children).for_each(&mut offer);
+            }
+        }
+        for imp in table.impls() {
+            let same = match (reached(&imp.self_ty), ty) {
+                (
+                    Ty::Slice { elem: of, .. } | Ty::Array { elem: of, .. },
+                    Ty::Slice { elem, .. } | Ty::Array { elem, .. },
+                ) => matches!(**of, Ty::Param(_)) || of == elem,
+                (Ty::Named { .. } | Ty::Param(_), _) => false,
+                (of, ty) => of == ty,
+            };
+            // `impl Mul<Vec2> for f32` is an operator, written as one.
+            if !same || !imp.trait_ref.args.is_empty() {
+                continue;
+            }
+            let written = self.impl_decl(imp);
+            let defaults = self.decl_of(imp.trait_ref.trait_sym).map(|(_, d)| d);
+            for d in written.iter().chain(&defaults).flat_map(|d| &d.children) {
+                offer(d);
+            }
+        }
+    }
+
     /// Everything reachable with `.` on a value of type `ty`, seen from inside `body`.
     fn members_of(&self, body: &Body, ty: &Ty, out: &mut Completions) {
-        let owner = self.self_type(body);
+        let start = body.block(body.root).span.start;
+        let owner = self.self_type(body).or_else(|| self.enclosing_type(body.file, start));
         match self.adt_in(body, ty) {
             Some(Adt::Struct(s)) => {
-                self.type_members(s, owner == Some(s), out);
-                for (_, d) in self.methods_of(s) {
-                    out.push(&d.name, CompletionKind::Method, Some(d.header));
+                self.type_members(s, owner == Some(s), true, out);
+                for m in self.callable(s, owner == Some(s)) {
+                    if takes_self(&m.header) {
+                        out.push(&m.name, CompletionKind::Method, Some(m.header));
+                    }
                 }
             }
             Some(Adt::Variant(s, v)) => {
@@ -2638,18 +2875,21 @@ impl<'a> Query<'a> {
             None => match peel(ty) {
                 // A generic parameter can do what its bounds say (spec §8.1).
                 Ty::Param(p) => {
-                    let bounds = self.table.map(|t| t.bounds_of(p)).unwrap_or_default();
-                    for b in bounds {
-                        for (_, d) in self.methods_of(b.trait_sym) {
-                            out.push(&d.name, CompletionKind::Method, Some(d.header));
+                    let Some(table) = self.table else { return };
+                    for b in table.trait_closure(table.bounds_of(p), peel(ty)) {
+                        for (_, d) in self.methods_of(b.trait_sym).iter() {
+                            if takes_self(&d.header) {
+                                out.push(&d.name, CompletionKind::Method, Some(d.header.clone()));
+                            }
                         }
                     }
                 }
                 Ty::Array { .. } | Ty::Slice { .. } => {
                     out.push("len", CompletionKind::Field, Some("usize".to_owned()));
                     out.push("ptr", CompletionKind::Field, None);
+                    self.builtin_methods(ty, out);
                 }
-                _ => {}
+                _ => self.builtin_methods(ty, out),
             },
         }
     }
@@ -2664,7 +2904,7 @@ impl<'a> Query<'a> {
         out: &mut Completions,
     ) -> bool {
         let Some(body) = self.body_at(file, offset) else { return false };
-        let local = body.locals.iter().rev().find(|l| l.name == recv && l.span.start <= offset);
+        let local = self.locals_at(body, offset).into_iter().find(|l| l.name == recv);
         let ty = match local {
             Some(l) => l.ty.clone(),
             None => {
@@ -2683,14 +2923,14 @@ impl<'a> Query<'a> {
     fn complete_scope(&self, file: FileId, offset: u32, out: &mut Completions) {
         let Some(module) = self.module_of(file) else { return };
         if let Some(body) = self.body_at(file, offset) {
-            // Latest first, so a shadowing `let` wins the one slot per name.
-            for l in body.locals.iter().rev().filter(|l| l.span.start <= offset) {
+            for l in self.locals_at(body, offset) {
                 out.push(&l.name, CompletionKind::Variable, Some(type_name(self.res, &l.ty)));
             }
             if let Some(owner) = self.self_type(body) {
-                self.type_members(owner, true, out);
+                self.type_members(owner, true, false, out);
             }
         }
+        self.type_params_at(file, offset, out);
         // In the order a bare name is looked for (spec §3.2), so the one it means takes the
         // single slot a label gets.
         for (_, s) in self.res.module_items(module) {
@@ -2947,6 +3187,10 @@ struct Completions {
 
 impl Completions {
     fn push(&mut self, label: &str, kind: CompletionKind, detail: Option<String>) {
+        // A name a macro made up, `fmt·3`, which nobody can write (spec §12.4).
+        if label.contains('·') {
+            return;
+        }
         if self.seen.insert(label.to_owned()) {
             self.items.push(Completion {
                 label: label.to_owned(),
@@ -3021,6 +3265,25 @@ fn fuzzy_match(typed: &str, label: &str) -> bool {
     true
 }
 
+/// Whether a method's header takes a receiver, `fn len(&self)`: without one it is the type's,
+/// `List::with_capacity`, and nothing a value is asked for.
+fn takes_self(header: &str) -> bool {
+    let mut angle = 0;
+    for (i, c) in header.char_indices() {
+        match c {
+            '<' => angle += 1,
+            // Not an arrow's, in `<F: fn(i32) -> i32>`.
+            '>' if !header[..i].ends_with('-') => angle -= 1,
+            '(' if angle == 0 => {
+                let first = header[i + 1..].split([',', ')', ':']).next().unwrap_or("");
+                return first.split(['&', ' ']).any(|w| w == "self");
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 fn is_ident_char(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
@@ -3087,14 +3350,18 @@ pub fn completion_needs_current(text: &str, offset: usize) -> bool {
         offset -= 1;
     }
     let before = &text[..offset];
-    let line = before.rsplit(['\n', '\r']).next().unwrap_or("");
-    if line.contains("//") || line.matches('"').count() % 2 == 1 {
+    if context::tokens_before(text, offset).is_none() {
         return false;
     }
     let lead = &before[..before.len() - trailing_ident(before).len()];
-    lead.strip_suffix('.').is_some_and(|rest| {
-        !rest.ends_with('.') && !trailing_ident(rest).starts_with(|c: char| c.is_ascii_digit())
-    })
+    lead.strip_suffix('.').is_some_and(|rest| !rest.ends_with('.') && !unfinished_number(rest))
+}
+
+/// Whether a `.` after `rest` may still be a number's, `1.`; `1.5.` and `f(1).` are not.
+fn unfinished_number(rest: &str) -> bool {
+    let digits = trailing_ident(rest);
+    let whole = !rest[..rest.len() - digits.len()].ends_with('.');
+    digits.starts_with(|c: char| c.is_ascii_digit()) && whole
 }
 
 /// [`complete`], saying also whether the editor must ask again as more is typed.
@@ -3227,17 +3494,23 @@ pub fn completion(
         offset -= 1;
     }
     let before = &text[..offset];
-    let line = before.rsplit(['\n', '\r']).next().unwrap_or("");
+    let lead = &before[..before.len() - trailing_ident(before).len()];
     // Nothing to offer inside a comment or a string.
-    if line.contains("//") || line.matches('"').count() % 2 == 1 {
+    if context::tokens_before(text, offset).is_none() {
         return CompletionSet::default();
     }
-    let lead = &before[..before.len() - trailing_ident(before).len()];
+    let tokens = context::tokens_before(text, lead.len()).unwrap_or_default();
     let current = current.and_then(|(a, file)| Some((Query::new(a)?, file)));
     let fallback = fallback.and_then(|(a, file)| Some((Query::new(a)?, file)));
     let analyses: Vec<&(Query, FileId)> = current.iter().chain(fallback.iter()).collect();
     let mut out = Completions::default();
 
+    // `case Circle(c)`: the variants the arms before it have not named (spec §17.4).
+    if let Some(arm) = context::case_arm(text, &tokens) {
+        if analyses.iter().any(|(q, file)| q.case_variants(*file, text, &arm, &mut out)) {
+            return CompletionSet { items: out.items, incomplete: false };
+        }
+    }
     if let Some(rest) = lead.strip_suffix("::") {
         let segments = path_segments(rest);
         for (q, file) in &analyses {
@@ -3248,7 +3521,7 @@ pub fn completion(
     if let Some(rest) = lead.strip_suffix('.') {
         let recv = trailing_ident(rest);
         // `0..` is a range and `1.` a float; neither has members.
-        if rest.ends_with('.') || recv.starts_with(|c: char| c.is_ascii_digit()) {
+        if rest.ends_with('.') || unfinished_number(rest) {
             return CompletionSet { items: out.items, incomplete: false };
         }
         let dot = (lead.len() - 1) as u32;
@@ -3306,6 +3579,13 @@ pub fn completion(
             if !next.takes_code() {
                 return CompletionSet { items: out.items, incomplete: false };
             }
+        }
+    }
+    // Where a struct literal's next field goes, its fields first; the value of one written without
+    // its name may go there too (spec §17.4).
+    if let Some(literal) = context::literal(text, &tokens) {
+        for (q, file) in &analyses {
+            q.literal_fields(*file, &literal, offset as u32, &mut out);
         }
     }
     for (q, file) in &analyses {

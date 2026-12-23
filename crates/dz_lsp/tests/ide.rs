@@ -546,6 +546,109 @@ fn completion_after_type_colons_offers_type_queries() {
     assert!(got.iter().any(|l| l == "is_trivially_copyable"));
 }
 
+/// What is offered at `¦` in `src`, a program of its own analysed as it stands there: the label,
+/// and what choosing it writes when that is something else.
+fn offered(src: &str) -> Vec<(String, Option<String>)> {
+    let offset = src.find('¦').expect("a cursor");
+    let text = src.replace('¦', "");
+    let dir = std::env::temp_dir().join(format!(
+        "dz_offered_{}_{offset}_{}",
+        std::process::id(),
+        text.len()
+    ));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n\
+                [dependencies]\nstd = { open = true }\n";
+    std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+    std::fs::write(dir.join("src/main.dz"), &text).unwrap();
+    let a = analyse_with(&dir, &|_: &Path| None, Mode::Editor);
+    let f = main_file(&a);
+    let got = ide::complete(Some((&a, f)), None, &text, offset);
+    std::fs::remove_dir_all(&dir).ok();
+    got.into_iter().map(|c| (c.label, c.insert)).collect()
+}
+
+#[track_caller]
+fn offers(src: &str, wanted: &[&str], unwanted: &[&str]) {
+    let got: Vec<String> = offered(src).into_iter().map(|(label, _)| label).collect();
+    for w in wanted {
+        assert!(got.iter().any(|g| g == w), "`{w}` is missing from {got:?}");
+    }
+    for w in unwanted {
+        assert!(!got.iter().any(|g| g == w), "`{w}` is offered in {got:?}");
+    }
+}
+
+/// Text, numbers and lists have methods with no struct to hold them (T-0859).
+#[test]
+fn completion_after_a_dot_on_a_built_in_type() {
+    let text = ["trim", "split_whitespace", "len"];
+    offers("fn main() {\n    \"a b\".¦\n}\n", &text, &["let", "sin"]);
+    offers("fn f(s: &str) {\n    s.¦\n}\n\nfn main() {}\n", &text, &["let"]);
+    offers("fn main() {\n    let x = 1.5\n    x.¦\n}\n", &["sin", "sqrt", "clamp"], &["let"]);
+    offers("fn main() {\n    let y = 1.5.¦\n}\n", &["sin"], &["let"]);
+    offers("fn main() {\n    let n = 5\n    n.¦\n}\n", &["abs", "min"], &["sin"]);
+    offers("fn main() {\n    let n = [1, 2]\n    n.¦\n}\n", &["len", "get"], &["sin", "join"]);
+    assert!(offered("fn main() {\n    let y = 1.¦\n}\n").is_empty(), "a number being typed");
+}
+
+const LAMP: &str = "struct Lamp {\n    m_lit: bool = false\n    pub watts: i32 = 40\n\n    \
+                    pub fn bright(watts: i32) -> Lamp {\n        return Lamp{ watts: watts }\n    }\n\n    \
+                    pub fn light(&mut self) {\n        self.wire()\n    }\n\n    \
+                    fn wire(&mut self) {\n        m_lit = true\n    }\n}\n\n\
+                    impl Lamp {\n    fn fuse(&self) {}\n}\n\n";
+
+/// A value offers what may be called on it from there (T-0859).
+#[test]
+fn completion_after_a_dot_leaves_out_private_and_associated_functions() {
+    let outside = format!("{LAMP}fn main() {{\n    let mut l = Lamp{{}}\n    l.¦\n}}\n");
+    offers(&outside, &["light", "watts"], &["wire", "fuse", "m_lit", "bright"]);
+    let inside = format!("{LAMP}fn main() {{}}\n").replace("self.wire()", "self.¦");
+    offers(&inside, &["light", "watts", "wire", "fuse", "m_lit"], &["bright"]);
+    let in_static = format!("{LAMP}fn main() {{}}\n").replace(
+        "return Lamp{ watts: watts }",
+        "let l = Lamp{ watts: watts }\n        l.¦\n        return l",
+    );
+    offers(&in_static, &["wire", "m_lit"], &["bright"]);
+}
+
+/// Where a literal's next field goes, those it has not given yet (spec §17.4).
+#[test]
+fn completion_offers_a_struct_literals_fields() {
+    let brush = "pub struct Brush {\n    pub color: i32 = 0\n    pub width: f32 = 1\n    \
+                 secret: i32 = 0\n}\n\nunion Shape {\n    Circle{ radius: f32 }\n    Dot{}\n}\n\n";
+    let main = |body: &str| format!("{brush}fn main() {{\n    {body}\n}}\n");
+    offers(&main("let b = Brush{ ¦ }"), &["color", "width"], &["secret", "radius"]);
+    offers(&main("let b = Brush{ color: 1, wi¦ }"), &["width"], &["color", "secret"]);
+    offers(&main("let s = Shape::Circle{ ¦ }"), &["radius"], &["color"]);
+    offers(&main("let b = Brush{ color: ¦ }"), &["main"], &["width"]);
+}
+
+/// A `case` offers the variants no arm names yet (spec §17.4).
+#[test]
+fn completion_offers_a_switchs_missing_cases() {
+    let shape = "union Shape {\n    Circle{ r: f32 }\n    Dot{}\n    Line{}\n}\n\n\
+                 fn name(s: &Shape) {\n    switch s {\n        case Dot { let far = 1 }\n";
+    let rest = "\n    }\n}\n\nfn main() {}\n";
+    for typed in ["case ¦", "case L¦"] {
+        offers(&format!("{shape}        {typed}{rest}"), &["Circle", "Line"], &["Dot", "let"]);
+    }
+    offers(&format!("{shape}        case Line, ¦{rest}"), &["Circle"], &["Line", "Dot"]);
+}
+
+/// A name is offered where it means something: not once its block has ended, nor one a macro
+/// made up; and a type parameter is one (T-0859).
+#[test]
+fn completion_offers_what_is_in_scope() {
+    let src = "fn pick<Thing: Clone>(xs: List<Thing>) {\n    for &first in xs {\n        \
+               let inner = first.clone()\n        println!(\"{}\", 1)\n    }\n    \
+               let after = 1\n    println!(\"https://x {}\", ¦after)\n}\n\nfn main() {}\n";
+    offers(src, &["after", "xs", "Thing"], &["first", "inner"]);
+    let got = offered(src);
+    assert!(!got.iter().any(|(label, _)| label.contains('·')), "a macro's own name: {got:?}");
+    offers(&src.replace("¦", "").replace("first.clone()", "¦first.clone()"), &["first", "xs"], &[]);
+}
+
 #[test]
 fn completion_is_quiet_inside_comments_and_strings() {
     let (a, f) = generics();

@@ -4775,3 +4775,9 @@ sibling's. It is escaped.
 
 The copies an editor opens are in the user's cache, written apart and moved into place: under `/tmp` another user
 could plant a link and have the server write over a file of this one's.
+
+## What completion offers (T-0859; 2026-12-23)
+
+It read the line as text, so a URL in a string silenced it, and it offered every local of a function, whether
+its block had ended or not, and every method, private or not. It reads tokens and scopes, and answers after a
+`.` on text and numbers, in a struct literal and after `case`, as spec §17.4 says it does.

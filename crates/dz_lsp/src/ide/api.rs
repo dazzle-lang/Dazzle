@@ -116,6 +116,10 @@ fn item(file: FileId, d: &Decl) -> ApiItem {
     }
 }
 
+/// The traits the language gives its own types with no `impl` written. The operator traits are left
+/// out: an operator is written as one, `a + b`.
+pub(super) const GIVEN: &[&str] = &["Number", "Integer", "Float", "Eq", "Ord", "Hash"];
+
 impl Query<'_> {
     fn dazzle_items(
         &self,
@@ -162,16 +166,17 @@ impl Query<'_> {
 
     /// The methods of a type: [`Query::methods_of`], one entry to a name and signature, a
     /// trait's declaration giving way to the implementation of the same name.
-    fn callable(&self, owner: SymbolId, own: bool) -> Vec<ApiItem> {
+    pub(super) fn callable(&self, owner: SymbolId, own: bool) -> Vec<ApiItem> {
         let mut out: Vec<ApiItem> = Vec::new();
-        let home = self.res.symbol(owner).file;
         for (file, d) in self.methods_of(owner) {
             let decls = self.decls(file);
             let parent = named_with_parent(&decls, d.name_span).and_then(|(_, p)| p);
             let in_trait = parent.is_some_and(|p| p.kind == DeclKind::Trait);
-            let in_impl = parent.is_some_and(|p| p.kind == DeclKind::Impl);
-            // Only what is written in the type itself says whether it is public.
-            if !own && !in_trait && !in_impl && file == home && !public(&d) {
+            let of_trait =
+                parent.is_some_and(|p| p.kind == DeclKind::Impl && p.impl_trait.is_some());
+            // What a trait asks for is as public as the trait; the type's own methods, those of an
+            // `impl World { … }` too, say whether they are (spec §4).
+            if !own && !in_trait && !of_trait && !public(&d) {
                 continue;
             }
             // `drop` is run by the language and never written as a call (spec §6.6).
@@ -222,8 +227,6 @@ impl Query<'_> {
                     out.len() - 1
                 }
             };
-        // The operator traits are left out: an operator is written as one, `a + b`.
-        const GIVEN: &[&str] = &["Number", "Integer", "Float", "Eq", "Ord", "Hash"];
         for &trait_name in GIVEN {
             let Some(trait_sym) = self.table.and_then(|t| t.prelude_trait_named(trait_name)) else {
                 continue;
