@@ -463,10 +463,9 @@ milestones' open tasks come after.
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 - **[T-0925](tasks/T-0925-field-whose-type-names-self-stops.md)** A field whose type names Self stops the C backend · bug, codegen
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (6 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (5 open)
 
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
-- **[T-0837](tasks/T-0837-writing-optional-payload-ends-reference-it.md)** Writing an optional's payload ends the reference it was written through · bug, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
 - **[T-0917](tasks/T-0917-clone-of-an-or-or-if-is-not-run.md)** '`.clone()` of an `or`, an `if` or a `switch` does not call the `clone`' · bug, codegen
 - **[T-0919](tasks/T-0919-call-whose-value-ignored-at-end.md)** A call whose value is ignored, at the end of a function that returns nothing, goes to the heap · bug, memory

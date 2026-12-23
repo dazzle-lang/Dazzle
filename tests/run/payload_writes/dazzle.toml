@@ -1,0 +1,9 @@
+[module]
+name    = "payload_writes"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

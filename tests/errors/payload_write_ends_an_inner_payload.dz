@@ -1,0 +1,68 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// Writing a payload in place leaves the reference it is written through, but not one into a payload
+// further in, which may be gone, nor a view of what the old payload owned. Writing the optional
+// ends them all (spec §6.7, T-0837).
+
+struct In {
+    pub s: String?
+}
+
+struct Out {
+    pub a: In?
+}
+
+fn the_optional() {
+    let mut o: String? = String("a")
+    if let &mut p = o {
+        o = none
+        println!("{}", p)
+    }
+}
+
+fn further_in() {
+    let mut o: String?? = String("a")
+    if let &mut a = o {
+        if let &mut b = a {
+            a = none
+            println!("{}", b)
+        }
+    }
+}
+
+fn further_in_by_a_call() {
+    let mut o: String?? = String("a")
+    if let &mut a = o {
+        if let &mut b = a {
+            let _old = replace(&mut a, none)
+            println!("{}", b)
+        }
+    }
+}
+
+fn in_a_field() {
+    let mut o: Out? = Out{ a: In{ s: String("in") } }
+    if let &mut p = o {
+        if let &mut q = p.a {
+            p = Out{ a: none }
+            println!("{}", q.s == none)
+        }
+    }
+}
+
+fn what_it_owned() {
+    let mut o: String? = String("a")
+    if let &mut p = o {
+        let text = p.as_str()
+        p = String("b")
+        println!("{}", text)
+    }
+}
+
+fn main() {
+    the_optional()
+    further_in()
+    further_in_by_a_call()
+    in_a_field()
+    what_it_owned()
+}

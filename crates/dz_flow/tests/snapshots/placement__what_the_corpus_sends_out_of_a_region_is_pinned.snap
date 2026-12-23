@@ -349,6 +349,14 @@ tests/run/parallel_systems
   src/main.dz:104:65 List<f64>  heap: stored in `other` on every pass of a loop
   src/main.dz:106:21 World  shared region: `main`, lent to another thread
   src/main.dz:108:71 List<f64>  heap: stored in `world` on every pass of a loop
+tests/run/payload_writes
+  src/main.dz:26:25 long  heap: kept as `Named?`
+  src/main.dz:28:13 long  heap: assigned to `p`, which is not a local of this body nor a field of one
+  src/main.dz:31:35 long  heap: passed to `replace`
+  src/main.dz:38:32 String  heap: kept as `String??`
+  src/main.dz:41:17 String  heap: assigned to `b`, which is not a local of this body nor a field of one
+  src/main.dz:44:17 String  heap: assigned to `a`, which is not a local of this body nor a field of one
+  src/main.dz:54:20 long  heap: assigned to `l.0`, which is not a local of this body nor a field of one
 tests/run/process
   src/main.dz:14:29 Process::env  heap: used by an operator
   src/main.dz:15:26 Process::env  heap: used by an operator
@@ -708,4 +716,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-246 programs, 34 importing C++ or fetching with git left out
+248 programs, 34 importing C++ or fetching with git left out

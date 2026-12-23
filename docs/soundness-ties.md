@@ -85,7 +85,11 @@ that tie. Three things make this true:
   defined, because the C that `dz_c` emits assumes nothing about aliasing. It writes no
   `restrict` and compiles with `-fno-strict-aliasing` (invariant 7).
 - **A payload is the exception, and is counted.** A write of a union or an optional may
-  change its variant, so a write's reach covers payloads.
+  change its variant, so a write's reach covers payloads. A write of the payload itself,
+  through `if let &mut p = o`, changes no variant above it: it ends only what is in a payload
+  further in. A payload has no place of its own, so a view counts how many payloads into its
+  place it is (`Inside::layers`), and a write through it ends the views that are further in
+  than it, or whose count is not known (T-0837).
 - **Nothing else frees memory.** Safe code holds no raw pointer it can read or free (§5.2).
   Allocators and reallocation are `std`'s, under A1.
 

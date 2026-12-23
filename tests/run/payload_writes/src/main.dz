@@ -1,0 +1,59 @@
+// A payload written in place, through the reference `if let &mut` or `case A(&mut p)` gave: the
+// reference is still good, since the optional or union holds what it held (spec §6.7, T-0837).
+
+struct Named {
+    pub name: String
+}
+
+union Shape {
+    Label { of: Named }
+    Point {}
+}
+
+fn show(a: &String?) {
+    if let &v = a {
+        println!("some {}", v)
+    } else {
+        println!("none")
+    }
+}
+
+fn long(n: i32) -> Named {
+    return Named{ name: format!("a name too long to be kept inline, number {}", n) }
+}
+
+fn main() {
+    let mut o: Named? = long(1)
+    if let &mut p = o {
+        p = long(2)
+        println!("{}", p.name)
+        let same = &p
+        let old = replace(&mut p, long(3))
+        println!("{}; {}; {}", old.name, p.name, same.name)
+        let last = take(&mut p)
+        println!("{}; [{}]", last.name, p.name)
+    }
+
+    // One payload in another: writing the inner leaves both, writing the outer the outer.
+    let mut nested: String?? = String("a")
+    if let &mut a = nested {
+        if let &mut b = a {
+            b = String("b")
+            println!("{}", b)
+            show(&a)
+            a = String("c")
+        }
+        show(&a)
+        a = none
+        show(&a)
+    }
+
+    let mut shape = Shape::Label{ of: long(4) }
+    switch shape {
+        case Label(&mut l) {
+            l.of = long(5)
+            println!("{}", l.of.name)
+        }
+        case Point {}
+    }
+}

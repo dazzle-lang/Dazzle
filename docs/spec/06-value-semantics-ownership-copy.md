@@ -805,6 +805,11 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   body.name = String("new")           // kills `body.name`: the old text is freed
   ```
 
+  **Writing the payload itself leaves the reference it is written through**, since the union
+  or optional holds what it held: after `if let &mut p = o`, `p = fresh()` and
+  `replace(&mut p, fresh())` leave `p` valid, and `o = none` ends it. A reference into a payload
+  further in, of the old `p`, ends, as does a view of what the old payload owned.
+
   A clause reaches as far as a write does. A function given `&mut w` can free what `w` owns or
   change its payloads, but cannot move `w`, so `kills w` leaves a reference to a plain field
   of `w` alone.

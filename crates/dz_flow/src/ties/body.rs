@@ -392,6 +392,17 @@ pub struct BodyAnalysis {
     pub unfollowed: Vec<Incomplete>,
 }
 
+/// Inside the union or optional at `whole`, whose payload has no place of its own: it is
+/// filed under `whole`, so how many payloads in a view is tells `a = none` from `o = none` in
+/// `if let &mut a = o { if let &mut b = a { … } }` (T-0837).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Inside {
+    whole: Place,
+    /// 1 for the payload of `whole`, 2 for the payload of that. `None` where it is not known,
+    /// as for what a call returned.
+    layers: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Origin {
     target: Place,
@@ -399,8 +410,9 @@ struct Origin {
     /// An `in value` or elided result may point into any tie under `value`.
     broad: bool,
     /// The union or optional whose payload this points into. Any kill of that place ends
-    /// it, since the variant may change, though a payload is inline (spec §6.7).
-    payload: Option<Place>,
+    /// it, since the variant may change, though a payload is inline (spec §6.7), but a write
+    /// of that payload itself, which leaves the variant ([`Inside`]).
+    payload: Option<Inside>,
     dead: Option<BodyKill>,
     /// The function whose call made it, when its signature says no `in`: an index into
     /// [`Analysis::unsaid`] (T-0308).
@@ -438,7 +450,17 @@ impl Origin {
     }
 
     fn ended_by(&self, kill: &Place, reach: Reach) -> bool {
-        if self.payload.as_ref().is_some_and(|union| kill.covers(union)) {
+        self.ended_within(kill, 0, reach)
+    }
+
+    /// [`Self::ended_by`] for a write of what is `layers` payloads into `kill`, which leaves
+    /// the variants of those as they are: only a view further in may lose its payload.
+    fn ended_within(&self, kill: &Place, layers: u32, reach: Reach) -> bool {
+        let changed = |p: &Inside| {
+            kill.covers(&p.whole)
+                && !(p.whole.covers(kill) && p.layers.is_some_and(|mine| mine <= layers))
+        };
+        if self.payload.as_ref().is_some_and(changed) {
             return true;
         }
         if self.broad && self.tie.covers(kill) {
@@ -489,7 +511,20 @@ impl Origin {
 
     /// A reference to the payload of the union or optional at this place.
     fn payload(&self) -> Self {
-        Self { payload: Some(self.target.clone()), ..self.clone() }
+        let layers = match &self.payload {
+            // Bounded, so that a loop which goes further in on each pass converges.
+            Some(p) if p.whole == self.target => p.layers.map(|n| n + 1).filter(|n| *n < 16),
+            _ => Some(1),
+        };
+        let payload = Some(Inside { whole: self.target.clone(), layers });
+        Self { payload, ..self.clone() }
+    }
+
+    /// How many payloads into its place this is known to be: what a write through it leaves
+    /// alone ([`Self::ended_within`]).
+    fn layers(&self) -> u32 {
+        let inside = self.payload.as_ref().filter(|p| p.whole == self.target);
+        inside.and_then(|p| p.layers).unwrap_or(0)
     }
 }
 
@@ -1829,7 +1864,7 @@ impl Analysis<'_> {
         origin.target = canon(&origin.target);
         origin.tie = canon(&origin.tie);
         // Compared with the signature's places by the return check, so spelt as they are.
-        origin.payload = origin.payload.as_ref().map(canon);
+        origin.payload = origin.payload.map(|p| Inside { whole: canon(&p.whole), ..p });
         origin
     }
 
@@ -3910,7 +3945,8 @@ impl Analysis<'_> {
                                 // kill of the place, or of what holds it, ends it, as a kill of
                                 // a union ends a view of its payload; one strictly inside it,
                                 // into what it owns, does not.
-                                let payload = (!storage && !broad).then(|| place.clone());
+                                let payload = (!storage && !broad)
+                                    .then(|| Inside { whole: place.clone(), layers: None });
                                 let origin = Origin {
                                     target,
                                     tie: place.clone(),
@@ -4253,7 +4289,28 @@ impl Analysis<'_> {
                 }
             }
             let also = (canonical != kill).then_some(&canonical);
-            self.kill_spelt(kill.clone(), also, span, KillKind::Call);
+            // Through a reference to a payload, `replace(p, v)`, the callee writes that payload
+            // and not the union or optional it is in. The least of the inputs that name it.
+            let layers = kill_paths
+                .iter()
+                .flat_map(|p| {
+                    let given: &[Origin] = match p.root {
+                        dz_check::ties::Root::SelfValue => &receiver,
+                        dz_check::ties::Root::Param(i) => &params[i],
+                        dz_check::ties::Root::Static(_) => &[],
+                    };
+                    given.iter().filter(|o| o.target.followed_by(&p.steps) == exact).map(|o| {
+                        if p.steps.is_empty() {
+                            o.layers()
+                        } else {
+                            0
+                        }
+                    })
+                })
+                .min()
+                .filter(|_| kill == exact)
+                .unwrap_or(0);
+            self.kill_spelt(kill.clone(), layers, also, span, KillKind::Call);
         }
         // Trusted whatever was known of the inputs: the callee's body is held to the tie its
         // signature declares, `in` or elided to its one view input (T-0114).
@@ -5812,15 +5869,23 @@ impl Analysis<'_> {
     }
 
     fn kill(&mut self, place: Place, span: Span, kind: KillKind) {
-        self.kill_spelt(place, None, span, kind);
+        self.kill_spelt(place, 0, None, span, kind);
     }
 
     /// [`Self::kill`], ending as well what `also` reaches: the same place spelt as this
-    /// frame's ties name it (T-0207). The kill is recorded, and reported, as `place`.
-    fn kill_spelt(&mut self, place: Place, also: Option<&Place>, span: Span, kind: KillKind) {
+    /// frame's ties name it (T-0207). The kill is recorded, and reported, as `place`. What is
+    /// killed is `layers` payloads into it ([`Origin::ended_within`]).
+    fn kill_spelt(
+        &mut self,
+        place: Place,
+        layers: u32,
+        also: Option<&Place>,
+        span: Span,
+        kind: KillKind,
+    ) {
         if kind == KillKind::Call {
             for viewed in self.viewed_through(&place, 0) {
-                self.kill_spelt(viewed, None, span, kind);
+                self.kill_spelt(viewed, 0, None, span, kind);
             }
         }
         self.guards_meet(Some(&place), kind);
@@ -5832,8 +5897,8 @@ impl Analysis<'_> {
         let statics = self.statics_a_parameter_may_be(&killed.place);
         for value in self.state.values_mut().chain(&mut self.held) {
             for origin in value.origins_mut() {
-                let ended = origin.ended_by(&killed.place, reach)
-                    || also.is_some_and(|p| origin.ended_by(p, reach))
+                let ended = origin.ended_within(&killed.place, layers, reach)
+                    || also.is_some_and(|p| origin.ended_within(p, layers, reach))
                     || statics.iter().any(|s| origin.ended_by(s, reach));
                 if origin.dead.is_none() && ended {
                     origin.dead = Some(killed.clone());
@@ -6183,7 +6248,7 @@ impl Analysis<'_> {
                 o.target.forget_index(local);
                 o.tie.forget_index(local);
                 if let Some(p) = &mut o.payload {
-                    p.forget_index(local);
+                    p.whole.forget_index(local);
                 }
                 if let Some(d) = &mut o.dead {
                     d.place.forget_index(local);
@@ -6647,7 +6712,8 @@ impl Analysis<'_> {
                         // The slot itself stays where it is: a view of it, or of another
                         // element, survives, and only what the old value owned dies.
                         for place in &destination.places {
-                            self.kill(place.target.clone(), node.span, KillKind::Assign);
+                            let (target, layers) = (place.target.clone(), place.layers());
+                            self.kill_spelt(target, layers, None, node.span, KillKind::Assign);
                         }
                         if destination.places.is_empty() {
                             self.incomplete(node.span, "assignment through unknown storage");
@@ -7395,7 +7461,7 @@ impl Analysis<'_> {
                                                 && o.tie.local == e.local
                                                 && o.tie.steps.last() == Some(&Step::Storage)
                                                 && !e.covers(&o.tie));
-                                        tied && o.payload.as_ref().map_or(true, |p| p.covers(e))
+                                        tied && o.payload.as_ref().map_or(true, |p| p.whole.covers(e))
                                     })
                                 };
                                 // Spelt as the ties that name them, as the signature's
