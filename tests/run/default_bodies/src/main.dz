@@ -103,8 +103,8 @@ impl Grown for Small {
 }
 
 struct Wide {
-    pub a: i64 = 0
-    pub b: i64 = 0
+    pub a:    i64 = 0
+    pub b:    i64 = 0
     pub name: String
 }
 
@@ -185,6 +185,55 @@ fn make<T: Zeroed>() -> T {
     return T::zero()
 }
 
+// A parameter's default on a method that has a body, left out of a call through a `&Repeated`,
+// through a bound and on the type itself, which may write the body again (T-0985).
+fn three() -> i32 {
+    return 3
+}
+
+trait Repeated {
+    fn word(&self) -> const &str
+
+    fn repeat(&self, end: String = String("!"), times: i32 = three()) -> String {
+        let mut out = String()
+        for _ in 0..times {
+            out.push_str(self.word())
+        }
+        out.push_str(&end)
+        return out
+    }
+}
+
+struct Ho {
+}
+
+impl Repeated for Ho {
+    fn word(&self) -> const &str {
+        return "ho"
+    }
+}
+
+struct Hum {
+}
+
+impl Repeated for Hum {
+    fn word(&self) -> const &str {
+        return "hum"
+    }
+
+    fn repeat(&self, end: String, times: i32) -> String {
+        return format!("{} times {}{}", times, self.word(), end)
+    }
+}
+
+fn through(x: &Repeated) {
+    println!("{} {} {}", x.repeat(), x.repeat(String("?")), x.repeat(times: 1))
+}
+
+fn bounded<T: Repeated>(x: &T) {
+    println!("{} {}", x.repeat(), x.repeat(String("?"), 2))
+}
+
 fn main() {
     let z = Small::zero()
     let m = make<Small>()
@@ -205,4 +254,8 @@ fn main() {
     let w2 = w.grown_twice()
     println!("wide {} {} {}", w2.a, w2.b, w2.name)
     println!("wide sum {}", w.sum_grown())
+    through(&Ho{})
+    through(&Hum{})
+    bounded(&Ho{})
+    bounded(&Hum{})
 }

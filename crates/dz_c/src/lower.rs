@@ -8789,31 +8789,28 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => h,
         };
         // Arguments left out take the trait's defaults (spec §7.6).
-        let defaults = self
-            .g
-            .hir
-            .find(&BodyOwner::TraitDefaults { owner: trait_sym, name: name.to_owned() })
-            .cloned();
+        let defaults = self.trait_body(trait_sym, name);
         let wanted = self
             .g
             .trait_slots(trait_sym)
             .into_iter()
             .find(|(m, _)| m == name)
             .map_or(args.len(), |(_, s)| s.params.len());
-        let calls = defaults.as_ref().is_some_and(|b| {
+        let calls = defaults.as_ref().is_some_and(|(b, _)| {
             let left = b.param_defaults.iter().take(wanted).skip(args.len());
             left.flatten().any(|d| default_calls(b, *d))
         });
         let mut vals = vec![h.clone().field("data")];
+        let outer =
+            self.call_defaults.replace(CallDefaults { callee: None, from_trait: defaults.clone() });
         vals.extend(self.args_before(args, calls));
+        self.call_defaults = outer;
         let mut left_out = Vec::new();
-        if let Some(b) = defaults {
+        if let Some((b, fname)) = defaults {
             for i in args.len()..wanted {
                 match b.param_defaults.get(i).copied().flatten() {
                     Some(d) => {
-                        let tname = self.g.mangle(&Ty::Named { sym: trait_sym, args: Vec::new() });
-                        let at = format!("{tname}__{}__default{i}", names::method(name));
-                        let v = self.default_arg(&b, d, &at);
+                        let v = self.default_arg(&b, d, &format!("{fname}__default{i}"));
                         let first = b.params.len().saturating_sub(b.param_defaults.len());
                         let ty = b.params.get(first + i).map(|p| b.local(*p).ty.clone());
                         left_out.push((v, ty.unwrap_or(Ty::Error)));
@@ -8854,15 +8851,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             hir::Callee::TraitFn { trait_sym, name, .. } => Some((*trait_sym, name.clone())),
             _ => None,
         }
-        .and_then(|(owner, name)| {
-            let hir = self.g.hir;
-            let b = hir
-                .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
-                .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() }))
-                .map(crate::BodyRef::from)?;
-            let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
-            Some((b, format!("{tname}__{}", names::method(&name))))
-        })
+        .and_then(|(owner, name)| self.trait_body(owner, &name))
+    }
+
+    /// The body that has the defaults of a trait's method, its own where it has one, and their
+    /// functions' name before `__default`.
+    fn trait_body(&mut self, owner: SymbolId, name: &str) -> Option<(crate::BodyRef<'a>, String)> {
+        let hir = self.g.hir;
+        let b = hir
+            .find(&BodyOwner::TraitDefaults { owner, name: name.to_owned() })
+            .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.to_owned() }))
+            .map(crate::BodyRef::from)?;
+        let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
+        Some((b, format!("{tname}__{}", names::method(name))))
     }
 
     /// Defaults left out, each with its parameter's type, complete one before the next, as the
