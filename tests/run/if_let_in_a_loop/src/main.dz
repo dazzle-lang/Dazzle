@@ -1,0 +1,100 @@
+// What `if let` and a `switch` arm bind by value is bound anew each time it runs, so a loop's
+// next pass finds it there though the last one moved it out (spec §9.4, §6.4, T-0953); and a
+// value given back in every branch is there after them.
+
+struct Note {
+    pub name: String
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+fn note(n: i32) -> Note {
+    return Note{ name: format!("note {}", n) }
+}
+
+fn pair(n: i32) -> (Note, i32)? {
+    if n == 1 {
+        return none
+    }
+    return (note(n), n)
+}
+
+fn popped() {
+    println!("popped")
+    let mut from = List<Note>()
+    from.push(note(1))
+    from.push(note(2))
+    let mut to = List<Note>()
+    for _ in 0..3 {
+        if let n = from.pop() {
+            to.push(n)
+        }
+    }
+    println!("{} {}", from.len(), to.len())
+}
+
+fn taken_apart() {
+    println!("taken apart")
+    let mut to = List<Note>()
+    let mut i = 0
+    while i < 3 {
+        if let (n, at) = pair(i) {
+            println!("{} at {}", n.name, at)
+            to.push(n)
+        } else {
+            println!("none at {}", i)
+        }
+        i += 1
+    }
+    println!("{}", to.len())
+}
+
+fn some_passes() {
+    println!("some passes")
+    for i in 0..3 {
+        if let (n, _) = pair(i) {
+            if i == 0 {
+                let mine = n
+                println!("took {}", mine.name)
+                continue
+            }
+            println!("left {}", n.name)
+        }
+    }
+}
+
+fn from_a_local() {
+    println!("from a local")
+    for i in 0..2 {
+        let held: Note? = note(i)
+        if let n = held {
+            let mine = n
+            println!("{}", mine.name)
+        }
+    }
+}
+
+fn given_back(one: bool) {
+    println!("given back")
+    let mut n = note(1)
+    let gone = n
+    if one {
+        n = note(2)
+    } else {
+        n = note(3)
+    }
+    println!("{} {}", gone.name, n.name)
+}
+
+fn main() {
+    popped()
+    taken_apart()
+    some_passes()
+    from_a_local()
+    given_back(true)
+    given_back(false)
+}

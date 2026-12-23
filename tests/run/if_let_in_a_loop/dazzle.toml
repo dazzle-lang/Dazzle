@@ -1,0 +1,9 @@
+[module]
+name    = "if_let_in_a_loop"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

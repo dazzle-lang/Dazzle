@@ -1,0 +1,29 @@
+popped
+0 2
+  drop note 2
+  drop note 1
+taken apart
+note 0 at 0
+none at 1
+note 2 at 2
+2
+  drop note 0
+  drop note 2
+some passes
+took note 0
+  drop note 0
+left note 2
+  drop note 2
+from a local
+note 0
+  drop note 0
+note 1
+  drop note 1
+given back
+note 1 note 2
+  drop note 1
+  drop note 2
+given back
+note 1 note 3
+  drop note 1
+  drop note 3

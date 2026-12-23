@@ -1,0 +1,49 @@
+// expect: DZ0401
+// expect: DZ0401
+// expect: DZ0401
+//
+// T-0953: what `if let` binds is there again in a loop's next pass, but one pass still moves it
+// once; and a value given back in one branch only is not there after both.
+
+struct Note {
+    pub name: String
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {}
+}
+
+fn pair() -> (Note, i32)? {
+    return none
+}
+
+fn twice() {
+    let mut from = List<Note>()
+    let mut to = List<Note>()
+    for _ in 0..3 {
+        if let n = from.pop() {
+            to.push(n)
+            to.push(n)
+        }
+    }
+}
+
+fn part_twice(to: &mut List<Note>) kills to@items {
+    for _ in 0..3 {
+        if let (n, _) = pair() {
+            to.push(n)
+            to.push(n)
+        }
+    }
+}
+
+fn given_back_once(one: bool) {
+    let mut n = Note{ name: String("one") }
+    let gone = n
+    if one {
+        n = Note{ name: String("two") }
+    }
+    println!("{} {}", gone.name, n.name)
+}
+
+fn main() {}

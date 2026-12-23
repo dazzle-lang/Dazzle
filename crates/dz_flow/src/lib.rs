@@ -1128,11 +1128,17 @@ impl<'a> Flow<'a> {
                 } else {
                     self.consumed(operand);
                 }
+                // Bound anew each time it runs, as a `let` is: what a loop's first pass moved
+                // out is there again in the next (T-0953).
+                self.revive(&Place { local: binding, path: Vec::new() });
                 let other = else_branch.map(Branch::Block).unwrap_or(Branch::Nothing);
                 self.branches(&[Branch::Block(then)], Some(other))
             }
             hir::ExprKind::Switch { subject, arms, default } => {
                 self.place_only(subject);
+                for l in arms.iter().filter_map(|a| a.binding) {
+                    self.revive(&Place { local: l, path: Vec::new() });
+                }
                 // Where no arm has to match, the path past them all is one more branch
                 // (T-0786); elsewhere "every arm diverges" means the whole switch does.
                 let skips = self.body.switch_may_skip(subject, &arms, default);
@@ -1253,7 +1259,9 @@ impl<'a> Flow<'a> {
             all_diverge &= diverges;
         }
 
-        self.moved = if merged.is_empty() { entry } else { merged };
+        // Nothing moved on any path that goes on is not the same as no path going on: `x = a`
+        // in each branch gives back an `x` moved before them.
+        self.moved = if all_diverge { entry } else { merged };
         all_diverge
     }
 
@@ -1270,7 +1278,9 @@ impl<'a> Flow<'a> {
         // A local the checker made, as a `parallel` result's `result·`, has no name in the
         // program: say what it holds instead (invariant 5, T-0545).
         let name = self.body.local(p.local).name.clone();
-        let name = if name.ends_with('·') {
+        let name = if name == dz_ast::IF_LET_WHOLE {
+            "what this `if let` takes apart".to_owned()
+        } else if name.ends_with('·') {
             "what this call returns".to_owned()
         } else {
             format!("`{name}`")
