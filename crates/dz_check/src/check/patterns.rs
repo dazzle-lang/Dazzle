@@ -296,7 +296,11 @@ impl Body<'_, '_> {
                 )
                 .at(self.cx.file, s.span, format!("{list} not covered"))
                 .with_help("add the missing arms, or a `default` arm (spec §10.3)");
-                if let Some(edit) = fix {
+                // An arm with nothing in it gives a value none, which would only be the next
+                // error: where the value is used, the arms are the reader's to write.
+                let gives_value =
+                    wanted && !matches!(result, None | Some(Ty::Void | Ty::Never | Ty::Error));
+                if let Some(edit) = fix.filter(|_| !gives_value) {
                     let what = if arms.len() == 1 { "arm" } else { "arms" };
                     d = d.with_fix(format!("add the missing {what}"), vec![edit]);
                 }

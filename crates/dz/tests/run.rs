@@ -2527,6 +2527,25 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     assert!(!bad.status.success(), "an unknown option should be refused");
 }
 
+/// What follows `--` is the program's, options and all (T-0870).
+#[test]
+fn dz_run_gives_the_program_what_follows_two_dashes() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = copy_fixture("hello", "dz_run_args");
+    let main = "fn main() {\n    let args = Process::args()\n    for i in 1..args.len() {\n        println!(\"[{}]\", args[i])\n    }\n}\n";
+    std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    let out = Command::new(dz())
+        .args(["run", dir.to_str().unwrap(), "--", "--release", "two words", "--", ""])
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let said = normalise(&String::from_utf8_lossy(&out.stdout));
+    assert_eq!(said, "[--release]\n[two words]\n[--]\n[]");
+}
+
 /// `dz test` finds `#[test]` functions, runs each one, and reports (spec §19 M14).
 ///
 /// Also asserts the half that is easy to lose: a **normal build leaves the tests out**.

@@ -35,6 +35,8 @@ pub struct CArgs<'a> {
     pub timings: bool,
     /// `dz c`: write the C and stop, needing no C compiler.
     pub emit_only: bool,
+    /// What `dz run` gives the program, after `--`.
+    pub program_args: &'a [String],
 }
 
 pub fn cmd(args: CArgs<'_>) -> ExitCode {
@@ -99,13 +101,16 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         let profile = crate::profile::path_for(&crate::project_root(args.entry), program);
         // A page runs in a browser, served from localhost (T-0501).
         if args.run && web {
+            if !args.program_args.is_empty() {
+                eprintln!("warning: a page is given no arguments, so what is after `--` is unused");
+            }
             return crate::web::serve(exe);
         }
         if args.run {
             // A profiled run's report, read back as text once it ends, a panic's included
             // (T-0510).
             let _ = std::fs::remove_file(&profile);
-            let code = crate::run_program(exe);
+            let code = crate::run_program(exe, args.program_args);
             if args.options.profile {
                 crate::profile::after_run(&profile, program);
             }

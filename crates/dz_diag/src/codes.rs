@@ -73,8 +73,8 @@ pub const CHAINED_OR: &str = "DZ0211";
 /// `break` followed by a value. A loop is a statement and has no result to give, so the
 /// language has no such form (spec §10.2, §18.28).
 pub const BREAK_WITH_VALUE: &str = "DZ0212";
-/// `drop()` or `copy(other: &Self)` written as a member. They are implementations of the
-/// `Drop` and `Copy` traits (spec §6.1).
+/// `drop()` or `clone(&self)` written as a member. They are implementations of the `Drop` and
+/// `Clone` traits (spec §6.1).
 pub const SPECIAL_MEMBER_IS_A_TRAIT: &str = "DZ0213";
 /// `mut fn`, removed in r15: the receiver alone says whether a method mutates, so
 /// `fn f(&mut self)` is the one spelling (spec §7.3, §18.34).
@@ -441,7 +441,7 @@ pub const AMBIGUOUS_CALL: &str = "DZ0538";
 /// An `impl` written where it may not be: outside both the trait's module and the type's
 /// (the orphan rule), for every type at once, for a pointer type, for a reference type when
 /// the trait has a function taking `self`, or a
-/// `Drop`/`Copy` that is not its struct's own (spec §6.1, §7.6).
+/// `Drop`/`Clone` that is not its struct's own (spec §6.1, §7.6).
 pub const ORPHAN_IMPL: &str = "DZ0539";
 /// Two implementations of one trait that could both apply to the same type (spec §7.6).
 pub const OVERLAPPING_IMPL: &str = "DZ0540";

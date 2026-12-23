@@ -62,19 +62,33 @@ function stage(context, source) {
     const dir = context.globalStorageUri.fsPath;
     fs.mkdirSync(dir, { recursive: true });
     for (const old of fs.readdirSync(dir)) {
-      if (!old.startsWith('dz-server-')) continue;
+      const owner = /^dz-server-(\d+)-/.exec(old);
+      // Another window's, which its server runs and starts again from: Windows keeps a running
+      // file, and Linux and macOS let it be deleted.
+      if (!old.startsWith('dz-server-') || (owner && isRunning(Number(owner[1])))) continue;
       try {
         fs.unlinkSync(path.join(dir, old));
       } catch {
-        // Still running in another window; it is cleaned up next time.
+        // Still running; it is cleaned up next time.
       }
     }
-    const staged = path.join(dir, `dz-server-${Date.now()}${path.extname(source)}`);
+    const staged = path.join(dir, `dz-server-${process.pid}-${Date.now()}${path.extname(source)}`);
     fs.copyFileSync(source, staged);
     return staged;
   } catch (e) {
     output.appendLine(`could not copy ${source} (${e.message}); running it in place`);
     return source;
+  }
+}
+
+/** Whether another process `pid`, a window's, is still there. This one's old copies are done with. */
+function isRunning(pid) {
+  if (pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
   }
 }
 
@@ -100,8 +114,11 @@ async function start(context) {
         inlayHints: { drops: vscode.workspace.getConfiguration('dazzle').get('inlayHints.drops', true) },
       },
       synchronize: {
-        // A new file or a changed manifest can change what a project contains.
-        fileEvents: vscode.workspace.createFileSystemWatcher('**/{dazzle.toml,*.dz}'),
+        // A new file or a changed manifest can change what a project contains, and a C or C++
+        // header what `import c` and `import cpp` read from it.
+        fileEvents: vscode.workspace.createFileSystemWatcher(
+          '**/{dazzle.toml,*.dz,*.h,*.hh,*.hpp,*.hxx,*.inl}',
+        ),
       },
     },
   );
@@ -219,8 +236,14 @@ async function runProject(command) {
   // `dz` reads the files on disk.
   await vscode.workspace.saveAll(false);
   const scope = vscode.workspace.getWorkspaceFolder(document.uri) ?? vscode.TaskScope.Workspace;
+  await vscode.tasks.executeTask(projectTask({ type: 'dazzle', command, project }, scope, project));
+}
+
+/** The task `definition` says, on the project in `project`. */
+function projectTask(definition, scope, project) {
+  const { command } = definition;
   const task = new vscode.Task(
-    { type: 'dazzle', command, project },
+    definition,
     scope,
     `${command} ${path.basename(project)}`,
     'dazzle',
@@ -232,7 +255,37 @@ async function runProject(command) {
     clear: true,
     focus: false,
   };
-  await vscode.tasks.executeTask(task);
+  return task;
+}
+
+/**
+ * The `dazzle` tasks of a `tasks.json`: one is only a definition there, and VS Code asks for
+ * how it runs. `project` is a path from the workspace folder, or the folder itself.
+ */
+function taskProvider() {
+  return {
+    async provideTasks() {
+      const found = await vscode.workspace.findFiles('**/dazzle.toml', '**/{build,target,node_modules}/**', 50);
+      return found.flatMap((manifest) => {
+        const scope = vscode.workspace.getWorkspaceFolder(manifest);
+        if (!scope) return [];
+        const dir = path.dirname(manifest.fsPath);
+        const project = path.relative(scope.uri.fsPath, dir).split(path.sep).join('/');
+        return ['build', 'check', 'run'].map((command) => {
+          const definition = project ? { type: 'dazzle', command, project } : { type: 'dazzle', command };
+          return projectTask(definition, scope, dir);
+        });
+      });
+    },
+    resolveTask(task) {
+      const { command, project } = task.definition;
+      if (!command) return undefined;
+      const scope = task.scope ?? vscode.TaskScope.Workspace;
+      const folder = task.scope?.uri ?? vscode.workspace.workspaceFolders?.[0]?.uri;
+      const dir = path.resolve(folder?.fsPath ?? '.', project ?? '.');
+      return projectTask(task.definition, scope, dir);
+    },
+  };
 }
 
 // --- debugging -----------------------------------------------------------------------------
@@ -348,7 +401,16 @@ function nativeConfiguration(context, config, exe, project) {
     case 'lldb-cpptools':
       return { ...common, type: 'cppdbg', MIMode: 'lldb', externalConsole: false };
     case 'lldb':
-      return { name: common.name, type: 'lldb', request: 'launch', program: exe, args: common.args, cwd: common.cwd };
+      // CodeLLDB calls it `stopOnEntry`.
+      return {
+        name: common.name,
+        type: 'lldb',
+        request: 'launch',
+        program: exe,
+        args: common.args,
+        cwd: common.cwd,
+        stopOnEntry: common.stopAtEntry,
+      };
     default:
       return undefined;
   }
@@ -423,6 +485,7 @@ function activate(context) {
     output,
     vscode.commands.registerCommand('dazzle.run', () => runProject('run')),
     vscode.commands.registerCommand('dazzle.debug', debugProject),
+    vscode.tasks.registerTaskProvider('dazzle', taskProvider()),
     vscode.debug.registerDebugConfigurationProvider('dazzle', debugProvider(context)),
     vscode.commands.registerCommand('dazzle.check', () => runProject('check')),
     vscode.commands.registerCommand('dazzle.restartServer', () => restart(context)),

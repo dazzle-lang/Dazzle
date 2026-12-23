@@ -6,7 +6,7 @@
 //! the body needs, as a fix `dz fix` applies and the editor offers.
 
 use dz_ast::{Ident, TiePath, TieStep};
-use dz_check::TypeTable;
+use dz_check::{FnSig, TypeTable};
 use dz_diag::{codes, Diagnostic, Diagnostics, Edit, Fix};
 use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner, Hir};
@@ -779,8 +779,10 @@ pub fn report(
     let mut hidden: Option<String> = None;
     let mut new_ties = NewTies::default();
     let mut tied: Option<Vec<String>> = Some(Vec::new());
+    let mut beyond = None;
     for p in &needed {
         let (path, held) = tie_path_held(table, res, body, p);
+        beyond = beyond.or_else(|| beyond_trait(body, table, res, sig, &path));
         let s = dz_ast::dump::tie_path_str(&path);
         let mut named = Some(s.clone());
         if let Err(e) = dz_check::ties::resolve(&scope, &path) {
@@ -837,6 +839,19 @@ pub fn report(
     let written_by_macro = body.block(body.root).span.start <= body.span.end;
     let fix = |d: Diagnostic| match (&hidden, &declaring, written_by_macro) {
         (_, _, true) => d.with_note("the function is written by a macro: its clause belongs there"),
+        // Written here, the clause would only be the next error, `DZ0573`.
+        _ if beyond.is_some() => {
+            let of = beyond.as_deref().unwrap_or_default();
+            d.with_note(match of {
+                "Drop::drop" => "`Drop::drop` takes no `kills`: whoever drops the value knows \
+                                 nothing of it, so kill nothing a reference can still see"
+                    .to_owned(),
+                _ => format!(
+                    "a call through the trait relies on `{of}`, whose `kills` does not allow this: \
+                     kill less, or widen the clause there first"
+                ),
+            })
+        }
         (None, _, false) => d.with_fix(title.clone(), vec![edit.clone()]),
         (Some(_), Some((title, edits, _)), false) => {
             d.with_suggestion(title.clone(), edits.clone())
@@ -924,6 +939,38 @@ pub fn report(
         }
         diags.push(fix(d.with_help(help)));
     }
+}
+
+/// The trait method `body` implements, `Trait::method`, where its clause does not let the
+/// implementation kill `path`: a clause here may say no more than the trait's (spec §6.7,
+/// `DZ0573`), so none that names `path` can be written. Parameters pair up by position, as
+/// the two may name them differently.
+fn beyond_trait(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    sig: &FnSig,
+    path: &dz_ast::TiePath,
+) -> Option<String> {
+    let (imp, name) = match &body.owner {
+        BodyOwner::Drop(_) => return Some("Drop::drop".to_owned()),
+        BodyOwner::ImplMethod { imp, name } => (&table.impls()[*imp as usize], name),
+        _ => return None,
+    };
+    let of = table.trait_method(&imp.trait_ref, &imp.self_ty, name)?;
+    let position =
+        |s: &FnSig, root: &str| s.params.iter().position(|p| p.name == root).map_or(0, |i| i + 1);
+    let mine = position(sig, &path.root.name);
+    let steps = |p: &dz_ast::TiePath| {
+        let shown = dz_ast::dump::tie_path_str(p);
+        shown.strip_prefix(p.root.name.as_str()).unwrap_or(&shown).to_owned()
+    };
+    let allowed = of.kills.iter().any(|p| {
+        p.module.is_empty()
+            && position(&of, &p.root.name) == mine
+            && steps(path).starts_with(&steps(p))
+    });
+    (!allowed).then(|| format!("{}::{name}", res.symbol(imp.trait_ref.trait_sym).name))
 }
 
 /// How many paths under one parameter the clause a fix writes names before it names the

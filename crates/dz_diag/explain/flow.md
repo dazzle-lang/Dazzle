@@ -250,7 +250,7 @@ fn main() {
 
 ## DZ0411
 
-A struct has one destructor and one copy: two `impl Drop` or two `impl Copy` for it would
+A struct has one destructor and one copy: two `impl Drop` or two `impl Clone` for it would
 leave the compiler to choose.
 
 ```dz

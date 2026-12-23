@@ -136,8 +136,8 @@ pub(crate) fn version_of(cxx: &str) -> Option<String> {
     known
 }
 
-pub fn run(exe: &Path) -> std::io::Result<std::process::ExitStatus> {
-    Command::new(exe).status()
+pub fn run(exe: &Path, args: &[String]) -> std::io::Result<std::process::ExitStatus> {
+    Command::new(exe).args(args).status()
 }
 
 /// What ended a program that did not end itself, in words: `segmentation fault (signal 11)`.

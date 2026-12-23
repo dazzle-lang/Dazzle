@@ -675,6 +675,20 @@ fn signature_help_tracks_the_argument_under_the_cursor() {
     assert_eq!(sig.active, 1);
 }
 
+/// A local holding a function shows its own type, not the function around it (T-0870).
+#[test]
+fn signature_help_on_a_local_function_value_shows_its_type() {
+    let a = analyse(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/closures"));
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly");
+    let f = main_file(&a);
+    let main = offset_in(a.map.get(f).text(), "let times = ", 0);
+    let rest = &a.map.get(f).text()[main as usize..];
+    let call = main + offset_in(rest, "times(", 6);
+    let sig = ide::signature_help(&a, f, call).unwrap();
+    assert_eq!(sig.label, "times: view fn(i32) -> i32");
+    assert_eq!((sig.params.len(), sig.active), (1, 0));
+}
+
 /// Every argument past the fixed ones is the variadic parameter's, however many there are
 /// (spec §7.2).
 #[test]

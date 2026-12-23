@@ -44,6 +44,7 @@ usage:
     dz new --agent <path>       the same, with the files that tell an agent the language
     dz agent init [path]        add those files to a project, overwriting none
     dz run   [path]             build a project and execute it
+    dz run   [path] -- <args>   the same, giving the program `args`
     dz build [path]             generate C and compile it
     dz c     [path]             generate C only, no compilation
     dz test  [path]             build the project's `#[test]` functions and run them
@@ -60,10 +61,11 @@ usage:
     dz lex   <file.dz>          tokenize and print the token stream
     dz parse <file.dz>          parse and print the syntax tree
     dz expand <file.dz>         print the file with every macro invocation expanded
-    dz fmt   [<file.dz>...]     format in place; with no file, the project in this folder
+    dz fmt   [<file.dz>...]     format in place; a folder is the project in it, and none
+                                the one here
     dz fmt --check [<file.dz>...] report which files are not formatted (exit 1 if any)
     dz fmt --stdout <file.dz>   print the formatted source without writing
-    dz explain <code>           what a diagnostic means, with a wrong and a right program
+    dz explain <code>...        what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
     dz profile <file.json>      a `--profile` run's report, as text
     dz bind  <key>              a first draft of a binding for a C library the project imports
@@ -141,6 +143,10 @@ A C++ compiler builds the C wrappers over an imported C++ header and a library's
 C++ sources, and links a program that has them: `--cxx <compiler>`, else
 `DZ_CXX`, else the manifest's `[build] cxx`, else the C compiler's own C++ driver
 (clang++ for clang), else the first of clang++, g++ and c++.";
+
+/// What ends an error about how `dz` was called. The usage itself is a hundred lines, which
+/// put the error off the screen (T-0870).
+const HELP: &str = "  = help: `dz --help` lists every command and option";
 
 /// The stack every command runs on, the language server's included (T-0270). Each phase
 /// walks an expression by recursion, and a debug build's frames are large: on Windows'
@@ -226,7 +232,7 @@ fn dz_main() -> ExitCode {
         Some("expand") => with_file(&args, cmd_expand),
         Some("fmt") => cmd_fmt(&args[1..]),
         Some("lsp") => cmd_lsp(),
-        Some("explain") => cmd_explain(args.get(1).map(String::as_str)),
+        Some("explain") => cmd_explain(&args[1..]),
         Some("profile") => profile::command(&args[1..]),
         Some("new") => cmd_new(&args[1..]),
         Some("api") => api::api(&args[1..]),
@@ -247,7 +253,7 @@ fn dz_main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some(other) => {
-            eprintln!("error: unknown subcommand `{other}`\n\n{USAGE}");
+            eprintln!("error: unknown subcommand `{other}`\n{HELP}");
             ExitCode::FAILURE
         }
     }
@@ -289,7 +295,7 @@ fn with_file(args: &[String], f: impl Fn(&str) -> ExitCode) -> ExitCode {
     match args.get(1) {
         Some(path) => f(path),
         None => {
-            eprintln!("error: `dz {}` needs a file\n\n{USAGE}", args[0]);
+            eprintln!("error: `dz {}` needs a file\n{HELP}", args[0]);
             ExitCode::FAILURE
         }
     }
@@ -852,14 +858,14 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             "--cc" => match rest.next() {
                 Some(c) => cc = Some(c.clone()),
                 None => {
-                    eprintln!("error: `--cc` needs a compiler\n\n{USAGE}");
+                    eprintln!("error: `--cc` needs a compiler\n{HELP}");
                     return ExitCode::FAILURE;
                 }
             },
             "--cxx" => match rest.next() {
                 Some(c) => cxx = Some(c.clone()),
                 None => {
-                    eprintln!("error: `--cxx` needs a compiler\n\n{USAGE}");
+                    eprintln!("error: `--cxx` needs a compiler\n{HELP}");
                     return ExitCode::FAILURE;
                 }
             },
@@ -875,20 +881,26 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             "--flag" => match rest.next() {
                 Some(f) => build_flags.flags.push(f.clone()),
                 None => {
-                    eprintln!("error: `--flag` needs a flag name\n\n{USAGE}");
+                    eprintln!("error: `--flag` needs a flag name\n{HELP}");
                     return ExitCode::FAILURE;
                 }
             },
             other if other.starts_with("--flag=") => build_flags.flags.push(other[7..].to_owned()),
             other if other.starts_with("--") => {
-                eprintln!("error: unknown option `{other}`\n\n{USAGE}");
+                eprintln!("error: unknown option `{other}`\n{HELP}");
                 return ExitCode::FAILURE;
             }
             other => {
-                if positional == 0 {
-                    path = other;
-                } else {
-                    filter = Some(other);
+                match positional {
+                    0 => path = other,
+                    1 => filter = Some(other),
+                    _ => {
+                        eprintln!(
+                            "error: `dz {}` takes a project and a name, and `{other}` is one more",
+                            args[0]
+                        );
+                        return ExitCode::FAILURE;
+                    }
                 }
                 positional += 1;
             }
@@ -1144,6 +1156,8 @@ struct BuildArgs {
     cc: Option<String>,
     /// `dz placements --heap`: only the sites on the heap or in a shared region.
     heap: bool,
+    /// `dz run`, after `--`: what the program is given.
+    program_args: Vec<String>,
 }
 
 impl BuildArgs {
@@ -1170,7 +1184,9 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         timings: false,
         cc: None,
         heap: false,
+        program_args: Vec::new(),
     };
+    let mut named = false;
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
@@ -1185,11 +1201,12 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
                     Some("json") => out.json = true,
                     Some("human") => out.json = false,
                     _ => {
-                        eprintln!("error: `--format` is `human` or `json`\n\n{USAGE}");
+                        eprintln!("error: `--format` is `human` or `json`\n{HELP}");
                         return Err(ExitCode::FAILURE);
                     }
                 }
             }
+            "--" if args[0] == "run" => out.program_args = rest.by_ref().cloned().collect(),
             "--dry-run" if args[0] == "fix" => out.dry_run = true,
             "--heap" if args[0] == "placements" => out.heap = true,
             "--no-line-directives" => out.line_directives = false,
@@ -1198,7 +1215,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--cc" => match rest.next() {
                 Some(c) => out.cc = Some(c.clone()),
                 None => {
-                    eprintln!("error: `--cc` needs a compiler\n\n{USAGE}");
+                    eprintln!("error: `--cc` needs a compiler\n{HELP}");
                     return Err(ExitCode::FAILURE);
                 }
             },
@@ -1207,7 +1224,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--cxx" => match rest.next() {
                 Some(c) => out.cxx = Some(c.clone()),
                 None => {
-                    eprintln!("error: `--cxx` needs a compiler\n\n{USAGE}");
+                    eprintln!("error: `--cxx` needs a compiler\n{HELP}");
                     return Err(ExitCode::FAILURE);
                 }
             },
@@ -1220,7 +1237,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--flag" => match rest.next() {
                 Some(f) => out.options.flags.push(f.clone()),
                 None => {
-                    eprintln!("error: `--flag` needs a flag name\n\n{USAGE}");
+                    eprintln!("error: `--flag` needs a flag name\n{HELP}");
                     return Err(ExitCode::FAILURE);
                 }
             },
@@ -1230,10 +1247,27 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
                 out.options.target = Some(target(Some(&other[9..].to_owned()))?)
             }
             other if other.starts_with("--") => {
-                eprintln!("error: unknown option `{other}`\n\n{USAGE}");
+                eprintln!("error: unknown option `{other}`\n{HELP}");
                 return Err(ExitCode::FAILURE);
             }
-            other => out.path = other.to_owned(),
+            other if named => {
+                // Taking the last of them said nothing of the others (T-0870).
+                eprintln!(
+                    "error: `dz {}` takes one project, and `{other}` is another after `{}`{}",
+                    args[0],
+                    out.path,
+                    if args[0] == "run" {
+                        "\n  = help: what the program is given goes after `--`"
+                    } else {
+                        ""
+                    }
+                );
+                return Err(ExitCode::FAILURE);
+            }
+            other => {
+                out.path = other.to_owned();
+                named = true;
+            }
         }
     }
     Ok(out)
@@ -1243,11 +1277,11 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
 fn target(name: Option<&String>) -> Result<dz_project::Target, ExitCode> {
     let names = dz_project::Target::names().join(", ");
     let Some(name) = name else {
-        eprintln!("error: `--target` needs a target: {names}\n\n{USAGE}");
+        eprintln!("error: `--target` needs a target: {names}\n{HELP}");
         return Err(ExitCode::FAILURE);
     };
     dz_project::Target::named(name).ok_or_else(|| {
-        eprintln!("error: unknown target `{name}`: the targets are {names}\n\n{USAGE}");
+        eprintln!("error: unknown target `{name}`: the targets are {names}\n{HELP}");
         ExitCode::FAILURE
     })
 }
@@ -1264,6 +1298,7 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
             line_directives: b.line_directives,
             timings: b.timings,
             emit_only: stage == Stage::C,
+            program_args: &b.program_args,
         }),
         Err(code) => code,
     }
@@ -1279,7 +1314,7 @@ fn backend(value: Option<&String>) -> Result<(), ExitCode> {
             Err(ExitCode::FAILURE)
         }
         _ => {
-            eprintln!("error: `--backend` is `c`\n\n{USAGE}");
+            eprintln!("error: `--backend` is `c`\n{HELP}");
             Err(ExitCode::FAILURE)
         }
     }
@@ -1350,9 +1385,9 @@ const CRASHED: &str = if cfg!(windows) {
      code cannot do this: it was C code, `unsafe`, or a bug in Dazzle"
 };
 
-/// Run what `dz run` built, passing its exit code through.
-fn run_program(exe: &Path) -> ExitCode {
-    match build::run(exe) {
+/// Run what `dz run` built with `args`, passing its exit code through.
+fn run_program(exe: &Path, args: &[String]) -> ExitCode {
+    match build::run(exe, args) {
         Ok(status) => {
             if status.success() {
                 ExitCode::SUCCESS
@@ -1409,7 +1444,7 @@ fn print_timings(timings: &dz_driver::Timings) {
 fn cmd_new(args: &[String]) -> ExitCode {
     let with_agent = args.iter().any(|a| a == "--agent");
     if let Some(unknown) = args.iter().find(|a| a.starts_with("--") && *a != "--agent") {
-        eprintln!("error: `dz new` has no `{unknown}`\n\n{USAGE}");
+        eprintln!("error: `dz new` has no `{unknown}`\n{HELP}");
         return ExitCode::FAILURE;
     }
     let Some(path) = args.iter().map(String::as_str).find(|a| !a.starts_with("--")) else {
@@ -1498,7 +1533,7 @@ fn greets_by_name() {
 /// `dz agent init [path]`: [`agent::add`] to the project at `path`, or here.
 fn cmd_agent(args: &[String]) -> ExitCode {
     let (Some("init"), true) = (args.first().map(String::as_str), args.len() <= 2) else {
-        eprintln!("error: `dz agent` takes `init` and a project\n\n{USAGE}");
+        eprintln!("error: `dz agent` takes `init` and a project\n{HELP}");
         return ExitCode::FAILURE;
     };
     let path = args.get(1).map_or(".", String::as_str);
@@ -1536,23 +1571,27 @@ fn warn_inside_the_compiler(dir: &Path) {
 
 /// `dz explain DZ0401` (or `0401`, `401`): the rule behind a diagnostic, why it exists, and
 /// a program that breaks it beside one that does not — every example compiled by a test,
-/// so it says what the compiler does. With no code, the list of every code.
-fn cmd_explain(code: Option<&str>) -> ExitCode {
-    let Some(arg) = code else {
+/// so it says what the compiler does. Several codes are explained one after another. With
+/// none, the list of every code.
+fn cmd_explain(codes: &[String]) -> ExitCode {
+    if codes.is_empty() {
         print!("{}", dz_diag::explain::index());
         return ExitCode::SUCCESS;
-    };
-    let found = dz_diag::explain::normalise(arg).and_then(|c| dz_diag::explain::explain(&c));
-    match found {
-        Some(e) => {
-            print!("{}", dz_diag::explain::render(&e));
-            ExitCode::SUCCESS
+    }
+    let mut code = ExitCode::SUCCESS;
+    for (i, arg) in codes.iter().enumerate() {
+        if i > 0 {
+            println!();
         }
-        None => {
-            eprintln!("error: `{arg}` is not a diagnostic code; `dz explain` lists them all");
-            ExitCode::FAILURE
+        match dz_diag::explain::normalise(arg).and_then(|c| dz_diag::explain::explain(&c)) {
+            Some(e) => print!("{}", dz_diag::explain::render(&e)),
+            None => {
+                eprintln!("error: `{arg}` is not a diagnostic code; `dz explain` lists them all");
+                code = ExitCode::FAILURE;
+            }
         }
     }
+    code
 }
 
 /// The language server (spec §17.4). It speaks the protocol on stdout, so nothing else
@@ -1669,58 +1708,71 @@ fn fmt_style(path: &str) -> Option<dz_fmt::Style> {
     Some(dz_fmt::Style { max_width: cfg.max_width, compact_arms: cfg.compact_arms })
 }
 
+/// Every Dazzle source the manifest in `folder` names, as `dz check` takes a project
+/// (T-0287). Its dependencies are theirs to format, so they are read offline and not formatted.
+fn project_sources(folder: &Path) -> Result<Vec<String>, ExitCode> {
+    let mut map = SourceMap::new();
+    let mut diags = dz_diag::Diagnostics::new();
+    let loaded =
+        dz_project::load_for(folder, &mut map, &mut diags, None, None, false, &mut |_, _| {});
+    let Some(ws) = loaded else {
+        dz_diag::emit_to_stderr(&map, &diags);
+        return Err(ExitCode::FAILURE);
+    };
+    let sources = ws.module(ws.root).sources.iter();
+    Ok(sources
+        .filter(|p| p.extension().is_some_and(|e| e == "dz"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect())
+}
+
 fn cmd_fmt(args: &[String]) -> ExitCode {
     let mut check = false;
     let mut to_stdout = false;
-    let project: Vec<String>;
-    let mut paths: Vec<&str> = Vec::new();
+    let mut paths: Vec<String> = Vec::new();
+    let mut folders = 0;
     for a in args {
         match a.as_str() {
             "--check" => check = true,
             "--stdout" => to_stdout = true,
             other if other.starts_with("--") => {
-                eprintln!("error: unknown flag `{other}`\n\n{USAGE}");
+                eprintln!("error: unknown flag `{other}`\n{HELP}");
                 return ExitCode::FAILURE;
             }
-            other => paths.push(other),
+            other if Path::new(other).is_dir() => {
+                folders += 1;
+                if !Path::new(other).join("dazzle.toml").is_file() {
+                    eprintln!(
+                        "error: `dz fmt` takes a file or a project, and there is no dazzle.toml in {other}"
+                    );
+                    return ExitCode::FAILURE;
+                }
+                match project_sources(Path::new(other)) {
+                    Ok(found) => paths.extend(found),
+                    Err(code) => return code,
+                }
+            }
+            other => paths.push(other.to_owned()),
         }
     }
-    // No file: the project in this folder, every Dazzle source its manifest names, as `dz
-    // check` takes the project (T-0287). Its dependencies are theirs to format, so they are
-    // read offline and not formatted.
-    if paths.is_empty() {
-        let mut map = SourceMap::new();
-        let mut diags = dz_diag::Diagnostics::new();
+    // No file: the project in this folder.
+    if paths.is_empty() && folders == 0 {
         if !Path::new("dazzle.toml").is_file() {
-            eprintln!("error: `dz fmt` needs a file, or a project: there is no dazzle.toml here\n\n{USAGE}");
+            eprintln!(
+                "error: `dz fmt` needs a file, or a project: there is no dazzle.toml here\n{HELP}"
+            );
             return ExitCode::FAILURE;
         }
-        let Some(ws) = dz_project::load_for(
-            Path::new("."),
-            &mut map,
-            &mut diags,
-            None,
-            None,
-            false,
-            &mut |_, _| {},
-        ) else {
-            dz_diag::emit_to_stderr(&map, &diags);
-            return ExitCode::FAILURE;
-        };
-        project = ws
-            .module(ws.root)
-            .sources
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "dz"))
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        paths = project.iter().map(String::as_str).collect();
+        match project_sources(Path::new(".")) {
+            Ok(found) => paths = found,
+            Err(code) => return code,
+        }
     }
 
     let mut failed = false;
     let mut unformatted = Vec::new();
 
-    for path in paths {
+    for path in paths.iter().map(String::as_str) {
         let Some((map, id)) = load(path) else {
             failed = true;
             continue;

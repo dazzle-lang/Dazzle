@@ -1377,3 +1377,35 @@ fn a_fetched_library_is_left_as_it_is() {
     assert_eq!(now, text);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A fix whose result is only the next error is not offered (T-0870): a `kills` the trait's
+/// method does not allow (DZ0573), and an empty arm in a `switch` whose value is used.
+#[test]
+fn a_fix_that_only_trades_one_error_for_another_is_not_offered() {
+    let after = |name: &str, text: &str| {
+        let dir = project(name, text);
+        let _ = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+        let fixed = source(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        fixed
+    };
+    let fixed = after(
+        "traded_kills",
+        "trait Reset {\n    fn reset(&mut self)\n    fn wipe(&mut self) kills self\n}\n\n\
+         struct Bag {\n    pub items: List<i32>\n}\n\n\
+         impl Reset for Bag {\n    fn reset(&mut self) { self.items.clear() }\n    \
+         fn wipe(&mut self) { self.items.clear() }\n}\n\n\
+         fn main() {\n    let mut b = Bag{ items: List<i32>() }\n    b.reset()\n    b.wipe()\n}\n",
+    );
+    assert!(fixed.contains("fn reset(&mut self) { "), "{fixed}");
+    assert!(fixed.contains("fn wipe(&mut self) kills self.items@items { "), "{fixed}");
+
+    let fixed = after(
+        "traded_arms",
+        "enum E { A, B }\n\n\
+         fn main() {\n    let e = E::B\n    let n = switch e { case A { 1 } }\n    \
+         println!(\"{}\", n)\n    switch e { case A { println!(\"a\") } }\n}\n",
+    );
+    assert!(fixed.contains("let n = switch e { case A { 1 } }"), "{fixed}");
+    assert!(fixed.contains("case B {}"), "{fixed}");
+}

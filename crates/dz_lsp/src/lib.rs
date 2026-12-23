@@ -13,6 +13,7 @@
 
 mod convert;
 pub mod ide;
+mod stdio;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -82,12 +83,12 @@ struct ManifestLink {
 
 /// Serve the protocol on stdin and stdout until the client says to stop.
 pub fn run() -> Result<(), BoxError> {
-    let (connection, io_threads) = Connection::stdio();
+    let (connection, writer) = stdio::connect();
     let params = connection.initialize(serde_json::to_value(capabilities())?)?;
     let shown = hints_shown(&params);
     let snippets = takes_snippets(&params);
     Server { shown, snippets, ..Server::new(connection) }.main_loop()?;
-    io_threads.join()?;
+    writer.join().map_err(|_| "the thread that writes to the client panicked")??;
     Ok(())
 }
 
@@ -428,8 +429,32 @@ impl Server {
 
     // --- analysis ----------------------------------------------------------------------
 
+    /// Let go of every project no open buffer belongs to: nothing asks about it any more, and
+    /// its analysis is the whole program and `std` with it (T-0870). Its diagnostics go too,
+    /// since nothing would correct them. Done once the editor is quiet and not as a buffer
+    /// closes, so going from one file of a project to another keeps it. A buffer of `std`
+    /// itself belongs to no project, and is answered from whichever is there.
+    fn release(&mut self) {
+        let shows_std =
+            |d: &Doc| d.manifest.is_none() && embedded_for_key(&path_key(&d.path)).is_some();
+        if self.docs.values().any(shows_std) {
+            return;
+        }
+        let used: HashSet<String> =
+            self.docs.values().filter_map(|d| d.manifest.as_deref().map(path_key)).collect();
+        let unused: Vec<String> =
+            self.projects.keys().filter(|k| !used.contains(*k)).cloned().collect();
+        for key in unused {
+            let Some(project) = self.projects.remove(&key) else { continue };
+            for uri in project.published {
+                self.publish(uri, Vec::new());
+            }
+        }
+    }
+
     /// Re-check everything stale and publish what changed.
     fn flush(&mut self) {
+        self.release();
         let dirty: Vec<String> =
             self.projects.iter().filter(|(_, p)| p.dirty).map(|(k, _)| k.clone()).collect();
         for key in dirty {
@@ -1567,6 +1592,29 @@ mod tests {
 
         assert_eq!(complete(2, 2, 14), Value::Null, "a division offers nothing");
         drop(client);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A project is let go of once its last buffer is closed, and so are its diagnostics.
+    #[test]
+    fn closing_the_last_buffer_releases_the_project() {
+        let dir = std::env::temp_dir().join(format!("dz_lsp_close_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n";
+        std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+        let main = dir.join("src").join("main.dz");
+        std::fs::write(&main, "fn main() { let x: i32 = true }\n").unwrap();
+        let uri = Url::from_file_path(&main).unwrap();
+        let (conn, _client) = Connection::memory();
+        let mut server = Server::new(conn);
+        server.open(uri.clone(), std::fs::read_to_string(&main).unwrap());
+        server.flush();
+        assert_eq!(server.projects.len(), 1);
+        assert!(server.projects.values().all(|p| p.published.contains(&uri)));
+        server.close(&uri);
+        server.flush();
+        assert!(server.projects.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

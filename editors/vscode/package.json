@@ -21,6 +21,7 @@
   "activationEvents": [
     "onLanguage:dazzle",
     "onDebugResolve:dazzle",
+    "onTaskType:dazzle",
     "workspaceContains:**/dazzle.toml"
   ],
   "contributes": {

@@ -82,7 +82,7 @@ Two properties are load-bearing:
 dz new <path>              create a project: a manifest, a hello world, a test
 dz new --agent <path>      the same, with the files that tell a coding agent the language
 dz agent init [path]       add those files to a project, overwriting none
-dz run [path]              build the project and execute it
+dz run [path] [-- args]    build the project and execute it, giving it `args`
 dz build [path]            generate C and compile it
 dz c [path]                generate C only, no compilation
 dz test [path] [filter]    build the project's #[test] functions and run them
@@ -95,8 +95,8 @@ dz hir [path]              check, and print the typed tree
 dz lex <file.dz>           print the token stream
 dz parse <file.dz>         print the syntax tree
 dz expand <file.dz>        print the file with every macro invocation expanded (§12.6)
-dz fmt [file.dz...]        format in place: the files given, or the project in this folder
-dz explain [code]          what a diagnostic means, with a wrong and a right program
+dz fmt [path...]           format in place: the files and projects given, or the project here
+dz explain [code...]       what a diagnostic means, with a wrong and a right program
 dz profile <file.json>     a --profile run's report, as text (§16.7)
 dz api [name]              signatures and comments of std, the dependencies and the project
 dz bind <key>              a binding for a C library the project imports: a first draft, or

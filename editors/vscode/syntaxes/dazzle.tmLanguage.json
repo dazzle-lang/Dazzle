@@ -22,7 +22,7 @@
   "repository": {
     "comments": {
       "patterns": [
-        { "name": "comment.line.documentation.dazzle", "match": "///.*$" },
+        { "name": "comment.line.documentation.dazzle", "match": "///(?!/).*$" },
         { "name": "comment.line.double-slash.dazzle", "match": "//.*$" },
         { "include": "#block-comment" }
       ]
@@ -135,9 +135,9 @@
     },
     "numbers": {
       "patterns": [
-        { "name": "constant.numeric.hex.dazzle", "match": "\\b0x[0-9A-Fa-f_]+(?:[iu](?:8|16|32|64|size))?\\b" },
-        { "name": "constant.numeric.octal.dazzle", "match": "\\b0o[0-7_]+(?:[iu](?:8|16|32|64|size))?\\b" },
-        { "name": "constant.numeric.binary.dazzle", "match": "\\b0b[01_]+(?:[iu](?:8|16|32|64|size))?\\b" },
+        { "name": "constant.numeric.hex.dazzle", "match": "\\b0[xX][0-9A-Fa-f_]+(?:[iu](?:8|16|32|64|size))?\\b" },
+        { "name": "constant.numeric.octal.dazzle", "match": "\\b0[oO][0-7_]+(?:[iu](?:8|16|32|64|size))?\\b" },
+        { "name": "constant.numeric.binary.dazzle", "match": "\\b0[bB][01_]+(?:[iu](?:8|16|32|64|size))?\\b" },
         {
           "name": "constant.numeric.float.dazzle",
           "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?|[eE][+-]?[0-9_]+)(?:f32|f64|f)?\\b"
@@ -229,7 +229,7 @@
         { "name": "storage.modifier.dazzle", "match": "\\bview(?=\\s+(?:struct|type)\\b|\\s+[A-Za-z_]\\w*\\s*[:,>])" },
         { "name": "constant.language.dazzle", "match": "\\b(?:true|false|null|none)\\b" },
         { "name": "variable.language.self.dazzle", "match": "\\bself\\b" },
-        { "name": "keyword.other.reserved.dazzle", "comment": "`move` is reserved: values move by default, and `move(x)` is an error (D-0106).", "match": "\\b(?:async|await|where|yield|comptime|move)\\b" }
+        { "name": "keyword.other.reserved.dazzle", "comment": "`move` is reserved: values move by default, and `move(x)` is an error (D-0106).", "match": "\\b(?:async|await|where|yield|comptime|collect|try|final|match|catch|throw|move)\\b" }
       ]
     },
     "types": {

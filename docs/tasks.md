@@ -474,7 +474,7 @@ milestones' open tasks come after.
 - **[T-0766](tasks/T-0766-cmake-or-source-recipe-may-name.md)** A CMake or source recipe may name prebuilt libraries per target, used when the toolchain matches · feature, interop
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (7 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (6 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
@@ -482,7 +482,6 @@ milestones' open tasks come after.
 - **[T-0656](tasks/T-0656-signature-help-inside-macro-invocation-pattern.md)** "Signature help inside a macro invocation: the pattern, with the part the cursor is in" · feature, editor
 - **[T-0725](tasks/T-0725-editor-completes-call-parameter-names-name.md)** "The editor completes a call's parameter names, name: …" · feature, lsp
 - **[T-0781](tasks/T-0781-fetched-library-read-only-editor-lists.md)** A fetched library is read-only, and the editor lists the project's libraries · feature, lsp
-- **[T-0870](tasks/T-0870-smaller-editor-tool-faults.md)** Smaller editor and tool faults · bug, lsp
 
 ## M10 — Macros (4 open)
 

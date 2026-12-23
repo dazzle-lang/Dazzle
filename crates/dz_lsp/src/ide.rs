@@ -4112,6 +4112,15 @@ pub fn signature_help(a: &Analysis, file: FileId, offset: u32) -> Option<Signatu
                     return Some(Signature::new(head, commas, &docs));
                 }
             }
+            // A local holding a function has its type for a signature. No declaration is its
+            // own: the nearest one is the function the local is in, which was shown instead.
+            if let Ref::Local(b, l) = &r {
+                let ty = type_name_in_file(q.res, file, &b.local(*l).ty);
+                let shown = ty.strip_prefix("view ").unwrap_or(&ty);
+                return shown
+                    .starts_with("fn(")
+                    .then(|| Signature::new(format!("{}: {ty}", b.local(*l).name), commas, ""));
+            }
             let (f, s) = q.definition(&r)?;
             q.decl_at(f, s)?
         }
