@@ -1602,7 +1602,7 @@ static size_t dz_shortest_fixed(double value, bool single, char* buf, size_t cap
 
 #undef DZ_PUT
 
-#if defined(__TINYC__) && defined(_WIN32)
+#if defined(_WIN32)
 // `%.*f` as glibc and Windows' Universal CRT print it: the double's exact decimal value,
 // rounded half to even. TCC links Windows' own `msvcrt.dll`, whose `printf` gives 17
 // significant digits then zeros and rounds an exact half away from zero ("{:.0}" of 2.5
@@ -1720,12 +1720,14 @@ static size_t dz_exact_parts(bool negative, uint64_t m, int e, int32_t precision
     return n < room ? n : room;
 }
 
+#if defined(__TINYC__)
 static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t cap) {
     uint64_t m;
     int e;
     dz_double_parts(value, &m, &e);
     return dz_exact_parts(signbit(value) != 0, m, e, precision, buf, cap);
 }
+#endif
 #endif
 
 size_t dz_native_format_float(double value, int32_t precision, bool single, struct sl_u8 out) {
@@ -2319,10 +2321,25 @@ static int dz_decimal_compare(const uint8_t* a, size_t an, const uint8_t* b, siz
     }
 }
 
-#if defined(__TINYC__) && defined(_WIN32)
-// The nearest double to a decimal, from one beside it: `msvcrt.dll`'s `strtod` reads 17 digits and
-// drops the rest, so it may be the next one that is nearest. The text is held against the exact
-// middle on each side, and one just there goes to the even double.
+#if defined(_WIN32)
+// Whether `strtod` may be one double off for this decimal. `msvcrt.dll`'s, which TCC links, reads 17
+// digits and drops the rest; the Universal CRT rounds some exact middles to the odd double, all of
+// them 22 digits or longer (T-0978).
+static bool dz_strtod_may_miss(const uint8_t* p, size_t len) {
+#if defined(__TINYC__)
+    (void)p;
+    return len != 0;
+#else
+    size_t digits = 0;
+    for (size_t i = 0; i < len && p[i] != 'e' && p[i] != 'E'; ++i) {
+        if (p[i] >= '0' && p[i] <= '9' && (digits != 0 || p[i] != '0')) { ++digits; }
+    }
+    return digits > 19;
+#endif
+}
+
+// The nearest double to a decimal, from one beside it. The text is held against the exact middle on
+// each side, and one just there goes to the even double.
 static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
     char middle[1500];
     double v = isinf(beside) ? 1.7976931348623157e308 : fabs(beside);
@@ -2350,7 +2367,8 @@ static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
         }
         break;
     }
-    return signbit(beside) ? -v : v;
+    // The text's sign, which `msvcrt.dll` loses with a number too small for a double (T-0978).
+    return p[0] == '-' ? -v : v;
 }
 #endif
 
@@ -2383,8 +2401,10 @@ struct opt_f64 dz_native_text_parse_f64(dz_str text) {
     buf[n] = 0;
     char* end = NULL;
     double v = strtod(buf, &end);
-#if defined(__TINYC__) && defined(_WIN32)
-    if (end == buf + n) { v = dz_nearest_double(text.ptr, text.len, v); }
+#if defined(_WIN32)
+    if (end == buf + n && dz_strtod_may_miss(text.ptr, text.len)) {
+        v = dz_nearest_double(text.ptr, text.len, v);
+    }
 #endif
     o.has = end == buf + n && !isinf(v);
     o.value = o.has ? v : 0.0;
