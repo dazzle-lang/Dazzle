@@ -345,7 +345,7 @@ pub trait Text {
 
     /// The whole text as a float: `1.5`, `-3`, `2.5e-3`, `.5`. Only digits, a sign, a point
     /// and an exponent: no spaces, no `inf` or `nan`, no hex.
-    /// @return the value, or `none` for anything else
+    /// @return the nearest `f64`, or `none` for anything else and for one past what an `f64` holds
     fn parse_f64(&self) -> f64? {
         let t = self.text()
         if !is_decimal_number(t) {
@@ -354,9 +354,13 @@ pub trait Text {
         return text_parse_f64(t)
     }
 
+    /// As `parse_f64`, and the nearest `f32`: not the nearest `f64` rounded again.
     fn parse_f32(&self) -> f32? {
-        let v = self.parse_f64() or return none
-        return v as f32
+        let t = self.text()
+        if !is_decimal_number(t) {
+            return none
+        }
+        return text_parse_f32(t)
     }
 }
 
@@ -721,3 +725,4 @@ fn is_decimal_number(t: &str) -> bool {
 /// The C library's conversion, which rounds correctly; the text has been checked to be a
 /// plain decimal number first.
 extern fn text_parse_f64(text: &str) -> f64?
+extern fn text_parse_f32(text: &str) -> f32?

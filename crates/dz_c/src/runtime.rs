@@ -1638,13 +1638,17 @@ static size_t dz_big_digits(const dz_big* b, size_t width, char* out) {
     return zeros + n;
 }
 
-static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t cap) {
+// A double as m·2^e, its sign apart.
+static void dz_double_parts(double value, uint64_t* m, int* e) {
     uint64_t bits;
     memcpy(&bits, &value, sizeof bits);
-    const bool negative = (bits >> 63) != 0;
     const int biased = (int)((bits >> 52) & 0x7ff);
-    const uint64_t m = (bits & 0xfffffffffffffull) | (biased ? 1ull << 52 : 0);
-    const int e = (biased ? biased : 1) - 1075;
+    *m = (bits & 0xfffffffffffffull) | (biased ? 1ull << 52 : 0);
+    *e = (biased ? biased : 1) - 1075;
+}
+
+// m·2^e, `m` below 2^55 and `e` from -1076.
+static size_t dz_exact_parts(bool negative, uint64_t m, int e, int32_t precision, char* buf, size_t cap) {
     // The integer part's digits, then the fraction's, with one in front for a carry.
     char* digits = (char*)malloc(820 + 1080 + (size_t)precision);
     if (digits == NULL) { abort(); }
@@ -1701,6 +1705,13 @@ static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t 
     buf[n < room ? n : room] = '\0';
     return n < room ? n : room;
 }
+
+static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t cap) {
+    uint64_t m;
+    int e;
+    dz_double_parts(value, &m, &e);
+    return dz_exact_parts(signbit(value) != 0, m, e, precision, buf, cap);
+}
 #endif
 
 size_t dz_native_format_float(double value, int32_t precision, bool single, struct sl_u8 out) {
@@ -1718,7 +1729,18 @@ size_t dz_native_format_float(double value, int32_t precision, bool single, stru
 #else
     const int k = snprintf(buf, out.len, "%.*f", (int)precision, value);
     if (k < 0) { return 0; }
-    return (size_t)k < out.len ? (size_t)k : out.len - 1;
+    size_t n = (size_t)k < out.len ? (size_t)k : out.len - 1;
+    // C writes the point of its locale, `3,14` once a library has called `setlocale`.
+    size_t at = 0;
+    while (at < n && (buf[at] == '-' || (buf[at] >= '0' && buf[at] <= '9'))) { ++at; }
+    if (at < n && buf[at] != '.') {
+        size_t after = at;
+        while (after < n && !(buf[after] >= '0' && buf[after] <= '9')) { ++after; }
+        buf[at] = '.';
+        memmove(buf + at + 1, buf + after, n - after);
+        n -= after - at - 1;
+    }
+    return n;
 #endif
 }
 
@@ -1763,6 +1785,7 @@ enum { IO_OK = 0, IO_NOT_FOUND = 1, IO_PERMISSION_DENIED = 2, IO_ALREADY_EXISTS 
 // same types across the two files (C11 6.2.7), as `sl_u8` is.
 struct opt_str { bool has; dz_str value; };
 struct opt_f64 { bool has; double value; };
+struct opt_f32 { bool has; float value; };
 
 static struct opt_str dz_some_str(dz_str v) { struct opt_str o; o.has = true; o.value = v; return o; }
 static struct opt_str dz_no_str(void) { struct opt_str o; memset(&o, 0, sizeof o); return o; }
@@ -2221,8 +2244,88 @@ static bool dz_parse_f64_fast(const uint8_t* p, size_t len, double* out) {
     return true;
 }
 
-// `strtod` on the whole text, which must all be taken: as the C++ shim falls back to, so the
-// two read the same numbers.
+// Where the first digit of a decimal that is not zero is, and the power of ten it counts;
+// `false` for a zero.
+static bool dz_decimal_top(const uint8_t* p, size_t len, size_t* first, long* power) {
+    size_t digits = 0, before = 0;
+    bool found = false, point = false;
+    size_t i = 0;
+    long top = 0;
+    for (; i < len && p[i] != 'e' && p[i] != 'E'; ++i) {
+        if (p[i] == '.') { point = true; before = digits; continue; }
+        if (p[i] < '0' || p[i] > '9') { continue; }  // The sign.
+        if (!found && p[i] != '0') { found = true; *first = i; top = (long)digits; }
+        ++digits;
+    }
+    if (!point) { before = digits; }
+    long e = 0;
+    if (i < len) {
+        const bool down = p[++i] == '-';
+        if (down || p[i] == '+') { ++i; }
+        for (; i < len; ++i) {
+            if (e < 100000000) { e = e * 10 + (p[i] - '0'); }
+        }
+        if (down) { e = -e; }
+    }
+    *power = (long)before - 1 - top + e;
+    return found;
+}
+
+// The magnitudes of two decimals compared, digit by digit: -1, 0 or 1.
+static int dz_decimal_compare(const uint8_t* a, size_t an, const uint8_t* b, size_t bn) {
+    size_t i = 0, j = 0;
+    long pa = 0, pb = 0;
+    const bool some_a = dz_decimal_top(a, an, &i, &pa), some_b = dz_decimal_top(b, bn, &j, &pb);
+    if (!some_a || !some_b) { return (int)some_a - (int)some_b; }
+    if (pa != pb) { return pa < pb ? -1 : 1; }
+    for (;;) {
+        if (i < an && a[i] == '.') { ++i; }
+        if (j < bn && b[j] == '.') { ++j; }
+        const bool more_a = i < an && a[i] >= '0' && a[i] <= '9';
+        const bool more_b = j < bn && b[j] >= '0' && b[j] <= '9';
+        if (!more_a && !more_b) { return 0; }
+        const uint8_t x = more_a ? a[i++] : '0', y = more_b ? b[j++] : '0';
+        if (x != y) { return x < y ? -1 : 1; }
+    }
+}
+
+#if defined(__TINYC__) && defined(_WIN32)
+// The nearest double to a decimal, from one beside it: `msvcrt.dll`'s `strtod` reads 17 digits and
+// drops the rest, so it may be the next one that is nearest. The text is held against the exact
+// middle on each side, and one just there goes to the even double.
+static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
+    char middle[1500];
+    double v = isinf(beside) ? 1.7976931348623157e308 : fabs(beside);
+    for (int tries = 0; tries < 4; ++tries) {
+        uint64_t m;
+        int e;
+        dz_double_parts(v, &m, &e);
+        size_t n = dz_exact_parts(false, 2 * m + 1, e - 1, e < 1 ? 1 - e : 0, middle, sizeof middle);
+        int side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
+        if (side > 0 || (side == 0 && (m & 1))) {
+            v = nextafter(v, INFINITY);
+            if (isinf(v)) { break; }
+            continue;
+        }
+        if (m == 0) { break; }
+        // Below a power of two the doubles are twice as close.
+        const bool power = m == 1ull << 52 && e > -1074;
+        const uint64_t half = power ? 4 * m - 1 : 2 * m - 1;
+        const int he = power ? e - 2 : e - 1;
+        n = dz_exact_parts(false, half, he, he < 0 ? -he : 0, middle, sizeof middle);
+        side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
+        if (side < 0 || (side == 0 && (m & 1))) {
+            v = nextafter(v, 0.0);
+            continue;
+        }
+        break;
+    }
+    return signbit(beside) ? -v : v;
+}
+#endif
+
+// `strtod` on the whole text, which must all be taken. Past what an `f64` holds is `none`
+// (spec §14.4), where `strtod` says infinity.
 struct opt_f64 dz_native_text_parse_f64(dz_str text) {
     struct opt_f64 o;
     memset(&o, 0, sizeof o);
@@ -2230,16 +2333,61 @@ struct opt_f64 dz_native_text_parse_f64(dz_str text) {
         o.has = true;
         return o;
     }
+    // `strtod` reads the point of C's locale, which is what it writes between these two digits.
+    char point[16];
+    const int written = snprintf(point, sizeof point, "%.1f", 1.5);
+    const size_t point_len = written > 2 && written < 16 ? (size_t)written - 2 : 1;
     char small[128];
-    char* buf = text.len < sizeof small ? small : (char*)malloc(text.len + 1);
+    const size_t cap = text.len + point_len + 1;
+    char* buf = cap <= sizeof small ? small : (char*)malloc(cap);
     if (buf == NULL) { return o; }
-    if (text.len > 0) { memcpy(buf, text.ptr, text.len); }
-    buf[text.len] = 0;
+    size_t n = 0;
+    for (size_t i = 0; i < text.len; ++i) {
+        if (text.ptr[i] == '.' && n + point_len + (text.len - i) <= cap) {
+            memcpy(buf + n, point + 1, point_len);
+            n += point_len;
+        } else {
+            buf[n++] = (char)text.ptr[i];
+        }
+    }
+    buf[n] = 0;
     char* end = NULL;
-    const double v = strtod(buf, &end);
-    o.has = end == buf + text.len;
+    double v = strtod(buf, &end);
+#if defined(__TINYC__) && defined(_WIN32)
+    if (end == buf + n) { v = dz_nearest_double(text.ptr, text.len, v); }
+#endif
+    o.has = end == buf + n && !isinf(v);
     o.value = o.has ? v : 0.0;
     if (buf != small) { free(buf); }
+    return o;
+}
+
+static double dz_f32_wide(float f) { return isinf(f) ? (f < 0 ? -0x1p128 : 0x1p128) : (double)f; }
+
+// The nearest `f32`. The nearest `f64` rounded again is that one, unless the `f64` is exactly
+// halfway between two `f32`s: which side the text was on is lost, and it is asked of the text.
+// Not `strtof`, which rounds twice itself where TCC links `msvcrt.dll` (`tools/tcc`).
+struct opt_f32 dz_native_text_parse_f32(dz_str text) {
+    struct opt_f32 o;
+    memset(&o, 0, sizeof o);
+    const struct opt_f64 wide = dz_native_text_parse_f64(text);
+    if (!wide.has) { return o; }
+    const double v = wide.value;
+    float f = (float)v;
+    if (dz_f32_wide(f) != v) {
+        const float g = nextafterf(f, v > dz_f32_wide(f) ? INFINITY : -INFINITY);
+        if ((dz_f32_wide(f) + dz_f32_wide(g)) / 2 == v) {
+            uint8_t exact[256];
+            const struct sl_u8 out = {exact, sizeof exact};
+            // An `f32`'s halves have 150 digits after the point at most.
+            const size_t n = dz_native_format_float(v, 160, false, out);
+            const int side = dz_decimal_compare(text.ptr, text.len, exact, n);
+            const bool f_is_less = fabs(dz_f32_wide(f)) < fabs(dz_f32_wide(g));
+            if (side != 0 && (side < 0) != f_is_less) { f = g; }
+        }
+    }
+    o.has = !isinf(f);
+    o.value = o.has ? f : 0.0f;
     return o;
 }
 
@@ -3809,6 +3957,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "dir_next" => "struct opt_str dz_native_dir_next(size_t handle);",
         "dir_close" => "void dz_native_dir_close(size_t handle);",
         "text_parse_f64" => "struct opt_f64 dz_native_text_parse_f64(dz_str text);",
+        "text_parse_f32" => "struct opt_f32 dz_native_text_parse_f32(dz_str text);",
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
         "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "void dz_native_process_exit(int32_t code);",

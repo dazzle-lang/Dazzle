@@ -31292,15 +31292,19 @@ body method Text::parse_f64 -> f64?
 body method Text::parse_f32 -> f32?
   param _0 self: Text
   block
-    let _1 v: f64
-      or: f64
-        call-method Text::parse_f64: f64?
-          local _0 self: Text
+    let _1 t: &str
+      call-method Text::text: &str
+        local _0 self: Text
+    if: void
+      unary !: bool
+        call is_decimal_number: bool
+          local _1 t: &str
+      block
         return: !
           none: f32?
     return: !
-      cast: f32
-        local _1 v: f64
+      call text_parse_f32: f32?
+        local _1 t: &str
 body fn cut_bytes_failed -> const &str
   param _0 from: usize
   param _1 to: usize
@@ -32315,6 +32319,10 @@ body fn is_decimal_number -> bool
         len: usize
           local _1 b: &[]u8
 body fn text_parse_f64 -> f64?
+  param _0 text: &str
+  block
+    (empty)
+body fn text_parse_f32 -> f32?
   param _0 text: &str
   block
     (empty)
