@@ -248,8 +248,28 @@ impl Body<'_, '_> {
 /// An integer literal that nothing typed is an `i32` (spec §2.5), and must fit one, as a
 /// literal given any other type must fit it: `let d = 3000000000` wrapped silently (T-0571).
 /// Asked once its body is finished, since a later use may still type the literal (T-0475).
-pub(super) fn report_untyped_past_default(cx: &mut Ctx, hir: &crate::build::BodyBuilder) {
+///
+/// And a float literal its type holds only as infinity, `let x: f32 = 1e40` (T-0831).
+pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBuilder) {
     let file = cx.file;
+    for (span, ty) in hir.floats_past_type() {
+        let (name, max) = match ty {
+            ty::FloatTy::F32 => ("f32", "3.4028235e38"),
+            ty::FloatTy::F64 => ("f64", "1.7976931348623157e308"),
+        };
+        let text = cx
+            .map
+            .try_get(file)
+            .and_then(|f| f.text().get(span.start as usize..span.end as usize).map(str::to_owned));
+        let shown = text.map_or("this number".to_owned(), |t| format!("`{t}`"));
+        cx.error_help(
+            codes::LITERAL_OUT_OF_RANGE,
+            span,
+            format!("{shown} does not fit in `{name}`"),
+            format!("outside the range of `{name}`"),
+            format!("the largest value an `{name}` holds is {max} (spec §2.5)"),
+        );
+    }
     for (span, v) in hir.untyped_past_default() {
         // A literal another error is about already, a `return 5000000000` where nothing is
         // returned, gets no second one (invariant 6).

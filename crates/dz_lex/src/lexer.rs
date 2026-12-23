@@ -737,6 +737,19 @@ impl<'a> Lexer<'a> {
                         "invalid `\\u` escape",
                         "expected one to six hex digits followed by `}`",
                     );
+                    return;
+                }
+                // It was read as U+FFFD, silently (T-0831).
+                let hex = &self.src[digits_start..digits_start + digits];
+                if u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).is_none() {
+                    self.error_with_help(
+                        codes::UNKNOWN_ESCAPE,
+                        Span::new(bs, self.pos),
+                        format!("`\\u{{{hex}}}` is not a character"),
+                        "no such character",
+                        "a character is U+0000 to U+10FFFF, and none of the surrogates U+D800 to \
+                         U+DFFF (spec §5.1)",
+                    );
                 }
             }
             Some(c) => {

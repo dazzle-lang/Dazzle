@@ -484,6 +484,17 @@ fn check_owns_are_released(cx: &mut Ctx, sym: SymbolId) {
     );
 }
 
+/// Whether `e` is a whole number, with a `-` or without, past what any integer type holds.
+fn past_any_integer(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(text) => {
+            crate::int_literal_has_digits(text) && crate::parse_int_literal(text).is_none()
+        }
+        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => past_any_integer(operand),
+        _ => false,
+    }
+}
+
 fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
     let Some(sym) = cx.symbol_of(it) else { return };
     let backing = match cx.table.get(sym) {
@@ -491,9 +502,42 @@ fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
         _ => IntTy::I32,
     };
     let (lo, hi) = backing.range(cx.ws.target.pointer_bits());
+    // What the next variant is with no `= n`: one more than the one before (spec §7.4), or
+    // `None` after one whose value was an error.
+    let mut next = Some(0i128);
     for v in &e.variants {
-        let Some(value) = &v.value else { continue };
-        let Some(n) = const_int_literal(value) else {
+        let Some(value) = &v.value else {
+            if let Some(n) = next.filter(|n| *n > hi) {
+                let (name, shown) = (backing.name(), &v.name.name);
+                cx.error_help(
+                    codes::LITERAL_OUT_OF_RANGE,
+                    v.name.span,
+                    format!("`{shown}` is {n}, which does not fit in `{name}`"),
+                    format!("one more than the one before, outside the range of `{name}`"),
+                    format!(
+                        "valid values are {lo} to {hi}: give `{shown}` a value of its own, or \
+                         the enum a wider type (spec §7.4)"
+                    ),
+                );
+                next = None;
+            }
+            next = next.map(|n| n + 1);
+            continue;
+        };
+        let written = const_int_literal(value);
+        next = written.filter(|n| (lo..=hi).contains(n)).map(|n| n + 1);
+        if written.is_none() && past_any_integer(value) {
+            let name = backing.name();
+            cx.error_help(
+                codes::LITERAL_OUT_OF_RANGE,
+                value.span,
+                format!("this value does not fit in `{name}`"),
+                format!("outside the range of `{name}`"),
+                format!("valid values are {lo} to {hi}"),
+            );
+            continue;
+        }
+        let Some(n) = written else {
             cx.error_help(
                 codes::TYPE_MISMATCH,
                 value.span,

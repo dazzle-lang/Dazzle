@@ -1,0 +1,24 @@
+// expect: DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502, DZ0502
+//
+// A number no type holds is refused, never changed (spec §2.5, T-0831): one past every integer
+// was read as 0, and one past a float as infinity.
+
+struct Reading {
+    pub level: f32 = 1e39
+}
+
+fn half(x: f32) -> f32 {
+    return x * 0.5
+}
+
+fn main() {
+    let a: u64 = 340282366920938463463374607431768211456
+    let b = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_F
+    let c: f32 = 1e40
+    let d = 1e999
+    let e = -4e38f
+    let f = half(3.5e38)
+    let g: i64 = -340282366920938463463374607431768211456
+    let r = Reading{}
+    println!("{} {} {} {} {} {} {} {}", a, b, c, d, e, f, g, r.level)
+}

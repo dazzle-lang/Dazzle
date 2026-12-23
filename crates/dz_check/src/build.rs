@@ -5,7 +5,7 @@
 //! could disagree. This module is only the arenas and the push helpers; the decisions live
 //! in `check.rs` next to the rule each one enforces.
 
-use dz_hir::ty::Ty;
+use dz_hir::ty::{FloatTy, Ty};
 use dz_hir::{self as hir, BlockId, BodyOwner, ExprId, LocalId, LocalKind, StmtId};
 use dz_span::{FileId, Span};
 
@@ -342,6 +342,19 @@ impl BodyBuilder {
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
         self.arg_orders.retain(|(args, _)| args.iter().all(|e| e.index() < mark.exprs));
         self.labels.retain(|(arg, _)| arg.index() < mark.exprs);
+    }
+
+    /// The float literals whose type holds them only as infinity: each one's span and type.
+    pub(crate) fn floats_past_type(&self) -> Vec<(Span, FloatTy)> {
+        let past = |e: &hir::Expr| {
+            let hir::ExprKind::Float(v) = e.kind else { return None };
+            match e.ty {
+                Ty::Float(FloatTy::F32) => (v as f32).is_infinite().then_some(FloatTy::F32),
+                Ty::Float(FloatTy::F64) | Ty::FloatLit => v.is_infinite().then_some(FloatTy::F64),
+                _ => None,
+            }
+        };
+        self.exprs.iter().filter_map(|e| past(e).map(|t| (e.span, t))).collect()
     }
 
     /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose

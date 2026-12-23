@@ -123,19 +123,35 @@ impl Body<'_, '_> {
     pub(super) fn expr_inner(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
         match &e.kind {
             ExprKind::Int(text) => {
-                let value = parse_int_literal(text).unwrap_or(0);
                 let mut ty = Ty::IntLit;
                 // A suffix types the literal whatever the context wants; a context that wants
                 // something else reports a mismatch where it is checked (spec §2.5).
                 let suffix = crate::literal_suffix_type(text);
-                if let Some(Ty::Float(f)) = suffix {
-                    return self.mk(e, Ty::Float(f), hir::ExprKind::Float(value as f64));
-                }
                 let context = match suffix {
                     Some(t) => Some(t),
                     None => expected.map(|t| self.subst(t)),
                 };
-                if let (Some(exp), Some(v)) = (context, parse_int_literal(text)) {
+                // Past what an `i128` holds, which a float may still hold (T-0831).
+                let Some(value) = parse_int_literal(text) else {
+                    if let Some(Ty::Float(f)) = context {
+                        let value = crate::int_literal_as_float(text);
+                        return self.mk(e, Ty::Float(f), hir::ExprKind::Float(value));
+                    }
+                    // `0x` with no digits is the lexer's mistake, reported there.
+                    if crate::int_literal_has_digits(text) {
+                        self.cx.error_help(
+                            codes::LITERAL_OUT_OF_RANGE,
+                            e.span,
+                            format!("`{text}` does not fit in any integer type"),
+                            "too large",
+                            "the largest value an integer holds is a `u64`'s, \
+                             18446744073709551615 (spec §5.1)",
+                        );
+                    }
+                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                };
+                if let Some(exp) = context {
+                    let v = value;
                     if let Ty::Int(i) = exp {
                         let (lo, hi) = i.range(self.cx.ws.target.pointer_bits());
                         if v < lo || v > hi {

@@ -1,0 +1,28 @@
+// expect: DZ0502, DZ0502, DZ0502
+//
+// A variant with no `= n` is one more than the one before, which its type may not hold (spec
+// §7.4, T-0831): `B` was 0 and `Low`, and equal to neither. Only the first is said of a run.
+
+enum Level : u8 {
+    Zero = 0
+    Top = 255
+    B
+    C
+}
+
+enum Small : i8 {
+    Top = 127
+    Over
+    Low = -128
+    Next
+}
+
+enum Huge : u64 {
+    A = 340282366920938463463374607431768211456
+    B
+}
+
+fn main() {
+    println!("{} {}", Level::B == Level::Zero, Small::Next == Small::Low)
+    println!("{}", Huge::B == Huge::A)
+}

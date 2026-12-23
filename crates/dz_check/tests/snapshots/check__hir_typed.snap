@@ -33051,6 +33051,170 @@ body fn referenced_literals -> usize
             array: [2]u16
               int 3: u16
               int 4: u16
+body fn at_the_limits -> void
+  block
+    let _0 whole: u64
+      int 18446744073709551615: u64
+    let _1 low: i64
+      int -9223372036854775808: i64
+    let _2 single: f32
+      float 340282350000000000000000000000000000000: f32
+    let _3 double: f64
+      float 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000: f64
+    let _4 from_whole: f64
+      float 340282366920938500000000000000000000000: f64
+    let _5 from_hex: f64
+      float 340282366920938500000000000000000000000: f64
+    let _6 small: f32
+      float 0.000000000000000000000000000000000000000000000000000000000001: f32
+    let _7 edges: &str
+      str "\u{d7ff}\u{e000}\u{10ffff}": &str
+    formatted: void
+      bind _8 arg·
+        ref: &u64
+          local _0 whole: u64
+      bind _9 arg·
+        ref: &i64
+          local _1 low: i64
+      bind _10 arg·
+        ref: &f32
+          local _2 single: f32
+      bind _11 arg·
+        ref: &f64
+          local _3 double: f64
+      bind _12 arg·
+        ref: &&str
+          local _7 edges: &str
+      block
+        let _13 fmt·: Formatter
+          call-assoc Formatter::stream: Formatter
+            int 0: i32
+        call-method Formatter::begin_arg: void
+          local _13 fmt·: Formatter
+          str "": &str
+          str "": &str
+        call-method Format::format: void
+          deref: u64
+            local _8 arg·: &u64
+          ref mut: &mut Formatter
+            local _13 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _13 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: i64
+            local _9 arg·: &i64
+          ref mut: &mut Formatter
+            local _13 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _13 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: f32
+            local _10 arg·: &f32
+          ref mut: &mut Formatter
+            local _13 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _13 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: f64
+            local _11 arg·: &f64
+          ref mut: &mut Formatter
+            local _13 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _13 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: &str
+            local _12 arg·: &&str
+          ref mut: &mut Formatter
+            local _13 fmt·: Formatter
+        call-method Formatter::finish: void
+          local _13 fmt·: Formatter
+          str "\n": &str
+    formatted: void
+      bind _14 arg·
+        ref: &f64
+          local _4 from_whole: f64
+      bind _15 arg·
+        ref: &f64
+          local _5 from_hex: f64
+      bind _16 arg·
+        ref: &f32
+          local _6 small: f32
+      block
+        let _17 fmt·: Formatter
+          call-assoc Formatter::stream: Formatter
+            int 0: i32
+        call-method Formatter::begin_arg: void
+          local _17 fmt·: Formatter
+          str "": &str
+          str "": &str
+        call-method Format::format: void
+          deref: f64
+            local _14 arg·: &f64
+          ref mut: &mut Formatter
+            local _17 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _17 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: f64
+            local _15 arg·: &f64
+          ref mut: &mut Formatter
+            local _17 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _17 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: f32
+            local _16 arg·: &f32
+          ref mut: &mut Formatter
+            local _17 fmt·: Formatter
+        call-method Formatter::finish: void
+          local _17 fmt·: Formatter
+          str "\n": &str
+    formatted: void
+      bind _18 arg·
+        ref: &u8
+          cast: u8
+            enum-variant Last#2: Last
+      bind _19 arg·
+        ref: &i8
+          cast: i8
+            enum-variant Lowest#1: Lowest
+      block
+        let _20 fmt·: Formatter
+          call-assoc Formatter::stream: Formatter
+            int 0: i32
+        call-method Formatter::begin_arg: void
+          local _20 fmt·: Formatter
+          str "": &str
+          str "": &str
+        call-method Format::format: void
+          deref: u8
+            local _18 arg·: &u8
+          ref mut: &mut Formatter
+            local _20 fmt·: Formatter
+        call-method Formatter::begin_arg: void
+          local _20 fmt·: Formatter
+          str " ": &str
+          str "": &str
+        call-method Format::format: void
+          deref: i8
+            local _19 arg·: &i8
+          ref mut: &mut Formatter
+            local _20 fmt·: Formatter
+        call-method Formatter::finish: void
+          local _20 fmt·: Formatter
+          str "\n": &str
 body const GREETING -> void
   block
     intrinsic #load: &str

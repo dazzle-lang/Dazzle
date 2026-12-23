@@ -450,10 +450,9 @@ milestones' open tasks come after.
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 - **[T-0863](tasks/T-0863-project-whose-path-holds-or-does.md)** A project whose path holds `[`, `]`, `?` or `*` does not load · bug, project
 
-## M3 — Type checker: primitives, structs, functions, enums (6 open)
+## M3 — Type checker: primitives, structs, functions, enums (5 open)
 
 - **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
-- **[T-0831](tasks/T-0831-literals-out-range-are-changed-instead.md)** Literals out of range are changed instead of refused · bug, checker
 - **[T-0835](tasks/T-0835-names-declared-twice-are-accepted.md)** Names declared twice are accepted · bug, checker
 - **[T-0839](tasks/T-0839-names-wrong-kind-pass-check-fail.md)** Names of the wrong kind pass the check and fail in the build · bug, checker
 - **[T-0840](tasks/T-0840-const-b-5-as-i64-passes.md)** `const B = 5 as i64` passes the check and does not build · bug, checker

@@ -55,7 +55,7 @@ use self::format::format_literal;
 use self::function::{default_ctor, has_default_built, warn_saved_references};
 use self::generics::{instantiate_self, pointee, spread, unify, value_params};
 use self::literals::{
-    default_literal, literals_only, report_untyped_past_default, untyped_int, wide_negative,
+    default_literal, literals_only, report_literals_past_type, untyped_int, wide_negative,
 };
 use self::or_clause::fallible_result;
 use self::overloads::literal_shaped;
@@ -538,7 +538,7 @@ impl<'a, 'c> Body<'a, 'c> {
     fn finish(self, root: BlockId) -> Vec<((u32, u32), (Ty, Span))> {
         let retypes = self.literal_retypes();
         let fallible = self.fallible;
-        report_untyped_past_default(self.cx, &self.hir);
+        report_literals_past_type(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
         warn_saved_references(self.cx, &body, &self.ref_copies);
         // Values move by default: the moves the source no longer spells are written into

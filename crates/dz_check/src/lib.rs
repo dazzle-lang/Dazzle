@@ -6047,7 +6047,6 @@ pub(crate) fn const_int_literal(e: &Expr) -> Option<i128> {
     }
 }
 
-/// Parse an integer literal's numeric value, ignoring separators and any type suffix.
 /// The type a number literal's suffix fixes — `5u8` is a `u8`, `1.5f` and `2f32` are `f32`
 /// — or `None` for a literal without one, which stays untyped until its context types it
 /// (spec §2.5). The lexer accepted only these suffixes, and only integer ones after a radix
@@ -6083,7 +6082,8 @@ pub(crate) fn literal_suffix_type(text: &str) -> Option<Ty> {
     }
 }
 
-pub(crate) fn parse_int_literal(text: &str) -> Option<i128> {
+/// An integer literal's digits and their radix, without separators, prefix or type suffix.
+fn int_literal_digits(text: &str) -> (String, u32) {
     let cleaned: String = text.chars().filter(|c| *c != '_').collect();
     let (digits, radix) =
         if let Some(rest) = cleaned.strip_prefix("0x").or(cleaned.strip_prefix("0X")) {
@@ -6095,13 +6095,29 @@ pub(crate) fn parse_int_literal(text: &str) -> Option<i128> {
         } else {
             (cleaned.as_str(), 10)
         };
-    // Strip a trailing type suffix such as `u32`.
-    let end = digits
-        .char_indices()
-        .find(|(_, c)| !c.is_digit(radix) && *c != '_')
-        .map(|(i, _)| i)
-        .unwrap_or(digits.len());
-    i128::from_str_radix(&digits[..end], radix).ok()
+    (digits.chars().take_while(|c| c.is_digit(radix)).collect(), radix)
+}
+
+/// An integer literal's value, or `None` where it is past an `i128`, or has no digits, which
+/// the lexer reported.
+pub(crate) fn parse_int_literal(text: &str) -> Option<i128> {
+    let (digits, radix) = int_literal_digits(text);
+    i128::from_str_radix(&digits, radix).ok()
+}
+
+pub(crate) fn int_literal_has_digits(text: &str) -> bool {
+    !int_literal_digits(text).0.is_empty()
+}
+
+/// The value of an integer literal past an `i128` where a float is wanted, as near as an `f64`
+/// is to it.
+pub(crate) fn int_literal_as_float(text: &str) -> f64 {
+    let (digits, radix) = int_literal_digits(text);
+    if radix == 10 {
+        return digits.parse().unwrap_or(0.0);
+    }
+    let digit = |c: char| c.to_digit(radix).map_or(0.0, f64::from);
+    digits.chars().fold(0.0, |n, c| n * f64::from(radix) + digit(c))
 }
 
 /// Decode a string or character literal into the bytes it denotes: strip the quotes and

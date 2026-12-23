@@ -1,0 +1,27 @@
+// The last value of each type is a literal of it, and a whole number past every integer is
+// still a float's (spec §2.5, §5.1, §7.4, T-0831).
+
+enum Last : u8 {
+    First = 0
+    Before = 254
+    Top
+}
+
+enum Lowest : i8 {
+    Bottom = -128
+    Next
+}
+
+fn at_the_limits() {
+    let whole: u64 = 18446744073709551615
+    let low: i64 = -9223372036854775808
+    let single: f32 = 3.4028235e38
+    let double = 1.7976931348623157e308
+    let from_whole: f64 = 340282366920938463463374607431768211456
+    let from_hex: f64 = 0x1_0000_0000_0000_0000_0000_0000_0000_0000
+    let small: f32 = 1e-60
+    let edges = "\u{D7FF}\u{E000}\u{10FFFF}"
+    println!("{} {} {} {} {}", whole, low, single, double, edges)
+    println!("{} {} {}", from_whole, from_hex, small)
+    println!("{} {}", Last::Top as u8, Lowest::Next as i8)
+}

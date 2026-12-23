@@ -168,7 +168,7 @@ impl Body<'_, '_> {
             own.closure_kills = Some(kills.clone());
         }
         let captured = own.captured.clone();
-        report_untyped_past_default(self.cx, &own);
+        report_literals_past_type(self.cx, &own);
         let mut body = own.finish(root, fallible);
         crate::moves::insert(&mut body, &self.cx.table);
 
