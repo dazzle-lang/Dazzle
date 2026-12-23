@@ -4057,6 +4057,24 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Lowers `e`, whose value goes to `dest`.
     fn value_into(&mut self, e: ExprId, dest: Dest) {
         let ty = self.ty(e).clone();
+        // `(a or b).clone()`: the copy goes there, made from what the `or` gives, which is
+        // dropped as any temporary copied from is (T-0917). A made text's copy is the same
+        // text, so a `format!` is still written where it goes.
+        let copied = self.body.is_clone(e)
+            && self.is_control(e)
+            && !matches!(self.body.expr(e).kind, ExprKind::Formatted { .. })
+            && self.g.copy_glue(&ty).is_some();
+        if copied {
+            let v = if matches!(dest, Dest::Return) { self.returned(e) } else { self.expr(e) };
+            self.put(&dest, v, &ty);
+            return;
+        }
+        self.made_into(e, dest);
+    }
+
+    /// `value_into`, of `e` itself where it is copied too.
+    fn made_into(&mut self, e: ExprId, dest: Dest) {
+        let ty = self.ty(e).clone();
         match &self.body.expr(e).kind {
             ExprKind::Block(b) => self.block_into(*b, dest),
             ExprKind::If { cond, then, else_branch } => {
@@ -5796,7 +5814,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&ty);
                 let name = self.fresh("t");
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
-                self.value_into(e, Dest::Var(name.clone(), ty.clone()));
+                self.made_into(e, Dest::Var(name.clone(), ty.clone()));
                 Expr::raw(name)
             }
             // `or` or `if let` on a `Nullable` handle: the guard is a local of the current

@@ -185,6 +185,14 @@ impl Body<'_, '_> {
         }
         // The read is the receiver's own node: a second node for it would leave the first
         // one built and unreachable, which every pass walking the arena would then meet.
+        //
+        // `a.clone().clone()` copies the copy: one node holds one mark, so the first is given to
+        // the second as the value of a block (T-0917).
+        if self.hir.is_clone(value.id) && !self.cx.table.plain(&ty) {
+            let tail = self.hir.stmt(e.span, hir::StmtKind::Expr(value.id));
+            let block = self.hir.block(e.span, vec![tail]);
+            value = self.hir.expr(e.span, value.ty.clone(), hir::ExprKind::Block(block));
+        }
         self.hir.mark_clone(value.id);
         value
     }

@@ -11,6 +11,6 @@ comparisons: made 7, dropped 7
 1
 == none: made 2, dropped 2
 9
-clone: made 3, dropped 3
+clone: made 5, dropped 5
 true
 an overridden method: made 2, dropped 2

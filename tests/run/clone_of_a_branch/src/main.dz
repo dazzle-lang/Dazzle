@@ -1,0 +1,71 @@
+// `.clone()` of what an `or`, an `if`, a `switch` or a block gives runs the clone the type
+// wrote, wherever the copy goes: a `let`, an argument, a `return`, a list, an assignment. What
+// it was copied from is dropped once (spec §6.3, T-0917).
+pub struct Id {
+    pub n:   i32
+    pub tag: String
+}
+
+impl Clone for Id {
+    fn clone(&mut self, other: &Self) {
+        n = other.n + 100
+        tag = other.tag.clone()
+        println!("copy {}", other.n)
+    }
+}
+
+impl Drop for Id {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+fn make(n: i32) -> Id {
+    return Id{ n: n, tag: String("t") }
+}
+
+fn give() -> Id? {
+    return none
+}
+
+fn ret(c: bool) -> Id {
+    return if c {
+        make(5)
+    } else {
+        make(6)
+    }.clone()
+}
+
+fn take(x: Id) {
+    println!("took {}", x.n)
+}
+
+fn main() {
+    let a = (give() or make(1)).clone()
+    println!("a {}", a.n)
+    let b = if a.n > 5 {
+        make(2)
+    } else {
+        make(3)
+    }.clone()
+    println!("b {}", b.n)
+    let c = switch b.n {
+        case 7 {
+            make(7)
+        }
+        default {
+            make(8)
+        }
+    }.clone()
+    println!("c {}", c.n)
+    take((give() or make(4)).clone())
+    println!("r {}", ret(true).n)
+    let mut l = List<Id>()
+    l.push((give() or make(9)).clone())
+    println!("l {}", l[0].n)
+    let mut d = make(10)
+    d = {
+        make(11)
+    }.clone()
+    println!("d {}", d.n)
+}

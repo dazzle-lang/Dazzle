@@ -134,6 +134,11 @@ impl BodyBuilder {
         self.clones.push(e);
     }
 
+    /// Whether `e` is one already.
+    pub(crate) fn is_clone(&self, e: ExprId) -> bool {
+        self.clones.contains(&e)
+    }
+
     /// Record that `b` was written `unsafe { … }` (spec §5.2).
     pub(crate) fn mark_unsafe(&mut self, b: BlockId) {
         self.unsafe_blocks.push(b);

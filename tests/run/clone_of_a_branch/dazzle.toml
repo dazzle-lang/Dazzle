@@ -1,0 +1,9 @@
+[module]
+name    = "clone_of_a_branch"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
