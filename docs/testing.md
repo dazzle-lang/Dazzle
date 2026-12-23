@@ -172,6 +172,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/library_names` | " | locals and parameters called what C's own functions and types are, `sin`, `floor`, `memcpy`, `size_t`, each used after the local is declared (T-0819); `c_name_clash` does it for an imported library's |
 | `tests/run/arguments_complete` | " | each argument, default and index is complete before the next runs, on every C compiler: calls that write what another argument reads, lifted arguments, defaults given and left out (T-0946, T-0947, T-0948, T-0961) |
 | `tests/run/moved_never_dropped` | " | a value moved out of its place is dropped once, by what took it: a `for` over an array and what a `break` left, bindings, spreads, a thread's arguments; and what `or ignore` ignores is dropped (T-0951, T-0952). A default that is not empty shows a drop of what a move left |
+| `tests/run/branch_lent` | " | a value lent with `&` in a branch's last line, and in a `while`'s condition: alive until the statement is over, dropped once, its memory still there (T-0986, T-0987) |
 | `tests/run/compiler_words` | " | names that are a word to some C compiler or a macro of its headers, `asm`, `typeof`, `environ`, `_Bool`, `__LINE__`, as fields, locals, parameters, functions and methods (T-0954) |
 | `tests/run/quiet_c` | " | correct programs a C compiler warns of, or in MSVC's case refuses, unless told not to: `n >= 0` unsigned, a number too small for an `f32`, a cast zero as a divisor (T-0964, T-0972) |
 | `tests/run/stack_over_aligned` | " | types aligned past 16 bytes, at their alignment on the stack; the bundled TCC hands such a program to another compiler (T-0967) |
@@ -311,7 +312,19 @@ python3 tools/fuzz_parallel.py --cases 600 --seed 7
 
 ## Fuzzing where memory goes, and what is dropped
 
-Three scripts written for the audit of 2026-12-22 (`docs/audit-2026-12-22.md`), which test
+**`tools/fuzz_mix.py`** (T-0984) is the one to run first. It writes programs that mix ordinary features,
+containers, `Rc`, unions, defaults and named arguments, `or`, `defer`, loops, closures, traits and moves, and
+checks them against no model: each value says when it is made and when it is dropped, so what a program
+prints is the order everything ran in. Every C compiler must print the same, every value must be dropped
+once, and AddressSanitizer must find nothing. A function the checker refuses is taken out, and the rest run.
+
+```bash
+cargo build --release -p dz
+python3 tools/fuzz_mix.py --count=50                 # what is installed of the four compilers
+python3 tools/fuzz_mix.py --seed=41 --cut            # one that fails, cut down to what fails
+```
+
+Two scripts written for the audit of 2026-12-22 (`docs/audit-2026-12-22.md`), which test
 what two features do when they meet. Run them after a change to placement, to drops or moves
 in the lowering, or to a container. None is in CI yet: each still fails on bugs the audit
 filed.

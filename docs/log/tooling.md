@@ -4849,3 +4849,16 @@ now built by the system's compiler, as one with its libraries in DLLs already wa
 
 **Nesting** is limited to 1000 deep in the parser (`DZ0225`): the later phases walk the tree by
 calling themselves too, so the limit is where a program can be told what is wrong with it.
+
+## A generator of programs that mix features (T-0984 to T-0987; 2026-12-23)
+
+After two audits by hand, `tools/fuzz_mix.py` does by the thousand what they did: it puts ordinary features
+together and looks at what comes out. It checks against no model, since a model of ownership would be a
+second compiler. Every value says when it is made and when it is dropped, so four C compilers that
+disagree, a value dropped twice or never, or AddressSanitizer are each enough to call a program wrong.
+
+It is written loosely, for two reasons. A generator that wrote only valid programs would need the
+checker's rules, and would share its mistakes; and what should be refused and is not is run too.
+
+It found a crash in `let v = if c { id_of(&make()) } else { 0 }` that was in every release: where the C
+drops a lent value and where its memory goes were each decided by a rule of its own, right on its own.
