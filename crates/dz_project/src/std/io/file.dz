@@ -74,18 +74,30 @@ pub struct File {
     /// The whole file.
     pub fn read_bytes(path: &Path) !-> List<u8> {
         let mut f = File::open(path, .Read) or return
-        let size = f.size() or return
+        // A first guess at how much there is, and no more: a pipe has no size, and a file the
+        // system makes up as it is read, as `/proc/self/status`, says 0.
+        let size = f.size() or 0
         let mut bytes = List<u8>(size as usize)
         bytes.resize(size as usize)
         let mut got: usize = 0
         while got < bytes.len() {
             let n = f.read(bytes.as_mut_slice()[got..]) or return
             if n == 0 {
-                break
+                bytes.truncate(got)
+                return bytes
             }
             got += n
         }
-        bytes.truncate(got)
+        let mut more: [512]u8
+        loop {
+            let n = f.read(more[..]) or return
+            if n == 0 {
+                break
+            }
+            for b in more[..n] {
+                bytes.push(b)
+            }
+        }
         return bytes
     }
 

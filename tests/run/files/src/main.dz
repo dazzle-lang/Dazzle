@@ -67,6 +67,19 @@ fn disk(root: &Path) !-> void {
         String()
     }
 
+    // A folder is not a file, and nothing is read of one (T-0845).
+    let _ = File::read_text(root) or { e ->
+        println!("a folder as text: {}", e.message.starts_with("cannot open"))
+        String()
+    }
+    if Path("/proc/self/status").exists() {
+        // Made up as it is read, so its size is 0.
+        let status = File::read_text(&Path("/proc/self/status")) or return
+        if status.byte_len() < 100 {
+            println!("/proc/self/status read as {} bytes", status.byte_len())
+        }
+    }
+
     let entries = Directory::list(root) or return
     let mut names = String()
     for &p in entries {

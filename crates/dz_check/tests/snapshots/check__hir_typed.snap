@@ -11147,7 +11147,7 @@ body method File::read_bytes !-> List<u8>
       or: u64
         call-method File::size: !-> u64
           local _1 f: File
-        return: !
+        int 0: u64
     let _3 bytes: List<u8>
       call-ctor List#0: List<u8>
         cast: usize
@@ -11178,13 +11178,40 @@ body method File::read_bytes !-> List<u8>
             local _5 n: usize
             int 0: usize
           block
-            break: !
+            call-method List::truncate: void
+              local _3 bytes: List<u8>
+              local _4 got: usize
+            return: !
+              local _3 bytes: List<u8>
         assign +=
           local _4 got: usize
           local _5 n: usize
-    call-method List::truncate: void
-      local _3 bytes: List<u8>
-      local _4 got: usize
+    let _6 more: [512]u8
+      (uninitialised)
+    while
+      bool true: bool
+      block
+        let _7 n: usize
+          or: usize
+            call-method File::read: !-> usize
+              local _1 f: File
+              slice: &mut []u8
+                local _6 more: [512]u8
+            return: !
+        if: void
+          binary ==: bool
+            local _7 n: usize
+            int 0: usize
+          block
+            break: !
+        for _8 b
+          slice: &mut []u8
+            local _6 more: [512]u8
+            local _7 n: usize
+          block
+            call-method List::push: void
+              local _3 bytes: List<u8>
+              local _8 b: u8
     return: !
       local _3 bytes: List<u8>
 body method File::read_text !-> String
@@ -12024,6 +12051,10 @@ body method Process::env -> String?
     let _2 copy: String
       call-ctor String#0: String
         local _1 value: &str
+    call process_env_done: void
+      local _1 value: &str
+    return: !
+      local _2 copy: String
 body method Process::exit -> void
   param _0 code: i32
   block
@@ -12040,6 +12071,10 @@ body fn process_env -> (&str)?
   param _0 name: &str
   block
     (empty)
+body fn process_env_done -> void
+  param _0 value: &str
+  block
+    (empty)
 body fn process_exit -> void
   param _0 code: i32
   block
@@ -12051,10 +12086,6 @@ body const TAU -> void
   block
     float 6.28318530717959: f32
 body const E -> void
-    call process_env_done: void
-      local _1 value: &str
-    return: !
-      local _2 copy: String
   block
     float 2.71828182845905: f32
 body const PI_F64 -> void
@@ -12071,10 +12102,6 @@ body field-default Mat4.0 -> void
       struct-lit Vec4: Vec4
         #0 (default)
         #1 (default)
-body fn process_env_done -> void
-  param _0 value: &str
-  block
-    (empty)
         #2 (default)
         #3 (default)
       struct-lit Vec4: Vec4

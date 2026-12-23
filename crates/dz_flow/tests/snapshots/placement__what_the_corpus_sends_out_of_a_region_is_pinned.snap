@@ -168,6 +168,8 @@ tests/run/files
   src/main.dz:62:9 String  heap: moved to `_` (line 64)
   src/main.dz:65:13 File::read_text  heap: not kept by `let`
   src/main.dz:67:9 String  heap: not kept by `let`
+  src/main.dz:71:13 File::read_text  heap: not kept by `let`
+  src/main.dz:73:9 String  heap: not kept by `let`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
 tests/run/generic_arrays

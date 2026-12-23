@@ -1875,6 +1875,14 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     return (size_t)(uintptr_t)f;
 }
 
+    // A folder opens for reading here, where on Windows it does not, and then has no bytes to
+    // read and a size of no meaning: `read_text` asked for 9 EiB (T-0845).
+    struct stat what;
+    if (f != NULL && fstat(fileno(f), &what) == 0 && S_ISDIR(what.st_mode)) {
+        fclose(f);
+        f = NULL;
+        errno = EISDIR;
+    }
 static int dz_seek_to(FILE* f, uint64_t position, int whence) { return fseeko(f, (off_t)position, whence); }
 static int64_t dz_tell(FILE* f) { return (int64_t)ftello(f); }
 #endif

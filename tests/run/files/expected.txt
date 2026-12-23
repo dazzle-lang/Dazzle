@@ -15,6 +15,7 @@ bytes 5 250 255
 append size 8 read 4 'defg' at 7
 missing: not found true
 binary as text: invalid data true
+a folder as text: true
 listed in order: data.bin log.txt saves 
 modified is recent true and not earlier true
 as_cstr length true
