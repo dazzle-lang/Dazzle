@@ -501,6 +501,10 @@ impl Gen<'_> {
     fn copied(&mut self, sym: SymbolId) -> bool {
         let Some(ItemSig::Struct(s)) = self.table.get(sym) else { return false };
         let fields = s.fields.clone();
+        // Neither its name nor its fields can be written to convert one.
+        if !writable(self.name(sym)) || fields.iter().any(|f| !writable(&f.name)) {
+            return false;
+        }
         // A `long` field is another width on another target, which one copy cannot be.
         if let Some(dz_project::cppimport::DeclKind::Struct { fields, .. }) =
             self.decls.get(self.name(sym)).map(|d| &d.kind)
@@ -684,6 +688,19 @@ impl Gen<'_> {
         }
     }
 
+    /// A type whose name is a word Dazzle keeps, `match`, anywhere in `t`: no source can write
+    /// it (T-0971).
+    fn unwritable(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Named { sym, .. } => !writable(&self.path(*sym)),
+            Ty::Ptr { inner, .. } | Ty::Ref { inner, .. } | Ty::Optional(inner) => {
+                self.unwritable(inner)
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } => self.unwritable(elem),
+            _ => false,
+        }
+    }
+
     /// A type as the binding's own source writes it: its own structs by their names, the
     /// library's exported ones bare, which an export is in the module's own files (D-0174).
     fn shown(&self, t: &Ty) -> String {
@@ -733,7 +750,11 @@ impl Gen<'_> {
         syms.sort_by_key(|s| self.res.symbol(*s).span.start);
         for &s in &syms {
             if let Some(ItemSig::TypeAlias(t)) = self.table.get(s) {
-                self.fn_types.push((t.clone(), self.name(s).to_owned()));
+                // By its path, `n::Inner` in a C++ namespace, which is how it is exported.
+                let path = self.path(s);
+                if writable(&path) {
+                    self.fn_types.push((t.clone(), path));
+                }
             }
         }
         for &s in &syms {
@@ -773,6 +794,8 @@ impl Gen<'_> {
         // Their conversions, kept aside until the functions show which are called.
         let mut theirs: Vec<(String, String, String)> = Vec::new();
         const THEIRS: &str = "\u{0}theirs\u{0}";
+        // What no Dazzle source can name.
+        let mut unnamed: Vec<String> = Vec::new();
         for &s in &syms {
             let sym = self.res.symbol(s);
             match sym.kind {
@@ -789,6 +812,8 @@ impl Gen<'_> {
                     }
                 }
                 _ if self.elsewhere.contains(&sym.name) => {}
+                SymbolKind::Fn => {}
+                _ if !writable(&self.path(s)) => unnamed.push(self.path(s)),
                 SymbolKind::Struct if self.own.contains_key(&s) => {
                     types += 1;
                     self.own_struct(&mut src, s);
@@ -834,7 +859,7 @@ impl Gen<'_> {
                 aliases
                     .into_iter()
                     .map(|(n, _)| n.clone())
-                    .filter(|n| !self.have.names.contains(n)),
+                    .filter(|n| !self.have.names.contains(n) && writable(n)),
             );
         }
         // Functions: the plain calls first, then what is set apart, by the type it touches.
@@ -876,6 +901,13 @@ impl Gen<'_> {
             // is the compiler's, which no program can name.
             if sig.params.iter().any(|p| self.internal(&p.ty)) {
                 unbound.push(name);
+                continue;
+            }
+            if !writable(&self.path(s))
+                || sig.params.iter().any(|p| self.unwritable(&p.ty))
+                || self.unwritable(&sig.ret)
+            {
+                unnamed.push(self.path(s));
                 continue;
             }
             let made = self.function(s, &sig);
@@ -925,6 +957,18 @@ impl Gen<'_> {
                  `...`\n// form, where the header has one.",
                 names.join(", "),
                 if names.len() == 1 { "s" } else { "" }
+            );
+        }
+        if !unnamed.is_empty() && !self.have.again {
+            unnamed.sort();
+            unnamed.dedup();
+            let names: Vec<String> = unnamed.iter().map(|n| format!("`{n}`")).collect();
+            let _ = writeln!(
+                src,
+                "\n// Not bound, since a name in them is a word Dazzle keeps (spec §2.7), which no \
+                 Dazzle source\n// can write: {}. Reach them through\n// functions and types of \
+                 other names, in a C file among the recipe's `sources`.",
+                names.join(", ")
             );
         }
         if !apart.is_empty() {
@@ -1533,11 +1577,17 @@ fn snake(name: &str) -> String {
 fn field_name(name: &str) -> String {
     // The lexer's own list, so a keyword added to the language is never missed, and the
     // words that begin a struct member without being keywords, `type Item` (spec §8.5).
-    if dz_lex::keyword(name).is_some() || matches!(name, "type" | "view") {
+    if !writable(name) || matches!(name, "type" | "view") {
         format!("{name}_")
     } else {
         name.to_owned()
     }
+}
+
+/// Whether Dazzle source can write a library's name, `impl` or `n::match`: not when a part of it
+/// is a keyword or a reserved word (spec §2.7).
+fn writable(path: &str) -> bool {
+    path.split("::").all(|s| dz_lex::keyword(s).is_none() && !dz_lex::RESERVED.contains(&s))
 }
 
 /// `[cpp.libs.<recipe>]` and its own tables, as the manifest writes them.

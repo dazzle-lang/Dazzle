@@ -5880,6 +5880,56 @@ fn a_binding_is_generated_from_a_cpp_header() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a header calls by a word Dazzle keeps cannot be written in a binding, so the draft leaves
+/// it out and says so, and checks as it is (T-0971): it was written, and did not parse. A field
+/// so called keeps its struct the library's, and a parameter is renamed. A callback type in a
+/// namespace is named by its path.
+#[test]
+fn a_binding_leaves_out_what_dazzle_cannot_name() {
+    let header = "#pragma once\n\
+                  struct impl { int x; };\n\
+                  struct Plain { int x; };\n\
+                  struct Odd { int in; int x; };\n\
+                  int match(int a);\n\
+                  int takes(impl v);\n\
+                  int odd(Odd v);\n\
+                  int plain(Plain mut, int defer);\n\
+                  using Fn = int (*)(int);\n\
+                  int with(Fn f);\n\
+                  namespace n { using Inner = void (*)(int, float); int call(Inner f); int as(int a); }\n";
+    let dir = scratch(
+        "dz_bind_keywords",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nk = { cpp = \"k\" }\n\n[cpp.libs.k]\n\
+         include_dirs = [\".\"]\nimport = [\"k.hpp\"]\nthread_safe = true\nkeeps = []\n",
+        "fn main() {}\n",
+    );
+    std::fs::write(dir.join("k.hpp"), header).unwrap();
+    let out =
+        Command::new(dz()).args(["bind", "k", "--path", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    // No libclang on this machine: there is no header to read.
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    assert!(out.status.success() && !said.contains("syntax errors"), "{said}");
+    let binding = dir.join("bindings/k");
+    let text = std::fs::read_to_string(binding.join("src/k.dz")).unwrap();
+    let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
+    let left = text.find("// Not bound, since a name in them").unwrap_or_else(|| panic!("{text}"));
+    for name in ["`impl`", "`match`", "`takes`", "`n::as`"] {
+        assert!(text[left..].contains(name), "{name}: {text}");
+    }
+    assert!(!manifest.contains("\"impl\"") && manifest.contains("\"Odd\""), "{manifest}");
+    assert!(text.contains("pub fn plain(mut_: Plain, defer_: i32) -> i32 {"), "{text}");
+    assert!(text.contains("(f: n::Inner)") && text.contains("(f: Fn)"), "{text}");
+    let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
+    let checked = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!checked.contains("error["), "{checked}\n{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A binding over another binding's types (T-0693): `top.h` includes `base.h`, whose binding
 /// the project depends on. `dz bind top` leaves `base.h`'s functions to that binding, takes
 /// its copy of `Box` as `base::Box`, converting it here, sets apart a function taking a
