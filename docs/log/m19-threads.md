@@ -1500,3 +1500,15 @@ its end.
 
 Where there is no futex, on macOS and the web, a waiting thread yielded its core and looked again, which kept
 one busy. It sleeps on a condition of its own, in a list by the word waited on.
+
+## A parameter given on to a thread, and a closure a block calls (T-0897, T-0929, r346; 2026-12-23)
+
+`both(&WORD)` raced where `both` gives its parameter to a `parallel` block. A clause was not an option:
+§22.12 leaves what another thread only reads out of `lends`, by design, and a rule for one kind of
+static is no reason to change that. So it is found from the bodies, as which `Rc`s a call writes is
+(`thread_reads.rs`). It takes a ties walk of every body, so a program with no thread-local static of
+its own, or nothing `parallel`, skips it.
+
+Its tests showed that a closure called in a `parallel` block was checked against nothing. The
+rule was there in §22.7 for one given to a call, and did not hold either, for a `view fn` parameter:
+`points` was asked before `holds_view_fn`.

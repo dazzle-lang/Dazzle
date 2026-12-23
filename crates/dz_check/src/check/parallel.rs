@@ -207,7 +207,12 @@ impl Body<'_, '_> {
                 }
             }
         }
-        for a in args {
+        // A closure called there is given to it, as one passed to a call is (T-0929).
+        let run = match callee {
+            hir::Callee::Value(f) => Some(f),
+            _ => None,
+        };
+        for a in run.into_iter().chain(args) {
             if matches!(self.hir.kind(a), hir::ExprKind::DefaultArg(_)) {
                 continue;
             }

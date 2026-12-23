@@ -1,0 +1,63 @@
+// expect: DZ0424, DZ0424, DZ0424, DZ0424, DZ0425
+//
+// A closure a `parallel` block calls is given to it, as one passed to a call is (spec §22.7; T-0929),
+// and one whose captures are not known is taken to write what it views, so two calls may not share it.
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn twice(f: view fn()) lends f {
+    parallel {
+        f()
+        f()
+    }
+}
+
+fn given_twice(f: view fn()) lends f {
+    parallel {
+        run(f)
+        run(f)
+    }
+}
+
+fn unsaid(f: view fn()) {
+    parallel {
+        f()
+    }
+}
+
+// Once, or a function that captures nothing, is fine.
+fn once(f: view fn(), g: fn()) lends f {
+    parallel {
+        f()
+        g()
+        g()
+    }
+}
+
+fn hello() {
+    println!("hello")
+}
+
+fn main() {
+    let mut n = 0
+    let bump = fn() { n += 1 }
+    let show = fn() { println!("{}", n) }
+    parallel {
+        bump()
+        show()
+    }
+    parallel {
+        bump()
+        run(show)
+    }
+    parallel {
+        show()
+        run(show)
+    }
+    once(bump, hello)
+    twice(bump)
+    given_twice(bump)
+    unsaid(bump)
+}

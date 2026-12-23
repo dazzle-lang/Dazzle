@@ -1,0 +1,129 @@
+// expect: DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441, DZ0441
+//
+// A function that gives its `&` parameter to another thread is not given a reference into a
+// `#[thread_local]` static (spec §7.7, §22.3; T-0897): nothing in its signature says so, since the
+// other thread only reads it, so the compiler finds it from the bodies, through any call.
+
+struct Word {
+    pub text: const &str
+    pub hits: i32
+
+    pub fn both(&self) {
+        parallel {
+            flip()
+            watch(&self)
+        }
+    }
+}
+
+trait Shown {
+    fn show(&self, w: &Word)
+}
+
+struct Apart {
+}
+
+impl Shown for Apart {
+    fn show(&self, w: &Word) {
+        both(w)
+    }
+}
+
+struct Here {
+}
+
+impl Shown for Here {
+    fn show(&self, w: &Word) {
+        watch(w)
+    }
+}
+
+#[thread_local]
+static WORD: Word = Word{ text: "a", hits: 0 }
+
+#[thread_local]
+static ALL: List<i32> = List<i32>()
+
+fn flip() {
+    WORD.text = "b"
+}
+
+fn watch(w: &Word) {
+    println!("{}", w.text)
+}
+
+fn both(w: &Word) {
+    parallel {
+        flip()
+        watch(w)
+    }
+}
+
+fn on(w: &Word, again: bool) {
+    if again {
+        on(w, false)
+    }
+    both(w)
+}
+
+fn held(ws: &List<&Word>) {
+    both(ws[0])
+}
+
+fn passes(xs: &List<i32>) {
+    parallel for i in 0..4 {
+        println!("{}", xs.len() as i32 + i)
+    }
+}
+
+fn total(xs: &[]i32) {
+    parallel for &x in xs {
+        println!("{}", x)
+    }
+}
+
+fn call(f: fn(&Word), w: &Word) {
+    f(w)
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn run_there(f: view fn()) lends f {
+    parallel {
+        flip()
+        f()
+    }
+}
+
+fn captured(w: &Word) {
+    run(fn() { both(w) })
+}
+
+fn any<T: Shown>(s: &T, w: &Word) {
+    s.show(w)
+}
+
+fn main() {
+    both(&WORD)
+    on(&WORD, true)
+    let mut ws = List<&Word>()
+    ws.push(&WORD)
+    held(&ws)
+    passes(&ALL)
+    total(ALL.as_slice())
+    call(both, &WORD)
+    captured(&WORD)
+    WORD.both()
+    Apart{}.show(&WORD)
+    any(&Apart{}, &WORD)
+    let w = &WORD
+    run_there(fn() { watch(w) })
+    // Read on this thread, and a copy.
+    watch(&WORD)
+    Here{}.show(&WORD)
+    let mine = WORD
+    both(&mine)
+    mine.both()
+}

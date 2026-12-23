@@ -256,8 +256,9 @@ The check reads each call's arguments, as §6.7 reads them for a call's kills:
   arguments are values.
 - A reference into a `#[thread_local]` static (§7.7) does not cross, nor is one looped over
   (DZ0441): it is to the copy of the thread that took it, which may write that by name
-  meanwhile. A copy of the value crosses, and code that names the static has its thread's
-  own. (D-0187)
+  meanwhile. Nor is one given to a function that gives that parameter to another thread, which
+  the compiler finds from the bodies (T-0897). A copy of the value crosses, and code that names
+  the static has its thread's own. (D-0187)
 - A view taken by value writes what it views, unless that is `Share`. The exception: it only
   reads a type's part (§22.8) that nothing it holds can write.
 
@@ -436,8 +437,8 @@ A view closure (§7.8) captures by reference. Passed to code that runs at once, 
 are checked as that code's arguments are (§22.3): a captured `&mut` crosses only into one
 call, a captured `&` only if it is `Share`.
 
-- **In a `parallel` block**, a closure given to a call is each of its captures given to that
-  call. Two calls whose closures both write `n`, or one writing it while another reads it,
+- **In a `parallel` block**, a closure given to a call, or called there itself, is each of its
+  captures given to that call. Two calls whose closures both write `n`, or one writing it while another reads it,
   are refused as two calls writing `n` are (DZ0424).
 - **In a `parallel for`**, a closure made in a pass that writes a place from outside the loop
   writes it on every pass, as the pass writing it itself would (DZ0430).
@@ -475,9 +476,10 @@ fn main() {
 **A closure bound once to a local**, `let f = fn() { … }`, is checked as the closure itself
 is. Any other closure's type does not say whether it writes what it captures: a `view fn`
 parameter, say, or a value holding one, as a view struct may. Given to code that runs at
-once, such a value is taken to write everything it views. So two calls of a `parallel` block
-may not both be given one that reaches the same place, and a pass of a `parallel for` may not
-use one from outside the loop.
+once, or called there, such a value is taken to write everything it views. So two calls of a
+`parallel` block may not both be given one that reaches the same place, a pass of a `parallel
+for` may not use one from outside the loop, and a function that gives its own `view fn`
+parameter to such code says `lends` for it (§22.12).
 
 ## 22.8 Queries keyed by type
 

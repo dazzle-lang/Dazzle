@@ -507,6 +507,11 @@ impl TypeTable {
         self.thread_locals.contains(&sym)
     }
 
+    /// Every `#[thread_local]` static, `std`'s included, in no order.
+    pub fn thread_locals(&self) -> impl Iterator<Item = SymbolId> + '_ {
+        self.thread_locals.iter().copied()
+    }
+
     /// Whether a value of `ty` runs a `#[main_thread]` drop when it dies: its own type's, or
     /// one of something it holds by value (spec §22.5). Such a value is never `Send` or
     /// `Share`, and a function that makes one or takes one by value is the main thread's,

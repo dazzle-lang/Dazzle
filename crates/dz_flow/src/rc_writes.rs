@@ -29,6 +29,7 @@ use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 use crate::births::{BirthSet, Births};
 use crate::drop_points::DropPoints;
+use crate::thread_reads::ThreadReads;
 use crate::ties::Step;
 
 /// The `Rc` values a function may write: each as the `Rc<T>` every handle of that value's
@@ -179,7 +180,7 @@ impl Ops {
 }
 
 /// A method's name, for the key of one of its overloads, `add#1` (T-0017).
-fn plain_name(key: &str) -> &str {
+pub(crate) fn plain_name(key: &str) -> &str {
     key.split_once('#').map_or(key, |(name, _)| name)
 }
 
@@ -222,6 +223,8 @@ pub struct RcWrites {
     owners: HashSet<BodyOwner>,
     /// Where each handle may have been made (T-0543).
     pub births: Births,
+    /// Which parameters each function gives to another thread (T-0897).
+    pub(crate) threads: ThreadReads,
 }
 
 impl RcWrites {
@@ -266,10 +269,11 @@ impl RcWrites {
                 program.push(body);
             }
         }
+        out.threads = ThreadReads::of(&program, table, res);
         // Nothing opens an `Rc` to write, so nothing writes one: most programs.
         let guards: Vec<_> = program.iter().map(|b| guard_writes(b, table, rc_sym)).collect();
         if guards.iter().all(Vec::is_empty) {
-            return RcWrites { births: out.births, ..RcWrites::default() };
+            return RcWrites { births: out.births, threads: out.threads, ..RcWrites::default() };
         }
         out.std_impls = std_impls(&std_bodies, table);
         out.std_ops = std_ops(&std_bodies, table, res, &out.std_impls);
@@ -646,6 +650,7 @@ impl RcWrites {
         lines.sort();
         lines.push(format!("made={:?}", self.made));
         lines.push(format!("births={}", self.births.fingerprint()));
+        lines.push(format!("threads={}", self.threads.fingerprint()));
         let mut h = std::collections::hash_map::DefaultHasher::new();
         lines.hash(&mut h);
         h.finish()
@@ -653,7 +658,7 @@ impl RcWrites {
 }
 
 /// What a call through a function value may run.
-enum Called {
+pub(crate) enum Called {
     Body(BodyOwner),
     /// A parameter of the function the call is in: its callers count what they give it.
     Accounted,
@@ -662,7 +667,7 @@ enum Called {
 }
 
 /// The function a call through `f` runs, as far as `body` can tell.
-fn value_called(body: &Body, f: ExprId, in_closure: bool) -> Called {
+pub(crate) fn value_called(body: &Body, f: ExprId, in_closure: bool) -> Called {
     let f = unwrap(body, f);
     match &body.expr(f).kind {
         ExprKind::FnItem { sym, .. } => Called::Body(BodyOwner::Fn(*sym)),
@@ -695,7 +700,7 @@ fn value_given(body: &Body, a: ExprId, in_closure: bool) -> Option<Called> {
 /// same, and its result assignable. What the types promise besides, `kills`, `lends`,
 /// `#[main_thread]` or `view`, is left out, since it can only widen what fits. A type the
 /// check cannot read fits anything.
-fn fits(called: &Ty, made: &Ty) -> bool {
+pub(crate) fn fits(called: &Ty, made: &Ty) -> bool {
     let called = match called {
         Ty::Ref { inner, .. } => &**inner,
         t => t,

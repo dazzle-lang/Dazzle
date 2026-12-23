@@ -15,10 +15,11 @@ use dz_hir::ty::{self, Ty};
 use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, LocalId, StmtId};
 use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId};
-use dz_span::Span;
+use dz_span::{FileId, Span};
 
 use crate::drop_points::DropPoints;
 use crate::placement::Staying;
+use crate::thread_reads::{At, Target};
 
 use super::{static_of, Bindings, Index, Mismatch, ParameterTie, Place, ReturnTie, Step};
 
@@ -378,8 +379,13 @@ pub struct BodyAnalysis {
     /// T-0276).
     pub pass_alias_reads: Vec<PassReadsAlias>,
     /// References to a `#[thread_local]` static, or into one, given to code on another thread,
-    /// where they would reach this thread's copy (spec §22.3, D-0187): the static, and where.
-    pub thread_locals_lent: Vec<(SymbolId, Span)>,
+    /// where they would reach this thread's copy (spec §22.3, D-0187): the static, where, and,
+    /// given to a function that gives it on, where that one does (T-0897).
+    pub thread_locals_lent: Vec<(SymbolId, Span, Option<(FileId, Span)>)>,
+    /// The parameters code on another thread reaches through, and what of each parameter each
+    /// call and closure is given; asked for by [`given_to_threads`] alone.
+    pub read_on_threads: Vec<(LocalId, Span)>,
+    pub params_given: Vec<(LocalId, Target, At, Span)>,
     /// `parallel for` loops whose passes write the value of an `Rc`, through a handle of
     /// their own or in a call: every pass may write that one value (spec §22.4, T-0544).
     pub pass_handle_writes: Vec<PassWritesHandle>,
@@ -1010,6 +1016,16 @@ struct Assumed {
     /// Only what the body itself frees through its `Rc`s is asked ([`frees_through_rcs`]): what
     /// the functions it calls do is theirs.
     freeing: bool,
+    /// What the body gives of its parameters to threads and to calls is asked
+    /// ([`given_to_threads`]).
+    giving: bool,
+}
+
+/// `body`'s walk for [`crate::thread_reads`]: which of its parameters it gives to another
+/// thread, and which to each call it makes.
+pub fn given_to_threads(body: &Body, table: &TypeTable, res: &Resolution) -> BodyAnalysis {
+    let assumed = Assumed { giving: true, ..Assumed::default() };
+    analyse_assuming(body, table, res, None, None, None, assumed).0
 }
 
 /// What `body` frees or moves in the values of the `Rc`s it opens, each by its path there, not
@@ -2601,7 +2617,8 @@ impl Analysis<'_> {
             }
         }
         if matches!(self.parallel, Some((at, _)) if at == expression) {
-            self.record_parallel(callee, args, recv.as_ref(), &values, expression);
+            let recv = recv.as_ref().or(called.as_ref());
+            self.record_parallel(callee, args, recv, &values, expression);
         }
         if let Some(value) = &recv {
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
@@ -2611,6 +2628,7 @@ impl Analysis<'_> {
         let arg_spans: Vec<Span> = args.iter().map(|a| self.body.expr(*a).span).collect();
         let callers = (recv.as_ref(), called.as_ref());
         self.freed_through_an_rc(callee, callers, args, &values, expression);
+        self.gives_to_threads(callee, args, recv.as_ref(), &values, expression);
         let boxed = self.regions.is_some() && crate::placement::boxes_argument(self.res, callee);
         for (i, (arg, value)) in args.iter().zip(&values).enumerate() {
             self.read(value, self.body.expr(*arg).span);
@@ -2797,7 +2815,8 @@ impl Analysis<'_> {
         Value { unknown: carries, ..Value::default() }
     }
 
-    /// What each argument of the `parallel` call `expression`, and its receiver, reaches,
+    /// What each argument of the `parallel` call `expression`, and its receiver or the function
+    /// value it calls, reaches,
     /// and whether it writes it (spec §22.3): a `&mut` writes what it refers to, a `&` reads
     /// it; a view taken by value writes what it views unless it is `Share`; any other value
     /// is moved out of its place, a write, unless it is copied, which reads it.
@@ -2865,7 +2884,13 @@ impl Analysis<'_> {
         // A capture's node is the compiler's, at the closure's first byte: what is said about
         // it is said at the closure.
         let mut given: Vec<(Option<usize>, ExprId, Value, Span)> = Vec::new();
-        for (i, (arg, value)) in args.iter().zip(values).enumerate() {
+        // One the block calls is given what it captured as one given to a call is (T-0929).
+        let run = match (callee, recv) {
+            (Callee::Value(f), Some(value)) => Some((None, f, value)),
+            _ => None,
+        };
+        let passed = args.iter().zip(values).enumerate().map(|(i, (a, v))| (Some(i), a, v));
+        for (i, arg, value) in run.into_iter().chain(passed) {
             let span = self.body.expr(*arg).span;
             let mut closure = *arg;
             if let hir::ExprKind::Move(inner) = self.body.expr(closure).kind {
@@ -2876,7 +2901,7 @@ impl Analysis<'_> {
             }
             match self.closure_envs.get(&closure) {
                 Some(env) => given.extend(env.iter().map(|(e, v)| (None, *e, v.clone(), span))),
-                None => given.push((Some(i), *arg, value.clone(), span)),
+                None => given.push((i, *arg, value.clone(), span)),
             }
         }
         for (i, arg, value, span) in &given {
@@ -2898,7 +2923,7 @@ impl Analysis<'_> {
                 .as_ref()
                 .and_then(|s| s.sig.params.get((*i)?))
                 .is_some_and(|p| read_only(&p.ty));
-            self.thread_local_lent(&value.views, *span);
+            self.thread_local_lent(&self.views_given(*arg, value), *span);
             let ty = self.body.ty(*arg);
             // A handle it reaches is read, however it is lent: the call writes an `Rc`'s value
             // only where its body does, which `call_writes` below says (spec §22.4, D-0165).
@@ -2909,10 +2934,10 @@ impl Analysis<'_> {
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
                     (&value.views, *mutable && !param_reads)
                 }
-                t if super::points(t) => (&value.views, false),
                 // A view closure whose captures are not known here, or a value holding one: it
-                // may write any of them.
+                // may write any of them. Before the views below, which only read (T-0929).
                 t if self.table.holds_view_fn(t) => (&value.views, true),
+                t if super::points(t) => (&value.views, false),
                 t if self.table.placed_as_view(t) => (&value.views, !self.table.shareable(t)),
                 // Moved, where the checker wrapped it so: its place is written. Otherwise a
                 // copy, which reads its place, or a temporary, which has none.
@@ -2997,11 +3022,97 @@ impl Analysis<'_> {
             return;
         }
         for o in origins {
-            let Some(sym) = static_of(self.canonical(o.clone()).target.local) else { continue };
-            let found = (sym, at);
-            if self.table.is_thread_local(sym) && !self.result.thread_locals_lent.contains(&found) {
-                self.result.thread_locals_lent.push(found);
+            let local = self.canonical(o.clone()).target.local;
+            if self.assumed.giving && self.body.params.contains(&local) {
+                self.result.read_on_threads.push((local, at));
             }
+        }
+        self.thread_local_given(origins, at, None);
+    }
+
+    /// `origins` go to another thread at `at`, or are given there to a function that gives
+    /// them to one at `through`.
+    fn thread_local_given(
+        &mut self,
+        origins: &[Origin],
+        at: Span,
+        through: Option<(FileId, Span)>,
+    ) {
+        for o in origins {
+            let Some(sym) = static_of(self.canonical(o.clone()).target.local) else { continue };
+            let said = self.result.thread_locals_lent.iter().any(|(s, a, _)| (*s, *a) == (sym, at));
+            if self.table.is_thread_local(sym) && !said {
+                self.result.thread_locals_lent.push((sym, at, through));
+            }
+        }
+    }
+
+    /// What the call `callee(args)` is given, against what the functions it may run give to
+    /// another thread, which no signature says of what is only read there (T-0897).
+    fn gives_to_threads(
+        &mut self,
+        callee: &Callee,
+        args: &[ExprId],
+        recv: Option<&Value>,
+        values: &[Value],
+        expression: ExprId,
+    ) {
+        if !self.asks_threads() {
+            return;
+        }
+        let target = Target::of(self.body, callee);
+        if let (Some(v), Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. }) =
+            (recv, callee)
+        {
+            let signature = self.signature(callee, args, expression);
+            let by_value = signature.is_some_and(|s| s.sig.takes_self.is_none());
+            let origins = if by_value || v.places.is_empty() { &v.views } else { &v.places };
+            self.given(&target, At::Receiver, &origins.clone(), self.body.expr(*recv).span);
+        }
+        for (i, (a, v)) in args.iter().zip(values).enumerate() {
+            let at = match callee {
+                Callee::Value(_) => At::Through(i, args.len()),
+                _ => At::Arg(i),
+            };
+            self.given(&target, at, &self.views_given(*a, v), self.body.expr(*a).span);
+        }
+    }
+
+    /// What the argument `arg` views. One read out of a reference to a view, as a closure
+    /// reads a view it captured, has only the place it was read from: what that views, too.
+    fn views_given(&self, arg: ExprId, value: &Value) -> Vec<Origin> {
+        let mut views = value.held_views();
+        if views.is_empty() && super::points(self.body.ty(arg)) {
+            for o in &value.places {
+                if let Some(held) = self.state.get(&o.target.local) {
+                    views.extend(held.held_views());
+                }
+                views.push(o.clone());
+            }
+        }
+        views
+    }
+
+    fn asks_threads(&self) -> bool {
+        self.regions.is_none()
+            && self.homes.is_none()
+            && (self.assumed.giving
+                || self.assumed.writes.as_ref().is_some_and(|w| !w.threads.is_empty()))
+    }
+
+    fn given(&mut self, target: &Target, at: At, origins: &[Origin], span: Span) {
+        if self.assumed.giving {
+            for o in origins {
+                let local = self.canonical(o.clone()).target.local;
+                if self.body.params.contains(&local) {
+                    self.result.params_given.push((local, target.clone(), at, span));
+                }
+            }
+            return;
+        }
+        let Some(writes) = &self.assumed.writes else { return };
+        if let Some(through) = writes.threads.read(self.table, self.res, target, at) {
+            self.thread_local_given(origins, span, Some(through));
         }
     }
 
@@ -7767,11 +7878,18 @@ impl Analysis<'_> {
                 Value { parts, exact, ..Value::default() }
             }
             // A closure is in every view its captures are, taken as one (spec §7.8).
-            hir::ExprKind::Closure { env, .. } => {
+            hir::ExprKind::Closure { env, index } => {
                 let mut values = Vec::new();
                 for e in env {
                     let value = self.expr(e);
                     values.push((e, value));
+                }
+                if self.asks_threads() {
+                    let parent = Box::new(self.body.owner.clone());
+                    let target = Target::Body(BodyOwner::Closure { parent, index });
+                    for (i, (_, v)) in values.iter().enumerate() {
+                        self.given(&target, At::Capture(i), &v.held_views(), node.span);
+                    }
                 }
                 self.closure_envs.insert(id, values.clone());
                 self.aggregate(&node.ty, values, node.span)
