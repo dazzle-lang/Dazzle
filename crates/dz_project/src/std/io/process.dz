@@ -19,7 +19,9 @@ pub struct Process {
     /// @return its value, or `none` when it is not set
     pub fn env(name: &str) -> String? {
         let value = process_env(name) or return none
-        return String(value)
+        let copy = String(value)
+        process_env_done(value)
+        return copy
     }
 
     /// End the program now. Output is flushed, but nothing still alive is dropped: return from
@@ -35,7 +37,9 @@ extern fn process_arg_count() -> usize
 /// Valid for the whole run.
 extern fn process_arg(index: usize) -> const &str
 
-/// Valid until the next call.
+/// Handed back to `process_env_done` once it is copied.
 extern fn process_env(name: &str) -> (&str)?
+
+extern fn process_env_done(value: &str)
 
 extern fn process_exit(code: i32)

@@ -12021,7 +12021,7 @@ body method Process::env -> String?
           local _0 name: &str
         return: !
           none: String?
-    return: !
+    let _2 copy: String
       call-ctor String#0: String
         local _1 value: &str
 body method Process::exit -> void
@@ -12051,6 +12051,10 @@ body const TAU -> void
   block
     float 6.28318530717959: f32
 body const E -> void
+    call process_env_done: void
+      local _1 value: &str
+    return: !
+      local _2 copy: String
   block
     float 2.71828182845905: f32
 body const PI_F64 -> void
@@ -12067,6 +12071,10 @@ body field-default Mat4.0 -> void
       struct-lit Vec4: Vec4
         #0 (default)
         #1 (default)
+body fn process_env_done -> void
+  param _0 value: &str
+  block
+    (empty)
         #2 (default)
         #3 (default)
       struct-lit Vec4: Vec4

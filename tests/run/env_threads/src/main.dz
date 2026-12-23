@@ -1,0 +1,30 @@
+// `Process::env` on several threads at once: each gets its variable whole (T-0836). On Windows the text
+// was kept for the next call to free, so another thread copied memory already freed.
+
+fn var(name: &str) -> String {
+    return Process::env(name) or String()
+}
+
+/// How many of `n` readings of `name` are not `is`.
+fn wrong(name: &str, is: &String, n: i32) -> i32 {
+    let mut bad = 0
+    for _ in 0..n {
+        if var(name) != is {
+            bad += 1
+        }
+    }
+    return bad
+}
+
+fn main() {
+    let path = var("PATH")
+    let home = var("HOME")
+    let root = var("SystemRoot")
+    parallel {
+        let a = wrong("PATH", &path, 5000)
+        let b = wrong("HOME", &home, 5000)
+        let c = wrong("SystemRoot", &root, 5000)
+        let d = wrong("PATH", &path, 5000)
+    }
+    println!("{} wrong", a + b + c + d)
+}

@@ -578,10 +578,6 @@ milestones' open tasks come after.
 - **[T-0846](tasks/T-0846-on-macos-web-waiting-threads-burn.md)** On macOS and the web, waiting threads burn a core · bug, runtime
 - **[T-0897](tasks/T-0897-function-that-gives-its-parameter-parallel.md)** A function that gives its `&` parameter to a `parallel` block may be given a `#[thread_local]` static · bug, concurrency
 
-## M21 — MSVC (1 open)
-
-- **[T-0836](tasks/T-0836-process-env-can-race-on-windows.md)** `Process::env` can race on Windows · bug, runtime
-
 ## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership

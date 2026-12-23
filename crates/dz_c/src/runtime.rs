@@ -2229,8 +2229,9 @@ struct opt_f64 dz_native_text_parse_f64(dz_str text) {
 }
 
 #if defined(_WIN32)
-// In UTF-16, as the C++ runtime reads it, and as UTF-8. One value at a time, as `getenv`'s
-// is: the previous one is freed here.
+// In UTF-16, as the C++ runtime reads it, and as UTF-8, in memory that is the caller's to free
+// (`dz_native_process_env_done`): one kept here for the next call to free was freed while
+// another thread read it (T-0836).
 struct opt_str dz_native_process_env(dz_str name) {
     DZ_WITH_WPATH(name, L"", wname);
     const DWORD size = GetEnvironmentVariableW(wname, NULL, 0);
@@ -2238,13 +2239,11 @@ struct opt_str dz_native_process_env(dz_str name) {
     if (value != NULL) { GetEnvironmentVariableW(wname, value, size); }
     DZ_WPATH_DONE(wname);
     if (value == NULL) { return dz_no_str(); }
-    static char* last = NULL;
-    free(last);
     const int bytes = WideCharToMultiByte(CP_UTF8, 0, value, -1, NULL, 0, NULL, NULL);
-    last = bytes > 0 ? (char*)malloc((size_t)bytes) : NULL;
-    if (last != NULL) { WideCharToMultiByte(CP_UTF8, 0, value, -1, last, bytes, NULL, NULL); }
+    char* text = bytes > 0 ? (char*)malloc((size_t)bytes) : NULL;
+    if (text != NULL) { WideCharToMultiByte(CP_UTF8, 0, value, -1, text, bytes, NULL, NULL); }
     free(value);
-    return last == NULL ? dz_no_str() : dz_some_str(dz_str_of(last, (size_t)(bytes - 1)));
+    return text == NULL ? dz_no_str() : dz_some_str(dz_str_of(text, (size_t)(bytes - 1)));
 }
 #else
 struct opt_str dz_native_process_env(dz_str name) {
@@ -2261,6 +2260,7 @@ void dz_native_process_exit(int32_t code) {
 }
 
 // `TrackingAllocator`'s one lock (spec §14.7), as the C++ shim's.
+void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
 #if defined(_WIN32)
 static SRWLOCK dz_memory_tracker_mutex = SRWLOCK_INIT;
 
@@ -2268,6 +2268,8 @@ void dz_native_memory_tracker_lock(void) { AcquireSRWLockExclusive(&dz_memory_tr
 void dz_native_memory_tracker_unlock(void) { ReleaseSRWLockExclusive(&dz_memory_tracker_mutex); }
 #else
 static pthread_mutex_t dz_memory_tracker_mutex = PTHREAD_MUTEX_INITIALIZER;
+// `getenv`'s is the environment's own.
+void dz_native_process_env_done(dz_str value) { (void)value; }
 
 void dz_native_memory_tracker_lock(void) {
     if (pthread_mutex_lock(&dz_memory_tracker_mutex) != 0) { abort(); }
@@ -3748,6 +3750,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         // Defined in `dz_rt.h`, `static inline`, so the C compiler folds them away in a build
         // that does not check (T-0370).
         "memory_checking" => "static inline bool dz_native_memory_checking(void);",
+        "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "memory_poison" => "static inline void dz_native_memory_poison(uint8_t* p, size_t n);",
         "memory_unpoison" => {
             "static inline void dz_native_memory_unpoison(uint8_t* p, size_t n);"
