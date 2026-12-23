@@ -24,7 +24,9 @@ fn main() {
 
 A module's declarations share one namespace, whichever files they are in, so two of one
 name would make every use of it ambiguous. There is no overloading by parameters (spec
-§7.2): give the second its own name, or one function default arguments.
+§7.2): give the second its own name, or one function default arguments. A type's variants,
+constants and functions are all reached as `T::name`, so they share one namespace the same
+way (spec §7.3).
 
 ```dz
 fn area(w: f32, h: f32) -> f32 {

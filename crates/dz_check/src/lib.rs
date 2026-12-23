@@ -4393,8 +4393,39 @@ impl<'a> Ctx<'a> {
         vec![Ty::Error; wanted]
     }
 
-    /// A view stored where it may outlive what it views (spec §6.7, D-0093): `place` is
-    /// what holds it, "a static" or "a union's payload".
+    /// Each variant of `owner` has a name of its own (spec §7.4, §7.5, T-0835).
+    fn variants_named_once(&mut self, owner: SymbolId, variants: &[VariantSig]) {
+        for (i, v) in variants.iter().enumerate() {
+            let Some(first) = variants[..i].iter().find(|x| x.name == v.name) else { continue };
+            let shown = self.res.symbol(owner).name.clone();
+            self.diags.push(
+                Diagnostic::error(
+                    codes::DUPLICATE_DEFINITION,
+                    format!("`{shown}` has two variants named `{}`", v.name),
+                )
+                .at(self.file, v.span, "declared again here")
+                .with_secondary(self.file, first.span, "first declared here")
+                .with_help("each variant has a name of its own; remove or rename one"),
+            );
+        }
+    }
+
+    /// A constant, function or variant with the name of `other`, another of them in `owner`:
+    /// each is reached as `owner::name`, which would name either (spec §7.3, §7.5, T-0835).
+    fn member_named_twice(&mut self, owner: SymbolId, name: &str, span: Span, other: &str) {
+        let shown = self.res.symbol(owner).name.clone();
+        self.error_help(
+            codes::DUPLICATE_DEFINITION,
+            span,
+            format!("`{shown}::{name}` is declared twice"),
+            format!("the name of {other} of the same type"),
+            format!(
+                "a type's constants, functions and variants are all reached as \
+                 `{shown}::name`, so each has a name of its own; rename one (spec §7.3)"
+            ),
+        );
+    }
+
     /// A field and a function member of one type with the same name (spec §7.3, T-0205):
     /// `what` is the second, at `span`, and `other` what it clashes with.
     fn field_method_clash(&mut self, name: &str, span: Span, what: &str, other: &str) {
@@ -4411,6 +4442,8 @@ impl<'a> Ctx<'a> {
         );
     }
 
+    /// A view stored where it may outlive what it views (spec §6.7, D-0093): `place` is
+    /// what holds it, "a static" or "a union's payload".
     fn check_view_storage(&mut self, ty: &Ty, span: Span, place: &str) {
         if !self.table.stored_as_view(ty) {
             return;
@@ -5124,8 +5157,27 @@ impl<'a> Ctx<'a> {
                         let ty = Ty::Named { sym: carried, args: Vec::new() };
                         self.check_view_storage(&ty, v.name.span, "a union's payload");
                     }
+                    for (i, f) in v.fields.iter().enumerate() {
+                        if v.fields[..i].iter().any(|x| x.name.name == f.name.name) {
+                            self.error(
+                                codes::DUPLICATE_FIELD,
+                                f.name.span,
+                                format!(
+                                    "field `{}` of `{}` is declared twice",
+                                    f.name.name, v.name.name
+                                ),
+                                "duplicate field",
+                            );
+                        }
+                    }
                 }
+                self.variants_named_once(sym, &variants);
                 let methods = self.collect_struct(sym, &u.methods);
+                for v in &variants {
+                    if let Some(m) = methods.methods.get(&v.name) {
+                        self.member_named_twice(sym, &v.name, m.span, "a variant");
+                    }
+                }
                 self.reserved_union_method(&methods);
                 self.table.sigs.insert(sym, ItemSig::Union { variants, methods });
                 self.pop_params();
@@ -5150,7 +5202,7 @@ impl<'a> Ctx<'a> {
                     },
                     None => IntTy::I32,
                 };
-                let variants = e
+                let variants: Vec<VariantSig> = e
                     .variants
                     .iter()
                     .map(|v| VariantSig {
@@ -5160,6 +5212,7 @@ impl<'a> Ctx<'a> {
                         carries: None,
                     })
                     .collect();
+                self.variants_named_once(sym, &variants);
                 let values: Vec<Option<i128>> = e
                     .variants
                     .iter()
@@ -5350,6 +5403,11 @@ impl<'a> Ctx<'a> {
                             Ty::Error
                         }
                     };
+                    if sig.consts.iter().any(|x| x.name == c.name.name) {
+                        self.member_named_twice(sym, &c.name.name, c.name.span, "a constant");
+                    } else if sig.overloads.contains_key(&c.name.name) {
+                        self.member_named_twice(sym, &c.name.name, c.name.span, "a function");
+                    }
                     sig.consts.push(AssocConst {
                         name: c.name.name.clone(),
                         ty,
@@ -5479,6 +5537,9 @@ impl<'a> Ctx<'a> {
                             "method",
                             "a field of the same type",
                         );
+                    }
+                    if taken == 0 && sig.consts.iter().any(|x| x.name == name) {
+                        self.member_named_twice(sym, &name, f.name.span, "a constant");
                     }
                     let key = if taken == 0 { name.clone() } else { format!("{name}#{taken}") };
                     sig.overloads.entry(name).or_default().push(key.clone());

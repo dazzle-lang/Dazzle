@@ -1,0 +1,29 @@
+// expect: DZ0302, DZ0302, DZ0519
+//
+// A variant's name is its own, and so is a payload field's (spec §7.4, §7.5, T-0835).
+
+enum Direction {
+    North
+    South
+    North
+}
+
+union Shape {
+    Circle { radius: f32 }
+    Square { side: f32, side: f32 }
+    Circle {}
+}
+
+fn main() {
+    let d = Direction::North
+    let s = Shape::Circle{ radius: 1.0 }
+    println!("{}", d == Direction::South)
+    switch s {
+        case Circle(c) {
+            println!("{}", c.radius)
+        }
+        case Square(q) {
+            println!("{}", q.side)
+        }
+    }
+}

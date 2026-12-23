@@ -1,0 +1,36 @@
+// expect: DZ0302, DZ0302, DZ0302, DZ0302
+//
+// What a type declares under one name is one thing: constants, functions and variants are all
+// reached as `T::name` (spec §7.3, §7.5, T-0835).
+
+struct Limits {
+    pub const Max: i32 = 1
+    pub const Max: i32 = 2
+}
+
+struct Table {
+    pub const Size: i32 = 1
+
+    pub fn Size() -> i32 {
+        return 2
+    }
+
+    pub fn Rows() -> i32 {
+        return 3
+    }
+
+    pub const Rows: i32 = 4
+}
+
+union Token {
+    End {}
+    Word { length: i32 }
+
+    pub fn End() -> i32 {
+        return 5
+    }
+}
+
+fn main() {
+    println!("{} {} {}", Limits::Max, Table::Size, Token::End())
+}

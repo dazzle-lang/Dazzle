@@ -140,7 +140,8 @@ pub const MODULE_NAME_TAKEN: &str = "DZ0010";
 
 /// A name that does not resolve to anything.
 pub const UNRESOLVED_NAME: &str = "DZ0301";
-/// Two declarations with the same name in one module.
+/// Two declarations with the same name in one module, or two of a type's variants, constants
+/// and functions.
 pub const DUPLICATE_DEFINITION: &str = "DZ0302";
 /// An `import` naming a module that is not a dependency.
 pub const UNKNOWN_MODULE: &str = "DZ0303";

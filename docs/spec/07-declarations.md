@@ -268,6 +268,9 @@ valid, and is required when a local shadows a field. So a field and a method, or
 associated function, of one type may not share a name (`DZ0585`): a bare `position` would
 be ambiguous. Name a getter `get_position()`, or the field `m_position`.
 
+**What is reached as `T::name` is one thing** (`DZ0302`): a type's functions, constants and
+variants share one namespace, so no two of them have one name.
+
 ### Methods in `impl` blocks
 
 **A struct's methods may also be written in `impl` blocks**, in any file of the module that
@@ -517,7 +520,9 @@ let s = Sprite::Selected
 ```
 
 - **The backing type is optional**, `i32` by default.
-- **A variant without `= n` is one more than the one before**, and the first is 0.
+- **Each variant has a name of its own** (`DZ0302`).
+- **A variant without `= n` is one more than the one before**, and the first is 0. A value the
+  backing type does not hold is refused, written or not (`DZ0502`).
 - **An enum does not convert implicitly to its backing type** (`DZ0501`); use `as`.
 - **A `switch` on an enum must be exhaustive** or carry a `default` arm (`DZ0513`).
 
