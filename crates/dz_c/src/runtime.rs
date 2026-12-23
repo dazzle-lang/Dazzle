@@ -921,6 +921,9 @@ __declspec(dllimport) BOOL WINAPI SetThreadStackGuarantee(PULONG);
 // Windows reports it as an exception, with the guard page's room to run the filter in; the
 // guarantee makes that room enough to write the message.
 static LONG WINAPI dz_on_exception(EXCEPTION_POINTERS* e) {
+    // What the program had printed, which says how far it got (T-0856): this thread holds no
+    // lock of `stdout`'s it cannot take again, and writing out a buffer allocates nothing.
+    fflush(stdout);
     if (e->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
         DWORD written = 0;
         WriteFile(GetStdHandle(STD_ERROR_HANDLE), dz_overflow_text,
@@ -978,15 +981,19 @@ static void dz_on_fault(int sig, siginfo_t* info, void* context) {
     const uintptr_t at = (uintptr_t)info->si_addr;
     const bool near_end = at < low + DZ_STACK_SLACK && at + (uintptr_t)(1u << 20) >= low;
     const bool overflow = low != 0 && ((sp != 0 && sp < low + DZ_STACK_SLACK) || near_end);
-    if (overflow) {
-        if (write(2, dz_overflow_text, sizeof dz_overflow_text - 1) < 0) {}
-        abort();
-    }
+    // Before anything that could fault itself, which then ends the program.
     struct sigaction plain;
     memset(&plain, 0, sizeof plain);
     plain.sa_handler = SIG_DFL;
     sigemptyset(&plain.sa_mask);
     sigaction(sig, &plain, NULL);
+    // What the program had printed, which says how far it got (T-0856): this thread holds no
+    // lock of `stdout`'s it cannot take again, and writing out a buffer allocates nothing.
+    fflush(stdout);
+    if (overflow) {
+        if (write(2, dz_overflow_text, sizeof dz_overflow_text - 1) < 0) {}
+        abort();
+    }
 }
 
 static void dz_guard_stack(size_t size) {
@@ -1868,13 +1875,6 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     static const char* const modes[] = {"rb", "wb", "ab", "r+b"};
     DZ_WITH_PATH(path, p);
     FILE* f = mode < 4 ? fopen(p, modes[mode]) : NULL;
-    if (f == NULL) { dz_io_failed(); }
-    DZ_PATH_DONE(p);
-    if (f == NULL) { return 0; }
-    dz_io_ok();
-    return (size_t)(uintptr_t)f;
-}
-
     // A folder opens for reading here, where on Windows it does not, and then has no bytes to
     // read and a size of no meaning: `read_text` asked for 9 EiB (T-0845).
     struct stat what;
@@ -1883,6 +1883,13 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
         f = NULL;
         errno = EISDIR;
     }
+    if (f == NULL) { dz_io_failed(); }
+    DZ_PATH_DONE(p);
+    if (f == NULL) { return 0; }
+    dz_io_ok();
+    return (size_t)(uintptr_t)f;
+}
+
 static int dz_seek_to(FILE* f, uint64_t position, int whence) { return fseeko(f, (off_t)position, whence); }
 static int64_t dz_tell(FILE* f) { return (int64_t)ftello(f); }
 #endif
@@ -2253,6 +2260,7 @@ struct opt_str dz_native_process_env(dz_str name) {
     free(value);
     return text == NULL ? dz_no_str() : dz_some_str(dz_str_of(text, (size_t)(bytes - 1)));
 }
+void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
 #else
 struct opt_str dz_native_process_env(dz_str name) {
     DZ_WITH_PATH(name, n);
@@ -2260,6 +2268,8 @@ struct opt_str dz_native_process_env(dz_str name) {
     DZ_PATH_DONE(n);
     return value == NULL ? dz_no_str() : dz_some_str(dz_str_of(value, strlen(value)));
 }
+// `getenv`'s is the environment's own.
+void dz_native_process_env_done(dz_str value) { (void)value; }
 #endif
 
 void dz_native_process_exit(int32_t code) {
@@ -2268,7 +2278,6 @@ void dz_native_process_exit(int32_t code) {
 }
 
 // `TrackingAllocator`'s one lock (spec §14.7), as the C++ shim's.
-void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
 #if defined(_WIN32)
 static SRWLOCK dz_memory_tracker_mutex = SRWLOCK_INIT;
 
@@ -2276,8 +2285,6 @@ void dz_native_memory_tracker_lock(void) { AcquireSRWLockExclusive(&dz_memory_tr
 void dz_native_memory_tracker_unlock(void) { ReleaseSRWLockExclusive(&dz_memory_tracker_mutex); }
 #else
 static pthread_mutex_t dz_memory_tracker_mutex = PTHREAD_MUTEX_INITIALIZER;
-// `getenv`'s is the environment's own.
-void dz_native_process_env_done(dz_str value) { (void)value; }
 
 void dz_native_memory_tracker_lock(void) {
     if (pthread_mutex_lock(&dz_memory_tracker_mutex) != 0) { abort(); }
@@ -3743,6 +3750,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "dir_close" => "void dz_native_dir_close(size_t handle);",
         "text_parse_f64" => "struct opt_f64 dz_native_text_parse_f64(dz_str text);",
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
+        "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "void dz_native_process_exit(int32_t code);",
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",
         "mutex_lock" => "void dz_native_mutex_lock(size_t* state);",
@@ -3758,7 +3766,6 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         // Defined in `dz_rt.h`, `static inline`, so the C compiler folds them away in a build
         // that does not check (T-0370).
         "memory_checking" => "static inline bool dz_native_memory_checking(void);",
-        "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "memory_poison" => "static inline void dz_native_memory_poison(uint8_t* p, size_t n);",
         "memory_unpoison" => {
             "static inline void dz_native_memory_unpoison(uint8_t* p, size_t n);"

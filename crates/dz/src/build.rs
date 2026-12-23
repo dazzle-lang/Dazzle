@@ -140,6 +140,54 @@ pub fn run(exe: &Path) -> std::io::Result<std::process::ExitStatus> {
     Command::new(exe).status()
 }
 
+/// What ended a program that did not end itself, in words: `segmentation fault (signal 11)`.
+/// `None` for one that exited, was interrupted at the terminal, or aborted, which is how a
+/// panic ends it, having said why (T-0856).
+#[cfg(unix)]
+pub fn crash(status: std::process::ExitStatus) -> Option<String> {
+    use std::os::unix::process::ExitStatusExt;
+    let signal = status.signal()?;
+    // The numbers that Linux and macOS share, and each one's own for a bus error.
+    let what = match signal {
+        1 | 2 | 3 | 6 | 13 | 15 => return None,
+        4 => "illegal instruction",
+        5 => "trap",
+        7 if cfg!(target_os = "linux") => "bus error",
+        8 => "arithmetic error",
+        9 => "killed, as the system does when memory runs out",
+        10 if cfg!(target_os = "macos") => "bus error",
+        11 => "segmentation fault",
+        _ => return Some(format!("signal {signal}")),
+    };
+    Some(format!("{what} (signal {signal})"))
+}
+
+/// Windows ends a program that crashed with the exception's code as its exit code.
+#[cfg(windows)]
+pub fn crash(status: std::process::ExitStatus) -> Option<String> {
+    let code = status.code()? as u32;
+    let what = match code {
+        // Control-C, and an abort.
+        0xC000_013A | 0xC000_0409 => return None,
+        0xC000_0005 => "access violation",
+        0xC000_001D => "illegal instruction",
+        0xC000_0094 => "integer division by zero",
+        0xC000_00FD => "stack overflow",
+        0xC000_0135 => "a DLL it needs was not found",
+        0xC000_0139 => "a DLL it needs lacks a function",
+        0xC000_0374 => "heap corruption",
+        // The errors of Windows's own list, whose first two bits say so.
+        0xC000_0000..=0xC0FF_FFFF => "exception",
+        _ => return None,
+    };
+    Some(format!("{what} (0x{code:08X})"))
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn crash(_: std::process::ExitStatus) -> Option<String> {
+    None
+}
+
 /// `-fuse-ld=mold` or `-fuse-ld=lld`, for a debug build where one of those linkers is
 /// installed and `cxx` links with it (T-0196). GNU `ld` took 0.44 s of every edit to a
 /// 100-module project, more than compiling the edited file; both are several times faster.

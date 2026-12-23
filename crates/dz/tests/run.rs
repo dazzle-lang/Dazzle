@@ -5282,6 +5282,34 @@ fn a_c_handle_passed_on_is_told_to_live_in_a_binding() {
     assert!(!binding.contains("error"), "{binding}");
 }
 
+/// A program that dies of a fault says so, with what it had printed, in `dz run` and in
+/// `dz test`; both said nothing, or `FAIL` alone (T-0856).
+#[test]
+fn a_crash_is_said() {
+    let dir = scratch(
+        "dz_crash",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\n",
+        "fn poke() -> i32 {\n    unsafe {\n        let p: ^i32 = 16 as usize as ^i32\n        \
+         return p^\n    }\n}\n\nfn main() {\n    println!(\"before\")\n    \
+         println!(\"{}\", poke())\n}\n\n#[test]\nfn t() {\n    assert(poke() == 3)\n}\n",
+    );
+    let what = if cfg!(windows) { "access violation" } else { "(signal 1" };
+    let run = |cmd: &str| {
+        let out = Command::new(dz()).args([cmd, dir.to_str().unwrap()]).output().unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    };
+    let (code, stdout, stderr) = run("run");
+    assert!(stderr.contains("the program crashed: ") && stderr.contains(what), "{stderr}");
+    assert_eq!(normalise(&stdout), "before");
+    // As a shell has it: 128 and the signal, a segmentation fault or macOS's bus error.
+    assert!(if cfg!(windows) { code == Some(1) } else { matches!(code, Some(138 | 139)) });
+    let (_, stdout, _) = run("test");
+    assert!(stdout.contains("crashed: ") && stdout.contains(what), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// D-0173, T-0679: `dz bind` writes a binding for a C library from its header. What the types
 /// show is safe is a plain call, and runs; the rest is set apart under `#[review]`, listed
 /// when the binding is checked and refused where a program calls it.

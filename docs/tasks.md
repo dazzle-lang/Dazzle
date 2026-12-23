@@ -454,9 +454,8 @@ milestones' open tasks come after.
 
 - **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
 
-## M4 — Codegen + runtime shim + `dz run` (6 open)
+## M4 — Codegen + runtime shim + `dz run` (5 open)
 
-- **[T-0856](tasks/T-0856-program-killed-by-crash-says-nothing.md)** A program killed by a crash says nothing · bug, tooling
 - **[T-0858](tasks/T-0858-breakpoint-near-top-function-stops-too.md)** A breakpoint near the top of a function stops too early · bug, codegen
 - **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen

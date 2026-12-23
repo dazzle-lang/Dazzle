@@ -1049,6 +1049,9 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
                 Err(e) => (String::new(), e.to_string()),
             };
             let mut row = serde_json::json!({"name": name, "ok": ok, "stderr": stderr});
+            if let Some(what) = ran.as_ref().ok().and_then(|o| build::crash(o.status)) {
+                row["crashed"] = serde_json::json!(what);
+            }
             if benching {
                 // The harness prints "<ns per iteration> <iterations>".
                 let mut parts = stdout.split_whitespace();
@@ -1094,6 +1097,9 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
                 let stderr = String::from_utf8_lossy(&o.stderr);
                 for line in stderr.lines() {
                     println!("          {line}");
+                }
+                if let Some(what) = build::crash(o.status) {
+                    println!("          crashed: {what}");
                 }
                 failed.push(*name);
             }
@@ -1336,6 +1342,14 @@ fn allow_for_fuzzing(diags: &mut dz_diag::Diagnostics) {
     }
 }
 
+/// What to do about a crash (T-0856).
+const CRASHED: &str = if cfg!(windows) {
+    "a debugger says where. Safe code cannot do this: it was C code, `unsafe`, or a bug in Dazzle"
+} else {
+    "`dz run --cc clang` with `DZ_CFLAGS=-fsanitize=address` in the environment says where. Safe \
+     code cannot do this: it was C code, `unsafe`, or a bug in Dazzle"
+};
+
 /// Run what `dz run` built, passing its exit code through.
 fn run_program(exe: &Path) -> ExitCode {
     match build::run(exe) {
@@ -1348,9 +1362,23 @@ fn run_program(exe: &Path) -> ExitCode {
                 // A failing status must never come back as 0. Windows reports an abort
                 // as 0xC0000409, which is negative as an `i32` and does not fit in a
                 // `u8`; anything that cannot be represented becomes 1 rather than being
-                // clamped, which would have turned a crash into success.
+                // clamped, which would have turned a crash into success. One a signal ended
+                // has no code, and gives the one a shell does, 128 and the signal.
+                #[cfg(unix)]
+                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                #[cfg(not(unix))]
+                let signal: Option<i32> = None;
+                if let Some(what) = build::crash(status) {
+                    // Windows did not start it at all, for want of a DLL.
+                    if what.starts_with("a DLL") {
+                        eprintln!("error: the program did not start: {what}");
+                    } else {
+                        eprintln!("error: the program crashed: {what}\n  = help: {CRASHED}");
+                    }
+                }
                 let code = status
                     .code()
+                    .or(signal.map(|s| 128 + s))
                     .and_then(|c| u8::try_from(c).ok())
                     .filter(|c| *c != 0)
                     .unwrap_or(1);
