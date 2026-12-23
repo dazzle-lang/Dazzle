@@ -4719,3 +4719,10 @@ It is written by the build that checked the objects' own stamps, which stay, and
 once a header changes. They are written one by one as the wrappers compile, so a build that is
 stopped keeps what it did. The folder's needs no deleting when an object is compiled again: it says
 what one object, by its size and time, was compiled from, and the new one is another.
+
+## `trunc` with the bundled TCC on Windows (T-0924; 2026-12-23)
+
+TCC's own `math.h` for Windows writes `trunc` with constants of a header it does not include, so a
+program that called it did not build, and its `truncf` goes through an integer. The runtime's header
+defines both for that compiler, by `floor` and `ceil`. No test had called `trunc`; one now holds
+`floor`, `ceil`, `round` and `trunc` for both types, at large numbers, below zero and NaN.

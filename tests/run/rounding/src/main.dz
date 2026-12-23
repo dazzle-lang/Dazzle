@@ -1,0 +1,23 @@
+// `floor`, `ceil`, `round` and `trunc` of both types (spec §14.4). The TCC a Windows installation
+// brings has no `trunc` that builds, and a `truncf` through an integer (T-0924).
+
+fn wide(x: f64) {
+    println!("{} {} {} {}", x.floor(), x.ceil(), x.round(), x.trunc())
+}
+
+fn narrow(x: f32) {
+    println!("{} {} {} {}", x.floor(), x.ceil(), x.round(), x.trunc())
+}
+
+fn main() {
+    for x in [2.75, -2.75, 7.0, 0.25] {
+        wide(x)
+        narrow(x as f32)
+    }
+    // Past every integer: each is itself.
+    println!("{} {}", 1e300.trunc() == 1e300, (-1e300).trunc() == -1e300)
+    let big: f32 = 1e20
+    println!("{} {}", big.trunc() == big, (-big).trunc() == -big)
+    let nan = 0.0.ln() - 0.0.ln()
+    println!("{} {}", nan.trunc().is_nan(), (nan as f32).trunc().is_nan())
+}
