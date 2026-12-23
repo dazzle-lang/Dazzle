@@ -331,3 +331,37 @@ fn a_header_read_under_other_defines_is_wrapped_again() {
     assert_eq!(project.run().unwrap(), "5 1");
     project.remove();
 }
+
+/// T-0923: every header a build parsed is found in the cache by the next. Loading libclang set
+/// `LIBCLANG_PATH`, which is in the cache's key, so only the first header's entry had the key
+/// another build asks for, and each build parsed one more of the others again.
+#[test]
+fn every_header_a_build_parsed_is_in_the_cache_for_the_next() {
+    let mut deps = String::from("lib = { cpp = \"lib\" }");
+    let mut recipes = String::new();
+    for name in ["two", "three"] {
+        deps.push_str(&format!("\n{name} = {{ cpp = \"{name}\" }}"));
+        recipes.push_str(&format!(
+            "\n[cpp.libs.{name}]\nroot = \"vendor\"\ninclude_dirs = [\".\"]\n\
+             import = [\"{name}.h\"]\nkeeps = []\n"
+        ));
+    }
+    let manifest = manifest("lib.h", &recipes).replace("lib = { cpp = \"lib\" }", &deps);
+    let main = "fn main() {\n    println!(\"{}\", lib::ONE + two::TWO + three::THREE)\n}\n";
+    let project = Project::new("cached", &manifest, "lib.h", "#define ONE 1\n", main);
+    std::fs::write(project.dir.join("vendor/two.h"), "#define TWO 2\n").unwrap();
+    std::fs::write(project.dir.join("vendor/three.h"), "#define THREE 3\n").unwrap();
+    let cache = project.dir.join("cache");
+    let check = || {
+        let mut dz = Command::new(env!("CARGO_BIN_EXE_dz"));
+        project.dz(dz.arg("check").current_dir(&project.dir).env("DZ_CACHE_DIR", &cache)).unwrap();
+        let entries = std::fs::read_dir(cache.join("headers")).unwrap();
+        let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    let first = check();
+    assert!(first.len() >= 3, "{first:?}");
+    assert_eq!(first, check(), "a header was parsed again");
+    project.remove();
+}

@@ -361,7 +361,7 @@ fn ensure_loaded(reader: Reader) -> Loaded {
 }
 
 /// `LIBCLANG_PATH` as the process started, before `load_from` set it: the user's own.
-fn by_hand() -> Option<&'static std::ffi::OsString> {
+pub(crate) fn by_hand() -> Option<&'static std::ffi::OsString> {
     static BY_HAND: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
     BY_HAND.get_or_init(|| std::env::var_os("LIBCLANG_PATH").filter(|p| !p.is_empty())).as_ref()
 }

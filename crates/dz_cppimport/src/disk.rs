@@ -21,6 +21,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
+use crate::clang::by_hand;
 use crate::Header;
 
 /// Bumped when an entry's layout changes.
@@ -80,7 +81,9 @@ pub(crate) fn full_key(key: &str) -> String {
         let modified = meta.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
         Some(format!("{}\0{}\0{}", exe.display(), meta.len(), modified.as_nanos()))
     });
-    let libclang = std::env::var("LIBCLANG_PATH").unwrap_or_default();
+    // The user's own, not what loading libclang sets it to: the key of every header after the
+    // first a process parsed was otherwise one that no later process asks for (T-0923).
+    let libclang = by_hand().map(|p| p.to_string_lossy()).unwrap_or_default();
     format!("{FORMAT}\0{}\0{libclang}\0{key}", exe.unwrap_or_default())
 }
 

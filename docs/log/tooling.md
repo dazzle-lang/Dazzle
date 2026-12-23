@@ -4687,3 +4687,11 @@ declared all of ImGui, and wrapped all of it: the ImGui example compiled 2,858 w
   Only those its headers mention count, which an import now keeps (`Header::defines`): SDL's
   `SDL_MAIN_HANDLED`, which ImGui never reads, kept the SDL backend's 387 copies at first.
 - **Each import still checks every class's layout** against its own reading of the header.
+
+## Every header a build parsed is cached for the next (T-0923; 2026-12-23)
+
+The cache of parsed headers (T-0101) is keyed by `LIBCLANG_PATH`, which picks the libclang. But
+`dz` sets that variable itself to load the one it finds, so every header a process parsed after its
+first was stored under a key no later process asks for. The next build parsed them again, stored
+the first of those rightly, and so on: the ImGui example's eight imports took five or six builds
+to be all cached, at 0.2 to 0.3 s each. The key takes the user's own setting (`by_hand`) now.
