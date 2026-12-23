@@ -489,7 +489,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -504,7 +504,6 @@ milestones' open tasks come after.
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
-- **[T-0914](tasks/T-0914-sends-of-a-shared-reference.md)** no signature is accepted for a function that stores a `&i32` in the caller's list · bug, ownership
 - **[T-0915](tasks/T-0915-copy-out-of-a-temporary-list-of-views.md)** `words(text)[1]` is refused as a view of the list, though it is a copy of the view in it · bug, ownership
 
 ## M13 — Hot reload (§17.6) (2 open)

@@ -396,6 +396,9 @@ fn homes_and_sends(scope: &Scope<'_>, out: &mut Vec<Error>) {
                     "a `sends` names values, which take what they own with them",
                 )),
                 Ok(tie) => {
+                    if giving && gives_a_view(scope, &tie, &send.to) {
+                        continue;
+                    }
                     if let Err(e) = sendable(scope, &tie, path, giving) {
                         out.push(e);
                     }
@@ -911,6 +914,22 @@ pub fn owns_memory(table: &TypeTable, t: &Ty) -> bool {
         Ty::Named { sym, .. } if matches!(table.get(*sym), Some(crate::ItemSig::Trait(_))) => true,
         other => table.needs_drop(other),
     }
+}
+
+/// Whether what is sent is a `&T` or a `[]T` parameter itself, to something that holds views:
+/// `sends s to v` of a `v: &mut List<&T>`. The reference was given by value, as a `&str` is,
+/// and it is what the list then holds, not what it points at (T-0914).
+fn gives_a_view(scope: &Scope<'_>, tie: &Tie, to: &TiePath) -> bool {
+    let Root::Param(i) = tie.root else { return false };
+    if !tie.steps.is_empty() || !scope.table.stored_as_view(&scope.sig.params[i].ty) {
+        return false;
+    }
+    let holder = match resolve(scope, to).map(|t| t.root) {
+        Ok(Root::SelfValue) => scope.self_ty.as_ref(),
+        Ok(Root::Param(i)) => Some(&scope.sig.params[i].ty),
+        _ => None,
+    };
+    holder.is_some_and(|t| scope.table.stored_as_view(t.peeled()))
 }
 
 /// A `sends` path (D-0097). What is sent, `giving`, comes from something the function owns

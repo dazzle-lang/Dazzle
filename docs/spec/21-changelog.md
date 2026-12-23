@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r352 | 2026-12-23 | **A function may hand a reference to a container of references** (§6.7, T-0914): `fn note(into: &mut List<&i32>, n: &i32) kills into@items sends n to into`. `DZ0421` asked for the clause and `DZ0583` refused it; it was writable only for a `&str`. |
 | r351 | 2026-12-23 | **`Self` is the type it is written in, everywhere** (§7.3, T-0913, T-0925): a field may be a `Box<Self>` or a `List<Self>`, and a struct's or a union's own function may take or return `Self`, `&Self` or `List<Self>`. These passed the checker and then could not be built. |
 | r350 | 2026-12-23 | **A fetched module stays inside its repository** (§3.2, T-0869): a `sources` pattern, a dependency's `path` or a recipe's folder that leads out of it, `"../../other"`, is an error, `DZ0004`. It named whatever the machine building it had there. |
 | r349 | 2026-12-23 | **`std` at its edges** (§14.4, T-0867): a `Path` with a zero byte in it names no file, where it opened the one named before the zero; only a letter and a `:` with `/` or nothing after it is a drive, so `a:b` is not absolute; `Duration::from_secs` and its like stop at the longest, as `+` does; `lines()` keeps a `\r` with no `\n` after it; `fract`, `rem_euclid` and `wrap` never give the end of their range, which a negative too small to matter did; and a `.ReadWrite` file may be read and written in turn with no `seek` between |

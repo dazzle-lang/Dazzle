@@ -17,6 +17,16 @@ fn keep(into: &mut List<&str>, w: &str) kills into@items sends w to into {
     into.push(w)
 }
 
+/// The same for a list of references, and of tuples of one: what `n` refers to is viewed from
+/// then on, and `sends` says so of the reference itself (T-0914).
+fn note(into: &mut List<&i32>, n: &i32) kills into@items sends n to into {
+    into.push(n)
+}
+
+fn note_pair<T>(into: &mut List<(&T, i32)>, v: &T, at: i32) kills into@items sends v to into {
+    into.push((v, at))
+}
+
 /// A unit of a game, kept by reference in the lists below (T-0449).
 struct Unit {
     pub hp:   i32 = 0
@@ -130,4 +140,13 @@ fn main() {
     let mut rest = order.clone()
     let weakest = rest.pop() or return
     println!("doubled {} {}, weakest {}, {} left", doubled[0], doubled[2], weakest.name, rest.len())
+
+    let (a, b) = (3, 4)
+    let mut noted = List<&i32>()
+    note(&mut noted, &a)
+    note(&mut noted, &b)
+    let mut pairs = List<(&String, i32)>()
+    note_pair(&mut pairs, &units[0].name, 1)
+    let (who, at) = pairs[0]
+    println!("noted {} {}, {} {}", noted[0], noted[1], who, at)
 }

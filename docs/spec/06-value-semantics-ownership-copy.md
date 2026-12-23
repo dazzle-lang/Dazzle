@@ -1186,7 +1186,8 @@ pub fn append(&mut self, other: &mut List<T>) kills self@items, other@items, oth
 fn stash(xs: &mut List<String>) kills xs@items, xs[*], KEPT sends xs[*] to KEPT
 ```
 
-- **What is sent** is a parameter taken by value, or what a `&mut` parameter, `&mut self` or a
+- **What is sent** is a parameter taken by value, a `&T` or a `&[]T` going to something that holds
+  views among them (`sends n to into` of an `into: &mut List<&i32>`), or what a `&mut` parameter, `&mut self` or a
   static holds (`from[*]`, `from`, the same home). **Where it goes** is a `&mut` parameter,
   `&mut self` or a static (`DZ0583` otherwise). `to` is a word only here, and a pair without
   it is `DZ0220`.
