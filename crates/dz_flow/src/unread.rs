@@ -13,7 +13,7 @@ use dz_hir::{self as hir, Callee, Hir};
 use dz_resolve::Resolution;
 use dz_span::{FileId, SourceMap, Span};
 
-use crate::ties::declared;
+use crate::ties::{clause_paths, declared};
 
 /// Unread bindings, gathered over every body before any is reported.
 ///
@@ -110,12 +110,7 @@ fn has_name(text: &str, name: &str) -> bool {
 /// The places a function's own signature names its parameter `name`: the roots of its clauses'
 /// paths (spec §6.7).
 fn in_clauses(sig: &dz_check::FnSig, name: &str) -> Vec<Span> {
-    let sends = sig.sends.iter().flat_map(|s| [&s.what, &s.to]);
-    let ties = sig.params.iter().filter_map(|p| p.tie.as_ref());
-    let paths = sig.ret_ties.iter().chain(&sig.ret_home).chain(&sig.kills).chain(&sig.lends);
-    paths
-        .chain(sends)
-        .chain(ties)
+    clause_paths(sig)
         .filter(|p| p.module.is_empty() && p.root.name == name)
         .map(|p| p.root.span)
         .collect()

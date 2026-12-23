@@ -8111,12 +8111,17 @@ pub(super) fn body_bindings(body: &Body) -> Bindings {
     }
 }
 
+/// Every path the clauses of `sig` name, as written: its result's `in`, its `kills`, `sends` and
+/// `lends`, and where a parameter says it points (spec §6.7).
+pub fn clause_paths(sig: &FnSig) -> impl Iterator<Item = &TiePath> {
+    let sends = sig.sends.iter().flat_map(|s| [&s.what, &s.to]);
+    let ties = sig.params.iter().filter_map(|p| p.tie.as_ref());
+    let paths = sig.ret_ties.iter().chain(&sig.ret_home).chain(&sig.kills).chain(&sig.lends);
+    paths.chain(sends).chain(ties)
+}
+
 /// The signature `body` was declared with, and the name a call of it says.
-pub(crate) fn declared(
-    body: &Body,
-    table: &TypeTable,
-    res: &Resolution,
-) -> Option<(FnSig, String)> {
+pub fn declared(body: &Body, table: &TypeTable, res: &Resolution) -> Option<(FnSig, String)> {
     body_signature(body, table, res).map(|s| (s.sig, s.name))
 }
 

@@ -14,12 +14,12 @@ pub(crate) mod body;
 mod held;
 mod narrow;
 mod report;
-pub(crate) use body::declared;
 pub use body::{
     analyse_body, analyse_body_writing, analyse_homes, arrays_sliced, unguarded, BodyAnalysis,
     BodyKill, Called, HomesFound, Incomplete, InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal};
+pub use body::{clause_paths, declared};
 pub(crate) use held::with_held;
 pub use narrow::{body_kills, body_kills_cached, BodyKills, BodyKillsCache};
 pub use report::{report, report_homes, report_missing_in};

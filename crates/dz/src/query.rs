@@ -438,23 +438,6 @@ pub fn rename(args: &[String]) -> ExitCode {
     }
 }
 
-/// Each error by its code and its line, which a rename moves neither of: not by how many
-/// there are, since a rename may mend one and cause another (T-0830).
-fn errors(a: &dz_driver::Analysis) -> Vec<(Option<&'static str>, PathBuf, u32)> {
-    a.diags
-        .iter()
-        .filter(|d| d.severity == dz_diag::Severity::Error)
-        .map(|d| {
-            let at = d.labels.first().map(|l| {
-                let f = a.map.get(l.file);
-                (f.path().to_path_buf(), f.location(l.span.start as usize).line)
-            });
-            let (path, line) = at.unwrap_or_default();
-            (d.code, path, line)
-        })
-        .collect()
-}
-
 fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(), String> {
     let a = &loaded.analysis;
     // A tree with a syntax error is a guess, and a rename through it would miss uses.
@@ -468,50 +451,45 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
         by_file.entry(*file).or_default().push(*span);
     }
 
-    // The text each file would have, last span first so the earlier offsets stay true
-    // (invariant 2: the file as it is on disk, line endings and all).
-    let cache = dz_project::user_cache_dir().and_then(|c| std::fs::canonicalize(c).ok());
-    let mut texts: BTreeMap<PathBuf, (FileId, String)> = BTreeMap::new();
-    for (file, spans) in &mut by_file {
-        let source = a.map.get(*file);
+    // The text each file would have.
+    let mut texts: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for (file, text) in ide::renamed_texts(a, &spans, new) {
+        let source = a.map.get(file);
         let path = std::fs::canonicalize(source.path())
             .map_err(|e| format!("cannot change {}: {e}", source.path().display()))?;
-        if dz_project::fetch::is_pinned_checkout(&path)
-            || cache.as_ref().is_some_and(|c| path.starts_with(c))
-        {
+        if ide::not_ours(&path) {
             return Err(format!(
                 "`{asked}` is used in {}, a fetched dependency, which is not yours to change",
                 path.display()
             ));
         }
+        texts.insert(path, text);
+    }
+    for spans in by_file.values_mut() {
         spans.sort_by_key(|s| s.start);
         spans.dedup();
-        let mut text = source.text().to_owned();
-        for span in spans.iter().rev() {
-            text.replace_range(span.range(), new);
-        }
-        texts.insert(path, (*file, text));
     }
 
     // Tried on the checker before anything is written: a name already taken is an error the
     // program did not have, and one that now hides another changes what a place means.
     let manifest = loaded.root.as_ref().ok_or("there is no project here")?.join("dazzle.toml");
-    let overlay = |p: &Path| {
-        let p = std::fs::canonicalize(p).ok()?;
-        texts.get(&p).map(|(_, text)| text.clone())
-    };
+    let overlay = |p: &Path| texts.get(&std::fs::canonicalize(p).ok()?).cloned();
     let after = dz_driver::analyse_with(&manifest, &overlay, Mode::Editor);
-    let (had, has) = (errors(a), errors(&after));
-    if has.iter().any(|e| !had.contains(e)) {
-        dz_diag::emit_to_stderr(&after.map, &after.diags);
-        return Err(format!("renaming to `{new}` would cause the errors above; nothing changed"));
-    }
-    if let Some((file, span)) = ide::rename_changes_meaning(a, &after, &spans, new) {
-        let (path, line, column) = position(loaded, file, span.start);
-        return Err(format!(
-            "renaming to `{new}` would change what {path}:{line}:{column} means: another `{new}` \
-             is in scope there; nothing changed"
-        ));
+    match ide::rename_breaks(a, &after, &spans, new) {
+        None => {}
+        Some(ide::Broken::Error(_)) => {
+            dz_diag::emit_to_stderr(&after.map, &after.diags);
+            return Err(format!(
+                "renaming to `{new}` would cause the errors above; nothing changed"
+            ));
+        }
+        Some(ide::Broken::Meaning(file, span)) => {
+            let (path, line, column) = position(loaded, file, span.start);
+            return Err(format!(
+                "renaming to `{new}` would change what {path}:{line}:{column} means: another \
+                 `{new}` is in scope there; nothing changed"
+            ));
+        }
     }
 
     for (file, spans) in &by_file {
@@ -527,7 +505,7 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
         say!("would change {places} place{s} in {} file{f}", by_file.len());
         return Ok(());
     }
-    for (path, (_, text)) in &texts {
+    for (path, text) in &texts {
         std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     }
     say!("changed {places} place{s} in {} file{f}", by_file.len());

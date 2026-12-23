@@ -15,7 +15,7 @@
 //! even while the buffer has a syntax error; the queries simply see less of the program.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -1351,12 +1351,33 @@ pub fn prepare_rename(a: &Analysis, file: FileId, offset: u32) -> Result<Span, S
         return Err("`self` and `Self` are keywords, not names".to_owned());
     }
     let name = tok.text(text);
+    if name == "_" {
+        return Err("`_` is no name: it says nothing is kept here".to_owned());
+    }
     let key = q
         .target_at(file, &tokens, text, i)
         .and_then(|t| q.key(&t))
         .ok_or_else(|| format!("`{name}` does not name anything declared in this project"))?;
-    if is_pseudo(a.map.get(key.0).path()) {
+    let is_main = |s: &dz_resolve::Symbol| {
+        name == "main" && s.kind == SymbolKind::Fn && (s.file, s.span) == key
+    };
+    if q.res.symbols.iter().any(is_main) {
+        return Err("`main` is where the program starts, by that name (spec §7.2)".to_owned());
+    }
+    let declared = a.map.get(key.0).path();
+    if is_pseudo(declared) {
         return Err(format!("`{name}` is declared by the prelude, which cannot be edited"));
+    }
+    // A C or C++ library's name is its header's, and what else includes it is not known.
+    if declared.extension().is_some_and(|x| x != "dz") {
+        let header = declared.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("`{name}` is declared in `{header}`, which is not Dazzle's to change"));
+    }
+    if not_ours(declared) {
+        return Err(format!(
+            "`{name}` is declared in {}, a fetched dependency, which is not yours to change",
+            declared.display()
+        ));
     }
     Ok(tok.span)
 }
@@ -1380,12 +1401,73 @@ pub fn rename(
     Ok(references(a, file, offset, true))
 }
 
+/// Whether the file is a fetched library's, known by its commit and shared between projects.
+pub fn not_ours(path: &Path) -> bool {
+    let Ok(path) = std::fs::canonicalize(path) else { return false };
+    let cache = dz_project::user_cache_dir().and_then(|c| std::fs::canonicalize(c).ok());
+    dz_project::fetch::is_pinned_checkout(&path) || cache.is_some_and(|c| path.starts_with(c))
+}
+
+/// Each file `spans` are in, with `new` written at them: the file as it is on disk otherwise,
+/// line endings and all (invariant 2).
+pub fn renamed_texts(
+    a: &Analysis,
+    spans: &[(FileId, Span)],
+    new: &str,
+) -> BTreeMap<FileId, String> {
+    let mut places = spans.to_vec();
+    // The last first, so the offsets before it stay true.
+    places.sort_by_key(|(f, s)| std::cmp::Reverse((f.0, s.start)));
+    places.dedup();
+    let mut texts = BTreeMap::new();
+    for (file, span) in places {
+        texts
+            .entry(file)
+            .or_insert_with(|| a.map.get(file).text().to_owned())
+            .replace_range(span.range(), new);
+    }
+    texts
+}
+
+/// Why a rename is not made.
+pub enum Broken<'a> {
+    /// The program has errors it did not have; the first of them.
+    Error(&'a dz_diag::Diagnostic),
+    /// The place, in the text before the rename, that now means something else.
+    Meaning(FileId, Span),
+}
+
+/// What a rename would break: `after` is `before` with [`renamed_texts`] in place of the files,
+/// which is where a name already taken, and a use the rename did not find, are errors.
+pub fn rename_breaks<'a>(
+    before: &Analysis,
+    after: &'a Analysis,
+    spans: &[(FileId, Span)],
+    new: &str,
+) -> Option<Broken<'a>> {
+    // Each error by its code and its line, which a rename moves neither of: not by how many
+    // there are, since a rename may mend one and cause another (T-0830).
+    let key = |a: &Analysis, d: &dz_diag::Diagnostic| {
+        let at = d.labels.first().map(|l| {
+            let f = a.map.get(l.file);
+            (f.path().to_path_buf(), f.location(l.span.start as usize).line)
+        });
+        (d.code, at)
+    };
+    let error = |d: &&dz_diag::Diagnostic| d.severity == dz_diag::Severity::Error;
+    let had: Vec<_> = before.diags.iter().filter(error).map(|d| key(before, d)).collect();
+    if let Some(d) = after.diags.iter().filter(error).find(|d| !had.contains(&key(after, d))) {
+        return Some(Broken::Error(d));
+    }
+    rename_changes_meaning(before, after, spans, new).map(|(f, s)| Broken::Meaning(f, s))
+}
+
 /// Whether every name still means what it did once `spans`, each occurrence of one thing,
 /// have become `new` in `after`: the thing is still named in those places, and in no other. A
 /// name in an inner block hides one outside it with no error (spec §7.1), so a program that
 /// still checks may print something else (T-0830). The place, in `before`'s text, that
 /// changed its meaning.
-pub fn rename_changes_meaning(
+fn rename_changes_meaning(
     before: &Analysis,
     after: &Analysis,
     spans: &[(FileId, Span)],
@@ -1612,6 +1694,12 @@ impl<'a> Query<'a> {
             return Some(Target::Decl(file, d.clone()));
         }
 
+        // A name the typed tree keeps by its own span, or that no expression stands for: these
+        // before the expressions, since one around it may use the same name for another thing.
+        if let Some(r) = self.pattern_ref(file, tok.span, name) {
+            return Some(Target::Ref(r));
+        }
+
         // A local where it is bound.
         if let Some(hir) = self.hir {
             for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
@@ -1638,6 +1726,155 @@ impl<'a> Query<'a> {
         self.path_ref(file, tokens, i, text)
             .filter(|r| self.definition(r).is_some())
             .map(Target::Ref)
+    }
+
+    /// What the name at `span` means where it is a `case`'s variant, an argument's label, or
+    /// part of a signature's clause, `kills xs@items`.
+    fn pattern_ref(&self, file: FileId, span: Span, name: &str) -> Option<Ref<'a>> {
+        for (_, body) in self.hir?.bodies_and_closures().filter(|(_, b)| b.file == file) {
+            if let Some(l) = body.labels.iter().find(|l| l.span == span) {
+                return self.labelled(body, l);
+            }
+            let arms = body.exprs.iter().filter_map(|e| match &e.kind {
+                ExprKind::Switch { subject, arms, .. } => Some((*subject, arms)),
+                _ => None,
+            });
+            for (subject, arms) in arms {
+                // Before the arm's block, whose own names are its own.
+                let head = |a: &&dz_hir::Arm| {
+                    a.span.start <= span.start && span.end <= body.block(a.body).span.start
+                };
+                let Some(arm) = arms.iter().find(head) else { continue };
+                let Some(Adt::Struct(owner)) = self.adt_in(body, body.ty(subject)) else {
+                    continue;
+                };
+                let of_name = |v: &&usize| {
+                    self.variants(owner).and_then(|vs| vs.get(**v)).is_some_and(|v| v.name == name)
+                };
+                let bound = arm.binding.is_some_and(|b| body.local(b).span == span);
+                if let Some(v) = arm.variants.iter().find(of_name).filter(|_| !bound) {
+                    return Some(Ref::Variant(owner, *v));
+                }
+            }
+            if let Some(r) = self.clause_ref(body, span, name) {
+                return Some(r);
+            }
+        }
+        self.tie_ref(file, span, name)
+    }
+
+    /// The parameter an argument's label names.
+    fn labelled(&self, body: &'a Body, label: &dz_hir::ArgLabel) -> Option<Ref<'a>> {
+        let call = label.call?;
+        let ExprKind::Call { callee, .. } = &body.expr(call).kind else { return None };
+        let key = body.method_key(call);
+        let is = |owner: &BodyOwner| match (callee, owner) {
+            (Callee::Fn { sym, .. }, BodyOwner::Fn(s)) => sym == s,
+            (Callee::Ctor { owner, index }, BodyOwner::Ctor { owner: o, index: i }) => {
+                owner == o && index == i
+            }
+            (
+                Callee::Method { owner, name, .. }
+                | Callee::BaseMethod { owner, name, .. }
+                | Callee::Assoc { owner, name, .. }
+                | Callee::TraitFn { trait_sym: owner, name, .. },
+                BodyOwner::Method { owner: o, name: n }
+                | BodyOwner::TraitDefaults { owner: o, name: n },
+            ) => owner == o && key.unwrap_or(name) == n,
+            _ => false,
+        };
+        let (_, callee) = self.hir?.bodies().find(|(_, b)| is(&b.owner))?;
+        let first = callee.params.first().is_some_and(|l| callee.local(*l).name == "self");
+        let param = callee.params.get(label.param as usize + usize::from(first))?;
+        (callee.local(*param).name == label.name).then_some(Ref::Local(callee, *param))
+    }
+
+    /// A parameter, or a field of one, in a clause of the function `body` is.
+    fn clause_ref(&self, body: &'a Body, span: Span, name: &str) -> Option<Ref<'a>> {
+        // Written before the function's block; a function with none has no place to compare.
+        let block = body.block(body.root).span;
+        let past = body.span.start < block.start && block.start <= span.start;
+        if matches!(body.owner, BodyOwner::Closure { .. }) || span.start < body.span.start || past {
+            return None;
+        }
+        let (sig, _) = dz_flow::ties::declared(body, self.table?, self.res)?;
+        let path = dz_flow::ties::clause_paths(&sig)
+            .find(|p| p.span.start <= span.start && span.end <= p.span.end)?;
+        let mut params = body.params.iter().copied();
+        if let Some(l) = params.find(|l| body.local(*l).name == path.root.name) {
+            if path.root.span == span {
+                return path.module.is_empty().then_some(Ref::Local(body, l));
+            }
+            let ty = match peel(&body.local(l).ty) {
+                Ty::SelfTy => Ty::plain(self.self_type(body)?),
+                ty => ty.clone(),
+            };
+            return self.step_ref(path, ty, span, name);
+        }
+        // A static, whose own name is a name like any other.
+        if !path.module.is_empty() || path.root.span == span {
+            return None;
+        }
+        let module = self.module_of(body.file)?;
+        let at = self.res.lookup_in_file(module, body.file, &path.root.name)?;
+        match self.table?.get(at)? {
+            ItemSig::Static(ty) => self.step_ref(path, ty.clone(), span, name),
+            _ => None,
+        }
+    }
+
+    /// The field a step of `path` names, `ty` being what its root is.
+    fn step_ref(
+        &self,
+        path: &dz_ast::TiePath,
+        mut ty: Ty,
+        span: Span,
+        name: &str,
+    ) -> Option<Ref<'a>> {
+        for step in &path.steps {
+            match step {
+                dz_ast::TieStep::Field(f) => {
+                    let Adt::Struct(owner) = adt_of(&ty)? else { return None };
+                    let i = self.fields(owner)?.iter().position(|x| x.name == f.name)?;
+                    if f.span == span {
+                        return (f.name == name).then_some(Ref::Field(owner, i));
+                    }
+                    ty = self.fields(owner)?[i].ty.clone();
+                }
+                // What a container of one type holds, `units[*]` of a `List<Unit>`.
+                dz_ast::TieStep::Elements(_) => {
+                    ty = match peel(&ty) {
+                        Ty::Slice { elem, .. } | Ty::Array { elem, .. } => (**elem).clone(),
+                        Ty::Named { args, .. } if args.len() == 1 => args[0].clone(),
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// A field named by a `tie` of the type declared around it, `tie @items = m_data` (spec
+    /// §6.7).
+    fn tie_ref(&self, file: FileId, span: Span, name: &str) -> Option<Ref<'a>> {
+        let table = self.table?;
+        let symbols = self.res.symbols.iter().enumerate().filter(|(_, s)| s.file == file);
+        for (i, _) in symbols {
+            let owner = SymbolId(i as u32);
+            let Some(sig) = table.struct_sig(owner) else { continue };
+            let mut paths = sig.ties.iter().chain(&sig.keyed_tie).flat_map(|t| &t.paths);
+            let around =
+                |p: &&dz_ast::TiePath| p.span.start <= span.start && span.end <= p.span.end;
+            if let Some(path) = paths.find(around) {
+                let i = sig.fields.iter().position(|f| f.name == path.root.name)?;
+                if path.root.span == span {
+                    return Some(Ref::Field(owner, i));
+                }
+                return self.step_ref(path, sig.fields[i].ty.clone(), span, name);
+            }
+        }
+        None
     }
 
     fn target_definition(&self, t: &Target<'a>) -> Option<(FileId, Span)> {
@@ -1687,6 +1924,17 @@ impl<'a> Query<'a> {
     /// One identity per thing a name can mean: its declaration, with a constructor standing
     /// for its struct and an implementing method for the trait method it implements.
     fn key(&self, t: &Target<'a>) -> Option<(FileId, Span)> {
+        // A variant that carries the struct of its name is written with that name alone, so the
+        // two are one name (spec §7.5).
+        let carried = match t {
+            Target::Ref(Ref::Variant(s, v)) => self.variants(*s)?.get(*v)?.carries,
+            Target::Decl(f, d) if d.kind == DeclKind::Variant => self.carried(*f, d),
+            _ => None,
+        };
+        if let Some(s) = carried {
+            let sym = self.res.symbol(s);
+            return Some((sym.file, sym.span));
+        }
         let (file, span) = match t {
             Target::Ref(Ref::Ctor(s, _)) => {
                 let sym = self.res.symbol(*s);
@@ -1698,6 +1946,9 @@ impl<'a> Query<'a> {
         let Some((d, parent)) = named_with_parent(&decls, span) else { return Some((file, span)) };
         match (d.kind, parent) {
             (DeclKind::Ctor, Some(p)) => Some((file, p.name_span)),
+            (DeclKind::Method, Some(p)) if p.kind == DeclKind::Struct => {
+                Some(self.first_declared(file, p.name_span, &d.name).unwrap_or((file, span)))
+            }
             (DeclKind::Method, Some(p)) if p.kind == DeclKind::Impl => {
                 // The trait the checker resolved for this `impl`, not one of its name
                 // (T-0024).
@@ -1725,6 +1976,42 @@ impl<'a> Query<'a> {
             }
             _ => Some((file, span)),
         }
+    }
+
+    /// The struct the variant declared by `d` carries.
+    fn carried(&self, file: FileId, d: &Decl) -> Option<SymbolId> {
+        let symbols = self.res.symbols.iter().enumerate();
+        symbols
+            .filter(|(_, s)| s.file == file && s.kind == SymbolKind::Union)
+            .filter_map(|(i, _)| self.variants(SymbolId(i as u32)))
+            .flatten()
+            .find(|v| d.span.start <= v.span.start && v.span.end <= d.span.end)?
+            .carries
+    }
+
+    /// Where the method an `override` replaces is first declared: they are one name, up to the
+    /// base that says `virtual` (spec §7.3).
+    fn first_declared(&self, file: FileId, owner: Span, name: &str) -> Option<(FileId, Span)> {
+        let table = self.table?;
+        let symbols = self.res.symbols.iter();
+        let at = symbols.enumerate().find(|(_, s)| s.file == file && s.span == owner)?.0;
+        let mut sig = table.struct_sig(SymbolId(at as u32))?;
+        let dispatch = |sig: &dz_check::StructSig, wanted: dz_ast::Dispatch| {
+            sig.methods.iter().any(|(n, m)| base_name(n) == name && m.dispatch == wanted)
+        };
+        if !dispatch(sig, dz_ast::Dispatch::Override) {
+            return None;
+        }
+        // A cycle of bases is reported elsewhere.
+        for _ in 0..64 {
+            let base = sig.base?;
+            sig = table.struct_sig(base)?;
+            if dispatch(sig, dz_ast::Dispatch::Virtual) {
+                let found = self.methods_of(base).into_iter().find(|(_, d)| d.name == name)?;
+                return Some((found.0, found.1.name_span));
+            }
+        }
+        None
     }
 
     fn occurrences(

@@ -772,11 +772,69 @@ impl Server {
         }
         let offset = convert::offset(analysis.map.get(file), at.position);
         let spans = ide::rename(&analysis, file, offset, &p.new_name)?;
+        self.try_rename(&at.text_document.uri, &analysis, &spans, &p.new_name)?;
         let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
         for loc in self.locations(&analysis, spans) {
             changes.entry(loc.uri).or_default().push(TextEdit::new(loc.range, p.new_name.clone()));
         }
         Ok(Some(WorkspaceEdit::new(changes)))
+    }
+
+    /// The rename, made on a copy of the program and checked (spec §17.4): it is refused where
+    /// the program would not check, or would mean something else (T-0829).
+    fn try_rename(
+        &mut self,
+        uri: &Url,
+        analysis: &Analysis,
+        spans: &[(FileId, Span)],
+        new: &str,
+    ) -> Result<(), String> {
+        let texts: HashMap<String, String> = ide::renamed_texts(analysis, spans, new)
+            .into_iter()
+            .map(|(f, text)| (path_key(analysis.map.get(f).path()), text))
+            .collect();
+        for (file, _) in spans {
+            let path = analysis.map.get(*file).path();
+            if ide::not_ours(path) {
+                return Err(format!(
+                    "it is used in {}, a fetched dependency, which is not yours to change",
+                    path.display()
+                ));
+            }
+        }
+        let manifest = key_of(uri)
+            .and_then(|k| self.docs.get(&k)?.manifest.clone())
+            .or_else(|| find_manifest(&uri.to_file_path().ok()?))
+            .ok_or("the file belongs to no project")?;
+        let docs = &self.docs;
+        let overlay = |p: &Path| {
+            let key = path_key(p);
+            texts.get(&key).cloned().or_else(|| docs.get(&key).map(|d| d.text.clone()))
+        };
+        let after = catch_unwind(AssertUnwindSafe(|| {
+            dz_driver::analyse_with(&manifest, &overlay, Mode::Editor)
+        }))
+        .map_err(|_| "the compiler panicked checking the rename; this is a compiler bug")?;
+        let place = |a: &Analysis, file: FileId, span: Span| {
+            let f = a.map.get(file);
+            let name = f.path().file_name().unwrap_or_default().to_string_lossy().into_owned();
+            format!("{name}:{}", f.location(span.start as usize).line)
+        };
+        match ide::rename_breaks(analysis, &after, spans, new) {
+            None => Ok(()),
+            Some(ide::Broken::Error(d)) => {
+                let at = d.primary_span().map(|(f, s)| format!("{}: ", place(&after, f, s)));
+                Err(format!(
+                    "renaming to `{new}` would break the program: {}{}",
+                    at.unwrap_or_default(),
+                    d.message
+                ))
+            }
+            Some(ide::Broken::Meaning(f, s)) => Err(format!(
+                "renaming to `{new}` would change what {} means: another `{new}` is in scope there",
+                place(analysis, f, s)
+            )),
+        }
     }
 
     fn symbols(&mut self, p: DocumentSymbolParams) -> Option<DocumentSymbolResponse> {
@@ -1454,6 +1512,50 @@ mod tests {
                 let _ = h.join();
             }
         }
+    }
+
+    /// The server tries a rename before it answers with the edits (spec §17.4, T-0829): on the
+    /// buffers as they are, saved or not.
+    #[test]
+    fn a_rename_that_breaks_the_program_is_refused() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/hello");
+        let dir = std::env::temp_dir().join(format!("dz_lsp_rename_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::copy(fixture.join("dazzle.toml"), dir.join("dazzle.toml")).unwrap();
+        let main = dir.join("src").join("main.dz");
+        std::fs::write(&main, "fn main() {}\n").unwrap();
+        let uri = Url::from_file_path(&main).unwrap();
+        let text = "fn keep(xs: &mut List<i32>) kills xs@items {\n    let ys = 1\n    println!(\"{} {}\", xs.len(), ys)\n}\n\nfn main() {\n    let mut xs = List<i32>()\n    keep(&mut xs)\n}\n";
+        let client = Client::start();
+        client.notify(
+            notif::DidOpenTextDocument::METHOD,
+            serde_json::json!({
+                "textDocument": { "uri": uri, "languageId": "dazzle", "version": 1, "text": text },
+            }),
+        );
+        let ask = |id: i32, new: &str| -> Response {
+            let params = serde_json::json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": 0, "character": 8 },
+                "newName": new,
+            });
+            let asked = Request::new(id.into(), "textDocument/rename".to_owned(), params);
+            client.conn.sender.send(Message::Request(asked)).unwrap();
+            loop {
+                match client.conn.receiver.recv_timeout(Duration::from_secs(30)).unwrap() {
+                    Message::Response(r) => return r,
+                    _ => continue,
+                }
+            }
+        };
+        let taken = ask(1, "ys").error.expect("`ys` is taken").message;
+        assert!(taken.contains("would break the program: main.dz:3"), "{taken}");
+        let made = ask(2, "list").result.expect("a free name");
+        let edits = made["changes"].as_object().unwrap().values().next().unwrap();
+        assert_eq!(edits.as_array().unwrap().len(), 3, "{made}");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Diagnostics go only to a file that has some, or has just lost them: not an empty list
