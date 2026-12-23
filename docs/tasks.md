@@ -449,10 +449,6 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M3 — Type checker: primitives, structs, functions, enums (1 open)
-
-- **[T-0928](tasks/T-0928-one-mistake-gives-more-than-one.md)** One mistake gives more than one error in five places · bug, checker
-
 ## M4 — Codegen + runtime shim + `dz run` (4 open)
 
 - **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen

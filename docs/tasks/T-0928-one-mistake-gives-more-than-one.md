@@ -2,7 +2,7 @@
 id: T-0928
 title: One mistake gives more than one error in five places
 milestone: M3
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-23
@@ -24,3 +24,11 @@ The first four are an assignment, or a type, checked again after its target was 
 a dereference, reported once with the fix, as other languages' spellings are.
 
 Done when each gives one error, with a case in `tests/errors/`.
+
+## Done (2026-12-23)
+
+A target typed `Error` is not asked whether it may be written (`StmtKind::Assign` in `stmts.rs`, `&mut` in
+`exprs.rs`), and `expect` in `coerce.rs` says nothing of a type that mentions the error type. `*p` is
+read by `parse_c_deref` in `dz_parse/src/expr.rs`: one error, and a fix to offer, `p^`, which `dz fix`
+does not apply by itself, since a reference wants no `^`. Tests: `tests/errors/failed_target_once.dz`,
+`type_assigned_to.dz`, `habit_star_deref.dz`.

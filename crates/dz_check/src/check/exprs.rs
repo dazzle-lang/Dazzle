@@ -347,7 +347,10 @@ impl Body<'_, '_> {
                     self.expr(expr, wanted.as_ref())
                 };
                 if *mutable {
-                    self.require_mutable(expr);
+                    // One that has no type was reported where it was read (invariant 6).
+                    if !matches!(self.expr_quiet(expr), Ty::Error) {
+                        self.require_mutable(expr);
+                    }
                 }
                 // A bit-field is a few bits inside a larger member: C++ has no pointer or
                 // reference to one, so neither has Dazzle (spec §15.2). A member of a packed

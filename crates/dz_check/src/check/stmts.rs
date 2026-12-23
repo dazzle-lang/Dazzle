@@ -420,7 +420,10 @@ impl Body<'_, '_> {
                 }
                 let v = self.expr(value, Some(&t.ty));
                 self.writing_part = element;
-                self.require_mutable(target);
+                // A target that has no type was reported where it was read (invariant 6).
+                if !matches!(t.ty, Ty::Error) {
+                    self.require_mutable(target);
+                }
                 self.writing_part = false;
                 if self.literal_reads_at(value.span, true).is_empty() && !self.literal_only(value) {
                     let vt = self.subst(&v.ty).peeled_refs().clone();

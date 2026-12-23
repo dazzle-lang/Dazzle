@@ -1,0 +1,22 @@
+// expect: DZ0203, DZ0203, DZ0203, DZ0203, DZ0203
+//
+// `*p` for `p^`, how C, C++ and Rust read through a pointer (T-0928): one error at each `*`, and
+// the block around it is not lost.
+
+fn f(x: i32) {
+    println!("{}", x)
+}
+
+fn first(p: ^i32) -> i32 {
+    return *p
+}
+
+fn main() {
+    let mut n = 1
+    let a = &mut n
+    f(*a)
+    let b = *a + 1
+    *a = 3
+    f(b * *a)
+    f(first(&n))
+}

@@ -1,0 +1,28 @@
+// expect: DZ0301, DZ0301, DZ0301, DZ0301, DZ0518, DZ0518, DZ0534
+//
+// A target, or a value, that was reported has no type, and is not reported again as one that may
+// not be written or does not fit (T-0928).
+
+struct Player {
+    pub x: i32
+}
+
+static LIST: List<Player> = List()
+
+fn set(v: i32) {
+    self.x = v
+    self.x += v
+    nope = v
+    grow(&mut nowhere)
+}
+
+fn grow(n: &mut i32) {
+    n += 1
+}
+
+fn main() {
+    let mut t = 1
+    t^ += 1
+    t^ = 1
+    set(t)
+}

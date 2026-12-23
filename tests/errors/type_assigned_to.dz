@@ -1,0 +1,12 @@
+// expect: DZ0503
+//
+// A field of a type is reported as the type it is, once, and not again as a place that may not be
+// written (T-0928).
+
+struct Player {
+    pub x: i32
+}
+
+fn main() {
+    Player.x = 3
+}

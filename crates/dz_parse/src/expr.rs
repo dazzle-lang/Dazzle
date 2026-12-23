@@ -262,6 +262,10 @@ impl<'a> Parser<'a> {
                 let mutable = self.eat(TokenKind::Mut);
                 ExprKind::Ref { mutable, expr: Box::new(self.parse_unary_operand()) }
             }
+            TokenKind::Star => {
+                self.parse_c_deref();
+                ExprKind::Error
+            }
             TokenKind::Move => {
                 self.bump();
                 // Spec §20 spells this `move ( expr )`.
@@ -356,6 +360,38 @@ impl<'a> Parser<'a> {
             };
         }
         lhs
+    }
+
+    /// `*p`: how C, C++ and Rust read through a pointer (T-0928). One diagnostic, and nothing is
+    /// asked of the value: whether `p^` or `p` alone was meant is known from `p`'s type, which
+    /// the parser does not have, so the fix is one to offer, not to apply.
+    fn parse_c_deref(&mut self) {
+        let star = self.peek_token().span;
+        let reported = self.report_help(
+            codes::EXPECTED_EXPR,
+            star,
+            "`*p` is C's and Rust's; Dazzle reads through a pointer with `p^`",
+            "C's and Rust's `*`",
+            "write `p^` for a pointer. A reference needs nothing: `p` is the value it refers to \
+             (spec §5.2)",
+        );
+        self.bump();
+        let operand = self.parse_unary_operand();
+        if !reported || self.texts.is_some() || matches!(operand.kind, ExprKind::Error) {
+            return;
+        }
+        let after = Span { start: operand.span.end, end: operand.span.end };
+        let edit =
+            |span, text: &str| dz_diag::Edit { file: self.file, span, text: text.to_owned() };
+        let edits = vec![edit(star, ""), edit(after, "^")];
+        if let Some(d) = self.diags.iter_mut().last() {
+            d.fix = Some(dz_diag::Fix {
+                title: "write `p^`".to_owned(),
+                edits,
+                certain: false,
+                revises_fix: false,
+            });
+        }
     }
 
     /// Operand of a prefix operator: binds tighter than any infix operator, and than `as`.
@@ -1115,6 +1151,7 @@ impl<'a> Parser<'a> {
                 | LParen
                 | LBracket
                 | Minus
+                | Star
                 | Bang
                 | Tilde
                 | Amp

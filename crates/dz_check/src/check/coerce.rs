@@ -156,7 +156,10 @@ impl Body<'_, '_> {
         let expected = self.subst(expected);
         let actual = self.subst(actual);
         self.want_literal_type(span, &expected);
-        if assignable(&expected, &actual) {
+        // A generic type with an argument that failed was reported where it was made (invariant
+        // 6). Only that: a `null` is a pointer to nothing known, which nobody was told of.
+        let failed = |t: &Ty| matches!(t, Ty::Named { args, .. } if args.contains(&Ty::Error));
+        if assignable(&expected, &actual) || failed(&expected) || failed(&actual) {
             return;
         }
         if self.base_convertible(&expected, &actual) {
