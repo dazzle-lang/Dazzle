@@ -495,6 +495,10 @@ impl<'h> Lib<'h> {
                 Some((t, true)) => (void, format!("**static_cast<{t}**>({a})"), None),
                 Some((t, false)) => (void, format!("*static_cast<{t}*>({a})"), None),
                 None => match &p.c_cast {
+                    // `long &` and `int (&)[4]`: through a pointer to it, in C++'s own words.
+                    Some(c) if c.contains('&') => {
+                        (void, format!("*({}){a}", c.replacen('&', "*", 1)), None)
+                    }
                     Some(c) => (void, format!("({c}){a}"), None),
                     None => (void, format!("*static_cast<{}*>({a})", self.spell(referent)?), None),
                 },

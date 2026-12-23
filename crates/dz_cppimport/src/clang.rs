@@ -2048,9 +2048,13 @@ impl Walker {
         };
         // A class only a constructor makes, which declares none, is made by the one C++
         // gives it, where C++ gives one: what a program calls in place of the literal the
-        // checker refuses, `pr::Poly()` (T-0367).
+        // checker refuses, `pr::Poly()` (T-0367). So is one whose members have initialisers,
+        // which that constructor runs (T-0981).
         if is_cpp_record(c)
-            && ctor_only(c, clang_getCursorType(c), 0)
+            && (ctor_only(c, clang_getCursorType(c), 0)
+                || children(c)
+                    .into_iter()
+                    .any(|f| clang_getCursorKind(f) == CXCursor_FieldDecl && initialised(f)))
             && !declares_ctor(c)
             && implicit_default(c, clang_getCursorType(c), false, 0)
         {
@@ -2752,7 +2756,10 @@ impl Walker {
             let array = self.array_parameter(param_ty);
             let (ty, c_cast) = match array {
                 Some(found) => found,
-                None => (self.map_type(param_ty), self.mismatched_spelling(param_ty)),
+                None => {
+                    let cast = self.mismatched_spelling(param_ty);
+                    (self.map_type(param_ty), cast.or_else(|| self.mismatched_reference(param_ty)))
+                }
             };
             if let Some(reason) = refused(&ty, Place::Param(&pname)) {
                 let help = matches!(ty, CType::Std(_)).then(|| self.shim_help(c));
@@ -2834,6 +2841,10 @@ impl Walker {
                 continue;
             }
             let fname = string(clang_getCursorSpelling(f));
+            // `unsigned : 3;` is room between two bit-fields, and no field.
+            if fname.is_empty() && clang_Cursor_isBitField(f) != 0 {
+                continue;
+            }
             let Some(floc) = self.place(f) else { continue };
             // A field Dazzle cannot name is left out, not the struct: it is still there in
             // C++, zeroed with the rest, so the layout stays C's own (spec §15.2).
@@ -3102,6 +3113,21 @@ impl Walker {
             return None;
         }
         mismatched(pointee).then(|| spelling(t))
+    }
+
+    /// A reference whose referent is another C++ type than the one Dazzle has for it, spelled
+    /// as the header spells it: `long &`, or `int (&)[4]`, since an array is a struct in C
+    /// (T-0981).
+    unsafe fn mismatched_reference(&self, t: CXType) -> Option<String> {
+        let canonical = clang_getCanonicalType(t);
+        if canonical.kind != CXType_LValueReference {
+            return None;
+        }
+        let referent = clang_getCanonicalType(clang_getPointeeType(canonical));
+        (referent.kind == CXType_ConstantArray
+            || mismatched(referent)
+            || self.mismatched_spelling(referent).is_some())
+        .then(|| spelling(t))
     }
 
     /// `signature` is the function type a pointer points at; `whole` is the pointer, whose
@@ -4381,7 +4407,6 @@ unsafe fn implicit_default(decl: CXCursor, ty: CXType, as_base: bool, depth: u32
     // The fields of `ty`, not of `own`: a template's instance has its members' types bound.
     for f in fields_of(ty) {
         let mut ty = clang_getCanonicalType(clang_getCursorType(f));
-        let mut dims = 0;
         // `const int ks[2]` is an array of `const int`, but the element type libclang gives
         // has lost its `const`: asked of every level, as it is unwrapped (T-0400).
         let mut konst = clang_isConstQualifiedType(ty) != 0;
@@ -4389,17 +4414,11 @@ unsafe fn implicit_default(decl: CXCursor, ty: CXType, as_base: bool, depth: u32
             let elem = clang_getArrayElementType(ty);
             ty = clang_getCanonicalType(elem);
             konst |= clang_isConstQualifiedType(elem) != 0 || clang_isConstQualifiedType(ty) != 0;
-            dims += 1;
         }
         // A member with a default member initialiser, `const int k = 1;`, is made by it, so
         // it does not stop C++ giving the class a default constructor, whatever its type
-        // (T-0400). The initialiser is an expression below the field, after the array's
-        // lengths and the bit-field's width, which are expressions below it too.
-        let exprs = children(f)
-            .into_iter()
-            .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
-            .count();
-        if exprs > dims + usize::from(clang_Cursor_isBitField(f) != 0) {
+        // (T-0400).
+        if initialised(f) {
             continue;
         }
         if matches!(ty.kind, CXType_LValueReference | CXType_RValueReference) || konst {
@@ -4439,6 +4458,17 @@ unsafe fn default_reachable(decl: CXCursor, ty: CXType, base: bool, depth: u32) 
     }
     // A base may be abstract: it is made only as a part of the class deriving from it.
     !declared && implicit_default(decl, ty, base, depth)
+}
+
+/// Whether the field `f` has a default member initialiser, `float x = 1.0f;`: an expression below
+/// it, after the array's lengths and the bit-field's width, which are expressions below it too.
+unsafe fn initialised(f: CXCursor) -> bool {
+    let exprs = children(f)
+        .into_iter()
+        .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
+        .count();
+    let width = usize::from(clang_Cursor_isBitField(f) != 0);
+    exprs > lengths_written(clang_getCursorType(f)) + width
 }
 
 unsafe fn children(c: CXCursor) -> Vec<CXCursor> {

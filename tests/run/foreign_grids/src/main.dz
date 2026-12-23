@@ -43,6 +43,11 @@ fn main() {
     let by: [2][2]i32 = [[1, 10], [100, 1000]]
     println!("{}", board.sum(&by))
 
+    // A C++ reference to an array, and to a number under another C++ type than Dazzle's (T-0981).
+    let mut four: [4]i32
+    cc::ccg::fill(&mut four, 6)
+    println!("{}", cc::ccg::total(&four))
+
     // A field under another C type, by reference: `println!` takes one (T-0970).
     let mut l: c::Letters
     l.a = 65
@@ -52,4 +57,6 @@ fn main() {
     let a = &mut l.a
     a += 1
     println!("{} {} {} {} {} {}", l.a, l.n, l.wide, l.b, l.text[1], c::letter(&l))
+    let letter: cc::ccg::Letter
+    println!("{} {}", letter.c, letter.n)
 }

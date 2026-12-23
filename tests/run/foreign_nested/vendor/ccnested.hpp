@@ -11,6 +11,13 @@ private:
     enum { SECRET = 9 };
 };
 }
+namespace cn {
+// No constructor of its own, and members C++ initialises: `V3()` is the one C++ gives it.
+struct V3 {
+    float x = 1.5f;
+    float y = 2.0f;
+};
+}
 struct Plain {
     struct Part { int p; } part;
     enum { PARTS = 3 };

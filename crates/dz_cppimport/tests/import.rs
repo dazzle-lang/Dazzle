@@ -1042,7 +1042,8 @@ struct Tallied : public Counted<Tallied> {
     let Some(h) = import_text("tbase", "probe.hpp", header) else { return };
     let t = h.decls.iter().find(|d| d.name == "Tallied").unwrap_or_else(|| panic!("{h:#?}"));
     let DeclKind::Struct { methods, fields, bases, .. } = &t.kind else { panic!("{:?}", t.kind) };
-    let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
+    // `extra` is initialised, so the constructor C++ gives `Tallied` is there too (T-0981).
+    let names: Vec<&str> = methods.iter().filter(|m| !m.is_ctor).map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["count", "self"], "{methods:#?}");
     let own_self = methods.iter().find(|m| m.name == "self").unwrap();
     assert!(
@@ -1138,9 +1139,9 @@ struct F : C { int f = 7; };
         (f, m, bases.clone(), d.cpp.clone())
     };
     let (fields, methods, bases, cpp) = class("C");
-    // `x` and `both` are in both bases; `get` is `C`'s own.
+    // `x` and `both` are in both bases; `get` is `C`'s own, and `C` the constructor C++ gives it.
     assert_eq!(fields, ["a", "b", "c"]);
-    assert_eq!(methods, ["get"]);
+    assert_eq!(methods, ["C", "get"]);
     assert_eq!(bases, ["::pr::A", "::pr::B"]);
     // `b` is in the second base, after `A`'s two `int`s.
     let layout = &h.layouts[&cpp];
@@ -1168,7 +1169,7 @@ struct F : C { int f = 7; };
     assert!(skipped.reason.contains("`virtual` base"), "{}", skipped.reason);
 
     let (fields, methods, bases, _) = class("E");
-    assert_eq!((fields, methods), (vec!["e".to_owned()], Vec::<String>::new()));
+    assert_eq!((fields, methods), (vec!["e".to_owned()], vec!["E".to_owned()]));
     assert!(bases.is_empty());
 }
 
@@ -1374,7 +1375,8 @@ struct OnNoDefault : NoDefault { int m; };
     assert_eq!(class("Private"), (true, vec![0]));
     assert_eq!(class("HoldsPoly"), (true, vec![0]));
     assert_eq!(class("HoldsNoDefault"), (true, vec![]));
-    assert_eq!(class("HoldsPlain"), (false, vec![]));
+    // It has the constructor C++ gives it all the same, which runs the initialiser (T-0981).
+    assert_eq!(class("HoldsPlain"), (false, vec![0]));
     assert!(matches!(class("OnNoDefault"), (true, _)));
 }
 
@@ -1559,4 +1561,15 @@ void clear(float m[4][4]);
     };
     assert!(matches!(param("sum"), CType::Ref { mutable: false, .. }), "{:?}", param("sum"));
     assert!(matches!(param("clear"), CType::Ref { mutable: true, .. }), "{:?}", param("clear"));
+}
+
+/// An unnamed bit-field is room between two others and has no name to be told by (T-0981).
+#[test]
+fn an_unnamed_bit_field_is_no_field() {
+    let header = "#pragma once\nstruct Bits { unsigned a : 3; unsigned : 3; unsigned b : 2; };\n";
+    let Some(h) = import_text("t0981", "bits.h", header) else { return };
+    let DeclKind::Struct { fields, .. } = &h.decl("Bits").unwrap().kind else { panic!() };
+    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["a", "b"]);
+    assert!(!h.skipped.iter().any(|s| s.name.starts_with("Bits")), "{:?}", h.skipped);
 }

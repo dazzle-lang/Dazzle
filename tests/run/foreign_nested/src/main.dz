@@ -26,4 +26,9 @@ fn main() {
     let mut p: cc::Plain
     p.part.p = cc::Plain::PARTS
     println!("{}", cc::part_p(&p.part))
+    // A class with no constructor of its own has C++'s (T-0981).
+    let v = cc::cn::V3()
+    let set = cc::cn::V3{ y: 9.0 }
+    let plain: cc::cn::V3
+    println!("{} {} {} {} {}", v.x, v.y, set.x, set.y, plain.x)
 }
