@@ -118,6 +118,9 @@ names. There are no hidden paths into a caller's memory:
   function frees is summed over the whole program, by path, and a path left out is a hole.
 - **A `drop` and a `clone` are calls** no line shows. Where one runs is `drop_points.rs`'s to
   say, and it must say every place: one left out is a view that outlives what it views (T-0795).
+- **So is the other code lowering runs**: a loop's iterator, a default, and what a `std` body
+  calls of the program's, as `sort` does `cmp`. `implicit.rs` lists it, and what it writes through
+  an `Rc` counts as a written call's does (T-0943).
 - **An `Rc`'s value** may be reached from any `Rc` of its type, so the check takes every
   value of that type as one place (§14.5). That is coarse but never misses an alias.
 

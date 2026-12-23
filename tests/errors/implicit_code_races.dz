@@ -1,0 +1,94 @@
+// expect: DZ0424
+// expect: DZ0424
+// expect: DZ0430
+// expect: DZ0430
+//
+// T-0943: two threads that write one `Rc`'s value through code with no call written, a loop's
+// iterator or the comparison `sort` makes, race as two calls that write it do (§22.4).
+
+struct Count {
+    pub n: i32
+}
+
+fn add(c: &Rc<Count>) {
+    let mut h = c.clone()
+    if let &mut v = h {
+        v.n += 1
+    }
+}
+
+struct Steps {
+    pub c: Rc<Count>
+    pub k: i32
+}
+
+impl Iterate for Steps {
+    type Item = i32
+
+    fn valid(&self) -> bool {
+        return k < 100
+    }
+
+    fn get(&mut self) -> i32 {
+        return k
+    }
+
+    fn advance(&mut self) {
+        k += 1
+        add(&c)
+    }
+}
+
+struct Key {
+    pub c: Rc<Count>
+    pub k: i32
+}
+
+impl Eq for Key {
+    fn eq(&self, o: &Key) -> bool {
+        return k == o.k
+    }
+}
+
+impl Ord for Key {
+    fn cmp(&self, o: &Key) -> Ordering {
+        add(&c)
+        return k.cmp(&o.k)
+    }
+}
+
+fn step(c: &Rc<Count>) {
+    let s = Steps{ c: c.clone() }
+    for _ in s {
+    }
+}
+
+fn sort(c: &Rc<Count>) {
+    let mut ks = List<Key>()
+    for i in 0..50 {
+        ks.push(Key{ c: c.clone(), k: 50 - i })
+    }
+    ks.sort()
+}
+
+fn main() {
+    let c = Rc(Count{})
+    parallel {
+        step(&c)
+        step(&c)
+    }
+    parallel {
+        sort(&c)
+        sort(&c)
+    }
+    parallel for _ in 0..64 {
+        let s = Steps{ c: c.clone() }
+        for _ in s {
+        }
+    }
+    // With no name for the pass, a written call too: none of it was looked at.
+    parallel for _ in 0..64 {
+        step(&c)
+    }
+    println!("{}", (c or return).n)
+}

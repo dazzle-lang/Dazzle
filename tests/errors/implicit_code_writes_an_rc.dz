@@ -1,0 +1,168 @@
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+//
+// T-0943: code that runs with no call written, a loop's iterator, a comparison `sort` makes, a
+// field's default, writes an `Rc`'s value as a call does, so it ends a view into that value.
+
+struct Node {
+    pub name: String
+}
+
+fn node() -> Rc<Node> {
+    return Rc(Node{ name: String("a text too long to be kept in place") })
+}
+
+fn poke(n: &Rc<Node>) {
+    let mut h = n.clone()
+    if let &mut v = h {
+        v.name = String("another text too long to be kept in place")
+    }
+}
+
+struct Steps {
+    pub n: Rc<Node>
+    pub k: i32
+}
+
+impl Iterate for Steps {
+    type Item = i32
+
+    fn valid(&self) -> bool {
+        return k < 3
+    }
+
+    fn get(&mut self) -> i32 {
+        return k
+    }
+
+    fn advance(&mut self) {
+        k += 1
+        poke(&n)
+    }
+}
+
+struct Bag {
+    pub n:  Rc<Node>
+    pub xs: List<i32>
+}
+
+impl Iterable for Bag {
+    type Iter = SliceIter<i32>
+
+    fn iter(&self) -> SliceIter<i32> in self@* {
+        poke(&n)
+        return xs.iter()
+    }
+}
+
+struct Key {
+    pub n: Rc<Node>
+    pub k: i32
+}
+
+impl Eq for Key {
+    fn eq(&self, o: &Key) -> bool {
+        poke(&n)
+        return k == o.k
+    }
+}
+
+impl Ord for Key {
+    fn cmp(&self, o: &Key) -> Ordering {
+        poke(&n)
+        return k.cmp(&o.k)
+    }
+}
+
+#[thread_local]
+static SHARED: Rc<Node> = null
+
+fn touched() -> i32 {
+    poke(&SHARED)
+    return 1
+}
+
+struct Counted {
+    pub k: i32 = touched()
+}
+
+fn stepped(k: Steps, a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    for i in k {
+        print!("{}", i)
+    }
+    println!("{}", s)
+}
+
+fn stepped_again(a: &Rc<Node>) {
+    let mut s = ""
+    let k = Steps{ n: a.clone() }
+    for i in k {
+        println!("{} {}", i, s)
+        s = (a or return).name.as_str()
+    }
+}
+
+fn walked(b: &Bag, a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    for i in b {
+        print!("{}", i)
+    }
+    println!("{}", s)
+}
+
+fn filtered(b: &Bag, a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    for i in b.filter(fn(x) { return x > 0 }) {
+        print!("{}", i)
+    }
+    println!("{}", s)
+}
+
+fn sorted(ks: &mut List<Key>, a: &Rc<Node>) kills ks@items {
+    let s = (a or return).name.as_str()
+    ks.sort()
+    println!("{}", s)
+}
+
+fn a_field_left_out(a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    let c = Counted{}
+    println!("{} {}", s, c.k)
+}
+
+fn a_local_left_out(a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    let cs: [2]Counted
+    println!("{} {}", s, cs[0].k)
+}
+
+fn resized(cs: &mut List<Counted>, a: &Rc<Node>) kills cs@items {
+    let s = (a or return).name.as_str()
+    cs.resize(2)
+    println!("{}", s)
+}
+
+struct Maker {
+    pub k: i32 = touched()
+    pub j: i32
+
+    pub Maker(j: i32) {
+        self.j = j
+    }
+}
+
+fn constructed(a: &Rc<Node>) {
+    let s = (a or return).name.as_str()
+    let m = Maker(2)
+    println!("{} {}", s, m.k + m.j)
+}
+
+fn main() {}

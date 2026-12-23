@@ -15,7 +15,8 @@
 //!
 //! `std`'s bodies write none of their own: its generic code cannot open a caller's `T`, and
 //! `Rc`'s and `Weak`'s own methods only count owners. But it runs what the program wrote for
-//! that `T`: `ds.clear()` its `drop`, `ks.contains(&k)` its `eq` ([`Ops`], T-0795, T-0796). A
+//! that `T`: `ds.clear()` its `drop`, `ks.contains(&k)` its `eq` ([`Ops`], T-0795, T-0796). What
+//! runs with no call written, a `for`'s iterator and a default, is [`crate::implicit`]'s. A
 //! function value `std` is given to call is the caller's to count, as any function value
 //! given to a call is.
 
@@ -24,11 +25,12 @@ use std::hash::{Hash, Hasher};
 
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::{assignable, Ty};
-use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId};
+use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 use crate::births::{BirthSet, Births};
 use crate::drop_points::DropPoints;
+use crate::implicit::{self, Built, Defaults};
 use crate::thread_reads::ThreadReads;
 use crate::ties::Step;
 
@@ -164,6 +166,8 @@ fn of_type<'a>(impls: &'a Impls, name: &str, ty: &Ty) -> impl Iterator<Item = &'
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Ops {
     drops: bool,
+    /// It builds a value of one at its default: `ds.resize(2)`, `take`.
+    builds: bool,
     names: BTreeSet<String>,
     dynamic: BTreeSet<String>,
 }
@@ -171,11 +175,12 @@ struct Ops {
 impl Ops {
     /// Add `other`, saying whether anything was new.
     fn add(&mut self, other: &Ops) -> bool {
-        let before = (self.drops, self.names.len(), self.dynamic.len());
+        let before = (self.drops, self.builds, self.names.len(), self.dynamic.len());
         self.drops |= other.drops;
+        self.builds |= other.builds;
         self.names.extend(other.names.iter().cloned());
         self.dynamic.extend(other.dynamic.iter().cloned());
-        before != (self.drops, self.names.len(), self.dynamic.len())
+        before != (self.drops, self.builds, self.names.len(), self.dynamic.len())
     }
 }
 
@@ -316,10 +321,14 @@ impl RcWrites {
                 }
             }
             let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
+            if let BodyOwner::Ctor { owner, .. } = &body.owner {
+                node.calls.extend(out.defaulted(table, res, |d, b| d.at_ctor(*owner, b)));
+            }
+            for s in (0..body.stmts.len() as u32).map(StmtId) {
+                node.calls.extend(out.of_stmt(table, res, body, s));
+            }
             for (i, e) in body.exprs.iter().enumerate() {
-                if body.is_clone(ExprId(i as u32)) {
-                    node.calls.extend(out.on_type(table, &e.ty, "clone"));
-                }
+                node.calls.extend(out.of_expr(table, res, body, ExprId(i as u32)));
                 match &e.kind {
                     ExprKind::Call { callee, args } => {
                         match callee {
@@ -404,6 +413,73 @@ impl RcWrites {
         out
     }
 
+    /// What the expression `e` runs with no call written: a copy's `clone`, the `eq` or `cmp` of
+    /// a comparison element by element, the defaults of what it leaves out.
+    fn of_expr(
+        &self,
+        table: &TypeTable,
+        res: &Resolution,
+        body: &Body,
+        e: ExprId,
+    ) -> Vec<BodyOwner> {
+        let mut out = self.defaulted(table, res, |d, b| d.at_expr(body, e, b));
+        if body.is_clone(e) {
+            out.extend(self.on_type(table, body.ty(e), "clone"));
+        }
+        out
+    }
+
+    /// The same for the statement `s`: a `for`'s iterator and `let x: T`.
+    fn of_stmt(
+        &self,
+        table: &TypeTable,
+        res: &Resolution,
+        body: &Body,
+        s: StmtId,
+    ) -> Vec<BodyOwner> {
+        let mut out = self.defaulted(table, res, |d, b| d.at_stmt(body, s, b));
+        if let Some((ty, names)) = implicit::loop_methods(body, s) {
+            out.extend(names.iter().flat_map(|n| self.on_type(table, ty, n)));
+        }
+        out
+    }
+
+    /// The program's bodies among those `find` says a default runs. One of a type parameter is
+    /// any type's.
+    fn defaulted(
+        &self,
+        table: &TypeTable,
+        res: &Resolution,
+        find: impl FnOnce(&Defaults<'_>, &mut Built),
+    ) -> Vec<BodyOwner> {
+        let has = |o: &BodyOwner| self.owners.contains(o);
+        let mut built = Built::default();
+        find(&Defaults { table, res, has: &has }, &mut built);
+        if !built.params.is_empty() {
+            return self.every_default(|_| true);
+        }
+        built.bodies.retain(has);
+        built.bodies
+    }
+
+    /// The defaults of the program's types `of` picks: their fields', and their constructors',
+    /// which a default is where one takes no arguments.
+    fn every_default(&self, of: impl Fn(SymbolId) -> bool) -> Vec<BodyOwner> {
+        let mut out: Vec<BodyOwner> = self
+            .owners
+            .iter()
+            .filter(|o| match o {
+                BodyOwner::FieldDefault { owner, .. }
+                | BodyOwner::PayloadDefault { owner, .. }
+                | BodyOwner::Ctor { owner, .. } => of(*owner),
+                _ => false,
+            })
+            .cloned()
+            .collect();
+        out.sort_by_cached_key(|o| format!("{o:?}"));
+        out
+    }
+
     /// The program's bodies a call by name may run: a free function's, a constructor's, a
     /// method's and every override of it; an implementation of a trait's method for the
     /// type it is called on, or every one where that type may be any; and what a function of
@@ -430,7 +506,15 @@ impl RcWrites {
                         .owners
                         .contains(&BodyOwner::Method { owner: *owner, name: name.clone() })
                 {
-                    return self.on_type(table, body.ty(*recv), name);
+                    let mut out = self.on_type(table, body.ty(*recv), name);
+                    // A default body of a trait of `std`'s, `xs.filter(f)`, runs what it calls of
+                    // the type's own: its `iter`.
+                    let default = BodyOwner::Method { owner: *owner, name: name.clone() };
+                    if let Some(ops) = self.std_ops.get(&default) {
+                        given.push(body.ty(*recv));
+                        out.extend(self.run_on(table, ops, &given));
+                    }
+                    return out;
                 }
                 if !std(*owner) {
                     return self.method(table, *owner, name);
@@ -465,6 +549,10 @@ impl RcWrites {
         for ty in given {
             if ops.drops {
                 out.extend(self.dropped(table, ty.peeled()));
+            }
+            if ops.builds {
+                let parts = parts(table, ty.peeled());
+                out.extend(self.every_default(|s| parts.any || parts.syms.contains(&s)));
             }
             for name in &ops.names {
                 out.extend(self.in_parts(table, ty.peeled(), name));
@@ -559,10 +647,23 @@ impl RcWrites {
         out
     }
 
-    /// What copying a value of type `ty` with `.clone()` may write.
-    pub fn clone_of(&self, table: &TypeTable, ty: &Ty) -> Writes {
+    /// What the expression `e` may write by what it runs with no call written, but for the
+    /// `drop`s: a `clone`, a default.
+    pub fn expr_of(&self, table: &TypeTable, res: &Resolution, body: &Body, e: ExprId) -> Writes {
+        self.all_of(|| self.of_expr(table, res, body, e))
+    }
+
+    /// The same for the statement `s`: each pass of a `for`, `let x: T`.
+    pub fn stmt_of(&self, table: &TypeTable, res: &Resolution, body: &Body, s: StmtId) -> Writes {
+        self.all_of(|| self.of_stmt(table, res, body, s))
+    }
+
+    fn all_of(&self, bodies: impl FnOnce() -> Vec<BodyOwner>) -> Writes {
         let mut out = Writes::default();
-        for o in self.on_type(table, ty, "clone") {
+        if self.by_owner.is_empty() {
+            return out;
+        }
+        for o in bodies() {
             if let Some(w) = self.by_owner.get(&o) {
                 out.add(w);
             }
@@ -821,6 +922,14 @@ fn std_ops(
             // copy that stands for it.
             let mut on = |ty: &Ty, name: &str, own: &mut Ops| {
                 let ty = ty.peeled();
+                // `Self` in a trait's default body is spelt as the trait, and is the type the
+                // method is called on.
+                if matches!(&top.owner, BodyOwner::Method { owner, .. } if ty.named() == Some(*owner)
+                    && res.symbol(*owner).kind == SymbolKind::Trait)
+                {
+                    own.names.insert(name.to_owned());
+                    return;
+                }
                 if ty.named().is_some_and(|s| res.symbol(s).kind == SymbolKind::Trait) {
                     own.dynamic.insert(name.to_owned());
                     return;
@@ -834,9 +943,11 @@ fn std_ops(
                 }
             };
             for (i, e) in body.exprs.iter().enumerate() {
-                if body.is_clone(ExprId(i as u32)) {
+                let id = ExprId(i as u32);
+                if body.is_clone(id) {
                     on(&e.ty, "clone", &mut own);
                 }
+                own.builds |= implicit::default_of(body, id).is_some_and(Ty::has_params);
                 let ExprKind::Call { callee, .. } = &e.kind else { continue };
                 match callee {
                     Callee::Method { recv, owner, name, .. }
@@ -849,7 +960,23 @@ fn std_ops(
                     _ => {}
                 }
             }
+            for (i, s) in body.stmts.iter().enumerate() {
+                if let Some((ty, names)) = implicit::loop_methods(body, StmtId(i as u32)) {
+                    names.iter().for_each(|n| on(ty, n, &mut own));
+                }
+                if let StmtKind::Let { local: Some(l), init: None } = &s.kind {
+                    own.builds |= body.local(*l).ty.has_params();
+                }
+            }
             for e in &body.exprs {
+                // One given to a call to run there: `sort` gives `sort_in` the `cmp` of `T`.
+                match &e.kind {
+                    ExprKind::FnItem { sym, .. } => calls.push(BodyOwner::Fn(*sym)),
+                    ExprKind::MethodItem { owner, name, .. } => {
+                        calls.extend(overloads(*owner, name, |o| own_bodies.contains(o)))
+                    }
+                    _ => {}
+                }
                 let ExprKind::Call { callee, .. } = &e.kind else { continue };
                 match callee {
                     Callee::Fn { sym, .. } => calls.push(BodyOwner::Fn(*sym)),

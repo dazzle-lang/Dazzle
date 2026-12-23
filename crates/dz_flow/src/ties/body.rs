@@ -2344,6 +2344,23 @@ impl Analysis<'_> {
         }
     }
 
+    /// Where the locals not yet bound begin, for a `parallel for _ in …`, which names none of its
+    /// own to tell what is from outside it (T-0943): locals are numbered as they are written.
+    fn next_local(&self) -> usize {
+        let temporary =
+            |l: &LocalId| self.body.held.iter().chain(&self.body.made).any(|t| t.1 == *l);
+        let exits = self.scopes.iter().flatten().filter_map(|e| match e {
+            Exit::Drop(l) => Some(*l),
+            _ => None,
+        });
+        let bound = self.state.keys().copied().chain(exits).chain(self.body.params.iter().copied());
+        bound
+            .filter(|l| l.index() < self.body.locals.len() && !temporary(l))
+            .map(|l| l.index() + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// A pass of the innermost `parallel for` being walked writes the value of an `Rc` at
     /// `at`: any two `Rc`s of a type may hold one value, so another pass may write it too
     /// (spec §22.4, T-0544).
@@ -4620,9 +4637,9 @@ impl Analysis<'_> {
         body: BlockId,
         label: Option<u32>,
         fresh: &[(LocalId, Value)],
-        iterator: Option<(Span, Value)>,
+        iterator: Option<(Span, Value, StmtId)>,
     ) {
-        let iterator_key = iterator.as_ref().map(|(_, value)| {
+        let iterator_key = iterator.as_ref().map(|(_, value, _)| {
             let key = LocalId((self.body.locals.len() + self.loops.len()) as u32);
             self.state.insert(key, value.clone());
             key
@@ -4647,7 +4664,7 @@ impl Analysis<'_> {
             if let Some(cond) = cond {
                 self.on_its_own(cond);
             }
-            if let (Some(key), Some((span, _))) = (iterator_key, &iterator) {
+            if let (Some(key), Some((span, _, stmt))) = (iterator_key, &iterator) {
                 if let Some(value) = self.state.get(&key).cloned() {
                     let found = self.result.invalid_uses.len();
                     self.read(&value, *span);
@@ -4655,6 +4672,7 @@ impl Analysis<'_> {
                         u.next_pass = true;
                     }
                 }
+                self.stmt_writes(*stmt, &mut Value::default());
             }
             let condition_exit = self.state.clone();
             let condition_live = self.live;
@@ -6801,10 +6819,28 @@ impl Analysis<'_> {
         self.made = made;
         self.own_block = own_block;
         if self.live {
+            // What each pass of a loop runs is where the pass begins ([`Self::loop_body`]).
+            if !matches!(self.body.stmt(id).kind, hir::StmtKind::For { .. }) {
+                self.stmt_writes(id, &mut value);
+            }
             let tys = self.drops.as_ref().map(|d| d.at_end(self.body, id)).unwrap_or_default();
             self.dropped(&tys, self.body.stmt(id).span, &mut value);
         }
         value
+    }
+
+    /// What the statement `id` writes by what it runs with no call written.
+    fn stmt_writes(&mut self, id: StmtId, value: &mut Value) {
+        if self.shared.is_empty() && self.passes.is_empty() {
+            return;
+        }
+        let w = self.assumed.writes.as_ref();
+        let w = w.map(|w| w.stmt_of(self.table, self.res, self.body, id)).unwrap_or_default();
+        let at = match &self.body.stmt(id).kind {
+            hir::StmtKind::For { subject, .. } => self.body.expr(*subject).span,
+            _ => self.body.stmt(id).span,
+        };
+        self.writes_end(w, at, value);
     }
 
     fn stmt_inner(&mut self, id: StmtId) -> Value {
@@ -6983,7 +7019,14 @@ impl Analysis<'_> {
                 let mut temporary = false;
                 let (element, iterator) = match walked {
                     Some(container) => {
-                        let value = self.expr(container);
+                        let mut value = self.expr(container);
+                        // What the `iter()` it calls writes through an `Rc` (T-0943).
+                        if let (hir::ExprKind::Call { callee, args }, Some(writes)) =
+                            (&self.body.expr(subject).kind, self.assumed.writes.clone())
+                        {
+                            let w = writes.call(self.table, self.res, self.body, callee, args);
+                            self.writes_end(w, self.body.expr(subject).span, &mut value);
+                        }
                         let element = self.iterated_origins(container, &value, span);
                         // Whether or not it holds a view: a `List<String>` holds none, and
                         // still frees its elements when dropped.
@@ -7172,8 +7215,9 @@ impl Analysis<'_> {
                         "a loop's element, from a value whose views are not followed",
                     );
                 }
-                let first_local = bindings.iter().flatten().map(|l| l.index()).min();
-                if let (true, Some(first_local)) = (parallel, first_local) {
+                if parallel {
+                    let first = bindings.iter().flatten().map(|l| l.index()).min();
+                    let first_local = first.unwrap_or_else(|| self.next_local());
                     let subject_root = self.place_root(subject);
                     self.passes.push(PassFrame {
                         first_local,
@@ -7188,9 +7232,9 @@ impl Analysis<'_> {
                     body,
                     label.map(|l| l.id),
                     &fresh,
-                    Some((self.body.expr(subject).span, iterator)),
+                    Some((self.body.expr(subject).span, iterator, id)),
                 );
-                if let (true, Some(_)) = (parallel, first_local) {
+                if parallel {
                     let mut frame = self.passes.pop().expect("pushed above");
                     let reads = std::mem::take(&mut frame.reads);
                     self.pass_alias_reads(&bindings, &element, reads, self.body.expr(subject).span);
@@ -7285,10 +7329,10 @@ impl Analysis<'_> {
         let mut value = self.expr_inner(id);
         if self.live {
             self.made_here(id, &mut value);
-            if self.body.is_clone(id) && !self.shared.is_empty() {
+            if !self.shared.is_empty() || !self.passes.is_empty() {
                 let w = self.assumed.writes.as_ref();
-                let w = w.map(|w| w.clone_of(self.table, self.body.ty(id))).unwrap_or_default();
-                self.writes_end(w, self.body.expr(id).span, &mut value);
+                let w = w.map(|w| w.expr_of(self.table, self.res, self.body, id));
+                self.writes_end(w.unwrap_or_default(), self.body.expr(id).span, &mut value);
             }
             if let Some(tys) = self.drops.as_ref().and_then(|d| d.after.get(&id)).cloned() {
                 self.dropped(&tys, self.body.expr(id).span, &mut value);

@@ -500,6 +500,11 @@ tests/run/rc_handles_in_calls
   src/main.dz:242:46 List<Actor>  heap: passed to `Rc<Scene>`
   src/main.dz:242:68 List<String>  heap: passed to `Rc<Scene>`
   src/main.dz:245:36 String  heap: passed to `s.actors.push`
+tests/run/rc_writes_by_implicit_code
+  src/main.dz:23:18 String  heap: assigned to `v.name`, which is not a local of this body nor a field of one
+  src/main.dz:122:13 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:122:28 String  heap: passed to `Rc<Node>`
+  src/main.dz:123:13 Rc<Other>  heap: a `Weak` can outlive the scope
 tests/run/region_arena
   src/main.dz:49:20 String  heap: stored in `names` on every pass of a loop
 tests/run/region_defaults

@@ -150,6 +150,10 @@ impl DropPoints {
                         out.locals.insert(*l);
                     }
                 }
+                // What `f() or ignore` made is dropped there.
+                ExprKind::Or { operand, clause: hir::OrClause::Ignore } => {
+                    out.dies(body, &owns, *operand, id);
+                }
                 ExprKind::Switch { arms, .. } => out.locals.extend(
                     arms.iter().filter_map(|a| a.binding).filter(|l| owns(&body.local(*l).ty)),
                 ),
