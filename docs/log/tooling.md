@@ -4766,3 +4766,7 @@ It copied whatever `dazzle.server.path` named, without the libclang beside it. O
 
 The project's path was part of its source patterns, so a folder with `[`, `?` or `*` in its name had no sources, or a
 sibling's. It is escaped.
+
+## A union's methods (T-0857; 2026-12-23)
+
+`dz api`, `dz query` and the editor listed a union's variants alone; its methods are in the outline too.

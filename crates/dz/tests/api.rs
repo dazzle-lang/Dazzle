@@ -129,7 +129,10 @@ fn a_projects_own_modules_dependencies_and_c_header() {
                 "shapes/lib.dz",
                 "pub struct Square {\n    pub side: f32\n    id: i32\n\n    \
                  pub fn area(&self) -> f32 {\n        return side * side\n    }\n\n    \
-                 fn hidden(&self) {}\n}\n\nfn internal() {}\n",
+                 fn hidden(&self) {}\n}\n\nfn internal() {}\n\n\
+                 pub union Shape {\n    Dot\n    Round{ r: f32 }\n\n    \
+                 pub fn covers(&self) -> bool {\n        return true\n    }\n\n    \
+                 fn secret(&self) {}\n}\n",
             ),
         ],
     );
@@ -145,6 +148,11 @@ fn a_projects_own_modules_dependencies_and_c_header() {
     assert!(square.contains("    pub fn area(&self) -> f32\n"), "{square}");
     assert!(!square.contains("hidden") && !square.contains("id: i32"), "{square}");
     assert!(!prints(&dir, &["api", "shapes"]).contains("internal"));
+    // A union's variants and its methods, which are among them (T-0857).
+    let shape = prints(&dir, &["api", "shapes::Shape"]);
+    assert!(shape.contains("Round{ r: f32 }"), "{shape}");
+    assert!(shape.contains("    pub fn covers(&self) -> bool\n"), "{shape}");
+    assert!(!shape.contains("secret"), "{shape}");
 
     let c = prints(&dir, &["api", "c"]);
     assert!(c.contains("fn manhattan(a: Point, b: Point) -> i32  // The distance.\n"), "{c}");

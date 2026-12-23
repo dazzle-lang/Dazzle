@@ -116,6 +116,31 @@ fn definition_of_a_std_math_name_is_in_its_file() {
     }
 }
 
+/// A method declared among a union's variants is one of its declarations, as a struct's is of the
+/// struct: the outline, hover, definition, references and rename all missed it (T-0857).
+#[test]
+fn a_unions_methods_are_known() {
+    let src = "union Shape {\n    Circle{ r: f32 }\n    Dot{}\n\n    /// How much it covers.\n    \
+               pub fn area(&self) -> f32 {\n        switch self {\n            \
+               case Circle(c) { return c.r * c.r * 3.0 }\n            \
+               case Dot { return 0.0 }\n        }\n    }\n}\n\n\
+               fn main() {\n    let s = Shape::Dot{}\n    println!(\"{}\", s.area())\n}\n";
+    let (a, f) = program("union-methods", src);
+    let parsed = ide::parse(Path::new("main.dz"), src);
+    let outline = ide::decls(src, &parsed.ast);
+    let names: Vec<&str> = outline[0].children.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(names, ["Circle", "Dot", "area"]);
+    let call = info(&a, f, "s.area()", 3);
+    let hover = call.hover.clone().unwrap();
+    assert!(hover.contains("fn area(&self) -> f32"), "{hover}");
+    assert!(hover.contains("How much it covers."), "{hover}");
+    assert_eq!(definition_text(&a, &call).0, at(&a, f, "area", 0));
+    for offset in [at(&a, f, "area", 1), at(&a, f, "s.area()", 3)] {
+        assert_eq!(ide::references(&a, f, offset, true).len(), 2);
+        assert_eq!(ide::rename(&a, f, offset, "covers").unwrap().len(), 2);
+    }
+}
+
 #[test]
 fn hover_on_a_call_shows_the_declared_signature() {
     let (a, f) = generics();

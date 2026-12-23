@@ -286,6 +286,9 @@ fn item_decl(text: &str, item: &Item) -> Option<Decl> {
                     vd
                 })
                 .collect();
+            // Among the variants, as the union declares them (spec §7.5).
+            d.children.extend(members(text, &u.methods));
+            d.children.sort_by_key(|c| c.span.start);
             d
         }
         ItemKind::Enum(e) => {
