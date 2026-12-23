@@ -51,6 +51,21 @@ fn fn_niche(inner: &Ty) -> bool {
     matches!(inner, Ty::Fn { view: false, .. })
 }
 
+/// Whether `t` is a slice or a text, which C holds as a pointer and a length.
+pub fn is_view(t: &Ty) -> bool {
+    matches!(t, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)
+}
+
+/// Whether `t` is a `&` of a slice or a text, which C holds as the view itself: nothing can be
+/// written through it, so where the view is kept does not matter. A `&mut` of one is a pointer
+/// to the place that keeps it, as any `&mut T` is: `names[0] = "b"` writes there (T-0815).
+pub fn lends_view(t: &Ty) -> bool {
+    match t {
+        Ty::Ref { mutable: false, inner } => is_view(inner) || lends_view(inner),
+        _ => false,
+    }
+}
+
 /// The unsigned type of the same width, which signed arithmetic goes through so that it
 /// wraps rather than being undefined (spec §5.1).
 pub fn unsigned_of(i: IntTy) -> &'static str {
@@ -171,9 +186,7 @@ impl Gen<'_> {
             let Ty::Ref { inner, .. } = t else { break };
             t = inner;
         }
-        let Ty::Ref { inner: referent, .. } = t else { return false };
-        self.trait_object(t).is_none()
-            && !matches!(**referent, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)
+        matches!(t, Ty::Ref { .. }) && self.trait_object(t).is_none() && !lends_view(t)
     }
 
     pub fn ref_to_ref(&self, t: &Ty) -> bool {
@@ -210,12 +223,8 @@ impl Gen<'_> {
                     matches!(t, Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. });
                 let star = if read_only { " const*" } else { "*" };
                 match &**inner {
-                    // `&[]T` is the slice itself; `&str` the string view.
-                    Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
-                        if matches!(t, Ty::Ref { .. }) =>
-                    {
-                        self.c_ty(inner)
-                    }
+                    // A `&` of a slice or a text is that view itself.
+                    _ if lends_view(t) => self.c_ty(inner),
                     _ if self.ref_to_ref(t) => self.c_ty(inner),
                     Ty::Void => format!("void{star}"),
                     _ => {

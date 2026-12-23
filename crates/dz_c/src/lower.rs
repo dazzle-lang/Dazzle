@@ -29,7 +29,7 @@ use dz_resolve::{SymbolId, SymbolKind};
 use crate::fast::FastMap;
 use crate::ir::{print_block, Expr, Stmt, TRACE_LINE};
 use crate::names;
-use crate::types::{field_name, int_name, unsigned_of};
+use crate::types::{field_name, int_name, is_view, lends_view, unsigned_of};
 use crate::Gen;
 
 /// Marks a local's name as a pointer to it, read as `*p`: a local a `parallel for`'s pass
@@ -1620,7 +1620,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     // A part bound by reference where the tuple holds it by value.
                     let by_ref = matches!(lt, Ty::Ref { .. })
                         && !matches!(parts.get(i), Some(Ty::Ref { .. }))
-                        && !is_view(&lt)
+                        && !lends_view(&lt)
                         && self.g.trait_object(&lt).is_none();
                     let init = if by_ref { part.addr() } else { part };
                     self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(init) });
@@ -2269,7 +2269,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             && !self.ctor_init_targets.contains(&target);
         let v = if op == AssignOp::Assign && !in_place { self.coerce(v, &vt, &ty) } else { v };
         let place = self.place(target);
-        let place = if through { place.deref() } else { place };
+        let place = if through && !lends_view(self.ty(target)) { place.deref() } else { place };
         let flags = if through { None } else { self.flags_under(target) };
         match op {
             AssignOp::Assign => {
@@ -2577,7 +2577,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let elem = (**elem).clone();
                 let is_array = matches!(looked, Ty::Array { .. });
                 let s = self.expr(subject);
-                let s = if behind && is_array { s.deref() } else { s };
+                let s = match (behind, is_array) {
+                    (true, true) => s.deref(),
+                    (true, false) => self.viewed(s, &subject_ty),
+                    _ => s,
+                };
                 // The subject is evaluated once.
                 let mut in_place = false;
                 let s = if s.is_simple() {
@@ -2778,7 +2782,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let elem = (**elem).clone();
                 let is_array = matches!(looked, Ty::Array { .. });
                 let s = self.expr(subject);
-                let s = if behind && is_array { s.deref() } else { s };
+                let s = match (behind, is_array) {
+                    (true, true) => s.deref(),
+                    (true, false) => self.viewed(s, &subject_ty),
+                    _ => s,
+                };
                 let ec = self.g.c_ty(&elem);
                 let (data, len) = match &looked {
                     Ty::Array { len, .. } => {
@@ -3121,7 +3129,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn pointers(&self, t: &Ty) -> usize {
         match t {
             Ty::Ref { .. } if self.g.trait_object(t).is_some() => 0,
-            Ty::Ref { inner, .. } if is_view(inner) => 0,
+            _ if lends_view(t) => 0,
             Ty::Ref { inner, .. } if self.g.ref_to_ref(t) => self.pointers(inner),
             Ty::Ref { inner, .. } => 1 + self.pointers(inner),
             _ => 0,
@@ -3517,7 +3525,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             // `List<T?>`: the value, not the reference wrapped as the next arm would (T-0729).
             Ty::Optional(_)
                 if matches!(from, Ty::Ref { inner, .. }
-                    if !is_view(inner) && self.g.mangle(inner) == self.g.mangle(to)) =>
+                    if !lends_view(from) && self.g.mangle(inner) == self.g.mangle(to)) =>
             {
                 v.deref()
             }
@@ -3640,20 +3648,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 // A `&str` or `&[]T` is the view itself, but a raw pointer to one points at
                 // it: `memcpy(&mut keys[i], …)` with `str` keys (spec §5.2).
-                Ty::Ref { inner, .. }
-                    if is_view(inner) && matches!(to, Ty::Ptr { .. } | Ty::OwnPtr { .. }) =>
-                {
+                _ if lends_view(from) && matches!(to, Ty::Ptr { .. } | Ty::OwnPtr { .. }) => {
                     if is_lvalue(&v) {
                         v.addr()
                     } else {
                         self.temp_of(from, v).addr()
                     }
                 }
+                // A `&mut` of a view where a `&` of it is wanted: the view, read where it is.
+                Ty::Ref { .. } if lends_view(to) && is_view(from.peeled_refs()) => {
+                    self.viewed(v, from)
+                }
                 Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => v,
                 // A value lent where a reference is wanted, `a == b` calling `eq(&self,
                 // rhs: &Self)`: its address, kept in a temporary if it has none.
                 _ if matches!(to, Ty::Ref { .. })
-                    && !is_view(to.peeled_refs())
+                    && !lends_view(to)
                     && self.g.mangle(to.peeled_refs()) == self.g.mangle(from) =>
                 {
                     if is_lvalue(&v) {
@@ -3666,7 +3676,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             },
             _ => match from {
                 Ty::Ref { inner, .. }
-                    if !is_view(inner) && self.g.mangle(inner) == self.g.mangle(to) =>
+                    if !lends_view(from) && self.g.mangle(inner) == self.g.mangle(to) =>
                 {
                     // A copy of what may be a derived struct's base part is a base.
                     match self.is_poly_ty(to).then(|| self.g.copy_glue(to)).flatten() {
@@ -3815,7 +3825,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// view and a trait object are held by value already.
     fn referred(&mut self, v: Expr, t: Ty) -> (Expr, Ty) {
         match &t {
-            Ty::Ref { inner, .. } if !is_view(inner) && self.g.trait_object(&t).is_none() => {
+            Ty::Ref { inner, .. } if !lends_view(&t) && self.g.trait_object(&t).is_none() => {
                 (v.deref(), (**inner).clone())
             }
             _ => (v, t),
@@ -3955,6 +3965,12 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// `v`, a pointer of type `from`, as `to`: a `^T` is `T const*` to C (`types.rs`), so
     /// where Dazzle makes it a reference (`p or return`, a receiver), C is told.
     fn as_reference(&mut self, v: Expr, from: &Ty, to: &Ty) -> Expr {
+        // A `&` of a text or a slice is the view itself, read where the pointer says it is.
+        if matches!(from, Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } if is_view(inner))
+            && lends_view(to)
+        {
+            return v.deref();
+        }
         if matches!(from, Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. })
             && matches!(to, Ty::Ref { .. } | Ty::Ptr { mutable: true, .. })
             && self.g.trait_object(from).is_none()
@@ -4083,7 +4099,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Optional(inner) => {
                         let bt = self.body.local(binding).ty.clone();
                         let (has, v) = opt_parts(o.clone(), self.g.niche(inner));
-                        let points = matches!(&bt, Ty::Ref { inner: b, .. } if !is_view(b))
+                        let points = matches!(bt, Ty::Ref { .. })
+                            && !lends_view(&bt)
                             && self.g.trait_object(&bt).is_none()
                             && !matches!(**inner, Ty::Ref { .. });
                         (has, if points { v.addr() } else { v })
@@ -4107,7 +4124,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
                         let Ty::Optional(held) = &**inner else { unreachable!() };
                         let (has, v) = opt_parts(o.clone().deref(), self.g.niche(held));
-                        let by_ref = matches!(self.body.local(binding).ty, Ty::Ref { .. });
+                        let bt = &self.body.local(binding).ty;
+                        let by_ref = matches!(bt, Ty::Ref { .. }) && !lends_view(bt);
                         (has, if by_ref { v.addr() } else { v })
                     }
                     other => {
@@ -4198,6 +4216,11 @@ impl<'g, 'a> Lower<'g, 'a> {
     ) {
         let sty = self.ty(subject).clone();
         let s = self.expr(subject);
+        // A text is compared as the view, wherever it is kept.
+        let (s, sty) = match is_view(sty.peeled_refs()) {
+            true => (self.viewed(s, &sty), sty.peeled_refs().clone()),
+            false => (s, sty),
+        };
         let by_pointer = matches!(sty, Ty::Ref { .. });
         let peeled = sty.peeled_refs().clone();
         let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
@@ -4975,7 +4998,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// to (`*index_mut(…)`) keeps the pointer and reads through it.
     fn hold(&mut self, v: Expr, ty: &Ty) -> Expr {
         match v {
-            Expr::Deref(inner) if matches!(ty, Ty::Ref { .. }) && !is_view(ty.peeled_refs()) => {
+            Expr::Deref(inner) if matches!(ty, Ty::Ref { .. }) && !lends_view(ty) => {
                 self.temp_of(ty, *inner).deref()
             }
             v => self.temp_of(ty, v),
@@ -5119,15 +5142,18 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// type `&T` (already a pointer).
     fn pointer_to(&mut self, e: ExprId) -> Expr {
         match self.ty(e) {
-            Ty::Ref { inner, .. }
-                if !matches!(
-                    **inner,
-                    Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
-                ) =>
-            {
-                self.expr(e)
-            }
+            t @ Ty::Ref { .. } if !lends_view(t) => self.expr(e),
             _ => self.place(e).addr(),
+        }
+    }
+
+    /// `v`, of type `t`, a slice or a text or a reference to one, as the view itself.
+    fn viewed(&self, v: Expr, t: &Ty) -> Expr {
+        match t {
+            Ty::Ref { .. } if lends_view(t) => v,
+            Ty::Ref { inner, .. } if self.g.ref_to_ref(t) => self.viewed(v, inner),
+            Ty::Ref { inner, .. } => self.viewed(v.deref(), inner),
+            _ => v,
         }
     }
 
@@ -5381,14 +5407,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let it = self.ty(inner).clone();
                 let v = self.expr(inner);
                 match &it {
-                    Ty::Ref { inner: target, .. }
-                        if matches!(
-                            **target,
-                            Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
-                        ) =>
-                    {
-                        v
-                    }
+                    _ if lends_view(&it) => v,
                     // A reference to a reference is the reference (`c_ty`, T-0449): read
                     // through, it is what it refers to already.
                     _ if self.g.ref_to_ref(&it) => v,
@@ -5398,9 +5417,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Ref { place, temporary, .. } => {
                 let (place, temporary) = (*place, *temporary);
                 let pty = self.ty(place).clone();
-                // A slice and a string are views already: a reference to one is the view.
-                if matches!(pty, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr) {
+                // A slice and a string are views already: a `&` of one is the view. A `&mut` is
+                // where it is kept.
+                if is_view(&pty) && !matches!(ty, Ty::Ref { mutable: true, .. }) {
                     return self.expr(place);
+                }
+                if lends_view(&ty) && is_view(pty.peeled_refs()) {
+                    let v = self.expr(place);
+                    return self.viewed(v, &pty);
                 }
                 // `&mut xs[i]` on a container: its `index_mut` lends the reference already, and
                 // `&r` on a reference C holds as one pointer is that pointer. Not `&` of an
@@ -5673,9 +5697,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::Len(inner) => {
                 let inner = *inner;
-                match self.ty(inner).peeled_refs() {
+                let it = self.ty(inner).clone();
+                match it.peeled_refs() {
                     Ty::Array { len, .. } => Expr::raw(format!("{len}")),
-                    _ => self.expr(inner).field("len"),
+                    _ => {
+                        let v = self.expr(inner);
+                        self.viewed(v, &it).field("len")
+                    }
                 }
             }
             ExprKind::DataPtr(inner) => {
@@ -5690,7 +5718,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             v.field("v")
                         }
                     }
-                    _ => v.field("ptr"),
+                    _ => self.viewed(v, &it).field("ptr"),
                 }
             }
             ExprKind::TypeQuery { ty: t, query } => {
@@ -5841,7 +5869,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A `&mut &T`, what indexing a `mut` list of references gives, is two pointers in C.
         let b = match &bty {
             Ty::Ref { mutable: true, inner }
-                if matches!(&**inner, Ty::Ref { inner, .. } if !is_view(inner))
+                if matches!(**inner, Ty::Ref { .. })
+                    && !lends_view(inner)
                     && self.g.trait_object(inner).is_none() =>
             {
                 b.deref()
@@ -5960,6 +5989,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Expr::Index(Box::new(arr.field("v")), Box::new(checked))
             }
             Ty::Slice { .. } | Ty::ConstSlice(_) => {
+                let b = self.viewed(b, &bty);
                 let s = if b.is_simple() { b } else { self.temp_of(bty.peeled_refs(), b) };
                 let checked = Expr::call(
                     "dz_index",
@@ -6269,6 +6299,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 (arr.field("v"), Some(Expr::raw(format!("{len}"))))
             }
             Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr => {
+                let b = self.viewed(b, &bty);
                 let s = if b.is_simple() { b } else { self.temp_of(bty.peeled_refs(), b) };
                 (s.clone().field("ptr"), Some(s.field("len")))
             }
@@ -6874,7 +6905,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     .into_iter()
                     .zip(tys)
                     .map(|(v, t)| match &t {
-                        Ty::Ref { inner, .. } if is_view(inner) => {
+                        _ if lends_view(&t) => {
                             if is_lvalue(&v) {
                                 v.addr()
                             } else {
@@ -7297,9 +7328,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 _ => {
                     let rt = self.ty(r).clone();
                     let v = self.expr(r);
-                    if matches!(rt, Ty::Ref { .. })
-                        && !matches!(rt.peeled_refs(), Ty::Slice { .. } | Ty::Str | Ty::ConstStr)
-                    {
+                    if is_view(rt.peeled_refs()) {
+                        self.viewed(v, &rt)
+                    } else if matches!(rt, Ty::Ref { .. }) {
                         v.deref()
                     } else {
                         v
@@ -7486,7 +7517,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let call = self.static_text(callee, Expr::call(fname, vals));
         // `xs[i]` on a container is its `index`, which lends `&T`; the checker types the
         // call as the `T` it reads (spec §7.7).
-        let lends = callee_body.as_ref().is_some_and(|b| matches!(&b.ret, Ty::Ref { inner, .. } if !matches!(**inner, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)));
+        let lends = callee_body
+            .as_ref()
+            .is_some_and(|b| matches!(b.ret, Ty::Ref { .. }) && !lends_view(&b.ret));
         if lends
             && !matches!(ty, Ty::Ref { .. })
             && self.g.trait_object(&callee_body.as_ref().unwrap().ret).is_none()
@@ -8238,7 +8271,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             .arrow(names::field(name));
         let call = Expr::CallPtr(Box::new(slot), vals);
         // A method that lends `&T` read as the `T` it lends, as `call` does.
-        let lends = matches!(&ret, Ty::Ref { inner, .. } if !matches!(**inner, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr));
+        let lends = matches!(ret, Ty::Ref { .. }) && !lends_view(&ret);
         if lends && !matches!(ty, Ty::Ref { .. }) && self.g.trait_object(&ret).is_none() {
             return call.deref();
         }
@@ -8444,11 +8477,6 @@ pub fn self_behind_pointer(body: &Body) -> bool {
         }
         None => false,
     }
-}
-
-/// Is a reference to `t` the view itself in C (`&str`, `&[]T`), not a pointer?
-fn is_view(t: &Ty) -> bool {
-    matches!(t, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)
 }
 
 /// The operator an operator trait's method is, called on a number (spec §7.7).

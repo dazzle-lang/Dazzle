@@ -16,7 +16,7 @@ use dz_hir::ty::{FloatTy, Ty};
 use dz_project::{cname, ModuleId, OutputKind};
 use dz_resolve::{SymbolId, SymbolKind};
 
-use crate::types::int_name;
+use crate::types::{int_name, lends_view};
 use crate::Gen;
 
 /// The header being written.
@@ -313,12 +313,7 @@ impl Gen<'_> {
                     return format!("struct {{ void* data;{vt} }} {name}");
                 }
                 // What C holds as the thing itself: `&[]T`, `&str`, a reference to one.
-                let is_ref = matches!(t, Ty::Ref { .. });
-                let itself = matches!(
-                    **inner,
-                    Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
-                );
-                if (is_ref && itself) || self.ref_to_ref(t) {
+                if lends_view(t) || self.ref_to_ref(t) {
                     let inner = inner.clone();
                     return self.declared(h, &inner, name);
                 }

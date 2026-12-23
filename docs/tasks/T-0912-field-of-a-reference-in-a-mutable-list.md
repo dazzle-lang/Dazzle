@@ -2,7 +2,7 @@
 id: T-0912
 title: assigning a `&str` through `v[0]` or a `&mut &str` is C that does not compile
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -25,3 +25,6 @@ Assigning through such a pair of pointers fails the same way: `v[0] = text` on a
 ## Where the code is
 
 - `crates/dz_c/src/lower.rs`: `field`, and `index` for a container's `index_mut`; `ref_to_ref` is how `Deref` tells the case
+
+**Done** (2026-12-23): what was left is T-0815's fix, a `&mut` of a view being a pointer in C, and
+`tests/run/view_places` runs both programs.
