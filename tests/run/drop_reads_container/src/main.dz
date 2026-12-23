@@ -1,0 +1,117 @@
+// A container gives an element up before it drops it (T-0832), so an element's `drop` that reads the
+// container it was in, a static here, never finds one already dropped: each says how many the four
+// hold, and which kind held an emptied one, `L!`, `D!`, `M!` or `B!`, none of which is printed.
+
+#[thread_local]
+static LIST: List<Item> = List<Item>()
+
+#[thread_local]
+static DQ: Deque<Item> = Deque<Item>()
+
+#[thread_local]
+static MAP: HashMap<i32, Item> = HashMap<i32, Item>()
+
+#[thread_local]
+static BY: HashMap<Item, Item> = HashMap<Item, Item>()
+
+struct Item {
+    pub name: String
+    pub n:    i32
+}
+
+impl Hash for Item {
+    fn hash(&self) -> u64 {
+        return n as u64 * 0x9E3779B97F4A7C15
+    }
+}
+
+impl Eq for Item {
+    fn eq(&self, o: &Item) -> bool {
+        return n == o.n
+    }
+}
+
+fn look() {
+    let mut s = String()
+    for &x in LIST {
+        if x.name.is_empty() {
+            s.push_str("L!")
+        }
+    }
+    for &x in DQ {
+        if x.name.is_empty() {
+            s.push_str("D!")
+        }
+    }
+    for _k, &x in MAP {
+        if x.name.is_empty() {
+            s.push_str("M!")
+        }
+    }
+    for &k, &x in BY {
+        if x.name.is_empty() || k.name.is_empty() {
+            s.push_str("B!")
+        }
+    }
+    println!("  sees {} {} {} {} {}", LIST.len(), DQ.len(), MAP.len(), BY.len(), s)
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        if n > 0 {
+            println!("drop {}", name)
+            look()
+        }
+    }
+}
+
+fn it(n: i32) -> Item {
+    return Item{ name: format!("n{}", n), n: n }
+}
+
+fn odd(x: &Item) -> bool {
+    return x.n % 2 == 1
+}
+
+fn fill() kills LIST@items {
+    for i in 1..6 {
+        LIST.push(it(i))
+    }
+}
+
+fn main() {
+    fill()
+    println!("remove_range")
+    LIST.remove_range(0, 3)
+    println!("retain")
+    LIST.retain(odd)
+    println!("assign")
+    fill()
+    LIST = List<Item>()
+    println!("deque")
+    for i in 1..4 {
+        DQ.push_back(it(i))
+    }
+    DQ.clear()
+    for i in 1..4 {
+        DQ.push_back(it(i))
+    }
+    DQ = Deque<Item>()
+    println!("map")
+    for i in 1..4 {
+        MAP.insert(i, it(i))
+    }
+    let _a = MAP.remove(&2)
+    MAP.clear()
+    for i in 1..4 {
+        MAP.insert(i, it(i))
+    }
+    MAP = HashMap<i32, Item>()
+    println!("by")
+    for i in 1..4 {
+        BY.insert(it(i), it(i + 10))
+    }
+    let _b = BY.remove(&it(2))
+    BY.clear()
+    println!("end {}", BY.len())
+}

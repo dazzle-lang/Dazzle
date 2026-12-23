@@ -182,9 +182,14 @@ pub struct List<view T> {
         if from == to {
             return
         }
+        // The list ends at `from` while they are dropped: an element's `drop` may read the
+        // list, a static say, and must not find one already dropped (T-0832).
+        let count = m_len
+        m_len = from
         for i in from..to {
             unsafe { destroy(m_data[i]) }
         }
+        m_len = count
         self.shift_down(to, to - from)
         m_len -= to - from
         self.hide_from(m_len)
@@ -194,18 +199,22 @@ pub struct List<view T> {
     /// `particles.retain(is_alive)`. Each element is asked once.
     /// @param keep whether to keep an element
     pub fn retain(&mut self, keep: fn(&T) -> bool) kills self@items, self[*] {
+        // The list holds what was kept so far while `keep` and an element's `drop` run, which
+        // may read it: past that are elements moved down or dropped (T-0832).
+        let count = m_len
         let mut kept: usize = 0
-        for i in 0..m_len {
+        m_len = 0
+        for i in 0..count {
             if keep(unsafe { &m_data[i] }) {
                 if kept != i {
                     unsafe { construct(m_data[kept], move_out(m_data[i])) }
                 }
                 kept += 1
+                m_len = kept
             } else {
                 unsafe { destroy(m_data[i]) }
             }
         }
-        m_len = kept
         self.hide_from(m_len)
     }
 
@@ -747,7 +756,10 @@ impl<view T> Drop for List<T> {
             return
         }
         if !T::is_trivially_copyable {
-            for i in 0..m_len {
+            // Empty to an element's `drop` that reads it (T-0832).
+            let count = m_len
+            m_len = 0
+            for i in 0..count {
                 unsafe { destroy(m_data[i]) }
             }
         }

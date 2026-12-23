@@ -264,7 +264,10 @@ impl<view T> Drop for Deque<T> {
             return
         }
         if !T::is_trivially_copyable {
-            for i in 0..m_len {
+            // Empty to an element's `drop` that reads it (T-0832).
+            let count = m_len
+            m_len = 0
+            for i in 0..count {
                 unsafe {
                     destroy(m_data[self.slot(i)])
                 }

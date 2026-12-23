@@ -1,0 +1,65 @@
+remove_range
+drop n1
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 
+drop n3
+  sees 0 0 0 0 
+retain
+drop n4
+  sees 0 0 0 0 
+assign
+drop n5
+  sees 0 0 0 0 
+drop n1
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 
+drop n3
+  sees 0 0 0 0 
+drop n4
+  sees 0 0 0 0 
+drop n5
+  sees 0 0 0 0 
+deque
+drop n3
+  sees 0 2 0 0 
+drop n2
+  sees 0 1 0 0 
+drop n1
+  sees 0 0 0 0 
+drop n1
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 
+drop n3
+  sees 0 0 0 0 
+map
+drop n3
+  sees 0 0 0 0 
+drop n1
+  sees 0 0 0 0 
+drop n3
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 
+drop n1
+  sees 0 0 0 0 
+by
+drop n2
+  sees 0 0 0 2 
+drop n1
+  sees 0 0 0 0 
+drop n11
+  sees 0 0 0 0 
+drop n3
+  sees 0 0 0 0 
+drop n13
+  sees 0 0 0 0 
+end 0
+drop n12
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 
+drop n2
+  sees 0 0 0 0 

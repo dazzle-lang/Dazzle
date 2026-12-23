@@ -112,6 +112,21 @@ tests/run/drop_ledger
   src/main.dz:1127:24 opt  heap: stored in `t.a`
   src/main.dz:1143:28 mk  heap: kept as `Two?`
   src/main.dz:1143:38 opt  heap: kept as `Two?`
+tests/run/drop_reads_container
+  src/main.dz:6:27 List<Item>  heap: a static's value
+  src/main.dz:9:26 Deque<Item>  heap: a static's value
+  src/main.dz:12:34 HashMap<i32, Item>  heap: a static's value
+  src/main.dz:15:34 HashMap<Item, Item>  heap: a static's value
+  src/main.dz:78:19 it  heap: passed to `LIST.push`
+  src/main.dz:90:12 List<Item>  heap: assigned to `LIST`, which is not a local of this body nor a field of one
+  src/main.dz:93:22 it  heap: passed to `DQ.push_back`
+  src/main.dz:97:22 it  heap: passed to `DQ.push_back`
+  src/main.dz:99:10 Deque<Item>  heap: assigned to `DQ`, which is not a local of this body nor a field of one
+  src/main.dz:102:23 it  heap: passed to `MAP.insert`
+  src/main.dz:107:23 it  heap: passed to `MAP.insert`
+  src/main.dz:109:11 HashMap<i32, Item>  heap: assigned to `MAP`, which is not a local of this body nor a field of one
+  src/main.dz:112:19 it  heap: passed to `BY.insert`
+  src/main.dz:112:26 it  heap: passed to `BY.insert`
 tests/run/element_eq
   src/main.dz:24:35 String::from  heap: passed to `names[…].eq`
 tests/run/elements_guard: regions are off
@@ -721,4 +736,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-249 programs, 34 importing C++ or fetching with git left out
+250 programs, 34 importing C++ or fetching with git left out

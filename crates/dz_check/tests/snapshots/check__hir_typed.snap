@@ -1439,11 +1439,17 @@ body drop Deque -> void
       unary !: bool
         type-query T::is_trivially_copyable: bool
       block
-        for _1 i
+        let _1 count: usize
+          field #2: usize
+            local _0 self: Deque<T>
+        assign =
+          field #2: usize
+            local _0 self: Deque<T>
+          int 0: usize
+        for _2 i
           range: usize..usize
             int 0: i32
-            field #2: usize
-              local _0 self: Deque<T>
+            local _1 count: usize
           block
             block-value: void
               block
@@ -1453,8 +1459,8 @@ body drop Deque -> void
                       local _0 self: Deque<T>
                     call-method Deque::slot: usize
                       local _0 self: Deque<T>
-                      local _1 i: usize
-    let _2 a: &mut Allocator
+                      local _2 i: usize
+    let _3 a: &mut Allocator
       block-value: &mut Allocator
         block
           or: &mut Allocator
@@ -1462,7 +1468,7 @@ body drop Deque -> void
               local _0 self: Deque<T>
             return: !
     call-method Allocator::free: void
-      local _2 a: &mut Allocator
+      local _3 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8
@@ -2252,30 +2258,49 @@ body method HashMap::clear -> void
         int 0: usize
       block
         return: !
-    for _1 i
-      range: usize..usize
-        int 0: i32
-        field #4: usize
-          local _0 self: HashMap<K, V>
+    let _1 slots: usize
+      field #4: usize
+        local _0 self: HashMap<K, V>
+    assign =
+      field #4: usize
+        local _0 self: HashMap<K, V>
+      int 0: usize
+    assign =
+      field #3: usize
+        local _0 self: HashMap<K, V>
+      int 0: usize
+    if: void
+      binary ||: bool
+        type-query K::has_drop: bool
+        type-query V::has_drop: bool
       block
-        if: void
-          call-method HashMap::full: bool
-            local _0 self: HashMap<K, V>
-            local _1 i: usize
+        for _2 i
+          range: usize..usize
+            int 0: i32
+            local _1 slots: usize
           block
-            block-value: void
+            if: void
+              call-method HashMap::full: bool
+                local _0 self: HashMap<K, V>
+                local _2 i: usize
               block
-                builtin destroy: void
-                  index: K
-                    field #1: own ^mut K
-                      local _0 self: HashMap<K, V>
-                    local _1 i: usize
-                builtin destroy: void
-                  index: V
-                    field #2: own ^mut V
-                      local _0 self: HashMap<K, V>
-                    local _1 i: usize
-    for _2 i
+                block-value: void
+                  block
+                    builtin destroy: void
+                      index: K
+                        field #1: own ^mut K
+                          local _0 self: HashMap<K, V>
+                        local _2 i: usize
+                    builtin destroy: void
+                      index: V
+                        field #2: own ^mut V
+                          local _0 self: HashMap<K, V>
+                        local _2 i: usize
+    assign =
+      field #4: usize
+        local _0 self: HashMap<K, V>
+      local _1 slots: usize
+    for _3 i
       range: usize..usize
         int 0: i32
         binary +: usize
@@ -2289,12 +2314,8 @@ body method HashMap::clear -> void
               index: u8
                 field #0: own ^mut u8
                   local _0 self: HashMap<K, V>
-                local _2 i: usize
+                local _3 i: usize
               const CTRL_EMPTY: u8
-    assign =
-      field #3: usize
-        local _0 self: HashMap<K, V>
-      int 0: usize
     assign =
       field #5: usize
         local _0 self: HashMap<K, V>
@@ -2773,30 +2794,31 @@ body method HashMap::remove_slot -> V
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
               local _1 found: usize
-    block-value: void
-      block
-        builtin destroy: void
-          index: K
-            field #1: own ^mut K
-              local _0 self: HashMap<K, V>
-            local _1 found: usize
+    let _3 _key: K
+      block-value: K
+        block
+          builtin move_out: K
+            index: K
+              field #1: own ^mut K
+                local _0 self: HashMap<K, V>
+              local _1 found: usize
     call-method HashMap::hide: void
       local _0 self: HashMap<K, V>
       local _1 found: usize
       int 1: usize
-    let _3 mask: usize
+    let _4 mask: usize
       binary -: usize
         field #4: usize
           local _0 self: HashMap<K, V>
         int 1: usize
-    let _4 run: usize
+    let _5 run: usize
       int 1: usize
-    let _5 back: usize
+    let _6 back: usize
       int 1: usize
     while
       binary &&: bool
         binary <: bool
-          local _5 back: usize
+          local _6 back: usize
           const CTRL_GROUP: usize
         binary !=: bool
           block-value: u8
@@ -2810,22 +2832,22 @@ body method HashMap::remove_slot -> V
                       local _1 found: usize
                       field #4: usize
                         local _0 self: HashMap<K, V>
-                    local _5 back: usize
-                  local _3 mask: usize
+                    local _6 back: usize
+                  local _4 mask: usize
           const CTRL_EMPTY: u8
       block
         assign +=
-          local _4 run: usize
+          local _5 run: usize
           int 1: usize
         assign +=
-          local _5 back: usize
+          local _6 back: usize
           int 1: usize
-    let _6 ahead: usize
+    let _7 ahead: usize
       int 1: usize
     while
       binary &&: bool
         binary <: bool
-          local _6 ahead: usize
+          local _7 ahead: usize
           const CTRL_GROUP: usize
         binary !=: bool
           block-value: u8
@@ -2836,19 +2858,19 @@ body method HashMap::remove_slot -> V
                 binary &: usize
                   binary +: usize
                     local _1 found: usize
-                    local _6 ahead: usize
-                  local _3 mask: usize
+                    local _7 ahead: usize
+                  local _4 mask: usize
           const CTRL_EMPTY: u8
       block
         assign +=
-          local _4 run: usize
+          local _5 run: usize
           int 1: usize
         assign +=
-          local _6 ahead: usize
+          local _7 ahead: usize
           int 1: usize
     if: void
       binary >=: bool
-        local _4 run: usize
+        local _5 run: usize
         const CTRL_GROUP: usize
       block
         call-method HashMap::set_ctrl: void
@@ -3467,16 +3489,26 @@ body drop HashMap -> void
         null: own ^mut u8
       block
         return: !
+    let _1 slots: usize
+      field #4: usize
+        local _0 self: HashMap<K, V>
     if: void
       binary ||: bool
         type-query K::has_drop: bool
         type-query V::has_drop: bool
       block
-        for _1 i
+        assign =
+          field #4: usize
+            local _0 self: HashMap<K, V>
+          int 0: usize
+        assign =
+          field #3: usize
+            local _0 self: HashMap<K, V>
+          int 0: usize
+        for _2 i
           range: usize..usize
             int 0: i32
-            field #4: usize
-              local _0 self: HashMap<K, V>
+            local _1 slots: usize
           block
             if: void
               binary ==: bool
@@ -3486,7 +3518,7 @@ body drop HashMap -> void
                       index: u8
                         field #0: own ^mut u8
                           local _0 self: HashMap<K, V>
-                        local _1 i: usize
+                        local _2 i: usize
                   int 128: u8
                 int 0: u8
               block
@@ -3496,13 +3528,13 @@ body drop HashMap -> void
                       index: K
                         field #1: own ^mut K
                           local _0 self: HashMap<K, V>
-                        local _1 i: usize
+                        local _2 i: usize
                     builtin destroy: void
                       index: V
                         field #2: own ^mut V
                           local _0 self: HashMap<K, V>
-                        local _1 i: usize
-    let _2 a: &mut Allocator
+                        local _2 i: usize
+    let _3 a: &mut Allocator
       block-value: &mut Allocator
         block
           or: &mut Allocator
@@ -3510,39 +3542,36 @@ body drop HashMap -> void
               local _0 self: HashMap<K, V>
             return: !
     call-method Allocator::free: void
-      local _2 a: &mut Allocator
+      local _3 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8
             field #0: own ^mut u8
               local _0 self: HashMap<K, V>
       binary +: usize
-        field #4: usize
-          local _0 self: HashMap<K, V>
+        local _1 slots: usize
         const CTRL_GROUP: usize
       int 1: usize
     call-method Allocator::free: void
-      local _2 a: &mut Allocator
+      local _3 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8
             field #1: own ^mut K
               local _0 self: HashMap<K, V>
       binary *: usize
-        field #4: usize
-          local _0 self: HashMap<K, V>
+        local _1 slots: usize
         type-query K::size: usize
       type-query K::align: usize
     call-method Allocator::free: void
-      local _2 a: &mut Allocator
+      local _3 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8
             field #2: own ^mut V
               local _0 self: HashMap<K, V>
       binary *: usize
-        field #4: usize
-          local _0 self: HashMap<K, V>
+        local _1 slots: usize
         type-query V::size: usize
       type-query V::align: usize
 body copy HashMap -> void
@@ -4841,7 +4870,14 @@ body method List::remove_range -> void
         local _2 to: usize
       block
         return: !
-    for _9 i
+    let _9 count: usize
+      field #1: usize
+        local _0 self: List<T>
+    assign =
+      field #1: usize
+        local _0 self: List<T>
+      local _1 from: usize
+    for _10 i
       range: usize..usize
         local _1 from: usize
         local _2 to: usize
@@ -4852,7 +4888,11 @@ body method List::remove_range -> void
               index: T
                 field #0: own ^mut T
                   local _0 self: List<T>
-                local _9 i: usize
+                local _10 i: usize
+    assign =
+      field #1: usize
+        local _0 self: List<T>
+      local _9 count: usize
     call-method List::shift_down: void
       local _0 self: List<T>
       local _2 to: usize
@@ -4873,13 +4913,19 @@ body method List::retain -> void
   param _0 self: List<T>
   param _1 keep: fn(&T) -> bool
   block
-    let _2 kept: usize
+    let _2 count: usize
+      field #1: usize
+        local _0 self: List<T>
+    let _3 kept: usize
       int 0: usize
-    for _3 i
+    assign =
+      field #1: usize
+        local _0 self: List<T>
+      int 0: usize
+    for _4 i
       range: usize..usize
         int 0: i32
-        field #1: usize
-          local _0 self: List<T>
+        local _2 count: usize
       block
         if: void
           call-value: bool
@@ -4890,12 +4936,12 @@ body method List::retain -> void
                   index: T
                     field #0: own ^mut T
                       local _0 self: List<T>
-                    local _3 i: usize
+                    local _4 i: usize
           block
             if: void
               binary !=: bool
-                local _2 kept: usize
-                local _3 i: usize
+                local _3 kept: usize
+                local _4 i: usize
               block
                 block-value: void
                   block
@@ -4903,15 +4949,19 @@ body method List::retain -> void
                       index: T
                         field #0: own ^mut T
                           local _0 self: List<T>
-                        local _2 kept: usize
+                        local _3 kept: usize
                       builtin move_out: T
                         index: T
                           field #0: own ^mut T
                             local _0 self: List<T>
-                          local _3 i: usize
+                          local _4 i: usize
             assign +=
-              local _2 kept: usize
+              local _3 kept: usize
               int 1: usize
+            assign =
+              field #1: usize
+                local _0 self: List<T>
+              local _3 kept: usize
           block
             block-value: void
               block
@@ -4921,11 +4971,7 @@ body method List::retain -> void
                       index: T
                         field #0: own ^mut T
                           local _0 self: List<T>
-                        local _3 i: usize
-    assign =
-      field #1: usize
-        local _0 self: List<T>
-      local _2 kept: usize
+                        local _4 i: usize
     call-method List::hide_from: void
       local _0 self: List<T>
       field #1: usize
@@ -6663,11 +6709,17 @@ body drop List -> void
       unary !: bool
         type-query T::is_trivially_copyable: bool
       block
-        for _1 i
+        let _1 count: usize
+          field #1: usize
+            local _0 self: List<T>
+        assign =
+          field #1: usize
+            local _0 self: List<T>
+          int 0: usize
+        for _2 i
           range: usize..usize
             int 0: i32
-            field #1: usize
-              local _0 self: List<T>
+            local _1 count: usize
           block
             block-value: void
               block
@@ -6675,8 +6727,8 @@ body drop List -> void
                   index: T
                     field #0: own ^mut T
                       local _0 self: List<T>
-                    local _1 i: usize
-    let _2 a: &mut Allocator
+                    local _2 i: usize
+    let _3 a: &mut Allocator
       block-value: &mut Allocator
         block
           or: &mut Allocator
@@ -6684,7 +6736,7 @@ body drop List -> void
               local _0 self: List<T>
             return: !
     call-method Allocator::free: void
-      local _2 a: &mut Allocator
+      local _3 a: &mut Allocator
       block-value: ^mut u8
         block
           cast: ^mut u8

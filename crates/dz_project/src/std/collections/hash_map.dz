@@ -195,18 +195,25 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         if m_slots == 0 {
             return
         }
-        for i in 0..m_slots {
-            if self.full(i) {
-                unsafe {
-                    destroy(m_keys[i])
-                    destroy(m_values[i])
+        // With no slots and no entries while they are dropped: a key's or a value's `drop` may
+        // read the map, a static say, and must not find one already dropped (T-0832).
+        let slots = m_slots
+        m_slots = 0
+        m_len = 0
+        if K::has_drop || V::has_drop {
+            for i in 0..slots {
+                if self.full(i) {
+                    unsafe {
+                        destroy(m_keys[i])
+                        destroy(m_values[i])
+                    }
                 }
             }
         }
+        m_slots = slots
         for i in 0..m_slots + CTRL_GROUP {
             unsafe { m_ctrl[i] = CTRL_EMPTY }
         }
-        m_len = 0
         m_growth_left = usable_slots(m_slots)
         self.hide(0, m_slots)
     }
@@ -362,7 +369,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @param found the slot
     pub(module) fn remove_slot(&mut self, found: usize) -> V in self@home kills self@items, self[*] {
         let value = unsafe { move_out(m_values[found]) }
-        unsafe { destroy(m_keys[found]) }
+        // Dropped on the way out, once the map no longer holds it: its `drop` may read the map
+        // (T-0832).
+        let _key = unsafe { move_out(m_keys[found]) }
         self.hide(found, 1)
         // The slot may be empty again only when no probe can have passed it looking
         // further: when the full slots around it, it included, number fewer than a group, a
@@ -604,8 +613,12 @@ impl<view K, view V> Drop for HashMap<K, V> {
         }
         // Only entries that own something are visited, so a map of plain values is freed
         // without a pass over its slots, and the drop does nothing but free (T-0118).
+        let slots = m_slots
         if K::has_drop || V::has_drop {
-            for i in 0..m_slots {
+            // Empty to a `drop` that reads it (T-0832).
+            m_slots = 0
+            m_len = 0
+            for i in 0..slots {
                 if (unsafe { m_ctrl[i] } & 0x80) == 0 {
                     unsafe {
                         destroy(m_keys[i])
@@ -615,9 +628,9 @@ impl<view K, view V> Drop for HashMap<K, V> {
             }
         }
         let a = unsafe { m_allocator or return }
-        a.free(unsafe { m_ctrl as ^mut u8 }, m_slots + CTRL_GROUP, 1)
-        a.free(unsafe { m_keys as ^mut u8 }, m_slots * sizeof(K), alignof(K))
-        a.free(unsafe { m_values as ^mut u8 }, m_slots * sizeof(V), alignof(V))
+        a.free(unsafe { m_ctrl as ^mut u8 }, slots + CTRL_GROUP, 1)
+        a.free(unsafe { m_keys as ^mut u8 }, slots * sizeof(K), alignof(K))
+        a.free(unsafe { m_values as ^mut u8 }, slots * sizeof(V), alignof(V))
     }
 }
 
