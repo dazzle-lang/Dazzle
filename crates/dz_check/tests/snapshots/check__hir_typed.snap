@@ -11876,6 +11876,23 @@ body method Path::with_extension -> Path
     let _3 name: &str
       call-method Path::file_name: &str
         local _0 self: Path
+    if: void
+      binary ||: bool
+        binary ||: bool
+          binary ==: bool
+            len: usize
+              local _3 name: &str
+            int 0: usize
+          binary ==: bool
+            local _3 name: &str
+            str ".": &str
+        binary ==: bool
+          local _3 name: &str
+          str "..": &str
+      block
+        return: !
+          call-ctor Path#0: Path
+            local _2 text: &str
     let _4 base: &str
       local _2 text: &str
     if-let: void
@@ -12118,27 +12135,45 @@ body fn last_dot -> usize?
     let _1 bytes: &[]u8
       cast: &[]u8
         local _0 name: &str
-    let _2 i: usize
+    let _2 start: usize
+      int 0: usize
+    while
+      binary &&: bool
+        binary <: bool
+          local _2 start: usize
+          len: usize
+            local _1 bytes: &[]u8
+        binary ==: bool
+          index: u8
+            local _1 bytes: &[]u8
+            local _2 start: usize
+          cast: u8
+            char '.': char
+      block
+        assign +=
+          local _2 start: usize
+          int 1: usize
+    let _3 i: usize
       len: usize
         local _1 bytes: &[]u8
     while
       binary >: bool
-        local _2 i: usize
-        int 1: usize
+        local _3 i: usize
+        local _2 start: usize
       block
         assign -=
-          local _2 i: usize
+          local _3 i: usize
           int 1: usize
         if: void
           binary ==: bool
             index: u8
               local _1 bytes: &[]u8
-              local _2 i: usize
+              local _3 i: usize
             cast: u8
               char '.': char
           block
             return: !
-              local _2 i: usize
+              local _3 i: usize
     return: !
       none: usize?
 body method Process::args -> List<String>

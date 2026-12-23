@@ -15,6 +15,11 @@ fn paths() {
     println!("root {} parent {}", Path("/").as_str(), Path("/etc").parent().as_str())
     println!("absolute part replaces {}", (Path("a/b") / "/c").as_str())
     println!("dotfile ext '{}' stem {}", Path(".gitignore").extension(), Path(".gitignore").stem())
+    // The dots a name starts with begin no extension (T-0976).
+    for name in ["..", "...", ".", "a/..", "/", "..rc", "..rc.txt", ""] {
+        let p = Path(name)
+        println!("[{}] [{}] [{}]", p.stem(), p.extension(), p.with_extension("txt").as_str())
+    }
     println!("empty parent '{}' join {}", Path("file.txt").parent().as_str(), (Path() / "x").as_str())
     println!("eq {} {}", Path("a\\b") == Path("a/b/"), Path("a") == Path("b"))
     println!("absolute {} {} {} {}", Path("a:b").is_absolute(), Path("1:/x").is_absolute(), Path("c:").is_absolute(), Path("ab:/x").is_absolute())

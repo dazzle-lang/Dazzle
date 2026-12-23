@@ -7,6 +7,14 @@ drive parent C:/ name ''
 root / parent /
 absolute part replaces /c
 dotfile ext '' stem .gitignore
+[..] [] [..]
+[...] [] [....txt]
+[.] [] [.]
+[..] [] [a/..]
+[] [] [/]
+[..rc] [] [..rc.txt]
+[..rc] [txt] [..rc.txt]
+[] [] []
 empty parent '' join x
 eq true false
 absolute false false true false

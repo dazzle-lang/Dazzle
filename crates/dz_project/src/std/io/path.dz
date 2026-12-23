@@ -134,11 +134,15 @@ pub struct Path {
         return Path()
     }
 
-    /// The same path with another extension.
+    /// The same path with another extension. One that ends in no name, a root, `.` or `..`, is
+    /// left as it is.
     /// @param ext the extension, without its `.`; an empty one removes it
     pub fn with_extension(&self, ext: &str) -> Path {
         let text = self.as_str()
         let name = self.file_name()
+        if name.byte_len == 0 || name == "." || name == ".." {
+            return Path(text)
+        }
         let mut base = text
         if let at = last_dot(name) {
             base = sub(text, 0, text.byte_len - (name.byte_len - at))
@@ -246,11 +250,16 @@ fn last_separator(s: &str) -> usize? {
     return none
 }
 
-/// The last `.` of a file name that has something before it.
+/// The last `.` of a file name that has something before it other than dots: `..` has none, nor
+/// has `..rc`.
 fn last_dot(name: &str) -> usize? {
     let bytes = name as &[]u8
+    let mut start: usize = 0
+    while start < bytes.len && bytes[start] == '.' as u8 {
+        start += 1
+    }
     let mut i = bytes.len
-    while i > 1 {
+    while i > start {
         i -= 1
         if bytes[i] == '.' as u8 {
             return i
