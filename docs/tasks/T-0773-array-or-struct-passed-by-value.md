@@ -2,7 +2,7 @@
 id: T-0773
 title: An array or a struct passed by value is read after a later argument changes it
 milestone: M3
-status: open
+status: done
 kind: bug
 area: codegen
 filed: 2026-12-22
@@ -31,8 +31,14 @@ than it must: only one a later argument may write needs it.
 
 Done when it prints 2, a struct's case does too, and both are in `tests/run`.
 
+**Done 2026-12-23.** `Lower::may_be_written` asks it: something in the body has a `&mut` to the local
+(or a `&mut self` method is called on it), and a later argument has a call that can write. Such a value
+is held in a local first; any other is read where it is, so most calls keep their C. A place reached
+through a reference, or `self`, is its caller's, so any of the program's functions called later counts.
+Held by `tests/run/argument_order`. A struct, tuple or array literal was already right.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| which earlier arguments are held | `crates/dz_c/src/lower.rs`, `args_as_listed`, `scalar` |
+| which earlier arguments are held | `crates/dz_c/src/lower.rs`, `args_as_listed`, `may_be_written`, `has_writer` |

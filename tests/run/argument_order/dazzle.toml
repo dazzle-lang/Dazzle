@@ -1,0 +1,3 @@
+[module]
+name    = "argument_order"
+sources = ["src/**/*.dz"]

@@ -253,6 +253,8 @@ struct Lower<'g, 'a> {
     held_roots: HashMap<ExprId, Expr>,
     /// The arrays taken as slices with no `&` written (`storage::arrays_viewed`).
     arrays_viewed: HashSet<ExprId>,
+    /// The locals something in the body has a `&mut` to, once asked for.
+    lent: Option<HashSet<LocalId>>,
     /// Those, and the calls' arguments taken so (`dz_flow::ties::arrays_sliced`): each is
     /// viewed where it is, never in a copy that dies with its block (T-0769).
     arrays_sliced: HashSet<ExprId>,
@@ -452,6 +454,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         stmt_drops: Vec::new(),
         held_roots: HashMap::new(),
         arrays_viewed: HashSet::new(),
+        lent: None,
         arrays_sliced: HashSet::new(),
         stmt_mark: 0,
         call_span: None,
@@ -4911,14 +4914,20 @@ impl<'g, 'a> Lower<'g, 'a> {
         // and gcc take them right to left: an argument with a call in it, before a later one
         // with a call, is evaluated into a local first, so they run left to right.
         // A value read from memory is held too (`pair(x, bump(&mut x))` reads `x` first), when
-        // it is a number or a pointer, which a copy cannot change the meaning of.
+        // it is a number or a pointer, which a copy cannot change the meaning of; any other plain
+        // value, an array or a struct, where a later argument may write it.
         if let Some(last) = vals.iter().rposition(Expr::has_call) {
             for i in 0..last {
                 let scalar = matches!(
                     tys[i],
                     Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Ptr { .. }
                 );
-                if vals[i].has_call() || (scalar && !is_constant(&vals[i])) {
+                let held = vals[i].has_call()
+                    || (scalar && !is_constant(&vals[i]))
+                    || (!scalar
+                        && is_lvalue(&vals[i])
+                        && self.may_be_written(&items[i..], &tys[i]));
+                if held {
                     let ty = tys[i].clone();
                     let v = std::mem::replace(&mut vals[i], Expr::raw("0"));
                     vals[i] = if self.views_in_place(item_expr(&items[i]), &v) {
@@ -4934,6 +4943,97 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.stmt_drops.retain(|(p, _)| !held_for_exit.contains(&p.text()));
         }
         vals
+    }
+
+    /// Whether running the rest of `items` may write what the first of them, of type `ty`, reads
+    /// from memory: `by_value(xs, bump(&mut xs))` is given `xs` as it was before `bump` (spec
+    /// §7.2, T-0773). Asked of plain values only: any other is moved, which leaves its place.
+    fn may_be_written(&mut self, items: &[ArgItem], ty: &Ty) -> bool {
+        let Some(first) = item_expr(&items[0]) else { return false };
+        if self.g.drop_glue(ty).is_some() {
+            return false;
+        }
+        if matches!(self.body.expr(first).kind, ExprKind::Const(_)) {
+            return false;
+        }
+        // A method's `self` is its caller's, as what a reference names is.
+        let own = own_local(self.body, first).filter(|l| Some(*l) != self.self_ptr);
+        if let Some(l) = own {
+            if self.lent.is_none() {
+                let body = self.body;
+                let lent = body.exprs.iter().filter_map(|e| match &e.kind {
+                    ExprKind::Ref { mutable: true, place, .. } => own_local(body, *place),
+                    ExprKind::Call { callee, .. } => own_local(body, self.writes_receiver(callee)?),
+                    _ => None,
+                });
+                self.lent = Some(lent.collect());
+            }
+            if !self.lent.as_ref().is_some_and(|all| all.contains(&l)) {
+                return false;
+            }
+        }
+        let mut later = items[1..].iter().filter_map(item_expr);
+        later.any(|e| self.has_writer(e, own.is_none()))
+    }
+
+    /// The receiver of a call of a `&mut self` method.
+    fn writes_receiver(&self, callee: &hir::Callee) -> Option<ExprId> {
+        let (hir::Callee::Method { recv, owner, name, .. }
+        | hir::Callee::BaseMethod { recv, owner, name }) = callee
+        else {
+            return None;
+        };
+        let sig = self.g.table.methods_sig(*owner).and_then(|s| s.methods.get(name));
+        sig.map_or(true, |s| s.takes_self == Some(true)).then_some(*recv)
+    }
+
+    /// Whether a call in `e` may write memory its caller sees: one of a `&mut self` method, one
+    /// given a `&mut`, a pointer or a function, or, `anywhere`, one of the program's, which may write a static or go through
+    /// an `Rc`.
+    fn has_writer(&self, e: ExprId, anywhere: bool) -> bool {
+        let kind = &self.body.expr(e).kind;
+        if let ExprKind::Call { callee, args } = kind {
+            let owner = match callee {
+                hir::Callee::Fn { sym, .. } => Some(*sym),
+                hir::Callee::Method { owner, .. }
+                | hir::Callee::BaseMethod { owner, .. }
+                | hir::Callee::Assoc { owner, .. }
+                | hir::Callee::TraitFn { trait_sym: owner, .. }
+                | hir::Callee::Ctor { owner, .. } => Some(*owner),
+                hir::Callee::Value(_) => None,
+            };
+            let of_program = owner.map_or(true, |s| {
+                let file = self.g.map.try_get(self.g.res.symbol(s).file);
+                file.map_or(true, |f| {
+                    !f.path().starts_with("<std>")
+                        && f.path().extension().is_some_and(|x| x == "dz")
+                })
+            });
+            let hands_over = |a: &ExprId| {
+                let ty = self.ty(*a);
+                matches!(ty.peeled_refs(), Ty::Slice { mutable: true, .. })
+                    || matches!(
+                        ty,
+                        Ty::Ref { mutable: true, .. }
+                            | Ty::Ptr { .. }
+                            | Ty::OwnPtr { .. }
+                            | Ty::Fn { .. }
+                    )
+            };
+            if owner.is_none()
+                || (anywhere && of_program)
+                || self.writes_receiver(callee).is_some()
+                || args.iter().any(hands_over)
+            {
+                return true;
+            }
+        }
+        let mut found = false;
+        let looked = hir::remap_children(kind, &mut |c| {
+            found = found || self.has_writer(c, anywhere);
+            c
+        });
+        found || looked.is_none()
     }
 
     /// `v`, a value of type `ty` on its way to what will own it, in a local that a way out
@@ -9063,6 +9163,23 @@ fn opt_parts(o: Expr, niche: bool) -> (Expr, Expr) {
         (Expr::binary("!=", o.clone(), Expr::raw("NULL")), o)
     } else {
         (o.clone().field("has"), o.field("value"))
+    }
+}
+
+/// The local `place` is, or is a part of, with no reference or pointer followed to it.
+fn own_local(body: &Body, mut place: ExprId) -> Option<LocalId> {
+    loop {
+        let e = body.expr(place);
+        if matches!(e.ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Slice { .. }) {
+            return None;
+        }
+        match &e.kind {
+            ExprKind::Local(l) => return Some(*l),
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. } => place = *base,
+            _ => return None,
+        }
     }
 }
 

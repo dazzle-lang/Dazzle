@@ -449,9 +449,10 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M3 — Type checker: primitives, structs, functions, enums (1 open)
+## M3 — Type checker: primitives, structs, functions, enums (2 open)
 
-- **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
+- **[T-0927](tasks/T-0927-formatting-macro-argument-read-after-later.md)** A formatting macro's argument is read after a later argument changes it · bug, codegen
+- **[T-0928](tasks/T-0928-one-mistake-gives-more-than-one.md)** One mistake gives more than one error in five places · bug, checker
 
 ## M4 — Codegen + runtime shim + `dz run` (4 open)
 

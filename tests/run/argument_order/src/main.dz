@@ -1,0 +1,69 @@
+// Arguments run left to right, each whole before the next (spec §7.2): an array, a struct or a tuple
+// given by value is what it was before a later argument wrote it (T-0773).
+
+struct Point {
+    pub x: i32 = 0
+    pub y: i32 = 0
+
+    pub fn step(&mut self) -> i32 {
+        x += 1
+        return x
+    }
+
+    pub fn itself(&mut self) -> i32 {
+        return point(self, self.step())
+    }
+}
+
+struct Actor {
+    pub at: Point
+    pub id: i32 = 7
+}
+
+fn by_value(xs: [2]i32, n: i32) -> i32 {
+    return xs[0] + n
+}
+
+fn bump(xs: &mut [2]i32) -> i32 {
+    xs[0] = 100
+    return 1
+}
+
+fn point(p: Point, n: i32) -> i32 {
+    return p.x * 10 + n
+}
+
+fn pair(p: (i32, bool), n: i32) -> i32 {
+    return p.0 * 10 + n
+}
+
+fn through(a: &mut Actor) -> i32 {
+    return point(a.at, a.at.step())
+}
+
+fn both(p: Point, q: Point, n: i32) -> i32 {
+    return p.x * 100 + q.x * 10 + n
+}
+
+fn main() {
+    let mut m = [1, 2]
+    println!("{}", by_value(m, bump(&mut m)))
+
+    let mut p = Point{ x: 1 }
+    println!("{}", point(p, p.step()))
+    println!("{}", both(p, p, p.step()))
+    println!("{}", p.itself())
+
+    let mut a = Actor{ at: Point{ x: 4 } }
+    println!("{}", through(&mut a))
+    let mut all = [a, a]
+    println!("{}", point(all[1].at, all[1].at.step()))
+
+    let mut t = (1, true)
+    let set = fn(n: i32) -> i32 {
+        t.0 = n
+        return n
+    }
+    println!("{}", pair(t, set(5)))
+}
+
