@@ -318,13 +318,13 @@ impl Gen<'_> {
     }
 
     /// The C type of what a pointer points at: a struct only needs to be declared for that,
-    /// which lets two structs point at each other.
+    /// which lets two structs point at each other, and a struct hold a list of its own optional.
     fn c_ty_behind_pointer(&mut self, t: &Ty) -> String {
         match t {
             Ty::Named { sym, .. } if self.foreign_c_name(*sym).is_some() => {
                 self.foreign_c_name(*sym).unwrap_or_default()
             }
-            Ty::Named { sym, .. } if !self.is_enum(*sym) => {
+            _ if self.is_a_c_struct(t) => {
                 let name = self.mangle(t);
                 if !self.types.declared.contains(&name) && !self.types.defined.contains_key(&name) {
                     self.types.declared.insert(name.clone());
@@ -462,6 +462,16 @@ impl Gen<'_> {
         entry.def = def;
         entry.holds = held;
         entry.declares_only = declares_only;
+    }
+
+    /// Whether C holds a `t` as a struct of its own, which can be declared before it is defined.
+    fn is_a_c_struct(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Named { sym, .. } => !self.is_enum(*sym),
+            Ty::Optional(inner) => !self.niche(inner),
+            Ty::Tuple(_) | Ty::Array { .. } | Ty::Fallible(_) | Ty::Range(_) => true,
+            _ => false,
+        }
     }
 
     pub fn is_enum(&self, sym: dz_resolve::SymbolId) -> bool {

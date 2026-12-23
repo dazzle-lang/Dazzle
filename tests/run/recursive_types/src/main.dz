@@ -1,0 +1,70 @@
+// Types that hold themselves behind a pointer in another type: a list of its own optional, of a
+// tuple or an array of itself. C needs those declared before they are defined (T-0926).
+
+struct Node {
+    pub name: String
+    pub kids: List<Node?>
+}
+
+struct Two {
+    pub n:      i32
+    pub pairs:  List<(Two, i32)>
+    pub threes: List<[3]Two>
+    pub at:     ^mut Two?
+}
+
+union Tree {
+    Leaf { n: i32 }
+    Fork { kids: List<Tree?> }
+}
+
+struct Named {
+    pub by:    HashMap<i32, Named?>
+    pub boxed: Box<(Named, i32)>
+}
+
+fn two(n: i32) -> Two {
+    return Two{ n: n, pairs: List<(Two, i32)>(), threes: List<[3]Two>(), at: null }
+}
+
+fn sum(t: &Tree) -> i32 {
+    switch t {
+        case Leaf(&l) {
+            return l.n
+        }
+        case Fork(&f) {
+            let mut s = 0
+            for &k in f.kids {
+                if let &k2 = k {
+                    s += sum(k2)
+                }
+            }
+            return s
+        }
+    }
+}
+
+fn main() {
+    let mut by = Named{ by: HashMap<i32, Named?>(), boxed: null }
+    by.by.insert(1, none)
+    println!("{} {}", by.by.len(), by.boxed == null)
+    let mut n = Node{ name: String("a"), kids: List<Node?>() }
+    n.kids.push(Node{ name: String("b"), kids: List<Node?>() })
+    n.kids.push(none)
+    for &k in n.kids {
+        if let &k2 = k {
+            println!("{}", k2.name)
+        } else {
+            println!("none")
+        }
+    }
+    let mut t = two(1)
+    t.pairs.push((two(2), 3))
+    t.threes.push([two(4), two(5), two(6)])
+    println!("{} {} {}", t.pairs[0].0.n, t.pairs[0].1, t.threes[0][2].n)
+    let mut f = List<Tree?>()
+    f.push(Tree::Leaf{ n: 4 })
+    f.push(none)
+    f.push(Tree::Leaf{ n: 5 })
+    println!("{}", sum(&Tree::Fork{ kids: f }))
+}
