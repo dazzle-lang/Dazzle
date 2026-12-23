@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn project() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("dz_reuse_{}", std::process::id()));
+fn project(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dz_reuse_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for d in ["src", "lib/src"] {
         std::fs::create_dir_all(dir.join(d)).unwrap();
@@ -88,7 +88,7 @@ fn an_edit_keeps_the_modules_it_cannot_affect() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let dir = project();
+    let dir = project("edit");
     let first = dz(&dir, None);
     assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
     assert_eq!(String::from_utf8_lossy(&first.stdout).trim(), "2");
@@ -113,5 +113,41 @@ fn an_edit_keeps_the_modules_it_cannot_affect() {
     let whole = dz(&dir, Some("0"));
     assert!(whole.status.success(), "{}", String::from_utf8_lossy(&whole.stderr));
     assert_eq!(String::from_utf8_lossy(&whole.stdout).trim(), "6");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A build stopped after the pieces it lowered were stored and before its records were leaves
+/// no record beside a piece that is not its own (T-0850): with the edit undone, the module is
+/// lowered again rather than taken for the one it was. Stopped here by a folder where the
+/// store's layout goes, which is written between the two.
+#[test]
+fn an_edit_undone_after_a_stopped_build_is_lowered_again() {
+    let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    if !["cc", "clang", "gcc"].into_iter().any(runs) && std::env::var_os("DZ_CC").is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = project("stopped");
+    let lib = dir.join("lib/src/lib.dz");
+    let before = std::fs::read_to_string(&lib).unwrap();
+    let ran = || {
+        let out = dz(&dir, None);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    assert_eq!(ran(), "2");
+    let store = std::fs::read_dir(dir.join("build/c/obj/dz"))
+        .unwrap()
+        .flatten()
+        .find(|e| e.path().join("pieces").is_file())
+        .expect("the store of pieces")
+        .path();
+    let _ = std::fs::remove_file(store.join("layout"));
+    std::fs::create_dir_all(store.join("layout/in the way")).unwrap();
+
+    std::fs::write(&lib, before.replace("x * 2", "x * 5")).unwrap();
+    assert_eq!(ran(), "5");
+    std::fs::write(&lib, &before).unwrap();
+    assert_eq!(ran(), "2", "the edit's C was taken for what it was before");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -4726,3 +4726,9 @@ TCC's own `math.h` for Windows writes `trunc` with constants of a header it does
 program that called it did not build, and its `truncf` goes through an integer. The runtime's header
 defines both for that compiler, by `floor` and `ceil`. No test had called `trunc`; one now holds
 `floor`, `ceil`, `round` and `trunc` for both types, at large numbers, below zero and NaN.
+
+## What a build stopped part-way leaves (T-0850; 2026-12-23)
+
+Everything a build says of what it made is removed before the thing is made again, and written after.
+Two places wrote it only after. The per-module records were the worse: the store of pieces was new and
+the record old, and an edit undone then matched the old record and took the edit's C.

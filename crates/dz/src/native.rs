@@ -206,6 +206,10 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
     loop {
         while running.len() < limit {
             let Some(job) = pending.next() else { break };
+            // Its stamp goes before the object does: a build stopped between the two would leave
+            // a new object, or half of one, under what was said of the old, which a header put
+            // back makes true again (T-0850).
+            let _ = std::fs::remove_file(job.object.with_extension("stamp"));
             let depfile = job.object.with_extension("d");
             let one = crate::toolchain::compile_one(cxx, &job.source, &job.object, Some(&depfile));
             // `cl.exe` says what is wrong on standard output.
@@ -234,7 +238,6 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
             Ok(out) => {
                 // A failed compile may leave a stale object behind; the stamp is what says
                 // an object is good, and it is only written on success.
-                let _ = std::fs::remove_file(job.object.with_extension("stamp"));
                 let stderr = crate::toolchain::complaints(cxx, &out);
                 diags.push(
                     Diagnostic::error(

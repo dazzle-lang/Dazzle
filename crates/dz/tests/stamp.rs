@@ -205,3 +205,95 @@ fn copy_tree(from: &Path, to: &Path) {
         }
     }
 }
+
+/// A C compiler of the test's own, `dir/compiler`: a script around the machine's, which runs
+/// `after` once a compile of the library `tally.c` has ended, and `before` as it starts, each
+/// written for `sh` and for `cmd`. `None` where there is no compiler to stand in for.
+fn standing_in(dir: &Path, before: (&str, &str), after: (&str, &str)) -> Option<String> {
+    let runs = |cc: &&str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    let Some(real) = ["clang", "gcc", "cc"].into_iter().find(runs) else {
+        eprintln!("skipping: no C compiler available");
+        return None;
+    };
+    let (path, text) = if cfg!(windows) {
+        let step = |s: &str| match s {
+            "" => String::new(),
+            s => format!("if %tally%==1 {s}\r\n"),
+        };
+        let text = format!(
+            "@echo off\r\nset tally=0\r\necho %* | findstr /c:\"tally.c\" >nul && set tally=1\r\n\
+             {}{real} %*\r\nset code=%errorlevel%\r\n{}exit /b %code%\r\n",
+            step(before.1),
+            step(after.1)
+        );
+        (dir.join("compiler.bat"), text)
+    } else {
+        let step = |s: &str| match s {
+            "" => String::new(),
+            s => format!("[ $tally = 1 ] && {{ {s}; }}\n"),
+        };
+        let text = format!(
+            "#!/bin/sh\ntally=0\ncase \"$*\" in *tally.c*) tally=1;; esac\n\
+             {}{real} \"$@\"\ncode=$?\n{}exit $code\n",
+            step(before.0),
+            step(after.0)
+        );
+        (dir.join("compiler.sh"), text)
+    };
+    std::fs::write(&path, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Some(path.display().to_string())
+}
+
+/// A project over a C library of one file, `tally.c`, whose header says what it returns.
+fn with_library(name: &str) -> PathBuf {
+    let dir = project(name);
+    let recipe = "\n[cpp.libs.tally]\nsources = [\"tally.c\"]\nimport = [\"tally.h\"]\n\
+                  include_dirs = [\".\"]\nkeeps = []\n";
+    let deps = "[dependencies]\n";
+    let manifest = MANIFEST.replace(deps, &format!("{deps}tally = {{ cpp = \"tally\" }}\n"));
+    std::fs::write(dir.join("dazzle.toml"), manifest + recipe).unwrap();
+    std::fs::write(dir.join("tally.h"), "int tally(void);\n").unwrap();
+    std::fs::write(dir.join("value.h"), "#define VALUE 1\n").unwrap();
+    let source = "#include \"tally.h\"\n#include \"value.h\"\nint tally(void) { return VALUE; }\n";
+    std::fs::write(dir.join("tally.c"), source).unwrap();
+    let main = "fn main() {\n    println!(\"{}\", tally::tally())\n}\n";
+    std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    dir
+}
+
+/// A library's object is compiled where the old one is, so what the old one's stamp says goes
+/// first: a build stopped part-way would leave it saying the new object is of the old header
+/// (T-0850).
+#[test]
+fn an_objects_stamp_goes_before_it_is_compiled_again() {
+    let dir = with_library("stopped");
+    let Some(cc) = standing_in(
+        &dir,
+        (
+            "echo compiled >>seen.log; ls build/c/obj/tally/tally-*.stamp >>seen.log 2>/dev/null",
+            "(echo compiled& if exist build\\c\\obj\\tally\\tally-*.stamp echo there)>>seen.log",
+        ),
+        ("", ""),
+    ) else {
+        return;
+    };
+    let run = |want: &str| {
+        let out = dz(&dir, &["run", "--cc", &cc], &[]);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), want);
+    };
+    run("1");
+    std::fs::write(dir.join("value.h"), "#define VALUE 22\n").unwrap();
+    run("22");
+    let seen = std::fs::read_to_string(dir.join("seen.log")).unwrap_or_default();
+    let seen: Vec<&str> = seen.split_whitespace().collect();
+    assert_eq!(
+        seen, ["compiled"; 2],
+        "the old object's stamp was there while the new one was compiled"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -394,6 +394,12 @@ impl Records {
         let answered: HashSet<ModuleId> = written.keys().copied().collect();
         let answers = Answers::of(&analysis.files, res, hir, table, placements, &answered);
         std::fs::create_dir_all(&self.dir).ok()?;
+        // The records of the modules whose pieces are about to change go before the store does.
+        // A build stopped in between would leave the new pieces under the old records, and an
+        // edit undone then finds its module unchanged and takes the edit's C (T-0850).
+        for m in written.keys() {
+            let _ = std::fs::remove_file(self.record_path(&ws.module(*m).name));
+        }
         // The layout goes first and comes back last: one beside a store it does not describe
         // would be taken for it.
         let _ = std::fs::remove_file(self.layout_path());
@@ -481,8 +487,11 @@ impl Records {
         } else if let Some(old) = self.by_name.get(name) {
             text.push_str(&old.warnings);
         }
-        let path = self.dir.join(format!("{:016x}.rec", fnv1a(name.as_bytes())));
-        crate::shared::write(&path, text.as_bytes()).ok()
+        crate::shared::write(&self.record_path(name), text.as_bytes()).ok()
+    }
+
+    fn record_path(&self, module: &str) -> PathBuf {
+        self.dir.join(format!("{:016x}.rec", fnv1a(module.as_bytes())))
     }
 
     /// Every piece the last C build's files were put together from; `None` if it cannot be
