@@ -25271,7 +25271,8 @@ body method SharedArena::table -> ^mut ^mut u8
 body method SharedArena::take_kept -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
-  param _2 grown: bool
+  param _2 align: usize
+  param _3 grown: bool
   block
     if: void
       binary ==: bool
@@ -25281,134 +25282,145 @@ body method SharedArena::take_kept -> ^mut u8
       block
         return: !
           null: ^mut u8
-    let _3 most: usize
+    let _4 most: usize
       binary *: usize
         local _1 size: usize
         if: usize
-          local _2 grown: bool
+          local _3 grown: bool
           block
             const SHARED_GROW_SPARE: usize
           block
             block-value: usize
               block
                 const SHARED_NEW_SPARE: usize
-    let _4 k: usize
+    let _5 k: usize
       call-assoc SharedArena::class_of: usize
         local _1 size: usize
-    let _5 last: usize
+    let _6 last: usize
       call-assoc SharedArena::class_of: usize
-        local _3 most: usize
+        local _4 most: usize
     while
       binary &&: bool
         binary <=: bool
-          local _4 k: usize
-          local _5 last: usize
+          local _5 k: usize
+          local _6 last: usize
         binary <: bool
-          local _4 k: usize
+          local _5 k: usize
           const SHARED_CLASSES: usize
       block
-        let _6 best: ^mut u8
+        let _7 best: ^mut u8
           null: ^mut u8
-        let _7 best_prev: ^mut u8
+        let _8 best_prev: ^mut u8
           null: ^mut u8
-        let _8 best_cap: usize
+        let _9 best_cap: usize
           int 0: usize
-        let _9 prev: ^mut u8
+        let _10 prev: ^mut u8
           null: ^mut u8
-        let _10 b: ^mut u8
+        let _11 b: ^mut u8
           block-value: ^mut u8
             block
               index: ^mut u8
                 field #6: ^mut ^mut u8
                   local _0 self: SharedArena
-                local _4 k: usize
+                local _5 k: usize
         while
           binary !=: bool
-            local _10 b: ^mut u8
+            local _11 b: ^mut u8
             null: ^mut u8
           block
-            let _11 cap: usize
+            let _12 cap: usize
               block-value: usize
                 block
                   index: usize
                     cast: ^mut usize
-                      local _10 b: ^mut u8
+                      local _11 b: ^mut u8
                     int 2: usize
-            if: void
+            let _13 fits: bool
               binary &&: bool
                 binary &&: bool
                   binary >=: bool
-                    local _11 cap: usize
+                    local _12 cap: usize
                     local _1 size: usize
                   binary <=: bool
-                    local _11 cap: usize
-                    local _3 most: usize
+                    local _12 cap: usize
+                    local _4 most: usize
+                binary ==: bool
+                  binary %: usize
+                    binary +: usize
+                      cast: usize
+                        local _11 b: ^mut u8
+                      const SHARED_BIG_HEADER: usize
+                    local _2 align: usize
+                  int 0: usize
+            if: void
+              binary &&: bool
+                local _13 fits: bool
                 binary ||: bool
                   binary ==: bool
-                    local _6 best: ^mut u8
+                    local _7 best: ^mut u8
                     null: ^mut u8
                   binary <: bool
-                    local _11 cap: usize
-                    local _8 best_cap: usize
+                    local _12 cap: usize
+                    local _9 best_cap: usize
               block
                 assign =
-                  local _6 best: ^mut u8
-                  local _10 b: ^mut u8
+                  local _7 best: ^mut u8
+                  local _11 b: ^mut u8
                 assign =
-                  local _7 best_prev: ^mut u8
-                  local _9 prev: ^mut u8
+                  local _8 best_prev: ^mut u8
+                  local _10 prev: ^mut u8
                 assign =
-                  local _8 best_cap: usize
-                  local _11 cap: usize
+                  local _9 best_cap: usize
+                  local _12 cap: usize
             assign =
-              local _9 prev: ^mut u8
-              local _10 b: ^mut u8
+              local _10 prev: ^mut u8
+              local _11 b: ^mut u8
             assign =
-              local _10 b: ^mut u8
+              local _11 b: ^mut u8
               block-value: ^mut u8
                 block
                   index: ^mut u8
                     cast: ^mut ^mut u8
-                      local _10 b: ^mut u8
+                      local _11 b: ^mut u8
                     int 1: usize
         if: void
           binary !=: bool
-            local _6 best: ^mut u8
+            local _7 best: ^mut u8
             null: ^mut u8
           block
             block-value: void
               block
-                let _12 next: ^mut u8
+                let _14 next: ^mut u8
                   index: ^mut u8
                     cast: ^mut ^mut u8
-                      local _6 best: ^mut u8
+                      local _7 best: ^mut u8
                     int 1: usize
                 if: void
                   binary ==: bool
-                    local _7 best_prev: ^mut u8
+                    local _8 best_prev: ^mut u8
                     null: ^mut u8
                   block
                     assign =
                       index: ^mut u8
                         field #6: ^mut ^mut u8
                           local _0 self: SharedArena
-                        local _4 k: usize
-                      local _12 next: ^mut u8
+                        local _5 k: usize
+                      local _14 next: ^mut u8
                   block
                     block-value: void
                       block
                         assign =
                           index: ^mut u8
                             cast: ^mut ^mut u8
-                              local _7 best_prev: ^mut u8
+                              local _8 best_prev: ^mut u8
                             int 1: usize
-                          local _12 next: ^mut u8
+                          local _14 next: ^mut u8
             return: !
               block-value: ^mut u8
                 block
-                  local _6 best: ^mut u8
+                  local _7 best: ^mut u8
         assign +=
-          local _4 k: usize
+          local _5 k: usize
           int 1: usize
     return: !
       null: ^mut u8
@@ -25498,68 +25510,161 @@ body method SharedArena::unhold -> void
 body method SharedArena::big_alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
+  param _2 align: usize
   block
-    let _2 block: ^mut u8
+    let _3 block: ^mut u8
       null: ^mut u8
     if: void
       unary !: bool
         call-assoc SharedArena::checked: bool
       block
         assign =
-          local _2 block: ^mut u8
+          local _3 block: ^mut u8
           call-method SharedArena::take_kept: ^mut u8
             local _0 self: SharedArena
             local _1 size: usize
+            local _2 align: usize
             bool false: bool
     if: void
       binary ==: bool
-        local _2 block: ^mut u8
+        local _3 block: ^mut u8
         null: ^mut u8
       block
-        assign =
-          local _2 block: ^mut u8
+        let _4 extra: usize
+          if: usize
+            binary >: bool
+              local _2 align: usize
+              int 16: usize
+            block
+              local _2 align: usize
+            block
+              block-value: usize
+                block
+                  int 0: usize
+        let _5 start: ^mut u8
           call c_malloc: ^mut u8
             binary +: usize
-              const SHARED_BIG_HEADER: usize
-              local _1 size: usize
+              binary +: usize
+                const SHARED_BIG_HEADER: usize
+                local _1 size: usize
+              local _4 extra: usize
+        let _6 skip: usize
+          int 0: usize
+        if: void
+          binary >: bool
+            local _2 align: usize
+            int 16: usize
+          block
+            assign =
+              local _6 skip: usize
+              binary %: usize
+                binary -: usize
+                  local _2 align: usize
+                  binary %: usize
+                    binary +: usize
+                      cast: usize
+                        local _5 start: ^mut u8
+                      const SHARED_BIG_HEADER: usize
+                    local _2 align: usize
+                local _2 align: usize
         block-value: void
           block
             assign =
+              local _3 block: ^mut u8
+              ref mut: &mut u8
+                index: u8
+                  local _5 start: ^mut u8
+                  local _6 skip: usize
+            assign =
               index: usize
                 cast: ^mut usize
-                  local _2 block: ^mut u8
+                  local _3 block: ^mut u8
                 int 2: usize
               local _1 size: usize
+            assign =
+              index: usize
+                cast: ^mut usize
+                  local _3 block: ^mut u8
+                int 3: usize
+              local _6 skip: usize
     call-method SharedArena::hold: void
       local _0 self: SharedArena
-      local _2 block: ^mut u8
+      local _3 block: ^mut u8
     return: !
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
-              local _2 block: ^mut u8
+              local _3 block: ^mut u8
               const SHARED_BIG_HEADER: usize
+body method SharedArena::release -> void
+  param _0 block: ^mut u8
+  block
+    block-value: void
+      block
+        call c_free: void
+          cast: ^mut u8
+            binary -: usize
+              cast: usize
+                local _0 block: ^mut u8
+              index: usize
+                cast: ^mut usize
+                  local _0 block: ^mut u8
+                int 3: usize
 body method SharedArena::grow_big -> ^mut u8
   param _0 self: SharedArena
   param _1 p: ^mut u8
   param _2 old_size: usize
   param _3 new_size: usize
+  param _4 align: usize
   block
-    let _4 old: ^mut u8
+    let _5 old: ^mut u8
       call-assoc SharedArena::big_header: ^mut u8
         local _1 p: ^mut u8
+    if: void
+      binary ||: bool
+        binary >: bool
+          local _4 align: usize
+          int 16: usize
+        binary !=: bool
+          block-value: usize
+            block
+              index: usize
+                cast: ^mut usize
+                  local _5 old: ^mut u8
+                int 3: usize
+          int 0: usize
+      block
+        let _6 q: ^mut u8
+          call-method SharedArena::big_alloc: ^mut u8
+            local _0 self: SharedArena
+            local _3 new_size: usize
+            local _4 align: usize
+        block-value: void
+          block
+            builtin memcpy: void
+              local _6 q: ^mut u8
+              local _1 p: ^mut u8
+              local _2 old_size: usize
+        call-method SharedArena::unhold: void
+          local _0 self: SharedArena
+          local _5 old: ^mut u8
+        call-assoc SharedArena::release: void
+          local _5 old: ^mut u8
+        return: !
+          local _6 q: ^mut u8
     call-method SharedArena::unhold: void
       local _0 self: SharedArena
-      local _4 old: ^mut u8
-    let _5 block: ^mut u8
+      local _5 old: ^mut u8
+    let _7 block: ^mut u8
       call-method SharedArena::take_kept: ^mut u8
         local _0 self: SharedArena
         local _3 new_size: usize
+        local _4 align: usize
         bool true: bool
     if: void
       binary !=: bool
-        local _5 block: ^mut u8
+        local _7 block: ^mut u8
         null: ^mut u8
       block
         block-value: void
@@ -25567,19 +25672,19 @@ body method SharedArena::grow_big -> ^mut u8
             builtin memcpy: void
               ref mut: &mut u8
                 index: u8
-                  local _5 block: ^mut u8
+                  local _7 block: ^mut u8
                   const SHARED_BIG_HEADER: usize
               local _1 p: ^mut u8
               local _2 old_size: usize
         call c_free: void
-          local _4 old: ^mut u8
+          local _5 old: ^mut u8
       block
         block-value: void
           block
             assign =
-              local _5 block: ^mut u8
+              local _7 block: ^mut u8
               call c_realloc: ^mut u8
-                local _4 old: ^mut u8
+                local _5 old: ^mut u8
                 binary +: usize
                   const SHARED_BIG_HEADER: usize
                   local _3 new_size: usize
@@ -25588,18 +25693,18 @@ body method SharedArena::grow_big -> ^mut u8
                 assign =
                   index: usize
                     cast: ^mut usize
-                      local _5 block: ^mut u8
+                      local _7 block: ^mut u8
                     int 2: usize
                   local _3 new_size: usize
     call-method SharedArena::hold: void
       local _0 self: SharedArena
-      local _5 block: ^mut u8
+      local _7 block: ^mut u8
     return: !
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
-              local _5 block: ^mut u8
+              local _7 block: ^mut u8
               const SHARED_BIG_HEADER: usize
 body method SharedArena::big_header -> ^mut u8
   param _0 p: ^mut u8
@@ -25646,7 +25751,7 @@ body method SharedArena::big_free -> void
           local _4 k: usize
           const SHARED_CLASSES: usize
       block
-        call c_free: void
+        call-assoc SharedArena::release: void
           local _2 block: ^mut u8
         return: !
     if: void
@@ -25963,6 +26068,7 @@ body method SharedArena::alloc_locked -> ^mut u8
           call-method SharedArena::big_alloc: ^mut u8
             local _0 self: SharedArena
             local _1 size: usize
+            local _2 align: usize
     return: !
       call-method SharedArena::small_alloc: ^mut u8
         local _0 self: SharedArena
@@ -26138,6 +26244,7 @@ body impl#178 method realloc -> ^mut u8
             local _1 p: ^mut u8
             local _2 old_size: usize
             local _3 new_size: usize
+            local _4 align: usize
         call-method SharedArena::unlock: void
           local _0 self: SharedArena
         return: !
@@ -26245,7 +26352,7 @@ body drop SharedArena -> void
                 cast: ^mut ^mut u8
                   local _1 block: ^mut u8
                 int 1: usize
-        call c_free: void
+        call-assoc SharedArena::release: void
           local _1 block: ^mut u8
         assign =
           local _1 block: ^mut u8
@@ -26280,7 +26387,7 @@ body drop SharedArena -> void
                         cast: ^mut ^mut u8
                           local _4 b: ^mut u8
                         int 1: usize
-                call c_free: void
+                call-assoc SharedArena::release: void
                   local _4 b: ^mut u8
                 assign =
                   local _4 b: ^mut u8

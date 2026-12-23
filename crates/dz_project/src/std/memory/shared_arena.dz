@@ -17,7 +17,8 @@ const SHARED_CHUNK_MAX: usize = 1048576
 const SHARED_CHUNK_HEADER: usize = 16
 
 /// Bytes at the start of a big block: the big blocks held before and after it (or the next
-/// kept, in word 1), its capacity, and one word to keep what follows aligned to 16.
+/// kept, in word 1), its capacity, and how far into its `malloc` this header is, which is past
+/// its start where what follows is aligned to more than 16 (T-0833).
 const SHARED_BIG_HEADER: usize = 32
 
 /// A shared region (T-0521, D-0161): the memory the compiler places values in when they
@@ -122,8 +123,8 @@ pub(module) struct SharedArena {
     /// it passes 512 KB, where growing through the heap faulted its 1 MB step in every frame.
     /// Measured on the langbench ECS (T-0539): with no bound on growing the serial run held 45.5
     /// MiB, with twice 37.1 but three times the faults and 6% slower, with four times 40.1 MiB
-    /// and as fast as before.
-    fn take_kept(&mut self, size: usize, grown: bool) -> ^mut u8 in self@* {
+    /// and as fast as before. What it holds must be at a multiple of `align`.
+    fn take_kept(&mut self, size: usize, align: usize, grown: bool) -> ^mut u8 in self@* {
         if m_kept == null {
             return null
         }
@@ -147,7 +148,8 @@ pub(module) struct SharedArena {
                 let cap = unsafe {
                     (b as ^mut usize)[2]
                 }
-                if cap >= size && cap <= most && (best == null || cap < best_cap) {
+                let fits = cap >= size && cap <= most && (b as usize + SHARED_BIG_HEADER) % align == 0
+                if fits && (best == null || cap < best_cap) {
                     best = b
                     best_prev = prev
                     best_cap = cap
@@ -208,16 +210,23 @@ pub(module) struct SharedArena {
 
     /// A big block of at least `size` bytes, a kept one where one holds it, listed held. A new
     /// one is exactly `size` bytes, not rounded up: what it holds over is what the heap's
-    /// would (T-0539).
-    fn big_alloc(&mut self, size: usize) -> ^mut u8 in self@* {
+    /// would (T-0539), and `align` more where that is past the 16 the heap aligns to.
+    fn big_alloc(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         let mut block: ^mut u8 = null
         if !SharedArena::checked() {
-            block = self.take_kept(size, false)
+            block = self.take_kept(size, align, false)
         }
         if block == null {
-            block = c_malloc(SHARED_BIG_HEADER + size)
+            let extra: usize = if align > 16 { align } else { 0 }
+            let start = c_malloc(SHARED_BIG_HEADER + size + extra)
+            let mut skip: usize = 0
+            if align > 16 {
+                skip = (align - (start as usize + SHARED_BIG_HEADER) % align) % align
+            }
             unsafe {
+                block = &mut start[skip]
                 (block as ^mut usize)[2] = size
+                (block as ^mut usize)[3] = skip
             }
         }
         self.hold(block)
@@ -226,15 +235,27 @@ pub(module) struct SharedArena {
         }
     }
 
+    /// A big block back to the heap, by where its `malloc` starts.
+    fn release(block: ^mut u8) {
+        unsafe { c_free((block as usize - (block as ^mut usize)[3]) as ^mut u8) }
+    }
+
     /// The big block `p` grown past its capacity to `new_size`, keeping its first `old_size`
     /// bytes: into a kept block that holds it, or else by the heap's `realloc`, which may grow
-    /// it where it is. Either way the block it leaves goes back to the heap, not to the kept
+    /// it where it is, but keeps no alignment past 16. Either way the block it leaves goes back to the heap, not to the kept
     /// lists: an array that doubles leaves 64 KiB, 128 KiB, ... behind it, which nothing asks
     /// for again, and kept they were held until the scope ended (T-0539).
-    fn grow_big(&mut self, p: ^mut u8, old_size: usize, new_size: usize) -> ^mut u8 in (self@*, p@*) {
+    fn grow_big(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> ^mut u8 in (self@*, p@*) {
         let old = SharedArena::big_header(p)
+        if align > 16 || unsafe { (old as ^mut usize)[3] } != 0 {
+            let q = self.big_alloc(new_size, align)
+            unsafe { memcpy(q, p, old_size) }
+            self.unhold(old)
+            SharedArena::release(old)
+            return q
+        }
         self.unhold(old)
-        let mut block = self.take_kept(new_size, true)
+        let mut block = self.take_kept(new_size, align, true)
         if block != null {
             unsafe {
                 memcpy(&mut block[SHARED_BIG_HEADER], p, old_size)
@@ -272,7 +293,7 @@ pub(module) struct SharedArena {
         let cap = SharedArena::big_cap(p)
         let k = SharedArena::class_of(cap)
         if SharedArena::checked() || k >= SHARED_CLASSES {
-            c_free(block)
+            SharedArena::release(block)
             return
         }
         if m_kept == null {
@@ -363,7 +384,7 @@ pub(module) struct SharedArena {
 
     fn alloc_locked(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         if SharedArena::is_big(size, align) {
-            return self.big_alloc(size)
+            return self.big_alloc(size, align)
         }
         return self.small_alloc(SharedArena::rounded(size))
     }
@@ -426,7 +447,7 @@ impl Allocator for SharedArena {
             return p
         }
         if !SharedArena::checked() && SharedArena::is_big(old_size, align) && SharedArena::is_big(new_size, align) {
-            let g = self.grow_big(p, old_size, new_size)
+            let g = self.grow_big(p, old_size, new_size, align)
             self.unlock()
             return g
         }
@@ -478,7 +499,7 @@ impl Drop for SharedArena {
             let next = unsafe {
                 (block as ^mut ^mut u8)[1]
             }
-            c_free(block)
+            SharedArena::release(block)
             block = next
         }
         if m_kept != null {
@@ -490,7 +511,7 @@ impl Drop for SharedArena {
                     let next = unsafe {
                         (b as ^mut ^mut u8)[1]
                     }
-                    c_free(b)
+                    SharedArena::release(b)
                     b = next
                 }
             }

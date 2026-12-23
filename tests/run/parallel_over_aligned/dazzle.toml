@@ -1,0 +1,12 @@
+[module]
+name    = "parallel_over_aligned"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+wide = { cpp = "wide" }
+std  = { open = true }
+
+[cpp.libs.wide]
+root         = "vendor/wide"
+include_dirs = ["."]
+import       = ["wide.h"]

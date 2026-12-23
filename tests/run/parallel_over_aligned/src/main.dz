@@ -1,0 +1,73 @@
+// Lists of what is aligned past 16 bytes, grown inside a `parallel` block, whose memory other threads
+// share: each element is at its alignment, from the first small array to one past the size a block of its
+// own starts at, beside lists aligned to less that take and leave the same blocks (T-0833).
+
+fn wide32(xs: &mut List<wide::Wide32>, n: i32) kills xs@items {
+    for _ in 0..n {
+        let mut w = wide::Wide32{}
+        w.x[0] = xs.len() as f32
+        xs.push(w)
+    }
+}
+
+fn wide64(xs: &mut List<wide::Wide64>, n: i32) kills xs@items {
+    for i in 0..n {
+        xs.push(wide::Wide64{ n: i })
+    }
+}
+
+fn bytes(xs: &mut List<u8>, n: i32) kills xs@items {
+    for i in 0..n {
+        xs.push(i as u8)
+    }
+}
+
+/// How many are off their alignment, or not the value put there.
+fn wrong32(xs: &List<wide::Wide32>) -> i32 {
+    let mut off = 0
+    for i, &w in xs.iter().indexed() {
+        let at: ^wide::Wide32 = &w
+        if at as usize % 32 != 0 || w.x[0] != i as f32 {
+            off += 1
+        }
+    }
+    return off
+}
+
+fn wrong64(xs: &List<wide::Wide64>) -> i32 {
+    let mut off = 0
+    for i, &w in xs.iter().indexed() {
+        let at: ^wide::Wide64 = &w
+        if at as usize % 64 != 0 || w.n != i as i32 {
+            off += 1
+        }
+    }
+    return off
+}
+
+fn main() {
+    let mut wrong = 0
+    let mut held: usize = 0
+    for round in 0..6 {
+        let n = 20 + round * 900
+        let mut a = List<wide::Wide32>()
+        let mut b = List<wide::Wide64>()
+        let mut c = List<u8>()
+        let mut d = List<wide::Wide32>()
+        parallel {
+            wide32(&mut a, n)
+            wide64(&mut b, n)
+            bytes(&mut c, n * 40)
+            wide32(&mut d, n / 2)
+        }
+        // Freed into the shared memory, which hands what it held to the lists grown next.
+        c = List<u8>()
+        parallel {
+            bytes(&mut c, n * 30)
+            wide32(&mut d, n)
+        }
+        wrong += wrong32(&a) + wrong64(&b) + wrong32(&d)
+        held += a.len() + b.len() + c.len() + d.len()
+    }
+    println!("{} held, {} wrong", held, wrong)
+}
