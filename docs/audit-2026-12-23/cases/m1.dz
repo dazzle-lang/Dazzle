@@ -1,0 +1,144 @@
+//// mang1
+struct A { pub k: i32  pub fn b_c(&self) -> i32 { return 1 } }
+struct A_b { pub k: i32  pub fn c(&self) -> i32 { return 2 } }
+fn A_b_c() -> i32 { return 3 }
+fn A__b_c() -> i32 { return 4 }
+trait T { fn go(&self) -> i32 }
+impl T for A { fn go(&self) -> i32 { return 5 } }
+fn A__T__go() -> i32 { return 6 }
+struct A__T { pub k: i32  pub fn go(&self) -> i32 { return 7 } }
+enum E { b_c  c }
+enum E_b { c  d }
+fn main() {
+    println!("{} {} {} {}", (A{}).b_c(), (A_b{}).c(), A_b_c(), A__b_c())
+    println!("{} {} {}", (A{}).go(), A__T__go(), (A__T{}).go())
+    println!("{} {}", E::b_c.name(), E_b::c.name())
+}
+//// mang2
+struct List_i32 { pub k: i32 }
+struct Pair<A, B> { pub a: A  pub b: B }
+struct P { pub k: i32 }
+struct P_P { pub k: i32 }
+fn id<T>(x: T) -> T in x@home { return x }
+fn id_i32(x: i32) -> i32 { return x + 1 }
+fn id__i32(x: i32) -> i32 { return x + 2 }
+fn main() {
+    let a = List<i32>()
+    let b = List_i32{ k: 2 }
+    let p = Pair<P, P_P>{ a: P{ k: 1 }, b: P_P{ k: 2 } }
+    let q = Pair<P_P, P>{ a: P_P{ k: 3 }, b: P{ k: 4 } }
+    println!("{} {} {} {} {}", a.len(), b.k, p.b.k, q.a.k, id(1) + id_i32(1) + id__i32(1))
+    let r = Pair<Pair<P, P>, P>{ a: Pair<P, P>{ a: P{ k: 1 }, b: P{ k: 1 } }, b: P{ k: 6 } }
+    let s = Pair<P, Pair<P, P>>{ b: Pair<P, P>{ a: P{ k: 1 }, b: P{ k: 1 } }, a: P{ k: 7 } }
+    println!("{} {}", r.b.k, s.a.k)
+}
+//// mang3
+struct X { pub k: i32
+    pub X(a: i32) { k = a }
+    pub X(a: f32) { k = 50 }
+    pub fn f(&self, a: i32) -> i32 { return a }
+    pub fn f(&self, a: f32) -> i32 { return 9 }
+    pub fn f__1(&self) -> i32 { return 10 }
+    pub fn f_1(&self) -> i32 { return 11 }
+    pub fn new0(&self) -> i32 { return 12 }
+    pub fn new1(&self) -> i32 { return 13 }
+    pub fn drop_(&self) -> i32 { return 14 }
+}
+fn X__new0() -> i32 { return 15 }
+fn X_new0() -> i32 { return 16 }
+fn main() {
+    let x = X(1)
+    let y = X(1.5)
+    println!("{} {} {} {} {} {} {} {} {}", x.k, y.k, x.f(3), x.f(2.5), x.f__1(), x.f_1(), x.new0(), x.new1(), x.drop_())
+    println!("{} {}", X__new0(), X_new0())
+}
+//// mang4
+fn outer() -> i32 {
+    fn inner() -> i32 { return 1 }
+    struct S { pub k: i32 = 5 }
+    { fn inner() -> i32 { return 2 }
+        struct S { pub k: i32 = 6 }
+        let s = S{}
+        return inner() * 10 + s.k }
+}
+fn outer2() -> i32 {
+    fn inner() -> i32 { return 3 }
+    struct S { pub k: i32 = 7 }
+    enum E { a  b }
+    let s = S{}
+    const K: i32 = 4
+    return inner() * 100 + s.k + K + E::b as i32
+}
+struct S { pub k: i32 = 8 }
+fn inner() -> i32 { return 4 }
+fn main() { println!("{} {} {} {}", outer(), outer2(), inner(), (S{}).k) }
+//// mang5
+trait Tr { fn go(&self) -> i32  fn dz(&self) -> i32 { return 3 } }
+impl Tr for i32 { fn go(&self) -> i32 { return 1 } }
+impl Tr for &str { fn go(&self) -> i32 { return 2 } }
+impl Tr for [2]i32 { fn go(&self) -> i32 { return 4 } }
+impl Tr for (i32, i32) { fn go(&self) -> i32 { return 5 } }
+impl Tr for i32? { fn go(&self) -> i32 { return 6 } }
+impl Tr for List<i32> { fn go(&self) -> i32 { return 7 } }
+impl Tr for List<i32?> { fn go(&self) -> i32 { return 8 } }
+fn g<view T: Tr>(x: &T) -> i32 { return x.go() * 10 + x.dz() }
+fn main() {
+    let a = 1
+    let b = "x"
+    let c = [1, 2]
+    let d = (1, 2)
+    let e: i32? = 3
+    let f = List<i32>()
+    let h = List<i32?>()
+    println!("{} {} {} {} {} {} {}", g(&a), g(&b), g(&c), g(&d), g(&e), g(&f), g(&h))
+}
+//// mang6
+fn f(int: i32, x: i32) -> i32 { let int_ = int + 1; let y = int_; { let int_ = 5; let int = 7; return y + int_ * 10 + int * 100 + x } }
+fn main() {
+    let x = 1
+    let x_1 = 2
+    { let x = 3
+        let x_1 = 4
+        { let x = 5; println!("{} {}", x, x_1) }
+        println!("{} {}", x, x_1) }
+    println!("{} {} {}", x, x_1, f(1, 2))
+    let mut k = 0
+    'a: for i in 0..3 { 'b: for i in 0..3 { if i == 1 { continue 'a }; if k > 3 { break 'a }; k += 1 } }
+    println!("{}", k)
+}
+//// mang7
+struct V { pub x: f32  pub r#type: i32 }
+fn main() { }
+//// bigs
+struct B { pub a: [100000]u8  pub k: i32 }
+fn mk() -> B { let mut b: B; b.a[99999] = 7; b.k = 3; return b }
+fn main() {
+    let b = mk()
+    let mut c = b
+    c.a[0] = 1
+    println!("{} {} {} {}", b.a[99999], c.a[0], b.a[0], c.k)
+}
+//// empty
+struct Em { }
+union Eu { A {} }
+struct Eh { pub e: Em  pub k: i32 }
+impl Drop for Em { fn drop(&mut self) { print!("d") } }
+fn mk() -> Em { return Em{} }
+fn eat(e: Em, k: i32) -> i32 { return k }
+fn main() {
+    let a = mk()
+    println!("{}", eat(a, 3))
+    let xs = [mk(), mk()]
+    let mut l = List<Em>()
+    l.push(mk())
+    l.push(mk())
+    println!("{} {} {}", l.len(), xs.len(), sizeof(Em))
+    let z: ()? = ()
+    let t = (mk(), 1)
+    let y = l.pop()
+    let u = Eu::A{}
+    let h = Eh{ e: mk(), k: 1 }
+    let b = Box(mk())
+    let r = Rc(mk())
+    println!("")
+}

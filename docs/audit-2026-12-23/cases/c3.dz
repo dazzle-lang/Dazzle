@@ -1,0 +1,71 @@
+fn l(k: i32) -> i32 {
+    print!("{} ", k)
+    return k
+}
+fn bump(n: &mut i32, d: i32) -> i32 {
+    n += d
+    return n
+}
+//// o1
+fn main() {
+    let a = [l(1), l(2)][l(0) as usize]
+    println!("= {}", a)
+    let b = [[l(1), l(2)][l(0) as usize], 5]
+    println!("= {}", b[0])
+    let c = [[l(1), l(2)][l(0) as usize], l(7)]
+    println!("= {}", c[0])
+    let d = ([l(1), l(2)][l(0) as usize], l(7))
+    println!("= {}", d.0)
+    let e = [l(1), l(2)][l(0) as usize] + l(9)
+    println!("= {}", e)
+    let mut n = 1
+    let f = [[n, bump(&mut n, 5)][(n & 1) as usize], l(7)]
+    println!("= {}", f[0])
+    println!("{} {}", [n, bump(&mut n, 5)][(n & 1) as usize], l(7))
+}
+//// o2
+fn f(k: bool, p: i32) -> i32 {
+    return if k { [1, 2, p][1] } else { 3 }
+}
+fn main() {
+    println!("{}", f(true, 4))
+}
+//// o3
+fn main() {
+    let p = 4
+    let x = if p > 3 { [1, 2, p][2] } else { 3 }
+    println!("{}", x)
+}
+//// o4
+struct V { pub x: i32 }
+fn mk() -> V { return V{ x: 3 } }
+fn mt() -> (i32, i32) { return (3, 4) }
+fn ma() -> [2]i32 { return [3, 4] }
+fn main() {
+    let p = l(4)
+    let x = if p > 3 { mk().x } else { 3 }
+    let y = if p > 3 { mt().1 } else { 3 }
+    let w = if p > 3 { (p, 5).0 } else { 3 }
+    let q = { V{ x: p }.x }
+    println!("{} {} {} {}", x, y, w, q)
+}
+//// o5
+fn ma() -> [2]i32 { return [3, 4] }
+fn main() {
+    let p = l(4)
+    let z = if p > 3 { ma()[1] } else { 3 }
+    let y = { ma()[1] }
+    let o: i32? = none
+    let w = o or ma()[0]
+    println!("{} {} {}", y, z, w)
+}
+//// o6
+fn ma() -> List<i32> { let mut x = List<i32>(); x.push(3); return x }
+fn main() {
+    let p = l(4)
+    let z = if p > 3 { ma()[0] } else { 3 }
+    let y = { ma()[0] }
+    let o: i32? = none
+    let w = o or ma()[0]
+    println!("{} {} {}", y, z, w)
+}

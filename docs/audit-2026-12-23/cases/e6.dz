@@ -1,0 +1,138 @@
+struct G { pub n: i32 = 7 }
+impl Drop for G { fn drop(&mut self) { print!("drop{} ", n) } }
+fn mg(k: i32) -> G { return G{ n: k } }
+fn eat(g: G) -> i32 { return g.n }
+//// parres
+fn t() {
+    parallel {
+        let a = mg(1)
+        let b = mg(2)
+    }
+    print!("{} {} ", eat(a), b.n)
+    println!("")
+}
+//// thread
+fn t() {
+    let mut h = spawn(work, mg(1), 5)
+    h.join()
+    println!("")
+}
+fn work(g: G, k: i32) { let z = g; print!("w{} ", z.n + k) }
+//// thread2
+fn t() {
+    let mut h = spawn(work, mg(1), 5)
+    h.join()
+    println!("")
+}
+fn work(g: G, k: i32) { print!("w{} ", g.n + k) }
+//// scoped
+fn t() {
+    let mut g = mg(1)
+    let r = scoped(&mut g)
+    println!("{}", r)
+}
+fn scoped(g: &mut G) -> i32 kills g {
+    g = mg(3)
+    return g.n
+}
+//// spread_pack2
+fn mt<..T>(xs: ..T) -> (..T) in xs@home { return xs }
+fn mt2<..T>(xs: ..T) -> (i32, ..T) in xs@home { return (1, ..xs) }
+fn t() {
+    let a = mt(mg(1), mg(2))
+    print!("{} ", a.0.n)
+    let b = mt2(mg(3), mg(4))
+    print!("{} ", b.1.n)
+    println!("")
+}
+//// pack_tuple
+struct Row<..T> { pub v: (..T) }
+fn mr<..T>(xs: ..T) -> Row<..T> in xs@home { return Row<..T>{ v: xs } }
+fn t() {
+    let a = mr(mg(1), 4, mg(2))
+    print!("{} {} ", a.v.0.n, a.v.1)
+    let b = a.v
+    print!("{} ", b.2.n)
+    println!("")
+}
+//// arrmove
+fn t() {
+    let xs = [mg(1), mg(2)]
+    let ys = xs
+    let zs = [ys, [mg(3), mg(4)]]
+    print!("{} ", zs[0][1].n)
+    let mut o: ([2]G)? = none
+    o = [mg(5), mg(6)]
+    if let v = o { for x in v { print!("{} ", x.n) } }
+    println!("")
+}
+//// for_break
+fn t() {
+    let xs = [mg(1), mg(2), mg(3)]
+    for x in xs {
+        if x.n == 2 { break }
+        print!("{} ", x.n)
+    }
+    println!("")
+    let ys = [mg(1), mg(2), mg(3)]
+    for x in ys {
+        if x.n == 2 { continue }
+        print!("{} ", eat(x))
+    }
+    println!("")
+}
+//// iter_own
+struct It { pub k: i32 }
+impl Iterate for It {
+    type Item = G
+    fn valid(&self) -> bool { return k < 3 }
+    fn get(&mut self) -> G { return mg(k) }
+    fn advance(&mut self) { k += 1 }
+}
+fn t() {
+    for g in It{ k: 0 } { print!("{} ", g.n) }
+    println!("")
+    for g in It{ k: 0 } { print!("{} ", eat(g)) }
+    println!("")
+    for g in It{ k: 0 } { if g.n == 1 { print!("{} ", eat(g)) } }
+    println!("")
+}
+//// optionals
+struct H { pub a: G?  pub b: G }
+fn t() {
+    let mut h = H{ a: mg(1), b: mg(2) }
+    let x = h.a or return
+    print!("{} ", eat(x))
+    h.a = mg(3)
+    h.a = none
+    let y = h.b
+    h.b = mg(4)
+    let z = take(&mut h.a)
+    print!("{} ", z == none)
+    println!("")
+}
+//// swi
+union U { A { g: G } B {} }
+fn t() {
+    let mut u = U::A{ g: mg(1) }
+    let r = switch u { case A(&mut a) { let z = replace(&mut a.g, mg(2)); eat(z) } case B { 0 } }
+    print!("{} ", r)
+    u = U::B{}
+    print!("x ")
+    let v = U::A{ g: mg(3) }
+    let w = v
+    let xs = [w, U::B{}, U::A{ g: mg(4) }]
+    println!("")
+}
+//// inheritg
+struct B { pub g: G }
+struct D: B { pub h: G }
+fn t() {
+    let d = D{ g: mg(1), h: mg(2) }
+    let x = d.g
+    print!("{} ", x.n)
+    let e = D{ g: mg(3), h: mg(4) }
+    let f = e
+    print!("{} ", f.h.n)
+    println!("")
+}

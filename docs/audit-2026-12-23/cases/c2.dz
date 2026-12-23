@@ -1,0 +1,148 @@
+//// h1
+fn t() {
+    let mut xs = List<L>()
+    xs.push(mk())
+    xs.push(mk())
+    let mut out = List<L>()
+    for _ in 0..3 {
+        if let v = xs.pop() {
+            out.push(v)
+        }
+    }
+    println!("{}", out.len())
+}
+//// h2
+fn t() {
+    let mut xs = List<L>()
+    xs.push(mk())
+    xs.push(mk())
+    let mut out = List<L>()
+    for _ in 0..3 {
+        if let v = xs.pop() {
+            println!("{}", v)
+            out.push(v)
+        }
+    }
+    println!("{}", out.len())
+}
+//// h3
+fn t() {
+    let mut xs = List<(L, L)>()
+    xs.push((mk(), mk()))
+    let mut out = List<L>()
+    for _ in 0..3 {
+        if let (a, b) = xs.pop() {
+            out.push(a)
+            out.push(b)
+        }
+    }
+    println!("{}", out.len())
+}
+//// h4
+fn t() {
+    let mut out = List<L>()
+    for _ in 0..3 {
+        let o: L? = mk()
+        if let v = o {
+            out.push(v)
+        }
+    }
+    println!("{}", out.len())
+}
+//// h5
+fn t() {
+    let mut out = List<L>()
+    for _ in 0..3 {
+        let o: L? = mk()
+        if let v = o {
+            println!("{}", v)
+        }
+    }
+    println!("{}", out.len())
+}
+//// h6
+fn pr() -> (L, L)? {
+    return (mk(), mk())
+}
+fn t() {
+    for _ in 0..3 {
+        if let (a, _) = pr() {
+            println!("{}", a)
+        }
+    }
+}
+//// h7
+fn pr() -> (L, i32)? {
+    return (mk(), 3)
+}
+fn t() {
+    for _ in 0..3 {
+        if let (a, n) = pr() {
+            println!("{} {}", a, n)
+        }
+    }
+}
+//// h8
+fn pr() -> (L, i32)? {
+    return (mk(), 3)
+}
+fn t() {
+    if let (a, n) = pr() {
+        println!("{} {}", a, n)
+        let b = a
+        println!("{}", b)
+    }
+}
+//// h9
+fn t() {
+    let mut i = 0
+    while i < 2 {
+        i += 1
+        let (a, b) = (mk(), mk())
+        let c = a
+        println!("{} {}", c, b)
+    }
+}
+//// h10
+fn t() {
+    for k in 0..2 {
+        let v = mk()
+        println!("{}", v)
+        if k == 0 {
+            let w = v
+            println!("{}", w)
+        }
+    }
+}
+//// i1
+fn two(a: i32, b: i32 = nxt(10), c: i32 = nxt(100)) -> i32 {
+    return a + b * 2 + c * 3
+}
+static N: Atomic<i32> = Atomic<i32>(0)
+fn nxt(k: i32) -> i32 {
+    let n = N.add(1)
+    println!("nxt {} {}", k, n)
+    return n
+}
+struct K {
+    pub a: i32
+    pub K(a: i32, b: i32 = nxt(5)) {
+        self.a = a * 10 + b
+    }
+    pub fn m(&self, x: i32, y: i32 = nxt(7), z: i32 = nxt(8)) -> i32 {
+        return a + x * 3 + y * 5 + z * 7
+    }
+}
+struct D {
+    pub x: i32 = nxt(1)
+    pub y: i32 = nxt(2)
+    pub z: i32 = nxt(3)
+}
+fn main() {
+    println!("{}", two(nxt(1)))
+    println!("{}", two(nxt(1), nxt(2)))
+    println!("{}", two(c: nxt(1), a: nxt(2)))
+    println!("{}", K(nxt(1)).m(nxt(2)))
+    let d = D{ y: nxt(9) }
+    println!("{} {} {}", d.x, d.y, d.z)
+}

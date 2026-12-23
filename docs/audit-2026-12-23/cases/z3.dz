@@ -1,0 +1,97 @@
+struct PH { pub t: (i32, i32) }
+//// plain1
+fn main() {
+    let mut h = PH{ t: (1, 2) }
+    h.t.0 = 5
+    h.t.1 += 5
+    println!("{} {}", h.t.0, h.t.1)
+}
+//// str1
+struct SH { pub t: (String, i32) }
+fn main() {
+    let mut h = SH{ t: (format!("a"), 2) }
+    h.t.0 = format!("b")
+    println!("{}", h.t.0)
+}
+//// str2
+struct SH { pub t: (String, i32) }
+fn main() {
+    let mut h = SH{ t: (format!("a"), 2) }
+    h.t.0.push('b')
+    let s = h.t.0
+    println!("{}", s)
+}
+//// lst1
+fn main() {
+    let mut l = List<(String, i32)>()
+    l.push((format!("a"), 1))
+    l[0].0 = format!("b")
+    println!("{}", l[0].0)
+}
+//// arr1
+fn main() {
+    let mut l = [(format!("a"), 1)]
+    l[0].0 = format!("b")
+    println!("{}", l[0].0)
+}
+//// swp
+struct SH { pub t: (String, String) }
+fn main() {
+    let mut h = SH{ t: (format!("a"), format!("b")) }
+    let q = take(&mut h.t.0); h.t.0 = take(&mut h.t.1); h.t.1 = q
+    h.t.1.push('z')
+    let o = replace(&mut h.t.0, format!("q"))
+    println!("{} {} {}", h.t.0, h.t.1, o)
+}
+//// defl
+fn go() -> List<i32>? {
+    let mut a = List<i32>()
+    a.push(1)
+    defer a.push(2)
+    return a
+}
+fn go2() -> List<i32> {
+    let mut a = List<i32>()
+    a.push(1)
+    defer { for i in 0..100 { a.push(i) } }
+    return a
+}
+fn main() {
+    let x = go() or return
+    println!("{} {}", x.len(), go2().len())
+}
+//// idp
+struct W<T> { pub v: T }
+fn a1<T>(x: T, y: T) -> (T, T) in (x@home, y@home) { return (x, y) }
+fn t() {
+    let p = a1(mk(), mk())
+    println!("{}", p.1)
+}
+//// idp2
+struct W<T> { pub v: T }
+fn a2<T>(x: T) -> W<T> in x@home { return W<T>{ v: x } }
+fn t() { let p = a2(mk()); println!("{}", p.v) }
+//// idp3
+fn a3(x: L) -> (L, i32) in x@home { return (x, 1) }
+fn t() { let p = a3(mk()); println!("{}", p.0) }
+//// idp4
+fn a4(x: L) -> [1]L in x@home { return [x] }
+fn t() { let p = a4(mk()); println!("{}", p[0]) }
+//// idp5
+fn a5<..T>(xs: ..T) -> (..T) in xs@home { return xs }
+fn t() { let p = a5(mk(), 1); println!("{}", p.0) }
+//// idp6
+fn a6<..T>(xs: ..T) -> (..T) { return xs }
+fn t() { let p = a6(mk(), 1); println!("{}", p.0) }
+//// p5
+struct K { pub v: i32  pub r: Rc<Cell2> }
+struct Cell2 { pub n: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return v == o.v } }
+impl Ord for K { fn cmp(&self, o: &K) -> Ordering { let mut h = r.clone(); if let &mut c = h { c.n += 1 }; return v.cmp(&o.v) } }
+fn work(r: &Rc<Cell2>) { let mut ks = List<K>(); for i in 0..50 { ks.push(K{ v: 50 - i, r: r.clone() }) }; ks.sort() }
+fn main() {
+    let r = Rc(Cell2{ n: 0 })
+    parallel { work(&r)
+        work(&r) }
+    println!("done")
+}

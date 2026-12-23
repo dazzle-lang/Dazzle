@@ -1,0 +1,142 @@
+//// semi1
+fn t() { let x: List<Box<i32>>; println!("{}", x.len()) }
+//// semi2
+fn t() { let x = 3..; println!("{}", 5) }
+//// semi3
+trait Named {
+    type Out;  fn go(&self) -> i32?; fn hu(&self) -> i32
+}
+struct A { pub n: i32?; pub k: i32 }
+fn t() { let a = A{ n: 1, k: 2 }; println!("{}", a.k) }
+//// op_own
+struct V { pub l: L  pub n: i32 }
+impl Add for V { type Out = V  fn add(self, o: V) -> V { return V{ l: self.l, n: self.n + o.n } } }
+impl Neg for V { type Out = V  fn neg(self) -> V { return V{ l: self.l, n: -self.n } } }
+fn t() {
+    let a = V{ l: mk(), n: 1 }
+    let b = V{ l: mk(), n: 2 }
+    let c = a + b
+    println!("{} {}", c.l, c.n)
+    let d = c + V{ l: mk(), n: 5 } + V{ l: mk(), n: 6 }
+    println!("{} {}", d.l, d.n)
+}
+//// op_own2
+struct V { pub l: L  pub n: i32 }
+impl Add for V {
+    type Out = V
+    fn add(self, o: V) -> V { return V{ l: self.l, n: self.n + o.n } }
+}
+fn t() {
+    let mut a = V{ l: mk(), n: 1 }
+    for i in 0..3 {
+        a = a + V{ l: mk(), n: i }
+    }
+    println!("{} {}", a.l, a.n)
+    let xs = [V{ l: mk(), n: 1 }, V{ l: mk(), n: 2 }]
+    let s = xs[0].clone_n() + xs[1].clone_n()
+    println!("{}", s)
+}
+impl V { pub fn clone_n(&self) -> i32 { return n } }
+//// dynbox
+trait Sh { fn area(&self) -> i32  fn name(&self) -> L { return mk() } }
+struct A { pub l: L }
+struct B { pub l: L  pub m: L }
+impl Sh for A { fn area(&self) -> i32 { return 1 } }
+impl Sh for B { fn area(&self) -> i32 { return 2 }  fn name(&self) -> L { return m.clone() } }
+fn t() {
+    let mut xs = List<Box<Sh>>()
+    xs.push(Box(A{ l: mk() }))
+    xs.push(Box(B{ l: mk(), m: mk() }))
+    for &x in xs { println!("{} {}", x.area(), x.name()) }
+    let mut b = xs.pop() or return
+    println!("{}", b.area())
+    b = Box(A{ l: mk() })
+    println!("{}", b.area())
+    xs[0] = b
+    xs.clear()
+}
+//// dynbox2
+trait Sh { fn area(&self) -> i32 }
+struct A { pub l: L }
+impl Sh for A { fn area(&self) -> i32 { return 1 } }
+fn mks(k: i32) -> Box<Sh> { return Box(A{ l: mk() }) }
+fn mkf(k: i32) !-> Box<Sh> { if k == 0 { return error("no") } return Box(A{ l: mk() }) }
+fn t() {
+    let a = mks(1)
+    let b = mkf(1) or mks(2)
+    let c = mkf(0) or mks(3)
+    let d: Box<Sh>? = none
+    let e = d or c
+    println!("{} {}", b.area(), e.area())
+    let r = Rc<Sh>(A{ l: mk() })
+    println!("{}", r.area())
+}
+//// inherit_own
+struct B { pub a: L  pub fn show(&self) -> i32 { return a.id } }
+struct D: B { pub l: L  pub ll: List<L> }
+fn eatb(b: B) -> i32 { return b.a.id }
+fn t() {
+    let mut d = D{ a: mk(), l: mk() }
+    d.ll.push(mk())
+    println!("{}", d.show())
+    let e = d
+    println!("{}", e.a)
+    d = D{ a: mk(), l: mk() }
+    let f = e.l
+    println!("{}", f)
+}
+//// inherit_slice
+struct B { pub a: L }
+struct D: B { pub l: L }
+fn eatb(b: B) -> i32 { return b.a.id }
+fn t() {
+    let d = D{ a: mk(), l: mk() }
+    println!("{}", eatb(d))
+}
+//// virt_own
+struct B { pub a: L  pub virtual fn show(&self) -> i32 { return a.id } }
+struct D: B { pub l: L  pub override fn show(&self) -> i32 { return l.id * 10 } }
+fn t() {
+    let mut xs = List<Box<B>>()
+    xs.push(Box(D{ a: mk(), l: mk() }))
+    xs.push(Box(B{ a: mk() }))
+    for &x in xs { println!("{}", x.show()) }
+    let r: Rc<B> = Rc(D{ a: mk(), l: mk() })
+    println!("{}", r.show())
+    let mut b: Box<B> = Box(B{ a: mk() })
+    b = xs.remove(0)
+    println!("{}", b.show())
+}
+//// adapt
+fn t() {
+    let mut xs = List<L>()
+    for _ in 0..5 { xs.push(mk()) }
+    let ids = xs.iter().filter(fn(l) { return l.id % 2 == 1 }).map(fn(l) { return l.id * 2 }).collect()
+    for &i in ids { print!("{} ", i) }
+    println!("")
+    let cl = xs.iter().map(fn(l) { return l.clone() }).collect()
+    println!("{}", cl.len())
+    let best = xs.iter().max_by(fn(a, b) { return a.id < b.id }) or return
+    println!("{}", best)
+    let o = xs.iter().find(fn(l) { return l.id == 3 })
+    if let &l = o { println!("{}", l) }
+}
+//// pack_own
+fn eat(l: L) -> i32 { return l.id }
+fn all<..T: Format>(xs: ..T) { print!("{} ", xs.len()) #for x in xs { print!("{} ", x) } println!("") }
+fn t() {
+    all(mk(), 3, mk())
+}
+//// tuple_own
+fn sw(p: (L, L)) -> (L, L) { return (p.1, p.0) }
+fn t() {
+    let (a, b) = sw((mk(), mk()))
+    println!("{} {}", a, b)
+    let mut p = sw((a, b))
+    p.0 = mk()
+    let q = p.1
+    p.1 = mk()
+    println!("{} {} {}", p.0, p.1, q)
+    let ((x, y), z) = ((mk(), mk()), mk())
+    println!("{} {} {}", x, y, z)
+}

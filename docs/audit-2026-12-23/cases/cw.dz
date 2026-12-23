@@ -1,0 +1,28 @@
+//// fdiv
+fn main() {
+    let inf = 1.0 / 0.0
+    println!("{}", inf)
+}
+//// fdiv2
+fn main() {
+    let v: f64 = 2.0
+    let e: f64 = v * (3.75 / 0.0)
+    println!("{}", e)
+}
+//// fdiv3
+const INF: f32 = 1.0 / 0.0
+fn main() { println!("{} {}", INF, 0.0 / 0.0) }
+//// uns
+fn f(n: u32) -> bool { return n >= 0 }
+fn main() { println!("{}", f(3)) }
+//// small
+fn main() { let y: f32 = 1e-50; println!("{}", y) }
+//// rec
+fn never(n: i32) -> i32 { return never(n + 1) }
+fn main() { let c = 3; if c == 4 { never(1) } }
+//// neg
+fn main() { println!("{} {}", (~(5 as u8)), ~(200 as i8)) }
+//// shl
+fn main() { let v: u8 = 3; println!("{} {}", (200 as u8) + v, ((200 as u8) << v)) }
+//// trunc
+fn main() { println!("{} {} {}", (-1 as i16) as u8, 0xFFFFFFFF as u32 as i16, (300 as i16) as u8) }

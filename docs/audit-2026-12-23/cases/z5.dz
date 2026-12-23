@@ -1,0 +1,128 @@
+const CS: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+fn big() -> String { let mut s = String(); for _ in 0..40 { s.push('b') }; return s }
+//// w1 BAD
+fn main() {
+    let mut t = (big(), 2)
+    let v = t.0.as_str()
+    t.0.push_str(CS)
+    println!("{}", v)
+}
+//// w2 BAD
+fn f(t: &mut (String, i32)) {
+    let v = t.0.as_str()
+    t.0.push_str(CS)
+    println!("{}", v)
+}
+fn main() { let mut t = (big(), 2); f(&mut t) }
+//// w3 BAD
+fn main() {
+    let mut xs = [(big(), 2)]
+    for &mut p in xs {
+        let v = p.0.as_str()
+        p.0.push_str(CS)
+        println!("{}", v)
+    }
+}
+//// w4 BAD
+fn main() {
+    let mut xs = List<(String, i32)>()
+    xs.push((big(), 1))
+    for &p in xs { xs.push((big(), 1)); println!("{}", p.0) }
+}
+//// w5 BAD
+fn main() {
+    let mut o: (String, i32)? = (big(), 1)
+    if let &mut p = o {
+        let v = p.0.as_str()
+        p.0.push_str(CS)
+        println!("{}", v)
+    }
+}
+//// w6 BAD
+fn main() {
+    let mut o: (String, i32)? = (big(), 1)
+    if let &mut p = o {
+        let v = p.0.as_str()
+        o = none
+        println!("{}", v)
+    }
+}
+//// w7 BAD
+fn main() {
+    let mut t = ((big(), 1), 2)
+    let v = t.0.0.as_str()
+    t.0.0.push_str(CS)
+    println!("{}", v)
+}
+//// w8 BAD
+union U { A { t: (String, i32) } }
+fn main() {
+    let mut u = U::A{ t: (big(), 1) }
+    switch u { case A(&mut a) {
+        let v = a.t.0.as_str()
+        a.t.0.push_str(CS)
+        println!("{}", v)
+    } }
+}
+//// w9 BAD
+fn main() {
+    let mut m = HashMap<i32, (String, i32)>()
+    m.insert(1, (big(), 1))
+    let g = m.get(&1) or return
+    let v = g.0.as_str()
+    m.clear()
+    println!("{}", v)
+}
+//// w10 BAD
+fn main() {
+    let mut m = Box((big(), 1))
+    let v = (m or return).0.as_str()
+    (m or return).0.push_str(CS)
+    println!("{}", v)
+}
+//// w11 BAD
+struct Q { pub t: ([2]String, i32) }
+fn main() {
+    let mut m = Q{ t: ([big(), big()], 1) }
+    let v = m.t.0[0].as_str()
+    m.t.0[0].push_str(CS)
+    println!("{}", v)
+}
+//// w12 BAD
+struct Q { pub xs: List<(String, i32)> }
+impl Q { pub fn go(&mut self) { let v = &xs[0].0; xs.clear(); println!("{}", v) } }
+fn main() {
+    let mut m = Q{ }
+    m.xs.push((big(), 1))
+    m.go()
+}
+//// w13 BAD
+struct Q { pub t: (String, i32) }
+impl Q { pub fn go(&mut self) { let v = t.0.as_str(); t.0.push_str(CS); println!("{}", v) } }
+fn main() { let mut m = Q{ t: (big(), 1) }; m.go() }
+//// w14
+struct Q { pub t: (String, i32) }
+fn main() {
+    let mut m = Q{ t: (big(), 1) }
+    let v = m.t.0.as_str()
+    println!("{}", v)
+    m.t.0.push_str(CS)
+    println!("{}", m.t.0)
+}
+//// w15 BAD
+struct Q { pub t: (List<i32>, i32) }
+fn main() {
+    let mut q = Q{ }
+    for i in 0..1000 { q.t.0.push(0) }
+    parallel for i in 0..1000 { q.t.0.push(i); }
+    println!("{}", q.t.0.len())
+}
+//// w16 BAD
+struct Q { pub t: (i32, i32) }
+fn main() {
+    let mut q = Q{ }
+    parallel { q.t.0 += 1
+        q.t.0 += 1 }
+    parallel for i in 0..100000 { q.t.1 += 1 }
+    println!("{}", q.t.1)
+}

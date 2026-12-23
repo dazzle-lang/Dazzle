@@ -1,0 +1,175 @@
+//// calc
+union Tok { Num { v: f64 } Op { c: char } LParen {} RParen {} Name { s: String } }
+struct Lexer { pub src: String  pub at: usize }
+impl Lexer {
+    pub fn next(&mut self) !-> Tok? {
+        while at < src.byte_len() && src.as_str().byte(at) == ' ' as u8 { at += 1 }
+        if at >= src.byte_len() { return none }
+        let b = src.as_str().byte(at)
+        if b >= '0' as u8 && b <= '9' as u8 {
+            let mut v = 0.0
+            while at < src.byte_len() && src.as_str().byte(at) >= '0' as u8 && src.as_str().byte(at) <= '9' as u8 {
+                v = v * 10.0 + (src.as_str().byte(at) - '0' as u8) as f64
+                at += 1
+            }
+            return Tok::Num{ v: v }
+        }
+        if b >= 'a' as u8 && b <= 'z' as u8 {
+            let mut s = String()
+            while at < src.byte_len() && src.as_str().byte(at) >= 'a' as u8 && src.as_str().byte(at) <= 'z' as u8 {
+                s.push(src.as_str().byte(at) as char)
+                at += 1
+            }
+            return Tok::Name{ s: s }
+        }
+        at += 1
+        return switch b as char {
+            case '(' { Tok::LParen{} }
+            case ')' { Tok::RParen{} }
+            case '+', '-', '*', '/' { Tok::Op{ c: b as char } }
+            default { return error("bad char {}", b as char) }
+        }
+    }
+}
+union Ex { Num { v: f64 } Bin { op: char, l: Box<Ex>, r: Box<Ex> } Var { name: String } }
+struct Parser { pub toks: List<Tok>  pub pos: usize  pub vars: HashMap<String, f64> }
+fn prec(c: char) -> i32 { return switch c { case '+', '-' { 1 } default { 2 } } }
+impl Parser {
+    fn peek_op(&self) -> char? {
+        let t = toks.get(pos) or return none
+        return switch t { case Op(&o) { o.c } default { none } }
+    }
+    pub fn primary(&mut self) !-> Ex {
+        if pos >= toks.len() { return error("eof") }
+        let i = pos
+        pos += 1
+        switch toks[i] {
+            case Num(&n) { return Ex::Num{ v: n.v } }
+            case Name(&n) { return Ex::Var{ name: n.s.clone() } }
+            case LParen {
+                let e = self.expr(0) or return
+                pos += 1
+                return e
+            }
+            case Op, RParen { return error("unexpected") }
+        }
+    }
+    pub fn expr(&mut self, min: i32) !-> Ex {
+        let mut l = self.primary() or return
+        loop {
+            let op = self.peek_op() or break
+            if prec(op) <= min { break }
+            pos += 1
+            let r = self.expr(prec(op)) or return
+            l = Ex::Bin{ op: op, l: Box(l), r: Box(r) }
+        }
+        return l
+    }
+}
+fn eval(e: &Ex, vars: &HashMap<String, f64>) !-> f64 {
+    switch e {
+        case Num(&n) { return n.v }
+        case Var(&v) { if let x = vars.get(&v.name) { return x }; return error("no {}", v.name) }
+        case Bin(&b) {
+            let l = eval(&(b.l or return error("null")), vars) or return
+            let r = eval(&(b.r or return error("null")), vars) or return
+            return switch b.op { case '+' { l + r } case '-' { l - r } case '*' { l * r } default { l / r } }
+        }
+    }
+}
+fn run(s: &str) !-> f64 {
+    let mut lx = Lexer{ src: format!("{}", s) }
+    let mut p = Parser{}
+    loop {
+        let t = lx.next() or return
+        let k = t or break
+        p.toks.push(k)
+    }
+    p.vars.insert(format!("x"), 7.0)
+    let e = p.expr(0) or return
+    return eval(&e, &p.vars)
+}
+fn main() {
+    for s in ["1 + 2 * 3", "(1+2)*3 - x", "2 * (3 + 4) * 5 / 7", "y", "1 $ 2", "("] {
+        let v = run(s) or { e -> println!("{}: {}", s, e.message); continue }
+        println!("{} = {}", s, v)
+    }
+}
+//// graph
+struct Node { pub name: String  pub kids: List<Rc<Node>>  pub parent: Weak<Node> }
+fn add(p: &Rc<Node>, name: &str) -> Rc<Node> {
+    let c = Rc(Node{ name: format!("{}", name), parent: Weak(p) })
+    let mut h = p.clone()
+    if let &mut n = h { n.kids.push(c.clone()) }
+    return c
+}
+fn depth(n: &Rc<Node>) -> i32 {
+    let v = n or return 0
+    let up = v.parent.upgrade()
+    return 1 + depth(&up)
+}
+fn show(n: &Node, d: i32) {
+    for _ in 0..d { print!("  ") }
+    println!("{}", n.name)
+    for &k in n.kids { if let &c = k { show(&c, d + 1) } }
+}
+fn main() {
+    let root = Rc(Node{ name: format!("root") })
+    let a = add(&root, "a")
+    let b = add(&a, "b")
+    add(&root, "c")
+    if let &r = root { show(&r, 0) }
+    println!("{} {}", depth(&b), depth(&root))
+}
+//// lru
+struct Entry { pub key: String  pub val: i32  pub used: u64 }
+struct Cache { pub cap: usize  pub items: HashMap<String, Entry>  pub tick: u64 }
+impl Cache {
+    pub fn get(&mut self, k: &String) -> i32? {
+        tick += 1
+        let e = items.get_mut(k) or return none
+        e.used = tick
+        return e.val
+    }
+    pub fn put(&mut self, k: String, v: i32) kills self.items@items, self.items[*] {
+        tick += 1
+        if items.len() >= cap && !items.contains(&k) {
+            let mut oldest: String? = none
+            let mut at: u64 = 0xFFFFFFFFFFFFFFFF
+            for &kk, &e in items { if e.used < at { at = e.used; oldest = kk.clone() } }
+            if let &o = oldest { items.remove(&o) }
+        }
+        items.insert(k.clone(), Entry{ key: k, val: v, used: tick })
+    }
+}
+fn main() {
+    let mut c = Cache{ cap: 2 }
+    c.put(format!("a"), 1)
+    c.put(format!("b"), 2)
+    println!("{}", c.get(&format!("a")) or -1)
+    c.put(format!("c"), 3)
+    println!("{} {} {}", c.get(&format!("a")) or -1, c.get(&format!("b")) or -1, c.get(&format!("c")) or -1)
+}
+//// matrix
+struct Mat<T> { pub rows: usize  pub cols: usize  pub d: List<T> }
+impl<T: Add<Output = T> + Mul<Output = T> + Clone> Mat<T> {
+    pub fn at(&self, r: usize, c: usize) -> T { return d[r * cols + c].clone() }
+    pub fn mul(&self, o: &Mat<T>) -> Mat<T> {
+        let mut m = Mat<T>{ rows: rows, cols: o.cols }
+        for i in 0..rows {
+            for j in 0..o.cols {
+                let mut s = self.at(i, 0) * o.at(0, j)
+                for k in 1..cols { s = s + self.at(i, k) * o.at(k, j) }
+                m.d.push(s)
+            }
+        }
+        return m
+    }
+}
+fn main() {
+    let mut a = Mat<i32>{ rows: 2, cols: 2 }
+    for i in 0..4 { a.d.push(i + 1) }
+    let b = a.mul(&a)
+    for &x in b.d { print!("{} ", x) }
+    println!("")
+}

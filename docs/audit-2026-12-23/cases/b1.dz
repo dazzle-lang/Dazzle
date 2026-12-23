@@ -1,0 +1,220 @@
+//// arr_guard
+struct G {
+    pub n: i32 = 7
+}
+
+impl Drop for G {
+    fn drop(&mut self) {
+        println!("drop G {}", n)
+    }
+}
+
+fn main() {
+    let xs = [G{ n: 1 }, G{ n: 2 }]
+    for x in xs {
+        println!("in {}", x.n)
+    }
+    println!("end")
+}
+//// arr_break
+fn t() {
+    let xs = [mk(), mk(), mk(), mk()]
+    for x in xs {
+        if x.id == 2 {
+            break
+        }
+        println!("x {}", x)
+    }
+    println!("after")
+}
+//// arr_continue_ret
+fn f() -> i32 {
+    let xs = [mk(), mk(), mk(), mk()]
+    for x in xs {
+        if x.id == 1 {
+            continue
+        }
+        if x.id == 3 {
+            return x.id
+        }
+    }
+    return 0
+}
+fn t() {
+    println!("{}", f())
+}
+//// arr_nested
+fn t() {
+    let xs = [[mk(), mk()], [mk(), mk()]]
+    for ys in xs {
+        for y in ys {
+            if y.id == 1 {
+                break
+            }
+            println!("y {}", y)
+        }
+        println!("--")
+    }
+    println!("after")
+}
+//// arr_field
+struct H {
+    pub a: [2]L
+    pub b: L
+}
+fn t() {
+    let h = H{ a: [mk(), mk()], b: mk() }
+    for x in h.a {
+        println!("x {}", x)
+    }
+    println!("b {}", h.b)
+}
+//// arr_cond_consume
+fn go(c: bool) {
+    let xs = [mk(), mk()]
+    if c {
+        for x in xs {
+            println!("x {}", x)
+        }
+    }
+    println!("end {}", c)
+}
+fn t() {
+    go(true)
+    go(false)
+}
+//// arr_tuple_elem
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    for (a, n) in xs {
+        println!("{} {}", a, n)
+    }
+    println!("after")
+}
+//// arr_tuple_elem2
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    for a, n in xs {
+        println!("{} {}", a, n)
+    }
+    println!("after")
+}
+//// arr_tuple_ignore
+fn t() {
+    let xs = [(mk(), mk()), (mk(), mk())]
+    for a, _ in xs {
+        println!("{}", a)
+    }
+    println!("after")
+}
+//// arr_indexed
+fn t() {
+    let xs = [mk(), mk()]
+    for i, a in xs.indexed() {
+        println!("{} {}", i, a)
+    }
+    println!("after")
+}
+//// arr_param
+fn eat(xs: [2]L) {
+    for x in xs {
+        println!("{}", x)
+        break
+    }
+    println!("eaten")
+}
+fn t() {
+    eat([mk(), mk()])
+    println!("after")
+}
+//// arr_opt
+fn t() {
+    let xs: [3]L? = [mk(), none, mk()]
+    for x in xs {
+        if let &y = x {
+            println!("{}", y)
+        } else {
+            println!("none")
+        }
+    }
+    println!("after")
+}
+//// arr_reuse
+fn t() {
+    let mut xs = [mk(), mk()]
+    for x in xs {
+        println!("{}", x)
+    }
+    xs = [mk(), mk()]
+    println!("{}", xs[0])
+}
+//// arr_par
+fn t() {
+    let xs = [mk(), mk()]
+    parallel for x in xs {
+        let _n = x.id
+    }
+    println!("after")
+}
+//// swap_assign
+fn t() {
+    let mut a = mk()
+    let mut b = mk()
+    let c = a
+    a = b
+    b = c
+    println!("{} {}", a, b)
+    a = a.clone()
+    b = if a.id > 100 { mk() } else { a }
+    println!("{}", b)
+}
+//// loop_move
+fn t() {
+    let mut a = mk()
+    for i in 0..3 {
+        let b = a
+        a = if i == 1 { b } else { mk() }
+        println!("{} {}", i, a)
+    }
+}
+//// or_moves
+fn get(k: i32) -> L? {
+    if k == 0 {
+        return none
+    }
+    return mk()
+}
+fn fail(k: i32, l: L) !-> L {
+    if k == 0 {
+        return error("no {}", l)
+    }
+    return l
+}
+fn t() {
+    let a = get(0) or mk()
+    let b = get(1) or mk()
+    println!("{} {}", a, b)
+    let c = fail(0, a) or { e -> println!("{}", e.message); b }
+    println!("{}", c)
+    let d = fail(1, c) or { mk() }
+    println!("{}", d)
+}
+//// or_moves2
+fn get(k: i32) -> L? {
+    if k == 0 {
+        return none
+    }
+    return mk()
+}
+fn t() {
+    for k in 0..2 {
+        let b = mk()
+        let c = get(k) or b
+        println!("c {}", c)
+    }
+    for k in 0..2 {
+        let b = mk()
+        let c = get(k) or { let q = b; q }
+        println!("c {}", c)
+    }
+}

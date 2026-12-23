@@ -1,0 +1,198 @@
+fn one() -> i32 { return 1 }
+fn two_() -> i32 { return 2 }
+//// ctor_branch DZ0590
+struct P {
+    pub f: fn() -> i32
+    pub P(k: bool) {
+        if k { f = one }
+    }
+}
+fn t() { println!("{}", P(false).f()) }
+//// ctor_ok
+struct P {
+    pub f: fn() -> i32
+    pub n: i32
+    pub P(k: bool) {
+        if k { f = one } else { f = two_ }
+        n = look(&self)
+    }
+}
+fn look(p: &P) -> i32 { return (p.f)() }
+fn t() { println!("{} {}", P(true).n, P(false).n) }
+//// ctor_ok2
+struct P {
+    pub f: fn() -> i32
+    pub n: i32
+    pub P(k: i32) {
+        switch k { case 1 { f = one } default { f = two_ } }
+        n = (self.f)()
+    }
+}
+fn t() { println!("{} {}", P(1).n, P(2).n) }
+//// ctor_ok3
+struct P {
+    pub f: fn() -> i32
+    pub n: i32
+    pub P(k: i32) {
+        f = if k == 1 { one } else { two_ }
+        self.n = f()
+    }
+}
+fn t() { println!("{} {}", P(1).n, P(2).n) }
+//// ctor_defer DZ0590
+struct P {
+    pub f: fn() -> i32
+    pub n: i32
+    pub P(k: i32) {
+        defer f = one
+        n = k
+    }
+}
+fn t() { println!("{}", P(1).f()) }
+//// ctor_defer_read DZ0590
+struct P {
+    pub f: fn() -> i32
+    pub n: i32
+    pub P(k: i32) {
+        defer n = (self.f)()
+        if k == 1 { return }
+        f = one
+    }
+}
+fn t() { println!("{}", P(1).n) }
+//// ctor_lit
+struct P {
+    pub f: fn() -> i32 = fn() -> i32 { return 3 }
+    pub g: fn(i32) -> i32
+}
+fn t() { let p = P{ g: fn(a: i32) -> i32 { return a + 1 } }
+    println!("{} {}", (p.f)(), (p.g)(3))
+    let mut q = p
+    q.f = one
+    println!("{}", (q.f)())
+}
+//// fn_assign_lit
+struct P { pub f: fn() -> i32 }
+fn t() { let mut p = P{ f: one }
+    p.f = fn() -> i32 { return 9 }
+    println!("{}", (p.f)())
+    let mut g: fn() -> i32 = one
+    g = fn() -> i32 { return 8 }
+    println!("{}", g())
+}
+//// base_ctor DZ0590
+struct B {
+    pub f: fn() -> i32
+}
+struct D: B {
+    pub n: i32
+    pub D() { n = 1 }
+}
+fn t() { println!("{}", D().f()) }
+//// base_ctor2 DZ0590
+struct B {
+    pub f: fn() -> i32
+    pub B() { f = one }
+    pub fn go(&self) -> i32 { return f() }
+}
+struct D: B {
+    pub g: fn() -> i32
+    pub D() { super() self.f = self.g  g = two_ }
+}
+fn t() { println!("{}", D().f()) }
+//// virt_ctor
+struct B {
+    pub f: fn() -> i32
+    pub r: i32
+    pub B() { f = one; r = self.go() }
+    pub virtual fn go(&self) -> i32 { return f() }
+}
+struct D: B {
+    pub g: fn() -> i32
+    pub D() { super(); g = two_ }
+    pub override fn go(&self) -> i32 { return g() }
+}
+fn t() { println!("{}", D().r) }
+//// uniondef2
+struct S { pub a: i32 = 4  pub s: String }
+union U { X { s: S, n: i32 = 9 } Y  Z { t: (S, i32), arr: [2]S } }
+fn t() {
+    let mut v = U::Z
+    switch v {
+        case Z(&mut z) { z.t.0.s.push_str("hi"); println!("{} {} {}", z.t.0.a, z.arr[1].a, z.t.0.s) }
+        default {}
+    }
+    v = U::X
+    switch v { case X(&x) { println!("{} {}", x.s.a, x.n) } default {} }
+}
+//// refelem_assign
+fn t() {
+    let a = 1
+    let b = 2
+    let mut h = [&a, &a]
+    h[0] = &b
+    let mut q = (&a, 3)
+    q.0 = &b
+    let mut l = List<&i32>()
+    l.push(&a)
+    l[0] = &b
+    println!("{} {} {} {} {}", a, h[0], h[1], q.0, l[0])
+    let mut hh = [[&a, &a], [&a, &a]]
+    hh[1][0] = &b
+    let mut qq = ((&a, 1), [&a])
+    qq.0.0 = &b
+    qq.1[0] = &b
+    println!("{} {} {} {} {}", a, hh[1][0], hh[1][1], qq.0.0, qq.1[0])
+}
+//// refelem_ctn
+fn t() {
+    let a = 1
+    let b = 2
+    let mut m = HashMap<i32, &i32>()
+    m.insert(1, &a)
+    if let &mut r = m.get_mut(&1) { r = &b }
+    println!("{}", m[&1])
+    let mut l = List<(&i32, i32)>()
+    l.push((&a, 1))
+    l[0].0 = &b
+    l[0].1 = 7
+    println!("{} {} {}", l[0].0, l[0].1, a)
+}
+//// refstruct_nested
+view struct V { pub r: &i32 }
+fn t() {
+    let a = 1
+    let b = 2
+    let mut h = [V{ r: &a }, V{ r: &a }]
+    h[0].r = &b
+    h[1] = V{ r: &b }
+    println!("{} {} {}", a, h[0].r, h[1].r)
+    let mut o: V? = V{ r: &a }
+    if let &mut v = o { v.r = &b }
+    if let &v = o { println!("{} {}", a, v.r) }
+    let k = b + h[0].r * 2 - -h[1].r
+    println!("{} {}", k, h[0].r == h[1].r)
+}
+//// fnkind_generic DZ0590,DZ0512
+fn mkd<T>() -> T { let x: T; return x }
+fn t() { let f = mkd<fn() -> i32>(); println!("{}", f()) }
+//// fnkind_generic_arr DZ0590
+fn mkd<T>() -> [2]T { let x: [2]T; return x }
+fn t() { let f = mkd<fn() -> i32>(); println!("{}", (f[0])()) }
+//// fnkind_generic_opt
+fn mkd<T>() -> T? { let x: T?; return x }
+fn t() { let f = mkd<fn() -> i32>(); if let g = f { println!("{}", g()) } println!("none") }
+//// ref_generic DZ0590
+struct W<T> { pub t: T  pub n: i32
+    pub W(n: i32) { self.n = n } }
+fn t() { let f = W<&i32>(1); println!("{}", f.t) }
+//// moved_fnval
+struct K { pub f: fn() -> i32 = one  pub l: L }
+fn t() {
+    let mut a = K{ l: mk(), f: two_ }
+    let b = a
+    a = K{ l: mk() }
+    println!("{} {}", (a.f)(), (b.f)())
+    let c = replace(&mut a, b)
+    println!("{} {}", (a.f)(), (c.f)())
+}

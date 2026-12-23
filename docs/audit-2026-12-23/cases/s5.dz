@@ -1,0 +1,122 @@
+static KEEP: Mutex<List<i32>> = Mutex<List<i32>>(List<i32>())
+fn hp() -> i32 { let mut h = KEEP.lock(); let g = h.get_mut(); g.push(1); return g[0] }
+//// h0 DZ0437
+#[no_heap]
+fn go() -> i32 { return hp() }
+fn main() { println!("{}", go()) }
+//// h1 DZ0437
+struct It { pub k: i32 }
+impl Iterate for It { type Item = i32
+    fn valid(&self) -> bool { return k < 3 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += hp() } }
+#[no_heap]
+fn go(it: It) -> i32 { let mut n = 0
+    for i in it { n += i }
+    return n }
+fn main() { println!("{}", go(It{ k: 0 })) }
+//// h2 DZ0437
+struct It { pub k: List<i32> }
+impl Iterable for It { type Iter = SliceIter<i32>
+    fn iter(&self) -> SliceIter<i32> in self@* { hp(); return k.iter() } }
+#[no_heap]
+fn go(it: &It) -> i32 { let mut n = 0
+    for i in it { n += i }
+    return n }
+fn main() { println!("{}", go(&It{})) }
+//// h3 DZ0437
+struct K { pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+impl Ord for K { fn cmp(&self, o: &K) -> Ordering { hp(); return k.cmp(&o.k) } }
+#[no_heap]
+fn go(it: &mut List<K>) kills it@items { it.sort() }
+fn main() { let mut l = List<K>(); l.push(K{ k: 2 }); l.push(K{ k: 1 }); go(&mut l); println!("{}", l[0].k) }
+//// h4 DZ0437
+struct K { pub k: i32 }
+impl Add for K { type Output = K  fn add(&self, o: K) -> K { return K{ k: hp() + o.k + self.k } } }
+#[no_heap]
+fn go(a: K, b: K) -> i32 { return (a + b).k }
+fn main() { println!("{}", go(K{ k: 1 }, K{ k: 2 })) }
+//// h5 DZ0437
+struct K { pub k: i32 }
+impl Drop for K { fn drop(&mut self) { hp() } }
+#[no_heap]
+fn go(a: K) -> i32 { return a.k }
+fn main() { println!("{}", go(K{ k: 1 })) }
+//// h6 DZ0437
+#[no_heap]
+fn go(a: i32) -> i32 { let f = fn() -> i32 { return hp() }
+    return f() + a }
+fn main() { println!("{}", go(1)) }
+//// h7 DZ0437
+#[no_heap]
+fn go(f: fn() -> i32) -> i32 { return f() }
+fn main() { println!("{}", go(hp)) }
+//// h8 DZ0437
+trait T { fn k(&self) -> i32 }
+struct A { pub x: i32 }
+impl T for A { fn k(&self) -> i32 { return hp() } }
+#[no_heap]
+fn go(f: &T) -> i32 { return f.k() }
+fn main() { println!("{}", go(&A{ x: 1 })) }
+//// h9 DZ0437
+struct K { pub k: i32 }
+impl Format for K { fn format(&self, f: &mut Formatter) { hp(); f.write_str("k") } }
+#[no_heap]
+fn go(a: &K) { println!("{}", a) }
+fn main() { go(&K{ k: 1 }) }
+//// h10 DZ0437
+#[no_heap]
+fn go(n: i32) -> i32 { let mut t = 0
+    parallel for i in 0..4 { hp() }
+    return t }
+fn main() { println!("{}", go(1)) }
+//// h11 DZ0437
+struct K { pub k: i32 }
+impl Clone for K { fn clone(&mut self, o: &K) { k = o.k + hp() } }
+#[no_heap]
+fn go(a: &[2]K) -> i32 { let b = a.clone(); return b[0].k }
+fn main() { println!("{}", go(&[K{ k: 1 }, K{ k: 2 }])) }
+//// n1 DZ0437
+struct K { pub k: i32 = hp() }
+#[no_heap]
+fn go() -> i32 { let k = K{}; return k.k }
+fn main() { println!("{}", go()) }
+//// n2 DZ0437
+fn d(k: i32 = hp()) -> i32 { return k }
+#[no_heap]
+fn go() -> i32 { return d() }
+fn main() { println!("{}", go()) }
+//// n3 DZ0437
+struct K { pub k: i32 }
+impl As<i32> for K { fn convert(&self) -> i32 { return hp() } }
+impl ImplicitAs<i32> for K {}
+fn d(k: i32) -> i32 { return k }
+#[no_heap]
+fn go(k: &K) -> i32 { return d(k) }
+fn main() { println!("{}", go(&K{ k: 1 })) }
+//// n4 DZ0437
+struct K { pub k: i32 }
+impl Drop for K { fn drop(&mut self) { hp() } }
+#[no_heap]
+fn go(k: &mut K) -> i32 kills k { k = K{ k: 2 }; return 1 }
+fn main() { println!("{}", { let mut k = K{ k: 1 }; go(&mut k) }) }
+//// n5 DZ0437
+struct K { pub k: i32 }
+impl Drop for K { fn drop(&mut self) { hp() } }
+#[no_heap]
+fn go(k: &mut K) -> i32 kills k { replace(&mut k, K{ k: 2 }); return 1 }
+fn main() { let mut k = K{ k: 1 }; println!("{}", go(&mut k)) }
+//// n6 DZ0437
+struct K { pub k: i32  pub virtual fn go(&self) -> i32 { return 1 } }
+struct J: K { pub override fn go(&self) -> i32 { return hp() } }
+#[no_heap]
+fn go(k: &K) -> i32 { return k.go() }
+fn main() { println!("{}", go(&J{ k: 1 })) }
+//// n7 DZ0437
+struct K { pub k: i32 }
+impl Hash for K { fn hash(&self) -> u64 { return hp() as u64 } }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+#[no_heap]
+fn go(m: &HashMap<K, i32>) -> bool { return m.contains(&K{ k: 1 }) }
+fn main() { let m = HashMap<K, i32>(); println!("{}", go(&m)) }

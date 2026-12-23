@@ -1,0 +1,140 @@
+//// e1
+struct P {
+    pub a: L
+}
+fn g(k: i32) -> P {
+    let a = mk()
+    defer println!("d {}", a)
+    return P{ a: a }
+}
+fn g2() -> (L, i32) {
+    let a = mk()
+    defer println!("d {}", a)
+    return (a, 1)
+}
+fn g3() -> L? {
+    let a = mk()
+    defer println!("d {}", a)
+    return a
+}
+fn g4() !-> L {
+    let a = mk()
+    defer println!("d {}", a)
+    return a
+}
+fn wrap(l: L) -> L in l@home {
+    return l
+}
+fn g5() -> L {
+    let a = mk()
+    defer println!("d {}", a)
+    return wrap(a)
+}
+fn t() {
+    println!("{}", g(1).a)
+    println!("{}", g2().0)
+    if let &x = g3() {
+        println!("{}", x)
+    }
+    let q = g4() or { return }
+    println!("{}", q)
+    println!("{}", g5())
+}
+//// e2
+fn g(k: bool) -> L {
+    let a = mk()
+    let b = mk()
+    defer println!("d {} {}", a, b)
+    return if k { a } else { b }
+}
+fn t() {
+    println!("{}", g(true))
+    println!("{}", g(false))
+}
+//// e3 DZ0401
+fn g() -> List<i32> {
+    let mut a = List<i32>()
+    a.push(1)
+    let r = &a
+    defer println!("{}", r[0])
+    return a
+}
+fn t() {
+    println!("{}", g()[0])
+}
+//// e4
+fn g() -> List<L> {
+    let mut a = List<L>()
+    a.push(mk())
+    defer a.clear()
+    return a
+}
+fn g1() !-> List<L> {
+    let mut a = List<L>()
+    a.push(mk())
+    defer a.clear()
+    return a
+}
+fn g2() -> (List<L>, i32) {
+    let mut a = List<L>()
+    a.push(mk())
+    defer a.clear()
+    return (a, 1)
+}
+fn t() {
+    println!("{}", g().len())
+    println!("{}", (g1() or List<L>()).len())
+    println!("{}", g2().0.len())
+}
+//// e5
+fn f() {
+    let a = mk()
+    let q = mk()
+    defer println!("d {}", a)
+    let b = a.id
+    if b == 1 {
+        let c = a
+        println!("c {}", c)
+        return
+    }
+    println!("{}", q)
+}
+fn t() {
+    f()
+}
+//// e6
+fn f() {
+    for i in 0..3 {
+        let a = mk()
+        defer println!("d {}", a)
+        if i == 1 {
+            continue
+        }
+        if i == 2 {
+            break
+        }
+        println!("{}", a)
+    }
+}
+fn t() {
+    f()
+}
+//// e7
+struct V {
+    pub x: i32
+    pub y: i32
+}
+fn g() -> V {
+    let mut v = V{ x: 1, y: 2 }
+    defer v.x = 5
+    return v
+}
+fn g2() -> V {
+    let mut v = V{ x: 1, y: 2 }
+    defer v.x = 5
+    let w = v
+    return w
+}
+fn main() {
+    println!("{} {}", g().x, g2().x)
+}

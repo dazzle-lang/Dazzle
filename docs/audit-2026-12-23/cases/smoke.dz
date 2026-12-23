@@ -1,0 +1,8 @@
+//// smoke
+fn t() {
+    let a = mk()
+    let b = a.clone()
+    let xs = [mk(), mk()]
+    println!("{} {}", a, b)
+    for x in xs { println!("x {}", x) }
+}

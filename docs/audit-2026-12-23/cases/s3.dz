@@ -1,0 +1,259 @@
+fn long(k: i32) -> String { return format!("a long enough string to be on the heap, number {}", k) }
+struct Node { pub name: String  pub k: i32 }
+fn nn(k: i32) -> Rc<Node> { return Rc(Node{ name: long(k) }) }
+fn poke(n: &Rc<Node>) { let mut h = n.clone(); let q = h or return; q.name = long(9) }
+//// a1 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Iterate for K { type Item = i32
+    fn valid(&self) -> bool { poke(&n); return k < 3 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += 1 } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    for i in k { print!("{}", i) }
+    println!("{}", s)
+}
+//// a2 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Iterate for K { type Item = i32
+    fn valid(&self) -> bool { return k < 3 }
+    fn get(&mut self) -> i32 { poke(&n); return k }
+    fn advance(&mut self) { k += 1 } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    for i in k.map(fn(x) { return x + 1 }) { print!("{}", i) }
+    println!("{}", s)
+}
+//// a3 BAD
+struct K { pub n: Rc<Node>  pub xs: List<i32> }
+impl Iterable for K { type Iter = SliceIter<i32>
+    fn iter(&self) -> SliceIter<i32> in self@* { poke(&n); return xs.iter() } }
+fn t() {
+    let a = nn(1)
+    let mut k = K{ n: a.clone() }
+    k.xs.push(1)
+    let s = (a or return).name.as_str()
+    for i in k { print!("{}", i) }
+    println!("{}", s)
+}
+//// a4 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Index<i32> for K { type Output = i32
+    fn index(&self, i: i32, _loc: SourceLocation = #location) -> &i32 in self@* { poke(&n); return &k } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    print!("{}", k[0])
+    println!("{}", s)
+}
+//// a5 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl AddAssign<i32> for K { fn add_assign(&mut self, o: i32) { poke(&n); k += o } }
+fn t() {
+    let a = nn(1)
+    let mut k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    k += 1
+    println!("{}", s)
+}
+//// a6 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Clone for K { fn clone(&mut self, o: &K) { poke(&o.n); k = o.k } }
+struct W { pub ks: [2]K  pub t: (K, i32) }
+fn t() {
+    let a = nn(1)
+    let w = W{ ks: [K{ n: a.clone() }, K{}], t: (K{}, 1) }
+    let s = (a or return).name.as_str()
+    let v = w.ks.clone()
+    println!("{} {}", s, v[0].k)
+}
+//// a7 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+impl Ord for K { fn cmp(&self, o: &K) -> Ordering { poke(&n); return k.cmp(&o.k) } }
+fn t() {
+    let a = nn(1)
+    let mut ks = [K{ n: a.clone(), k: 2 }, K{ k: 1 }]
+    let s = (a or return).name.as_str()
+    if ks[0] < ks[1] { print!("x") }
+    println!("{}", s)
+}
+//// a8 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+impl Ord for K { fn cmp(&self, o: &K) -> Ordering { poke(&n); return k.cmp(&o.k) } }
+fn t() {
+    let a = nn(1)
+    let mut ks = List<K>()
+    ks.push(K{ n: a.clone(), k: 2 })
+    ks.push(K{ n: a.clone(), k: 1 })
+    let s = (a or return).name.as_str()
+    ks.sort()
+    println!("{}", s)
+}
+//// a9 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn pokec() -> i32 { poke(&C); return 1 }
+struct DD { pub k: i32 = pokec() }
+fn dflt(k: i32 = pokec()) -> i32 { return k }
+fn t() {
+    let a = nn(1)
+    setc(a.clone())
+    let s = (a or return).name.as_str()
+    let d = DD{}
+    println!("{}{}", s, d.k)
+}
+//// a10 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn pokec() -> i32 { poke(&C); return 1 }
+fn dflt(k: i32 = pokec()) -> i32 { return k }
+fn t() {
+    let a = nn(1)
+    setc(a.clone())
+    let s = (a or return).name.as_str()
+    dflt()
+    println!("{}", s)
+}
+//// a11 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn pokec() -> i32 { poke(&C); return 1 }
+struct DD { pub k: i32 = pokec() }
+fn t() {
+    let a = nn(1)
+    setc(a.clone())
+    let s = (a or return).name.as_str()
+    let d: [2]DD
+    println!("{}{}", s, d[0].k)
+}
+//// a12 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn pokec() -> i32 { poke(&C); return 1 }
+struct DD { pub k: i32 = pokec() }
+fn t() {
+    let a = nn(1)
+    setc(a.clone())
+    let s = (a or return).name.as_str()
+    let mut ds = List<DD>()
+    ds.resize(2)
+    println!("{}{}", s, ds[0].k)
+}
+//// a13 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn t() {
+    let a = nn(1)
+    setc(a.clone())
+    let s = (a or return).name.as_str()
+    poke(&C)
+    println!("{}", s)
+}
+//// a14 BAD
+#[thread_local]
+static C: Rc<Node> = null
+fn setc(n: Rc<Node>) { C = n }
+fn t() {
+    setc(nn(1))
+    let s = (C or return).name.as_str()
+    setc(null)
+    println!("{}", s)
+}
+//// a15 BAD
+macro pk { ($a:expr) => { poke(&$a) } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    defer println!("{}", s)
+    pk!(a)
+}
+//// a16 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn t() {
+    let a = nn(1)
+    let b = K{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    for i in 0..2 {
+        println!("{}", s)
+        let k = K{ n: a.clone() }
+        if i == 0 { continue }
+    }
+}
+//// a17 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn mkk(n: &Rc<Node>) -> K { return K{ n: n.clone() } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    if mkk(&a).k == 0 { print!("y") }
+    println!("{}", s)
+}
+//// a18 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn mkk(n: &Rc<Node>) !-> K { return K{ n: n.clone() } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    let _ = mkk(&a) or return
+    mkk(&a) or ignore
+    println!("{}", s)
+}
+//// a19 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn mkk(n: &Rc<Node>) !-> K { return K{ n: n.clone() } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    mkk(&a) or ignore
+    println!("{}", s)
+}
+//// a20 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn t() {
+    let a = nn(1)
+    let mut ks = [K{ n: a.clone() }, K{}]
+    let s = (a or return).name.as_str()
+    ks[0] = K{}
+    println!("{}", s)
+}
+//// a21 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { poke(&n) } }
+fn t() {
+    let a = nn(1)
+    let mut ks = K{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    let old = replace(&mut ks, K{})
+    let z = old
+    { let y = z }
+    println!("{}", s)
+}
+//// a22 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Hash for K { fn hash(&self) -> u64 { poke(&n); return 1 } }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+fn t() {
+    let a = nn(1)
+    let mut m = HashMap<K, i32>()
+    let k = K{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    if let v = m.get(&k) { print!("{}", v) }
+    println!("{}", s)
+}

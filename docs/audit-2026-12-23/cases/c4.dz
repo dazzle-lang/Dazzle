@@ -1,0 +1,101 @@
+fn l(k: i32) -> i32 {
+    print!("{} ", k)
+    return k
+}
+fn bump(n: &mut i32, d: i32) -> i32 {
+    n += d
+    return n
+}
+fn v(k: i32) {
+    println!("= {}", k)
+}
+//// p1
+fn main() {
+    v([l(1), l(2)][(l(3) ^^ l(3)) as usize])
+}
+//// p2
+fn main() {
+    let mut ys = [1, 2]
+    ys = [[l(1), l(2)][(l(3) ^^ l(3)) as usize], 4]
+    v(ys[0])
+}
+//// p3
+fn main() {
+    let mut ys = [1, 2]
+    ys = [[l(1), bump(&mut ys[0], 1)][(l(3) ^^ l(3)) as usize], 4]
+    v(ys[0])
+}
+//// p4
+fn main() {
+    let mut n = 0
+    v([5, bump(&mut n, 1)][(n + l(0)) as usize])
+}
+//// p5
+fn main() {
+    let mut ys = [1, 2]
+    v([l(1), l(2), 3, bump(&mut ys[0], 1)][(l(3) ^^ l(ys[0])) as usize])
+}
+//// p6
+struct W { pub a: [2]i32 }
+fn main() {
+    let mut ys = [1, 2]
+    let w = W{ a: [[l(1), l(2)][(l(3) ^^ l(3)) as usize], 4] }
+    let u = ([l(1), l(2)][(l(3) ^^ l(3)) as usize], 4)
+    let q = [([l(1), l(2)][(l(3) ^^ l(3)) as usize], 4)]
+    v(w.a[0] + u.0 + q[0].0)
+}
+//// q1
+fn main() {
+    let p = l(4)
+    let mut n = 1
+    v(if p > 3 { [n, 8, p][n as usize] } else { 3 })
+}
+//// q2
+fn main() {
+    let p = l(4)
+    v(if p > 3 { [1, 8, p][1] } else { 3 })
+}
+//// q3
+fn main() {
+    let p = l(4)
+    v(if p > 3 { [l(1), 8, p][1] } else { 3 })
+}
+//// q4
+fn main() {
+    let p = l(4)
+    v(if p > 3 { [l(1), 8, p][1] } else { p })
+}
+//// q5
+fn main() {
+    let p = l(4)
+    let n: i32 = if p > 3 { [l(1), 8, p][1] } else { 3 }
+    v(n)
+}
+//// q6
+fn ma() -> List<i32> { let mut x = List<i32>(); x.push(3); return x }
+fn main() {
+    let p = l(4)
+    let n: i32 = if p > 3 { ma()[0] } else { 3 }
+    v(n)
+}
+//// q7
+fn ma() -> List<i32> { let mut x = List<i32>(); x.push(3); return x }
+fn main() {
+    let p = l(4)
+    v(if p > 3 { ma()[0] } else { 3 })
+}
+//// q8
+fn ma() -> List<i32> { let mut x = List<i32>(); x.push(3); return x }
+fn main() {
+    let p = l(4)
+    let o: i32? = none
+    v(o or ma()[0])
+    v(o or { ma()[0] })
+    v((switch p { case 1 { 3 } default { ma()[0] + 1 } }))
+}
+//// q9
+fn ma() -> [3]i32 { return [1, 2, 3] }
+fn main() {
+    let p = l(4)
+    v(if p > 3 { ma()[1] } else { 3 })
+}

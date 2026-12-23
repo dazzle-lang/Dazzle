@@ -1,0 +1,247 @@
+fn long(k: i32) -> String { return format!("a long enough string to be on the heap, number {}", k) }
+struct Node { pub name: String  pub kids: List<Rc<Node>>  pub up: Weak<Node>  pub next: Rc<Node> }
+fn nn(k: i32) -> Rc<Node> { return Rc(Node{ name: long(k) }) }
+//// r1 BAD
+fn t() {
+    let a = nn(1)
+    let b = a.clone()
+    let s = (a or return).name.as_str()
+    let mut h = b.clone(); let q = h or return
+    q.name = long(2)
+    println!("{}", s)
+}
+//// r2 BAD
+fn clearit(n: &Rc<Node>) { let mut h = n.clone(); let q = h or return; q.name = long(9) }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    clearit(&a)
+    println!("{}", s)
+}
+//// r3 BAD
+fn clearit(n: Rc<Node>) { let mut h = n.clone(); let q = h or return; q.name = long(9) }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    let f = clearit
+    f(a.clone())
+    println!("{}", s)
+}
+//// r4 BAD
+struct D { pub n: Rc<Node> }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let mut o: D? = D{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    o = none
+    println!("{}", s)
+}
+//// r5 BAD
+struct D { pub n: Rc<Node> }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    { let d = D{ n: a.clone() } }
+    println!("{}", s)
+}
+//// r6 BAD
+struct D { pub n: Rc<Node> }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn mkd(n: Rc<Node>) -> D in n@home { return D{ n: n } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    mkd(a.clone())
+    println!("{}", s)
+}
+//// r7 BAD
+struct D { pub n: Rc<Node>  pub k: i32 }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn eatd(d: D) -> i32 { return d.k }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    let xs = [D{ n: a.clone(), k: 1 }]
+    for x in xs { print!("{}", x.k) }
+    println!("{}", s)
+}
+//// r8 BAD
+struct D { pub n: Rc<Node>  pub k: i32 }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    parallel for i in 0..1 { let d = D{ n: a.clone(), k: 1 } }
+    println!("{}", s)
+}
+//// r9 BAD
+struct D { pub n: Rc<Node>  pub k: i32 }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let mut l = List<D>()
+    l.push(D{ n: a.clone(), k: 1 })
+    let s = (a or return).name.as_str()
+    l.truncate(0)
+    println!("{}", s)
+}
+//// r10 BAD
+struct D { pub n: Rc<Node>  pub k: i32 }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let mut l = HashMap<i32, D>()
+    l.insert(1, D{ n: a.clone(), k: 1 })
+    let s = (a or return).name.as_str()
+    l.insert(1, D{ k: 2 })
+    println!("{}", s)
+}
+//// r11 BAD
+struct D { pub n: Rc<Node>  pub k: i32 }
+impl Drop for D { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn gen<T>(x: T) { let y = x }
+fn t() {
+    let a = nn(1)
+    let s = (a or return).name.as_str()
+    gen(D{ n: a.clone(), k: 1 })
+    println!("{}", s)
+}
+//// r12 BAD
+fn t() {
+    let a = nn(1)
+    let b = nn(2)
+    { let mut h = a.clone(); let q = h or return; q.kids.push(b.clone()) }
+    let k = (a or return).kids[0].clone()
+    let s = &(a or return).kids[0]
+    { let mut h = a.clone(); let q = h or return; q.kids.clear() }
+    println!("{}", (s or return).name)
+}
+//// r13 BAD
+trait Hit { fn hit(&self) }
+struct A { pub n: Rc<Node> }
+impl Hit for A { fn hit(&self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let h = A{ n: a.clone() }
+    let d: &Hit = &h
+    let s = (a or return).name.as_str()
+    d.hit()
+    println!("{}", s)
+}
+//// r14 BAD
+struct B { pub n: Rc<Node>  pub virtual fn hit(&self) { } }
+struct C: B { pub override fn hit(&self) { let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn go(b: &B) { b.hit() }
+fn t() {
+    let a = nn(1)
+    let h = C{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    go(&h)
+    println!("{}", s)
+}
+//// r15 BAD
+fn t() {
+    let a = nn(1)
+    let b = a.clone()
+    let f = fn() { let mut h = b.clone(); let q = h or return; q.name = long(5) }
+    let s = (a or return).name.as_str()
+    f()
+    println!("{}", s)
+}
+//// r16 BAD
+fn ap(f: view fn()) { f() }
+fn t() {
+    let a = nn(1)
+    let b = a.clone()
+    let s = (a or return).name.as_str()
+    ap(fn() { let mut h = b.clone(); let q = h or return; q.name = long(5) })
+    println!("{}", s)
+}
+//// r17 BAD
+static G: Mutex<Rc<Node>> = Mutex<Rc<Node>>(null)
+fn t() { }
+//// r18 BAD
+fn t() {
+    let mut b = Box(Node{ name: long(1) })
+    let s = (b or return).name.as_str()
+    b = null
+    println!("{}", s)
+}
+//// r19 BAD
+fn t() {
+    let a = nn(1)
+    let w = Weak(&a)
+    let s = (w or return).name.as_str()
+    println!("{}", s)
+    let mut z = a
+    z = null
+    println!("{}", s)
+}
+//// r20 BAD
+fn chain(n: &Rc<Node>) -> &str in n@* { return (n or panic!("x")).name.as_str() }
+fn t() {
+    let a = nn(1)
+    let s = chain(&a)
+    { let mut h = a.clone(); let q = h or return; q.name = long(3) }
+    println!("{}", s)
+}
+//// r21 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { let mut h = n.clone(); let q = h or return false; q.name = long(9); return k == o.k } }
+fn t() {
+    let a = nn(1)
+    let xs = [K{ n: a.clone(), k: 1 }, K{ k: 2 }]
+    let s = (a or return).name.as_str()
+    let z = xs[0] == xs[1]
+    println!("{} {}", s, z)
+}
+//// r22 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { let mut h = n.clone(); let q = h or return false; q.name = long(9); return k == o.k } }
+fn t() {
+    let a = nn(1)
+    let xs = [[K{ n: a.clone(), k: 1 }], [K{ k: 2 }]]
+    let s = (a or return).name.as_str()
+    let mut ls = List<K>()
+    ls.push(K{ n: a.clone() })
+    let mut lt = List<K>()
+    lt.push(K{ n: a.clone() })
+    let z = ls == lt
+    println!("{} {}", s, z)
+}
+//// r23 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Neg for K { type Output = i32
+    fn neg(&self) -> i32 { let mut h = n.clone(); let q = h or return 0; q.name = long(9); return k } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    let z = -k
+    println!("{} {}", s, z)
+}
+//// r24 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Iterate for K { type Item = i32
+    fn valid(&self) -> bool { return k < 3 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += 1; let mut h = n.clone(); let q = h or return; q.name = long(9) } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    for i in k { print!("{}", i) }
+    println!("{}", s)
+}
+//// r25 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl As<i32> for K { fn convert(&self) -> i32 { let mut h = n.clone(); let q = h or return 0; q.name = long(9); return k } }
+fn t() {
+    let a = nn(1)
+    let k = K{ n: a.clone(), k: 1 }
+    let s = (a or return).name.as_str()
+    let z = k as i32
+    println!("{} {}", s, z)
+}

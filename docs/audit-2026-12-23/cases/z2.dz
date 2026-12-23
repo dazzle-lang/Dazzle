@@ -1,0 +1,121 @@
+fn fl(k: i32) !-> L { if k == 0 { return error("no") }; return mk() }
+fn ol(k: i32) -> L? { if k == 0 { return none }; return mk() }
+fn two(a: L, b: L) -> i32 { return a.id * 10 + b.id }
+struct H { pub t: (L, i32)  pub k: i32 }
+//// ft1
+fn t() {
+    let mut h = H{ t: (mk(), 1) }
+    h.t.0 = mk()
+    println!("{}", h.t.0)
+}
+//// ft2
+fn t() {
+    let h = H{ t: (mk(), 1) }
+    let x = h.t.0
+    println!("{}", x)
+}
+//// ft3
+struct I { pub l: L }
+struct J { pub i: I }
+fn t() {
+    let mut p = (I{ l: mk() }, 1)
+    p.0.l = mk()
+    println!("{}", p.0.l)
+    let x = p.0.l
+    println!("{}", x)
+    let mut q = J{ i: I{ l: mk() } }
+    q.i.l = mk()
+    let y = q.i.l
+    println!("{}", y)
+}
+//// ft4
+fn t() {
+    let mut h = ((mk(), 1), 2)
+    h.0.0 = mk()
+    println!("{}", h.0.0)
+    let x = h.0.0
+    println!("{}", x)
+}
+//// ft5
+fn t() {
+    let mut h = H{ t: (mk(), 1) }
+    h.t = (mk(), 2)
+    println!("{}", h.t.0)
+    h.t.1 = 5
+    let r = &mut h.t.0
+    r = mk()
+    println!("{}", h.t.0)
+}
+//// ft6
+struct A { pub xs: [2]L }
+fn t() {
+    let mut h = A{ xs: [mk(), mk()] }
+    h.xs[0] = mk()
+    println!("{}", h.xs[0])
+    let mut g = [(mk(), 1), (mk(), 2)]
+    g[0].0 = mk()
+    println!("{}", g[0].0)
+    let mut l = List<(L, i32)>()
+    l.push((mk(), 1))
+    l[0].0 = mk()
+    println!("{}", l[0].0)
+}
+//// ft7
+impl H { pub fn set(&mut self, l: L) kills self.t sends l to self { t.0 = l } }
+fn t() {
+    let mut h = H{ t: (mk(), 1) }
+    h.set(mk())
+    println!("{}", h.t.0)
+}
+//// optopt
+struct H2 { pub o: L?  pub l: List<L?>  pub u: L? }
+fn t() {
+    let mut h = H2{ u: mk() }
+    h.l.push(none)
+    h.l.push(mk())
+    h.l.push(ol(1))
+    println!("{} {}", h.l[0] == none, h.l[1] == none)
+    let x = take(&mut h.l[1])
+    println!("{}", h.l[1] == none)
+    h.o = h.u
+    if let &v = h.o { println!("{}", v) }
+    h.u = x
+    if let v = take(&mut h.u) { println!("{}", v) }
+    for &o in h.l { if let &v = o { println!("in {}", v) } }
+    let z = h.l.pop() or return
+    if let v = z { println!("{}", v) }
+    println!("e")
+}
+//// tmp_or
+struct P { pub a: L  pub b: L }
+fn mp(k: i32) !-> P { if k == 0 { return error("no") }; return P{ a: mk(), b: mk() } }
+fn go() !-> void {
+    println!("{}", (mp(1) or return).a)
+    let x = (mp(1) or return).a
+    println!("{}", x)
+    let y = two((mp(1) or return).b, mk())
+    println!("{}", y)
+    let q = P{ a: mk(), b: fl(1) or return }
+    let r = P{ a: mk(), b: fl(0) or return }
+    println!("{}", q.a)
+}
+fn t() { go() or println!("failed") }
+//// tmp_or2
+fn go() !-> void {
+    let xs = [mk(), fl(1) or return, fl(0) or return, mk()]
+    println!("never")
+}
+fn t() { go() or println!("failed") }
+//// tmp_or3
+fn mx() !-> List<L> { let mut l = List<L>(); l.push(mk()); l.push(fl(1) or return); l.push(fl(0) or return); return l }
+fn go() !-> void {
+    let mut l = List<L>()
+    l.push(mk())
+    l.push(fl(1) or return)
+    let k = two(mk(), fl(1) or return) + two(fl(1) or return, fl(1) or return)
+    println!("{}", k)
+    let m = mx() or List<L>()
+    println!("{}", m.len())
+    l.push(fl(0) or return)
+}
+fn t() { go() or println!("failed") }

@@ -1,0 +1,87 @@
+
+// ---- ledger ----
+struct LedgerS { pub a: [2000]i32 }
+
+static STATE: LedgerS = LedgerS{}
+
+static NEXT: i32 = 1
+
+struct L {
+    pub id: i32
+    pub s:  String
+}
+
+impl Drop for L {
+    fn drop(&mut self) {
+        unsafe {
+            if id <= 0 || id >= 2000 {
+                println!("BAD drop of id {}", id)
+            } else {
+                STATE.a[id as usize] += 1
+                if STATE.a[id as usize] != 1 {
+                    println!("BAD double drop {}", id)
+                }
+                if s.as_str() != format!("a long text that is on the heap {}", id).as_str() {
+                    println!("BAD text of {}", id)
+                }
+                println!("~{}", id)
+            }
+        }
+    }
+}
+
+impl Clone for L {
+    fn clone(&mut self, other: &Self) {
+        unsafe {
+            id = NEXT
+            NEXT += 1
+        }
+        s = format!("a long text that is on the heap {}", id)
+        println!("clone {} -> {}", other.id, id)
+    }
+}
+
+impl Format for L {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(format!("L{}", id))
+    }
+}
+
+impl Eq for L {
+    fn eq(&self, rhs: &Self) -> bool {
+        return id == rhs.id
+    }
+}
+
+impl Ord for L {
+    fn cmp(&self, rhs: &Self) -> Ordering {
+        return id.cmp(&rhs.id)
+    }
+}
+
+impl Hash for L {
+    fn hash(&self) -> u64 {
+        return id.hash()
+    }
+}
+
+fn mk() -> L {
+    unsafe {
+        let i = NEXT
+        NEXT += 1
+        return L{ id: i, s: format!("a long text that is on the heap {}", i) }
+    }
+}
+
+fn main() {
+    t()
+    let n = unsafe { NEXT }
+    let mut leaks = 0
+    for i in 1..n {
+        if unsafe { STATE.a[i as usize] } == 0 {
+            println!("BAD leak {}", i)
+            leaks += 1
+        }
+    }
+    println!("made {} leaks {}", n - 1, leaks)
+}

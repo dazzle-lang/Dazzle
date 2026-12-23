@@ -1,0 +1,86 @@
+const CS: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+fn big() -> String { let mut s = String(); for _ in 0..40 { s.push('b') }; return s }
+//// e1 BAD
+fn main() {
+    let mut t = ("a", 1)
+    { let s = big(); t.0 = s.as_str() }
+    println!("{}", t.0)
+}
+//// e2 BAD
+fn main() {
+    let mut t = [("a", 1)]
+    { let s = big(); t[0].0 = s.as_str() }
+    println!("{}", t[0].0)
+}
+//// e3 BAD
+fn f(t: &mut (&str, i32)) { let s = big(); t.0 = s.as_str() }
+fn main() { let mut t = ("a", 1); f(&mut t); println!("{}", t.0) }
+//// e4 BAD
+view struct V { pub t: (&str, i32) }
+fn main() {
+    let mut t = V{ t: ("a", 1) }
+    { let s = big(); t.t.0 = s.as_str() }
+    println!("{}", t.t.0)
+}
+//// e5 BAD
+fn main() {
+    let mut l = List<(&str, i32)>()
+    { let s = big(); l.push((s.as_str(), 1)) }
+    println!("{}", l[0].0)
+}
+//// e6 BAD
+fn main() {
+    let mut l = (List<&str>(), 1)
+    { let s = big(); l.0.push(s.as_str()) }
+    println!("{}", l.0[0])
+}
+//// e7 BAD
+fn main() {
+    let mut l = [(List<&str>(), 1)]
+    { let s = big(); l[0].0.push(s.as_str()) }
+    println!("{}", l[0].0[0])
+}
+//// e8 BAD
+struct Q { pub t: (List<i32>, i32) }
+fn add(l: &mut List<i32>) { for i in 0..1000 { l.push(i) } }
+fn main() {
+    let mut q = Q{ }
+    parallel { add(&mut q.t.0)
+        add(&mut q.t.0) }
+    println!("{}", q.t.0.len())
+}
+//// e9 BAD
+struct Q { pub t: (List<i32>, i32) }
+fn add(l: &mut List<i32>) { for i in 0..1000 { l.push(i) } }
+fn rd(l: &List<i32>) -> i32 { let mut n = 0; for &x in l { n += x }; return n }
+fn main() {
+    let mut q = Q{ }
+    let mut b = 0
+    parallel { add(&mut q.t.0)
+        b = rd(&q.t.0) }
+    println!("{}", q.t.0.len() + b as usize)
+}
+//// e10 BAD
+fn add(l: &mut List<i32>) { for i in 0..1000 { l.push(i) } }
+fn go(q: &mut (List<i32>, i32)) {
+    parallel { add(&mut q.0)
+        add(&mut q.0) }
+}
+fn main() { let mut q = (List<i32>(), 1); go(&mut q); println!("{}", q.0.len()) }
+//// e11 BAD
+fn work(q: &mut List<i32>, k: &List<i32>) { for &x in k { q.push(x) } }
+fn main() {
+    let mut q = [(List<i32>(), 1)]
+    for i in 0..5 { q[0].0.push(i) }
+    work(&mut q[0].0, &q[0].0)
+    println!("{}", q[0].0.len())
+}
+//// e12 BAD
+struct Q { pub l: List<i32> }
+fn work(q: &mut List<i32>, k: &List<i32>) { for &x in k { q.push(x) } }
+fn main() {
+    let mut q = Q{ }
+    for i in 0..5 { q.l.push(i) }
+    work(&mut q.l, &q.l)
+    println!("{}", q.l.len())
+}

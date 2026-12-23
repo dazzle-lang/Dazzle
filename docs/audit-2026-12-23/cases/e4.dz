@@ -1,0 +1,193 @@
+//// op_own
+struct V { pub l: L  pub n: i32 }
+impl Add for V {
+    type Output = V
+    fn add(&self, o: V) -> V in o@home { return V{ l: o.l, n: self.n + o.n } }
+}
+impl Neg for V {
+    type Output = V
+    fn neg(&self) -> V { return V{ l: mk(), n: -self.n } }
+}
+impl AddAssign for V {
+    fn add_assign(&mut self, o: V) kills self.l sends o to self { self.n += o.n; self.l = o.l }
+}
+fn t() {
+    let a = V{ l: mk(), n: 1 }
+    let b = V{ l: mk(), n: 2 }
+    let c = a + b
+    println!("{} {}", c.l, c.n)
+    let d = c + V{ l: mk(), n: 5 } + -V{ l: mk(), n: 6 }
+    println!("{} {}", d.l, d.n)
+    let mut e = d + a
+    for i in 0..3 {
+        e = e + V{ l: mk(), n: i }
+        e += V{ l: mk(), n: i }
+        if e.n > 2 { e += -e }
+    }
+    println!("{} {}", e.l, e.n)
+}
+//// op_index
+struct M { pub xs: List<L> }
+impl Index<i32> for M {
+    type Output = L
+    fn index(&self, i: i32, loc: SourceLocation = #location) -> &L in self@* { return &xs[i as usize] }
+}
+fn t() {
+    let mut m = M{ }
+    m.xs.push(mk())
+    m.xs.push(mk())
+    println!("{} {}", m[0], m[1].id)
+    let c = m[1].clone()
+    println!("{}", c)
+}
+//// eq_own
+struct K { pub l: L  pub s: String }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return s == o.s } }
+fn mkk(s: &str) -> K { return K{ l: mk(), s: format!("{}", s) } }
+fn t() {
+    println!("{}", mkk("a") == mkk("a"))
+    println!("{}", mkk("a") != mkk("a"))
+    let xs = [mkk("a"), mkk("b")]
+    println!("{}", xs[0] == mkk("b") || xs[1] == mkk("b"))
+    if mkk("c") == mkk("c") && mkk("d") == mkk("e") { println!("no") } else { println!("yes") }
+}
+//// virt_own
+struct B {
+    pub a: L
+    pub virtual fn show(&self) -> i32 { return a.id }
+}
+struct D: B {
+    pub l: L
+    pub override fn show(&self) -> i32 { return l.id * 10 }
+}
+fn t() {
+    let mut xs = List<Box<B>>()
+    xs.push(Box(D{ a: mk(), l: mk() }))
+    xs.push(Box(B{ a: mk() }))
+    for &x in xs {
+        let v = x or return
+        println!("{}", v.show())
+    }
+    let r: Rc<B> = Rc(D{ a: mk(), l: mk() })
+    if let &v = r { println!("{}", v.show()) }
+    let mut b: Box<B> = Box(B{ a: mk() })
+    b = xs.remove_at(0)
+    if let &v = b { println!("{}", v.show()) }
+    let w = Weak(&r)
+    println!("{}", w.is_null())
+}
+//// adapt
+fn t() {
+    let mut xs = List<L>()
+    for _ in 0..5 { xs.push(mk()) }
+    for &i in xs.filter(fn(l) { return l.id % 2 == 1 }) { print!("{} ", i) }
+    for i in xs.map(fn(l) { return l.clone() }) { print!("{} ", i) }
+    println!("")
+    xs.retain(even)
+    println!("{}", xs.len())
+    xs.sort_by(fn(a, b) { return a.id > b.id })
+    println!("{}", xs[0])
+    xs.truncate(1)
+    println!("{}", xs.len())
+}
+fn even(l: &L) -> bool { return l.id % 2 == 0 }
+//// adapt2
+struct G { pub n: i32 = 7 }
+impl Drop for G { fn drop(&mut self) { print!("drop{} ", n) } }
+fn t() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    for i in xs.map(fn(l) { return G{ n: l } }) {
+        let z = i
+        print!("{} ", z.n)
+    }
+    println!("")
+    for i, j in xs.map(fn(l) { return (G{ n: l }, G{ n: l * 10 }) }) {
+        let z = i
+        print!("{} ", z.n + j.n)
+    }
+    println!("")
+    for _ in 0..1 {
+        let i = G{ n: 5 }
+        let z = i
+    }
+    println!("")
+    let ys = [G{ n: 1 }, G{ n: 2 }]
+    for i in ys {
+        let z = i
+        print!("{} ", z.n)
+    }
+    println!("")
+    let zs = [G{ n: 1 }, G{ n: 2 }]
+    for i in zs {
+        print!("{} ", i.n)
+    }
+}
+//// pack_own
+fn show<T: Format>(x: &T) -> i32 { print!("{} ", x); return 1 }
+fn total(xs: ..i32) -> i32 { let mut n = 0
+    for x in xs { n += x }
+    return n }
+fn all<..T: Format>(xs: ..T) -> i32 {
+    return total(..show(&xs))
+}
+fn fwd<..T: Format>(k: i32, xs: ..T) -> i32 {
+    println!("{}", k)
+    return all(..xs)
+}
+fn t() {
+    println!("{}", all(mk(), 3, mk()))
+    println!("{}", fwd(3, mk(), 1.5, mk()))
+    let t = (mk(), 4)
+    println!("{}", all(..t))
+}
+//// opt_chain
+fn go(k: i32) !-> L {
+    if k == 0 { return error("zero") }
+    return mk()
+}
+fn go2(k: i32) !-> (L, L) {
+    let a = go(k) or return
+    let b = go(k - 1) or return
+    return (a, b)
+}
+fn t() {
+    for k in 0..3 {
+        let p = go2(k) or { e -> println!("{}", e.message); continue }
+        println!("{} {}", p.0, p.1)
+    }
+    let z = go(0) or { go(1) or mk() }
+    println!("{}", z)
+    let y = go(0) or { go(0) or mk() }
+    println!("{}", y)
+}
+//// union_step
+union T { Leaf { l: L } Node { a: Box<T>, b: Box<T>, l: L } Nil {} }
+fn build(n: i32) -> T {
+    if n == 0 { return T::Leaf{ l: mk() } }
+    return T::Node{ a: Box(build(n - 1)), b: Box(build(n - 1)), l: mk() }
+}
+fn sum(t: &T) -> i32 {
+    return switch t {
+        case Leaf(&x) { x.l.id }
+        case Node(&n) {
+            let mut s = n.l.id
+            if let &a = n.a { s += sum(&a) }
+            if let &b = n.b { s += sum(&b) }
+            s
+        }
+        case Nil { 0 }
+    }
+}
+fn t() {
+    let mut x = build(2)
+    println!("{}", sum(&x))
+    cutl(&mut x)
+    println!("{}", sum(&x))
+    x = T::Leaf{ l: mk() }
+    println!("{}", sum(&x))
+}
+fn cutl(t: &mut T) kills t {
+    switch t { case Node(&mut n) { if let &mut a = n.a { a = T::Nil{} } } default {} }
+}

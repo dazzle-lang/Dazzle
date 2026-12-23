@@ -1,0 +1,174 @@
+fn fl(k: i32) !-> L { if k == 0 { return error("no") }; return mk() }
+fn ol(k: i32) -> L? { if k == 0 { return none }; return mk() }
+fn vd(k: i32) !-> void { if k == 0 { return error("no") } }
+fn two(a: L, b: L) -> i32 { return a.id * 10 + b.id }
+fn wrap(a: L) -> L in a@home { return a }
+//// ign1
+fn t() {
+    fl(1) or { println!("x") }
+    println!("c")
+    fl(1) or { mk() }
+    println!("d")
+    fl(1) or panic!("x")
+    println!("f")
+    ol(1) or return
+    println!("g")
+    ol(1) or { println!("z") }
+    println!("h")
+    ol(1) or unreachable
+    println!("i")
+    fl(1) or mk()
+    println!("j")
+}
+//// ign2
+fn t() {
+    for i in 0..3 {
+        fl(i) or continue
+        ol(i) or break
+        println!("i{}", i)
+    }
+    if (fl(1) or mk()).id > 0 { println!("k") }
+    let n = (ol(1) or mk()).id + (ol(0) or mk()).id
+    println!("{}", n)
+}
+//// selfas
+fn t() {
+    let mut a = mk()
+    a = wrap(a)
+    println!("{}", a)
+    a = { let b = a; b }
+    println!("{}", a)
+    a = if a.id == 1 { mk() } else { a }
+    println!("{}", a)
+    a = ol(a.id) or a
+    println!("{}", a)
+    a = ol(0) or a
+    println!("{}", a)
+    let mut p = (mk(), mk())
+    p = (p.1, p.0)
+    println!("{} {}", p.0, p.1)
+    let mut o: L? = mk()
+    o = o
+    println!("{}", o == none)
+    let mut xs = [mk(), mk()]
+    xs = [replace(&mut xs[1], mk()), replace(&mut xs[0], mk())]
+    println!("{} {}", xs[0], xs[1])
+}
+//// optopt
+struct H { pub o: L?  pub l: List<L?>  pub t: (L?, L) }
+fn t() {
+    let mut h = H{ t: (mk(), mk()) }
+    h.l.push(none)
+    h.l.push(mk())
+    h.l.push(ol(1))
+    println!("{} {}", h.l[0] == none, h.l[1] == none)
+    let x = take(&mut h.l[1])
+    println!("{}", h.l[1] == none)
+    h.o = h.t.0
+    if let &v = h.o { println!("{}", v) }
+    h.t.0 = x
+    if let v = take(&mut h.t.0) { println!("{}", v) }
+    for &o in h.l { if let &v = o { println!("in {}", v) } }
+    let z = h.l.pop() or return
+    if let v = z { println!("{}", v) }
+    println!("e")
+}
+//// loops
+fn t() {
+    let mut keep: L? = none
+    for i in 0..4 {
+        let l = mk()
+        if i == 1 { continue }
+        if i == 2 { keep = l; continue }
+        defer println!("d{}", i)
+        let m = l
+        if i == 3 { break }
+    }
+    if let &k = keep { println!("{}", k) }
+    let mut s = mk()
+    loop {
+        let n = mk()
+        if n.id > 7 { s = n; break }
+    }
+    println!("{}", s)
+}
+//// swret
+fn pick(k: i32, a: L, b: L) -> L in (a@home, b@home) {
+    switch k { case 0 { return a } case 1 { return b } default {} }
+    return if k == 2 { b } else { a }
+}
+fn t() {
+    for k in 0..4 { println!("{}", pick(k, mk(), mk())) }
+}
+//// swret2
+fn pick(k: i32) !-> L {
+    let a = mk()
+    let b = mk()
+    defer println!("d")
+    if k == 0 { return a }
+    if k == 1 { return error("e") }
+    let c = fl(k - 2) or return
+    return c
+}
+fn t() {
+    for k in 0..4 { let v = pick(k) or { e -> println!("{}", e.message); continue }; println!("{}", v) }
+}
+//// tmp_or
+struct P { pub a: L  pub b: L }
+fn mp(k: i32) !-> P { if k == 0 { return error("no") }; return P{ a: mk(), b: mk() } }
+fn t() {
+    println!("{}", (mp(1) or return).a)
+    let x = (mp(1) or return).a
+    println!("{}", x)
+    let y = two((mp(1) or return).b, mk())
+    println!("{}", y)
+    let q = P{ a: mk(), b: fl(1) or return }
+    let r = P{ a: mk(), b: fl(0) or return }
+    println!("{}", q.a)
+}
+//// tmp_or2
+fn t() {
+    let xs = [mk(), fl(1) or return, ol(0) or return, mk()]
+    println!("never")
+}
+//// tmp_or3
+fn mx() !-> List<L> { let mut l = List<L>(); l.push(mk()); l.push(fl(1) or return); l.push(fl(0) or return); return l }
+fn t() {
+    let mut l = List<L>()
+    l.push(mk())
+    l.push(fl(1) or return)
+    let k = two(mk(), fl(1) or return) + two(fl(1) or return, fl(1) or return)
+    println!("{}", k)
+    let m = mx() or List<L>()
+    println!("{}", m.len())
+    l.push(fl(0) or return)
+}
+//// closures
+fn app(f: view fn(L) -> L, a: L) -> L { return f(a) }
+fn mkw(k: i32) -> fn(L) -> i32 { return eatw }
+fn eatw(l: L) -> i32 { return l.id }
+fn t() {
+    let keep = mk()
+    let f = fn(l: L) -> L { println!("{} {}", l, keep); return mk() }
+    println!("{}", app(f, mk()))
+    println!("{}", mkw(1)(mk()))
+    let g = fn(l: L) { let z = l }
+    g(mk())
+    println!("e")
+}
+//// strs
+fn t() {
+    let mut s = format!("abc")
+    let u = s
+    s = format!("{}{}", u, u)
+    s += "x"
+    s.push_str(format!("{}", s.byte_len()))
+    println!("{} {}", s, u)
+    let mut m = HashMap<String, List<String>>()
+    for w in ["a", "b", "a"] {
+        let k = format!("{}", w)
+        if !m.contains(&k) { m.insert(k.clone(), List<String>()) }
+        if let &mut l = m.get_mut(&k) { l.push(format!("{}!", w)) }
+    }
+    println!("{}", (m.get(&format!("a")) or return).len())
+}

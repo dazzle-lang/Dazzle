@@ -1,0 +1,91 @@
+fn bump(n: &mut i32, d: i32) -> i32 {
+    n += d
+    return n
+}
+fn two(a: i32, b: i32) -> i32 {
+    println!("{} {}", a, b)
+    return a
+}
+struct S { pub a: i32  pub b: i32 }
+//// m1
+fn main() {
+    let mut n = 1
+    two(bump(&mut n, 5), n)
+}
+//// m2
+fn main() {
+    let mut s = S{ a: 1, b: 1 }
+    two(bump(&mut s.a, 5), s.a)
+    let mut xs = [1, 2]
+    two(bump(&mut xs[0], 5), xs[0])
+    let mut ys = List<i32>()
+    ys.push(1)
+    two(bump(&mut ys[0], 5), ys[0])
+}
+//// m3
+struct M {
+    pub v: i32
+    pub fn m(&self, a: i32, b: i32) -> i32 {
+        println!("{} {} {}", v, a, b)
+        return v
+    }
+    pub fn up(&mut self) -> i32 {
+        v += 1
+        return v
+    }
+}
+fn main() {
+    let mut n = 1
+    let mut v = M{ v: 3 }
+    v.m(bump(&mut n, 5), n)
+    v.m(v.up(), v.v)
+    let c = fn(a: i32, b: i32) -> i32 {
+        println!("{} {}", a, b)
+        return a * 1000 + b + v.v
+    }
+    c(bump(&mut n, 5), n)
+}
+//// m4
+fn wr(xs: &mut List<i32>) -> i32 {
+    xs[0] = 9
+    return 1
+}
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    two(wr(&mut xs), xs[0])
+    xs[0] = 1
+    two(wr(&mut xs), xs.first() or 0)
+    xs[0] = 1
+    let r = &mut xs
+    two(wr(r), r[0])
+}
+//// m5
+static G: Atomic<i32> = Atomic<i32>(1)
+fn main() {
+    let mut n = 1
+    let p = &mut n
+    two(bump(p, 5), p)
+    two(p, bump(p, 5))
+    two(p + 0, bump(p, 5))
+}
+//// m6
+fn main() {
+    let mut n = 1
+    two(b: bump(&mut n, 5), a: n)
+    n = 1
+    two(b: n, a: bump(&mut n, 5))
+}
+//// m7
+fn main() {
+    let mut s = String()
+    s.push_str("a")
+    two((s.push_str("bcd") as_ignored), s.byte_len() as i32)
+}
+//// m8
+fn eat(s: String) -> i32 { return s.byte_len() as i32 }
+fn main() {
+    let mut s = String()
+    s.push_str("abc")
+    two(eat(replace(&mut s, String())), s.byte_len() as i32)
+}

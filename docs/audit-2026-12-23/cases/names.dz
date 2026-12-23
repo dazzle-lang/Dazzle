@@ -1,0 +1,4320 @@
+//// loc0
+fn f(near: i32, far: i32, min: i32, max: i32, interface: i32, small: i32, stdin: i32, stdout: i32, stderr: i32, errno: i32, NULL: i32, EOF: i32, assert: i32, I: i32, complex: i32, unix: i32, linux: i32, OUT: i32, IN: i32, DELETE: i32, ERROR: i32, log: i32, y0: i32, j1: i32, index: i32) -> i32 {
+    return 0 + near + far + min + max + interface + small + stdin + stdout + stderr + errno + NULL + EOF + assert + I + complex + unix + linux + OUT + IN + DELETE + ERROR + log + y0 + j1 + index
+}
+fn main() {
+    let mut near: i32 = 0
+    let mut far: i32 = 1
+    let mut min: i32 = 2
+    let mut max: i32 = 3
+    let mut interface: i32 = 4
+    let mut small: i32 = 5
+    let mut stdin: i32 = 6
+    let mut stdout: i32 = 7
+    let mut stderr: i32 = 8
+    let mut errno: i32 = 9
+    let mut NULL: i32 = 10
+    let mut EOF: i32 = 11
+    let mut assert: i32 = 12
+    let mut I: i32 = 13
+    let mut complex: i32 = 14
+    let mut unix: i32 = 15
+    let mut linux: i32 = 16
+    let mut OUT: i32 = 17
+    let mut IN: i32 = 18
+    let mut DELETE: i32 = 19
+    let mut ERROR: i32 = 20
+    let mut log: i32 = 21
+    let mut y0: i32 = 22
+    let mut j1: i32 = 23
+    let mut index: i32 = 24
+    near += 1
+    far += 1
+    min += 1
+    max += 1
+    interface += 1
+    small += 1
+    stdin += 1
+    stdout += 1
+    stderr += 1
+    errno += 1
+    NULL += 1
+    EOF += 1
+    assert += 1
+    I += 1
+    complex += 1
+    unix += 1
+    linux += 1
+    OUT += 1
+    IN += 1
+    DELETE += 1
+    ERROR += 1
+    log += 1
+    y0 += 1
+    j1 += 1
+    index += 1
+    let c = fn(q: i32) -> i32 { return q + near + far + min + max + interface + small + stdin + stdout + stderr + errno + NULL + EOF + assert + I + complex + unix + linux + OUT + IN + DELETE + ERROR + log + y0 + j1 + index }
+    println!("{} {}", c(1), f(near, far, min, max, interface, small, stdin, stdout, stderr, errno, NULL, EOF, assert, I, complex, unix, linux, OUT, IN, DELETE, ERROR, log, y0, j1, index))
+    for near in 0..2 { if near == 5 { println!("") } }
+    for far in 0..2 { if far == 5 { println!("") } }
+    for min in 0..2 { if min == 5 { println!("") } }
+    for max in 0..2 { if max == 5 { println!("") } }
+    for interface in 0..2 { if interface == 5 { println!("") } }
+    for small in 0..2 { if small == 5 { println!("") } }
+    for stdin in 0..2 { if stdin == 5 { println!("") } }
+    for stdout in 0..2 { if stdout == 5 { println!("") } }
+    for stderr in 0..2 { if stderr == 5 { println!("") } }
+    for errno in 0..2 { if errno == 5 { println!("") } }
+    for NULL in 0..2 { if NULL == 5 { println!("") } }
+    for EOF in 0..2 { if EOF == 5 { println!("") } }
+    for assert in 0..2 { if assert == 5 { println!("") } }
+    for I in 0..2 { if I == 5 { println!("") } }
+    for complex in 0..2 { if complex == 5 { println!("") } }
+    for unix in 0..2 { if unix == 5 { println!("") } }
+    for linux in 0..2 { if linux == 5 { println!("") } }
+    for OUT in 0..2 { if OUT == 5 { println!("") } }
+    for IN in 0..2 { if IN == 5 { println!("") } }
+    for DELETE in 0..2 { if DELETE == 5 { println!("") } }
+    for ERROR in 0..2 { if ERROR == 5 { println!("") } }
+    for log in 0..2 { if log == 5 { println!("") } }
+    for y0 in 0..2 { if y0 == 5 { println!("") } }
+    for j1 in 0..2 { if j1 == 5 { println!("") } }
+    for index in 0..2 { if index == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + near + far + min + max + interface + small + stdin + stdout + stderr + errno + NULL + EOF + assert + I + complex + unix + linux + OUT + IN + DELETE + ERROR + log + y0 + j1 + index; if q == 0 { println!("") } }
+}
+
+
+//// fld0
+struct S {
+    pub near: i32 = 0
+    pub far: i32 = 1
+    pub min: i32 = 2
+    pub max: i32 = 3
+    pub interface: i32 = 4
+    pub small: i32 = 5
+    pub stdin: i32 = 6
+    pub stdout: i32 = 7
+    pub stderr: i32 = 8
+    pub errno: i32 = 9
+    pub NULL: i32 = 10
+    pub EOF: i32 = 11
+    pub assert: i32 = 12
+    pub I: i32 = 13
+    pub complex: i32 = 14
+    pub unix: i32 = 15
+    pub linux: i32 = 16
+    pub OUT: i32 = 17
+    pub IN: i32 = 18
+    pub DELETE: i32 = 19
+    pub ERROR: i32 = 20
+    pub log: i32 = 21
+    pub y0: i32 = 22
+    pub j1: i32 = 23
+    pub index: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + near + far + min + max + interface + small + stdin + stdout + stderr + errno + NULL + EOF + assert + I + complex + unix + linux + OUT + IN + DELETE + ERROR + log + y0 + j1 + index }
+}
+union U {
+    X0 { near: i32, k: String }
+    X1 { far: i32, k: String }
+    X2 { min: i32, k: String }
+    X3 { max: i32, k: String }
+    X4 { interface: i32, k: String }
+    X5 { small: i32, k: String }
+    X6 { stdin: i32, k: String }
+    X7 { stdout: i32, k: String }
+    X8 { stderr: i32, k: String }
+    X9 { errno: i32, k: String }
+    X10 { NULL: i32, k: String }
+    X11 { EOF: i32, k: String }
+    X12 { assert: i32, k: String }
+    X13 { I: i32, k: String }
+    X14 { complex: i32, k: String }
+    X15 { unix: i32, k: String }
+    X16 { linux: i32, k: String }
+    X17 { OUT: i32, k: String }
+    X18 { IN: i32, k: String }
+    X19 { DELETE: i32, k: String }
+    X20 { ERROR: i32, k: String }
+    X21 { log: i32, k: String }
+    X22 { y0: i32, k: String }
+    X23 { j1: i32, k: String }
+    X24 { index: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ near: 0, k: String() }, U::X1{ far: 1, k: String() }, U::X2{ min: 2, k: String() }, U::X3{ max: 3, k: String() }, U::X4{ interface: 4, k: String() }, U::X5{ small: 5, k: String() }, U::X6{ stdin: 6, k: String() }, U::X7{ stdout: 7, k: String() }, U::X8{ stderr: 8, k: String() }, U::X9{ errno: 9, k: String() }, U::X10{ NULL: 10, k: String() }, U::X11{ EOF: 11, k: String() }, U::X12{ assert: 12, k: String() }, U::X13{ I: 13, k: String() }, U::X14{ complex: 14, k: String() }, U::X15{ unix: 15, k: String() }, U::X16{ linux: 16, k: String() }, U::X17{ OUT: 17, k: String() }, U::X18{ IN: 18, k: String() }, U::X19{ DELETE: 19, k: String() }, U::X20{ ERROR: 20, k: String() }, U::X21{ log: 21, k: String() }, U::X22{ y0: 22, k: String() }, U::X23{ j1: 23, k: String() }, U::X24{ index: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.near }
+            case X1(&x) { x.far }
+            case X2(&x) { x.min }
+            case X3(&x) { x.max }
+            case X4(&x) { x.interface }
+            case X5(&x) { x.small }
+            case X6(&x) { x.stdin }
+            case X7(&x) { x.stdout }
+            case X8(&x) { x.stderr }
+            case X9(&x) { x.errno }
+            case X10(&x) { x.NULL }
+            case X11(&x) { x.EOF }
+            case X12(&x) { x.assert }
+            case X13(&x) { x.I }
+            case X14(&x) { x.complex }
+            case X15(&x) { x.unix }
+            case X16(&x) { x.linux }
+            case X17(&x) { x.OUT }
+            case X18(&x) { x.IN }
+            case X19(&x) { x.DELETE }
+            case X20(&x) { x.ERROR }
+            case X21(&x) { x.log }
+            case X22(&x) { x.y0 }
+            case X23(&x) { x.j1 }
+            case X24(&x) { x.index }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun0
+fn near(a: i32) -> i32 { return a + 0 }
+fn far(a: i32) -> i32 { return a + 1 }
+fn min(a: i32) -> i32 { return a + 2 }
+fn max(a: i32) -> i32 { return a + 3 }
+fn interface(a: i32) -> i32 { return a + 4 }
+fn small(a: i32) -> i32 { return a + 5 }
+fn stdin(a: i32) -> i32 { return a + 6 }
+fn stdout(a: i32) -> i32 { return a + 7 }
+fn stderr(a: i32) -> i32 { return a + 8 }
+fn errno(a: i32) -> i32 { return a + 9 }
+fn NULL(a: i32) -> i32 { return a + 10 }
+fn EOF(a: i32) -> i32 { return a + 11 }
+fn assert(a: i32) -> i32 { return a + 12 }
+fn I(a: i32) -> i32 { return a + 13 }
+fn complex(a: i32) -> i32 { return a + 14 }
+fn unix(a: i32) -> i32 { return a + 15 }
+fn linux(a: i32) -> i32 { return a + 16 }
+fn OUT(a: i32) -> i32 { return a + 17 }
+fn IN(a: i32) -> i32 { return a + 18 }
+fn DELETE(a: i32) -> i32 { return a + 19 }
+fn ERROR(a: i32) -> i32 { return a + 20 }
+fn log(a: i32) -> i32 { return a + 21 }
+fn y0(a: i32) -> i32 { return a + 22 }
+fn j1(a: i32) -> i32 { return a + 23 }
+fn index(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += near(q)
+    q += far(q)
+    q += min(q)
+    q += max(q)
+    q += interface(q)
+    q += small(q)
+    q += stdin(q)
+    q += stdout(q)
+    q += stderr(q)
+    q += errno(q)
+    q += NULL(q)
+    q += EOF(q)
+    q += assert(q)
+    q += I(q)
+    q += complex(q)
+    q += unix(q)
+    q += linux(q)
+    q += OUT(q)
+    q += IN(q)
+    q += DELETE(q)
+    q += ERROR(q)
+    q += log(q)
+    q += y0(q)
+    q += j1(q)
+    q += index(q)
+    println!("{}", q)
+    let fs = [near, far, min, max, interface, small, stdin, stdout, stderr, errno, NULL, EOF, assert, I, complex, unix, linux, OUT, IN, DELETE, ERROR, log, y0, j1, index]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta0
+static near: Atomic<i32> = Atomic<i32>(0)
+static far: Atomic<i32> = Atomic<i32>(1)
+static min: Atomic<i32> = Atomic<i32>(2)
+static max: Atomic<i32> = Atomic<i32>(3)
+static interface: Atomic<i32> = Atomic<i32>(4)
+static small: Atomic<i32> = Atomic<i32>(5)
+static stdin: Atomic<i32> = Atomic<i32>(6)
+static stdout: Atomic<i32> = Atomic<i32>(7)
+static stderr: Atomic<i32> = Atomic<i32>(8)
+static errno: Atomic<i32> = Atomic<i32>(9)
+static NULL: Atomic<i32> = Atomic<i32>(10)
+static EOF: Atomic<i32> = Atomic<i32>(11)
+static assert: Atomic<i32> = Atomic<i32>(12)
+static I: Atomic<i32> = Atomic<i32>(13)
+static complex: Atomic<i32> = Atomic<i32>(14)
+static unix: Atomic<i32> = Atomic<i32>(15)
+static linux: Atomic<i32> = Atomic<i32>(16)
+static OUT: Atomic<i32> = Atomic<i32>(17)
+static IN: Atomic<i32> = Atomic<i32>(18)
+static DELETE: Atomic<i32> = Atomic<i32>(19)
+static ERROR: Atomic<i32> = Atomic<i32>(20)
+static log: Atomic<i32> = Atomic<i32>(21)
+static y0: Atomic<i32> = Atomic<i32>(22)
+static j1: Atomic<i32> = Atomic<i32>(23)
+static index: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += near.add(1)
+    q += far.add(1)
+    q += min.add(1)
+    q += max.add(1)
+    q += interface.add(1)
+    q += small.add(1)
+    q += stdin.add(1)
+    q += stdout.add(1)
+    q += stderr.add(1)
+    q += errno.add(1)
+    q += NULL.add(1)
+    q += EOF.add(1)
+    q += assert.add(1)
+    q += I.add(1)
+    q += complex.add(1)
+    q += unix.add(1)
+    q += linux.add(1)
+    q += OUT.add(1)
+    q += IN.add(1)
+    q += DELETE.add(1)
+    q += ERROR.add(1)
+    q += log.add(1)
+    q += y0.add(1)
+    q += j1.add(1)
+    q += index.add(1)
+    println!("{}", q)
+}
+
+
+//// con0
+const near: i32 = 0
+const far: i32 = 1
+const min: i32 = 2
+const max: i32 = 3
+const interface: i32 = 4
+const small: i32 = 5
+const stdin: i32 = 6
+const stdout: i32 = 7
+const stderr: i32 = 8
+const errno: i32 = 9
+const NULL: i32 = 10
+const EOF: i32 = 11
+const assert: i32 = 12
+const I: i32 = 13
+const complex: i32 = 14
+const unix: i32 = 15
+const linux: i32 = 16
+const OUT: i32 = 17
+const IN: i32 = 18
+const DELETE: i32 = 19
+const ERROR: i32 = 20
+const log: i32 = 21
+const y0: i32 = 22
+const j1: i32 = 23
+const index: i32 = 24
+fn main() {
+    let mut q = 0
+    q += near
+    q += far
+    q += min
+    q += max
+    q += interface
+    q += small
+    q += stdin
+    q += stdout
+    q += stderr
+    q += errno
+    q += NULL
+    q += EOF
+    q += assert
+    q += I
+    q += complex
+    q += unix
+    q += linux
+    q += OUT
+    q += IN
+    q += DELETE
+    q += ERROR
+    q += log
+    q += y0
+    q += j1
+    q += index
+    println!("{}", q)
+}
+
+
+//// typ0
+struct near { pub s: String  pub k: i32 = 0 }
+impl Drop for near { fn drop(&mut self) { k = 0 } }
+struct far { pub s: String  pub k: i32 = 1 }
+impl Drop for far { fn drop(&mut self) { k = 0 } }
+struct min { pub s: String  pub k: i32 = 2 }
+impl Drop for min { fn drop(&mut self) { k = 0 } }
+struct max { pub s: String  pub k: i32 = 3 }
+impl Drop for max { fn drop(&mut self) { k = 0 } }
+struct interface { pub s: String  pub k: i32 = 4 }
+impl Drop for interface { fn drop(&mut self) { k = 0 } }
+struct small { pub s: String  pub k: i32 = 5 }
+impl Drop for small { fn drop(&mut self) { k = 0 } }
+struct stdin { pub s: String  pub k: i32 = 6 }
+impl Drop for stdin { fn drop(&mut self) { k = 0 } }
+struct stdout { pub s: String  pub k: i32 = 7 }
+impl Drop for stdout { fn drop(&mut self) { k = 0 } }
+struct stderr { pub s: String  pub k: i32 = 8 }
+impl Drop for stderr { fn drop(&mut self) { k = 0 } }
+struct errno { pub s: String  pub k: i32 = 9 }
+impl Drop for errno { fn drop(&mut self) { k = 0 } }
+struct NULL { pub s: String  pub k: i32 = 10 }
+impl Drop for NULL { fn drop(&mut self) { k = 0 } }
+struct EOF { pub s: String  pub k: i32 = 11 }
+impl Drop for EOF { fn drop(&mut self) { k = 0 } }
+struct assert { pub s: String  pub k: i32 = 12 }
+impl Drop for assert { fn drop(&mut self) { k = 0 } }
+struct I { pub s: String  pub k: i32 = 13 }
+impl Drop for I { fn drop(&mut self) { k = 0 } }
+struct complex { pub s: String  pub k: i32 = 14 }
+impl Drop for complex { fn drop(&mut self) { k = 0 } }
+struct unix { pub s: String  pub k: i32 = 15 }
+impl Drop for unix { fn drop(&mut self) { k = 0 } }
+struct linux { pub s: String  pub k: i32 = 16 }
+impl Drop for linux { fn drop(&mut self) { k = 0 } }
+struct OUT { pub s: String  pub k: i32 = 17 }
+impl Drop for OUT { fn drop(&mut self) { k = 0 } }
+struct IN { pub s: String  pub k: i32 = 18 }
+impl Drop for IN { fn drop(&mut self) { k = 0 } }
+struct DELETE { pub s: String  pub k: i32 = 19 }
+impl Drop for DELETE { fn drop(&mut self) { k = 0 } }
+struct ERROR { pub s: String  pub k: i32 = 20 }
+impl Drop for ERROR { fn drop(&mut self) { k = 0 } }
+struct log { pub s: String  pub k: i32 = 21 }
+impl Drop for log { fn drop(&mut self) { k = 0 } }
+struct y0 { pub s: String  pub k: i32 = 22 }
+impl Drop for y0 { fn drop(&mut self) { k = 0 } }
+struct j1 { pub s: String  pub k: i32 = 23 }
+impl Drop for j1 { fn drop(&mut self) { k = 0 } }
+struct index { pub s: String  pub k: i32 = 24 }
+impl Drop for index { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = near{}; let y = [z, near{ k: 1 }]; let mut l = List<near>(); l.push(near{}); q += y[0].k + l[0].k }
+    { let z = far{}; let y = [z, far{ k: 1 }]; let mut l = List<far>(); l.push(far{}); q += y[0].k + l[0].k }
+    { let z = min{}; let y = [z, min{ k: 1 }]; let mut l = List<min>(); l.push(min{}); q += y[0].k + l[0].k }
+    { let z = max{}; let y = [z, max{ k: 1 }]; let mut l = List<max>(); l.push(max{}); q += y[0].k + l[0].k }
+    { let z = interface{}; let y = [z, interface{ k: 1 }]; let mut l = List<interface>(); l.push(interface{}); q += y[0].k + l[0].k }
+    { let z = small{}; let y = [z, small{ k: 1 }]; let mut l = List<small>(); l.push(small{}); q += y[0].k + l[0].k }
+    { let z = stdin{}; let y = [z, stdin{ k: 1 }]; let mut l = List<stdin>(); l.push(stdin{}); q += y[0].k + l[0].k }
+    { let z = stdout{}; let y = [z, stdout{ k: 1 }]; let mut l = List<stdout>(); l.push(stdout{}); q += y[0].k + l[0].k }
+    { let z = stderr{}; let y = [z, stderr{ k: 1 }]; let mut l = List<stderr>(); l.push(stderr{}); q += y[0].k + l[0].k }
+    { let z = errno{}; let y = [z, errno{ k: 1 }]; let mut l = List<errno>(); l.push(errno{}); q += y[0].k + l[0].k }
+    { let z = NULL{}; let y = [z, NULL{ k: 1 }]; let mut l = List<NULL>(); l.push(NULL{}); q += y[0].k + l[0].k }
+    { let z = EOF{}; let y = [z, EOF{ k: 1 }]; let mut l = List<EOF>(); l.push(EOF{}); q += y[0].k + l[0].k }
+    { let z = assert{}; let y = [z, assert{ k: 1 }]; let mut l = List<assert>(); l.push(assert{}); q += y[0].k + l[0].k }
+    { let z = I{}; let y = [z, I{ k: 1 }]; let mut l = List<I>(); l.push(I{}); q += y[0].k + l[0].k }
+    { let z = complex{}; let y = [z, complex{ k: 1 }]; let mut l = List<complex>(); l.push(complex{}); q += y[0].k + l[0].k }
+    { let z = unix{}; let y = [z, unix{ k: 1 }]; let mut l = List<unix>(); l.push(unix{}); q += y[0].k + l[0].k }
+    { let z = linux{}; let y = [z, linux{ k: 1 }]; let mut l = List<linux>(); l.push(linux{}); q += y[0].k + l[0].k }
+    { let z = OUT{}; let y = [z, OUT{ k: 1 }]; let mut l = List<OUT>(); l.push(OUT{}); q += y[0].k + l[0].k }
+    { let z = IN{}; let y = [z, IN{ k: 1 }]; let mut l = List<IN>(); l.push(IN{}); q += y[0].k + l[0].k }
+    { let z = DELETE{}; let y = [z, DELETE{ k: 1 }]; let mut l = List<DELETE>(); l.push(DELETE{}); q += y[0].k + l[0].k }
+    { let z = ERROR{}; let y = [z, ERROR{ k: 1 }]; let mut l = List<ERROR>(); l.push(ERROR{}); q += y[0].k + l[0].k }
+    { let z = log{}; let y = [z, log{ k: 1 }]; let mut l = List<log>(); l.push(log{}); q += y[0].k + l[0].k }
+    { let z = y0{}; let y = [z, y0{ k: 1 }]; let mut l = List<y0>(); l.push(y0{}); q += y[0].k + l[0].k }
+    { let z = j1{}; let y = [z, j1{ k: 1 }]; let mut l = List<j1>(); l.push(j1{}); q += y[0].k + l[0].k }
+    { let z = index{}; let y = [z, index{ k: 1 }]; let mut l = List<index>(); l.push(index{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu0
+enum E {
+    near
+    far
+    min
+    max
+    interface
+    small
+    stdin
+    stdout
+    stderr
+    errno
+    NULL
+    EOF
+    assert
+    I
+    complex
+    unix
+    linux
+    OUT
+    IN
+    DELETE
+    ERROR
+    log
+    y0
+    j1
+    index
+}
+#[flags]
+enum F: u64 {
+    near = 1
+    far = 2
+    min = 4
+    max = 8
+    interface = 16
+    small = 32
+    stdin = 64
+    stdout = 128
+    stderr = 256
+    errno = 512
+    NULL = 1024
+    EOF = 2048
+    assert = 4096
+    I = 8192
+    complex = 16384
+    unix = 32768
+    linux = 65536
+    OUT = 131072
+    IN = 262144
+    DELETE = 524288
+    ERROR = 1048576
+    log = 2097152
+    y0 = 4194304
+    j1 = 8388608
+    index = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn near(&self) -> i32 { return k + 0 }
+    pub fn far(&self) -> i32 { return k + 1 }
+    pub fn min(&self) -> i32 { return k + 2 }
+    pub fn max(&self) -> i32 { return k + 3 }
+    pub fn interface(&self) -> i32 { return k + 4 }
+    pub fn small(&self) -> i32 { return k + 5 }
+    pub fn stdin(&self) -> i32 { return k + 6 }
+    pub fn stdout(&self) -> i32 { return k + 7 }
+    pub fn stderr(&self) -> i32 { return k + 8 }
+    pub fn errno(&self) -> i32 { return k + 9 }
+    pub fn NULL(&self) -> i32 { return k + 10 }
+    pub fn EOF(&self) -> i32 { return k + 11 }
+    pub fn assert(&self) -> i32 { return k + 12 }
+    pub fn I(&self) -> i32 { return k + 13 }
+    pub fn complex(&self) -> i32 { return k + 14 }
+    pub fn unix(&self) -> i32 { return k + 15 }
+    pub fn linux(&self) -> i32 { return k + 16 }
+    pub fn OUT(&self) -> i32 { return k + 17 }
+    pub fn IN(&self) -> i32 { return k + 18 }
+    pub fn DELETE(&self) -> i32 { return k + 19 }
+    pub fn ERROR(&self) -> i32 { return k + 20 }
+    pub fn log(&self) -> i32 { return k + 21 }
+    pub fn y0(&self) -> i32 { return k + 22 }
+    pub fn j1(&self) -> i32 { return k + 23 }
+    pub fn index(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::near as i32) + m.near()
+    q += (E::far as i32) + m.far()
+    q += (E::min as i32) + m.min()
+    q += (E::max as i32) + m.max()
+    q += (E::interface as i32) + m.interface()
+    q += (E::small as i32) + m.small()
+    q += (E::stdin as i32) + m.stdin()
+    q += (E::stdout as i32) + m.stdout()
+    q += (E::stderr as i32) + m.stderr()
+    q += (E::errno as i32) + m.errno()
+    q += (E::NULL as i32) + m.NULL()
+    q += (E::EOF as i32) + m.EOF()
+    q += (E::assert as i32) + m.assert()
+    q += (E::I as i32) + m.I()
+    q += (E::complex as i32) + m.complex()
+    q += (E::unix as i32) + m.unix()
+    q += (E::linux as i32) + m.linux()
+    q += (E::OUT as i32) + m.OUT()
+    q += (E::IN as i32) + m.IN()
+    q += (E::DELETE as i32) + m.DELETE()
+    q += (E::ERROR as i32) + m.ERROR()
+    q += (E::log as i32) + m.log()
+    q += (E::y0 as i32) + m.y0()
+    q += (E::j1 as i32) + m.j1()
+    q += (E::index as i32) + m.index()
+    println!("{} {}", q, (E::near).name())
+}
+
+
+//// loc1
+fn f(time: i32, main_: i32, size_t: i32, int32_t: i32, uint8_t: i32, bool_: i32, int: i32, long: i32, short: i32, signed: i32, unsigned: i32, double: i32, float: i32, char_: i32, auto: i32, register: i32, volatile: i32, inline: i32, restrict: i32, typedef: i32, goto: i32, sizeof_: i32, union_: i32, extern_: i32, asm: i32) -> i32 {
+    return 0 + time + main_ + size_t + int32_t + uint8_t + bool_ + int + long + short + signed + unsigned + double + float + char_ + auto + register + volatile + inline + restrict + typedef + goto + sizeof_ + union_ + extern_ + asm
+}
+fn main() {
+    let mut time: i32 = 0
+    let mut main_: i32 = 1
+    let mut size_t: i32 = 2
+    let mut int32_t: i32 = 3
+    let mut uint8_t: i32 = 4
+    let mut bool_: i32 = 5
+    let mut int: i32 = 6
+    let mut long: i32 = 7
+    let mut short: i32 = 8
+    let mut signed: i32 = 9
+    let mut unsigned: i32 = 10
+    let mut double: i32 = 11
+    let mut float: i32 = 12
+    let mut char_: i32 = 13
+    let mut auto: i32 = 14
+    let mut register: i32 = 15
+    let mut volatile: i32 = 16
+    let mut inline: i32 = 17
+    let mut restrict: i32 = 18
+    let mut typedef: i32 = 19
+    let mut goto: i32 = 20
+    let mut sizeof_: i32 = 21
+    let mut union_: i32 = 22
+    let mut extern_: i32 = 23
+    let mut asm: i32 = 24
+    time += 1
+    main_ += 1
+    size_t += 1
+    int32_t += 1
+    uint8_t += 1
+    bool_ += 1
+    int += 1
+    long += 1
+    short += 1
+    signed += 1
+    unsigned += 1
+    double += 1
+    float += 1
+    char_ += 1
+    auto += 1
+    register += 1
+    volatile += 1
+    inline += 1
+    restrict += 1
+    typedef += 1
+    goto += 1
+    sizeof_ += 1
+    union_ += 1
+    extern_ += 1
+    asm += 1
+    let c = fn(q: i32) -> i32 { return q + time + main_ + size_t + int32_t + uint8_t + bool_ + int + long + short + signed + unsigned + double + float + char_ + auto + register + volatile + inline + restrict + typedef + goto + sizeof_ + union_ + extern_ + asm }
+    println!("{} {}", c(1), f(time, main_, size_t, int32_t, uint8_t, bool_, int, long, short, signed, unsigned, double, float, char_, auto, register, volatile, inline, restrict, typedef, goto, sizeof_, union_, extern_, asm))
+    for time in 0..2 { if time == 5 { println!("") } }
+    for main_ in 0..2 { if main_ == 5 { println!("") } }
+    for size_t in 0..2 { if size_t == 5 { println!("") } }
+    for int32_t in 0..2 { if int32_t == 5 { println!("") } }
+    for uint8_t in 0..2 { if uint8_t == 5 { println!("") } }
+    for bool_ in 0..2 { if bool_ == 5 { println!("") } }
+    for int in 0..2 { if int == 5 { println!("") } }
+    for long in 0..2 { if long == 5 { println!("") } }
+    for short in 0..2 { if short == 5 { println!("") } }
+    for signed in 0..2 { if signed == 5 { println!("") } }
+    for unsigned in 0..2 { if unsigned == 5 { println!("") } }
+    for double in 0..2 { if double == 5 { println!("") } }
+    for float in 0..2 { if float == 5 { println!("") } }
+    for char_ in 0..2 { if char_ == 5 { println!("") } }
+    for auto in 0..2 { if auto == 5 { println!("") } }
+    for register in 0..2 { if register == 5 { println!("") } }
+    for volatile in 0..2 { if volatile == 5 { println!("") } }
+    for inline in 0..2 { if inline == 5 { println!("") } }
+    for restrict in 0..2 { if restrict == 5 { println!("") } }
+    for typedef in 0..2 { if typedef == 5 { println!("") } }
+    for goto in 0..2 { if goto == 5 { println!("") } }
+    for sizeof_ in 0..2 { if sizeof_ == 5 { println!("") } }
+    for union_ in 0..2 { if union_ == 5 { println!("") } }
+    for extern_ in 0..2 { if extern_ == 5 { println!("") } }
+    for asm in 0..2 { if asm == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + time + main_ + size_t + int32_t + uint8_t + bool_ + int + long + short + signed + unsigned + double + float + char_ + auto + register + volatile + inline + restrict + typedef + goto + sizeof_ + union_ + extern_ + asm; if q == 0 { println!("") } }
+}
+
+
+//// fld1
+struct S {
+    pub time: i32 = 0
+    pub main_: i32 = 1
+    pub size_t: i32 = 2
+    pub int32_t: i32 = 3
+    pub uint8_t: i32 = 4
+    pub bool_: i32 = 5
+    pub int: i32 = 6
+    pub long: i32 = 7
+    pub short: i32 = 8
+    pub signed: i32 = 9
+    pub unsigned: i32 = 10
+    pub double: i32 = 11
+    pub float: i32 = 12
+    pub char_: i32 = 13
+    pub auto: i32 = 14
+    pub register: i32 = 15
+    pub volatile: i32 = 16
+    pub inline: i32 = 17
+    pub restrict: i32 = 18
+    pub typedef: i32 = 19
+    pub goto: i32 = 20
+    pub sizeof_: i32 = 21
+    pub union_: i32 = 22
+    pub extern_: i32 = 23
+    pub asm: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + time + main_ + size_t + int32_t + uint8_t + bool_ + int + long + short + signed + unsigned + double + float + char_ + auto + register + volatile + inline + restrict + typedef + goto + sizeof_ + union_ + extern_ + asm }
+}
+union U {
+    X0 { time: i32, k: String }
+    X1 { main_: i32, k: String }
+    X2 { size_t: i32, k: String }
+    X3 { int32_t: i32, k: String }
+    X4 { uint8_t: i32, k: String }
+    X5 { bool_: i32, k: String }
+    X6 { int: i32, k: String }
+    X7 { long: i32, k: String }
+    X8 { short: i32, k: String }
+    X9 { signed: i32, k: String }
+    X10 { unsigned: i32, k: String }
+    X11 { double: i32, k: String }
+    X12 { float: i32, k: String }
+    X13 { char_: i32, k: String }
+    X14 { auto: i32, k: String }
+    X15 { register: i32, k: String }
+    X16 { volatile: i32, k: String }
+    X17 { inline: i32, k: String }
+    X18 { restrict: i32, k: String }
+    X19 { typedef: i32, k: String }
+    X20 { goto: i32, k: String }
+    X21 { sizeof_: i32, k: String }
+    X22 { union_: i32, k: String }
+    X23 { extern_: i32, k: String }
+    X24 { asm: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ time: 0, k: String() }, U::X1{ main_: 1, k: String() }, U::X2{ size_t: 2, k: String() }, U::X3{ int32_t: 3, k: String() }, U::X4{ uint8_t: 4, k: String() }, U::X5{ bool_: 5, k: String() }, U::X6{ int: 6, k: String() }, U::X7{ long: 7, k: String() }, U::X8{ short: 8, k: String() }, U::X9{ signed: 9, k: String() }, U::X10{ unsigned: 10, k: String() }, U::X11{ double: 11, k: String() }, U::X12{ float: 12, k: String() }, U::X13{ char_: 13, k: String() }, U::X14{ auto: 14, k: String() }, U::X15{ register: 15, k: String() }, U::X16{ volatile: 16, k: String() }, U::X17{ inline: 17, k: String() }, U::X18{ restrict: 18, k: String() }, U::X19{ typedef: 19, k: String() }, U::X20{ goto: 20, k: String() }, U::X21{ sizeof_: 21, k: String() }, U::X22{ union_: 22, k: String() }, U::X23{ extern_: 23, k: String() }, U::X24{ asm: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.time }
+            case X1(&x) { x.main_ }
+            case X2(&x) { x.size_t }
+            case X3(&x) { x.int32_t }
+            case X4(&x) { x.uint8_t }
+            case X5(&x) { x.bool_ }
+            case X6(&x) { x.int }
+            case X7(&x) { x.long }
+            case X8(&x) { x.short }
+            case X9(&x) { x.signed }
+            case X10(&x) { x.unsigned }
+            case X11(&x) { x.double }
+            case X12(&x) { x.float }
+            case X13(&x) { x.char_ }
+            case X14(&x) { x.auto }
+            case X15(&x) { x.register }
+            case X16(&x) { x.volatile }
+            case X17(&x) { x.inline }
+            case X18(&x) { x.restrict }
+            case X19(&x) { x.typedef }
+            case X20(&x) { x.goto }
+            case X21(&x) { x.sizeof_ }
+            case X22(&x) { x.union_ }
+            case X23(&x) { x.extern_ }
+            case X24(&x) { x.asm }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun1
+fn time(a: i32) -> i32 { return a + 0 }
+fn main_(a: i32) -> i32 { return a + 1 }
+fn size_t(a: i32) -> i32 { return a + 2 }
+fn int32_t(a: i32) -> i32 { return a + 3 }
+fn uint8_t(a: i32) -> i32 { return a + 4 }
+fn bool_(a: i32) -> i32 { return a + 5 }
+fn int(a: i32) -> i32 { return a + 6 }
+fn long(a: i32) -> i32 { return a + 7 }
+fn short(a: i32) -> i32 { return a + 8 }
+fn signed(a: i32) -> i32 { return a + 9 }
+fn unsigned(a: i32) -> i32 { return a + 10 }
+fn double(a: i32) -> i32 { return a + 11 }
+fn float(a: i32) -> i32 { return a + 12 }
+fn char_(a: i32) -> i32 { return a + 13 }
+fn auto(a: i32) -> i32 { return a + 14 }
+fn register(a: i32) -> i32 { return a + 15 }
+fn volatile(a: i32) -> i32 { return a + 16 }
+fn inline(a: i32) -> i32 { return a + 17 }
+fn restrict(a: i32) -> i32 { return a + 18 }
+fn typedef(a: i32) -> i32 { return a + 19 }
+fn goto(a: i32) -> i32 { return a + 20 }
+fn sizeof_(a: i32) -> i32 { return a + 21 }
+fn union_(a: i32) -> i32 { return a + 22 }
+fn extern_(a: i32) -> i32 { return a + 23 }
+fn asm(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += time(q)
+    q += main_(q)
+    q += size_t(q)
+    q += int32_t(q)
+    q += uint8_t(q)
+    q += bool_(q)
+    q += int(q)
+    q += long(q)
+    q += short(q)
+    q += signed(q)
+    q += unsigned(q)
+    q += double(q)
+    q += float(q)
+    q += char_(q)
+    q += auto(q)
+    q += register(q)
+    q += volatile(q)
+    q += inline(q)
+    q += restrict(q)
+    q += typedef(q)
+    q += goto(q)
+    q += sizeof_(q)
+    q += union_(q)
+    q += extern_(q)
+    q += asm(q)
+    println!("{}", q)
+    let fs = [time, main_, size_t, int32_t, uint8_t, bool_, int, long, short, signed, unsigned, double, float, char_, auto, register, volatile, inline, restrict, typedef, goto, sizeof_, union_, extern_, asm]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta1
+static time: Atomic<i32> = Atomic<i32>(0)
+static main_: Atomic<i32> = Atomic<i32>(1)
+static size_t: Atomic<i32> = Atomic<i32>(2)
+static int32_t: Atomic<i32> = Atomic<i32>(3)
+static uint8_t: Atomic<i32> = Atomic<i32>(4)
+static bool_: Atomic<i32> = Atomic<i32>(5)
+static int: Atomic<i32> = Atomic<i32>(6)
+static long: Atomic<i32> = Atomic<i32>(7)
+static short: Atomic<i32> = Atomic<i32>(8)
+static signed: Atomic<i32> = Atomic<i32>(9)
+static unsigned: Atomic<i32> = Atomic<i32>(10)
+static double: Atomic<i32> = Atomic<i32>(11)
+static float: Atomic<i32> = Atomic<i32>(12)
+static char_: Atomic<i32> = Atomic<i32>(13)
+static auto: Atomic<i32> = Atomic<i32>(14)
+static register: Atomic<i32> = Atomic<i32>(15)
+static volatile: Atomic<i32> = Atomic<i32>(16)
+static inline: Atomic<i32> = Atomic<i32>(17)
+static restrict: Atomic<i32> = Atomic<i32>(18)
+static typedef: Atomic<i32> = Atomic<i32>(19)
+static goto: Atomic<i32> = Atomic<i32>(20)
+static sizeof_: Atomic<i32> = Atomic<i32>(21)
+static union_: Atomic<i32> = Atomic<i32>(22)
+static extern_: Atomic<i32> = Atomic<i32>(23)
+static asm: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += time.add(1)
+    q += main_.add(1)
+    q += size_t.add(1)
+    q += int32_t.add(1)
+    q += uint8_t.add(1)
+    q += bool_.add(1)
+    q += int.add(1)
+    q += long.add(1)
+    q += short.add(1)
+    q += signed.add(1)
+    q += unsigned.add(1)
+    q += double.add(1)
+    q += float.add(1)
+    q += char_.add(1)
+    q += auto.add(1)
+    q += register.add(1)
+    q += volatile.add(1)
+    q += inline.add(1)
+    q += restrict.add(1)
+    q += typedef.add(1)
+    q += goto.add(1)
+    q += sizeof_.add(1)
+    q += union_.add(1)
+    q += extern_.add(1)
+    q += asm.add(1)
+    println!("{}", q)
+}
+
+
+//// con1
+const time: i32 = 0
+const main_: i32 = 1
+const size_t: i32 = 2
+const int32_t: i32 = 3
+const uint8_t: i32 = 4
+const bool_: i32 = 5
+const int: i32 = 6
+const long: i32 = 7
+const short: i32 = 8
+const signed: i32 = 9
+const unsigned: i32 = 10
+const double: i32 = 11
+const float: i32 = 12
+const char_: i32 = 13
+const auto: i32 = 14
+const register: i32 = 15
+const volatile: i32 = 16
+const inline: i32 = 17
+const restrict: i32 = 18
+const typedef: i32 = 19
+const goto: i32 = 20
+const sizeof_: i32 = 21
+const union_: i32 = 22
+const extern_: i32 = 23
+const asm: i32 = 24
+fn main() {
+    let mut q = 0
+    q += time
+    q += main_
+    q += size_t
+    q += int32_t
+    q += uint8_t
+    q += bool_
+    q += int
+    q += long
+    q += short
+    q += signed
+    q += unsigned
+    q += double
+    q += float
+    q += char_
+    q += auto
+    q += register
+    q += volatile
+    q += inline
+    q += restrict
+    q += typedef
+    q += goto
+    q += sizeof_
+    q += union_
+    q += extern_
+    q += asm
+    println!("{}", q)
+}
+
+
+//// typ1
+struct time { pub s: String  pub k: i32 = 0 }
+impl Drop for time { fn drop(&mut self) { k = 0 } }
+struct main_ { pub s: String  pub k: i32 = 1 }
+impl Drop for main_ { fn drop(&mut self) { k = 0 } }
+struct size_t { pub s: String  pub k: i32 = 2 }
+impl Drop for size_t { fn drop(&mut self) { k = 0 } }
+struct int32_t { pub s: String  pub k: i32 = 3 }
+impl Drop for int32_t { fn drop(&mut self) { k = 0 } }
+struct uint8_t { pub s: String  pub k: i32 = 4 }
+impl Drop for uint8_t { fn drop(&mut self) { k = 0 } }
+struct bool_ { pub s: String  pub k: i32 = 5 }
+impl Drop for bool_ { fn drop(&mut self) { k = 0 } }
+struct int { pub s: String  pub k: i32 = 6 }
+impl Drop for int { fn drop(&mut self) { k = 0 } }
+struct long { pub s: String  pub k: i32 = 7 }
+impl Drop for long { fn drop(&mut self) { k = 0 } }
+struct short { pub s: String  pub k: i32 = 8 }
+impl Drop for short { fn drop(&mut self) { k = 0 } }
+struct signed { pub s: String  pub k: i32 = 9 }
+impl Drop for signed { fn drop(&mut self) { k = 0 } }
+struct unsigned { pub s: String  pub k: i32 = 10 }
+impl Drop for unsigned { fn drop(&mut self) { k = 0 } }
+struct double { pub s: String  pub k: i32 = 11 }
+impl Drop for double { fn drop(&mut self) { k = 0 } }
+struct float { pub s: String  pub k: i32 = 12 }
+impl Drop for float { fn drop(&mut self) { k = 0 } }
+struct char_ { pub s: String  pub k: i32 = 13 }
+impl Drop for char_ { fn drop(&mut self) { k = 0 } }
+struct auto { pub s: String  pub k: i32 = 14 }
+impl Drop for auto { fn drop(&mut self) { k = 0 } }
+struct register { pub s: String  pub k: i32 = 15 }
+impl Drop for register { fn drop(&mut self) { k = 0 } }
+struct volatile { pub s: String  pub k: i32 = 16 }
+impl Drop for volatile { fn drop(&mut self) { k = 0 } }
+struct inline { pub s: String  pub k: i32 = 17 }
+impl Drop for inline { fn drop(&mut self) { k = 0 } }
+struct restrict { pub s: String  pub k: i32 = 18 }
+impl Drop for restrict { fn drop(&mut self) { k = 0 } }
+struct typedef { pub s: String  pub k: i32 = 19 }
+impl Drop for typedef { fn drop(&mut self) { k = 0 } }
+struct goto { pub s: String  pub k: i32 = 20 }
+impl Drop for goto { fn drop(&mut self) { k = 0 } }
+struct sizeof_ { pub s: String  pub k: i32 = 21 }
+impl Drop for sizeof_ { fn drop(&mut self) { k = 0 } }
+struct union_ { pub s: String  pub k: i32 = 22 }
+impl Drop for union_ { fn drop(&mut self) { k = 0 } }
+struct extern_ { pub s: String  pub k: i32 = 23 }
+impl Drop for extern_ { fn drop(&mut self) { k = 0 } }
+struct asm { pub s: String  pub k: i32 = 24 }
+impl Drop for asm { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = time{}; let y = [z, time{ k: 1 }]; let mut l = List<time>(); l.push(time{}); q += y[0].k + l[0].k }
+    { let z = main_{}; let y = [z, main_{ k: 1 }]; let mut l = List<main_>(); l.push(main_{}); q += y[0].k + l[0].k }
+    { let z = size_t{}; let y = [z, size_t{ k: 1 }]; let mut l = List<size_t>(); l.push(size_t{}); q += y[0].k + l[0].k }
+    { let z = int32_t{}; let y = [z, int32_t{ k: 1 }]; let mut l = List<int32_t>(); l.push(int32_t{}); q += y[0].k + l[0].k }
+    { let z = uint8_t{}; let y = [z, uint8_t{ k: 1 }]; let mut l = List<uint8_t>(); l.push(uint8_t{}); q += y[0].k + l[0].k }
+    { let z = bool_{}; let y = [z, bool_{ k: 1 }]; let mut l = List<bool_>(); l.push(bool_{}); q += y[0].k + l[0].k }
+    { let z = int{}; let y = [z, int{ k: 1 }]; let mut l = List<int>(); l.push(int{}); q += y[0].k + l[0].k }
+    { let z = long{}; let y = [z, long{ k: 1 }]; let mut l = List<long>(); l.push(long{}); q += y[0].k + l[0].k }
+    { let z = short{}; let y = [z, short{ k: 1 }]; let mut l = List<short>(); l.push(short{}); q += y[0].k + l[0].k }
+    { let z = signed{}; let y = [z, signed{ k: 1 }]; let mut l = List<signed>(); l.push(signed{}); q += y[0].k + l[0].k }
+    { let z = unsigned{}; let y = [z, unsigned{ k: 1 }]; let mut l = List<unsigned>(); l.push(unsigned{}); q += y[0].k + l[0].k }
+    { let z = double{}; let y = [z, double{ k: 1 }]; let mut l = List<double>(); l.push(double{}); q += y[0].k + l[0].k }
+    { let z = float{}; let y = [z, float{ k: 1 }]; let mut l = List<float>(); l.push(float{}); q += y[0].k + l[0].k }
+    { let z = char_{}; let y = [z, char_{ k: 1 }]; let mut l = List<char_>(); l.push(char_{}); q += y[0].k + l[0].k }
+    { let z = auto{}; let y = [z, auto{ k: 1 }]; let mut l = List<auto>(); l.push(auto{}); q += y[0].k + l[0].k }
+    { let z = register{}; let y = [z, register{ k: 1 }]; let mut l = List<register>(); l.push(register{}); q += y[0].k + l[0].k }
+    { let z = volatile{}; let y = [z, volatile{ k: 1 }]; let mut l = List<volatile>(); l.push(volatile{}); q += y[0].k + l[0].k }
+    { let z = inline{}; let y = [z, inline{ k: 1 }]; let mut l = List<inline>(); l.push(inline{}); q += y[0].k + l[0].k }
+    { let z = restrict{}; let y = [z, restrict{ k: 1 }]; let mut l = List<restrict>(); l.push(restrict{}); q += y[0].k + l[0].k }
+    { let z = typedef{}; let y = [z, typedef{ k: 1 }]; let mut l = List<typedef>(); l.push(typedef{}); q += y[0].k + l[0].k }
+    { let z = goto{}; let y = [z, goto{ k: 1 }]; let mut l = List<goto>(); l.push(goto{}); q += y[0].k + l[0].k }
+    { let z = sizeof_{}; let y = [z, sizeof_{ k: 1 }]; let mut l = List<sizeof_>(); l.push(sizeof_{}); q += y[0].k + l[0].k }
+    { let z = union_{}; let y = [z, union_{ k: 1 }]; let mut l = List<union_>(); l.push(union_{}); q += y[0].k + l[0].k }
+    { let z = extern_{}; let y = [z, extern_{ k: 1 }]; let mut l = List<extern_>(); l.push(extern_{}); q += y[0].k + l[0].k }
+    { let z = asm{}; let y = [z, asm{ k: 1 }]; let mut l = List<asm>(); l.push(asm{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu1
+enum E {
+    time
+    main_
+    size_t
+    int32_t
+    uint8_t
+    bool_
+    int
+    long
+    short
+    signed
+    unsigned
+    double
+    float
+    char_
+    auto
+    register
+    volatile
+    inline
+    restrict
+    typedef
+    goto
+    sizeof_
+    union_
+    extern_
+    asm
+}
+#[flags]
+enum F: u64 {
+    time = 1
+    main_ = 2
+    size_t = 4
+    int32_t = 8
+    uint8_t = 16
+    bool_ = 32
+    int = 64
+    long = 128
+    short = 256
+    signed = 512
+    unsigned = 1024
+    double = 2048
+    float = 4096
+    char_ = 8192
+    auto = 16384
+    register = 32768
+    volatile = 65536
+    inline = 131072
+    restrict = 262144
+    typedef = 524288
+    goto = 1048576
+    sizeof_ = 2097152
+    union_ = 4194304
+    extern_ = 8388608
+    asm = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn time(&self) -> i32 { return k + 0 }
+    pub fn main_(&self) -> i32 { return k + 1 }
+    pub fn size_t(&self) -> i32 { return k + 2 }
+    pub fn int32_t(&self) -> i32 { return k + 3 }
+    pub fn uint8_t(&self) -> i32 { return k + 4 }
+    pub fn bool_(&self) -> i32 { return k + 5 }
+    pub fn int(&self) -> i32 { return k + 6 }
+    pub fn long(&self) -> i32 { return k + 7 }
+    pub fn short(&self) -> i32 { return k + 8 }
+    pub fn signed(&self) -> i32 { return k + 9 }
+    pub fn unsigned(&self) -> i32 { return k + 10 }
+    pub fn double(&self) -> i32 { return k + 11 }
+    pub fn float(&self) -> i32 { return k + 12 }
+    pub fn char_(&self) -> i32 { return k + 13 }
+    pub fn auto(&self) -> i32 { return k + 14 }
+    pub fn register(&self) -> i32 { return k + 15 }
+    pub fn volatile(&self) -> i32 { return k + 16 }
+    pub fn inline(&self) -> i32 { return k + 17 }
+    pub fn restrict(&self) -> i32 { return k + 18 }
+    pub fn typedef(&self) -> i32 { return k + 19 }
+    pub fn goto(&self) -> i32 { return k + 20 }
+    pub fn sizeof_(&self) -> i32 { return k + 21 }
+    pub fn union_(&self) -> i32 { return k + 22 }
+    pub fn extern_(&self) -> i32 { return k + 23 }
+    pub fn asm(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::time as i32) + m.time()
+    q += (E::main_ as i32) + m.main_()
+    q += (E::size_t as i32) + m.size_t()
+    q += (E::int32_t as i32) + m.int32_t()
+    q += (E::uint8_t as i32) + m.uint8_t()
+    q += (E::bool_ as i32) + m.bool_()
+    q += (E::int as i32) + m.int()
+    q += (E::long as i32) + m.long()
+    q += (E::short as i32) + m.short()
+    q += (E::signed as i32) + m.signed()
+    q += (E::unsigned as i32) + m.unsigned()
+    q += (E::double as i32) + m.double()
+    q += (E::float as i32) + m.float()
+    q += (E::char_ as i32) + m.char_()
+    q += (E::auto as i32) + m.auto()
+    q += (E::register as i32) + m.register()
+    q += (E::volatile as i32) + m.volatile()
+    q += (E::inline as i32) + m.inline()
+    q += (E::restrict as i32) + m.restrict()
+    q += (E::typedef as i32) + m.typedef()
+    q += (E::goto as i32) + m.goto()
+    q += (E::sizeof_ as i32) + m.sizeof_()
+    q += (E::union_ as i32) + m.union_()
+    q += (E::extern_ as i32) + m.extern_()
+    q += (E::asm as i32) + m.asm()
+    println!("{} {}", q, (E::time).name())
+}
+
+
+//// loc2
+fn f(typeof: i32, signbit: i32, isnan: i32, NAN: i32, INFINITY: i32, printf: i32, malloc: i32, free: i32, memcpy: i32, abort: i32, exit_: i32, strlen: i32, environ: i32, dz_out: i32, dz_cap: i32, dz_c0: i32, dz_ctx: i32, dz_rt: i32, t1: i32, a1: i32, n1: i32, k1: i32, it1: i32, base1: i32, brk1: i32) -> i32 {
+    return 0 + typeof + signbit + isnan + NAN + INFINITY + printf + malloc + free + memcpy + abort + exit_ + strlen + environ + dz_out + dz_cap + dz_c0 + dz_ctx + dz_rt + t1 + a1 + n1 + k1 + it1 + base1 + brk1
+}
+fn main() {
+    let mut typeof: i32 = 0
+    let mut signbit: i32 = 1
+    let mut isnan: i32 = 2
+    let mut NAN: i32 = 3
+    let mut INFINITY: i32 = 4
+    let mut printf: i32 = 5
+    let mut malloc: i32 = 6
+    let mut free: i32 = 7
+    let mut memcpy: i32 = 8
+    let mut abort: i32 = 9
+    let mut exit_: i32 = 10
+    let mut strlen: i32 = 11
+    let mut environ: i32 = 12
+    let mut dz_out: i32 = 13
+    let mut dz_cap: i32 = 14
+    let mut dz_c0: i32 = 15
+    let mut dz_ctx: i32 = 16
+    let mut dz_rt: i32 = 17
+    let mut t1: i32 = 18
+    let mut a1: i32 = 19
+    let mut n1: i32 = 20
+    let mut k1: i32 = 21
+    let mut it1: i32 = 22
+    let mut base1: i32 = 23
+    let mut brk1: i32 = 24
+    typeof += 1
+    signbit += 1
+    isnan += 1
+    NAN += 1
+    INFINITY += 1
+    printf += 1
+    malloc += 1
+    free += 1
+    memcpy += 1
+    abort += 1
+    exit_ += 1
+    strlen += 1
+    environ += 1
+    dz_out += 1
+    dz_cap += 1
+    dz_c0 += 1
+    dz_ctx += 1
+    dz_rt += 1
+    t1 += 1
+    a1 += 1
+    n1 += 1
+    k1 += 1
+    it1 += 1
+    base1 += 1
+    brk1 += 1
+    let c = fn(q: i32) -> i32 { return q + typeof + signbit + isnan + NAN + INFINITY + printf + malloc + free + memcpy + abort + exit_ + strlen + environ + dz_out + dz_cap + dz_c0 + dz_ctx + dz_rt + t1 + a1 + n1 + k1 + it1 + base1 + brk1 }
+    println!("{} {}", c(1), f(typeof, signbit, isnan, NAN, INFINITY, printf, malloc, free, memcpy, abort, exit_, strlen, environ, dz_out, dz_cap, dz_c0, dz_ctx, dz_rt, t1, a1, n1, k1, it1, base1, brk1))
+    for typeof in 0..2 { if typeof == 5 { println!("") } }
+    for signbit in 0..2 { if signbit == 5 { println!("") } }
+    for isnan in 0..2 { if isnan == 5 { println!("") } }
+    for NAN in 0..2 { if NAN == 5 { println!("") } }
+    for INFINITY in 0..2 { if INFINITY == 5 { println!("") } }
+    for printf in 0..2 { if printf == 5 { println!("") } }
+    for malloc in 0..2 { if malloc == 5 { println!("") } }
+    for free in 0..2 { if free == 5 { println!("") } }
+    for memcpy in 0..2 { if memcpy == 5 { println!("") } }
+    for abort in 0..2 { if abort == 5 { println!("") } }
+    for exit_ in 0..2 { if exit_ == 5 { println!("") } }
+    for strlen in 0..2 { if strlen == 5 { println!("") } }
+    for environ in 0..2 { if environ == 5 { println!("") } }
+    for dz_out in 0..2 { if dz_out == 5 { println!("") } }
+    for dz_cap in 0..2 { if dz_cap == 5 { println!("") } }
+    for dz_c0 in 0..2 { if dz_c0 == 5 { println!("") } }
+    for dz_ctx in 0..2 { if dz_ctx == 5 { println!("") } }
+    for dz_rt in 0..2 { if dz_rt == 5 { println!("") } }
+    for t1 in 0..2 { if t1 == 5 { println!("") } }
+    for a1 in 0..2 { if a1 == 5 { println!("") } }
+    for n1 in 0..2 { if n1 == 5 { println!("") } }
+    for k1 in 0..2 { if k1 == 5 { println!("") } }
+    for it1 in 0..2 { if it1 == 5 { println!("") } }
+    for base1 in 0..2 { if base1 == 5 { println!("") } }
+    for brk1 in 0..2 { if brk1 == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + typeof + signbit + isnan + NAN + INFINITY + printf + malloc + free + memcpy + abort + exit_ + strlen + environ + dz_out + dz_cap + dz_c0 + dz_ctx + dz_rt + t1 + a1 + n1 + k1 + it1 + base1 + brk1; if q == 0 { println!("") } }
+}
+
+
+//// fld2
+struct S {
+    pub typeof: i32 = 0
+    pub signbit: i32 = 1
+    pub isnan: i32 = 2
+    pub NAN: i32 = 3
+    pub INFINITY: i32 = 4
+    pub printf: i32 = 5
+    pub malloc: i32 = 6
+    pub free: i32 = 7
+    pub memcpy: i32 = 8
+    pub abort: i32 = 9
+    pub exit_: i32 = 10
+    pub strlen: i32 = 11
+    pub environ: i32 = 12
+    pub dz_out: i32 = 13
+    pub dz_cap: i32 = 14
+    pub dz_c0: i32 = 15
+    pub dz_ctx: i32 = 16
+    pub dz_rt: i32 = 17
+    pub t1: i32 = 18
+    pub a1: i32 = 19
+    pub n1: i32 = 20
+    pub k1: i32 = 21
+    pub it1: i32 = 22
+    pub base1: i32 = 23
+    pub brk1: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + typeof + signbit + isnan + NAN + INFINITY + printf + malloc + free + memcpy + abort + exit_ + strlen + environ + dz_out + dz_cap + dz_c0 + dz_ctx + dz_rt + t1 + a1 + n1 + k1 + it1 + base1 + brk1 }
+}
+union U {
+    X0 { typeof: i32, k: String }
+    X1 { signbit: i32, k: String }
+    X2 { isnan: i32, k: String }
+    X3 { NAN: i32, k: String }
+    X4 { INFINITY: i32, k: String }
+    X5 { printf: i32, k: String }
+    X6 { malloc: i32, k: String }
+    X7 { free: i32, k: String }
+    X8 { memcpy: i32, k: String }
+    X9 { abort: i32, k: String }
+    X10 { exit_: i32, k: String }
+    X11 { strlen: i32, k: String }
+    X12 { environ: i32, k: String }
+    X13 { dz_out: i32, k: String }
+    X14 { dz_cap: i32, k: String }
+    X15 { dz_c0: i32, k: String }
+    X16 { dz_ctx: i32, k: String }
+    X17 { dz_rt: i32, k: String }
+    X18 { t1: i32, k: String }
+    X19 { a1: i32, k: String }
+    X20 { n1: i32, k: String }
+    X21 { k1: i32, k: String }
+    X22 { it1: i32, k: String }
+    X23 { base1: i32, k: String }
+    X24 { brk1: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ typeof: 0, k: String() }, U::X1{ signbit: 1, k: String() }, U::X2{ isnan: 2, k: String() }, U::X3{ NAN: 3, k: String() }, U::X4{ INFINITY: 4, k: String() }, U::X5{ printf: 5, k: String() }, U::X6{ malloc: 6, k: String() }, U::X7{ free: 7, k: String() }, U::X8{ memcpy: 8, k: String() }, U::X9{ abort: 9, k: String() }, U::X10{ exit_: 10, k: String() }, U::X11{ strlen: 11, k: String() }, U::X12{ environ: 12, k: String() }, U::X13{ dz_out: 13, k: String() }, U::X14{ dz_cap: 14, k: String() }, U::X15{ dz_c0: 15, k: String() }, U::X16{ dz_ctx: 16, k: String() }, U::X17{ dz_rt: 17, k: String() }, U::X18{ t1: 18, k: String() }, U::X19{ a1: 19, k: String() }, U::X20{ n1: 20, k: String() }, U::X21{ k1: 21, k: String() }, U::X22{ it1: 22, k: String() }, U::X23{ base1: 23, k: String() }, U::X24{ brk1: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.typeof }
+            case X1(&x) { x.signbit }
+            case X2(&x) { x.isnan }
+            case X3(&x) { x.NAN }
+            case X4(&x) { x.INFINITY }
+            case X5(&x) { x.printf }
+            case X6(&x) { x.malloc }
+            case X7(&x) { x.free }
+            case X8(&x) { x.memcpy }
+            case X9(&x) { x.abort }
+            case X10(&x) { x.exit_ }
+            case X11(&x) { x.strlen }
+            case X12(&x) { x.environ }
+            case X13(&x) { x.dz_out }
+            case X14(&x) { x.dz_cap }
+            case X15(&x) { x.dz_c0 }
+            case X16(&x) { x.dz_ctx }
+            case X17(&x) { x.dz_rt }
+            case X18(&x) { x.t1 }
+            case X19(&x) { x.a1 }
+            case X20(&x) { x.n1 }
+            case X21(&x) { x.k1 }
+            case X22(&x) { x.it1 }
+            case X23(&x) { x.base1 }
+            case X24(&x) { x.brk1 }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun2
+fn typeof(a: i32) -> i32 { return a + 0 }
+fn signbit(a: i32) -> i32 { return a + 1 }
+fn isnan(a: i32) -> i32 { return a + 2 }
+fn NAN(a: i32) -> i32 { return a + 3 }
+fn INFINITY(a: i32) -> i32 { return a + 4 }
+fn printf(a: i32) -> i32 { return a + 5 }
+fn malloc(a: i32) -> i32 { return a + 6 }
+fn free(a: i32) -> i32 { return a + 7 }
+fn memcpy(a: i32) -> i32 { return a + 8 }
+fn abort(a: i32) -> i32 { return a + 9 }
+fn exit_(a: i32) -> i32 { return a + 10 }
+fn strlen(a: i32) -> i32 { return a + 11 }
+fn environ(a: i32) -> i32 { return a + 12 }
+fn dz_out(a: i32) -> i32 { return a + 13 }
+fn dz_cap(a: i32) -> i32 { return a + 14 }
+fn dz_c0(a: i32) -> i32 { return a + 15 }
+fn dz_ctx(a: i32) -> i32 { return a + 16 }
+fn dz_rt(a: i32) -> i32 { return a + 17 }
+fn t1(a: i32) -> i32 { return a + 18 }
+fn a1(a: i32) -> i32 { return a + 19 }
+fn n1(a: i32) -> i32 { return a + 20 }
+fn k1(a: i32) -> i32 { return a + 21 }
+fn it1(a: i32) -> i32 { return a + 22 }
+fn base1(a: i32) -> i32 { return a + 23 }
+fn brk1(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += typeof(q)
+    q += signbit(q)
+    q += isnan(q)
+    q += NAN(q)
+    q += INFINITY(q)
+    q += printf(q)
+    q += malloc(q)
+    q += free(q)
+    q += memcpy(q)
+    q += abort(q)
+    q += exit_(q)
+    q += strlen(q)
+    q += environ(q)
+    q += dz_out(q)
+    q += dz_cap(q)
+    q += dz_c0(q)
+    q += dz_ctx(q)
+    q += dz_rt(q)
+    q += t1(q)
+    q += a1(q)
+    q += n1(q)
+    q += k1(q)
+    q += it1(q)
+    q += base1(q)
+    q += brk1(q)
+    println!("{}", q)
+    let fs = [typeof, signbit, isnan, NAN, INFINITY, printf, malloc, free, memcpy, abort, exit_, strlen, environ, dz_out, dz_cap, dz_c0, dz_ctx, dz_rt, t1, a1, n1, k1, it1, base1, brk1]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta2
+static typeof: Atomic<i32> = Atomic<i32>(0)
+static signbit: Atomic<i32> = Atomic<i32>(1)
+static isnan: Atomic<i32> = Atomic<i32>(2)
+static NAN: Atomic<i32> = Atomic<i32>(3)
+static INFINITY: Atomic<i32> = Atomic<i32>(4)
+static printf: Atomic<i32> = Atomic<i32>(5)
+static malloc: Atomic<i32> = Atomic<i32>(6)
+static free: Atomic<i32> = Atomic<i32>(7)
+static memcpy: Atomic<i32> = Atomic<i32>(8)
+static abort: Atomic<i32> = Atomic<i32>(9)
+static exit_: Atomic<i32> = Atomic<i32>(10)
+static strlen: Atomic<i32> = Atomic<i32>(11)
+static environ: Atomic<i32> = Atomic<i32>(12)
+static dz_out: Atomic<i32> = Atomic<i32>(13)
+static dz_cap: Atomic<i32> = Atomic<i32>(14)
+static dz_c0: Atomic<i32> = Atomic<i32>(15)
+static dz_ctx: Atomic<i32> = Atomic<i32>(16)
+static dz_rt: Atomic<i32> = Atomic<i32>(17)
+static t1: Atomic<i32> = Atomic<i32>(18)
+static a1: Atomic<i32> = Atomic<i32>(19)
+static n1: Atomic<i32> = Atomic<i32>(20)
+static k1: Atomic<i32> = Atomic<i32>(21)
+static it1: Atomic<i32> = Atomic<i32>(22)
+static base1: Atomic<i32> = Atomic<i32>(23)
+static brk1: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += typeof.add(1)
+    q += signbit.add(1)
+    q += isnan.add(1)
+    q += NAN.add(1)
+    q += INFINITY.add(1)
+    q += printf.add(1)
+    q += malloc.add(1)
+    q += free.add(1)
+    q += memcpy.add(1)
+    q += abort.add(1)
+    q += exit_.add(1)
+    q += strlen.add(1)
+    q += environ.add(1)
+    q += dz_out.add(1)
+    q += dz_cap.add(1)
+    q += dz_c0.add(1)
+    q += dz_ctx.add(1)
+    q += dz_rt.add(1)
+    q += t1.add(1)
+    q += a1.add(1)
+    q += n1.add(1)
+    q += k1.add(1)
+    q += it1.add(1)
+    q += base1.add(1)
+    q += brk1.add(1)
+    println!("{}", q)
+}
+
+
+//// con2
+const typeof: i32 = 0
+const signbit: i32 = 1
+const isnan: i32 = 2
+const NAN: i32 = 3
+const INFINITY: i32 = 4
+const printf: i32 = 5
+const malloc: i32 = 6
+const free: i32 = 7
+const memcpy: i32 = 8
+const abort: i32 = 9
+const exit_: i32 = 10
+const strlen: i32 = 11
+const environ: i32 = 12
+const dz_out: i32 = 13
+const dz_cap: i32 = 14
+const dz_c0: i32 = 15
+const dz_ctx: i32 = 16
+const dz_rt: i32 = 17
+const t1: i32 = 18
+const a1: i32 = 19
+const n1: i32 = 20
+const k1: i32 = 21
+const it1: i32 = 22
+const base1: i32 = 23
+const brk1: i32 = 24
+fn main() {
+    let mut q = 0
+    q += typeof
+    q += signbit
+    q += isnan
+    q += NAN
+    q += INFINITY
+    q += printf
+    q += malloc
+    q += free
+    q += memcpy
+    q += abort
+    q += exit_
+    q += strlen
+    q += environ
+    q += dz_out
+    q += dz_cap
+    q += dz_c0
+    q += dz_ctx
+    q += dz_rt
+    q += t1
+    q += a1
+    q += n1
+    q += k1
+    q += it1
+    q += base1
+    q += brk1
+    println!("{}", q)
+}
+
+
+//// typ2
+struct typeof { pub s: String  pub k: i32 = 0 }
+impl Drop for typeof { fn drop(&mut self) { k = 0 } }
+struct signbit { pub s: String  pub k: i32 = 1 }
+impl Drop for signbit { fn drop(&mut self) { k = 0 } }
+struct isnan { pub s: String  pub k: i32 = 2 }
+impl Drop for isnan { fn drop(&mut self) { k = 0 } }
+struct NAN { pub s: String  pub k: i32 = 3 }
+impl Drop for NAN { fn drop(&mut self) { k = 0 } }
+struct INFINITY { pub s: String  pub k: i32 = 4 }
+impl Drop for INFINITY { fn drop(&mut self) { k = 0 } }
+struct printf { pub s: String  pub k: i32 = 5 }
+impl Drop for printf { fn drop(&mut self) { k = 0 } }
+struct malloc { pub s: String  pub k: i32 = 6 }
+impl Drop for malloc { fn drop(&mut self) { k = 0 } }
+struct free { pub s: String  pub k: i32 = 7 }
+impl Drop for free { fn drop(&mut self) { k = 0 } }
+struct memcpy { pub s: String  pub k: i32 = 8 }
+impl Drop for memcpy { fn drop(&mut self) { k = 0 } }
+struct abort { pub s: String  pub k: i32 = 9 }
+impl Drop for abort { fn drop(&mut self) { k = 0 } }
+struct exit_ { pub s: String  pub k: i32 = 10 }
+impl Drop for exit_ { fn drop(&mut self) { k = 0 } }
+struct strlen { pub s: String  pub k: i32 = 11 }
+impl Drop for strlen { fn drop(&mut self) { k = 0 } }
+struct environ { pub s: String  pub k: i32 = 12 }
+impl Drop for environ { fn drop(&mut self) { k = 0 } }
+struct dz_out { pub s: String  pub k: i32 = 13 }
+impl Drop for dz_out { fn drop(&mut self) { k = 0 } }
+struct dz_cap { pub s: String  pub k: i32 = 14 }
+impl Drop for dz_cap { fn drop(&mut self) { k = 0 } }
+struct dz_c0 { pub s: String  pub k: i32 = 15 }
+impl Drop for dz_c0 { fn drop(&mut self) { k = 0 } }
+struct dz_ctx { pub s: String  pub k: i32 = 16 }
+impl Drop for dz_ctx { fn drop(&mut self) { k = 0 } }
+struct dz_rt { pub s: String  pub k: i32 = 17 }
+impl Drop for dz_rt { fn drop(&mut self) { k = 0 } }
+struct t1 { pub s: String  pub k: i32 = 18 }
+impl Drop for t1 { fn drop(&mut self) { k = 0 } }
+struct a1 { pub s: String  pub k: i32 = 19 }
+impl Drop for a1 { fn drop(&mut self) { k = 0 } }
+struct n1 { pub s: String  pub k: i32 = 20 }
+impl Drop for n1 { fn drop(&mut self) { k = 0 } }
+struct k1 { pub s: String  pub k: i32 = 21 }
+impl Drop for k1 { fn drop(&mut self) { k = 0 } }
+struct it1 { pub s: String  pub k: i32 = 22 }
+impl Drop for it1 { fn drop(&mut self) { k = 0 } }
+struct base1 { pub s: String  pub k: i32 = 23 }
+impl Drop for base1 { fn drop(&mut self) { k = 0 } }
+struct brk1 { pub s: String  pub k: i32 = 24 }
+impl Drop for brk1 { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = typeof{}; let y = [z, typeof{ k: 1 }]; let mut l = List<typeof>(); l.push(typeof{}); q += y[0].k + l[0].k }
+    { let z = signbit{}; let y = [z, signbit{ k: 1 }]; let mut l = List<signbit>(); l.push(signbit{}); q += y[0].k + l[0].k }
+    { let z = isnan{}; let y = [z, isnan{ k: 1 }]; let mut l = List<isnan>(); l.push(isnan{}); q += y[0].k + l[0].k }
+    { let z = NAN{}; let y = [z, NAN{ k: 1 }]; let mut l = List<NAN>(); l.push(NAN{}); q += y[0].k + l[0].k }
+    { let z = INFINITY{}; let y = [z, INFINITY{ k: 1 }]; let mut l = List<INFINITY>(); l.push(INFINITY{}); q += y[0].k + l[0].k }
+    { let z = printf{}; let y = [z, printf{ k: 1 }]; let mut l = List<printf>(); l.push(printf{}); q += y[0].k + l[0].k }
+    { let z = malloc{}; let y = [z, malloc{ k: 1 }]; let mut l = List<malloc>(); l.push(malloc{}); q += y[0].k + l[0].k }
+    { let z = free{}; let y = [z, free{ k: 1 }]; let mut l = List<free>(); l.push(free{}); q += y[0].k + l[0].k }
+    { let z = memcpy{}; let y = [z, memcpy{ k: 1 }]; let mut l = List<memcpy>(); l.push(memcpy{}); q += y[0].k + l[0].k }
+    { let z = abort{}; let y = [z, abort{ k: 1 }]; let mut l = List<abort>(); l.push(abort{}); q += y[0].k + l[0].k }
+    { let z = exit_{}; let y = [z, exit_{ k: 1 }]; let mut l = List<exit_>(); l.push(exit_{}); q += y[0].k + l[0].k }
+    { let z = strlen{}; let y = [z, strlen{ k: 1 }]; let mut l = List<strlen>(); l.push(strlen{}); q += y[0].k + l[0].k }
+    { let z = environ{}; let y = [z, environ{ k: 1 }]; let mut l = List<environ>(); l.push(environ{}); q += y[0].k + l[0].k }
+    { let z = dz_out{}; let y = [z, dz_out{ k: 1 }]; let mut l = List<dz_out>(); l.push(dz_out{}); q += y[0].k + l[0].k }
+    { let z = dz_cap{}; let y = [z, dz_cap{ k: 1 }]; let mut l = List<dz_cap>(); l.push(dz_cap{}); q += y[0].k + l[0].k }
+    { let z = dz_c0{}; let y = [z, dz_c0{ k: 1 }]; let mut l = List<dz_c0>(); l.push(dz_c0{}); q += y[0].k + l[0].k }
+    { let z = dz_ctx{}; let y = [z, dz_ctx{ k: 1 }]; let mut l = List<dz_ctx>(); l.push(dz_ctx{}); q += y[0].k + l[0].k }
+    { let z = dz_rt{}; let y = [z, dz_rt{ k: 1 }]; let mut l = List<dz_rt>(); l.push(dz_rt{}); q += y[0].k + l[0].k }
+    { let z = t1{}; let y = [z, t1{ k: 1 }]; let mut l = List<t1>(); l.push(t1{}); q += y[0].k + l[0].k }
+    { let z = a1{}; let y = [z, a1{ k: 1 }]; let mut l = List<a1>(); l.push(a1{}); q += y[0].k + l[0].k }
+    { let z = n1{}; let y = [z, n1{ k: 1 }]; let mut l = List<n1>(); l.push(n1{}); q += y[0].k + l[0].k }
+    { let z = k1{}; let y = [z, k1{ k: 1 }]; let mut l = List<k1>(); l.push(k1{}); q += y[0].k + l[0].k }
+    { let z = it1{}; let y = [z, it1{ k: 1 }]; let mut l = List<it1>(); l.push(it1{}); q += y[0].k + l[0].k }
+    { let z = base1{}; let y = [z, base1{ k: 1 }]; let mut l = List<base1>(); l.push(base1{}); q += y[0].k + l[0].k }
+    { let z = brk1{}; let y = [z, brk1{ k: 1 }]; let mut l = List<brk1>(); l.push(brk1{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu2
+enum E {
+    typeof
+    signbit
+    isnan
+    NAN
+    INFINITY
+    printf
+    malloc
+    free
+    memcpy
+    abort
+    exit_
+    strlen
+    environ
+    dz_out
+    dz_cap
+    dz_c0
+    dz_ctx
+    dz_rt
+    t1
+    a1
+    n1
+    k1
+    it1
+    base1
+    brk1
+}
+#[flags]
+enum F: u64 {
+    typeof = 1
+    signbit = 2
+    isnan = 4
+    NAN = 8
+    INFINITY = 16
+    printf = 32
+    malloc = 64
+    free = 128
+    memcpy = 256
+    abort = 512
+    exit_ = 1024
+    strlen = 2048
+    environ = 4096
+    dz_out = 8192
+    dz_cap = 16384
+    dz_c0 = 32768
+    dz_ctx = 65536
+    dz_rt = 131072
+    t1 = 262144
+    a1 = 524288
+    n1 = 1048576
+    k1 = 2097152
+    it1 = 4194304
+    base1 = 8388608
+    brk1 = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn typeof(&self) -> i32 { return k + 0 }
+    pub fn signbit(&self) -> i32 { return k + 1 }
+    pub fn isnan(&self) -> i32 { return k + 2 }
+    pub fn NAN(&self) -> i32 { return k + 3 }
+    pub fn INFINITY(&self) -> i32 { return k + 4 }
+    pub fn printf(&self) -> i32 { return k + 5 }
+    pub fn malloc(&self) -> i32 { return k + 6 }
+    pub fn free(&self) -> i32 { return k + 7 }
+    pub fn memcpy(&self) -> i32 { return k + 8 }
+    pub fn abort(&self) -> i32 { return k + 9 }
+    pub fn exit_(&self) -> i32 { return k + 10 }
+    pub fn strlen(&self) -> i32 { return k + 11 }
+    pub fn environ(&self) -> i32 { return k + 12 }
+    pub fn dz_out(&self) -> i32 { return k + 13 }
+    pub fn dz_cap(&self) -> i32 { return k + 14 }
+    pub fn dz_c0(&self) -> i32 { return k + 15 }
+    pub fn dz_ctx(&self) -> i32 { return k + 16 }
+    pub fn dz_rt(&self) -> i32 { return k + 17 }
+    pub fn t1(&self) -> i32 { return k + 18 }
+    pub fn a1(&self) -> i32 { return k + 19 }
+    pub fn n1(&self) -> i32 { return k + 20 }
+    pub fn k1(&self) -> i32 { return k + 21 }
+    pub fn it1(&self) -> i32 { return k + 22 }
+    pub fn base1(&self) -> i32 { return k + 23 }
+    pub fn brk1(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::typeof as i32) + m.typeof()
+    q += (E::signbit as i32) + m.signbit()
+    q += (E::isnan as i32) + m.isnan()
+    q += (E::NAN as i32) + m.NAN()
+    q += (E::INFINITY as i32) + m.INFINITY()
+    q += (E::printf as i32) + m.printf()
+    q += (E::malloc as i32) + m.malloc()
+    q += (E::free as i32) + m.free()
+    q += (E::memcpy as i32) + m.memcpy()
+    q += (E::abort as i32) + m.abort()
+    q += (E::exit_ as i32) + m.exit_()
+    q += (E::strlen as i32) + m.strlen()
+    q += (E::environ as i32) + m.environ()
+    q += (E::dz_out as i32) + m.dz_out()
+    q += (E::dz_cap as i32) + m.dz_cap()
+    q += (E::dz_c0 as i32) + m.dz_c0()
+    q += (E::dz_ctx as i32) + m.dz_ctx()
+    q += (E::dz_rt as i32) + m.dz_rt()
+    q += (E::t1 as i32) + m.t1()
+    q += (E::a1 as i32) + m.a1()
+    q += (E::n1 as i32) + m.n1()
+    q += (E::k1 as i32) + m.k1()
+    q += (E::it1 as i32) + m.it1()
+    q += (E::base1 as i32) + m.base1()
+    q += (E::brk1 as i32) + m.brk1()
+    println!("{} {}", q, (E::typeof).name())
+}
+
+
+//// loc3
+fn f(cont1: i32, go1: i32, cap1: i32, p1: i32, r1: i32, s1: i32, lit1: i32, out: i32, tag: i32, u: i32, v: i32, v0: i32, v1: i32, data: i32, len: i32, ptr: i32, items: i32, start: i32, end: i32, inclusive: i32, _Bool: i32, _Atomic: i32, __func__: i32, __LINE__: i32, _start_: i32) -> i32 {
+    return 0 + cont1 + go1 + cap1 + p1 + r1 + s1 + lit1 + out + tag + u + v + v0 + v1 + data + len + ptr + items + start + end + inclusive + _Bool + _Atomic + __func__ + __LINE__ + _start_
+}
+fn main() {
+    let mut cont1: i32 = 0
+    let mut go1: i32 = 1
+    let mut cap1: i32 = 2
+    let mut p1: i32 = 3
+    let mut r1: i32 = 4
+    let mut s1: i32 = 5
+    let mut lit1: i32 = 6
+    let mut out: i32 = 7
+    let mut tag: i32 = 8
+    let mut u: i32 = 9
+    let mut v: i32 = 10
+    let mut v0: i32 = 11
+    let mut v1: i32 = 12
+    let mut data: i32 = 13
+    let mut len: i32 = 14
+    let mut ptr: i32 = 15
+    let mut items: i32 = 16
+    let mut start: i32 = 17
+    let mut end: i32 = 18
+    let mut inclusive: i32 = 19
+    let mut _Bool: i32 = 20
+    let mut _Atomic: i32 = 21
+    let mut __func__: i32 = 22
+    let mut __LINE__: i32 = 23
+    let mut _start_: i32 = 24
+    cont1 += 1
+    go1 += 1
+    cap1 += 1
+    p1 += 1
+    r1 += 1
+    s1 += 1
+    lit1 += 1
+    out += 1
+    tag += 1
+    u += 1
+    v += 1
+    v0 += 1
+    v1 += 1
+    data += 1
+    len += 1
+    ptr += 1
+    items += 1
+    start += 1
+    end += 1
+    inclusive += 1
+    _Bool += 1
+    _Atomic += 1
+    __func__ += 1
+    __LINE__ += 1
+    _start_ += 1
+    let c = fn(q: i32) -> i32 { return q + cont1 + go1 + cap1 + p1 + r1 + s1 + lit1 + out + tag + u + v + v0 + v1 + data + len + ptr + items + start + end + inclusive + _Bool + _Atomic + __func__ + __LINE__ + _start_ }
+    println!("{} {}", c(1), f(cont1, go1, cap1, p1, r1, s1, lit1, out, tag, u, v, v0, v1, data, len, ptr, items, start, end, inclusive, _Bool, _Atomic, __func__, __LINE__, _start_))
+    for cont1 in 0..2 { if cont1 == 5 { println!("") } }
+    for go1 in 0..2 { if go1 == 5 { println!("") } }
+    for cap1 in 0..2 { if cap1 == 5 { println!("") } }
+    for p1 in 0..2 { if p1 == 5 { println!("") } }
+    for r1 in 0..2 { if r1 == 5 { println!("") } }
+    for s1 in 0..2 { if s1 == 5 { println!("") } }
+    for lit1 in 0..2 { if lit1 == 5 { println!("") } }
+    for out in 0..2 { if out == 5 { println!("") } }
+    for tag in 0..2 { if tag == 5 { println!("") } }
+    for u in 0..2 { if u == 5 { println!("") } }
+    for v in 0..2 { if v == 5 { println!("") } }
+    for v0 in 0..2 { if v0 == 5 { println!("") } }
+    for v1 in 0..2 { if v1 == 5 { println!("") } }
+    for data in 0..2 { if data == 5 { println!("") } }
+    for len in 0..2 { if len == 5 { println!("") } }
+    for ptr in 0..2 { if ptr == 5 { println!("") } }
+    for items in 0..2 { if items == 5 { println!("") } }
+    for start in 0..2 { if start == 5 { println!("") } }
+    for end in 0..2 { if end == 5 { println!("") } }
+    for inclusive in 0..2 { if inclusive == 5 { println!("") } }
+    for _Bool in 0..2 { if _Bool == 5 { println!("") } }
+    for _Atomic in 0..2 { if _Atomic == 5 { println!("") } }
+    for __func__ in 0..2 { if __func__ == 5 { println!("") } }
+    for __LINE__ in 0..2 { if __LINE__ == 5 { println!("") } }
+    for _start_ in 0..2 { if _start_ == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + cont1 + go1 + cap1 + p1 + r1 + s1 + lit1 + out + tag + u + v + v0 + v1 + data + len + ptr + items + start + end + inclusive + _Bool + _Atomic + __func__ + __LINE__ + _start_; if q == 0 { println!("") } }
+}
+
+
+//// fld3
+struct S {
+    pub cont1: i32 = 0
+    pub go1: i32 = 1
+    pub cap1: i32 = 2
+    pub p1: i32 = 3
+    pub r1: i32 = 4
+    pub s1: i32 = 5
+    pub lit1: i32 = 6
+    pub out: i32 = 7
+    pub tag: i32 = 8
+    pub u: i32 = 9
+    pub v: i32 = 10
+    pub v0: i32 = 11
+    pub v1: i32 = 12
+    pub data: i32 = 13
+    pub len: i32 = 14
+    pub ptr: i32 = 15
+    pub items: i32 = 16
+    pub start: i32 = 17
+    pub end: i32 = 18
+    pub inclusive: i32 = 19
+    pub _Bool: i32 = 20
+    pub _Atomic: i32 = 21
+    pub __func__: i32 = 22
+    pub __LINE__: i32 = 23
+    pub _start_: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + cont1 + go1 + cap1 + p1 + r1 + s1 + lit1 + out + tag + u + v + v0 + v1 + data + len + ptr + items + start + end + inclusive + _Bool + _Atomic + __func__ + __LINE__ + _start_ }
+}
+union U {
+    X0 { cont1: i32, k: String }
+    X1 { go1: i32, k: String }
+    X2 { cap1: i32, k: String }
+    X3 { p1: i32, k: String }
+    X4 { r1: i32, k: String }
+    X5 { s1: i32, k: String }
+    X6 { lit1: i32, k: String }
+    X7 { out: i32, k: String }
+    X8 { tag: i32, k: String }
+    X9 { u: i32, k: String }
+    X10 { v: i32, k: String }
+    X11 { v0: i32, k: String }
+    X12 { v1: i32, k: String }
+    X13 { data: i32, k: String }
+    X14 { len: i32, k: String }
+    X15 { ptr: i32, k: String }
+    X16 { items: i32, k: String }
+    X17 { start: i32, k: String }
+    X18 { end: i32, k: String }
+    X19 { inclusive: i32, k: String }
+    X20 { _Bool: i32, k: String }
+    X21 { _Atomic: i32, k: String }
+    X22 { __func__: i32, k: String }
+    X23 { __LINE__: i32, k: String }
+    X24 { _start_: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ cont1: 0, k: String() }, U::X1{ go1: 1, k: String() }, U::X2{ cap1: 2, k: String() }, U::X3{ p1: 3, k: String() }, U::X4{ r1: 4, k: String() }, U::X5{ s1: 5, k: String() }, U::X6{ lit1: 6, k: String() }, U::X7{ out: 7, k: String() }, U::X8{ tag: 8, k: String() }, U::X9{ u: 9, k: String() }, U::X10{ v: 10, k: String() }, U::X11{ v0: 11, k: String() }, U::X12{ v1: 12, k: String() }, U::X13{ data: 13, k: String() }, U::X14{ len: 14, k: String() }, U::X15{ ptr: 15, k: String() }, U::X16{ items: 16, k: String() }, U::X17{ start: 17, k: String() }, U::X18{ end: 18, k: String() }, U::X19{ inclusive: 19, k: String() }, U::X20{ _Bool: 20, k: String() }, U::X21{ _Atomic: 21, k: String() }, U::X22{ __func__: 22, k: String() }, U::X23{ __LINE__: 23, k: String() }, U::X24{ _start_: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.cont1 }
+            case X1(&x) { x.go1 }
+            case X2(&x) { x.cap1 }
+            case X3(&x) { x.p1 }
+            case X4(&x) { x.r1 }
+            case X5(&x) { x.s1 }
+            case X6(&x) { x.lit1 }
+            case X7(&x) { x.out }
+            case X8(&x) { x.tag }
+            case X9(&x) { x.u }
+            case X10(&x) { x.v }
+            case X11(&x) { x.v0 }
+            case X12(&x) { x.v1 }
+            case X13(&x) { x.data }
+            case X14(&x) { x.len }
+            case X15(&x) { x.ptr }
+            case X16(&x) { x.items }
+            case X17(&x) { x.start }
+            case X18(&x) { x.end }
+            case X19(&x) { x.inclusive }
+            case X20(&x) { x._Bool }
+            case X21(&x) { x._Atomic }
+            case X22(&x) { x.__func__ }
+            case X23(&x) { x.__LINE__ }
+            case X24(&x) { x._start_ }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun3
+fn cont1(a: i32) -> i32 { return a + 0 }
+fn go1(a: i32) -> i32 { return a + 1 }
+fn cap1(a: i32) -> i32 { return a + 2 }
+fn p1(a: i32) -> i32 { return a + 3 }
+fn r1(a: i32) -> i32 { return a + 4 }
+fn s1(a: i32) -> i32 { return a + 5 }
+fn lit1(a: i32) -> i32 { return a + 6 }
+fn out(a: i32) -> i32 { return a + 7 }
+fn tag(a: i32) -> i32 { return a + 8 }
+fn u(a: i32) -> i32 { return a + 9 }
+fn v(a: i32) -> i32 { return a + 10 }
+fn v0(a: i32) -> i32 { return a + 11 }
+fn v1(a: i32) -> i32 { return a + 12 }
+fn data(a: i32) -> i32 { return a + 13 }
+fn len(a: i32) -> i32 { return a + 14 }
+fn ptr(a: i32) -> i32 { return a + 15 }
+fn items(a: i32) -> i32 { return a + 16 }
+fn start(a: i32) -> i32 { return a + 17 }
+fn end(a: i32) -> i32 { return a + 18 }
+fn inclusive(a: i32) -> i32 { return a + 19 }
+fn _Bool(a: i32) -> i32 { return a + 20 }
+fn _Atomic(a: i32) -> i32 { return a + 21 }
+fn __func__(a: i32) -> i32 { return a + 22 }
+fn __LINE__(a: i32) -> i32 { return a + 23 }
+fn _start_(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += cont1(q)
+    q += go1(q)
+    q += cap1(q)
+    q += p1(q)
+    q += r1(q)
+    q += s1(q)
+    q += lit1(q)
+    q += out(q)
+    q += tag(q)
+    q += u(q)
+    q += v(q)
+    q += v0(q)
+    q += v1(q)
+    q += data(q)
+    q += len(q)
+    q += ptr(q)
+    q += items(q)
+    q += start(q)
+    q += end(q)
+    q += inclusive(q)
+    q += _Bool(q)
+    q += _Atomic(q)
+    q += __func__(q)
+    q += __LINE__(q)
+    q += _start_(q)
+    println!("{}", q)
+    let fs = [cont1, go1, cap1, p1, r1, s1, lit1, out, tag, u, v, v0, v1, data, len, ptr, items, start, end, inclusive, _Bool, _Atomic, __func__, __LINE__, _start_]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta3
+static cont1: Atomic<i32> = Atomic<i32>(0)
+static go1: Atomic<i32> = Atomic<i32>(1)
+static cap1: Atomic<i32> = Atomic<i32>(2)
+static p1: Atomic<i32> = Atomic<i32>(3)
+static r1: Atomic<i32> = Atomic<i32>(4)
+static s1: Atomic<i32> = Atomic<i32>(5)
+static lit1: Atomic<i32> = Atomic<i32>(6)
+static out: Atomic<i32> = Atomic<i32>(7)
+static tag: Atomic<i32> = Atomic<i32>(8)
+static u: Atomic<i32> = Atomic<i32>(9)
+static v: Atomic<i32> = Atomic<i32>(10)
+static v0: Atomic<i32> = Atomic<i32>(11)
+static v1: Atomic<i32> = Atomic<i32>(12)
+static data: Atomic<i32> = Atomic<i32>(13)
+static len: Atomic<i32> = Atomic<i32>(14)
+static ptr: Atomic<i32> = Atomic<i32>(15)
+static items: Atomic<i32> = Atomic<i32>(16)
+static start: Atomic<i32> = Atomic<i32>(17)
+static end: Atomic<i32> = Atomic<i32>(18)
+static inclusive: Atomic<i32> = Atomic<i32>(19)
+static _Bool: Atomic<i32> = Atomic<i32>(20)
+static _Atomic: Atomic<i32> = Atomic<i32>(21)
+static __func__: Atomic<i32> = Atomic<i32>(22)
+static __LINE__: Atomic<i32> = Atomic<i32>(23)
+static _start_: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += cont1.add(1)
+    q += go1.add(1)
+    q += cap1.add(1)
+    q += p1.add(1)
+    q += r1.add(1)
+    q += s1.add(1)
+    q += lit1.add(1)
+    q += out.add(1)
+    q += tag.add(1)
+    q += u.add(1)
+    q += v.add(1)
+    q += v0.add(1)
+    q += v1.add(1)
+    q += data.add(1)
+    q += len.add(1)
+    q += ptr.add(1)
+    q += items.add(1)
+    q += start.add(1)
+    q += end.add(1)
+    q += inclusive.add(1)
+    q += _Bool.add(1)
+    q += _Atomic.add(1)
+    q += __func__.add(1)
+    q += __LINE__.add(1)
+    q += _start_.add(1)
+    println!("{}", q)
+}
+
+
+//// con3
+const cont1: i32 = 0
+const go1: i32 = 1
+const cap1: i32 = 2
+const p1: i32 = 3
+const r1: i32 = 4
+const s1: i32 = 5
+const lit1: i32 = 6
+const out: i32 = 7
+const tag: i32 = 8
+const u: i32 = 9
+const v: i32 = 10
+const v0: i32 = 11
+const v1: i32 = 12
+const data: i32 = 13
+const len: i32 = 14
+const ptr: i32 = 15
+const items: i32 = 16
+const start: i32 = 17
+const end: i32 = 18
+const inclusive: i32 = 19
+const _Bool: i32 = 20
+const _Atomic: i32 = 21
+const __func__: i32 = 22
+const __LINE__: i32 = 23
+const _start_: i32 = 24
+fn main() {
+    let mut q = 0
+    q += cont1
+    q += go1
+    q += cap1
+    q += p1
+    q += r1
+    q += s1
+    q += lit1
+    q += out
+    q += tag
+    q += u
+    q += v
+    q += v0
+    q += v1
+    q += data
+    q += len
+    q += ptr
+    q += items
+    q += start
+    q += end
+    q += inclusive
+    q += _Bool
+    q += _Atomic
+    q += __func__
+    q += __LINE__
+    q += _start_
+    println!("{}", q)
+}
+
+
+//// typ3
+struct cont1 { pub s: String  pub k: i32 = 0 }
+impl Drop for cont1 { fn drop(&mut self) { k = 0 } }
+struct go1 { pub s: String  pub k: i32 = 1 }
+impl Drop for go1 { fn drop(&mut self) { k = 0 } }
+struct cap1 { pub s: String  pub k: i32 = 2 }
+impl Drop for cap1 { fn drop(&mut self) { k = 0 } }
+struct p1 { pub s: String  pub k: i32 = 3 }
+impl Drop for p1 { fn drop(&mut self) { k = 0 } }
+struct r1 { pub s: String  pub k: i32 = 4 }
+impl Drop for r1 { fn drop(&mut self) { k = 0 } }
+struct s1 { pub s: String  pub k: i32 = 5 }
+impl Drop for s1 { fn drop(&mut self) { k = 0 } }
+struct lit1 { pub s: String  pub k: i32 = 6 }
+impl Drop for lit1 { fn drop(&mut self) { k = 0 } }
+struct out { pub s: String  pub k: i32 = 7 }
+impl Drop for out { fn drop(&mut self) { k = 0 } }
+struct tag { pub s: String  pub k: i32 = 8 }
+impl Drop for tag { fn drop(&mut self) { k = 0 } }
+struct u { pub s: String  pub k: i32 = 9 }
+impl Drop for u { fn drop(&mut self) { k = 0 } }
+struct v { pub s: String  pub k: i32 = 10 }
+impl Drop for v { fn drop(&mut self) { k = 0 } }
+struct v0 { pub s: String  pub k: i32 = 11 }
+impl Drop for v0 { fn drop(&mut self) { k = 0 } }
+struct v1 { pub s: String  pub k: i32 = 12 }
+impl Drop for v1 { fn drop(&mut self) { k = 0 } }
+struct data { pub s: String  pub k: i32 = 13 }
+impl Drop for data { fn drop(&mut self) { k = 0 } }
+struct len { pub s: String  pub k: i32 = 14 }
+impl Drop for len { fn drop(&mut self) { k = 0 } }
+struct ptr { pub s: String  pub k: i32 = 15 }
+impl Drop for ptr { fn drop(&mut self) { k = 0 } }
+struct items { pub s: String  pub k: i32 = 16 }
+impl Drop for items { fn drop(&mut self) { k = 0 } }
+struct start { pub s: String  pub k: i32 = 17 }
+impl Drop for start { fn drop(&mut self) { k = 0 } }
+struct end { pub s: String  pub k: i32 = 18 }
+impl Drop for end { fn drop(&mut self) { k = 0 } }
+struct inclusive { pub s: String  pub k: i32 = 19 }
+impl Drop for inclusive { fn drop(&mut self) { k = 0 } }
+struct _Bool { pub s: String  pub k: i32 = 20 }
+impl Drop for _Bool { fn drop(&mut self) { k = 0 } }
+struct _Atomic { pub s: String  pub k: i32 = 21 }
+impl Drop for _Atomic { fn drop(&mut self) { k = 0 } }
+struct __func__ { pub s: String  pub k: i32 = 22 }
+impl Drop for __func__ { fn drop(&mut self) { k = 0 } }
+struct __LINE__ { pub s: String  pub k: i32 = 23 }
+impl Drop for __LINE__ { fn drop(&mut self) { k = 0 } }
+struct _start_ { pub s: String  pub k: i32 = 24 }
+impl Drop for _start_ { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = cont1{}; let y = [z, cont1{ k: 1 }]; let mut l = List<cont1>(); l.push(cont1{}); q += y[0].k + l[0].k }
+    { let z = go1{}; let y = [z, go1{ k: 1 }]; let mut l = List<go1>(); l.push(go1{}); q += y[0].k + l[0].k }
+    { let z = cap1{}; let y = [z, cap1{ k: 1 }]; let mut l = List<cap1>(); l.push(cap1{}); q += y[0].k + l[0].k }
+    { let z = p1{}; let y = [z, p1{ k: 1 }]; let mut l = List<p1>(); l.push(p1{}); q += y[0].k + l[0].k }
+    { let z = r1{}; let y = [z, r1{ k: 1 }]; let mut l = List<r1>(); l.push(r1{}); q += y[0].k + l[0].k }
+    { let z = s1{}; let y = [z, s1{ k: 1 }]; let mut l = List<s1>(); l.push(s1{}); q += y[0].k + l[0].k }
+    { let z = lit1{}; let y = [z, lit1{ k: 1 }]; let mut l = List<lit1>(); l.push(lit1{}); q += y[0].k + l[0].k }
+    { let z = out{}; let y = [z, out{ k: 1 }]; let mut l = List<out>(); l.push(out{}); q += y[0].k + l[0].k }
+    { let z = tag{}; let y = [z, tag{ k: 1 }]; let mut l = List<tag>(); l.push(tag{}); q += y[0].k + l[0].k }
+    { let z = u{}; let y = [z, u{ k: 1 }]; let mut l = List<u>(); l.push(u{}); q += y[0].k + l[0].k }
+    { let z = v{}; let y = [z, v{ k: 1 }]; let mut l = List<v>(); l.push(v{}); q += y[0].k + l[0].k }
+    { let z = v0{}; let y = [z, v0{ k: 1 }]; let mut l = List<v0>(); l.push(v0{}); q += y[0].k + l[0].k }
+    { let z = v1{}; let y = [z, v1{ k: 1 }]; let mut l = List<v1>(); l.push(v1{}); q += y[0].k + l[0].k }
+    { let z = data{}; let y = [z, data{ k: 1 }]; let mut l = List<data>(); l.push(data{}); q += y[0].k + l[0].k }
+    { let z = len{}; let y = [z, len{ k: 1 }]; let mut l = List<len>(); l.push(len{}); q += y[0].k + l[0].k }
+    { let z = ptr{}; let y = [z, ptr{ k: 1 }]; let mut l = List<ptr>(); l.push(ptr{}); q += y[0].k + l[0].k }
+    { let z = items{}; let y = [z, items{ k: 1 }]; let mut l = List<items>(); l.push(items{}); q += y[0].k + l[0].k }
+    { let z = start{}; let y = [z, start{ k: 1 }]; let mut l = List<start>(); l.push(start{}); q += y[0].k + l[0].k }
+    { let z = end{}; let y = [z, end{ k: 1 }]; let mut l = List<end>(); l.push(end{}); q += y[0].k + l[0].k }
+    { let z = inclusive{}; let y = [z, inclusive{ k: 1 }]; let mut l = List<inclusive>(); l.push(inclusive{}); q += y[0].k + l[0].k }
+    { let z = _Bool{}; let y = [z, _Bool{ k: 1 }]; let mut l = List<_Bool>(); l.push(_Bool{}); q += y[0].k + l[0].k }
+    { let z = _Atomic{}; let y = [z, _Atomic{ k: 1 }]; let mut l = List<_Atomic>(); l.push(_Atomic{}); q += y[0].k + l[0].k }
+    { let z = __func__{}; let y = [z, __func__{ k: 1 }]; let mut l = List<__func__>(); l.push(__func__{}); q += y[0].k + l[0].k }
+    { let z = __LINE__{}; let y = [z, __LINE__{ k: 1 }]; let mut l = List<__LINE__>(); l.push(__LINE__{}); q += y[0].k + l[0].k }
+    { let z = _start_{}; let y = [z, _start_{ k: 1 }]; let mut l = List<_start_>(); l.push(_start_{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu3
+enum E {
+    cont1
+    go1
+    cap1
+    p1
+    r1
+    s1
+    lit1
+    out
+    tag
+    u
+    v
+    v0
+    v1
+    data
+    len
+    ptr
+    items
+    start
+    end
+    inclusive
+    _Bool
+    _Atomic
+    __func__
+    __LINE__
+    _start_
+}
+#[flags]
+enum F: u64 {
+    cont1 = 1
+    go1 = 2
+    cap1 = 4
+    p1 = 8
+    r1 = 16
+    s1 = 32
+    lit1 = 64
+    out = 128
+    tag = 256
+    u = 512
+    v = 1024
+    v0 = 2048
+    v1 = 4096
+    data = 8192
+    len = 16384
+    ptr = 32768
+    items = 65536
+    start = 131072
+    end = 262144
+    inclusive = 524288
+    _Bool = 1048576
+    _Atomic = 2097152
+    __func__ = 4194304
+    __LINE__ = 8388608
+    _start_ = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn cont1(&self) -> i32 { return k + 0 }
+    pub fn go1(&self) -> i32 { return k + 1 }
+    pub fn cap1(&self) -> i32 { return k + 2 }
+    pub fn p1(&self) -> i32 { return k + 3 }
+    pub fn r1(&self) -> i32 { return k + 4 }
+    pub fn s1(&self) -> i32 { return k + 5 }
+    pub fn lit1(&self) -> i32 { return k + 6 }
+    pub fn out(&self) -> i32 { return k + 7 }
+    pub fn tag(&self) -> i32 { return k + 8 }
+    pub fn u(&self) -> i32 { return k + 9 }
+    pub fn v(&self) -> i32 { return k + 10 }
+    pub fn v0(&self) -> i32 { return k + 11 }
+    pub fn v1(&self) -> i32 { return k + 12 }
+    pub fn data(&self) -> i32 { return k + 13 }
+    pub fn len(&self) -> i32 { return k + 14 }
+    pub fn ptr(&self) -> i32 { return k + 15 }
+    pub fn items(&self) -> i32 { return k + 16 }
+    pub fn start(&self) -> i32 { return k + 17 }
+    pub fn end(&self) -> i32 { return k + 18 }
+    pub fn inclusive(&self) -> i32 { return k + 19 }
+    pub fn _Bool(&self) -> i32 { return k + 20 }
+    pub fn _Atomic(&self) -> i32 { return k + 21 }
+    pub fn __func__(&self) -> i32 { return k + 22 }
+    pub fn __LINE__(&self) -> i32 { return k + 23 }
+    pub fn _start_(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::cont1 as i32) + m.cont1()
+    q += (E::go1 as i32) + m.go1()
+    q += (E::cap1 as i32) + m.cap1()
+    q += (E::p1 as i32) + m.p1()
+    q += (E::r1 as i32) + m.r1()
+    q += (E::s1 as i32) + m.s1()
+    q += (E::lit1 as i32) + m.lit1()
+    q += (E::out as i32) + m.out()
+    q += (E::tag as i32) + m.tag()
+    q += (E::u as i32) + m.u()
+    q += (E::v as i32) + m.v()
+    q += (E::v0 as i32) + m.v0()
+    q += (E::v1 as i32) + m.v1()
+    q += (E::data as i32) + m.data()
+    q += (E::len as i32) + m.len()
+    q += (E::ptr as i32) + m.ptr()
+    q += (E::items as i32) + m.items()
+    q += (E::start as i32) + m.start()
+    q += (E::end as i32) + m.end()
+    q += (E::inclusive as i32) + m.inclusive()
+    q += (E::_Bool as i32) + m._Bool()
+    q += (E::_Atomic as i32) + m._Atomic()
+    q += (E::__func__ as i32) + m.__func__()
+    q += (E::__LINE__ as i32) + m.__LINE__()
+    q += (E::_start_ as i32) + m._start_()
+    println!("{} {}", q, (E::cont1).name())
+}
+
+
+//// loc4
+fn f(DZ_REGION: i32, DZ_OPTIMIZE: i32, DZ_UNREACHABLE: i32, dz_panic: i32, dz_drop: i32, dz_vt: i32, _dz_x: i32, dz_t: i32, dz_self: i32, self_: i32, this: i32, WIN32: i32, _WIN32: i32, CALLBACK: i32, TRUE: i32, FALSE: i32, BOOL: i32, VOID: i32, CONST: i32, STRICT: i32, Rectangle: i32, Polygon: i32, GetMessage: i32, CreateWindow: i32, LoadImage: i32) -> i32 {
+    return 0 + DZ_REGION + DZ_OPTIMIZE + DZ_UNREACHABLE + dz_panic + dz_drop + dz_vt + _dz_x + dz_t + dz_self + self_ + this + WIN32 + _WIN32 + CALLBACK + TRUE + FALSE + BOOL + VOID + CONST + STRICT + Rectangle + Polygon + GetMessage + CreateWindow + LoadImage
+}
+fn main() {
+    let mut DZ_REGION: i32 = 0
+    let mut DZ_OPTIMIZE: i32 = 1
+    let mut DZ_UNREACHABLE: i32 = 2
+    let mut dz_panic: i32 = 3
+    let mut dz_drop: i32 = 4
+    let mut dz_vt: i32 = 5
+    let mut _dz_x: i32 = 6
+    let mut dz_t: i32 = 7
+    let mut dz_self: i32 = 8
+    let mut self_: i32 = 9
+    let mut this: i32 = 10
+    let mut WIN32: i32 = 11
+    let mut _WIN32: i32 = 12
+    let mut CALLBACK: i32 = 13
+    let mut TRUE: i32 = 14
+    let mut FALSE: i32 = 15
+    let mut BOOL: i32 = 16
+    let mut VOID: i32 = 17
+    let mut CONST: i32 = 18
+    let mut STRICT: i32 = 19
+    let mut Rectangle: i32 = 20
+    let mut Polygon: i32 = 21
+    let mut GetMessage: i32 = 22
+    let mut CreateWindow: i32 = 23
+    let mut LoadImage: i32 = 24
+    DZ_REGION += 1
+    DZ_OPTIMIZE += 1
+    DZ_UNREACHABLE += 1
+    dz_panic += 1
+    dz_drop += 1
+    dz_vt += 1
+    _dz_x += 1
+    dz_t += 1
+    dz_self += 1
+    self_ += 1
+    this += 1
+    WIN32 += 1
+    _WIN32 += 1
+    CALLBACK += 1
+    TRUE += 1
+    FALSE += 1
+    BOOL += 1
+    VOID += 1
+    CONST += 1
+    STRICT += 1
+    Rectangle += 1
+    Polygon += 1
+    GetMessage += 1
+    CreateWindow += 1
+    LoadImage += 1
+    let c = fn(q: i32) -> i32 { return q + DZ_REGION + DZ_OPTIMIZE + DZ_UNREACHABLE + dz_panic + dz_drop + dz_vt + _dz_x + dz_t + dz_self + self_ + this + WIN32 + _WIN32 + CALLBACK + TRUE + FALSE + BOOL + VOID + CONST + STRICT + Rectangle + Polygon + GetMessage + CreateWindow + LoadImage }
+    println!("{} {}", c(1), f(DZ_REGION, DZ_OPTIMIZE, DZ_UNREACHABLE, dz_panic, dz_drop, dz_vt, _dz_x, dz_t, dz_self, self_, this, WIN32, _WIN32, CALLBACK, TRUE, FALSE, BOOL, VOID, CONST, STRICT, Rectangle, Polygon, GetMessage, CreateWindow, LoadImage))
+    for DZ_REGION in 0..2 { if DZ_REGION == 5 { println!("") } }
+    for DZ_OPTIMIZE in 0..2 { if DZ_OPTIMIZE == 5 { println!("") } }
+    for DZ_UNREACHABLE in 0..2 { if DZ_UNREACHABLE == 5 { println!("") } }
+    for dz_panic in 0..2 { if dz_panic == 5 { println!("") } }
+    for dz_drop in 0..2 { if dz_drop == 5 { println!("") } }
+    for dz_vt in 0..2 { if dz_vt == 5 { println!("") } }
+    for _dz_x in 0..2 { if _dz_x == 5 { println!("") } }
+    for dz_t in 0..2 { if dz_t == 5 { println!("") } }
+    for dz_self in 0..2 { if dz_self == 5 { println!("") } }
+    for self_ in 0..2 { if self_ == 5 { println!("") } }
+    for this in 0..2 { if this == 5 { println!("") } }
+    for WIN32 in 0..2 { if WIN32 == 5 { println!("") } }
+    for _WIN32 in 0..2 { if _WIN32 == 5 { println!("") } }
+    for CALLBACK in 0..2 { if CALLBACK == 5 { println!("") } }
+    for TRUE in 0..2 { if TRUE == 5 { println!("") } }
+    for FALSE in 0..2 { if FALSE == 5 { println!("") } }
+    for BOOL in 0..2 { if BOOL == 5 { println!("") } }
+    for VOID in 0..2 { if VOID == 5 { println!("") } }
+    for CONST in 0..2 { if CONST == 5 { println!("") } }
+    for STRICT in 0..2 { if STRICT == 5 { println!("") } }
+    for Rectangle in 0..2 { if Rectangle == 5 { println!("") } }
+    for Polygon in 0..2 { if Polygon == 5 { println!("") } }
+    for GetMessage in 0..2 { if GetMessage == 5 { println!("") } }
+    for CreateWindow in 0..2 { if CreateWindow == 5 { println!("") } }
+    for LoadImage in 0..2 { if LoadImage == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + DZ_REGION + DZ_OPTIMIZE + DZ_UNREACHABLE + dz_panic + dz_drop + dz_vt + _dz_x + dz_t + dz_self + self_ + this + WIN32 + _WIN32 + CALLBACK + TRUE + FALSE + BOOL + VOID + CONST + STRICT + Rectangle + Polygon + GetMessage + CreateWindow + LoadImage; if q == 0 { println!("") } }
+}
+
+
+//// fld4
+struct S {
+    pub DZ_REGION: i32 = 0
+    pub DZ_OPTIMIZE: i32 = 1
+    pub DZ_UNREACHABLE: i32 = 2
+    pub dz_panic: i32 = 3
+    pub dz_drop: i32 = 4
+    pub dz_vt: i32 = 5
+    pub _dz_x: i32 = 6
+    pub dz_t: i32 = 7
+    pub dz_self: i32 = 8
+    pub self_: i32 = 9
+    pub this: i32 = 10
+    pub WIN32: i32 = 11
+    pub _WIN32: i32 = 12
+    pub CALLBACK: i32 = 13
+    pub TRUE: i32 = 14
+    pub FALSE: i32 = 15
+    pub BOOL: i32 = 16
+    pub VOID: i32 = 17
+    pub CONST: i32 = 18
+    pub STRICT: i32 = 19
+    pub Rectangle: i32 = 20
+    pub Polygon: i32 = 21
+    pub GetMessage: i32 = 22
+    pub CreateWindow: i32 = 23
+    pub LoadImage: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + DZ_REGION + DZ_OPTIMIZE + DZ_UNREACHABLE + dz_panic + dz_drop + dz_vt + _dz_x + dz_t + dz_self + self_ + this + WIN32 + _WIN32 + CALLBACK + TRUE + FALSE + BOOL + VOID + CONST + STRICT + Rectangle + Polygon + GetMessage + CreateWindow + LoadImage }
+}
+union U {
+    X0 { DZ_REGION: i32, k: String }
+    X1 { DZ_OPTIMIZE: i32, k: String }
+    X2 { DZ_UNREACHABLE: i32, k: String }
+    X3 { dz_panic: i32, k: String }
+    X4 { dz_drop: i32, k: String }
+    X5 { dz_vt: i32, k: String }
+    X6 { _dz_x: i32, k: String }
+    X7 { dz_t: i32, k: String }
+    X8 { dz_self: i32, k: String }
+    X9 { self_: i32, k: String }
+    X10 { this: i32, k: String }
+    X11 { WIN32: i32, k: String }
+    X12 { _WIN32: i32, k: String }
+    X13 { CALLBACK: i32, k: String }
+    X14 { TRUE: i32, k: String }
+    X15 { FALSE: i32, k: String }
+    X16 { BOOL: i32, k: String }
+    X17 { VOID: i32, k: String }
+    X18 { CONST: i32, k: String }
+    X19 { STRICT: i32, k: String }
+    X20 { Rectangle: i32, k: String }
+    X21 { Polygon: i32, k: String }
+    X22 { GetMessage: i32, k: String }
+    X23 { CreateWindow: i32, k: String }
+    X24 { LoadImage: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ DZ_REGION: 0, k: String() }, U::X1{ DZ_OPTIMIZE: 1, k: String() }, U::X2{ DZ_UNREACHABLE: 2, k: String() }, U::X3{ dz_panic: 3, k: String() }, U::X4{ dz_drop: 4, k: String() }, U::X5{ dz_vt: 5, k: String() }, U::X6{ _dz_x: 6, k: String() }, U::X7{ dz_t: 7, k: String() }, U::X8{ dz_self: 8, k: String() }, U::X9{ self_: 9, k: String() }, U::X10{ this: 10, k: String() }, U::X11{ WIN32: 11, k: String() }, U::X12{ _WIN32: 12, k: String() }, U::X13{ CALLBACK: 13, k: String() }, U::X14{ TRUE: 14, k: String() }, U::X15{ FALSE: 15, k: String() }, U::X16{ BOOL: 16, k: String() }, U::X17{ VOID: 17, k: String() }, U::X18{ CONST: 18, k: String() }, U::X19{ STRICT: 19, k: String() }, U::X20{ Rectangle: 20, k: String() }, U::X21{ Polygon: 21, k: String() }, U::X22{ GetMessage: 22, k: String() }, U::X23{ CreateWindow: 23, k: String() }, U::X24{ LoadImage: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.DZ_REGION }
+            case X1(&x) { x.DZ_OPTIMIZE }
+            case X2(&x) { x.DZ_UNREACHABLE }
+            case X3(&x) { x.dz_panic }
+            case X4(&x) { x.dz_drop }
+            case X5(&x) { x.dz_vt }
+            case X6(&x) { x._dz_x }
+            case X7(&x) { x.dz_t }
+            case X8(&x) { x.dz_self }
+            case X9(&x) { x.self_ }
+            case X10(&x) { x.this }
+            case X11(&x) { x.WIN32 }
+            case X12(&x) { x._WIN32 }
+            case X13(&x) { x.CALLBACK }
+            case X14(&x) { x.TRUE }
+            case X15(&x) { x.FALSE }
+            case X16(&x) { x.BOOL }
+            case X17(&x) { x.VOID }
+            case X18(&x) { x.CONST }
+            case X19(&x) { x.STRICT }
+            case X20(&x) { x.Rectangle }
+            case X21(&x) { x.Polygon }
+            case X22(&x) { x.GetMessage }
+            case X23(&x) { x.CreateWindow }
+            case X24(&x) { x.LoadImage }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun4
+fn DZ_REGION(a: i32) -> i32 { return a + 0 }
+fn DZ_OPTIMIZE(a: i32) -> i32 { return a + 1 }
+fn DZ_UNREACHABLE(a: i32) -> i32 { return a + 2 }
+fn dz_panic(a: i32) -> i32 { return a + 3 }
+fn dz_drop(a: i32) -> i32 { return a + 4 }
+fn dz_vt(a: i32) -> i32 { return a + 5 }
+fn _dz_x(a: i32) -> i32 { return a + 6 }
+fn dz_t(a: i32) -> i32 { return a + 7 }
+fn dz_self(a: i32) -> i32 { return a + 8 }
+fn self_(a: i32) -> i32 { return a + 9 }
+fn this(a: i32) -> i32 { return a + 10 }
+fn WIN32(a: i32) -> i32 { return a + 11 }
+fn _WIN32(a: i32) -> i32 { return a + 12 }
+fn CALLBACK(a: i32) -> i32 { return a + 13 }
+fn TRUE(a: i32) -> i32 { return a + 14 }
+fn FALSE(a: i32) -> i32 { return a + 15 }
+fn BOOL(a: i32) -> i32 { return a + 16 }
+fn VOID(a: i32) -> i32 { return a + 17 }
+fn CONST(a: i32) -> i32 { return a + 18 }
+fn STRICT(a: i32) -> i32 { return a + 19 }
+fn Rectangle(a: i32) -> i32 { return a + 20 }
+fn Polygon(a: i32) -> i32 { return a + 21 }
+fn GetMessage(a: i32) -> i32 { return a + 22 }
+fn CreateWindow(a: i32) -> i32 { return a + 23 }
+fn LoadImage(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += DZ_REGION(q)
+    q += DZ_OPTIMIZE(q)
+    q += DZ_UNREACHABLE(q)
+    q += dz_panic(q)
+    q += dz_drop(q)
+    q += dz_vt(q)
+    q += _dz_x(q)
+    q += dz_t(q)
+    q += dz_self(q)
+    q += self_(q)
+    q += this(q)
+    q += WIN32(q)
+    q += _WIN32(q)
+    q += CALLBACK(q)
+    q += TRUE(q)
+    q += FALSE(q)
+    q += BOOL(q)
+    q += VOID(q)
+    q += CONST(q)
+    q += STRICT(q)
+    q += Rectangle(q)
+    q += Polygon(q)
+    q += GetMessage(q)
+    q += CreateWindow(q)
+    q += LoadImage(q)
+    println!("{}", q)
+    let fs = [DZ_REGION, DZ_OPTIMIZE, DZ_UNREACHABLE, dz_panic, dz_drop, dz_vt, _dz_x, dz_t, dz_self, self_, this, WIN32, _WIN32, CALLBACK, TRUE, FALSE, BOOL, VOID, CONST, STRICT, Rectangle, Polygon, GetMessage, CreateWindow, LoadImage]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta4
+static DZ_REGION: Atomic<i32> = Atomic<i32>(0)
+static DZ_OPTIMIZE: Atomic<i32> = Atomic<i32>(1)
+static DZ_UNREACHABLE: Atomic<i32> = Atomic<i32>(2)
+static dz_panic: Atomic<i32> = Atomic<i32>(3)
+static dz_drop: Atomic<i32> = Atomic<i32>(4)
+static dz_vt: Atomic<i32> = Atomic<i32>(5)
+static _dz_x: Atomic<i32> = Atomic<i32>(6)
+static dz_t: Atomic<i32> = Atomic<i32>(7)
+static dz_self: Atomic<i32> = Atomic<i32>(8)
+static self_: Atomic<i32> = Atomic<i32>(9)
+static this: Atomic<i32> = Atomic<i32>(10)
+static WIN32: Atomic<i32> = Atomic<i32>(11)
+static _WIN32: Atomic<i32> = Atomic<i32>(12)
+static CALLBACK: Atomic<i32> = Atomic<i32>(13)
+static TRUE: Atomic<i32> = Atomic<i32>(14)
+static FALSE: Atomic<i32> = Atomic<i32>(15)
+static BOOL: Atomic<i32> = Atomic<i32>(16)
+static VOID: Atomic<i32> = Atomic<i32>(17)
+static CONST: Atomic<i32> = Atomic<i32>(18)
+static STRICT: Atomic<i32> = Atomic<i32>(19)
+static Rectangle: Atomic<i32> = Atomic<i32>(20)
+static Polygon: Atomic<i32> = Atomic<i32>(21)
+static GetMessage: Atomic<i32> = Atomic<i32>(22)
+static CreateWindow: Atomic<i32> = Atomic<i32>(23)
+static LoadImage: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += DZ_REGION.add(1)
+    q += DZ_OPTIMIZE.add(1)
+    q += DZ_UNREACHABLE.add(1)
+    q += dz_panic.add(1)
+    q += dz_drop.add(1)
+    q += dz_vt.add(1)
+    q += _dz_x.add(1)
+    q += dz_t.add(1)
+    q += dz_self.add(1)
+    q += self_.add(1)
+    q += this.add(1)
+    q += WIN32.add(1)
+    q += _WIN32.add(1)
+    q += CALLBACK.add(1)
+    q += TRUE.add(1)
+    q += FALSE.add(1)
+    q += BOOL.add(1)
+    q += VOID.add(1)
+    q += CONST.add(1)
+    q += STRICT.add(1)
+    q += Rectangle.add(1)
+    q += Polygon.add(1)
+    q += GetMessage.add(1)
+    q += CreateWindow.add(1)
+    q += LoadImage.add(1)
+    println!("{}", q)
+}
+
+
+//// con4
+const DZ_REGION: i32 = 0
+const DZ_OPTIMIZE: i32 = 1
+const DZ_UNREACHABLE: i32 = 2
+const dz_panic: i32 = 3
+const dz_drop: i32 = 4
+const dz_vt: i32 = 5
+const _dz_x: i32 = 6
+const dz_t: i32 = 7
+const dz_self: i32 = 8
+const self_: i32 = 9
+const this: i32 = 10
+const WIN32: i32 = 11
+const _WIN32: i32 = 12
+const CALLBACK: i32 = 13
+const TRUE: i32 = 14
+const FALSE: i32 = 15
+const BOOL: i32 = 16
+const VOID: i32 = 17
+const CONST: i32 = 18
+const STRICT: i32 = 19
+const Rectangle: i32 = 20
+const Polygon: i32 = 21
+const GetMessage: i32 = 22
+const CreateWindow: i32 = 23
+const LoadImage: i32 = 24
+fn main() {
+    let mut q = 0
+    q += DZ_REGION
+    q += DZ_OPTIMIZE
+    q += DZ_UNREACHABLE
+    q += dz_panic
+    q += dz_drop
+    q += dz_vt
+    q += _dz_x
+    q += dz_t
+    q += dz_self
+    q += self_
+    q += this
+    q += WIN32
+    q += _WIN32
+    q += CALLBACK
+    q += TRUE
+    q += FALSE
+    q += BOOL
+    q += VOID
+    q += CONST
+    q += STRICT
+    q += Rectangle
+    q += Polygon
+    q += GetMessage
+    q += CreateWindow
+    q += LoadImage
+    println!("{}", q)
+}
+
+
+//// typ4
+struct DZ_REGION { pub s: String  pub k: i32 = 0 }
+impl Drop for DZ_REGION { fn drop(&mut self) { k = 0 } }
+struct DZ_OPTIMIZE { pub s: String  pub k: i32 = 1 }
+impl Drop for DZ_OPTIMIZE { fn drop(&mut self) { k = 0 } }
+struct DZ_UNREACHABLE { pub s: String  pub k: i32 = 2 }
+impl Drop for DZ_UNREACHABLE { fn drop(&mut self) { k = 0 } }
+struct dz_panic { pub s: String  pub k: i32 = 3 }
+impl Drop for dz_panic { fn drop(&mut self) { k = 0 } }
+struct dz_drop { pub s: String  pub k: i32 = 4 }
+impl Drop for dz_drop { fn drop(&mut self) { k = 0 } }
+struct dz_vt { pub s: String  pub k: i32 = 5 }
+impl Drop for dz_vt { fn drop(&mut self) { k = 0 } }
+struct _dz_x { pub s: String  pub k: i32 = 6 }
+impl Drop for _dz_x { fn drop(&mut self) { k = 0 } }
+struct dz_t { pub s: String  pub k: i32 = 7 }
+impl Drop for dz_t { fn drop(&mut self) { k = 0 } }
+struct dz_self { pub s: String  pub k: i32 = 8 }
+impl Drop for dz_self { fn drop(&mut self) { k = 0 } }
+struct self_ { pub s: String  pub k: i32 = 9 }
+impl Drop for self_ { fn drop(&mut self) { k = 0 } }
+struct this { pub s: String  pub k: i32 = 10 }
+impl Drop for this { fn drop(&mut self) { k = 0 } }
+struct WIN32 { pub s: String  pub k: i32 = 11 }
+impl Drop for WIN32 { fn drop(&mut self) { k = 0 } }
+struct _WIN32 { pub s: String  pub k: i32 = 12 }
+impl Drop for _WIN32 { fn drop(&mut self) { k = 0 } }
+struct CALLBACK { pub s: String  pub k: i32 = 13 }
+impl Drop for CALLBACK { fn drop(&mut self) { k = 0 } }
+struct TRUE { pub s: String  pub k: i32 = 14 }
+impl Drop for TRUE { fn drop(&mut self) { k = 0 } }
+struct FALSE { pub s: String  pub k: i32 = 15 }
+impl Drop for FALSE { fn drop(&mut self) { k = 0 } }
+struct BOOL { pub s: String  pub k: i32 = 16 }
+impl Drop for BOOL { fn drop(&mut self) { k = 0 } }
+struct VOID { pub s: String  pub k: i32 = 17 }
+impl Drop for VOID { fn drop(&mut self) { k = 0 } }
+struct CONST { pub s: String  pub k: i32 = 18 }
+impl Drop for CONST { fn drop(&mut self) { k = 0 } }
+struct STRICT { pub s: String  pub k: i32 = 19 }
+impl Drop for STRICT { fn drop(&mut self) { k = 0 } }
+struct Rectangle { pub s: String  pub k: i32 = 20 }
+impl Drop for Rectangle { fn drop(&mut self) { k = 0 } }
+struct Polygon { pub s: String  pub k: i32 = 21 }
+impl Drop for Polygon { fn drop(&mut self) { k = 0 } }
+struct GetMessage { pub s: String  pub k: i32 = 22 }
+impl Drop for GetMessage { fn drop(&mut self) { k = 0 } }
+struct CreateWindow { pub s: String  pub k: i32 = 23 }
+impl Drop for CreateWindow { fn drop(&mut self) { k = 0 } }
+struct LoadImage { pub s: String  pub k: i32 = 24 }
+impl Drop for LoadImage { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = DZ_REGION{}; let y = [z, DZ_REGION{ k: 1 }]; let mut l = List<DZ_REGION>(); l.push(DZ_REGION{}); q += y[0].k + l[0].k }
+    { let z = DZ_OPTIMIZE{}; let y = [z, DZ_OPTIMIZE{ k: 1 }]; let mut l = List<DZ_OPTIMIZE>(); l.push(DZ_OPTIMIZE{}); q += y[0].k + l[0].k }
+    { let z = DZ_UNREACHABLE{}; let y = [z, DZ_UNREACHABLE{ k: 1 }]; let mut l = List<DZ_UNREACHABLE>(); l.push(DZ_UNREACHABLE{}); q += y[0].k + l[0].k }
+    { let z = dz_panic{}; let y = [z, dz_panic{ k: 1 }]; let mut l = List<dz_panic>(); l.push(dz_panic{}); q += y[0].k + l[0].k }
+    { let z = dz_drop{}; let y = [z, dz_drop{ k: 1 }]; let mut l = List<dz_drop>(); l.push(dz_drop{}); q += y[0].k + l[0].k }
+    { let z = dz_vt{}; let y = [z, dz_vt{ k: 1 }]; let mut l = List<dz_vt>(); l.push(dz_vt{}); q += y[0].k + l[0].k }
+    { let z = _dz_x{}; let y = [z, _dz_x{ k: 1 }]; let mut l = List<_dz_x>(); l.push(_dz_x{}); q += y[0].k + l[0].k }
+    { let z = dz_t{}; let y = [z, dz_t{ k: 1 }]; let mut l = List<dz_t>(); l.push(dz_t{}); q += y[0].k + l[0].k }
+    { let z = dz_self{}; let y = [z, dz_self{ k: 1 }]; let mut l = List<dz_self>(); l.push(dz_self{}); q += y[0].k + l[0].k }
+    { let z = self_{}; let y = [z, self_{ k: 1 }]; let mut l = List<self_>(); l.push(self_{}); q += y[0].k + l[0].k }
+    { let z = this{}; let y = [z, this{ k: 1 }]; let mut l = List<this>(); l.push(this{}); q += y[0].k + l[0].k }
+    { let z = WIN32{}; let y = [z, WIN32{ k: 1 }]; let mut l = List<WIN32>(); l.push(WIN32{}); q += y[0].k + l[0].k }
+    { let z = _WIN32{}; let y = [z, _WIN32{ k: 1 }]; let mut l = List<_WIN32>(); l.push(_WIN32{}); q += y[0].k + l[0].k }
+    { let z = CALLBACK{}; let y = [z, CALLBACK{ k: 1 }]; let mut l = List<CALLBACK>(); l.push(CALLBACK{}); q += y[0].k + l[0].k }
+    { let z = TRUE{}; let y = [z, TRUE{ k: 1 }]; let mut l = List<TRUE>(); l.push(TRUE{}); q += y[0].k + l[0].k }
+    { let z = FALSE{}; let y = [z, FALSE{ k: 1 }]; let mut l = List<FALSE>(); l.push(FALSE{}); q += y[0].k + l[0].k }
+    { let z = BOOL{}; let y = [z, BOOL{ k: 1 }]; let mut l = List<BOOL>(); l.push(BOOL{}); q += y[0].k + l[0].k }
+    { let z = VOID{}; let y = [z, VOID{ k: 1 }]; let mut l = List<VOID>(); l.push(VOID{}); q += y[0].k + l[0].k }
+    { let z = CONST{}; let y = [z, CONST{ k: 1 }]; let mut l = List<CONST>(); l.push(CONST{}); q += y[0].k + l[0].k }
+    { let z = STRICT{}; let y = [z, STRICT{ k: 1 }]; let mut l = List<STRICT>(); l.push(STRICT{}); q += y[0].k + l[0].k }
+    { let z = Rectangle{}; let y = [z, Rectangle{ k: 1 }]; let mut l = List<Rectangle>(); l.push(Rectangle{}); q += y[0].k + l[0].k }
+    { let z = Polygon{}; let y = [z, Polygon{ k: 1 }]; let mut l = List<Polygon>(); l.push(Polygon{}); q += y[0].k + l[0].k }
+    { let z = GetMessage{}; let y = [z, GetMessage{ k: 1 }]; let mut l = List<GetMessage>(); l.push(GetMessage{}); q += y[0].k + l[0].k }
+    { let z = CreateWindow{}; let y = [z, CreateWindow{ k: 1 }]; let mut l = List<CreateWindow>(); l.push(CreateWindow{}); q += y[0].k + l[0].k }
+    { let z = LoadImage{}; let y = [z, LoadImage{ k: 1 }]; let mut l = List<LoadImage>(); l.push(LoadImage{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu4
+enum E {
+    DZ_REGION
+    DZ_OPTIMIZE
+    DZ_UNREACHABLE
+    dz_panic
+    dz_drop
+    dz_vt
+    _dz_x
+    dz_t
+    dz_self
+    self_
+    this
+    WIN32
+    _WIN32
+    CALLBACK
+    TRUE
+    FALSE
+    BOOL
+    VOID
+    CONST
+    STRICT
+    Rectangle
+    Polygon
+    GetMessage
+    CreateWindow
+    LoadImage
+}
+#[flags]
+enum F: u64 {
+    DZ_REGION = 1
+    DZ_OPTIMIZE = 2
+    DZ_UNREACHABLE = 4
+    dz_panic = 8
+    dz_drop = 16
+    dz_vt = 32
+    _dz_x = 64
+    dz_t = 128
+    dz_self = 256
+    self_ = 512
+    this = 1024
+    WIN32 = 2048
+    _WIN32 = 4096
+    CALLBACK = 8192
+    TRUE = 16384
+    FALSE = 32768
+    BOOL = 65536
+    VOID = 131072
+    CONST = 262144
+    STRICT = 524288
+    Rectangle = 1048576
+    Polygon = 2097152
+    GetMessage = 4194304
+    CreateWindow = 8388608
+    LoadImage = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn DZ_REGION(&self) -> i32 { return k + 0 }
+    pub fn DZ_OPTIMIZE(&self) -> i32 { return k + 1 }
+    pub fn DZ_UNREACHABLE(&self) -> i32 { return k + 2 }
+    pub fn dz_panic(&self) -> i32 { return k + 3 }
+    pub fn dz_drop(&self) -> i32 { return k + 4 }
+    pub fn dz_vt(&self) -> i32 { return k + 5 }
+    pub fn _dz_x(&self) -> i32 { return k + 6 }
+    pub fn dz_t(&self) -> i32 { return k + 7 }
+    pub fn dz_self(&self) -> i32 { return k + 8 }
+    pub fn self_(&self) -> i32 { return k + 9 }
+    pub fn this(&self) -> i32 { return k + 10 }
+    pub fn WIN32(&self) -> i32 { return k + 11 }
+    pub fn _WIN32(&self) -> i32 { return k + 12 }
+    pub fn CALLBACK(&self) -> i32 { return k + 13 }
+    pub fn TRUE(&self) -> i32 { return k + 14 }
+    pub fn FALSE(&self) -> i32 { return k + 15 }
+    pub fn BOOL(&self) -> i32 { return k + 16 }
+    pub fn VOID(&self) -> i32 { return k + 17 }
+    pub fn CONST(&self) -> i32 { return k + 18 }
+    pub fn STRICT(&self) -> i32 { return k + 19 }
+    pub fn Rectangle(&self) -> i32 { return k + 20 }
+    pub fn Polygon(&self) -> i32 { return k + 21 }
+    pub fn GetMessage(&self) -> i32 { return k + 22 }
+    pub fn CreateWindow(&self) -> i32 { return k + 23 }
+    pub fn LoadImage(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::DZ_REGION as i32) + m.DZ_REGION()
+    q += (E::DZ_OPTIMIZE as i32) + m.DZ_OPTIMIZE()
+    q += (E::DZ_UNREACHABLE as i32) + m.DZ_UNREACHABLE()
+    q += (E::dz_panic as i32) + m.dz_panic()
+    q += (E::dz_drop as i32) + m.dz_drop()
+    q += (E::dz_vt as i32) + m.dz_vt()
+    q += (E::_dz_x as i32) + m._dz_x()
+    q += (E::dz_t as i32) + m.dz_t()
+    q += (E::dz_self as i32) + m.dz_self()
+    q += (E::self_ as i32) + m.self_()
+    q += (E::this as i32) + m.this()
+    q += (E::WIN32 as i32) + m.WIN32()
+    q += (E::_WIN32 as i32) + m._WIN32()
+    q += (E::CALLBACK as i32) + m.CALLBACK()
+    q += (E::TRUE as i32) + m.TRUE()
+    q += (E::FALSE as i32) + m.FALSE()
+    q += (E::BOOL as i32) + m.BOOL()
+    q += (E::VOID as i32) + m.VOID()
+    q += (E::CONST as i32) + m.CONST()
+    q += (E::STRICT as i32) + m.STRICT()
+    q += (E::Rectangle as i32) + m.Rectangle()
+    q += (E::Polygon as i32) + m.Polygon()
+    q += (E::GetMessage as i32) + m.GetMessage()
+    q += (E::CreateWindow as i32) + m.CreateWindow()
+    q += (E::LoadImage as i32) + m.LoadImage()
+    println!("{} {}", q, (E::DZ_REGION).name())
+}
+
+
+//// loc5
+fn f(DrawText: i32, min_: i32, thread_local: i32, noreturn: i32, alignas: i32, alignof_: i32, static_assert: i32, nullptr: i32, constexpr: i32, true_: i32, wchar_t: i32, FILE: i32, va_list: i32, offsetof: i32, INT_MAX: i32, CHAR_BIT: i32, hypot: i32, gamma: i32, j0: i32, yn: i32, select: i32, read: i32, write: i32, open: i32, close: i32) -> i32 {
+    return 0 + DrawText + min_ + thread_local + noreturn + alignas + alignof_ + static_assert + nullptr + constexpr + true_ + wchar_t + FILE + va_list + offsetof + INT_MAX + CHAR_BIT + hypot + gamma + j0 + yn + select + read + write + open + close
+}
+fn main() {
+    let mut DrawText: i32 = 0
+    let mut min_: i32 = 1
+    let mut thread_local: i32 = 2
+    let mut noreturn: i32 = 3
+    let mut alignas: i32 = 4
+    let mut alignof_: i32 = 5
+    let mut static_assert: i32 = 6
+    let mut nullptr: i32 = 7
+    let mut constexpr: i32 = 8
+    let mut true_: i32 = 9
+    let mut wchar_t: i32 = 10
+    let mut FILE: i32 = 11
+    let mut va_list: i32 = 12
+    let mut offsetof: i32 = 13
+    let mut INT_MAX: i32 = 14
+    let mut CHAR_BIT: i32 = 15
+    let mut hypot: i32 = 16
+    let mut gamma: i32 = 17
+    let mut j0: i32 = 18
+    let mut yn: i32 = 19
+    let mut select: i32 = 20
+    let mut read: i32 = 21
+    let mut write: i32 = 22
+    let mut open: i32 = 23
+    let mut close: i32 = 24
+    DrawText += 1
+    min_ += 1
+    thread_local += 1
+    noreturn += 1
+    alignas += 1
+    alignof_ += 1
+    static_assert += 1
+    nullptr += 1
+    constexpr += 1
+    true_ += 1
+    wchar_t += 1
+    FILE += 1
+    va_list += 1
+    offsetof += 1
+    INT_MAX += 1
+    CHAR_BIT += 1
+    hypot += 1
+    gamma += 1
+    j0 += 1
+    yn += 1
+    select += 1
+    read += 1
+    write += 1
+    open += 1
+    close += 1
+    let c = fn(q: i32) -> i32 { return q + DrawText + min_ + thread_local + noreturn + alignas + alignof_ + static_assert + nullptr + constexpr + true_ + wchar_t + FILE + va_list + offsetof + INT_MAX + CHAR_BIT + hypot + gamma + j0 + yn + select + read + write + open + close }
+    println!("{} {}", c(1), f(DrawText, min_, thread_local, noreturn, alignas, alignof_, static_assert, nullptr, constexpr, true_, wchar_t, FILE, va_list, offsetof, INT_MAX, CHAR_BIT, hypot, gamma, j0, yn, select, read, write, open, close))
+    for DrawText in 0..2 { if DrawText == 5 { println!("") } }
+    for min_ in 0..2 { if min_ == 5 { println!("") } }
+    for thread_local in 0..2 { if thread_local == 5 { println!("") } }
+    for noreturn in 0..2 { if noreturn == 5 { println!("") } }
+    for alignas in 0..2 { if alignas == 5 { println!("") } }
+    for alignof_ in 0..2 { if alignof_ == 5 { println!("") } }
+    for static_assert in 0..2 { if static_assert == 5 { println!("") } }
+    for nullptr in 0..2 { if nullptr == 5 { println!("") } }
+    for constexpr in 0..2 { if constexpr == 5 { println!("") } }
+    for true_ in 0..2 { if true_ == 5 { println!("") } }
+    for wchar_t in 0..2 { if wchar_t == 5 { println!("") } }
+    for FILE in 0..2 { if FILE == 5 { println!("") } }
+    for va_list in 0..2 { if va_list == 5 { println!("") } }
+    for offsetof in 0..2 { if offsetof == 5 { println!("") } }
+    for INT_MAX in 0..2 { if INT_MAX == 5 { println!("") } }
+    for CHAR_BIT in 0..2 { if CHAR_BIT == 5 { println!("") } }
+    for hypot in 0..2 { if hypot == 5 { println!("") } }
+    for gamma in 0..2 { if gamma == 5 { println!("") } }
+    for j0 in 0..2 { if j0 == 5 { println!("") } }
+    for yn in 0..2 { if yn == 5 { println!("") } }
+    for select in 0..2 { if select == 5 { println!("") } }
+    for read in 0..2 { if read == 5 { println!("") } }
+    for write in 0..2 { if write == 5 { println!("") } }
+    for open in 0..2 { if open == 5 { println!("") } }
+    for close in 0..2 { if close == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + DrawText + min_ + thread_local + noreturn + alignas + alignof_ + static_assert + nullptr + constexpr + true_ + wchar_t + FILE + va_list + offsetof + INT_MAX + CHAR_BIT + hypot + gamma + j0 + yn + select + read + write + open + close; if q == 0 { println!("") } }
+}
+
+
+//// fld5
+struct S {
+    pub DrawText: i32 = 0
+    pub min_: i32 = 1
+    pub thread_local: i32 = 2
+    pub noreturn: i32 = 3
+    pub alignas: i32 = 4
+    pub alignof_: i32 = 5
+    pub static_assert: i32 = 6
+    pub nullptr: i32 = 7
+    pub constexpr: i32 = 8
+    pub true_: i32 = 9
+    pub wchar_t: i32 = 10
+    pub FILE: i32 = 11
+    pub va_list: i32 = 12
+    pub offsetof: i32 = 13
+    pub INT_MAX: i32 = 14
+    pub CHAR_BIT: i32 = 15
+    pub hypot: i32 = 16
+    pub gamma: i32 = 17
+    pub j0: i32 = 18
+    pub yn: i32 = 19
+    pub select: i32 = 20
+    pub read: i32 = 21
+    pub write: i32 = 22
+    pub open: i32 = 23
+    pub close: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + DrawText + min_ + thread_local + noreturn + alignas + alignof_ + static_assert + nullptr + constexpr + true_ + wchar_t + FILE + va_list + offsetof + INT_MAX + CHAR_BIT + hypot + gamma + j0 + yn + select + read + write + open + close }
+}
+union U {
+    X0 { DrawText: i32, k: String }
+    X1 { min_: i32, k: String }
+    X2 { thread_local: i32, k: String }
+    X3 { noreturn: i32, k: String }
+    X4 { alignas: i32, k: String }
+    X5 { alignof_: i32, k: String }
+    X6 { static_assert: i32, k: String }
+    X7 { nullptr: i32, k: String }
+    X8 { constexpr: i32, k: String }
+    X9 { true_: i32, k: String }
+    X10 { wchar_t: i32, k: String }
+    X11 { FILE: i32, k: String }
+    X12 { va_list: i32, k: String }
+    X13 { offsetof: i32, k: String }
+    X14 { INT_MAX: i32, k: String }
+    X15 { CHAR_BIT: i32, k: String }
+    X16 { hypot: i32, k: String }
+    X17 { gamma: i32, k: String }
+    X18 { j0: i32, k: String }
+    X19 { yn: i32, k: String }
+    X20 { select: i32, k: String }
+    X21 { read: i32, k: String }
+    X22 { write: i32, k: String }
+    X23 { open: i32, k: String }
+    X24 { close: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ DrawText: 0, k: String() }, U::X1{ min_: 1, k: String() }, U::X2{ thread_local: 2, k: String() }, U::X3{ noreturn: 3, k: String() }, U::X4{ alignas: 4, k: String() }, U::X5{ alignof_: 5, k: String() }, U::X6{ static_assert: 6, k: String() }, U::X7{ nullptr: 7, k: String() }, U::X8{ constexpr: 8, k: String() }, U::X9{ true_: 9, k: String() }, U::X10{ wchar_t: 10, k: String() }, U::X11{ FILE: 11, k: String() }, U::X12{ va_list: 12, k: String() }, U::X13{ offsetof: 13, k: String() }, U::X14{ INT_MAX: 14, k: String() }, U::X15{ CHAR_BIT: 15, k: String() }, U::X16{ hypot: 16, k: String() }, U::X17{ gamma: 17, k: String() }, U::X18{ j0: 18, k: String() }, U::X19{ yn: 19, k: String() }, U::X20{ select: 20, k: String() }, U::X21{ read: 21, k: String() }, U::X22{ write: 22, k: String() }, U::X23{ open: 23, k: String() }, U::X24{ close: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.DrawText }
+            case X1(&x) { x.min_ }
+            case X2(&x) { x.thread_local }
+            case X3(&x) { x.noreturn }
+            case X4(&x) { x.alignas }
+            case X5(&x) { x.alignof_ }
+            case X6(&x) { x.static_assert }
+            case X7(&x) { x.nullptr }
+            case X8(&x) { x.constexpr }
+            case X9(&x) { x.true_ }
+            case X10(&x) { x.wchar_t }
+            case X11(&x) { x.FILE }
+            case X12(&x) { x.va_list }
+            case X13(&x) { x.offsetof }
+            case X14(&x) { x.INT_MAX }
+            case X15(&x) { x.CHAR_BIT }
+            case X16(&x) { x.hypot }
+            case X17(&x) { x.gamma }
+            case X18(&x) { x.j0 }
+            case X19(&x) { x.yn }
+            case X20(&x) { x.select }
+            case X21(&x) { x.read }
+            case X22(&x) { x.write }
+            case X23(&x) { x.open }
+            case X24(&x) { x.close }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun5
+fn DrawText(a: i32) -> i32 { return a + 0 }
+fn min_(a: i32) -> i32 { return a + 1 }
+fn thread_local(a: i32) -> i32 { return a + 2 }
+fn noreturn(a: i32) -> i32 { return a + 3 }
+fn alignas(a: i32) -> i32 { return a + 4 }
+fn alignof_(a: i32) -> i32 { return a + 5 }
+fn static_assert(a: i32) -> i32 { return a + 6 }
+fn nullptr(a: i32) -> i32 { return a + 7 }
+fn constexpr(a: i32) -> i32 { return a + 8 }
+fn true_(a: i32) -> i32 { return a + 9 }
+fn wchar_t(a: i32) -> i32 { return a + 10 }
+fn FILE(a: i32) -> i32 { return a + 11 }
+fn va_list(a: i32) -> i32 { return a + 12 }
+fn offsetof(a: i32) -> i32 { return a + 13 }
+fn INT_MAX(a: i32) -> i32 { return a + 14 }
+fn CHAR_BIT(a: i32) -> i32 { return a + 15 }
+fn hypot(a: i32) -> i32 { return a + 16 }
+fn gamma(a: i32) -> i32 { return a + 17 }
+fn j0(a: i32) -> i32 { return a + 18 }
+fn yn(a: i32) -> i32 { return a + 19 }
+fn select(a: i32) -> i32 { return a + 20 }
+fn read(a: i32) -> i32 { return a + 21 }
+fn write(a: i32) -> i32 { return a + 22 }
+fn open(a: i32) -> i32 { return a + 23 }
+fn close(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += DrawText(q)
+    q += min_(q)
+    q += thread_local(q)
+    q += noreturn(q)
+    q += alignas(q)
+    q += alignof_(q)
+    q += static_assert(q)
+    q += nullptr(q)
+    q += constexpr(q)
+    q += true_(q)
+    q += wchar_t(q)
+    q += FILE(q)
+    q += va_list(q)
+    q += offsetof(q)
+    q += INT_MAX(q)
+    q += CHAR_BIT(q)
+    q += hypot(q)
+    q += gamma(q)
+    q += j0(q)
+    q += yn(q)
+    q += select(q)
+    q += read(q)
+    q += write(q)
+    q += open(q)
+    q += close(q)
+    println!("{}", q)
+    let fs = [DrawText, min_, thread_local, noreturn, alignas, alignof_, static_assert, nullptr, constexpr, true_, wchar_t, FILE, va_list, offsetof, INT_MAX, CHAR_BIT, hypot, gamma, j0, yn, select, read, write, open, close]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta5
+static DrawText: Atomic<i32> = Atomic<i32>(0)
+static min_: Atomic<i32> = Atomic<i32>(1)
+static thread_local: Atomic<i32> = Atomic<i32>(2)
+static noreturn: Atomic<i32> = Atomic<i32>(3)
+static alignas: Atomic<i32> = Atomic<i32>(4)
+static alignof_: Atomic<i32> = Atomic<i32>(5)
+static static_assert: Atomic<i32> = Atomic<i32>(6)
+static nullptr: Atomic<i32> = Atomic<i32>(7)
+static constexpr: Atomic<i32> = Atomic<i32>(8)
+static true_: Atomic<i32> = Atomic<i32>(9)
+static wchar_t: Atomic<i32> = Atomic<i32>(10)
+static FILE: Atomic<i32> = Atomic<i32>(11)
+static va_list: Atomic<i32> = Atomic<i32>(12)
+static offsetof: Atomic<i32> = Atomic<i32>(13)
+static INT_MAX: Atomic<i32> = Atomic<i32>(14)
+static CHAR_BIT: Atomic<i32> = Atomic<i32>(15)
+static hypot: Atomic<i32> = Atomic<i32>(16)
+static gamma: Atomic<i32> = Atomic<i32>(17)
+static j0: Atomic<i32> = Atomic<i32>(18)
+static yn: Atomic<i32> = Atomic<i32>(19)
+static select: Atomic<i32> = Atomic<i32>(20)
+static read: Atomic<i32> = Atomic<i32>(21)
+static write: Atomic<i32> = Atomic<i32>(22)
+static open: Atomic<i32> = Atomic<i32>(23)
+static close: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += DrawText.add(1)
+    q += min_.add(1)
+    q += thread_local.add(1)
+    q += noreturn.add(1)
+    q += alignas.add(1)
+    q += alignof_.add(1)
+    q += static_assert.add(1)
+    q += nullptr.add(1)
+    q += constexpr.add(1)
+    q += true_.add(1)
+    q += wchar_t.add(1)
+    q += FILE.add(1)
+    q += va_list.add(1)
+    q += offsetof.add(1)
+    q += INT_MAX.add(1)
+    q += CHAR_BIT.add(1)
+    q += hypot.add(1)
+    q += gamma.add(1)
+    q += j0.add(1)
+    q += yn.add(1)
+    q += select.add(1)
+    q += read.add(1)
+    q += write.add(1)
+    q += open.add(1)
+    q += close.add(1)
+    println!("{}", q)
+}
+
+
+//// con5
+const DrawText: i32 = 0
+const min_: i32 = 1
+const thread_local: i32 = 2
+const noreturn: i32 = 3
+const alignas: i32 = 4
+const alignof_: i32 = 5
+const static_assert: i32 = 6
+const nullptr: i32 = 7
+const constexpr: i32 = 8
+const true_: i32 = 9
+const wchar_t: i32 = 10
+const FILE: i32 = 11
+const va_list: i32 = 12
+const offsetof: i32 = 13
+const INT_MAX: i32 = 14
+const CHAR_BIT: i32 = 15
+const hypot: i32 = 16
+const gamma: i32 = 17
+const j0: i32 = 18
+const yn: i32 = 19
+const select: i32 = 20
+const read: i32 = 21
+const write: i32 = 22
+const open: i32 = 23
+const close: i32 = 24
+fn main() {
+    let mut q = 0
+    q += DrawText
+    q += min_
+    q += thread_local
+    q += noreturn
+    q += alignas
+    q += alignof_
+    q += static_assert
+    q += nullptr
+    q += constexpr
+    q += true_
+    q += wchar_t
+    q += FILE
+    q += va_list
+    q += offsetof
+    q += INT_MAX
+    q += CHAR_BIT
+    q += hypot
+    q += gamma
+    q += j0
+    q += yn
+    q += select
+    q += read
+    q += write
+    q += open
+    q += close
+    println!("{}", q)
+}
+
+
+//// typ5
+struct DrawText { pub s: String  pub k: i32 = 0 }
+impl Drop for DrawText { fn drop(&mut self) { k = 0 } }
+struct min_ { pub s: String  pub k: i32 = 1 }
+impl Drop for min_ { fn drop(&mut self) { k = 0 } }
+struct thread_local { pub s: String  pub k: i32 = 2 }
+impl Drop for thread_local { fn drop(&mut self) { k = 0 } }
+struct noreturn { pub s: String  pub k: i32 = 3 }
+impl Drop for noreturn { fn drop(&mut self) { k = 0 } }
+struct alignas { pub s: String  pub k: i32 = 4 }
+impl Drop for alignas { fn drop(&mut self) { k = 0 } }
+struct alignof_ { pub s: String  pub k: i32 = 5 }
+impl Drop for alignof_ { fn drop(&mut self) { k = 0 } }
+struct static_assert { pub s: String  pub k: i32 = 6 }
+impl Drop for static_assert { fn drop(&mut self) { k = 0 } }
+struct nullptr { pub s: String  pub k: i32 = 7 }
+impl Drop for nullptr { fn drop(&mut self) { k = 0 } }
+struct constexpr { pub s: String  pub k: i32 = 8 }
+impl Drop for constexpr { fn drop(&mut self) { k = 0 } }
+struct true_ { pub s: String  pub k: i32 = 9 }
+impl Drop for true_ { fn drop(&mut self) { k = 0 } }
+struct wchar_t { pub s: String  pub k: i32 = 10 }
+impl Drop for wchar_t { fn drop(&mut self) { k = 0 } }
+struct FILE { pub s: String  pub k: i32 = 11 }
+impl Drop for FILE { fn drop(&mut self) { k = 0 } }
+struct va_list { pub s: String  pub k: i32 = 12 }
+impl Drop for va_list { fn drop(&mut self) { k = 0 } }
+struct offsetof { pub s: String  pub k: i32 = 13 }
+impl Drop for offsetof { fn drop(&mut self) { k = 0 } }
+struct INT_MAX { pub s: String  pub k: i32 = 14 }
+impl Drop for INT_MAX { fn drop(&mut self) { k = 0 } }
+struct CHAR_BIT { pub s: String  pub k: i32 = 15 }
+impl Drop for CHAR_BIT { fn drop(&mut self) { k = 0 } }
+struct hypot { pub s: String  pub k: i32 = 16 }
+impl Drop for hypot { fn drop(&mut self) { k = 0 } }
+struct gamma { pub s: String  pub k: i32 = 17 }
+impl Drop for gamma { fn drop(&mut self) { k = 0 } }
+struct j0 { pub s: String  pub k: i32 = 18 }
+impl Drop for j0 { fn drop(&mut self) { k = 0 } }
+struct yn { pub s: String  pub k: i32 = 19 }
+impl Drop for yn { fn drop(&mut self) { k = 0 } }
+struct select { pub s: String  pub k: i32 = 20 }
+impl Drop for select { fn drop(&mut self) { k = 0 } }
+struct read { pub s: String  pub k: i32 = 21 }
+impl Drop for read { fn drop(&mut self) { k = 0 } }
+struct write { pub s: String  pub k: i32 = 22 }
+impl Drop for write { fn drop(&mut self) { k = 0 } }
+struct open { pub s: String  pub k: i32 = 23 }
+impl Drop for open { fn drop(&mut self) { k = 0 } }
+struct close { pub s: String  pub k: i32 = 24 }
+impl Drop for close { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = DrawText{}; let y = [z, DrawText{ k: 1 }]; let mut l = List<DrawText>(); l.push(DrawText{}); q += y[0].k + l[0].k }
+    { let z = min_{}; let y = [z, min_{ k: 1 }]; let mut l = List<min_>(); l.push(min_{}); q += y[0].k + l[0].k }
+    { let z = thread_local{}; let y = [z, thread_local{ k: 1 }]; let mut l = List<thread_local>(); l.push(thread_local{}); q += y[0].k + l[0].k }
+    { let z = noreturn{}; let y = [z, noreturn{ k: 1 }]; let mut l = List<noreturn>(); l.push(noreturn{}); q += y[0].k + l[0].k }
+    { let z = alignas{}; let y = [z, alignas{ k: 1 }]; let mut l = List<alignas>(); l.push(alignas{}); q += y[0].k + l[0].k }
+    { let z = alignof_{}; let y = [z, alignof_{ k: 1 }]; let mut l = List<alignof_>(); l.push(alignof_{}); q += y[0].k + l[0].k }
+    { let z = static_assert{}; let y = [z, static_assert{ k: 1 }]; let mut l = List<static_assert>(); l.push(static_assert{}); q += y[0].k + l[0].k }
+    { let z = nullptr{}; let y = [z, nullptr{ k: 1 }]; let mut l = List<nullptr>(); l.push(nullptr{}); q += y[0].k + l[0].k }
+    { let z = constexpr{}; let y = [z, constexpr{ k: 1 }]; let mut l = List<constexpr>(); l.push(constexpr{}); q += y[0].k + l[0].k }
+    { let z = true_{}; let y = [z, true_{ k: 1 }]; let mut l = List<true_>(); l.push(true_{}); q += y[0].k + l[0].k }
+    { let z = wchar_t{}; let y = [z, wchar_t{ k: 1 }]; let mut l = List<wchar_t>(); l.push(wchar_t{}); q += y[0].k + l[0].k }
+    { let z = FILE{}; let y = [z, FILE{ k: 1 }]; let mut l = List<FILE>(); l.push(FILE{}); q += y[0].k + l[0].k }
+    { let z = va_list{}; let y = [z, va_list{ k: 1 }]; let mut l = List<va_list>(); l.push(va_list{}); q += y[0].k + l[0].k }
+    { let z = offsetof{}; let y = [z, offsetof{ k: 1 }]; let mut l = List<offsetof>(); l.push(offsetof{}); q += y[0].k + l[0].k }
+    { let z = INT_MAX{}; let y = [z, INT_MAX{ k: 1 }]; let mut l = List<INT_MAX>(); l.push(INT_MAX{}); q += y[0].k + l[0].k }
+    { let z = CHAR_BIT{}; let y = [z, CHAR_BIT{ k: 1 }]; let mut l = List<CHAR_BIT>(); l.push(CHAR_BIT{}); q += y[0].k + l[0].k }
+    { let z = hypot{}; let y = [z, hypot{ k: 1 }]; let mut l = List<hypot>(); l.push(hypot{}); q += y[0].k + l[0].k }
+    { let z = gamma{}; let y = [z, gamma{ k: 1 }]; let mut l = List<gamma>(); l.push(gamma{}); q += y[0].k + l[0].k }
+    { let z = j0{}; let y = [z, j0{ k: 1 }]; let mut l = List<j0>(); l.push(j0{}); q += y[0].k + l[0].k }
+    { let z = yn{}; let y = [z, yn{ k: 1 }]; let mut l = List<yn>(); l.push(yn{}); q += y[0].k + l[0].k }
+    { let z = select{}; let y = [z, select{ k: 1 }]; let mut l = List<select>(); l.push(select{}); q += y[0].k + l[0].k }
+    { let z = read{}; let y = [z, read{ k: 1 }]; let mut l = List<read>(); l.push(read{}); q += y[0].k + l[0].k }
+    { let z = write{}; let y = [z, write{ k: 1 }]; let mut l = List<write>(); l.push(write{}); q += y[0].k + l[0].k }
+    { let z = open{}; let y = [z, open{ k: 1 }]; let mut l = List<open>(); l.push(open{}); q += y[0].k + l[0].k }
+    { let z = close{}; let y = [z, close{ k: 1 }]; let mut l = List<close>(); l.push(close{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu5
+enum E {
+    DrawText
+    min_
+    thread_local
+    noreturn
+    alignas
+    alignof_
+    static_assert
+    nullptr
+    constexpr
+    true_
+    wchar_t
+    FILE
+    va_list
+    offsetof
+    INT_MAX
+    CHAR_BIT
+    hypot
+    gamma
+    j0
+    yn
+    select
+    read
+    write
+    open
+    close
+}
+#[flags]
+enum F: u64 {
+    DrawText = 1
+    min_ = 2
+    thread_local = 4
+    noreturn = 8
+    alignas = 16
+    alignof_ = 32
+    static_assert = 64
+    nullptr = 128
+    constexpr = 256
+    true_ = 512
+    wchar_t = 1024
+    FILE = 2048
+    va_list = 4096
+    offsetof = 8192
+    INT_MAX = 16384
+    CHAR_BIT = 32768
+    hypot = 65536
+    gamma = 131072
+    j0 = 262144
+    yn = 524288
+    select = 1048576
+    read = 2097152
+    write = 4194304
+    open = 8388608
+    close = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn DrawText(&self) -> i32 { return k + 0 }
+    pub fn min_(&self) -> i32 { return k + 1 }
+    pub fn thread_local(&self) -> i32 { return k + 2 }
+    pub fn noreturn(&self) -> i32 { return k + 3 }
+    pub fn alignas(&self) -> i32 { return k + 4 }
+    pub fn alignof_(&self) -> i32 { return k + 5 }
+    pub fn static_assert(&self) -> i32 { return k + 6 }
+    pub fn nullptr(&self) -> i32 { return k + 7 }
+    pub fn constexpr(&self) -> i32 { return k + 8 }
+    pub fn true_(&self) -> i32 { return k + 9 }
+    pub fn wchar_t(&self) -> i32 { return k + 10 }
+    pub fn FILE(&self) -> i32 { return k + 11 }
+    pub fn va_list(&self) -> i32 { return k + 12 }
+    pub fn offsetof(&self) -> i32 { return k + 13 }
+    pub fn INT_MAX(&self) -> i32 { return k + 14 }
+    pub fn CHAR_BIT(&self) -> i32 { return k + 15 }
+    pub fn hypot(&self) -> i32 { return k + 16 }
+    pub fn gamma(&self) -> i32 { return k + 17 }
+    pub fn j0(&self) -> i32 { return k + 18 }
+    pub fn yn(&self) -> i32 { return k + 19 }
+    pub fn select(&self) -> i32 { return k + 20 }
+    pub fn read(&self) -> i32 { return k + 21 }
+    pub fn write(&self) -> i32 { return k + 22 }
+    pub fn open(&self) -> i32 { return k + 23 }
+    pub fn close(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::DrawText as i32) + m.DrawText()
+    q += (E::min_ as i32) + m.min_()
+    q += (E::thread_local as i32) + m.thread_local()
+    q += (E::noreturn as i32) + m.noreturn()
+    q += (E::alignas as i32) + m.alignas()
+    q += (E::alignof_ as i32) + m.alignof_()
+    q += (E::static_assert as i32) + m.static_assert()
+    q += (E::nullptr as i32) + m.nullptr()
+    q += (E::constexpr as i32) + m.constexpr()
+    q += (E::true_ as i32) + m.true_()
+    q += (E::wchar_t as i32) + m.wchar_t()
+    q += (E::FILE as i32) + m.FILE()
+    q += (E::va_list as i32) + m.va_list()
+    q += (E::offsetof as i32) + m.offsetof()
+    q += (E::INT_MAX as i32) + m.INT_MAX()
+    q += (E::CHAR_BIT as i32) + m.CHAR_BIT()
+    q += (E::hypot as i32) + m.hypot()
+    q += (E::gamma as i32) + m.gamma()
+    q += (E::j0 as i32) + m.j0()
+    q += (E::yn as i32) + m.yn()
+    q += (E::select as i32) + m.select()
+    q += (E::read as i32) + m.read()
+    q += (E::write as i32) + m.write()
+    q += (E::open as i32) + m.open()
+    q += (E::close as i32) + m.close()
+    println!("{} {}", q, (E::DrawText).name())
+}
+
+
+//// loc6
+fn f(memset: i32, strcmp: i32, puts: i32, exit2: i32, abs: i32, round: i32, floor: i32, sin: i32, cos: i32, pow: i32, exp: i32, div: i32, rand: i32, signal: i32, raise: i32, stat: i32, link: i32, access: i32, pipe: i32, dup: i32, send: i32, recv: i32, socket: i32, bind: i32, listen: i32) -> i32 {
+    return 0 + memset + strcmp + puts + exit2 + abs + round + floor + sin + cos + pow + exp + div + rand + signal + raise + stat + link + access + pipe + dup + send + recv + socket + bind + listen
+}
+fn main() {
+    let mut memset: i32 = 0
+    let mut strcmp: i32 = 1
+    let mut puts: i32 = 2
+    let mut exit2: i32 = 3
+    let mut abs: i32 = 4
+    let mut round: i32 = 5
+    let mut floor: i32 = 6
+    let mut sin: i32 = 7
+    let mut cos: i32 = 8
+    let mut pow: i32 = 9
+    let mut exp: i32 = 10
+    let mut div: i32 = 11
+    let mut rand: i32 = 12
+    let mut signal: i32 = 13
+    let mut raise: i32 = 14
+    let mut stat: i32 = 15
+    let mut link: i32 = 16
+    let mut access: i32 = 17
+    let mut pipe: i32 = 18
+    let mut dup: i32 = 19
+    let mut send: i32 = 20
+    let mut recv: i32 = 21
+    let mut socket: i32 = 22
+    let mut bind: i32 = 23
+    let mut listen: i32 = 24
+    memset += 1
+    strcmp += 1
+    puts += 1
+    exit2 += 1
+    abs += 1
+    round += 1
+    floor += 1
+    sin += 1
+    cos += 1
+    pow += 1
+    exp += 1
+    div += 1
+    rand += 1
+    signal += 1
+    raise += 1
+    stat += 1
+    link += 1
+    access += 1
+    pipe += 1
+    dup += 1
+    send += 1
+    recv += 1
+    socket += 1
+    bind += 1
+    listen += 1
+    let c = fn(q: i32) -> i32 { return q + memset + strcmp + puts + exit2 + abs + round + floor + sin + cos + pow + exp + div + rand + signal + raise + stat + link + access + pipe + dup + send + recv + socket + bind + listen }
+    println!("{} {}", c(1), f(memset, strcmp, puts, exit2, abs, round, floor, sin, cos, pow, exp, div, rand, signal, raise, stat, link, access, pipe, dup, send, recv, socket, bind, listen))
+    for memset in 0..2 { if memset == 5 { println!("") } }
+    for strcmp in 0..2 { if strcmp == 5 { println!("") } }
+    for puts in 0..2 { if puts == 5 { println!("") } }
+    for exit2 in 0..2 { if exit2 == 5 { println!("") } }
+    for abs in 0..2 { if abs == 5 { println!("") } }
+    for round in 0..2 { if round == 5 { println!("") } }
+    for floor in 0..2 { if floor == 5 { println!("") } }
+    for sin in 0..2 { if sin == 5 { println!("") } }
+    for cos in 0..2 { if cos == 5 { println!("") } }
+    for pow in 0..2 { if pow == 5 { println!("") } }
+    for exp in 0..2 { if exp == 5 { println!("") } }
+    for div in 0..2 { if div == 5 { println!("") } }
+    for rand in 0..2 { if rand == 5 { println!("") } }
+    for signal in 0..2 { if signal == 5 { println!("") } }
+    for raise in 0..2 { if raise == 5 { println!("") } }
+    for stat in 0..2 { if stat == 5 { println!("") } }
+    for link in 0..2 { if link == 5 { println!("") } }
+    for access in 0..2 { if access == 5 { println!("") } }
+    for pipe in 0..2 { if pipe == 5 { println!("") } }
+    for dup in 0..2 { if dup == 5 { println!("") } }
+    for send in 0..2 { if send == 5 { println!("") } }
+    for recv in 0..2 { if recv == 5 { println!("") } }
+    for socket in 0..2 { if socket == 5 { println!("") } }
+    for bind in 0..2 { if bind == 5 { println!("") } }
+    for listen in 0..2 { if listen == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + memset + strcmp + puts + exit2 + abs + round + floor + sin + cos + pow + exp + div + rand + signal + raise + stat + link + access + pipe + dup + send + recv + socket + bind + listen; if q == 0 { println!("") } }
+}
+
+
+//// fld6
+struct S {
+    pub memset: i32 = 0
+    pub strcmp: i32 = 1
+    pub puts: i32 = 2
+    pub exit2: i32 = 3
+    pub abs: i32 = 4
+    pub round: i32 = 5
+    pub floor: i32 = 6
+    pub sin: i32 = 7
+    pub cos: i32 = 8
+    pub pow: i32 = 9
+    pub exp: i32 = 10
+    pub div: i32 = 11
+    pub rand: i32 = 12
+    pub signal: i32 = 13
+    pub raise: i32 = 14
+    pub stat: i32 = 15
+    pub link: i32 = 16
+    pub access: i32 = 17
+    pub pipe: i32 = 18
+    pub dup: i32 = 19
+    pub send: i32 = 20
+    pub recv: i32 = 21
+    pub socket: i32 = 22
+    pub bind: i32 = 23
+    pub listen: i32 = 24
+    pub fn sum(&self) -> i32 { return 0 + memset + strcmp + puts + exit2 + abs + round + floor + sin + cos + pow + exp + div + rand + signal + raise + stat + link + access + pipe + dup + send + recv + socket + bind + listen }
+}
+union U {
+    X0 { memset: i32, k: String }
+    X1 { strcmp: i32, k: String }
+    X2 { puts: i32, k: String }
+    X3 { exit2: i32, k: String }
+    X4 { abs: i32, k: String }
+    X5 { round: i32, k: String }
+    X6 { floor: i32, k: String }
+    X7 { sin: i32, k: String }
+    X8 { cos: i32, k: String }
+    X9 { pow: i32, k: String }
+    X10 { exp: i32, k: String }
+    X11 { div: i32, k: String }
+    X12 { rand: i32, k: String }
+    X13 { signal: i32, k: String }
+    X14 { raise: i32, k: String }
+    X15 { stat: i32, k: String }
+    X16 { link: i32, k: String }
+    X17 { access: i32, k: String }
+    X18 { pipe: i32, k: String }
+    X19 { dup: i32, k: String }
+    X20 { send: i32, k: String }
+    X21 { recv: i32, k: String }
+    X22 { socket: i32, k: String }
+    X23 { bind: i32, k: String }
+    X24 { listen: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ memset: 0, k: String() }, U::X1{ strcmp: 1, k: String() }, U::X2{ puts: 2, k: String() }, U::X3{ exit2: 3, k: String() }, U::X4{ abs: 4, k: String() }, U::X5{ round: 5, k: String() }, U::X6{ floor: 6, k: String() }, U::X7{ sin: 7, k: String() }, U::X8{ cos: 8, k: String() }, U::X9{ pow: 9, k: String() }, U::X10{ exp: 10, k: String() }, U::X11{ div: 11, k: String() }, U::X12{ rand: 12, k: String() }, U::X13{ signal: 13, k: String() }, U::X14{ raise: 14, k: String() }, U::X15{ stat: 15, k: String() }, U::X16{ link: 16, k: String() }, U::X17{ access: 17, k: String() }, U::X18{ pipe: 18, k: String() }, U::X19{ dup: 19, k: String() }, U::X20{ send: 20, k: String() }, U::X21{ recv: 21, k: String() }, U::X22{ socket: 22, k: String() }, U::X23{ bind: 23, k: String() }, U::X24{ listen: 24, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.memset }
+            case X1(&x) { x.strcmp }
+            case X2(&x) { x.puts }
+            case X3(&x) { x.exit2 }
+            case X4(&x) { x.abs }
+            case X5(&x) { x.round }
+            case X6(&x) { x.floor }
+            case X7(&x) { x.sin }
+            case X8(&x) { x.cos }
+            case X9(&x) { x.pow }
+            case X10(&x) { x.exp }
+            case X11(&x) { x.div }
+            case X12(&x) { x.rand }
+            case X13(&x) { x.signal }
+            case X14(&x) { x.raise }
+            case X15(&x) { x.stat }
+            case X16(&x) { x.link }
+            case X17(&x) { x.access }
+            case X18(&x) { x.pipe }
+            case X19(&x) { x.dup }
+            case X20(&x) { x.send }
+            case X21(&x) { x.recv }
+            case X22(&x) { x.socket }
+            case X23(&x) { x.bind }
+            case X24(&x) { x.listen }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun6
+fn memset(a: i32) -> i32 { return a + 0 }
+fn strcmp(a: i32) -> i32 { return a + 1 }
+fn puts(a: i32) -> i32 { return a + 2 }
+fn exit2(a: i32) -> i32 { return a + 3 }
+fn abs(a: i32) -> i32 { return a + 4 }
+fn round(a: i32) -> i32 { return a + 5 }
+fn floor(a: i32) -> i32 { return a + 6 }
+fn sin(a: i32) -> i32 { return a + 7 }
+fn cos(a: i32) -> i32 { return a + 8 }
+fn pow(a: i32) -> i32 { return a + 9 }
+fn exp(a: i32) -> i32 { return a + 10 }
+fn div(a: i32) -> i32 { return a + 11 }
+fn rand(a: i32) -> i32 { return a + 12 }
+fn signal(a: i32) -> i32 { return a + 13 }
+fn raise(a: i32) -> i32 { return a + 14 }
+fn stat(a: i32) -> i32 { return a + 15 }
+fn link(a: i32) -> i32 { return a + 16 }
+fn access(a: i32) -> i32 { return a + 17 }
+fn pipe(a: i32) -> i32 { return a + 18 }
+fn dup(a: i32) -> i32 { return a + 19 }
+fn send(a: i32) -> i32 { return a + 20 }
+fn recv(a: i32) -> i32 { return a + 21 }
+fn socket(a: i32) -> i32 { return a + 22 }
+fn bind(a: i32) -> i32 { return a + 23 }
+fn listen(a: i32) -> i32 { return a + 24 }
+fn main() {
+    let mut q = 0
+    q += memset(q)
+    q += strcmp(q)
+    q += puts(q)
+    q += exit2(q)
+    q += abs(q)
+    q += round(q)
+    q += floor(q)
+    q += sin(q)
+    q += cos(q)
+    q += pow(q)
+    q += exp(q)
+    q += div(q)
+    q += rand(q)
+    q += signal(q)
+    q += raise(q)
+    q += stat(q)
+    q += link(q)
+    q += access(q)
+    q += pipe(q)
+    q += dup(q)
+    q += send(q)
+    q += recv(q)
+    q += socket(q)
+    q += bind(q)
+    q += listen(q)
+    println!("{}", q)
+    let fs = [memset, strcmp, puts, exit2, abs, round, floor, sin, cos, pow, exp, div, rand, signal, raise, stat, link, access, pipe, dup, send, recv, socket, bind, listen]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta6
+static memset: Atomic<i32> = Atomic<i32>(0)
+static strcmp: Atomic<i32> = Atomic<i32>(1)
+static puts: Atomic<i32> = Atomic<i32>(2)
+static exit2: Atomic<i32> = Atomic<i32>(3)
+static abs: Atomic<i32> = Atomic<i32>(4)
+static round: Atomic<i32> = Atomic<i32>(5)
+static floor: Atomic<i32> = Atomic<i32>(6)
+static sin: Atomic<i32> = Atomic<i32>(7)
+static cos: Atomic<i32> = Atomic<i32>(8)
+static pow: Atomic<i32> = Atomic<i32>(9)
+static exp: Atomic<i32> = Atomic<i32>(10)
+static div: Atomic<i32> = Atomic<i32>(11)
+static rand: Atomic<i32> = Atomic<i32>(12)
+static signal: Atomic<i32> = Atomic<i32>(13)
+static raise: Atomic<i32> = Atomic<i32>(14)
+static stat: Atomic<i32> = Atomic<i32>(15)
+static link: Atomic<i32> = Atomic<i32>(16)
+static access: Atomic<i32> = Atomic<i32>(17)
+static pipe: Atomic<i32> = Atomic<i32>(18)
+static dup: Atomic<i32> = Atomic<i32>(19)
+static send: Atomic<i32> = Atomic<i32>(20)
+static recv: Atomic<i32> = Atomic<i32>(21)
+static socket: Atomic<i32> = Atomic<i32>(22)
+static bind: Atomic<i32> = Atomic<i32>(23)
+static listen: Atomic<i32> = Atomic<i32>(24)
+fn main() {
+    let mut q = 0
+    q += memset.add(1)
+    q += strcmp.add(1)
+    q += puts.add(1)
+    q += exit2.add(1)
+    q += abs.add(1)
+    q += round.add(1)
+    q += floor.add(1)
+    q += sin.add(1)
+    q += cos.add(1)
+    q += pow.add(1)
+    q += exp.add(1)
+    q += div.add(1)
+    q += rand.add(1)
+    q += signal.add(1)
+    q += raise.add(1)
+    q += stat.add(1)
+    q += link.add(1)
+    q += access.add(1)
+    q += pipe.add(1)
+    q += dup.add(1)
+    q += send.add(1)
+    q += recv.add(1)
+    q += socket.add(1)
+    q += bind.add(1)
+    q += listen.add(1)
+    println!("{}", q)
+}
+
+
+//// con6
+const memset: i32 = 0
+const strcmp: i32 = 1
+const puts: i32 = 2
+const exit2: i32 = 3
+const abs: i32 = 4
+const round: i32 = 5
+const floor: i32 = 6
+const sin: i32 = 7
+const cos: i32 = 8
+const pow: i32 = 9
+const exp: i32 = 10
+const div: i32 = 11
+const rand: i32 = 12
+const signal: i32 = 13
+const raise: i32 = 14
+const stat: i32 = 15
+const link: i32 = 16
+const access: i32 = 17
+const pipe: i32 = 18
+const dup: i32 = 19
+const send: i32 = 20
+const recv: i32 = 21
+const socket: i32 = 22
+const bind: i32 = 23
+const listen: i32 = 24
+fn main() {
+    let mut q = 0
+    q += memset
+    q += strcmp
+    q += puts
+    q += exit2
+    q += abs
+    q += round
+    q += floor
+    q += sin
+    q += cos
+    q += pow
+    q += exp
+    q += div
+    q += rand
+    q += signal
+    q += raise
+    q += stat
+    q += link
+    q += access
+    q += pipe
+    q += dup
+    q += send
+    q += recv
+    q += socket
+    q += bind
+    q += listen
+    println!("{}", q)
+}
+
+
+//// typ6
+struct memset { pub s: String  pub k: i32 = 0 }
+impl Drop for memset { fn drop(&mut self) { k = 0 } }
+struct strcmp { pub s: String  pub k: i32 = 1 }
+impl Drop for strcmp { fn drop(&mut self) { k = 0 } }
+struct puts { pub s: String  pub k: i32 = 2 }
+impl Drop for puts { fn drop(&mut self) { k = 0 } }
+struct exit2 { pub s: String  pub k: i32 = 3 }
+impl Drop for exit2 { fn drop(&mut self) { k = 0 } }
+struct abs { pub s: String  pub k: i32 = 4 }
+impl Drop for abs { fn drop(&mut self) { k = 0 } }
+struct round { pub s: String  pub k: i32 = 5 }
+impl Drop for round { fn drop(&mut self) { k = 0 } }
+struct floor { pub s: String  pub k: i32 = 6 }
+impl Drop for floor { fn drop(&mut self) { k = 0 } }
+struct sin { pub s: String  pub k: i32 = 7 }
+impl Drop for sin { fn drop(&mut self) { k = 0 } }
+struct cos { pub s: String  pub k: i32 = 8 }
+impl Drop for cos { fn drop(&mut self) { k = 0 } }
+struct pow { pub s: String  pub k: i32 = 9 }
+impl Drop for pow { fn drop(&mut self) { k = 0 } }
+struct exp { pub s: String  pub k: i32 = 10 }
+impl Drop for exp { fn drop(&mut self) { k = 0 } }
+struct div { pub s: String  pub k: i32 = 11 }
+impl Drop for div { fn drop(&mut self) { k = 0 } }
+struct rand { pub s: String  pub k: i32 = 12 }
+impl Drop for rand { fn drop(&mut self) { k = 0 } }
+struct signal { pub s: String  pub k: i32 = 13 }
+impl Drop for signal { fn drop(&mut self) { k = 0 } }
+struct raise { pub s: String  pub k: i32 = 14 }
+impl Drop for raise { fn drop(&mut self) { k = 0 } }
+struct stat { pub s: String  pub k: i32 = 15 }
+impl Drop for stat { fn drop(&mut self) { k = 0 } }
+struct link { pub s: String  pub k: i32 = 16 }
+impl Drop for link { fn drop(&mut self) { k = 0 } }
+struct access { pub s: String  pub k: i32 = 17 }
+impl Drop for access { fn drop(&mut self) { k = 0 } }
+struct pipe { pub s: String  pub k: i32 = 18 }
+impl Drop for pipe { fn drop(&mut self) { k = 0 } }
+struct dup { pub s: String  pub k: i32 = 19 }
+impl Drop for dup { fn drop(&mut self) { k = 0 } }
+struct send { pub s: String  pub k: i32 = 20 }
+impl Drop for send { fn drop(&mut self) { k = 0 } }
+struct recv { pub s: String  pub k: i32 = 21 }
+impl Drop for recv { fn drop(&mut self) { k = 0 } }
+struct socket { pub s: String  pub k: i32 = 22 }
+impl Drop for socket { fn drop(&mut self) { k = 0 } }
+struct bind { pub s: String  pub k: i32 = 23 }
+impl Drop for bind { fn drop(&mut self) { k = 0 } }
+struct listen { pub s: String  pub k: i32 = 24 }
+impl Drop for listen { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = memset{}; let y = [z, memset{ k: 1 }]; let mut l = List<memset>(); l.push(memset{}); q += y[0].k + l[0].k }
+    { let z = strcmp{}; let y = [z, strcmp{ k: 1 }]; let mut l = List<strcmp>(); l.push(strcmp{}); q += y[0].k + l[0].k }
+    { let z = puts{}; let y = [z, puts{ k: 1 }]; let mut l = List<puts>(); l.push(puts{}); q += y[0].k + l[0].k }
+    { let z = exit2{}; let y = [z, exit2{ k: 1 }]; let mut l = List<exit2>(); l.push(exit2{}); q += y[0].k + l[0].k }
+    { let z = abs{}; let y = [z, abs{ k: 1 }]; let mut l = List<abs>(); l.push(abs{}); q += y[0].k + l[0].k }
+    { let z = round{}; let y = [z, round{ k: 1 }]; let mut l = List<round>(); l.push(round{}); q += y[0].k + l[0].k }
+    { let z = floor{}; let y = [z, floor{ k: 1 }]; let mut l = List<floor>(); l.push(floor{}); q += y[0].k + l[0].k }
+    { let z = sin{}; let y = [z, sin{ k: 1 }]; let mut l = List<sin>(); l.push(sin{}); q += y[0].k + l[0].k }
+    { let z = cos{}; let y = [z, cos{ k: 1 }]; let mut l = List<cos>(); l.push(cos{}); q += y[0].k + l[0].k }
+    { let z = pow{}; let y = [z, pow{ k: 1 }]; let mut l = List<pow>(); l.push(pow{}); q += y[0].k + l[0].k }
+    { let z = exp{}; let y = [z, exp{ k: 1 }]; let mut l = List<exp>(); l.push(exp{}); q += y[0].k + l[0].k }
+    { let z = div{}; let y = [z, div{ k: 1 }]; let mut l = List<div>(); l.push(div{}); q += y[0].k + l[0].k }
+    { let z = rand{}; let y = [z, rand{ k: 1 }]; let mut l = List<rand>(); l.push(rand{}); q += y[0].k + l[0].k }
+    { let z = signal{}; let y = [z, signal{ k: 1 }]; let mut l = List<signal>(); l.push(signal{}); q += y[0].k + l[0].k }
+    { let z = raise{}; let y = [z, raise{ k: 1 }]; let mut l = List<raise>(); l.push(raise{}); q += y[0].k + l[0].k }
+    { let z = stat{}; let y = [z, stat{ k: 1 }]; let mut l = List<stat>(); l.push(stat{}); q += y[0].k + l[0].k }
+    { let z = link{}; let y = [z, link{ k: 1 }]; let mut l = List<link>(); l.push(link{}); q += y[0].k + l[0].k }
+    { let z = access{}; let y = [z, access{ k: 1 }]; let mut l = List<access>(); l.push(access{}); q += y[0].k + l[0].k }
+    { let z = pipe{}; let y = [z, pipe{ k: 1 }]; let mut l = List<pipe>(); l.push(pipe{}); q += y[0].k + l[0].k }
+    { let z = dup{}; let y = [z, dup{ k: 1 }]; let mut l = List<dup>(); l.push(dup{}); q += y[0].k + l[0].k }
+    { let z = send{}; let y = [z, send{ k: 1 }]; let mut l = List<send>(); l.push(send{}); q += y[0].k + l[0].k }
+    { let z = recv{}; let y = [z, recv{ k: 1 }]; let mut l = List<recv>(); l.push(recv{}); q += y[0].k + l[0].k }
+    { let z = socket{}; let y = [z, socket{ k: 1 }]; let mut l = List<socket>(); l.push(socket{}); q += y[0].k + l[0].k }
+    { let z = bind{}; let y = [z, bind{ k: 1 }]; let mut l = List<bind>(); l.push(bind{}); q += y[0].k + l[0].k }
+    { let z = listen{}; let y = [z, listen{ k: 1 }]; let mut l = List<listen>(); l.push(listen{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu6
+enum E {
+    memset
+    strcmp
+    puts
+    exit2
+    abs
+    round
+    floor
+    sin
+    cos
+    pow
+    exp
+    div
+    rand
+    signal
+    raise
+    stat
+    link
+    access
+    pipe
+    dup
+    send
+    recv
+    socket
+    bind
+    listen
+}
+#[flags]
+enum F: u64 {
+    memset = 1
+    strcmp = 2
+    puts = 4
+    exit2 = 8
+    abs = 16
+    round = 32
+    floor = 64
+    sin = 128
+    cos = 256
+    pow = 512
+    exp = 1024
+    div = 2048
+    rand = 4096
+    signal = 8192
+    raise = 16384
+    stat = 32768
+    link = 65536
+    access = 131072
+    pipe = 262144
+    dup = 524288
+    send = 1048576
+    recv = 2097152
+    socket = 4194304
+    bind = 8388608
+    listen = 16777216
+}
+struct M {
+    pub k: i32
+    pub fn memset(&self) -> i32 { return k + 0 }
+    pub fn strcmp(&self) -> i32 { return k + 1 }
+    pub fn puts(&self) -> i32 { return k + 2 }
+    pub fn exit2(&self) -> i32 { return k + 3 }
+    pub fn abs(&self) -> i32 { return k + 4 }
+    pub fn round(&self) -> i32 { return k + 5 }
+    pub fn floor(&self) -> i32 { return k + 6 }
+    pub fn sin(&self) -> i32 { return k + 7 }
+    pub fn cos(&self) -> i32 { return k + 8 }
+    pub fn pow(&self) -> i32 { return k + 9 }
+    pub fn exp(&self) -> i32 { return k + 10 }
+    pub fn div(&self) -> i32 { return k + 11 }
+    pub fn rand(&self) -> i32 { return k + 12 }
+    pub fn signal(&self) -> i32 { return k + 13 }
+    pub fn raise(&self) -> i32 { return k + 14 }
+    pub fn stat(&self) -> i32 { return k + 15 }
+    pub fn link(&self) -> i32 { return k + 16 }
+    pub fn access(&self) -> i32 { return k + 17 }
+    pub fn pipe(&self) -> i32 { return k + 18 }
+    pub fn dup(&self) -> i32 { return k + 19 }
+    pub fn send(&self) -> i32 { return k + 20 }
+    pub fn recv(&self) -> i32 { return k + 21 }
+    pub fn socket(&self) -> i32 { return k + 22 }
+    pub fn bind(&self) -> i32 { return k + 23 }
+    pub fn listen(&self) -> i32 { return k + 24 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::memset as i32) + m.memset()
+    q += (E::strcmp as i32) + m.strcmp()
+    q += (E::puts as i32) + m.puts()
+    q += (E::exit2 as i32) + m.exit2()
+    q += (E::abs as i32) + m.abs()
+    q += (E::round as i32) + m.round()
+    q += (E::floor as i32) + m.floor()
+    q += (E::sin as i32) + m.sin()
+    q += (E::cos as i32) + m.cos()
+    q += (E::pow as i32) + m.pow()
+    q += (E::exp as i32) + m.exp()
+    q += (E::div as i32) + m.div()
+    q += (E::rand as i32) + m.rand()
+    q += (E::signal as i32) + m.signal()
+    q += (E::raise as i32) + m.raise()
+    q += (E::stat as i32) + m.stat()
+    q += (E::link as i32) + m.link()
+    q += (E::access as i32) + m.access()
+    q += (E::pipe as i32) + m.pipe()
+    q += (E::dup as i32) + m.dup()
+    q += (E::send as i32) + m.send()
+    q += (E::recv as i32) + m.recv()
+    q += (E::socket as i32) + m.socket()
+    q += (E::bind as i32) + m.bind()
+    q += (E::listen as i32) + m.listen()
+    println!("{} {}", q, (E::memset).name())
+}
+
+
+//// loc7
+fn f(accept: i32, near_far: i32, app: i32, app__t: i32, main_c: i32, std: i32, std_List: i32, List_i32: i32, String_: i32, Drop_: i32, environ_: i32, pascal: i32, cdecl: i32, fortran: i32, huge: i32, interface_: i32, hyper: i32, byte: i32, grp1: i32, rad1: i32) -> i32 {
+    return 0 + accept + near_far + app + app__t + main_c + std + std_List + List_i32 + String_ + Drop_ + environ_ + pascal + cdecl + fortran + huge + interface_ + hyper + byte + grp1 + rad1
+}
+fn main() {
+    let mut accept: i32 = 0
+    let mut near_far: i32 = 1
+    let mut app: i32 = 2
+    let mut app__t: i32 = 3
+    let mut main_c: i32 = 4
+    let mut std: i32 = 5
+    let mut std_List: i32 = 6
+    let mut List_i32: i32 = 7
+    let mut String_: i32 = 8
+    let mut Drop_: i32 = 9
+    let mut environ_: i32 = 10
+    let mut pascal: i32 = 11
+    let mut cdecl: i32 = 12
+    let mut fortran: i32 = 13
+    let mut huge: i32 = 14
+    let mut interface_: i32 = 15
+    let mut hyper: i32 = 16
+    let mut byte: i32 = 17
+    let mut grp1: i32 = 18
+    let mut rad1: i32 = 19
+    accept += 1
+    near_far += 1
+    app += 1
+    app__t += 1
+    main_c += 1
+    std += 1
+    std_List += 1
+    List_i32 += 1
+    String_ += 1
+    Drop_ += 1
+    environ_ += 1
+    pascal += 1
+    cdecl += 1
+    fortran += 1
+    huge += 1
+    interface_ += 1
+    hyper += 1
+    byte += 1
+    grp1 += 1
+    rad1 += 1
+    let c = fn(q: i32) -> i32 { return q + accept + near_far + app + app__t + main_c + std + std_List + List_i32 + String_ + Drop_ + environ_ + pascal + cdecl + fortran + huge + interface_ + hyper + byte + grp1 + rad1 }
+    println!("{} {}", c(1), f(accept, near_far, app, app__t, main_c, std, std_List, List_i32, String_, Drop_, environ_, pascal, cdecl, fortran, huge, interface_, hyper, byte, grp1, rad1))
+    for accept in 0..2 { if accept == 5 { println!("") } }
+    for near_far in 0..2 { if near_far == 5 { println!("") } }
+    for app in 0..2 { if app == 5 { println!("") } }
+    for app__t in 0..2 { if app__t == 5 { println!("") } }
+    for main_c in 0..2 { if main_c == 5 { println!("") } }
+    for std in 0..2 { if std == 5 { println!("") } }
+    for std_List in 0..2 { if std_List == 5 { println!("") } }
+    for List_i32 in 0..2 { if List_i32 == 5 { println!("") } }
+    for String_ in 0..2 { if String_ == 5 { println!("") } }
+    for Drop_ in 0..2 { if Drop_ == 5 { println!("") } }
+    for environ_ in 0..2 { if environ_ == 5 { println!("") } }
+    for pascal in 0..2 { if pascal == 5 { println!("") } }
+    for cdecl in 0..2 { if cdecl == 5 { println!("") } }
+    for fortran in 0..2 { if fortran == 5 { println!("") } }
+    for huge in 0..2 { if huge == 5 { println!("") } }
+    for interface_ in 0..2 { if interface_ == 5 { println!("") } }
+    for hyper in 0..2 { if hyper == 5 { println!("") } }
+    for byte in 0..2 { if byte == 5 { println!("") } }
+    for grp1 in 0..2 { if grp1 == 5 { println!("") } }
+    for rad1 in 0..2 { if rad1 == 5 { println!("") } }
+    parallel for zz in 0..2 { let q = zz + accept + near_far + app + app__t + main_c + std + std_List + List_i32 + String_ + Drop_ + environ_ + pascal + cdecl + fortran + huge + interface_ + hyper + byte + grp1 + rad1; if q == 0 { println!("") } }
+}
+
+
+//// fld7
+struct S {
+    pub accept: i32 = 0
+    pub near_far: i32 = 1
+    pub app: i32 = 2
+    pub app__t: i32 = 3
+    pub main_c: i32 = 4
+    pub std: i32 = 5
+    pub std_List: i32 = 6
+    pub List_i32: i32 = 7
+    pub String_: i32 = 8
+    pub Drop_: i32 = 9
+    pub environ_: i32 = 10
+    pub pascal: i32 = 11
+    pub cdecl: i32 = 12
+    pub fortran: i32 = 13
+    pub huge: i32 = 14
+    pub interface_: i32 = 15
+    pub hyper: i32 = 16
+    pub byte: i32 = 17
+    pub grp1: i32 = 18
+    pub rad1: i32 = 19
+    pub fn sum(&self) -> i32 { return 0 + accept + near_far + app + app__t + main_c + std + std_List + List_i32 + String_ + Drop_ + environ_ + pascal + cdecl + fortran + huge + interface_ + hyper + byte + grp1 + rad1 }
+}
+union U {
+    X0 { accept: i32, k: String }
+    X1 { near_far: i32, k: String }
+    X2 { app: i32, k: String }
+    X3 { app__t: i32, k: String }
+    X4 { main_c: i32, k: String }
+    X5 { std: i32, k: String }
+    X6 { std_List: i32, k: String }
+    X7 { List_i32: i32, k: String }
+    X8 { String_: i32, k: String }
+    X9 { Drop_: i32, k: String }
+    X10 { environ_: i32, k: String }
+    X11 { pascal: i32, k: String }
+    X12 { cdecl: i32, k: String }
+    X13 { fortran: i32, k: String }
+    X14 { huge: i32, k: String }
+    X15 { interface_: i32, k: String }
+    X16 { hyper: i32, k: String }
+    X17 { byte: i32, k: String }
+    X18 { grp1: i32, k: String }
+    X19 { rad1: i32, k: String }
+}
+fn main() {
+    let s = S{}
+    println!("{}", s.sum())
+    let us = [U::X0{ accept: 0, k: String() }, U::X1{ near_far: 1, k: String() }, U::X2{ app: 2, k: String() }, U::X3{ app__t: 3, k: String() }, U::X4{ main_c: 4, k: String() }, U::X5{ std: 5, k: String() }, U::X6{ std_List: 6, k: String() }, U::X7{ List_i32: 7, k: String() }, U::X8{ String_: 8, k: String() }, U::X9{ Drop_: 9, k: String() }, U::X10{ environ_: 10, k: String() }, U::X11{ pascal: 11, k: String() }, U::X12{ cdecl: 12, k: String() }, U::X13{ fortran: 13, k: String() }, U::X14{ huge: 14, k: String() }, U::X15{ interface_: 15, k: String() }, U::X16{ hyper: 16, k: String() }, U::X17{ byte: 17, k: String() }, U::X18{ grp1: 18, k: String() }, U::X19{ rad1: 19, k: String() }]
+    let mut t = 0
+    for &u in us {
+        t += switch u {
+            case X0(&x) { x.accept }
+            case X1(&x) { x.near_far }
+            case X2(&x) { x.app }
+            case X3(&x) { x.app__t }
+            case X4(&x) { x.main_c }
+            case X5(&x) { x.std }
+            case X6(&x) { x.std_List }
+            case X7(&x) { x.List_i32 }
+            case X8(&x) { x.String_ }
+            case X9(&x) { x.Drop_ }
+            case X10(&x) { x.environ_ }
+            case X11(&x) { x.pascal }
+            case X12(&x) { x.cdecl }
+            case X13(&x) { x.fortran }
+            case X14(&x) { x.huge }
+            case X15(&x) { x.interface_ }
+            case X16(&x) { x.hyper }
+            case X17(&x) { x.byte }
+            case X18(&x) { x.grp1 }
+            case X19(&x) { x.rad1 }
+        }
+    }
+    println!("{}", t)
+}
+
+
+//// fun7
+fn accept(a: i32) -> i32 { return a + 0 }
+fn near_far(a: i32) -> i32 { return a + 1 }
+fn app(a: i32) -> i32 { return a + 2 }
+fn app__t(a: i32) -> i32 { return a + 3 }
+fn main_c(a: i32) -> i32 { return a + 4 }
+fn std(a: i32) -> i32 { return a + 5 }
+fn std_List(a: i32) -> i32 { return a + 6 }
+fn List_i32(a: i32) -> i32 { return a + 7 }
+fn String_(a: i32) -> i32 { return a + 8 }
+fn Drop_(a: i32) -> i32 { return a + 9 }
+fn environ_(a: i32) -> i32 { return a + 10 }
+fn pascal(a: i32) -> i32 { return a + 11 }
+fn cdecl(a: i32) -> i32 { return a + 12 }
+fn fortran(a: i32) -> i32 { return a + 13 }
+fn huge(a: i32) -> i32 { return a + 14 }
+fn interface_(a: i32) -> i32 { return a + 15 }
+fn hyper(a: i32) -> i32 { return a + 16 }
+fn byte(a: i32) -> i32 { return a + 17 }
+fn grp1(a: i32) -> i32 { return a + 18 }
+fn rad1(a: i32) -> i32 { return a + 19 }
+fn main() {
+    let mut q = 0
+    q += accept(q)
+    q += near_far(q)
+    q += app(q)
+    q += app__t(q)
+    q += main_c(q)
+    q += std(q)
+    q += std_List(q)
+    q += List_i32(q)
+    q += String_(q)
+    q += Drop_(q)
+    q += environ_(q)
+    q += pascal(q)
+    q += cdecl(q)
+    q += fortran(q)
+    q += huge(q)
+    q += interface_(q)
+    q += hyper(q)
+    q += byte(q)
+    q += grp1(q)
+    q += rad1(q)
+    println!("{}", q)
+    let fs = [accept, near_far, app, app__t, main_c, std, std_List, List_i32, String_, Drop_, environ_, pascal, cdecl, fortran, huge, interface_, hyper, byte, grp1, rad1]
+    for i in 0..fs.len() { q += (fs[i])(1) }
+    println!("{}", q)
+}
+
+
+//// sta7
+static accept: Atomic<i32> = Atomic<i32>(0)
+static near_far: Atomic<i32> = Atomic<i32>(1)
+static app: Atomic<i32> = Atomic<i32>(2)
+static app__t: Atomic<i32> = Atomic<i32>(3)
+static main_c: Atomic<i32> = Atomic<i32>(4)
+static std: Atomic<i32> = Atomic<i32>(5)
+static std_List: Atomic<i32> = Atomic<i32>(6)
+static List_i32: Atomic<i32> = Atomic<i32>(7)
+static String_: Atomic<i32> = Atomic<i32>(8)
+static Drop_: Atomic<i32> = Atomic<i32>(9)
+static environ_: Atomic<i32> = Atomic<i32>(10)
+static pascal: Atomic<i32> = Atomic<i32>(11)
+static cdecl: Atomic<i32> = Atomic<i32>(12)
+static fortran: Atomic<i32> = Atomic<i32>(13)
+static huge: Atomic<i32> = Atomic<i32>(14)
+static interface_: Atomic<i32> = Atomic<i32>(15)
+static hyper: Atomic<i32> = Atomic<i32>(16)
+static byte: Atomic<i32> = Atomic<i32>(17)
+static grp1: Atomic<i32> = Atomic<i32>(18)
+static rad1: Atomic<i32> = Atomic<i32>(19)
+fn main() {
+    let mut q = 0
+    q += accept.add(1)
+    q += near_far.add(1)
+    q += app.add(1)
+    q += app__t.add(1)
+    q += main_c.add(1)
+    q += std.add(1)
+    q += std_List.add(1)
+    q += List_i32.add(1)
+    q += String_.add(1)
+    q += Drop_.add(1)
+    q += environ_.add(1)
+    q += pascal.add(1)
+    q += cdecl.add(1)
+    q += fortran.add(1)
+    q += huge.add(1)
+    q += interface_.add(1)
+    q += hyper.add(1)
+    q += byte.add(1)
+    q += grp1.add(1)
+    q += rad1.add(1)
+    println!("{}", q)
+}
+
+
+//// con7
+const accept: i32 = 0
+const near_far: i32 = 1
+const app: i32 = 2
+const app__t: i32 = 3
+const main_c: i32 = 4
+const std: i32 = 5
+const std_List: i32 = 6
+const List_i32: i32 = 7
+const String_: i32 = 8
+const Drop_: i32 = 9
+const environ_: i32 = 10
+const pascal: i32 = 11
+const cdecl: i32 = 12
+const fortran: i32 = 13
+const huge: i32 = 14
+const interface_: i32 = 15
+const hyper: i32 = 16
+const byte: i32 = 17
+const grp1: i32 = 18
+const rad1: i32 = 19
+fn main() {
+    let mut q = 0
+    q += accept
+    q += near_far
+    q += app
+    q += app__t
+    q += main_c
+    q += std
+    q += std_List
+    q += List_i32
+    q += String_
+    q += Drop_
+    q += environ_
+    q += pascal
+    q += cdecl
+    q += fortran
+    q += huge
+    q += interface_
+    q += hyper
+    q += byte
+    q += grp1
+    q += rad1
+    println!("{}", q)
+}
+
+
+//// typ7
+struct accept { pub s: String  pub k: i32 = 0 }
+impl Drop for accept { fn drop(&mut self) { k = 0 } }
+struct near_far { pub s: String  pub k: i32 = 1 }
+impl Drop for near_far { fn drop(&mut self) { k = 0 } }
+struct app { pub s: String  pub k: i32 = 2 }
+impl Drop for app { fn drop(&mut self) { k = 0 } }
+struct app__t { pub s: String  pub k: i32 = 3 }
+impl Drop for app__t { fn drop(&mut self) { k = 0 } }
+struct main_c { pub s: String  pub k: i32 = 4 }
+impl Drop for main_c { fn drop(&mut self) { k = 0 } }
+struct std { pub s: String  pub k: i32 = 5 }
+impl Drop for std { fn drop(&mut self) { k = 0 } }
+struct std_List { pub s: String  pub k: i32 = 6 }
+impl Drop for std_List { fn drop(&mut self) { k = 0 } }
+struct List_i32 { pub s: String  pub k: i32 = 7 }
+impl Drop for List_i32 { fn drop(&mut self) { k = 0 } }
+struct String_ { pub s: String  pub k: i32 = 8 }
+impl Drop for String_ { fn drop(&mut self) { k = 0 } }
+struct Drop_ { pub s: String  pub k: i32 = 9 }
+impl Drop for Drop_ { fn drop(&mut self) { k = 0 } }
+struct environ_ { pub s: String  pub k: i32 = 10 }
+impl Drop for environ_ { fn drop(&mut self) { k = 0 } }
+struct pascal { pub s: String  pub k: i32 = 11 }
+impl Drop for pascal { fn drop(&mut self) { k = 0 } }
+struct cdecl { pub s: String  pub k: i32 = 12 }
+impl Drop for cdecl { fn drop(&mut self) { k = 0 } }
+struct fortran { pub s: String  pub k: i32 = 13 }
+impl Drop for fortran { fn drop(&mut self) { k = 0 } }
+struct huge { pub s: String  pub k: i32 = 14 }
+impl Drop for huge { fn drop(&mut self) { k = 0 } }
+struct interface_ { pub s: String  pub k: i32 = 15 }
+impl Drop for interface_ { fn drop(&mut self) { k = 0 } }
+struct hyper { pub s: String  pub k: i32 = 16 }
+impl Drop for hyper { fn drop(&mut self) { k = 0 } }
+struct byte { pub s: String  pub k: i32 = 17 }
+impl Drop for byte { fn drop(&mut self) { k = 0 } }
+struct grp1 { pub s: String  pub k: i32 = 18 }
+impl Drop for grp1 { fn drop(&mut self) { k = 0 } }
+struct rad1 { pub s: String  pub k: i32 = 19 }
+impl Drop for rad1 { fn drop(&mut self) { k = 0 } }
+fn main() {
+    let mut q = 0
+    { let z = accept{}; let y = [z, accept{ k: 1 }]; let mut l = List<accept>(); l.push(accept{}); q += y[0].k + l[0].k }
+    { let z = near_far{}; let y = [z, near_far{ k: 1 }]; let mut l = List<near_far>(); l.push(near_far{}); q += y[0].k + l[0].k }
+    { let z = app{}; let y = [z, app{ k: 1 }]; let mut l = List<app>(); l.push(app{}); q += y[0].k + l[0].k }
+    { let z = app__t{}; let y = [z, app__t{ k: 1 }]; let mut l = List<app__t>(); l.push(app__t{}); q += y[0].k + l[0].k }
+    { let z = main_c{}; let y = [z, main_c{ k: 1 }]; let mut l = List<main_c>(); l.push(main_c{}); q += y[0].k + l[0].k }
+    { let z = std{}; let y = [z, std{ k: 1 }]; let mut l = List<std>(); l.push(std{}); q += y[0].k + l[0].k }
+    { let z = std_List{}; let y = [z, std_List{ k: 1 }]; let mut l = List<std_List>(); l.push(std_List{}); q += y[0].k + l[0].k }
+    { let z = List_i32{}; let y = [z, List_i32{ k: 1 }]; let mut l = List<List_i32>(); l.push(List_i32{}); q += y[0].k + l[0].k }
+    { let z = String_{}; let y = [z, String_{ k: 1 }]; let mut l = List<String_>(); l.push(String_{}); q += y[0].k + l[0].k }
+    { let z = Drop_{}; let y = [z, Drop_{ k: 1 }]; let mut l = List<Drop_>(); l.push(Drop_{}); q += y[0].k + l[0].k }
+    { let z = environ_{}; let y = [z, environ_{ k: 1 }]; let mut l = List<environ_>(); l.push(environ_{}); q += y[0].k + l[0].k }
+    { let z = pascal{}; let y = [z, pascal{ k: 1 }]; let mut l = List<pascal>(); l.push(pascal{}); q += y[0].k + l[0].k }
+    { let z = cdecl{}; let y = [z, cdecl{ k: 1 }]; let mut l = List<cdecl>(); l.push(cdecl{}); q += y[0].k + l[0].k }
+    { let z = fortran{}; let y = [z, fortran{ k: 1 }]; let mut l = List<fortran>(); l.push(fortran{}); q += y[0].k + l[0].k }
+    { let z = huge{}; let y = [z, huge{ k: 1 }]; let mut l = List<huge>(); l.push(huge{}); q += y[0].k + l[0].k }
+    { let z = interface_{}; let y = [z, interface_{ k: 1 }]; let mut l = List<interface_>(); l.push(interface_{}); q += y[0].k + l[0].k }
+    { let z = hyper{}; let y = [z, hyper{ k: 1 }]; let mut l = List<hyper>(); l.push(hyper{}); q += y[0].k + l[0].k }
+    { let z = byte{}; let y = [z, byte{ k: 1 }]; let mut l = List<byte>(); l.push(byte{}); q += y[0].k + l[0].k }
+    { let z = grp1{}; let y = [z, grp1{ k: 1 }]; let mut l = List<grp1>(); l.push(grp1{}); q += y[0].k + l[0].k }
+    { let z = rad1{}; let y = [z, rad1{ k: 1 }]; let mut l = List<rad1>(); l.push(rad1{}); q += y[0].k + l[0].k }
+    println!("{}", q)
+}
+
+
+//// enu7
+enum E {
+    accept
+    near_far
+    app
+    app__t
+    main_c
+    std
+    std_List
+    List_i32
+    String_
+    Drop_
+    environ_
+    pascal
+    cdecl
+    fortran
+    huge
+    interface_
+    hyper
+    byte
+    grp1
+    rad1
+}
+#[flags]
+enum F: u64 {
+    accept = 1
+    near_far = 2
+    app = 4
+    app__t = 8
+    main_c = 16
+    std = 32
+    std_List = 64
+    List_i32 = 128
+    String_ = 256
+    Drop_ = 512
+    environ_ = 1024
+    pascal = 2048
+    cdecl = 4096
+    fortran = 8192
+    huge = 16384
+    interface_ = 32768
+    hyper = 65536
+    byte = 131072
+    grp1 = 262144
+    rad1 = 524288
+}
+struct M {
+    pub k: i32
+    pub fn accept(&self) -> i32 { return k + 0 }
+    pub fn near_far(&self) -> i32 { return k + 1 }
+    pub fn app(&self) -> i32 { return k + 2 }
+    pub fn app__t(&self) -> i32 { return k + 3 }
+    pub fn main_c(&self) -> i32 { return k + 4 }
+    pub fn std(&self) -> i32 { return k + 5 }
+    pub fn std_List(&self) -> i32 { return k + 6 }
+    pub fn List_i32(&self) -> i32 { return k + 7 }
+    pub fn String_(&self) -> i32 { return k + 8 }
+    pub fn Drop_(&self) -> i32 { return k + 9 }
+    pub fn environ_(&self) -> i32 { return k + 10 }
+    pub fn pascal(&self) -> i32 { return k + 11 }
+    pub fn cdecl(&self) -> i32 { return k + 12 }
+    pub fn fortran(&self) -> i32 { return k + 13 }
+    pub fn huge(&self) -> i32 { return k + 14 }
+    pub fn interface_(&self) -> i32 { return k + 15 }
+    pub fn hyper(&self) -> i32 { return k + 16 }
+    pub fn byte(&self) -> i32 { return k + 17 }
+    pub fn grp1(&self) -> i32 { return k + 18 }
+    pub fn rad1(&self) -> i32 { return k + 19 }
+}
+fn main() {
+    let m = M{}
+    let mut q = 0
+    q += (E::accept as i32) + m.accept()
+    q += (E::near_far as i32) + m.near_far()
+    q += (E::app as i32) + m.app()
+    q += (E::app__t as i32) + m.app__t()
+    q += (E::main_c as i32) + m.main_c()
+    q += (E::std as i32) + m.std()
+    q += (E::std_List as i32) + m.std_List()
+    q += (E::List_i32 as i32) + m.List_i32()
+    q += (E::String_ as i32) + m.String_()
+    q += (E::Drop_ as i32) + m.Drop_()
+    q += (E::environ_ as i32) + m.environ_()
+    q += (E::pascal as i32) + m.pascal()
+    q += (E::cdecl as i32) + m.cdecl()
+    q += (E::fortran as i32) + m.fortran()
+    q += (E::huge as i32) + m.huge()
+    q += (E::interface_ as i32) + m.interface_()
+    q += (E::hyper as i32) + m.hyper()
+    q += (E::byte as i32) + m.byte()
+    q += (E::grp1 as i32) + m.grp1()
+    q += (E::rad1 as i32) + m.rad1()
+    println!("{} {}", q, (E::accept).name())
+}
+

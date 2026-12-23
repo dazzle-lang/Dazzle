@@ -1,0 +1,212 @@
+view struct Look { pub text: &str  pub n: i32 }
+view struct Two { pub a: Look  pub b: &str }
+struct Own { pub s: String  pub xs: List<String> }
+fn long(k: i32) -> String { return format!("a long enough string to be on the heap, number {}", k) }
+fn big(k: i32) -> List<String> {
+    let mut xs = List<String>()
+    for i in 0..k { xs.push(long(i)) }
+    return xs
+}
+//// id_pack
+fn mt<T>(xs: (T, T)) -> (T, T) in xs@home { return xs }
+fn mo<T>(xs: T) -> T in xs@home { return xs }
+fn mop<T>(xs: T?) -> T? in xs@home { return xs }
+fn ma<T>(xs: [2]T) -> [2]T in xs@home { return xs }
+fn t() {
+    let a = mt((long(1), long(2)))
+    println!("{} {}", a.0, mo(long(3)))
+    let b = ma([long(1), long(2)])
+    println!("{}", b[1])
+    println!("{}", mop(long(4)) or String())
+}
+//// v1 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut w = Two{ a: Look{ text: "x", n: 1 }, b: "y" }
+    w.a.text = s.as_str()
+    s = long(2)
+    println!("{}", w.a.text)
+}
+//// v2 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut w = Two{ a: Look{ text: "x", n: 1 }, b: "y" }
+    let r = &mut w.a
+    r.text = s.as_str()
+    s = long(2)
+    println!("{}", w.a.text)
+}
+//// v3 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut ws = [Look{ text: "x", n: 1 }, Look{ text: "x", n: 1 }]
+    for &mut w in ws { w.text = s.as_str() }
+    s.push_str("more and more and more and more and more and more and more and more and more")
+    println!("{}", ws[1].text)
+}
+//// v4 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut o: Look? = Look{ text: "x", n: 1 }
+    if let &mut w = o { w.text = s.as_str() }
+    s = long(2)
+    if let w = o { println!("{}", w.text) }
+}
+//// v5 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut w = Look{ text: "x", n: 1 }
+    let p = (&mut w, 3)
+    p.0.text = s.as_str()
+    s = long(2)
+    println!("{}", w.text)
+}
+//// v6 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut w = Look{ text: "x", n: 1 }
+    let f = fn(k: i32) { w.text = s.as_str() }
+    f(1)
+    s = long(2)
+    println!("{}", w.text)
+}
+//// v7 DZ0413
+fn setl(w: &mut Look, s: &str) sends s to w { w.text = s }
+fn t() {
+    let mut s = long(1)
+    let mut w = Two{ a: Look{ text: "x", n: 1 }, b: "y" }
+    setl(&mut w.a, s.as_str())
+    s = long(2)
+    println!("{}", w.a.text)
+}
+//// v8 DZ0413
+union VU view { A { t: &str } B {} }
+fn t() { }
+//// v9 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut xs = List<&str>()
+    xs.push("a")
+    if let &mut e = xs.last_mut() { e = s.as_str() }
+    s = long(2)
+    println!("{}", xs[0])
+}
+//// v10 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut m = HashMap<i32, &str>()
+    m.insert(1, "x")
+    let e = m.get_mut(&1) or return
+    e = s.as_str()
+    s = long(2)
+    println!("{}", m.get(&1) or return)
+}
+//// v11 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut a = ["x", "y"]
+    let sl = &mut a[0..2]
+    sl[1] = s.as_str()
+    s = long(2)
+    println!("{}", a[1])
+}
+//// v12 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut a = ["x", "y"]
+    let old = replace(&mut a[1], s.as_str())
+    s = long(2)
+    println!("{} {}", a[1], old)
+}
+//// v13 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut a = Look{ text: "x", n: 1 }
+    let mut b = Look{ text: s.as_str(), n: 1 }
+    let c = replace(&mut a, b)
+    s = long(2)
+    println!("{} {}", a.text, c.text)
+}
+//// v14 DZ0413
+fn t() {
+    let mut s = long(1)
+    let mut xs = [["a", "b"], ["c", "d"]]
+    let k = 1
+    xs[k][0] = s.as_str()
+    s = long(2)
+    println!("{}", xs[1][0])
+}
+//// w1 DZ0413
+fn t() {
+    let a = big(3)[1].as_str()
+    println!("{}", a)
+}
+//// w2 DZ0413
+fn t() {
+    let a = (if true { big(3) } else { big(2) })[1].as_str()
+    println!("{}", a)
+}
+//// w3 DZ0413
+fn t() {
+    let t = (long(1), 2)
+    let a = (long(1), 2).0.as_str()
+    println!("{}", a)
+}
+//// w4 DZ0413
+fn t() {
+    let a = Look{ text: long(4).as_str(), n: 1 }
+    println!("{}", a.text)
+}
+//// w5 DZ0413
+fn t() {
+    let a = [long(4).as_str(), "x"]
+    println!("{}", a[0])
+}
+//// w6 DZ0413
+fn t() {
+    let mut a = List<&str>()
+    a.push(long(4).as_str())
+    println!("{}", a[0])
+}
+//// w7 DZ0413
+fn t() {
+    let mut a = "x"
+    for i in 0..2 {
+        println!("{}", a)
+        a = long(i).as_str()
+    }
+}
+//// w8 DZ0413
+fn pick(a: &str, b: &str) -> &str in (a, b) { return b }
+fn t() {
+    let a = pick("x", long(3).as_str())
+    println!("{}", a)
+}
+//// w9 DZ0413
+fn t() {
+    let a = switch long(3).as_str() { case "x" { "no" } default { "y" } }
+    let b = long(3).as_str().cut_bytes(0, 5) or "none"
+    println!("{} {}", a, b)
+}
+//// w10 DZ0413
+fn t() {
+    let mut w = long(1).as_str().split(" ")
+    if w.valid() { println!("{}", w.get()) }
+}
+//// w11
+fn t() {
+    for w in long(1).as_str().split(" ") { print!("{} ", w) }
+    for &s in big(3) { print!("{} ", s) }
+    for c in big(3)[1].chars() { print!("{} ", c) }
+    println!("")
+}
+//// w12 DZ0413
+fn t() {
+    let f = big(3).map(fn(s) { return s.byte_len() })
+    for n in f { print!("{} ", n) }
+}
+//// w13 DZ0413
+fn t() {
+    let mut it = big(3).iter()
+    while it.valid() { println!("{}", it.get()); it.advance() }
+}

@@ -1,0 +1,585 @@
+//// n_near
+struct S { pub near: i32 }
+fn main() { let near = 3; let s = S{ near: near }; println!("{}", s.near) }
+//// n_far
+struct S { pub far: i32 }
+fn main() { let far = 3; let s = S{ far: far }; println!("{}", s.far) }
+//// n_min
+struct S { pub min: i32 }
+fn main() { let min = 3; let s = S{ min: min }; println!("{}", s.min) }
+//// n_max
+struct S { pub max: i32 }
+fn main() { let max = 3; let s = S{ max: max }; println!("{}", s.max) }
+//// n_interface
+struct S { pub interface: i32 }
+fn main() { let interface = 3; let s = S{ interface: interface }; println!("{}", s.interface) }
+//// n_small
+struct S { pub small: i32 }
+fn main() { let small = 3; let s = S{ small: small }; println!("{}", s.small) }
+//// n_stdin
+struct S { pub stdin: i32 }
+fn main() { let stdin = 3; let s = S{ stdin: stdin }; println!("{}", s.stdin) }
+//// n_stdout
+struct S { pub stdout: i32 }
+fn main() { let stdout = 3; let s = S{ stdout: stdout }; println!("{}", s.stdout) }
+//// n_stderr
+struct S { pub stderr: i32 }
+fn main() { let stderr = 3; let s = S{ stderr: stderr }; println!("{}", s.stderr) }
+//// n_errno
+struct S { pub errno: i32 }
+fn main() { let errno = 3; let s = S{ errno: errno }; println!("{}", s.errno) }
+//// n_NULL
+struct S { pub NULL: i32 }
+fn main() { let NULL = 3; let s = S{ NULL: NULL }; println!("{}", s.NULL) }
+//// n_EOF
+struct S { pub EOF: i32 }
+fn main() { let EOF = 3; let s = S{ EOF: EOF }; println!("{}", s.EOF) }
+//// n_assert
+struct S { pub assert: i32 }
+fn main() { let assert = 3; let s = S{ assert: assert }; println!("{}", s.assert) }
+//// n_I
+struct S { pub I: i32 }
+fn main() { let I = 3; let s = S{ I: I }; println!("{}", s.I) }
+//// n_complex
+struct S { pub complex: i32 }
+fn main() { let complex = 3; let s = S{ complex: complex }; println!("{}", s.complex) }
+//// n_unix
+struct S { pub unix: i32 }
+fn main() { let unix = 3; let s = S{ unix: unix }; println!("{}", s.unix) }
+//// n_linux
+struct S { pub linux: i32 }
+fn main() { let linux = 3; let s = S{ linux: linux }; println!("{}", s.linux) }
+//// n_OUT
+struct S { pub OUT: i32 }
+fn main() { let OUT = 3; let s = S{ OUT: OUT }; println!("{}", s.OUT) }
+//// n_IN
+struct S { pub IN: i32 }
+fn main() { let IN = 3; let s = S{ IN: IN }; println!("{}", s.IN) }
+//// n_DELETE
+struct S { pub DELETE: i32 }
+fn main() { let DELETE = 3; let s = S{ DELETE: DELETE }; println!("{}", s.DELETE) }
+//// n_ERROR
+struct S { pub ERROR: i32 }
+fn main() { let ERROR = 3; let s = S{ ERROR: ERROR }; println!("{}", s.ERROR) }
+//// n_log
+struct S { pub log: i32 }
+fn main() { let log = 3; let s = S{ log: log }; println!("{}", s.log) }
+//// n_y0
+struct S { pub y0: i32 }
+fn main() { let y0 = 3; let s = S{ y0: y0 }; println!("{}", s.y0) }
+//// n_j1
+struct S { pub j1: i32 }
+fn main() { let j1 = 3; let s = S{ j1: j1 }; println!("{}", s.j1) }
+//// n_index
+struct S { pub index: i32 }
+fn main() { let index = 3; let s = S{ index: index }; println!("{}", s.index) }
+//// n_time
+struct S { pub time: i32 }
+fn main() { let time = 3; let s = S{ time: time }; println!("{}", s.time) }
+//// n_main_
+struct S { pub main_: i32 }
+fn main() { let main_ = 3; let s = S{ main_: main_ }; println!("{}", s.main_) }
+//// n_size_t
+struct S { pub size_t: i32 }
+fn main() { let size_t = 3; let s = S{ size_t: size_t }; println!("{}", s.size_t) }
+//// n_int32_t
+struct S { pub int32_t: i32 }
+fn main() { let int32_t = 3; let s = S{ int32_t: int32_t }; println!("{}", s.int32_t) }
+//// n_uint8_t
+struct S { pub uint8_t: i32 }
+fn main() { let uint8_t = 3; let s = S{ uint8_t: uint8_t }; println!("{}", s.uint8_t) }
+//// n_bool_
+struct S { pub bool_: i32 }
+fn main() { let bool_ = 3; let s = S{ bool_: bool_ }; println!("{}", s.bool_) }
+//// n_int
+struct S { pub int: i32 }
+fn main() { let int = 3; let s = S{ int: int }; println!("{}", s.int) }
+//// n_long
+struct S { pub long: i32 }
+fn main() { let long = 3; let s = S{ long: long }; println!("{}", s.long) }
+//// n_short
+struct S { pub short: i32 }
+fn main() { let short = 3; let s = S{ short: short }; println!("{}", s.short) }
+//// n_signed
+struct S { pub signed: i32 }
+fn main() { let signed = 3; let s = S{ signed: signed }; println!("{}", s.signed) }
+//// n_unsigned
+struct S { pub unsigned: i32 }
+fn main() { let unsigned = 3; let s = S{ unsigned: unsigned }; println!("{}", s.unsigned) }
+//// n_double
+struct S { pub double: i32 }
+fn main() { let double = 3; let s = S{ double: double }; println!("{}", s.double) }
+//// n_float
+struct S { pub float: i32 }
+fn main() { let float = 3; let s = S{ float: float }; println!("{}", s.float) }
+//// n_char_
+struct S { pub char_: i32 }
+fn main() { let char_ = 3; let s = S{ char_: char_ }; println!("{}", s.char_) }
+//// n_auto
+struct S { pub auto: i32 }
+fn main() { let auto = 3; let s = S{ auto: auto }; println!("{}", s.auto) }
+//// n_register
+struct S { pub register: i32 }
+fn main() { let register = 3; let s = S{ register: register }; println!("{}", s.register) }
+//// n_volatile
+struct S { pub volatile: i32 }
+fn main() { let volatile = 3; let s = S{ volatile: volatile }; println!("{}", s.volatile) }
+//// n_inline
+struct S { pub inline: i32 }
+fn main() { let inline = 3; let s = S{ inline: inline }; println!("{}", s.inline) }
+//// n_restrict
+struct S { pub restrict: i32 }
+fn main() { let restrict = 3; let s = S{ restrict: restrict }; println!("{}", s.restrict) }
+//// n_typedef
+struct S { pub typedef: i32 }
+fn main() { let typedef = 3; let s = S{ typedef: typedef }; println!("{}", s.typedef) }
+//// n_goto
+struct S { pub goto: i32 }
+fn main() { let goto = 3; let s = S{ goto: goto }; println!("{}", s.goto) }
+//// n_sizeof_
+struct S { pub sizeof_: i32 }
+fn main() { let sizeof_ = 3; let s = S{ sizeof_: sizeof_ }; println!("{}", s.sizeof_) }
+//// n_union_
+struct S { pub union_: i32 }
+fn main() { let union_ = 3; let s = S{ union_: union_ }; println!("{}", s.union_) }
+//// n_extern_
+struct S { pub extern_: i32 }
+fn main() { let extern_ = 3; let s = S{ extern_: extern_ }; println!("{}", s.extern_) }
+//// n_asm
+struct S { pub asm: i32 }
+fn main() { let asm = 3; let s = S{ asm: asm }; println!("{}", s.asm) }
+//// n_typeof
+struct S { pub typeof: i32 }
+fn main() { let typeof = 3; let s = S{ typeof: typeof }; println!("{}", s.typeof) }
+//// n_signbit
+struct S { pub signbit: i32 }
+fn main() { let signbit = 3; let s = S{ signbit: signbit }; println!("{}", s.signbit) }
+//// n_isnan
+struct S { pub isnan: i32 }
+fn main() { let isnan = 3; let s = S{ isnan: isnan }; println!("{}", s.isnan) }
+//// n_NAN
+struct S { pub NAN: i32 }
+fn main() { let NAN = 3; let s = S{ NAN: NAN }; println!("{}", s.NAN) }
+//// n_INFINITY
+struct S { pub INFINITY: i32 }
+fn main() { let INFINITY = 3; let s = S{ INFINITY: INFINITY }; println!("{}", s.INFINITY) }
+//// n_printf
+struct S { pub printf: i32 }
+fn main() { let printf = 3; let s = S{ printf: printf }; println!("{}", s.printf) }
+//// n_malloc
+struct S { pub malloc: i32 }
+fn main() { let malloc = 3; let s = S{ malloc: malloc }; println!("{}", s.malloc) }
+//// n_free
+struct S { pub free: i32 }
+fn main() { let free = 3; let s = S{ free: free }; println!("{}", s.free) }
+//// n_memcpy
+struct S { pub memcpy: i32 }
+fn main() { let memcpy = 3; let s = S{ memcpy: memcpy }; println!("{}", s.memcpy) }
+//// n_abort
+struct S { pub abort: i32 }
+fn main() { let abort = 3; let s = S{ abort: abort }; println!("{}", s.abort) }
+//// n_exit_
+struct S { pub exit_: i32 }
+fn main() { let exit_ = 3; let s = S{ exit_: exit_ }; println!("{}", s.exit_) }
+//// n_strlen
+struct S { pub strlen: i32 }
+fn main() { let strlen = 3; let s = S{ strlen: strlen }; println!("{}", s.strlen) }
+//// n_environ
+struct S { pub environ: i32 }
+fn main() { let environ = 3; let s = S{ environ: environ }; println!("{}", s.environ) }
+//// n_dz_out
+struct S { pub dz_out: i32 }
+fn main() { let dz_out = 3; let s = S{ dz_out: dz_out }; println!("{}", s.dz_out) }
+//// n_dz_cap
+struct S { pub dz_cap: i32 }
+fn main() { let dz_cap = 3; let s = S{ dz_cap: dz_cap }; println!("{}", s.dz_cap) }
+//// n_dz_c0
+struct S { pub dz_c0: i32 }
+fn main() { let dz_c0 = 3; let s = S{ dz_c0: dz_c0 }; println!("{}", s.dz_c0) }
+//// n_dz_ctx
+struct S { pub dz_ctx: i32 }
+fn main() { let dz_ctx = 3; let s = S{ dz_ctx: dz_ctx }; println!("{}", s.dz_ctx) }
+//// n_dz_rt
+struct S { pub dz_rt: i32 }
+fn main() { let dz_rt = 3; let s = S{ dz_rt: dz_rt }; println!("{}", s.dz_rt) }
+//// n_t1
+struct S { pub t1: i32 }
+fn main() { let t1 = 3; let s = S{ t1: t1 }; println!("{}", s.t1) }
+//// n_a1
+struct S { pub a1: i32 }
+fn main() { let a1 = 3; let s = S{ a1: a1 }; println!("{}", s.a1) }
+//// n_n1
+struct S { pub n1: i32 }
+fn main() { let n1 = 3; let s = S{ n1: n1 }; println!("{}", s.n1) }
+//// n_k1
+struct S { pub k1: i32 }
+fn main() { let k1 = 3; let s = S{ k1: k1 }; println!("{}", s.k1) }
+//// n_it1
+struct S { pub it1: i32 }
+fn main() { let it1 = 3; let s = S{ it1: it1 }; println!("{}", s.it1) }
+//// n_base1
+struct S { pub base1: i32 }
+fn main() { let base1 = 3; let s = S{ base1: base1 }; println!("{}", s.base1) }
+//// n_brk1
+struct S { pub brk1: i32 }
+fn main() { let brk1 = 3; let s = S{ brk1: brk1 }; println!("{}", s.brk1) }
+//// n_cont1
+struct S { pub cont1: i32 }
+fn main() { let cont1 = 3; let s = S{ cont1: cont1 }; println!("{}", s.cont1) }
+//// n_go1
+struct S { pub go1: i32 }
+fn main() { let go1 = 3; let s = S{ go1: go1 }; println!("{}", s.go1) }
+//// n_cap1
+struct S { pub cap1: i32 }
+fn main() { let cap1 = 3; let s = S{ cap1: cap1 }; println!("{}", s.cap1) }
+//// n_p1
+struct S { pub p1: i32 }
+fn main() { let p1 = 3; let s = S{ p1: p1 }; println!("{}", s.p1) }
+//// n_r1
+struct S { pub r1: i32 }
+fn main() { let r1 = 3; let s = S{ r1: r1 }; println!("{}", s.r1) }
+//// n_s1
+struct S { pub s1: i32 }
+fn main() { let s1 = 3; let s = S{ s1: s1 }; println!("{}", s.s1) }
+//// n_lit1
+struct S { pub lit1: i32 }
+fn main() { let lit1 = 3; let s = S{ lit1: lit1 }; println!("{}", s.lit1) }
+//// n_out
+struct S { pub out: i32 }
+fn main() { let out = 3; let s = S{ out: out }; println!("{}", s.out) }
+//// n_tag
+struct S { pub tag: i32 }
+fn main() { let tag = 3; let s = S{ tag: tag }; println!("{}", s.tag) }
+//// n_u
+struct S { pub u: i32 }
+fn main() { let u = 3; let s = S{ u: u }; println!("{}", s.u) }
+//// n_v
+struct S { pub v: i32 }
+fn main() { let v = 3; let s = S{ v: v }; println!("{}", s.v) }
+//// n_v0
+struct S { pub v0: i32 }
+fn main() { let v0 = 3; let s = S{ v0: v0 }; println!("{}", s.v0) }
+//// n_v1
+struct S { pub v1: i32 }
+fn main() { let v1 = 3; let s = S{ v1: v1 }; println!("{}", s.v1) }
+//// n_data
+struct S { pub data: i32 }
+fn main() { let data = 3; let s = S{ data: data }; println!("{}", s.data) }
+//// n_len
+struct S { pub len: i32 }
+fn main() { let len = 3; let s = S{ len: len }; println!("{}", s.len) }
+//// n_ptr
+struct S { pub ptr: i32 }
+fn main() { let ptr = 3; let s = S{ ptr: ptr }; println!("{}", s.ptr) }
+//// n_items
+struct S { pub items: i32 }
+fn main() { let items = 3; let s = S{ items: items }; println!("{}", s.items) }
+//// n_start
+struct S { pub start: i32 }
+fn main() { let start = 3; let s = S{ start: start }; println!("{}", s.start) }
+//// n_end
+struct S { pub end: i32 }
+fn main() { let end = 3; let s = S{ end: end }; println!("{}", s.end) }
+//// n_inclusive
+struct S { pub inclusive: i32 }
+fn main() { let inclusive = 3; let s = S{ inclusive: inclusive }; println!("{}", s.inclusive) }
+//// n__Bool
+struct S { pub _Bool: i32 }
+fn main() { let _Bool = 3; let s = S{ _Bool: _Bool }; println!("{}", s._Bool) }
+//// n__Atomic
+struct S { pub _Atomic: i32 }
+fn main() { let _Atomic = 3; let s = S{ _Atomic: _Atomic }; println!("{}", s._Atomic) }
+//// n___func__
+struct S { pub __func__: i32 }
+fn main() { let __func__ = 3; let s = S{ __func__: __func__ }; println!("{}", s.__func__) }
+//// n___LINE__
+struct S { pub __LINE__: i32 }
+fn main() { let __LINE__ = 3; let s = S{ __LINE__: __LINE__ }; println!("{}", s.__LINE__) }
+//// n__start_
+struct S { pub _start_: i32 }
+fn main() { let _start_ = 3; let s = S{ _start_: _start_ }; println!("{}", s._start_) }
+//// n_DZ_REGION
+struct S { pub DZ_REGION: i32 }
+fn main() { let DZ_REGION = 3; let s = S{ DZ_REGION: DZ_REGION }; println!("{}", s.DZ_REGION) }
+//// n_DZ_OPTIMIZE
+struct S { pub DZ_OPTIMIZE: i32 }
+fn main() { let DZ_OPTIMIZE = 3; let s = S{ DZ_OPTIMIZE: DZ_OPTIMIZE }; println!("{}", s.DZ_OPTIMIZE) }
+//// n_DZ_UNREACHABLE
+struct S { pub DZ_UNREACHABLE: i32 }
+fn main() { let DZ_UNREACHABLE = 3; let s = S{ DZ_UNREACHABLE: DZ_UNREACHABLE }; println!("{}", s.DZ_UNREACHABLE) }
+//// n_dz_panic
+struct S { pub dz_panic: i32 }
+fn main() { let dz_panic = 3; let s = S{ dz_panic: dz_panic }; println!("{}", s.dz_panic) }
+//// n_dz_drop
+struct S { pub dz_drop: i32 }
+fn main() { let dz_drop = 3; let s = S{ dz_drop: dz_drop }; println!("{}", s.dz_drop) }
+//// n_dz_vt
+struct S { pub dz_vt: i32 }
+fn main() { let dz_vt = 3; let s = S{ dz_vt: dz_vt }; println!("{}", s.dz_vt) }
+//// n__dz_x
+struct S { pub _dz_x: i32 }
+fn main() { let _dz_x = 3; let s = S{ _dz_x: _dz_x }; println!("{}", s._dz_x) }
+//// n_dz_t
+struct S { pub dz_t: i32 }
+fn main() { let dz_t = 3; let s = S{ dz_t: dz_t }; println!("{}", s.dz_t) }
+//// n_dz_self
+struct S { pub dz_self: i32 }
+fn main() { let dz_self = 3; let s = S{ dz_self: dz_self }; println!("{}", s.dz_self) }
+//// n_self_
+struct S { pub self_: i32 }
+fn main() { let self_ = 3; let s = S{ self_: self_ }; println!("{}", s.self_) }
+//// n_this
+struct S { pub this: i32 }
+fn main() { let this = 3; let s = S{ this: this }; println!("{}", s.this) }
+//// n_WIN32
+struct S { pub WIN32: i32 }
+fn main() { let WIN32 = 3; let s = S{ WIN32: WIN32 }; println!("{}", s.WIN32) }
+//// n__WIN32
+struct S { pub _WIN32: i32 }
+fn main() { let _WIN32 = 3; let s = S{ _WIN32: _WIN32 }; println!("{}", s._WIN32) }
+//// n_CALLBACK
+struct S { pub CALLBACK: i32 }
+fn main() { let CALLBACK = 3; let s = S{ CALLBACK: CALLBACK }; println!("{}", s.CALLBACK) }
+//// n_TRUE
+struct S { pub TRUE: i32 }
+fn main() { let TRUE = 3; let s = S{ TRUE: TRUE }; println!("{}", s.TRUE) }
+//// n_FALSE
+struct S { pub FALSE: i32 }
+fn main() { let FALSE = 3; let s = S{ FALSE: FALSE }; println!("{}", s.FALSE) }
+//// n_BOOL
+struct S { pub BOOL: i32 }
+fn main() { let BOOL = 3; let s = S{ BOOL: BOOL }; println!("{}", s.BOOL) }
+//// n_VOID
+struct S { pub VOID: i32 }
+fn main() { let VOID = 3; let s = S{ VOID: VOID }; println!("{}", s.VOID) }
+//// n_CONST
+struct S { pub CONST: i32 }
+fn main() { let CONST = 3; let s = S{ CONST: CONST }; println!("{}", s.CONST) }
+//// n_STRICT
+struct S { pub STRICT: i32 }
+fn main() { let STRICT = 3; let s = S{ STRICT: STRICT }; println!("{}", s.STRICT) }
+//// n_Rectangle
+struct S { pub Rectangle: i32 }
+fn main() { let Rectangle = 3; let s = S{ Rectangle: Rectangle }; println!("{}", s.Rectangle) }
+//// n_Polygon
+struct S { pub Polygon: i32 }
+fn main() { let Polygon = 3; let s = S{ Polygon: Polygon }; println!("{}", s.Polygon) }
+//// n_GetMessage
+struct S { pub GetMessage: i32 }
+fn main() { let GetMessage = 3; let s = S{ GetMessage: GetMessage }; println!("{}", s.GetMessage) }
+//// n_CreateWindow
+struct S { pub CreateWindow: i32 }
+fn main() { let CreateWindow = 3; let s = S{ CreateWindow: CreateWindow }; println!("{}", s.CreateWindow) }
+//// n_LoadImage
+struct S { pub LoadImage: i32 }
+fn main() { let LoadImage = 3; let s = S{ LoadImage: LoadImage }; println!("{}", s.LoadImage) }
+//// n_DrawText
+struct S { pub DrawText: i32 }
+fn main() { let DrawText = 3; let s = S{ DrawText: DrawText }; println!("{}", s.DrawText) }
+//// n_min_
+struct S { pub min_: i32 }
+fn main() { let min_ = 3; let s = S{ min_: min_ }; println!("{}", s.min_) }
+//// n_thread_local
+struct S { pub thread_local: i32 }
+fn main() { let thread_local = 3; let s = S{ thread_local: thread_local }; println!("{}", s.thread_local) }
+//// n_noreturn
+struct S { pub noreturn: i32 }
+fn main() { let noreturn = 3; let s = S{ noreturn: noreturn }; println!("{}", s.noreturn) }
+//// n_alignas
+struct S { pub alignas: i32 }
+fn main() { let alignas = 3; let s = S{ alignas: alignas }; println!("{}", s.alignas) }
+//// n_alignof_
+struct S { pub alignof_: i32 }
+fn main() { let alignof_ = 3; let s = S{ alignof_: alignof_ }; println!("{}", s.alignof_) }
+//// n_static_assert
+struct S { pub static_assert: i32 }
+fn main() { let static_assert = 3; let s = S{ static_assert: static_assert }; println!("{}", s.static_assert) }
+//// n_nullptr
+struct S { pub nullptr: i32 }
+fn main() { let nullptr = 3; let s = S{ nullptr: nullptr }; println!("{}", s.nullptr) }
+//// n_constexpr
+struct S { pub constexpr: i32 }
+fn main() { let constexpr = 3; let s = S{ constexpr: constexpr }; println!("{}", s.constexpr) }
+//// n_true_
+struct S { pub true_: i32 }
+fn main() { let true_ = 3; let s = S{ true_: true_ }; println!("{}", s.true_) }
+//// n_wchar_t
+struct S { pub wchar_t: i32 }
+fn main() { let wchar_t = 3; let s = S{ wchar_t: wchar_t }; println!("{}", s.wchar_t) }
+//// n_FILE
+struct S { pub FILE: i32 }
+fn main() { let FILE = 3; let s = S{ FILE: FILE }; println!("{}", s.FILE) }
+//// n_va_list
+struct S { pub va_list: i32 }
+fn main() { let va_list = 3; let s = S{ va_list: va_list }; println!("{}", s.va_list) }
+//// n_offsetof
+struct S { pub offsetof: i32 }
+fn main() { let offsetof = 3; let s = S{ offsetof: offsetof }; println!("{}", s.offsetof) }
+//// n_INT_MAX
+struct S { pub INT_MAX: i32 }
+fn main() { let INT_MAX = 3; let s = S{ INT_MAX: INT_MAX }; println!("{}", s.INT_MAX) }
+//// n_CHAR_BIT
+struct S { pub CHAR_BIT: i32 }
+fn main() { let CHAR_BIT = 3; let s = S{ CHAR_BIT: CHAR_BIT }; println!("{}", s.CHAR_BIT) }
+//// n_hypot
+struct S { pub hypot: i32 }
+fn main() { let hypot = 3; let s = S{ hypot: hypot }; println!("{}", s.hypot) }
+//// n_gamma
+struct S { pub gamma: i32 }
+fn main() { let gamma = 3; let s = S{ gamma: gamma }; println!("{}", s.gamma) }
+//// n_j0
+struct S { pub j0: i32 }
+fn main() { let j0 = 3; let s = S{ j0: j0 }; println!("{}", s.j0) }
+//// n_yn
+struct S { pub yn: i32 }
+fn main() { let yn = 3; let s = S{ yn: yn }; println!("{}", s.yn) }
+//// n_select
+struct S { pub select: i32 }
+fn main() { let select = 3; let s = S{ select: select }; println!("{}", s.select) }
+//// n_read
+struct S { pub read: i32 }
+fn main() { let read = 3; let s = S{ read: read }; println!("{}", s.read) }
+//// n_write
+struct S { pub write: i32 }
+fn main() { let write = 3; let s = S{ write: write }; println!("{}", s.write) }
+//// n_open
+struct S { pub open: i32 }
+fn main() { let open = 3; let s = S{ open: open }; println!("{}", s.open) }
+//// n_close
+struct S { pub close: i32 }
+fn main() { let close = 3; let s = S{ close: close }; println!("{}", s.close) }
+//// n_memset
+struct S { pub memset: i32 }
+fn main() { let memset = 3; let s = S{ memset: memset }; println!("{}", s.memset) }
+//// n_strcmp
+struct S { pub strcmp: i32 }
+fn main() { let strcmp = 3; let s = S{ strcmp: strcmp }; println!("{}", s.strcmp) }
+//// n_puts
+struct S { pub puts: i32 }
+fn main() { let puts = 3; let s = S{ puts: puts }; println!("{}", s.puts) }
+//// n_exit2
+struct S { pub exit2: i32 }
+fn main() { let exit2 = 3; let s = S{ exit2: exit2 }; println!("{}", s.exit2) }
+//// n_abs
+struct S { pub abs: i32 }
+fn main() { let abs = 3; let s = S{ abs: abs }; println!("{}", s.abs) }
+//// n_round
+struct S { pub round: i32 }
+fn main() { let round = 3; let s = S{ round: round }; println!("{}", s.round) }
+//// n_floor
+struct S { pub floor: i32 }
+fn main() { let floor = 3; let s = S{ floor: floor }; println!("{}", s.floor) }
+//// n_sin
+struct S { pub sin: i32 }
+fn main() { let sin = 3; let s = S{ sin: sin }; println!("{}", s.sin) }
+//// n_cos
+struct S { pub cos: i32 }
+fn main() { let cos = 3; let s = S{ cos: cos }; println!("{}", s.cos) }
+//// n_pow
+struct S { pub pow: i32 }
+fn main() { let pow = 3; let s = S{ pow: pow }; println!("{}", s.pow) }
+//// n_exp
+struct S { pub exp: i32 }
+fn main() { let exp = 3; let s = S{ exp: exp }; println!("{}", s.exp) }
+//// n_div
+struct S { pub div: i32 }
+fn main() { let div = 3; let s = S{ div: div }; println!("{}", s.div) }
+//// n_rand
+struct S { pub rand: i32 }
+fn main() { let rand = 3; let s = S{ rand: rand }; println!("{}", s.rand) }
+//// n_signal
+struct S { pub signal: i32 }
+fn main() { let signal = 3; let s = S{ signal: signal }; println!("{}", s.signal) }
+//// n_raise
+struct S { pub raise: i32 }
+fn main() { let raise = 3; let s = S{ raise: raise }; println!("{}", s.raise) }
+//// n_stat
+struct S { pub stat: i32 }
+fn main() { let stat = 3; let s = S{ stat: stat }; println!("{}", s.stat) }
+//// n_link
+struct S { pub link: i32 }
+fn main() { let link = 3; let s = S{ link: link }; println!("{}", s.link) }
+//// n_access
+struct S { pub access: i32 }
+fn main() { let access = 3; let s = S{ access: access }; println!("{}", s.access) }
+//// n_pipe
+struct S { pub pipe: i32 }
+fn main() { let pipe = 3; let s = S{ pipe: pipe }; println!("{}", s.pipe) }
+//// n_dup
+struct S { pub dup: i32 }
+fn main() { let dup = 3; let s = S{ dup: dup }; println!("{}", s.dup) }
+//// n_send
+struct S { pub send: i32 }
+fn main() { let send = 3; let s = S{ send: send }; println!("{}", s.send) }
+//// n_recv
+struct S { pub recv: i32 }
+fn main() { let recv = 3; let s = S{ recv: recv }; println!("{}", s.recv) }
+//// n_socket
+struct S { pub socket: i32 }
+fn main() { let socket = 3; let s = S{ socket: socket }; println!("{}", s.socket) }
+//// n_bind
+struct S { pub bind: i32 }
+fn main() { let bind = 3; let s = S{ bind: bind }; println!("{}", s.bind) }
+//// n_listen
+struct S { pub listen: i32 }
+fn main() { let listen = 3; let s = S{ listen: listen }; println!("{}", s.listen) }
+//// n_accept
+struct S { pub accept: i32 }
+fn main() { let accept = 3; let s = S{ accept: accept }; println!("{}", s.accept) }
+//// n_near_far
+struct S { pub near_far: i32 }
+fn main() { let near_far = 3; let s = S{ near_far: near_far }; println!("{}", s.near_far) }
+//// n_app
+struct S { pub app: i32 }
+fn main() { let app = 3; let s = S{ app: app }; println!("{}", s.app) }
+//// n_app__t
+struct S { pub app__t: i32 }
+fn main() { let app__t = 3; let s = S{ app__t: app__t }; println!("{}", s.app__t) }
+//// n_main_c
+struct S { pub main_c: i32 }
+fn main() { let main_c = 3; let s = S{ main_c: main_c }; println!("{}", s.main_c) }
+//// n_std
+struct S { pub std: i32 }
+fn main() { let std = 3; let s = S{ std: std }; println!("{}", s.std) }
+//// n_std_List
+struct S { pub std_List: i32 }
+fn main() { let std_List = 3; let s = S{ std_List: std_List }; println!("{}", s.std_List) }
+//// n_List_i32
+struct S { pub List_i32: i32 }
+fn main() { let List_i32 = 3; let s = S{ List_i32: List_i32 }; println!("{}", s.List_i32) }
+//// n_String_
+struct S { pub String_: i32 }
+fn main() { let String_ = 3; let s = S{ String_: String_ }; println!("{}", s.String_) }
+//// n_Drop_
+struct S { pub Drop_: i32 }
+fn main() { let Drop_ = 3; let s = S{ Drop_: Drop_ }; println!("{}", s.Drop_) }
+//// n_environ_
+struct S { pub environ_: i32 }
+fn main() { let environ_ = 3; let s = S{ environ_: environ_ }; println!("{}", s.environ_) }
+//// n_pascal
+struct S { pub pascal: i32 }
+fn main() { let pascal = 3; let s = S{ pascal: pascal }; println!("{}", s.pascal) }
+//// n_cdecl
+struct S { pub cdecl: i32 }
+fn main() { let cdecl = 3; let s = S{ cdecl: cdecl }; println!("{}", s.cdecl) }
+//// n_fortran
+struct S { pub fortran: i32 }
+fn main() { let fortran = 3; let s = S{ fortran: fortran }; println!("{}", s.fortran) }
+//// n_huge
+struct S { pub huge: i32 }
+fn main() { let huge = 3; let s = S{ huge: huge }; println!("{}", s.huge) }
+//// n_interface_
+struct S { pub interface_: i32 }
+fn main() { let interface_ = 3; let s = S{ interface_: interface_ }; println!("{}", s.interface_) }
+//// n_hyper
+struct S { pub hyper: i32 }
+fn main() { let hyper = 3; let s = S{ hyper: hyper }; println!("{}", s.hyper) }
+//// n_byte
+struct S { pub byte: i32 }
+fn main() { let byte = 3; let s = S{ byte: byte }; println!("{}", s.byte) }
+//// n_grp1
+struct S { pub grp1: i32 }
+fn main() { let grp1 = 3; let s = S{ grp1: grp1 }; println!("{}", s.grp1) }
+//// n_rad1
+struct S { pub rad1: i32 }
+fn main() { let rad1 = 3; let s = S{ rad1: rad1 }; println!("{}", s.rad1) }

@@ -1,0 +1,47 @@
+//// cw1
+fn f(n: u32) -> bool { return n >= 0 }
+fn main() { println!("{}", f(3)) }
+//// cw2
+fn main() { println!("{} {}", 300 as u8, 200 as i8) }
+//// cw3
+const MASK: u32 = 0xFFFF00FF
+fn main() { println!("{}", MASK as u16) }
+//// cw4
+fn f(n: usize) -> bool { return n < 0 }
+fn main() { println!("{}", f(3)) }
+//// cw5
+fn f(c: char) -> bool { return c >= '\0' }
+enum E: u8 { A  B }
+fn main() { println!("{} {}", f('a'), E::B as u8 >= 0) }
+//// cw6
+fn f<T: Ord>(a: T, b: T) -> bool { return a >= b }
+fn main() { println!("{}", f(1 as u8, 0)); let xs = [1, 2, 3]; for i in 0..xs.len() { if i >= 0 { print!("{}", xs[i]) } } }
+//// cw7
+fn f(b: bool) -> bool { return b == true }
+fn g(x: i8) -> bool { return x == 5 || x > 100 }
+fn h(x: u8) -> i32 { return switch x { case 0..=255 { 1 } default { 2 } } }
+fn k(x: i32) -> i32 { return switch x { case ..0 { 1 } case 0..=9 { 2 } case 10.. { 3 } default { 4 } } }
+fn main() { println!("{} {} {} {}", f(true), g(5), h(3), k(4)) }
+//// cw8
+fn f(x: f32) -> f32 { return x * 0.1 }
+fn main() { let y: f32 = 1e-50; let z: f32 = 16777217; println!("{} {} {}", f(3), y, z) }
+//// cw9
+fn f() -> i32 { return f2(3) }
+fn f2(n: i32) -> i32 { if n == 0 { return 0 }; return f2(n - 1) }
+fn never(n: i32) -> i32 { return never(n + 1) }
+fn main() { println!("{}", f()); let c = 3; if c == 4 { never(1) } }
+//// cw10
+fn f(a: &[]u8) -> i32 { let mut n = 0; for &x in a { n += x as i32 }; return n }
+fn main() {
+    let a: [4]u8 = [1, 2, 3, 255]
+    println!("{}", f(&a))
+    let s = "a\0b\x7f\u{1F600}\"?? ?\\??/ %d \t"
+    println!("{} {}", s.byte_len(), s)
+    let c = 'é'
+    println!("{} {}", c, c as u32)
+    let big: u64 = 18446744073709551615
+    let sm: i64 = -9223372036854775808
+    println!("{} {} {}", big, sm, 9223372036854775807)
+    let h: i32 = -2147483648
+    println!("{} {}", h, -h)
+}

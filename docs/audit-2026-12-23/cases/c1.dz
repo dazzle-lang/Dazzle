@@ -1,0 +1,202 @@
+//// g_iflet_tuple
+fn pr(k: i32) -> (L, L)? {
+    if k == 0 {
+        return none
+    }
+    return (mk(), mk())
+}
+fn t() {
+    for k in 0..3 {
+        if let (a, _) = pr(k) {
+            println!("{}", a)
+            if k == 1 {
+                let b = a
+                println!("moved {}", b)
+            }
+        } else {
+            println!("none")
+        }
+        println!("--")
+    }
+}
+//// g_iflet_local
+fn t() {
+    for k in 0..2 {
+        let o: L? = mk()
+        if let v = o {
+            println!("{}", v)
+            if k == 0 {
+                let w = v
+                println!("{}", w)
+            }
+        }
+        println!("--")
+    }
+}
+//// g_iflet_local_cond
+fn t() {
+    for k in 0..3 {
+        let mut o: L? = if k == 1 { none } else { mk() }
+        if let v = o {
+            println!("{}", v)
+            o = v
+        }
+        if let &v = o {
+            println!("still {}", v)
+        }
+        println!("--")
+    }
+}
+//// g_let_tuple
+fn t() {
+    let p = (mk(), (mk(), mk()), 3)
+    let (a, (_, b), n) = p
+    println!("{} {} {}", a, b, n)
+}
+//// g_let_tuple_tmp
+fn mk3() -> (L, (L, L), i32) {
+    return (mk(), (mk(), mk()), 3)
+}
+fn t() {
+    let (a, (_, b), n) = mk3()
+    println!("{} {} {}", a, b, n)
+    let (_, _, m) = mk3()
+    println!("{}", m)
+    let _ = mk3()
+    println!("x")
+    let q = mk3().1.0
+    println!("{}", q)
+    let r = mk3().1
+    println!("{}", r.1)
+}
+//// g_named
+fn j(a: L, b: L = mk(), c: i32 = 0) -> i32 {
+    println!("j {} {} {}", a, b, c)
+    return a.id * 10 + b.id
+}
+fn t() {
+    println!("{}", j(b: mk(), a: mk()))
+    println!("{}", j(mk()))
+    println!("{}", j(c: 5, a: mk()))
+    let s = mk()
+    println!("{}", j(b: s.clone(), a: s))
+}
+//// g_early_arg
+fn j(a: L, b: L, c: L) -> i32 {
+    println!("j {} {} {}", a, b, c)
+    return 1
+}
+fn get(k: i32) -> L? {
+    if k == 0 {
+        return none
+    }
+    return mk()
+}
+fn go() {
+    for k in 0..3 {
+        let x = mk()
+        let n = j(x, mk(), get(k % 2) or continue)
+        println!("n {}", n)
+        let m = j(b: mk(), a: get(0) or break, c: mk())
+        println!("m {}", m)
+    }
+}
+fn go2() -> i32 {
+    let xs = [mk(), get(1) or return 1, get(0) or return 2, mk()]
+    println!("{}", xs[0])
+    return 3
+}
+struct S3 {
+    pub a: L
+    pub b: L
+    pub c: i32 = 0
+}
+fn go3() -> i32? {
+    let x = mk()
+    let s = S3{ b: x, a: get(0) or return }
+    println!("{}", s.a)
+    return 3
+}
+fn t() {
+    go()
+    println!("{}", go2())
+    println!("{}", go3() or 7)
+}
+//// g_index_assign
+fn t() {
+    let mut xs = List<L>()
+    for _ in 0..3 {
+        xs.push(mk())
+    }
+    xs[1] = mk()
+    println!("{} {}", xs[1], xs.len())
+    let v = xs[2].clone()
+    xs[0] = v
+    println!("{}", xs[0])
+    let q = replace(&mut xs[2], mk())
+    println!("{}", q)
+    let mut a = [mk(), mk()]
+    a[1] = mk()
+    a[0] = replace(&mut a[1], mk())
+    println!("{} {}", a[0], a[1])
+}
+//// g_self_field
+struct S {
+    pub l: L
+    pub o: L?
+    pub b: Box<L> = null
+}
+fn wrap(l: L) -> L in l@home {
+    return l
+}
+fn t() {
+    let mut s = S{ l: mk(), o: none }
+    s.l = wrap(s.l)
+    println!("{}", s.l)
+    s.o = s.l
+    s.l = mk()
+    if let &x = s.o {
+        println!("{}", x)
+    }
+    s.b = Box<L>(s.l)
+    s.l = mk()
+    s.o = none
+    println!("z")
+    s.b = Box<L>(mk())
+    s = S{ l: s.l, o: s.o }
+    println!("{}", s.l)
+}
+//// g_while_temp
+fn t() {
+    let mut n = 0
+    while mk().id < 4 && mk().id < 9 {
+        println!("pass {}", n)
+        n += 1
+    }
+    println!("end {}", n)
+}
+//// g_closure
+fn run(f: view fn(L) -> L) -> L {
+    return f(mk())
+}
+fn t() {
+    let k = mk()
+    let a = run(fn(x) { println!("{} {}", x, k); return mk() })
+    println!("{}", a)
+    let b = run(fn(x) { return x })
+    println!("{}", b)
+}
+//// g_closure_assign
+fn each(n: i32, f: view fn(i32)) {
+    for i in 0..n {
+        f(i)
+    }
+}
+fn t() {
+    let mut last: L? = none
+    let mut c = 0
+    each(3, fn(i) { c += i })
+    println!("{}", c)
+    each(3, fn(i) { last = mk() })
+    println!("{}", last != none)
+}

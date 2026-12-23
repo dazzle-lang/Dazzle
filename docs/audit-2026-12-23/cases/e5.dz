@@ -1,0 +1,250 @@
+struct G { pub n: i32 = 7 }
+impl Drop for G { fn drop(&mut self) { print!("drop{} ", n) } }
+impl Clone for G { fn clone(&mut self, o: &G) { n = o.n + 100 } }
+fn mg(k: i32) -> G { return G{ n: k } }
+fn eat(g: G) -> i32 { return g.n }
+fn og(k: i32) -> G? { if k == 0 { return none }
+    return mg(k) }
+fn eg(k: i32) !-> G { if k == 0 { return error("z") }
+    return mg(k) }
+//// iflet
+fn t() {
+    if let v = og(1) { print!("{} ", eat(v)) }
+    let o = og(2)
+    if let v = o { print!("{} ", eat(v)) }
+    if let (a, b) = pr() { print!("{} ", eat(a)) }
+    let q = og(3) or return
+    print!("{} ", eat(q))
+    println!("")
+}
+fn pr() -> (G, G)? { return (mg(5), mg(6)) }
+//// lettup
+fn t() {
+    let (a, b) = (mg(1), mg(2))
+    print!("{} ", eat(a))
+    let (c, _) = (mg(3), mg(4))
+    print!("{} ", eat(c))
+    let p = (mg(5), mg(6))
+    print!("{} ", eat(p.0))
+    let (x, y) = p2()
+    print!("{} ", eat(y))
+    println!("")
+}
+fn p2() -> (G, G) { return (mg(8), mg(9)) }
+//// parfor
+fn t() {
+    let xs = [mg(1), mg(2)]
+    parallel for x in xs { let z = x }
+    println!("")
+    let mut ys = [mg(3), mg(4)]
+    parallel for x in ys { if x.n == 3 { let z = x } }
+    println!("")
+}
+//// parres
+fn t() {
+    let (a, b) = parallel { mg(1) mg(2) }
+    print!("{} ", eat(a))
+    println!("")
+}
+//// thread
+fn t() {
+    let h = spawn(work, mg(1), 5)
+    h.join()
+    println!("")
+}
+fn work(g: G, k: i32) { let z = g; print!("w{} ", z.n + k) }
+//// paramm
+fn f(g: G, k: bool) -> i32 {
+    if k { let z = g; return z.n }
+    return 0
+}
+fn t() {
+    print!("{} ", f(mg(1), true))
+    print!("{} ", f(mg(2), false))
+    println!("")
+}
+//// ctorp
+struct H { pub g: G  pub H(x: G) { g = x } }
+fn t() {
+    let h = H(mg(1))
+    print!("{} ", h.g.n)
+    println!("")
+}
+//// ctorp2
+struct H { pub g: G = mg(50)  pub o: G?  pub H(x: G, y: G) { print!("in "); g = x; o = y } }
+fn t() {
+    let h = H(mg(1), mg(2))
+    print!("{} ", h.g.n)
+    let k = h.g
+    print!("{} ", k.n)
+    println!("")
+}
+//// lit
+struct H { pub g: G  pub o: G?  pub xs: [2]G }
+fn t() {
+    let a = mg(1)
+    let b = mg(2)
+    let c = mg(3)
+    let h = H{ g: a, o: b, xs: [c, mg(4)] }
+    print!("{} ", h.xs[0].n)
+    let k = h.o or mg(9)
+    print!("{} ", k.n)
+    println!("")
+}
+//// lists
+fn t() {
+    let mut xs = List<G>()
+    let a = mg(1)
+    xs.push(a)
+    xs.push(mg(2))
+    xs.push(mg(3))
+    xs.insert_at(0, mg(4))
+    let p = xs.pop() or return
+    print!("p{} ", p.n)
+    let r = xs.remove_at(0)
+    print!("r{} ", r.n)
+    let s = xs.swap_remove_at(0)
+    print!("s{} ", s.n)
+    let old = replace(&mut xs[0], mg(8))
+    print!("o{} ", old.n)
+    println!("")
+    xs.resize(3)
+    print!("rs ")
+    xs.truncate(1)
+    print!("tr ")
+    let mut ys = List<G>()
+    ys.push(mg(20))
+    xs.append(&mut ys)
+    print!("ap ")
+    let zs = xs.clone()
+    print!("cl ")
+    xs.reverse()
+    xs.sort_by(fn(a, b) { return a.n < b.n })
+    xs.remove_range(0, 1)
+    print!("rr ")
+    println!("")
+}
+//// maps
+fn t() {
+    let mut m = HashMap<i32, G>()
+    m.insert(1, mg(1))
+    print!("a ")
+    m.insert(1, mg(2))
+    print!("b ")
+    for i in 3..12 { m.insert(i, mg(i)) }
+    print!("c ")
+    let r = m.remove(&1)
+    print!("d ")
+    if let v = r { print!("{} ", v.n) }
+    m.clear()
+    println!("")
+}
+//// boxrc
+fn t() {
+    let b = Box(mg(1))
+    let c = b
+    print!("x ")
+    let r = Rc(mg(2))
+    let r2 = r.clone()
+    let r3 = r
+    print!("y ")
+    let mut o: G? = mg(3)
+    let p = take(&mut o)
+    print!("z{} ", o == none)
+    let q = p or return
+    let w = q
+    println!("")
+}
+//// closures
+fn t() {
+    let mk1 = fn(k: i32) -> G { let g = mg(k); return g }
+    let a = mk1(4)
+    let idg = fn(g: G) -> i32 { let z = g; return z.n }
+    print!("{} ", idg(a))
+    print!("{} ", idg(mg(6)))
+    println!("")
+}
+//// orbind
+struct E { pub g: G }
+fn t() {
+    let x = eg(0) or { e -> let m = e; print!("{} ", m.message); mg(3) }
+    print!("{} ", x.n)
+    let y = eg(4) or mg(5)
+    print!("{} ", y.n)
+    println!("")
+}
+//// blockval
+fn t() {
+    let g = mg(1)
+    let h = { let i = g; i }
+    let k = if h.n == 1 { h } else { mg(2) }
+    let l = switch k.n { case 1 { k } default { mg(3) } }
+    print!("{} ", l.n)
+    println!("")
+}
+//// whileloop
+fn t() {
+    let mut g = mg(1)
+    let mut n = 0
+    while n < 3 {
+        n += 1
+        let h = g
+        g = mg(h.n + 1)
+        if n == 2 { continue }
+        let z = h
+    }
+    println!("")
+}
+//// spreads
+fn two(a: G, b: G) -> i32 { return a.n + b.n }
+fn t() {
+    let p = (mg(1), mg(2))
+    print!("{} ", two(..p))
+    let q = (mg(3), mg(4))
+    let r = (..q, 5)
+    print!("{} ", r.0.n)
+    println!("")
+}
+//// spread_pack
+fn two(a: G, b: G) -> i32 { return a.n + b.n }
+fn fw<..T>(f: fn(..T) -> i32, xs: ..T) -> i32 { return f(..xs) }
+fn t() {
+    print!("{} ", fw(two, mg(1), mg(2)))
+    println!("")
+}
+//// spread_pack2
+fn mt<..T>(xs: ..T) -> (..T) { return xs }
+fn mt2<..T>(xs: ..T) -> (i32, ..T) { return (1, ..xs) }
+fn t() {
+    let a = mt(mg(1), mg(2))
+    print!("{} ", a.0.n)
+    let b = mt2(mg(3), mg(4))
+    print!("{} ", b.1.n)
+    println!("")
+}
+//// spread_field
+struct W { pub t: (G, G) }
+fn two(a: G, b: G) -> i32 { return a.n + b.n }
+fn t() {
+    let w = W{ t: (mg(1), mg(2)) }
+    print!("{} ", two(..w.t))
+    let xs = [(mg(3), mg(4))]
+    println!("")
+}
+//// recvmove
+impl G { pub fn up(&mut self) -> i32 { let z = replace(&mut self, mg(40)); return z.n } }
+fn t() {
+    let mut g = mg(1)
+    print!("{} ", g.up())
+    print!("{} ", g.n)
+    println!("")
+}
+//// arrmove
+fn t() {
+    let xs = [mg(1), mg(2)]
+    let ys = xs
+    let zs = [ys, [mg(3), mg(4)]]
+    print!("{} ", zs[0][1].n)
+    let mut o: [2]G? = none
+    println!("")
+}

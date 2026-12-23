@@ -1,0 +1,144 @@
+//// f1
+fn eat(l: L) {
+    println!("eat {}", l)
+}
+fn g3() -> L? {
+    let a = mk()
+    defer eat(a)
+    return a
+}
+fn t() {
+    if let &x = g3() {
+        println!("{}", x)
+    }
+}
+//// f2
+fn eat(l: L) {
+    println!("eat {}", l)
+}
+fn g3() !-> L {
+    let a = mk()
+    defer eat(a)
+    return a
+}
+fn t() {
+    let x = g3() or { mk() }
+    println!("{}", x)
+}
+//// f3
+fn g3() !-> L {
+    let mut a = mk()
+    defer a = mk()
+    return a
+}
+fn g4() -> L? {
+    let mut a = mk()
+    defer a = mk()
+    return a
+}
+fn t() {
+    let x = g3() or { mk() }
+    println!("{}", x)
+    let y = g4() or { mk() }
+    println!("{}", y)
+}
+//// f4
+fn g3() -> List<L> {
+    let mut a = List<L>()
+    a.push(mk())
+    let mut keep = List<L>()
+    defer keep.append(&mut a)
+    return a
+}
+fn t() {
+    let x = g3()
+    println!("{}", x.len())
+}
+//// f5
+fn g3() !-> List<L> {
+    let mut a = List<L>()
+    a.push(mk())
+    defer a.push(mk())
+    return a
+}
+fn t() {
+    let x = g3() or { return }
+    println!("{}", x.len())
+}
+//// f6
+fn g3() -> L {
+    let a = mk()
+    let r = &a
+    defer println!("r {}", r)
+    return a
+}
+fn g4() -> L? {
+    let a = mk()
+    let r = &a
+    defer println!("r {}", r)
+    return a
+}
+fn t() {
+    let x = g3()
+    println!("{}", x)
+    let y = g4()
+    println!("{}", y != none)
+}
+//// f7
+struct Look {
+    pub n: i32
+}
+view struct Lk {
+    pub r: &L
+}
+impl Drop for Lk {
+    fn drop(&mut self) {
+        println!("look {} {}", r.id, r.s)
+    }
+}
+fn g3() -> L {
+    let a = mk()
+    let _r = Lk{ r: &a }
+    return a
+}
+fn g4() -> L? {
+    let a = mk()
+    let _r = Lk{ r: &a }
+    return a
+}
+fn g5() !-> L {
+    let a = mk()
+    let _r = Lk{ r: &a }
+    return a
+}
+fn t() {
+    let x = g3()
+    println!("{}", x)
+    let y = g4()
+    println!("{}", y != none)
+    let z = g5() or { return }
+    println!("{}", z)
+}
+//// f8
+view struct Lk {
+    pub r: &L
+}
+impl Drop for Lk {
+    fn drop(&mut self) {
+        println!("look {} {}", r.id, r.s)
+    }
+}
+fn g5() -> (L, i32) {
+    let a = mk()
+    let _r = Lk{ r: &a }
+    return (a, 1)
+}
+fn g6() {
+    let a = mk()
+    let _r = Lk{ r: &a }
+    let _b = a
+}
+fn t() {
+    println!("{}", g5().1)
+    g6()
+}

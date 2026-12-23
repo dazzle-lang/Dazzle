@@ -1,0 +1,177 @@
+//// d1 DZ0401
+fn t() {
+    let a = mk()
+    defer println!("d {}", a)
+    let b = a
+    println!("{}", b)
+}
+//// d2
+fn g() -> L {
+    let mut a = mk()
+    defer a = mk()
+    return a
+}
+fn t() {
+    println!("{}", g())
+}
+//// d3
+fn eat(l: L) {
+    println!("eat {}", l)
+}
+fn g() -> L {
+    let a = mk()
+    defer eat(a)
+    return a
+}
+fn t() {
+    println!("{}", g())
+}
+//// d4
+fn g(k: i32) -> L {
+    let a = mk()
+    defer println!("d {}", a)
+    if k == 0 {
+        return a
+    }
+    return mk()
+}
+fn t() {
+    println!("{}", g(0))
+    println!("{}", g(1))
+}
+//// d5
+struct P {
+    pub a: L
+    pub n: i32
+}
+fn g() -> P {
+    let mut p = P{ a: mk(), n: 1 }
+    defer p.n = 9
+    return p
+}
+fn h() -> P? {
+    let mut p = P{ a: mk(), n: 1 }
+    defer p.n = 9
+    return p
+}
+fn k() !-> P {
+    let mut p = P{ a: mk(), n: 1 }
+    defer p.n = 9
+    return p
+}
+fn m() -> (P, i32) {
+    let mut p = P{ a: mk(), n: 1 }
+    defer p.n = 9
+    return (p, 1)
+}
+fn t() {
+    println!("{}", g().n)
+    if let p = h() {
+        println!("{}", p.n)
+    }
+    let q = k() or return
+    println!("{}", q.n)
+    println!("{}", m().0.n)
+}
+//// d6
+fn g() -> String {
+    let mut s = String("a")
+    defer s.push_str("bcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz")
+    return s
+}
+fn h(v: bool) -> String {
+    let mut s = String("a")
+    let mut q = String("b")
+    defer s.push_str("1")
+    defer q.push_str("2")
+    if v {
+        return s
+    }
+    return q
+}
+fn t() {
+    println!("{} {} {}", g(), h(true), h(false))
+}
+//// d7
+struct V {
+    pub x: i32
+    pub y: [20]i32
+}
+fn g() -> V {
+    let mut v = V{ x: 1 }
+    defer v.x = 5
+    return v
+}
+fn h() -> [3]i32 {
+    let mut v = [1, 2, 3]
+    defer v[0] = 5
+    return v
+}
+fn i() !-> i32 {
+    let mut v = 1
+    defer v = 5
+    return v
+}
+fn j() -> i32? {
+    let mut v: i32? = 1
+    defer v = 5
+    return v
+}
+fn k() -> i32? {
+    let mut v: i32? = 1
+    defer v = none
+    return v
+}
+fn t() {
+    println!("{} {} {} {} {}", g().x, h()[0], i() or 0, j() or 0, k() or 0)
+}
+//// d8
+fn g() -> i32 {
+    let mut n = 1
+    let r = &mut n
+    defer r = 7
+    return r
+}
+fn h(n: &mut i32) -> i32 {
+    defer n = 7
+    return n
+}
+fn hh(n: &mut i32) -> &mut i32 in n {
+    defer n = 7
+    return n
+}
+fn i(n: &mut i32) -> i32 {
+    defer n = 7
+    return n + 1
+}
+fn t() {
+    let mut a = 1
+    let mut b = 1
+    println!("{} {} {}", g(), h(&mut a), i(&mut b))
+    println!("{}", hh(&mut a))
+}
+//// d9
+struct Dr {
+    pub p: ^mut i32
+}
+fn bump(n: &mut i32) {
+    n += 100
+}
+struct Cnt {
+    pub n: i32
+}
+impl Cnt {
+    pub fn read(&mut self) -> i32 {
+        defer self.n += 1
+        return n
+    }
+    pub fn read2(&mut self) -> Cnt {
+        defer n += 1
+        return self
+    }
+}
+fn t() {
+    let mut c = Cnt{ n: 1 }
+    println!("{} {}", c.read(), c.read())
+    println!("{} {}", c.read2().n, c.read2().n)
+}

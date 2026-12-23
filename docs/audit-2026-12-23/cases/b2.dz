@@ -1,0 +1,222 @@
+//// tup_move
+fn eat(l: L) {
+    println!("eat {}", l)
+}
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    for a, n in xs {
+        eat(a)
+        println!("{}", n)
+    }
+    println!("after")
+}
+//// tup_keep
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    let mut out = List<L>()
+    for a, _n in xs {
+        out.push(a)
+    }
+    println!("after {}", out.len())
+}
+//// tup_use_after DZ0401
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    for a, _n in xs {
+        println!("{}", a)
+    }
+    println!("after {}", xs[0].0)
+}
+//// tup_list
+fn t() {
+    let mut xs = List<(L, i32)>()
+    xs.push((mk(), 1))
+    for a, n in xs {
+        println!("{} {}", a, n)
+    }
+}
+//// tup_list_move
+fn t() {
+    let mut xs = List<(L, i32)>()
+    xs.push((mk(), 1))
+    let mut out = List<L>()
+    for a, _n in xs {
+        out.push(a)
+    }
+}
+//// par_tup
+fn t() {
+    let xs = [(mk(), 1), (mk(), 2)]
+    parallel for a, _n in xs {
+        let _q = a
+    }
+    println!("after")
+}
+//// or_moves
+fn fail(k: i32, l: L) !-> L in l@home {
+    if k == 0 {
+        return error("no {}", l)
+    }
+    return l
+}
+fn t() {
+    let a = mk()
+    let b = mk()
+    let c = fail(0, a) or { e -> println!("{}", e.message); b }
+    println!("{}", c)
+    let d = fail(1, c) or { mk() }
+    println!("{}", d)
+}
+//// union_own
+union U {
+    A { l: L, n: i32 }
+    B { l: L? }
+    C {}
+}
+fn t() {
+    let mut u = U::A{ l: mk(), n: 3 }
+    if let 1 = 1 {}
+}
+//// union_own2
+union U {
+    A { l: L, n: i32 }
+    B { l: L? }
+    C {}
+    pub fn step(&mut self) kills self {
+        let next: U? = switch self {
+            case A(&mut a) { U::B{ l: replace(&mut a.l, mk()) } }
+            case B(&mut b) { let q = take(&mut b.l) or return; U::A{ l: q, n: 9 } }
+            case C { none }
+        }
+        self = next or return
+    }
+}
+fn t() {
+    let mut u = U::A{ l: mk(), n: 3 }
+    for i in 0..4 {
+        println!("step {}", i)
+        u.step()
+    }
+    println!("set")
+    u = U::C
+    u.step()
+    println!("end")
+}
+//// union_consume
+union U {
+    A { l: L, n: i32 }
+    B { l: L? }
+    C {}
+}
+fn mku(k: i32) -> U {
+    return switch k {
+        case 0 { U::A{ l: mk(), n: 1 } }
+        case 1 { U::B{ l: mk() } }
+        case 2 { U::B{ l: none } }
+        default { .C }
+    }
+}
+fn open(u: U) -> L? in u@home {
+    switch u {
+        case A(a) { return a.l }
+        case B(b) { return b.l }
+        case C { return none }
+    }
+}
+fn t() {
+    for k in 0..4 {
+        let x = open(mku(k))
+        if let &y = x {
+            println!("{} {}", k, y)
+        } else {
+            println!("{} none", k)
+        }
+    }
+}
+//// rec_clone
+struct N {
+    pub l: L
+    pub kids: List<N>
+}
+fn tree(d: i32) -> N {
+    let mut n = N{ l: mk() }
+    for _ in 0..d {
+        n.kids.push(tree(d - 1))
+    }
+    return n
+}
+fn t() {
+    let a = tree(2)
+    let b = a.clone()
+    println!("{}", b.kids.len())
+}
+//// struct_partial
+struct P {
+    pub a: L
+    pub b: L
+    pub c: (L, L)
+}
+fn go(k: i32) {
+    println!("go {}", k)
+    let mut p = P{ a: mk(), b: mk(), c: (mk(), mk()) }
+    if k > 0 {
+        let x = p.a
+        println!("x {}", x)
+    }
+    if k > 1 {
+        let (u, _) = p.c
+        println!("u {}", u)
+    }
+    if k == 3 {
+        p.a = mk()
+        p.c = (mk(), mk())
+        println!("p.a {}", p.a)
+    }
+}
+fn t() {
+    for k in 0..4 {
+        go(k)
+    }
+}
+//// defer_moves
+fn t() {
+    let mut a = mk()
+    defer { println!("defer {}", a); a = mk(); println!("now {}", a) }
+    let b = mk()
+    defer println!("d2 {}", b)
+    println!("body")
+}
+//// defer_cond
+fn f(k: i32) -> L {
+    let a = mk()
+    defer println!("bye {}", k)
+    if k == 0 {
+        return a
+    }
+    let b = a
+    if k == 1 {
+        return b
+    }
+    return mk()
+}
+fn t() {
+    for k in 0..3 {
+        println!("{}", f(k))
+    }
+}
+//// defer_ret_change
+fn f() -> i32 {
+    let mut n = 1
+    defer n = 5
+    return n
+}
+fn g() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(1)
+    defer xs.push(2)
+    return xs
+}
+fn t() {
+    println!("{}", f())
+    println!("{}", g().len())
+}

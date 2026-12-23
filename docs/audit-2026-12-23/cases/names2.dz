@@ -1,0 +1,132 @@
+//// p_environ
+fn f(environ: i32) -> i32 { return environ }
+fn main() { println!("{}", f(3)) }
+//// s_environ
+struct S { pub environ: i32 = 3 }
+fn main() { println!("{}", (S{}).environ) }
+//// p_asm
+fn f(asm: i32) -> i32 { return asm }
+fn main() { println!("{}", f(3)) }
+//// s_asm
+struct S { pub asm: i32 = 3 }
+fn main() { println!("{}", (S{}).asm) }
+//// p_typeof
+fn f(typeof: i32) -> i32 { return typeof }
+fn main() { println!("{}", f(3)) }
+//// s_typeof
+struct S { pub typeof: i32 = 3 }
+fn main() { println!("{}", (S{}).typeof) }
+//// p__Bool
+fn f(_Bool: i32) -> i32 { return _Bool }
+fn main() { println!("{}", f(3)) }
+//// s__Bool
+struct S { pub _Bool: i32 = 3 }
+fn main() { println!("{}", (S{})._Bool) }
+//// p__Atomic
+fn f(_Atomic: i32) -> i32 { return _Atomic }
+fn main() { println!("{}", f(3)) }
+//// s__Atomic
+struct S { pub _Atomic: i32 = 3 }
+fn main() { println!("{}", (S{})._Atomic) }
+//// p___func__
+fn f(__func__: i32) -> i32 { return __func__ }
+fn main() { println!("{}", f(3)) }
+//// s___func__
+struct S { pub __func__: i32 = 3 }
+fn main() { println!("{}", (S{}).__func__) }
+//// p___LINE__
+fn f(__LINE__: i32) -> i32 { return __LINE__ }
+fn main() { println!("{}", f(3)) }
+//// s___LINE__
+struct S { pub __LINE__: i32 = 3 }
+fn main() { println!("{}", (S{}).__LINE__) }
+//// p_static_assert
+fn f(static_assert: i32) -> i32 { return static_assert }
+fn main() { println!("{}", f(3)) }
+//// s_static_assert
+struct S { pub static_assert: i32 = 3 }
+fn main() { println!("{}", (S{}).static_assert) }
+//// p_wchar_t
+fn f(wchar_t: i32) -> i32 { return wchar_t }
+fn main() { println!("{}", f(3)) }
+//// s_wchar_t
+struct S { pub wchar_t: i32 = 3 }
+fn main() { println!("{}", (S{}).wchar_t) }
+//// p_CALLBACK
+fn f(CALLBACK: i32) -> i32 { return CALLBACK }
+fn main() { println!("{}", f(3)) }
+//// s_CALLBACK
+struct S { pub CALLBACK: i32 = 3 }
+fn main() { println!("{}", (S{}).CALLBACK) }
+//// p_huge
+fn f(huge: i32) -> i32 { return huge }
+fn main() { println!("{}", f(3)) }
+//// s_huge
+struct S { pub huge: i32 = 3 }
+fn main() { println!("{}", (S{}).huge) }
+//// p_near_
+fn f(near_: i32) -> i32 { return near_ }
+fn main() { println!("{}", f(3)) }
+//// s_near_
+struct S { pub near_: i32 = 3 }
+fn main() { println!("{}", (S{}).near_) }
+//// p_hyper
+fn f(hyper: i32) -> i32 { return hyper }
+fn main() { println!("{}", f(3)) }
+//// s_hyper
+struct S { pub hyper: i32 = 3 }
+fn main() { println!("{}", (S{}).hyper) }
+//// p_interface
+fn f(interface: i32) -> i32 { return interface }
+fn main() { println!("{}", f(3)) }
+//// s_interface
+struct S { pub interface: i32 = 3 }
+fn main() { println!("{}", (S{}).interface) }
+//// p_pascal
+fn f(pascal: i32) -> i32 { return pascal }
+fn main() { println!("{}", f(3)) }
+//// s_pascal
+struct S { pub pascal: i32 = 3 }
+fn main() { println!("{}", (S{}).pascal) }
+//// p_cdecl
+fn f(cdecl: i32) -> i32 { return cdecl }
+fn main() { println!("{}", f(3)) }
+//// s_cdecl
+struct S { pub cdecl: i32 = 3 }
+fn main() { println!("{}", (S{}).cdecl) }
+//// p_fortran
+fn f(fortran: i32) -> i32 { return fortran }
+fn main() { println!("{}", f(3)) }
+//// s_fortran
+struct S { pub fortran: i32 = 3 }
+fn main() { println!("{}", (S{}).fortran) }
+//// p_nullptr
+fn f(nullptr: i32) -> i32 { return nullptr }
+fn main() { println!("{}", f(3)) }
+//// s_nullptr
+struct S { pub nullptr: i32 = 3 }
+fn main() { println!("{}", (S{}).nullptr) }
+//// p_constexpr
+fn f(constexpr: i32) -> i32 { return constexpr }
+fn main() { println!("{}", f(3)) }
+//// s_constexpr
+struct S { pub constexpr: i32 = 3 }
+fn main() { println!("{}", (S{}).constexpr) }
+//// p_alignas
+fn f(alignas: i32) -> i32 { return alignas }
+fn main() { println!("{}", f(3)) }
+//// s_alignas
+struct S { pub alignas: i32 = 3 }
+fn main() { println!("{}", (S{}).alignas) }
+//// p_thread_local
+fn f(thread_local: i32) -> i32 { return thread_local }
+fn main() { println!("{}", f(3)) }
+//// s_thread_local
+struct S { pub thread_local: i32 = 3 }
+fn main() { println!("{}", (S{}).thread_local) }
+//// p_CHAR_BIT
+fn f(CHAR_BIT: i32) -> i32 { return CHAR_BIT }
+fn main() { println!("{}", f(3)) }
+//// s_CHAR_BIT
+struct S { pub CHAR_BIT: i32 = 3 }
+fn main() { println!("{}", (S{}).CHAR_BIT) }

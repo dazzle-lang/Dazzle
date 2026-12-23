@@ -1,0 +1,105 @@
+macro mul -> expr { pattern { ($a: expr, $b: expr) } expand { $a * $b } }
+macro sq -> expr { pattern { ($a: expr) } expand { $a * $a } }
+macro neg -> expr { pattern { ($a: expr) } expand { -$a } }
+macro both -> expr { pattern { ($a: expr) } expand { ($a, 1) } }
+macro sum -> expr { pattern { ($xs: [,]expr) } expand { [$xs] } }
+macro letb -> stmt { pattern { ($n: ident, $e: expr) } expand { let $n = $e } }
+macro run -> stmt { pattern { { $body: code } } expand { $body } }
+macro idx -> expr { pattern { ($a: expr, $i: expr) } expand { $a[$i] } }
+macro bor -> expr { pattern { ($a: expr) } expand { &mut $a } }
+macro rf -> expr { pattern { ($a: expr) } expand { &$a } }
+macro asg -> stmt { pattern { ($a: expr, $b: expr) } expand { $a = $b } }
+macro cast -> expr { pattern { ($a: expr) } expand { $a as i64 } }
+macro meth -> expr { pattern { ($a: expr) } expand { $a.len() } }
+macro orz -> expr { pattern { ($a: expr) } expand { $a or 0 } }
+//// mac1
+fn go() -> i32? { return none }
+fn main() {
+    println!("{} {} {} {}", mul!(1 + 2, 3 + 4), sq!(1 + 2), neg!(1 - 5), 10 - sq!(3))
+    println!("{} {}", both!(if true { 3 } else { 4 }).0, sum!(1 + 1, 2 * 3,)[1])
+    letb!(x, 3 + 4)
+    println!("{}", x * 2)
+    println!("{} {}", cast!(1 << 3), orz!(go()) + 1)
+    let a = [1, 2, 3]
+    println!("{}", idx!(a, 1 + 1))
+    let k = 100 - mul!(2, 3)
+    let j = 100 / mul!(2, 5)
+    println!("{} {}", k, j)
+    let y = !{ let q = sq!(2) == 4; q }
+    println!("{}", y)
+}
+//// mac2
+fn inc(n: &mut i32) { n += 1 }
+fn main() {
+    let mut n = 1
+    inc(bor!(n))
+    let mut a = [1, 2]
+    inc(bor!(a[1]))
+    asg!(a[0], n + 5)
+    asg!(n, 9)
+    println!("{} {} {}", n, a[0], a[1])
+    let r = rf!(n)
+    println!("{}", r)
+}
+//// mac3
+fn t() {
+    let l = mk()
+    let p = both!(l)
+    println!("{}", p.0)
+    let q = both!(mk())
+    println!("{}", q.0)
+    letb!(z, mk())
+    println!("{}", z)
+    let w = sum!(mk(), mk())
+    println!("{}", w[1])
+}
+//// mac4 DZ0401
+fn t() {
+    let l = mk()
+    let p = both!(l)
+    println!("{} {}", p.0, l)
+}
+//// mac5
+struct P { pub xs: List<i32> }
+fn t() {
+    let mut p = P{ }
+    p.xs.push(4)
+    println!("{} {}", meth!(p.xs), idx!(p.xs, 0))
+    asg!(p.xs[0], 7)
+    println!("{}", p.xs[0])
+    letb!(s, format!("{}", 3))
+    println!("{}", meth!(s))
+    run! { p.xs.push(5); let zz = p.xs.len(); println!("{}", zz) }
+    let o: L? = mk()
+    letb!(u, o or mk())
+    println!("{}", u)
+}
+//// mac6
+macro cnt -> stmt { pattern { ($n: ident) } expand { let i = 5; $n = $n + i } }
+fn main() {
+    let mut i = 1
+    cnt!(i)
+    println!("{}", i)
+    let v = max!(i, 3) + min!(i, 3)
+    println!("{}", v)
+    for k in 0..mul!(1 + 1, 2) { print!("{} ", k) }
+    println!("")
+    if sq!(2) == 4 && !(sq!(2) == 5) { println!("ok") }
+    while sq!(i) > 100 { break }
+    let z = switch sq!(2) { case 4 { "four" } default { "other" } }
+    println!("{}", z)
+    assert!(sq!(2) == 4)
+}
+//// mac7
+macro st -> decl { pattern { ($n: ident { $( $f: ident : $t: type = $d: expr )? }) } expand { struct $n { $( pub $f: $t = $d )? } } }
+fn main() { }
+//// mac8
+macro mm -> expr { pattern { ($a: expr) } expand { switch $a { case 1 { 10 } default { $a } } } }
+macro nest -> expr { pattern { ($a: expr, $b: expr) } expand { mul!($a, sq!($b)) } }
+fn main() {
+    println!("{} {}", mm!(3 - 2) + 1, mm!(5) * 2)
+    println!("{}", nest!(1 + 1, 2 + 1))
+    println!("{}", nest!(mm!(1), mm!(2)))
+    let x = 3
+    println!("{}", nest!(x, x) - x)
+}

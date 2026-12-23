@@ -1,0 +1,138 @@
+struct Node { pub name: String  pub k: i64 }
+//// p1 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Iterate for K { type Item = i32
+    fn valid(&self) -> bool { return k < 1000 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += 1; let mut h = n.clone(); let q = h or return; q.k += 1; q.name.clear(); q.name.push_str("some text that is long enough to need the heap for it") } }
+fn main() {
+    let a = Rc(Node{ k: 0 })
+    parallel for i in 0..64 {
+        let it = K{ n: a.clone(), k: 0 }
+        for x in it { }
+    }
+    println!("{}", (a or return).k)
+}
+//// p2 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Iterate for K { type Item = i32
+    fn valid(&self) -> bool { return k < 100000 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += 1; let mut h = n.clone(); let q = h or return; q.k += 1 } }
+fn work(n: &Rc<Node>) { let it = K{ n: n.clone(), k: 0 }
+    for x in it { } }
+fn main() {
+    let a = Rc(Node{ k: 0 })
+    parallel {
+        work(&a)
+        work(&a)
+    }
+    println!("{}", (a or return).k)
+}
+//// p3 BAD
+#[thread_local]
+static W: String = String()
+struct K view { }
+fn main() { }
+//// p4 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Drop for K { fn drop(&mut self) { let mut h = n.clone(); let q = h or return; q.k += 1 } }
+fn work(n: &Rc<Node>) { for i in 0..100000 { let it = K{ n: n.clone(), k: 0 } } }
+fn main() {
+    let a = Rc(Node{ k: 0 })
+    parallel {
+        work(&a)
+        work(&a)
+    }
+    println!("{}", (a or return).k)
+}
+//// p5 BAD
+struct K { pub n: Rc<Node>  pub k: i32 }
+impl Eq for K { fn eq(&self, o: &K) -> bool { return k == o.k } }
+impl Ord for K { fn cmp(&self, o: &K) -> Ordering { let mut h = n.clone(); if let &mut q = h { q.k += 1 } return k.cmp(&o.k) } }
+fn work(n: &Rc<Node>) { for i in 0..10000 { let mut l = List<K>()
+    for j in 0..10 { l.push(K{ n: n.clone(), k: j * 7 % 10 }) }
+    l.sort() } }
+fn main() {
+    let a = Rc(Node{ k: 0 })
+    parallel {
+        work(&a)
+        work(&a)
+    }
+    println!("{}", (a or return).k)
+}
+//// p6 BAD
+fn count(n: &mut i64) { for _ in 0..100000 { n += 1 } }
+view struct It { pub n: &mut i64  pub k: i32 }
+impl Iterate for It { type Item = i32
+    fn valid(&self) -> bool { return k < 100000 }
+    fn get(&mut self) -> i32 { return k }
+    fn advance(&mut self) { k += 1; n += 1 } }
+fn main() {
+    let mut a: i64 = 0
+    let mut it = It{ n: &mut a, k: 0 }
+    parallel for i in 0..4 { for x in it { } }
+    println!("{}", a)
+}
+//// p7 BAD
+struct A { pub f: fn(i32) -> i32 }
+fn main() {
+    let mut t: i64 = 0
+    let f = fn(k: i64) { t += k }
+    let mut xs = List<i64>()
+    for i in 0..1000 { xs.push(1) }
+    parallel for &x in xs { f(x) }
+    println!("{}", t)
+}
+//// p8 BAD
+fn main() {
+    let mut t: i64 = 0
+    let mut xs = List<i64>()
+    for i in 0..1000 { xs.push(1) }
+    parallel for i in 0..4 { for y in xs.map(fn(q) { t += 1; return q }) { } }
+    println!("{}", t)
+}
+//// p9 BAD
+fn main() {
+    let mut t = [0, 0, 0]
+    let mut r = &mut t
+    parallel for i in 0..30000 { r[i % 3] += 1 }
+    println!("{}", t[0])
+}
+//// p10 BAD
+fn main() {
+    let mut xs = List<i64>()
+    for i in 0..1000 { xs.push(1) }
+    parallel for &mut x in xs { x += xs[0] }
+    println!("{}", xs[5])
+}
+//// p11 BAD
+fn main() {
+    let mut xs = List<List<i64>>()
+    for i in 0..1000 { xs.push(List<i64>()) }
+    let mut tot = List<i64>()
+    parallel for &mut x in xs { x.append(&mut tot) }
+    println!("{}", xs.len())
+}
+//// p12 BAD
+struct P { pub a: i64  pub b: i64  pub fn ha(&mut self) { a += 1 } pub fn hb(&mut self) { b += 1 } }
+fn main() {
+    let mut p = P{}
+    parallel { p.ha()
+        p.hb() }
+    println!("{}", p.a)
+}
+//// p13
+struct P { pub a: i64  pub b: i64 }
+fn inc(x: &mut i64) { for _ in 0..100000 { x += 1 } }
+fn main() {
+    let mut p = P{}
+    parallel { inc(&mut p.a)
+        inc(&mut p.b) }
+    println!("{} {}", p.a, p.b)
+    let mut t = ([1, 2], 3)
+    let mut q: [2]i64 = [1, 2]
+    parallel { inc(&mut q[0])
+        inc(&mut q[1]) }
+    println!("{} {}", q[0], q[1])
+}

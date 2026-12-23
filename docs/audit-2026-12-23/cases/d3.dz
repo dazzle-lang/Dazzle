@@ -1,0 +1,121 @@
+fn one() -> i32 { return 1 }
+fn two_() -> i32 { return 2 }
+//// optsemi
+fn t() { let x: i32?; println!("{}", x == none) }
+//// optsemi2
+fn t() {
+    let x: i32?
+    println!("{}", x == none)
+}
+//// optsemi3
+fn t() {
+    let x: i32?;
+    println!("{}", x == none);
+}
+//// viewfield
+view struct V { pub r: &i32  pub n: i32 }
+fn t() {
+    let a = 1
+    let b = 2
+    let mut h = V{ r: &a, n: 1 }
+    h.n = 4
+    println!("{}", h.r)
+    h.r = &b
+    println!("{}", h.r)
+}
+//// viewfield2
+view struct V { pub r: &i32  pub n: i32 }
+fn t() {
+    let a = 1
+    let b = 2
+    let mut h = V{ r: &a, n: 1 }
+    h = V{ r: &b, ..h }
+    println!("{}", h.r)
+}
+//// viewfield3
+view struct V { pub r: &str  pub n: i32 }
+fn t() {
+    let mut h = V{ r: "a", n: 1 }
+    h.r = "b"
+    let mut k = [h, h]
+    k[0].r = "c"
+    println!("{} {} {}", h.r, k[0].r, k[1].r)
+}
+//// uniondef2
+struct S { pub a: i32 = 4  pub s: String }
+union U { X { s: S, n: i32 = 9 } Y {} Z { t: (S, i32), arr: [2]S } }
+fn t() {
+    let mut v = U::Z
+    switch v {
+        case Z(&mut z) { z.t.0.s.push_str("hi"); println!("{} {} {}", z.t.0.a, z.arr[1].a, z.t.0.s) }
+        default {}
+    }
+    v = U::X
+    switch v { case X(&x) { println!("{} {}", x.s.a, x.n) } default {} }
+}
+//// base_ctor2 DZ0590
+struct B {
+    pub f: fn() -> i32
+    pub B() { f = one }
+}
+struct D: B {
+    pub g: fn() -> i32
+    pub D() : B() { self.f = self.g; g = two_ }
+}
+fn t() { println!("{}", D().f()) }
+//// virt_ctor
+struct B {
+    pub f: fn() -> i32
+    pub r: i32
+    pub B() { f = one; r = self.go() }
+    pub virtual fn go(&self) -> i32 { return f() }
+}
+struct D: B {
+    pub g: fn() -> i32
+    pub D() : B() { g = two_ }
+    pub override fn go(&self) -> i32 { return g() }
+}
+fn t() { println!("{} {}", D().r, D().go()) }
+//// base_whole_assign
+struct B { pub a: i32 = 1  pub b: u8 = 2 }
+struct D: B { pub c: u8 = 3  pub l: L }
+fn set(b: &mut B) { b = B{ a: 9, b: 8 } }
+fn t() {
+    let mut d = D{ l: mk() }
+    set(&mut d)
+    println!("{} {} {} {}", d.a, d.b, d.c, d.l)
+    let old = replace(base(&mut d), B{ a: 5, b: 6 })
+    println!("{} {} {} {} {}", d.a, d.b, d.c, d.l, old.a)
+    let tk = take(base(&mut d))
+    println!("{} {} {} {} {}", d.a, d.b, d.c, d.l, tk.a)
+}
+fn base(b: &mut B) -> &mut B in b { return b }
+//// base_own_assign
+struct B { pub a: L  pub b: u8 = 2 }
+struct D: B { pub c: u8 = 3  pub l: L }
+fn set(b: &mut B) { b = B{ a: mk() } }
+fn t() {
+    let mut d = D{ l: mk(), a: mk() }
+    set(&mut d)
+    println!("{} {} {}", d.a, d.c, d.l)
+    let old = replace(base(&mut d), B{ a: mk() })
+    println!("{} {} {} {}", d.a, d.c, d.l, old.a)
+    swap(base(&mut d), &mut B{ a: mk() })
+    println!("{} {} {}", d.a, d.c, d.l)
+}
+fn base(b: &mut B) -> &mut B in b { return b }
+//// base_swap_two
+struct B { pub a: L  pub b: u8 = 2 }
+struct D: B { pub c: u8 = 3  pub l: L }
+struct E: B { pub c: i64 = 7 }
+fn base(b: &mut B) -> &mut B in b { return b }
+fn ebase(b: &mut E) -> &mut B in b { return b }
+fn t() {
+    let mut d = D{ l: mk(), a: mk() }
+    let mut e = E{ a: mk() }
+    swap(base(&mut d), base(&mut e))
+    println!("{} {} {} {} {}", d.a, d.c, d.l, e.a, e.c)
+    let c = base(&mut d).clone_b()
+    println!("{}", c)
+}
+extend B { pub fn clone_b(&self) -> u8 { return b } }
