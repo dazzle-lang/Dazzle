@@ -1,0 +1,48 @@
+// A name may be a word some C compiler keeps for itself, or a macro of a header the C includes
+// (T-0954): as a local, a parameter, a field, a method, a function, a static.
+
+struct Words {
+    pub asm:           i32 = 1
+    pub typeof:        i32 = 2
+    pub environ:       i32 = 3
+    pub static_assert: i32 = 4
+    pub alignas:       i32 = 5
+    pub nullptr:       i32 = 6
+    pub thread_local:  i32 = 7
+    pub _Bool:         i32 = 8
+    pub _Atomic:       i32 = 9
+    pub __LINE__:      i32 = 10
+    pub __func__:      i32 = 11
+    pub __asm:         i32 = 12
+    pub interface:     i32 = 13
+
+    pub fn complex(&self) -> i32 {
+        return asm + typeof + environ + static_assert + alignas + nullptr + thread_local
+    }
+
+    pub fn _Generic(&self) -> i32 {
+        return _Bool + _Atomic + __LINE__ + __func__ + __asm + interface
+    }
+}
+
+fn typeof(asm: i32, environ: i32) -> i32 {
+    let _Bool = asm * 2
+    let __func__ = environ * 3
+    return _Bool + __func__
+}
+
+fn asm(near: i32, far: i32) -> i32 {
+    let constexpr = near
+    let noreturn = far
+    return constexpr - noreturn
+}
+
+const linux = 40
+const _Static_assert = 2
+
+fn main() {
+    let w = Words{ asm: 100, _Bool: 200 }
+    println!("{} {}", w.complex(), w._Generic())
+    println!("{} {}", typeof(1, 2), asm(9, 4))
+    println!("{}", linux + _Static_assert)
+}

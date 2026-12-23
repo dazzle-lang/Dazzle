@@ -252,7 +252,12 @@ pub fn field(name: &str) -> String {
         }
         rest = &rest[c.len_utf8()..];
     }
-    if out.starts_with("dz_") {
+    // Two underscores, or one before a capital, start what C keeps for itself: `_Bool`, `__func__`,
+    // `__LINE__` (T-0954).
+    let kept = out
+        .strip_prefix('_')
+        .is_some_and(|r| r.starts_with(|c: char| c == '_' || c.is_ascii_uppercase()));
+    if out.starts_with("dz_") || kept {
         out.insert_str(0, "_0n");
     }
     // `int` is `int_`, so the program's own `int_` is `int__`, and so on.
@@ -291,6 +296,10 @@ fn is_keyword(s: &str) -> bool {
             | "inline" | "int" | "long" | "register" | "restrict" | "return" | "short"
             | "signed" | "sizeof" | "static" | "struct" | "switch" | "typedef" | "union"
             | "unsigned" | "void" | "volatile" | "while" | "bool" | "true" | "false"
+            // A keyword to some C compiler: GNU C's, which TCC knows whatever standard it is
+            // asked for, and C23's (T-0954).
+            | "asm" | "typeof" | "typeof_unqual" | "alignas" | "alignof" | "constexpr"
+            | "nullptr" | "static_assert" | "thread_local"
     )
 }
 
@@ -302,6 +311,10 @@ fn is_reserved(s: &str) -> bool {
             s,
             "main" | "errno" | "stdin" | "stdout" | "stderr" | "assert" | "NULL" | "abs"
                 | "exit" | "free" | "malloc" | "printf"
+                // Small letters, and macros all the same: of a Windows header, and of `<signal.h>`'s
+                // and `<complex.h>`'s kind.
+                | "environ" | "complex" | "imaginary" | "noreturn" | "near" | "far" | "interface"
+                | "unix" | "linux" | "i386"
         )
 }
 
@@ -378,7 +391,10 @@ mod tests {
             for w in &all {
                 claim(&mut seen, f(w), format!("{kind} {w}"));
             }
-            for w in ["int", "int_", "int__", "free", "free_", "NAN", "NAN_", "dz_vt", "drop"] {
+            for w in [
+                "int", "int_", "int__", "free", "free_", "NAN", "NAN_", "dz_vt", "drop", "_Bool",
+                "_0n_Bool", "_Bool_", "__func__", "asm", "asm_", "environ",
+            ] {
                 claim(&mut seen, f(w), format!("{kind} {w}"));
             }
         }
