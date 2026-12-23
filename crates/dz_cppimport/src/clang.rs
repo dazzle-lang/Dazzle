@@ -645,8 +645,15 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         }
     }
     let result = if errors.is_empty() {
+        NESTED_IS_CPP.set(false);
         let mut w = Walker { asked_system: asked_system_files(tu), ..Walker::default() };
         w.walk(tu);
+        let c_reads = w.cpp && !as_c && parses_as_c(index, &contents, req, args);
+        if w.cpp && w.c_nested && !c_reads {
+            NESTED_IS_CPP.set(true);
+            w = Walker { asked_system: asked_system_files(tu), ..Walker::default() };
+            w.walk(tu);
+        }
         let (inputs, direct) = inclusions(tu);
         // Each requested header by where it was found: the files the unsaved main file
         // includes itself, matched by the name the include wrote.
@@ -1435,6 +1442,9 @@ struct Walker {
     /// Each field a class inherits, by the class's C++ path, with its size: placed in the
     /// class's layout once [`base_offsets`] has read where it is (T-0018).
     base_fields: Vec<(String, String, u64)>,
+    /// A C struct declares a named type inside it, which C++ names through the struct and C
+    /// does not (T-0965): see [`NESTED_IS_CPP`].
+    c_nested: bool,
     /// Records the header defines somewhere, so a forward declaration of one of them is
     /// passed over rather than imported as a handle.
     defined: HashSet<String>,
@@ -1517,6 +1527,9 @@ impl Walker {
                 {
                     let name = string(clang_getCursorSpelling(c));
                     self.defined.insert(self.qualified(&name));
+                    if !is_cpp_record(c) {
+                        self.note_definitions(&children(c));
+                    }
                 }
                 _ => {}
             }
@@ -2076,6 +2089,36 @@ impl Walker {
         self.push_at(c, name.clone(), loc, kind);
         if is_cpp_record(c) {
             self.nested(c, name);
+        } else {
+            self.file_scope_types(c);
+        }
+    }
+
+    /// The types a C struct declares inside it, `struct Out { struct In { int k; } in_; }`:
+    /// each is at the file's scope in C, whatever it is written in, so it is imported under
+    /// its own name, `In`, and an `enum`'s enumerators under theirs (T-0956, T-0965, spec
+    /// §15.2).
+    unsafe fn file_scope_types(&mut self, c: CXCursor) {
+        for n in children(c) {
+            let kind = clang_getCursorKind(n);
+            if clang_isCursorDefinition(n) == 0 {
+                continue;
+            }
+            let record = matches!(kind, CXCursor_StructDecl | CXCursor_UnionDecl);
+            if record && is_anonymous(n) {
+                self.file_scope_types(n);
+                continue;
+            }
+            if !record && kind != CXCursor_EnumDecl {
+                continue;
+            }
+            self.c_nested |= !is_anonymous(n);
+            let Some(loc) = self.place(n) else { continue };
+            if record {
+                self.record(n, loc);
+            } else {
+                self.enumeration(n, loc);
+            }
         }
     }
 
@@ -2094,7 +2137,7 @@ impl Walker {
                         | CXCursor_ClassDecl
                         | CXCursor_UnionDecl
                         | CXCursor_EnumDecl
-                ) && !is_anonymous(*n)
+                ) && (!is_anonymous(*n) || clang_getCursorKind(*n) == CXCursor_EnumDecl)
             })
             .collect();
         if types.is_empty() {
@@ -2915,11 +2958,11 @@ impl Walker {
         if clang_isCursorDefinition(c) == 0 {
             return;
         }
-        let Some(name) = self.decl_name(c) else { return };
-        if !self.claim(&name) {
+        // `enum { MAX = 4 };` names no type, and is there for its enumerators (T-0956).
+        let name = self.decl_name(c);
+        if name.as_ref().is_some_and(|name| !self.claim(name)) {
             return;
         }
-        let loc = Loc { end: loc.start + name.len() as u32, ..loc };
         let backing = match self.map_type(clang_getEnumDeclIntegerType(c)) {
             CType::Int(i) => i,
             _ => CInt { bits: 32, signed: true, varies: false },
@@ -2954,7 +2997,10 @@ impl Walker {
                 }
             }
         }
-        self.push_at(c, name, loc, DeclKind::Enum { scoped, backing, variants });
+        if let Some(name) = name {
+            let loc = Loc { end: loc.start + name.len() as u32, ..loc };
+            self.push_at(c, name, loc, DeclKind::Enum { scoped, backing, variants });
+        }
     }
 
     /// A typedef naming a struct or enum under a second name becomes an alias. One naming
@@ -4411,13 +4457,32 @@ unsafe fn position(c: CXCursor) -> Option<(String, u32)> {
     file_location(clang_getCursorLocation(c))
 }
 
+thread_local! {
+    /// Whether the header being walked is known to be C++'s alone. That is known once it has
+    /// been walked, so a header with a struct inside a plain struct may be walked again.
+    static NESTED_IS_CPP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Is `c` a C++ class rather than a C struct, which decides whether a type declared inside
 /// it is named through it (T-0360)? A header is read as C++ either way, so C++ nests a C
 /// struct's inner struct too, but C keeps it at file scope, and the C output names it so.
 /// A class is C++'s when it is written `class`, sits in a namespace or another C++ class,
 /// or has a member only C++ has.
+///
+/// In a header only C++ reads, a struct with a named type inside it is C++'s too, whatever
+/// else it has: `::Out::In` is what the wrappers must write (T-0965).
 unsafe fn is_cpp_record(c: CXCursor) -> bool {
     if clang_getCursorKind(c) == CXCursor_ClassDecl {
+        return true;
+    }
+    if NESTED_IS_CPP.get()
+        && children(c).into_iter().any(|n| {
+            matches!(
+                clang_getCursorKind(n),
+                CXCursor_StructDecl | CXCursor_UnionDecl | CXCursor_EnumDecl
+            ) && !is_anonymous(n)
+        })
+    {
         return true;
     }
     let parent = clang_getCursorSemanticParent(c);

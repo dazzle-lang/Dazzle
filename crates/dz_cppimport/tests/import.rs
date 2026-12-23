@@ -721,7 +721,8 @@ public:
 fn a_type_nested_in_a_class_is_named_through_it() {
     // T-0360, spec §15.2 — a public struct or enum declared inside a C++ class is a
     // declaration of its own, its C++ path the class's; one nested in that is named through
-    // both. A C struct's inner struct is C's, at file scope, and keeps its own name.
+    // both. A C struct's inner struct is C's, at file scope, and keeps its own name; in a header
+    // only C++ reads there is no C struct, and `Inner` is `Outer`'s as any other is (T-0965).
     let header = "namespace pr {
 class Buffer {
 public:
@@ -753,8 +754,12 @@ struct Outer { struct Inner { int a; } inner; };
     let stats_fn = methods.iter().find(|m| m.name == "stats").expect("stats() kept");
     assert_eq!(stats_fn.ret, CType::Named("::pr::Buffer::Stats".into()));
     assert!(methods.iter().any(|m| m.name == "set"), "{methods:#?}");
+    assert_eq!(decl("::Outer::Inner").scope, ["Outer"]);
     // C's inner struct is not nested: C names it `struct Inner`.
-    assert!(h.decls.iter().all(|d| d.cpp != "::Outer::Inner"), "{:#?}", h.decls);
+    let header = "struct Outer { struct Inner { int a; } inner; };\n";
+    let Some(h) = import_text("t0965", "probe.h", header) else { return };
+    let inner = h.decls.iter().find(|d| d.name == "Inner").unwrap_or_else(|| panic!("{h:#?}"));
+    assert!(inner.scope.is_empty() && !inner.cpp.contains("Outer"), "{inner:#?}");
 }
 
 #[test]

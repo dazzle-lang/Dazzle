@@ -361,7 +361,7 @@ the name does not exist, and `dz api` lists it after what was imported.
 | an array member, `float m[16]` | `[16]f32`: indexed, iterated, `.len`, `.ptr`, bounds-checked. A whole one is not a value, since C cannot copy an array either (`DZ0707`) |
 | an array parameter, `float col[3]` | `&mut [3]f32`, and `&[3]f32` for `const float col[3]`. C passes a pointer to the first element; Dazzle passes the whole array by reference, so its length is checked at the call. One with no length, `float v[]`, is a pointer |
 | a bit-field, `unsigned on : 1` | an ordinary member to read and assign. It has no address, so `&` on one is refused (`DZ0706`). A constant assigned to one, or given for it in a literal, must fit its width and signedness, as any constant must fit its type (`DZ0502`): `int s : 3` holds -4 to 3. A value known only as the program runs is truncated to the width, as C does |
-| `enum` | `enum`, and each enumerator is also an untyped integer constant at the header's scope (D-0038): see "Enums" below |
+| `enum` | `enum`, and each enumerator is also an untyped integer constant at the header's scope (D-0038), which is all an `enum` with no name gives: see "Enums" below |
 | `enum class` | `enum`, its enumerators reached only through it |
 | a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: see "C++'s standard library" below |
 

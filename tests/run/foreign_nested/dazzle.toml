@@ -1,0 +1,27 @@
+[module]
+name    = "foreign_nested"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "nested" }
+cc  = { cpp = "ccnested" }
+
+[build]
+output = "executable"
+
+# Types and unnamed enums inside structs, from a C header and a C++ one (spec §15.2, T-0956,
+# T-0965).
+[cpp.libs.nested]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["nested.h"]
+keeps        = []
+thread_safe  = true
+
+[cpp.libs.ccnested]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["ccnested.hpp"]
+keeps        = []
+thread_safe  = true

@@ -1,0 +1,29 @@
+// Types a C struct declares inside it are at the file scope, under their own names, and an
+// unnamed `enum` gives its enumerators to the scope it is in (T-0956, T-0965, spec §15.2).
+fn main() {
+    println!("{} {} {}", c::ANON_A, c::ANON_B as i32, c::ANON_NEG)
+    println!("{} {}", c::OUT_MIN, c::OUT_MAX)
+
+    let mut o: c::Out
+    o.in_.k = 3
+    o.in_.deep.d = 4
+    o.cell.i = 5
+    o.plain.a.z = 6
+    o.later.w = 7
+    o.kind = c::next_kind(c::Kind::KIND_ONE)
+    println!("{} {}", c::in_k(&o.in_), c::later_w(&o.later))
+    println!("{} {}", o.in_.deep.d, o.plain.a.z)
+    unsafe {
+        println!("{}", o.cell.i)
+    }
+    println!("{}", o.kind == c::Kind::KIND_TWO)
+    let mut i: c::In
+    i.k = 11
+    o.in_ = i
+    println!("{}", o.in_.k)
+
+    println!("{} {} {}", cc::cn::LOW + cc::cn::HIGH, cc::cn::Pool::SIZE, cc::cn::Pool().size())
+    let mut p: cc::Plain
+    p.part.p = cc::Plain::PARTS
+    println!("{}", cc::part_p(&p.part))
+}
