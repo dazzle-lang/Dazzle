@@ -113,6 +113,7 @@ fn git_sources() {
     a_dz_run_from_a_git_hook_leaves_that_repository_alone();
     a_lockfile_that_pins_nothing_is_an_error_and_is_kept();
     a_fetched_module_names_nothing_outside_its_checkout();
+    a_fetched_module_reads_nothing_outside_its_checkout();
 }
 
 /// Its commit is all it is: what a path climbs out to is this machine's, not the package's
@@ -150,6 +151,136 @@ fn a_fetched_module_names_nothing_outside_its_checkout() {
         assert_eq!(said, if outside { 2 } else { 0 }, "{rendered}");
         assert_eq!(errors(&a).is_empty(), !outside, "{rendered}");
     }
+}
+
+/// Nor does it read anything there, by whichever way it names it (T-0958): `#load`, a recipe
+/// whose own `git` it is under, a header `import` climbs out to, a symbolic link the repository
+/// holds. A project's own modules, its `path` dependencies and its own recipe over a fetched
+/// library may.
+fn a_fetched_module_reads_nothing_outside_its_checkout() {
+    let s = Sandbox::new("reads");
+    s.repo(
+        "tiny",
+        &[("include/tiny.h", "#pragma once\nstatic inline int one(void) { return 1; }\n")],
+        "v1.0.0",
+    );
+    let app_source = "fn main() {\n    println!(\"{}\", greet::hello())\n}\n";
+    let mine = "// the project's own\nstatic inline int mine(void) { return 2; }\n";
+    let load =
+        |from: &str| format!("pub fn hello() -> const &str {{\n    return #load(\"{from}\")\n}}\n");
+    let recipe = |lines: &str| format!("\n[cpp.libs.tiny]\n{lines}\nkeeps = []\n");
+    let git = |root: &str| {
+        format!("git = \"{}\"\nversion = \"1.0.0\"\nroot = \"{root}\"\n", s.url("tiny"))
+    };
+    // What the module says, and what it is told it leads out by.
+    let own_header = "include_dirs = [\"native\"]\nimport = [\"own.h\"]";
+    let cases: Vec<(String, String, Option<&str>)> = vec![
+        (load("text.txt"), String::new(), None),
+        (load("../src/text.txt"), String::new(), None),
+        (
+            load("../../../../src/main.dz"),
+            String::new(),
+            Some("outside the repository this module"),
+        ),
+        (
+            load("text.txt"),
+            recipe(&(git("include") + "include_dirs = [\".\"]\nimport = [\"tiny.h\"]")),
+            None,
+        ),
+        (
+            load("text.txt"),
+            recipe(&(git("../../../src") + "include_dirs = [\".\"]\nimport = [\"mine.h\"]")),
+            Some("`../../../src` leads out of the checkout"),
+        ),
+        (
+            load("text.txt"),
+            recipe(
+                &(git(".") + "include_dirs = [\"include\"]\nimport = [\"../../../../src/mine.h\"]"),
+            ),
+            Some("`../../../../src/mine.h` leads out of the checkout"),
+        ),
+        (load("text.txt"), recipe(own_header), None),
+        (
+            load("text.txt"),
+            recipe("include_dirs = [\"native\"]\nimport = [\"../native/own.h\"]"),
+            None,
+        ),
+        (
+            load("text.txt"),
+            recipe("include_dirs = [\"native\"]\nimport = [\"../../../../src/mine.h\"]"),
+            Some("`../../../../src/mine.h` leads out of the checkout"),
+        ),
+    ];
+    let mut version = 0;
+    let mut check = |files: &[(&str, &str)], link: Option<(&str, &str)>, wrong: Option<&str>| {
+        version += 1;
+        let tag = format!("v{version}.0.0");
+        let repo = s.dir.join("greet");
+        if let Some((at, to)) = link {
+            // As a tree object says it, which no system refuses to write.
+            std::fs::write(repo.join("link"), to).unwrap();
+            let id = self::git(&repo, &["hash-object", "-w", "link"]);
+            std::fs::remove_file(repo.join("link")).unwrap();
+            let entry = format!("120000,{id},{at}");
+            self::git(&repo, &["update-index", "--add", "--cacheinfo", &entry]);
+            self::git(&repo, &["commit", "-q", "-m", "a link"]);
+            self::git(&repo, &["tag", "-a", &tag, "-m", &tag]);
+        } else {
+            s.repo("greet", files, &tag);
+        }
+        let dep =
+            format!("greet = {{ git = \"{}\", version = \"{}\" }}", s.url("greet"), &tag[1..]);
+        let app = s.app(&dep, "", app_source);
+        std::fs::write(app.join("src/mine.h"), mine).unwrap();
+        let a = s.analyse(&app, dz_driver::Mode::Build);
+        if a.diags.iter().any(|d| d.code == Some(codes::CPP_UNAVAILABLE)) {
+            return;
+        }
+        let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+        match wrong {
+            None => assert!(!a.diags.has_errors(), "{rendered}"),
+            Some(said) => assert!(rendered.contains(said), "{said}: {rendered}"),
+        }
+    };
+    let own = "#pragma once\nstatic inline int own(void) { return 3; }\n";
+    for (source, recipe, wrong) in &cases {
+        // The binding is `pub` so that its header is read whether or not it is used.
+        let dep = if recipe.is_empty() { "" } else { "tiny = { cpp = \"tiny\", pub = true }\n" };
+        let manifest = LIB_MANIFEST.replace("\n\n[build]", &format!("\n{dep}\n[build]")) + recipe;
+        let files = [
+            ("dazzle.toml", manifest.as_str()),
+            ("src/lib.dz", source),
+            ("src/text.txt", "hi"),
+            ("native/own.h", own),
+        ];
+        check(&files, None, *wrong);
+    }
+    // Where git makes links; where it does not, the link is a file of the repository's.
+    let links = s.dir.join("links");
+    std::fs::create_dir_all(&links).unwrap();
+    self::git(&links, &["init", "-q"]);
+    let made = Command::new("git").arg("-C").arg(&links).args(["config", "core.symlinks"]).output();
+    if made.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false") {
+        eprintln!("skipping links: git makes none here");
+        return;
+    }
+    let manifest = LIB_MANIFEST.to_owned();
+    let text = load("linked.txt");
+    let files = [
+        ("dazzle.toml", manifest.as_str()),
+        ("src/lib.dz", text.as_str()),
+        ("src/text.txt", "hi"),
+        ("src/linked.txt", "not yet a link"),
+    ];
+    check(&files, None, None);
+    check(&[], Some(("src/linked.txt", "text.txt")), None);
+    check(
+        &[],
+        Some(("src/linked.txt", "../../../../src/main.dz")),
+        Some("outside the repository this module"),
+    );
+    check(&[], Some(("src/linked.txt", "text.txt")), None);
+    check(&[], Some(("src/more.dz", "../../../../src/main.dz")), Some("leads out of the checkout"));
 }
 
 /// Such an entry was resolved again, and the file written over, with nothing said (T-0854).

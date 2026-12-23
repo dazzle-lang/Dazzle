@@ -2536,7 +2536,7 @@ impl<'a> Loader<'a> {
         self.known_tables(file, &doc);
 
         let root_dir = manifest_path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        self.paths_stay_in_checkout(file, &doc, &root_dir);
+        self.dependencies_stay_in_checkout(file, &doc, &root_dir);
         let id = ModuleId(self.modules.len() as u32);
 
         // Reserve the slot before loading dependencies so a cycle is detected rather than
@@ -2753,61 +2753,77 @@ impl<'a> Loader<'a> {
         }
     }
 
-    /// A fetched module names nothing outside its checkout (spec §3.2, T-0869): its commit says
-    /// what is in it, and what a path climbs out to is whatever this machine has there, another
-    /// package or the files of whoever builds it. An absolute path is refused where the module
-    /// says what Dazzle code it is, and left to `[cpp]`, where it names an installed library.
-    fn paths_stay_in_checkout(&mut self, file: FileId, doc: &Document, root_dir: &Path) {
-        let Some(checkout) = fetch::checkout_of(&normalize(root_dir)) else { return };
-        let mut named: Vec<(&str, Span, bool)> = Vec::new();
-        for table in &doc.tables {
-            let parts: Vec<&str> = table.name.split('.').collect();
-            let of: &[&str] = match parts[..] {
-                ["module"] => &["sources"],
-                ["dependencies"] => {
-                    for entry in &table.entries {
-                        let Value::InlineTable(fields, _) = &entry.value else { continue };
-                        for field in fields.iter().filter(|f| f.key == "path") {
-                            if let Value::Str(s, span) = &field.value {
-                                named.push((s, *span, true));
-                            }
-                        }
-                    }
-                    continue;
-                }
-                // Read from the recipe's own checkout, not from here.
-                ["cpp", ..] if table.entry("git").is_some() => continue,
-                ["cpp", ..] => &["root", "sources", "header", "include_dirs", "lib_dirs", "cmake"],
-                _ => continue,
-            };
-            for value in of.iter().filter_map(|k| table.get(k)) {
-                let items = match value {
-                    Value::Array(items, _) => items.as_slice(),
-                    one => std::slice::from_ref(one),
-                };
-                for item in items {
-                    if let Value::Str(s, span) = item {
-                        named.push((s, *span, parts[0] == "module"));
-                    }
+    /// `[dependencies]`' `path`s in a fetched module name nothing outside its checkout (spec
+    /// §3.2, T-0869): its commit says what is in it, and what a path climbs out to is whatever
+    /// this machine has there, another package or the files of whoever builds it. Its `sources`
+    /// are asked as they are expanded, and a recipe's paths as they are read.
+    fn dependencies_stay_in_checkout(&mut self, file: FileId, doc: &Document, root_dir: &Path) {
+        let entries = doc.tables.iter().filter(|t| t.name == "dependencies");
+        let mut named: Vec<(&str, Span)> = Vec::new();
+        for entry in entries.flat_map(|t| &t.entries) {
+            let Value::InlineTable(fields, _) = &entry.value else { continue };
+            for field in fields.iter().filter(|f| f.key == "path") {
+                if let Value::Str(s, span) = &field.value {
+                    named.push((s, *span));
                 }
             }
         }
-        for (path, span, dazzle) in named {
-            let absolute = Path::new(path).is_absolute();
-            if absolute && !dazzle || normalize(&root_dir.join(path)).starts_with(&checkout) {
-                continue;
+        for (path, span) in named {
+            self.stays_in_checkout(file, path, span, root_dir, &root_dir.join(path));
+        }
+    }
+
+    /// Reports `written`, which names `path` from `base`, where a fetched module's manifest
+    /// `file` has it lead out of the checkout `base` is in (spec §3.2, T-0869, T-0958). `base`
+    /// may be the checkout of a recipe's own `git`, whose paths are that repository's.
+    fn stays_in_checkout(
+        &mut self,
+        file: FileId,
+        written: &str,
+        span: Span,
+        base: &Path,
+        path: &Path,
+    ) -> bool {
+        // A project's own recipe may build a fetched library with a file of the project's.
+        let fetched = fetch::checkout_of(&normalize(self.map.get(file).path())).is_some();
+        if !fetched || !fetch::leads_out(base, path) {
+            return true;
+        }
+        self.diags.push(
+            Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                format!("`{written}` leads out of the checkout this module was fetched into"),
+            )
+            .at(file, span, "outside the repository")
+            .with_help(
+                "a fetched module is its commit and nothing else: keep what it needs in its \
+                 repository, or depend on it by `git` (spec §3.2)",
+            ),
+        );
+        false
+    }
+
+    /// The same of a recipe's path. An absolute one is left to it, where it names a library
+    /// installed on the machine.
+    fn recipe_stays_in_checkout(
+        &mut self,
+        file: FileId,
+        written: &str,
+        span: Span,
+        base: &Path,
+    ) -> bool {
+        Path::new(written).is_absolute()
+            || self.stays_in_checkout(file, written, span, base, &base.join(written))
+    }
+
+    /// The same of a header a recipe's `import` names, which is looked for in the include
+    /// folders and so climbs out of one of them. A folder outside is an installed library's.
+    fn imports_stay_in_checkout(&mut self, file: FileId, l: &Lists, module: &Lists) {
+        for (header, span) in l.import.iter().filter(|(h, _)| !Path::new(h).is_absolute()) {
+            let mut dirs = l.include_dirs.iter().chain(&module.include_dirs);
+            if let Some(dir) = dirs.find(|d| d.join(header).is_file()) {
+                self.stays_in_checkout(file, header, *span, dir, &dir.join(header));
             }
-            self.diags.push(
-                Diagnostic::error(
-                    codes::MANIFEST_BAD_VALUE,
-                    format!("`{path}` leads out of the checkout this module was fetched into"),
-                )
-                .at(file, span, "outside the repository")
-                .with_help(
-                    "a fetched module is its commit and nothing else: keep what it needs in its \
-                     repository, or depend on it by `git` (spec §3.2)",
-                ),
-            );
         }
     }
 
@@ -2959,6 +2975,9 @@ impl<'a> Loader<'a> {
                 }
             };
             let mut found = 0usize;
+            // One error a pattern, for the pattern itself or the first link out it follows.
+            let mut inside =
+                self.stays_in_checkout(file, pat, *span, root_dir, &root_dir.join(pat));
             for entry in matches {
                 if entry.is_dir() {
                     continue;
@@ -2967,6 +2986,10 @@ impl<'a> Loader<'a> {
                     continue;
                 }
                 found += 1;
+                inside = inside && self.stays_in_checkout(file, pat, *span, root_dir, &entry);
+                if !inside {
+                    continue;
+                }
                 if !out.contains(&entry) {
                     out.push(entry);
                 }
@@ -3986,7 +4009,7 @@ impl<'a> Loader<'a> {
                     None => base,
                     Some(Value::Str(r, span)) => {
                         let p = normalize(&base.join(r));
-                        if !p.is_dir() {
+                        if self.recipe_stays_in_checkout(file, r, *span, &base) && !p.is_dir() {
                             self.missing_dir(file, r, *span, base_desc);
                         }
                         p
@@ -4091,6 +4114,9 @@ impl<'a> Loader<'a> {
             }
         }
 
+        for (_, _, l) in &libs {
+            self.imports_stay_in_checkout(file, l, &module);
+        }
         // A CMake build says how to compile the library, so a key that says it too would be
         // either ignored or at war with it (spec §15.1).
         for (_, _, l) in libs.iter().filter(|(_, _, l)| l.cmake.is_some()) {
@@ -4228,7 +4254,9 @@ impl<'a> Loader<'a> {
                 match &entry.value {
                     Value::Str(s, span) => {
                         let dir = normalize(&base.join(s));
-                        if !dir.join("CMakeLists.txt").is_file() {
+                        if self.recipe_stays_in_checkout(file, s, *span, base)
+                            && !dir.join("CMakeLists.txt").is_file()
+                        {
                             self.diags.push(
                                 Diagnostic::error(
                                     codes::MANIFEST_BAD_VALUE,
@@ -4326,7 +4354,7 @@ impl<'a> Loader<'a> {
                 out.headers.clear();
                 for (s, span) in named {
                     let path = normalize(&base.join(s));
-                    if !path.is_file() {
+                    if self.recipe_stays_in_checkout(file, s, span, base) && !path.is_file() {
                         self.diags.push(
                             Diagnostic::error(
                                 codes::MANIFEST_BAD_VALUE,
@@ -4420,7 +4448,7 @@ impl<'a> Loader<'a> {
                     }
                     _ => {
                         let dir = normalize(&base.join(s));
-                        if !dir.is_dir() {
+                        if self.recipe_stays_in_checkout(file, s, *span, base) && !dir.is_dir() {
                             self.missing_dir(file, s, *span, base_desc);
                         }
                         let list = if key == "include_dirs" {
@@ -4449,6 +4477,9 @@ impl<'a> Loader<'a> {
         span: Span,
         out: &mut Vec<PathBuf>,
     ) {
+        if !self.recipe_stays_in_checkout(file, pattern, span, base) {
+            return;
+        }
         let is_glob = pattern.contains(['*', '?', '[']);
         let joined = normalize(Path::new(&pattern_in(base, pattern)));
         let joined = joined.to_string_lossy().replace('\\', "/");
@@ -4488,6 +4519,12 @@ impl<'a> Loader<'a> {
                 continue;
             }
             found += 1;
+            // Through a link: the pattern itself was asked above.
+            if !Path::new(pattern).is_absolute()
+                && !self.stays_in_checkout(file, pattern, span, base, p)
+            {
+                return;
+            }
             if !out.contains(p) {
                 out.push(p.clone());
             }

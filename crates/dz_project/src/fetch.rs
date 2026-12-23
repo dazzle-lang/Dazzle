@@ -305,6 +305,21 @@ pub(crate) fn checkout_of(path: &Path) -> Option<PathBuf> {
     Some(path.components().take(at + 1).collect())
 }
 
+/// Whether `path`, which something in `from` names, is outside the checkout `from` is in: as it
+/// is written, or through a symbolic link on the way, which git makes as the repository says.
+/// Never where `from` is in no checkout: a project's own paths are its to choose (spec §3.2).
+pub fn leads_out(from: &Path, path: &Path) -> bool {
+    let Some(checkout) = checkout_of(&crate::normalize(from)) else { return false };
+    if !crate::normalize(path).starts_with(&checkout) {
+        return true;
+    }
+    match (std::fs::canonicalize(path), std::fs::canonicalize(&checkout)) {
+        (Ok(real), Ok(checkout)) => !real.starts_with(checkout),
+        // Nothing there, which is said where it is looked for.
+        _ => false,
+    }
+}
+
 /// Whether a glob whose fixed start is `base` reached `path` by going into a checkout: a
 /// project's `**/*.dz` does not mean the sources of what it fetched, though a fetched
 /// module's own patterns, which start in its checkout, do.

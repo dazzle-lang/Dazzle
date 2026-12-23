@@ -35,11 +35,19 @@ pub fn read(files: &mut HashMap<ModuleId, Vec<ParsedFile>>, map: &mut SourceMap)
                 let path = dir.join(&written);
                 // Said in Dazzle's words where it can be, which are the same on every system;
                 // any other reason is the system's own.
-                let bytes = std::fs::read(&path).map(Arc::from).map_err(|e| match e.kind() {
-                    std::io::ErrorKind::NotFound => "there is no such file".to_owned(),
-                    std::io::ErrorKind::IsADirectory => "it is a directory".to_owned(),
-                    _ => e.to_string(),
-                });
+                // A fetched module's own files alone: one it climbs out to, or a link leads out
+                // to, is this machine's (spec §3.2, T-0958).
+                let bytes = if dz_project::fetch::leads_out(&dir, &path) {
+                    Err("it is outside the repository this module was fetched from, which is all \
+                         a fetched module may read (spec §3.2)"
+                        .to_owned())
+                } else {
+                    std::fs::read(&path).map(Arc::from).map_err(|e| match e.kind() {
+                        std::io::ErrorKind::NotFound => "there is no such file".to_owned(),
+                        std::io::ErrorKind::IsADirectory => "it is a directory".to_owned(),
+                        _ => e.to_string(),
+                    })
+                };
                 map.add_loaded(pf.file, span.start, Loaded { path, bytes });
             }
         }
