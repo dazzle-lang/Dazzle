@@ -3680,6 +3680,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Ref { .. } if lends_view(to) && is_view(from.peeled_refs()) => {
                     self.viewed(v, from)
                 }
+                // The element of a `let mut` list of references, `let x = xs[i]`: C has the
+                // slot it is in, and the reference is what is read there (T-0915).
+                Ty::Ref { .. }
+                    if matches!(to, Ty::Ref { .. }) && self.pointers(from) > self.pointers(to) =>
+                {
+                    v.deref()
+                }
                 Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => v,
                 // A value lent where a reference is wanted, `a == b` calling `eq(&self,
                 // rhs: &Self)`: its address, kept in a temporary if it has none.

@@ -18,6 +18,13 @@ impl Body<'_, '_> {
                 self.hir.rollback(mark);
                 recv = self.expr(base, Some(&wanted));
             }
+            // `words[1].trim()` is called on the `&str` itself, whose text the result is in, not
+            // on a reference to where the list keeps it (T-0915).
+            if matches!(&recv.ty, Ty::Ref { inner, .. }
+                if matches!(**inner, Ty::Ref { .. } | Ty::Str | Ty::CStr | Ty::Slice { .. }))
+            {
+                recv = self.view_read_out(base, recv);
+            }
             let base_ty = recv.ty.clone();
             let peeled = base_ty.peeled().clone();
             if matches!(base_ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {

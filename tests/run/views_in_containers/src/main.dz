@@ -149,4 +149,39 @@ fn main() {
     note_pair(&mut pairs, &units[0].name, 1)
     let (who, at) = pairs[0]
     println!("noted {} {}, {} {}", noted[0], noted[1], who, at)
+
+    kept_past_the_list()
+}
+
+fn negated(n: &i32) -> i32 {
+    return -n
+}
+
+/// What is read out of a list of views is the view, which outlives the list: one a call made,
+/// one cleared, and through a method called on it. A `let mut` list of references gives the
+/// reference, not where the list keeps it, and it is a number beside an operator (T-0915).
+fn kept_past_the_list() {
+    let text = String("one two  three")
+    let second = words(text)[1]
+    let trimmed = words(text)[3].trim()
+    let mut list = words(text)
+    let first = list[0]
+    list.clear()
+    println!("{} {} {}", first, second, trimmed)
+
+    let (a, b) = (5, 6)
+    let mut numbers = List<&i32>()
+    numbers.push(&a)
+    numbers.push(&b)
+    let six = numbers[1]
+    let sum = 1 + numbers[0]
+    println!("{} {} {} {}", six, sum, -numbers[0], negated(&b))
+    println!("{} {}", numbers[0] == 5, numbers[1] < numbers[0])
+
+    let unit = Unit{ hp: 9, name: String("ogre") }
+    let mut units = List<&Unit>()
+    units.push(&unit)
+    let ogre = units[0]
+    units.clear()
+    println!("{} {}", ogre.name, ogre.hp)
 }

@@ -199,6 +199,8 @@ See D-0025.
 
 - `let was = xs[i]` copies a plain-data element, so a later `xs[i] = 5` does not show
   through `was`. `was = 3` is an error, since `was` is not `mut`.
+- An element that is a view is that view: `let w = words[1]` on a `List<&str>` points into the
+  text, not the list, and may be kept after the list is gone (§6.7).
 - A reference is asked for: `let r = &xs[i]`, or `let r = &mut xs[i]` to change the
   element.
 - An element that is not plain data is not copied by a binding, as a `for`'s is not (§10.4),

@@ -302,6 +302,7 @@ impl Body<'_, '_> {
     /// wherever one is wanted (spec §5.2). An operator has no type wanted of its operands,
     /// so without this `x > 2` on a `&i32` compared a reference with a number.
     pub(super) fn read_operand(&mut self, c: Checked, at: &Expr) -> Checked {
+        let c = self.view_read_out(at, c);
         let Ty::Ref { inner, .. } = self.subst(&c.ty) else { return c };
         let machine = match &*inner {
             t if t.is_numeric() => true,

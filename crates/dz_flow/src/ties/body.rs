@@ -2542,6 +2542,15 @@ impl Analysis<'_> {
                 if matches!(self.body.ty(*recv), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     value.places = value.views.clone();
                 }
+                // Nor on where a list keeps the `&str` it is called on, `words[1].trim()`: the
+                // text it views is what the result is in (T-0915).
+                let node = self.body.expr(*recv);
+                if matches!(node.kind, hir::ExprKind::Deref(_))
+                    && matches!(node.ty, Ty::Ref { .. } | Ty::Str | Ty::CStr | Ty::Slice { .. })
+                    && !value.views.is_empty()
+                {
+                    value.places = value.views.clone();
+                }
                 Some(value)
             }
             Callee::Value(value) => {

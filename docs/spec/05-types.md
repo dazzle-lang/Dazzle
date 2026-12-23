@@ -161,7 +161,7 @@ fn main() {
 An operand of a comparison, arithmetic or bitwise operator is read the same way when it
 refers to a number, a `bool`, a `char`, a `&str` or an enum. `x > 2`, `x * 2` and `x & 1` on
 a `&i32` work on the `i32`, whether or not a type is wanted of the result, so a predicate
-taking `&T` reads as one taking `T`. A bound of a range is read the same way: `0..counts[0]`,
+taking `&T` reads as one taking `T`. So is the operand of `-`, `!` and `~`. A bound of a range is read the same way: `0..counts[0]`,
 where `counts[0]` is a `List<i64>`'s `&i64`, runs to the number (D-0132). A reference to a
 struct is compared through `Eq` and `Ord` (§11.2).
 

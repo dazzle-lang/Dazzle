@@ -9,7 +9,9 @@
 // before the text it holds, whose drop frees only its array; the words a `for` takes,
 // counted in a map and then read out of the list again; and a clone kept after the
 // original is cleared, since it views the text and not the original.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// A word read out of a list a call made, kept after the text grew, is refused for the text and
+// not for the list (T-0915).
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 fn list_after_growth() {
     let mut line = String("go north")
@@ -101,6 +103,27 @@ fn clone_after_growth() {
     println!("{}", copy.len())
 }
 
+fn split(line: &str) -> List<&str> in line {
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    return parts
+}
+
+fn made_list_after_growth() {
+    let mut line = String("go north")
+    let word = split(line)[1]
+    line.push_str("!")
+    println!("{}", word)
+}
+
+fn made_list_outlived() {
+    let line = String("go north")
+    let word = split(line)[1]
+    println!("{}", word)
+}
+
 fn clone_outlives_clear() {
     let line = String("go north")
     let mut parts = List<&str>()
@@ -143,6 +166,8 @@ fn main() {
     taken_by_a_for_after_growth()
     println!("{}", counted_then_read("a b"))
     clone_after_growth()
+    made_list_after_growth()
+    made_list_outlived()
     clone_outlives_clear()
     popped_outlives_clear()
     declared_before_its_text()

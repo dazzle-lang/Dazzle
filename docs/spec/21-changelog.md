@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r353 | 2026-12-23 | **A view read out of a container is that view** (§6.7, §11.2, T-0915): `let w = words(text)[1]` points into `text`, so it is kept after the list a call made, or one that is cleared; it was `DZ0407` or `DZ0413`. An element of a `List<&i32>` is a number beside an operator, as any `&i32` is, and so is the operand of `-`, `!` and `~` (§5.2): `-n` on an `n: &i32` was refused. |
 | r352 | 2026-12-23 | **A function may hand a reference to a container of references** (§6.7, T-0914): `fn note(into: &mut List<&i32>, n: &i32) kills into@items sends n to into`. `DZ0421` asked for the clause and `DZ0583` refused it; it was writable only for a `&str`. |
 | r351 | 2026-12-23 | **`Self` is the type it is written in, everywhere** (§7.3, T-0913, T-0925): a field may be a `Box<Self>` or a `List<Self>`, and a struct's or a union's own function may take or return `Self`, `&Self` or `List<Self>`. These passed the checker and then could not be built. |
 | r350 | 2026-12-23 | **A fetched module stays inside its repository** (§3.2, T-0869): a `sources` pattern, a dependency's `path` or a recipe's folder that leads out of it, `"../../other"`, is an error, `DZ0004`. It named whatever the machine building it had there. |

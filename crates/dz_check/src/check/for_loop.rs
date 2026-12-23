@@ -333,16 +333,7 @@ impl Body<'_, '_> {
     /// type takes it (D-0140), and so does an `if` or `switch` arm whose value nothing gives
     /// a type, so `if k { xs[0] } else { 4 }` is the element, as over an array (T-0493).
     pub(super) fn read_element(&mut self, init: &Expr, c: &Checked, who: &str) -> Option<Ty> {
-        let indexed = matches!(&init.kind, ExprKind::Index { index, .. }
-            if !matches!(index.kind, ExprKind::Range { .. }));
-        let through_index = matches!(self.hir.kind(c.id),
-            hir::ExprKind::Call { callee: hir::Callee::Method { name, .. }, .. }
-                if name == "index" || name == "index_mut");
-        let Ty::Ref { inner, .. } = &c.ty else { return None };
-        if !indexed || !through_index {
-            return None;
-        }
-        let element = (**inner).clone();
+        let element = self.indexed_element(init, c)?;
         if element.is_wildcard() || self.cx.table.plain(&element) {
             return Some(element);
         }
@@ -373,6 +364,32 @@ impl Body<'_, '_> {
         }
         self.cx.diags.push(d);
         Some(Ty::Error)
+    }
+
+    /// The type of the element `init`, checked as `c`, reads by indexing a type with `Index`,
+    /// which hands back a reference to it.
+    fn indexed_element(&self, init: &Expr, c: &Checked) -> Option<Ty> {
+        let indexed = matches!(&init.kind, ExprKind::Index { index, .. }
+            if !matches!(index.kind, ExprKind::Range { .. }));
+        let through_index = matches!(self.hir.kind(c.id),
+            hir::ExprKind::Call { callee: hir::Callee::Method { name, .. }, .. }
+                if name == "index" || name == "index_mut");
+        match &c.ty {
+            Ty::Ref { inner, .. } if indexed && through_index => Some((**inner).clone()),
+            _ => None,
+        }
+    }
+
+    /// `words[1]` of a `List<&str>` with no type wanted of it, as what it is: the `&str` that is
+    /// in the list, which points where it did, not a reference into the list (spec §6.7,
+    /// T-0915). Written into the tree, as a wanted type writes it, for the ties check to read.
+    pub(super) fn view_read_out(&mut self, init: &Expr, c: Checked) -> Checked {
+        match self.indexed_element(init, &c) {
+            Some(t) if self.cx.table.stored_as_view(&t) && self.cx.table.plain(&t) => {
+                self.hir.expr(init.span, t, hir::ExprKind::Deref(c.id))
+            }
+            _ => c,
+        }
     }
 
     pub(super) fn suggest_reference(&mut self, name: &Ident) {

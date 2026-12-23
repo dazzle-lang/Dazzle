@@ -468,6 +468,8 @@ impl Body<'_, '_> {
                     }
                 }
                 let c = self.expr(operand, expected);
+                // A `&i32` is read as its number here as it is beside a `+` (spec §5.2).
+                let c = self.read_operand(c, operand);
                 let t = c.ty.clone();
                 // `-v` on a struct is its `Neg` implementation (spec §11.2).
                 if *op == UnaryOp::Neg && self.needs_operator_trait(t.peeled()) {

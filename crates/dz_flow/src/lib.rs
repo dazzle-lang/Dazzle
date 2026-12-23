@@ -515,6 +515,28 @@ impl<'a> Flow<'a> {
                 || matches!(self.body.ty(at), Ty::Ref { .. });
             return if lent { self.viewed_temporary(at) } else { None };
         }
+        // A view read out of a part of the temporary, a `&str` of the `List<&str>` a call made,
+        // looks at what the list viewed, never at the list: a value holds no view of itself. If
+        // that dies too, the ties check says so (T-0915). An element read by index is a `&` to
+        // it in the tree, and the view it holds is what is kept.
+        let node = self.body.expr(e);
+        let read_out = match &node.kind {
+            hir::ExprKind::Field { .. }
+            | hir::ExprKind::TupleIndex { .. }
+            | hir::ExprKind::Index { .. }
+            | hir::ExprKind::Deref(_) => self.table.stored_as_view(&node.ty),
+            hir::ExprKind::Call { callee: hir::Callee::Method { owner, name, .. }, .. }
+                if (name == "index" && self.table.prelude_trait_named("Index") == Some(*owner))
+                    || (name == "index_mut"
+                        && self.table.prelude_trait_named("IndexMut") == Some(*owner)) =>
+            {
+                matches!(&node.ty, Ty::Ref { inner, .. } if self.table.stored_as_view(inner))
+            }
+            _ => false,
+        };
+        if read_out {
+            return None;
+        }
         let next = match &self.body.expr(e).kind {
             hir::ExprKind::Call {
                 callee: hir::Callee::Method { recv, .. } | hir::Callee::BaseMethod { recv, .. },

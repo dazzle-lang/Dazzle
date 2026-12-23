@@ -195,6 +195,7 @@ impl Body<'_, '_> {
                     if !wanted || matches!(c.ty, Ty::Fallible(_)) {
                         self.check_unused(&c.ty, e);
                     }
+                    let c = if wanted && expected.is_none() { self.view_read_out(e, c) } else { c };
                     result = c.ty.clone();
                     // An element read through `Index` as the value of an arm or a block that
                     // nothing gives a type is the element's value, as `let x = xs[i]` is
@@ -289,6 +290,7 @@ impl Body<'_, '_> {
                         let found = found.cloned();
                         let before = self.cx.diags.len();
                         let c = self.expr_inner(init, found.as_ref().map(|(t, _)| t));
+                        let c = self.view_read_out(init, c);
                         if let Some((t, at)) = &found {
                             self.literal_typed_by_use(before, init.span, t, *at);
                         }
