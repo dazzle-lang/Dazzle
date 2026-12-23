@@ -17,6 +17,9 @@ fn scalars() {
     println!("move_towards {} {} {}", (0 as f32).move_towards(10, 3), (9 as f32).move_towards(10, 3), (0 as f32).move_towards(-10, 3))
     println!("rem_euclid {} {} {}", (-1 as f32).rem_euclid(4), five.rem_euclid(4), (-1 as f32).rem_euclid(-4))
     println!("wrap {} {} {} {}", (370 as f32).wrap(0, 360), (-10 as f32).wrap(0, 360), five.wrap(2, 2), (5 as f64).wrap(0, 3))
+    // Too small to change the bound it is added to, which is out of the range (T-0867).
+    let tiny: f32 = -0.00000001
+    println!("just under {} {} {} {}", tiny.fract(), tiny.rem_euclid(4), tiny.wrap(0, 360), (-0.00000000000000000001 as f64).fract())
     println!("ping_pong {} {} {}", (3 as f32).ping_pong(2), (1.5 as f32).ping_pong(2), five.ping_pong(0))
     let quarter = std::PI / 2
     println!("angles {} {} {}", near((0 as f32).angle_difference(3 * quarter), -quarter), near((0.1 as f32).angle_difference(6.2), 6.2 - 0.1 - std::TAU), near((0 as f32).lerp_angle(3 * quarter, 0.5), -quarter / 2))

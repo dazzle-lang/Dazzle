@@ -96,6 +96,9 @@ fn main() {
         joined.push('|')
     }
     println!("lines {} {}", n, joined.as_str())
+    for l in "a\r\nb\r".lines() {
+        println!("a line of {}", l.byte_len)
+    }
 
     println!("replace {}", "a-b-c".replace("-", " + ").as_str())
     println!("replace none {}", "abc".replace("x", "y").as_str())

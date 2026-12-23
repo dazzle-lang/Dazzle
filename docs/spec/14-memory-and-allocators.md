@@ -535,7 +535,8 @@ each. There is no generic `Vec3<T>`. (D-0055)
 - **`Duration`**, a span to the nanosecond that is never negative: `Duration::from_secs`,
   `from_millis`, `from_micros`, `from_nanos`, `from_secs_f32`/`f64`; `as_secs`, `as_millis`,
   `as_micros`, `as_nanos`, `as_secs_f32`/`f64`, `is_zero`; `+`, `-` (stopping at zero), `==`,
-  the comparisons, and `Hash`.
+  the comparisons, and `Hash`. A sum, or a `from_…`, past the longest, about 584 years, is the
+  longest.
 - **`Instant`**, a point on a monotonic clock, which never goes backwards: `Instant::now()`,
   `elapsed`, `since`, `later - earlier` giving a `Duration`, `instant + duration`, `==` and
   the comparisons.
@@ -558,7 +559,8 @@ operations, literals included:
 - `trim`, `trim_start`, `trim_end`, and `strip_prefix` and `strip_suffix`, a `(&str)?`,
   `none` when the text does not start or end so;
 - `split_once(sep)`, the text before and after the first `sep`, a `(&str, &str)?`;
-- `split(separator)`, `split_whitespace()` and `lines()`, iterators of `&str` views;
+- `split(separator)`, `split_whitespace()` and `lines()`, iterators of `&str` views; a line
+  ends at `\n` or `\r\n`, and a `\r` by itself is part of it;
 - `replace(from, to)`, `to_ascii_lowercase`, `to_ascii_uppercase` and `repeat(n)`, each a
   new `String`;
 - `parse_i64`, `parse_u64`, `parse_f64` and `parse_f32`: the whole text as a number, or
@@ -643,7 +645,8 @@ error (`DZ0407`, §6.5). (D-0039, D-0081, D-0089)
   to. `file_name`, `stem`, `extension`, `parent`, `with_extension`, `is_absolute`, `as_str`
   and `as_cstr` (for a C API) read it without touching the disk; `exists`, `is_file`,
   `is_dir` and `modified` (the last write, as a `Duration` since the Unix epoch) ask the
-  disk. `==`, `<` and `Hash` compare the text.
+  disk. `==`, `<` and `Hash` compare the text. A path with a zero byte in it names nothing: no
+  file is found or made by it.
 - **`File`**, an open file: move-only, closed when dropped. `File::open(&path, mode)` with a
   `FileMode` of `.Read`, `.Write` (created or emptied), `.Append` or `.ReadWrite`; then
   `read(buf)` (0 at the end), `write(data)`, `seek(position)`, `position()`, `size()`,

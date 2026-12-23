@@ -24,7 +24,7 @@ const SHARED_BIG_HEADER: usize = 32
 /// A shared region (T-0521, D-0161): the memory the compiler places values in when they
 /// would be in a block's region but are lent to another thread (spec §22.12), which before
 /// went to the heap. Any thread may allocate and free in it at once, so every operation holds
-/// its lock, an atomic word; it is released when its block ends, all at once, as a region is.
+/// its lock, a word; it is released when its block ends, all at once, as a region is.
 ///
 /// Its memory comes from the C heap, not the thread's region stack, so which thread grows what
 /// does not matter. A small block, under `SHARED_BIG`, is rounded up to 16 bytes and bumped
@@ -50,30 +50,17 @@ pub(module) struct SharedArena {
     /// bytes, linked through word 1, the capacity in word 2.
     m_kept:  ^mut ^mut u8 = null
 
+    /// A `Mutex`'s lock: held even while the heap is asked for a block, so a thread that has to
+    /// wait sleeps, where it had spun without a pause (T-0867).
     fn lock(&mut self) {
-        let word: ^mut usize = &mut m_lock
-        let free: usize = 0
-        let held: usize = 1
-        let from: ^usize = &free
-        let to: ^usize = &held
-        loop {
-            let mut out: usize = 1
-            let at: ^mut usize = &mut out
-            unsafe {
-                atomic_compare_exchange(word as ^mut u8, from as ^u8, to as ^u8, at as ^mut u8, sizeof(usize))
-            }
-            if out == 0 {
-                return
-            }
+        unsafe {
+            mutex_lock(&mut m_lock)
         }
     }
 
     fn unlock(&mut self) {
-        let word: ^mut usize = &mut m_lock
-        let free: usize = 0
-        let from: ^usize = &free
         unsafe {
-            atomic_store(word as ^mut u8, from as ^u8, sizeof(usize))
+            mutex_unlock(&mut m_lock)
         }
     }
 

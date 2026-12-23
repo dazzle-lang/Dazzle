@@ -1835,6 +1835,9 @@ static bool dz_io_failed_windows(void) {
 // ASCII opens. In `small` when it fits, which is nearly always, else allocated (freed by
 // `dz_wpath_done`).
 static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
+    // A name with a zero in it would be cut there, and `safe.txt\0.png` open `safe.txt`. No name
+    // on Windows has a `|`, so this one is not found (T-0867).
+    if (s.len > 0 && memchr(s.ptr, 0, s.len) != NULL) { s = dz_str_of("|", 1); }
     const int n = s.len == 0 ? 0
         : MultiByteToWideChar(CP_UTF8, 0, (const char*)s.ptr, (int)s.len, NULL, 0);
     const size_t extra = wcslen(suffix);
@@ -1859,6 +1862,8 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     // `_wfsopen`, not `_wfopen`, which MSVC's runtime deprecates (a warning in generated code,
     // invariant 7); `_SH_DENYNO` shares the file as `fopen` would.
     FILE* f = mode < 4 ? _wfsopen(p, modes[mode], _SH_DENYNO) : NULL;
+    // A name Windows allows no file, as `GetLastError`'s ERROR_INVALID_NAME below.
+    if (f == NULL && errno == EINVAL) { errno = ENOENT; }
     if (f == NULL) { dz_io_failed(); }
     DZ_WPATH_DONE(p);
     if (f == NULL) { return 0; }
@@ -1880,6 +1885,8 @@ static int64_t dz_tell(FILE* f) { return (int64_t)_ftelli64(f); }
 #else
 // A path zero-terminated: in `small` when it fits, else allocated (freed by `dz_path_done`).
 static char* dz_path(dz_str s, char* small, size_t cap) {
+    // As `dz_wpath` on Windows: the empty name is nothing's.
+    if (s.len > 0 && memchr(s.ptr, 0, s.len) != NULL) { s = dz_str_of("", 0); }
     char* p = s.len + 1 <= cap ? small : (char*)malloc(s.len + 1);
     if (p == NULL) { small[0] = 0; return small; }
     if (s.len > 0) { memcpy(p, s.ptr, s.len); }

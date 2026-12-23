@@ -8,6 +8,8 @@ find missing true
 split [player:Ada][score:42][zone:été]
 pieces 4 empty 2
 lines 4 one|two||four|
+a line of 1
+a line of 2
 replace a + b + c
 replace none abc
 case HéLLO WORLD player=ada;score=42;zone=été

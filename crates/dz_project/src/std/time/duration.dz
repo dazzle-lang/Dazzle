@@ -1,5 +1,6 @@
-/// A span of time, to the nanosecond, up to about 584 years. Never negative: taking a
-/// longer duration from a shorter one gives zero, as does a negative number of seconds.
+/// A span of time, to the nanosecond, up to about 584 years, where anything longer stays.
+/// Never negative: taking a longer duration from a shorter one gives zero, as does a negative
+/// number of seconds.
 pub struct Duration {
     m_nanos: u64 = 0
 
@@ -8,15 +9,15 @@ pub struct Duration {
     }
 
     pub fn from_micros(micros: u64) -> Duration {
-        return Duration{ m_nanos: micros * 1_000 }
+        return Duration{ m_nanos: nanos_in(micros, 1_000) }
     }
 
     pub fn from_millis(millis: u64) -> Duration {
-        return Duration{ m_nanos: millis * 1_000_000 }
+        return Duration{ m_nanos: nanos_in(millis, 1_000_000) }
     }
 
     pub fn from_secs(secs: u64) -> Duration {
-        return Duration{ m_nanos: secs * 1_000_000_000 }
+        return Duration{ m_nanos: nanos_in(secs, 1_000_000_000) }
     }
 
     /// `Duration::from_secs_f32(1.0 / 60.0)` is one frame at 60 Hz.
@@ -60,6 +61,11 @@ pub struct Duration {
     pub fn is_zero(&self) -> bool {
         return m_nanos == 0
     }
+}
+
+/// `n` units of `each` nanoseconds, or the longest `Duration` past it, as adding two gives.
+fn nanos_in(n: u64, each: u64) -> u64 {
+    return n.checked_mul(each) or 18446744073709551615
 }
 
 impl Add for Duration {

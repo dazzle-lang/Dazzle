@@ -52,7 +52,12 @@ impl Gen<'_> {
                     return Some(Expr::call(f, operands));
                 }
                 let body = match name {
-                    "fract" => format!("return x - floor{suffix}(x);"),
+                    // A negative too small to change 1 rounds up to it, which is out of `[0, 1)`:
+                    // 0, the same place on the circle. `rem_euclid` and `wrap` likewise (T-0867).
+                    "fract" => format!(
+                        "{c} r = x - floor{suffix}(x);
+    return r == 1 ? 0 : r;"
+                    ),
                     "lerp" => "return x + (a - x) * b;".to_owned(),
                     "sign" => format!("return ({c})((({c})0 < x) - (x < ({c})0));"),
                     "is_nan" => "return x != x;".to_owned(),
@@ -80,14 +85,17 @@ impl Gen<'_> {
                     }
                     "rem_euclid" => format!(
                         "{c} r = fmod{suffix}(x, a);
-    return r < 0 ? r + fabs{suffix}(a) : r;"
+    if (r >= 0) {{ return r; }}
+    r += fabs{suffix}(a);
+    return r == fabs{suffix}(a) ? 0 : r;"
                     ),
                     "wrap" => format!(
                         "{c} range = b - a;
     if (range == 0) {{ return a; }}
     {c} r = fmod{suffix}(x - a, range);
     if (r < 0) {{ r += range; }}
-    return a + r;"
+    r += a;
+    return range > 0 && r >= b ? a : r;"
                     ),
                     "ping_pong" => format!(
                         "if (a == 0) {{ return 0; }}

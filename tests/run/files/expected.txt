@@ -9,9 +9,15 @@ absolute part replaces /c
 dotfile ext '' stem .gitignore
 empty parent '' join x
 eq true false
+absolute false false true false
 created true true
 text 22 bytes, exists true is_file true is_dir false
 bytes 5 250 255
+read and written: 2 250 255 at 5
+held 0 1 77 250 255
+a zero in a name: false false
+nothing opened: true
+a file in the way: already exists true
 append size 8 read 4 'defg' at 7
 missing: not found true
 binary as text: invalid data true

@@ -1,7 +1,8 @@
 /// A place in the file system, written the same way on every platform.
 ///
 /// The text always uses `/`: a `\` given to `Path(…)` becomes one, so a path written for
-/// Windows works on Linux and macOS, and Windows accepts `/` itself. A trailing `/` is
+/// Windows works on Linux and macOS, and Windows accepts `/` itself. The one `\` left is in a
+/// name `Directory::list` found on a system where a name may hold one. A trailing `/` is
 /// dropped, except where it is the root (`/`, `C:/`). Nothing is read from the disk until
 /// `exists`, `is_file` or `is_dir` is asked, or the path is given to `File` or `Directory`
 /// (spec §14.4).
@@ -45,10 +46,31 @@ pub struct Path {
         return m_text.is_empty()
     }
 
-    /// Starts at a root: `/` or a drive, `C:/`.
+    /// Starts at a root: `/` or a drive, `C:/`. A name with a `:` in it, `a:b`, does not.
     pub fn is_absolute(&self) -> bool {
         let bytes = self.as_str() as &[]u8
-        return (bytes.len > 0 && bytes[0] == '/' as u8) || (bytes.len > 1 && bytes[1] == ':' as u8)
+        if bytes.len > 0 && bytes[0] == '/' as u8 {
+            return true
+        }
+        if bytes.len < 2 {
+            return false
+        }
+        let letter = bytes[0] | 0x20
+        return letter >= 'a' as u8 && letter <= 'z' as u8 && bytes[1] == ':' as u8 && (bytes.len == 2 || bytes[2] == '/' as u8)
+    }
+
+    /// What the disk calls something in this directory, as a path: `name` as it is, a `\` in it
+    /// a letter like any other, which it is outside Windows.
+    pub(module) fn entry(&self, name: &str) -> Path {
+        let here = self.as_str()
+        let mut text = String(here)
+        if here.byte_len > 0 && !ends_with_separator(here) {
+            text.push('/')
+        }
+        text.push_str(name)
+        let mut out = Path()
+        out.m_text = text
+        return out
     }
 
     /// A path under this one. Also written `path / part`.
@@ -62,12 +84,7 @@ pub struct Path {
         if other.is_empty() {
             return Path(here)
         }
-        let mut joined = String(here)
-        if !ends_with_separator(here) {
-            joined.push('/')
-        }
-        joined.push_str(other.as_str())
-        return Path(joined.as_str())
+        return self.entry(other.as_str())
     }
 
     /// The last part: `"hero.png"` of `"assets/hero.png"`; empty for a root.

@@ -10,8 +10,13 @@ pub struct Directory {
         if !parent.is_empty() && parent != path && !parent.is_dir() {
             Directory::create(&parent) or return
         }
-        if !dir_create(path.as_str()) && !path.is_dir() {
-            return error(io_last_error(), "cannot create the directory {}", path.as_str())
+        if dir_create(path.as_str()) {
+            return
+        }
+        // Asked before `is_dir`, which sets it.
+        let code = io_last_error()
+        if !path.is_dir() {
+            return error(code, "cannot create the directory {}", path.as_str())
         }
     }
 
@@ -35,7 +40,7 @@ pub struct Directory {
         loop {
             // C's memory, valid until the next call, so it is copied into a `Path` first.
             let name = unsafe { dir_next(handle) or break }
-            entries.push(path.join(name))
+            entries.push(path.entry(name))
         }
         dir_close(handle)
         entries.sort()

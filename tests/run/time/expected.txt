@@ -4,6 +4,7 @@ sum 3500 ms, 3 whole s
 saturates at zero: true
 negative seconds: 0
 from micros: 7000
+the longest: true true true
 equal: true
 ordered: true false
 default is zero: true

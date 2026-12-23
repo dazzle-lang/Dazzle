@@ -10775,47 +10775,50 @@ body method Directory::create !-> void
               local _1 parent: Path
           return: !
     if: void
-      binary &&: bool
-        unary !: bool
-          call dir_create: bool
-            call-method Path::as_str: &str
-              local _0 path: &Path
-        unary !: bool
-          call-method Path::is_dir: bool
-            local _0 path: &Path
+      call dir_create: bool
+        call-method Path::as_str: &str
+          local _0 path: &Path
+      block
+        return: !
+    let _2 code: u32
+      call io_last_error: u32
+    if: void
+      unary !: bool
+        call-method Path::is_dir: bool
+          local _0 path: &Path
       block
         return: !
           builtin error: !-> !
             struct-lit Error: Error
               #0
                 cast: u32
-                  call io_last_error: u32
+                  local _2 code: u32
               #1
                 formatted: String
-                  bind _2 arg·
+                  bind _3 arg·
                     ref: &&str
                       call-method Path::as_str: &str
                         local _0 path: &Path
                   block
-                    let _4 text·: String
+                    let _5 text·: String
                       call-ctor String#0: String
                         str "": &str
                     call-method String::reserve: void
-                      local _4 text·: String
+                      local _5 text·: String
                       binary +: usize
                         int 28: usize
                         len: usize
                           deref: &str
-                            local _2 arg·: &&str
+                            local _3 arg·: &&str
                     call-method String::push_str: void
-                      local _4 text·: String
+                      local _5 text·: String
                       str "cannot create the directory ": &str
                     call-method String::push_str: void
-                      local _4 text·: String
+                      local _5 text·: String
                       deref: &str
-                        local _2 arg·: &&str
+                        local _3 arg·: &&str
                     move: String
-                      local _4 text·: String
+                      local _5 text·: String
               #2
                 intrinsic #location: SourceLocation
 body method Directory::remove !-> void
@@ -10921,7 +10924,7 @@ body method Directory::list !-> List<Path>
                 break: !
         call-method List::push: void
           local _5 entries: List<Path>
-          call-method Path::join: Path
+          call-method Path::entry: Path
             local _0 path: &Path
             local _6 name: &str
     call dir_close: void
@@ -10933,6 +10936,15 @@ body method Directory::list !-> List<Path>
 body field-default File.0 -> void
   block
     int 0: usize
+body field-default File.1 -> void
+  block
+    bool false: bool
+body field-default File.2 -> void
+  block
+    bool false: bool
+body field-default File.3 -> void
+  block
+    bool false: bool
 body method File::open !-> File
   param _0 path: &Path
   param _1 mode: FileMode
@@ -10986,10 +10998,59 @@ body method File::open !-> File
       struct-lit File: File
         #0
           local _2 handle: usize
+        #1
+          binary ==: bool
+            local _1 mode: FileMode
+            enum-variant FileMode#3: FileMode
+        #2 (default)
+        #3 (default)
+body method File::turn !-> void
+  param _0 self: File
+  param _1 reading: bool
+  block
+    if: void
+      binary &&: bool
+        field #1: bool
+          local _0 self: File
+        binary ||: bool
+          binary &&: bool
+            local _1 reading: bool
+            field #3: bool
+              local _0 self: File
+          binary &&: bool
+            unary !: bool
+              local _1 reading: bool
+            field #2: bool
+              local _0 self: File
+      block
+        let _2 at: u64
+          or: u64
+            call-method File::position: !-> u64
+              local _0 self: File
+            return: !
+        or: void
+          call-method File::seek: !-> void
+            local _0 self: File
+            local _2 at: u64
+          return: !
+    assign =
+      field #2: bool
+        local _0 self: File
+      local _1 reading: bool
+    assign =
+      field #3: bool
+        local _0 self: File
+      unary !: bool
+        local _1 reading: bool
 body method File::read !-> usize
   param _0 self: File
   param _1 buf: &mut []u8
   block
+    or: void
+      call-method File::turn: !-> void
+        local _0 self: File
+        bool true: bool
+      return: !
     let _2 n: usize
       call file_read: usize
         field #0: usize
@@ -11022,6 +11083,11 @@ body method File::write !-> void
   param _0 self: File
   param _1 data: &[]u8
   block
+    or: void
+      call-method File::turn: !-> void
+        local _0 self: File
+        bool false: bool
+      return: !
     if: void
       binary !=: bool
         call file_write: usize
@@ -11548,30 +11614,99 @@ body method Path::is_absolute -> bool
       cast: &[]u8
         call-method Path::as_str: &str
           local _0 self: Path
-    return: !
-      binary ||: bool
-        binary &&: bool
-          binary >: bool
-            len: usize
-              local _1 bytes: &[]u8
+    if: void
+      binary &&: bool
+        binary >: bool
+          len: usize
+            local _1 bytes: &[]u8
+          int 0: usize
+        binary ==: bool
+          index: u8
+            local _1 bytes: &[]u8
             int 0: usize
-          binary ==: bool
-            index: u8
-              local _1 bytes: &[]u8
-              int 0: usize
-            cast: u8
-              char '/': char
+          cast: u8
+            char '/': char
+      block
+        return: !
+          bool true: bool
+    if: void
+      binary <: bool
+        len: usize
+          local _1 bytes: &[]u8
+        int 2: usize
+      block
+        return: !
+          bool false: bool
+    let _2 letter: u8
+      binary |: u8
+        index: u8
+          local _1 bytes: &[]u8
+          int 0: usize
+        int 32: u8
+    return: !
+      binary &&: bool
         binary &&: bool
-          binary >: bool
-            len: usize
-              local _1 bytes: &[]u8
-            int 1: usize
+          binary &&: bool
+            binary >=: bool
+              local _2 letter: u8
+              cast: u8
+                char 'a': char
+            binary <=: bool
+              local _2 letter: u8
+              cast: u8
+                char 'z': char
           binary ==: bool
             index: u8
               local _1 bytes: &[]u8
               int 1: usize
             cast: u8
               char ':': char
+        binary ||: bool
+          binary ==: bool
+            len: usize
+              local _1 bytes: &[]u8
+            int 2: usize
+          binary ==: bool
+            index: u8
+              local _1 bytes: &[]u8
+              int 2: usize
+            cast: u8
+              char '/': char
+body method Path::entry -> Path
+  param _0 self: Path
+  param _1 name: &str
+  block
+    let _2 here: &str
+      call-method Path::as_str: &str
+        local _0 self: Path
+    let _3 text: String
+      call-ctor String#0: String
+        local _2 here: &str
+    if: void
+      binary &&: bool
+        binary >: bool
+          len: usize
+            local _2 here: &str
+          int 0: usize
+        unary !: bool
+          call ends_with_separator: bool
+            local _2 here: &str
+      block
+        call-method String::push: void
+          local _3 text: String
+          char '/': char
+    call-method String::push_str: void
+      local _3 text: String
+      local _1 name: &str
+    let _4 out: Path
+      call-ctor Path#0: Path
+    assign =
+      field #0: String
+        local _4 out: Path
+      move: String
+        local _3 text: String
+    return: !
+      local _4 out: Path
 body method Path::join -> Path
   param _0 self: Path
   param _1 part: &str
@@ -11600,25 +11735,11 @@ body method Path::join -> Path
         return: !
           call-ctor Path#0: Path
             local _2 here: &str
-    let _4 joined: String
-      call-ctor String#0: String
-        local _2 here: &str
-    if: void
-      unary !: bool
-        call ends_with_separator: bool
-          local _2 here: &str
-      block
-        call-method String::push: void
-          local _4 joined: String
-          char '/': char
-    call-method String::push_str: void
-      local _4 joined: String
-      call-method Path::as_str: &str
-        local _3 other: Path
     return: !
-      call-ctor Path#0: Path
-        call-method String::as_str: &str
-          local _4 joined: String
+      call-method Path::entry: Path
+        local _0 self: Path
+        call-method Path::as_str: &str
+          local _3 other: Path
 body method Path::file_name -> &str
   param _0 self: Path
   block
@@ -25170,66 +25291,21 @@ body field-default SharedArena.6 -> void
 body method SharedArena::lock -> void
   param _0 self: SharedArena
   block
-    let _1 word: ^mut usize
-      ref mut: &mut usize
-        field #0: usize
-          local _0 self: SharedArena
-    let _2 free: usize
-      int 0: usize
-    let _3 held: usize
-      int 1: usize
-    let _4 from: ^usize
-      ref: &usize
-        local _2 free: usize
-    let _5 to: ^usize
-      ref: &usize
-        local _3 held: usize
-    while (forever)
-      bool true: bool
+    block-value: void
       block
-        let _6 out: usize
-          int 1: usize
-        let _7 at: ^mut usize
+        call mutex_lock: void
           ref mut: &mut usize
-            local _6 out: usize
-        block-value: void
-          block
-            call atomic_compare_exchange: void
-              cast: ^mut u8
-                local _1 word: ^mut usize
-              cast: ^u8
-                local _4 from: ^usize
-              cast: ^u8
-                local _5 to: ^usize
-              cast: ^mut u8
-                local _7 at: ^mut usize
-              type-query usize::size: usize
-        if: void
-          binary ==: bool
-            local _6 out: usize
-            int 0: usize
-          block
-            return: !
+            field #0: usize
+              local _0 self: SharedArena
 body method SharedArena::unlock -> void
   param _0 self: SharedArena
   block
-    let _1 word: ^mut usize
-      ref mut: &mut usize
-        field #0: usize
-          local _0 self: SharedArena
-    let _2 free: usize
-      int 0: usize
-    let _3 from: ^usize
-      ref: &usize
-        local _2 free: usize
     block-value: void
       block
-        call atomic_store: void
-          cast: ^mut u8
-            local _1 word: ^mut usize
-          cast: ^u8
-            local _3 from: ^usize
-          type-query usize::size: usize
+        call mutex_unlock: void
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedArena
 body method SharedArena::checked -> bool
   block
     return: !
@@ -31678,10 +31754,16 @@ body impl#250 method get -> &str
         local _0 self: Lines
     if: void
       binary &&: bool
-        binary >: bool
-          local _1 end: usize
-          field #1: usize
-            local _0 self: Lines
+        binary &&: bool
+          binary <: bool
+            local _1 end: usize
+            len: usize
+              field #0: &str
+                local _0 self: Lines
+          binary >: bool
+            local _1 end: usize
+            field #1: usize
+              local _0 self: Lines
         binary ==: bool
           index: u8
             cast: &[]u8
@@ -32342,7 +32424,7 @@ body method Duration::from_micros -> Duration
     return: !
       struct-lit Duration: Duration
         #0
-          binary *: u64
+          call nanos_in: u64
             local _0 micros: u64
             int 1000: u64
 body method Duration::from_millis -> Duration
@@ -32351,7 +32433,7 @@ body method Duration::from_millis -> Duration
     return: !
       struct-lit Duration: Duration
         #0
-          binary *: u64
+          call nanos_in: u64
             local _0 millis: u64
             int 1000000: u64
 body method Duration::from_secs -> Duration
@@ -32360,7 +32442,7 @@ body method Duration::from_secs -> Duration
     return: !
       struct-lit Duration: Duration
         #0
-          binary *: u64
+          call nanos_in: u64
             local _0 secs: u64
             int 1000000000: u64
 body method Duration::from_secs_f32 -> Duration
@@ -32442,6 +32524,16 @@ body method Duration::is_zero -> bool
         field #0: u64
           local _0 self: Duration
         int 0: u64
+body fn nanos_in -> u64
+  param _0 n: u64
+  param _1 each: u64
+  block
+    return: !
+      or: u64
+        call-method Integer::checked_mul: u64?
+          local _0 n: u64
+          local _1 each: u64
+        int 18446744073709551615: u64
 body impl#252 method add -> Duration
   param _0 self: Duration
   param _1 rhs: Duration

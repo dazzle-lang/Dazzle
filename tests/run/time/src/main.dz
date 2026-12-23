@@ -14,6 +14,8 @@ fn durations() {
     println!("negative seconds: {}", Duration::from_secs_f64(-3.0).as_nanos())
     println!("from micros: {}", Duration::from_micros(7).as_nanos())
 
+    let longest = Duration::from_nanos(18446744073709551615)
+    println!("the longest: {} {} {}", Duration::from_secs(18446744073709551615) == longest, Duration::from_millis(18446744073709551615) == longest, Duration::from_micros(18446744073709551615) == longest)
     println!("equal: {}", Duration::from_millis(2000) == two)
     println!("ordered: {} {}", two < sum, sum <= two)
     println!("default is zero: {}", Duration{}.is_zero())

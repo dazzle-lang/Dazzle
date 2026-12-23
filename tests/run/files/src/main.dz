@@ -17,6 +17,7 @@ fn paths() {
     println!("dotfile ext '{}' stem {}", Path(".gitignore").extension(), Path(".gitignore").stem())
     println!("empty parent '{}' join {}", Path("file.txt").parent().as_str(), (Path() / "x").as_str())
     println!("eq {} {}", Path("a\\b") == Path("a/b/"), Path("a") == Path("b"))
+    println!("absolute {} {} {} {}", Path("a:b").is_absolute(), Path("1:/x").is_absolute(), Path("c:").is_absolute(), Path("ab:/x").is_absolute())
 }
 
 fn disk(root: &Path) !-> void {
@@ -35,6 +36,33 @@ fn disk(root: &Path) !-> void {
     File::write_bytes(&bin_path, bytes[..]) or return
     let back = File::read_bytes(&bin_path) or return
     println!("bytes {} {} {}", back.len(), back[3], back[4])
+
+    // Read, written over, then read on, with no move asked for between them (T-0867).
+    {
+        let mut both = File::open(&bin_path, .ReadWrite) or return
+        let mut two: [2]u8
+        let _ = both.read(two[..]) or return
+        both.write([77 as u8][..]) or return
+        let n = both.read(two[..]) or return
+        println!("read and written: {} {} {} at {}", n, two[0], two[1], both.position() or 0)
+    }
+    let over = File::read_bytes(&bin_path) or return
+    println!("held {} {} {} {} {}", over[0], over[1], over[2], over[3], over[4])
+
+    // A name with a zero in it is no file, not the one its start names (T-0867).
+    let mut name = String(bin_path.as_str())
+    name.push_str("\0.png")
+    let cut = Path(name.as_str())
+    println!("a zero in a name: {} {}", cut.exists(), cut.is_file())
+    let _ = File::read_bytes(&cut) or { e ->
+        println!("nothing opened: {}", e.code == IoError::NotFound as u32)
+        List<u8>()
+    }
+
+    // A file is where the folder would be.
+    Directory::create(&bin_path) or { e ->
+        println!("a file in the way: already exists {}", e.code == IoError::AlreadyExists as u32)
+    }
 
     // Appending, then reading back in pieces with seek, position and size.
     let log_path = root / "log.txt"

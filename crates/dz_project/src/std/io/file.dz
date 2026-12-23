@@ -10,19 +10,35 @@
 /// Every call that touches the disk is fallible, with an `IoError` as its error's code.
 pub struct File {
     m_handle: usize = 0
+    /// Of a file both read and written, which of the two came last: C wants a move between one
+    /// and the other (C11 7.21.5.3), and without it what is read or written is anything.
+    m_both:  bool = false
+    m_read:  bool = false
+    m_wrote: bool = false
 
     pub fn open(path: &Path, mode: FileMode) !-> File {
         let handle = file_open(path.as_str(), mode as u32)
         if handle == 0 {
             return error(io_last_error(), "cannot open {}", path.as_str())
         }
-        return File{ m_handle: handle }
+        return File{ m_handle: handle, m_both: mode == .ReadWrite }
+    }
+
+    /// Before a read or a write: where C wants a move from the other, one to where the file is.
+    fn turn(&mut self, reading: bool) !-> void {
+        if m_both && ((reading && m_wrote) || (!reading && m_read)) {
+            let at = self.position() or return
+            self.seek(at) or return
+        }
+        m_read = reading
+        m_wrote = !reading
     }
 
     /// Read bytes from the current position.
     /// @param buf where the bytes go, up to `buf.len` of them
     /// @return how many were read, and 0 at the end of the file
     pub fn read(&mut self, buf: &mut []u8) !-> usize {
+        self.turn(true) or return
         let n = file_read(m_handle, buf)
         if n < buf.len && io_last_error() != 0 {
             return error(io_last_error(), "cannot read from the file")
@@ -33,6 +49,7 @@ pub struct File {
     /// Write bytes at the current position.
     /// @param data the bytes, all of which are written
     pub fn write(&mut self, data: &[]u8) !-> void {
+        self.turn(false) or return
         if file_write(m_handle, data) != data.len {
             return error(io_last_error(), "cannot write to the file")
         }
