@@ -88,7 +88,9 @@ impl Body<'_, '_> {
         let (shape, bindings) = if indexed {
             (hir::ForShape::Indexed, self.bind_indexed(f, item))
         } else if f.bindings.len() > 1 {
-            (hir::ForShape::Tuple, self.bind_tuple(f, item))
+            // Taking a tuple apart moves its parts out of the array as one name moves the whole.
+            let shape = if consuming { hir::ForShape::Consuming } else { hir::ForShape::Tuple };
+            (shape, self.bind_tuple(f, item))
         } else {
             let b = &f.bindings[0];
             let shape = if consuming { hir::ForShape::Consuming } else { hir::ForShape::Single };

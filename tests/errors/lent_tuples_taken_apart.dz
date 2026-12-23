@@ -1,0 +1,23 @@
+// expect: DZ0403
+// expect: DZ0403
+//
+// T-0944: a loop that takes tuple elements apart by value may not take what it does not own, nor
+// one part by value where another is a reference.
+
+fn lent(xs: &[2](String, i32)) {
+    for a, n in xs {
+        println!("{} {}", a, n)
+    }
+}
+
+fn one_part_by_reference() {
+    let xs = [(String("one"), 1), (String("two"), 2)]
+    for a, &n in xs {
+        println!("{} {}", a, n)
+    }
+}
+
+fn main() {
+    lent(&[(String("one"), 1), (String("two"), 2)])
+    one_part_by_reference()
+}

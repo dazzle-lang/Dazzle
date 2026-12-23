@@ -21,6 +21,29 @@ tests/run/clauses_place
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
+tests/run/consumed_tuples
+  src/main.dz:28:16 note  heap: consumed by a `for` (line 29)
+  src/main.dz:28:30 note  heap: consumed by a `for` (line 29)
+  src/main.dz:37:16 note  heap: consumed by a `for` (line 40)
+  src/main.dz:37:25 String  heap: consumed by a `for` (line 40)
+  src/main.dz:37:42 note  heap: consumed by a `for` (line 40)
+  src/main.dz:37:51 String  heap: consumed by a `for` (line 40)
+  src/main.dz:49:16 note  heap: consumed by a `for` (line 50)
+  src/main.dz:49:30 note  heap: consumed by a `for` (line 50)
+  src/main.dz:49:44 note  heap: consumed by a `for` (line 50)
+  src/main.dz:61:16 note  heap: consumed by a `for` (line 62)
+  src/main.dz:61:25 note  heap: consumed by a `for` (line 62)
+  src/main.dz:61:36 note  heap: consumed by a `for` (line 62)
+  src/main.dz:61:45 note  heap: consumed by a `for` (line 62)
+  src/main.dz:85:27 note  heap: consumed by a `for` (line 86)
+  src/main.dz:85:41 note  heap: consumed by a `for` (line 86)
+  src/main.dz:94:16 note  heap: consumed by a `for` (line 96)
+  src/main.dz:94:30 note  heap: consumed by a `for` (line 96)
+  src/main.dz:112:18 String  heap: assigned to `a.name` on every pass of a loop
+  src/main.dz:125:28 note  heap: passed to `given`
+  src/main.dz:125:37 note  heap: passed to `given`
+  src/main.dz:125:48 note  heap: passed to `given`
+  src/main.dz:125:57 note  heap: passed to `given`
 tests/run/default_bodies
   src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
   src/main.dz:160:40 String  heap: returned

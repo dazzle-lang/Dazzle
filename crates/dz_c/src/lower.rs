@@ -3229,7 +3229,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             _ => bindings,
         };
-        if shape != hir::ForShape::Tuple {
+        // Several names take a tuple apart, a consuming loop's too (T-0944).
+        let apart = shape == hir::ForShape::Tuple
+            || (shape == hir::ForShape::Consuming && bindings.len() > 1);
+        if !apart {
             match elements.first().copied().flatten() {
                 Some(b) => self.bind_element(b, pass),
                 None => self.discard_element(pass),

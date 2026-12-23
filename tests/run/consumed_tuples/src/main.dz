@@ -1,0 +1,129 @@
+// A loop that takes a tuple element apart by value consumes the array it owns, as one that
+// names the whole element does: each part is moved out once and dropped once (spec §10.4,
+// §6.4, T-0944).
+
+struct Note {
+    pub name: String
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {
+        // What was moved out leaves its defaults behind.
+        if name.len() > 0 {
+            println!("  drop {}", name)
+        }
+    }
+}
+
+fn note(n: i32) -> Note {
+    return Note{ name: format!("note {}, too long to be kept in place", n) }
+}
+
+fn eat(n: Note) {
+    println!("eat {}", n.name)
+}
+
+fn eaten() {
+    println!("eaten")
+    let xs = [(note(1), 1), (note(2), 2)]
+    for a, n in xs {
+        eat(a)
+        println!("{}", n)
+    }
+}
+
+fn kept() {
+    println!("kept")
+    let xs = [(note(1), String("one")), (note(2), String("two"))]
+    let mut notes = List<Note>()
+    let mut words = List<String>()
+    for a, w in xs {
+        notes.push(a)
+        words.push(w)
+    }
+    println!("{} {}", notes[1].name, words[0])
+}
+
+fn stopped() {
+    println!("stopped")
+    let xs = [(note(1), 1), (note(2), 2), (note(3), 3)]
+    for a, n in xs {
+        println!("{} {}", a.name, n)
+        if n == 2 {
+            break
+        }
+    }
+    println!("after")
+}
+
+fn left_out() {
+    println!("left out")
+    let xs = [(note(1), note(2)), (note(3), note(4))]
+    for a, _ in xs {
+        println!("{}", a.name)
+    }
+    println!("after")
+}
+
+fn given(xs: [2](Note, Note)) -> List<Note> {
+    let mut out = List<Note>()
+    for a, b in xs {
+        if out.is_empty() {
+            out.push(b)
+        }
+        println!("{}", a.name)
+    }
+    return out
+}
+
+struct Pairs {
+    pub all: [2](Note, i32)
+}
+
+fn of_a_field() {
+    println!("of a field")
+    let p = Pairs{ all: [(note(1), 1), (note(2), 2)] }
+    for a, n in p.all {
+        eat(a)
+        println!("{}", n)
+    }
+}
+
+fn at_once() {
+    println!("at once")
+    let xs = [(note(1), 1), (note(2), 2)]
+    let seen = Atomic<i32>(0)
+    parallel for a, n in xs {
+        let mine = a
+        if mine.name.len() > 0 {
+            seen.add(n)
+        }
+        // Dropped here, on either thread: nothing to print in an order.
+        let mut quiet = mine
+        quiet.name = String()
+    }
+    println!("{}", seen.load())
+}
+
+fn by_reference() {
+    println!("by reference")
+    let mut xs = [(note(1), 1), (note(2), 2)]
+    for &mut a, n in xs {
+        a.name = format!("again {}, too long to be kept in place", n)
+    }
+    for &a, &n in xs {
+        println!("{} {}", a.name, n)
+    }
+}
+
+fn main() {
+    eaten()
+    kept()
+    stopped()
+    left_out()
+    println!("given")
+    println!("{}", given([(note(1), note(2)), (note(3), note(4))]).len())
+    of_a_field()
+    at_once()
+    by_reference()
+}

@@ -1,0 +1,48 @@
+eaten
+eat note 1, too long to be kept in place
+  drop note 1, too long to be kept in place
+1
+eat note 2, too long to be kept in place
+  drop note 2, too long to be kept in place
+2
+kept
+note 2, too long to be kept in place one
+  drop note 1, too long to be kept in place
+  drop note 2, too long to be kept in place
+stopped
+note 1, too long to be kept in place 1
+  drop note 1, too long to be kept in place
+note 2, too long to be kept in place 2
+  drop note 2, too long to be kept in place
+  drop note 3, too long to be kept in place
+after
+left out
+note 1, too long to be kept in place
+  drop note 1, too long to be kept in place
+note 3, too long to be kept in place
+  drop note 3, too long to be kept in place
+  drop note 4, too long to be kept in place
+  drop note 2, too long to be kept in place
+after
+given
+note 1, too long to be kept in place
+  drop note 1, too long to be kept in place
+note 3, too long to be kept in place
+  drop note 4, too long to be kept in place
+  drop note 3, too long to be kept in place
+1
+  drop note 2, too long to be kept in place
+of a field
+eat note 1, too long to be kept in place
+  drop note 1, too long to be kept in place
+1
+eat note 2, too long to be kept in place
+  drop note 2, too long to be kept in place
+2
+at once
+3
+by reference
+again 1, too long to be kept in place 1
+again 2, too long to be kept in place 2
+  drop again 2, too long to be kept in place
+  drop again 1, too long to be kept in place

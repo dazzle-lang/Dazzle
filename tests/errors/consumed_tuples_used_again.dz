@@ -1,0 +1,27 @@
+// expect: DZ0401
+// expect: DZ0401
+//
+// T-0944: a loop that takes the tuples of an owned array apart by value takes the array, as one
+// that names the whole element does.
+
+fn after() {
+    let xs = [(String("one"), 1), (String("two"), 2)]
+    for a, n in xs {
+        println!("{} {}", a, n)
+    }
+    println!("{}", xs[0].0)
+}
+
+fn again() {
+    let xs = [(String("one"), 1), (String("two"), 2)]
+    for _ in 0..2 {
+        for a, n in xs {
+            println!("{} {}", a, n)
+        }
+    }
+}
+
+fn main() {
+    after()
+    again()
+}

@@ -1309,8 +1309,9 @@ pub enum ForShape {
     /// `for i, e in xs.indexed()` — `subject` is `xs` itself; the first binding counts
     /// passes from zero and the second is the element.
     Indexed,
-    /// `for e in move(xs)` — `subject` is `xs`, which the loop consumes, moving each
-    /// element into `e`.
+    /// `for e in xs` over an owned array whose elements are not plain: `subject` is `xs`,
+    /// which the loop consumes, moving each element into `e`, or, with several bindings, each
+    /// part of a tuple element into its own.
     Consuming,
 }
 
