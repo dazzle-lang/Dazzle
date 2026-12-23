@@ -1,0 +1,61 @@
+// §12.9: a formatting macro evaluates its arguments as a call does, left to right, so a value written
+// is what it was where it stands, though a later argument changes its place (T-0927). A value that is
+// not plain data is given as a reference, as to a call that reads it: `name` is written as it is once
+// every argument has run.
+
+struct P {
+    pub x: i32
+    pub y: i32
+}
+
+impl Format for P {
+    fn format(&self, f: &mut Formatter) {
+        self.x.format(f)
+    }
+}
+
+fn inc(n: &mut i32) -> i32 {
+    n += 1
+    return n
+}
+
+fn move_on(p: &mut P) -> i32 {
+    p.x += 1
+    return p.x
+}
+
+fn swap_text(s: &mut &str) -> i32 {
+    s = "after"
+    return 0
+}
+
+struct Counter {
+    pub n: i32 = 0
+    pub fn next(&mut self) -> i32 {
+        self.n += 1
+        return self.n
+    }
+    pub fn show(&mut self) {
+        println!("{} {} {}", self.n, self.next(), self.n)
+    }
+}
+
+fn main() {
+    let mut n = 1
+    println!("{} {}", n, inc(&mut n))
+    println!("{} {} {}", n, inc(&mut n), n)
+    let t = format!("{:3}|{}|{}", n, inc(&mut n), inc(&mut n))
+    println!("{}", t)
+    let mut p = P{ x: 5, y: 1 }
+    println!("{} {} {}", p, move_on(&mut p), p.x)
+    println!("{} {}", p.x, move_on(&mut p))
+    let mut s: &str = "before"
+    println!("{} {}", s, swap_text(&mut s))
+    let mut c = Counter{}
+    c.show()
+    println!("{} {}", c.n, c.next())
+    let mut xs = [1, 2]
+    println!("{} {}", xs[0], inc(&mut xs[0]))
+    let mut name = String("abc")
+    println!("{} {}", name, name.pop() or unreachable)
+}

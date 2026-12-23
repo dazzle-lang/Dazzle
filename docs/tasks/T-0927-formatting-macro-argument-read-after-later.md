@@ -2,7 +2,7 @@
 id: T-0927
 title: A formatting macro's argument is read after a later argument changes it
 milestone: M3
-status: open
+status: done
 kind: bug
 area: codegen
 filed: 2026-12-23
@@ -26,18 +26,20 @@ fn main() {
 An argument that is a place is passed as a `&` to it, so what is written is what the place holds once
 every argument has run. `xs.len()`, a value, is right.
 
-Two cases to settle:
+## Done (2026-12-23)
 
-- **A number, a `bool`, a `char` or any other plain value**: a copy taken where the argument stands, only
-  where a later argument may write it (`may_be_written`, T-0773).
-- **A `String`, a list**: `println!("{} {}", name, name.pop() == none)` prints the shortened name. A copy
-  costs an allocation, and written as a call, `f(&name, name.pop())`, it is a reference kept over a
-  change to what it refers to, which ties judge. Whether the macro is refused the same way is a question
-  for the language.
+- **Plain data**, a number, a `bool`, a struct of them or a `&str`: copied where it stands, only where a
+  later argument may write it (`copy_formatted`, with T-0773's `may_be_written`).
+- **A `String`, a list**: given as a reference, so `println!("{} {}", name, name.pop() or …)` writes the
+  shortened name, as `f(&name, name.pop() or …)` reads it. §12.9 says the arguments are evaluated as a
+  call's are, and this is what a call given the same does; the section now says it.
+
+Test: `tests/run/format_argument_order`.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
 | a reference the statement alone uses | `ExprKind::Ref`, `temporary`, `crates/dz_hir/src/lib.rs` |
+| the copies | `Lower::copy_formatted`, `crates/dz_c/src/lower.rs` |
 | whether a later argument may write a value | `Lower::may_be_written`, `crates/dz_c/src/lower.rs` |

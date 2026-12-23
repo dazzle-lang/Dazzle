@@ -573,7 +573,10 @@ println!("{:06} {:05.1}", -42, 2.25)    // "-00042 002.2"
 
 **The arguments are evaluated as a call's are** (§7.2): left to right, all of them before
 anything is written. A temporary one of them makes lives until the text is written. An
-argument is read, never moved: `println!("{}", name)` leaves `name` where it was.
+argument is read, never moved: `println!("{}", name)` leaves `name` where it was. A value of plain
+data is written as it was where it stands, `1 2` for `println!("{} {}", n, inc(&mut n))`. Any other
+is given as a reference, as to a call that reads it, so a later argument that changes it changes what
+is written.
 
 **Text you keep is a `String`.** `format!` builds a new `String`, which the compiler places
 like any other value (§14.6):

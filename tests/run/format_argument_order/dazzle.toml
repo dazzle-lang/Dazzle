@@ -1,0 +1,6 @@
+[module]
+name    = "format_argument_order"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

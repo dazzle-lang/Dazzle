@@ -255,6 +255,8 @@ struct Lower<'g, 'a> {
     arrays_viewed: HashSet<ExprId>,
     /// The locals something in the body has a `&mut` to, once asked for.
     lent: Option<HashSet<LocalId>>,
+    /// The arguments of formatting macros copied where they stand (T-0927).
+    formatted_copies: HashSet<ExprId>,
     /// Those, and the calls' arguments taken so (`dz_flow::ties::arrays_sliced`): each is
     /// viewed where it is, never in a copy that dies with its block (T-0769).
     arrays_sliced: HashSet<ExprId>,
@@ -455,6 +457,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         held_roots: HashMap::new(),
         arrays_viewed: HashSet::new(),
         lent: None,
+        formatted_copies: HashSet::new(),
         arrays_sliced: HashSet::new(),
         stmt_mark: 0,
         call_span: None,
@@ -4189,6 +4192,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Or { operand, clause } => self.or_expr(*operand, clause, &ty, dest),
             ExprKind::Formatted { args, params, body } => {
                 let (args, params, body) = (args.clone(), params.clone(), *body);
+                self.copy_formatted(&args);
                 let vals = self.args_in_order(&args);
                 for (p, v) in params.iter().zip(vals) {
                     let pt = self.body.local(*p).ty.clone();
@@ -4945,6 +4949,24 @@ impl<'g, 'a> Lower<'g, 'a> {
         vals
     }
 
+    /// A formatting macro is given a reference to each place it writes, though it evaluates its
+    /// arguments as a call does (spec §12.9): `println!("{} {}", n, inc(&mut n))` writes `n` as it
+    /// was. One of plain data that a later argument may write is copied where it stands (T-0927).
+    /// Any other value is given as a reference, as a call that reads it is.
+    fn copy_formatted(&mut self, args: &[ExprId]) {
+        for (i, a) in args.iter().enumerate() {
+            let ExprKind::Ref { place, temporary: true, .. } = self.body.expr(*a).kind else {
+                continue;
+            };
+            let ty = self.ty(place).clone();
+            let mut items = vec![ArgItem::Expr(place)];
+            items.extend(args[i + 1..].iter().map(|e| ArgItem::Expr(*e)));
+            if self.may_be_written(&items, &ty) {
+                self.formatted_copies.insert(*a);
+            }
+        }
+    }
+
     /// Whether running the rest of `items` may write what the first of them, of type `ty`, reads
     /// from memory: `by_value(xs, bump(&mut xs))` is given `xs` as it was before `bump` (spec
     /// §7.2, T-0773). Asked of plain values only: any other is moved, which leaves its place.
@@ -5543,7 +5565,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // A slice and a string are views already: a `&` of one is the view. A `&mut` is
                 // where it is kept.
                 if is_view(&pty) && !matches!(ty, Ty::Ref { mutable: true, .. }) {
-                    return self.expr(place);
+                    let v = self.expr(place);
+                    let copied = self.formatted_copies.remove(&e) && is_lvalue(&v);
+                    return if copied { self.hold(v, &pty) } else { v };
                 }
                 if lends_view(&ty) && is_view(pty.peeled_refs()) {
                     let v = self.expr(place);
@@ -5560,7 +5584,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return self.expr(place);
                 }
                 if temporary {
-                    return self.place(place).addr();
+                    let v = self.place(place);
+                    if self.formatted_copies.remove(&e) && is_lvalue(&v) {
+                        return self.hold(v, &pty).addr();
+                    }
+                    return v.addr();
                 }
                 self.hold_root(place, false);
                 let v = self.expr(place);
