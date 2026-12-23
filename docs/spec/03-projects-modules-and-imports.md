@@ -211,9 +211,10 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
   `build/` has the next build fetch it again. The project's own `sources` never match a file
   in `build/deps/`.
 - **Fetched source is source.** The repository's `dazzle.toml`, at its root, is read like
-  any dependency's, and its own dependencies are resolved from it. Its `sources` and the paths
-  of its dependencies and recipes stay inside the repository: one that leads out is an error
-  (`DZ0004`), since a fetched module is its commit and nothing else. Nothing in it is run,
+  any dependency's, and its own dependencies are resolved from it. Its `sources`, the paths of
+  its dependencies and recipes, and the files it names in `#load` stay inside the repository: one
+  that leads out, as written or through a symbolic link, is an error (`DZ0004`, and `DZ0919` for
+  `#load`), since a fetched module is its commit and nothing else. Nothing in it is run,
   except a `[cpp.libs]` recipe with a CMake build, which is built as one in the repository
   is (§15.1). (D-0110)
 

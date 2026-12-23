@@ -321,6 +321,11 @@ scope, the value being returned included. A failure there is handled there, with
 `or { … }`. A loop written inside the `defer` is left as any other, and a closure inside it
 returns. (D-0184)
 
+**What a `return` hands over is the caller's before a `defer` runs.** After `return a`, a `defer` may
+read the local `a`, and may not move it, replace it, or grow or free what it owns (`DZ0401`, §6.4).
+It may write a plain field of it, which the caller does not see: the value returned is as the
+`return` found it.
+
 ## 10.6 Casts
 
 `as` converts a value to another type. The casts below are the language's own: they run no

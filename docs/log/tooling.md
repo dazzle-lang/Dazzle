@@ -4862,3 +4862,18 @@ checker's rules, and would share its mistakes; and what should be refused and is
 
 It found a crash in `let v = if c { id_of(&make()) } else { 0 }` that was in every release: where the C
 drops a lent value and where its memory goes were each decided by a rule of its own, right on its own.
+
+## The audit of 2026-12-23: ownership, imports and `std` (T-0942 to T-0981, r360 to r363; 2026-12-23)
+
+**Ownership.** Most of what was accepted and unsafe had one shape: a rule stated for the places the walk
+had a name for, and silence for the rest. A tuple's part was a place only in a local tuple; a value in no
+place at all, an array made where it is indexed, was tied to nothing. `crates/dz_driver/tests/nested_views.rs`
+now writes 993 programs, each a view into a nest of two types, refused after what it is in ends and
+accepted before. And the walk counted the calls a program writes, not the ones the lowering adds:
+`crates/dz_flow/src/implicit.rs` is the one list of those, read by the `Rc` rules and by `#[no_heap]`.
+
+**Imports.** An imported constant was `{integer}` until checking was done and then an `i32`. It is a
+literal of its value now, asked by name wherever the checker asks what a literal is.
+
+**A fetched module's paths** were compared as text for a list of manifest keys. Each is now asked where
+it is read, through its links.
