@@ -91,6 +91,21 @@ pub fn bind(args: &[String]) -> ExitCode {
     };
     let recipe = foreign.trust.recipe.clone();
     let out = out.unwrap_or_else(|| root_dir.join("bindings").join(key));
+    // A folder is written in when it is new, or holds this library's binding already: another
+    // project's manifest was replaced by the binding's, and nothing was said (T-0847).
+    let theirs = out.join("dazzle.toml");
+    let own = |p: &Path| p.canonicalize().ok();
+    if theirs.exists()
+        && (own(&theirs) == own(&root_dir.join("dazzle.toml"))
+            || recipe_tables(&theirs, &recipe).is_none())
+    {
+        eprintln!(
+            "error: {} is another project's, not a binding of `{key}`, so it is left as it is\n  \
+             = help: give `--out` a folder of its own",
+            theirs.display()
+        );
+        return ExitCode::FAILURE;
+    }
     let have = if out.join("src").exists() {
         match read_have(&out) {
             Ok(h) => h,

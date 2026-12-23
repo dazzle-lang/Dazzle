@@ -5377,6 +5377,21 @@ fn a_binding_is_generated_from_a_header() {
         return;
     }
     assert!(out.status.success(), "{said}");
+    // Into another project's folder, or its own, it writes nothing (T-0847).
+    let other = dir.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("dazzle.toml"), "[module]\nname = \"other\"\n").unwrap();
+    for (at, kept) in [(&other, "name = \"other\""), (&dir, "name = \"app\"")] {
+        let out = Command::new(dz())
+            .args(["bind", "lib", "--path", dir.to_str().unwrap()])
+            .args(["--out", at.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(!out.status.success() && said.contains("another project"), "{said}");
+        assert!(std::fs::read_to_string(at.join("dazzle.toml")).unwrap().contains(kept));
+        assert!(!at.join("src/lib.dz").exists());
+    }
     let binding = dir.join("bindings/lib");
     let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
     let text = std::fs::read_to_string(binding.join("src/lib.dz")).unwrap();
