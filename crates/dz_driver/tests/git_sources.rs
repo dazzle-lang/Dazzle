@@ -112,6 +112,44 @@ fn git_sources() {
     a_checkout_is_read_only_and_not_the_projects_source();
     a_dz_run_from_a_git_hook_leaves_that_repository_alone();
     a_lockfile_that_pins_nothing_is_an_error_and_is_kept();
+    a_fetched_module_names_nothing_outside_its_checkout();
+}
+
+/// Its commit is all it is: what a path climbs out to is this machine's, not the package's
+/// (T-0869). Its own folders, and a `..` that stays among them, are its to name.
+fn a_fetched_module_names_nothing_outside_its_checkout() {
+    let s = Sandbox::new("outside");
+    let manifest = |name: &str, sources: &str, deps: &str| {
+        format!("[module]\nname = \"{name}\"\nsources = [{sources}]\n\n[dependencies]\n{deps}\n")
+    };
+    let greet = "pub fn hello() {}\n";
+    let sub = "pub fn low() {}\n";
+    let text = |outside: bool| {
+        let (sources, deps) = if outside {
+            ("\"src/*.dz\", \"../../../src/*.dz\"", "sub = { path = \"../sub\" }")
+        } else {
+            ("\"src/../src/*.dz\"", "sub = { path = \"sub\" }")
+        };
+        manifest("greet", sources, deps)
+    };
+    let sub_manifest = manifest("sub", "\"../low/*.dz\"", "");
+    for (tag, outside) in [("v1.0.0", false), ("v2.0.0", true)] {
+        let files: &[(&str, &str)] = &[
+            ("dazzle.toml", &text(outside)),
+            ("src/lib.dz", greet),
+            ("sub/dazzle.toml", &sub_manifest),
+            ("low/low.dz", sub),
+        ];
+        s.repo("greet", files, tag);
+        let dep =
+            format!("greet = {{ git = \"{}\", version = \"{}\" }}", s.url("greet"), &tag[1..]);
+        let app = s.app(&dep, "", "fn main() {\n    greet::hello()\n}\n");
+        let a = s.analyse(&app, dz_driver::Mode::Build);
+        let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+        let said = rendered.matches("leads out of the checkout").count();
+        assert_eq!(said, if outside { 2 } else { 0 }, "{rendered}");
+        assert_eq!(errors(&a).is_empty(), !outside, "{rendered}");
+    }
 }
 
 /// Such an entry was resolved again, and the file written over, with nothing said (T-0854).

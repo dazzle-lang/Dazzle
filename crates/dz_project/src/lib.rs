@@ -2519,6 +2519,7 @@ impl<'a> Loader<'a> {
         self.known_tables(file, &doc);
 
         let root_dir = manifest_path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        self.paths_stay_in_checkout(file, &doc, &root_dir);
         let id = ModuleId(self.modules.len() as u32);
 
         // Reserve the slot before loading dependencies so a cycle is detected rather than
@@ -2681,6 +2682,64 @@ impl<'a> Loader<'a> {
                     keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")
                 )),
             });
+        }
+    }
+
+    /// A fetched module names nothing outside its checkout (spec §3.2, T-0869): its commit says
+    /// what is in it, and what a path climbs out to is whatever this machine has there, another
+    /// package or the files of whoever builds it. An absolute path is refused where the module
+    /// says what Dazzle code it is, and left to `[cpp]`, where it names an installed library.
+    fn paths_stay_in_checkout(&mut self, file: FileId, doc: &Document, root_dir: &Path) {
+        let Some(checkout) = fetch::checkout_of(&normalize(root_dir)) else { return };
+        let mut named: Vec<(&str, Span, bool)> = Vec::new();
+        for table in &doc.tables {
+            let parts: Vec<&str> = table.name.split('.').collect();
+            let of: &[&str] = match parts[..] {
+                ["module"] => &["sources"],
+                ["dependencies"] => {
+                    for entry in &table.entries {
+                        let Value::InlineTable(fields, _) = &entry.value else { continue };
+                        for field in fields.iter().filter(|f| f.key == "path") {
+                            if let Value::Str(s, span) = &field.value {
+                                named.push((s, *span, true));
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // Read from the recipe's own checkout, not from here.
+                ["cpp", ..] if table.entry("git").is_some() => continue,
+                ["cpp", ..] => &["root", "sources", "header", "include_dirs", "lib_dirs", "cmake"],
+                _ => continue,
+            };
+            for value in of.iter().filter_map(|k| table.get(k)) {
+                let items = match value {
+                    Value::Array(items, _) => items.as_slice(),
+                    one => std::slice::from_ref(one),
+                };
+                for item in items {
+                    if let Value::Str(s, span) = item {
+                        named.push((s, *span, parts[0] == "module"));
+                    }
+                }
+            }
+        }
+        for (path, span, dazzle) in named {
+            let absolute = Path::new(path).is_absolute();
+            if absolute && !dazzle || normalize(&root_dir.join(path)).starts_with(&checkout) {
+                continue;
+            }
+            self.diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("`{path}` leads out of the checkout this module was fetched into"),
+                )
+                .at(file, span, "outside the repository")
+                .with_help(
+                    "a fetched module is its commit and nothing else: keep what it needs in its \
+                     repository, or depend on it by `git` (spec §3.2)",
+                ),
+            );
         }
     }
 

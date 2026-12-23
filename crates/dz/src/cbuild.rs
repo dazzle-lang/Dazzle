@@ -109,7 +109,9 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         if args.run {
             // A profiled run's report, read back as text once it ends, a panic's included
             // (T-0510).
-            let _ = std::fs::remove_file(&profile);
+            if args.options.profile {
+                let _ = std::fs::remove_file(&profile);
+            }
             let code = crate::run_program(exe, args.program_args);
             if args.options.profile {
                 crate::profile::after_run(&profile, program);

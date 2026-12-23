@@ -81,6 +81,13 @@ pub fn carry(
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("cannot make {}: {e}", parent.display()))?;
         }
+        // A copy of a read-only file is read-only, and is not written over (T-0869).
+        if let Some(had) = std::fs::metadata(&dest).ok().filter(|m| m.permissions().readonly()) {
+            let mut open = had.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            open.set_readonly(false);
+            let _ = std::fs::set_permissions(&dest, open);
+        }
         std::fs::copy(src, &dest)
             .map_err(|e| format!("cannot copy {} to {}: {e}", src.display(), dest.display()))?;
         if let Ok(t) = meta.modified() {

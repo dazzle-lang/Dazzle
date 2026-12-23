@@ -1471,11 +1471,8 @@ fn every_example_builds() {
             .args([verb, dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
-        assert!(
-            out.status.success(),
-            "{name}: dz {verb} failed\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{name}: dz {verb} failed\n{said}{}", packages(&said));
         if let Some(expected) = expected {
             assert_eq!(
                 normalise(&String::from_utf8_lossy(&out.stdout)),
@@ -1512,6 +1509,25 @@ fn the_imgui_binding_checks_and_passes_its_tests() {
 /// The binding at `url`, at the commit the example at `example` pins, checks with nothing but
 /// what awaits review, and `dz test` passes on it, in a copy so its build is not written into
 /// the checkout.
+/// What to install, where a build stopped at a header of the system's own: a window needs
+/// OpenGL's and X11's, which a Linux machine need not have (T-0869).
+fn packages(said: &str) -> &'static str {
+    let missing = |what: &str| {
+        said.lines().any(|l| {
+            l.contains(what) && l.contains("o such file") || {
+                l.contains(what) && (l.contains("file not found") || l.contains("Could NOT find"))
+            }
+        })
+    };
+    if cfg!(target_os = "linux") && ["GL/", "X11"].iter().any(|w| missing(w)) {
+        "\nOpenGL's or X11's headers are not installed. On Debian and Ubuntu: sudo apt-get install \
+         libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+         libxext-dev libxfixes-dev libxss-dev libxtst-dev"
+    } else {
+        ""
+    }
+}
+
 fn binding_checks_and_passes_its_tests(example: &str, url: &str) {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
@@ -1533,11 +1549,12 @@ fn binding_checks_and_passes_its_tests(example: &str, url: &str) {
     let other = said.matches("warning[").count() - said.matches("warning[DZ0328]").count();
     assert_eq!(other, 0, "a warning other than one awaiting review\n{said}");
     let out = Command::new(dz()).args(["test", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
-        "dz test failed\n{}{}",
+        "dz test failed\n{}{said}{}",
         String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        packages(&said)
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

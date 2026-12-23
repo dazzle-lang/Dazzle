@@ -834,7 +834,7 @@ pub fn build_cmake_libraries(
             let install = build.install_dir();
             if !install.join(dz_project::cmake::USAGE_FILE).exists() {
                 let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
-                write_usage(&install, &build.dir, query, &cross_args(ws, cc.as_deref()));
+                ask_usage(lib, &install, &build.dir, query, &cross_args(ws, cc.as_deref()));
             }
             continue;
         }
@@ -946,7 +946,8 @@ pub fn build_cmake_libraries(
             // What CMake tells a consumer of the install that pkg-config would have, for a
             // library that installs no pkg-config file (T-0010).
             let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
-            write_usage(&install_dir, &absolute(&build.dir), query, &cross_args(ws, cc.as_deref()));
+            let cross = cross_args(ws, cc.as_deref());
+            ask_usage(lib, &install_dir, &absolute(&build.dir), query, &cross);
             let _ = std::fs::write(&stamp_path, stamp);
             // A Debug postfix the pkg-config file leaves out is linked as installed
             // (T-0408), and said once, when the install is made.
@@ -963,6 +964,23 @@ pub fn build_cmake_libraries(
     }
 }
 
+/// The compilers and the configuration a library was built with: its generator, C++ and C
+/// compiler, and `Debug` or `Release`.
+type BuiltWith<'a> = (Option<&'a str>, &'a str, Option<&'a str>, &'a str);
+
+/// [`write_usage`], and a warning where it could not be done: without the defines a library was
+/// built with, a header may lay a type out otherwise than the library did (T-0869).
+fn ask_usage(lib: &CppLib, install: &Path, tree: &Path, query: BuiltWith, cross: &[String]) {
+    if let Err(why) = write_usage(install, tree, query, cross) {
+        eprintln!(
+            "warning: CMake could not say which defines `{}` was built with, and it installs no \
+             pkg-config file that does: {why}\n  = help: if its headers ask for any, give them in \
+             the recipe's `defines` (spec §15.1)",
+            lib.name
+        );
+    }
+}
+
 /// The defines a CMake install's exported targets give whoever uses them, written into the
 /// install as [`dz_project::cmake::USAGE_FILE`], one to a line, for
 /// [`dz_project::cmake::read_install`] (spec §15.1, T-0010).
@@ -973,13 +991,14 @@ pub fn build_cmake_libraries(
 /// CMake is asked, as a consumer's build would: a small project in the build tree finds
 /// each package the install has, at the configuration `dz` built, and has CMake write every
 /// imported target's `INTERFACE_COMPILE_DEFINITIONS`. A library that exports no package
-/// writes nothing, and a query that fails leaves the install as it was.
+/// writes nothing, and a query that fails leaves the install as it was. `Err` says why it
+/// failed, where no pkg-config file says the defines either (T-0869).
 fn write_usage(
     install: &Path,
     tree: &Path,
-    (generator, cxx, cc, config): (Option<&str>, &str, Option<&str>, &str),
+    (generator, cxx, cc, config): BuiltWith,
     cross: &[String],
-) {
+) -> Result<(), String> {
     // CMake resolves a relative path against its own build tree.
     let cwd = std::env::current_dir().unwrap_or_default();
     let (install, tree) = (&cwd.join(install), &cwd.join(tree));
@@ -996,8 +1015,13 @@ fn write_usage(
         }
     }
     if packages.is_empty() {
-        return;
+        return Ok(());
     }
+    let has_pc = ["lib/pkgconfig", "share/pkgconfig"].iter().any(|d| {
+        let files = std::fs::read_dir(install.join(d)).into_iter().flatten().flatten();
+        files.into_iter().any(|e| e.path().extension().is_some_and(|x| x == "pc"))
+    });
+    let failed = |why: String| if has_pc { Ok(()) } else { Err(why) };
     // Written empty first, so a query that fails is not run again on every build.
     let file = install.join(dz_project::cmake::USAGE_FILE);
     let _ = std::fs::write(&file, "");
@@ -1023,7 +1047,7 @@ fn write_usage(
     if std::fs::create_dir_all(&source).is_err()
         || std::fs::write(source.join("CMakeLists.txt"), script).is_err()
     {
-        return;
+        return failed(format!("{} cannot be written", source.display()));
     }
     let env = crate::toolchain::environment(cc, cxx);
     let mut configure = crate::toolchain::cmake_command(env, "cmake");
@@ -1037,11 +1061,18 @@ fn write_usage(
         configure.arg(format!("-DCMAKE_C_COMPILER={}", slashes(Path::new(cc))));
     }
     configure.args(cross);
-    if !configure.output().is_ok_and(|o| o.status.success()) {
-        return;
+    match configure.output() {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => {
+            let said = String::from_utf8_lossy(&o.stderr);
+            let said = said.lines().map(str::trim).filter(|l| !l.is_empty());
+            // The first line says where, `CMake Error at …`, and the next what.
+            return failed(said.take(2).collect::<Vec<_>>().join(" "));
+        }
+        Err(e) => return failed(e.to_string()),
     }
     let Ok(text) = std::fs::read_to_string(build.join(format!("defines-{config}.txt"))) else {
-        return;
+        return failed("it wrote no answer".to_owned());
     };
     let mut defines: Vec<&str> = Vec::new();
     for d in text.split(';').map(str::trim).filter(|d| !d.is_empty()) {
@@ -1056,6 +1087,7 @@ fn write_usage(
         out.push('\n');
     }
     let _ = std::fs::write(file, out);
+    Ok(())
 }
 
 /// A folder one `dz` at a time builds into: a CMake library's tree (T-0409), a project's

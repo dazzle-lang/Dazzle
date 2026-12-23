@@ -299,6 +299,12 @@ pub fn within_checkout(path: &Path) -> Option<PathBuf> {
     Some(path.components().skip(at).collect())
 }
 
+/// The checkout `path` is in, its own folder.
+pub(crate) fn checkout_of(path: &Path) -> Option<PathBuf> {
+    let at = *checkouts_in(path).last()?;
+    Some(path.components().take(at + 1).collect())
+}
+
 /// Whether a glob whose fixed start is `base` reached `path` by going into a checkout: a
 /// project's `**/*.dz` does not mean the sources of what it fetched, though a fetched
 /// module's own patterns, which start in its checkout, do.

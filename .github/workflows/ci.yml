@@ -281,7 +281,7 @@ jobs:
 
       - name: Test
         if: matrix.name != 'msvc'
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       # Exercise generated C, cache invalidation, the language feature matrix and long programs
       # under cl.
