@@ -1,0 +1,5 @@
+note 1, too long to be kept in place 2 2.5
+a string too long to be kept in place 3
+note 4, too long to be kept in place 5
+dropped note 4, too long to be kept in place
+dropped note 1, too long to be kept in place

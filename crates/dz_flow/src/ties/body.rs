@@ -1337,7 +1337,10 @@ fn analyse_assuming(
         // (spec §6.7, D-0093).
         // So is a tuple holding one, `(Key<T>, &T)`, which a keyed container's `filter` and
         // `map` hand a closure: each part views what the whole does (T-0446).
-        let tuple_of_views = matches!(l.ty, Ty::Tuple(_)) && super::contains_views(&l.ty, table);
+        // A plain `T` in one is never given a view (T-0212), so a pack's tuple is a value, whose
+        // return under `in xs@home` is a move (T-0963).
+        let tuple_of_views =
+            matches!(l.ty, Ty::Tuple(_)) && dz_check::ties::holds_view(table, &l.ty, false);
         if super::points(&l.ty) || l.name == "self" || table.placed_as_view(&l.ty) || tuple_of_views
         {
             let origin = Origin::at(Place::local(*local));

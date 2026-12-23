@@ -1,0 +1,39 @@
+// A pack given back as a tuple under a home clause is a move of what it took (T-0963): the tuple
+// is a value, as `T` alone is, so nothing in it is a view of the parameter.
+
+struct Note {
+    pub text: String
+}
+
+impl Drop for Note {
+    fn drop(&mut self) {
+        if !text.is_empty() {
+            println!("dropped {}", text)
+        }
+    }
+}
+
+fn note(k: i32) -> Note {
+    return Note{ text: format!("note {}, too long to be kept in place", k) }
+}
+
+fn all<..T>(xs: ..T) -> (..T) in xs@home {
+    return xs
+}
+
+fn again<..T>(xs: ..T) -> (..T) in xs@home {
+    return all(..xs)
+}
+
+fn pair<T>(x: (T, i32)) -> (T, i32) in x@home {
+    return x
+}
+
+fn main() {
+    let a = all(note(1), 2, 2.5)
+    println!("{} {} {}", a.0.text, a.1, a.2)
+    let b = again(String("a string too long to be kept in place"), 3)
+    println!("{} {}", b.0, b.1)
+    let c = pair((note(4), 5))
+    println!("{} {}", c.0.text, c.1)
+}
