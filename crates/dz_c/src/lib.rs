@@ -474,7 +474,7 @@ pub fn lower(
     let lowered: Vec<ModuleId> = (0..ws.modules().count())
         .map(|i| ModuleId(i as u32))
         .filter(|&m| ws.module(m).foreign.is_none())
-        .filter(|m| lower_only.map_or(true, |l| l.contains(m)))
+        .filter(|m| lower_only.is_none_or(|l| l.contains(m)))
         .collect();
     g.request_modules(&lowered);
     // Every static of the program is built and dropped, read or not: its value may run
@@ -1748,7 +1748,7 @@ impl<'a> Gen<'a> {
             return Vec::new();
         }
         let fields = p.arenas().of(sym);
-        if fields.is_empty() || self.table.struct_sig(sym).map_or(true, |s| s.base.is_some()) {
+        if fields.is_empty() || self.table.struct_sig(sym).is_none_or(|s| s.base.is_some()) {
             return Vec::new();
         }
         if self.inherited_from(sym) {

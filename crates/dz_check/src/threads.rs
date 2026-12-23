@@ -815,7 +815,7 @@ impl TypeTable {
         }
         // Into parallel code, a handle crosses as its value (see `parallel_crossing_blocker`).
         if self.is_handle(sym) && HANDLES_CROSS.with(std::cell::Cell::get) {
-            return args.first().map_or(true, |value| self.crosses(value, which, stack));
+            return args.first().is_none_or(|value| self.crosses(value, which, stack));
         }
         let trait_sym = match which {
             Crossing::Send => self.send_trait,

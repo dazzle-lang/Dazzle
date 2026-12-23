@@ -306,7 +306,7 @@ fn monomorphize_with(
         ms
     };
 
-    for m in modules.into_iter().filter(|m| only.map_or(true, |only| only.contains(m))) {
+    for m in modules.into_iter().filter(|m| only.is_none_or(|only| only.contains(m))) {
         let make = || Worklist {
             table,
             hir,

@@ -1523,13 +1523,13 @@ impl Walker<'_> {
             }
             Vis::Private => self.privileged == Some(owner),
         };
-        reachable && self.callers.map_or(true, |callers| rank(vis) >= rank(callers))
+        reachable && self.callers.is_none_or(|callers| rank(vis) >= rank(callers))
     }
 
     /// The same for an item of `module` at `vis`, which is `Public` or `Module`.
     fn sees_item(&self, module: ModuleId, vis: Vis) -> bool {
         let reachable = vis == Vis::Public || module == self.module;
-        reachable && self.callers.map_or(true, |callers| rank(vis) >= rank(callers))
+        reachable && self.callers.is_none_or(|callers| rank(vis) >= rank(callers))
     }
 }
 

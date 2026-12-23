@@ -102,7 +102,7 @@ pub fn closest<'a>(target: &str, candidates: impl Iterator<Item = &'a str>) -> O
     let limit = (target.chars().count() / 3).max(1) + 1;
     for c in candidates {
         let d = edit_distance(target, c);
-        if d <= limit && best.map_or(true, |best| (d, c) < best) {
+        if d <= limit && best.is_none_or(|best| (d, c) < best) {
             best = Some((d, c));
         }
     }

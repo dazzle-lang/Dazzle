@@ -160,7 +160,7 @@ impl Gen<'_> {
                 continue;
             };
             let body = self.requested_body(&f);
-            let by_ref = body.as_deref().map_or(true, crate::lower::self_behind_pointer);
+            let by_ref = body.as_deref().is_none_or(crate::lower::self_behind_pointer);
             let (ret, params) = self.slot_signature(&sig);
             let thunk = format!("{name}__{}", names::method(&m));
             let c = self.c_ty(concrete);

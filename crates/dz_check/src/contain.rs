@@ -138,7 +138,7 @@ impl Ctx<'_> {
         // Of `Node { held: Pair<Node> }` the field to change is `Node`'s, not `Pair`'s own
         // `a: T`, which holds whatever it is given.
         let names_it = |s: &&Step| {
-            self.declared(s).map_or(true, |(_, ty)| !matches!(innermost(ty), Ty::Param(_)))
+            self.declared(s).is_none_or(|(_, ty)| !matches!(innermost(ty), Ty::Param(_)))
         };
         let Some(i) = circle.iter().position(|s| names_it(&s)) else { return false };
         let at = circle[i].clone();

@@ -423,7 +423,7 @@ fn writes_local(g: &Gen<'_>, b: &Body, l: LocalId) -> bool {
                     && g.table
                         .methods_sig(*owner)
                         .and_then(|s| s.methods.get(name))
-                        .map_or(true, |sig| sig.is_mut)
+                        .is_none_or(|sig| sig.is_mut)
             }
             _ => false,
         })
@@ -5064,7 +5064,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             return None;
         };
         let sig = self.g.table.methods_sig(*owner).and_then(|s| s.methods.get(name));
-        sig.map_or(true, |s| s.takes_self == Some(true)).then_some(*recv)
+        sig.is_none_or(|s| s.takes_self == Some(true)).then_some(*recv)
     }
 
     /// Whether a call in `e` may write memory its caller sees: one of a `&mut self` method, one
@@ -5082,9 +5082,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 | hir::Callee::Ctor { owner, .. } => Some(*owner),
                 hir::Callee::Value(_) => None,
             };
-            let of_program = owner.map_or(true, |s| {
+            let of_program = owner.is_none_or(|s| {
                 let file = self.g.map.try_get(self.g.res.symbol(s).file);
-                file.map_or(true, |f| {
+                file.is_none_or(|f| {
                     !f.path().starts_with("<std>")
                         && f.path().extension().is_some_and(|x| x == "dz")
                 })

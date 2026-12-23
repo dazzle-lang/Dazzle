@@ -836,7 +836,7 @@ fn elf_symbols(b: &[u8]) -> Option<Symbols> {
         }
         let (at, len, strings) = (u64_at(s, 0x18)?, u64_at(s, 0x20)?, u32_at(s, 0x28)?);
         let strings = u64_at(section(strings)?, 0x18)?;
-        for sym in b.get(at..at + len)?.chunks_exact(24) {
+        for sym in b.get(at..at + len)?.as_chunks::<24>().0 {
             let (kind, section) = (sym[4] & 0xf, u16_at(sym, 6)?);
             if sym[4] >> 4 == 0 {
                 continue;

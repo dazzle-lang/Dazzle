@@ -113,7 +113,7 @@ fn of_constants(hir: &Hir, table: &TypeTable, body: &Body, e: ExprId, depth: usi
                 (Some(x), _) => all(&[*x]),
                 (None, Some(f)) if f.has_default => {
                     // An inherited field's default is its base's, under another index.
-                    f.declared_in.map_or(true, |d| d == *ty)
+                    f.declared_in.is_none_or(|d| d == *ty)
                         && default(BodyOwner::FieldDefault { owner: *ty, index })
                 }
                 (None, Some(_)) => true,

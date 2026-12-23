@@ -1217,8 +1217,7 @@ impl TypeTable {
         let chain = self.with_bases(sym);
         // Nearly every type has none, and the ties check asks at every call.
         let none = |m: &FnSig| m.dispatch != Dispatch::Virtual || m.has_body;
-        if chain.iter().all(|s| self.struct_sig(*s).map_or(true, |s| s.methods.values().all(none)))
-        {
+        if chain.iter().all(|s| self.struct_sig(*s).is_none_or(|s| s.methods.values().all(none))) {
             return None;
         }
         let mut seen: Vec<&str> = Vec::new();
@@ -1815,10 +1814,10 @@ fn check_layered(
     }
     // Every body this check makes goes through the kept ones; a kept layer's bodies are
     // in the layer already.
-    let reuse = reuse.map(|r| {
+    let mut reuse = reuse;
+    if let Some(r) = &mut reuse {
         cx.reuse = r.take();
-        r
-    });
+    }
     let n = ws.len() as u32;
     for end in ws.layer_ends().iter().copied().chain([n]) {
         if end <= at {

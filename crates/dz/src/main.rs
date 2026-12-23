@@ -1033,7 +1033,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
-        .filter(|l| filter.map_or(true, |f| l.contains(f)))
+        .filter(|l| filter.is_none_or(|f| l.contains(f)))
         .collect();
     if names.is_empty() {
         if json {

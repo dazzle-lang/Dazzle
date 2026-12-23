@@ -361,7 +361,7 @@ impl<'a> Gen<'a> {
                             .iter()
                             .all(|f| go(g, f, depth + 1, seen)),
                         Some(ItemSig::Union { variants, .. }) => variants.iter().all(|v| {
-                            v.carries.map_or(true, |c| go(g, &Ty::plain(c), depth + 1, seen))
+                            v.carries.is_none_or(|c| go(g, &Ty::plain(c), depth + 1, seen))
                                 && g.table
                                     .payload_types(*sym, args, v)
                                     .iter()
@@ -706,7 +706,7 @@ impl<'a> Gen<'a> {
             Ty::Tuple(parts) => parts.iter().all(|p| self.default_is_zero(p)),
             Ty::Named { sym, args } => match self.table.get(*sym) {
                 Some(ItemSig::Struct(_)) => self.foreign_c_name(*sym).is_some(),
-                Some(ItemSig::Union { variants, .. }) => variants.first().map_or(true, |v| {
+                Some(ItemSig::Union { variants, .. }) => variants.first().is_none_or(|v| {
                     v.carries.is_none()
                         && !v.fields.iter().any(|f| f.has_default)
                         && self
@@ -1248,7 +1248,7 @@ impl<'a> Gen<'a> {
 
     fn payload_default_seen(&self, owner: SymbolId, variant: usize, index: usize, ty: &Ty) -> bool {
         match self.hir.find(&BodyOwner::PayloadDefault { owner, variant, index }) {
-            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
             None => self.zero_value_is_seen(ty),
         }
     }
@@ -1257,7 +1257,7 @@ impl<'a> Gen<'a> {
     /// output decides it (`default_is_seen`): then a reset leaves it empty.
     pub(crate) fn default_is_seen(&self, owner: SymbolId, index: usize, ty: &Ty) -> bool {
         match self.hir.find(&BodyOwner::FieldDefault { owner, index }) {
-            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
             None => self.zero_value_is_seen(ty),
         }
     }
@@ -1280,7 +1280,7 @@ impl<'a> Gen<'a> {
                             variant: 0,
                             index: i,
                         }) {
-                            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+                            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
                             None => self.zero_value_is_seen(t),
                         }
                     });
@@ -1335,7 +1335,7 @@ impl<'a> Gen<'a> {
                 None => self.default_runs_code(*ty, i),
             }),
             ExprKind::UnionVariant { payload, .. } => {
-                payload.iter().any(|f| f.map_or(true, |v| self.runs_code(body, v)))
+                payload.iter().any(|f| f.is_none_or(|v| self.runs_code(body, v)))
             }
             _ => true,
         }
@@ -1350,7 +1350,7 @@ impl<'a> Gen<'a> {
         }
         let decl = field.declared_in.unwrap_or(owner);
         match self.hir.find(&BodyOwner::FieldDefault { owner: decl, index }) {
-            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
             None => true,
         }
     }

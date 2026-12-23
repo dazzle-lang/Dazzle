@@ -922,7 +922,7 @@ fn grows_itself(walk: &Walk, table: &TypeTable, res: &Resolution, y: LocalId) ->
                 let mutates = table
                     .methods_sig(*owner)
                     .and_then(|s| s.methods.get(name))
-                    .map_or(true, |sig| sig.takes_self == Some(true));
+                    .is_none_or(|sig| sig.takes_self == Some(true));
                 if mutates {
                     return false;
                 }

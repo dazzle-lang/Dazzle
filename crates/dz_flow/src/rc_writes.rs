@@ -530,7 +530,7 @@ impl RcWrites {
             .flatten()
             .filter(|o| matches!(o, BodyOwner::Method { owner, .. } if of(*owner)));
         let impls = self.by_impl.get(name).into_iter().flatten();
-        let impls = impls.filter(|(s, _)| s.map_or(true, &of)).map(|(_, o)| o);
+        let impls = impls.filter(|(s, _)| s.is_none_or(&of)).map(|(_, o)| o);
         own.chain(impls).cloned().collect()
     }
 

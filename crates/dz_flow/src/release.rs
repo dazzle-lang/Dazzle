@@ -787,7 +787,7 @@ impl Frees<'_, '_> {
 
     fn stmt(&self, s: StmtId) -> bool {
         match &self.body.stmt(s).kind {
-            hir::StmtKind::Let { init, .. } => init.map_or(true, |e| self.expr(e)),
+            hir::StmtKind::Let { init, .. } => init.is_none_or(|e| self.expr(e)),
             hir::StmtKind::LetTuple { init, .. } => self.expr(*init),
             // Writing a local, or a field of the value being dropped, is gone with it.
             // Writing through a pointer is not: it may be memory someone else sees.
@@ -872,18 +872,18 @@ impl Frees<'_, '_> {
             K::Block(b) => self.block(*b),
             K::If { cond, then, else_branch } => match self.fold(*cond) {
                 Some(true) => self.block(*then),
-                Some(false) => else_branch.map_or(true, |b| self.block(b)),
+                Some(false) => else_branch.is_none_or(|b| self.block(b)),
                 None => {
                     self.expr(*cond)
                         && self.block(*then)
-                        && else_branch.map_or(true, |b| self.block(b))
+                        && else_branch.is_none_or(|b| self.block(b))
                 }
             },
             K::IfLet { binding, operand, then, else_branch } => {
                 self.d.only_frees(&self.body.local(*binding).ty)
                     && self.expr(*operand)
                     && self.block(*then)
-                    && else_branch.map_or(true, |b| self.block(b))
+                    && else_branch.is_none_or(|b| self.block(b))
             }
             K::Or { operand, clause } => {
                 self.expr(*operand)
@@ -893,7 +893,7 @@ impl Frees<'_, '_> {
                         hir::OrClause::Ignore | hir::OrClause::Unreachable => true,
                     }
             }
-            K::Return(v) => v.map_or(true, |v| self.expr(v)),
+            K::Return(v) => v.is_none_or(|v| self.expr(v)),
             K::Call { callee, args } => all(args) && self.call(callee),
             K::Builtin { name, args } | K::Intrinsic { name, args } => match name.as_str() {
                 // Through a pointer, as `Box`'s drop does: a virtual drop may be a derived
@@ -1924,8 +1924,7 @@ fn adds_foreign(
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args }
                 if name == "construct" =>
             {
-                args.first().is_some_and(|a| in_self(*a))
-                    && args.get(1).map_or(true, |v| !given(*v))
+                args.first().is_some_and(|a| in_self(*a)) && args.get(1).is_none_or(|v| !given(*v))
             }
             hir::ExprKind::Call { callee, args } => {
                 let (Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. }) = callee else {
@@ -1958,7 +1957,7 @@ fn mutates(table: &TypeTable, callee: &Callee) -> bool {
     table
         .methods_sig(*owner)
         .and_then(|s| s.methods.get(name))
-        .map_or(true, |sig| sig.takes_self == Some(true))
+        .is_none_or(|sig| sig.takes_self == Some(true))
 }
 
 /// Whether a value of `ty` can write what it was taken from: a `&mut`, a `^mut`, a writable

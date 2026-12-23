@@ -19,7 +19,7 @@ use dz_span::{FileId, Span};
 
 use crate::drop_points::DropPoints;
 use crate::placement::Staying;
-use crate::thread_reads::{At, Target};
+use crate::thread_reads::{At, InFile, Target};
 
 use super::{static_of, Bindings, Index, Mismatch, ParameterTie, Place, ReturnTie, Step};
 
@@ -381,7 +381,7 @@ pub struct BodyAnalysis {
     /// References to a `#[thread_local]` static, or into one, given to code on another thread,
     /// where they would reach this thread's copy (spec §22.3, D-0187): the static, where, and,
     /// given to a function that gives it on, where that one does (T-0897).
-    pub thread_locals_lent: Vec<(SymbolId, Span, Option<(FileId, Span)>)>,
+    pub thread_locals_lent: Vec<(SymbolId, Span, Option<InFile>)>,
     /// The parameters code on another thread reaches through, and what of each parameter each
     /// call and closure is given; asked for by [`given_to_threads`] alone.
     pub read_on_threads: Vec<(LocalId, Span)>,
@@ -2200,7 +2200,7 @@ impl Analysis<'_> {
         let known = some && !self.shared.is_empty() && self.assumed.writes.is_some();
         let w = known.then(|| self.call_writes(callee, args));
         let opens = |held: &Vec<Ty>| -> Vec<Ty> {
-            let kept = |t: &&Ty| w.as_ref().map_or(true, |w| w.opens(self.table, t));
+            let kept = |t: &&Ty| w.as_ref().is_none_or(|w| w.opens(self.table, t));
             held.iter().filter(kept).cloned().collect()
         };
         Handles {
@@ -2386,7 +2386,7 @@ impl Analysis<'_> {
         if !in_std {
             let signature = self.signature(callee, args, expression);
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
-                if signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false)) {
+                if signature.as_ref().is_none_or(|s| s.sig.takes_self != Some(false)) {
                     reached.extend(self.table.handles_reached(self.body.ty(*recv)));
                     self.births_reached(*recv, &mut births);
                 }
@@ -2605,7 +2605,7 @@ impl Analysis<'_> {
             {
                 let writes = self
                     .signature(callee, args, expression)
-                    .map_or(true, |s| s.sig.takes_self != Some(false));
+                    .is_none_or(|s| s.sig.takes_self != Some(false));
                 if writes {
                     let origins =
                         if value.places.is_empty() { &value.views } else { &value.places };
@@ -2876,18 +2876,18 @@ impl Analysis<'_> {
             Some(roots.map(|t| t.root).collect())
         });
         let may_kill =
-            |root: dz_check::ties::Root| killed.as_ref().map_or(true, |k| k.contains(&root));
+            |root: dz_check::ties::Root| killed.as_ref().is_none_or(|k| k.contains(&root));
         if let (Some(value), Callee::Method { recv: r, .. } | Callee::BaseMethod { recv: r, .. }) =
             (recv, callee)
         {
-            let write = signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false));
+            let write = signature.as_ref().is_none_or(|s| s.sig.takes_self != Some(false));
             let origins = if value.places.is_empty() { &value.views } else { &value.places };
             let grows =
                 may_grow(self.table, self.body.ty(*r)) && may_kill(dz_check::ties::Root::SelfValue);
             let at = self.body.expr(*r).span;
             found.extend(reach(self, origins, value.unknown, write, grows, at));
             // A receiver taken by value is copied before the block starts.
-            if signature.as_ref().map_or(true, |s| s.sig.takes_self.is_some()) {
+            if signature.as_ref().is_none_or(|s| s.sig.takes_self.is_some()) {
                 self.thread_local_lent(&origins.clone(), at);
             }
             // Its handles are read here; what the method writes through them, or any other
@@ -2980,7 +2980,7 @@ impl Analysis<'_> {
             };
             // A closure's capture, with no parameter of its own, may be grown by any.
             let grows = may_grow(self.table, ty)
-                && i.map_or(true, |i| may_kill(dz_check::ties::Root::Param(i)));
+                && i.is_none_or(|i| may_kill(dz_check::ties::Root::Param(i)));
             let at = *span;
             let mut reached = reach(self, origins, value.unknown, write, grows, at);
             // A view given by value reaches each type's part as what it holds of it says: a
@@ -3986,7 +3986,7 @@ impl Analysis<'_> {
                                 // Not where it views, though a struct built by a literal views
                                 // an exact place: its method may return anything under that
                                 // place, an element of the list it views say (T-0461).
-                                let whole = path.map_or(true, |p| {
+                                let whole = path.is_none_or(|p| {
                                     signature.known.one(&scope, p).is_ok_and(|n| n.steps.is_empty())
                                 });
                                 if let Some(held) = whole
@@ -4150,7 +4150,7 @@ impl Analysis<'_> {
                                     continue;
                                 }
                                 let arg = args.get(i);
-                                if arg.map_or(true, |a| a.unknown) {
+                                if arg.is_none_or(|a| a.unknown) {
                                     value.unknown = true;
                                 }
                                 for origin in &params[i] {
@@ -5453,8 +5453,8 @@ impl Analysis<'_> {
                 let leaves = built
                     || regions.stored.contains(&(container, s))
                     || !regions.empty.contains(&s)
-                    || made.map_or(true, |made| {
-                        array != Some(made) && out.map_or(true, |o| may_hold(self.table, o, made))
+                    || made.is_none_or(|made| {
+                        array != Some(made) && out.is_none_or(|o| may_hold(self.table, o, made))
                     });
                 if leaves && !held.contains(&s) {
                     held.push(s);
@@ -7620,7 +7620,7 @@ impl Analysis<'_> {
                                                 && o.tie.local == e.local
                                                 && o.tie.steps.last() == Some(&Step::Storage)
                                                 && !e.covers(&o.tie));
-                                        tied && o.payload.as_ref().map_or(true, |p| p.whole.covers(e))
+                                        tied && o.payload.as_ref().is_none_or(|p| p.whole.covers(e))
                                     })
                                 };
                                 // Spelt as the ties that name them, as the signature's

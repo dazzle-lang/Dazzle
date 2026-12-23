@@ -1405,13 +1405,12 @@ fn tie_path_held(
                 if !rep.is_empty()
                     && matched
                     && (name.is_none() || ends || continues)
-                    && best.as_ref().map_or(true, |b| rep.len() > b.1)
+                    && best.as_ref().is_none_or(|b| rep.len() > b.1)
                 {
                     best = Some((name, rep.len(), end));
                 }
             }
-            if let Some((key, len, end)) =
-                part.filter(|p| best.as_ref().map_or(true, |b| p.1 >= b.1))
+            if let Some((key, len, end)) = part.filter(|p| best.as_ref().is_none_or(|b| p.1 >= b.1))
             {
                 held.push(ty.clone());
                 out.push(TieStep::Keyed(written_type(res, body, &key), Span::DUMMY, true));

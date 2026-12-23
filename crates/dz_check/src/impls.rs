@@ -592,7 +592,7 @@ impl TypeTable {
         ty: &Ty,
         only: Option<SymbolId>,
     ) -> Vec<(usize, TraitRef, HashMap<u32, Ty>)> {
-        let wanted = |i: &usize| only.map_or(true, |t| self.impls[*i].trait_ref.trait_sym == t);
+        let wanted = |i: &usize| only.is_none_or(|t| self.impls[*i].trait_ref.trait_sym == t);
         let direct: Vec<(usize, TraitRef, HashMap<u32, Ty>)> = self
             .impls_that_might_apply(ty)
             .into_iter()
@@ -965,7 +965,7 @@ fn lists_might_overlap(x: &[Ty], y: &[Ty]) -> bool {
 /// `Rhs = Self` only, since there are no implicit numeric conversions (§5.1).
 pub(crate) fn primitive_implements(t: &Ty, trait_name: &str, args: &[Ty]) -> bool {
     let numeric = matches!(t, Ty::Int(_) | Ty::Float(_));
-    let rhs_is_self = args.first().map_or(true, |a| a == t);
+    let rhs_is_self = args.first().is_none_or(|a| a == t);
     match trait_name {
         "Eq" => numeric || matches!(t, Ty::Bool | Ty::Char | Ty::Str | Ty::ConstStr),
         // Not floats: `NaN != NaN` and `0.0 == -0.0` break the promise that equal keys hash

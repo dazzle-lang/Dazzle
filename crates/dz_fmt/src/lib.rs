@@ -1861,7 +1861,7 @@ fn is_plain_value(e: &Expr) -> bool {
         | ExprKind::None
         | ExprKind::Path(_) => true,
         ExprKind::DotInfer { init, .. } => {
-            init.as_ref().map_or(true, |fields| fields.iter().all(|f| is_plain_value(&f.value)))
+            init.as_ref().is_none_or(|fields| fields.iter().all(|f| is_plain_value(&f.value)))
         }
         ExprKind::StructLit { fields, .. } | ExprKind::DotLit(fields) => {
             fields.iter().all(|f| is_plain_value(&f.value))

@@ -1254,7 +1254,7 @@ fn mentioned(defines: &[String], files: &[PathBuf]) -> Vec<String> {
         let text = bytes.as_deref().map(String::from_utf8_lossy);
         left.retain(|define| {
             let name = define.split('=').next().unwrap_or_default().trim();
-            let there = text.as_ref().map_or(true, |t| t.contains(name));
+            let there = text.as_ref().is_none_or(|t| t.contains(name));
             if there {
                 out.push((*define).clone());
             }
@@ -1291,7 +1291,7 @@ unsafe fn inclusions(tu: CXTranslationUnit) -> (Vec<PathBuf>, Vec<PathBuf>) {
     clang_getInclusions(tu, visit, &mut out as *mut (Vec<PathBuf>, Vec<PathBuf>) as CXClientData);
     // The unsaved main file is not on disk and cannot change under the cache.
     out.0.retain(|p| {
-        p.file_name().map_or(true, |n| n != "__dz_import__.cpp" && n != "__dz_import__.c")
+        p.file_name().is_none_or(|n| n != "__dz_import__.cpp" && n != "__dz_import__.c")
     });
     out
 }
@@ -4059,7 +4059,7 @@ unsafe fn packed(ty: CXType, align: u64) -> bool {
             return false;
         }
         let fa = fa as u64;
-        offset as u64 % (fa * 8) != 0 || align < fa
+        !(offset as u64).is_multiple_of(fa * 8) || align < fa
     })
 }
 

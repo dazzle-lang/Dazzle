@@ -117,6 +117,9 @@ pub struct ThreadReads {
     bodies: Vec<Reads>,
 }
 
+/// A span, and the file it is in.
+pub(crate) type InFile = (FileId, Span);
+
 impl ThreadReads {
     /// `program` is every body outside `std`, closures included.
     pub fn of(program: &[&Body], table: &TypeTable, res: &Resolution) -> ThreadReads {
@@ -130,7 +133,7 @@ impl ThreadReads {
             return ThreadReads::default();
         }
         let mut bodies: Vec<Reads> = Vec::new();
-        let mut given: Vec<(usize, usize, Target, At, (FileId, Span))> = Vec::new();
+        let mut given: Vec<(usize, usize, Target, At, InFile)> = Vec::new();
         let mut made: HashMap<String, Vec<Ty>> = HashMap::new();
         let key = |o: &BodyOwner| format!("{o:?}");
         for (n, body) in program.iter().enumerate() {
@@ -149,7 +152,7 @@ impl ThreadReads {
             }
             let found = crate::ties::body::given_to_threads(body, table, res);
             let param = |l| body.params.iter().position(|p| *p == l);
-            let mut params: Vec<(usize, (FileId, Span))> = Vec::new();
+            let mut params: Vec<(usize, InFile)> = Vec::new();
             for (l, at) in found.read_on_threads {
                 if let Some(i) = param(l) {
                     if !params.iter().any(|(p, _)| *p == i) {

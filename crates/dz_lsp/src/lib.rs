@@ -578,7 +578,7 @@ impl Server {
             None => find_manifest(&uri.to_file_path().ok()?),
         }?;
         let pk = path_key(&manifest);
-        if self.projects.get(&pk).map_or(true, |p| p.dirty) {
+        if self.projects.get(&pk).is_none_or(|p| p.dirty) {
             self.mark_project(&manifest);
             self.analyse(&pk);
         }
@@ -1026,7 +1026,7 @@ impl Server {
     fn manifest_links(&mut self, p: ManifestLinksParams) -> Vec<ManifestLink> {
         let Ok(path) = p.uri.to_file_path() else { return Vec::new() };
         let key = path_key(&path);
-        if self.projects.get(&key).map_or(true, |p| p.dirty || p.current.is_none()) {
+        if self.projects.get(&key).is_none_or(|p| p.dirty || p.current.is_none()) {
             self.mark_project(&path);
             self.analyse(&key);
         }

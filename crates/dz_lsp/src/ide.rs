@@ -812,7 +812,7 @@ fn staying_note<'a>(a: &Analysis, q: &Query<'a>, target: &Target<'a>) -> Option<
         .staying()
         .staying_locals(table, body)
         .into_iter()
-        .filter(|l| only.map_or(true, |o| o == *l))
+        .filter(|l| only.is_none_or(|o| o == *l))
         .map(|l| {
             format!(
                 "`{}`: stays in the call; what a caller passes keeps the caller's region",
@@ -2621,7 +2621,7 @@ impl<'a> Query<'a> {
                     .filter(|s| within(*s, l.span.start))
                     .min_by_key(|s| s.len()),
             };
-            block.map_or(true, |s| within(s, offset))
+            block.is_none_or(|s| within(s, offset))
         };
         let locals = body.locals.iter().enumerate().rev();
         locals.filter(|(i, l)| l.span.start <= offset && alive(*i, l)).map(|(_, l)| l).collect()
@@ -3409,7 +3409,7 @@ pub fn doc_stub(text: &str, offset: usize) -> Option<DocStub> {
         .filter(|p| {
             p.default
                 .as_ref()
-                .map_or(true, |d| text.get(d.span.range()).map(str::trim) != Some("#location"))
+                .is_none_or(|d| text.get(d.span.range()).map(str::trim) != Some("#location"))
         })
         .map(|p| p.name.name.as_str())
         .collect();

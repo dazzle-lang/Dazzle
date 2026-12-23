@@ -1217,7 +1217,7 @@ fn collect_ties(scope: &Scope<'_>, place: &Place, ty: &Ty, out: &mut Vec<Place>,
                     // characters are, are no memory of its own to name.
                     Some(None) => {
                         let item = ties::iterated(scope, ty);
-                        if item.map_or(true, |t| {
+                        if item.is_none_or(|t| {
                             points(&t)
                                 || contains_views(&t, scope.table)
                                 || body::moves_memory(&t, scope.table)

@@ -260,7 +260,7 @@ impl Body<'_, '_> {
         };
         let plain = |t: &Ty| *t == Ty::Str || string.is_some_and(|s| *t == Ty::plain(s));
         if let Some(text) = text.filter(|_| {
-            holes.iter().all(|h| h.spec.as_deref().map_or(true, str::is_empty))
+            holes.iter().all(|h| h.spec.as_deref().is_none_or(str::is_empty))
                 && writes.iter().all(|w| matches!(w, FormatWrite::Value))
                 && params.iter().all(|&p| plain(&value_ty(self, p)))
         }) {

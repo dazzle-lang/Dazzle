@@ -302,7 +302,7 @@ impl Records {
             let pieces_hold = m.foreign.is_some()
                 || (self.store_path().is_file() && self.lowered_path().is_file());
             // A module not placed was placed as it was last time.
-            let placed = c.placed.map_or(true, |p| p.contains(&m.id));
+            let placed = c.placed.is_none_or(|p| p.contains(&m.id));
             if record.source != source_hash(ws, map, files, m.id)
                 || !pieces_hold
                 || (placed && record.placement != facts.placement_of(m.id))
@@ -471,7 +471,7 @@ impl Records {
         // A module emitted again only because its instance bodies changed hands, or what its
         // callees' C says of them did, was not checked again: what it warned about is what it
         // warned about before.
-        let checked = analysis.finished.as_ref().map_or(true, |f| f.contains(&m));
+        let checked = analysis.finished.as_ref().is_none_or(|f| f.contains(&m));
         if checked {
             let own: HashSet<dz_span::FileId> =
                 analysis.files.get(&m).into_iter().flatten().map(|f| f.file).collect();
@@ -526,7 +526,7 @@ impl Records {
     ) -> HashSet<ModuleId> {
         let changed: HashSet<ModuleId> = facts
             .iter()
-            .filter(|(m, f)| self.by_name.get(&ws.module(*m).name).map_or(true, |r| r.facts != *f))
+            .filter(|(m, f)| self.by_name.get(&ws.module(*m).name).is_none_or(|r| r.facts != *f))
             .map(|(m, _)| *m)
             .collect();
         ws.modules()

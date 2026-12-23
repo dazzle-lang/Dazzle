@@ -271,7 +271,7 @@ fn parse_pc(text: &str, pc_dir: &Path) -> Pc {
         let eq = line.find('=');
         let colon = line.find(':');
         match (eq, colon) {
-            (Some(e), c) if c.map_or(true, |c| e < c) => {
+            (Some(e), c) if c.is_none_or(|c| e < c) => {
                 let name = line[..e].trim();
                 let mut value = expand(line[e + 1..].trim(), &vars);
                 if name == "prefix" && !value.contains(['"', '\'']) && !value.contains("\\ ") {

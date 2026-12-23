@@ -813,7 +813,7 @@ fn has_no_effect(e: &Expr) -> bool {
         | ExprKind::None
         | ExprKind::Path(_)
         | ExprKind::Closure(_) => true,
-        ExprKind::DotInfer { init, .. } => init.as_deref().map_or(true, fields),
+        ExprKind::DotInfer { init, .. } => init.as_deref().is_none_or(fields),
         ExprKind::DotLit(fs) | ExprKind::StructLit { fields: fs, .. } => fields(fs),
         ExprKind::ArrayLit(es) | ExprKind::Tuple(es) => es.iter().all(has_no_effect),
         ExprKind::Index { base, index } => has_no_effect(base) && has_no_effect(index),
@@ -822,8 +822,7 @@ fn has_no_effect(e: &Expr) -> bool {
         ExprKind::Unary { operand, .. } => has_no_effect(operand),
         ExprKind::Cast { expr, .. } | ExprKind::Ref { expr, .. } => has_no_effect(expr),
         ExprKind::Range { start, end, .. } => {
-            start.as_deref().map_or(true, has_no_effect)
-                && end.as_deref().map_or(true, has_no_effect)
+            start.as_deref().is_none_or(has_no_effect) && end.as_deref().is_none_or(has_no_effect)
         }
         _ => false,
     }

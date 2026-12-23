@@ -1296,7 +1296,7 @@ impl Reader<'_, '_> {
             .filter(|(_, imp)| {
                 imp.trait_ref.trait_sym == trait_sym
                     && imp.methods.contains_key(&name)
-                    && concrete.map_or(true, |t| table.impl_applies(imp, t).is_some())
+                    && concrete.is_none_or(|t| table.impl_applies(imp, t).is_some())
             })
             .map(|(i, _)| BodyOwner::ImplMethod { imp: i as u32, name: name.clone() })
             .collect();

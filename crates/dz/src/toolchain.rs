@@ -553,14 +553,14 @@ fn quoted(family: Family, arg: &str) -> String {
                 match c {
                     '\\' => slashes += 1,
                     '"' => {
-                        out.extend(std::iter::repeat('\\').take(slashes + 1));
+                        out.extend(std::iter::repeat_n('\\', slashes + 1));
                         slashes = 0;
                     }
                     _ => slashes = 0,
                 }
                 out.push(c);
             }
-            out.extend(std::iter::repeat('\\').take(slashes));
+            out.extend(std::iter::repeat_n('\\', slashes));
         }
     }
     out.push('"');
