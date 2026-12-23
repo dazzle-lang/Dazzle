@@ -58,8 +58,17 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                 Some(ItemSig::Const(t)) => t.clone(),
                 _ => Ty::Error,
             };
+            let before = cx.diags.len();
             let mut body = Body::new(cx, None, Ty::Void, BodyOwner::Const(sym), c.value.span);
             let checked = body.expr(&c.value, Some(&declared));
+            // `const LIMIT = limit()`: a value whose type only checking it finds, which is after
+            // every use of the constant needed it. It was an error no one was told of (T-0840).
+            if declared.is_error() && c.ty.is_none() && body.cx.diags.len() == before {
+                let ty = body.subst(&checked.ty).defaulted();
+                if !ty.is_wildcard() {
+                    const_needs_type(body.cx, c, &ty);
+                }
+            }
             if !declared.is_error() {
                 body.expect(&declared, &checked.ty, c.value.span);
                 // Converted in the constant's own function, as a field's default is.
@@ -481,6 +490,25 @@ fn check_owns_are_released(cx: &mut Ctx, sym: SymbolId) {
             "add a `drop()` that releases `{name}`, or remove `own` if {owner} does not \
              own this pointer (spec §6.5)"
         ),
+    );
+}
+
+/// `const NAME = value` whose value does not say its type by itself (spec §7.1).
+fn const_needs_type(cx: &mut Ctx, c: &dz_ast::ConstDecl, ty: &Ty) {
+    let (name, shown) = (&c.name.name, cx.name_of(ty));
+    let at = Span { start: c.name.span.end, end: c.name.span.end };
+    let edit = dz_diag::Edit { file: cx.file, span: at, text: format!(": {shown}") };
+    cx.diags.push(
+        dz_diag::Diagnostic::error(
+            codes::NO_CONTEXT_FOR_LITERAL,
+            format!("`{name}` needs its type written"),
+        )
+        .at(cx.file, c.name.span, "no type")
+        .with_help(format!(
+            "a constant takes its type from its value only where that is made of literals, `as` \
+             and other constants: write `const {name}: {shown} = …` (spec §7.1)"
+        ))
+        .with_suggestion("write its type", vec![edit]),
     );
 }
 

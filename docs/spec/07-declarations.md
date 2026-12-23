@@ -17,6 +17,10 @@ let _ = returns_something()   // explicitly discard
 
 - **A `let` without an initialiser needs a type**, and holds that type's default (§6.2):
   `let n: i32` is 0.
+- **A `const` takes its type from its value where that says it**: a value made of literals,
+  `as` and other constants, so `const MASK = 0xFF as u8` is a `u8` and `const N = 4` an `i32`.
+  Any other, a call or a struct's literal say, needs its type written, `const ORIGIN: Point =
+  Point{}` (`DZ0521`).
 - **A name may be shadowed in an inner scope, never in the same one** (`DZ0306`). A second
   `let b` in one block is far more often a slip than a new value, and nothing else would
   catch it.

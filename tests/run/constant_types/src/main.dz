@@ -1,0 +1,30 @@
+// A constant with no type written has the one its value says: its literals', an `as`'s, and those of
+// the constants it names (spec §7.1, T-0840).
+
+const BYTES = 5 as i64
+
+const LOW = -(3 as i8)
+
+const HALF = 2.5 as f32
+
+const FROM_ANOTHER = (BYTES + 1) as u8
+
+const SUM = BYTES + 1
+
+const MASK = ~1u32
+
+const TOP = (1u64 << 40) - 1
+
+fn wide(n: i64) -> i64 {
+    return n * 1000000000
+}
+
+fn byte(n: u8) -> u8 {
+    return n * 2
+}
+
+fn main() {
+    println!("{} {} {} {}", BYTES, LOW, HALF, FROM_ANOTHER)
+    println!("{} {} {}", wide(SUM), MASK, TOP)
+    println!("{}", byte(FROM_ANOTHER))
+}

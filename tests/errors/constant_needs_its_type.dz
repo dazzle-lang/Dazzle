@@ -1,0 +1,32 @@
+// expect: DZ0521, DZ0521, DZ0521, DZ0521
+//
+// A constant's type is its value's only where literals, `as` and other constants make the value;
+// any other writes it (spec §7.1, T-0840). It was accepted, and the program that used it was
+// refused by the C backend.
+
+enum Color {
+    Red
+    Blue
+}
+
+struct Point {
+    pub x: i32 = 1
+}
+
+fn limit() -> i32 {
+    return 3
+}
+
+const LIMIT = limit()
+
+const SIZES = [1, 2, 3]
+
+const FIRST = Color::Red
+
+const ORIGIN = Point{}
+
+const NAMED: Color = Color::Blue
+
+fn main() {
+    println!("{} {} {} {}", LIMIT, SIZES[0], FIRST == NAMED, ORIGIN.x)
+}

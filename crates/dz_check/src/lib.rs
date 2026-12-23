@@ -3245,8 +3245,17 @@ impl<'a> Ctx<'a> {
         self.consts.contains_key(&sym).then_some(sym)
     }
 
-    /// The type of an un-annotated constant's value (spec §2.5): what its literals and the
-    /// constants it names make it. An untyped literal stays untyped here so that `4 * N`
+    /// `t` as written in `file` of `module`, which need not be the one being read.
+    fn lower_type_in(&mut self, t: &Type, module: ModuleId, file: FileId) -> Ty {
+        let saved = (self.module, self.file);
+        (self.module, self.file) = (module, file);
+        let ty = self.lower_type(t);
+        (self.module, self.file) = saved;
+        ty
+    }
+
+    /// The type of an un-annotated constant's value (spec §2.5): what its literals, its casts
+    /// and the constants it names make it, or an error where those do not say. An untyped literal stays untyped here so that `4 * N`
     /// with a `u8` `N` is a `u8`, and is defaulted only at the very end.
     fn const_value_type(&mut self, e: &Expr, module: ModuleId, file: FileId, depth: u32) -> Ty {
         if depth > 64 {
@@ -3261,7 +3270,12 @@ impl<'a> Ctx<'a> {
             ExprKind::Unary { op: UnaryOp::Neg, operand } => {
                 self.const_value_type(operand, module, file, depth + 1)
             }
+            ExprKind::Unary { op: UnaryOp::BitNot, operand } => {
+                self.const_value_type(operand, module, file, depth + 1)
+            }
             ExprKind::Unary { op: UnaryOp::Not, .. } => Ty::Bool,
+            // `5 as i64` says its type itself, read where it is written (T-0840).
+            ExprKind::Cast { ty, .. } => self.lower_type_in(ty, module, file),
             ExprKind::Binary { op, lhs, rhs } => match op {
                 BinaryOp::Eq
                 | BinaryOp::Ne
@@ -3284,13 +3298,7 @@ impl<'a> Ctx<'a> {
                 };
                 match &decl.ty {
                     // An annotated constant is its annotation, lowered where it was written.
-                    Some(t) => {
-                        let saved = (self.module, self.file);
-                        (self.module, self.file) = (m, f);
-                        let ty = self.lower_type(t);
-                        (self.module, self.file) = saved;
-                        ty
-                    }
+                    Some(t) => self.lower_type_in(t, m, f),
                     None => self.const_value_type(&decl.value, m, f, depth + 1),
                 }
             }

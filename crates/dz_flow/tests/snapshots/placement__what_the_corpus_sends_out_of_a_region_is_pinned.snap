@@ -673,6 +673,8 @@ tests/run/value_shapes
   src/main.dz:326:19 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
   src/main.dz:327:20 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
   src/main.dz:352:61 String  heap: a field's default
+tests/run/view_places
+  src/main.dz:147:13 Rc<const &str>  heap: a `Weak` can outlive the scope
 tests/run/view_struct_ties
   src/main.dz:117:24 String  heap: passed to `e.lines().push`
   src/main.dz:118:24 String  heap: passed to `e.lines().push`
@@ -706,4 +708,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-244 programs, 34 importing C++ or fetching with git left out
+246 programs, 34 importing C++ or fetching with git left out
