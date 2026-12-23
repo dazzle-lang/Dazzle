@@ -473,6 +473,11 @@ pub fn build(
         // and would point at the user's line as if the C compiler had found a mistake in it.
         // GCC before 12 has no such warning and ignores the flag that turns it off.
         flags.push("-Wno-infinite-recursion".into());
+        // GCC notes that a C type aligned past 16 bytes, passed by value, is passed another way
+        // than GCC 4.6 passed it: nothing to do about in a program (T-0864).
+        if crate::build::is_gcc(&cc) {
+            flags.push("-Wno-psabi".into());
+        }
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());

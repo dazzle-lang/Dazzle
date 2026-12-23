@@ -449,9 +449,8 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M4 — Codegen + runtime shim + `dz run` (4 open)
+## M4 — Codegen + runtime shim + `dz run` (3 open)
 
-- **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 - **[T-0925](tasks/T-0925-field-whose-type-names-self-stops.md)** A field whose type names Self stops the C backend · bug, codegen

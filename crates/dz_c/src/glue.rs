@@ -596,7 +596,7 @@ impl<'a> Gen<'a> {
             // array's first element.
             Ty::Array { elem, .. } => {
                 let c = self.c_ty(t);
-                Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", zero_elem(elem)))])
+                Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", self.zero_elem(elem)))])
             }
             _ => {
                 let c = self.c_ty(t);
@@ -680,6 +680,22 @@ impl<'a> Gen<'a> {
             _ => self.heap_args(&name),
         };
         Some(Expr::call(name, at))
+    }
+
+    /// The initialiser that zeroes an array's element, as `default_value` braces it: `0` for
+    /// what C holds as a scalar, since clang and gcc warn of a brace around one (T-0864).
+    fn zero_elem(&self, t: &Ty) -> String {
+        let scalar = match t {
+            Ty::Array { elem, .. } => return format!("{{ {{ {} }} }}", self.zero_elem(elem)),
+            Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation) => return "&dz_loc_none".to_owned(),
+            Ty::Bool | Ty::Int(_) | Ty::Char | Ty::Float(_) => true,
+            Ty::RawCStr | Ty::CStr | Ty::ConstCStr | Ty::Fn { view: false, .. } => true,
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } => self.trait_object(t).is_none(),
+            Ty::Optional(inner) => self.niche(inner),
+            Ty::Named { sym, .. } => self.is_enum(*sym),
+            _ => false,
+        };
+        if scalar { "0" } else { "{ 0 }" }.to_owned()
     }
 
     /// Whether every byte of a `t` at its default is zero.
@@ -1606,18 +1622,5 @@ fn is_zero(d: &Expr) -> bool {
             _ => false,
         },
         _ => d.text() == "0",
-    }
-}
-
-/// The initialiser that zeroes an array's element, as `Gen::default_value` braces it.
-fn zero_elem(t: &Ty) -> String {
-    match t {
-        Ty::Array { elem, .. } => format!("{{ {{ {} }} }}", zero_elem(elem)),
-        Ty::Bool | Ty::Int(_) | Ty::Char | Ty::Float(_) => "0".to_owned(),
-        Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr => {
-            "0".to_owned()
-        }
-        Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation) => "&dz_loc_none".to_owned(),
-        _ => "{ 0 }".to_owned(),
     }
 }

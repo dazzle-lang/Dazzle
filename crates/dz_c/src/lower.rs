@@ -560,7 +560,7 @@ fn wrap_exits(stmts: &mut Vec<Stmt>, enter: Vec<Stmt>, exit: &str, temp: &str, r
         match stmts.last() {
             Some(Stmt::Return(_)) => true,
             Some(Stmt::Block(b)) => ends(b),
-            Some(Stmt::Expr(Expr::Raw(r))) => r == "dz_unreachable()",
+            Some(Stmt::Expr(e)) => e.is_unreachable(),
             _ => false,
         }
     }
@@ -1271,7 +1271,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // Its last statement may be a call C does not know never returns (a formatted
         // panic's), and gcc and clang warn that a `noreturn` function might.
         if never {
-            self.push(Stmt::Expr(Expr::raw("dz_unreachable()")));
+            self.push(Stmt::Expr(Expr::unreachable()));
         }
         self.scopes.pop();
 
@@ -1516,7 +1516,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             matches!(s, Stmt::Switch { default: None, closed: false, .. })
                         });
                         if !void && matches!(dest, Dest::Return) && open_switch {
-                            self.push(Stmt::Expr(Expr::call("dz_unreachable", vec![])));
+                            self.push(Stmt::Expr(Expr::unreachable()));
                         }
                         return;
                     }
@@ -1539,7 +1539,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         {
             // The checker proved every path returns (spec §6.8), as a `switch` whose every
             // arm does; C cannot see it.
-            self.push(Stmt::Expr(Expr::call("dz_unreachable", vec![])));
+            self.push(Stmt::Expr(Expr::unreachable()));
         }
     }
 

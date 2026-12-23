@@ -41,6 +41,17 @@ impl Expr {
         Expr::Raw(s.into())
     }
 
+    /// What stands where the compiler knows nothing comes. Written here alone, as what ends a
+    /// body is told by it: a second spelling had a frame unlinked after it, which gcc took for
+    /// a way to the end of the function (T-0864).
+    pub fn unreachable() -> Expr {
+        Expr::raw("dz_unreachable()")
+    }
+
+    pub fn is_unreachable(&self) -> bool {
+        matches!(self, Expr::Raw(r) if r == "dz_unreachable()")
+    }
+
     pub fn call(name: impl Into<String>, args: Vec<Expr>) -> Expr {
         Expr::Call(name.into(), args)
     }
@@ -327,7 +338,7 @@ fn leaves(stmts: &[Stmt]) -> bool {
     match stmts.last() {
         Some(Stmt::Block(b)) => leaves(b),
         Some(Stmt::If { then, els, .. }) => leaves(then) && leaves(els),
-        Some(Stmt::Expr(Expr::Raw(r))) => r == "dz_unreachable()",
+        Some(Stmt::Expr(e)) => e.is_unreachable(),
         Some(Stmt::Return(_) | Stmt::Goto(_) | Stmt::Break | Stmt::Continue) => true,
         _ => false,
     }

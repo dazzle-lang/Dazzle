@@ -1,0 +1,37 @@
+// An array at its default, of every kind of element (spec §7.1): each is written so that no C
+// compiler warns of the braces, which one kind too many or too few of does (T-0864).
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+enum Tile {
+    Empty
+    Wall
+}
+
+struct Grid {
+    pub cells:   [16]Tile
+    pub deep:    [2][3]Tile
+    pub numbers: [3][4]i32
+    pub maybe:   [2]Tile?
+    pub calls:   [2](fn(i32) -> i32)?
+    pub shapes:  [2]^Shape
+    pub at:      [2]^i32
+    pub pairs:   [2](i32, Tile)
+}
+
+fn main() {
+    let g = Grid{}
+    println!("{} {} {}", g.cells[15] == .Empty, g.deep[1][2] == .Empty, g.numbers[2][3])
+    println!("{} {} {} {}", g.maybe[1] == none, g.calls[1] == none, g.at[1] == null, g.pairs[1].1 == .Empty)
+
+    let mut tiles: [4]Tile
+    tiles[1] = .Wall
+    println!("{} {}", tiles[1] as i32, tiles[3] as i32)
+    unsafe {
+        let texts: [2]&str
+        let names: [2](&cstr)?
+        println!("{} {}", texts[1].byte_len, names[1] == none)
+    }
+}
