@@ -13,11 +13,12 @@
 //! What a summary counts: a site placement sent to the heap (its reason is the error's), a
 //! copy built on the heap, an allocation through `Allocators::Global` or another allocator
 //! this cannot follow, a call to C's `malloc` and its kin, a call through a function value,
-//! and a `drop` that does any of these. What it leaves out: a path that panics (the program
+//! and a `drop` that does any of these. What runs with no call written, a `for`'s iterator, a
+//! default, a copy's `clone`, is [`crate::implicit`]'s list (T-0959). What it leaves out: a path that panics (the program
 //! is ending), freeing, and what C and C++ code allocate inside themselves, which the
 //! compiler cannot see; the attribute's documentation says so.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use dz_check::{ItemSig, TypeTable};
 use dz_diag::{codes, Diagnostic, Diagnostics};
@@ -26,6 +27,8 @@ use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, Hir, LocalId
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{FileId, Span};
 
+use crate::drop_points::DropPoints;
+use crate::implicit::{self, default_of, Built, Defaults};
 use crate::placement::{callee_owner, keeps_allocator, placed_copy, Decision, Placements};
 
 /// The C library's allocating functions: a call to one is the heap.
@@ -52,6 +55,8 @@ struct Summary {
     result: bool,
     through: BTreeSet<usize>,
     calls: BTreeSet<usize>,
+    /// Its parameters whose default allocates on the heap, for a call that leaves one out.
+    defaults: BTreeMap<usize, Why>,
 }
 
 /// The functions a function value may be: bodies known by name, and the body's own
@@ -94,6 +99,9 @@ struct Edge {
     args: Vec<Option<Root>>,
     /// For each argument that is a function value, what it may be.
     fns: Vec<Option<FnTargets>>,
+    /// The parameters left to their default from among the arguments given; so is every one
+    /// past them.
+    omitted: Vec<usize>,
     /// The call is a site placement decided, so an allocator it leaves out is the one
     /// placement passes, not the parameter's default.
     placed: bool,
@@ -111,6 +119,8 @@ struct Facts {
     /// Its function-valued parameters it calls, and where.
     calls: Vec<(usize, Span)>,
     edges: Vec<Edge>,
+    /// The same of each parameter's default, by the parameter.
+    defaults: Vec<(usize, Facts)>,
 }
 
 /// Whether any function or method is `#[no_heap]`: only then does [`check`] need placing.
@@ -304,7 +314,13 @@ fn summarise(
         result: f.result,
         through: f.through.iter().map(|(i, _)| *i).collect(),
         calls: f.calls.iter().map(|(i, _)| *i).collect(),
+        defaults: BTreeMap::new(),
     };
+    for (i, d) in &f.defaults {
+        if let Some(why) = summarise(d, sums, hir, table).heap {
+            s.defaults.insert(*i, why);
+        }
+    }
     for e in &f.edges {
         let effect = edge_effect(e, sums, hir, table, f.file);
         if s.heap.is_none() {
@@ -348,6 +364,10 @@ fn edge_effect(
         let Some(s) = sums.get(t) else { continue };
         if heap.is_none() {
             heap = s.heap.clone();
+        }
+        let left_out = |i: &usize| *i >= e.args.len() || e.omitted.contains(i);
+        if heap.is_none() {
+            heap = s.defaults.iter().find(|(i, _)| left_out(i)).map(|(_, why)| why.clone());
         }
         let Some(callee) = hir.find(t) else { continue };
         if s.result {
@@ -459,14 +479,6 @@ struct Cx<'a> {
     builds: std::cell::RefCell<HashMap<BodyOwner, Vec<u32>>>,
 }
 
-/// What building a type at its default runs (spec §6.2): its constructor that takes no
-/// arguments, or each field's default, and for a type parameter, whatever its type says.
-#[derive(Default)]
-struct Built {
-    bodies: Vec<BodyOwner>,
-    params: Vec<u32>,
-}
-
 /// One body being read: what each local is bound from, and which expressions are live.
 struct Reader<'a, 'b> {
     cx: &'b Cx<'a>,
@@ -492,7 +504,7 @@ impl<'a> Cx<'a> {
             }
             let Some(body) = self.hir.find(&owner) else { continue };
             let f = self.facts(body);
-            for e in &f.edges {
+            for e in f.edges.iter().chain(f.defaults.iter().flat_map(|(_, d)| &d.edges)) {
                 if let Ok(targets) = &e.targets {
                     todo.extend(targets.iter().filter(|t| !facts.contains_key(*t)).cloned());
                 }
@@ -506,108 +518,12 @@ impl<'a> Cx<'a> {
         (facts, order)
     }
 
-    /// What building a `ty` at its default runs, as the backend builds it.
-    fn built(&self, ty: &Ty, out: &mut Built, depth: usize) {
-        // A type cannot hold itself inline; the bound only keeps a mistake from looping.
-        if depth > 32 {
-            return;
-        }
-        match ty {
-            Ty::Param(p) => out.params.push(p.id),
-            Ty::Array { elem, .. } => self.built(elem, out, depth + 1),
-            Ty::Tuple(parts) => parts.iter().for_each(|p| self.built(p, out, depth + 1)),
-            Ty::Named { sym, args } => match self.table.get(*sym) {
-                Some(ItemSig::Struct(s)) => {
-                    let symbol = self.res.symbol(*sym);
-                    let std = symbol.module == self.res.prelude;
-                    if std && matches!(&*symbol.name, "Box" | "Rc" | "Weak") {
-                        return;
-                    }
-                    if let Some(index) = s.ctors.iter().position(|c| c.required() == 0) {
-                        // `std`'s containers start empty, with no memory (`made_empty`).
-                        if std {
-                            return;
-                        }
-                        out.bodies.push(BodyOwner::Ctor { owner: *sym, index });
-                        return;
-                    }
-                    for index in 0..s.fields.len() {
-                        self.field_built(*sym, args, index, out, depth + 1);
-                    }
-                }
-                Some(ItemSig::Union { variants, .. }) => {
-                    let Some(v) = variants.first() else { return };
-                    if let Some(c) = v.carries {
-                        self.built(&Ty::plain(c), out, depth + 1);
-                    }
-                    for index in 0..v.fields.len() {
-                        self.payload_built(*sym, args, 0, index, out, depth + 1);
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-
-    /// The same for field `index` of a literal of `sym` that leaves it out. Whether it is
-    /// built where the literal is placed: not one with no default of its own, which the backend
-    /// builds by its type.
-    fn field_built(
-        &self,
-        sym: SymbolId,
-        args: &[Ty],
-        index: usize,
-        out: &mut Built,
-        depth: usize,
-    ) -> bool {
-        let Some(s) = self.table.struct_sig(sym) else { return false };
-        let Some(f) = s.fields.get(index) else { return false };
-        let owner = BodyOwner::FieldDefault { owner: f.declared_in.unwrap_or(sym), index };
-        if self.hir.find(&owner).is_some() {
-            out.bodies.push(owner);
-            return true;
-        }
-        if let Some(t) = self.table.field_types(sym, args, &s.fields).get(index) {
-            self.built(t, out, depth);
-        }
-        false
-    }
-
-    /// The same for a payload field a variant's literal leaves out.
-    fn payload_built(
-        &self,
-        sym: SymbolId,
-        args: &[Ty],
-        variant: usize,
-        index: usize,
-        out: &mut Built,
-        depth: usize,
-    ) -> bool {
-        let owner = BodyOwner::PayloadDefault { owner: sym, variant, index };
-        if self.hir.find(&owner).is_some() {
-            out.bodies.push(owner);
-            return true;
-        }
-        let Some(ItemSig::Union { variants, .. }) = self.table.get(sym) else { return false };
-        let Some(v) = variants.get(variant) else { return false };
-        if let Some(t) = self.table.payload_types(sym, args, v).get(index) {
-            self.built(t, out, depth);
-        }
-        false
-    }
-
-    /// The type an expression is built at its default as: `let x: T`, and what a container
-    /// constructs in memory of its own.
-    fn default_of<'b>(&self, body: &'b Body, e: ExprId) -> Option<&'b Ty> {
-        let node = body.expr(e);
-        match &node.kind {
-            hir::ExprKind::Defaults => Some(&node.ty),
-            hir::ExprKind::Builtin { name, args } if name == "construct" && args.len() == 1 => {
-                Some(body.ty(args[0]))
-            }
-            _ => None,
-        }
+    /// What defaults `find` says are built.
+    fn defaults(&self, find: impl FnOnce(&Defaults<'_>, &mut Built)) -> Built {
+        let has = |o: &BodyOwner| self.hir.find(o).is_some();
+        let mut out = Built::default();
+        find(&Defaults { table: self.table, res: self.res, has: &has }, &mut out);
+        out
     }
 
     /// The type parameters of `owner` it builds at their default.
@@ -620,12 +536,12 @@ impl<'a> Cx<'a> {
         let mut out = Built::default();
         if let Some(body) = self.hir.find(owner) {
             for i in 0..body.exprs.len() as u32 {
-                if let Some(t) = self.default_of(body, ExprId(i)) {
-                    self.built(t, &mut out, 0);
+                if let Some(t) = default_of(body, ExprId(i)) {
+                    out.params.extend(self.defaults(|d, b| d.built(t, b, 0)).params);
                 }
                 if let hir::ExprKind::Call { callee, .. } = &body.expr(ExprId(i)).kind {
                     for t in self.built_in_call(body, callee) {
-                        self.built(&t, &mut out, 0);
+                        out.params.extend(self.defaults(|d, b| d.built(&t, b, 0)).params);
                     }
                 }
             }
@@ -681,12 +597,12 @@ impl<'a> Cx<'a> {
             .body(&body.owner)
             .map(|p| p.sites.iter().map(|s| (s.call, &s.decision)).collect())
             .unwrap_or_default();
-        let mut r = Reader {
+        let reader = || Reader {
             cx: self,
             body,
             sources: HashMap::new(),
             roots: Default::default(),
-            sites,
+            sites: HashMap::clone(&sites),
             facts: Facts {
                 file: body.file,
                 direct: Vec::new(),
@@ -694,13 +610,36 @@ impl<'a> Cx<'a> {
                 through: Vec::new(),
                 calls: Vec::new(),
                 edges: Vec::new(),
+                defaults: Vec::new(),
             },
             by_value: Vec::new(),
         };
+        let mut r = reader();
         r.bind(body.root);
+        // The default of each field a constructor builds before its own statements.
+        if let BodyOwner::Ctor { owner, .. } = &body.owner {
+            let built = self.defaults(|d, b| d.at_ctor(*owner, b));
+            let at = body.block(body.root).span;
+            r.implicit(at, "the default of a field".to_owned(), built.bodies, Root::default());
+            // Each is built where the value is, which its caller places.
+            r.facts.edges.iter_mut().for_each(|e| e.in_result = true);
+        }
         r.block(body.root, false);
         r.copies();
         r.drops();
+        // A default is the caller's to run, where it leaves the argument out. One that only
+        // names an allocator is what placement passes in its place.
+        for (i, d) in body.param_defaults.iter().enumerate() {
+            let Some(d) = *d else { continue };
+            if self.allocator.is_some_and(|a| body.ty(d).peeled().named() == Some(a)) {
+                continue;
+            }
+            let mut read = reader();
+            read.by_value.push(d);
+            read.expr(d);
+            read.copies();
+            r.facts.defaults.push((i, read.facts));
+        }
         r.facts
     }
 }
@@ -727,6 +666,7 @@ impl Reader<'_, '_> {
             recv: Some(recv),
             args: Vec::new(),
             fns: Vec::new(),
+            omitted: Vec::new(),
             placed: site.is_some(),
             in_result: matches!(site, Some(Decision::Result { .. })),
         });
@@ -748,22 +688,22 @@ impl Reader<'_, '_> {
             if given.is_some() {
                 continue;
             }
-            let mut built = Built::default();
+            let mut placed = false;
             let cx = self.cx;
-            let (placed, field) = match variant {
-                None => (
-                    cx.field_built(sym, &args, index, &mut built, 0),
-                    cx.table.struct_sig(sym).and_then(|s| s.fields.get(index)),
-                ),
-                Some(v) => (
-                    cx.payload_built(sym, &args, v, index, &mut built, 0),
-                    match cx.table.get(sym) {
-                        Some(ItemSig::Union { variants, .. }) => {
-                            variants.get(v).and_then(|v| v.fields.get(index))
-                        }
-                        _ => None,
-                    },
-                ),
+            let built = cx.defaults(|d, b| {
+                placed = match variant {
+                    None => d.field(sym, &args, index, b, 0),
+                    Some(v) => d.payload(sym, &args, v, index, b, 0),
+                }
+            });
+            let field = match variant {
+                None => cx.table.struct_sig(sym).and_then(|s| s.fields.get(index)),
+                Some(v) => match cx.table.get(sym) {
+                    Some(ItemSig::Union { variants, .. }) => {
+                        variants.get(v).and_then(|v| v.fields.get(index))
+                    }
+                    _ => None,
+                },
             };
             let name = field.map_or_else(|| "…".to_owned(), |f| f.name.clone());
             self.build(span, format!("the default of `{name}`"), built, Some(e), placed);
@@ -1011,8 +951,7 @@ impl Reader<'_, '_> {
                 (None, Some(l)) => {
                     let local = self.body.local(l);
                     let (at, name) = (local.span, format!("the default of `{}`", local.name));
-                    let mut built = Built::default();
-                    self.cx.built(&local.ty, &mut built, 0);
+                    let built = self.cx.defaults(|d, b| d.at_stmt(self.body, s, b));
                     self.build(at, name, built, None, false);
                 }
                 (None, None) => {}
@@ -1040,6 +979,14 @@ impl Reader<'_, '_> {
             }
             hir::StmtKind::For { subject, body, .. } => {
                 self.expr(subject);
+                if let Some((ty, names)) = implicit::loop_methods(self.body, s) {
+                    let ty = ty.clone();
+                    let recv = self.root(subject);
+                    let at = self.body.expr(subject).span;
+                    for name in names {
+                        self.method_of(at, &ty, name, recv.clone());
+                    }
+                }
                 self.block(body, false);
             }
             hir::StmtKind::Defer(inner) => self.stmt(inner, false),
@@ -1069,12 +1016,14 @@ impl Reader<'_, '_> {
         if !called && matches!(self.sites.get(&e), Some(Decision::Result { .. })) {
             self.facts.result = true;
         }
-        if let Some(t) = self.cx.default_of(self.body, e) {
-            let mut built = Built::default();
-            self.cx.built(t, &mut built, 0);
+        if let Some(t) = default_of(self.body, e) {
+            let built = self.cx.defaults(|d, b| d.built(t, b, 0));
             self.build(node.span, "this default".to_owned(), built, Some(e), true);
         }
         self.omitted(e, &kind);
+        if self.body.is_clone(e) {
+            self.clones(e);
+        }
         match &kind {
             hir::ExprKind::Call { callee, args } => self.call(e, callee, args),
             hir::ExprKind::Builtin { name, args } if name.starts_with("assert") => {
@@ -1190,15 +1139,16 @@ impl Reader<'_, '_> {
                 })
                 .collect(),
             fns,
+            omitted: (0..args.len())
+                .filter(|i| matches!(self.body.expr(args[*i]).kind, hir::ExprKind::DefaultArg(_)))
+                .collect(),
             placed: self.sites.contains_key(&e),
             in_result: matches!(self.sites.get(&e), Some(Decision::Result { .. })),
         };
         self.facts.edges.push(edge);
         // What it builds at the types it is given, which its own body does not know.
-        let mut built = Built::default();
-        for t in self.cx.built_in_call(self.body, callee) {
-            self.cx.built(&t, &mut built, 0);
-        }
+        let types = self.cx.built_in_call(self.body, callee);
+        let built = self.cx.defaults(|d, b| types.iter().for_each(|t| d.built(t, b, 0)));
         if !built.bodies.is_empty() {
             let name = format!("a default `{name}` builds");
             self.build(span, name, built, None, false);
@@ -1243,6 +1193,107 @@ impl Reader<'_, '_> {
         }
     }
 
+    /// A call of `targets` the compiler makes at `at`, on a value from `recv`.
+    fn implicit(&mut self, at: Span, name: String, targets: Vec<BodyOwner>, recv: Root) {
+        if targets.is_empty() {
+            return;
+        }
+        self.facts.edges.push(Edge {
+            at,
+            name,
+            targets: Ok(targets),
+            recv: Some(recv),
+            args: Vec::new(),
+            fns: Vec::new(),
+            omitted: Vec::new(),
+            placed: true,
+            in_result: false,
+        });
+    }
+
+    /// The same of a trait's method `name`, on a value of type `ty`.
+    fn method_of(&mut self, at: Span, ty: &Ty, name: &str, recv: Root) {
+        let Some(owner) = ["Iterate", "ParallelIterate"].iter().find_map(|t| {
+            let t = self.cx.table.prelude_trait_named(t)?;
+            matches!(self.cx.table.get(t), Some(ItemSig::Trait(sig))
+                if sig.methods.contains_key(name))
+            .then_some(t)
+        }) else {
+            return;
+        };
+        let targets = self.implementing(owner, name, Some(ty));
+        self.implicit(at, format!("the loop's `{name}`"), targets, recv);
+    }
+
+    /// What `x.clone()` runs of the program's where no call says so: the `clone` of what an
+    /// array, a tuple or a struct with none of its own holds.
+    fn clones(&mut self, e: ExprId) {
+        let node = self.body.expr(e);
+        let mut found = Vec::new();
+        self.held_with(&node.ty.clone(), "clone", &mut found, &mut Vec::new());
+        self.implicit(
+            node.span,
+            "the `clone` of what this holds".to_owned(),
+            found,
+            Root::default(),
+        );
+    }
+
+    /// The bodies `name` runs on a value of type `ty` and what it holds, down to each type that
+    /// has one of its own.
+    fn held_with(&self, ty: &Ty, name: &str, out: &mut Vec<BodyOwner>, seen: &mut Vec<Ty>) {
+        let (sym, args) = match ty {
+            Ty::Ref { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
+                return self.held_with(inner, name, out, seen)
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } => {
+                return self.held_with(elem, name, out, seen)
+            }
+            Ty::Tuple(parts) => {
+                return parts.iter().for_each(|p| self.held_with(p, name, out, seen))
+            }
+            Ty::Named { sym, args } => (sym, args),
+            _ => return,
+        };
+        if seen.contains(ty) || seen.len() > 8 {
+            return;
+        }
+        seen.push(ty.clone());
+        let prelude = self.cx.res.symbol(*sym).module == self.cx.res.prelude;
+        let copy = BodyOwner::Copy(*sym);
+        if name == "clone" && self.cx.hir.find(&copy).is_some() {
+            if !prelude {
+                out.push(copy);
+            }
+            return;
+        }
+        let table = self.cx.table;
+        let own = table.impls().iter().enumerate().find(|(_, imp)| {
+            imp.methods.contains_key(name)
+                && imp.self_ty.named() == Some(*sym)
+                && table.impl_applies(imp, ty).is_some()
+        });
+        if let (Some((i, _)), false) = (own, prelude) {
+            out.push(BodyOwner::ImplMethod { imp: i as u32, name: name.to_owned() });
+            return;
+        }
+        if prelude {
+            return args.iter().for_each(|a| self.held_with(a, name, out, seen));
+        }
+        if let Some(s) = table.struct_sig(*sym) {
+            for f in table.field_types(*sym, args, &s.fields) {
+                self.held_with(&f, name, out, seen);
+            }
+        }
+        if let Some(ItemSig::Union { variants, .. }) = table.get(*sym) {
+            for v in variants {
+                for f in table.payload_types(*sym, args, v) {
+                    self.held_with(&f, name, out, seen);
+                }
+            }
+        }
+    }
+
     /// The bodies a call may run: the callee's own, or for a trait's method, every
     /// implementation that may be the one, and for a `virtual` method every override.
     fn targets(&self, callee: &Callee) -> Result<Vec<BodyOwner>, String> {
@@ -1282,9 +1333,20 @@ impl Reader<'_, '_> {
             }
             _ => return Ok(vec![owner]),
         };
+        Ok(self.implementing(trait_sym, &name, self_ty.as_ref()))
+    }
+
+    /// The bodies of `trait_sym`'s method `name`, on a value of type `self_ty`.
+    fn implementing(
+        &self,
+        trait_sym: SymbolId,
+        name: &str,
+        self_ty: Option<&Ty>,
+    ) -> Vec<BodyOwner> {
+        let (table, res) = (self.cx.table, self.cx.res);
         // A concrete receiver runs the implementations that apply to it; a type parameter
         // or a trait object any of them.
-        let concrete = self_ty.as_ref().filter(|t| match t {
+        let concrete = self_ty.filter(|t| match t {
             Ty::Param(_) => false,
             Ty::Named { sym, .. } => res.symbol(*sym).kind != dz_resolve::SymbolKind::Trait,
             _ => true,
@@ -1295,13 +1357,13 @@ impl Reader<'_, '_> {
             .enumerate()
             .filter(|(_, imp)| {
                 imp.trait_ref.trait_sym == trait_sym
-                    && imp.methods.contains_key(&name)
+                    && imp.methods.contains_key(name)
                     && concrete.is_none_or(|t| table.impl_applies(imp, t).is_some())
             })
-            .map(|(i, _)| BodyOwner::ImplMethod { imp: i as u32, name: name.clone() })
+            .map(|(i, _)| BodyOwner::ImplMethod { imp: i as u32, name: name.to_owned() })
             .collect();
-        out.push(BodyOwner::TraitDefaults { owner: trait_sym, name });
-        Ok(out)
+        out.push(BodyOwner::TraitDefaults { owner: trait_sym, name: name.to_owned() });
+        out
     }
 
     /// A copy taken by value that placement did not place is built on the heap.
@@ -1323,37 +1385,42 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// A `drop` the body runs, for each local it owns: one that allocates counts.
+    /// Each `drop` the body runs ([`DropPoints`]): one that allocates counts.
     fn drops(&mut self) {
-        let mut owned: Vec<LocalId> = self.sources.keys().copied().collect();
-        owned.sort_by_key(|l| l.0);
-        for l in owned {
+        let points = DropPoints::of(self.body, self.cx.table);
+        let mut locals: Vec<LocalId> = points.locals.iter().copied().collect();
+        locals.sort_by_key(|l| l.0);
+        for l in locals {
             let local = self.body.local(l);
-            if matches!(local.ty, Ty::Ref { .. } | Ty::Ptr { .. }) {
-                continue;
-            }
-            let mut found = Vec::new();
-            self.drops_of(&local.ty.clone(), &mut found, &mut Vec::new());
-            if found.is_empty() {
-                continue;
-            }
-            let recv = Some(self.local_root(l));
-            self.facts.edges.push(Edge {
-                at: local.span,
-                name: format!("the drop of `{}`", local.name),
-                targets: Ok(found),
-                recv,
-                args: Vec::new(),
-                fns: Vec::new(),
-                placed: true,
-                in_result: false,
-            });
+            let name = format!("the drop of `{}`", local.name);
+            self.drop_at(local.span, name, &local.ty, self.local_root(l));
         }
+        let mut replaced: Vec<(&StmtId, &Ty)> = points.replaced.iter().collect();
+        replaced.sort_by_key(|(s, _)| s.0);
+        for (s, ty) in replaced {
+            let hir::StmtKind::Assign { target, .. } = self.body.stmt(*s).kind else { continue };
+            let name = "the drop of what this replaces".to_owned();
+            self.drop_at(self.body.expr(target).span, name, ty, self.root(target));
+        }
+        let mut after: Vec<(&ExprId, &Vec<Ty>)> = points.after.iter().collect();
+        after.sort_by_key(|(e, _)| e.0);
+        for (e, tys) in after {
+            for ty in tys {
+                let name = "the drop of what this makes".to_owned();
+                self.drop_at(self.body.expr(*e).span, name, ty, Root::default());
+            }
+        }
+    }
+
+    fn drop_at(&mut self, at: Span, name: String, ty: &Ty, recv: Root) {
+        let mut found = Vec::new();
+        self.drops_of(ty, &mut found, &mut Vec::new());
+        self.implicit(at, name, found, recv);
     }
 
     fn drops_of(&self, ty: &Ty, out: &mut Vec<BodyOwner>, seen: &mut Vec<Ty>) {
         let (sym, args) = match ty {
-            Ty::Array { elem: inner, .. } | Ty::Optional(inner) => {
+            Ty::Array { elem: inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
                 return self.drops_of(inner, out, seen);
             }
             Ty::Tuple(parts) => return parts.iter().for_each(|p| self.drops_of(p, out, seen)),

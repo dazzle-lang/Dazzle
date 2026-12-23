@@ -1,0 +1,150 @@
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+// expect: DZ0437
+//
+// T-0959: `#[no_heap]` counts what runs with no call written (spec §14.6): a loop's iterator, a
+// `drop`, the `clone` of an array's elements, a default.
+
+static KEEP: Mutex<List<i32>> = Mutex<List<i32>>(List<i32>())
+
+fn grow() -> i32 {
+    let mut held = KEEP.lock()
+    let xs = held.get_mut()
+    xs.push(1)
+    return xs[0]
+}
+
+struct Steps {
+    pub k: i32
+}
+
+impl Iterate for Steps {
+    type Item = i32
+
+    fn valid(&self) -> bool {
+        return k < 3
+    }
+
+    fn get(&mut self) -> i32 {
+        return k
+    }
+
+    fn advance(&mut self) {
+        k += grow()
+    }
+}
+
+struct Loud {
+    pub k: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        grow()
+    }
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, o: &Loud) {
+        k = o.k + grow()
+    }
+}
+
+struct Copied {
+    pub k: i32
+}
+
+impl Clone for Copied {
+    fn clone(&mut self, o: &Copied) {
+        k = o.k + grow()
+    }
+}
+
+struct Counted {
+    pub k: i32 = grow()
+    pub j: i32
+
+    pub Counted(j: i32) {
+        self.j = j
+    }
+}
+
+#[no_heap]
+fn stepped(s: Steps) -> i32 {
+    let mut n = 0
+    for i in s {
+        n += i
+    }
+    return n
+}
+
+#[no_heap]
+fn a_parameter_dropped(l: Loud) -> i32 {
+    return l.k
+}
+
+#[no_heap]
+fn an_old_value_dropped(l: &mut Loud) -> i32 kills l {
+    l = Loud{ k: 2 }
+    return 1
+}
+
+#[no_heap]
+fn a_result_dropped(l: &mut Loud) -> i32 kills l {
+    replace(&mut l, Loud{ k: 2 })
+    return 1
+}
+
+#[no_heap]
+fn an_array_copied(cs: &[2]Copied) -> i32 {
+    let mine = cs.clone()
+    return mine[0].k
+}
+
+fn defaulted(k: i32 = grow()) -> i32 {
+    return k
+}
+
+fn defaulted_first(k: i32 = grow(), j: i32 = 2) -> i32 {
+    return k + j
+}
+
+#[no_heap]
+fn an_argument_left_out() -> i32 {
+    return defaulted()
+}
+
+#[no_heap]
+fn an_argument_left_out_before_one_given() -> i32 {
+    return defaulted_first(j: 1)
+}
+
+#[no_heap]
+fn a_field_a_constructor_leaves() -> i32 {
+    let c = Counted(2)
+    return c.j
+}
+
+#[no_heap]
+fn an_ignored_result_dropped() -> i32 {
+    loud() or ignore
+    return 1
+}
+
+fn loud() !-> Loud {
+    return Loud{ k: 1 }
+}
+
+// Given, a default is not run.
+#[no_heap]
+fn an_argument_given() -> i32 {
+    return defaulted(2) + defaulted_first(1)
+}
+
+fn main() {}
