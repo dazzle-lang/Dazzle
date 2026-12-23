@@ -200,8 +200,8 @@ int32_t engine__max__i32(int32_t a, int32_t b);
 - **A method's own type parameters, and each pack** (§8.7), make instances the same way.
 - **Instantiation that never ends is an error** (`DZ0536`): a generic that instantiates itself
   with an ever larger type, `nest<Wrap<T>>` inside `nest<T>`, is stopped once its type
-  arguments nest past a fixed depth (32 in `dz`), with the error at the call that asks for the
-  deeper instance.
+  arguments nest past a fixed depth (32 in `dz`), or are made of more than a fixed number of
+  types (512), with the error at the call that asks for the larger instance.
   Because Dazzle makes the instances, the error names Dazzle code.
 
 ## 8.5 Associated types

@@ -38,13 +38,16 @@ where
     let out: Mutex<Vec<R>> = Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..limit.min(items.len().max(1)) {
-            s.spawn(|| {
+            let work = || {
                 while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
                     if let Some(r) = f(item) {
                         out.lock().unwrap().push(r);
                     }
                 }
-            });
+            };
+            // As large as the stack `dz` gives every command: a debug build's frames for the
+            // corpus's deepest program are more than a thread's usual 2 MiB (T-0844).
+            std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(s, work).unwrap();
         }
     });
     out.into_inner().unwrap()

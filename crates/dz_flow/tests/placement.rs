@@ -167,7 +167,15 @@ fn scratch() -> PathBuf {
     ))
 }
 
-/// The whole pipeline over `source`, which must check clean.
+/// `work` on a stack as large as the command gives itself: a test thread's 2 MiB is too little in
+/// a debug build for the corpus's deepest program (`tests/run/nested_calls`).
+fn on_a_large_stack(work: fn()) {
+    let ran = std::thread::Builder::new().stack_size(64 << 20).spawn(work).unwrap().join();
+    if let Err(e) = ran {
+        std::panic::resume_unwind(e);
+    }
+}
+
 fn analyse(source: &str) -> Analysis {
     let dir = scratch();
     std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -2305,6 +2313,10 @@ const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger"];
 /// proposer placed; if it does, one of the two is wrong, but for [`CHECK_REFUSES`].
 #[test]
 fn the_region_check_refuses_nothing_the_proposer_places_in_the_corpus() {
+    on_a_large_stack(refuses_nothing_in_the_corpus);
+}
+
+fn refuses_nothing_in_the_corpus() {
     let root = corpus_root();
     let mut dirs = Vec::new();
     for sub in ["examples", "tests/run", "tests/bench_programs"] {
@@ -2387,6 +2399,10 @@ fn the_region_check_refuses_nothing_the_proposer_places_in_the_corpus() {
 /// Every other program must check clean, so none drops out of the snapshot unseen.
 #[test]
 fn what_the_corpus_sends_out_of_a_region_is_pinned() {
+    on_a_large_stack(corpus_heap_is_pinned);
+}
+
+fn corpus_heap_is_pinned() {
     let root = corpus_root();
     let mut dirs = Vec::new();
     for sub in ["examples", "tests/run", "tests/bench_programs"] {
@@ -2453,7 +2469,7 @@ fn what_the_corpus_sends_out_of_a_region_is_pinned() {
     out.push_str(&format!(
         "\n{pinned} programs, {skipped} importing C++ or fetching with git left out\n"
     ));
-    insta::assert_snapshot!(out);
+    insta::assert_snapshot!("what_the_corpus_sends_out_of_a_region_is_pinned", out);
 }
 
 /// `astar`'s maps and path are locals of the functions that build them (T-0104).

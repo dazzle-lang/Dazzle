@@ -124,7 +124,7 @@ impl Body<'_, '_> {
             let narrowed: Vec<FnSig> = kept.iter().map(|&i| sigs[i].clone()).collect();
             kept[self.pick_by_args(&narrowed, args, span, &format!("`{name}`"), true)]
         } else {
-            let arg = args.first().map(|a| self.expr_quiet(a));
+            let arg = args.first().map(|a| self.arg_quiet(a));
             self.pick_overload(&sigs, arg.as_ref(), span, name)
         };
         found.into_iter().nth(i).map(|(k, s)| (s, Some(k)))

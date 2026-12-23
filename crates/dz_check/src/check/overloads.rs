@@ -124,7 +124,7 @@ impl Body<'_, '_> {
         if by_count.len() <= 1 {
             return by_count.first().copied().unwrap_or(0);
         }
-        let tys: Vec<Ty> = positional.iter().map(|a| self.expr_quiet(a)).collect();
+        let tys: Vec<Ty> = positional.iter().map(|a| self.arg_quiet(a)).collect();
         // An imported overload's arguments are typed as its own parameters would type them,
         // so a literal takes the type its context gives it: `"Flag"` is a `cstr` where one
         // is wanted, and a `str` with no context at all (spec §15.3).

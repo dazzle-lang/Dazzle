@@ -1,0 +1,14 @@
+// expect: DZ0606
+// A rule that begins with itself overflowed the compiler's stack (T-0844).
+
+macro m -> expr {
+    pattern { ( $a: Sum ) }
+
+    syntax Sum { $l: Sum + $r: literal }
+
+    expand { 1 }
+}
+
+fn main() {
+    println!("{}", m!(1 + 2))
+}

@@ -59,7 +59,7 @@ impl Body<'_, '_> {
             found.remove(0)
         } else if found.iter().all(|(t, _)| *t == found[0].0) {
             let sigs: Vec<FnSig> = found.iter().map(|(_, s)| s.clone()).collect();
-            let arg = args.first().map(|a| self.expr_quiet(a));
+            let arg = args.first().map(|a| self.arg_quiet(a));
             let i = self.pick_overload(&sigs, arg.as_ref(), span, &name.name);
             found.swap_remove(i)
         } else {
@@ -728,7 +728,7 @@ impl Body<'_, '_> {
         let i = if found.len() == 1 {
             0
         } else {
-            let arg = rest.first().map(|a| self.expr_quiet(a));
+            let arg = rest.first().map(|a| self.arg_quiet(a));
             self.pick_overload(&found, arg.as_ref(), span, &method.name)
         };
         let sig = found[i].clone();
@@ -870,7 +870,7 @@ impl Body<'_, '_> {
         let i = if sigs.len() == 1 {
             0
         } else {
-            let arg = args.first().map(|a| self.expr_quiet(a));
+            let arg = args.first().map(|a| self.arg_quiet(a));
             self.pick_overload(&sigs, arg.as_ref(), span, name)
         };
         Some((trait_sym, found.swap_remove(i).1))

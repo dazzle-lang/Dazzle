@@ -63,6 +63,9 @@ pub(crate) struct Matcher<'a> {
     pub texts: &'a [String],
     pub diags: Diagnostics,
     depth: u32,
+    /// How many rules deep [`Matcher::can_start_kind`] is: one that begins with itself is refused
+    /// where it is declared, and the editor asks about it all the same (T-0844).
+    starting: std::cell::Cell<u32>,
     /// For the editor: the position of the `Eof` that stands for the cursor, and what the
     /// match tested there. Since matching never backtracks, what it tests at the cursor,
     /// each optional thing it tried and the first one it needed, is what may come next.
@@ -103,6 +106,7 @@ impl<'a> Matcher<'a> {
             texts,
             diags: Diagnostics::new(),
             depth: 0,
+            starting: Default::default(),
             probe: None,
             found: Default::default(),
         }
@@ -326,12 +330,17 @@ impl<'a> Matcher<'a> {
                 }
                 can_start_fragment(f, self.kind(p))
             }
-            Some(CapKind::Rule(r)) => self
-                .decl
-                .rules
-                .iter()
-                .find(|x| x.name.name == r)
-                .is_some_and(|rule| self.can_start_seq(&rule.pattern, p)),
+            Some(CapKind::Rule(r)) => {
+                let deep = self.starting.get();
+                if deep >= MAX_RULE_DEPTH {
+                    return false;
+                }
+                self.starting.set(deep + 1);
+                let rule = self.decl.rules.iter().find(|x| x.name.name == r);
+                let can = rule.is_some_and(|rule| self.can_start_seq(&rule.pattern, p));
+                self.starting.set(deep);
+                can
+            }
             None => false,
         }
     }

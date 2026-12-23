@@ -71,7 +71,7 @@ impl Body<'_, '_> {
                 if !p.ty.has_params() || is_closure(a) {
                     continue;
                 }
-                let actual = self.expr_quiet(a);
+                let actual = self.arg_quiet(a);
                 unify(&p.ty, &actual.defaulted(), &mut map);
             }
             for &(a, k) in &paired {

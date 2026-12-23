@@ -54,7 +54,8 @@ fn main() {
   `#error` to shape it (§12.3).
 - `syntax Name { … }` declares a reusable sub-grammar, written in `PascalCase` like a type.
   It keeps a pattern readable. A capture of one has a field for each capture inside it,
-  which is how nested repetition is reached (`$s.fields` below).
+  which is how nested repetition is reached (`$s.fields` below). A rule that begins with itself,
+  directly or through another, is an error (DZ0606): repetition is written `[+]literal`.
 - A macro is private to its module by default, like any declaration, and `pub macro`
   exports it (§12.5). Two macros of one name in one module are an error (DZ0609).
 
@@ -287,7 +288,8 @@ reserved (§12.8), and the other spelling of any of them is an error (DZ0217).
 **The invocation is replaced by its expansion:** declarations where the invocation was,
 statements into the enclosing block (opening no scope, as a statement `#if` does), and an
 expression in place. An expansion may itself invoke macros, which expand in turn, up to a
-depth of 64 (DZ0605). An expansion may not declare a macro (DZ0608). (D-0009, D-0077)
+depth of 64 and to 131,072 tokens written by them in all (DZ0605). An expansion may not declare
+a macro (DZ0608). (D-0009, D-0077)
 
 ## 12.6 Errors inside macros
 

@@ -1,0 +1,18 @@
+// expect: DZ0536
+// Each instance asks for one of twice as many types: the depth grows slowly, the size does not (T-0844).
+
+struct Pair<A, B> {
+    pub a: i32 = 0
+    pub b: ^A = null
+    pub c: ^B = null
+}
+
+fn f<T>(n: i32) {
+    if n > 0 {
+        f<Pair<T, T>>(n - 1)
+    }
+}
+
+fn main() {
+    f<i32>(3)
+}

@@ -1,0 +1,11 @@
+// expect: DZ0605
+// What it is given doubles at each step, past all memory long before 64 of them (T-0844).
+
+macro twice -> stmt {
+    pattern { ( $body: code ) }
+    expand { twice!($body $body) }
+}
+
+fn main() {
+    twice!(println!("again"))
+}

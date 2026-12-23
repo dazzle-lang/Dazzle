@@ -446,7 +446,7 @@ impl Body<'_, '_> {
     /// The type a slot gives the list it stands in.
     fn slot_ty(&mut self, s: &Slot) -> Ty {
         match s {
-            Slot::Arg(a) => self.expr_quiet(a).defaulted(),
+            Slot::Arg(a) => self.arg_quiet(a).defaulted(),
             Slot::Elem { ty, .. } | Slot::Run { ty, .. } => ty.clone(),
             Slot::Expand { pattern, names, pack, .. } => {
                 let (pattern, names, pack) = (*pattern, names.clone(), pack.clone());

@@ -31,6 +31,11 @@ use table::{MacroEntry, Table};
 /// How deep expansions may invoke macros (spec §12.5).
 const MAX_DEPTH: u32 = 64;
 
+/// How many tokens the macros one invocation invokes in its expansion may write in all: the depth
+/// alone let a macro that invokes itself twice expand 2^64 times (T-0844). What the invocation
+/// itself writes is not counted, since a long table is as long as somebody wrote it.
+const MAX_TOKENS: usize = 1 << 17;
+
 /// One invocation that was expanded, for what comes after: the "in expansion of" note on a
 /// diagnostic in code the macro wrote, and the editor's hover over `#name` or `name!`.
 #[derive(Clone, Debug)]
@@ -93,6 +98,8 @@ pub fn expand(
                 module,
                 file: pf.file,
                 depth: 0,
+                written: 0,
+                stopped: false,
                 serial: &mut serial,
                 records: &mut records,
                 diags,
@@ -258,6 +265,10 @@ struct Expander<'a> {
     module: ModuleId,
     file: FileId,
     depth: u32,
+    /// How many tokens the macros the outermost invocation invokes have written, by [`MAX_TOKENS`].
+    written: usize,
+    /// Whether it went past a limit: that is said once, and nothing more of it is expanded.
+    stopped: bool,
     serial: &'a mut u32,
     records: &'a mut Vec<Record>,
     diags: &'a mut Diagnostics,
@@ -297,7 +308,15 @@ impl<'a> Expander<'a> {
 
     /// Expand one invocation, and every invocation its expansion contains.
     fn expand(&mut self, call: &MacroCall, pos: Position) -> Option<Out> {
+        if self.depth == 0 {
+            self.written = 0;
+            self.stopped = false;
+        }
+        if self.stopped {
+            return None;
+        }
         if self.depth >= MAX_DEPTH {
+            self.stopped = true;
             self.diags.push(
                 Diagnostic::error(
                     codes::MACRO_TOO_DEEP,
@@ -396,6 +415,21 @@ impl<'a> Expander<'a> {
         w.write(entry.decl.expand.as_deref().unwrap_or(&[]), &captures, &mut Vec::new());
         if let Some(e) = w.error.take() {
             self.diags.push(e);
+            return None;
+        }
+        if self.depth > 0 {
+            self.written += w.out.len();
+        }
+        if self.written > MAX_TOKENS {
+            self.stopped = true;
+            self.diags.push(
+                Diagnostic::error(
+                    codes::MACRO_TOO_DEEP,
+                    format!("the macros this invokes write more than {MAX_TOKENS} tokens"),
+                )
+                .at(self.file, call.name_span, "the invocation that went past it")
+                .with_help("a macro that invokes itself needs a case that does not (spec §12.5)"),
+            );
             return None;
         }
         let written = template::normalise(w.out);

@@ -116,6 +116,16 @@ struct CaptureSource {
 struct Body<'a, 'c> {
     cx: &'c mut Ctx<'a>,
     scopes: Vec<HashMap<String, Local>>,
+    /// Which set of names is in scope, a number no other set has: another after each binding,
+    /// and the one before again once a scope closes.
+    env: u32,
+    /// The numbers of the scopes around, and the last one given out.
+    envs: Vec<u32>,
+    last_env: u32,
+    /// The type each argument that is itself a call was found to have, checked quietly, by the
+    /// names it was checked among, where it is in memory and its span: a call in a call in a
+    /// call was checked twice at each level, and twenty of them took seconds (T-0844).
+    call_types: HashMap<(u32, *const Expr, u32, u32), Ty>,
     /// The enclosing function's return type, for `return` and `try`.
     ret: Ty,
     self_ty: Option<SymbolId>,
@@ -301,6 +311,10 @@ impl<'a, 'c> Body<'a, 'c> {
         Body {
             cx,
             scopes: Vec::new(),
+            env: 0,
+            envs: Vec::new(),
+            last_env: 0,
+            call_types: HashMap::new(),
             ret,
             self_ty,
             fallible: false,
@@ -551,14 +565,24 @@ impl<'a, 'c> Body<'a, 'c> {
 
     fn push(&mut self) {
         self.scopes.push(HashMap::new());
+        self.envs.push(self.env);
+        self.new_env();
     }
 
     fn pop(&mut self) {
         self.scopes.pop();
+        self.env = self.envs.pop().unwrap_or(0);
+    }
+
+    /// The names in scope are not what they were.
+    fn new_env(&mut self) {
+        self.last_env += 1;
+        self.env = self.last_env;
     }
 
     fn bind(&mut self, name: &str, ty: Ty, mutable: bool, kind: LocalKind, span: Span) -> LocalId {
         let id = self.hir.local(name, ty.clone(), mutable, span, kind);
+        self.new_env();
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_owned(), Local { ty, mutable, slot: Slot::Local(id) });
         }
@@ -567,6 +591,7 @@ impl<'a, 'c> Body<'a, 'c> {
 
     /// Bring a field of `self` into scope unqualified (spec §7.3).
     fn bind_self_field(&mut self, name: &str, ty: Ty, mutable: bool, index: usize) {
+        self.new_env();
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_owned(), Local { ty, mutable, slot: Slot::SelfField { index } });
         }

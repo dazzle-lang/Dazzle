@@ -103,6 +103,8 @@ impl Body<'_, '_> {
             std::mem::replace(&mut self.hir, BodyBuilder::new(owner, file, e.span, ret.clone()));
         self.closure_frames.push(ClosureFrame { sources, parent });
         let scopes = std::mem::replace(&mut self.scopes, vec![scope]);
+        let env = self.env;
+        self.new_env();
         let saved_ret = std::mem::replace(&mut self.ret, ret);
         let saved_fallible = std::mem::replace(&mut self.fallible, fallible);
         let loops = std::mem::take(&mut self.loops);
@@ -161,6 +163,7 @@ impl Body<'_, '_> {
         self.fallible = saved_fallible;
         self.ret = saved_ret;
         self.scopes = scopes;
+        self.env = env;
         let frame = self.closure_frames.pop().expect("the closure's own frame");
         let mut own = std::mem::replace(&mut self.hir, frame.parent);
         own.settle_captures();

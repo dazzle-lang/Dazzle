@@ -1,0 +1,11 @@
+// expect: DZ0605
+// It invokes itself twice, so no depth was reached before every branch above it was tried (T-0844).
+
+macro m -> expr {
+    pattern { ( $a: expr ) }
+    expand { m!($a) + m!($a) }
+}
+
+fn main() {
+    println!("{}", m!(1))
+}

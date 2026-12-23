@@ -1,0 +1,27 @@
+// Generic calls inside generic calls, 24 deep: each argument was checked twice at every level, 16
+// million checks here, which took minutes (T-0844).
+
+fn id<T>(v: T) -> T in v@home {
+    return v
+}
+
+fn pair<T>(a: T, b: T) -> T in (a@home, b@home) {
+    return if true {
+        a
+    } else {
+        b
+    }
+}
+
+fn main() {
+    println!("{}", id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(7)))))))))))))))))))))))))
+    println!("{}", pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(1, 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2))
+    // A call in a block, and in a closure, among names of their own.
+    let a = id(id({
+        let x = id(id(3))
+        id(id(x + 1))
+    }))
+    let f = fn(x: i64) -> i64 { return id(id(id(x))) }
+    let x = id(id(a + 1))
+    println!("{} {} {}", a, f(9), id(id(x)))
+}

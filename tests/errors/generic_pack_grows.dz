@@ -1,0 +1,12 @@
+// expect: DZ0536
+// A pack one longer at each call nests no deeper, and never ends (T-0844).
+
+fn f<..A>(n: i32, a: ..A) {
+    if n > 0 {
+        f(n - 1, 1, ..a)
+    }
+}
+
+fn main() {
+    f(3, 1)
+}

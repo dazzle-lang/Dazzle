@@ -111,6 +111,36 @@ pub(crate) fn validate(decl: &MacroDecl, file: FileId) -> Vec<Diagnostic> {
         }
     }
 
+    // A rule that begins with itself never gets past its own beginning: whether one can start at
+    // a token is asked before any is taken, so it overflowed the compiler's stack (T-0844).
+    for r in &decl.rules {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut todo: Vec<&Ident> = Vec::new();
+        first_kinds(&r.pattern, &mut todo);
+        while let Some(k) = todo.pop() {
+            if k.name == r.name.name {
+                out.push(
+                    Diagnostic::error(
+                        codes::BAD_MACRO,
+                        format!("`syntax {}` begins with itself", r.name.name),
+                    )
+                    .at(file, k.span, "reaches the same rule before any token is matched")
+                    .with_help(
+                        "a list is a repeated capture, `$terms: [+]literal`; a rule that nests \
+                         in itself matches a token first, as `( $inner: Rule )` does (spec §12.1)",
+                    ),
+                );
+                break;
+            }
+            if let Some(next) = decl.rules.iter().find(|x| x.name.name == k.name) {
+                if !seen.contains(&k.name.as_str()) {
+                    seen.push(&k.name);
+                    first_kinds(&next.pattern, &mut todo);
+                }
+            }
+        }
+    }
+
     // Each rule's captures, for `$s.field` through a capture of that rule.
     let mut schemas: HashMap<String, HashMap<String, Cap>> = HashMap::new();
     for r in &decl.rules {
@@ -127,6 +157,26 @@ pub(crate) fn validate(decl: &MacroDecl, file: FileId) -> Vec<Diagnostic> {
         template(t, &top, &schemas, &mut env, file, &mut out);
     }
     out
+}
+
+/// The kinds of the captures a pattern may begin with: past any that need not be there, to the
+/// first thing that must. True when there is such a thing.
+fn first_kinds<'a>(elems: &'a [PatElem], out: &mut Vec<&'a Ident>) -> bool {
+    for e in elems {
+        match e {
+            PatElem::Token(_) => return true,
+            PatElem::Capture { shape, kind, .. } => {
+                out.push(kind);
+                if matches!(shape, CaptureShape::One) {
+                    return true;
+                }
+            }
+            PatElem::Group { elems, .. } => {
+                first_kinds(elems, out);
+            }
+        }
+    }
+    false
 }
 
 fn collect_caps(

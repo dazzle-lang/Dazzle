@@ -9,6 +9,20 @@ impl Body<'_, '_> {
         self.probe(e, None)
     }
 
+    /// [`Self::expr_quiet`] of a call's argument, found once where the argument is a call.
+    pub(super) fn arg_quiet(&mut self, e: &Expr) -> Ty {
+        if !matches!(e.kind, ExprKind::Call { .. }) {
+            return self.expr_quiet(e);
+        }
+        let key = (self.env, e as *const Expr, e.span.start, e.span.end);
+        if let Some(t) = self.call_types.get(&key) {
+            return t.clone();
+        }
+        let t = self.expr_quiet(e);
+        self.call_types.insert(key, t.clone());
+        t
+    }
+
     /// [`Self::expr_quiet`] in a context that wants `want`, which is what a literal takes
     /// its type from.
     pub(super) fn expr_quiet_as(&mut self, e: &Expr, want: &Ty) -> Ty {
