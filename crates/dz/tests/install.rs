@@ -105,11 +105,12 @@ fn the_shell_installer_deletes_only_what_it_installed() {
         std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
     };
     run_it(&s.0.join("tools/curl"));
-    holds(&s, "dz", |files| {
+    let install = |files: &[(&str, &str)], exits: i32| {
         let name = format!("dazzle-{target}");
         let _ = std::fs::remove_dir_all(s.0.join("release"));
         for (path, version) in files {
-            s.write(&format!("release/{name}/{path}"), &format!("#!/bin/sh\necho {version}\n"));
+            let program = format!("#!/bin/sh\necho {version}\nexit {exits}\n");
+            s.write(&format!("release/{name}/{path}"), &program);
         }
         run_it(&s.0.join(format!("release/{name}/bin/dz")));
         let release = s.0.join("release");
@@ -135,11 +136,27 @@ fn the_shell_installer_deletes_only_what_it_installed() {
             .env_remove("DAZZLE_VERSION")
             .output()
             .unwrap()
-    });
+    };
+    holds(&s, "dz", |files| install(files, 0));
+
+    // A release whose `dz` does not run is not installed: over a working one, which stays, or
+    // where there was nothing (T-0853).
+    std::fs::remove_dir_all(s.0.join("home")).unwrap();
+    let out = install(&[("bin/dz", "broken")], 1);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(!s.0.join("home").exists());
+    assert!(install(&[("bin/dz", "five"), ("lib/a", "five")], 0).status.success());
+    let list = s.read("home/.dazzle-files");
+    let out = install(&[("bin/dz", "broken"), ("lib/b", "broken")], 1);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("does not run here"), "{}", text(&out));
+    let ran = Command::new(s.0.join("home/bin/dz")).output().unwrap();
+    assert!(ran.status.success() && text(&ran).contains("five"));
+    assert_eq!(s.read("home/.dazzle-files"), list);
+    assert_eq!(std::fs::read_dir(s.0.join("home")).unwrap().count(), 3, "bin, lib and the list");
 }
 
-/// The one for Windows, whose functions are called as they are written: a `dz.exe` that runs
-/// would have to be built, so what comes after the files are placed is left out.
+/// The one for Windows, whose functions are called as they are written.
 #[cfg(windows)]
 #[test]
 fn the_powershell_installer_deletes_only_what_it_installed() {
@@ -149,12 +166,21 @@ fn the_powershell_installer_deletes_only_what_it_installed() {
     std::fs::write(
         s.0.join("place.ps1"),
         format!(
-            "param($new, $to)\n$ErrorActionPreference = 'Stop'\n{functions}\n\
-             try {{ Move-DazzleFiles $new $to }} catch {{ Write-Host $_; exit 1 }}\n"
+            "param($new, $to, $was)\n$ErrorActionPreference = 'Stop'\n{functions}\n\
+             try {{ Move-DazzleFiles $new $to $was }} catch {{ Write-Host $_; exit 1 }}\n"
         ),
     )
     .unwrap();
-    holds(&s, "dz.exe", |files| {
+    std::fs::write(
+        s.0.join("version.ps1"),
+        format!(
+            "param($dz)\n$ErrorActionPreference = 'Stop'\n{functions}\n\
+             try {{ Get-DazzleVersion $dz }} catch {{ Write-Host $_; exit 1 }}\n"
+        ),
+    )
+    .unwrap();
+    let install = |files: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(s.0.join("was"));
         let _ = std::fs::remove_dir_all(s.0.join("new"));
         for (path, version) in files {
             s.write(&format!("new/{path}"), version);
@@ -164,7 +190,54 @@ fn the_powershell_installer_deletes_only_what_it_installed() {
             .arg(s.0.join("place.ps1"))
             .arg(s.0.join("new"))
             .arg(s.0.join("home"))
+            .arg(s.0.join("was"))
             .output()
             .unwrap()
-    });
+    };
+    holds(&s, "dz.exe", install);
+
+    // Over a `dz` that is running, as VS Code runs `dz lsp`, which Windows does not let anyone
+    // delete (T-0853).
+    let dz = s.0.join("home/bin/dz.exe");
+    std::fs::remove_dir_all(s.0.join("home")).unwrap();
+    assert!(install(&[("bin/dz.exe", "five"), ("lib/a", "five")]).status.success());
+    std::fs::copy(env!("CARGO_BIN_EXE_dz"), &dz).unwrap();
+    let mut running = Command::new(&dz)
+        .arg("lsp")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let out = install(&[("bin/dz.exe", "six"), ("lib/a", "six")]);
+    let still = running.try_wait().unwrap().is_none();
+    running.kill().unwrap();
+    running.wait().unwrap();
+    assert!(still && out.status.success(), "{}", text(&out));
+    assert_eq!(s.read("home/bin/dz.exe").as_deref(), Some("six"));
+
+    // A file that cannot be replaced: every one is as it was.
+    use std::os::windows::fs::OpenOptionsExt;
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(s.0.join("home/lib/a"));
+    let list = s.read("home/.dazzle-files");
+    let out = install(&[("bin/dz.exe", "seven"), ("lib/a", "seven")]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert_eq!(s.read("home/bin/dz.exe").as_deref(), Some("six"));
+    assert_eq!(s.read("home/lib/a").as_deref(), Some("six"));
+    assert_eq!(s.read("home/.dazzle-files"), list);
+    drop(held);
+
+    // What is asked of a `dz` before any of that: that it runs.
+    let version = |dz: &Path| {
+        Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(s.0.join("version.ps1"))
+            .arg(dz)
+            .output()
+            .unwrap()
+    };
+    let out = version(Path::new(env!("CARGO_BIN_EXE_dz")));
+    assert!(out.status.success() && text(&out).contains("dz "), "{}", text(&out));
+    let out = version(&dz);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("does not run here"), "{}", text(&out));
 }

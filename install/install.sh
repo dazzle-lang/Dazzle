@@ -72,11 +72,13 @@ profile() {
     esac
 }
 
-# Moves the unpacked release $1 into $2. The files it puts there are listed in
-# $2/.dazzle-files, and only what an earlier install listed is ever deleted: $2 may be
-# ~/.local, whose bin/ holds other programs. A file in the way that is not an earlier
+# Moves the unpacked release $1, which is inside $2, into place in $2. The files it puts there
+# are listed in $2/.dazzle-files, and only what an earlier install listed is ever deleted: $2 may
+# be ~/.local, whose bin/ holds other programs. A file in the way that is not an earlier
 # install's stops it before anything has changed. An install older than the list is known by
 # its bin/dz: its files are replaced one by one, and what a release no longer has stays.
+# Each new file is renamed over the old one, which a program that is running allows, and what the
+# release no longer has goes last, so there is a whole `dz` at every moment (T-0853).
 place() {
     list="$2/.dazzle-files"
     (cd "$1" && find . ! -type d | sed 's|^\./||') >"$tmp/new"
@@ -87,26 +89,30 @@ place() {
             fi
         done <"$tmp/new"
     fi
-    mkdir -p "$2"
     : >"$tmp/old"
     if [ -f "$list" ]; then cp "$list" "$tmp/old"; fi
     # Both, until it is done, so that one cut short is still known for what it is.
     sort -u "$tmp/old" "$tmp/new" >"$list"
     while IFS= read -r f; do
+        case "$f" in
+            */*) mkdir -p "$2/${f%/*}" ;;
+        esac
+        mv -f "$1/$f" "$2/$f"
+    done <"$tmp/new"
+    while IFS= read -r f; do
+        if grep -qsxF -- "$f" "$tmp/new"; then continue; fi
         rm -f "$2/$f"
         case "$f" in
             */*) (cd "$2" && rmdir -p "${f%/*}" 2>/dev/null) || true ;;
         esac
     done <"$tmp/old"
-    while IFS= read -r f; do
-        case "$f" in
-            */*) mkdir -p "$2/${f%/*}" ;;
-        esac
-        # A program that is running cannot be written over, but its name can be given away.
-        rm -f "$2/$f"
-        mv "$1/$f" "$2/$f"
-    done <"$tmp/new"
     cp "$tmp/new" "$list"
+}
+
+# What was downloaded goes, and a folder made for an install that did not happen.
+cleanup() {
+    rm -rf "$tmp" "$stage"
+    if [ "$made" = 1 ]; then rmdir "$home" 2>/dev/null || true; fi
 }
 
 main() {
@@ -120,7 +126,9 @@ main() {
     fi
 
     tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
+    stage="$home/.dazzle-new"
+    made=0
+    trap cleanup EXIT
 
     say "downloading $archive (${DAZZLE_VERSION:-latest release})"
     download "$base/$archive" "$tmp/$archive" || err "could not download $base/$archive"
@@ -133,9 +141,17 @@ main() {
         err "$archive does not match its checksum; try again"
     fi
 
-    tar -xzf "$tmp/$archive" -C "$tmp"
-    place "$tmp/dazzle-$target" "$home"
-    say "installed $("$home/bin/dz" --version) in $home"
+    # Unpacked where it goes, so that each file is put in place by a rename, and run there
+    # first: one that cannot start, for an older C library, never replaces one that can.
+    if [ ! -d "$home" ]; then made=1; fi
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    tar -xzf "$tmp/$archive" -C "$stage"
+    if ! version=$("$stage/dazzle-$target/bin/dz" --version 2>&1); then
+        err "the dz of this release does not run here, so nothing was installed: $version"
+    fi
+    place "$stage/dazzle-$target" "$home"
+    say "installed $version in $home"
 
     bin="$home/bin"
     case ":$PATH:" in
@@ -161,22 +177,23 @@ main() {
             ;;
     esac
 
-    # dz writes C++ and hands it to a C++ compiler, which is the one thing it needs from
-    # the machine. Say so now rather than at the first build.
-    if ! command -v clang++ >/dev/null 2>&1 && ! command -v g++ >/dev/null 2>&1 &&
-        ! command -v c++ >/dev/null 2>&1; then
+    # dz writes C and has a C compiler build it. On Linux a release brings one, TCC, for debug
+    # builds. Say what else a build needs now rather than at the first one.
+    if [ "$(uname -s)" = Darwin ]; then
+        if [ ! -f /Library/Developer/CommandLineTools/usr/lib/libclang.dylib ] &&
+            [ ! -f /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib ]; then
+            say ""
+            say "dz builds with the C compiler in Xcode's command line tools. Install them:"
+            say "    xcode-select --install"
+        fi
+    elif ! command -v cc >/dev/null 2>&1 && ! command -v clang >/dev/null 2>&1 &&
+        ! command -v gcc >/dev/null 2>&1; then
         say ""
-        say "dz also needs a C++17 compiler, and none was found. Install one:"
-        say "    macOS:          xcode-select --install"
-        say "    Debian, Ubuntu: sudo apt install g++"
-        say "    Fedora:         sudo dnf install gcc-c++"
+        say "dz brings a C compiler for debug builds, which needs the C library's development"
+        say "files; an optimised build needs gcc or clang. Installing gcc gives both:"
+        say "    Debian, Ubuntu: sudo apt install gcc"
+        say "    Fedora:         sudo dnf install gcc"
         say "    Arch:           sudo pacman -S gcc"
-    elif [ "$(uname -s)" = Darwin ] &&
-        [ ! -f /Library/Developer/CommandLineTools/usr/lib/libclang.dylib ] &&
-        [ ! -f /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib ]; then
-        say ""
-        say "dz reads C headers with the libclang in Xcode's command line tools. Install them:"
-        say "    xcode-select --install"
     fi
 
     say ""
