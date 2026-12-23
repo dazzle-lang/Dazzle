@@ -196,6 +196,7 @@ impl Body<'_, '_> {
                 continue;
             };
             let id = self.param_arg(sig, &sig.params[k], value, name);
+            self.hir.mark_label(id, k, pname);
             if let Some((before, _)) = given[k] {
                 refused = true;
                 let by = if matches!(args[before].kind, ExprKind::Named { .. }) {
@@ -530,6 +531,7 @@ impl Body<'_, '_> {
             };
             let want = self.subst(&kw[k].ty);
             let c = self.argument(value, &want);
+            self.hir.mark_label(c, variadic + 1 + k, name);
             if given[k].is_some() {
                 self.cx.error(
                     codes::BAD_NAMED_ARG,

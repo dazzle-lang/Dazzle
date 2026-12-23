@@ -239,6 +239,9 @@ pub struct Body {
     /// written: `f(b: x(), a: y())` runs `x()` first, and passes it second. A default left
     /// out runs after every argument given.
     pub arg_orders: Vec<(ExprId, Vec<u32>)>,
+    /// The arguments passed by name, `draw(x: 1)` (spec §7.2), which a call does not say once
+    /// it is lowered: what renames a parameter renames it there too.
+    pub labels: Vec<ArgLabel>,
     /// The temporaries a view may be taken of, each with a local standing for it: it lives to
     /// the end of its block, as a `let` there would (spec §14.2). Each is under the
     /// expression that takes the view, `&make()`, `&make().x` or `make()[0..2]`, or, for a
@@ -270,6 +273,17 @@ pub struct Body {
     /// is the most it may kill through its own parameters (spec §7.8); and the names that
     /// type gives them, which the clause's paths are rooted at.
     pub closure_kills: Option<ty::FnKills>,
+}
+
+/// A parameter's name where an argument is passed by it.
+#[derive(Clone, Debug)]
+pub struct ArgLabel {
+    /// The call, or `None` where the argument was passed on as something else.
+    pub call: Option<ExprId>,
+    /// Which of the callee's parameters, its receiver left out.
+    pub param: u32,
+    pub name: String,
+    pub span: Span,
 }
 
 impl Body {
@@ -354,6 +368,7 @@ impl Body {
                 .chain(self.stmts.iter().map(|s| s.span))
                 .chain(self.blocks.iter().map(|b| b.span))
                 .chain(arms.map(|a| a.span))
+                .chain(self.labels.iter().map(|l| l.span))
                 .chain(self.closures.iter().flat_map(|c| c.spans())),
         )
     }
@@ -390,6 +405,9 @@ impl Body {
                     a.span = at(a.span);
                 }
             }
+        }
+        for l in &mut self.labels {
+            l.span = at(l.span);
         }
         for s in &mut self.stmts {
             s.span = at(s.span);

@@ -59,7 +59,7 @@ pub(crate) fn key(map: &SourceMap, body: &Body) -> Option<(Key, Span)> {
 }
 
 /// From the declaration to the end of the body.
-fn extent(body: &Body) -> Span {
+pub(crate) fn extent(body: &Body) -> Span {
     let root = body.block(body.root).span;
     Span::new(body.span.start.min(root.start) as usize, body.span.end.max(root.end) as usize)
 }

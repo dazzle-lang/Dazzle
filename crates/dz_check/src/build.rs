@@ -56,6 +56,8 @@ pub(crate) struct BodyBuilder {
     /// Arguments that run in another order than they are passed in, by the arguments as
     /// passed: the call is found by them when the body is finished ([`hir::Body::arg_orders`]).
     arg_orders: Vec<(Vec<ExprId>, Vec<u32>)>,
+    /// Each argument passed by name, with its label: the call is found by it at the end.
+    labels: Vec<(ExprId, hir::ArgLabel)>,
     pub(crate) pack_param: Option<LocalId>,
     /// The closures checked in this body so far (spec §7.8).
     pub(crate) closures: Vec<hir::Body>,
@@ -96,6 +98,7 @@ impl BodyBuilder {
             clones: Vec::new(),
             method_keys: Vec::new(),
             arg_orders: Vec::new(),
+            labels: Vec::new(),
             closures: Vec::new(),
             captures: 0,
             captured: Vec::new(),
@@ -118,6 +121,12 @@ impl BodyBuilder {
     /// gives (spec §7.2): the call that passes them is found when the body is finished.
     pub(crate) fn mark_arg_order(&mut self, args: Vec<ExprId>, order: Vec<u32>) {
         self.arg_orders.push((args, order));
+    }
+
+    /// Record that `arg` is passed by the name of the callee's parameter `param`.
+    pub(crate) fn mark_label(&mut self, arg: ExprId, param: usize, name: &dz_ast::Ident) {
+        let (name, span) = (name.name.clone(), name.span);
+        self.labels.push((arg, hir::ArgLabel { call: None, param: param as u32, name, span }));
     }
 
     /// Record that `e` is a read written `a.clone()` (spec §6.3, D-0106).
@@ -332,6 +341,7 @@ impl BodyBuilder {
         self.clones.retain(|e| e.index() < mark.exprs);
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
         self.arg_orders.retain(|(args, _)| args.iter().all(|e| e.index() < mark.exprs));
+        self.labels.retain(|(arg, _)| arg.index() < mark.exprs);
     }
 
     /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose
@@ -402,6 +412,10 @@ impl BodyBuilder {
                 arg_orders.push((ExprId(i as u32), order.clone()));
             }
         }
+        for (arg, label) in &mut self.labels {
+            let passes = |x: &hir::Expr| matches!(&x.kind, hir::ExprKind::Call { args, .. } if args.contains(arg));
+            label.call = self.exprs.iter().position(passes).map(|i| ExprId(i as u32));
+        }
         hir::Body {
             owner: self.owner,
             file: self.file,
@@ -420,6 +434,7 @@ impl BodyBuilder {
             clones: self.clones,
             method_keys: self.method_keys,
             arg_orders,
+            labels: self.labels.into_iter().map(|(_, l)| l).collect(),
             held: Vec::new(),
             made: Vec::new(),
             lifted: Vec::new(),

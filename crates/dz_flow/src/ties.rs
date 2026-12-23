@@ -14,6 +14,7 @@ pub(crate) mod body;
 mod held;
 mod narrow;
 mod report;
+pub(crate) use body::declared;
 pub use body::{
     analyse_body, analyse_body_writing, analyse_homes, arrays_sliced, unguarded, BodyAnalysis,
     BodyKill, Called, HomesFound, Incomplete, InvalidReturn, InvalidUse, KillKind,

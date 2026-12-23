@@ -8111,6 +8111,15 @@ pub(super) fn body_bindings(body: &Body) -> Bindings {
     }
 }
 
+/// The signature `body` was declared with, and the name a call of it says.
+pub(crate) fn declared(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+) -> Option<(FnSig, String)> {
+    body_signature(body, table, res).map(|s| (s.sig, s.name))
+}
+
 pub(super) fn body_signature(
     body: &Body,
     table: &TypeTable,

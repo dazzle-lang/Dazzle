@@ -40,6 +40,7 @@ pub mod rc_writes;
 pub mod release;
 pub(crate) mod storing;
 pub mod ties;
+mod unread;
 pub mod views;
 
 /// Check every body in the program.
@@ -101,7 +102,8 @@ fn check_files_with(
         std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
-    let mut unread = Unread::default();
+    let mut unread = unread::Unread::default();
+    let names = unread::Names::of(hir, table, res, map);
     let mut next = HashMap::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) || only.is_some_and(|only| !only.contains(&body.file)) {
@@ -133,7 +135,7 @@ fn check_files_with(
             _ => false,
         };
         if !placeholder {
-            unused(body, &mut unread);
+            unread::unused(body, &names, &mut unread);
         }
     }
     if let Some(cache) = cache {
@@ -266,102 +268,6 @@ fn check_body(
     // (spec §7.8).
     for c in &body.closures {
         check_body(hir, c, table, res, map, writes, diags);
-    }
-}
-
-/// Unread bindings, gathered over every body before any is reported.
-///
-/// A macro may copy one parameter declaration into several functions — `#machine`'s
-/// parameters become every state's `update`'s. Each copy is a binding of its own, at the
-/// same span, and the declaration is unused only if every copy is (spec §12.6, 18.79).
-#[derive(Default)]
-struct Unread {
-    /// Whether some binding at this place is read.
-    read: HashMap<(FileId, Span), bool>,
-    /// The warning for each place, in the order first found.
-    pending: Vec<((FileId, Span), Diagnostic)>,
-}
-
-impl Unread {
-    fn report(self, diags: &mut Diagnostics) {
-        let mut done = std::collections::HashSet::new();
-        for (key, d) in self.pending {
-            if !self.read.get(&key).copied().unwrap_or(false) && done.insert(key) {
-                diags.push(d);
-            }
-        }
-    }
-}
-
-/// A warning for each binding nothing reads (`DZ0406`). The program is still correct, so
-/// it is not an error; but an unread `let` is usually a leftover or a typo, and a parameter
-/// nothing reads is a signature worth a second look.
-fn unused(body: &hir::Body, unread: &mut Unread) {
-    for c in &body.closures {
-        unused(c, unread);
-    }
-    // A closure's captures are made by using them, so each is used.
-    let captures = &body.params[..body.captures];
-    for (i, (l, u)) in body.locals.iter().zip(hir::local_uses(body)).enumerate() {
-        if captures.iter().any(|c| c.index() == i) {
-            continue;
-        }
-        // `self` is part of a method's shape; a leading `_` says "unused on purpose"; a
-        // local whose span is not its own name — an implicit `it` — was written by no one;
-        // and one a macro's hygiene renamed is the macro author's (spec §12.6).
-        let written = l.span.len() as usize == l.name.len();
-        let key = (body.file, l.span);
-        if u.read {
-            unread.read.insert(key, true);
-            continue;
-        }
-        if l.name == "self" || l.name.starts_with('_') || !written || l.name.contains('·') {
-            continue;
-        }
-        unread.read.entry(key).or_insert(false);
-        let what = if l.kind == hir::LocalKind::Param { "parameter" } else { "variable" };
-        let d = if u.assigned {
-            Diagnostic::warning(
-                codes::UNUSED_VARIABLE,
-                format!("`{}` is assigned but never read", l.name),
-            )
-            .at(body.file, l.span, "every value given to it is thrown away")
-        } else {
-            Diagnostic::warning(
-                codes::UNUSED_VARIABLE,
-                format!("{what} `{}` is never used", l.name),
-            )
-            .at(body.file, l.span, "nothing reads this")
-        };
-        // The span is the name exactly as written (`written` above), so a `_` in front of it
-        // renames it: a leading `_` is what says "unused on purpose". A variable that is
-        // assigned is named again at each assignment, and each is renamed with it, or the
-        // fix would leave them naming nothing (T-0108).
-        let underscore = |span: dz_span::Span| dz_diag::Edit {
-            file: body.file,
-            span: dz_span::Span { start: span.start, end: span.start },
-            text: "_".to_owned(),
-        };
-        let mut edits = vec![underscore(l.span)];
-        let mut certain = true;
-        for e in &body.exprs {
-            if !matches!(e.kind, hir::ExprKind::Local(x) if x.index() == i) {
-                continue;
-            }
-            // Written by a macro, or otherwise not the name as it is in the file: no edit
-            // here can be certain, so the rename is left to the help.
-            if e.span.len() as usize != l.name.len() {
-                certain = false;
-                continue;
-            }
-            edits.push(underscore(e.span));
-        }
-        let d = d.with_help(format!(
-            "if that is deliberate, name it `_{}`; otherwise remove it",
-            l.name
-        ));
-        let d = if certain { d.with_fix(format!("rename it `_{}`", l.name), edits) } else { d };
-        unread.pending.push((key, d));
     }
 }
 
