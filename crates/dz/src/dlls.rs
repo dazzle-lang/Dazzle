@@ -539,10 +539,11 @@ struct Group {
     calls_back: bool,
 }
 
-/// The type in the program's C that TCC would put where the library does not look for it, if
-/// there is one. TCC keeps a program's stack aligned to 16 bytes and no further, and a library
-/// may read a type aligned to 32 with an instruction that faults on any other address.
-pub fn over_aligned(ws: &dz_project::Workspace, texts: &[String]) -> Option<String> {
+/// A type in the program's C aligned past 16 bytes, if there is one, and to how many. TCC keeps
+/// a program's stack aligned to 16 bytes and no further, MinGW's GCC does the same to what is
+/// passed by value, and a library may read a type aligned to 32 with an instruction that faults
+/// on any other address.
+pub fn over_aligned(ws: &dz_project::Workspace, texts: &[String]) -> Option<(String, u64)> {
     let word = |text: &str, name: &str| {
         let part = |c: char| c.is_alphanumeric() || c == '_';
         text.match_indices(name).any(|(at, _)| {
@@ -560,10 +561,7 @@ pub fn over_aligned(ws: &dz_project::Workspace, texts: &[String]) -> Option<Stri
                 false => name.to_owned(),
             };
             if texts.iter().any(|t| if header.cpp { t.contains(&sign) } else { word(t, &sign) }) {
-                return Some(format!(
-                    "`{name}` is aligned to {} bytes, and TCC aligns what is on the stack to 16",
-                    layout.align
-                ));
+                return Some((name.to_owned(), layout.align));
             }
         }
     }

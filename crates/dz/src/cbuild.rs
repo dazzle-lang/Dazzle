@@ -593,7 +593,20 @@ pub fn build(
         .iter()
         .map(|s| std::fs::read_to_string(c_dir.join(s)).unwrap_or_default())
         .collect();
-    if let Some(why) = tcc.then(|| crate::dlls::over_aligned(ws, &texts)).flatten() {
+    // MinGW's GCC, as clang and `cl.exe` do not, passes a value on the caller's stack aligned to
+    // 16 and no further. It is here by name, or because there is no other (T-0983).
+    if !tcc && cfg!(windows) && !web && crate::build::is_gcc(&cc) {
+        if let Some((name, align)) = crate::dlls::over_aligned(ws, &texts) {
+            eprintln!(
+                "note: `{name}` is aligned to {align} bytes, and MinGW's GCC aligns one passed by \
+                 value to 16"
+            );
+        }
+    }
+    if let Some((name, align)) = tcc.then(|| crate::dlls::over_aligned(ws, &texts)).flatten() {
+        let why = format!(
+            "`{name}` is aligned to {align} bytes, and TCC aligns what is on the stack to 16"
+        );
         if native.is_some() {
             return without_dlls(&why, false, timings);
         }
@@ -601,9 +614,7 @@ pub fn build(
         // type where it says (T-0967). With no other installed there is none to give way to, and
         // only what counts on the address, SSE's aligned moves among it, sees the difference.
         let named = named_c_compiler(compilers.cc, ws).is_some();
-        // Not MinGW's GCC where there is a choice: it aligns a local as it says, and a value
-        // passed whole only to 16 (T-0983).
-        let other = not_mingw().unwrap_or_else(|| system_c_compiler(ws));
+        let other = system_c_compiler(ws);
         let runs = crate::toolchain::is_msvc(&other) || crate::build::version_of(&other).is_some();
         if !named && runs {
             eprintln!("note: {why}, so `{other}` builds the program");
@@ -1983,10 +1994,16 @@ fn user_obj_dir(c_dir: &Path) -> PathBuf {
 /// else the first of the three that is not MinGW's, else `cl.exe`, and MinGW's only where there
 /// is nothing else. Such a library's headers are set up by the compiler that builds it, or
 /// include the C++ library's, so built by MinGW's they cannot be read with Microsoft's, nor
-/// Visual Studio's C++ headers compiled by a clang older than they ask for.
+/// Visual Studio's C++ headers compiled by a clang older than they ask for. The same where a
+/// header has a type aligned past 16 bytes, which MinGW's GCC passes by value off its alignment
+/// (T-0983).
 fn system_c_compiler(ws: &dz_project::Workspace) -> String {
     let cpp = || has_cpp_sources(ws) || cpp_header(ws).is_some();
-    if dz_project::reads_microsoft_headers() && (cpp() || has_cmake(ws)) {
+    let over_aligned = || {
+        let mut headers = ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &f.header);
+        headers.any(|h| h.layouts.values().any(|l| l.align > 16))
+    };
+    if dz_project::reads_microsoft_headers() && (cpp() || has_cmake(ws) || over_aligned()) {
         if let Some(cc) = not_mingw() {
             return cc;
         }

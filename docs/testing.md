@@ -193,7 +193,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/macro_impls` | " | one macro invocation that expands to `impl`s of two traits, for several types (T-0990) |
 | `tests/errors/{compare_lent_optionals,self_outside_a_type}.dz` | `dz_driver/tests/errors.rs` | `==` of two `&T?`, and `Self` where there is no type (T-0988, T-0989) |
 | `tests/run/quiet_c` | " | correct programs a C compiler warns of, or in MSVC's case refuses, unless told not to: `n >= 0` unsigned, a number too small for an `f32`, a cast zero as a divisor (T-0964, T-0972) |
-| `tests/run/stack_over_aligned` | " | types aligned past 16 bytes, at their alignment on the stack; the bundled TCC hands such a program to another compiler (T-0967) |
+| `tests/run/stack_over_aligned` | " | types aligned past 16 bytes, at their alignment on the stack; the bundled TCC hands such a program to another compiler (T-0967), and so does MinGW's GCC where none is named, `mingw_gives_way_for_a_value_aligned_past_16` (T-0983) |
 | `tests/run/view_places` | " | a text or a slice changed through a `&mut` of the place that keeps it: elements, fields, parameters, optionals, unions, `virtual` methods, a `Box`, `replace`; and read through one (T-0815, T-0912) |
 | `tests/run/element_values` | " | an element read by indexing is its value in a tuple, an array, a spread and a deciding argument: the swap through a tuple (D-0178, T-0931); refused where it is not plain data by `tests/errors/element_in_a_tuple.dz` |
 | `tests/run/defer_runs_to_its_end` | " | what a `defer` may hold: loops left inside it, a closure that returns, failures handled in place, a `parallel for` (D-0184); what it may not is `tests/errors/defer_leaves.dz` |

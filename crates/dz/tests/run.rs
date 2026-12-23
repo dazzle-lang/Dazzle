@@ -7875,3 +7875,66 @@ fn a_header_type_is_the_binding_s_whose_header_it_is() {
     assert!(out.status.success() && !said.contains("DZ0311"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// MinGW's GCC passes a value aligned past 16 bytes off its alignment, so a program with one is
+/// built by another compiler where none is named and there is one, optimised builds too, and
+/// says so where GCC is asked for (T-0983).
+#[test]
+fn mingw_gives_way_for_a_value_aligned_past_16() {
+    let text = |cc: &str| {
+        let out = Command::new(cc).arg("--version").output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let mingw = |cc: &str| text(cc).is_some_and(|t| t.contains("Free Software Foundation"));
+    let cl = Path::new("C:/Program Files/Microsoft Visual Studio").is_dir();
+    if !cfg!(windows) || !mingw("gcc") || !cl {
+        eprintln!("skipping: it takes MinGW's GCC and Visual Studio");
+        return;
+    }
+    let dir = copy_fixture("stack_over_aligned", "dz_mingw_over_aligned");
+    let main = dir.join("src/main.dz");
+    let was = std::fs::read_to_string(&main).unwrap().replace("\r\n", "\n");
+    // What was passed is asked, and not a copy. `volatile` in C, since a compiler may answer for
+    // an address from the type.
+    let header = dir.join("vendor/wide/wide.h");
+    let wide = std::fs::read_to_string(&header).unwrap();
+    let asked = "return (uintptr_t)w % 64 == 0;";
+    assert!(wide.contains(asked));
+    let volatile = "const Wide64* volatile p = w; return (uintptr_t)p % 64 == 0;";
+    std::fs::write(&header, wide.replace(asked, volatile)).unwrap();
+    let now = was.replace("wide::at_64(&mine) && mine.n", "wide::at_64(&w) && w.n");
+    assert!(now != was);
+    std::fs::write(&main, now).unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(dz())
+            .arg("run")
+            .arg(&dir)
+            .args(args)
+            .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{args:?}: {stderr}");
+        (normalise(&String::from_utf8_lossy(&out.stdout)), stderr)
+    };
+    let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+    for args in [&["--release"][..], &[]] {
+        let (stdout, stderr) = run(args);
+        assert_eq!(stdout, expected, "{args:?}: {stderr}");
+        assert!(!stderr.contains("MinGW"), "{args:?}: {stderr}");
+        // An address may be right by chance, so the compiler is asked too.
+        let (_, used) = built_by(&dir, Path::new(""));
+        assert!(!used.is_empty());
+        for by in &used {
+            assert!(!mingw(by.rsplit(char::from(9)).next().unwrap()), "{args:?}: {by}");
+        }
+    }
+    let (_, stderr) = run(&["--release", "--cc", "gcc"]);
+    assert_eq!(
+        stderr.matches("MinGW's GCC aligns one passed by value to 16").count(),
+        1,
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
