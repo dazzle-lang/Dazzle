@@ -4781,3 +4781,8 @@ could plant a link and have the server write over a file of this one's.
 It read the line as text, so a URL in a string silenced it, and it offered every local of a function, whether
 its block had ended or not, and every method, private or not. It reads tokens and scopes, and answers after a
 `.` on text and numbers, in a struct literal and after `case`, as spec §17.4 says it does.
+
+## The server on long files (T-0860; 2026-12-23)
+
+Colouring, references and rename looked through the whole file for each name in it. What a file holds is kept by
+position (`ide/index.rs`), and a request the editor takes back while it waits is not worked on.

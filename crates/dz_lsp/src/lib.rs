@@ -14,13 +14,14 @@
 mod convert;
 pub mod ide;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
+use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::{self as notif, Notification as _};
 use lsp_types::request::{self as req, Request as _};
 use lsp_types::{
@@ -215,6 +216,62 @@ struct Server {
 
 type Answer = Result<Value, (i32, String)>;
 
+/// What the client has sent and is not answered yet. A request it takes back while it waits
+/// here is never worked on: a completion asked for behind a cancelled one waited for that too
+/// (T-0860).
+struct Inbox {
+    from: mpsc::Receiver<Message>,
+    waiting: VecDeque<Message>,
+    /// The requests taken back, still owed an answer.
+    cancelled: Vec<RequestId>,
+}
+
+impl Inbox {
+    /// The connection hands over one message at a time, each only when it is asked for, so a
+    /// thread asks: what comes behind a message is then known before it is worked on.
+    fn new(conn: &Connection) -> Inbox {
+        let (to, from) = mpsc::channel();
+        let receiver = conn.receiver.clone();
+        std::thread::spawn(move || receiver.iter().try_for_each(|m| to.send(m)));
+        Inbox { from, waiting: VecDeque::new(), cancelled: Vec::new() }
+    }
+
+    fn put(&mut self, m: Message) {
+        match &m {
+            Message::Notification(n) if n.method == notif::Cancel::METHOD => {
+                let id = n.params.get("id").cloned();
+                let Some(id) = id.and_then(|id| serde_json::from_value::<RequestId>(id).ok())
+                else {
+                    return;
+                };
+                let of = |m: &Message| matches!(m, Message::Request(r) if r.id == id);
+                if let Some(at) = self.waiting.iter().position(of) {
+                    self.waiting.remove(at);
+                    self.cancelled.push(id);
+                }
+            }
+            _ => self.waiting.push_back(m),
+        }
+    }
+
+    /// The next message, waiting for one no longer than `wait`.
+    fn next(&mut self, wait: Option<Duration>) -> Result<Message, RecvTimeoutError> {
+        loop {
+            while let Ok(m) = self.from.try_recv() {
+                self.put(m);
+            }
+            if let Some(m) = self.waiting.pop_front() {
+                return Ok(m);
+            }
+            let m = match wait {
+                Some(wait) => self.from.recv_timeout(wait)?,
+                None => self.from.recv().map_err(|_| RecvTimeoutError::Disconnected)?,
+            };
+            self.put(m);
+        }
+    }
+}
+
 impl Server {
     fn new(conn: Connection) -> Server {
         Server {
@@ -229,26 +286,41 @@ impl Server {
     }
 
     fn main_loop(mut self) -> Result<(), BoxError> {
+        let mut inbox = Inbox::new(&self.conn);
         loop {
             let pending = !self.loose.is_empty() || self.projects.values().any(|p| p.dirty);
             let msg = if pending {
-                match self.conn.receiver.recv_timeout(SETTLE) {
+                match inbox.next(Some(SETTLE)) {
                     Ok(m) => m,
-                    Err(e) if e.is_timeout() => {
+                    Err(RecvTimeoutError::Timeout) => {
                         self.flush();
                         continue;
                     }
-                    Err(_) => return Ok(()),
+                    Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 }
             } else {
-                match self.conn.receiver.recv() {
+                match inbox.next(None) {
                     Ok(m) => m,
                     Err(_) => return Ok(()),
                 }
             };
+            for id in inbox.cancelled.drain(..) {
+                let code = ErrorCode::RequestCanceled as i32;
+                let answer = Response::new_err(id, code, "cancelled".to_owned());
+                let _ = self.conn.sender.send(answer.into());
+            }
             match msg {
                 Message::Request(r) => {
-                    if self.conn.handle_shutdown(&r)? {
+                    // `Connection::handle_shutdown` waits for `exit` where the inbox has
+                    // already taken it from.
+                    if r.method == req::Shutdown::METHOD {
+                        self.conn.sender.send(Response::new_ok(r.id, ()).into())?;
+                        while let Ok(m) = inbox.next(Some(Duration::from_secs(30))) {
+                            if matches!(m, Message::Notification(n) if n.method == notif::Exit::METHOD)
+                            {
+                                break;
+                            }
+                        }
                         return Ok(());
                     }
                     self.on_request(r);
@@ -1545,6 +1617,29 @@ mod tests {
                 let _ = h.join();
             }
         }
+    }
+
+    /// What is taken back before it is worked on is answered as cancelled and nothing else
+    /// waits for it; what is not waiting any more is answered as usual (T-0860).
+    #[test]
+    fn a_cancelled_request_is_not_worked_on() {
+        let (to, from) = mpsc::channel();
+        let mut inbox = Inbox { from, waiting: VecDeque::new(), cancelled: Vec::new() };
+        let ask = |id: i32| Message::Request(Request::new(id.into(), "m".to_owned(), Value::Null));
+        let cancel = |id: i32| {
+            let params = serde_json::json!({ "id": id });
+            Message::Notification(Notification::new(notif::Cancel::METHOD.to_owned(), params))
+        };
+        for m in [ask(1), ask(2), cancel(1), cancel(9), ask(3), cancel(3)] {
+            to.send(m).unwrap();
+        }
+        let next = inbox.next(Some(Duration::ZERO)).unwrap();
+        assert!(matches!(next, Message::Request(r) if r.id == 2.into()));
+        assert_eq!(inbox.cancelled, [1.into(), 3.into()]);
+        to.send(cancel(2)).unwrap();
+        let none = inbox.next(Some(Duration::ZERO));
+        assert_eq!(none.unwrap_err(), RecvTimeoutError::Timeout);
+        assert_eq!(inbox.cancelled.len(), 2);
     }
 
     /// A copy of `std`'s source replaces what is at its path, and never writes through it

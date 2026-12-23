@@ -168,9 +168,9 @@ impl Query<'_> {
     /// trait's declaration giving way to the implementation of the same name.
     pub(super) fn callable(&self, owner: SymbolId, own: bool) -> Vec<ApiItem> {
         let mut out: Vec<ApiItem> = Vec::new();
-        for (file, d) in self.methods_of(owner) {
-            let decls = self.decls(file);
-            let parent = named_with_parent(&decls, d.name_span).and_then(|(_, p)| p);
+        for (file, d) in self.methods_of(owner).iter().cloned() {
+            let decls = self.outline(file);
+            let parent = decls.named(d.name_span, index::has_a_name).and_then(|(_, p)| p);
             let in_trait = parent.is_some_and(|p| p.kind == DeclKind::Trait);
             let of_trait =
                 parent.is_some_and(|p| p.kind == DeclKind::Impl && p.impl_trait.is_some());

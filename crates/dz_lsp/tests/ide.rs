@@ -2038,3 +2038,29 @@ fn drop_hints_can_be_turned_off() {
     let hints = ide::inlay_hints_shown(&a, f, dz_span::Span::new(0, text.len()), &mut cache, shown);
     assert!(hints.iter().all(|h| h.kind != ide::HintKind::Drop), "{hints:?}");
 }
+
+/// Colouring a file asks what every name in it is, so what one name costs must not grow with
+/// the file (T-0860): it took ten times as long a name in ten times the file.
+#[test]
+fn colouring_a_long_file_takes_as_long_a_name() {
+    let mut a_name = Vec::new();
+    for n in [50, 500] {
+        let mut src = String::from("fn main() {}\n\n");
+        for i in 0..n {
+            src += &format!(
+                "struct Item{i} {{\n    pub size: i32 = {i}\n\n    pub fn grown(&self, by: i32) -> i32 {{\n        \
+                 return size + by\n    }}\n}}\n\nfn work{i}(items: List<Item{i}>) -> i32 {{\n    let mut total = 0\n    \
+                 for &item in items {{\n        total += item.grown(total)\n    }}\n    return total\n}}\n\n"
+            );
+        }
+        let (a, f) = program("long", &src);
+        let time = || {
+            let start = std::time::Instant::now();
+            let names = ide::semantic_tokens(&a, f).len();
+            start.elapsed().as_secs_f64() / names as f64
+        };
+        // The best of a few: the machine is busy with the other tests.
+        a_name.push((0..5).map(|_| time()).fold(f64::MAX, f64::min));
+    }
+    assert!(a_name[1] < a_name[0] * 4.0, "seconds a name, short file and long: {a_name:?}");
+}

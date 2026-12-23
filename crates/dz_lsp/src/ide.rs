@@ -42,6 +42,7 @@ use dz_span::{FileId, SourceMap, Span};
 
 mod api;
 mod context;
+mod index;
 pub use api::{api_modules, ApiItem, ApiModule};
 
 // ---------------------------------------------------------------------------
@@ -458,39 +459,6 @@ fn type_base(t: &Type) -> Option<String> {
     }
 }
 
-fn flatten(decls: &[Decl]) -> Vec<&Decl> {
-    let mut out = Vec::new();
-    fn walk<'d>(decls: &'d [Decl], out: &mut Vec<&'d Decl>) {
-        for d in decls {
-            out.push(d);
-            walk(&d.children, out);
-        }
-    }
-    walk(decls, &mut out);
-    out
-}
-
-/// The declaration named at `span`, with the one it is nested in. An `impl` has no name of
-/// its own — its `name_span` is the trait it implements — so it never matches.
-fn named_with_parent(decls: &[Decl], span: Span) -> Option<(&Decl, Option<&Decl>)> {
-    fn walk<'d>(
-        decls: &'d [Decl],
-        parent: Option<&'d Decl>,
-        span: Span,
-    ) -> Option<(&'d Decl, Option<&'d Decl>)> {
-        for d in decls {
-            if d.name_span == span && d.kind != DeclKind::Impl {
-                return Some((d, parent));
-            }
-            if let Some(hit) = walk(&d.children, Some(d), span) {
-                return Some(hit);
-            }
-        }
-        None
-    }
-    walk(decls, None, span)
-}
-
 fn code(s: &str) -> String {
     format!("```dazzle\n{s}\n```")
 }
@@ -825,7 +793,7 @@ fn sites_of<'a>(a: &'a Analysis, body: &Body) -> Option<&'a [Site]> {
 /// ([`dz_flow::placement::Staying`]), not worked out again here, so the hover says what the
 /// build does. A parameter the function keeps says nothing: its `sends`, its `in x@home`
 /// result or its storing into `self` already says where it goes.
-fn staying_note(a: &Analysis, q: &Query, target: &Target) -> Option<String> {
+fn staying_note<'a>(a: &Analysis, q: &Query<'a>, target: &Target<'a>) -> Option<String> {
     let table = q.table?;
     let (body, only) = match target {
         Target::Ref(Ref::Local(body, l)) if body.local(*l).kind == LocalKind::Param => {
@@ -1526,12 +1494,17 @@ fn rename_changes_meaning(
     Some((file, Span { start, end: start + new.len() as u32 }))
 }
 
+/// A type's methods, each in the file it is written in.
+type Methods = Rc<Vec<(FileId, Decl)>>;
+
 struct Query<'a> {
     a: &'a Analysis,
     res: &'a Resolution,
     hir: Option<&'a Hir>,
     table: Option<&'a TypeTable>,
-    decls: RefCell<HashMap<FileId, Rc<Vec<Decl>>>>,
+    decls: RefCell<HashMap<FileId, Rc<index::DeclIndex>>>,
+    bodies: RefCell<HashMap<FileId, Rc<index::BodyIndex<'a>>>>,
+    methods: RefCell<HashMap<SymbolId, Methods>>,
 }
 
 impl<'a> Query<'a> {
@@ -1542,18 +1515,30 @@ impl<'a> Query<'a> {
             hir: a.hir.as_ref(),
             table: a.table.as_ref(),
             decls: RefCell::default(),
+            bodies: RefCell::default(),
+            methods: RefCell::default(),
         })
     }
 
     fn decls(&self, file: FileId) -> Rc<Vec<Decl>> {
+        self.outline(file).tree.clone()
+    }
+
+    fn outline(&self, file: FileId) -> Rc<index::DeclIndex> {
         if let Some(d) = self.decls.borrow().get(&file) {
             return d.clone();
         }
         let text = self.a.map.get(file).text();
         let found = self.a.files.values().flatten().find(|f| f.file == file);
-        let d = Rc::new(found.map(|f| decls(text, &f.ast)).unwrap_or_default());
+        let d = found.map(|f| decls(text, &f.ast)).unwrap_or_default();
+        let d = Rc::new(index::DeclIndex::new(Rc::new(d)));
         self.decls.borrow_mut().insert(file, d.clone());
         d
+    }
+
+    fn bodies(&self, file: FileId) -> Rc<index::BodyIndex<'a>> {
+        let new = || Rc::new(index::BodyIndex::new(file, self.hir, self.table, self.res));
+        self.bodies.borrow_mut().entry(file).or_insert_with(new).clone()
     }
 
     fn all_files(&self) -> Vec<FileId> {
@@ -1568,27 +1553,18 @@ impl<'a> Query<'a> {
 
     /// The declaration named at `span`, or failing that the innermost one around it.
     fn decl_at(&self, file: FileId, span: Span) -> Option<Decl> {
-        let decls = self.decls(file);
-        let all = flatten(&decls);
-        if let Some(d) = all.iter().find(|d| d.name_span == span) {
-            return Some((*d).clone());
-        }
-        all.into_iter()
-            .filter(|d| d.span.start <= span.start && span.end <= d.span.end)
-            .min_by_key(|d| d.span.len())
-            .cloned()
+        let decls = self.outline(file);
+        let named = decls.named(span, |_| true).map(|(d, _)| d);
+        named.or_else(|| decls.around(span).min_by_key(|d| d.span.len())).cloned()
     }
 
     /// The name span of the declaration called `name` around `span`. The checker records
     /// some declarations by their whole extent (a field with its type and default); the
     /// editor wants the name, and references need one spelling per declaration.
     fn name_span(&self, file: FileId, span: Span, name: &str) -> Span {
-        let decls = self.decls(file);
-        flatten(&decls)
-            .into_iter()
-            .filter(|d| d.name == name && d.span.start <= span.start && span.end <= d.span.end)
-            .min_by_key(|d| d.span.len())
-            .map_or(span, |d| d.name_span)
+        let decls = self.outline(file);
+        let around = decls.around(span).filter(|d| d.name == name);
+        around.min_by_key(|d| d.span.len()).map_or(span, |d| d.name_span)
     }
 
     fn fields(&self, s: SymbolId) -> Option<&'a [FieldSig]> {
@@ -1604,16 +1580,8 @@ impl<'a> Query<'a> {
 
     /// Every typed expression in `file` containing `offset`, innermost first.
     fn exprs_at(&self, file: FileId, offset: u32) -> Vec<(&'a Body, ExprId)> {
-        let Some(hir) = self.hir else { return Vec::new() };
-        let mut found = Vec::new();
-        for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
-            for (i, e) in body.exprs.iter().enumerate() {
-                let inside = e.span.start <= offset && offset <= e.span.end;
-                if inside && !e.span.is_empty() && !matches!(e.kind, ExprKind::Error) {
-                    found.push((body, ExprId(i as u32)));
-                }
-            }
-        }
+        let found = self.bodies(file).exprs.at(offset).into_iter();
+        let mut found: Vec<_> = found.map(|(_, at)| at).collect();
         found.sort_by_key(|(b, e)| b.expr(*e).span.len());
         found
     }
@@ -1694,8 +1662,8 @@ impl<'a> Query<'a> {
         let offset = tok.span.start;
 
         // A declaration's own name.
-        let here = self.decls(file);
-        if let Some((d, _)) = named_with_parent(&here, tok.span) {
+        let here = self.outline(file);
+        if let Some((d, _)) = here.named(tok.span, index::has_a_name) {
             return Some(Target::Decl(file, d.clone()));
         }
 
@@ -1706,14 +1674,9 @@ impl<'a> Query<'a> {
         }
 
         // A local where it is bound.
-        if let Some(hir) = self.hir {
-            for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
-                for (li, l) in body.locals.iter().enumerate() {
-                    if l.name == name && l.span.start <= offset && offset <= l.span.end {
-                        return Some(Target::Ref(Ref::Local(body, LocalId(li as u32))));
-                    }
-                }
-            }
+        let locals = self.bodies(file).locals.at(offset);
+        if let Some((_, (body, l))) = locals.iter().find(|(_, (b, l))| b.local(*l).name == name) {
+            return Some(Target::Ref(Ref::Local(body, *l)));
         }
 
         // A name inside checked code. The innermost expression containing the cursor is not
@@ -1736,36 +1699,28 @@ impl<'a> Query<'a> {
     /// What the name at `span` means where it is a `case`'s variant, an argument's label, or
     /// part of a signature's clause, `kills xs@items`.
     fn pattern_ref(&self, file: FileId, span: Span, name: &str) -> Option<Ref<'a>> {
-        for (_, body) in self.hir?.bodies_and_closures().filter(|(_, b)| b.file == file) {
-            if let Some(l) = body.labels.iter().find(|l| l.span == span) {
-                return self.labelled(body, l);
+        let bodies = self.bodies(file);
+        if let Some((body, l)) = bodies.labels.get(&span) {
+            return self.labelled(body, l);
+        }
+        for (head, (body, subject, arm)) in bodies.cases.at(span.start) {
+            // Before the arm's block, whose own names are its own.
+            if head.end < span.end {
+                continue;
             }
-            let arms = body.exprs.iter().filter_map(|e| match &e.kind {
-                ExprKind::Switch { subject, arms, .. } => Some((*subject, arms)),
-                _ => None,
-            });
-            for (subject, arms) in arms {
-                // Before the arm's block, whose own names are its own.
-                let head = |a: &&dz_hir::Arm| {
-                    a.span.start <= span.start && span.end <= body.block(a.body).span.start
-                };
-                let Some(arm) = arms.iter().find(head) else { continue };
-                let Some(Adt::Struct(owner)) = self.adt_in(body, body.ty(subject)) else {
-                    continue;
-                };
-                let of_name = |v: &&usize| {
-                    self.variants(owner).and_then(|vs| vs.get(**v)).is_some_and(|v| v.name == name)
-                };
-                let bound = arm.binding.is_some_and(|b| body.local(b).span == span);
-                if let Some(v) = arm.variants.iter().find(of_name).filter(|_| !bound) {
-                    return Some(Ref::Variant(owner, *v));
-                }
-            }
-            if let Some(r) = self.clause_ref(body, span, name) {
-                return Some(r);
+            let Some(Adt::Struct(owner)) = self.adt_in(body, body.ty(subject)) else { continue };
+            let of_name = |v: &&usize| {
+                self.variants(owner).and_then(|vs| vs.get(**v)).is_some_and(|v| v.name == name)
+            };
+            let bound = arm.binding.is_some_and(|b| body.local(b).span == span);
+            if let Some(v) = arm.variants.iter().find(of_name).filter(|_| !bound) {
+                return Some(Ref::Variant(owner, *v));
             }
         }
-        self.tie_ref(file, span, name)
+        let mut heads = bodies.heads.at(span.start).into_iter();
+        heads
+            .find_map(|(_, body)| self.clause_ref(body, span, name))
+            .or_else(|| self.tie_ref(file, span, name))
     }
 
     /// The parameter an argument's label names.
@@ -1864,9 +1819,7 @@ impl<'a> Query<'a> {
     /// §6.7).
     fn tie_ref(&self, file: FileId, span: Span, name: &str) -> Option<Ref<'a>> {
         let table = self.table?;
-        let symbols = self.res.symbols.iter().enumerate().filter(|(_, s)| s.file == file);
-        for (i, _) in symbols {
-            let owner = SymbolId(i as u32);
+        for &owner in &self.bodies(file).tied {
             let Some(sig) = table.struct_sig(owner) else { continue };
             let mut paths = sig.ties.iter().chain(&sig.keyed_tie).flat_map(|t| &t.paths);
             let around =
@@ -1916,8 +1869,8 @@ impl<'a> Query<'a> {
                 Some(Ref::Symbol(symbol_at(d.name_span)?))
             }
             DeclKind::Field => {
-                let decls = self.decls(file);
-                let (_, parent) = named_with_parent(&decls, d.name_span)?;
+                let decls = self.outline(file);
+                let (_, parent) = decls.named(d.name_span, index::has_a_name)?;
                 let owner = symbol_at(parent?.name_span)?;
                 let i = self.fields(owner)?.iter().position(|f| f.name == d.name)?;
                 Some(Ref::Field(owner, i))
@@ -1947,8 +1900,10 @@ impl<'a> Query<'a> {
             }
             _ => self.target_definition(t)?,
         };
-        let decls = self.decls(file);
-        let Some((d, parent)) = named_with_parent(&decls, span) else { return Some((file, span)) };
+        let decls = self.outline(file);
+        let Some((d, parent)) = decls.named(span, index::has_a_name) else {
+            return Some((file, span));
+        };
         match (d.kind, parent) {
             (DeclKind::Ctor, Some(p)) => Some((file, p.name_span)),
             (DeclKind::Method, Some(p)) if p.kind == DeclKind::Struct => {
@@ -2012,8 +1967,8 @@ impl<'a> Query<'a> {
             let base = sig.base?;
             sig = table.struct_sig(base)?;
             if dispatch(sig, dz_ast::Dispatch::Virtual) {
-                let found = self.methods_of(base).into_iter().find(|(_, d)| d.name == name)?;
-                return Some((found.0, found.1.name_span));
+                let (file, d) = self.methods_of(base).iter().find(|(_, d)| d.name == name)?.clone();
+                return Some((file, d.name_span));
             }
         }
         None
@@ -2121,7 +2076,7 @@ impl<'a> Query<'a> {
             Ref::Variant(s, v) => (file_of(s), self.variants(*s)?.get(*v)?.span),
             Ref::Ctor(s, i) => (file_of(s), self.table?.struct_sig(*s)?.ctors.get(*i)?.span),
             Ref::Method(s, n) => {
-                let found = self.methods_of(*s).into_iter().find(|(_, d)| &d.name == n);
+                let found = self.methods_of(*s).iter().find(|(_, d)| &d.name == n).cloned();
                 let (file, d) = found.or_else(|| self.assoc_const(*s, n))?;
                 return Some((file, d.name_span));
             }
@@ -2347,8 +2302,8 @@ impl<'a> Query<'a> {
     /// the type's name, so it is not among the members a value's `.` offers.
     fn assoc_const(&self, owner: SymbolId, name: &str) -> Option<(FileId, Decl)> {
         let sym = self.res.symbol(owner);
-        let own = self.decls(sym.file);
-        let d = flatten(&own).into_iter().find(|d| d.name_span == sym.span)?;
+        let own = self.outline(sym.file);
+        let (d, _) = own.named(sym.span, |_| true)?;
         let c = d.children.iter().find(|c| c.kind == DeclKind::Const && c.name == name)?;
         Some((sym.file, c.clone()))
     }
@@ -2356,30 +2311,36 @@ impl<'a> Query<'a> {
     /// The outline's entry for one implementation: the `impl` in its file whose trait, as
     /// written, is where the checker's record points.
     fn impl_decl(&self, imp: &dz_check::ImplSig) -> Option<Decl> {
-        let decls = self.decls(imp.file);
-        flatten(&decls)
-            .into_iter()
-            .find(|d| d.kind == DeclKind::Impl && d.name_span == imp.span)
-            .cloned()
+        let decls = self.outline(imp.file);
+        decls.named(imp.span, |d| d.kind == DeclKind::Impl).map(|(d, _)| d.clone())
     }
 
     /// The outline's entry for a declared symbol: a type, a trait.
     fn decl_of(&self, sym: SymbolId) -> Option<(FileId, Decl)> {
         let s = self.res.symbol(sym);
-        let decls = self.decls(s.file);
-        let d = flatten(&decls).into_iter().find(|d| d.name_span == s.span)?.clone();
-        Some((s.file, d))
+        let decls = self.outline(s.file);
+        let (d, _) = decls.named(s.span, |_| true)?;
+        Some((s.file, d.clone()))
     }
 
     /// The methods a value of this type can call, as declarations: those written in its own
     /// body (or a trait's), those in its `impl`s, then defaults inherited from the traits
     /// it implements (spec §7.6). Implementations are the checker's, matched by the type
     /// they resolved to; by name only when the program did not get as far as checking.
-    fn methods_of(&self, owner: SymbolId) -> Vec<(FileId, Decl)> {
+    fn methods_of(&self, owner: SymbolId) -> Methods {
+        if let Some(m) = self.methods.borrow().get(&owner) {
+            return m.clone();
+        }
+        let m = Rc::new(self.find_methods(owner));
+        self.methods.borrow_mut().insert(owner, m.clone());
+        m
+    }
+
+    fn find_methods(&self, owner: SymbolId) -> Vec<(FileId, Decl)> {
         let sym = self.res.symbol(owner);
         let mut out = Vec::new();
-        let own = self.decls(sym.file);
-        if let Some(d) = flatten(&own).into_iter().find(|d| d.name_span == sym.span) {
+        let own = self.outline(sym.file);
+        if let Some((d, _)) = own.named(sym.span, |_| true) {
             out.extend(
                 d.children
                     .iter()
