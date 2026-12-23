@@ -2,7 +2,7 @@
 id: T-0774
 title: A C++ header is read with a libclang older than Visual Studio's headers accept
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 filed: 2026-12-22
@@ -28,3 +28,16 @@ is still used.
 |---|---|
 | finding and loading libclang | `crates/dz_cppimport/src/clang.rs`, below `loading libclang` |
 | finding Visual Studio's clang | `crates/dz/src/toolchain.rs` |
+
+## Done (2026-12-23)
+
+`import` (`crates/dz_cppimport/src/clang.rs`) reads with the libclang it finds first, as before. When
+`yvals_core.h` refuses that one with `STL1000`, the error names the header, and the Visual Studio it
+is in is the one whose `VC/Tools/Llvm/x64/bin/libclang.dll` is loaded instead, for the rest of the
+process (`visual_studio_clang`). Nothing is looked for where the headers read. A libclang named in
+`LIBCLANG_PATH` is never replaced, and without the "C++ Clang tools" component the refusal stands.
+
+**Not seen on a real Visual Studio 18 with those tools**: the machine this was fixed on has headers
+that want Clang 19 and an LLVM 21, so `tests/run/cppinterop` checks there either way. The test,
+`crates/dz_cppimport/tests/visual_studio.rs`, makes a Visual Studio whose header refuses the first
+libclang and has a second.

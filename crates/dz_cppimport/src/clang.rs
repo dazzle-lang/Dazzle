@@ -129,18 +129,25 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
             return Ok(remember(key, Arc::new(header), stamps));
         }
     }
-    let lib = ensure_loaded(Reader::of(req)).map_err(ImportError::Unavailable)?;
-    // Not part of the key: it is fixed for the process, once a libclang is loaded, and the
-    // key's arguments already say which of the two `Reader`s loaded it.
-    let mut args = args;
-    if let Some(dir) = resource_dir(&lib) {
-        args.push("-resource-dir".to_owned());
-        args.push(dir.display().to_string());
-    }
+    let reader = Reader::of(req);
+    let lib = ensure_loaded(reader).map_err(ImportError::Unavailable)?;
     let began = SystemTime::now();
-    // SAFETY: libclang is loaded on this thread, and everything handed to it outlives the
-    // calls; `parse` disposes of what it creates on every path out.
-    let (header, inputs) = unsafe { parse(req, &args)? };
+    let (header, inputs) = match parse_with(&lib, req, &args) {
+        // Microsoft's headers say this libclang is older than they accept: the one that comes
+        // with them reads them, now and for the rest of the process (T-0774).
+        Err(ImportError::Failed(errors)) if reader == Reader::Host && by_hand().is_none() => {
+            match visual_studio_clang(&errors) {
+                Some(dir) if lib.path().parent() != Some(&dir) => {
+                    // Another thread may have set it first, to the same one.
+                    let _ = VISUAL_STUDIO.set(dir);
+                    let lib = ensure_loaded(reader).map_err(ImportError::Unavailable)?;
+                    parse_with(&lib, req, &args)?
+                }
+                _ => return Err(ImportError::Failed(errors)),
+            }
+        }
+        read => read?,
+    };
     let mut stamps: Vec<Stamp> = inputs.iter().map(|p| Stamp::of(p)).collect();
     // One edited while it was read may not be what was read, so nothing keeps this answer: its
     // stamp is of no file there is, and the next to ask reads the header again (T-0851). A
@@ -153,6 +160,24 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
         crate::disk::store(path, full, &header, &inputs, began);
     }
     Ok(remember(key, Arc::new(header), stamps))
+}
+
+/// `parse` with the libclang `lib`, which is this thread's.
+fn parse_with(
+    lib: &clang_sys::SharedLibrary,
+    req: &Request<'_>,
+    args: &[String],
+) -> Result<(Header, Vec<PathBuf>), ImportError> {
+    // Not part of the cache's key: which libclang reads the host's headers is settled for the
+    // process, and the key's arguments already say which of the two `Reader`s it is.
+    let mut args = args.to_vec();
+    if let Some(dir) = resource_dir(lib) {
+        args.push("-resource-dir".to_owned());
+        args.push(dir.display().to_string());
+    }
+    // SAFETY: libclang is loaded on this thread, and everything handed to it outlives the
+    // calls; `parse` disposes of what it creates on every path out.
+    unsafe { parse(req, &args) }
 }
 
 /// Keep `header`, read from the files of `stamps`, in this process's cache under `key`, and return the
@@ -361,14 +386,33 @@ type Loaded = Result<Arc<clang_sys::SharedLibrary>, String>;
 fn ensure_loaded(reader: Reader) -> Loaded {
     static CHOSEN: [OnceLock<Loaded>; 2] = [OnceLock::new(), OnceLock::new()];
     let slot = &CHOSEN[reader as usize];
-    let lib =
-        slot.get_or_init(|| load_from(by_hand().is_none().then(|| reader.search()).flatten()));
-    let lib = lib.clone()?;
+    let lib = match VISUAL_STUDIO.get().filter(|_| reader == Reader::Host) {
+        Some(dir) => load_from(Some(dir.clone()))?,
+        None => slot
+            .get_or_init(|| load_from(by_hand().is_none().then(|| reader.search()).flatten()))
+            .clone()?,
+    };
     let current = clang_sys::get_library();
     if !current.is_some_and(|c| Arc::ptr_eq(&c, &lib)) {
         clang_sys::set_library(Some(lib.clone()));
     }
     Ok(lib)
+}
+
+/// Where Visual Studio's own libclang is, once its headers have refused the one found first
+/// (T-0774). It reads the host's headers from then on.
+static VISUAL_STUDIO: OnceLock<PathBuf> = OnceLock::new();
+
+/// The folder of the libclang that comes with the Visual Studio whose headers refused this one:
+/// `yvals_core.h`, which every C++ header of Microsoft's includes, stops an older clang with
+/// `STL1000`. The error starts with that header's path, `VC/Tools/MSVC/<version>/include/`, and
+/// the "C++ Clang tools" component is in `VC/Tools/Llvm`. `None` where it is not installed.
+fn visual_studio_clang(errors: &[String]) -> Option<PathBuf> {
+    let refusal = errors.iter().find(|e| e.contains("STL1000"))?;
+    let header = Path::new(&refusal[..refusal.find("yvals_core.h")?]);
+    let tools = header.ancestors().find(|d| d.ends_with("VC/Tools"))?;
+    let host = if cfg!(target_arch = "aarch64") { "ARM64" } else { "x64" };
+    Some(tools.join("Llvm").join(host).join("bin")).filter(|d| d.join(lib_name()).is_file())
 }
 
 /// `LIBCLANG_PATH` as the process started, before `load_from` set it: the user's own.
