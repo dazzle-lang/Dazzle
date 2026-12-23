@@ -4770,3 +4770,8 @@ sibling's. It is escaped.
 ## A union's methods (T-0857; 2026-12-23)
 
 `dz api`, `dz query` and the editor listed a union's variants alone; its methods are in the outline too.
+
+## `std` for the editor, out of the shared temporary folder (T-0862; 2026-12-23)
+
+The copies an editor opens are in the user's cache, written apart and moved into place: under `/tmp` another user
+could plant a link and have the server write over a file of this one's.

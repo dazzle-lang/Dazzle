@@ -1179,6 +1179,9 @@ fn embedded_copy(pseudo: &str) -> Option<PathBuf> {
 /// text — byte offsets and line numbers are the analysis's — under a directory named by a
 /// hash of all of them, so two `dz` versions never share one, and marked read-only: editing
 /// one would change nothing, and should not look as though it might.
+///
+/// In the user's own cache: under the shared temporary folder, whose path another user of the
+/// machine knows too, a link planted there sent the copy over any file of this user's (T-0862).
 fn embedded_copies() -> &'static [(&'static str, PathBuf)] {
     use std::hash::{Hash, Hasher};
     static COPIES: std::sync::OnceLock<Vec<(&'static str, PathBuf)>> = std::sync::OnceLock::new();
@@ -1186,9 +1189,9 @@ fn embedded_copies() -> &'static [(&'static str, PathBuf)] {
         let sources = dz_project::embedded_sources();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         sources.hash(&mut hasher);
-        let dir =
-            std::env::temp_dir().join("dazzle").join(format!("stdlib-{:016x}", hasher.finish()));
         let mut out = Vec::new();
+        let Some(cache) = dz_project::user_cache_dir() else { return out };
+        let dir = cache.join(format!("stdlib-{:016x}", hasher.finish()));
         for (pseudo, text) in sources {
             // `<std>/math/vec3.dz` → `std/math/vec3.dz`.
             let relative = pseudo.replace(['<', '>'], "");
@@ -1197,8 +1200,22 @@ fn embedded_copies() -> &'static [(&'static str, PathBuf)] {
                 out.push((pseudo, path));
             }
         }
+        remove_old_copies(&cache, &dir);
         out
     })
+}
+
+/// The copies other versions of `dz` left in `cache` over a month ago.
+fn remove_old_copies(cache: &Path, current: &Path) {
+    let month = Duration::from_secs(30 * 24 * 60 * 60);
+    for entry in std::fs::read_dir(cache).into_iter().flatten().flatten() {
+        let copies = entry.file_name().to_string_lossy().starts_with("stdlib-");
+        let modified = entry.metadata().and_then(|m| m.modified()).ok();
+        let old = modified.and_then(|m| m.elapsed().ok()).is_some_and(|age| age > month);
+        if copies && old && entry.path() != current {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn write_read_only(path: &Path, text: &str) -> Option<()> {
@@ -1206,18 +1223,34 @@ fn write_read_only(path: &Path, text: &str) -> Option<()> {
         return Some(());
     }
     std::fs::create_dir_all(path.parent()?).ok()?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        // A partial copy from an interrupted write: make it writable to replace it.
+    // Written apart and moved into place, so an editor started beside this one never reads half
+    // a file, and whatever is at `path`, a link included, is replaced rather than written to.
+    let new = path.with_extension(format!("new{}", std::process::id()));
+    std::fs::write(&new, text).ok()?;
+    let mut perms = std::fs::metadata(&new).ok()?.permissions();
+    perms.set_readonly(true);
+    let _ = std::fs::set_permissions(&new, perms);
+    if std::fs::rename(&new, path).is_err() {
+        // Windows does not replace a read-only file.
+        let _ = remove_read_only(path);
+        if std::fs::rename(&new, path).is_err() {
+            let _ = remove_read_only(&new);
+            // Another server put its own there first.
+            return (std::fs::read_to_string(path).ok()? == text).then_some(());
+        }
+    }
+    Some(())
+}
+
+fn remove_read_only(path: &Path) -> std::io::Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.is_file() {
         let mut perms = meta.permissions();
         #[allow(clippy::permissions_set_readonly_false)]
         perms.set_readonly(false);
-        let _ = std::fs::set_permissions(path, perms);
+        std::fs::set_permissions(path, perms)?;
     }
-    std::fs::write(path, text).ok()?;
-    let mut perms = std::fs::metadata(path).ok()?.permissions();
-    perms.set_readonly(true);
-    let _ = std::fs::set_permissions(path, perms);
-    Some(())
+    std::fs::remove_file(path)
 }
 
 /// Lex and parse diagnostics for a buffer that no project reads.
@@ -1512,6 +1545,29 @@ mod tests {
                 let _ = h.join();
             }
         }
+    }
+
+    /// A copy of `std`'s source replaces what is at its path, and never writes through it
+    /// (T-0862).
+    #[test]
+    fn a_copy_of_std_replaces_what_is_there() {
+        let dir = std::env::temp_dir().join(format!("dz_lsp_copy_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (copy, other) = (dir.join("std").join("a.dz"), dir.join("other"));
+        write_read_only(&copy, "one").unwrap();
+        write_read_only(&copy, "two").unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "two");
+        assert!(std::fs::metadata(&copy).unwrap().permissions().readonly());
+        assert_eq!(std::fs::read_dir(dir.join("std")).unwrap().count(), 1);
+        remove_read_only(&copy).unwrap();
+        std::fs::write(&other, "mine").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&other, &copy).unwrap();
+        write_read_only(&copy, "three").unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "three");
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "mine");
+        remove_read_only(&copy).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The server tries a rename before it answers with the edits (spec §17.4, T-0829): on the
