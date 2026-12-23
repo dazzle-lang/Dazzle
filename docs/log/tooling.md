@@ -4828,3 +4828,24 @@ called leaked.
 Every `tests/run` program, half with clang and half with gcc, prints profiled what it prints
 plain, compiles without a warning and reports no leak; MSVC and TCC give the same numbers as
 they do on four that share memory between threads.
+
+## The audit of 2026-12-23: what the C output got wrong (T-0946 to T-0973; 2026-12-23)
+
+Twelve of the second audit's forty tasks were in the C itself, or in what `dz` asks of a C compiler.
+
+**The order arguments run in** was C's, which has none: clang and gcc gave one answer where TCC and
+MSVC gave another, and a default ran before what was given. An argument is now complete before a
+later one runs wherever the two could tell. The lowering holds a value in a temporary only where a
+later argument may write it, so most programs' C did not change.
+
+**A moved value's place** is left at its type's defaults, and several kinds of place had a drop with
+no flag: a `for`'s binding, a tuple's parts under a spread, a thread's arguments. The drop then ran
+on the defaults. `std`'s types own nothing at their defaults, so only a program's own `drop` could
+tell, and no test had one whose default was not empty. `moved_never_dropped` does: every `777` it
+once printed was such a drop.
+
+**The bundled TCC** keeps the stack aligned to 16 bytes. A program with a type aligned further is
+now built by the system's compiler, as one with its libraries in DLLs already was.
+
+**Nesting** is limited to 1000 deep in the parser (`DZ0225`): the later phases walk the tree by
+calling themselves too, so the limit is where a program can be told what is wrong with it.

@@ -108,6 +108,9 @@ pub const OVERLOAD_SIGNATURE_NOT_BUILT: &str = "DZ0223";
 /// `f(scale = 2)`: an argument passed by name written with `=`, the spelling before r294. It
 /// is `scale: 2`, as a struct literal writes a field (spec §7.2, D-0177); the fix writes it.
 pub const NAMED_ARG_EQUALS: &str = "DZ0224";
+/// Brackets, blocks, types or prefix operators nested past what the compiler reads: every
+/// phase walks the tree by calling itself, so its stack is the limit (spec §20, T-0973).
+pub const NESTED_TOO_DEEPLY: &str = "DZ0225";
 
 // --- DZ00xx: projects and manifests --------------------------------------------
 

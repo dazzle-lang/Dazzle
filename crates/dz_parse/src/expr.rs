@@ -71,6 +71,12 @@ impl<'a> Parser<'a> {
 
     fn parse_expr_bp(&mut self, min_bp: u8) -> Expr {
         let start = self.start();
+        self.deeper(|p| p.parse_expr_here(min_bp))
+            .unwrap_or_else(|| Expr { span: self.span_from(start), kind: ExprKind::Error })
+    }
+
+    fn parse_expr_here(&mut self, min_bp: u8) -> Expr {
+        let start = self.start();
         let mut lhs = self.parse_prefix();
         lhs = self.parse_postfix(lhs);
         lhs = self.parse_casts(lhs);
@@ -396,8 +402,12 @@ impl<'a> Parser<'a> {
 
     /// Operand of a prefix operator: binds tighter than any infix operator, and than `as`.
     fn parse_unary_operand(&mut self) -> Expr {
-        let e = self.parse_prefix();
-        self.parse_postfix(e)
+        let start = self.start();
+        self.deeper(|p| {
+            let e = p.parse_prefix();
+            p.parse_postfix(e)
+        })
+        .unwrap_or_else(|| Expr { span: self.span_from(start), kind: ExprKind::Error })
     }
 
     /// A `^` after a value, with an operand straight after it on the same line: `seed ^ 3`,

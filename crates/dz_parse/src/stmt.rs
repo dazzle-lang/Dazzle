@@ -81,6 +81,15 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn parse_stmt(&mut self) -> Stmt {
         let start = self.start();
+        self.deeper(Self::parse_stmt_here).unwrap_or_else(|| {
+            let span = self.span_from(start);
+            let kind = StmtKind::Expr(Expr { span, kind: ExprKind::Error });
+            Stmt { span, docs: Vec::new(), kind }
+        })
+    }
+
+    fn parse_stmt_here(&mut self) -> Stmt {
+        let start = self.start();
         let docs = self.eat_docs();
         self.skip_terminators();
 

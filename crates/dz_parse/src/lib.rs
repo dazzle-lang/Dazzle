@@ -282,6 +282,8 @@ pub(crate) struct Parser<'a> {
     last_error_at: Option<usize>,
     /// Guards against a recovery path that fails to consume input.
     fuel: u32,
+    /// How many expressions, types and statements are open around the current token.
+    depth: u32,
     /// An `#if` or a macro invocation was parsed: see [`SourceFileAst::has_cfg_if`].
     pub(crate) saw_cfg_if: bool,
     pub(crate) saw_macro_call: bool,
@@ -291,6 +293,10 @@ pub(crate) struct Parser<'a> {
     /// to refuse `a & b == c` but not `(a & b) == c` (spec §11.1).
     pub(crate) bare_op: Option<BinaryOp>,
 }
+
+/// How deep a source may nest. Far past what is written by hand or by a generator, and what
+/// the later phases walk on the stack `dz` gives them.
+const MAX_DEPTH: u32 = 1000;
 
 impl<'a> Parser<'a> {
     fn new(
@@ -312,9 +318,56 @@ impl<'a> Parser<'a> {
             cast_type: false,
             last_error_at: None,
             fuel: 0,
+            depth: 0,
             saw_cfg_if: false,
             saw_macro_call: false,
             saw_local_item: false,
+        }
+    }
+
+    // --- nesting ----------------------------------------------------------
+
+    /// Runs `parse` one level deeper, or `None` where the source is nested past [`MAX_DEPTH`]:
+    /// reported once, and what is nested there skipped, up to the bracket that closes it, so
+    /// that what is around it is read as it was written (T-0973).
+    pub(crate) fn deeper<R>(&mut self, parse: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        if self.depth >= MAX_DEPTH {
+            let span = self.peek_token().span;
+            self.error_help(
+                codes::NESTED_TOO_DEEPLY,
+                span,
+                "this is nested too deeply",
+                "too deep from here",
+                "name an inner part with a `let`, or move it into a function",
+            );
+            self.skip_nested();
+            // Whatever is open around it finds its own end, or has this as the reason.
+            self.last_error_at = Some(self.pos);
+            return None;
+        }
+        self.depth += 1;
+        let r = parse(self);
+        self.depth -= 1;
+        Some(r)
+    }
+
+    /// Skips to the end of the statement, or to a bracket closing one opened before here.
+    fn skip_nested(&mut self) {
+        let mut open = 0u32;
+        loop {
+            match self.peek() {
+                TokenKind::Eof => return,
+                TokenKind::Terminator if open == 0 => return,
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => open += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    if open == 0 {
+                        return;
+                    }
+                    open -= 1;
+                }
+                _ => {}
+            }
+            self.bump();
         }
     }
 

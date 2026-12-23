@@ -125,3 +125,48 @@ fn a_text_switch_of_four_hundred_cases_builds() {
     );
     assert_eq!(prints("text", &main).trim(), "0 377 -1");
 }
+
+/// Nested tens of thousands deep, a source once overflowed the parser's stack and took `dz` down,
+/// and the editor's analysis with it (T-0973). It is one error, at the place that is too deep, and
+/// what is after it is read as usual.
+#[test]
+fn a_source_nested_far_too_deep_is_one_error() {
+    const N: usize = 40_000;
+    let deep = |open: &str, middle: &str, close: &str| {
+        format!("{}{middle}{}", open.repeat(N), close.repeat(N))
+    };
+    let sources = [
+        ("parens", format!("    let x = {}\n", deep("(", "1", ")"))),
+        ("arrays", format!("    let x = {}\n", deep("[", "1", "]"))),
+        ("calls", format!("    let x = {}\n", deep("f(", "1", ")"))),
+        ("blocks", format!("    {}\n", deep("{ ", "", " }"))),
+        ("ifs", format!("    {}\n", deep("if true { ", "", " }"))),
+        ("signs", format!("    let x = {}1\n", "!".repeat(N))),
+        ("types", format!("    let x: {} = 1\n", deep("Box<", "i32", "> "))),
+        ("pointers", format!("    let x: {}i32 = 1\n", "^ ".repeat(N))),
+    ];
+    for (name, body) in sources {
+        let dir = project(&format!("too_{name}"), "x");
+        let main = format!("fn main() {{\n{body}    let mut = 5\n}}\n");
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_dz")).arg("check").arg(&dir).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{name}: {:?}", out.status);
+        let codes: Vec<&str> =
+            said.lines().filter_map(|l| l.strip_prefix("error[")?.split(']').next()).collect();
+        assert_eq!(codes[0], "DZ0225", "{name}: {codes:?}");
+        assert_eq!(codes.len(), 2, "{name}, and the mistake after it: {codes:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// As deep as the parser reads is as deep as the phases after it can walk.
+#[test]
+fn what_the_parser_takes_the_rest_can_walk() {
+    let dir = project("deepest", &format!("{}x{}", "(".repeat(900), ")".repeat(900)));
+    dz(&["c"], &dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    let dir = project("right", &format!("{}x{}", "x + (".repeat(450), ")".repeat(450)));
+    dz(&["c"], &dir);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -21,6 +21,12 @@ enum GenericsMode {
 impl<'a> Parser<'a> {
     pub(crate) fn parse_type(&mut self) -> Type {
         let start = self.start();
+        self.deeper(Self::parse_type_here)
+            .unwrap_or_else(|| Type { span: self.span_from(start), kind: TypeKind::Error })
+    }
+
+    fn parse_type_here(&mut self) -> Type {
+        let start = self.start();
         let kind = match self.peek() {
             // `const str` (spec §5.3)
             TokenKind::Const => {

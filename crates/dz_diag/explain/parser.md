@@ -623,3 +623,13 @@ fn main() {
     println!("{}", rect(1, 2, w: 3))
 }
 ```
+
+## DZ0225
+
+Brackets, blocks, types and prefix operators may nest several hundred deep, which is far past
+what is written by hand. Every phase of the compiler walks a program by calling itself, so
+without a limit a source nested tens of thousands deep would end the compiler, and the editor's
+analysis with it. What is nested past the limit is skipped, and the rest of the file is read as
+usual.
+
+No example: a program that shows it is a thousand brackets long.
