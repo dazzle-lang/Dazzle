@@ -459,10 +459,9 @@ milestones' open tasks come after.
 - **[T-0840](tasks/T-0840-const-b-5-as-i64-passes.md)** `const B = 5 as i64` passes the check and does not build · bug, checker
 - **[T-0843](tasks/T-0843-constant-that-depends-on-itself-accepted.md)** A constant that depends on itself is accepted · bug, checker
 
-## M4 — Codegen + runtime shim + `dz run` (8 open)
+## M4 — Codegen + runtime shim + `dz run` (7 open)
 
 - **[T-0815](tasks/T-0815-const-str-cannot-be-changed-through.md)** A `const &str` cannot be changed through a reference · bug, codegen
-- **[T-0820](tasks/T-0820-clang-refuses-fairly-ordinary-sizes.md)** clang refuses fairly ordinary sizes · bug, codegen
 - **[T-0856](tasks/T-0856-program-killed-by-crash-says-nothing.md)** A program killed by a crash says nothing · bug, tooling
 - **[T-0858](tasks/T-0858-breakpoint-near-top-function-stops-too.md)** A breakpoint near the top of a function stops too early · bug, codegen
 - **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen

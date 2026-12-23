@@ -137,7 +137,13 @@ impl Expr {
                 e.print_operand(out);
             }
             Expr::Binary(op, a, b) => {
-                a.print_operand(out);
+                // `a + b + c` is `(a + b) + c` in C, so a sum of a thousand terms is not a
+                // thousand brackets deep, which clang and MSVC refuse (T-0820). No other pair of
+                // operators goes without: `a && b || c` is warned of.
+                match &**a {
+                    Expr::Binary(before, ..) if before == op && CHAINS.contains(op) => a.print(out),
+                    _ => a.print_operand(out),
+                }
                 let _ = write!(out, " {op} ");
                 b.print_operand(out);
             }
@@ -198,6 +204,9 @@ impl Expr {
         s
     }
 }
+
+/// The operators whose chains, `a + b + c`, are written with no brackets.
+const CHAINS: &[&str] = &["+", "*", "&&", "||", "&", "|", "^"];
 
 fn print_args(out: &mut String, args: &[Expr]) {
     out.push('(');
@@ -282,6 +291,57 @@ pub fn print_block(stmts: &[Stmt], indent: usize, out: &mut String) {
 struct Anchor<'a> {
     line: Option<(u32, &'a str)>,
     used: bool,
+    /// How many long chains of `else if` have been printed: each has a label of its own.
+    chains: usize,
+}
+
+/// How many `else if` may each be nested in the `else` before it. A longer chain is written side
+/// by side: MSVC stops at 128 blocks in one another and clang at 256 brackets (T-0820).
+const NESTED: usize = 16;
+
+/// One `else if`: the `if` an `else` comes to, with the statements around it.
+struct Step<'a> {
+    /// Its line, and what its condition is worked out in.
+    before: &'a [Stmt],
+    cond: &'a Expr,
+    then: &'a [Stmt],
+    els: &'a [Stmt],
+    /// The drops of what the condition was worked out in.
+    after: &'a [Stmt],
+}
+
+fn else_if(els: &[Stmt]) -> Option<Step<'_>> {
+    if let [Stmt::Block(b)] = els {
+        return else_if(b);
+    }
+    let at = els.iter().rposition(|s| matches!(s, Stmt::If { .. }))?;
+    let (before, rest) = els.split_at(at);
+    match rest {
+        [Stmt::If { cond, then, els }, after @ ..] => Some(Step { before, cond, then, els, after }),
+        _ => None,
+    }
+}
+
+/// Whether nothing after `stmts` is reached from them.
+fn leaves(stmts: &[Stmt]) -> bool {
+    match stmts.last() {
+        Some(Stmt::Block(b)) => leaves(b),
+        Some(Stmt::If { then, els, .. }) => leaves(then) && leaves(els),
+        Some(Stmt::Expr(Expr::Raw(r))) => r == "dz_unreachable()",
+        Some(Stmt::Return(_) | Stmt::Goto(_) | Stmt::Break | Stmt::Continue) => true,
+        _ => false,
+    }
+}
+
+/// Whether a chain of `else if` is longer than [`NESTED`].
+fn is_long(mut els: &[Stmt]) -> bool {
+    for _ in 0..NESTED {
+        match else_if(els) {
+            Some(step) => els = step.els,
+            None => return false,
+        }
+    }
+    true
 }
 
 impl<'a> Anchor<'a> {
@@ -319,7 +379,8 @@ fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<
     match s {
         Stmt::Line(n, file) => {
             let _ = writeln!(out, "#line {n} \"{file}\"");
-            *at = Anchor { line: Some((*n, file)), used: false };
+            at.line = Some((*n, file));
+            at.used = false;
         }
         Stmt::Decl { ty, name, init } => {
             pad(indent, out);
@@ -341,6 +402,58 @@ fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<
             pad(indent, out);
             e.print(out);
             out.push_str(";\n");
+        }
+        // `if (a) { …; goto end_0; } if (b) { …; goto end_1; } … end_1:; end_0:;`, in a block for
+        // what the conditions are worked out in. What a step does after its `if` follows its
+        // label, so each branch goes on to what is owed for the conditions before it, last first.
+        Stmt::If { cond, then, els } if is_long(els) => {
+            at.chains += 1;
+            let chain = at.chains;
+            pad(indent, out);
+            out.push_str("{\n");
+            let (mut cond, mut then, mut els) = (cond, &then[..], &els[..]);
+            // The label to jump to, and whether one does; and what each label is followed by.
+            let mut label = 0;
+            let mut used = false;
+            let mut owed: Vec<(Option<usize>, &[Stmt])> = Vec::new();
+            loop {
+                pad(indent + 1, out);
+                out.push_str("if (");
+                cond.print(out);
+                out.push_str(") {\n");
+                block(then, indent + 2, out, at);
+                // MSVC warns of a statement nothing reaches, and every compiler of a label.
+                if !leaves(then) {
+                    used = true;
+                    pad(indent + 2, out);
+                    let _ = writeln!(out, "goto dz_chain_{chain}_{label};");
+                }
+                pad(indent + 1, out);
+                out.push_str("}\n");
+                let Some(step) = else_if(els) else { break };
+                if !step.after.is_empty() {
+                    owed.push((used.then_some(label), step.after));
+                    label += 1;
+                    used = false;
+                }
+                block(step.before, indent + 1, out, at);
+                at.next_line(out);
+                (cond, then, els) = (step.cond, step.then, step.els);
+            }
+            block(els, indent + 1, out, at);
+            let end = |label: Option<usize>, out: &mut String| {
+                if let Some(label) = label {
+                    pad(indent + 1, out);
+                    let _ = writeln!(out, "dz_chain_{chain}_{label}:;");
+                }
+            };
+            end(used.then_some(label), out);
+            for (label, after) in owed.into_iter().rev() {
+                block(after, indent + 1, out, at);
+                end(label, out);
+            }
+            pad(indent, out);
+            out.push_str("}\n");
         }
         Stmt::If { cond, then, els } => {
             pad(indent, out);
@@ -487,6 +600,78 @@ mod tests {
     /// Each C statement after the first under a `#line` is anchored to it again, so a C
     /// compiler places it on that line, not the lines after (T-0739); the trace frame's line,
     /// set before the next `#line`, and a bare `{` are not.
+    fn ladder(steps: usize) -> Stmt {
+        let one = |n: usize| (Expr::raw(format!("x == {n}")), vec![decl(&format!("t_{n}"))]);
+        let mut els = vec![decl("last")];
+        for n in (0..steps).rev() {
+            let (cond, then) = one(n);
+            els = vec![Stmt::Block(vec![decl(&format!("c_{n}")), Stmt::If { cond, then, els }])];
+        }
+        els.remove(0)
+    }
+
+    fn deepest(c: &str) -> usize {
+        let mut depth = 0usize;
+        let step = |b: u8| {
+            depth = if matches!(b, b'{' | b'(') { depth + 1 } else { depth };
+            depth -= usize::from(matches!(b, b'}' | b')'));
+            depth
+        };
+        c.bytes().map(step).max().unwrap_or(0)
+    }
+
+    #[test]
+    fn a_long_chain_of_else_ifs_is_written_side_by_side() {
+        let print = |s: Stmt| {
+            let mut out = String::new();
+            print_block(&[s], 0, &mut out);
+            out
+        };
+        assert!(!print(ladder(NESTED)).contains("goto"));
+        let (some, more) = (print(ladder(100)), print(ladder(1000)));
+        assert_eq!(deepest(&some), deepest(&more));
+        // Each step is as long as the one before it, not indented further.
+        assert!(more.len() < some.len() * 11, "{} and {}", some.len(), more.len());
+        assert_eq!(more.matches("goto dz_chain_1_0;").count(), 1000);
+        assert_eq!(more.matches("dz_chain_1_0:;").count(), 1);
+    }
+
+    /// What a condition was worked out in is dropped whichever later branch runs, and by none
+    /// before it: the drops are after the labels, last first.
+    #[test]
+    fn a_long_chain_drops_what_its_conditions_made() {
+        let call = |n: usize| Stmt::Expr(Expr::raw(format!("drop({n})")));
+        let mut els = vec![decl("last")];
+        for n in (0..20).rev() {
+            let cond = Expr::raw(format!("x == {n}"));
+            let then = vec![decl(&format!("t_{n}"))];
+            els = vec![decl(&format!("c_{n}")), Stmt::If { cond, then, els }, call(n)];
+        }
+        let mut out = String::new();
+        print_block(&els, 0, &mut out);
+        let at = |s: &str| out.find(s).unwrap_or_else(|| panic!("no {s} in\n{out}"));
+        // The first condition's own is dropped after the whole chain, as it always was.
+        assert!(at("dz_chain_1_0:;") < at("drop(0)"));
+        for n in 1..20 {
+            assert_eq!(out.matches(&format!("drop({n});")).count(), 1);
+            let own = format!("goto dz_chain_1_{n};");
+            assert!(at(&format!("x == {n})")) < at(&own));
+            // It goes to a label its own drop follows, and the one before it goes past that drop.
+            assert!(at(&format!("dz_chain_1_{n}:;")) < at(&format!("drop({n});")));
+            assert!(at(&format!("drop({n});")) < at(&format!("dz_chain_1_{}:;", n - 1)));
+        }
+    }
+
+    #[test]
+    fn a_chain_of_one_operator_has_no_brackets() {
+        let x = || Expr::raw("x");
+        let sum = Expr::binary("+", Expr::binary("+", x(), x()), x());
+        assert_eq!(sum.text(), "x + x + x");
+        assert_eq!(Expr::binary("*", sum, x()).text(), "(x + x + x) * x");
+        assert_eq!(Expr::binary("+", x(), Expr::binary("+", x(), x())).text(), "x + (x + x)");
+        assert_eq!(Expr::binary("-", Expr::binary("-", x(), x()), x()).text(), "(x - x) - x");
+    }
+
     #[test]
     fn every_statement_a_line_becomes_is_on_that_line() {
         let s = vec![

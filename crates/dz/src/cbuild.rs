@@ -444,6 +444,12 @@ pub fn build(
         // C lets an optimiser assume a loop with no effect ends (C11 6.8.5p6), and Clang
         // does in C11; Dazzle runs the loop as written (D-0094, T-0255).
         flags.push("-fno-finite-loops".into());
+        // Clang stops at 256 brackets in one another, which an expression can be written past
+        // (T-0820). Not many more: it reads them by recursion, and a few thousand overflow its
+        // stack. GCC has no limit and refuses the flag.
+        if web || !crate::build::is_gcc(&cc) {
+            flags.push("-fbracket-depth=1024".into());
+        }
         // A frame larger than the guard page is touched a page at a time, so it faults at the
         // stack's end and is reported as an overflow (T-0393), rather than stepping over the
         // guard into whatever is mapped below. GCC and clang have it for Linux and FreeBSD;

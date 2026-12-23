@@ -653,6 +653,26 @@ fn local_names(body: &Body, library: &HashSet<&str>) -> Vec<String> {
         .collect()
 }
 
+/// `a` as the unsigned type `u` that arithmetic on `c` is done in. A sum of its own is already
+/// worked out in it, so `a + b + c` is one cast of three, not a cast of a cast at each step, which
+/// a sum of a hundred terms made deeper than clang takes (T-0820). For a `c` narrower than `u` too:
+/// the bits past its own reach none of its own in a sum or a product, and the last cast drops them.
+fn wrapping_operand(u: &str, c: &str, a: Expr) -> Expr {
+    match a {
+        Expr::Cast(t, e) if t == c && is_wrapping(u, &e) => *e,
+        a => Expr::cast(u, a),
+    }
+}
+
+/// Whether `e` is a sum, a difference or a product worked out in `u`.
+fn is_wrapping(u: &str, e: &Expr) -> bool {
+    match e {
+        // Each has its first operand in `u` when it has its second.
+        Expr::Binary("+" | "-" | "*", _, b) => matches!(&**b, Expr::Cast(t, _) if t == u),
+        _ => false,
+    }
+}
+
 /// The names an imported C library gives the functions, variables and types `body` uses: C
 /// has them as they are, so `let area = shapes::area(a)` would hide the function from a second
 /// call (T-0819).
@@ -6188,7 +6208,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                         if i.is_signed() || int_bits(*i) < 32 =>
                     {
                         let u = wrapping_of(*i);
-                        Expr::cast(c, Expr::binary(sym, Expr::cast(u, a), Expr::cast(u, b)))
+                        let a = wrapping_operand(u, c, a);
+                        Expr::cast(c, Expr::binary(sym, a, Expr::cast(u, b)))
                     }
                     BinaryOp::Shl | BinaryOp::Shr => {
                         // The shift count is taken modulo the width, as on the machine.
