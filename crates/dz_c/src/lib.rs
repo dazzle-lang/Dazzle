@@ -55,7 +55,7 @@ pub use layout::Layout;
 pub use pieces::Pieces;
 use pieces::{FnPiece, Helper, Program};
 use types::Types;
-pub use wrap::{units as wrapper_units, Unit as WrapperUnit};
+pub use wrap::{units as wrapper_units, wrapped_elsewhere, Unit as WrapperUnit};
 
 /// A region's site, as the region stack sees it (`ScopeArena::m_site`): a hash of `key`,
 /// `module:path/in/module:line:column` of where the region's block starts, odd so it is never

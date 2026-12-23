@@ -107,6 +107,10 @@ pub struct Header {
     /// error offers it to start from.
     #[serde(default)]
     pub forwarders: std::collections::BTreeMap<String, String>,
+    /// The defines it was read with that a file it read mentions, sorted: the others change
+    /// nothing in it, so two imports that agree on these read one text alike (T-0922).
+    #[serde(default)]
+    pub defines: Vec<String>,
 }
 
 /// One C++ class in memory, as the compiler that reads the header lays it out.

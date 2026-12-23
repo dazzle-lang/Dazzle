@@ -340,6 +340,7 @@ pub fn build(
     let (out, started, placements) =
         write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
     let ws = analysis.ws.as_ref().expect("written, so analysed");
+    let res = analysis.resolution.as_ref().expect("written, so analysed");
     // A web build is compiled by Emscripten's `emcc` and linked into `build/web/`: the
     // program's `<name>.js` and `.wasm` (T-0501), and `index.html`, a page of `dz`'s own
     // (T-0674). What below is chosen by the system the
@@ -560,7 +561,7 @@ pub fn build(
         }
     }
     let cxx = cxx_of(&native_cc, ws, compilers.cxx);
-    let wrappers = match crate::wrap::build(ws, &cxx, c_dir, &lib_opt, &standard, &texts) {
+    let wrappers = match crate::wrap::build(ws, res, &cxx, c_dir, &lib_opt, &standard, &texts) {
         Ok(wrappers) => wrappers,
         Err(e) => {
             eprintln!("error: {e}");

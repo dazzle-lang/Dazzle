@@ -244,3 +244,90 @@ fn many_wrappers_share_one_compiled_header() {
     project.run().expect_err("a function the library never defines is called");
     project.remove();
 }
+
+/// The names of the wrappers' sources in the project's folder of `module`'s.
+fn wrapped_by(project: &Project, module: &str) -> Vec<String> {
+    let folders = std::fs::read_dir(project.dir.join("build/wrap")).unwrap();
+    let folder = folders
+        .map(|f| f.unwrap().path())
+        .find(|f| f.file_name().unwrap().to_string_lossy().starts_with(&format!("{module}-")))
+        .unwrap_or_else(|| panic!("no wrappers of {module}"));
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|f| f.ends_with(".cpp"))
+        // `f3-<hash>.cpp` is of a function, `m1_0` of a method, `c1` and `d1` of a class.
+        .map(|f| f.trim_end_matches(|c: char| c != '-').trim_end_matches('-').to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// T-0922: ImGui's backends each include `imgui.h`, and each wrapped all of ImGui again. What
+/// one library's header reads of another's is wrapped for the library it is of, and a program
+/// that names it through either calls the same wrapper.
+#[test]
+fn a_header_two_libraries_read_is_wrapped_once() {
+    let base = "#pragma once\n#include <string>\nnamespace base {\n\
+                inline int calls = 0;\n\
+                struct Counter {\n    std::string name;\n    int n;\n    \
+                Counter(int from) : name(\"c\"), n(from) {}\n    \
+                int next() { return ++n; }\n};\n\
+                inline int twice(int n) { calls++; return n * 2; }\n\
+                inline int twice(int n, int more) { calls++; return n * 2 + more; }\n}\n";
+    let over = "\n[cpp.libs.over]\nroot = \"vendor\"\ninclude_dirs = [\".\"]\n\
+                import = [\"over.hpp\"]\nkeeps = []\n";
+    let manifest = manifest("lib.hpp", over)
+        .replace("lib = { cpp = \"lib\" }", "over = { cpp = \"over\" }\nlib = { cpp = \"lib\" }");
+    let project = Project::new(
+        "once",
+        &manifest,
+        "lib.hpp",
+        base,
+        "fn main() {\n    let mut a = lib::base::Counter(4)\n    \
+         let mut b = over::base::Counter(7)\n    \
+         let n = over::base::twice(5) + lib::base::twice(6) + over::base::twice(1, 100)\n    \
+         let calls = unsafe { over::base::calls }\n    \
+         println!(\"{} {} {} {} {}\", a.next(), b.next(), n, over::over::bump(&mut b), calls)\n}\n",
+    );
+    std::fs::write(
+        project.dir.join("vendor/over.hpp"),
+        "#pragma once\n#include \"lib.hpp\"\nnamespace over {\n\
+         inline int bump(base::Counter& c) { c.n += 10; return c.n; }\n}\n",
+    )
+    .unwrap();
+    assert_eq!(project.run().unwrap(), "5 8 124 18 3");
+    let (lib, over) = (wrapped_by(&project, "lib"), wrapped_by(&project, "over"));
+    let functions = |of: &[String]| of.iter().filter(|n| n.starts_with('f')).count();
+    assert_eq!(functions(&lib), 2, "{lib:?}");
+    // Its own function, and the check that both headers lay `Counter` out alike.
+    assert_eq!(over.len(), 2, "{over:?}");
+    assert_eq!(functions(&over), 1, "{over:?}");
+    assert!(over.contains(&"layout".to_owned()), "{over:?}");
+    project.remove();
+}
+
+/// T-0922: a function read under other defines may be another function, so it is wrapped for
+/// each: here `base::bonus` is 5 to the program, which defines `BONUS`, and 1 to the module it
+/// depends on.
+#[test]
+fn a_header_read_under_other_defines_is_wrapped_again() {
+    let lib = "#pragma once\n#ifndef BONUS\n#define BONUS 1\n#endif\n\
+               namespace base {\nstatic inline int bonus() { return BONUS; }\n}\n";
+    let main = "fn main() {\n    println!(\"{} {}\", lib::base::bonus(), dep::bonus())\n}\n";
+    let recipe = manifest("lib.hpp", "")
+        .replace("std = {", "dep = { path = \"dep\" }\nstd = {")
+        .replace("[cpp.libs.lib]", "[cpp]\ndefines = [\"BONUS=5\"]\n\n[cpp.libs.lib]");
+    let project = Project::new("defines", &recipe, "lib.hpp", lib, main);
+    std::fs::create_dir_all(project.dir.join("dep/src")).unwrap();
+    let dep = manifest("lib.hpp", "")
+        .replace("name = \"app\"", "name = \"dep\"")
+        .replace("cpp = \"lib\"", "cpp = \"same\"")
+        .replace("[cpp.libs.lib]", "[cpp.libs.same]")
+        .replace("root = \"vendor\"", "root = \"../vendor\"");
+    std::fs::write(project.dir.join("dep/dazzle.toml"), dep).unwrap();
+    let text = "#[main_thread]\npub fn bonus() -> i32 {\n    return lib::base::bonus()\n}\n";
+    std::fs::write(project.dir.join("dep/src/dep.dz"), text).unwrap();
+    assert_eq!(project.run().unwrap(), "5 1");
+    project.remove();
+}

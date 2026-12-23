@@ -91,6 +91,7 @@ const FORMAT: &str = "wrappers 3";
 /// none.
 pub fn build(
     ws: &Workspace,
+    res: &dz_resolve::Resolution,
     cc: &str,
     c_dir: &Path,
     opt: &[String],
@@ -157,6 +158,7 @@ pub fn build(
         header: PathBuf,
         text: String,
     }
+    let elsewhere = dz_c::wrapped_elsewhere(ws, res);
     let mut units: Vec<Unit> = Vec::new();
     let mut preludes: Vec<Prelude> = Vec::new();
     for (module, foreign) in &wrapped {
@@ -169,7 +171,9 @@ pub fn build(
             key.push(0);
         }
         let dir = crate::shared::wrap_dir(c_dir, &module.name, &format!("{:016x}", fnv1a(&key)));
-        let wrappers = dz_c::wrapper_units(&module.name, &foreign.header);
+        let wrappers = dz_c::wrapper_units(&module.name, &foreign.header, |i| {
+            elsewhere.contains(&(module.id, i))
+        });
         let prelude = format!("prelude-{:016x}.hpp", fnv1a(wrappers.prelude.as_bytes()));
         for unit in wrappers.units {
             // The prelude by its name, which is of its text, so a unit's own name is too.

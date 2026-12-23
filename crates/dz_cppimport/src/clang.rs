@@ -650,6 +650,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             cpp: w.cpp,
             layouts: w.layouts,
             forwarders: w.forwarders,
+            defines: mentioned(req.defines, &inputs),
         };
         Ok((header, inputs))
     } else {
@@ -1185,7 +1186,31 @@ unsafe fn diagnostics(tu: CXTranslationUnit) -> Vec<String> {
     out
 }
 
-/// Every file the parse read, for the cache to watch.
+/// Those of `defines`, `NAME` or `NAME=value`, whose name is in the text of one of `files`,
+/// sorted. A file that cannot be read may mention any of them.
+fn mentioned(defines: &[String], files: &[PathBuf]) -> Vec<String> {
+    let mut left: Vec<&String> = defines.iter().collect();
+    let mut out: Vec<String> = Vec::new();
+    for file in files {
+        if left.is_empty() {
+            break;
+        }
+        let bytes = std::fs::read(file).ok();
+        let text = bytes.as_deref().map(String::from_utf8_lossy);
+        left.retain(|define| {
+            let name = define.split('=').next().unwrap_or_default().trim();
+            let there = text.as_ref().map_or(true, |t| t.contains(name));
+            if there {
+                out.push((*define).clone());
+            }
+            !there
+        });
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Every file the unit read, and — separately — the ones the unsaved main file includes
 /// itself, which are the requested headers as the include search found them.
 unsafe fn inclusions(tu: CXTranslationUnit) -> (Vec<PathBuf>, Vec<PathBuf>) {

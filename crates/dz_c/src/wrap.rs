@@ -5,9 +5,10 @@
 //! code. So for each C++ header a program imports, `dz` writes `extern "C"` functions that
 //! call what the header declares, which a C++ compiler builds and the C output calls as it
 //! calls any C function. The whole header is wrapped, one translation unit to each
-//! declaration ([`units`]), built the first time a program imports it and kept for every
-//! project of the user's, so calling a function for the first time compiles nothing; a link
-//! takes the objects whose functions the C names.
+//! declaration ([`units`]), built the first time a program imports it and kept in the project,
+//! so calling a function for the first time compiles nothing; a link takes the objects whose
+//! functions the C names. A declaration that several imports read, one's header including
+//! another's, is wrapped for one of them ([`wrapped_elsewhere`]).
 //!
 //! **What crosses.** Only what C and C++ agree on: numbers, `bool`, an enum as its integer,
 //! and pointers. A class goes by pointer both ways: a parameter by value is a pointer to the
@@ -23,7 +24,9 @@
 //! drop is its destructor, through a wrapper. One C++ hands out by reference or pointer is
 //! reached through a box the runtime keeps for its address, `dz_cpp_anchor` (T-0377).
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
+use std::path::Path;
 
 use dz_check::ItemSig;
 use dz_cppimport::{CType, Decl, DeclKind, Header, Layout, Method, Param, Receiver};
@@ -144,13 +147,71 @@ pub fn wrapper(module: &str, header: &Header, target: Target, arity: usize) -> O
     lib.callable(target, arity, &sym).map(|_| sym)
 }
 
-/// Every wrapper of a header, a translation unit to each declaration (see [`Unit`]).
-pub fn units(module: &str, header: &Header) -> Units {
+/// A declaration of an imported header: its module, and its index in [`Header::decls`].
+type DeclId = (ModuleId, usize);
+
+/// Where one is written: its C++ path, its file and its place there.
+type Written<'h> = (&'h str, &'h Path, u32);
+
+/// The functions and variables of C++ headers that another module's wrappers reach, each with
+/// that module's declaration of it (T-0922).
+///
+/// An import reads what its headers include too, so ImGui's backend headers, which include
+/// `imgui.h`, declare all of ImGui, and each of them wrapped all of it again. As a type is one
+/// import's (spec §15.2, `unify_foreign_types`), a function is wrapped for the import whose
+/// own header, one its recipe names, declares it, else for the first that reads it. It must be
+/// one declaration, at one place of one file, read under the same defines, of those the headers
+/// mention: they are what an inline function's body, compiled in its wrapper, may depend on.
+fn same_elsewhere(ws: &dz_project::Workspace) -> HashMap<DeclId, DeclId> {
+    let mut by_place: HashMap<Written, Vec<(DeclId, bool)>> = HashMap::new();
+    for module in ws.modules() {
+        let Some(f) = module.foreign.as_ref().filter(|f| f.header.cpp) else { continue };
+        for (i, d) in f.header.decls.iter().enumerate() {
+            if !matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Static { .. }) {
+                continue;
+            }
+            let Some(file) = f.header.files.get(d.loc.file as usize) else { continue };
+            let own = f.header.paths.contains(file);
+            let place = (d.cpp.as_str(), file.as_path(), d.loc.start);
+            by_place.entry(place).or_default().push(((module.id, i), own));
+        }
+    }
+    let foreign = |m: ModuleId| ws.module(m).foreign.as_ref().expect("it is of an import");
+    let mut out = HashMap::new();
+    for decls in by_place.into_values() {
+        let (of, _) = *decls.iter().find(|(_, own)| *own).unwrap_or(&decls[0]);
+        let owner = foreign(of.0);
+        for (id, _) in decls {
+            let f = foreign(id.0);
+            let same = f.header.decls[id.1].kind == owner.header.decls[of.1].kind
+                && f.header.defines == owner.header.defines;
+            if id != of && same {
+                out.insert(id, of);
+            }
+        }
+    }
+    out
+}
+
+/// The declarations whose wrappers are another module's, so are not written again for their
+/// own: see [`same_elsewhere`], and a class, whose one symbol is one import's.
+pub fn wrapped_elsewhere(
+    ws: &dz_project::Workspace,
+    res: &dz_resolve::Resolution,
+) -> HashSet<DeclId> {
+    let classes = res.foreign_decl.iter().filter(|(&(m, _), &sym)| res.symbol(sym).module != m);
+    same_elsewhere(ws).into_keys().chain(classes.map(|(&id, _)| id)).collect()
+}
+
+/// Every wrapper of a header, a translation unit to each declaration (see [`Unit`]) that is
+/// not `elsewhere` ([`wrapped_elsewhere`]), by its index in the header.
+pub fn units(module: &str, header: &Header, elsewhere: impl Fn(usize) -> bool) -> Units {
     let lib = Lib { header };
     let mut out = Vec::new();
     let mut asserts = String::new();
     for (i, d) in header.decls.iter().enumerate() {
         match &d.kind {
+            DeclKind::Fn { .. } | DeclKind::Static { .. } if elsewhere(i) => {}
             DeclKind::Fn { params, .. } => {
                 let (mut text, mut symbols) = (String::new(), Vec::new());
                 for arity in least(params)..=params.len() {
@@ -186,6 +247,10 @@ pub fn units(module: &str, header: &Header) -> Units {
                      differently from how dz read it\");",
                     layout.size, layout.align, d.name
                 );
+                // Checked all the same: this header may lay it out differently.
+                if elsewhere(i) {
+                    continue;
+                }
                 for (k, m) in methods.iter().enumerate() {
                     let (mut text, mut symbols) = (String::new(), Vec::new());
                     for arity in least(&m.params)..=m.params.len() {
@@ -894,13 +959,14 @@ impl Gen<'_> {
 pub(crate) fn wrapped_symbols(
     ws: &dz_project::Workspace,
     res: &dz_resolve::Resolution,
-) -> std::collections::HashMap<SymbolId, (ModuleId, usize)> {
-    let mut out = std::collections::HashMap::new();
+) -> HashMap<SymbolId, DeclId> {
+    let elsewhere = same_elsewhere(ws);
+    let mut out = HashMap::new();
     for (&(m, i), &sym) in &res.foreign_decl {
         let cpp = ws.module(m).foreign.as_ref().is_some_and(|f| f.header.cpp);
         // A type two imports declare is the one that defines it, which is the symbol's own.
         if cpp && res.symbol(sym).module == m {
-            out.insert(sym, (m, i));
+            out.insert(sym, elsewhere.get(&(m, i)).copied().unwrap_or((m, i)));
         }
     }
     out

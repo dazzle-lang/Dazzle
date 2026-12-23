@@ -4671,3 +4671,19 @@ The key says what differs, and the oldest folders go as they did in the cache.
 
 A library's folder is in the key as it is again, not from its checkout on. The user's old `wrap/`
 is neither read nor deleted, as `git/` is not: a `dz` 0.5 still uses both.
+
+## A C++ header several libraries read is wrapped once (T-0922; 2026-12-22)
+
+An import reads what its headers include, so each ImGui backend, whose header includes `imgui.h`,
+declared all of ImGui, and wrapped all of it: the ImGui example compiled 2,858 wrappers, about
+700 of them four times over. It compiles 755 now, and its first build takes 20 to 22 s, not 46 to 51 s.
+
+- **A class was already one import's** (`unify_foreign_types`), and the C calls only that one's
+  wrappers, so the others' could never be called. They are not written.
+- **A function has a symbol for each import**, all of which now name one wrapper: that of the
+  import whose own header declares it, else of the first that reads it
+  (`dz_c::wrap::same_elsewhere`). It must be one declaration, at one place of one file, read under
+  the same defines, since an inline function's body, which its wrapper compiles, may depend on them.
+  Only those its headers mention count, which an import now keeps (`Header::defines`): SDL's
+  `SDL_MAIN_HANDLED`, which ImGui never reads, kept the SDL backend's 387 copies at first.
+- **Each import still checks every class's layout** against its own reading of the header.

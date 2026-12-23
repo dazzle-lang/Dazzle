@@ -1462,3 +1462,32 @@ fn a_function_pointer_typedef_imports_as_its_fn_type() {
     }
     assert!(h.decl("LogFn").is_none());
 }
+
+/// T-0922: only a define that a header mentions, itself or in what it includes, can change what
+/// it says, so an import keeps which those are: SDL's `SDL_MAIN_HANDLED` says nothing of ImGui.
+#[test]
+fn an_import_keeps_the_defines_its_headers_mention() {
+    let dir = std::env::temp_dir().join("dz_import_defines");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.h"), "#ifndef WIDE\n#define WIDE 0\n#endif\n").unwrap();
+    let text = "#include \"config.h\"\n#if NARROW\nint narrow(void);\n#endif\nint wide(void);\n";
+    std::fs::write(dir.join("lib.h"), text).unwrap();
+    let dirs = [dir.clone()];
+    let req = Request {
+        headers: &["lib.h".to_owned()],
+        include_dirs: &dirs,
+        defines: &["WIDE=1", "UNKNOWN_TO_LIB", "NARROW=1"].map(str::to_owned),
+        cpp_standard: "c++17",
+        from_dir: &std::env::temp_dir(),
+        instantiate: &[],
+        cache: None,
+        target: &[],
+    };
+    match import(&req) {
+        Ok(h) => assert_eq!(h.defines, ["NARROW=1", "WIDE=1"]),
+        Err(ImportError::Unavailable(e)) => eprintln!("skipping: libclang is not available: {e}"),
+        Err(e) => panic!("lib.h did not import: {e:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
