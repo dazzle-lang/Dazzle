@@ -2433,9 +2433,83 @@ static void dz_thread_statics_finish(void) {
     }
 }
 #else
-// `Mutex`'s lock: Drepper's three-state futex lock, as the C++ shim's on Linux: 0 free, 1
-// held, 2 held with someone possibly waiting, so an unlock nobody waits for makes no system
-// call. Elsewhere a waiter yields its core and tries again.
+#if defined(__linux__)
+// Sleeps while `word` holds `seen`, or less: every caller looks again.
+static void dz_wait_on(_Atomic uint32_t* word, uint32_t seen) {
+    syscall(SYS_futex, (uint32_t*)word, FUTEX_WAIT_PRIVATE, seen, NULL, NULL, 0);
+}
+
+// Wakes one of `word`'s sleepers, or all, after it was changed.
+static void dz_wake_on(_Atomic uint32_t* word, bool all) {
+    syscall(SYS_futex, (uint32_t*)word, FUTEX_WAKE_PRIVATE, all ? INT32_MAX : 1, NULL, NULL, 0);
+}
+#else
+// The same with no futex: macOS has one from 14.4 only, and a browser's is behind Emscripten's
+// own `pthread_cond_t`. Yielding the core and looking again kept one busy for as long as a
+// thread waited for work (T-0846). Each sleeper is in the list of its word's bucket, on its own
+// stack, with a condition of its own, so waking one wakes no other. The word is looked at with
+// the bucket locked, and changed before a waker locks it: no wake falls between the two.
+typedef struct dz_waiter {
+    _Atomic uint32_t* word;
+    bool woken;
+    struct dz_waiter* next;
+    pthread_cond_t wake;
+} dz_waiter;
+
+typedef struct dz_wait_bucket {
+    pthread_mutex_t lock;
+    dz_waiter* first;
+} dz_wait_bucket;
+
+#define DZ_BUCKET { PTHREAD_MUTEX_INITIALIZER, NULL }
+#define DZ_BUCKETS DZ_BUCKET, DZ_BUCKET, DZ_BUCKET, DZ_BUCKET
+static dz_wait_bucket dz_wait_buckets[16] = { DZ_BUCKETS, DZ_BUCKETS, DZ_BUCKETS, DZ_BUCKETS };
+#undef DZ_BUCKETS
+#undef DZ_BUCKET
+
+static dz_wait_bucket* dz_bucket_of(_Atomic uint32_t* word) {
+    const uintptr_t at = (uintptr_t)word;
+    return &dz_wait_buckets[((at >> 3) ^ (at >> 9)) % 16];
+}
+
+static void dz_wait_on(_Atomic uint32_t* word, uint32_t seen) {
+    dz_wait_bucket* bucket = dz_bucket_of(word);
+    pthread_mutex_lock(&bucket->lock);
+    if (atomic_load_explicit(word, memory_order_relaxed) == seen) {
+        dz_waiter me;
+        me.word = word;
+        me.woken = false;
+        me.next = NULL;
+        pthread_cond_init(&me.wake, NULL);
+        // Last, so the first to sleep is the first woken.
+        dz_waiter** at = &bucket->first;
+        while (*at != NULL) { at = &(*at)->next; }
+        *at = &me;
+        while (!me.woken) { pthread_cond_wait(&me.wake, &bucket->lock); }
+        pthread_cond_destroy(&me.wake);
+    }
+    pthread_mutex_unlock(&bucket->lock);
+}
+
+static void dz_wake_on(_Atomic uint32_t* word, bool all) {
+    dz_wait_bucket* bucket = dz_bucket_of(word);
+    pthread_mutex_lock(&bucket->lock);
+    dz_waiter** at = &bucket->first;
+    while (*at != NULL) {
+        dz_waiter* w = *at;
+        if (w->word != word) { at = &w->next; continue; }
+        *at = w->next;
+        w->woken = true;
+        // With the lock held: the waiter, and its condition, are there until it is let go.
+        pthread_cond_signal(&w->wake);
+        if (!all) { break; }
+    }
+    pthread_mutex_unlock(&bucket->lock);
+}
+#endif
+
+// `Mutex`'s lock: Drepper's three-state futex lock: 0 free, 1 held, 2 held with someone
+// possibly waiting, so an unlock nobody waits for makes no system call.
 void dz_native_mutex_lock(size_t* state) {
     _Atomic uint32_t* word = (_Atomic uint32_t*)(void*)state;
     uint32_t seen = 0;
@@ -2445,22 +2519,14 @@ void dz_native_mutex_lock(size_t* state) {
     }
     if (seen != 2) { seen = atomic_exchange_explicit(word, 2, memory_order_acquire); }
     while (seen != 0) {
-#if defined(__linux__)
-        syscall(SYS_futex, (uint32_t*)word, FUTEX_WAIT_PRIVATE, 2, NULL, NULL, 0);
-#else
-        sched_yield();
-#endif
+        dz_wait_on(word, 2);
         seen = atomic_exchange_explicit(word, 2, memory_order_acquire);
     }
 }
 
 void dz_native_mutex_unlock(size_t* state) {
     _Atomic uint32_t* word = (_Atomic uint32_t*)(void*)state;
-    if (atomic_exchange_explicit(word, 0, memory_order_release) == 2) {
-#if defined(__linux__)
-        syscall(SYS_futex, (uint32_t*)word, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
-#endif
-    }
+    if (atomic_exchange_explicit(word, 0, memory_order_release) == 2) { dz_wake_on(word, false); }
 }
 
 // A channel's signal: a count of notifications. A waiter reads it while it holds the lock,
@@ -2471,20 +2537,14 @@ void dz_native_signal_wait(size_t* signal, size_t* lock) {
     _Atomic uint32_t* count = (_Atomic uint32_t*)(void*)signal;
     const uint32_t seen = atomic_load_explicit(count, memory_order_relaxed);
     dz_native_mutex_unlock(lock);
-#if defined(__linux__)
-    syscall(SYS_futex, (uint32_t*)count, FUTEX_WAIT_PRIVATE, seen, NULL, NULL, 0);
-#else
-    while (atomic_load_explicit(count, memory_order_relaxed) == seen) { sched_yield(); }
-#endif
+    dz_wait_on(count, seen);
     dz_native_mutex_lock(lock);
 }
 
 void dz_native_signal_notify(size_t* signal) {
     _Atomic uint32_t* count = (_Atomic uint32_t*)(void*)signal;
     atomic_fetch_add_explicit(count, 1, memory_order_relaxed);
-#if defined(__linux__)
-    syscall(SYS_futex, (uint32_t*)count, FUTEX_WAKE_PRIVATE, INT32_MAX, NULL, NULL, 0);
-#endif
+    dz_wake_on(count, true);
 }
 
 // `spawn`'s thread: `entry(context)` on a new thread; 0 when none could start.

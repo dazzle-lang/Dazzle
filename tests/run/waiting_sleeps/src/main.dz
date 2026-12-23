@@ -1,0 +1,59 @@
+// A thread that waits, for a message or for a lock, sleeps: on macOS and the web it kept a core
+// busy for as long as it waited (T-0846).
+
+static TOTAL: Mutex<i64> = Mutex<i64>(0)
+
+fn send_late(out: Sender<i32>) {
+    Time::sleep(Duration::from_millis(600))
+    out.send(7)
+}
+
+fn hold(out: Sender<i32>) {
+    let mut t = TOTAL.lock()
+    out.send(1)
+    Time::sleep(Duration::from_millis(600))
+    let n = t.get_mut()
+    n += 1
+}
+
+fn add(times: i32) {
+    for _ in 0..times {
+        let mut t = TOTAL.lock()
+        let n = t.get_mut()
+        n += 1
+    }
+}
+
+fn main() {
+    let before = cpu::cpu_ms()
+    let (out, from) = channel<i32>()
+    let mut late = spawn(send_late, out.clone())
+    let first = from.recv() or 0
+
+    let mut holding = spawn(hold, out)
+    let held = from.recv() or 0
+    {
+        let mut t = TOTAL.lock()
+        let n = t.get_mut()
+        n += 1
+    }
+    // 1.2 seconds of waiting. A slow machine still starts the program in a part of that.
+    let busy = cpu::cpu_ms() - before
+    late.join()
+    holding.join()
+    println!("received {} and {}, total {}", first, held, TOTAL.lock().get())
+    println!("slept while it waited: {}", busy < 600)
+    if busy >= 600 {
+        println!("busy for {} ms", busy)
+    }
+
+    // Many threads at one lock: each sleeper is woken, or this never ends.
+    let mut threads = List<Thread>()
+    for _ in 0..8 {
+        threads.push(spawn(add, 20000))
+    }
+    for &mut t in threads {
+        t.join()
+    }
+    println!("total {}", TOTAL.lock().get())
+}

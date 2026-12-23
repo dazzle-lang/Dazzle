@@ -1,0 +1,13 @@
+[module]
+name    = "waiting_sleeps"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+cpu = { cpp = "cpu" }
+std  = { open = true }
+
+[cpp.libs.cpu]
+root         = "vendor/cpu"
+include_dirs = ["."]
+sources      = ["cpu.c"]
+import       = ["cpu.h"]

@@ -1495,3 +1495,8 @@ says which thread is which.
 The count goes down after a thread's thread-local drops, or a drop that adds to an atomic static could
 find it gone. Those ran in a key's destructor, after the thread's function returned, so they moved to
 its end.
+
+## Waiting without a futex (T-0846; 2026-12-23)
+
+Where there is no futex, on macOS and the web, a waiting thread yielded its core and looked again, which kept
+one busy. It sleeps on a condition of its own, in a list by the word waited on.
