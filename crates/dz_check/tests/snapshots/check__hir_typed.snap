@@ -20336,6 +20336,14 @@ body fn c_malloc -> ^mut u8
   param _0 size: usize
   param _1 loc: SourceLocation
   block
+    return: !
+      call own_malloc: ^mut u8
+        local _0 size: usize
+        local _1 loc: SourceLocation
+body fn own_malloc -> ^mut u8
+  param _0 size: usize
+  param _1 loc: SourceLocation
+  block
     let _2 p: ^mut void
       call malloc: ^mut void
         if: usize
@@ -20490,6 +20498,11 @@ body fn c_realloc -> ^mut u8
           cast: ^mut u8
             local _3 q: ^mut void
 body fn c_free -> void
+  param _0 p: ^mut u8
+  block
+    call own_free: void
+      local _0 p: ^mut u8
+body fn own_free -> void
   param _0 p: ^mut u8
   block
     call free: void
@@ -23571,7 +23584,7 @@ body impl#175 method resize_in_place -> bool
         if: void
           local _5 slotted: bool
           block
-            return: !
+            let _7 grown: bool
               block-value: bool
                 block
                   let _6 slot: ^mut u8
@@ -23588,9 +23601,11 @@ body impl#175 method resize_in_place -> bool
                         cast: usize
                           local _6 slot: ^mut u8
                       local _3 new_size: usize
+            return: !
+              local _7 grown: bool
         return: !
           bool false: bool
-    let _7 offset: usize
+    let _8 offset: usize
       binary -: usize
         cast: usize
           local _1 p: ^mut u8
@@ -23600,7 +23615,7 @@ body impl#175 method resize_in_place -> bool
     if: void
       binary !=: bool
         binary +: usize
-          local _7 offset: usize
+          local _8 offset: usize
           local _2 old_size: usize
         field #1: usize
           local _0 self: ScopeArena
@@ -23610,46 +23625,46 @@ body impl#175 method resize_in_place -> bool
     if: void
       binary >: bool
         binary +: usize
-          local _7 offset: usize
+          local _8 offset: usize
           local _3 new_size: usize
         field #2: usize
           local _0 self: ScopeArena
       block
-        let _8 cap: usize
+        let _9 cap: usize
           binary *: usize
             binary /: usize
               binary -: usize
                 binary +: usize
                   binary +: usize
-                    local _7 offset: usize
+                    local _8 offset: usize
                     local _3 new_size: usize
                   const SCOPE_STEP: usize
                 int 1: usize
               const SCOPE_STEP: usize
             const SCOPE_STEP: usize
-        let _9 grown: bool
+        let _10 grown: bool
           block-value: bool
             block
               call-method ScopePool::extend: bool
                 static SCOPE_POOL: ScopePool
                 field #0: ^mut u8
                   local _0 self: ScopeArena
-                local _8 cap: usize
+                local _9 cap: usize
         if: void
           unary !: bool
-            local _9 grown: bool
+            local _10 grown: bool
           block
             return: !
               bool false: bool
         assign =
           field #2: usize
             local _0 self: ScopeArena
-          local _8 cap: usize
+          local _9 cap: usize
     assign =
       field #1: usize
         local _0 self: ScopeArena
       binary +: usize
-        local _7 offset: usize
+        local _8 offset: usize
         local _3 new_size: usize
     return: !
       bool true: bool
@@ -23879,7 +23894,7 @@ body method ScopePool::take_slot -> ^mut u8
           block-value: ^mut usize
             block
               cast: ^mut usize
-                call c_malloc: ^mut u8
+                call own_malloc: ^mut u8
                   binary *: usize
                     const SCOPE_SLOTS: usize
                     type-query usize::size: usize
@@ -24338,7 +24353,7 @@ body method ScopePool::recurs -> bool
           block-value: ^mut usize
             block
               cast: ^mut usize
-                call c_malloc: ^mut u8
+                call own_malloc: ^mut u8
                   binary *: usize
                     const SCOPE_SITES: usize
                     type-query usize::size: usize
@@ -25071,7 +25086,7 @@ body method ScopePool::note -> void
           block-value: ^mut usize
             block
               cast: ^mut usize
-                call c_malloc: ^mut u8
+                call own_malloc: ^mut u8
                   binary *: usize
                     const SCOPE_NOTED: usize
                     type-query usize::size: usize
@@ -25139,7 +25154,7 @@ body drop ScopePool -> void
           local _0 self: ScopePool
         null: ^mut usize
       block
-        call c_free: void
+        call own_free: void
           block-value: ^mut u8
             block
               cast: ^mut u8
@@ -25189,7 +25204,7 @@ body drop ScopePool -> void
           local _0 self: ScopePool
         null: ^mut usize
       block
-        call c_free: void
+        call own_free: void
           block-value: ^mut u8
             block
               cast: ^mut u8
@@ -25213,7 +25228,7 @@ body drop ScopePool -> void
           binary *: usize
             const SCOPE_SLOTS: usize
             const SCOPE_SLOT: usize
-        call c_free: void
+        call own_free: void
           block-value: ^mut u8
             block
               cast: ^mut u8

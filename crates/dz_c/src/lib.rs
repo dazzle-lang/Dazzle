@@ -610,9 +610,11 @@ pub fn lower(
         } else {
             "    dz_process_start_at_home();\n"
         };
+        // The profiler's report is written after everything registered later has run (T-0511).
+        let profile = if g.profile.is_some() { "    dz_prof_begin();\n" } else { "" };
         let _ = write!(
             tail,
-            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
+            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}{profile}    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
         );
         // A Windows program of no console (`console = false`, spec §3.1, T-0538) is linked for
         // the GUI subsystem, whose C runtime enters through `WinMain`: it runs `main`, which
@@ -629,7 +631,7 @@ pub fn lower(
             );
         }
     } else if mode != Mode::Program {
-        tail.push_str(&harness_main(&harness, mode == Mode::Benches));
+        tail.push_str(&harness_main(&harness, mode == Mode::Benches, g.profile.is_some()));
     }
     let header = library.then(|| g.library_header(files));
     let program = Program {
@@ -879,7 +881,8 @@ pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -
 /// A benchmark prints "<nanoseconds per iteration> <iterations>", having chosen the count:
 /// it doubles until a batch lasts 50 ms, since a cheap body timed once measures the clock,
 /// and of five batches the fastest is reported, since a busy machine only ever adds time.
-fn harness_main(tests: &[(String, String)], bench: bool) -> String {
+fn harness_main(tests: &[(String, String)], bench: bool, profile: bool) -> String {
+    let profile = if profile { "    dz_prof_begin();\n" } else { "" };
     let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut list = String::new();
     let mut dispatch = String::new();
@@ -928,6 +931,7 @@ fn harness_main(tests: &[(String, String)], bench: bool) -> String {
          \x20       fputs(\"usage: <binary> --list | <name>\\n\", stderr);\n\
          \x20       return 2;\n\
          \x20   }}\n\
+         {profile}\
          \x20   dz_statics_init();\n\
          \x20   atexit(dz_statics_drop);\n\
          {dispatch}\

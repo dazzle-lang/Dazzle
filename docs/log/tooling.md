@@ -4786,3 +4786,45 @@ its block had ended or not, and every method, private or not. It reads tokens an
 
 Colouring, references and rename looked through the whole file for each name in it. What a file holds is kept by
 position (`ide/index.rs`), and a request the editor takes back while it waits is not worked on.
+
+## The profiler's memory: by line, at the peak, by region, and leaks (T-0511, M14, r359; 2026-12-23)
+
+`--profile`'s second piece. A report now says which line of the program allocated what, on
+the heap and in regions, what each held when the program held the most, the most each region
+held, and what was never freed.
+
+**The line.** The task's design passed the site as `#location` is passed. That is a
+parameter through every `std` function that may allocate, in a profiled build only, so the
+two builds' `std` would not have been the same program. Instead each thread has the line it
+is at, `dz_prof_at`: a program's function sets it before each statement that calls something
+and puts the caller's back at each way out, and `std` sets nothing, so what `std` allocates
+is the line's that called it. A statement that calls nothing sets nothing
+(`ir::drop_idle_lines`).
+
+**The heap.** Every block `std` takes of the C heap goes through `c_malloc`, which in a
+profiled build puts sixteen bytes before it: its size and its line. So any thread may free it
+and the right line is credited. Each thread counts into its own table, in pages that never
+move; a block freed on another thread leaves one table above and the other below zero, and
+the sum is right. `std`'s own tables use `own_malloc`, which is not counted.
+
+**The peak.** The lines cannot be added up at every allocation. When what is held passes the
+last sum by a hundredth, the next free adds them up first, so the lines are those of a
+moment within a hundredth of the peak and a program that climbs to its peak adds them up a
+few thousand times at most.
+
+**Regions** say what they hold as a segment or a slot is taken or grown and when they end
+(`ScopeArena::hold`), so a region is charged what it took of the stack, not the bytes bumped
+in it. The report names each by the number its arena already had (`m_site`, D-0156).
+
+**The end.** The report was written before the program's statics were dropped, which would
+have made each static's memory a leak: `atexit` runs the last registered first, and the
+profiler registered itself late. `main` now registers it first. A run that ends with a
+thread still in a function, or still running, was using what it held, so none of that is
+called leaked.
+
+**A report that could not be read** (from T-0510): a program that sets a locale, as
+`parse_numbers` does, had its report's one fraction written `56,89`, which is not JSON.
+
+Every `tests/run` program, half with clang and half with gcc, prints profiled what it prints
+plain, compiles without a warning and reports no leak; MSVC and TCC give the same numbers as
+they do on four that share memory between threads.

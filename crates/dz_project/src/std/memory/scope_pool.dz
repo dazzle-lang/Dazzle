@@ -209,7 +209,7 @@ struct ScopePool {
                 return null
             }
             m_slot_pages = unsafe {
-                c_malloc(SCOPE_SLOTS * sizeof(usize)) as ^mut usize
+                own_malloc(SCOPE_SLOTS * sizeof(usize)) as ^mut usize
             }
             for i in 0..SCOPE_SLOTS {
                 unsafe {
@@ -385,7 +385,7 @@ struct ScopePool {
     pub(module) fn recurs(&mut self, site: usize) -> bool {
         if m_sites == null {
             m_sites = unsafe {
-                c_malloc(SCOPE_SITES * sizeof(usize)) as ^mut usize
+                own_malloc(SCOPE_SITES * sizeof(usize)) as ^mut usize
             }
             for i in 0..SCOPE_SITES {
                 unsafe {
@@ -659,7 +659,7 @@ struct ScopePool {
     fn note(&mut self, cap: usize) {
         if m_noted == null {
             m_noted = unsafe {
-                c_malloc(SCOPE_NOTED * sizeof(usize)) as ^mut usize
+                own_malloc(SCOPE_NOTED * sizeof(usize)) as ^mut usize
             }
             for i in 0..SCOPE_NOTED {
                 unsafe {
@@ -686,7 +686,7 @@ impl Drop for ScopePool {
         }
         m_free = null
         if m_noted != null {
-            c_free(unsafe {
+            own_free(unsafe {
                 m_noted as ^mut u8
             })
             m_noted = null
@@ -705,7 +705,7 @@ impl Drop for ScopePool {
             m_base = null
         }
         if m_sites != null {
-            c_free(unsafe {
+            own_free(unsafe {
                 m_sites as ^mut u8
             })
             m_sites = null
@@ -713,7 +713,7 @@ impl Drop for ScopePool {
         if m_slots != null {
             self.trim_slots()
             pages_release(m_slots, SCOPE_SLOTS * SCOPE_SLOT)
-            c_free(unsafe {
+            own_free(unsafe {
                 m_slot_pages as ^mut u8
             })
             m_slots = null

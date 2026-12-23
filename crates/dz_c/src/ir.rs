@@ -287,6 +287,100 @@ pub enum Stmt {
 /// What the trace frame's line is set with, `dz_tf.line = N`, before a statement's `#line`.
 pub const TRACE_LINE: &str = "dz_tf.line = ";
 
+/// What a profiled build sets the line memory is charged to with (T-0511), `dz_prof_at = …`,
+/// before a statement's `#line`.
+pub const PROFILE_LINE: &str = "dz_prof_at = &";
+
+/// Leaves out of a body the [`PROFILE_LINE`]s nothing is called after before the next: what
+/// calls nothing allocates nothing. Text already C counts as a call where it has a bracket in
+/// it, so one too many may stay, never one too few.
+pub fn drop_idle_lines(stmts: &mut Vec<Stmt>) {
+    fn is_line(s: &Stmt) -> bool {
+        matches!(s, Stmt::Expr(Expr::Raw(t)) if t.starts_with(PROFILE_LINE))
+    }
+    fn calls(e: &Expr) -> bool {
+        match e {
+            Expr::Raw(t) => t.contains('('),
+            Expr::Call(..) | Expr::CallPtr(..) => true,
+            Expr::Field(b, _)
+            | Expr::Arrow(b, _)
+            | Expr::Deref(b)
+            | Expr::Addr(b)
+            | Expr::Unary(_, b)
+            | Expr::Cast(_, b) => calls(b),
+            Expr::Index(a, b) | Expr::Binary(_, a, b) => calls(a) || calls(b),
+            Expr::Compound(_, parts) => parts.iter().any(calls),
+            Expr::Cond(a, b, c) => calls(a) || calls(b) || calls(c),
+        }
+    }
+    /// Whether something is called in `stmts` before a line of their own: `None` where neither
+    /// is met.
+    fn first(stmts: &[Stmt]) -> Option<bool> {
+        stmts.iter().find_map(|s| {
+            if is_line(s) {
+                return Some(false);
+            }
+            let here = match s {
+                Stmt::Decl { init, .. } => init.as_ref().is_some_and(calls),
+                Stmt::Assign { place, value, .. } => calls(place) || calls(value),
+                Stmt::Expr(e) => calls(e),
+                Stmt::Return(v) => v.as_ref().is_some_and(calls),
+                Stmt::If { cond, .. } => calls(cond),
+                // Its condition runs again after its body, whose last line would be charged.
+                Stmt::For { init, cond, step, .. } => {
+                    first(std::slice::from_ref(init)) == Some(true) || calls(cond) || calls(step)
+                }
+                Stmt::Switch { subject, .. } => calls(subject),
+                Stmt::Loop { .. }
+                | Stmt::Block(_)
+                | Stmt::Line(..)
+                | Stmt::Goto(_)
+                | Stmt::Break
+                | Stmt::Continue => false,
+            };
+            if here {
+                return Some(true);
+            }
+            let inside: Vec<&[Stmt]> = match s {
+                Stmt::If { then, els, .. } => vec![then, els],
+                Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => vec![body],
+                Stmt::Switch { cases, default, .. } => {
+                    cases.iter().map(|(_, b)| b.as_slice()).chain(default.as_deref()).collect()
+                }
+                _ => Vec::new(),
+            };
+            // A branch with no line of its own goes on to what follows the statement, so only
+            // a call found stops the search.
+            inside.into_iter().any(|b| first(b) == Some(true)).then_some(true)
+        })
+    }
+    let mut idle: Vec<bool> = (0..stmts.len())
+        .map(|i| is_line(&stmts[i]) && first(&stmts[i + 1..]) != Some(true))
+        .collect();
+    let mut at = idle.drain(..);
+    stmts.retain(|_| !at.next().unwrap_or(false));
+    for s in stmts {
+        match s {
+            Stmt::If { then, els, .. } => {
+                drop_idle_lines(then);
+                drop_idle_lines(els);
+            }
+            Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => {
+                drop_idle_lines(body);
+            }
+            Stmt::Switch { cases, default, .. } => {
+                for (_, b) in cases {
+                    drop_idle_lines(b);
+                }
+                if let Some(d) = default {
+                    drop_idle_lines(d);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 pub fn print_block(stmts: &[Stmt], indent: usize, out: &mut String) {
     block(stmts, indent, out, &mut Anchor::default());
 }
@@ -382,7 +476,7 @@ fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<
         Stmt::Line(..) => {}
         // The trace frame's line, set before the next statement's `#line`: no C compiler
         // reports a mistake in it, and anchoring it would put a second `#line` on every line.
-        Stmt::Expr(Expr::Raw(t)) if t.starts_with(TRACE_LINE) => {}
+        Stmt::Expr(Expr::Raw(t)) if t.starts_with(TRACE_LINE) || t.starts_with(PROFILE_LINE) => {}
         // A bare `{` has nothing in it to report; the statements inside are anchored.
         Stmt::Block(_) => at.used = true,
         _ => at.next_line(out),

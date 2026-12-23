@@ -248,7 +248,7 @@
             m_cap = if old_cap == 0 { 1024 } else { old_cap * 2 }
             m_used = 0
             unsafe {
-                m_slots = c_malloc(m_cap * sizeof(Allocation)) as ^mut Allocation
+                m_slots = own_malloc(m_cap * sizeof(Allocation)) as ^mut Allocation
                 let mut i: usize = 0
                 while i < m_cap {
                     construct(m_slots[i], Allocation{})
@@ -264,7 +264,7 @@
                     j += 1
                 }
                 if old != null {
-                    c_free(old as ^mut u8)
+                    own_free(old as ^mut u8)
                 }
             }
         }
@@ -298,7 +298,7 @@
                 eprintln!("{} allocations leaked, {} bytes", leaks, bytes)
             }
             if m_slots != null {
-                unsafe { c_free(m_slots as ^mut u8) }
+                unsafe { own_free(m_slots as ^mut u8) }
             }
             m_slots = null
             m_cap = 0
@@ -359,14 +359,14 @@
             unsafe {
                 if len == cap {
                     let grown = if cap == 0 { 64 } else { cap * 2 }
-                    let fresh = c_malloc(grown * sizeof(Held)) as ^mut Held
+                    let fresh = own_malloc(grown * sizeof(Held)) as ^mut Held
                     let mut i: usize = 0
                     while i < len {
                         fresh[i] = items[i]
                         i += 1
                     }
                     if items != null {
-                        c_free(items as ^mut u8)
+                        own_free(items as ^mut u8)
                     }
                     items = fresh
                     cap = grown
@@ -391,7 +391,7 @@
     impl Drop for HeldList {
         fn drop(&mut self) {
             if items != null {
-                unsafe { c_free(items as ^mut u8) }
+                unsafe { own_free(items as ^mut u8) }
             }
         }
     }
@@ -412,7 +412,7 @@
             defer memory_tracker_unlock()
             unsafe { TRACKER.reach(root, size, &mut all) }
         }
-        let kept = unsafe { c_malloc(sizeof(HeldList)) as ^mut HeldList }
+        let kept = unsafe { own_malloc(sizeof(HeldList)) as ^mut HeldList }
         unsafe {
             construct(kept^, HeldList{})
             let mut i: usize = 0
@@ -455,7 +455,7 @@
         }
         unsafe {
             destroy(held^)
-            c_free(held as ^mut u8)
+            own_free(held as ^mut u8)
         }
         return ok
     }

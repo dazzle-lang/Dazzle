@@ -409,6 +409,9 @@ pub(module) struct SharedArena {
 
 impl Allocator for SharedArena {
     fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
+        #if PROFILE {
+            profile_count(true, size)
+        }
         self.lock()
         let p = self.alloc_locked(size, align)
         self.unlock()
@@ -423,6 +426,12 @@ impl Allocator for SharedArena {
         align: usize,
         _loc: SourceLocation
     ) -> ^mut u8 in (self@*, p@*) {
+        #if PROFILE {
+            // Whether it grows where it is or moves: which is not known until the lock is held.
+            if new_size > old_size {
+                profile_count(true, new_size - if p == null { 0 } else { old_size })
+            }
+        }
         self.lock()
         if p == null {
             let q = self.alloc_locked(new_size, align)
@@ -468,6 +477,11 @@ impl Allocator for SharedArena {
         self.lock()
         let done = self.resize_locked(p, old_size, new_size, align)
         self.unlock()
+        #if PROFILE {
+            if done && new_size > old_size {
+                profile_count(true, new_size - old_size)
+            }
+        }
         return done
     }
 

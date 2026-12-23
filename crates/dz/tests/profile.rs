@@ -39,7 +39,12 @@ fn dz(dir: &Path, args: &[&str]) -> std::process::Output {
 }
 
 fn report(dir: &Path) -> Value {
-    let path = dir.join("build/profile/prof.json");
+    // The only one there, named after the project.
+    let path = std::fs::read_dir(dir.join("build/profile"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|e| e == "json"))
+        .expect("a profile");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("no profile at {}: {e}", path.display()));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("not JSON ({e}):\n{text}"))
@@ -102,6 +107,80 @@ fn a_run_that_panics_still_writes_its_report() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+fn line_with<'a>(r: &'a Value, dir: &Path, text: &str) -> &'a Value {
+    let source = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+    let n = source.lines().position(|l| l.contains(text)).unwrap() as u64 + 1;
+    let lines = r["memory"]["lines"].as_array().unwrap();
+    let found = lines.iter().find(|l| l["line"] == n);
+    found.unwrap_or_else(|| panic!("nothing allocated at line {n}, `{text}`: {r}"))
+}
+
+/// Memory is charged to the program's line, not `std`'s, whoever frees it and on whichever
+/// thread (T-0511): what an `Rc` cycle keeps is leaked at the line that made it, and what the
+/// program held at its most is there though it was freed long before the end.
+#[test]
+fn memory_is_charged_to_the_line_that_asked_for_it() {
+    let dir = project(
+        "memory",
+        "struct Node {\n    pub next: Rc<Node> = null\n    pub room: List<u8> = List<u8>()\n}\n\n\
+         fn cycle() {\n    let mut a = Rc<Node>(Node{}) // the cycle\n    let b = a.clone()\n    if let &mut n = a {\n        n.next = b\n    }\n}\n\n\
+         fn big() -> Rc<Node> {\n    let mut n = Node{}\n    for _ in 0..100000 {\n        \
+         n.room.push(1) // grows\n    }\n    return Rc<Node>(n) // kept\n}\n\n\
+         fn local() -> usize {\n    let mut xs = List<i32>()\n    for i in 0..5000 {\n        \
+         xs.push(i) // in a region\n    }\n    return xs.len()\n}\n\n\
+         fn main() {\n    cycle()\n    let mut t = local()\n    {\n        let held = big() or return\n        \
+         t += held.room.len()\n    }\n    println!(\"{}\", t)\n}\n",
+    );
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let r = report(&dir);
+    let m = &r["memory"];
+    assert_eq!(m["ended_early"], false, "{r}");
+    assert!(m["most_held"].as_u64().unwrap() >= 100_000, "{r}");
+    let n = |l: &Value, key: &str| l[key].as_u64().unwrap();
+    let cycle = line_with(&r, &dir, "// the cycle");
+    assert!(n(cycle, "heap_allocations") == 1 && n(cycle, "held_at_end") != 0, "{r}");
+    let leaks = m["lines"].as_array().unwrap().iter().filter(|l| n(l, "held_at_end") != 0);
+    assert_eq!(leaks.count(), 1, "{r}");
+    let local = line_with(&r, &dir, "// in a region");
+    assert!(n(local, "region_bytes") >= 20_000 && n(local, "heap_bytes") == 0, "{r}");
+    // Whichever of the two the compiler chose for it, what `big` built is what was held.
+    let grows = line_with(&r, &dir, "// grows");
+    assert!(n(grows, "heap_bytes") + n(grows, "region_bytes") >= 100_000, "{r}");
+    let sum =
+        |key: &str| m[key].as_array().unwrap().iter().map(|l| n(l, "held_at_peak")).sum::<u64>();
+    let at_peak = sum("lines") + sum("regions");
+    assert!(at_peak >= 100_000 && at_peak <= m["most_held"].as_u64().unwrap(), "{r}");
+    assert!(stderr.contains("leaked: the profile says which lines"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What a program that calls `exit` half-way was using is not a leak, whichever thread calls
+/// it.
+#[test]
+fn what_is_held_at_an_early_exit_is_not_leaked() {
+    let dir = corpus_copy("exit_on_a_thread");
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let r = report(&dir);
+    assert_eq!(r["memory"]["ended_early"], true, "{r}");
+    assert!(!stderr.contains("leaked"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `std`'s `PROFILE` as a flag of its own would have it call a profiler that is not there,
+/// which the C linker said.
+#[test]
+fn the_profile_flag_is_not_turned_on_by_hand() {
+    let dir = project("flag", "fn main() {\n    println!(\"hi\")\n}\n");
+    let out = dz(&dir, &["run", "--flag", "std::PROFILE"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("DZ0309") && stderr.contains("`--profile` alone"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn without_profile_the_c_has_no_profiler() {
     let dir = project("off", "fn main() {\n    println!(\"{}\", work(1))\n}\n");
@@ -150,7 +229,20 @@ fn corpus_copy(name: &str) -> PathBuf {
 /// program in `tests/run` was checked so with clang and gcc when the profiler was built.
 #[test]
 fn profiled_programs_print_what_they_print_and_compile_warning_clean() {
-    for name in ["fallible_returns", "failure", "closures", "generics", "parallel_for"] {
+    // `parallel_rc` frees on one thread what another allocated; `parse_numbers` sets a locale
+    // that writes 1,5; `exit_beside_a_thread` ends with a thread running.
+    for name in [
+        "fallible_returns",
+        "failure",
+        "closures",
+        "generics",
+        "parallel_for",
+        "statics",
+        "parallel_rc",
+        "parse_numbers",
+        "exit_beside_a_thread",
+        "threads",
+    ] {
         let dir = corpus_copy(name);
         let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_dz"))
@@ -167,6 +259,7 @@ fn profiled_programs_print_what_they_print_and_compile_warning_clean() {
         let norm = |s: &str| s.replace("\r\n", "\n").trim_end().to_owned();
         assert_eq!(norm(&String::from_utf8_lossy(&out.stdout)), norm(&expected), "{name}");
         assert!(stderr.contains("profile written to"), "{name}: {stderr}");
+        assert!(!stderr.contains("leaked"), "{name}: {stderr}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

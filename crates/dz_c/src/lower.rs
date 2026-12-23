@@ -27,7 +27,7 @@ use dz_hir::{
 use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::fast::FastMap;
-use crate::ir::{print_block, Expr, Stmt, TRACE_LINE};
+use crate::ir::{print_block, Expr, Stmt, PROFILE_LINE, TRACE_LINE};
 use crate::names;
 use crate::types::{field_name, int_name, is_view, lends_view, unsigned_of};
 use crate::Gen;
@@ -319,6 +319,12 @@ struct Lower<'g, 'a> {
     /// statement writes its line to it. Off while a block is lowered into a C function lifted
     /// out of this one, which has no such frame.
     trace: bool,
+    /// The lines this body's statements are at, by their index in `dz_pw_<name>`, where a
+    /// profiled build charges what they allocate (T-0511). `None` elsewhere: in `std`, whose
+    /// allocations are its caller's, and in a value's body, whose are the line's that reads it.
+    profile_lines: Option<Vec<u32>>,
+    /// How many of the regions this body opens have been named for the profiler.
+    profile_regions: usize,
     /// A default's, a constant's or a static's body, whose root is its value (spec §7.1).
     value_body: bool,
     file_name: String,
@@ -485,6 +491,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         in_error: false,
         last_line: 0,
         trace: false,
+        profile_lines: None,
+        profile_regions: 0,
         value_body: false,
         file_name,
         location_file,
@@ -969,6 +977,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.push(Stmt::Expr(Expr::raw(format!("{TRACE_LINE}{line}"))));
             }
         }
+        if let (Some(lines), Some(f)) =
+            (&mut self.profile_lines, self.g.map.try_get(self.body.file))
+        {
+            let line = f.location(span.start as usize).line;
+            let k = lines.iter().rposition(|l| *l == line).unwrap_or_else(|| {
+                lines.push(line);
+                lines.len() - 1
+            });
+            let at = format!("{PROFILE_LINE}dz_pw_{}[{k}]", self.fn_c_name);
+            self.push(Stmt::Expr(Expr::raw(at)));
+        }
         if !self.g.line_directives || self.file_name.is_empty() {
             return;
         }
@@ -1007,6 +1026,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A debug build's function is on the stack a panic prints (T-0577); a value's body is
         // not a function the program calls.
         self.trace = !self.g.optimized && !value_body;
+        let in_std = self.g.res.module_of_file(body.file) == Some(self.g.res.prelude);
+        self.profile_lines = (self.g.profile.is_some() && !value_body && !in_std).then(Vec::new);
         self.value_body = value_body;
         let kind = if value_body { None } else { out_kind(self.g, body) };
         self.out_form = kind == Some(OutKind::Fallible);
@@ -1279,6 +1300,38 @@ impl<'g, 'a> Lower<'g, 'a> {
         if !crate::moved::makes_pointers_by_cast(body) {
             let slot = self.nrv.map(|_| OUT_VALUE);
             crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot, self.g.scrub);
+        }
+        // The line memory is charged to is the caller's again at each way out (T-0511).
+        if let Some(lines) = self.profile_lines.take() {
+            crate::ir::drop_idle_lines(&mut stmts);
+            let array = format!("dz_pw_{name}");
+            let mut text = self.lifted.clone();
+            print_block(&stmts, 0, &mut text);
+            if text.contains(&format!("{PROFILE_LINE}{array}[")) {
+                if !never {
+                    let ret = if self.out_form {
+                        Some("bool".to_owned())
+                    } else if self.out_value || self.ret_c == "void" {
+                        None
+                    } else {
+                        Some(self.ret_c.clone())
+                    };
+                    let enter = vec![Stmt::Decl {
+                        ty: "dz_prof_site* const".to_owned(),
+                        name: "dz_pa".to_owned(),
+                        init: Some(Expr::raw("dz_prof_at")),
+                    }];
+                    wrap_exits(&mut stmts, enter, "dz_prof_at = dz_pa", "dz_pa_r", ret.as_deref());
+                }
+                let label = profile_name(self.g, &body.owner).unwrap_or_else(|| name.to_owned());
+                let sites: Vec<String> =
+                    lines.iter().map(|line| self.profile_site(&label, *line)).collect();
+                // Before the functions lifted out of this one, which are at its lines too.
+                self.lifted.insert_str(
+                    0,
+                    &format!("static dz_prof_site {array}[] = {{{}}};\n", sites.join(", ")),
+                );
+            }
         }
         // A debug build's frame (T-0577), linked first and unlinked at each way out.
         if self.trace {
@@ -1723,6 +1776,15 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.flush_stmt_drops();
     }
 
+    /// A place in the program as the profiler's C holds it, not yet given its number.
+    fn profile_site(&self, label: &str, line: u32) -> String {
+        format!(
+            "{{\"{}\", \"{}\", {line}, 0}}",
+            crate::c_string_text(label),
+            crate::c_string_text(&self.file_name),
+        )
+    }
+
     /// Declares the region of block `id` (spec §14.6, T-0117): a `ScopeArena`, first in its
     /// block and first among what its scope drops, so it is dropped last, after every value
     /// the block placed in it.
@@ -1760,6 +1822,24 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             None => format!("{}", span.start),
         };
+        // What the profiler's report calls it, by the same number (T-0511).
+        if self.g.profile.is_some() {
+            let line = self
+                .g
+                .map
+                .try_get(self.body.file)
+                .map_or(0, |f| f.location(span.start as usize).line);
+            let label =
+                profile_name(self.g, &self.body.owner).unwrap_or_else(|| self.fn_c_name.clone());
+            let region = format!("dz_pr_{}_{}", self.fn_c_name, self.profile_regions);
+            self.profile_regions += 1;
+            self.lifted.push_str(&format!(
+                "static dz_prof_region {region} = {{{}, {}u, 0}};\n",
+                self.profile_site(&label, line),
+                crate::region_site(&key),
+            ));
+            self.push(Stmt::Expr(Expr::raw(format!("dz_prof_region_open(&{region})"))));
+        }
         self.push(Stmt::Assign {
             place: Expr::raw(format!("{name}.m_site")),
             op: "=",

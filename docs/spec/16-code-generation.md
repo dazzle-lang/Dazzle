@@ -471,10 +471,23 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   caller a few nanoseconds of timing, which is measured as the report is written and left
   out of every time. What is left of it shows in the times of functions called millions of
   times.
+- **Memory, by line.** Each allocation is charged to the line of the program that was running,
+  not to `std`'s: growing a `List` is the line that pushed. A line's report is how many
+  allocations it made and of how many bytes, on the heap and in regions (§14.6) apart, a
+  block that grows counting as one more; what it held when the program held the most; and
+  what it still held at the end. A region's memory is held by the region, under the line it
+  opens at, with how many opened there and the most one held. What the program held the
+  most is found within a hundredth. Memory a C library takes for itself is not in it, only
+  in the run's peak.
+- **Leaks.** What is still held after the program's statics are dropped is reported as
+  leaked, by the line that allocated it. A run that panicked, called `exit` or left a thread
+  running was still using what it held, and is reported so.
 - **The report.** The program writes `build/profile/<name>.json` as it ends, or as it panics,
   so the run that crashed is the one reported; `DZ_PROFILE_OUT` names another file. It holds
   the run's wall time, its peak memory and page faults, its threads, and each function's
-  calls, own and total time, added up over every thread, by its Dazzle name, file and line.
+  calls, own and total time, added up over every thread, by its Dazzle name, file and line,
+  and its memory.
   `dz run` and `dz test` then write it as text beside it, `<name>.txt`, with the functions
   ranked by own time and by total, and print the top of it. `dz profile <file.json>` prints
-  one again. `dz test` adds up the profiles of its tests, each a run of its own.
+  one again. `dz test` adds up the profiles of its tests, each a run of its own; what was held
+  at the peak is then the test's that held the most.

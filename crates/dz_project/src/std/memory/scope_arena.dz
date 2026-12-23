@@ -92,6 +92,30 @@ pub(module) struct ScopeArena {
     /// Where the region is in the source, a hash set where it is declared (`open_region` in
     /// `dz_c`), by which the stack tells a region that recurs from one opened once.
     m_site:  usize = 0
+    #if PROFILE {
+        /// What it holds, for the profiler: its chunks and the arrays in its slots; and how
+        /// much of that is the region stack's.
+        m_held:  usize = 0
+        m_stack: usize = 0
+
+        /// It holds `bytes` more, on the stack or from the heap.
+        fn hold(&mut self, bytes: usize, stack: bool) {
+            let before = m_held
+            m_held += bytes
+            if stack {
+                m_stack += bytes
+            }
+            profile_region(m_site, before, m_held, if stack { bytes as i64 } else { 0 })
+        }
+
+        /// It gave `bytes` of a slot back.
+        fn unhold(&mut self, bytes: usize) {
+            let before = m_held
+            m_held -= bytes
+            m_stack -= bytes
+            profile_region(m_site, before, m_held, -(bytes as i64))
+        }
+    }
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
@@ -128,6 +152,9 @@ pub(module) struct ScopeArena {
             (chunk as ^mut usize)[1]
         }
         m_used = SCOPE_HEADER
+        #if PROFILE {
+            self.hold(m_cap, false)
+        }
         if memory_checking() {
             // The checking build (T-0370): a chunk holds one allocation and has no room for
             // another, so nothing is bumped into memory a freed value held.
@@ -147,6 +174,9 @@ pub(module) struct ScopeArena {
                 SCOPE_POOL.extend(m_chunk, cap)
             }
             if grown {
+                #if PROFILE {
+                    self.hold(cap - m_cap, true)
+                }
                 m_cap = cap
                 return true
             }
@@ -175,6 +205,9 @@ pub(module) struct ScopeArena {
         m_chunk = chunk
         m_cap = cap
         m_used = SCOPE_HEADER
+        #if PROFILE {
+            self.hold(cap, true)
+        }
         return true
     }
 
@@ -205,6 +238,10 @@ pub(module) struct ScopeArena {
             }
         }
         self.set_large(slot)
+        #if PROFILE {
+            profile_count(true, size)
+            self.hold(size, true)
+        }
         return unsafe {
             &mut slot[SCOPE_POOL.slot_start(slot)]
         }
@@ -565,6 +602,9 @@ impl Allocator for ScopeArena {
     /// here, so the C compiler can inline it where codegen calls it directly (T-0151);
     /// everything else is `alloc_slow`.
     fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
+        #if PROFILE {
+            profile_count(true, size)
+        }
         if size < SCOPE_LARGE && m_chunk != null {
             let start = self.aligned(align)
             if start + size <= m_cap {
@@ -642,12 +682,20 @@ impl Allocator for ScopeArena {
         // tracking, which moves it and overwrites the old (T-0131).
         #if !TRACK_MEMORY {
             if p != null && ScopeArena::is_large(old_size, align) && ScopeArena::is_large(new_size, align) {
+                #if PROFILE {
+                    profile_count(true, new_size)
+                }
                 return self.realloc_large(p, new_size)
             }
         }
         // A block another value outgrew first: only `realloc` asks, so a pointer bump stays
         // all `alloc` does.
         let mut q = self.take_spare(new_size, align)
+        #if PROFILE {
+            if q != null {
+                profile_count(true, new_size)
+            }
+        }
         if q == null {
             q = self.alloc(new_size, align, loc)
         }
@@ -680,6 +728,9 @@ impl Allocator for ScopeArena {
             }
             if slotted {
                 self.free_slot(p)
+                #if PROFILE {
+                    self.unhold(size)
+                }
                 return
             }
         }
@@ -733,10 +784,19 @@ impl Allocator for ScopeArena {
                 SCOPE_POOL.in_slots(p)
             }
             if slotted {
-                return unsafe {
+                let grown = unsafe {
                     let slot = SCOPE_POOL.slot_of(p)
                     SCOPE_POOL.grow_slot(slot, p as usize - slot as usize + new_size)
                 }
+                #if PROFILE {
+                    if grown && new_size > old_size {
+                        profile_count(true, new_size - old_size)
+                        self.hold(new_size - old_size, true)
+                    } else if grown {
+                        self.unhold(old_size - new_size)
+                    }
+                }
+                return grown
             }
             return false
         }
@@ -752,6 +812,9 @@ impl Allocator for ScopeArena {
             if !grown {
                 return false
             }
+            #if PROFILE {
+                self.hold(cap - m_cap, true)
+            }
             m_cap = cap
         }
         #if TRACK_MEMORY {
@@ -761,6 +824,11 @@ impl Allocator for ScopeArena {
             }
         }
         m_used = offset + new_size
+        #if PROFILE {
+            if new_size > old_size {
+                profile_count(true, new_size - old_size)
+            }
+        }
         return true
     }
 
@@ -822,6 +890,11 @@ impl ScopeArena {
                 }
                 chunk = prev
             }
+        }
+        #if PROFILE {
+            profile_region(m_site, m_held, 0, -(m_stack as i64))
+            m_held = 0
+            m_stack = 0
         }
         // What the stack keeps for the next region: `ScopePool::ended`.
         if !memory_checking() {

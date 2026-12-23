@@ -79,7 +79,13 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
         for dep in &m.deps {
             let target = ws.module(dep.module);
             for (name, span) in &dep.flags {
-                if target.flags.iter().any(|f| &f.name == name) {
+                if dep.module == ws.prelude && name == PROFILE && !opts.profile {
+                    diags.push(profile_by_hand().at(
+                        m.manifest,
+                        *span,
+                        "a flag of the build's own".to_owned(),
+                    ));
+                } else if target.flags.iter().any(|f| &f.name == name) {
                     on.entry(dep.module).or_default().insert(name.clone());
                 } else {
                     diags.push(unknown_flag_in(ws, dep.module, name).at(
@@ -111,7 +117,9 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
             },
             None => (ws.root, requested.as_str()),
         };
-        if ws.module(target).flags.iter().any(|f| f.name == name) {
+        if target == ws.prelude && name == PROFILE && !opts.profile {
+            diags.push(profile_by_hand().with_note(format!("from `--flag {requested}`")));
+        } else if ws.module(target).flags.iter().any(|f| f.name == name) {
             on.entry(target).or_default().insert(name.to_owned());
         } else {
             diags.push(
@@ -123,12 +131,25 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
         on.entry(ws.prelude).or_default().insert("TRACK_MEMORY".to_owned());
     }
     if opts.profile {
-        on.entry(ws.prelude).or_default().insert("PROFILE".to_owned());
+        on.entry(ws.prelude).or_default().insert(PROFILE.to_owned());
     }
     if root.build.type_info != TypeInfo::None {
         on.entry(ws.prelude).or_default().insert(STD_TYPE_INFO_FLAG.to_owned());
     }
     Flags { on }
+}
+
+/// The prelude's flag `--profile` turns on.
+const PROFILE: &str = "PROFILE";
+
+/// `std`'s `PROFILE` asked for as a flag: on its own it would have `std` report to a profiler
+/// that only `--profile` puts in the program (T-0511).
+fn profile_by_hand() -> Diagnostic {
+    Diagnostic::error(
+        codes::UNKNOWN_FLAG,
+        "`std`'s flag `PROFILE` is turned on by `--profile` alone",
+    )
+    .with_help("`dz run --profile` times every function and writes a report (spec §16.7)")
 }
 
 fn unknown_flag_in(ws: &Workspace, module: ModuleId, name: &str) -> Diagnostic {

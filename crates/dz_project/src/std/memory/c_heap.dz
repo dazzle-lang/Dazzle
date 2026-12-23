@@ -4,9 +4,39 @@
 // `Allocators::Global`, the regions' chunks, and the memory the tracker takes for itself.
 // Nothing outside `std` can name `libc`; a program that wants raw memory imports its own.
 
+#if PROFILE {
+    /// An allocation of `bytes` a value asked for, in a region or on the heap, charged to the
+    /// line of the program that is running (§16.7).
+    extern fn profile_count(region: bool, bytes: usize)
+
+    /// `malloc`, `realloc` and `free` of a block that remembers the line it is charged to, so
+    /// the report says who held what at the peak and at the end.
+    extern fn profile_malloc(size: usize) -> ^mut u8
+    extern fn profile_realloc(p: ^mut u8, size: usize) -> ^mut u8
+    extern fn profile_free(p: ^mut u8)
+
+    /// A region opened at `site` held `before` bytes and holds `now`; `stack` more of them, or
+    /// fewer, are the region stack's, the rest being `c_malloc`'s, counted there.
+    extern fn profile_region(site: usize, before: usize, now: usize, stack: i64)
+}
+
 /// `size` bytes from `malloc`, aligned for any fundamental type. Running out of memory is a
 /// panic, not an error a program handles (§9.8), and it names the line that allocated.
 fn c_malloc(size: usize, loc: SourceLocation = #location) -> ^mut u8 {
+    #if PROFILE {
+        let p = profile_malloc(size)
+        if p == null {
+            panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)
+        }
+        return unsafe { p }
+    } #else {
+        return own_malloc(size, loc)
+    }
+}
+
+/// `c_malloc` for what `std` keeps for itself, a region stack's tables and the memory
+/// tracker's, which is not the program's and no line of the profiler's report.
+fn own_malloc(size: usize, loc: SourceLocation = #location) -> ^mut u8 {
     let p = libc::malloc(if size == 0 { 1 } else { size })
     if p == null {
         panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)
@@ -18,7 +48,11 @@ fn c_malloc(size: usize, loc: SourceLocation = #location) -> ^mut u8 {
 /// where it is, and for a large one move its pages rather than copy them, so the old and the
 /// new are not both held. A panic when it cannot, as `c_malloc`'s.
 fn c_realloc(p: ^mut u8, size: usize, loc: SourceLocation = #location) -> ^mut u8 in p@* {
-    let q = libc::realloc(unsafe { p as ^mut void }, if size == 0 { 1 } else { size })
+    #if PROFILE {
+        let q = profile_realloc(p, size)
+    } #else {
+        let q = libc::realloc(unsafe { p as ^mut void }, if size == 0 { 1 } else { size })
+    }
     if q == null {
         panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)
     }
@@ -27,5 +61,14 @@ fn c_realloc(p: ^mut u8, size: usize, loc: SourceLocation = #location) -> ^mut u
 
 /// Give back what `c_malloc` returned.
 fn c_free(p: ^mut u8) {
+    #if PROFILE {
+        profile_free(p)
+    } #else {
+        own_free(p)
+    }
+}
+
+/// Give back what `own_malloc` returned.
+fn own_free(p: ^mut u8) {
     libc::free(unsafe { p as ^mut void })
 }

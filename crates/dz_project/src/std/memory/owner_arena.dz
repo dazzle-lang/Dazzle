@@ -160,7 +160,11 @@ pub(module) struct OwnerArena {
 
     fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         if OwnerArena::is_large(size, align) {
-            // A block of its own, which the caller frees by its size.
+            // A block of its own, which the caller frees by its size. Counted, as its chunks
+            // are by the allocator they come from: what is bumped into them takes no memory.
+            #if PROFILE {
+                profile_count(false, size)
+            }
             return unsafe { c_malloc(size) }
         }
         let mut start = if m_chunk == null { m_cap } else { self.aligned(align) }
