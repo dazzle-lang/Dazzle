@@ -4757,3 +4757,7 @@ are `DZ0004` now, as `[cpp]`, `[fmt]`, flags and dependencies had it.
 
 The C before a body's first statement is at the line of the function's head, where it counted as the lines
 after it and took their breakpoints.
+
+## The extension runs an installed `dz` in place (T-0861; 2026-12-23)
+
+It copied whatever `dazzle.server.path` named, without the libclang beside it. Only a cargo build is copied.

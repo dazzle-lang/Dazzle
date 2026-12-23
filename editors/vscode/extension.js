@@ -51,9 +51,13 @@ function locateServer() {
  * Run a copy of the binary rather than the binary itself. Windows will not let a running
  * executable be replaced, so running target/debug/dz.exe directly would make every
  * `cargo build` of the compiler fail for as long as the editor is open.
+ *
+ * Only a build is copied. An installed `dz` finds what it comes with, libclang above all, by
+ * where it is itself, and `dz upgrade` replaces one that is running.
  */
 function stage(context, source) {
   if (!path.isAbsolute(source) || !fs.existsSync(source)) return source;
+  if (!isCargoBuild(source)) return source;
   try {
     const dir = context.globalStorageUri.fsPath;
     fs.mkdirSync(dir, { recursive: true });
@@ -72,6 +76,11 @@ function stage(context, source) {
     output.appendLine(`could not copy ${source} (${e.message}); running it in place`);
     return source;
   }
+}
+
+/** Whether `file` is what `cargo build` makes: `target/debug/dz`, `target/<triple>/release/dz`. */
+function isCargoBuild(file) {
+  return fs.existsSync(path.join(path.dirname(file), `${path.parse(file).name}.d`));
 }
 
 async function start(context) {

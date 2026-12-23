@@ -484,7 +484,7 @@ milestones' open tasks come after.
 
 - **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (12 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (11 open)
 
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0654](tasks/T-0654-keystroke-still-redoes-placement-ownership-whole.md)** A keystroke still redoes placement's and ownership's whole-program facts · feature, lsp
@@ -495,7 +495,6 @@ milestones' open tasks come after.
 - **[T-0857](tasks/T-0857-union-methods-are-invisible-every-tool.md)** A union's methods are invisible to every tool · bug, lsp
 - **[T-0859](tasks/T-0859-completion-offers-wrong-names-misses-right.md)** Completion offers wrong names and misses right ones · bug, lsp
 - **[T-0860](tasks/T-0860-server-gets-slow-on-long-files.md)** The server gets slow on long files and ignores cancelled requests · bug, lsp
-- **[T-0861](tasks/T-0861-vs-code-extension-copy-dz-loses.md)** The VS Code extension's copy of `dz` loses the bundled libclang · bug, editor
 - **[T-0862](tasks/T-0862-server-writes-std-sources-through-links.md)** The server writes `std`'s sources through links in the shared temporary folder · bug, lsp
 - **[T-0870](tasks/T-0870-smaller-editor-tool-faults.md)** Smaller editor and tool faults · bug, lsp
 
