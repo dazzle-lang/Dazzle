@@ -1642,8 +1642,16 @@ impl Analysis<'_> {
         self.made_end(span, &mut value);
         // A part copied out, `{ make().ready }`, is where the temporary was, and no view of it.
         let ty = self.body.ty(e);
-        if self.live && (super::points(ty) || super::contains_views(ty, self.table)) {
+        let viewing = super::points(ty) || super::contains_views(ty, self.table);
+        if self.live && viewing {
             self.read(&Value { views: value.views.clone(), ..Value::default() }, span);
+        }
+        // Copied or moved out before they end, as a block's value is of its locals: what it was
+        // read from is not where it lives (T-0960). A number read out of a value in a region is
+        // not in the region either.
+        value.places.retain(|o| o.dead.is_none());
+        if self.table.plain(ty) && !viewing {
+            value.owned.clear();
         }
         (self.made, self.own_block) = outer;
         value

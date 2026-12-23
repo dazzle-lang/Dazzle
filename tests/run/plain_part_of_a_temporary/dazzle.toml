@@ -1,0 +1,9 @@
+[module]
+name    = "plain_part_of_a_temporary"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

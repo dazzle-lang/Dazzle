@@ -1,0 +1,74 @@
+// A plain element or field of a temporary, as the value of a branch, a block or an `or`, is copied
+// out before the temporary ends, wherever it goes: to a name, an argument or an operator (T-0960).
+
+struct Size {
+    pub w:    i32
+    pub name: String
+}
+
+fn four() -> i32 {
+    return 4
+}
+
+fn list() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(3)
+    xs.push(5)
+    return xs
+}
+
+fn array() -> [3]i32 {
+    return [1, 2, 3]
+}
+
+fn size() -> Size {
+    return Size{ w: 7, name: String("a name too long to be kept in place") }
+}
+
+fn show(k: i32) {
+    println!("{}", k)
+}
+
+fn main() {
+    let p = four()
+    let mut n = 1
+    n += 1
+    show(if p > 3 {
+        [n, 8, p][n as usize]
+    } else {
+        3
+    })
+    show(if p > 3 {
+        list()[1]
+    } else {
+        3
+    })
+    show(if p > 9 {
+        3
+    } else {
+        array()[1]
+    })
+    show(if p > 3 {
+        size().w
+    } else {
+        3
+    })
+    show({
+        list()[0]
+    })
+    show(1 + if p > 3 {
+        list()[0]
+    } else {
+        3
+    })
+    let o: i32? = none
+    show(o or list()[1])
+    show(o or array()[2])
+    show(o or size().w)
+    let y: i32 = if p > 3 {
+        list()[1]
+    } else {
+        3
+    }
+    show(y)
+}
