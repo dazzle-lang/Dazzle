@@ -831,7 +831,16 @@ unsafe fn parses_as_c(
 /// is a thousand `#define glClear glad_glClear`, and a cap on them once dropped every GL
 /// function past the 512th without a word.
 unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CString], c: bool) {
-    let candidates: Vec<(String, Loc)> = std::mem::take(&mut w.macro_candidates);
+    let asked = std::mem::take(&mut w.macro_candidates);
+    let open = unpaired(&asked);
+    let mut candidates: Vec<(String, Loc)> = Vec::with_capacity(asked.len());
+    for (name, loc, _) in asked {
+        if open.contains(&name) {
+            w.skip(name, loc, "a macro whose brackets do not pair");
+        } else {
+            candidates.push((name, loc));
+        }
+    }
     if candidates.is_empty() {
         return;
     }
@@ -900,6 +909,41 @@ unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CS
             None => w.skip(name, loc, "a macro whose value Dazzle cannot name"),
         }
     }
+}
+
+/// The macros whose brackets do not pair, in their own text or in that of a macro they name:
+/// glibc writes `#define __BEGIN_DECLS extern "C" {`. Asked about beside the others, one would
+/// take every macro after it in with it, `LC_ALL` of `<locale.h>` among them (T-0935).
+fn unpaired(asked: &[(String, Loc, Vec<String>)]) -> HashSet<String> {
+    let mut open: HashSet<String> = HashSet::new();
+    for (name, _, body) in asked {
+        let mut held = Vec::new();
+        let pairs = body.iter().all(|t| match t.as_str() {
+            "(" | "[" | "{" => {
+                held.push(t.as_str());
+                true
+            }
+            ")" => held.pop() == Some("("),
+            "]" => held.pop() == Some("["),
+            "}" => held.pop() == Some("{"),
+            _ => true,
+        });
+        if !pairs || !held.is_empty() {
+            open.insert(name.clone());
+        }
+    }
+    // One that names such a macro is as unpaired, however many names away it is.
+    let mut found = !open.is_empty();
+    while found {
+        let more: Vec<String> = asked
+            .iter()
+            .filter(|(name, _, body)| !open.contains(name) && body.iter().any(|t| open.contains(t)))
+            .map(|(name, _, _)| name.clone())
+            .collect();
+        found = !more.is_empty();
+        open.extend(more);
+    }
+    open
 }
 
 /// The template instantiations `[cpp.instantiate]` asked for (spec §15.4).
@@ -1410,7 +1454,7 @@ struct Walker {
     anon_fields: HashMap<(String, u32), String>,
     /// Object-like macros whose value is not a plain number. A second parse asks clang what
     /// each one's expansion *is* — raylib's `RAYWHITE` is a `Color` (spec §15.2).
-    macro_candidates: Vec<(String, Loc)>,
+    macro_candidates: Vec<(String, Loc, Vec<String>)>,
     /// Where a declaration read outside the header itself is recorded as being — the
     /// template instantiation pass, whose class lives in a header the main walk passes
     /// over (spec §15.4).
@@ -2958,7 +3002,10 @@ impl Walker {
             Some(_) => {}
             // Not a number: a second parse decides whether it is anything else Dazzle can
             // name, and records the skip if it is not.
-            None => self.macro_candidates.push((name, loc)),
+            None => {
+                let body = body.into_iter().map(str::to_owned).collect();
+                self.macro_candidates.push((name, loc, body));
+            }
         }
     }
 

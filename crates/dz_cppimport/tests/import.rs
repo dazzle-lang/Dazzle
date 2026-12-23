@@ -282,6 +282,50 @@ fn several_headers_are_one_import() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// glibc opens its C block with a macro, `#define __BEGIN_DECLS extern "C" {`, whose brace
+/// closes in another. Every macro after it is still imported: `LC_ALL` of `<locale.h>` was not,
+/// on Linux alone (spec §15.2, T-0935).
+#[test]
+fn a_macro_that_opens_a_brace_takes_none_with_it() {
+    let dir = std::env::temp_dir().join("dz_import_begin_decls");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "#pragma once\n#define M_BEGIN extern \"C\" {\n#define M_OPEN {\n#define M_END }\n\
+                #define M_START M_BEGIN\n#define M_PAREN (\n#define M_VALUE 6\n\
+                #define M_ALL M_VALUE\n#define M_SUM (M_VALUE + 1)\n";
+    std::fs::write(dir.join("begin.h"), text).unwrap();
+    let dirs = [dir.clone()];
+    let req = Request {
+        headers: &["begin.h".to_owned()],
+        include_dirs: &dirs,
+        defines: &[],
+        cpp_standard: "c++17",
+        from_dir: &std::env::temp_dir(),
+        instantiate: &[],
+        cache: None,
+        target: &[],
+    };
+    let h = match import(&req) {
+        Ok(h) => h,
+        Err(ImportError::Unavailable(e)) => {
+            eprintln!("skipping: libclang is not available: {e}");
+            return;
+        }
+        Err(e) => panic!("begin.h did not import: {e:?}"),
+    };
+    for (name, want) in [("M_ALL", 6), ("M_SUM", 7)] {
+        match &h.decl(name).unwrap_or_else(|| panic!("`{name}` was not imported")).kind {
+            DeclKind::Const { value: ConstValue::Int(n), from_macro: true, .. } => {
+                assert_eq!(*n, want, "{name}")
+            }
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    for name in ["M_BEGIN", "M_START", "M_OPEN", "M_END", "M_PAREN"] {
+        assert!(h.decl(name).is_none(), "`{name}` is no value");
+    }
+}
+
 /// A loader such as glad names each function through a macro, `#define glClear
 /// glad_glClear`, over a global function pointer: a thousand of them in one header, behind
 /// macros that do not compile. Every one is imported, however many there are and however
