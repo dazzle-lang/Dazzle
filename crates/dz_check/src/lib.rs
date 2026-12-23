@@ -26,6 +26,7 @@ use dz_span::{FileId, SourceMap, Span};
 
 mod build;
 mod check;
+mod contain;
 mod export;
 mod impls;
 pub mod lift;
@@ -1416,7 +1417,7 @@ impl TypeTable {
             Ty::Optional(inner) => self.copyable_guarded(inner, stack),
             Ty::Tuple(parts) => parts.iter().all(|t| self.copyable_guarded(t, stack)),
             Ty::Named { sym: id, args } => {
-                // A struct cannot contain itself by value, so a cycle here means the
+                // A struct cannot contain itself by value (`contain.rs`), so a cycle here means the
                 // program is already ill-formed; stop rather than recurse forever.
                 if stack.contains(id) {
                     return true;
@@ -2036,6 +2037,13 @@ impl<'a> Ctx<'a> {
         // before any body is checked (spec §7.3, 18.32).
         run(self, &|cx, it| cx.collect_base(it));
         self.flatten_bases(&in_layer);
+        // Every field is known, and nothing has yet asked what a type holds.
+        let types = self.table.sigs.iter().filter(|(sym, sig)| {
+            matches!(sig, ItemSig::Struct(_) | ItemSig::Union { .. })
+                && in_layer(self.res.symbol(**sym).module)
+        });
+        let types = types.map(|(sym, _)| *sym).collect();
+        self.check_containment(types);
         // `impl Drop` and `impl Copy` fill in their struct's special members, which every
         // later question about ownership reads — so after every signature exists, and before
         // any body is checked (spec §6.1).

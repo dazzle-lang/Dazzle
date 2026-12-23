@@ -1,0 +1,15 @@
+// expect: DZ0928
+// spec §7.3, T-0818
+
+struct A {
+    pub b: B
+}
+
+struct B {
+    pub a: A?
+}
+
+fn main() {
+    let b = B{}
+    let c = b.clone()
+}

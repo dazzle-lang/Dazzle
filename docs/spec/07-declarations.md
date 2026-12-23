@@ -255,6 +255,10 @@ pub struct Transform {
 }
 ```
 
+**A field is stored in the value that has it**, so a struct may not hold itself, directly or by way
+of an optional, an array, a tuple, a union or another struct: it would have no size (`DZ0928`). A
+`Box<Node>` keeps the other value elsewhere, or none, and a `List<Node>` any number of them.
+
 **A method's receiver is its first parameter**: `&self` to read the value, `&mut self` to
 change it. The receiver is the only place a method says it changes the value. There is no
 `mut fn` (`DZ0214`), which would say it a second time and could disagree (D-0034).

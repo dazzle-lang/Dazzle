@@ -244,6 +244,10 @@ impl Body<'_, '_> {
             .iter()
             .filter(|d| {
                 let ty = self.subst(&d.ty);
+                // What is wrong with such a field's type has been said.
+                if ty.is_error() {
+                    return false;
+                }
                 ty.is_wildcard()
                     || self.cx.table.holds_reference(&ty)
                     || matches!(ty, Ty::Ref { .. })

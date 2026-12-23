@@ -1,0 +1,14 @@
+// expect: DZ0928
+// spec §7.3, T-0818
+
+struct Base {
+    pub first: Derived?
+}
+
+struct Derived : Base {
+    pub n: i32
+}
+
+fn main() {
+    let d = Derived{ n: 1 }
+}

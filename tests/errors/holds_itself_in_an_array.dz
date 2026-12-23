@@ -1,0 +1,10 @@
+// expect: DZ0928
+// spec §7.3, T-0818
+
+struct A {
+    pub kids: [2]A
+}
+
+fn main() {
+    let a = A{}
+}

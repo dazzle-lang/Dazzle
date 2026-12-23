@@ -1,0 +1,26 @@
+// expect: DZ0928, DZ0928, DZ0928
+// spec §7.3, T-0818
+
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+struct Node {
+    pub both: Pair<Node?>
+}
+
+struct Tree<T> {
+    pub value: T
+    pub below: Tree<[2]T>?
+}
+
+struct Same<T> {
+    pub value: T
+    pub next:  Same<T>?
+}
+
+fn main() {
+    let n = Node{}
+    let t = Tree<i32>{ value: 1 }
+}

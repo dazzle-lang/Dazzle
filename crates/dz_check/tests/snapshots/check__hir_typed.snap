@@ -32717,6 +32717,85 @@ body fn by_hand -> Error
                 local _4 text·: String
         #2
           intrinsic #location: SourceLocation
+body field-default ListNode.2 -> void
+  block
+    call-ctor List#0: List<ListNode>
+body field-default ListNode.4 -> void
+  block
+    fn-item same_node: fn(ListNode) -> ListNode?
+body fn same_node -> ListNode?
+  param _0 _n: ListNode
+  block
+    return: !
+      none: ListNode?
+body field-default House.0 -> void
+  block
+    call-ctor List#0: List<Person>
+body field-default Person.0 -> void
+  block
+    struct-lit House: House
+      #0 (default)
+body field-default Person.1 -> void
+  block
+    call-ctor String#0: String
+body fn depth -> i32
+  param _0 t: &Tree
+  block
+    return: !
+      switch: i32
+        local _0 t: &Tree
+        case #0 bind _
+          block
+            int 1: i32
+        case #1 bind _
+          block
+            int 2: i32
+        case #2 bind _
+          block
+            int 3: i32
+body fn holders -> i32
+  block
+    let _0 n: ListNode
+      struct-lit ListNode: ListNode
+        #0
+          int 1: i32
+        #1 (default)
+        #2 (default)
+        #3 (default)
+        #4 (default)
+    let _1 p: Person
+      struct-lit Person: Person
+        #0 (default)
+        #1
+          call-ctor String#0: String
+            str "Ada": &str
+    let _2 c: Nested
+      struct-lit Nested: Nested
+        #0 (default)
+        #1 (default)
+        #2 (default)
+    let _3 leaf: Tree
+      union-variant Tree#0: Tree
+        #0
+          int 1: i32
+    return: !
+      binary +: i32
+        binary +: i32
+          binary +: i32
+            field #0: i32
+              local _0 n: ListNode
+            call depth: i32
+              ref: &Tree
+                local _3 leaf: Tree
+          field #0: i32
+            field #0: Couple<i32>
+              field #0: Couple<Couple<i32>>
+                local _2 c: Nested
+        cast: i32
+          call-method List::len: usize
+            field #0: List<Person>
+              field #0: House
+                local _1 p: Person
 body field-default Docket.0 -> void
   block
     call-ctor List#0: List<T>

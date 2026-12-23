@@ -823,3 +823,6 @@ pub const STATEMENT_HAS_NO_EFFECT: &str = "DZ0926";
 /// through `i`, so it reads the new value. It is another reference (D-0035), and was nearly
 /// always meant as the value as it was (T-0760).
 pub const REFERENCE_SAVED_AS_VALUE: &str = "DZ0927";
+/// A struct or union that holds itself by value, `struct Node { next: Node? }`, through any
+/// field, optional, array, tuple or other type: it would have no size (spec §7.3, T-0818).
+pub const HOLDS_ITSELF: &str = "DZ0928";

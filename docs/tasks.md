@@ -450,17 +450,16 @@ milestones' open tasks come after.
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 - **[T-0863](tasks/T-0863-project-whose-path-holds-or-does.md)** A project whose path holds `[`, `]`, `?` or `*` does not load · bug, project
 
-## M3 — Type checker: primitives, structs, functions, enums (7 open)
+## M3 — Type checker: primitives, structs, functions, enums (6 open)
 
 - **[T-0773](tasks/T-0773-array-or-struct-passed-by-value.md)** An array or a struct passed by value is read after a later argument changes it · bug, codegen
-- **[T-0818](tasks/T-0818-struct-that-holds-itself-by-value.md)** A struct that holds itself by value crashes the compiler · bug, checker
 - **[T-0831](tasks/T-0831-literals-out-range-are-changed-instead.md)** Literals out of range are changed instead of refused · bug, checker
 - **[T-0835](tasks/T-0835-names-declared-twice-are-accepted.md)** Names declared twice are accepted · bug, checker
 - **[T-0839](tasks/T-0839-names-wrong-kind-pass-check-fail.md)** Names of the wrong kind pass the check and fail in the build · bug, checker
 - **[T-0840](tasks/T-0840-const-b-5-as-i64-passes.md)** `const B = 5 as i64` passes the check and does not build · bug, checker
 - **[T-0843](tasks/T-0843-constant-that-depends-on-itself-accepted.md)** A constant that depends on itself is accepted · bug, checker
 
-## M4 — Codegen + runtime shim + `dz run` (7 open)
+## M4 — Codegen + runtime shim + `dz run` (8 open)
 
 - **[T-0815](tasks/T-0815-const-str-cannot-be-changed-through.md)** A `const &str` cannot be changed through a reference · bug, codegen
 - **[T-0820](tasks/T-0820-clang-refuses-fairly-ordinary-sizes.md)** clang refuses fairly ordinary sizes · bug, codegen
@@ -469,6 +468,7 @@ milestones' open tasks come after.
 - **[T-0864](tasks/T-0864-c-warnings-from-generated-code.md)** C warnings from generated code · bug, codegen
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
 - **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
+- **[T-0925](tasks/T-0925-field-whose-type-names-self-stops.md)** A field whose type names Self stops the C backend · bug, codegen
 
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (7 open)
 

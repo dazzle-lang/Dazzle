@@ -1,0 +1,28 @@
+// expect: DZ0928, DZ0928
+// spec §7.3, T-0818
+
+union Shape {
+    Dot { x: i32 }
+    Two { a: Shape, n: i32 }
+}
+
+struct Group {
+    pub kind: Kind
+}
+
+union Kind {
+    Alone {}
+    Group
+}
+
+fn main() {
+    let s = Shape::Dot{ x: 1 }
+    switch s {
+        case Dot {
+            println!("{}", 1)
+        }
+        case Two {
+            println!("{}", 2)
+        }
+    }
+}

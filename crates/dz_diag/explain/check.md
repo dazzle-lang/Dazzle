@@ -2859,3 +2859,35 @@ fn main() {
     println!("{}", advance(&mut i))
 }
 ```
+
+## DZ0928
+
+A field is stored in the value that has it, so a struct with a field of its own type would
+hold another of itself, and that another, without end: it has no size (spec §7.3). An
+optional, an array, a tuple, a union's payload or another struct in between changes nothing,
+since each stores what it holds too. Keep the other value elsewhere: `Box<Node>` owns one or
+none, `List<Node>` any number. An index into a `List` that holds them all does as well.
+
+```dz
+struct Node {
+    pub value: i32
+    pub next: Node?
+}
+
+fn main() {
+    let last = Node{ value: 1 }
+    println!("{}", last.value)
+}
+```
+
+```dz
+struct Node {
+    pub value: i32
+    pub next: Box<Node>
+}
+
+fn main() {
+    let last = Node{ value: 1 }
+    println!("{}", last.value)
+}
+```

@@ -1,0 +1,14 @@
+// expect: DZ0928
+// spec §7.3, T-0818
+
+struct Node {
+    pub value: i32
+    pub next:  Node?
+}
+
+fn main() {
+    let n = Node{ value: 1 }
+    if n.next == none {
+        println!("{}", n.value)
+    }
+}

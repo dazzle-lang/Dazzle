@@ -1,0 +1,57 @@
+// Types that name themselves and hold none of themselves (spec §7.3, T-0818): each field here
+// keeps the other value elsewhere, or is of a type that only looks the same.
+
+struct ListNode {
+    pub value: i32
+    pub next:  Box<ListNode>
+    pub kids:  List<ListNode>
+    pub at:    ^ListNode
+    pub each:  fn(ListNode) -> ListNode? = same_node
+}
+
+fn same_node(_n: ListNode) -> ListNode? {
+    return none
+}
+
+struct Couple<T> {
+    pub a: T
+    pub b: T?
+}
+
+// The same generic type twice, one in the other, and three deep.
+struct Nested {
+    pub inner: Couple<Couple<i32>>
+    pub third: Couple<Couple<Couple<i32>>>
+    pub owned: Couple<Box<Nested>>
+}
+
+union Tree {
+    Leaf { value: i32 }
+    Fork { left: Box<Tree>, right: Box<Tree> }
+    Many { kids: List<Tree> }
+}
+
+struct House {
+    pub people: List<Person>
+}
+
+struct Person {
+    pub home: House
+    pub name: String
+}
+
+fn depth(t: &Tree) -> i32 {
+    return switch t {
+        case Leaf { 1 }
+        case Fork { 2 }
+        case Many { 3 }
+    }
+}
+
+fn holders() -> i32 {
+    let n = ListNode{ value: 1 }
+    let p = Person{ name: String("Ada") }
+    let c = Nested{}
+    let leaf = Tree::Leaf{ value: 1 }
+    return n.value + depth(&leaf) + c.inner.a.a + p.home.people.len() as i32
+}
