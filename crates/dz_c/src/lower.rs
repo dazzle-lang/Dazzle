@@ -2509,15 +2509,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let outer = self.call_span.replace(self.body.expr(e).span);
                 let skip =
                     usize::from(b.params.first().is_some_and(|p| b.local(*p).name == "self"));
-                let mut vals = Vec::new();
-                for (i, _) in b.params.iter().skip(skip).enumerate() {
+                let mut defaults = Vec::new();
+                for (i, p) in b.params.iter().skip(skip).enumerate() {
                     let Some(d) = b.param_defaults.get(i).copied().flatten() else {
                         self.call_span = outer;
                         return self.unsupported("a constructor with no arguments that needs one");
                     };
-                    vals.push(self.default_arg(&b, d, &format!("{fname}__default{i}")));
+                    let v = self.default_arg(&b, d, &format!("{fname}__default{i}"));
+                    defaults.push((v, b.local(*p).ty.clone()));
                 }
                 self.call_span = outer;
+                let mut vals = self.defaults_in_order(defaults);
                 if self.g.takes_result(&b.owner) {
                     // `T__new0__made` hands on the placement it is given.
                     let made = self.value_body && self.body.owner == b.owner;
@@ -4917,18 +4919,25 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// The arguments of a call, in order: each evaluated before the next lifts anything.
     fn args_in_order(&mut self, args: &[ExprId]) -> Vec<Expr> {
+        self.args_before(args, false)
+    }
+
+    /// [`Self::args_in_order`], where `calls_follow` says that what the caller puts after them
+    /// calls something, a default left out: each argument is then complete before it (spec
+    /// §7.2, T-0948).
+    fn args_before(&mut self, args: &[ExprId], calls_follow: bool) -> Vec<Expr> {
         // A call that passes some by name runs them as they are written, and passes them in
         // the order of its parameters (spec §7.2).
         if let Some(order) = self.run_order(args) {
             let ran: Vec<ExprId> = order.iter().map(|&k| args[k as usize]).collect();
-            let vals = self.args_as_listed(&ran);
+            let vals = self.args_as_listed(&ran, calls_follow);
             let mut out: Vec<Option<Expr>> = vec![None; args.len()];
             for (&k, v) in order.iter().zip(vals) {
                 out[k as usize] = Some(v);
             }
             return out.into_iter().map(|v| v.unwrap_or(Expr::raw("0"))).collect();
         }
-        self.args_as_listed(args)
+        self.args_as_listed(args, calls_follow)
     }
 
     /// The order a call's arguments `args` run in, where it is not the order they are passed
@@ -4944,7 +4953,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     /// `args` evaluated in the order they are listed.
-    fn args_as_listed(&mut self, args: &[ExprId]) -> Vec<Expr> {
+    fn args_as_listed(&mut self, args: &[ExprId], calls_follow: bool) -> Vec<Expr> {
         // A pack's spread and copies are entries of their own (spec §8.7).
         let items = self.flat_items(args);
         let tys: Vec<Ty> = items.iter().map(|it| self.item_ty(it)).collect();
@@ -5032,7 +5041,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let mut lifted_stmts: Vec<Stmt> =
                     self.out.last_mut().unwrap().drain(before..).collect();
                 for (i, earlier) in vals.iter_mut().enumerate() {
-                    if !earlier.is_simple() {
+                    // A plain local is read where the call is, after that work, so one the
+                    // work may write is put in a local too (T-0947).
+                    let written = |l: &mut Self| {
+                        !is_constant(earlier)
+                            && item_expr(&items[i]).is_some_and(|e| names_place(l.body, e))
+                            && l.may_be_written(&items[i..], &tys[i])
+                    };
+                    if !earlier.is_simple() || written(self) {
                         let ety = tys[i].clone();
                         if self.views_in_place(item_expr(&items[i]), earlier) {
                             *earlier = self.pointer_temp(&ety, earlier.clone()).deref();
@@ -5058,7 +5074,20 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A value read from memory is held too (`pair(x, bump(&mut x))` reads `x` first), when
         // it is a number or a pointer, which a copy cannot change the meaning of; any other plain
         // value, an array or a struct, where a later argument may write it.
-        if let Some(last) = vals.iter().rposition(Expr::has_call) {
+        let last = match calls_follow {
+            true => Some(vals.len()),
+            // The last call itself is one of them, where a plain value after it reads what
+            // a call may write: C may read `n` before `bump` runs in `pair(bump(&mut n), n)`
+            // (T-0946).
+            false => vals.iter().rposition(Expr::has_call).map(|last| {
+                let after = last + 1..vals.len();
+                let reads = after.into_iter().any(|i| {
+                    !is_constant(&vals[i]) && self.reads_what_is_written(&items[i], &items[..=last])
+                });
+                last + usize::from(reads)
+            }),
+        };
+        if let Some(last) = last {
             for i in 0..last {
                 let scalar = matches!(
                     tys[i],
@@ -5068,7 +5097,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     || (scalar && !is_constant(&vals[i]))
                     || (!scalar
                         && is_lvalue(&vals[i])
-                        && self.may_be_written(&items[i..], &tys[i]));
+                        && (self.may_be_written(&items[i..], &tys[i])
+                            || (calls_follow && self.default_may_write(&items[i], &tys[i]))));
                 if held {
                     let ty = tys[i].clone();
                     let v = std::mem::replace(&mut vals[i], Expr::raw("0"));
@@ -5116,24 +5146,58 @@ impl<'g, 'a> Lower<'g, 'a> {
         if matches!(self.body.expr(first).kind, ExprKind::Const(_)) {
             return false;
         }
-        // A method's `self` is its caller's, as what a reference names is.
-        let own = own_local(self.body, first).filter(|l| Some(*l) != self.self_ptr);
-        if let Some(l) = own {
-            if self.lent.is_none() {
-                let body = self.body;
-                let lent = body.exprs.iter().filter_map(|e| match &e.kind {
-                    ExprKind::Ref { mutable: true, place, .. } => own_local(body, *place),
-                    ExprKind::Call { callee, .. } => own_local(body, self.writes_receiver(callee)?),
-                    _ => None,
-                });
-                self.lent = Some(lent.collect());
-            }
-            if !self.lent.as_ref().is_some_and(|all| all.contains(&l)) {
-                return false;
-            }
+        let own = self.own_place(first);
+        if own.is_some_and(|l| !self.is_lent(l)) {
+            return false;
         }
         let mut later = items[1..].iter().filter_map(item_expr);
         later.any(|e| self.has_writer(e, own.is_none()))
+    }
+
+    /// The local of this body `place` is, or is a part of. A method's `self` is its caller's,
+    /// as what a reference names is.
+    fn own_place(&self, place: ExprId) -> Option<LocalId> {
+        own_local(self.body, place).filter(|l| Some(*l) != self.self_ptr)
+    }
+
+    /// Whether anything in the body may write `local` from within an expression: it is lent
+    /// `&mut`, a closure that writes it included, or assigned, which a block's statements do.
+    fn is_lent(&mut self, local: LocalId) -> bool {
+        if self.lent.is_none() {
+            let body = self.body;
+            let lent = body.exprs.iter().filter_map(|e| match &e.kind {
+                ExprKind::Ref { mutable: true, place, .. } => own_local(body, *place),
+                ExprKind::Call { callee, .. } => own_local(body, self.writes_receiver(callee)?),
+                _ => None,
+            });
+            let assigned = body.stmts.iter().filter_map(|s| match &s.kind {
+                hir::StmtKind::Assign { target, .. } => own_local(body, *target),
+                _ => None,
+            });
+            self.lent = Some(lent.chain(assigned).collect());
+        }
+        self.lent.as_ref().is_some_and(|all| all.contains(&local))
+    }
+
+    /// Whether `item` reads a place that running `earlier` may write.
+    fn reads_what_is_written(&mut self, item: &ArgItem, earlier: &[ArgItem]) -> bool {
+        let writer = |l: &Self, anywhere: bool| {
+            earlier.iter().filter_map(item_expr).any(|e| l.has_writer(e, anywhere))
+        };
+        let Some(e) = item_expr(item) else { return writer(self, true) };
+        let mut places = Vec::new();
+        read_places(self.body, e, &mut places);
+        places.into_iter().any(|place| match self.own_place(place) {
+            Some(l) => self.is_lent(l) && writer(self, false),
+            None => writer(self, true),
+        })
+    }
+
+    /// Whether a parameter's default, which sees nothing of this body's, may write the plain
+    /// value `item` names: one that is no local's own, a static or what a reference names.
+    fn default_may_write(&mut self, item: &ArgItem, ty: &Ty) -> bool {
+        self.g.drop_glue(ty).is_none()
+            && item_expr(item).is_none_or(|e| self.own_place(e).is_none())
     }
 
     /// The receiver of a call of a `&mut self` method.
@@ -6252,7 +6316,33 @@ impl<'g, 'a> Lower<'g, 'a> {
         let bty = self.ty(base).clone();
         let steps = self.body.steps_by_pointee(e, base);
         let b = self.expr(base);
+        let before = self.out.last().map_or(0, Vec::len);
         let i = self.expr(index);
+        // What is indexed is complete before the index runs (spec §7.2, T-0961): in a local,
+        // or where it is a place that a call finds, as `xs[f()]` is in `xs[f()][g()]`, that
+        // place's address.
+        let lifted = self.out.last().map_or(0, Vec::len) > before;
+        let view = is_view(bty.peeled_refs());
+        let rewritten = |l: &mut Self| {
+            view && names_place(l.body, base)
+                && l.may_be_written(&[ArgItem::Expr(base), ArgItem::Expr(index)], &bty)
+        };
+        let b = if (lifted || i.has_call()) && (b.has_call() || (lifted && rewritten(self))) {
+            let work: Vec<Stmt> = self.out.last_mut().unwrap().drain(before..).collect();
+            let b = if !view && is_lvalue(&b) {
+                self.pointer_temp(&bty, b).deref()
+            } else {
+                let t = self.hold(b, &bty);
+                if let (false, Some(glue)) = (view, self.g.drop_glue(&bty)) {
+                    self.stmt_drops.push((t.clone().addr(), glue));
+                }
+                t
+            };
+            self.out.last_mut().unwrap().extend(work);
+            b
+        } else {
+            b
+        };
         let span = self.body.expr(base).span;
         match bty.peeled_refs() {
             Ty::Array { len, .. } => {
@@ -7631,7 +7721,22 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             vals.push(rv);
         }
-        if !args.is_empty() && !vals.is_empty() {
+        // The defaults it leaves out, and whether any calls something: what is given is then
+        // complete before it (spec §7.2).
+        let trait_defaults = self.trait_defaults(callee);
+        let defaults_call = callee_body.as_ref().is_some_and(|b| {
+            let given = self.flat_items(args).len();
+            let first = usize::from(recv.is_some()) + usize::from(takes_self_ctor(b));
+            (given..b.params.len().saturating_sub(first)).any(|i| {
+                let of = |b: &Body| b.param_defaults.get(i).copied().flatten();
+                match (of(b), &trait_defaults) {
+                    (Some(d), _) => default_calls(b, d),
+                    (None, Some((tb, _))) => of(tb).is_some_and(|d| default_calls(tb, d)),
+                    (None, None) => false,
+                }
+            })
+        });
+        if (!args.is_empty() || defaults_call) && !vals.is_empty() {
             let r = vals.pop().unwrap();
             let r = if r.is_simple() {
                 r
@@ -7667,31 +7772,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
         }
-        // A trait method's defaults are the trait's where the implementation writes none of
-        // its own (spec §7.6).
-        let trait_defaults = match callee {
-            C::Method { owner, name, .. }
-                if self.g.res.symbol(*owner).kind == SymbolKind::Trait =>
-            {
-                Some((*owner, name.clone()))
-            }
-            C::TraitFn { trait_sym, name, .. } => Some((*trait_sym, name.clone())),
-            _ => None,
-        }
-        .and_then(|(owner, name)| {
-            let hir = self.g.hir;
-            let b = hir
-                .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
-                .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() }))
-                .map(crate::BodyRef::from)?;
-            let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
-            Some((b, format!("{tname}__{}", names::method(&name))))
-        });
         let outer = self.call_defaults.replace(CallDefaults {
             callee: callee_body.clone().map(|b| (b, fname.clone())),
             from_trait: trait_defaults.clone(),
         });
-        let given = self.args_in_order(args);
+        let given = self.args_before(args, defaults_call);
         self.call_defaults = outer;
         // Each argument as its parameter's type wants it.
         let param_tys: Vec<Ty> = match &callee_body {
@@ -7717,29 +7802,25 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         // Arguments left out take the callee's defaults, written here (spec §7.2).
         if let Some(b) = &callee_body {
-            let first = if recv.is_some() { 1 } else { 0 };
-            let skip_self_ctor = matches!(b.owner, BodyOwner::Ctor { .. })
-                && b.params.first().is_some_and(|p| b.local(*p).name == "self");
-            let first = first + usize::from(skip_self_ctor);
+            let first = usize::from(recv.is_some()) + usize::from(takes_self_ctor(b));
             let wanted = b.params.len().saturating_sub(first);
+            let mut defaults = Vec::new();
             for i in given_n..wanted {
-                match b.param_defaults.get(i).copied().flatten() {
-                    Some(d) => {
-                        let v = self.default_arg(b, d, &format!("{fname}__default{i}"));
-                        vals.push(v);
-                    }
-                    None => match &trait_defaults {
-                        Some((tb, tname))
-                            if tb.param_defaults.get(i).copied().flatten().is_some() =>
-                        {
-                            let d = tb.param_defaults[i].unwrap();
-                            let v = self.default_arg(tb, d, &format!("{tname}__default{i}"));
-                            vals.push(v);
+                let own = b.param_defaults.get(i).copied().flatten();
+                let v = match (own, &trait_defaults) {
+                    (Some(d), _) => self.default_arg(b, d, &format!("{fname}__default{i}")),
+                    (None, Some((tb, tname))) => {
+                        match tb.param_defaults.get(i).copied().flatten() {
+                            Some(d) => self.default_arg(tb, d, &format!("{tname}__default{i}")),
+                            None => self.unsupported("a call missing an argument"),
                         }
-                        _ => vals.push(self.unsupported("a call missing an argument")),
-                    },
-                }
+                    }
+                    (None, None) => self.unsupported("a call missing an argument"),
+                };
+                let ty = param_tys.get(i).cloned().unwrap_or(Ty::Error);
+                defaults.push((v, ty));
             }
+            vals.extend(self.defaults_in_order(defaults));
         }
         // A variadic C function of `printf`'s kind takes its text after a `"%s"` format, so
         // a `%` in the text is printed rather than read (spec §15.2, T-0008).
@@ -8604,8 +8685,6 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             _ => h,
         };
-        let mut vals = vec![h.clone().field("data")];
-        vals.extend(self.args_in_order(args));
         // Arguments left out take the trait's defaults (spec §7.6).
         let defaults = self
             .g
@@ -8618,6 +8697,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             .into_iter()
             .find(|(m, _)| m == name)
             .map_or(args.len(), |(_, s)| s.params.len());
+        let calls = defaults.as_ref().is_some_and(|b| {
+            let left = b.param_defaults.iter().take(wanted).skip(args.len());
+            left.flatten().any(|d| default_calls(b, *d))
+        });
+        let mut vals = vec![h.clone().field("data")];
+        vals.extend(self.args_before(args, calls));
+        let mut left_out = Vec::new();
         if let Some(b) = defaults {
             for i in args.len()..wanted {
                 match b.param_defaults.get(i).copied().flatten() {
@@ -8625,15 +8711,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let tname = self.g.mangle(&Ty::Named { sym: trait_sym, args: Vec::new() });
                         let at = format!("{tname}__{}__default{i}", names::method(name));
                         let v = self.default_arg(&b, d, &at);
-                        vals.push(v);
+                        let first = b.params.len().saturating_sub(b.param_defaults.len());
+                        let ty = b.params.get(first + i).map(|p| b.local(*p).ty.clone());
+                        left_out.push((v, ty.unwrap_or(Ty::Error)));
                     }
                     None => {
                         let what = format!("a call of `{name}` through a trait object missing argument {i} (defaults has {} params, wants {wanted})", b.params.len());
-                        vals.push(self.unsupported(what));
+                        let v = self.unsupported(what);
+                        left_out.push((v, Ty::Error));
                     }
                 }
             }
         }
+        vals.extend(self.defaults_in_order(left_out));
         let passes = self
             .g
             .trait_slots(trait_sym)
@@ -8646,6 +8736,41 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let slot = self.g.handle_table(trait_sym, h).arrow(names::field(name));
         Expr::CallPtr(Box::new(slot), vals)
+    }
+
+    /// The trait's body that has the defaults of the method `callee` calls, and their functions'
+    /// name before `__default`: a trait method's defaults are the trait's where the
+    /// implementation writes none of its own (spec §7.6).
+    fn trait_defaults(&mut self, callee: &hir::Callee) -> Option<(crate::BodyRef<'a>, String)> {
+        match callee {
+            hir::Callee::Method { owner, name, .. }
+                if self.g.res.symbol(*owner).kind == SymbolKind::Trait =>
+            {
+                Some((*owner, name.clone()))
+            }
+            hir::Callee::TraitFn { trait_sym, name, .. } => Some((*trait_sym, name.clone())),
+            _ => None,
+        }
+        .and_then(|(owner, name)| {
+            let hir = self.g.hir;
+            let b = hir
+                .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
+                .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() }))
+                .map(crate::BodyRef::from)?;
+            let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
+            Some((b, format!("{tname}__{}", names::method(&name))))
+        })
+    }
+
+    /// Defaults left out, each with its parameter's type, complete one before the next, as the
+    /// arguments given are (spec §7.2, T-0948).
+    fn defaults_in_order(&mut self, defaults: Vec<(Expr, Ty)>) -> Vec<Expr> {
+        let last = defaults.iter().rposition(|(v, _)| v.has_call()).unwrap_or(0);
+        let mut out = Vec::with_capacity(defaults.len());
+        for (i, (v, ty)) in defaults.into_iter().enumerate() {
+            out.push(if i < last && v.has_call() { self.hold(v, &ty) } else { v });
+        }
+        out
     }
 
     /// A parameter's default, written at the call (spec §7.2): a literal or `#location` in
@@ -9275,6 +9400,39 @@ fn stored(store: Option<String>, place: Expr, v: Expr) -> Stmt {
 /// a field, a tuple part, an element or a dereference. Anything else is a value, owned by what
 /// takes it, even when its C is a bare name, as the temporary an `or` or a move fills is: a
 /// `switch` on one and an `if let` binding out of one drop it (T-0639, T-0640).
+/// Whether a default is worked out by a call, of its own function; the rest are written where
+/// they are used ([`Lower::default_value`]).
+fn default_calls(body: &Body, d: ExprId) -> bool {
+    match &body.expr(d).kind {
+        ExprKind::Intrinsic { args, .. } => !args.is_empty(),
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Str(_)
+        | ExprKind::NoneOpt
+        | ExprKind::Null => false,
+        _ => true,
+    }
+}
+
+/// Whether `body` is a constructor whose first parameter is the `self` it fills.
+fn takes_self_ctor(body: &Body) -> bool {
+    matches!(body.owner, BodyOwner::Ctor { .. })
+        && body.params.first().is_some_and(|p| body.local(*p).name == "self")
+}
+
+/// The places reading `e` reads, outermost first: `xs[i].a + n` reads `xs[i].a`, `i` and `n`.
+fn read_places(body: &Body, e: ExprId, out: &mut Vec<ExprId>) {
+    let kind = &body.expr(e).kind;
+    if names_place(body, e) && !matches!(kind, ExprKind::Const(_) | ExprKind::AssocConst { .. }) {
+        out.push(e);
+    }
+    hir::remap_children(kind, &mut |c| {
+        read_places(body, c, out);
+        c
+    });
+}
+
 fn names_place(body: &Body, e: ExprId) -> bool {
     matches!(
         body.expr(e).kind,

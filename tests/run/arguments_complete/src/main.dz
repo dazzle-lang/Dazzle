@@ -1,0 +1,210 @@
+// Each argument is complete before the next, on every C compiler (spec §7.2): a plain value read
+// after a call sees what the call wrote (T-0946), one read before work the call's arguments are
+// lifted into does not (T-0947), and a default left out runs after every argument given, in the
+// order of the parameters (T-0948). What is indexed is complete before its index (T-0961).
+
+struct S {
+    pub a: i32
+    pub b: i32
+
+    pub fn hit(&mut self, d: i32) -> i32 {
+        a += d
+        return a
+    }
+
+    pub fn with(&self, x: i32, y: i32) {
+        println!("{}: {} {}", a, x, y)
+    }
+}
+
+fn bump(n: &mut i32, d: i32) -> i32 {
+    n += d
+    return n
+}
+
+fn two(a: i32, b: i32) {
+    println!("{} {}", a, b)
+}
+
+fn opt(n: i32) -> i32? {
+    return n
+}
+
+fn read(s: S, n: i32) {
+    println!("{} {}", s.a, n)
+}
+
+fn grow(xs: &mut List<i32>) -> i32 kills xs@items {
+    for i in 0..40 {
+        xs.push(i)
+    }
+    return 1
+}
+
+fn count(a: i32, xs: &[]i32) {
+    println!("{} {}", a, xs.len())
+}
+
+fn stretch(s: &mut String) -> i32 kills s@text {
+    s.push_str(" and enough text to move it to another place on the heap")
+    return 1
+}
+
+fn take(a: i32, s: String) {
+    println!("{} {}", a, s)
+}
+
+fn later_reads() {
+    let mut n = 1
+    two(bump(&mut n, 5), n)
+    two(bump(&mut n, 5), n + 1)
+    let mut s = S{ a: 1, b: 1 }
+    two(s.hit(5), s.a)
+    s.with(s.hit(1), s.a)
+    let mut xs = [1, 2]
+    two(bump(&mut xs[0], 5), xs[0])
+    let p = &mut n
+    two(bump(p, 5), p)
+    let mut list = [1]
+    count(bump(&mut list[0], 1), list)
+    let mut grown = List<i32>()
+    count(grow(&mut grown), grown[..])
+    let mut text = String("text")
+    take(stretch(&mut text), text)
+    let mut m = 1
+    let add = fn(d: i32) -> i32 {
+        m += d
+        return m
+    }
+    two(add(4), m)
+}
+
+fn earlier_reads() {
+    let mut s = S{ a: 1, b: 2 }
+    read(s, opt(s.hit(5)) or 9)
+    read(s, if s.b == 2 {
+        s.hit(5)
+    } else {
+        3
+    })
+    read(s, switch s.b {
+        case 2 {
+            s.hit(5)
+        }
+        default { 3 }
+    })
+    let mut n = 1
+    two(n, opt(bump(&mut n, 5)) or 9)
+    two(n, {
+        n = 50
+        n
+    })
+}
+
+static ORDER: Atomic<i32> = Atomic<i32>(0)
+
+fn next(what: &str) -> i32 {
+    let n = ORDER.add(1)
+    print!("{}={} ", what, n)
+    return n
+}
+
+fn left_out(a: i32, b: i32 = next("b"), c: i32 = next("c")) {
+    println!("| {} {} {}", a, b, c)
+}
+
+struct Made {
+    pub a: i32
+    pub b: i32
+
+    pub Made(first: i32 = next("first"), second: i32 = next("second")) {
+        a = first
+        b = second
+    }
+
+    pub fn show(&self, x: i32, y: i32 = next("y")) {
+        println!("| {} {} {} {}", a, b, x, y)
+    }
+
+    pub fn alone(&self, y: i32 = next("alone")) {
+        println!("| {} {} {}", a, b, y)
+    }
+}
+
+trait Shown {
+    fn shown(&self, x: i32, y: i32 = next("y"), z: i32 = next("z"))
+}
+
+impl Shown for S {
+    fn shown(&self, x: i32, y: i32, z: i32) {
+        println!("| {} {} {} {}", a, x, y, z)
+    }
+}
+
+fn total(n: i32 = ORDER.load()) -> i32 {
+    return n
+}
+
+fn since(given: i32, n: i32 = ORDER.load()) {
+    println!("| {} {}", given, n)
+}
+
+fn defaults() {
+    left_out(next("a"))
+    left_out(next("a"), next("b2"))
+    left_out(c: next("c2"), a: next("a"))
+    Made(next("one")).show(next("x"))
+    Made(next("one")).alone()
+    let made: Made
+    println!("| {} {}", made.a, made.b)
+    let s = S{ a: 7, b: 8 }
+    s.shown(next("x"))
+    let object: &Shown = &s
+    object.shown(next("x"))
+    since(next("given"))
+    println!("{}", total())
+}
+
+fn say(n: i32) -> i32 {
+    print!("{} ", n)
+    return n
+}
+
+fn made() -> [2]i32 {
+    return [say(1), say(2)]
+}
+
+fn part(xs: &[3]i32) -> &[]i32 in xs {
+    print!("part ")
+    return xs[1..]
+}
+
+fn indexes() {
+    println!("= {}", [say(1), say(2)][say(1) as usize])
+    println!("= {}", [say(1), say(2)][(opt(say(1)) or 0) as usize])
+    println!("= {}", made()[say(0) as usize])
+    let mut grid = [[1, 2], [3, 4]]
+    println!("= {}", grid[say(1) as usize][say(0) as usize])
+    println!("= {}", grid[say(1) as usize][(opt(say(1)) or 0) as usize])
+    grid[say(0) as usize][say(1) as usize] = say(9)
+    println!("= {}", grid[0][1])
+    grid[say(1) as usize][say(0) as usize] += say(10)
+    println!("= {}", grid[1][0])
+    let xs = [5, 6, 7]
+    println!("= {}", part(&xs)[say(1) as usize])
+    let mut view = xs[..]
+    let read = view[{
+        view = xs[2..]
+        1
+    }]
+    println!("= {} of {}", read, view.len())
+    let texts = [String("one"), String("two")]
+    println!("= {}", [texts[0].clone(), texts[1].clone()][say(1) as usize])
+}
+
+fn main() {
+    later_reads()
+    earlier_reads()
+    defaults()
+    indexes()
+}

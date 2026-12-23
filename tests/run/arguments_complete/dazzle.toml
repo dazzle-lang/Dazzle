@@ -1,0 +1,6 @@
+[module]
+name    = "arguments_complete"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

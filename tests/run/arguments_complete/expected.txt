@@ -1,0 +1,35 @@
+6 6
+11 12
+6 6
+7: 7 7
+6 6
+16 16
+2 1
+1 40
+1 text and enough text to move it to another place on the heap
+5 5
+1 6
+6 11
+11 16
+1 6
+6 50
+a=0 b=1 c=2 | 0 1 2
+a=3 b2=4 c=5 | 3 4 5
+c2=6 a=7 b=8 | 7 8 6
+one=9 second=10 x=11 y=12 | 9 10 11 12
+one=13 second=14 alone=15 | 13 14 15
+first=16 second=17 | 16 17
+x=18 y=19 z=20 | 7 18 19 20
+x=21 y=22 z=23 | 7 21 22 23
+given=24 | 24 25
+25
+1 2 1 = 2
+1 1 2 = 2
+1 2 0 = 1
+1 0 = 3
+1 1 = 4
+9 0 1 = 9
+10 1 0 = 13
+part 1 = 7
+= 6 of 1
+1 = two
