@@ -504,8 +504,25 @@ impl Server {
 
         let mut by_uri: HashMap<Url, Vec<lsp_types::Diagnostic>> = HashMap::new();
         let fallback = self.uri_for(&manifest);
-        for d in analysis.diags.iter() {
-            let converted = to_lsp(&analysis.map, d, &|p| self.uri_for(p), fallback.as_ref());
+        let diags: Vec<_> = analysis.diags.iter().collect();
+        for (at, d) in diags.iter().enumerate() {
+            let mut converted = to_lsp(&analysis.map, d, &|p| self.uri_for(p), fallback.as_ref());
+            if d.code == Some(dz_diag::codes::OLDER_MODULE) {
+                // Shown where the error it comes before is: an editor lists by file, and a line
+                // of another file's dazzle.toml is nowhere near it. Of the project's own module
+                // it is not shown at all, since most of the errors here are half-typed text.
+                let own = analysis.ws.as_ref().map(|ws| ws.module(ws.root).manifest);
+                if d.primary_span().map(|(file, _)| file) == own {
+                    continue;
+                }
+                let above = diags
+                    .get(at + 1)
+                    .and_then(|e| to_lsp(&analysis.map, e, &|p| self.uri_for(p), None));
+                if let (Some((uri, note)), Some((place, error))) = (&mut converted, above) {
+                    *uri = place;
+                    note.range = error.range;
+                }
+            }
             if let Some((uri, diag)) = converted {
                 by_uri.entry(uri).or_default().push(diag);
             }
@@ -1808,6 +1825,48 @@ mod tests {
         // Still clean: nothing to say.
         change(4, &format!("{clean}\n"));
         assert!(client.diagnostics(quiet).is_none(), "an unchanged clean file was told again");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// That a library was written for an older Dazzle is shown where its first error is, and not
+    /// of the project's own module, which is being typed into (D-0196, T-0937).
+    #[test]
+    fn an_older_library_is_noted_where_its_error_is() {
+        let dir = std::env::temp_dir().join(format!("dz_lsp_older_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = |name: &str, deps: &str, text: &str| {
+            std::fs::create_dir_all(dir.join(name).join("src")).unwrap();
+            let toml = format!(
+                "[module]\nname = \"{name}\"\ndazzle = \"0.1\"\nsources = [\"src/**/*.dz\"]\n{deps}"
+            );
+            std::fs::write(dir.join(name).join("dazzle.toml"), toml).unwrap();
+            let main = dir.join(name).join("src").join("main.dz");
+            std::fs::write(&main, text).unwrap();
+            Url::from_file_path(&main).unwrap()
+        };
+        let text = "fn main() {\n    let _x: i32 = true\n    lib::f()\n}\n";
+        let main = project("app", "[dependencies]\nlib = { path = \"../lib\" }\n", text);
+        let lib = project("lib", "", "pub fn f() {\n    let _x: i32 = true\n}\n");
+        let client = Client::start();
+        client.notify(
+            notif::DidOpenTextDocument::METHOD,
+            serde_json::json!({
+                "textDocument": { "uri": main, "languageId": "dazzle", "version": 1, "text": text },
+            }),
+        );
+        let mut said = HashMap::new();
+        for _ in 0..2 {
+            let got = client.diagnostics(Duration::from_secs(20)).expect("both have errors");
+            said.insert(got.uri, got.diagnostics);
+        }
+        assert_eq!(said[&main].len(), 1, "{:?}", said[&main]);
+        let [note, error] = &said[&lib][..] else { panic!("{:?}", said[&lib]) };
+        assert_eq!(note.severity, Some(DiagnosticSeverity::INFORMATION));
+        assert!(note.message.starts_with("`lib` was written for Dazzle 0.1"), "{}", note.message);
+        assert_eq!((error.severity, note.range), (Some(DiagnosticSeverity::ERROR), error.range));
+        let line = &note.related_information.as_ref().unwrap()[0].location;
+        assert!(line.uri.path().ends_with("lib/dazzle.toml"), "{line:?}");
         drop(client);
         let _ = std::fs::remove_dir_all(&dir);
     }

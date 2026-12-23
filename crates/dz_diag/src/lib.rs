@@ -170,6 +170,11 @@ impl Diagnostic {
         }
     }
 
+    /// Something the reader of the errors beside it needs, and no fault by itself.
+    pub fn note(code: &'static str, message: impl Into<String>) -> Diagnostic {
+        Diagnostic { severity: Severity::Note, ..Diagnostic::warning(code, message) }
+    }
+
     /// A hint: nothing is wrong, but there is a better way to write it, which the fix
     /// says. Below a warning; an editor shows it faintly (spec §17.4).
     pub fn hint(code: &'static str, message: impl Into<String>) -> Diagnostic {
@@ -258,6 +263,11 @@ impl Diagnostics {
 
     pub fn push(&mut self, d: Diagnostic) {
         self.items.push(d);
+    }
+
+    /// Put `d` before the one at `at`, for one that is read before another.
+    pub fn insert(&mut self, at: usize, d: Diagnostic) {
+        self.items.insert(at, d);
     }
 
     pub fn extend(&mut self, other: impl IntoIterator<Item = Diagnostic>) {

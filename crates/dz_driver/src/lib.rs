@@ -644,6 +644,8 @@ pub fn analyse_selecting(
     dz_macro::show_as_written(&lifted, &mut flow_diags);
     dz_macro::annotate(&expansions, &map, &mut diags);
     diags.sort_by_position();
+    let this = dz_project::compat::Version::this();
+    dz_project::compat::note_older_modules(&ws, &map, this, &mut diags);
     Analysis {
         map,
         ws: Some(ws),

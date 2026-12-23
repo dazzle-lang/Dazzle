@@ -1,6 +1,13 @@
 //! `dazzle = "0.5.1"` in `[module]`: the versions of Dazzle a module is for (spec §3.1, D-0195).
 
+use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
+
+use dz_diag::{codes, Diagnostic, Diagnostics, Severity};
+use dz_span::{FileId, SourceMap};
+
+use crate::{fetch, Module, Workspace};
 
 /// A release of Dazzle. What a build that is not one adds, `0.6.0-dev.1a2b3c4`, is not kept:
 /// it has the language of the release it says.
@@ -9,7 +16,7 @@ pub struct Version(u32, u32, u32);
 
 impl Version {
     /// `0.5.1`, `0.6` or `1`: what is left out is 0.
-    fn parse(text: &str) -> Option<Version> {
+    pub fn parse(text: &str) -> Option<Version> {
         let mut parts = [0; 3];
         for (n, part) in text.split('.').enumerate() {
             // `parse` takes a `+`, which no version has.
@@ -33,6 +40,11 @@ impl Version {
     pub fn line(self) -> String {
         format!("{}.{}", self.0, self.1)
     }
+
+    /// Whether `other` is of a later release line: 0.6.0 than 0.5.3, and 0.5.9 is not.
+    fn is_of_an_older_line_than(self, other: Version) -> bool {
+        (self.0, self.1) < (other.0, other.1)
+    }
 }
 
 impl fmt::Display for Version {
@@ -49,6 +61,9 @@ pub struct Wanted {
 }
 
 impl Wanted {
+    /// What a line that cannot be read is taken as, once that is reported.
+    pub(crate) const ANY: Wanted = Wanted { from: None, below: None };
+
     /// `0.5.1`, `>=0.5.1`, `<0.7`, or `>=0.5.1, <0.7`. The error says what is wrong with it.
     pub fn parse(text: &str) -> Result<Wanted, String> {
         let mut wanted = Wanted { from: None, below: None };
@@ -96,6 +111,97 @@ impl fmt::Display for Wanted {
     }
 }
 
+/// Say, above the first error of each module written for an older Dazzle than `this`, that it
+/// was: what is wrong may only be that the language has changed (D-0196). `diags` is in the order
+/// it is shown in, and has nothing to say of a module with no error.
+///
+/// Who reads it decides the words. The program's own module is its author's to change; what git
+/// fetched is not, and has newer versions; one named by `path` may be either, a workspace's
+/// member or a library copied in. A module with no `dazzle` line is said of only where it was
+/// fetched: the reader's own says nothing they do not know.
+pub fn note_older_modules(ws: &Workspace, map: &SourceMap, this: Version, diags: &mut Diagnostics) {
+    if !diags.has_errors() {
+        return;
+    }
+    // Not the standard library, which is this Dazzle's, nor a header, which is C.
+    let mut owners: HashMap<&Path, &Module> = HashMap::new();
+    for m in ws.modules().filter(|m| !m.is_prelude() && m.foreign.is_none()) {
+        owners.insert(&m.manifest_path, m);
+        owners.extend(m.sources.iter().map(|s| (s.as_path(), m)));
+    }
+    let owner = |file: FileId| owners.get(map.try_get(file)?.path()).copied();
+
+    // Where each module's errors start, and whether one may be about the version.
+    let mut firsts: Vec<(usize, &Module, bool)> = Vec::new();
+    for (at, d) in diags.iter().enumerate().filter(|(_, d)| d.severity == Severity::Error) {
+        let Some(m) = d.primary_span().and_then(|(file, _)| owner(file)) else { continue };
+        let of_the_module = !d.code.is_some_and(|c| NOT_THE_MODULES.contains(&c));
+        match firsts.iter_mut().find(|(_, first, _)| first.id == m.id) {
+            Some((_, _, any)) => *any |= of_the_module,
+            None => firsts.push((at, m, of_the_module)),
+        }
+    }
+    let notes: Vec<(usize, Diagnostic)> = firsts
+        .iter()
+        .filter(|(_, _, any)| *any)
+        .filter_map(|&(at, m, _)| Some((at, older_note(m, m.id == ws.root, this)?)))
+        .collect();
+    // From the last, so that the places of the others stay true.
+    for (at, note) in notes.into_iter().rev() {
+        diags.insert(at, note);
+    }
+}
+
+/// Errors about what is around a module, on this machine or in this program, which another
+/// version of it would meet too.
+const NOT_THE_MODULES: &[&str] = &[
+    codes::MANIFEST_MISSING,
+    codes::MODULE_CYCLE,
+    codes::GIT_FETCH_FAILED,
+    codes::GIT_NOT_FETCHED,
+    codes::MODULE_NAME_TAKEN,
+    codes::CPP_HEADER_FAILED,
+    codes::CPP_UNAVAILABLE,
+    codes::CPP_CMAKE_FAILED,
+    codes::CPP_NOT_BUILT,
+];
+
+fn older_note(m: &Module, own: bool, this: Version) -> Option<Diagnostic> {
+    let name = match m.name.as_str() {
+        "" => "this module".to_owned(),
+        name => format!("`{name}`"),
+    };
+    let fetched = fetch::is_pinned_checkout(&m.manifest_path);
+    let note = |message| Diagnostic::note(codes::OLDER_MODULE, message);
+    let Some((wanted, span)) = m.dazzle else {
+        let unsaid = format!(
+            "{name} does not say which Dazzle it was written for, and this is {}",
+            this.line()
+        );
+        return (fetched && !own).then(|| {
+            note(unsaid)
+                .at(m.manifest, m.name_span, "no `dazzle` line here")
+                .with_help("another version of it may be for this one (spec §3.1)")
+        });
+    };
+    // An end alone, `<0.7`, says what the module is not for.
+    let from = wanted.from.filter(|from| from.is_of_an_older_line_than(this))?;
+    let help = if own {
+        "a newer Dazzle may refuse what an older one took: `dz fix` rewrites some of it, and the \
+         changelog has the rest (spec §21)"
+    } else if fetched {
+        "look for a newer version of it"
+    } else {
+        "look for a newer version of it, or, if it is yours, try `dz fix`, which rewrites some of \
+         what changed"
+    };
+    Some(
+        note(format!("{name} was written for Dazzle {}, and this is {}", from.line(), this.line()))
+            .at(m.manifest, span, "the Dazzle it was written for")
+            .with_help(help),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +244,18 @@ mod tests {
         assert!(Wanted::parse("0.5, >=0.6").unwrap_err().contains("twice"));
         assert!(Wanted::parse(">=0.7, <0.6").unwrap_err().contains("no version is in"));
         assert!(Wanted::parse(">=0.7, <0.7").unwrap_err().contains("no version is in"));
+    }
+
+    #[test]
+    fn a_release_line_is_older_whatever_the_patch() {
+        let older = |a: &str, b: &str| {
+            Version::parse(a).unwrap().is_of_an_older_line_than(Version::parse(b).unwrap())
+        };
+        assert!(older("0.5.9", "0.6.0"));
+        assert!(older("0.9", "0.10"));
+        assert!(older("0.9", "1.0"));
+        assert!(!older("0.5.0", "0.5.1"));
+        assert!(!older("0.6", "0.5.9"));
     }
 
     #[test]

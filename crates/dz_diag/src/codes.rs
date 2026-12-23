@@ -140,6 +140,9 @@ pub const INSTANTIATE_STD: &str = "DZ0009";
 pub const MODULE_NAME_TAKEN: &str = "DZ0010";
 /// A module whose `dazzle` key does not take the version of Dazzle this is (spec §3.1, D-0195).
 pub const OTHER_DAZZLE: &str = "DZ0011";
+/// A note above the errors of a module written for an older Dazzle than this one, or of a fetched
+/// one that does not say which it was written for (spec §3.1, D-0196).
+pub const OLDER_MODULE: &str = "DZ0012";
 
 // --- DZ03xx: name resolution and visibility ------------------------------------
 

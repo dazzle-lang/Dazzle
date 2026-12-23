@@ -417,6 +417,10 @@ fn cmd_fetch(b: &BuildArgs) -> ExitCode {
         true,
         &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
     );
+    if let Some(ws) = &loaded {
+        let this = dz_project::compat::Version::this();
+        dz_project::compat::note_older_modules(ws, &map, this, &mut diags);
+    }
     let ws = match loaded {
         Some(ws) if !diags.has_errors() => ws,
         _ => {
@@ -649,10 +653,12 @@ fn fix_pass(
     }
 
     let n = applied.len();
-    // What is left is counted after the edits: a fix applied is a diagnostic gone.
+    // What is left is counted after the edits: a fix applied is a diagnostic gone. A note is
+    // about the others, and nothing to fix.
+    let notes = analysis.diags.iter().filter(|d| d.severity == dz_diag::Severity::Note).count();
     FixPass {
         applied: n,
-        left: analysis.diags.len() - n,
+        left: analysis.diags.len() - notes - n,
         errors: analysis.diags.has_errors(),
         failed,
     }

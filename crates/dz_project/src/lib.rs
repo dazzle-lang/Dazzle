@@ -782,6 +782,8 @@ pub struct Module {
     pub flags: Vec<FlagDecl>,
     pub build: BuildConfig,
     pub cpp: CppConfig,
+    /// Its `dazzle` line, and where that is (spec §3.1, D-0195); `None` when it has none.
+    pub dazzle: Option<(compat::Wanted, Span)>,
     /// Set only on the **standard library** (spec §14.4): its sources are carried by the
     /// compiler rather than read from disk, under pseudo-paths, so ordering, spans and
     /// diagnostics all work exactly as they do for real files.
@@ -965,6 +967,7 @@ impl Workspace {
                     flags: Vec::new(),
                     build: BuildConfig::default(),
                     cpp: CppConfig::default(),
+                    dazzle: None,
                     embedded: false,
                     foreign: Some(foreign),
                 });
@@ -2510,6 +2513,7 @@ impl<'a> Loader<'a> {
                 }],
                 ..CppConfig::default()
             },
+            dazzle: None,
             embedded: true,
             foreign: None,
         });
@@ -2561,7 +2565,8 @@ impl<'a> Loader<'a> {
         let src = self.map.get(file).text().to_owned();
         let doc = toml::parse(file, &src, self.diags);
         // Before its keys are judged, which another version may know.
-        if !self.for_this_dazzle(file, &doc) {
+        let dazzle = self.wanted_dazzle(file, &doc);
+        if dazzle.is_some_and(|(wanted, span)| !self.for_this_dazzle(file, &doc, wanted, span)) {
             self.not_for_this_dazzle.insert(canonical);
             return None;
         }
@@ -2610,6 +2615,7 @@ impl<'a> Loader<'a> {
             flags,
             build,
             cpp,
+            dazzle,
             embedded: false,
             foreign: None,
         });
@@ -2626,17 +2632,16 @@ impl<'a> Loader<'a> {
         Some(id)
     }
 
-    /// Whether the module is for the Dazzle this is, as its `dazzle` key says (spec §3.1,
-    /// D-0195). One with no such key is for any.
-    fn for_this_dazzle(&mut self, file: FileId, doc: &Document) -> bool {
-        let Some(table) = doc.table("module") else { return true };
-        let Some(value) = table.get("dazzle") else { return true };
+    /// The versions of Dazzle the module says it is for, and where (spec §3.1, D-0195). One that
+    /// cannot be read is reported, and is any.
+    fn wanted_dazzle(&mut self, file: FileId, doc: &Document) -> Option<(compat::Wanted, Span)> {
+        let value = doc.table("module")?.get("dazzle")?;
         let Value::Str(text, span) = value else {
             self.type_error(file, value, "module.dazzle", "a string");
-            return true;
+            return Some((compat::Wanted::ANY, value.span()));
         };
-        let wanted = match compat::Wanted::parse(text) {
-            Ok(wanted) => wanted,
+        match compat::Wanted::parse(text) {
+            Ok(wanted) => Some((wanted, *span)),
             Err(message) => {
                 self.diags.push(
                     Diagnostic::error(codes::MANIFEST_BAD_VALUE, message)
@@ -2646,14 +2651,24 @@ impl<'a> Loader<'a> {
                              stops before 0.7 (spec §3.1)",
                         ),
                 );
-                return true;
+                Some((compat::Wanted::ANY, *span))
             }
-        };
+        }
+    }
+
+    /// Whether `wanted`, the module's own `dazzle` key, takes the Dazzle this is.
+    fn for_this_dazzle(
+        &mut self,
+        file: FileId,
+        doc: &Document,
+        wanted: compat::Wanted,
+        span: Span,
+    ) -> bool {
         let this = compat::Version::this();
         if wanted.takes(this) {
             return true;
         }
-        let name = match table.get("name").and_then(as_str) {
+        let name = match doc.table("module").and_then(|t| t.get("name")).and_then(as_str) {
             Some(name) => format!("`{name}`"),
             None => "this module".to_owned(),
         };
@@ -2669,7 +2684,7 @@ impl<'a> Loader<'a> {
                 codes::OTHER_DAZZLE,
                 format!("{name} needs Dazzle {wanted}, and this is {this}"),
             )
-            .at(file, *span, "the versions of Dazzle this module is for")
+            .at(file, span, "the versions of Dazzle this module is for")
             .with_help(help),
         );
         false

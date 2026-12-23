@@ -102,6 +102,10 @@ one without it is for any version. `dz new` and `dz bind` write the current vers
 number: write `"0.5.1"` only for a module that uses what 0.5.1 added. An end belongs there once a
 version is known to break the module, since one guessed at refuses a Dazzle it may work with. (D-0195)
 
+A module written for an older release than this one, 0.5 read by 0.6, says so once above its errors
+when it has any (`DZ0012`): what it needs may only be its newer version. One that builds says
+nothing. (D-0196)
+
 **A program has one module of each name** (`DZ0010`), whichever of its modules depends on it.
 Two libraries that each bring a different `util` cannot be in one program until one is renamed,
 and neither can two versions of one library: every module must depend on the same one. (D-0188)

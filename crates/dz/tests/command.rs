@@ -77,3 +77,47 @@ fn explain_takes_several_codes() {
     assert!(!out.status.success() && !out.stdout.is_empty());
     assert!(errors(&out).contains("`nonsense`"), "{}", errors(&out));
 }
+
+/// A library written for an older Dazzle that does not build says so above its errors, for a
+/// person and for a program (D-0196, T-0937). 0.1 is older than any Dazzle that reads the line.
+#[test]
+fn an_older_library_that_does_not_build_says_so() {
+    let dir = two_projects("older");
+    let toml = |name: &str, keys: &str| {
+        let text = format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n{keys}\n");
+        std::fs::write(dir.join(name).join("dazzle.toml"), text).unwrap();
+    };
+    toml("a", "[dependencies]\nstd = { open = true }\nb = { path = \"../b\" }");
+    toml("b", "dazzle = \"0.1\"");
+    std::fs::write(dir.join("a/src/main.dz"), "fn main() {\n    b::f()\n}\n").unwrap();
+    let library = |body: &str| {
+        let text = format!("pub fn f() {{\n    {body}\n}}\n");
+        std::fs::write(dir.join("b/src/main.dz"), text).unwrap();
+    };
+
+    library("let _x: i32 = true\n    let _y: i32 = true");
+    let out = dz(&["check", "a"], &dir);
+    assert!(!out.status.success());
+    let said = errors(&out);
+    assert_eq!(said.matches("note[DZ0012]").count(), 1, "{said}");
+    assert!(said.contains("`b` was written for Dazzle 0.1, and this is "), "{said}");
+    assert!(said.find("DZ0012") < said.find("error["), "{said}");
+    assert!(said.contains("2 errors emitted"), "a note is no error: {said}");
+
+    let out = dz(&["check", "--format=json", "a"], &dir);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let first = &doc["diagnostics"][0];
+    assert_eq!((&first["code"], &first["severity"]), (&"DZ0012".into(), &"note".into()), "{doc}");
+    assert!(first["file"].as_str().unwrap().ends_with("b/dazzle.toml"), "{doc}");
+    assert_eq!((&doc["errors"], &doc["warnings"]), (&2.into(), &0.into()), "{doc}");
+
+    // Nor is it anything `dz fix` leaves.
+    let out = dz(&["fix", "a"], &dir);
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(said.contains("2 diagnostics not fixed"), "{said}");
+
+    library("let x = 1");
+    let said = errors(&dz(&["check", "a"], &dir));
+    assert!(said.contains("warning[") && !said.contains("DZ0012"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

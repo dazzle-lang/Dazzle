@@ -100,3 +100,15 @@ When it is too new, look for a newer version of the module. Nothing else of the 
 since its other errors might only be about the version.
 
 No example: which programs are wrong depends on the Dazzle that reads them.
+
+## DZ0012
+
+A note, not an error, above the first error of a module whose `dazzle.toml` names an older Dazzle than
+this one (spec §3.1): `dazzle = "0.5"` read by 0.6. A release may refuse what an older one took, so a
+library that does not build may only need its newer version. In your own module, `dz fix` rewrites
+some of what changed. A module that builds gets no note, whatever its line says.
+
+A library fetched with `git` that has errors and no `dazzle` line gets the note too, since nothing says
+which Dazzle it was written for.
+
+No example: which modules are older depends on the Dazzle that reads them.
