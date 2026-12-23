@@ -130,6 +130,8 @@ impl Body<'_, '_> {
                 };
                 if self.refuse_return_in_base_init(v.span) {
                     // Said once, as the base initialiser's mistake (invariant 6).
+                } else if self.leaves_defer(v.span, "return", None) {
+                    // As the `defer`'s, which runs while the function is already being left.
                 } else if self.leaves_pass(v.span, "return", None) {
                     // And as the `parallel for`'s, whose other passes it would skip (T-0810).
                 } else if !carries {

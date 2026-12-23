@@ -45,7 +45,7 @@ impl Body<'_, '_> {
                     continue;
                 }
             };
-            if line.is_some() && self.deferred {
+            if line.is_some() && self.deferred.is_some() {
                 self.cx.error_help(
                     codes::PARALLEL_NOT_A_CALL,
                     s.span,

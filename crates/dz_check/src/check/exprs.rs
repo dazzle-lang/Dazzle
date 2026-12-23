@@ -1094,6 +1094,13 @@ impl Body<'_, '_> {
                     clause.returns.get_or_insert(e.span);
                 }
                 self.refuse_return_in_base_init(e.span);
+                if self.leaves_defer(e.span, "return", None) {
+                    // What it would have returned is held to nothing: there is one mistake.
+                    if let Some(value) = v {
+                        self.expr(value, None);
+                    }
+                    return self.mk(e, Ty::Never, hir::ExprKind::Error);
+                }
                 self.leaves_pass(e.span, "return", None);
                 let ret = self.ret.clone();
                 let mut value = None;

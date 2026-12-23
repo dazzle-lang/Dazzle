@@ -108,6 +108,8 @@ impl Body<'_, '_> {
         let saved_ret = std::mem::replace(&mut self.ret, ret);
         let saved_fallible = std::mem::replace(&mut self.fallible, fallible);
         let loops = std::mem::take(&mut self.loops);
+        // A closure written in a `defer` is a function of its own, which may return.
+        let deferred = self.deferred.take();
         let self_local = self.self_local.take();
         let self_local_ty = self.self_local_ty.take();
         let unbound = std::mem::take(&mut self.unbound);
@@ -159,6 +161,7 @@ impl Body<'_, '_> {
         self.unbound = unbound;
         self.self_local_ty = self_local_ty;
         self.self_local = self_local;
+        self.deferred = deferred;
         self.loops = loops;
         self.fallible = saved_fallible;
         self.ret = saved_ret;

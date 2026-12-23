@@ -1,0 +1,101 @@
+// What a `defer` may hold: a loop wholly inside it is left and restarted as any other, a closure in
+// it returns, and a failure in it is handled there (spec §10.5, D-0184).
+
+fn close(n: i32) !-> i32 {
+    if n < 0 {
+        return error("nothing to close")
+    }
+    return n * 2
+}
+
+fn loops() -> i32 {
+    defer {
+        for i in 0..10 {
+            if i == 1 {
+                continue
+            }
+            if i == 3 {
+                break
+            }
+            println!("deferred {}", i)
+        }
+        rows: for i in 0..3 {
+            for j in 0..3 {
+                if j == 1 {
+                    continue rows
+                }
+                if i == 2 {
+                    break rows
+                }
+                println!("row {} {}", i, j)
+            }
+        }
+    }
+    println!("body")
+    return 7
+}
+
+fn failures() -> i32 {
+    defer close(-1) or ignore
+    defer {
+        let n = close(-1) or 0
+        let m = close(4) or {
+            println!("not here")
+            0
+        }
+        println!("closed {} {}", n, m)
+    }
+    return 1
+}
+
+fn twice(f: view fn(i32) -> i32) -> i32 {
+    return f(f(1))
+}
+
+fn closures() {
+    defer {
+        println!("{}", twice(fn(x) {
+            if x > 1 {
+                return x * 10
+            }
+            return x + 1
+        }))
+    }
+    println!("before")
+}
+
+// A `defer` in a loop still runs on a `break` and a `continue` written outside it.
+fn left_by_its_loop() {
+    for i in 0..5 {
+        defer println!("end of {}", i)
+        if i == 0 {
+            continue
+        }
+        if i == 2 {
+            break
+        }
+        println!("pass {}", i)
+    }
+}
+
+fn passes() {
+    let mut xs = [1, 2, 3]
+    defer {
+        parallel for &mut x in xs {
+            if x == 2 {
+                continue
+            }
+            x += 10
+        }
+        println!("{} {} {}", xs[0], xs[1], xs[2])
+    }
+    println!("passes")
+}
+
+fn main() {
+    println!("{}", loops())
+    println!("{}", failures())
+    closures()
+    left_by_its_loop()
+    passes()
+}

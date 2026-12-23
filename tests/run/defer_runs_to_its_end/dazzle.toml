@@ -1,0 +1,9 @@
+[module]
+name    = "defer_runs_to_its_end"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

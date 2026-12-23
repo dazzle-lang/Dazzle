@@ -1,0 +1,130 @@
+// expect: DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931, DZ0931
+//
+// A `defer` runs while its scope is being left, so no `return`, `break` or `continue` leaves it:
+// it would replace what is leaving the scope (spec §10.5, D-0184).
+
+fn fails() !-> i32 {
+    return error("no")
+}
+
+fn found() -> i32? {
+    return none
+}
+
+fn value() -> i32 {
+    defer { return 5 }
+    return 1
+}
+
+fn value_of_no_type() -> i32 {
+    defer { return "five" }
+    return 1
+}
+
+fn nothing_given() -> i32 {
+    defer { return }
+    return 1
+}
+
+fn failure() !-> i32 {
+    defer fails() or return
+    return 1
+}
+
+// Nor where the function could not carry the failure: one mistake, not two.
+fn failure_nowhere_to_go() -> i32 {
+    defer { let _ = fails() or return }
+    return 1
+}
+
+fn in_a_clause() {
+    defer {
+        let n = found() or {
+            return
+        }
+        println!("{}", n)
+    }
+}
+
+fn in_an_arm(k: i32) {
+    defer {
+        switch k {
+            case 1 {
+                return
+            }
+            default {
+                println!("{}", k)
+            }
+        }
+    }
+}
+
+fn in_a_loop_of_its_own() {
+    defer {
+        for i in 0..3 {
+            if i == 1 {
+                return
+            }
+        }
+    }
+}
+
+fn loops() {
+    for i in 0..3 {
+        defer { break }
+        println!("{}", i)
+    }
+    for i in 0..3 {
+        defer {
+            if i == 1 {
+                continue
+            }
+        }
+        println!("{}", i)
+    }
+    outer: for i in 0..3 {
+        defer {
+            for j in 0..3 {
+                if j == i {
+                    break outer
+                }
+            }
+        }
+        println!("{}", i)
+    }
+}
+
+// Out of the inner `defer`, though not of the outer one.
+fn nested() {
+    defer {
+        for i in 0..3 {
+            defer { break }
+            println!("{}", i)
+        }
+    }
+}
+
+fn passes() {
+    let mut xs = [1, 2, 3]
+    parallel for &mut x in xs {
+        defer { return }
+        x += 1
+    }
+    defer {
+        parallel for &mut x in xs {
+            defer { continue }
+            x += 1
+        }
+    }
+}
+
+fn main() {
+    let _ = value() + value_of_no_type() + nothing_given() + failure_nowhere_to_go()
+    let _ = failure() or 0
+    in_a_clause()
+    in_an_arm(1)
+    in_a_loop_of_its_own()
+    loops()
+    nested()
+    passes()
+}

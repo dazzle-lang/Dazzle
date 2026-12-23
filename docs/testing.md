@@ -172,6 +172,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/library_names` | " | locals and parameters called what C's own functions and types are, `sin`, `floor`, `memcpy`, `size_t`, each used after the local is declared (T-0819); `c_name_clash` does it for an imported library's |
 | `tests/run/view_places` | " | a text or a slice changed through a `&mut` of the place that keeps it: elements, fields, parameters, optionals, unions, `virtual` methods, a `Box`, `replace`; and read through one (T-0815, T-0912) |
 | `tests/run/element_values` | " | an element read by indexing is its value in a tuple, an array, a spread and a deciding argument: the swap through a tuple (D-0178, T-0931); refused where it is not plain data by `tests/errors/element_in_a_tuple.dz` |
+| `tests/run/defer_runs_to_its_end` | " | what a `defer` may hold: loops left inside it, a closure that returns, failures handled in place, a `parallel for` (D-0184); what it may not is `tests/errors/defer_leaves.dz` |
 | `tests/run/rounding` | " | `floor`, `ceil`, `round` and `trunc` of both float types, large, negative and NaN (T-0924) |
 | `tests/run/optional_asked` | " | `== none` and `!= none` take nothing out (§9.4, T-0816): a local, a field, an element and a tuple's part asked twice and then used, and every drop |
 | `tests/errors/holds_itself_*` | `dz_driver/tests/errors.rs` | a type that holds itself (§7.3, DZ0928, T-0818): through an optional, an array, a tuple, a union, another type, a generic and a base |

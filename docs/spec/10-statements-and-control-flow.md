@@ -315,6 +315,12 @@ It runs among that scope's drops, in reverse order of declaration (§6.5): after
 the locals declared after it, and before those of the locals declared before it. It runs on
 every way out of the scope, including `return`, `break`, and an `or` clause that leaves.
 
+**A `defer` runs to its end.** A `return`, an `or return`, or a `break` or `continue` of a loop
+around the `defer`, is an error in it (`DZ0931`): it would replace what is already leaving the
+scope, the value being returned included. A failure there is handled there, with `or ignore` or
+`or { … }`. A loop written inside the `defer` is left as any other, and a closure inside it
+returns. (D-0184)
+
 ## 10.6 Casts
 
 `as` converts a value to another type. The casts below are the language's own: they run no

@@ -229,7 +229,10 @@ struct Body<'a, 'c> {
     parallel_after: Vec<hir::StmtId>,
     /// Set while the statement a `defer` runs at scope exit is checked: a `parallel` block
     /// there binds nothing, since nothing after it could read a result (spec §22.3).
-    deferred: bool,
+    ///
+    /// It is the number of loops open where that `defer` is, so a `break` out of one of them,
+    /// or any `return`, is known to leave it (spec §10.5, D-0184).
+    deferred: Option<usize>,
     /// The first node built for each spread of a tuple holding a pack, by the spread's span:
     /// the rest of its elements are `SpreadRest`s of it, so the tuple is taken once (§8.7).
     spread_leads: HashMap<(u32, u32), hir::ExprId>,
@@ -351,7 +354,7 @@ impl<'a, 'c> Body<'a, 'c> {
             spread_leads: HashMap::new(),
             parallel_needs: Vec::new(),
             parallel_after: Vec::new(),
-            deferred: false,
+            deferred: None,
             parallel_loops: Vec::new(),
             closure_locals: HashMap::new(),
             closure_writes: HashMap::new(),

@@ -834,3 +834,6 @@ pub const VALUE_NEEDS_ITSELF: &str = "DZ0929";
 /// A warning: a shift by a constant that is not less than the width of what it shifts, `1 << 40`
 /// on an `i32`, which shifts by the count modulo the width, 8 (spec §5.1, T-0865).
 pub const SHIFT_PAST_WIDTH: &str = "DZ0930";
+/// A `return`, or a `break` or `continue` to a loop around it, inside a `defer`: it runs while its
+/// scope is already being left, and would replace what is leaving it (spec §10.5, D-0184).
+pub const DEFER_LEAVES: &str = "DZ0931";

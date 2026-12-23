@@ -2936,3 +2936,46 @@ fn main() {
     println!("{}", big)
 }
 ```
+
+## DZ0931
+
+A `defer` runs as its scope ends (spec §10.5): the function is already returning, or the loop already
+going on. A `return` there would replace the value being returned, and a `break` or `continue` would
+end a loop from code that runs because the loop is being left, so none of them may leave a `defer`. A
+failure in one is handled in it, and a loop that is wholly inside it is left as any other.
+
+```dz
+fn close(n: i32) !-> void {
+    if n < 0 {
+        return error("nothing to close")
+    }
+    println!("closed {}", n)
+}
+
+fn work(n: i32) !-> void {
+    defer close(n) or return
+    println!("working")
+}
+
+fn main() {
+    work(-1) or ignore
+}
+```
+
+```dz
+fn close(n: i32) !-> void {
+    if n < 0 {
+        return error("nothing to close")
+    }
+    println!("closed {}", n)
+}
+
+fn work(n: i32) !-> void {
+    println!("working")
+    close(n) or return
+}
+
+fn main() {
+    work(-1) or ignore
+}
+```

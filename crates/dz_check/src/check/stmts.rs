@@ -498,7 +498,7 @@ impl Body<'_, '_> {
             }
             StmtKind::For(f) => self.for_stmt(f),
             StmtKind::Defer(inner) => {
-                let outer = std::mem::replace(&mut self.deferred, true);
+                let outer = self.deferred.replace(self.loops.len());
                 let inner = self.stmt(inner);
                 self.deferred = outer;
                 hir::StmtKind::Defer(inner)
@@ -542,6 +542,27 @@ impl Body<'_, '_> {
         (body, label, frame.left)
     }
 
+    /// Whether a `word` to the loop at `target`, or out of the function where it is `None`,
+    /// leaves the `defer` it is written in, which is an error: that code runs while the scope
+    /// is already being left, and would replace the `return` or `break` that is leaving it
+    /// (spec §10.5, D-0184).
+    pub(super) fn leaves_defer(&mut self, span: Span, word: &str, target: Option<usize>) -> bool {
+        let Some(open) = self.deferred else { return false };
+        if target.is_some_and(|depth| depth >= open) {
+            return false;
+        }
+        self.cx.error_help(
+            codes::DEFER_LEAVES,
+            span,
+            format!("`{word}` would leave a `defer`"),
+            "this runs as its scope is already being left",
+            "a `defer` runs to its end: handle a failure in it, with `or ignore` or `or { … }`, \
+             skip what is left of it with an `if`, and decide what the function returns, or \
+             whether the loop goes on, before the scope ends (spec §10.5)",
+        );
+        true
+    }
+
     /// `break` / `continue`, optionally naming a loop (spec §10.2). `None` targets the
     /// innermost loop; `Some(id)` a loop further out, which C++ reaches with a `goto`.
     pub(super) fn loop_jump(
@@ -562,7 +583,10 @@ impl Body<'_, '_> {
             return None;
         }
         let Some(label) = label else {
-            self.leaves_pass(span, word, Some(self.loops.len() - 1));
+            let depth = self.loops.len() - 1;
+            if !self.leaves_defer(span, word, Some(depth)) {
+                self.leaves_pass(span, word, Some(depth));
+            }
             if is_break {
                 if let Some(innermost) = self.loops.last_mut() {
                     innermost.left = true;
@@ -591,7 +615,9 @@ impl Body<'_, '_> {
             );
             return None;
         };
-        self.leaves_pass(span, word, Some(depth));
+        if !self.leaves_defer(span, word, Some(depth)) {
+            self.leaves_pass(span, word, Some(depth));
+        }
         if is_break {
             self.loops[depth].left = true;
         }

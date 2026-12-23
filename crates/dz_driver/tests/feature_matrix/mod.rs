@@ -229,6 +229,11 @@ pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
     ),
     ("defer_in_block", "{\n    defer r += 1\n    r = 20\n}", 21),
     (
+        "loop_left_in_defer",
+        "{\n    defer {\n        for i in 0..9 {\n            if i == 3 {\n                break\n            }\n            r += i\n        }\n    }\n    r = 20\n}",
+        23,
+    ),
+    (
         "generic_union_of_struct_by_ref",
         "let c = Choice::One{ value: Pt{ x: 3, y: 4 } }\nswitch c {\n    case One(&o) { r = o.value.x * o.value.y }\n    case Neither {}\n}",
         12,
@@ -327,6 +332,8 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("duplicate_case", "let n = 1\nswitch n {\n    case 1 {}\n    case 1 {}\n    default {}\n}", "DZ0548"),
     ("function_as_case_label", "let n = 1\nswitch n {\n    case some_i32 {}\n    default {}\n}", "DZ0501"),
     ("run_time_case_label","let n = 1\nlet m = 2\nswitch n {\n    case m {}\n    default {}\n}", "DZ0547"),
+    ("break_out_of_defer", "for i in 0..3 {\n    defer { break }\n    r += i\n}", "DZ0931"),
+    ("return_out_of_defer", "{\n    defer { return }\n    r = 1\n}", "DZ0931"),
     ("use_after_move", "let a = Res{ n: 1 }\nlet b = take(a)\nr = a.n + b", "DZ0401"),
     ("copy_move_only_element", "let rs = [Res{ n: 1 }]\nlet seen = &rs\nfor x in seen {\n    r = x.n\n}", "DZ0403"),
     ("reference_to_a_range_value", "for &i in 0..2 {\n    r = i\n}", "DZ0549"),
