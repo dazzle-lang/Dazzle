@@ -72,6 +72,8 @@ jobs:
     # A push GitHub committed is a rebase-merged PR, already tested on the PR.
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ${{ matrix.os }}
+    # A job that hangs is stopped in two hours, not GitHub's six: the longest takes 45 minutes.
+    timeout-minutes: 120
     strategy:
       # One platform failing is a fact worth having about the other two, so let them finish.
       fail-fast: false
@@ -367,6 +369,7 @@ jobs:
     name: sanitizers
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       DZ_CC: clang
       DZ_CXX: clang++
@@ -410,6 +413,7 @@ jobs:
     name: tsan (${{ matrix.cc }})
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -445,6 +449,7 @@ jobs:
     name: web
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       EMSDK_VERSION: "7.0.5"
       DZ_CFLAGS: -Werror

@@ -7154,6 +7154,11 @@ const HOST_ONLY: &[(&str, &str)] = &[
     // the program's own C library is not seen, and that library's `pthread_create` fails.
     ("atomics", "its C library starts the threads, which a web build does not see (T-0503)"),
     ("mutex", "its C library starts the threads, which a web build does not see (T-0503)"),
+    // `exit_on_a_thread_yielding` is the one that runs there.
+    (
+        "exit_on_a_thread",
+        "`main` never yields, so the page never hears that a thread called `exit`",
+    ),
     ("thread_statics", "its C library starts the threads, which a web build does not see (T-0503)"),
 ];
 
@@ -7239,8 +7244,10 @@ fn web_run(name: &str, dir: &Path) -> Result<(), String> {
 {said}"
             )
         })?;
-    let out =
-        Command::new("node").arg(&script).current_dir(&copy).output().expect("failed to run node");
+    let mut node = Command::new("node");
+    node.arg(&script).current_dir(&copy);
+    let out = output_within(&mut node, std::time::Duration::from_secs(120))
+        .ok_or_else(|| format!("{name}: still running on the web after two minutes"))?;
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
     let result = match expected.strip_prefix("panic!\n") {
@@ -7270,6 +7277,41 @@ fn web_run(name: &str, dir: &Path) -> Result<(), String> {
     };
     let _ = std::fs::remove_dir_all(&copy);
     result
+}
+
+/// What `command` printed, or `None` once `limit` is over, with it stopped: one program that never
+/// ends held the whole job for six hours, and nothing said which it was (T-0930).
+fn output_within(
+    command: &mut Command,
+    limit: std::time::Duration,
+) -> Option<std::process::Output> {
+    use std::io::Read;
+    fn drain(mut from: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut all = Vec::new();
+            let _ = from.read_to_end(&mut all);
+            all
+        })
+    }
+    let piped = std::process::Stdio::piped;
+    let mut child =
+        command.stdout(piped()).stderr(piped()).spawn().expect("failed to run a program");
+    let out = drain(child.stdout.take().unwrap());
+    let err = drain(child.stderr.take().unwrap());
+    let end = std::time::Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let (stdout, stderr) = (out.join().unwrap(), err.join().unwrap());
+    status.map(|status| std::process::Output { status, stdout, stderr })
 }
 
 /// The first line where `got` is not `want`, both shown.

@@ -1,0 +1,43 @@
+// `exit` on a thread while `main` still uses a static, as `exit_on_a_thread`, with a `main` that
+// sleeps on each turn: on the web `exit` reaches the page only when `main` lets it run (T-0930).
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if !self.name.is_empty() {
+            println!("drop {}", self.name)
+        }
+    }
+}
+
+static ENDS: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("never printed") })
+
+static LINES: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+
+static ROUNDS: Atomic<i32> = Atomic<i32>(0)
+
+fn stop() {
+    while ROUNDS.load() < 200 {
+        Time::sleep(Duration::from_millis(1))
+    }
+    println!("the thread ends it")
+    Process::exit(0)
+}
+
+fn main() {
+    let _t = spawn(stop)
+    let mut i = 0
+    loop {
+        let mut lines = LINES.lock()
+        let xs = lines.get_mut()
+        xs.push(format!("text number {} that is long enough for the heap", i))
+        if xs.len() > 50 {
+            xs.clear()
+        }
+        i += 1
+        ROUNDS.store(i)
+        Time::sleep(Duration::from_millis(1))
+    }
+}

@@ -230,3 +230,9 @@ branch, so the error a build reports says which branch its flags chose, and a
   It is read as a shell reads it now, quotes taken off and a backslash escaping nothing.
   Found installing Emscripten 7.0.5 on the user's machine; a program of one `println!` then
   built, and printed in a browser.
+
+### 2026-12-23: the web job hung for six hours (T-0930)
+
+`exit_on_a_thread`'s `main` never yields, and on the web a thread's `exit` waits for that. It is not
+run there now, and `exit_on_a_thread_yielding` is. `web_run` gives each program two minutes and
+names the one that does not end.

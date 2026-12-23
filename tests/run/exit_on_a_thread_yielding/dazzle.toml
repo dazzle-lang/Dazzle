@@ -1,0 +1,9 @@
+[module]
+name    = "exit_on_a_thread_yielding"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
