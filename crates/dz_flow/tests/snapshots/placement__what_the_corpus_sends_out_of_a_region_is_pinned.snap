@@ -446,7 +446,12 @@ tests/run/region_defaults
   src/main.dz:69:26 Store{…}  heap: stored in `stores` on every pass of a loop
 tests/run/region_skipped_drops
   src/main.dz:38:10 List<i32>  heap: assigned to `xs`, which is not a local of this body nor a field of one
-  src/main.dz:228:43 String  heap: passed to `gathered`
+  src/main.dz:241:26 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:251:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:258:9 text  heap: assigned to `s`, which is not a local of this body nor a field of one
+  src/main.dz:278:13 text  heap: assigned to `x`, which is not a local of this body nor a field of one
+  src/main.dz:292:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:314:43 String  heap: passed to `gathered`
 tests/run/region_temporaries
   src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
   src/main.dz:93:22 item.label  heap: stored in `names` on every pass of a loop
@@ -716,4 +721,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-248 programs, 34 importing C++ or fetching with git left out
+249 programs, 34 importing C++ or fetching with git left out

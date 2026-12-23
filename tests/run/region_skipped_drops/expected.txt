@@ -6,3 +6,5 @@ texts 1
 noisy 1 dropped
 noisy 1
 copied 396
+a text long enough to allocate, 2 a text long enough to allocate, 13
+renamed 101

@@ -441,8 +441,32 @@ impl<'a> Drops<'a> {
                 false
             }
             K::Move(_) => false,
-            _ => !writes_through(table, body.ty(top)) && !writes_through(table, body.ty(p)),
+            _ => {
+                !writes_through(table, body.ty(top))
+                    && !writes_through(table, body.ty(p))
+                    && aliases(body, p, top).all(|l| self.keeps_lent_in(body, l, visiting))
+            }
         }
+    }
+
+    /// Whether the `&mut` bindings of the `if let` or `switch` `p` on `top`, a place that owns
+    /// memory, leave it where it was built (T-0834), as [`Self::keeps_lent`] says of a parameter.
+    /// Asked of parts that are each [`Self::releasable`], or own nothing.
+    fn aliases_keep(&self, body: &Body, p: ExprId, top: ExprId) -> bool {
+        let held = |ty: &Ty| match ty {
+            Ty::Variant(owner, index, args) => match self.table.get(*owner) {
+                Some(ItemSig::Union { variants, .. }) => variants
+                    .get(*index)
+                    .map(|v| self.table.payload_types(*owner, args, v))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            },
+            other => vec![other.clone()],
+        };
+        aliases(body, p, top).all(|l| {
+            held(body.local(l).ty.peeled_refs()).iter().all(|t| !self.owns(t) || self.releasable(t))
+                && self.keeps_lent(body, l)
+        })
     }
 
     /// The body and parameter a `&mut` taken by `r` is lent to: `r` is an argument of a
@@ -741,6 +765,9 @@ fn replaces_self(d: &Drops<'_>, body: &Body) -> bool {
         hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args } => {
             matches!(name.as_str(), "construct" | "destroy" | "move_out")
                 && args.first().is_some_and(|a| owning(*a))
+        }
+        hir::ExprKind::IfLet { operand: at, .. } | hir::ExprKind::Switch { subject: at, .. } => {
+            owning(*at) && !aliases(body, e, *at).all(|l| d.keeps_lent(body, l))
         }
         _ => false,
     });
@@ -1455,10 +1482,29 @@ fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool
             {
                 return true
             }
+            // `if let &mut s = x { s = made() }`: a write through `s` is one to `x` (T-0834).
+            hir::ExprKind::IfLet { .. } | hir::ExprKind::Switch { .. }
+                if !d.aliases_keep(body, p, top) =>
+            {
+                return true
+            }
             _ => {}
         }
     }
     false
+}
+
+/// The `&mut` bindings into `place` that `e`, an `if let` or a `switch` on it, makes: each is
+/// `place`, or a part of it, by another name.
+fn aliases(body: &Body, e: ExprId, place: ExprId) -> impl Iterator<Item = LocalId> + '_ {
+    let bound: Vec<LocalId> = match &body.expr(e).kind {
+        hir::ExprKind::IfLet { binding, operand, .. } if *operand == place => vec![*binding],
+        hir::ExprKind::Switch { subject, arms, .. } if *subject == place => {
+            arms.iter().filter_map(|a| a.binding).collect()
+        }
+        _ => Vec::new(),
+    };
+    bound.into_iter().filter(|l| matches!(body.local(*l).ty, Ty::Ref { mutable: true, .. }))
 }
 
 /// What holds each expression of `body`.
@@ -1698,6 +1744,11 @@ fn replaces_self_by_ref(d: &Drops<'_>, body: &Body) -> bool {
             matches!(name.as_str(), "construct" | "move_out")
                 && args.first().is_some_and(|a| self_field(body, *a))
         }
+        hir::ExprKind::IfLet { operand: at, .. } | hir::ExprKind::Switch { subject: at, .. } => {
+            self_field(body, *at)
+                && d.owns(body.ty(*at))
+                && !aliases(body, e, *at).all(|l| d.keeps_lent(body, l))
+        }
         _ => false,
     })
 }
@@ -1774,8 +1825,26 @@ fn adds_foreign(
     body: &Body,
     adders: &HashSet<BodyOwner>,
 ) -> bool {
+    // What each `&mut` name of a part of something is a name of (T-0834): the binding of an
+    // `if let` or a `switch`, or a `let r = &mut m_x`.
+    let mut named: HashMap<LocalId, ExprId> = HashMap::new();
+    for (i, node) in body.exprs.iter().enumerate() {
+        if let hir::ExprKind::IfLet { operand: at, .. }
+        | hir::ExprKind::Switch { subject: at, .. } = node.kind
+        {
+            named.extend(aliases(body, ExprId(i as u32), at).map(|l| (l, at)));
+        }
+    }
+    for s in &body.stmts {
+        if let hir::StmtKind::Let { local: Some(l), init: Some(i) } = s.kind {
+            if let hir::ExprKind::Ref { mutable: true, place, .. } = body.expr(i).kind {
+                named.insert(l, place);
+            }
+        }
+    }
     let in_self = |mut e: ExprId| loop {
         match body.expr(e).kind {
+            hir::ExprKind::Local(l) if named.contains_key(&l) => e = named[&l],
             hir::ExprKind::Local(l) => return body.local(l).name == "self",
             hir::ExprKind::Field { base, .. }
             | hir::ExprKind::TupleIndex { base, .. }
@@ -2138,7 +2207,11 @@ impl Contents<'_, '_> {
             K::Cast { .. } | K::Binary { .. } | K::Unary { .. } => {
                 !writes_through(table, body.ty(p))
             }
-            _ => !writes_through(table, body.ty(top)) && !writes_through(table, body.ty(p)),
+            _ => {
+                !writes_through(table, body.ty(top))
+                    && !writes_through(table, body.ty(p))
+                    && aliases(body, p, top).all(|l| self.local_keeps(l, parent))
+            }
         }
     }
 

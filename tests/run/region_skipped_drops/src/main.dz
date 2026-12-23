@@ -221,6 +221,92 @@ fn copied() -> usize {
     return bytes
 }
 
+// --- written through another name -----------------------------------------------------------
+
+struct Label {
+    pub of: String
+}
+
+union Mark {
+    Said { l: Label }
+    Quiet {}
+}
+
+struct Sign {
+    pub mark: Mark
+
+    pub fn change(&mut self) kills self.mark {
+        switch mark {
+            case Said(&mut s) {
+                s.l.of = text(11)
+            }
+            case Quiet {}
+        }
+    }
+}
+
+fn change(s: &mut Sign) kills s.mark {
+    switch s.mark {
+        case Said(&mut s) {
+            s.l.of = text(12)
+        }
+        case Quiet {}
+    }
+}
+
+fn replace_it(s: &mut String) kills s {
+    s = text(13)
+}
+
+fn length(m: &Mark) -> usize {
+    switch m {
+        case Said(&s) {
+            return s.l.of.byte_len()
+        }
+        case Quiet {
+            return 0
+        }
+    }
+}
+
+// The binding of an `if let` or a `switch` is the value by another name, so what is written
+// through it is built on the heap and the value's drop runs (T-0834).
+fn renamed() -> usize {
+    let mut o: String? = none
+    o = text(1)
+    if let &mut x = o {
+        x = text(2)
+    }
+    let first = o or text(3)
+
+    let mut p: String? = none
+    p = text(4)
+    if let &mut x = p {
+        replace_it(&mut x)
+    }
+    let second = p or text(5)
+
+    let mut m = Mark::Said{ l: Label{ of: text(6) } }
+    switch m {
+        case Said(&mut s) {
+            s.l.of = text(7)
+        }
+        case Quiet {}
+    }
+    let third = m
+
+    let mut a = Sign{ mark: Mark::Said{ l: Label{ of: text(8) } } }
+    a.change()
+    let fourth = a
+
+    let mut b = Sign{ mark: Mark::Said{ l: Label{ of: text(9) } } }
+    change(&mut b)
+    let fifth = b
+
+    println!("{} {}", first, second)
+    return length(&third) + length(&fourth.mark) + length(&fifth.mark)
+}
+
 fn main() {
     println!("lent {}", lent())
     println!("traited {}", traited())
@@ -228,4 +314,5 @@ fn main() {
     println!("texts {}", gathered<String>(String("a text long enough to allocate"), 30))
     println!("noisy {}", gathered<Noisy>(Noisy{ id: 1 }, 3))
     println!("copied {}", copied())
+    println!("renamed {}", renamed())
 }
