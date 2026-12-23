@@ -370,3 +370,33 @@ fn two_builds_at_once_take_turns() {
     assert_eq!(outs.iter().filter(|o| skipped(o)).count(), 1, "one found it up to date");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A compiler upgraded in place, the same path with another file at it, compiles everything
+/// again: the new one's link may refuse the old one's objects (T-0852).
+#[test]
+fn an_upgraded_compiler_compiles_everything_again() {
+    let dir = with_library("upgraded");
+    let Some(cc) = standing_in(&dir, ("", ""), ("", "")) else { return };
+    let build = || dz(&dir, &["build", "--cc", &cc], &[]);
+    // What the program's own objects were made by and from.
+    let keys = || -> Vec<String> {
+        let files = std::fs::read_dir(dir.join("build/c/obj")).unwrap().flatten();
+        let mut keys: Vec<_> =
+            files.map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "key")).collect();
+        keys.sort();
+        keys.iter().map(|p| std::fs::read_to_string(p).unwrap()).collect()
+    };
+    build();
+    let first = keys();
+    assert!(!first.is_empty());
+    let script = std::fs::read_to_string(&cc).unwrap();
+    std::fs::write(&cc, script + "\n").unwrap();
+    let again = build();
+    let stderr = String::from_utf8_lossy(&again.stderr);
+    assert!(stderr.contains("compiling tally"), "the library is the old compiler's:\n{stderr}");
+    let second = keys();
+    assert_eq!(first.len(), second.len());
+    assert!(first.iter().zip(&second).all(|(a, b)| a != b), "an object is the old compiler's");
+    assert!(skipped(&build()));
+    let _ = std::fs::remove_dir_all(&dir);
+}

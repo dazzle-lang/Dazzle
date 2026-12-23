@@ -4741,3 +4741,9 @@ that exists: whatever ends the process lets go of it. The heartbeat file CMake t
 What a build records of its inputs is taken after the compile, when the compiler's list of them is
 known, so an edit made meanwhile was recorded as built. The start is noted now, and an input newer
 than it is not recorded at all.
+
+## A compiler upgraded in place (T-0852; 2026-12-23)
+
+Objects were keyed by the compiler's name, so a new compiler at the same path linked the old one's
+objects; where that failed under link-time optimisation, `dz` recorded that the toolchain has none and
+left it off. Every key names the compiler's file now, by size and time.

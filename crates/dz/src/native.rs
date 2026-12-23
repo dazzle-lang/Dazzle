@@ -77,6 +77,8 @@ pub fn build_libraries(
     let mut jobs = Vec::new();
     // The libraries' objects name many of the same headers too (T-0756).
     let lookups = Lookups::default();
+    // The compiler's file, since one upgraded in place is another compiler (T-0852).
+    let tool = crate::fresh::tool_line(cxx).unwrap_or_default();
 
     for (module, lib) in ws.cpp_libs() {
         let dir = build_dir.join("obj").join(&lib.name);
@@ -163,7 +165,8 @@ pub fn build_libraries(
             // The object's name carries everything its bytes depend on besides its inputs'
             // contents, so changing a flag compiles a new object rather than reusing one.
             let mut key = Vec::new();
-            for part in std::iter::once(cxx.to_owned())
+            for part in [cxx.to_owned(), tool.clone()]
+                .into_iter()
                 .chain(std::iter::once(source.to_string_lossy().into_owned()))
                 .chain(args.iter().cloned())
             {
@@ -786,6 +789,9 @@ pub fn build_cmake_libraries(
         }
         return;
     }
+    // Their files too: one upgraded in place is another compiler, and CMake keeps what it found
+    // out about the one it configured the tree with (T-0852).
+    let tools = [&cc, &cxx].map(|c| crate::fresh::tool_line(c).unwrap_or_default());
     let cc = Some(cc);
 
     for (module, lib, build) in libs {
@@ -798,7 +804,7 @@ pub fn build_cmake_libraries(
         let location = build.location();
         let source = dz_project::cmake::location(&build.source);
         let setup = format!(
-            "{cxx}\0{}\0{}\0{}\0{location}\0{source}",
+            "{cxx}\0{}\0{tools:?}\0{}\0{}\0{location}\0{source}",
             cc.as_deref().unwrap_or(""),
             generator.unwrap_or(""),
             build.config

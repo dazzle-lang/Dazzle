@@ -506,9 +506,13 @@ pub fn build(
     // one project's path turned LTO off for every project built with that compiler (T-0498).
     let project = c_dir.canonicalize().unwrap_or_else(|_| c_dir.to_path_buf());
     let project = project.display().to_string();
+    // The compiler's file, in the key of all it makes: one upgraded in place is another
+    // compiler, whose link may refuse the old one's objects, and may work with LTO where the
+    // old one's did not (T-0852).
+    let tool = crate::fresh::tool_line(&cc).unwrap_or_default();
     let no_lto = lto.as_ref().map(|lto| {
         let mut key = Vec::new();
-        for part in [cc.as_str(), lto.as_str(), project.as_str()]
+        for part in [cc.as_str(), tool.as_str(), lto.as_str(), project.as_str()]
             .into_iter()
             .chain(flags.iter().map(String::as_str))
         {
@@ -610,8 +614,6 @@ pub fn build(
     let mut headers: String = header_files.iter().map(|(_, t)| t.as_str()).collect();
     headers.push_str(&dll_header);
     let ext = crate::toolchain::object_ext(&cc);
-    // The compiler's file, so an upgraded compiler at the same path compiles `std` again.
-    let tool = crate::fresh::tool_line(&cc).unwrap_or_default();
     let compile = |src_path: &Path, obj: &Path, depfile: Option<&Path>, flags: &[String]| {
         let mut c = crate::toolchain::command(&cc);
         c.args(flags);
@@ -660,7 +662,7 @@ pub fn build(
         let obj = obj_dir.join(format!("{stem}.{ext}"));
         let key_path = obj.with_extension("key");
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&text, &headers, &cc, &flags).hash(&mut h);
+        (&text, &headers, &cc, &tool, &flags).hash(&mut h);
         let key = format!("{:016x}", h.finish());
         objects.push(obj.clone());
         let current = std::fs::read_to_string(&key_path).is_ok_and(|k| k == key)
