@@ -1,0 +1,6 @@
+true
+true true
+inf inf
+inf -inf
+true
+44

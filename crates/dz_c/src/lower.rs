@@ -9696,12 +9696,26 @@ fn int_literal(v: i128, ty: &Ty) -> Expr {
 /// Whether `e` is a float literal of value zero, `0.0`, `-0.0` or `0.0f`, as
 /// `float_literal` writes it.
 fn is_zero_literal(e: &Expr) -> bool {
-    let Expr::Raw(t) = e else { return false };
+    let t = match e {
+        Expr::Raw(t) => t,
+        // `0.0 as f64` (T-0964).
+        Expr::Cast(_, b) => return is_zero_literal(b),
+        Expr::Unary("-", b) => return is_zero_literal(b),
+        _ => return false,
+    };
     let t = t.trim_start_matches('(').trim_end_matches(')').trim_end_matches(['f', 'F']);
     t.parse::<f64>().is_ok_and(|v| v == 0.0)
 }
 
 fn float_literal(v: f64, ty: &Ty) -> Expr {
+    // One an `f32` has no number for is the 0 or the infinity C would make of it, with a
+    // warning (T-0972).
+    let v = match ty {
+        Ty::Float(FloatTy::F32) if v as f32 == 0.0 || (v as f32).is_infinite() => {
+            f64::from(v as f32)
+        }
+        _ => v,
+    };
     let text = if v.is_infinite() {
         if v > 0.0 {
             "INFINITY".to_owned()

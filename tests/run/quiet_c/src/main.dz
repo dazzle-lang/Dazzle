@@ -1,0 +1,31 @@
+// Correct programs some C compiler has something to say about, which is nothing to do with the program:
+// each compiles without a warning (T-0972), and a float divided by zero, however it is written, is
+// infinity or NaN and not MSVC's error C2124 (T-0964).
+
+fn never(n: i32) -> i32 {
+    return never(n + 1)
+}
+
+fn at_least_none(n: u32) -> bool {
+    return n >= 0
+}
+
+fn over(x: f64) -> f64 {
+    return x / (0.0 as f64)
+}
+
+fn main() {
+    println!("{}", at_least_none(3))
+    let tiny: f32 = 1e-50
+    let less: f32 = -1e-50
+    println!("{} {}", tiny == 0.0, less == 0.0)
+    println!("{} {}", (3.75 as f64) / (0.0 as f64), (3.75 as f32) / (0.0 as f32))
+    println!("{} {}", over(2.0), over(-2.0))
+    let nan = (0.0 as f64) / (0.0 as f64)
+    println!("{}", nan != nan)
+    println!("{}", (300 as i32) as u8)
+    let c = 3
+    if c == 4 {
+        never(1)
+    }
+}

@@ -1,0 +1,6 @@
+[module]
+name    = "quiet_c"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

@@ -480,6 +480,14 @@ pub fn build(
         // and would point at the user's line as if the C compiler had found a mistake in it.
         // GCC before 12 has no such warning and ignores the flag that turns it off.
         flags.push("-Wno-infinite-recursion".into());
+        // `n >= 0` of an unsigned `n` is always true, which GCC's `-Wextra` says of the user's
+        // line (T-0972).
+        flags.push("-Wno-type-limits".into());
+        // `{ 0 }` is C's zero of any type, and GCC knows it alone but not inside another
+        // initialiser, where it asks for the braces of a first member that is an array.
+        flags.push("-Wno-missing-braces".into());
+        // `k = k` does nothing, in a program or where a macro made it.
+        flags.push("-Wno-self-assign".into());
         // GCC notes that a C type aligned past 16 bytes, passed by value, is passed another way
         // than GCC 4.6 passed it: nothing to do about in a program (T-0864).
         if crate::build::is_gcc(&cc) {
@@ -1563,9 +1571,9 @@ impl Written {
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output
 /// turns off, and its link too, where an optimised build's code is generated. Why each is in
 /// the comment where the flags are built.
-const MSVC_QUIET: [&str; 9] = [
-    "/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4717", "/wd4723",
-    "/wd4756",
+const MSVC_QUIET: [&str; 10] = [
+    "/wd4100", "/wd4189", "/wd4310", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4717",
+    "/wd4723", "/wd4756",
 ];
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
