@@ -573,11 +573,11 @@ pub fn report(
         // Anywhere under a place the signature names, into what it owns, where `in` names
         // only the place's own bytes: `Once::get` of a static, `-> &T in self`, is a `&T`
         // anywhere in it. The words are `@*`, which the message has to give, since the two
-        // places print alike (T-0635).
-        let under = r
-            .anywhere
-            .then(|| r.expected.iter().find(|e| e.covers(&r.actual) && !e.names_a_part()))
-            .flatten();
+        // places print alike (T-0635). So does one inside a tuple, `h.t.0@text`, which no
+        // path can go into: it prints as `h.t` (T-0942).
+        let under = r.expected.iter().find(|e| {
+            e.covers(&r.actual) && !e.names_a_part() && (r.anywhere || show(e) == actual)
+        });
         let (message, help) = if let Some(e) = under {
             let e = show(e);
             (

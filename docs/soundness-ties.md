@@ -47,7 +47,9 @@ checked at run time in every build (§5.3).
 
 **Places.** A place is a root followed by steps. A root is a local, a parameter or a static.
 A step is a field, an element (`[*]`, or one a known index names), the storage behind an
-owning pointer, or a tie, which is a public name for a path (`self@items`). Places form a
+owning pointer, or a tie, which is a public name for a path (`self@items`). A part of a tuple is
+a field like any other, wherever the tuple is; a clause cannot write one, so a kill in a part is
+said there as one of the whole tuple (T-0942). Places form a
 tree under each root. What a place owns is under it, in two kinds of memory:
 
 - **its own bytes**: the value with its fields held inline, down to any owning pointer.

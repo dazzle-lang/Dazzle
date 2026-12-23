@@ -1,0 +1,147 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0415, DZ0420, DZ0424
+//
+// A view of a tuple's part, where the tuple is not itself a local, ends with what the part owns
+// or is in (spec §6.7, T-0942): one in a field, an element, behind a reference, a loop's or a
+// pattern's binding, a map's value, a `Box`, a view struct, or a view struct in a tuple. Each
+// was accepted, and read freed memory. A clause cannot go into a tuple, so it names it whole.
+
+const MORE: &str = "a long tail of text that is not kept in the string itself"
+
+struct Row {
+    pub pair: (String, i32)
+
+    pub fn grow(&mut self) kills self.pair {
+        let v = pair.0.as_str()
+        pair.0.push_str(MORE)
+        println!("{}", v)
+    }
+}
+
+view struct Look {
+    pub pair: (&str, i32)
+}
+
+view struct Writer {
+    pub items: &mut List<i32>
+    tie @list = items
+
+    pub Writer(list: &mut List<i32> into @list) {
+        items = list
+    }
+}
+
+fn add(w: &mut Writer) kills w.items@items {
+    w.items.push(2)
+}
+
+fn text() -> String {
+    return format!("text {}", MORE)
+}
+
+fn grow(s: &mut String) kills s {
+    s.push_str(MORE)
+}
+
+fn grow_both(a: &mut String, b: &mut (String, i32)) kills a {
+    let v = b.0.as_str()
+    a.push_str(MORE)
+    println!("{}", v)
+}
+
+fn field() {
+    let mut r = Row{ pair: (text(), 1) }
+    let v = r.pair.0.as_str()
+    r.pair.0.push_str(MORE)
+    println!("{}", v)
+    let w = r.pair.0.as_str()
+    r.pair = (text(), 2)
+    println!("{}", w)
+    let x = r.pair.0.as_str()
+    grow(&mut r.pair.0)
+    println!("{}", x)
+}
+
+fn element() {
+    let mut rows = List<(String, i32)>()
+    rows.push((text(), 1))
+    let v = &rows[0].0
+    rows.push((text(), 2))
+    println!("{}", v)
+    let w = rows[0].0.as_str()
+    rows[0].0 = text()
+    println!("{}", w)
+}
+
+fn behind_a_reference(t: &mut (String, i32)) kills t {
+    let v = t.0.as_str()
+    t.0.push_str(MORE)
+    println!("{}", v)
+}
+
+fn walked() {
+    let mut rows = [(text(), 1)]
+    for &mut r in rows {
+        let v = r.0.as_str()
+        r.0 += MORE
+        println!("{}", v)
+    }
+}
+
+fn unwrapped() {
+    let mut maybe: (String, i32)? = (text(), 1)
+    if let &mut p = maybe {
+        let v = p.0.as_str()
+        maybe = none
+        println!("{}", v)
+    }
+    let mut boxed = Box((text(), 1))
+    let w = (boxed or return).0.as_str()
+    boxed = null
+    println!("{}", w)
+}
+
+fn a_map_s_value() {
+    let mut m = HashMap<i32, (String, i32)>()
+    m.insert(1, (text(), 1))
+    let found = m.get(&1) or return
+    let v = found.0.as_str()
+    m.clear()
+    println!("{}", v)
+}
+
+fn stored() {
+    let mut l = Look{ pair: ("a", 1) }
+    {
+        let s = text()
+        l.pair.0 = s.as_str()
+    }
+    println!("{}", l.pair.0)
+}
+
+fn view_struct_in_a_tuple() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let first = &xs[0]
+    let mut t = (Writer(&mut xs), 1)
+    add(&mut t.0)
+    println!("{}", first)
+}
+
+// What it frees is the tuple's, which its clause does not say.
+fn silent(r: &mut Row) {
+    r.pair.0.push_str(MORE)
+}
+
+// One part is given twice: once itself, once in its tuple.
+fn given_twice(r: &mut Row) kills r.pair {
+    grow_both(&mut r.pair.0, &mut r.pair)
+}
+
+fn at_once(r: &mut Row) kills r.pair lends r {
+    parallel {
+        grow(&mut r.pair.0)
+        grow(&mut r.pair.0)
+    }
+}
+
+fn main() {}

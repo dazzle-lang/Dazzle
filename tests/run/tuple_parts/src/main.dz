@@ -1,0 +1,115 @@
+// A tuple's parts are places wherever the tuple is (spec §6.7, T-0942): a part that owns memory
+// is assigned to and moved out of in a field, an array, a list, a map and behind a reference, one
+// part's views outlive a change of another's, and a view kept in a part points where it was
+// given. The other half, the views that end, is `tests/errors/view_of_a_tuple_part`.
+
+struct Named {
+    pub name: String
+}
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+struct Row {
+    pub pair: (Named, i32)
+
+    pub fn set(&mut self, n: Named) kills self.pair sends n to self {
+        pair.0 = n
+        pair.1 += 1
+    }
+
+    pub fn name(&self) -> &str in self.pair@* {
+        return pair.0.name.as_str()
+    }
+}
+
+struct Two {
+    pub names: (String, String)
+}
+
+view struct Look {
+    pub pair: (&str, i32)
+}
+
+fn named(s: &str) -> Named {
+    return Named{ name: String(s) }
+}
+
+fn long(s: &str) -> String {
+    return format!("{} and a tail too long to keep in place", s)
+}
+
+fn grow(s: &mut String) kills s {
+    s.push_str(", grown past what it had")
+}
+
+fn both(a: &mut String, b: &mut String) kills a, b {
+    a.push('!')
+    b.push('?')
+}
+
+fn set_part(t: &mut (String, i32), s: String) kills t sends s to t {
+    t.0 = s
+    t.1 = 7
+}
+
+fn main() {
+    println!("assigned")
+    let mut row = Row{ pair: (named("a"), 1) }
+    row.pair.0 = named("b")
+    row.set(named("c"))
+    println!("{} {}", row.name(), row.pair.1)
+
+    println!("moved out")
+    let mut other = Row{ pair: (named("d"), 1) }
+    let taken = other.pair.0
+    println!("{}", taken.name)
+    other.pair.0 = named("e")
+    println!("{} {}", taken.name, other.pair.0.name)
+
+    println!("elements")
+    let mut array = [(long("x"), 1), (long("y"), 2)]
+    array[0].0 = long("z")
+    let mut list = List<(String, i32)>()
+    list.push((long("l"), 1))
+    list[0].0 = long("m")
+    grow(&mut list[0].0)
+    set_part(&mut array[1], long("w"))
+    let mut map = HashMap<i32, (String, i32)>()
+    map.insert(1, (long("k"), 1))
+    if let &mut found = map.get_mut(&1) {
+        found.0 = long("v")
+        found.1 += 4
+        println!("{} {}", found.0, found.1)
+    }
+    for &mut e in array {
+        e.0.push('.')
+    }
+    println!("{} {} {}", array[0].0, array[1].0, array[1].1)
+    println!("{}", list[0].0)
+
+    println!("apart")
+    let mut two = Two{ names: (long("one"), long("two")) }
+    let first = two.names.0.as_str()
+    two.names.1.push_str(first)
+    two.names.1 = long("three")
+    println!("{} {}", first, two.names.1)
+    both(&mut two.names.0, &mut two.names.1)
+    println!("{} {}", two.names.0, two.names.1)
+
+    println!("views kept in a part")
+    let kept = long("kept")
+    let mut look = Look{ pair: ("none", 1) }
+    look.pair.0 = kept.as_str()
+    let copied = look.pair.0
+    look.pair.0 = "again"
+    println!("{} {}", copied, look.pair.0)
+    let mut words = List<(&str, i32)>()
+    words.push(("w", 1))
+    let word = words[0].0
+    words.push((kept.as_str(), 2))
+    println!("{} {}", word, words[1].0)
+}

@@ -861,6 +861,9 @@ struct Analysis<'a> {
     /// The closure each local that is not `mut` was bound to, so that it is given to such a
     /// call as the closure itself would be.
     closure_locals: HashMap<LocalId, ExprId>,
+    /// The names of a loop over an array of views that refer to its elements: each stands for what
+    /// the elements view, as they are followed there and not in the array.
+    stands_for_views: HashSet<LocalId>,
     /// A drop's reads are being walked ([`Self::drop_reads`]).
     dropping: bool,
     /// What the place a `&` refers to views, by the `Ref` node, where that place is itself a
@@ -1286,6 +1289,7 @@ fn analyse_assuming(
         moved_from: HashMap::new(),
         closure_envs: HashMap::new(),
         closure_locals: HashMap::new(),
+        stands_for_views: HashSet::new(),
         dropping: false,
         pointees: HashMap::new(),
         elements: HashMap::new(),
@@ -1589,6 +1593,17 @@ impl Analysis<'_> {
         Some(Origin::at(Place::local(local)))
     }
 
+    /// The same of a temporary that holds `held`, `&[s.as_str()]` or a slice of it: what is read
+    /// out of it points there.
+    fn temporary_holding(&mut self, e: ExprId, held: &[Origin]) -> Option<Origin> {
+        let at = self.temporary(e)?;
+        if !held.is_empty() {
+            let value = Value { views: held.to_vec(), ..Value::default() };
+            self.state.insert(at.target.local, value);
+        }
+        Some(at)
+    }
+
     /// `value`, of the expression `e`, given a place of its own when it is a temporary used where
     /// it is made ([`hir::Body::made`]): a view of it is in that place, and dies with it.
     fn made_here(&mut self, e: ExprId, value: &mut Value) {
@@ -1753,6 +1768,13 @@ impl Analysis<'_> {
                 unknown = true;
             }
         }
+        // A struct made where its field is read, `V{ xs: [s.as_str()] }.xs`, is in no place, and
+        // the field points where the struct's views do all the same.
+        let raw = matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        if places.is_empty() && views.is_empty() && !raw && self.holds_views(&field_ty) {
+            views = value.held_views();
+            unknown = value.unknown || views.is_empty();
+        }
         let places = places.into_iter().map(|o| self.canonical(o)).collect();
         let views = views.into_iter().map(|o| self.canonical(o)).collect();
         // A field of a value in a region is in it too: moving one out takes region memory.
@@ -1772,6 +1794,30 @@ impl Analysis<'_> {
             owned: value.owned,
             exact,
         }
+    }
+
+    /// The views held at `base`, whose value is `value`, where each place it may be is in a
+    /// local that keeps views ([`Self::kept_in`]) or is known to hold none. `None` where one
+    /// is not.
+    fn kept_at(&self, base: ExprId, value: &Value) -> Option<Value> {
+        let places = self.targets(base, value);
+        let mut views: Vec<Origin> = Vec::new();
+        for origin in &places {
+            let Some(kept) = self.kept_in(origin) else {
+                let held = self.state.get(&origin.target.local)?;
+                if held.exact && !held.unknown {
+                    continue;
+                }
+                return None;
+            };
+            for held in kept {
+                if !views.contains(&held) {
+                    views.push(held);
+                }
+            }
+        }
+        let exact = views.is_empty();
+        (!places.is_empty()).then(|| Value { views, exact, ..Value::default() })
     }
 
     /// The local tuple `t.0.1` is a part of, and the indices down to it.
@@ -1842,6 +1888,10 @@ impl Analysis<'_> {
         } else if by_value && value.exact && !value.unknown {
             // A tuple that holds no view has parts that hold none.
             Value { exact: true, ..Value::default() }
+        } else if let Some(kept) = carries.then(|| self.kept_at(base, &value)).flatten() {
+            // One in a view struct, an array or a list this body holds: its views are kept
+            // with that local's, whole.
+            kept
         } else {
             if carries {
                 self.unchecked(
@@ -1851,17 +1901,20 @@ impl Analysis<'_> {
             }
             Value { unknown: carries, ..Value::default() }
         };
-        // Only a local tuple's parts are places a kill names: `t.0` inside a parameter's
-        // field would be a path no clause can spell.
-        let local = matches!(
-            self.body.expr(base).kind,
-            hir::ExprKind::Local(_) | hir::ExprKind::TupleIndex { .. }
-        );
-        part.places = if by_value && local {
-            value.places.iter().map(|o| o.field(Step::Field(index.to_string()))).collect()
-        } else {
-            Vec::new()
-        };
+        // A part is a place under the tuple wherever the tuple is, a field, an element or
+        // behind a reference, as a field is under its struct (T-0942). No clause can write
+        // `t.0`, so there a kill in one is a kill of the tuple whole ([`super::ties`]).
+        part.places = self
+            .targets(base, &value)
+            .iter()
+            .map(|o| o.field(Step::Field(index.to_string())))
+            .collect();
+        // A region the tuple is in as a whole may be any part's.
+        for site in &value.owned {
+            if !part.owned.contains(site) {
+                part.owned.push(*site);
+            }
+        }
         part
     }
 
@@ -5996,7 +6049,7 @@ impl Analysis<'_> {
         for step in &place.steps {
             match step {
                 // `field_of` looks through references and pointers to the struct.
-                Step::Field(name) => match super::field_of(self.table, &ty, name) {
+                Step::Field(name) => match super::part_of(self.table, &ty, name) {
                     Some(t) => ty = t,
                     None => return true,
                 },
@@ -6108,7 +6161,7 @@ impl Analysis<'_> {
                         Ty::Named { sym, .. } => self.table.is_view_struct(*sym),
                         _ => false,
                     };
-                    let Some(field) = super::field_of(self.table, &ty, name) else { break };
+                    let Some(field) = super::part_of(self.table, &ty, name) else { break };
                     let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
                         || matches!(field, Ty::Slice { .. } | Ty::Str)
                         || self.table.placed_as_view(&field);
@@ -6121,7 +6174,7 @@ impl Analysis<'_> {
                             _ => None,
                         };
                         let mut out = Vec::new();
-                        for origin in &held.views {
+                        for origin in &held.held_views() {
                             if origin.target.local == place.local {
                                 continue;
                             }
@@ -6925,6 +6978,17 @@ impl Analysis<'_> {
                                 matches!(self.body.local(*l).ty, Ty::Ref { mutable: true, .. })
                             });
                         let viewed = if lent { None } else { self.iterated_view(subject, &value) };
+                        // The elements of an array of views, or of one made here, are followed
+                        // as what they view, so a name that refers to one is read through to
+                        // there: there is no place between.
+                        if (viewed.is_some() || value.places.is_empty())
+                            && matches!(self.body.ty(subject), Ty::Array { .. })
+                        {
+                            let refs = bindings.iter().flatten();
+                            self.stands_for_views.extend(
+                                refs.filter(|l| matches!(self.body.local(**l).ty, Ty::Ref { .. })),
+                            );
+                        }
                         match viewed {
                             // A view struct's `Iterate` (T-0206): what `get` hands back is
                             // in what the struct views, named whole at `[*]` as an iterable
@@ -6969,7 +7033,14 @@ impl Analysis<'_> {
                                     self.table.needs_drop(self.body.ty(subject).peeled_refs());
                                 static_subject = value.exact && !value.unknown && !owns;
                                 followed |= static_subject;
-                                let element = self.index_origins(subject, &value, span);
+                                let mut element = self.index_origins(subject, &value, span);
+                                // An array made here is in no place, and its elements point
+                                // where its views do.
+                                if element.is_empty()
+                                    && matches!(self.body.ty(subject), Ty::Array { .. })
+                                {
+                                    element = value.held_views();
+                                }
                                 // An iterator over a temporary that owns its memory,
                                 // `format!(…).split_whitespace()`, or a temporary iterator that
                                 // owns its items: as a temporary container's elements, they die
@@ -7241,6 +7312,10 @@ impl Analysis<'_> {
                 if pointee_views {
                     self.pointees.insert(id, value.views.clone());
                 }
+                let held = match self.body.held.iter().any(|(e, _)| *e == id) {
+                    true => value.held_views(),
+                    false => Vec::new(),
+                };
                 let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
                     value.views
                 } else if !mutable
@@ -7263,7 +7338,7 @@ impl Analysis<'_> {
                 // A temporary `&` holds, `&make()`, dies as its block ends, as a local
                 // declared there would: a view of it kept past that is dangling (T-0767).
                 let mut views = views;
-                views.extend(self.temporary(id));
+                views.extend(self.temporary_holding(id, &held));
                 // Any other reference to a value that holds no view is a formatting macro's
                 // argument, whose value lasts as long as its statement does and is never kept
                 // (spec §6.5, §12.9).
@@ -7288,6 +7363,24 @@ impl Analysis<'_> {
                         .collect();
                     views = self.held_views(&holders);
                 }
+                // And out of an array of views, by a reference to one: `for &x in [s.as_str()]`.
+                let through = matches!(self.body.expr(inner).kind, hir::ExprKind::Local(l)
+                    if self.stands_for_views.contains(&l));
+                if through && self.is_view(&node.ty) {
+                    views = value.views.clone();
+                }
+                if views.is_empty() && self.is_view(&node.ty) {
+                    let element = |o: &&Origin| {
+                        o.target.steps.iter().any(|s| matches!(s, Step::Element(_) | Step::Elements))
+                    };
+                    for held in value.views.iter().filter(element).filter_map(|o| self.kept_in(o)) {
+                        for o in held {
+                            if !views.contains(&o) {
+                                views.push(o);
+                            }
+                        }
+                    }
+                }
                 Value { places: value.views, views, unknown: value.unknown, ..Value::default() }
             }
             hir::ExprKind::Field { base, index } => self.field(base, index),
@@ -7309,6 +7402,11 @@ impl Analysis<'_> {
                         views.push(held);
                     }
                 }
+                // An array made where it is indexed, `[s.as_str(), "c"][0]`, is in no place, and
+                // the element points where the array's do all the same.
+                if places.is_empty() && matches!(self.body.ty(base), Ty::Array { .. }) {
+                    views = value.held_views();
+                }
                 if matches!(node.ty, Ty::Ref { .. })
                     || (!views.is_empty() && !self.is_view(&node.ty))
                 {
@@ -7322,7 +7420,7 @@ impl Analysis<'_> {
                     self.expr(end);
                 }
                 let mut views = self.targets(base, &value);
-                views.extend(self.temporary(id));
+                views.extend(self.temporary_holding(id, &value.held_views()));
                 let exact = views.is_empty() && !value.unknown && self.in_object(base);
                 Value { views, unknown: value.unknown, exact, ..Value::default() }
             }
@@ -8823,13 +8921,19 @@ fn logical_result(
                     // A type that can only be iterated keeps nothing in its storage a
                     // caller is handed but its entries, named whole at `[*]` (spec §6.7):
                     // `HashMap::get_mut` points at one. Left in the storage, a write
-                    // through it was a kill no clause could name. (T-0307)
+                    // through it was a kill no clause could name. (T-0307) An entry that is
+                    // an array is one too: a write through it ended nothing (T-0942).
                     let ret = view_result(&signature.sig.ret);
                     let one = matches!(ret, Ty::Ptr { .. } | Ty::Ref { .. })
-                        && ret.peeled().element().is_none()
                         && !matches!(
                             ret.peeled(),
-                            Ty::Str | Ty::ConstStr | Ty::CStr | Ty::ConstCStr | Ty::RawCStr
+                            Ty::Slice { .. }
+                                | Ty::ConstSlice(_)
+                                | Ty::Str
+                                | Ty::ConstStr
+                                | Ty::CStr
+                                | Ty::ConstCStr
+                                | Ty::RawCStr
                         );
                     if elements == Some(None) && one {
                         return parent.followed_by(&[Step::Elements]);
@@ -8888,7 +8992,7 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
     let mut ty = super::root_ty(body, table, kill.place.local);
     for step in &kill.place.steps {
         ty = match step {
-            Step::Field(name) => match super::field_of(table, &ty, name) {
+            Step::Field(name) => match super::part_of(table, &ty, name) {
                 Some(field) => {
                     let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
                         || matches!(field, Ty::Slice { .. } | Ty::Str)

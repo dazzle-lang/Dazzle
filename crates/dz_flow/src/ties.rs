@@ -687,7 +687,7 @@ pub(crate) fn canonicalize(
         }
         let step = &steps[i];
         ty = match step {
-            Step::Field(name) => field_of(table, &ty, name).unwrap_or(Ty::Error),
+            Step::Field(name) => part_of(table, &ty, name).unwrap_or(Ty::Error),
             // The pointer stays the type until `[*]` reads what it points at.
             Step::Storage | Step::Part(_) => ty,
             Step::Elements | Step::Element(_) => match &ty {
@@ -747,6 +747,15 @@ fn field_of(table: &TypeTable, ty: &Ty, name: &str) -> Option<Ty> {
     let Ty::Named { sym, args } = ty.peeled() else { return None };
     let f = table.struct_sig(*sym)?.fields.iter().find(|f| f.name == name)?;
     Some(table.field_types(*sym, args, std::slice::from_ref(f)).remove(0))
+}
+
+/// [`field_of`], through a tuple's parts too, which a place names by number: `h.t.0`. A
+/// clause cannot, so what is held to one, [`ties`] and the paths shown, reads `field_of`.
+fn part_of(table: &TypeTable, ty: &Ty, name: &str) -> Option<Ty> {
+    match ty.peeled() {
+        Ty::Tuple(parts) => parts.get(name.parse::<usize>().ok()?).cloned(),
+        _ => field_of(table, ty, name),
+    }
 }
 
 fn internal_path_error(span: Span) -> ties::Error {

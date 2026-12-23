@@ -1,0 +1,20 @@
+assigned
+  drop a
+  drop b
+c 2
+moved out
+d
+d e
+elements
+v and a tail too long to keep in place 5
+z and a tail too long to keep in place. w and a tail too long to keep in place. 7
+m and a tail too long to keep in place, grown past what it had
+apart
+one and a tail too long to keep in place three and a tail too long to keep in place
+one and a tail too long to keep in place! three and a tail too long to keep in place?
+views kept in a part
+kept and a tail too long to keep in place again
+w kept and a tail too long to keep in place
+  drop d
+  drop e
+  drop c

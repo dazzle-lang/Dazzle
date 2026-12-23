@@ -1,0 +1,124 @@
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+//
+// An array or a view struct made where an element or a field of it is read is in no place, and
+// what is read out still points where its views do (T-0942, §6.7).
+
+view struct Pair {
+    pub xs: [2]&str
+}
+
+view struct Named {
+    pub t: (&str, i32)
+}
+
+fn text() -> String {
+    return String("a text too long to be kept in place")
+}
+
+fn show(s: &str) {
+    println!("{}", s)
+}
+
+fn both(s: &str) -> [2]&str in s {
+    return [s, "b"]
+}
+
+fn an_element() {
+    let mut s = text()
+    let u = [s.as_str(), "c"][0]
+    s = String("d")
+    show(u)
+}
+
+fn an_element_of_a_result() {
+    let mut s = text()
+    let u = both(s)[0]
+    s = String("d")
+    show(u)
+}
+
+fn an_element_of_an_element() {
+    let mut s = text()
+    let u = [[s.as_str(), "c"], ["a", "b"]][0][0]
+    s = String("d")
+    show(u)
+}
+
+fn an_element_of_a_slice() {
+    let mut s = text()
+    let u = [s.as_str(), "c"][0..1][0]
+    s = String("d")
+    show(u)
+}
+
+fn an_element_of_a_field() {
+    let mut s = text()
+    let u = Pair{ xs: [s.as_str(), "c"] }.xs[0]
+    s = String("d")
+    show(u)
+}
+
+fn a_part_of_a_field() {
+    let mut s = text()
+    let u = Named{ t: (s.as_str(), 1) }.t.0
+    s = String("d")
+    show(u)
+}
+
+fn what_a_loop_refers_to() {
+    let mut s = text()
+    let mut u = ""
+    for &x in [s.as_str(), "c"] {
+        u = x
+        break
+    }
+    s = String("d")
+    show(u)
+}
+
+fn what_a_loop_over_a_local_refers_to() {
+    let mut s = text()
+    let a = [s.as_str(), "c"]
+    let mut u = ""
+    for &x in a {
+        u = x
+        break
+    }
+    s = String("d")
+    show(u)
+}
+
+fn what_a_reference_refers_to() {
+    let mut s = text()
+    let a = [s.as_str(), "c"]
+    let r = &a[0]
+    let u: &str = r
+    s = String("d")
+    show(u)
+}
+
+// Read before what they view ends, each is right.
+fn in_time() {
+    let mut s = text()
+    show([s.as_str(), "c"][0])
+    show([s.as_str(), "c"][0..1][0])
+    show(Pair{ xs: [s.as_str(), "c"] }.xs[0])
+    let mut n: usize = 0
+    for &x in [s.as_str(), "c"] {
+        n += x.byte_len
+    }
+    s = String("d")
+    println!("{} {}", n, s)
+}
+
+fn main() {
+    in_time()
+}
