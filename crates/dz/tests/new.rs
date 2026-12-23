@@ -24,6 +24,10 @@ fn new_project_checks_clean() {
     let manifest = std::fs::read_to_string(dir.join("my-game/dazzle.toml")).unwrap();
     // A `-` is not allowed in a module name, so it is read as `_`.
     assert!(manifest.contains("name    = \"my_game\""), "{manifest}");
+    // The version with no patch number, which every 0.5.N takes (D-0195).
+    let mut this = env!("CARGO_PKG_VERSION").split('.');
+    let line = format!("{}.{}", this.next().unwrap(), this.next().unwrap());
+    assert!(manifest.contains(&format!("dazzle  = \"{line}\" ")), "{manifest}");
     // The compact layout, said out loud, and read back as it is said (D-0133).
     assert!(manifest.contains("[fmt]\nmax_width    = 100"), "{manifest}");
     assert!(manifest.contains("compact_arms = true"), "{manifest}");

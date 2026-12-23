@@ -991,12 +991,14 @@ impl Gen<'_> {
             let _ = writeln!(list, "    {line}");
         }
         let manifest = format!(
-            "[module]\nname    = \"{key}\"\nversion = \"0.1.0\"\nsources = [\"src/**/*.dz\"]\n\n\
+            "[module]\nname    = \"{key}\"\nversion = \"0.1.0\"\n\
+             dazzle  = \"{dazzle}\"    # the oldest Dazzle it is for\nsources = [\"src/**/*.dz\"]\n\n\
              # Written by `dz bind` from `{recipe}`'s header (D-0173). The library is private: \
              programs\n# reach its types and constants through `export`, and its functions \
              through this module's.\n\
              [dependencies]\nstd    = {{ open = true }}\n{their}native = {{ cpp = \"{recipe}\", \
              export = [\n{list}] }}\n\n[build]\noutput = \"static-lib\"\n\n{recipe_text}",
+            dazzle = dz_project::compat::Version::this().line(),
             their = self.their_deps.iter().map(|l| format!("{l}\n")).collect::<String>()
         );
         Binding { manifest, source: src, functions, reviews, types, exports: exports_added }

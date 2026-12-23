@@ -90,3 +90,13 @@ tells its types and functions from another's, so a program has one of each. Rena
 `a_b` and `a::b` are different names.
 
 No example: it takes several modules, each with its own `dazzle.toml`.
+
+## DZ0011
+
+A module's `dazzle.toml` says which versions of Dazzle it is for (spec §3.1), and this is not one of
+them: `dazzle = "0.6"` is 0.6 or newer, and `">=0.5.1, <0.7"` stops before 0.7. When this Dazzle is too
+old, `dz upgrade` installs the newest, or, for a library, depend on a version of it made for this one.
+When it is too new, look for a newer version of the module. Nothing else of the program is looked at,
+since its other errors might only be about the version.
+
+No example: which programs are wrong depends on the Dazzle that reads them.

@@ -135,6 +135,8 @@ pub const GIT_NOT_FETCHED: &str = "DZ0008";
 pub const INSTANTIATE_STD: &str = "DZ0009";
 /// Two modules of one program have the same name (spec §3.2, D-0188).
 pub const MODULE_NAME_TAKEN: &str = "DZ0010";
+/// A module whose `dazzle` key does not take the version of Dazzle this is (spec §3.1, D-0195).
+pub const OTHER_DAZZLE: &str = "DZ0011";
 
 // --- DZ03xx: name resolution and visibility ------------------------------------
 

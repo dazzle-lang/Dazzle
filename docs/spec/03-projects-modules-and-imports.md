@@ -14,6 +14,7 @@ A project's `dazzle.toml` says what the module is, what it depends on, and how i
 [module]
 name    = "engine"
 version = "0.4.0"
+dazzle  = "0.5"                # the oldest Dazzle it is for; ">=0.5, <0.7" is a range
 
 # Globs, relative to this file. Their order does not matter: the compiler
 # reads every declaration of the module before it checks any of them.
@@ -92,6 +93,14 @@ game/
 Every file in `game/src/**` is part of module `game`. It sees every other file's
 module-visible declarations without importing anything. Moving `player.dz` from
 `gameplay/` to `entities/` changes nothing anywhere, which is the point.
+
+**`dazzle` says which versions of Dazzle a module is for**, and one read by another is an error
+(`DZ0011`), before anything else is said of the program. `"0.5"` is 0.5.0 or
+any newer one, 0.5.1 and 0.6 included, as `">=0.5"` is; `"<0.7"` is any older than 0.7; and the two
+together, with a comma between, are a range. Each module's own line counts, a dependency's too, and
+one without it is for any version. `dz new` and `dz bind` write the current version without its patch
+number: write `"0.5.1"` only for a module that uses what 0.5.1 added. An end belongs there once a
+version is known to break the module, since one guessed at refuses a Dazzle it may work with. (D-0195)
 
 **A program has one module of each name** (`DZ0010`), whichever of its modules depends on it.
 Two libraries that each bring a different `util` cannot be in one program until one is renamed,

@@ -12,6 +12,7 @@ use dz_span::{FileId, SourceMap, Span};
 
 pub mod cmake;
 pub mod cname;
+pub mod compat;
 pub mod fetch;
 pub mod toml;
 
@@ -1201,6 +1202,7 @@ pub fn load_for(
         globs: Vec::new(),
         fetcher: None,
         target,
+        not_for_this_dazzle: HashSet::new(),
     };
     let prelude = loader.add_prelude();
     // The prelude's headers are read before any project module exists, so their modules
@@ -1225,7 +1227,12 @@ pub fn load_for(
     loader.modules = layer.modules;
     // After the prelude, whose files are numbered the same in every analysis.
     loader.fetcher = Some(fetch::Fetcher::new(&manifest_path, online, loader.map, loader.diags));
-    let root = loader.load_module(&manifest_path, None)?;
+    let root = loader.load_module(&manifest_path, None);
+    // Every other error would be about a module read by the wrong compiler, or not read.
+    if !loader.not_for_this_dazzle.is_empty() {
+        return None;
+    }
+    let root = root?;
 
     // Every module depends on the standard library, because the language's own constructs
     // are written in it (spec §14.4). One whose manifest does not list it gets the
@@ -2369,6 +2376,8 @@ struct Loader<'a> {
     fetcher: Option<fetch::Fetcher>,
     /// What the build is for, whose `target.<os>` tables apply.
     target: Target,
+    /// The manifests of modules for another version of Dazzle, each said once.
+    not_for_this_dazzle: HashSet<PathBuf>,
 }
 
 impl<'a> Loader<'a> {
@@ -2486,6 +2495,9 @@ impl<'a> Loader<'a> {
         if let Some(id) = self.by_path.get(&canonical) {
             return Some(*id);
         }
+        if self.not_for_this_dazzle.contains(&canonical) {
+            return None;
+        }
 
         let bytes = match std::fs::read(manifest_path) {
             Ok(b) => b,
@@ -2516,6 +2528,11 @@ impl<'a> Loader<'a> {
 
         let src = self.map.get(file).text().to_owned();
         let doc = toml::parse(file, &src, self.diags);
+        // Before its keys are judged, which another version may know.
+        if !self.for_this_dazzle(file, &doc) {
+            self.not_for_this_dazzle.insert(canonical);
+            return None;
+        }
         self.known_tables(file, &doc);
 
         let root_dir = manifest_path.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -2577,6 +2594,55 @@ impl<'a> Loader<'a> {
         Some(id)
     }
 
+    /// Whether the module is for the Dazzle this is, as its `dazzle` key says (spec §3.1,
+    /// D-0195). One with no such key is for any.
+    fn for_this_dazzle(&mut self, file: FileId, doc: &Document) -> bool {
+        let Some(table) = doc.table("module") else { return true };
+        let Some(value) = table.get("dazzle") else { return true };
+        let Value::Str(text, span) = value else {
+            self.type_error(file, value, "module.dazzle", "a string");
+            return true;
+        };
+        let wanted = match compat::Wanted::parse(text) {
+            Ok(wanted) => wanted,
+            Err(message) => {
+                self.diags.push(
+                    Diagnostic::error(codes::MANIFEST_BAD_VALUE, message)
+                        .at(file, *span, "the versions of Dazzle this module is for")
+                        .with_help(
+                            "`\"0.5.1\"` is that version or a newer one, and `\">=0.5.1, <0.7\"` \
+                             stops before 0.7 (spec §3.1)",
+                        ),
+                );
+                return true;
+            }
+        };
+        let this = compat::Version::this();
+        if wanted.takes(this) {
+            return true;
+        }
+        let name = match table.get("name").and_then(as_str) {
+            Some(name) => format!("`{name}`"),
+            None => "this module".to_owned(),
+        };
+        let help = if wanted.is_newer_than(this) {
+            "`dz upgrade` installs the newest Dazzle; for a library, an older version of it may \
+             be for this one (spec §3.1)"
+        } else {
+            "a newer version of the module may be for this Dazzle; if it is yours, and builds with \
+             this one, raise or remove the end of its range (spec §3.1)"
+        };
+        self.diags.push(
+            Diagnostic::error(
+                codes::OTHER_DAZZLE,
+                format!("{name} needs Dazzle {wanted}, and this is {this}"),
+            )
+            .at(file, *span, "the versions of Dazzle this module is for")
+            .with_help(help),
+        );
+        false
+    }
+
     /// Every table of the manifest is one `dazzle.toml` has, with keys it has: one misspelled
     /// was a setting quietly ignored (D-0133). `[cpp]`'s, `[fmt]`'s and what each dependency
     /// and flag holds are checked where they are read.
@@ -2601,9 +2667,11 @@ impl<'a> Loader<'a> {
                         );
                     }
                 }
-                ["module"] => {
-                    self.known_keys(file, table, &["name", "version", "sources", "exclude"])
-                }
+                ["module"] => self.known_keys(
+                    file,
+                    table,
+                    &["name", "version", "dazzle", "sources", "exclude"],
+                ),
                 ["build"] => self.known_keys(
                     file,
                     table,

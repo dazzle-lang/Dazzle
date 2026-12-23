@@ -1478,10 +1478,12 @@ fn cmd_new(args: &[String]) -> ExitCode {
         eprintln!("error: `{path}` already exists and is not empty");
         return ExitCode::FAILURE;
     }
+    let dazzle = dz_project::compat::Version::this().line();
     // `[fmt]` says the defaults out loud, so a new project, and an agent writing in it, sees
     // the compact layout it is formatted in and the one line that changes it (D-0133).
     let manifest = format!(
-        "[module]\nname    = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n\
+        "[module]\nname    = \"{name}\"\n\
+         dazzle  = \"{dazzle}\"    # the oldest Dazzle it is for\nsources = [\"src/**/*.dz\"]\n\n\
          [dependencies]\nstd = {{ open = true }}\n\n\
          [build]\noutput = \"executable\"\n\n\
          [fmt]\n\

@@ -29,7 +29,7 @@ const DEPS: &str = "[dependencies]\nstd = { open = true }\n";
 #[test]
 fn every_key_a_manifest_has_is_taken() {
     let text = format!(
-        "{MODULE}version = \"1.0\"\nexclude = [\"src/old/**\"]\n{DEPS}[names]\n[flags]\nFAST = true\n\
+        "{MODULE}version = \"1.0\"\ndazzle = \"0.1\"\nexclude = [\"src/old/**\"]\n{DEPS}[names]\n[flags]\nFAST = true\n\
          [build]\ncc = \"clang\"\ncxx = \"clang++\"\ncpp_standard = \"c++17\"\noutput = \"static-lib\"\n\
          init = \"K_Init\"\nshutdown = \"K_End\"\noptimize = \"debug\"\ntype_info = \"used\"\n\
          track_memory = false\ncheck_trusted = false\nregions = true\ntarget = \"web\"\n\
@@ -72,7 +72,10 @@ fn a_misspelled_key_or_table_is_an_error_that_names_the_one_meant() {
 #[test]
 fn what_has_no_near_name_is_told_what_there_is() {
     let cases = [
-        (format!("{MODULE}licence = \"MIT\"\n{DEPS}"), "`name`, `version`, `sources`, `exclude`"),
+        (
+            format!("{MODULE}licence = \"MIT\"\n{DEPS}"),
+            "`name`, `version`, `dazzle`, `sources`, `exclude`",
+        ),
         (format!("{MODULE}{DEPS}[profile]\nx = 1\n"), "`[module]`, `[dependencies]`"),
         (format!("{MODULE}{DEPS}[build.target.amiga]\ncc = \"vbcc\"\n"), "targets are"),
         (format!("{MODULE}{DEPS}[flags.FAST]\ndefault = true\n"), "`FAST = { … }`"),
