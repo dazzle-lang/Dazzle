@@ -1084,6 +1084,9 @@ pub enum ExprKind {
     /// `fn(a, b) { … }`: a function without a name, which may use the locals around it
     /// (spec §7.8).
     Closure(Box<Closure>),
+    /// `i32?` in `sizeof(i32?)`: a type where a query of one takes it, one a path does not
+    /// spell (spec §5.5). `sizeof(Point)` holds a `Path`, as any argument does.
+    Type(Type),
     Error,
 }
 

@@ -1,0 +1,41 @@
+// Three small forms that were refused (T-0865): a part of a tuple inside a tuple, `t.0.1`, which the lexer
+// read as the number `0.1`; `sizeof` of a type no name spells (spec §5.5); and text taken out of a list
+// or a map that was given only literals, which dies with nothing (spec §6.7).
+
+struct P {
+    pub t: ((i32, i32), i32)
+    pub n: i32?
+}
+
+fn main() {
+    let t = ((1, 2), 3)
+    println!("{} {}", t.0.1, t.0.0 + t.1)
+    let u = (((1, 2), 4), 3)
+    println!("{}", u.0.0.1)
+    let mut p = P{ t: ((5, 6), 7), n: 3 }
+    p.t.0.1 = 9
+    p.t.0.0 <<= 1
+    println!("{} {} {}", p.t.0.1, p.t.0.0, p.n or 0)
+    for i in 0..t.0.1 {
+        println!("{}", i)
+    }
+    println!("{} {} {}", sizeof(i32), sizeof([4]i32), sizeof((i32, i32)))
+    println!("{} {}", sizeof(^i32) == sizeof(usize), sizeof(i32?) > sizeof(i32))
+    println!("{} {}", alignof(i32?), sizeof(&P) == sizeof(^P))
+    println!("{}", texts())
+}
+
+fn texts() -> i32 {
+    let mut xs = List<&str>()
+    xs.push("last")
+    let mut m = HashMap<i32, &str>()
+    m.insert(1, xs.pop() or "none")
+    let found = m.remove(&1) or return 0
+    println!("{}", found)
+    if let s = xs.pop() {
+        println!("{}", s)
+    }
+    let gone = m.remove(&1) or return 1
+    println!("{}", gone)
+    return 2
+}

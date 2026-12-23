@@ -249,7 +249,8 @@ impl Body<'_, '_> {
 /// literal given any other type must fit it: `let d = 3000000000` wrapped silently (T-0571).
 /// Asked once its body is finished, since a later use may still type the literal (T-0475).
 ///
-/// And a float literal its type holds only as infinity, `let x: f32 = 1e40` (T-0831).
+/// A shift by a constant past the width of what it shifts is a warning, asked here for the same
+/// reason. And a float literal its type holds only as infinity, `let x: f32 = 1e40` (T-0831).
 pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBuilder) {
     let file = cx.file;
     for (span, ty) in hir.floats_past_type() {
@@ -269,6 +270,20 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
             format!("outside the range of `{name}`"),
             format!("the largest value an `{name}` holds is {max} (spec §2.5)"),
         );
+    }
+    for (span, by, width, ty) in hir.shifts_past_width() {
+        let name = cx.name_of(&ty);
+        let kept = by.rem_euclid(width as i128);
+        let d = dz_diag::Diagnostic::warning(
+            codes::SHIFT_PAST_WIDTH,
+            format!("this shifts a value of `{name}`, {width} bits wide, by {by}"),
+        )
+        .at(file, span, format!("shifts by {kept}"))
+        .with_help(
+            "a shift takes its count modulo the width: make the value wider first, `(x as i64) << n`, \
+             or write the count meant (spec §5.1)",
+        );
+        cx.diags.push(d);
     }
     for (span, v) in hir.untyped_past_default() {
         // A literal another error is about already, a `return 5000000000` where nothing is

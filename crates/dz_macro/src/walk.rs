@@ -391,6 +391,7 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
             expr(h, lhs);
             expr(h, rhs);
         }
+        ExprKind::Type(t) => ty(h, t),
         ExprKind::Cast { expr: x, ty: t } => {
             expr(h, x);
             ty(h, t);

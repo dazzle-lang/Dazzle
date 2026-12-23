@@ -2330,7 +2330,7 @@ error[DZ0501]: `(&i32)?` is empty when it is `none`, not `null`
 1893 │         return null
      │                ^^^^ `none` for an optional
      │
-     = help: a reference or nothing is an optional like any other, `none` when there is nothing; `null` is a C pointer's, `^T` (spec §9.4, T-0323)
+     = help: an optional with nothing in it is `none`, a reference or nothing included; `null` is a C pointer's, `^T` (spec §9.4, T-0323)
 
 error[DZ0517]: a struct field cannot hold `&str`, which is a view
      ┌─ typeerrors/src/errors.dz:1899:15

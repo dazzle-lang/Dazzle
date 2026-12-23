@@ -229,7 +229,8 @@ impl Body<'_, '_> {
             ExprKind::Bool(b) => self.mk(e, Ty::Bool, hir::ExprKind::Bool(*b)),
             // `null` where a reference or nothing is wanted: that is `none` now, as for every
             // optional (T-0323). Said with a fix, as every lookup written for `^T` meets it.
-            ExprKind::Null if matches!(expected, Some(Ty::Optional(r)) if matches!(**r, Ty::Ref { .. } | Ty::Str | Ty::Slice { .. })) =>
+            // Not where the optional holds a pointer, which `null` is a value of.
+            ExprKind::Null if matches!(expected, Some(Ty::Optional(r)) if !matches!(**r, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::Error)) =>
             {
                 let x = self.cx.name_of(expected.unwrap_or(&Ty::Error));
                 let edit =
@@ -240,8 +241,8 @@ impl Body<'_, '_> {
                 )
                 .at(self.cx.file, e.span, "`none` for an optional")
                 .with_help(
-                    "a reference or nothing is an optional like any other, `none` when there is \
-                     nothing; `null` is a C pointer's, `^T` (spec §9.4, T-0323)",
+                    "an optional with nothing in it is `none`, a reference or nothing included; \
+                     `null` is a C pointer's, `^T` (spec §9.4, T-0323)",
                 )
                 .with_fix("write `none`", vec![edit]);
                 self.cx.diags.push(d);
@@ -1176,7 +1177,10 @@ impl Body<'_, '_> {
             }
             // Invocations are expanded before checking; one still here failed to expand, and
             // its expansion said why (spec §12.11).
-            ExprKind::MacroCall(_) | ExprKind::Error => self.mk(e, Ty::Error, hir::ExprKind::Error),
+            // Taken by the query it is given to, before anything reads it as a value.
+            ExprKind::MacroCall(_) | ExprKind::Type(_) | ExprKind::Error => {
+                self.mk(e, Ty::Error, hir::ExprKind::Error)
+            }
         }
     }
 

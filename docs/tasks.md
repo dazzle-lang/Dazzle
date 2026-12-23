@@ -562,7 +562,7 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (31 open)
+## none — not scheduled (30 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -581,7 +581,6 @@ milestones' open tasks come after.
 - **[T-0676](tasks/T-0676-range-analysis-compiler-removes-checks-it.md)** Range analysis: the compiler removes the checks it proves and reports the failures that are certain · feature, checker
 - **[T-0777](tasks/T-0777-other-files-too-large-read-lower.md)** The other files too large to read: lower.rs, ties/body.rs, dz_check's lib.rs, clang.rs, run.rs · feature, tooling
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
-- **[T-0865](tasks/T-0865-small-refusals-messages.md)** Small refusals and messages · bug, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-0869](tasks/T-0869-smaller-build-packaging-points.md)** Smaller build and packaging points · bug, build
 - **[T-0871](tasks/T-0871-corrections-spec-other-documents.md)** Corrections to the spec and the other documents · bug, language

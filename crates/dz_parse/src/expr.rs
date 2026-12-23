@@ -449,7 +449,10 @@ impl<'a> Parser<'a> {
                     };
                 }
                 TokenKind::LParen => {
-                    let args = self.parse_call_args();
+                    let args = match self.parse_type_query_arg(&lhs) {
+                        Some(ty) => vec![ty],
+                        None => self.parse_call_args(),
+                    };
                     lhs = Expr {
                         span: self.span_from(start),
                         kind: ExprKind::Call { callee: Box::new(lhs), args },
@@ -531,6 +534,31 @@ impl<'a> Parser<'a> {
             }
         }
         lhs
+    }
+
+    /// `(i32?)` after `sizeof` or `alignof`, at its `(`: a type that no expression spells, or
+    /// `None`, with nothing taken, for a name, which the checker tells from a value (spec §5.5).
+    fn parse_type_query_arg(&mut self, callee: &Expr) -> Option<Expr> {
+        let ExprKind::Path(p) = &callee.kind else { return None };
+        let [only] = p.segments.as_slice() else { return None };
+        if !matches!(only.name.name.as_str(), "sizeof" | "alignof") || !only.generics.is_empty() {
+            return None;
+        }
+        let saved = self.checkpoint();
+        self.bump(); // `(`
+        let start = self.start();
+        let errors = self.diags.len();
+        let ty = self.parse_type();
+        let taken = self.diags.len() == errors
+            && self.at(TokenKind::RParen)
+            && !matches!(ty.kind, TypeKind::Path(_) | TypeKind::Error);
+        if !taken {
+            self.restore(saved);
+            return None;
+        }
+        let e = Expr { span: self.span_from(start), kind: ExprKind::Type(ty) };
+        self.bump(); // `)`
+        Some(e)
     }
 
     /// The elements of `[a, b, c]` (spec §5.3), with a trailing comma allowed.

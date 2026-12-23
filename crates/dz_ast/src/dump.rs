@@ -438,6 +438,7 @@ impl<'a> Dumper<'a> {
             ExprKind::Char(v) => self.line(format_args!("char {v}")),
             ExprKind::Bool(v) => self.line(format_args!("bool {v}")),
             ExprKind::Null => self.line(format_args!("null")),
+            ExprKind::Type(ty) => self.line(format_args!("type {}", type_str(ty))),
             ExprKind::None => self.line(format_args!("none")),
             ExprKind::Path(p) => self.line(format_args!("path {}", path_str(p))),
             ExprKind::DotInfer { name, init } => {

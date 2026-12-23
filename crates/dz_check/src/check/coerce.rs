@@ -162,6 +162,19 @@ impl Body<'_, '_> {
         if assignable(&expected, &actual) || failed(&expected) || failed(&actual) {
             return;
         }
+        // `null` has no type of its own to name, but for the pointer it was wanted as.
+        if matches!(&actual, Ty::Ptr { inner, .. } if matches!(**inner, Ty::Error)) {
+            let wanted = self.cx.name_of(&expected);
+            self.cx.error_help(
+                codes::TYPE_MISMATCH,
+                span,
+                format!("expected `{wanted}`, found `null`"),
+                "`null` is a pointer to nothing",
+                "only a pointer, `^T`, can be `null`: a value that may be absent is an optional, \
+                 `T?`, and `none` when it is (spec §9.1)",
+            );
+            return;
+        }
         if self.base_convertible(&expected, &actual) {
             self.refuse_generic_impl_object(&expected, &actual, span);
             return;

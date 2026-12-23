@@ -1,0 +1,43 @@
+// expect: DZ0413, DZ0413, DZ0413
+//
+// Text taken out of a list or a map is in what was put there (spec §6.7): one given literals alone holds
+// nothing that dies (`tests/run/nested_parts`), and one given anything else is not taken for such a
+// one, on any way to it (T-0865).
+
+fn removed() {
+    let mut m = HashMap<i32, &str>()
+    let mut t = String("a")
+    m.insert(1, t.as_str())
+    let r = m.remove(&1) or return
+    t.push(33 as char)
+    println!("{}", r)
+}
+
+fn on_one_branch(c: bool) {
+    let mut xs = List<&str>()
+    xs.push("k")
+    let mut t = String("a")
+    if c {
+        xs.push(t.as_str())
+    }
+    let r = xs.pop() or return
+    t.push(33 as char)
+    println!("{}", r)
+}
+
+fn on_the_next_turn() {
+    let mut xs = List<&str>()
+    let mut t = String("a")
+    for k in 0..3 {
+        let r = xs.pop() or "none"
+        t.push(33 as char)
+        println!("{} {}", r, k)
+        xs.push(t.as_str())
+    }
+}
+
+fn main() {
+    removed()
+    on_one_branch(true)
+    on_the_next_turn()
+}

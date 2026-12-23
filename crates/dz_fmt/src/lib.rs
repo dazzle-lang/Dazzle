@@ -1166,6 +1166,7 @@ impl<'a> Printer<'a> {
             }
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Null => "null".to_owned(),
+            ExprKind::Type(ty) => self.ty(ty),
             ExprKind::None => "none".to_owned(),
             ExprKind::Path(p) => self.path(p),
             ExprKind::DotInfer { name, init } => match init {

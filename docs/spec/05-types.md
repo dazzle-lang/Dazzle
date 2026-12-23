@@ -38,7 +38,7 @@ an answer exists, it wraps. Where none does, it panics, as an index out of bound
 | `a / 0`, `a % 0` | panics, naming the line; a divisor that is a constant zero is an error (`DZ0580`) |
 | `MIN / -1` | `MIN`: the overflow wraps, as above |
 | `MIN % -1` | `0` |
-| `a << n`, `a >> n` | `n` is taken modulo the width, so `1 << 40` on an `i32` is `1 << 8`; a negative `n` is a large one |
+| `a << n`, `a >> n` | `n` is taken modulo the width, so `1 << 40` on an `i32` is `1 << 8`; a negative `n` is a large one. A constant that is not one of the width's places is a warning (`DZ0930`) |
 | a negative value shifted left | wraps, as a multiplication by a power of two would |
 | `>>` on a signed value | arithmetic: the sign is copied in |
 
@@ -653,7 +653,8 @@ T::fields                  a compile-time sequence of the fields — deferred (�
 ```
 
 `sizeof(T)` and `alignof(T)` are accepted as aliases for `T::size` and `T::align`, because
-they read better in allocation code, which is where they almost always appear.
+they read better in allocation code, which is where they almost always appear. They take any
+type, one no name spells included: `sizeof(i32?)`, `sizeof([4]f32)`, `sizeof(^Player)`.
 
 Dazzle has no layout model of its own: `T::size` and `T::align` are what the target's C
 compiler says, for a struct laid out as §7.3 describes.

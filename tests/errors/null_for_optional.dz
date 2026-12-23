@@ -1,0 +1,13 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501
+//
+// `null` is a pointer's: an optional with nothing in it is `none`, whatever it holds and wherever it is
+// written (spec §9.1, T-0865).
+
+fn main() {
+    let mut text: String? = null
+    text = null
+    let mut n: i32? = 3
+    n = null
+    let plain: i32 = null
+    println!("{} {} {}", text == none, n or 0, plain)
+}

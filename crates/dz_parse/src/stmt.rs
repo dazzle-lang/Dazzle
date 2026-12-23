@@ -113,6 +113,24 @@ impl<'a> Parser<'a> {
                 // The inner statement consumes its own terminator, so return directly
                 // rather than falling through to `expect_statement_end`.
                 let inner = self.parse_stmt();
+                // What a deferred declaration names is gone as it is made, and the C had no
+                // form for it.
+                let what = match &inner.kind {
+                    StmtKind::Let(_) => Some("a `let`"),
+                    StmtKind::Item(_) => Some("a declaration"),
+                    StmtKind::Defer(_) => Some("another `defer`"),
+                    _ => None,
+                };
+                if let Some(what) = what {
+                    self.report_help(
+                        codes::EXPECTED_TOKEN,
+                        inner.span,
+                        format!("`defer` cannot run {what}"),
+                        "nothing after this could use it",
+                        "`defer` runs a statement as the scope ends: a call, an assignment, or a \
+                         block, `defer { … }`, which may declare what it needs (spec §10.5)",
+                    );
+                }
                 return Stmt {
                     span: self.span_from(start),
                     docs,

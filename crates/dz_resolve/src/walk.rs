@@ -1095,6 +1095,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.expr(lhs);
                 self.expr(rhs);
             }
+            ExprKind::Type(ty) => self.ty(ty),
             ExprKind::Cast { expr, ty } => {
                 self.expr(expr);
                 self.ty(ty);

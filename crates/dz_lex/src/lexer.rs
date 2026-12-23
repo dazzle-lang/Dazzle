@@ -348,6 +348,15 @@ impl<'a> Lexer<'a> {
         let mut is_float = false;
         self.eat_digits();
 
+        // `t.0.1`: a digit straight after a `.` is the part of a tuple, never the start of a
+        // fraction, so the next `.` is another access.
+        let part = |t: &Token| t.kind == TokenKind::Dot && t.span.end as usize == start;
+        if self.tokens.last().is_some_and(part) {
+            self.check_trailing_underscore(start);
+            self.finish_number(start, false, None);
+            return;
+        }
+
         // A `.` only starts a fraction when a digit follows, so `0..n` is a range and
         // `4.hello` is a field access.
         if self.peek() == Some('.') && self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) {

@@ -307,6 +307,10 @@ fn upload(&mut self) {
 }
 ```
 
+The statement is a call, an assignment, or a block, `defer { … }`, which may declare what it needs.
+A `let`, a declaration or another `defer` there is an error (`DZ0201`): nothing could use what it
+names.
+
 It runs among that scope's drops, in reverse order of declaration (§6.5): after the drops of
 the locals declared after it, and before those of the locals declared before it. It runs on
 every way out of the scope, including `return`, `break`, and an `or` clause that leaves.

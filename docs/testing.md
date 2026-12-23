@@ -73,6 +73,8 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/if_let_takes_its_value` | " | an `if let` binding by value drops what it moved out of a local (T-0640); tracked by `every_program_frees_everything_it_allocates` |
 | `tests/run/switch_owns_its_value` | " | a `switch` on a value got with `or` drops it, as a statement and as a value (T-0639); tracked by `every_program_frees_everything_it_allocates` |
 | `tests/run/folded_branches` | " | a condition of compile-time queries emits only the branch it takes (§8.3, T-0630); `run.rs` reads the C for the dead text |
+| `tests/run/format_argument_order` | " | a formatting macro's arguments, each written as it was where it stands (T-0927) |
+| `tests/run/nested_parts` | " | `t.0.1`, `sizeof` of a type no name spells, and text taken out of a list or map of literals (T-0865); the views it must not lose are `tests/errors/popped_view_outlived.dz` |
 | `tests/run/self_compared` | " | a value compared with itself (T-0622): the answers, a NaN's included, and no C compiler warning; the warning, DZ0923, is `tests/errors/self_compared.dz` |
 | `tests/run/clauses_place` | " | a value given by value to a free function lives where its clauses say (§6.7, T-0579): `sends name to names` into a local list, a result `in (a@home, b@home)`, returned, and pushed from a loop |
 | `tests/run/optional_refs` | " | an optional reference is one pointer (§9.3, T-0573): its size, found and not, `or`, `== none`, `if let` through `&mut`, a list of them, reflection |

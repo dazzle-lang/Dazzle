@@ -167,7 +167,8 @@ for_stmt      = [ label ] [ "parallel" ] "for" for_binding { "," for_binding } "
                 (* §10.4; `parallel for`, §22.3 *)
 label         = ident ":" ;
 for_binding   = [ "&" [ "mut" ] ] pattern ;
-defer_stmt    = "defer" statement ;                           (* §10.5 *)
+defer_stmt    = "defer" statement ;                           (* §10.5; not a `let`, a declaration
+                                                                 or another `defer` *)
 parallel_stmt = "parallel" block ;
                 (* each statement one call, or a `let` of one, §22.3 *)
 ```

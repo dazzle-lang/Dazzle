@@ -1,0 +1,16 @@
+// expect: DZ0930, DZ0930, DZ0930, DZ0930
+//
+// A shift by a constant past the width of what it shifts (spec §5.1, T-0865), an `i32` where nothing
+// types it. One of a value wide enough, or by a count known as it runs, says nothing.
+
+fn main() {
+    let a = (1 << 40) as i64
+    let n = 5
+    let b = n >> 32
+    let mut c: u8 = 1
+    c <<= 8
+    let d = n << -1
+    let wide: i64 = 1 << 40
+    let e = 1u64 << 63
+    println!("{} {} {} {} {} {} {}", a, b, c, d, wide, e, 1 << n)
+}

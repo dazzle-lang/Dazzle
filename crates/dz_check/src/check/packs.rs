@@ -861,6 +861,7 @@ fn type_names_in_expr(e: &Expr, out: &mut Vec<String>) {
             type_names_in_expr(base, out);
             generics.iter().for_each(|g| crate::names_in_type(g, out));
         }
+        ExprKind::Type(ty) => crate::names_in_type(ty, out),
         ExprKind::Cast { expr, ty } => {
             type_names_in_expr(expr, out);
             crate::names_in_type(ty, out);

@@ -2726,7 +2726,14 @@ impl Analysis<'_> {
                         || self.table.stored_as_view(inner));
                 if !signature.sig.ret_home.is_empty() && ret_views {
                     let views = self.held_views(&holders);
-                    result = Value { views, unknown: result.unknown, ..Value::default() };
+                    // A container given nothing but text that never dies holds nothing that
+                    // does, and what comes out of it is followed (T-0865).
+                    let exact = views.is_empty()
+                        && !result.unknown
+                        && holders
+                            .iter()
+                            .all(|h| self.state.get(h).is_some_and(|v| v.exact && !v.unknown));
+                    result = Value { views, unknown: result.unknown, exact, ..Value::default() };
                 }
             }
             if !signature.sig.lends.is_empty() {
@@ -3527,10 +3534,14 @@ impl Analysis<'_> {
             // kill of `s@text` ends it as much as one of `s`.
             let sent: Vec<Origin> =
                 value.held_views().into_iter().map(|o| Origin { broad: true, ..o }).collect();
-            if sent.is_empty() {
-                continue;
-            }
+            let lost = value.unknown || (sent.is_empty() && !value.exact);
             for h in self.kept_by(to) {
+                if lost {
+                    self.not_exact(h);
+                }
+                if sent.is_empty() {
+                    continue;
+                }
                 self.hold(h, &sent, span);
             }
         }
@@ -4182,6 +4193,15 @@ impl Analysis<'_> {
                                     }
                                 }
                             }
+                        }
+                        // `m.remove(&k)`, `in self@home`: what comes out of a container of
+                        // views is in what the container holds, which the caller of this
+                        // reads, and in no other input.
+                        ReturnTie::Unknown
+                            if !signature.sig.ret_home.is_empty()
+                                && recv.is_some_and(|r| !self.view_holders(r).is_empty()) =>
+                        {
+                            value.unknown = recv.is_some_and(|r| r.unknown);
                         }
                         ReturnTie::Unknown => {
                             value.unknown = true;
@@ -6223,6 +6243,9 @@ impl Analysis<'_> {
             }
         }
         for h in holders {
+            if value.unknown || !value.exact {
+                self.not_exact(h);
+            }
             self.hold(h, &value.held_views(), span);
         }
     }
@@ -6311,6 +6334,14 @@ impl Analysis<'_> {
             }
         }
         out
+    }
+
+    /// Something whose views are not all known was put in `holder`, which then holds more than
+    /// nothing that dies.
+    fn not_exact(&mut self, holder: LocalId) {
+        if let Some(held) = self.state.get_mut(&holder) {
+            held.exact = false;
+        }
     }
 
     /// What `holders` hold: every view handed to them.
@@ -8187,6 +8218,8 @@ fn merge_value(to: &mut Value, from: &Value) {
         }
     }
     to.unknown |= from.unknown;
+    // It holds nothing beyond what it lists only where that is so on every way here.
+    to.exact &= from.exact;
     to.vouched &= from.vouched;
     if to.parts.is_empty() {
         to.parts = from.parts.clone();
@@ -8235,7 +8268,12 @@ fn drop_reads_views(table: &TypeTable, ty: &Ty) -> bool {
 
 fn merge_state(to: &mut State, from: &State) {
     for (local, value) in from {
-        merge_value(to.entry(*local).or_default(), value);
+        match to.get_mut(local) {
+            Some(held) => merge_value(held, value),
+            None => {
+                to.insert(*local, value.clone());
+            }
+        }
     }
 }
 

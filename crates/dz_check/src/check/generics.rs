@@ -550,6 +550,16 @@ impl Body<'_, '_> {
         name: &str,
         arg: &Expr,
     ) -> Option<(Ty, hir::ExprKind)> {
+        let query = match name {
+            "sizeof" => hir::TypeQuery::Size,
+            "alignof" => hir::TypeQuery::Align,
+            _ => hir::TypeQuery::CountedAcrossThreads,
+        };
+        if let ExprKind::Type(t) = &arg.kind {
+            let ty = self.cx.lower_type(t);
+            let ty = self.subst(&ty);
+            return Some((query.result(), hir::ExprKind::TypeQuery { ty, query }));
+        }
         let ExprKind::Path(tp) = &arg.kind else { return None };
         // A value is not a type: `sizeof(x)` for a local `x` is a mistake worth naming,
         // since it would otherwise lower to nothing and be accepted in silence.
@@ -568,11 +578,6 @@ impl Body<'_, '_> {
         }
         let ty = self.cx.lower_type(&Type { span: tp.span, kind: TypeKind::Path(tp.clone()) });
         let ty = self.subst(&ty);
-        let query = match name {
-            "sizeof" => hir::TypeQuery::Size,
-            "alignof" => hir::TypeQuery::Align,
-            _ => hir::TypeQuery::CountedAcrossThreads,
-        };
         Some((query.result(), hir::ExprKind::TypeQuery { ty, query }))
     }
 }

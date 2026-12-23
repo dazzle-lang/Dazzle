@@ -96,12 +96,13 @@ pub struct Diagnostic {
 
 /// Suggest the closest name from `candidates`, for "did you mean" help.
 pub fn closest<'a>(target: &str, candidates: impl Iterator<Item = &'a str>) -> Option<String> {
+    // The first by name of the nearest: the candidates come from maps, in no order.
     let mut best: Option<(usize, &str)> = None;
     // Allow roughly one edit per three characters, with a floor for short names.
     let limit = (target.chars().count() / 3).max(1) + 1;
     for c in candidates {
         let d = edit_distance(target, c);
-        if d <= limit && best.map_or(true, |(bd, _)| d < bd) {
+        if d <= limit && best.map_or(true, |best| (d, c) < best) {
             best = Some((d, c));
         }
     }

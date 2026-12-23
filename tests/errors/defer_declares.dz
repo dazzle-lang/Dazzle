@@ -1,0 +1,13 @@
+// expect: DZ0201, DZ0201
+//
+// `defer` runs a statement as the scope ends; a declaration there names what nothing can use, and
+// reached the C, which has no form for it (spec §10.5, T-0865). A block may declare what it needs.
+
+fn main() {
+    defer let f = 3
+    defer defer println!("late")
+    defer {
+        let g = 4
+        println!("{}", g)
+    }
+}

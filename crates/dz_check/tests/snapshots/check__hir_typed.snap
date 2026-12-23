@@ -40106,7 +40106,7 @@ body fn divisions -> f64
         binary <<: i32
           local _2 x: i32
           local _1 n: i32
-        int 40: i32
+        int 20: i32
     return: !
       binary +: f64
         cast: f64

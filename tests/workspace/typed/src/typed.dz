@@ -2734,7 +2734,7 @@ fn divisions(hash: i32, n: i32) -> f64 {
     let mut x = hash % SLOTS
     x /= n
     x %= SLOTS - 1
-    let shifted = (x << n) >> 40
+    let shifted = (x << n) >> 20
     return (shifted / -1) as f64 + 1.0 / 0.0
 }
 

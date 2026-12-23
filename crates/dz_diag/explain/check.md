@@ -2915,3 +2915,24 @@ fn main() {
     println!("{} {}", WIDTH, HEIGHT)
 }
 ```
+
+## DZ0930
+
+A shift takes its count modulo the width of the value it shifts (spec §5.1), so `1 << 40` on an `i32`,
+which is what a number with nothing to type it is, is `1 << 8`: 256. It is a warning, since a constant
+count that large is most often a value meant to be wider. `(1 << 40) as i64` widens the result, once
+the shift is done.
+
+```dz
+fn main() {
+    let big = (1 << 40) as i64
+    println!("{}", big)
+}
+```
+
+```dz
+fn main() {
+    let big = 1i64 << 40
+    println!("{}", big)
+}
+```

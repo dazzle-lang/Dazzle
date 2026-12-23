@@ -357,6 +357,48 @@ impl BodyBuilder {
         self.exprs.iter().filter_map(|e| past(e).map(|t| (e.span, t))).collect()
     }
 
+    /// The shifts by a literal that is negative, or not less than the width of what is shifted:
+    /// each one's span, the count, and the width and type shifted (spec §5.1).
+    pub(crate) fn shifts_past_width(&self) -> Vec<(Span, i128, u32, Ty)> {
+        let count = |id: ExprId| match self.exprs[id.index()].kind {
+            hir::ExprKind::Int(v) => Some(v),
+            hir::ExprKind::Unary { op: hir::UnaryOp::Neg, operand } => {
+                match self.exprs[operand.index()].kind {
+                    hir::ExprKind::Int(v) => Some(-v),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let past = |shifted: ExprId, by: ExprId| {
+            let ty = self.exprs[shifted.index()].ty.peeled_refs().defaulted();
+            let Ty::Int(int) = ty else { return None };
+            // A `usize` is as wide as the target's pointers: 64 at most.
+            let (lo, hi) = int.range(64);
+            let width = 128 - (hi - lo).leading_zeros();
+            let by_count = count(by).filter(|n| *n < 0 || *n >= width as i128)?;
+            Some((self.exprs[by.index()].span, by_count, width, ty))
+        };
+        let exprs = self.exprs.iter().filter_map(|e| match e.kind {
+            hir::ExprKind::Binary {
+                op: dz_ast::BinaryOp::Shl | dz_ast::BinaryOp::Shr,
+                lhs,
+                rhs,
+            } => past(lhs, rhs),
+            _ => None,
+        });
+        let stmts = self.stmts.iter().filter_map(|s| match s.kind {
+            hir::StmtKind::Assign {
+                target,
+                op: dz_ast::AssignOp::Shl | dz_ast::AssignOp::Shr,
+                value,
+                ..
+            } => past(target, value),
+            _ => None,
+        });
+        exprs.chain(stmts).collect()
+    }
+
     /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose
     /// value does not fit one: each one's span and value. `-5` with nothing to type it is a
     /// negation of `5`, read as the one literal `-5`, so `-2147483648` fits (T-0571).
