@@ -202,9 +202,21 @@ impl Body<'_, '_> {
         self.cx.table.traits_of(ty).iter().any(|r| r.trait_sym == special)
     }
 
+    /// Is `sym` `Drop` or `Clone`, whose one method nothing calls by name? Asked of the trait
+    /// a bound, a trait object or a type's own name led to (T-0838).
+    pub(super) fn is_special_trait(&self, sym: SymbolId) -> bool {
+        let sym = Some(sym);
+        sym == self.cx.prelude_trait("Drop") || sym == self.cx.prelude_trait("Clone")
+    }
+
     /// `x.drop()` or `x.clone(y)`: both run by themselves — at the end of the scope, and on
     /// every clone (spec §6.4, §6.5) — so calling one would run it twice.
-    fn special_member_called(&mut self, name: &Ident, args: &[Expr], e: &Expr) -> Checked {
+    pub(super) fn special_member_called(
+        &mut self,
+        name: &Ident,
+        args: &[Expr],
+        e: &Expr,
+    ) -> Checked {
         let help = if name.name == "drop" {
             "a value's `drop` runs by itself at the end of its scope; to end its life early, \
              write `let _ = x`, which moves it nowhere and drops it there (spec §6.5)"
@@ -428,6 +440,9 @@ impl Body<'_, '_> {
             return None;
         }
         let (trait_sym, sig) = found.swap_remove(0);
+        if self.is_special_trait(trait_sym) {
+            return Some(self.special_member_called(name, args, e));
+        }
         let shown = format!("{}::{}", self.cx.name_of(ty), name.name);
         let Some((first, rest)) = args.split_first() else {
             self.cx.error_help(
@@ -639,9 +654,7 @@ impl Body<'_, '_> {
         let method = &seg.name;
         let span = e.span;
         let tname = self.cx.res.symbol(tsym).name.clone();
-        if Some(tsym) == self.cx.prelude_trait("Drop")
-            || Some(tsym) == self.cx.prelude_trait("Clone")
-        {
+        if self.is_special_trait(tsym) {
             return self.special_member_called(method, args, e);
         }
         // A function with no receiver is the implementer's, named through the type, since

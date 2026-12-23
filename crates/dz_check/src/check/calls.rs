@@ -69,6 +69,9 @@ impl Body<'_, '_> {
                     }
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);
                 };
+                if self.is_special_trait(trait_sym) {
+                    return self.special_member_called(name, args, e);
+                }
                 if sig.is_mut {
                     self.require_mutable_receiver(base, &base_ty, &name.name);
                 }
@@ -170,6 +173,9 @@ impl Body<'_, '_> {
                     let owner = self.cx.table.method_owner(sym, &name.name).unwrap_or(sym);
                     // A generic base's method reads its `T` as the base's argument (T-0035).
                     let type_args = self.cx.table.args_as(sym, &type_args, owner);
+                    if self.is_special_trait(owner) {
+                        return self.special_member_called(name, args, e);
+                    }
                     let recv_mut = self.receiver_mutable(base, &base_ty);
                     if let Some((sig, key)) = self.method_by_args(
                         owner,

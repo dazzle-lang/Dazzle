@@ -473,9 +473,8 @@ milestones' open tasks come after.
 - **[T-0919](tasks/T-0919-call-whose-value-ignored-at-end.md)** A call whose value is ignored, at the end of a function that returns nothing, goes to the heap · bug, memory
 - **[T-0920](tasks/T-0920-array-t-given-where-array-t.md)** An array of T given where an array of T? is wanted does not build · bug, checker
 
-## M6 — Generics + traits + monomorphization (2 open)
+## M6 — Generics + traits + monomorphization (1 open)
 
-- **[T-0838](tasks/T-0838-drop-clone-through-bound-end-in.md)** `drop` and `clone` through a bound end in "a gap in the compiler" · bug, checker
 - **[T-0844](tasks/T-0844-some-small-programs-take-compiler-minutes.md)** Some small programs take the compiler minutes or all memory · bug, generics
 
 ## M7b — Full C and C++ interop (9 open)

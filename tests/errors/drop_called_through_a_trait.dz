@@ -1,0 +1,28 @@
+// expect: DZ0520, DZ0520, DZ0520, DZ0520, DZ0520
+//
+// `drop` and an `impl Clone`'s `clone` run by themselves, whatever they are named through: a bound,
+// a trait object or the type (spec §6.4, §6.5, T-0838). Each passed the check and did not build.
+
+fn end<T: Drop>(v: &mut T) {
+    v.drop()
+}
+
+fn copy_into<T: Clone>(a: &mut T, b: &T) {
+    a.clone(b)
+}
+
+fn end_any(v: &mut Drop) {
+    v.drop()
+}
+
+fn main() {
+    let mut s = String()
+    let mut t = String()
+    end(&mut s)
+    end_any(&mut s)
+    copy_into(&mut s, &t)
+    String::drop(&mut s)
+    String::clone(&mut t, &s)
+    let kept = s.clone()
+    println!("{} {}", kept, t)
+}
