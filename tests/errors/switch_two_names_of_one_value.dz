@@ -1,0 +1,37 @@
+// expect: DZ0548, DZ0513
+//
+// Two variants with one value are two names of it, so a second arm for the other would never run,
+// and covering one covers both and nothing else (spec §7.4, T-0842).
+
+enum Side {
+    Port = 1
+    Left = 1
+    Right
+}
+
+fn twice(s: Side) -> i32 {
+    switch s {
+        case Port {
+            return 1
+        }
+        case Left {
+            return 2
+        }
+        case Right {
+            return 3
+        }
+    }
+}
+
+fn missing(s: Side) -> i32 {
+    switch s {
+        case Left {
+            return 1
+        }
+    }
+    return 0
+}
+
+fn main() {
+    println!("{} {}", twice(Side::Port), missing(Side::Left))
+}

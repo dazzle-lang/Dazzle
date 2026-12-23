@@ -202,4 +202,30 @@ fn main() {
     let pair = Maybe<Pair<i32>>::Some{ value: Pair<i32>{ first: 5, second: 6 } }
     let p = unwrap_or(pair, Pair<i32>{ first: 0, second: 0 })
     println!("{} {} {} {}", unwrap_or(some, 0), unwrap_or(nothing, 9), unwrap_or(inferred, 0.0), p.first + p.second)
+
+    println!("{} {} {}", side(Side::Port), side(Side::Left), side(Side::Right))
+    println!("{} {}", either(Side::Port), either(Side::Starboard))
+}
+
+/// Two names for each value: an arm covers both, whichever it names, and may name both (spec §7.4,
+/// T-0842).
+enum Side {
+    Port
+    Left = 0
+    Starboard
+    Right = 1
+}
+
+fn side(s: Side) -> const &str {
+    switch s {
+        case Left { return "left" }
+        case Starboard { return "right" }
+    }
+}
+
+fn either(s: Side) -> i32 {
+    return switch s {
+        case Port, Left { 1 }
+        case Starboard, Right { 2 }
+    }
 }

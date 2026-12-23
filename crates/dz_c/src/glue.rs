@@ -1371,19 +1371,7 @@ impl<'a> Gen<'a> {
     }
 
     pub fn enum_value(&mut self, owner: SymbolId, index: usize) -> Expr {
-        match self.table.get(owner) {
-            // A variant with no value written is one more than the one before it.
-            Some(ItemSig::Enum { values, .. }) => {
-                let from = (0..=index)
-                    .rev()
-                    .find_map(|i| values.get(i).copied().flatten().map(|v| (i, v)));
-                match from {
-                    Some((i, v)) => Expr::raw(format!("{}", v + (index - i) as i128)),
-                    None => Expr::raw(format!("{index}")),
-                }
-            }
-            _ => Expr::raw(format!("{index}")),
-        }
+        Expr::raw(format!("{}", self.table.enum_value(owner, index).unwrap_or(index as i128)))
     }
 
     /// A `static`, as a C global set before `main` runs (spec §7.7), by the function its

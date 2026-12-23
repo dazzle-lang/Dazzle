@@ -4319,7 +4319,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                 match &peeled {
                     Ty::Named { sym, .. } if self.g.is_enum(*sym) => {
                         let sym = *sym;
-                        arm.variants.iter().map(|&i| self.g.enum_value(sym, i)).collect()
+                        // Two names of one value, `case A, B`, are one label (spec §7.4).
+                        let mut values: Vec<Expr> = Vec::new();
+                        for &i in &arm.variants {
+                            let v = self.g.enum_value(sym, i);
+                            if values.iter().all(|x| x.text() != v.text()) {
+                                values.push(v);
+                            }
+                        }
+                        values
                     }
                     _ => arm.variants.iter().map(|i| Expr::raw(format!("{i}"))).collect(),
                 }

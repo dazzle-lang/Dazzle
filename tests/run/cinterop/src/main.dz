@@ -193,6 +193,7 @@ fn main() {
     println!("frames {} {} {}", mini::mini_frames, mini::mini_table[2], mini::mini_frames_seen())
     let all = glyphs()
     println!("glyphs {} {} {}", all.len, all[0][3], all[1][2])
+    println!("{} {}", colour(mini::MiniColour::MINI_RED), colour(mini::MiniColour::MINI_BLUE))
 }
 
 /// Both texts' lengths, as C measures them.
@@ -221,4 +222,13 @@ fn named(_base: ^cstr) -> ^mut i8 {
 #[main_thread]
 fn glyphs() -> const &[][4]u32 {
     return unsafe { static_slice(mini::mini_glyphs() as ^[4]u32, 2) }
+}
+
+/// One arm covers every name of its value, so a `switch` over a C enum with two for one can name
+/// them all, or either (spec §7.4, T-0842).
+fn colour(c: mini::MiniColour) -> const &str {
+    switch c {
+        case MINI_CRIMSON { return "red" }
+        case MINI_BLUE { return "blue" }
+    }
 }

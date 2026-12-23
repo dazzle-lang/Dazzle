@@ -993,6 +993,14 @@ impl TypeTable {
         }
     }
 
+    /// The value of the enum `sym`'s variant `index`: a variant with none written is one more
+    /// than the one before it, and the first is 0 (spec §7.4).
+    pub fn enum_value(&self, sym: SymbolId, index: usize) -> Option<i128> {
+        let ItemSig::Enum { values, .. } = self.sigs.get(&sym)? else { return None };
+        let from = (0..=index).rev().find_map(|i| Some((i, values.get(i).copied().flatten()?)));
+        Some(from.map_or(index as i128, |(i, v)| v + (index - i) as i128))
+    }
+
     /// Where a type's methods are: a struct's or trait's signature, or a union's methods
     /// (spec §7.5). For method lookup only — a union has no fields or constructors, and
     /// asking [`TypeTable::struct_sig`] about one rightly says so.

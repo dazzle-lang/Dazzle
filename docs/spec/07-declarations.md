@@ -532,6 +532,9 @@ let s = Sprite::Selected
   backing type does not hold is refused, written or not (`DZ0502`).
 - **An enum does not convert implicitly to its backing type** (`DZ0501`); use `as`.
 - **A `switch` on an enum must be exhaustive** or carry a `default` arm (`DZ0513`).
+- **Two variants with one value are two names of it**, as C headers often have, so an arm that
+  names one covers the other: `case Left` or `case Port, Left`, and a second arm for `Port` is
+  the same value matched twice (`DZ0548`).
 
 **Every enum implements `Eq`, `Hash` and `Ord`** without an `impl`, like the integers it is
 made of. `==` and `<` compare values, so an enum is a `HashMap` key and satisfies `T: Ord`. (D-0054)

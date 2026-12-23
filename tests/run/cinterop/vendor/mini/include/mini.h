@@ -20,6 +20,13 @@ typedef enum MiniShape {
     MINI_SQUARE = 4
 } MiniShape;
 
+/* Two names of one value, as C headers often have (T-0842). */
+typedef enum MiniColour {
+    MINI_RED = 1,
+    MINI_CRIMSON = 1,
+    MINI_BLUE
+} MiniColour;
+
 int mini_scale(int v);
 
 /* A variadic function of printf's kind, its format the last fixed parameter: imported as

@@ -488,9 +488,8 @@ milestones' open tasks come after.
 - **[T-0774](tasks/T-0774-c-header-read-with-libclang-older.md)** A C++ header is read with a libclang older than Visual Studio's headers accept · bug, interop
 - **[T-0847](tasks/T-0847-dz-bind-out-replaces-manifest-it.md)** `dz bind --out` replaces a manifest it did not write · bug, interop
 
-## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (2 open)
+## M8 — Unions, `switch`, `T?`, `!->`, the `or` clause (1 open)
 
-- **[T-0842](tasks/T-0842-complete-switch-over-enum-with-two.md)** A complete `switch` over an enum with two names for one value cannot be written · bug, codegen
 - **[T-0896](tasks/T-0896-no-heap-does-not-see-what.md)** `#[no_heap]` does not see what a field's default or a default array's constructor allocates · bug, checker
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (12 open)

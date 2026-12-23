@@ -105,6 +105,9 @@ impl Body<'_, '_> {
             matches!(sym.and_then(|id| self.cx.table.get(id)), Some(ItemSig::Union { .. }));
 
         let mut covered: Vec<String> = Vec::new();
+        // The variants an earlier arm matched by another name of their value, each with that
+        // name (spec §7.4, T-0842).
+        let mut aliased: Vec<(String, String)> = Vec::new();
         // Constant labels already seen, by value, for DZ0548.
         let mut seen: Vec<String> = Vec::new();
         let mut result: Option<Ty> = None;
@@ -132,6 +135,7 @@ impl Body<'_, '_> {
                                 if let Some(i) = variants.iter().position(|v| v.name == name.name) {
                                     self.note_duplicate_variant(
                                         &covered,
+                                        &aliased,
                                         &variants[i].name,
                                         name.span,
                                     );
@@ -159,7 +163,7 @@ impl Body<'_, '_> {
                 };
                 let known = variants.iter().find(|v| v.name == pat.name.name).cloned();
                 if let Some(v) = &known {
-                    self.note_duplicate_variant(&covered, &v.name, pat.name.span);
+                    self.note_duplicate_variant(&covered, &aliased, &v.name, pat.name.span);
                 }
                 match &known {
                     Some(v) => {
@@ -228,6 +232,9 @@ impl Body<'_, '_> {
                     }
                 }
             }
+            if let Some(owner) = sym.filter(|_| !is_union) {
+                self.cover_aliases(owner, &variants, &indices, &covered, &mut aliased);
+            }
             let body = self.block_valued(&arm.body, expected, wanted);
             result = Some(match result {
                 Some(prev) => self.join_arms(&prev, &body.ty, arm.body.span, "switch", wanted),
@@ -252,8 +259,11 @@ impl Body<'_, '_> {
                 None => c.ty,
             });
         } else if !variants.is_empty() {
-            let uncovered: Vec<&_> =
-                variants.iter().filter(|v| !covered.contains(&v.name)).collect();
+            let uncovered: Vec<&_> = variants
+                .iter()
+                .filter(|v| !covered.contains(&v.name))
+                .filter(|v| !aliased.iter().any(|(name, _)| *name == v.name))
+                .collect();
             if !uncovered.is_empty() {
                 let owner = sym.map(|id| self.cx.res.symbol(id).name.clone()).unwrap_or_default();
                 let list = uncovered
@@ -599,8 +609,52 @@ impl Body<'_, '_> {
         }
     }
 
-    /// `case A` twice in one `switch`. The second arm could never run.
-    fn note_duplicate_variant(&mut self, covered: &[String], name: &str, span: Span) {
+    /// Adds to `aliased` the variants of the enum `owner` with the value of one of `indices`, an
+    /// arm's, that it does not name: `enum E { A = 1  B = 1 }` is one value with two names, so
+    /// `case A` matches `B` too.
+    fn cover_aliases(
+        &self,
+        owner: SymbolId,
+        variants: &[crate::VariantSig],
+        indices: &[usize],
+        covered: &[String],
+        aliased: &mut Vec<(String, String)>,
+    ) {
+        for &i in indices {
+            let value = self.cx.table.enum_value(owner, i);
+            for (j, v) in variants.iter().enumerate() {
+                if self.cx.table.enum_value(owner, j) == value
+                    && !covered.contains(&v.name)
+                    && !aliased.iter().any(|(name, _)| *name == v.name)
+                {
+                    aliased.push((v.name.clone(), variants[i].name.clone()));
+                }
+            }
+        }
+    }
+
+    /// `case A` twice in one `switch`, or by another name of its value. The second arm could
+    /// never run.
+    fn note_duplicate_variant(
+        &mut self,
+        covered: &[String],
+        aliased: &[(String, String)],
+        name: &str,
+        span: Span,
+    ) {
+        if let Some((_, first)) = aliased.iter().find(|(n, _)| n == name) {
+            self.cx.error_help(
+                codes::DUPLICATE_CASE,
+                span,
+                format!("`{name}` is another name of `{first}`, which an earlier `case` matches"),
+                "the same value",
+                format!(
+                    "the two have one value, so a `switch` cannot tell them apart: write \
+                     `case {first}` alone, or both in one arm, `case {first}, {name}` (spec §7.4)"
+                ),
+            );
+            return;
+        }
         if covered.iter().any(|c| c == name) {
             self.cx.error_help(
                 codes::DUPLICATE_CASE,
