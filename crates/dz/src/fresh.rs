@@ -323,7 +323,7 @@ fn try_write(
     // with either separator, but their text, which is what is hashed, does not, so a hash of
     // `found` (`cwd.join` writes `\`) never matched the expansion's (`/`).
     for (pattern, found) in ws.globs() {
-        let pattern = cwd.join(pattern).to_string_lossy().replace('\\', "/");
+        let pattern = dz_project::pattern_in(&cwd, pattern);
         let found: Vec<PathBuf> = found.iter().map(|p| cwd.join(p)).collect();
         let expanded = dz_project::glob_entries(&pattern).ok()?;
         if expanded != found {

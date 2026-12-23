@@ -2253,13 +2253,43 @@ pub fn std_source(pseudo: &Path) -> Option<&'static str> {
     STD_SOURCES.iter().find(|(p, _)| *p == wanted).map(|(_, text)| *text)
 }
 
-/// Every source the compiler carries rather than reads, as `(pseudo-path, text)`. The
-/// language server and a debugger are shown copies of these.
-/// Where `dz` keeps what outlives one process and one project: the runtime and `std`,
-/// compiled (T-0182), and imported headers (T-0101). `DZ_CACHE_DIR` if it is set, otherwise
-/// the platform's per-user cache (`$XDG_CACHE_HOME` or `~/.cache` on Linux,
-/// `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) with `dazzle` appended, made
-/// absolute. `None` where there is none, or it cannot be created.
+/// `pattern`, which a manifest or a stamp gives, as one from `root`, whose own name is no
+/// pattern: a project in `game[2]` had no sources, and one in `a?b` those of `acb` too
+/// (T-0863).
+pub fn pattern_in(root: &Path, pattern: &str) -> String {
+    let written = |p: &Path| {
+        let p = p.to_string_lossy();
+        // No name holds `*` or `?` on Windows, where a path may start with `\\?\`.
+        if cfg!(windows) {
+            p.replace('\\', "/").replace('[', "[[]")
+        } else {
+            glob::Pattern::escape(&p)
+        }
+    };
+    let pattern = pattern.replace('\\', "/");
+    if Path::new(&pattern).is_absolute() || root.as_os_str().is_empty() {
+        return pattern;
+    }
+    format!("{}/{pattern}", written(root).trim_end_matches('/'))
+}
+
+/// `pattern` as the path it is, up to where it first matches more than one name, and whether
+/// that is all of it.
+fn as_written(pattern: &str) -> (String, bool) {
+    let mut out = String::new();
+    let mut rest = pattern;
+    while let Some(c) = rest.chars().next() {
+        let one = ["[[]", "[]]", "[?]", "[*]"].into_iter().find(|e| rest.starts_with(e));
+        match one {
+            Some(e) => out.push_str(&e[1..2]),
+            None if matches!(c, '*' | '?' | '[') => return (out, false),
+            None => out.push(c),
+        }
+        rest = &rest[one.map_or(c.len_utf8(), str::len)..];
+    }
+    (out, true)
+}
+
 /// Every path `pattern` matches, folders too, sorted: how a manifest's `sources` are
 /// expanded, and how a build stamp expands them again to compare. What the project fetched
 /// into its `build/deps/` is left out (T-0782).
@@ -2268,19 +2298,24 @@ pub fn glob_entries(pattern: &str) -> Result<Vec<PathBuf>, glob::PatternError> {
     // as a pattern, an absolute one is walked a folder at a time from the drive's root,
     // listing each: 2 ms a file on Windows, for every file a recipe names, on every load
     // the editor makes (T-0023).
-    if !pattern.contains(['*', '?', '[']) {
-        let path = PathBuf::from(pattern);
+    let (base, whole) = as_written(pattern);
+    if whole {
+        let path = PathBuf::from(base);
         return Ok(if path.exists() { vec![path] } else { Vec::new() });
     }
-    let base = &pattern[..pattern.find(['*', '?', '[']).unwrap_or(0)];
     let mut out: Vec<PathBuf> = glob::glob(pattern)?
         .flatten()
-        .filter(|path| !fetch::glob_entered_checkout(base, path))
+        .filter(|path| !fetch::glob_entered_checkout(&base, path))
         .collect();
     out.sort();
     Ok(out)
 }
 
+/// Where `dz` keeps what outlives one process and one project: the runtime and `std`,
+/// compiled (T-0182), and imported headers (T-0101). `DZ_CACHE_DIR` if it is set, otherwise
+/// the platform's per-user cache (`$XDG_CACHE_HOME` or `~/.cache` on Linux,
+/// `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) with `dazzle` appended, made
+/// absolute. `None` where there is none, or it cannot be created.
 pub fn user_cache_dir() -> Option<PathBuf> {
     if cfg!(target_family = "wasm") {
         return None;
@@ -2306,6 +2341,8 @@ pub fn user_cache_dir() -> Option<PathBuf> {
     }
 }
 
+/// Every source the compiler carries rather than reads, as `(pseudo-path, text)`. The
+/// language server and a debugger are shown copies of these.
 pub fn embedded_sources() -> Vec<(&'static str, &'static str)> {
     STD_SOURCES.to_vec()
 }
@@ -2768,7 +2805,7 @@ impl<'a> Loader<'a> {
         };
         let exclude_matchers: Vec<glob::Pattern> = excludes
             .iter()
-            .filter_map(|p| glob::Pattern::new(&root_dir.join(p).to_string_lossy()).ok())
+            .filter_map(|p| glob::Pattern::new(&pattern_in(root_dir, p)).ok())
             .collect();
 
         let mut out: Vec<PathBuf> = Vec::new();
@@ -2777,8 +2814,7 @@ impl<'a> Loader<'a> {
                 self.type_error(file, pattern, "module.sources entry", "a string");
                 continue;
             };
-            let joined = root_dir.join(pat);
-            let joined = joined.to_string_lossy().replace('\\', "/");
+            let joined = pattern_in(root_dir, pat);
             let matches = match glob_entries(&joined) {
                 Ok(m) => {
                     self.globs.push((joined.clone(), m.clone()));
@@ -4287,7 +4323,8 @@ impl<'a> Loader<'a> {
         out: &mut Vec<PathBuf>,
     ) {
         let is_glob = pattern.contains(['*', '?', '[']);
-        let joined = normalize(&base.join(pattern)).to_string_lossy().replace('\\', "/");
+        let joined = normalize(Path::new(&pattern_in(base, pattern)));
+        let joined = joined.to_string_lossy().replace('\\', "/");
         let matches: Vec<PathBuf> = match glob_entries(&joined) {
             Ok(m) => {
                 self.globs.push((joined.clone(), m.clone()));

@@ -444,11 +444,10 @@ the release workflow and installer (T-0076).
 what 0.5 moved to 0.6, at the top of this section, until the user sets 0.6's plan. Other
 milestones' open tasks come after.
 
-## M2 — Projects, modules, imports, visibility (3 open)
+## M2 — Projects, modules, imports, visibility (2 open)
 
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
-- **[T-0863](tasks/T-0863-project-whose-path-holds-or-does.md)** A project whose path holds `[`, `]`, `?` or `*` does not load · bug, project
 
 ## M3 — Type checker: primitives, structs, functions, enums (1 open)
 

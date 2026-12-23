@@ -4761,3 +4761,8 @@ after it and took their breakpoints.
 ## The extension runs an installed `dz` in place (T-0861; 2026-12-23)
 
 It copied whatever `dazzle.server.path` named, without the libclang beside it. Only a cargo build is copied.
+
+## A project in a folder named `a[b]` (T-0863; 2026-12-23)
+
+The project's path was part of its source patterns, so a folder with `[`, `?` or `*` in its name had no sources, or a
+sibling's. It is escaped.

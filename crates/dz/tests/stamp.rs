@@ -426,3 +426,37 @@ fn a_web_build_is_judged_by_its_program_too() {
     assert_eq!(find(), debug);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A project's own path is no pattern: one in `a[b]` had no sources, and its C library none
+/// either (T-0863). `ab` beside it is what `a[b]` would match.
+#[test]
+fn a_folder_with_brackets_in_its_name_builds() {
+    let outer = std::env::temp_dir().join(format!("dz_stamp_brackets_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&outer);
+    let manifest = MANIFEST
+        .replace("[dependencies]\n", "exclude = [\"src/not*.dz\"]\n\n[dependencies]\none = { cpp = \"one\" }\n")
+        + "\n[cpp.libs.one]\nroot = \"vendor\"\ninclude_dirs = [\".\"]\nsources = [\"*.c\"]\nimport = [\"one.h\"]\n";
+    for (name, n) in [("ab", 1), ("a[b]", 2)] {
+        let dir = outer.join(name);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("vendor")).unwrap();
+        std::fs::write(dir.join("dazzle.toml"), &manifest).unwrap();
+        std::fs::write(
+            dir.join("src/main.dz"),
+            "fn main() {\n    println!(\"{}\", one::one())\n}\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/not_this.dz"), "fn main( {").unwrap();
+        std::fs::write(dir.join("vendor/one.h"), "int one(void);\n").unwrap();
+        std::fs::write(dir.join("vendor/one.c"), format!("int one(void) {{ return {n}; }}\n"))
+            .unwrap();
+    }
+    let dir = outer.join("a[b]");
+    built(&dir);
+    // Named from outside, as well as from inside.
+    let out = dz(&outer, &["run", dir.to_str().unwrap()], &[]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains('2'), "{out:?}");
+    std::fs::write(dir.join("src/more.dz"), "fn more() {}\n").unwrap();
+    assert!(!skipped(&dz(&dir, &["build"], &[])), "a new source is found");
+    let _ = std::fs::remove_dir_all(&outer);
+}
