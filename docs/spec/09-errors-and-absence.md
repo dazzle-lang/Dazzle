@@ -241,7 +241,7 @@ if let &mut v = p { … }     // v: &mut T, and writes land there
 ```
 
 - **`v`** is a copy, so `T` must be copyable where the value lives somewhere else: behind a
-  pointer, a reference or a handle (`DZ0403`, with `&v` as the help). Out of an optional the
+  pointer, a reference or a handle (`DZ0402`, with `&v` as the help). Out of an optional the
   `if let` owns, such as a call's result, it is the value itself, moved. Out of a `(&T)?` it
   is the `&T` (§5.6).
 - **`&v`** refers to the value in place; nothing is copied.
@@ -354,7 +354,8 @@ fn save(file: &mut File, data: &[]u8, buf: &mut []u8) !-> void {
 ```
 
 `T?` and `^T` are ordinary values and are not subject to this rule: they may be stored,
-passed and returned freely. The rule exists because a fallible call carries an `Error` that
+passed and returned freely. A `T?` nothing reads is a warning of the same code, `unused
+`i32?``, and builds. The rule exists because a fallible call carries an `Error` that
 someone has to look at, and a result that outlived its statement could be forgotten before
 anyone did.
 

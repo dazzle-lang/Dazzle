@@ -254,7 +254,7 @@ ties (§6.7) that belong to it.
 ```dz
 pub struct Transform {
     position: Vec3
-    rotation: Quat = Quat::identity()
+    rotation: Quat = Quat::IDENTITY
     scale:    Vec3 = Vec3{1, 1, 1}
 
     pub fn matrix(&self) -> Mat4 { ... }
@@ -319,9 +319,9 @@ See D-0139.
 ### Associated functions and constants
 
 **A function with no receiver is an associated function.** It belongs to the type, not to a
-value of it, and is called through the type: `Quat::identity()`,
+value of it, and is called through the type: `Quat::from_axis_angle(axis, angle)`,
 `Buffer<f32>::with_capacity(8)`. It has no `self`, so the type's fields are not in scope in
-it, and calling one on a value, `q.identity()`, is an error (`DZ0520`). Inside the type's own
+it, and calling one on a value, `q.from_axis_angle(axis, angle)`, is an error (`DZ0520`). Inside the type's own
 body a bare `Buffer` means `Buffer<T>`, as everywhere else there.
 
 **A `const` declared in a type is an associated constant**, named through the type:
@@ -698,7 +698,8 @@ the union.
 **A union's size is its largest variant plus a tag, aligned.**
 
 **`Shape::Kind` is a generated enum of the variant names**, so `s.kind()` gives something
-cheap to store or compare.
+cheap to store or compare. **It is not built yet** (T-0319): there is no `Shape::Kind`, and
+`s.kind()` is `DZ0520`.
 
 **A union owns its active payload.** A variant may hold a `String`, a `List` or a struct with
 a `drop`. The union drops whichever variant is active when it dies, drops the old variant

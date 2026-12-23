@@ -9,7 +9,7 @@ Operators bind in this order, highest first:
 
 ```
 1   ::  .  ()  []  ^(deref)        postfix
-2   -  !  ~  &  &mut  move        prefix
+2   -  !  ~  &  &mut              prefix
 3   as                             cast
 4   *  /  %
 5   +  -
@@ -113,8 +113,7 @@ An imported C++ class's operators are its operator traits, so `a + b` and `grid[
 A bound is satisfied by a number exactly as by a user type: `fn largest<T: Ord>` accepts an
 `i32`.
 
-- Every integer and float is `Eq`, `Ord`, `Add`, `Sub`, `Mul` and `Div`.
-- Integers are also `Rem`.
+- Every integer and float is `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Div` and `Rem`.
 - Signed integers and floats are `Neg`.
 - `bool` is `Eq`, and `char` is `Eq` and `Ord`.
 - Text, `&str`, is `Eq`, `Hash` and `Ord`, by its bytes, as `String` is: `"app" < "apple"`,

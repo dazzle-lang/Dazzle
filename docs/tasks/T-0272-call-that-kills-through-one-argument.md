@@ -10,8 +10,8 @@ area: ownership
 **Fixed 2026-11-27**, the day it was found by the aliasing matrix (T-0274): the caller now
 counts an argument's `Rc`s and `Weak`s as reaching what dies when it is in an `Rc`'s value
 (DZ0420), as §14.5 already said it must; `tests/errors/kill_beside_an_rc_to_the_same_value.dz`.
-The mirror, a kill through an `Rc` argument beside a view into its value, is refused inside the
-function already (DZ0413).
+The mirror, a kill through an `Rc` argument beside a view into its value, was thought here to be
+refused inside the function already; it was not, and T-0794 is what refuses it.
 
 **Found** by the aliasing matrix (T-0274). Safe code reads freed memory on one
 thread, no `parallel` involved:

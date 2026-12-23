@@ -39,7 +39,7 @@ build/
     bench/              `dz bench`'s
     web/                a build for the web's, `--target web` (§12.10)
     profile/            a profiled build's, `--profile` (§16.7)
-  web/                  a web build's page: game.html, game.js and game.wasm (§16.5)
+  web/                  a web build's page: index.html, game.js and game.wasm (§16.5)
   profile/              the profiler's reports (§16.7)
 ```
 
@@ -154,7 +154,7 @@ The runtime contains:
 - the arithmetic helpers: division by zero, shifts, float-to-integer conversion (§10.6), and
   the checked and saturating integer methods;
 - `SourceLocation`, and the layouts of slices and `&str`;
-- the storage `error(…)` formats into, which is static (§9.2);
+- what `error(…)` formats with, into the place its caller gives (§9.2);
 - the **natives** of the standard library: the bodies of its `extern fn`s (§7.2), which read
   the clocks, the file system, the process's arguments and environment, start and join
   threads (§22), do atomic operations, and reserve and commit the pages of address space the
@@ -182,7 +182,7 @@ MSVC build to `/WX`, with the `/W4` warnings that fire on correct code turned of
 parameter or local, unreachable code after a body that always returns, a guess that a local
 may be read unassigned (Dazzle has proved it is not, §6), a declined `__forceinline`, and
 division by a constant zero or overflow in a constant that the generated code's own guard
-rules out. On Linux and FreeBSD, GCC and clang also get `-fstack-clash-protection`, so a
+rules out. On Linux, GCC and clang also get `-fstack-clash-protection`, so a
 large stack frame faults at the stack's end, where it is reported as an overflow.
 
 It is standard C11 with no GNU extension it cannot do without, so **TCC builds it too**, with

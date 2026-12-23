@@ -1,5 +1,5 @@
-//! The Dazzle examples in the documents `dz` ships are valid Dazzle (T-0067): the guide an
-//! agent is sent to, the specification, and the `///` comments of `std`. (The primer's are
+//! The Dazzle examples in the documents `dz` ships are valid Dazzle (T-0067): the README, the
+//! guide an agent is sent to, the specification, and the `///` comments of `std`. (The primer's are
 //! held tighter still, by `primer.rs`.) A reader copies them, and an agent copies them
 //! without a second look, so one that no longer compiles teaches the mistake it holds.
 //!
@@ -106,7 +106,10 @@ fn blocks(name: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
         let indent = &line[..line.len() - trimmed.len()];
         match &mut open {
             None => {
-                if let Some(info) = trimmed.strip_prefix("```dz") {
+                // GitHub has no colours for Dazzle, so the README's samples are fenced as Rust,
+                // and are Dazzle all the same (T-0871).
+                let fenced = if name == "README.md" { "```rust" } else { "```dz" };
+                if let Some(info) = trimmed.strip_prefix(fenced) {
                     if info.is_empty() || info.starts_with(' ') {
                         open = Some((number, indent.to_string(), info, Vec::new()));
                     }
@@ -387,6 +390,7 @@ fn check_errors(dir: &Path, text: &str) -> Option<String> {
 fn every_example_in_the_shipped_documents_is_valid() {
     let mut examples = Vec::new();
     markdown("docs/agents/write-a-program.md", &mut examples);
+    markdown("README.md", &mut examples);
     let mut spec: Vec<_> = std::fs::read_dir(root().join("docs/spec"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

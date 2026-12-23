@@ -160,7 +160,7 @@ Its features, in priority order:
    a closure, what it captures (§7.8). A type's size and alignment, and a field's offset, as
    the C output lays them out on the machine the editor runs on (§5.5); a generic type's,
    where an instance is written. A pointer to a trait says it is two words (§7.6), and an
-   `own` field that its struct owns what it points at (§6.2).
+   `own` field that its struct owns what it points at (§6.3).
 3. Go to definition, find references, highlight, go to implementation, call hierarchy, and
    rename. Rename is safe because there is no overloading: one name, one symbol.
 4. Completion: members after `.`, module members after `::`, struct-literal field names,

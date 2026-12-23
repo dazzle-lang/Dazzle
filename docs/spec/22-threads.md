@@ -194,7 +194,7 @@ parallel {
 ```dz
 parallel {
     let mesh = build_mesh(&chunk)
-    let path = find_path(&grid, start, goal) or Path::empty()
+    let route = find_route(&grid, start, goal) or Route()
     let count = load_count("units.txt") or return
     log_frame(&stats)
 }
@@ -663,7 +663,7 @@ fn main() {
   an `Rc` that may hold it (§14.5). Allowed: two values, two fields, and two elements whose
   indices differ. A `kills` clause keeps its argument apart the same way (§6.7).
 - **It names whole parameters** the function can change its caller's memory through: a
-  `&mut`, `[]mut` or `^mut` one, `self` for `&mut self`, or a view taken by value
+  `&mut` or `^mut` one, `self` for `&mut self`, or a view taken by value
   (DZ0427). What is lent as `&` is only read, and what is given by value is the function's
   own.
 - **It is held to the body**, as `kills` is. A body that lends a parameter its clause leaves

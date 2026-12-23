@@ -139,8 +139,8 @@ In a function type, a comma after a bare path or `sends` pair begins the next pa
 a clause of more than one is parenthesised. An `in` after a function type's result, `@home`
 included, is the type's, never an enclosing parameter's.
 
-`^^T` and `&&T` are a pointer to a pointer and a reference to a reference, though the lexer
-reads `^^` and `&&` as one token each.
+`^^T` is a pointer to a pointer, though the lexer reads `^^` as one token. `&&T` is read as two
+`&` too, though there is no reference to a reference (§5.2): it is a `&T`.
 
 ### Statements
 

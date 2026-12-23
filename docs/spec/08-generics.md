@@ -233,7 +233,7 @@ view struct SliceIter<T> {
 }
 
 impl<T> Iterate for SliceIter<T> {
-    type Item = &T                     // stepping a []T yields references into it
+    type Item = &T                     // stepping a &[]T yields references into it
 
     fn valid(&self) -> bool   { return m_index < m_slice.len }
     fn get(&mut self)   -> &T in self@items { return &m_slice[m_index] }
@@ -323,7 +323,7 @@ the item's own values**:
 
 - If `Item` is `^T`, `Item?` is `(^T)?`, the nesting §5.6 bans, because `^T` already spells
   absence as `null`. Collapsing it to `^T` makes "there is no element 3" and "element 3 is a
-  null pointer" the same value, so a loop over a `[]^Entity` would stop at the first null
+  null pointer" the same value, so a loop over a `&[]^Entity` would stop at the first null
   element instead of yielding it.
 - If `Item` is itself `T?`, `Item?` is `T??`. Either that collapses, and a `none` *element*
   ends the loop early, the same bug, or nested optionals have to become a real type.

@@ -585,7 +585,7 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | You might write | In Dazzle |
 |---|---|
 | `#include`, `use`, `import` | nothing: `dazzle.toml` names a module's files and dependencies |
-| `*p`, `&x` to take an address | `&x` makes a reference, `^x` a pointer; a reference is used bare |
+| `*p`, `&x` to take an address | `&x` makes a reference, used bare, and is a pointer where one is wanted: `let p: ^i32 = &x` |
 | `std::move(x)`, `move(x)` | nothing: a value that owns memory moves when used by value; `.clone()` copies |
 | `a = b` copying a vector | `a = b` moves it |
 | a `&` field in a struct, lifetimes `<'a>` | only a `view struct` holds references, and there are no lifetimes; a `List<&str>` lives in a local |

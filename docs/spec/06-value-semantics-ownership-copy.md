@@ -136,8 +136,8 @@ The help that comes with the error says why: `File` has a `drop`, so a copy of i
 release the same resource twice. Move the value instead, or give `File` an `impl Clone`.
 
 **A binding never copies a value that is not plain.** `for s in names` over a
-`List<String>`, `if let s = self.name` and `case Circle(c)` would each be a copy, and each is
-`DZ0403`. Refer to the value with `&s` instead, and write `s.clone()` where a copy is wanted.
+`List<String>` and `case Circle(c)` would each be a copy, which is `DZ0403`, and `if let s =
+self.name` would move the field out from behind a reference, `DZ0402`. Refer to the value with `&s` instead, and write `s.clone()` where a copy is wanted.
 A loop over an array the function owns is the exception: it moves the elements out (§6.4). (D-0106)
 
 **`own` on a field is what makes a type move-only.** It is not a comment: it declares that the
@@ -770,7 +770,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   are one type. A pointer to a C function has no clause, and fits only a type with no `&mut`
   or `^mut` parameter, which can kill nothing.
 - **What holds a function type does not drop its clauses.** A value fits a wider clause only
-  where it is copied or read. Inside a generic argument, behind a `&mut`, `^mut` or `[]mut`,
+  where it is copied or read. Inside a generic argument, behind a `&mut` or `^mut`,
   and in a trait method's or an override's parameters and result, the clauses must say the
   same on both sides, `#[main_thread]` (§22.5) and `lends` (§22.12) included. So a
   `List<fn(l: &mut Ledger) kills l.lines>` is not a `List<fn(l: &mut Ledger)>`, whose reader

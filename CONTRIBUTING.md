@@ -7,9 +7,9 @@ still changes from week to week, and it is designed by one person. That shapes w
 
 - **Bug reports.** A program the compiler gets wrong is the most useful thing you can send:
   a crash, a diagnostic that points at the wrong place or says the wrong thing, a valid
-  program it rejects, an invalid one it accepts, or generated C++ that does not compile
+  program it rejects, an invalid one it accepts, or generated C that does not compile
   (that one is always a compiler bug, never yours). Please include the smallest `.dz`
-  program that shows it, what you expected, and what `dz --version`, your OS and your C++
+  program that shows it, what you expected, and what `dz --version`, your OS and your C
   compiler are.
 - **Confusing errors.** If a diagnostic did not tell you what to do, that is a bug too. The
   compiler is meant to teach the language, so "I did not understand this message" is a
@@ -32,7 +32,7 @@ idea is not lost.
 
 ## Building and testing
 
-You need a stable Rust toolchain, clang++ or g++, and for the C and C++ interop tests,
+You need a stable Rust toolchain, clang or gcc, and for the C and C++ interop tests,
 libclang. The [README](README.md#installation) has the details.
 
 ```bash
@@ -48,7 +48,7 @@ cargo test -p dz_check
 ```
 
 Test the crate you touched; the whole suite (`cargo test --workspace`) compiles and runs
-hundreds of C++ programs and takes a while. Before you open a pull request:
+hundreds of C programs and takes a while. Before you open a pull request:
 
 ```bash
 cargo fmt --all
@@ -70,7 +70,7 @@ broken**. The short version:
   are touching, and cite it in comments and commit messages (`spec §6.4`).
 - **Diagnostic codes are stable and never reused**, and tests assert on codes, not on
   message text, so wording can always improve.
-- **Errors point at the user's code**, never at the generated C++.
+- **Errors point at the user's code**, never at the generated C.
 - **The lexer and parser never give up**: every error produces a diagnostic and a node, so
   the language server keeps working on half-typed code.
 - **A checker rule gets a test on both sides**: a program it must accept in

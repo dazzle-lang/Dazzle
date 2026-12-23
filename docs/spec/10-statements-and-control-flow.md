@@ -190,7 +190,7 @@ writes `auto`, `const auto&` and `auto&`. (D-0042)
 - **`&e`** refers to the element, read-only. Nothing is copied.
 - **`&mut e`** refers to the element and may change it: `e.hp -= 1`, or `e = 0` for a number,
   writes into the sequence (§5.2). The sequence must be writable, a `let mut` array, a `&mut`
-  or `^mut` to one, or a `[]mut T`, and an iterator must hand out `&mut` references
+  or `^mut` to one, or a `&mut []T`, and an iterator must hand out `&mut` references
   (`DZ0507` otherwise).
 
 **`&e` and `&mut e` need an element that lives somewhere.** An array, a slice, and an
@@ -465,7 +465,7 @@ p.x             // DZ0926
   value, as everywhere else.
 - **What may do something is never refused**: a call or a macro anywhere in it, an
   assignment, an `or`, a block, `unsafe`, `if` and `switch`, `return`, `break` and
-  `continue`, `move`, which drops what it moves (§6.3), and a read through a raw pointer,
+  `continue`, and a read through a raw pointer,
   `p^`, which may be a device's register.
 - **A block's last expression is such a statement** where the block's value is not wanted
   (§10.7): `if k { a }` as a statement does nothing with `a`.

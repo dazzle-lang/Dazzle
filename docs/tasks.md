@@ -26,7 +26,7 @@ T-0895, a leak the placement fuzzer found on the way; whether to release them is
 
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
-(T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083), two regions in turn
+(T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
 rows. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
@@ -559,7 +559,7 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (30 open)
+## none — not scheduled (29 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -580,7 +580,6 @@ milestones' open tasks come after.
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-0869](tasks/T-0869-smaller-build-packaging-points.md)** Smaller build and packaging points · bug, build
-- **[T-0871](tasks/T-0871-corrections-spec-other-documents.md)** Corrections to the spec and the other documents · bug, language
 - **[T-0874](tasks/T-0874-every-container-with-every-kind-element.md)** Every container with every kind of element · feature, testing
 - **[T-0875](tasks/T-0875-handles-in-ties-fuzzer-aliasing-matrix.md)** Handles in the ties fuzzer and the aliasing matrix · feature, testing
 - **[T-0876](tasks/T-0876-tests-threads-thread-local-statics-one.md)** Tests of threads: thread-local statics, one `&mut` twice, exits beside a detached thread · feature, testing

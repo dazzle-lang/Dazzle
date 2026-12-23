@@ -38,7 +38,7 @@ impl Type {
     pub fn element_type(&self) -> Type          // what a pointer, slice, array, optional or `List`
                                                 // holds; an enum's backing type
     pub fn length(&self) -> usize               // an array's length
-    pub fn is_mutable(&self) -> bool            // a `^mut`, `&mut` or `[]mut`
+    pub fn is_mutable(&self) -> bool            // a `^mut`, `&mut` or `&mut []`
     pub fn tag_offset(&self) -> usize           // where a union keeps which variant it holds (a `u32`)
 
     pub fn is_generic(&self) -> bool
@@ -94,8 +94,10 @@ with. The table describes memory; what code may *name* is still §4's business. 
 exception is a field whose address C cannot take, an imported C bit-field (§15.2), which is
 left out.
 
-**Asking for what a type has not got panics**: `element_type()` of a struct, `count` of a
-`HashMap`, a `generic_argument` past the last.
+**Asking for what a type has not got** gives 0, an empty slice or `false`, as `length()` of a
+struct does, where that is an answer. Where there is none to give it panics: `element_type()`
+of a struct, `count` of a `HashMap`, a `generic_argument` or an element past the last,
+`has_value` and `value_of` of what is no optional.
 
 ### Generics
 

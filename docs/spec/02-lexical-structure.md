@@ -87,8 +87,8 @@ fix` applies, writes it in NFC.
 **Integers.** `42`, `1_000_000`, `0xDEAD_BEEF`, `0o755`, `0b1010_1010`.
 
 - `_` separates digits. It may not lead, which would make a name, or trail (DZ0112).
-- A malformed literal is one diagnostic, never two tokens: `1x42` and `0xx35` (DZ0108).
-- A digit the base does not have is an error at that digit: `0b102` (DZ0109).
+- A malformed literal is one diagnostic, never two tokens: `1x42` (DZ0108).
+- A digit the base does not have is an error at that digit: `0b102`, `0xx35` (DZ0109).
 
 **Floats.** `3.14`, `1_000.5`, `1e9`, `2.5e-3`.
 

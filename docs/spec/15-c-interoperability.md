@@ -58,7 +58,7 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
 - **`sources`** are paths or globs. A glob skips every file that is not `.c`, `.cc`, `.cpp`
   or `.cxx`; a path written out must be one of these. A `.c` file is compiled as C, the
   others as C++.
-- **Each source becomes one object** under `build/obj/`. It is rebuilt only when the source,
+- **Each source becomes one object** under `build/c/obj/<library>/`. It is rebuilt only when the source,
   a header it includes, or its flags change, judged by content, as generated C is (§16.6).
 - **A library is compiled with its own `include_dirs` and `defines`**, and with those of its
   module's `[cpp]` and of the `[cpp]` of every module its module depends on, which say what
@@ -580,7 +580,7 @@ a shim of its own (§15.6). (D-0147, D-0150)
 
 Three forms cross, since none of them carries ownership:
 
-- `std::string_view` as a parameter takes a `str`.
+- `std::string_view` as a parameter takes a `&str`.
 - `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`.
 - A pointer to one, `std::string*`, is a handle (D-0040), named through the import's key,
   `lib::std::string`. A pointer to a template's instance is a handle named with the
@@ -921,7 +921,7 @@ yours with the library's own.
 | `fn(A) -> B` | `B (*)(A)` |
 | a struct `World` | `engine_World`, by value or through a pointer |
 
-There is none for a `str`, a slice, an array, any other optional, a tuple, a union, a generic
+There is none for a `&str`, a slice, an array, any other optional, a tuple, a union, a generic
 type or one instance of it, a closure (`view fn`), a trait used as a type, a view struct, or an
 owning type of `std` such as `String`; nor may the function be generic or fail (`!->`). Pass the
 parts, or a pointer to a struct that holds them. A type of an imported C library is refused for
@@ -1041,7 +1041,7 @@ out for that reason prints a shim to start from. (D-0147)
 // shim.hpp, imported by the recipe: what the program sees
 namespace shim {
 struct Meshes;                                   // a handle: Dazzle never sees inside
-Meshes* load(std::string_view path);             // a view takes a `str`, uncopied
+Meshes* load(std::string_view path);             // a view takes a `&str`, uncopied
 size_t count(const Meshes* m);
 const Mesh* at(const Meshes* m, size_t i);
 void destroy(Meshes* m);

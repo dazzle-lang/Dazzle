@@ -239,7 +239,7 @@ n is 10
 **Declarations the expansion introduces are ordinary declarations.** Types, functions,
 methods, fields, variants and constants written in `expand` are named by the caller like
 any others: `ButtonState`, `.step(…)`. Inside the expansion, a type's members are reachable
-bare from its methods, as in any method (§7.1). That is how a state body's `t` reaches the
+bare from its methods, as in any method (§7.3). That is how a state body's `t` reaches the
 field the machine declared for it.
 
 **Captured code keeps the caller's scope.** That is what lets `$s.body` see `input` and
@@ -277,8 +277,9 @@ of a `name!` invocation included.
 - A name that is no macro in scope is an error (DZ0601).
 - A macro invoked in another kind's spelling is an error that says which one to write
   (DZ0610): `#max(a, b)` for an `expr` macro.
-- A macro invoked where its kind cannot go is an error (DZ0603): a `decl` macro in an
-  expression.
+- A macro invoked where its kind cannot go is an error (DZ0603): `constant!(…)`
+  as a value, of a `decl` macro. `#name` begins nothing in an expression, so `let x = #d Foo` is
+  `DZ0201`.
 
 **The intrinsics are the compiler's own macros.** `#file`, `#line`, `#location` and the rest
 (§12.7) are written with `#`, since they stand for a value rather than a call. The formatting
@@ -294,7 +295,9 @@ a macro (DZ0608). (D-0009, D-0077)
 ## 12.6 Errors inside macros
 
 **An invocation that does not fit the pattern** is an error at the first token that does
-not fit, saying what the pattern expected there (DZ0602).
+not fit, saying what the pattern expected there (DZ0602). Where the pattern wants code, an
+`expr`, a `type` or an `ident`, and there is none, the error is the one that code gives
+anywhere: `DZ0203` for an expression, `DZ0204` for a type, `DZ0201` for a name.
 
 **A macro may reject an invocation deliberately** with `#error` in its `expand` (DZ0604).
 `#error(message)` reports at the invocation's name, and `#error($x, message)` at the tokens
@@ -454,7 +457,7 @@ The forms are told apart by their first tokens, so the parser never has to guess
 | `println!(…)`, `format!(…)`, … | expression position, which includes a statement | formatting, a built-in macro (§12.9) |
 
 `!` after a name is an invocation and nowhere else. As a prefix it is "not", and in `!->`
-"fallible" (§7.1, §9); neither can follow a name.
+"fallible" (§7.2, §9); neither can follow a name.
 
 **The intrinsics' names are reserved, and so is `error`**, which `#error` (§12.6) uses. A
 macro may not be called `file`, `line`, `column`, `function`, `module`, `location`,
@@ -552,7 +555,7 @@ the error says to write `println!`.
 **A float under `{}`** is written as the shortest decimal digits that read back to the same
 value, in plain decimal with no exponent, and with no point when it is whole: `1`, `0.1`,
 `0.30000000000000004` for `0.1 + 0.2`, `1000000000000000000000` for `1e21`, as Rust's `{}`
-writes them. An `f32` is written as an `f32`, so `0.1_f32` is `0.1`, not the digits of the
+writes them. An `f32` is written as an `f32`, so one that holds 0.1 is `0.1`, not the digits of the
 `f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, and negative zero is
 `-0`. `{:.N}` writes `N` digits after the point, rounded. (D-0101)
 

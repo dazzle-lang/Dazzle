@@ -28,8 +28,8 @@ M11, M14 and M15 are done, and M21's tasks; most of M9 (`dz lsp` and the VS Code
 was pulled forward; what 0.3, 0.4 and 0.5 were is in the `## Now` section of
 `docs/tasks/README.md`. **The next release is 0.6**, whose plan the user has not set yet: it
 starts with what 0.5 moved to it (the user's call, 2026-12-17), in `docs/roadmap.md`: the
-profiler in the language, `#for` over a type's fields, `As<T>`, static and shared libraries,
-and two speed tasks. The code's version stays 0.5.0 until the user asks for the next
+profiler in the language, `#for` over a type's fields and two speed tasks (`As<T>` and static
+and shared libraries are done). The code's version stays 0.5.0 until the user asks for the next
 release. **`docs/tasks.md` is the backlog** — what is next, and every open task by
 milestone. Spec §19 is the roadmap.
 
@@ -206,7 +206,7 @@ examples/             real projects, every one built by `every_example_builds`, 
                       pins (T-0077); there are no submodules
 ```
 
-Crates still to come are listed in spec §17.1. Follow that layout rather than inventing one.
+Follow that layout, spec §17.1's, rather than inventing one.
 
 ## Commands
 
