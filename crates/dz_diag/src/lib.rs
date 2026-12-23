@@ -575,7 +575,7 @@ fn json_str(out: &mut String, s: &str) {
 pub fn emit_to_stderr(map: &SourceMap, diags: &Diagnostics) {
     use codespan_reporting::term::{
         self,
-        termcolor::{ColorChoice, StandardStream},
+        termcolor::{BufferWriter, ColorChoice},
     };
 
     use std::io::IsTerminal;
@@ -596,8 +596,13 @@ pub fn emit_to_stderr(map: &SourceMap, diags: &Diagnostics) {
     } else {
         ColorChoice::Never
     };
-    let mut stream = StandardStream::stderr(choice);
+    // Each written out whole: a piece at a time, one was thousands of writes of a few bytes,
+    // which another program's output cut into (T-0974).
+    let writer = BufferWriter::stderr(choice);
+    let mut buffer = writer.buffer();
     for d in diags.iter() {
-        let _ = term::emit(&mut stream, &config, &files, &to_codespan(d));
+        buffer.clear();
+        let _ = term::emit(&mut buffer, &config, &files, &to_codespan(d));
+        let _ = writer.print(&buffer);
     }
 }
