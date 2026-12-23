@@ -6245,6 +6245,19 @@ struct HoldsOwner {
             "    let mut g = hz::Grower()\n    hz::refill(&mut g, g.peek(0))\n",
             "DZ0413",
         ),
+        // A `const` method ends nothing of its object, which it only reads (T-0966); one that
+        // is not does, whatever else is called.
+        (
+            "const_methods_end_nothing",
+            "    let mut g = hz::Grower()\n    let a = g.peek(0)\n    let b = g.peek(1)\n    \
+             println!(\"{} {}\", a, b)\n    let r = g.at(0)\n    println!(\"{}\", g.peek(1))\n    r = 5\n",
+            "",
+        ),
+        (
+            "const_then_not",
+            "    let mut g = hz::Grower()\n    let a = g.peek(0)\n    g.grow()\n    println!(\"{}\", a)\n",
+            "DZ0413",
+        ),
         // A raw pointer into the object is tied to it as a reference is.
         (
             "pointer_across_method",

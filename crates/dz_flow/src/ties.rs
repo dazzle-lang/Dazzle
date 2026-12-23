@@ -910,8 +910,9 @@ pub(crate) fn call_effects_known(
         }
     }
     if scope.sig.kills_unknown {
-        // An imported C++ receiver is an implicit reference argument too.
-        if scope.sig.takes_self == Some(true) {
+        // An imported C++ receiver is an implicit reference argument too, a `&mut` one unless
+        // the method is `const`, which changes nothing it could end (T-0966).
+        if scope.sig.takes_self == Some(true) && scope.sig.is_mut {
             effects.unknown_kill(bindings.receiver.as_ref());
         }
         for (i, param) in scope.sig.params.iter().enumerate() {

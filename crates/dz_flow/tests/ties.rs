@@ -427,11 +427,18 @@ fn foreign_effects_only_kill_through_mutable_inputs_and_keep_unknowns_explicit()
 
     let mut sig = sig.clone();
     sig.takes_self = Some(true);
+    sig.is_mut = true;
     scope.sig = &sig;
     let receiver = Place::local(LocalId(12));
     let bindings = Bindings { receiver: Some(receiver.clone()), ..bindings };
     let effects = ties::call_effects(&scope, &bindings).unwrap_or_else(|e| panic!("{}", e.message));
     assert_eq!(effects.kills[0].place, receiver);
+    // A `const` C++ method changes nothing it could end (T-0966).
+    let mut read = sig.clone();
+    read.is_mut = false;
+    scope.sig = &read;
+    let effects = ties::call_effects(&scope, &bindings).unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(effects.kills.len(), 2);
     let mut sig = sig.clone();
     sig.takes_self = Some(false);
     scope.sig = &sig;

@@ -4322,6 +4322,7 @@ impl Analysis<'_> {
                     && receiver.iter().any(|o| o.target.followed_by(&p.steps) == exact)
             }) || (signature.sig.kills_unknown
                 && signature.sig.takes_self == Some(true)
+                && signature.sig.is_mut
                 && receiver.iter().any(|o| o.target == exact));
             // The inputs the clause kills this through, and the others that reach it, by
             // name and argument: the receiver first, then the parameters in order.
