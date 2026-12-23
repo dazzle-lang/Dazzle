@@ -1035,7 +1035,10 @@ impl<'a> Flow<'a> {
             }
 
             hir::ExprKind::Unary { operand, .. } => self.value(operand),
-            hir::ExprKind::Binary { lhs, rhs, .. } => {
+            hir::ExprKind::Binary { op, lhs, rhs } => {
+                if let Some(asked) = self.body.asked_if_none(op, lhs, rhs) {
+                    return self.place_only(asked);
+                }
                 let a = self.value(lhs);
                 let b = self.value(rhs);
                 a && b

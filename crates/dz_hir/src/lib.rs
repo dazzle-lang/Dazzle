@@ -407,6 +407,17 @@ impl Body {
         self.clones.contains(&e)
     }
 
+    /// The optional a comparison with `none` asks about, `x` in `x == none`: whether it holds a
+    /// value is read where it is, and the value is not taken out (spec §9.4, T-0816).
+    pub fn asked_if_none(&self, op: BinaryOp, lhs: ExprId, rhs: ExprId) -> Option<ExprId> {
+        let none = |e: ExprId| matches!(self.expr(e).kind, ExprKind::NoneOpt);
+        match (op, none(lhs), none(rhs)) {
+            (BinaryOp::Eq | BinaryOp::Ne, false, true) => Some(lhs),
+            (BinaryOp::Eq | BinaryOp::Ne, true, false) => Some(rhs),
+            _ => None,
+        }
+    }
+
     /// The method key of the overload call `e` reached, when the name has several.
     pub fn method_key(&self, e: ExprId) -> Option<&str> {
         self.method_keys.iter().find(|(x, _)| *x == e).map(|(_, k)| k.as_str())

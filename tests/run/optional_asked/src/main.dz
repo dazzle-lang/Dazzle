@@ -1,0 +1,82 @@
+// T-0816: asking whether an optional holds a value does not take the value out (spec §9.4),
+// wherever the optional is, and each value is dropped once.
+
+pub struct Noisy {
+    pub id: i32 = 0
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        // A moved-from one is left at its default, and has nothing to say.
+        if id != 0 {
+            println!("drop {}", id)
+        }
+    }
+}
+
+struct Slot {
+    pub item:  Noisy?
+    pub label: String?
+}
+
+fn make(id: i32) -> Noisy? {
+    return Noisy{ id: id }
+}
+
+fn slot(id: i32) -> Slot {
+    return Slot{ item: Noisy{ id: id }, label: String("made") }
+}
+
+// Asked, and then taken.
+fn given(item: Noisy?) -> i32 {
+    if item == none {
+        return -1
+    }
+    let taken = item or return -2
+    return taken.id
+}
+
+fn main() {
+    let text: String? = String("text")
+    if text == none {
+        println!("empty")
+    }
+    if text != none {
+        println!("full")
+    }
+    println!("{}", text or String("gone"))
+
+    let mut s = Slot{ item: Noisy{ id: 1 }, label: none }
+    if s.item == none {
+        println!("empty")
+    }
+    if none != s.item {
+        println!("full")
+    }
+    println!("{} {}", s.item == none, s.label == none)
+    s.item = none
+    println!("{}", s.item == none)
+
+    let items: [2]Noisy? = [Noisy{ id: 2 }, none]
+    println!("{} {}", items[0] == none, items[1] == none)
+
+    let pair: (String?, i32) = (String("in a tuple"), 1)
+    println!("{} {}", pair.0 != none, pair.0 != none && pair.1 == 1)
+
+    // A value nothing holds is dropped as its statement ends, and so is the rest of what a
+    // part was asked of.
+    println!("made {}", make(3) != none)
+    println!("part {}", slot(4).item != none)
+
+    println!("{}", given(Noisy{ id: 5 }))
+    println!("{}", given(none))
+
+    let mut n = 0
+    while s.item == none && n < 3 {
+        n += 1
+        if n == 2 {
+            s.item = Noisy{ id: 6 }
+        }
+    }
+    println!("{}", n)
+}

@@ -183,10 +183,15 @@ impl Walk<'_> {
             hir::ExprKind::Unary { operand, .. } | hir::ExprKind::Cast { operand, .. } => {
                 self.value(operand)
             }
-            hir::ExprKind::Binary { lhs, rhs, .. } => {
-                self.value(lhs);
-                self.value(rhs);
-            }
+            hir::ExprKind::Binary { op, lhs, rhs } => match self.body.asked_if_none(op, lhs, rhs) {
+                // A part of a value nothing holds is still taken out of it, `make().name`,
+                // so that each is dropped once (T-0785).
+                Some(asked) if self.body.part_of_temporary(asked).is_none() => self.read(asked),
+                _ => {
+                    self.value(lhs);
+                    self.value(rhs);
+                }
+            },
             hir::ExprKind::Range { start, end, .. } => {
                 for x in [start, end].into_iter().flatten() {
                     self.value(x);

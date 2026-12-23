@@ -41211,8 +41211,7 @@ body fn present_count -> usize
             expand: (..bool per T)
               local _0 xs: (..T?)
               binary !=: bool
-                move: T?
-                  local _1 xs: T?
+                local _1 xs: T?
                 none: T?
 body fn xs_seen -> usize
   param _0 bs: &[]bool

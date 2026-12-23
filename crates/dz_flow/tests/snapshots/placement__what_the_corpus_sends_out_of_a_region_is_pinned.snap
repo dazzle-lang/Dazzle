@@ -285,6 +285,9 @@ tests/run/method_values
   src/main.dz:80:21 String::from  heap: passed to a function value
 tests/run/null_defaults
   src/main.dz:30:40 Rc<i32>  heap: a `Weak` can outlive the scope
+tests/run/optional_asked
+  src/main.dz:40:25 String  heap: kept as `String?`
+  src/main.dz:69:25 slot  heap: used by an operator
 tests/run/optional_defaults
   src/main.dz:85:43 String  heap: not inside the body's blocks
   src/main.dz:92:26 Box<Square>  heap: not inside the body's blocks
@@ -703,4 +706,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-243 programs, 34 importing C++ or fetching with git left out
+244 programs, 34 importing C++ or fetching with git left out

@@ -1,0 +1,18 @@
+full
+text
+full
+false true
+drop 1
+true
+false true
+true true
+made true
+drop 3
+part true
+drop 4
+drop 5
+5
+-1
+2
+drop 2
+drop 6
