@@ -40,7 +40,8 @@ the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fi
 (T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
-rows. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
+rows. The user added what a release does for modules made for an older one (D-0196, T-0937 to
+T-0939) on 2026-12-23. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
 Cranelift backend (T-0343), hot reload (M13), boards (M17) and the other milestones' open
 tasks.
 

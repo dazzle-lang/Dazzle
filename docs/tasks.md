@@ -29,7 +29,8 @@ the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fi
 (T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
-rows. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
+rows. The user added what a release does for modules made for an older one (D-0196, T-0937 to
+T-0939) on 2026-12-23. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
 Cranelift backend (T-0343), hot reload (M13), boards (M17) and the other milestones' open
 tasks.
 
@@ -485,7 +486,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (13 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -500,6 +501,9 @@ milestones' open tasks come after.
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
+- **[T-0937](tasks/T-0937-library-made-for-older-dazzle-that.md)** A library made for an older Dazzle that does not build says so once · feature, project
+- **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
+- **[T-0939](tasks/T-0939-change-meaning-said-in-module-for.md)** A change of meaning is said in a module for an older Dazzle · feature, project
 
 ## M13 — Hot reload (§17.6) (2 open)
 

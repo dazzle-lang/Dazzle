@@ -22,7 +22,7 @@ description: Dazzle 0.5 is out. What 0.5 moved to 0.6: the profiler in the langu
 
 **0.5 was released on 17 December 2026**: games in a browser, built by `dz build --target web` from the source that runs on the desktop, a program of eleven thousand lines finished, safe code that was wrong fixed, and the specification and the compiler brought in step. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.5.0) say what it brought.
 
-**The plan for 0.6 is not set yet.** It starts with what 0.5 moved to it, below, and the threads work not built yet. A part is done when every row in it is.
+**The plan for 0.6 is not set yet.** It starts with what 0.5 moved to it, below, what a new release does for libraries made for an older one, and the threads work not built yet. A part is done when every row in it is.
 
 The [backlog](tasks.md) has every open task.
 
@@ -46,6 +46,16 @@ What was settled on 6 December 2026 and not built in time for 0.4 or 0.5.
 |---|---|
 | `#for` over a type's fields, so a trait's default can walk them in place of a derive | T-0029 |
 | `As<T>`: conversions of a program's own, written with `as` | T-0088 |
+
+## Libraries made for an older Dazzle
+
+A module says which Dazzle it is for, `dazzle = "0.5"`. A release that changes the language uses that line to help the libraries written before it, instead of refusing them all. Code found to be unsafe is refused whatever the line says.
+
+| What | Tasks |
+|---|---|
+| A library made for an older Dazzle that does not build says so once, above its errors | T-0937 |
+| A keyword or spelling a release removes still works in a module made for an older one, or `dz fix` rewrites it | T-0938 |
+| Code a release gives another meaning is a warning in a module made for an older one, or keeps its old meaning there | T-0939 |
 
 ## Tools and libraries
 

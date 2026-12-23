@@ -13,6 +13,7 @@ A module read by another version is one error, `DZ0011`, before anything else is
 
 - **The end is for a version known to break the module.** Guessed ahead, it would lock out every
   module that still works each time Dazzle is released.
+- **What a newer Dazzle does with an older line** is D-0196.
 - **Each module's own line counts**, so a library says what it needs and its users need not know.
 - **No patch number unless it matters** (the user, the same day): a patch release mostly fixes
   things, so a module that says 0.5.1 for no reason is refused by 0.5.0 for no reason. `dz new` and
