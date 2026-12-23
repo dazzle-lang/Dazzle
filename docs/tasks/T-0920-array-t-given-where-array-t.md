@@ -5,6 +5,7 @@ milestone: M5
 status: open
 kind: bug
 area: checker
+filed: 2026-12-22
 ---
 
 Found with T-0811, which converts a tuple with an optional part. `let xs = [1, 2]` then

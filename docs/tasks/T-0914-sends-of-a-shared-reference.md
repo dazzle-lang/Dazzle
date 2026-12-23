@@ -5,6 +5,7 @@ milestone: M12
 status: open
 kind: bug
 area: ownership
+filed: 2026-12-22
 ---
 
 Found on 2026-12-22, doing T-0910:

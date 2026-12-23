@@ -5,6 +5,7 @@ milestone: M12
 status: open
 kind: bug
 area: ownership
+filed: 2026-12-22
 ---
 
 Found on 2026-12-22, doing T-0910: for `fn words(s: &str) -> List<&str> in s`, `let w = words(t)[1]` is `DZ0407`, "keeps a view into a `List<&str>`". `w` is the `&str` that was in the list, which points into `t`. `let w: &str = words(t).first() or return` is accepted, and right.

@@ -5,6 +5,7 @@ milestone: M5
 status: open
 kind: bug
 area: codegen
+filed: 2026-12-22
 ---
 
 Found on 2026-12-22, doing T-0808. `(give() or make()).clone()` takes the value the `or` made and hands it on: a `clone` the program wrote is not run, so one that counts, registers or gives a new id does not. `make().clone()` runs it.

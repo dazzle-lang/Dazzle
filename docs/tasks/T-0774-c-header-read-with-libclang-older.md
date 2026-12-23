@@ -5,6 +5,7 @@ milestone: M7b
 status: open
 kind: bug
 area: interop
+filed: 2026-12-22
 ---
 
 Found 2026-12-22. On Windows with LLVM 21 in `C:/LLVM` and Visual Studio 18 (MSVC 14.52),

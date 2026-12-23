@@ -5,6 +5,7 @@ milestone: M5
 status: open
 kind: bug
 area: memory
+filed: 2026-12-22
 ---
 
 Found while checking T-0873's ledger against the placement test. In

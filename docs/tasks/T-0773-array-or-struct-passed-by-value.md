@@ -5,6 +5,7 @@ milestone: M3
 status: open
 kind: bug
 area: codegen
+filed: 2026-12-22
 ---
 
 Found 2026-12-22 with T-0769. Arguments are evaluated left to right, each completely before the

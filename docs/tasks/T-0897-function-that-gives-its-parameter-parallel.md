@@ -5,6 +5,7 @@ milestone: M19
 status: open
 kind: bug
 area: concurrency
+filed: 2026-12-22
 ---
 
 T-0800 refuses a reference into a `#[thread_local]` static where it is given to another thread, in the

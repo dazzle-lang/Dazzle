@@ -5,6 +5,7 @@ milestone: M4
 status: open
 kind: bug
 area: codegen
+filed: 2026-12-23
 ---
 
 `struct Inner { pub n: i32  pub other: Box<Self> }` checks, then stops at `error[DZ0801]: the type

@@ -3,7 +3,7 @@
 From T-0175 to T-0177 `master` failed CI on every platform, and the next session began work
 without knowing: each push cancels the run before it, so a failure can sit behind cancelled
 runs, and nothing showed it. This prints the newest run that finished, unless it was
-cancelled, and whether one is running. A red `master` is fixed before anything else
+cancelled or had nothing to run, and whether one is running. A red `master` is fixed before anything else
 (CLAUDE.md).
 
 It never fails the session: without `gh`, a network or a login, it says so and stops.
@@ -33,7 +33,9 @@ def main():
         return 0
 
     running = [r for r in runs if r.get("status") != "completed"]
-    done = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") != "cancelled"]
+    # A run whose jobs were all skipped tested nothing, so it is no failure and no pass.
+    none = ("cancelled", "skipped")
+    done = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") not in none]
     if running:
         r = running[0]
         print(f"CI on master: running for {r['headSha'][:7]} \"{r['displayTitle']}\".")

@@ -465,6 +465,7 @@ milestone: M12
 status: open
 kind: deferral
 area: checker
+filed: 2026-11-08
 where: `dz_check/src/check/for_loop.rs`, `iterate_item`
 ---
 
@@ -492,6 +493,9 @@ this order, each under a bold lead-in so a reader can skip to the one they want:
 Link related tasks as `[T-0050](T-0050-associated-type-projection.md)` — a relative link to
 the sibling file, so it is clickable from the backlog and in an editor. `check` verifies every
 `T-NNNN` and `D-NNNN` mentioned anywhere under `docs/` exists.
+
+**`filed:` is the day it was filed**, which `new` writes: a session starts with the bugs filed more
+than three days ago, and git cannot date them in a shallow clone. A task from before it has none.
 
 **Do not quote the `title:` value.** `header` splits on the first colon and keeps the rest
 verbatim, so backticks and a second colon are fine as they are; quotes would become part of

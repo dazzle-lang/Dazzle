@@ -594,7 +594,7 @@ milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-0833](tasks/T-0833-memory-shared-with-parallel-code-ignores.md)** Memory shared with parallel code ignores alignments above 16 · bug, memory
 
-## none — not scheduled (33 open)
+## none — not scheduled (32 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -614,7 +614,6 @@ milestones' open tasks come after.
 - **[T-0777](tasks/T-0777-other-files-too-large-read-lower.md)** The other files too large to read: lower.rs, ties/body.rs, dz_check's lib.rs, clang.rs, run.rs · feature, tooling
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
 - **[T-0853](tasks/T-0853-upgrade-removes-working-dz-before-new.md)** An upgrade removes the working `dz` before the new one is known to run · bug, packaging
-- **[T-0855](tasks/T-0855-session-hooks-mislead-in-cloud-sessions.md)** The session hooks mislead in cloud sessions · bug, tooling
 - **[T-0865](tasks/T-0865-small-refusals-messages.md)** Small refusals and messages · bug, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-0869](tasks/T-0869-smaller-build-packaging-points.md)** Smaller build and packaging points · bug, build

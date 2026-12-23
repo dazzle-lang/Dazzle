@@ -23,6 +23,7 @@ Milestones are the rows of the roadmap, spec §19 (`docs/spec/19-roadmap.md`), p
 (deferred past the first release, as 18.11 defers concurrency) and `none` (not scheduled).
 """
 import argparse
+import datetime
 import os
 import re
 import sys
@@ -239,7 +240,7 @@ def cmd_new(a):
         if a.milestone not in milestones():
             sys.exit(f"unknown milestone {a.milestone!r}; see `python tools/track.py milestones`")
         head = [f"id: {ident}", f"title: {a.title}", f"milestone: {a.milestone}", "status: open",
-                f"kind: {a.kind}", f"area: {a.area}"]
+                f"kind: {a.kind}", f"area: {a.area}", f"filed: {datetime.date.today().isoformat()}"]
         body = "What is wrong or missing, why it matters, and where in the code it lives."
     else:
         head = [f"id: {ident}", f"title: {a.title}", "status: open"]
@@ -315,6 +316,9 @@ def cmd_check(a):
                     problems.append(f"{name}: unknown milestone `{it['milestone']}`")
                 if it.get("kind") and it["kind"] not in TASK_KIND:
                     problems.append(f"{name}: kind `{it['kind']}` is not one of {sorted(TASK_KIND)}")
+                # What `tools/hooks/old_bugs.py` tells a bug's age by; older tasks have none.
+                if it.get("filed") and not re.fullmatch(r"\d{4}-\d\d-\d\d", it["filed"]):
+                    problems.append(f"{name}: filed `{it['filed']}` is not a date like 2026-12-23")
 
     # A decision changed since it was made says what changed it, `revised: r179 (D-0138)`,
     # and one that changes another names it, `revises: D-0015`: the earlier one must then

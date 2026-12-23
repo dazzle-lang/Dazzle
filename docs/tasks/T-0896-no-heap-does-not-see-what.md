@@ -5,6 +5,7 @@ milestone: M8
 status: open
 kind: bug
 area: checker
+filed: 2026-12-22
 ---
 
 `#[no_heap]` on a function says that nothing it does, and nothing it calls, allocates on the heap
