@@ -459,6 +459,14 @@ fn all_at_once(xs: &mut List<Loud>, n: i32) -> i32 lends xs kills xs[*].text {
     return len
 }
 
+fn some_counts(n: i32) -> HashMap<i32, i32> {
+    let mut m: HashMap<i32, i32> = HashMap()
+    for i in 0..n {
+        m.insert(i, i * 3)
+    }
+    return m
+}
+
 fn some_lists(n: i32) -> List<List<Loud>> {
     let mut xs = List<List<Loud>>()
     for i in 0..n {
@@ -631,6 +639,7 @@ class Gen:
             (1, lambda: f"{self.value(D, d + 1)}.seen()"),
             (2, lambda: f"(num_try({self.num(d + 1)}) or {self.num(d + 1)})"),
             (1, lambda: f"[{self.num(d + 1)}, {self.num(d + 1)}][{r.randrange(2)}]"),
+            (2, lambda: f"(some_counts({r.randrange(4)}).get(&{r.randrange(4)}) or {self.num(d + 1)})"),
             (2, lambda: f"({self.num(d + 1)} {r.choice('+-*')} {self.num(d + 1)})"),
             (1, lambda: self.branch(I, d)),
             (1, lambda: f"sum_of({self.value(C, d + 1)})"),
@@ -662,7 +671,10 @@ class Gen:
         if k < 0.5:
             text = f"(if {c} {{ {arm()} }} else {{ {arm()} }})"
         elif k < 0.8:
-            text = f"(switch ({self.num(d + 1)} % 3) {{\n case 0 {{ {arm()} }}\n case 1 {{ {arm()} }}\n default {{ {arm()} }}\n }})"
+            on, one = self.num(d + 1), f"case 1 {{ {arm()} }}"
+            if self.r.random() < 0.3:
+                one = f"#if SHIPPING {{\n case 1 {{ nothing_here() }}\n }} #else {{\n {one}\n }}"
+            text = f"(switch ({on} % 3) {{\n case 0 {{ {arm()} }}\n {one}\n default {{ {arm()} }}\n }})"
         else:
             x = self.fresh("z")
             text = f"({{\n let {x} = {arm()}\n tap({self.r.randrange(9)})\n {x}\n }})"
@@ -693,18 +705,22 @@ class Gen:
         if t == ADN:
             return f"[({v(D)}, {self.num(d + 1)}), {v(DN)}]"
         if t == OD:
-            return self.one((3, lambda: f"mk_opt({self.num(d + 1)})"), (1, lambda: "none"))
+            return self.one(
+                (3, lambda: f"mk_opt({self.num(d + 1)})"),
+                (1, lambda: "none"),
+                (1, lambda: f"({v(OD)} or {v(OD)})"),
+            )
         if t == LD:
-            return f"some_list({r.randrange(0, 4)})"
+            return "List()" if r.random() < 0.15 else f"some_list({r.randrange(0, 4)})"
         if t == BD:
             return f"Box({v(D)})"
         if t == M:
-            return f"some_map({r.randrange(0, 4)})"
+            return "HashMap()" if r.random() < 0.15 else f"some_map({r.randrange(0, 4)})"
         if t == R:
             ps = self.places(R)
             if ps and r.random() < 0.6:
                 return f"{r.choice(ps)[1]}.clone()"
-            return f"Rc<Loud>({v(D)})"
+            return f"{r.choice(['Rc<Loud>', 'Rc'])}({v(D)})"
         if t == C:
             return f"Count{{ held: {v(D)}, at: {r.randrange(2)}, end: {r.randrange(4)} }}"
         if t == W:
@@ -813,6 +829,7 @@ class Gen:
             (2, lambda: f"with_num({v(D)}, {self.num(d + 1)})"),
             (2, lambda: f"(mk_opt({self.num(d + 1)}) or {v(D)})"),
             (2, lambda: f"(mk_try({self.num(d + 1)}) or {v(D)})"),
+            (2, lambda: f"({v(OD)} or {v(OD)} or {v(D)})"),
             (2, lambda: f"(passed({self.num(d + 1)}) or {v(D)})"),
             (2, lambda: f"unwrap({v(G)})"),
             (1, lambda: f"unwrap(Wrap<(Loud, i32)>::of({v(DN)}, {self.num(d + 1)})).0"),
