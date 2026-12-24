@@ -27,6 +27,9 @@ let _ = returns_something()   // explicitly discard
 - **A name may be shadowed in an inner scope, never in the same one** (`DZ0306`). A second
   `let b` in one block is far more often a slip than a new value, and nothing else would
   catch it.
+- **In a call, a name that holds a function is that function**: `act(10)` calls the parameter
+  `act`, and not the module's `fn act`. A name that holds anything else hides no function, so
+  `let total = total(xs)` is allowed.
 
 ```dz error=DZ0306
 fn main() {

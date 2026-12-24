@@ -39,7 +39,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-12](#game-12) | low | `a or b` where both are `T?` is refused | design | Ran |
 | [GAME-13](#game-13) | low | C's constants become `i32` in an array loop, where the same constant passes as `u32` | design | Ran |
 | [GAME-14](#game-14) | low | A struct's first `List` changes the signatures of other modules | note | Ran, in part |
-| [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug | Ran |
+| [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug, fixed: T-0996 | Ran |
 | [GAME-16](#game-16) | medium | `f(&g() or return)`: the second of two errors sends you the wrong way | error message | Ran |
 | [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran |
 | [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran |

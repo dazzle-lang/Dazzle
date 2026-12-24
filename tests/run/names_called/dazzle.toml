@@ -1,0 +1,6 @@
+[module]
+name    = "names_called"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

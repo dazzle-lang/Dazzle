@@ -1,0 +1,65 @@
+// A bare name that is called means what it means anywhere else (spec §3.3, §7.1): a local, a
+// parameter or a field hides the module's function, type or builtin of its name (T-0996).
+
+fn act(n: i32) -> i32 {
+    return n + 1
+}
+
+fn two(a: i32, b: i32) -> i32 {
+    return a - b
+}
+
+fn twice(n: i32) -> i32 {
+    return n * 2
+}
+
+fn parameter(act: fn(i32) -> i32) -> i32 {
+    return act(10)
+}
+
+fn other_arguments(two: fn(i32) -> i32) -> i32 {
+    return two(10)
+}
+
+fn viewed(act: view fn(i32) -> i32) -> i32 {
+    return act(10)
+}
+
+struct Button {
+    pub act: fn(i32) -> i32
+
+    pub fn press(&self) -> i32 {
+        return act(10)
+    }
+
+    pub fn press_free(&self) -> i32 {
+        let act = two
+        return act(10, 3)
+    }
+}
+
+fn generic<T>(act: fn(T) -> T, x: T) -> T {
+    return act(x)
+}
+
+fn main() {
+    println!("{}", act(10))
+    println!("{}", parameter(twice))
+    println!("{}", other_arguments(twice))
+    println!("{}", viewed(fn(n) { return n * 3 }))
+    println!("{}", Button{ act: twice }.press())
+    println!("{}", Button{ act: twice }.press_free())
+    println!("{}", generic<i32>(twice, 10))
+    {
+        let act = twice
+        println!("{}", act(10))
+        let inner = fn(act: fn(i32) -> i32) -> i32 { return act(1) }
+        println!("{}", inner(act))
+        println!("{}", call_it(fn(n) { return act(n) }))
+    }
+    println!("{}", act(10))
+}
+
+fn call_it(f: view fn(i32) -> i32) -> i32 {
+    return f(4)
+}

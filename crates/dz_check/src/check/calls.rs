@@ -496,8 +496,22 @@ impl Body<'_, '_> {
             }
         }
 
+        // A local, a parameter or a field that holds a function hides the module's function, type
+        // or builtin of its name in a call too (spec §7.1). One that holds anything else hides none:
+        // `total += total(xs)` calls the function.
+        let hidden = |p: &Path| {
+            p.segments.len() == 1
+                && self.local(&p.segments[0].name.name).is_some_and(|l| match l.ty.peeled_refs() {
+                    Ty::Optional(t) => matches!(t.peeled_refs(), Ty::Fn { .. }),
+                    t => matches!(t, Ty::Fn { .. }),
+                })
+        };
+        let named = match &callee.kind {
+            ExprKind::Path(p) if !hidden(p) => Some(p),
+            _ => None,
+        };
         // A constructor call: `Buffer(8)`, or `Buffer<f32>(8)` for a generic struct.
-        if let ExprKind::Path(p) = &callee.kind {
+        if let Some(p) = named {
             if let Some(sym) = self.path_symbol(p) {
                 if self.cx.res.symbol(sym).kind == SymbolKind::Struct {
                     let last = p.segments.last().expect("a path has segments");
