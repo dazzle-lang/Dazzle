@@ -1,0 +1,325 @@
+// What a function's last statement makes and nothing names is dropped once where the function
+// ends there, whatever the function returns and whichever branch runs (spec §6.4, T-1090). In a
+// `!-> void` function the end of a branch is the end of the function, and what the branch looked
+// into was kept for ever.
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+union Found {
+    Nothing {}
+    One { it: Loud }
+}
+
+struct Two {
+    pub a: Loud
+    pub b: Loud?
+}
+
+struct Fields {
+    pub only: i32
+}
+
+fn make(name: &str) -> Loud {
+    return Loud{ name: String(name) }
+}
+
+fn maybe(name: &str, there: bool) -> Loud? {
+    if !there {
+        return none
+    }
+    return make(name)
+}
+
+fn found(name: &str, there: bool) -> Found {
+    if !there {
+        return Found::Nothing{}
+    }
+    return Found::One{ it: make(name) }
+}
+
+fn two(there: bool) -> Two {
+    return Two{ a: make("beside"), b: maybe("a part", there) }
+}
+
+fn read(a: &Loud) -> usize {
+    println!("  read {}", a.name)
+    return a.name.len()
+}
+
+fn try_read(a: &Loud, fails: bool) !-> void {
+    if fails {
+        return error("could not read {}", a.name)
+    }
+    read(a)
+}
+
+// The program of GAME-29: the count of an `Rc` never reached zero.
+fn adopt(b: &Rc<Loud>) !-> void {
+    if let &mut h = b.clone() {
+        h.name = String("adopted")
+    }
+}
+
+fn by_reference(there: bool) !-> void {
+    if let &x = maybe("by reference", there) {
+        read(x)
+    } else {
+        println!("  not there")
+    }
+}
+
+fn by_value(there: bool) !-> void {
+    if let x = maybe("by value", there) {
+        read(&x)
+    }
+}
+
+fn of_a_part(there: bool) !-> void {
+    if let &x = two(there).b {
+        read(x)
+    }
+}
+
+fn through_an_or(there: bool) !-> void {
+    if let &x = maybe("first", there) or maybe("second", true) {
+        read(x)
+    }
+}
+
+fn of_a_switch(there: bool) !-> void {
+    switch found("in a union", there) {
+        case One(&o) {
+            read(&o.it)
+        }
+        case Nothing {
+            println!("  nothing")
+        }
+    }
+}
+
+fn of_a_list() !-> void {
+    let mut xs = List<Loud>()
+    xs.push(make("last of the list"))
+    if let &x = xs.pop() {
+        read(x)
+    }
+}
+
+fn an_empty_branch() !-> void {
+    if let &_x = maybe("looked into by nothing", true) {}
+}
+
+fn in_a_block() !-> void {
+    let _held = make("held by the function")
+    {
+        let _inner = make("held by the block")
+        if let &x = maybe("in a block", true) {
+            read(x)
+        }
+    }
+}
+
+fn one_in_another() !-> void {
+    if let &x = maybe("outer", true) {
+        switch found("inner", true) {
+            case One(&o) {
+                read(x)
+                if read(&make("asked")) > 0 {
+                    read(&o.it)
+                }
+            }
+            default {}
+        }
+    }
+}
+
+fn in_a_zone() !-> void {
+    #profile("zone") {
+        if let &x = maybe("in a zone", true) {
+            read(x)
+        }
+    }
+}
+
+fn for_a_field() !-> void {
+    #for f in Fields::fields {
+        if let &x = maybe("for a field", true) {
+            println!("  {}", f.name())
+            read(x)
+        }
+    }
+}
+
+fn after_an_or(fails: bool) !-> void {
+    if let &x = maybe("around an or", true) {
+        try_read(x, fails) or return
+    }
+}
+
+fn an_ignored_failure() !-> void {
+    if let &x = maybe("around an ignored failure", true) {
+        try_read(x, true) or ignore
+    }
+}
+
+// What is lent to a call with `&` written ends with the block around it. It was kept to the end
+// of the function, and a branch that left without making it dropped what was never there.
+fn lent_to_a_call(way: i32) !-> void {
+    let _held = make("held beside a lent one")
+    if way < 2 {
+        {
+            let _inner = make("the inner")
+            try_read(&make("lent"), way == 0) or {
+                ignore
+                println!("  handled")
+                return error("left")
+            }
+        }
+    } else if let &x = maybe("looked into", way == 2) {
+        read(x)
+        try_read(&make("lent in a branch"), true) or {
+            ignore
+            println!("  handled too")
+            return error("left too")
+        }
+    }
+}
+
+fn a_value_nobody_takes() !-> void {
+    if let &x = maybe("around a value", true) {
+        read(x)
+        make("a value nobody takes")
+    }
+}
+
+fn a_failure(there: bool) !-> void {
+    if let &x = maybe("told of", there) {
+        return error("found {}", x.name)
+    }
+}
+
+fn a_number(there: bool) !-> usize {
+    if let &x = maybe("measured", there) {
+        return read(x)
+    } else {
+        return error("nothing to measure")
+    }
+}
+
+fn an_optional(there: bool) -> usize? {
+    if let &x = maybe("measured, or none", there) {
+        return read(x)
+    } else {
+        return none
+    }
+}
+
+fn plain(there: bool) {
+    if let &x = maybe("in a function that cannot fail", there) {
+        read(x)
+    }
+}
+
+struct Room {
+    pub kept: i32
+
+    pub fn enter(&mut self) !-> void {
+        if let &x = maybe("in a method", true) {
+            kept += 1
+            read(x)
+        }
+    }
+}
+
+fn generic<T: Clone>(_like: &T) !-> void {
+    if let &x = maybe("in a generic function", true) {
+        read(x)
+    }
+}
+
+fn in_a_loop() !-> void {
+    for i in 0..2 {
+        if let &x = maybe("in a loop", i == 0) {
+            read(x)
+        }
+    }
+}
+
+fn in_a_defer() !-> void {
+    defer {
+        if let &x = maybe("in a defer", true) {
+            read(x)
+        }
+    }
+    println!("  before the defer")
+}
+
+fn in_a_pass() !-> void {
+    parallel for _ in 0..1 {
+        if let &x = maybe("in a pass", true) {
+            read(x)
+        }
+    }
+}
+
+fn main() {
+    println!("adopt")
+    {
+        let b = Rc<Loud>(make("given away"))
+        adopt(&b) or ignore
+        println!("  counted {}", b.count())
+    }
+    for there in [true, false] {
+        println!("there: {}", there)
+        by_reference(there) or ignore
+        by_value(there) or ignore
+        of_a_part(there) or ignore
+        through_an_or(there) or ignore
+        of_a_switch(there) or ignore
+        after_an_or(there) or { e ->
+            println!("  {}", e.message)
+        }
+        a_failure(there) or { e ->
+            println!("  {}", e.message)
+        }
+        println!("  {}", a_number(there) or 0)
+        println!("  {}", an_optional(there) or 0)
+        plain(there)
+    }
+    println!("once each")
+    of_a_list() or ignore
+    an_empty_branch() or ignore
+    in_a_block() or ignore
+    one_in_another() or ignore
+    in_a_zone() or ignore
+    for_a_field() or ignore
+    an_ignored_failure() or ignore
+    for way in 0..4 {
+        println!("way {}", way)
+        lent_to_a_call(way) or { e ->
+            println!("  {}", e.message)
+        }
+    }
+    a_value_nobody_takes() or ignore
+    let mut room = Room{ kept: 0 }
+    room.enter() or ignore
+    generic(&room.kept) or ignore
+    in_a_loop() or ignore
+    in_a_defer() or ignore
+    in_a_pass() or ignore
+    let closure = fn(there: bool) !-> void {
+        if let &x = maybe("in a closure", there) {
+            read(x)
+        }
+    }
+    closure(true) or ignore
+    println!("done")
+}

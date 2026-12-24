@@ -99,7 +99,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if !matches!(self.ty(*e), Ty::Never) {
                         let void = matches!(self.ty(*e), Ty::Void);
                         self.line_of(self.body.stmt(s).span);
-                        self.value_into(*e, dest.clone());
+                        if matches!(dest, Dest::Return) {
+                            // A statement of this block, whose `&make()` ends with it, not with
+                            // a block around it (T-1090). A block that is a value lends what
+                            // its last expression makes to the statement around.
+                            self.of_a_statement(|l| l.value_into(*e, Dest::Return));
+                        } else {
+                            self.value_into(*e, dest.clone());
+                        }
                         self.flush_stmt_drops();
                         // A `void` body's last expression that does not return itself, as
                         // `f() or return` does not when `f` succeeds: the body ends here.
@@ -126,9 +133,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             && self.body.fallible
             && matches!(self.body.ret, Ty::Void)
         {
-            self.drop_scopes_from(0);
-            let ok = self.ok_result();
-            self.push(Stmt::Return(Some(ok)));
+            // Drops the temporaries of the statement this block is a branch of too: where the
+            // function goes on, they end after the branches, and here it does not (T-1090).
+            self.finish_return();
         } else if matches!(dest, Dest::Return)
             && !self.ends_in_jump()
             && !matches!(self.body.ret, Ty::Void)

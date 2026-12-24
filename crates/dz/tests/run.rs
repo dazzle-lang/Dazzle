@@ -1041,6 +1041,7 @@ const WARNING_CLEAN: &[&str] = &[
     "views_in_containers",
     "staying_across_modules",
     "fallible_returns",
+    "last_statement_drops",
 ];
 
 /// The C compilers the warning checks use: every one of clang and gcc present.

@@ -5051,3 +5051,10 @@ in a branch this build leaves out is not "never used": the branches `cfg::strip`
 read for the key only when a warning is about to be given. And a callback without `#[main_thread]` is told of
 `same_thread` where its module imports C, as one with it was already. GAME-55, found since, went with it: an
 empty Emscripten cache, whose headers `emcc --cflags` names before they exist, and a failed CMake step.
+
+## What a function's last statement holds (T-1090; 2026-12-24)
+
+A `!-> void` body's end is inside the last statement's branches, and that one way out was written apart from the
+others: it dropped the scopes and not the temporaries around them, so `if let &mut h = rc.clone()` leaked. All
+the ways out go through `finish_return` now. The fuzzer had not met it, since every function it writes ends in
+a `return` of a value; a script that puts each construct last in each kind of function found it at once.

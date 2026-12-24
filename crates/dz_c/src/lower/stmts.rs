@@ -4,16 +4,21 @@ use super::*;
 
 impl<'g, 'a> Lower<'g, 'a> {
     pub(super) fn stmt(&mut self, id: StmtId) {
+        self.of_a_statement(|l| l.stmt_inner(id));
+        self.parallel_result_taken(id);
+    }
+
+    /// Lowers what `f` does as one statement of the innermost block.
+    pub(super) fn of_a_statement(&mut self, f: impl FnOnce(&mut Self)) {
         // Where this statement's own work goes, for a value a branch of it makes that lives
         // to the end of the block (`held`).
         let outer = (self.stmt_out_depth, self.stmt_scope_depth);
         self.stmt_out_depth = self.out.len();
         self.stmt_scope_depth = self.scopes.len();
         let in_cond = std::mem::take(&mut self.in_while_cond);
-        self.stmt_inner(id);
+        f(self);
         self.in_while_cond = in_cond;
         (self.stmt_out_depth, self.stmt_scope_depth) = outer;
-        self.parallel_result_taken(id);
     }
 
     /// Once the `let` after a `parallel` block has moved a call's result out of the local

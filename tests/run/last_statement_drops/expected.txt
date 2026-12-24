@@ -1,0 +1,94 @@
+adopt
+  counted 1
+  drop adopted
+there: true
+  read by reference
+  drop by reference
+  read by value
+  drop by value
+  read a part
+  drop a part
+  drop beside
+  read first
+  drop first
+  read in a union
+  drop in a union
+  drop around an or
+  could not read around an or
+  drop told of
+  found told of
+  read measured
+  drop measured
+  8
+  read measured, or none
+  drop measured, or none
+  17
+  read in a function that cannot fail
+  drop in a function that cannot fail
+there: false
+  not there
+  drop beside
+  read second
+  drop second
+  nothing
+  read around an or
+  drop around an or
+  0
+  0
+once each
+  read last of the list
+  drop last of the list
+  drop looked into by nothing
+  read in a block
+  drop in a block
+  drop held by the block
+  drop held by the function
+  read outer
+  read asked
+  read inner
+  drop inner
+  drop outer
+  drop asked
+  read in a zone
+  drop in a zone
+  only
+  read for a field
+  drop for a field
+  drop around an ignored failure
+way 0
+  handled
+  drop lent
+  drop the inner
+  drop held beside a lent one
+  left
+way 1
+  read lent
+  drop lent
+  drop the inner
+  drop held beside a lent one
+way 2
+  read looked into
+  handled too
+  drop looked into
+  drop lent in a branch
+  drop held beside a lent one
+  left too
+way 3
+  drop held beside a lent one
+  read around a value
+  drop a value nobody takes
+  drop around a value
+  read in a method
+  drop in a method
+  read in a generic function
+  drop in a generic function
+  read in a loop
+  drop in a loop
+  before the defer
+  read in a defer
+  drop in a defer
+  read in a pass
+  drop in a pass
+  read in a closure
+  drop in a closure
+done

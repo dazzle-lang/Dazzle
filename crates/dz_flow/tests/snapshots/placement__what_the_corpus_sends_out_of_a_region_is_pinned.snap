@@ -428,6 +428,11 @@ tests/run/kept_out_of_sight
   src/main.dz:357:26 mk  heap: passed to `post`
   src/main.dz:364:18 start  heap: near a value whose `drop` takes what it holds
   src/main.dz:364:27 mk  heap: passed to `start`
+tests/run/last_statement_drops
+  src/main.dz:67:18 String  heap: assigned to `h.name`, which is not a local of this body nor a field of one
+  src/main.dz:80:16 maybe  heap: taken out by `if let`
+  src/main.dz:276:17 Rc<Loud>  heap: a `Weak` can outlive the scope
+  src/main.dz:276:26 make  heap: passed to `Rc<Loud>`
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
@@ -901,4 +906,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-302 programs, 43 importing C++ or fetching with git left out
+303 programs, 43 importing C++ or fetching with git left out
