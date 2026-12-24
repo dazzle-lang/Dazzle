@@ -1897,9 +1897,10 @@ pub(crate) fn cmake_compilers(
 }
 
 /// Why the bundled TCC cannot build this project's libraries, if it cannot: one built by its own
-/// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link. On
-/// Windows a C++ header alone too: the wrappers over it are C++, whose objects no linker there
-/// takes beside TCC's (T-0898).
+/// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link. A C++
+/// header alone too: the wrappers over it are C++, and what links them, the system's, has not the
+/// helpers TCC's objects call, `__atomic_load_4` and the like (T-0998), or on Windows cannot read
+/// those objects at all (T-0898).
 fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
     for (_, lib) in ws.cpp_libs() {
         let name = &lib.name;
@@ -1914,7 +1915,7 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
             return Some(format!("`{name}` is compiled as Objective-C"));
         }
     }
-    if let Some(m) = cpp_header(ws).filter(|_| cfg!(windows)) {
+    if let Some(m) = cpp_header(ws) {
         return Some(format!("`{}` is a C++ header", m.name));
     }
     if !ws.link_inputs().frameworks.is_empty() {

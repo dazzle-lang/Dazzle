@@ -134,8 +134,10 @@ fn needs_cmake(dir: &Path) -> bool {
 /// row's TCC step failed on it (T-0755).
 fn beyond_tcc(dir: &Path) -> bool {
     let cpp = |l: &str| {
-        l.trim_start().starts_with("sources")
-            && [".cpp", ".cc", ".cxx"].iter().any(|ext| l.contains(&format!("{ext}\"")))
+        let l = l.trim_start();
+        let any = |exts: &[&str]| exts.iter().any(|ext| l.contains(&format!("{ext}\"")));
+        l.starts_with("sources") && any(&[".cpp", ".cc", ".cxx"])
+            || l.starts_with("import") && any(&[".hpp"])
     };
     needs_cmake(dir) || manifests(dir).iter().any(|t| t.lines().any(cpp))
 }
@@ -7912,6 +7914,8 @@ fn mingw_gives_way_for_a_value_aligned_past_16() {
             .args(args)
             .env_remove("DZ_CC")
             .env_remove("DZ_CXX")
+            // CI's `/WX` is for the compiler it names.
+            .env_remove("DZ_CFLAGS")
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
