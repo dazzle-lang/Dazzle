@@ -1,6 +1,6 @@
 //! Builds the documents `dz doc` and `dz examples` print into the binary (T-0249), so what
 //! `dz` says always matches the `dz` that says it: the primer, the specification, the
-//! decisions and the examples' sources.
+//! decisions and the examples' sources. And the commit it is built from, for `dz --version`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,31 @@ fn main() {
     table.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("embedded.rs");
     std::fs::write(out, table).unwrap();
+    if let Some(commit) = commit(&root) {
+        println!("cargo:rustc-env=DZ_COMMIT={commit}");
+    }
+}
+
+/// The first seven digits of the commit `root` is a checkout of. `None` without git, or for
+/// sources that are not a checkout, whose folder may be inside another project's. Always seven,
+/// where git's own short form is as long as the repository it is asked in needs, so two builds
+/// of one commit say the same.
+fn commit(root: &Path) -> Option<String> {
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    if !git(&["rev-parse", "--show-prefix"])?.is_empty() {
+        return None;
+    }
+    // Written at each commit and each switch to another; a worktree has its own.
+    for file in ["HEAD", "logs/HEAD"] {
+        let path = root.join(git(&["rev-parse", "--git-path", file])?);
+        if path.exists() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    git(&["rev-parse", "HEAD"])?.get(..7).map(str::to_owned)
 }
 
 /// Every source file under `folder`, in name order, and a rerun when any of them, or a

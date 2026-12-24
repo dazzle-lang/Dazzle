@@ -87,6 +87,25 @@ fn a_source_file_is_not_a_project() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A build that is not a release names its commit (T-1009), where there is one to name: seven
+/// digits, whatever the repository. The tests are built with it, from the same sources.
+#[test]
+fn the_version_names_the_commit() {
+    let out = dz(&["--version"], &std::env::temp_dir());
+    let said = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let version = said.strip_prefix("dz ").unwrap_or_else(|| panic!("{said}"));
+    if option_env!("DZ_RELEASE").is_some() {
+        return;
+    }
+    match version.split_once('+') {
+        Some((version, commit)) => {
+            assert_eq!(version, env!("CARGO_PKG_VERSION"));
+            assert!(commit.len() == 7 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{said}");
+        }
+        None => assert_eq!(version, env!("CARGO_PKG_VERSION")),
+    }
+}
+
 #[test]
 fn explain_takes_several_codes() {
     let here = Path::new(".");
