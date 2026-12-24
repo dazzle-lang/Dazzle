@@ -1462,3 +1462,18 @@ fn a_type_query_called_is_told_it_is_a_value() {
         assert_eq!(fixed(&format!("query_fixed_{i}"), &program(wrote)), program(meant));
     }
 }
+
+/// A struct literal in a condition is told of its parentheses, which `dz fix` writes (spec §20,
+/// T-1101).
+#[test]
+fn a_struct_literal_in_a_condition_is_given_parentheses() {
+    let program = |v: &str| {
+        format!(
+            "struct V {{\n    pub x: i32\n\n    pub fn big(&self) -> bool {{\n        return x > 1\n    }}\n}}\n\nfn \
+             main() {{\n    if {v}.big() {{\n        println!(\"big\")\n    }}\n}}\n"
+        )
+    };
+    let s = said("literal_in_if", &program("V{ x: 2 }"));
+    assert!(s.contains("needs parentheses"), "{s}");
+    assert_eq!(fixed("literal_in_if_fixed", &program("V{ x: 2 }")), program("(V{ x: 2 })"));
+}

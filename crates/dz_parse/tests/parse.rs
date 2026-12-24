@@ -339,6 +339,26 @@ fn braces_after_a_condition_start_a_block_not_a_struct_literal() {
     assert!(p2.dump.contains("struct-lit Vec3"), "{}", p2.dump);
 }
 
+/// `if V{ x: 2 }.big() { … }`: one error, and the literal read as one, so what follows it parses
+/// (spec §20, T-1101). A block whose first statement is a labelled loop is still a block.
+#[test]
+fn a_struct_literal_in_a_head_is_one_error() {
+    for head in [
+        "if V{ x: 2 }.big()",
+        "while V{\n x: 0,\n y: 1 }.big()",
+        "if a == .V{ x: 1 }",
+        "for i in lib::V{ x: 0 }.all()",
+        "switch V<i32>{ x: 0 }.kind()",
+    ] {
+        let body = if head.starts_with("switch") { "default { a() }" } else { "a()" };
+        let p =
+            parse_str(&format!("fn f() {{\n    {head} {{\n        {body}\n    }}\n    b()\n}}"));
+        assert_eq!(p.codes, ["DZ0201"], "{head}: {}", p.dump);
+    }
+    let p = parse_str("fn f() { if ready { outer: loop { break outer } } }");
+    assert!(p.codes.is_empty(), "{:?}", p.codes);
+}
+
 // --- recovery ------------------------------------------------------------
 
 #[test]

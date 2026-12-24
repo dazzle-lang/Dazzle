@@ -646,6 +646,14 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// [`Parser::fix_last`] for a report made before what it replaces was read: `reports` is how
+    /// many there were with it, and one made since is about something in there.
+    pub(crate) fn fix_after(&mut self, reports: usize, title: &str, span: Span, text: &str) {
+        if self.diags.len() == reports {
+            self.fix_last(title, span, text);
+        }
+    }
+
     /// Describe the current token for an error message.
     pub(crate) fn describe_current(&self) -> String {
         let t = self.peek_token();

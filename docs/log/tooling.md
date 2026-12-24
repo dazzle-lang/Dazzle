@@ -5034,3 +5034,7 @@ user's to say.
 **A type's queries** (T-1100) were read only of a path of two segments, so `c::Event::size` was taken for a value
 the type did not have. Every type answers them (§5.5), however it is named. Called, `P::size()`, they are told to
 be values, and `dz fix` takes the brackets away.
+
+**A struct literal in a condition** (T-1101) gave an error at its first `:` and one at the block after it. A `{`
+followed by `name:` can only be a literal, but for a labelled loop, so the parser says so once, reads it as one
+and goes on. `V{}` and `V{ 1, 2 }` could be blocks, and are read as before.

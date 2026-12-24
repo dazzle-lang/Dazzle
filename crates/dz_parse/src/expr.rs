@@ -707,6 +707,8 @@ impl<'a> Parser<'a> {
                 let name = self.parse_ident_or_error();
                 let init = if self.at(TokenKind::LBrace) && self.no_struct_literal == 0 {
                     Some(self.parse_struct_lit_body())
+                } else if self.at_literal_in_a_head() {
+                    Some(self.parse_literal_in_a_head(start))
                 } else {
                     None
                 };
@@ -796,6 +798,9 @@ impl<'a> Parser<'a> {
                 if self.at(TokenKind::LBrace) && self.no_struct_literal == 0 {
                     let fields = self.parse_struct_lit_body();
                     ExprKind::StructLit { path, fields }
+                } else if self.at_literal_in_a_head() {
+                    let fields = self.parse_literal_in_a_head(start);
+                    ExprKind::StructLit { path, fields }
                 } else {
                     ExprKind::Path(path)
                 }
@@ -825,6 +830,46 @@ impl<'a> Parser<'a> {
             }
         };
         Expr { span: self.span_from(start), kind }
+    }
+
+    /// At a `{` in the head of an `if`, `while`, `for` or `switch` that can only begin a struct
+    /// literal? No statement starts `name:` but a loop with a label.
+    fn at_literal_in_a_head(&self) -> bool {
+        if !self.at(TokenKind::LBrace) || self.no_struct_literal == 0 {
+            return false;
+        }
+        let mut n = 1;
+        while self.peek_at(n) == TokenKind::Terminator {
+            n += 1;
+        }
+        self.peek_at(n) == TokenKind::Ident
+            && self.peek_at(n + 1) == TokenKind::Colon
+            && !matches!(
+                self.peek_at(n + 2),
+                TokenKind::While | TokenKind::Loop | TokenKind::For | TokenKind::Parallel
+            )
+    }
+
+    /// The literal begun at `start`, said once to need parentheses and read as what it is, so
+    /// the block after it is the head's (spec §20, T-1101).
+    fn parse_literal_in_a_head(&mut self, start: u32) -> Vec<FieldInit> {
+        let brace = self.peek_token().span;
+        let reported = self.report_help(
+            codes::EXPECTED_TOKEN,
+            brace,
+            "a struct literal here needs parentheses around it",
+            "this would begin the block",
+            "after `if`, `while`, `for` and `switch` a `{` begins the block: write \
+             `(V{ x: 1 })`, or name the value with a `let` first (spec §20)",
+        );
+        let reports = self.diags.len();
+        let fields = self.parse_struct_lit_body();
+        if reported {
+            let span = self.span_from(start);
+            let text = format!("({})", self.src.get(span.range()).unwrap_or_default());
+            self.fix_after(reports, "put it in parentheses", span, &text);
+        }
+        fields
     }
 
     fn parse_struct_lit_body(&mut self) -> Vec<FieldInit> {
