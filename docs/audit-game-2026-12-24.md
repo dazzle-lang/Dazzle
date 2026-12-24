@@ -15,6 +15,8 @@ None of them stops the game: each has a way round, named in its entry.
 
 **Second round, the same day**, at `f644b4c6` (spec r367). Every entry from GAME-01 on whose program stands alone was run again: GAME-15 is fixed, the others are as they were. New since then are GAME-28 to GAME-43, most of them from the SDL 3 binding. The worst are [GAME-28](#game-28), where safe code can race, [GAME-29](#game-29), a leak, and [GAME-30](#game-30). Two more were found at `04a41ce` and were already gone at `f644b4c6`, so they have no entry: a temporary made in one branch of an `if` value was dropped though the other branch ran (T-0986), and unsigned C constants from 2^31 on came in with another value (T-0949).
 
+**Third round, 24 December**, still at `f644b4c6`: GAME-44 to GAME-49, all met when one program was built for the desktop and for a browser. The worst is [GAME-44](#game-44).
+
 ## How to use this file
 
 Every entry stands alone. Unless it says otherwise, make a project with `std = { open = true }` and put the program in `src/main.dz`.
@@ -70,6 +72,12 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran |
 | [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran |
 | [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran |
+| [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran |
+| [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran |
+| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran |
+| [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran |
+| [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran |
+| [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met |
 
 ## The entries
 
@@ -237,7 +245,7 @@ fn main() {
 
 **Got.** DZ0201, "expected `case`, found `#`". It is as the spec says: `#if` stands around declarations, fields, methods and statements (§12.10).
 
-**The question.** `#if` can take a variant's fields and a type's methods away, but not the arm that belongs to them, so a command that only the tools have must stay in the player's program.
+**The question.** `#if` can take a variant's fields and a type's methods away, but not the arm that belongs to them, so a command that only the tools have must stay in the program that ships.
 
 **Way round.** The case is always there and calls a function that `#if` chooses.
 
@@ -773,6 +781,61 @@ Two functions `apart` in one module, with other parameters. The first errors are
 ### GAME-43: two attributes
 
 `#[test, main_thread]` is "expected `]` to close the attribute, found `,`". Two lines are meant; a help could say so.
+
+<a id="game-44"></a>
+### GAME-44: folders of a target that is not being built
+
+```toml
+[cpp.libs.maths]
+import = ["math.h"]
+keeps  = []
+
+[cpp.libs.maths.target.web]
+include_dirs = ["only-for-a-page"]
+```
+
+`dz check` on Linux, for Linux: DZ0004, "directory `only-for-a-page` does not exist". Make the empty folder and it passes. The folder holds a library built by Emscripten, so whoever builds only for the desktop has none.
+
+**Why it matters.** The desktop build was red on every machine that had never made a page, and green on the one that had. **Expected.** A target's folders are looked for when that target is built. **Way round.** Empty folders in their place.
+
+<a id="game-45"></a>
+### GAME-45: `same_thread` for one target
+
+```toml
+[cpp.libs.em.target.web]
+import      = ["emscripten.h"]
+same_thread = ["emscripten_set_main_loop_arg"]
+```
+
+DZ0004, "unknown key `same_thread`", also with `--target web`. In `[cpp.libs.em]` it stands for every target, and on Linux the function is in no header. So Emscripten's own loop, which every page needs, cannot be named where it exists. Checked for Linux, the same recipe also gives DZ0003, "imports no header", because its only `import` belongs to the web. **Way round.** A header of our own declares the function again for all targets; nothing then holds that copy against Emscripten's.
+
+<a id="game-46"></a>
+### GAME-46: a C number type without a name
+
+```c
+#include <stddef.h>
+typedef ptrdiff_t how_many;
+static inline int is_even(how_many n) { return n % 2 == 0; }
+```
+
+`sizes::is_even(list.len() as sizes::how_many)` is DZ0301, "module `sizes` has no `how_many`". The parameter is `i64` on Linux and `i32` on the web, so a cast that is right for one does not compile for the other. OpenGL's `GLsizeiptr` is such a type. **Expected.** The name, or one word for "as wide as C has it here". **Way round.** `#if POINTER_32` with both widths.
+
+<a id="game-47"></a>
+### GAME-47: a web release is linked without `-O`
+
+`dz build --release --target web` of a program with one `println!`, Emscripten 7.0.5: 78,759 bytes of js and 55,131 of wasm. With `DZ_LDFLAGS=-O2`: 15,811 and 27,541. Emscripten's linker does work of its own at `-O`, and without it its checks and long names stay in. **To weigh.** In one large program with much arithmetic, `-O2` and `-O3` at the link made it a sixth slower than `-O1` or nothing (4.0 s against 3.4 s in node). So `-O2` is not simply the answer.
+
+<a id="game-48"></a>
+### GAME-48: `madvise` in a page
+
+A list of 200,000 strings, built as in GAME-47 and run in node: the right answer, after "warning: unsupported syscall: __syscall_madvise" four times. The memory gives pages back in a way a page does not have. In a browser the lines fill the console.
+
+<a id="game-49"></a>
+### GAME-49: one program, two targets
+
+- `///` above a top-level `#if` is a syntax error (DZ0202), though what it speaks of is the `pub const` inside.
+- A dependency used only under `#if OS_WEB` is "never used" (DZ0313) on the desktop.
+- A plain function that C calls cannot call a `#[main_thread]` one, not even in `unsafe` (DZ0592). `same_thread` in the recipe is what helps, and the message does not name it.
 
 ## What the game wants from tasks that are open
 
