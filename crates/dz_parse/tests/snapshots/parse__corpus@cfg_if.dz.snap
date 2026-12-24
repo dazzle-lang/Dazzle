@@ -39,6 +39,39 @@ fn main()
         path record
     call
       path record
+fn cases(n: i32) -> i32
+  block
+    switch
+      path n
+      case value
+        int 1
+        block
+          return
+            int 1
+      #if DEBUG
+        case value, value
+          int 2
+          int 3
+          block
+            return
+              int 2
+        #if OS_WINDOWS
+          case value
+            int 4
+            block
+      #else
+        #if RELEASE
+          default
+            block
+              return
+                int 5
+        #else
+      case value
+        int 6
+        block
+      #if SHIPPING
+        default
+          block
 
 === DIAGNOSTICS ===
 (none)

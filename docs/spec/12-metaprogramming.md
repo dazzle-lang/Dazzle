@@ -454,7 +454,7 @@ The forms are told apart by their first tokens, so the parser never has to guess
 | Form | Position | Meaning |
 |---|---|---|
 | `#[name]`, `#[name(...)]` | before a declaration | attribute |
-| `#if`, `#else` | around declarations, members or statements | build-flag conditional (§12.10) |
+| `#if`, `#else` | around declarations, members, statements or a `switch`'s cases | build-flag conditional (§12.10) |
 | `#name …`, `#dep::name …` | declaration position, at module level or in a body, to the end of the line | `decl` macro invocation (§12.5) |
 | `name!(…)`, `name![…]`, `name!{…}`, `dep::name!(…)` | expression or statement position; one bracketed group | `expr` or `stmt` macro invocation (§12.5) |
 | `#file`, `#location`, `#expr_text(…)`, … | expression or default-argument position | intrinsic, a built-in macro (§12.7) |
@@ -711,9 +711,11 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
 }
 ```
 
-- **Where**: around declarations, around a type's fields and methods, and around statements.
-  A statement branch opens no scope: its statements belong to the enclosing block. `#if` is
-  never an expression; a value that depends on a flag is an ordinary `if` on a `const`.
+- **Where**: around declarations, around a type's fields and methods, around statements, and
+  around the cases of a `switch`, its `default` among them. A statement branch opens no scope:
+  its statements belong to the enclosing block. The cases kept are the `switch`'s, and are what
+  must cover the subject (§10.3). `#if` is never an expression; a value that depends on a flag
+  is an ordinary `if` on a `const`.
 - **Conditions** are flags joined by `!`, `&&` and `||`, with parentheses. A flag is on or
   off; nothing is compared.
 - **Only registered flags exist.** An unknown name is an error (DZ0309), never "off", so a

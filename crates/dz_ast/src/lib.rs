@@ -817,7 +817,7 @@ pub enum StmtKind {
 }
 
 /// `#if cond { … } #else #if cond { … } #else { … }` (spec §12.10), over whatever a
-/// branch holds: declarations, members or statements.
+/// branch holds: declarations, members, statements or the cases of a `switch`.
 #[derive(Clone, Debug)]
 pub struct CfgIf<T> {
     pub span: Span,
@@ -1183,6 +1183,20 @@ pub struct SwitchExpr {
     pub subject: Box<Expr>,
     pub arms: Vec<SwitchArm>,
     pub default: Option<Block>,
+    /// `#if`s among the cases, each with how many of `arms` are written before it (spec
+    /// §12.10). The driver puts the cases of the branch it keeps into `arms`, and none is
+    /// left when anything after it reads the tree.
+    pub conditional: Vec<(usize, CfgIf<SwitchCase>)>,
+}
+
+/// What an `#if` among the cases of a `switch` holds.
+#[derive(Clone, Debug)]
+pub enum SwitchCase {
+    Arm(SwitchArm),
+    Default(Block),
+    CfgIf(CfgIf<SwitchCase>),
+    /// Something that is no case, reported where it was parsed.
+    Error,
 }
 
 #[derive(Clone, Debug)]

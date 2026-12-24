@@ -1,0 +1,22 @@
+// expect: DZ0513
+//
+// The cases an `#if` keeps are the ones that must cover the subject (spec §12.10), and what it
+// leaves out is not looked at.
+
+enum Step {
+    Go
+    Stop
+}
+
+fn main() {
+    let s = Step::Go
+    switch s {
+        case Go {}
+        #if DEBUG && !DEBUG {
+            case Stop {}
+            case Nothing {
+                missing()
+            }
+        }
+    }
+}

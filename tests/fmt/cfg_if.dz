@@ -26,3 +26,24 @@ fn main() {
     }
     record()
 }
+
+fn cases(n: i32) -> i32 {
+    return switch n { // on its line
+        // Before the first.
+        #if DEBUG {
+        case 2, 3 { 2 } // after
+            // Above a nested one.
+            #if OS_WINDOWS { case 4 { 4 } }
+            // Last in the branch.
+        }
+          #else #if RELEASE {
+            default { 5 }
+        } #else {
+        }
+        // Above a plain one.
+        case 6 { let k = n
+          k }
+        #if SHIPPING { default { 7 } }
+        // At the end.
+    }
+}

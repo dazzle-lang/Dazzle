@@ -923,6 +923,7 @@ impl<'a> Parser<'a> {
         let subject = self.parse_expr_no_struct();
         let mut arms = Vec::new();
         let mut default = None;
+        let mut conditional = Vec::new();
 
         if self.expect_in(TokenKind::LBrace, "to begin the switch body") {
             loop {
@@ -933,78 +934,93 @@ impl<'a> Parser<'a> {
                 if self.stalled() {
                     continue;
                 }
-                if self.at(TokenKind::Ident) && self.cur_text() == "default" {
-                    self.bump();
-                    default = Some(self.parse_block());
-                    continue;
+                match self.parse_switch_case() {
+                    SwitchCase::Arm(arm) => arms.push(arm),
+                    SwitchCase::Default(body) => default = Some(body),
+                    SwitchCase::CfgIf(c) => conditional.push((arms.len(), c)),
+                    SwitchCase::Error => {}
                 }
-                if !self.at(TokenKind::Case) {
-                    let span = self.peek_token().span;
-                    let found = self.describe_current();
-                    self.error_help(
-                        codes::EXPECTED_TOKEN,
-                        span,
-                        format!("expected `case`, found {found}"),
-                        "expected a `case` arm",
-                        "arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`",
-                    );
-                    self.recover_to_statement_end();
-                    continue;
-                }
-                let a_start = self.start();
-                self.bump(); // `case`
-                let mut patterns = Vec::new();
-                loop {
-                    // `Name`, `Name(x)`: a variant, or a constant's name — which one is the
-                    // checker's call, since only the subject's type can say (spec §10.3).
-                    // Anything else is a constant expression: `1`, `"idle"`, `-1`, `lib::MAX`.
-                    // `case {` is a missing label, not a block-valued one: take the variant
-                    // path, whose "expected an identifier" points at the right token.
-                    let variant_shaped = self.at(TokenKind::LBrace)
-                        || self.at(TokenKind::Ident)
-                            && matches!(
-                                self.peek_at(1),
-                                TokenKind::Comma | TokenKind::LBrace | TokenKind::LParen
-                            );
-                    if !variant_shaped {
-                        let value = self.parse_expr_no_struct();
-                        patterns.push(CasePat::Value(value));
-                        if !self.eat(TokenKind::Comma) {
-                            break;
-                        }
-                        continue;
-                    }
-                    let p_start = self.start();
-                    let name = self.parse_ident_or_error();
-                    let (binding, mode) = if self.eat(TokenKind::LParen) {
-                        let mode = self.parse_bind_mode();
-                        let b = self.parse_ident();
-                        self.expect_in(TokenKind::RParen, "to close a case binding");
-                        (b, mode)
-                    } else {
-                        (None, BindMode::Value)
-                    };
-                    patterns.push(CasePat::Variant(VariantPat {
-                        span: self.span_from(p_start),
-                        name,
-                        binding,
-                        mode,
-                    }));
-                    if !self.eat(TokenKind::Comma) {
-                        break;
-                    }
-                }
-                let body = self.parse_block();
-                arms.push(SwitchArm { span: self.span_from(a_start), patterns, body });
             }
             self.expect_in(TokenKind::RBrace, "to close the switch body");
         }
 
         let span = self.span_from(start);
+        let subject = Box::new(subject);
         Expr {
             span,
-            kind: ExprKind::Switch(SwitchExpr { span, subject: Box::new(subject), arms, default }),
+            kind: ExprKind::Switch(SwitchExpr { span, subject, arms, default, conditional }),
         }
+    }
+
+    /// One `case`, the `default`, or an `#if` with cases in its branches (spec §12.10).
+    fn parse_switch_case(&mut self) -> SwitchCase {
+        if self.at_cfg_if() {
+            return SwitchCase::CfgIf(
+                self.parse_cfg_if("a `case`", &mut |p| Some(p.parse_switch_case())),
+            );
+        }
+        if self.at(TokenKind::Ident) && self.cur_text() == "default" {
+            self.bump();
+            return SwitchCase::Default(self.parse_block());
+        }
+        if !self.at(TokenKind::Case) {
+            let span = self.peek_token().span;
+            let found = self.describe_current();
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                format!("expected `case`, found {found}"),
+                "expected a `case` arm",
+                "arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`",
+            );
+            self.recover_to_statement_end();
+            return SwitchCase::Error;
+        }
+        let a_start = self.start();
+        self.bump(); // `case`
+        let mut patterns = Vec::new();
+        loop {
+            // `Name`, `Name(x)`: a variant, or a constant's name — which one is the
+            // checker's call, since only the subject's type can say (spec §10.3).
+            // Anything else is a constant expression: `1`, `"idle"`, `-1`, `lib::MAX`.
+            // `case {` is a missing label, not a block-valued one: take the variant
+            // path, whose "expected an identifier" points at the right token.
+            let variant_shaped = self.at(TokenKind::LBrace)
+                || self.at(TokenKind::Ident)
+                    && matches!(
+                        self.peek_at(1),
+                        TokenKind::Comma | TokenKind::LBrace | TokenKind::LParen
+                    );
+            if !variant_shaped {
+                let value = self.parse_expr_no_struct();
+                patterns.push(CasePat::Value(value));
+                if !self.eat(TokenKind::Comma) {
+                    break;
+                }
+                continue;
+            }
+            let p_start = self.start();
+            let name = self.parse_ident_or_error();
+            let (binding, mode) = if self.eat(TokenKind::LParen) {
+                let mode = self.parse_bind_mode();
+                let b = self.parse_ident();
+                self.expect_in(TokenKind::RParen, "to close a case binding");
+                (b, mode)
+            } else {
+                (None, BindMode::Value)
+            };
+            patterns.push(CasePat::Variant(VariantPat {
+                span: self.span_from(p_start),
+                name,
+                binding,
+                mode,
+            }));
+            if !self.eat(TokenKind::Comma) {
+                break;
+            }
+        }
+        let body = self.parse_block();
+        SwitchCase::Arm(SwitchArm { span: self.span_from(a_start), patterns, body })
     }
 
     /// `fn(a, b: &Enemy) -> bool { … }`, at its `fn` (spec §7.8). A parameter's type and the

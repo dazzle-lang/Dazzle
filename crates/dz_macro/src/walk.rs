@@ -343,6 +343,42 @@ fn cfg_stmts<H: Hooks>(h: &mut H, c: &mut CfgIf<Stmt>) {
     }
 }
 
+fn switch_arm<H: Hooks>(h: &mut H, arm: &mut SwitchArm) {
+    h.open();
+    for p in &mut arm.patterns {
+        match p {
+            CasePat::Variant(v) => {
+                if let Some(b) = &mut v.binding {
+                    h.binder(b);
+                }
+            }
+            CasePat::Value(v) => expr(h, v),
+        }
+    }
+    block(h, &mut arm.body);
+    h.close();
+}
+
+fn cfg_cases<H: Hooks>(h: &mut H, c: &mut CfgIf<SwitchCase>) {
+    cases(h, &mut c.then);
+    match &mut c.otherwise {
+        Some(CfgElse::If(n)) => cfg_cases(h, n),
+        Some(CfgElse::Else { items: xs, .. }) => cases(h, xs),
+        None => {}
+    }
+}
+
+fn cases<H: Hooks>(h: &mut H, xs: &mut [SwitchCase]) {
+    for x in xs {
+        match x {
+            SwitchCase::Arm(arm) => switch_arm(h, arm),
+            SwitchCase::Default(body) => block(h, body),
+            SwitchCase::CfgIf(c) => cfg_cases(h, c),
+            SwitchCase::Error => {}
+        }
+    }
+}
+
 pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
     h.expr(e);
     match &mut e.kind {
@@ -461,22 +497,13 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
         ExprKind::Switch(s) => {
             expr(h, &mut s.subject);
             for arm in &mut s.arms {
-                h.open();
-                for p in &mut arm.patterns {
-                    match p {
-                        CasePat::Variant(v) => {
-                            if let Some(b) = &mut v.binding {
-                                h.binder(b);
-                            }
-                        }
-                        CasePat::Value(v) => expr(h, v),
-                    }
-                }
-                block(h, &mut arm.body);
-                h.close();
+                switch_arm(h, arm);
             }
             if let Some(d) = &mut s.default {
                 block(h, d);
+            }
+            for (_, c) in &mut s.conditional {
+                cfg_cases(h, c);
             }
         }
         ExprKind::Return(Some(v)) => expr(h, v),

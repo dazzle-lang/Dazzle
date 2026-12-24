@@ -1,8 +1,8 @@
 //! `#if FLAG { … } #else #if OTHER { … } #else { … }` — compile-time conditionals (spec
 //! §12.10).
 //!
-//! One parser for all three places a conditional may stand: among declarations, among a
-//! type's members, and among a block's statements. Every branch is parsed whatever the flags
+//! One parser for all the places a conditional may stand: among declarations, among a type's
+//! members, among a block's statements, and among the cases of a `switch`. Every branch is parsed whatever the flags
 //! say, so the formatter and the editor see the whole file; the driver keeps the active one.
 
 use dz_ast::*;

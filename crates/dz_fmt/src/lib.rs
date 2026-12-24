@@ -462,6 +462,84 @@ impl<'a> Printer<'a> {
         }
     }
 
+    /// A comment on its own line before an arm is that arm's, above its `case`. Left for the
+    /// arm's body to place, it went inside the next arm with a body and, before an empty one,
+    /// after the whole `switch`.
+    fn switch_comments(&self, s: &mut String, before: u32) {
+        for c in self.own_line_comments_before(before) {
+            s.push_str(&indent_lines(&c));
+            s.push('\n');
+        }
+    }
+
+    fn switch_arm(&self, s: &mut String, arm: &SwitchArm) {
+        self.switch_comments(s, arm.span.start);
+        let pats: Vec<String> = arm
+            .patterns
+            .iter()
+            .map(|p| match p {
+                CasePat::Variant(VariantPat { name, binding: Some(b), mode, .. }) => {
+                    format!("{}({}{})", name.name, mode.prefix(), b.name)
+                }
+                CasePat::Variant(v) => v.name.name.clone(),
+                CasePat::Value(v) => self.head(v),
+            })
+            .collect();
+        let head = format!("case {}", pats.join(", "));
+        let body = self
+            .compact_arm(&arm.body, head.chars().count())
+            .unwrap_or_else(|| self.render_block(&arm.body));
+        s.push_str(&indent_lines(&format!("{head} {body}")));
+        s.push('\n');
+    }
+
+    fn switch_default(&self, s: &mut String, def: &Block) {
+        // `def` is the block, so a comment above `default` starts before it.
+        self.switch_comments(s, def.span.start);
+        let body = self.compact_arm(def, "default".len()).unwrap_or_else(|| self.render_block(def));
+        s.push_str(&indent_lines(&format!("default {body}")));
+        s.push('\n');
+    }
+
+    /// `#if` among the cases of a `switch`, its branches' cases one level in (spec §12.10).
+    fn switch_cfg(&self, s: &mut String, c: &CfgIf<SwitchCase>) {
+        self.switch_comments(s, c.span.start);
+        let mut out = String::new();
+        let mut next = Some(c);
+        while let Some(c) = next.take() {
+            out.push_str(&format!("#if {} {{\n", dump::cfg_cond_str(&c.cond)));
+            self.switch_branch(&mut out, &c.then, c.then_span);
+            match &c.otherwise {
+                Some(CfgElse::If(n)) => {
+                    out.push_str("} #else ");
+                    next = Some(n);
+                }
+                Some(CfgElse::Else { span, items }) => {
+                    out.push_str("} #else {\n");
+                    self.switch_branch(&mut out, items, *span);
+                    out.push('}');
+                }
+                None => out.push('}'),
+            }
+        }
+        s.push_str(&indent_lines(&out));
+        s.push('\n');
+    }
+
+    fn switch_branch(&self, s: &mut String, items: &[SwitchCase], span: Span) {
+        for x in items {
+            match x {
+                SwitchCase::Arm(arm) => self.switch_arm(s, arm),
+                SwitchCase::Default(def) => self.switch_default(s, def),
+                SwitchCase::CfgIf(c) => self.switch_cfg(s, c),
+                // A file with a syntax error is not formatted.
+                SwitchCase::Error => {}
+            }
+        }
+        // A comment written last inside the branch stays inside it.
+        self.switch_comments(s, span.end.saturating_sub(1));
+    }
+
     /// `#if` and its branches, each branch's contents laid out by `each` one level in
     /// (spec §12.10). `between` puts a blank line between two declarations, as at file scope.
     fn cfg_if<T>(&mut self, c: &CfgIf<T>, between: bool, each: &mut dyn FnMut(&mut Self, &T)) {
@@ -1347,54 +1425,29 @@ impl<'a> Printer<'a> {
                 // Not one after the whole of a `switch` written on one line.
                 let first = sw.arms.first().map(|a| a.span.start);
                 let first = first.or(sw.default.as_ref().map(|d| d.span.start));
+                let cfg = sw.conditional.first().map(|(_, c)| c.span.start);
+                let first = first.into_iter().chain(cfg).min();
                 if self.next_comment().is_some_and(|c| c.span.start < first.unwrap_or(e.span.end)) {
                     s.push_str(
                         &self.take_trailing_comment(sw.subject.span.end).unwrap_or_default(),
                     );
                 }
                 s.push('\n');
-                // A comment on its own line before an arm is that arm's, above its `case`.
-                // Left for the arm's body to place, it went inside the next arm with a body
-                // and, before an empty one, after the whole `switch`.
-                let comments_before = |s: &mut String, offset: u32| {
-                    for c in self.own_line_comments_before(offset) {
-                        s.push_str(&indent_lines(&c));
-                        s.push('\n');
+                let mut conditional = sw.conditional.iter().peekable();
+                for (i, arm) in sw.arms.iter().enumerate() {
+                    while let Some((_, c)) = conditional.next_if(|(at, _)| *at <= i) {
+                        self.switch_cfg(&mut s, c);
                     }
-                };
-                for arm in &sw.arms {
-                    comments_before(&mut s, arm.span.start);
-                    let pats: Vec<String> = arm
-                        .patterns
-                        .iter()
-                        .map(|p| match p {
-                            CasePat::Variant(VariantPat {
-                                name, binding: Some(b), mode, ..
-                            }) => {
-                                format!("{}({}{})", name.name, mode.prefix(), b.name)
-                            }
-                            CasePat::Variant(v) => v.name.name.clone(),
-                            CasePat::Value(v) => self.head(v),
-                        })
-                        .collect();
-                    let head = format!("case {}", pats.join(", "));
-                    let body = self
-                        .compact_arm(&arm.body, head.chars().count())
-                        .unwrap_or_else(|| self.render_block(&arm.body));
-                    s.push_str(&indent_lines(&format!("{head} {body}")));
-                    s.push('\n');
+                    self.switch_arm(&mut s, arm);
+                }
+                for (_, c) in conditional {
+                    self.switch_cfg(&mut s, c);
                 }
                 if let Some(def) = &sw.default {
-                    // `def` is the block, so a comment above `default` starts before it.
-                    comments_before(&mut s, def.span.start);
-                    let body = self
-                        .compact_arm(def, "default".len())
-                        .unwrap_or_else(|| self.render_block(def));
-                    s.push_str(&indent_lines(&format!("default {body}")));
-                    s.push('\n');
+                    self.switch_default(&mut s, def);
                 }
                 // After the last arm, before the `}`.
-                comments_before(&mut s, e.span.end);
+                self.switch_comments(&mut s, e.span.end);
                 s.push('}');
                 s
             }

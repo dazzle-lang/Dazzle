@@ -112,6 +112,9 @@ fn expr_blocks(e: &Expr, add: &mut impl FnMut(&Block)) {
             if let Some(d) = &sw.default {
                 add(d);
             }
+            for (_, c) in &sw.conditional {
+                case_blocks(c, add);
+            }
         }
         ExprKind::Or { clause, .. } => {
             if let OrClause::Block { body, .. } = clause.as_ref() {
@@ -119,6 +122,26 @@ fn expr_blocks(e: &Expr, add: &mut impl FnMut(&Block)) {
             }
         }
         _ => {}
+    }
+}
+
+/// The bodies of the cases an `#if` in a `switch` holds.
+fn case_blocks(c: &CfgIf<SwitchCase>, add: &mut dyn FnMut(&Block)) {
+    let each = |xs: &[SwitchCase], add: &mut dyn FnMut(&Block)| {
+        for x in xs {
+            match x {
+                SwitchCase::Arm(arm) => add(&arm.body),
+                SwitchCase::Default(body) => add(body),
+                SwitchCase::CfgIf(c) => case_blocks(c, add),
+                SwitchCase::Error => {}
+            }
+        }
+    };
+    each(&c.then, add);
+    match &c.otherwise {
+        Some(CfgElse::If(n)) => case_blocks(n, add),
+        Some(CfgElse::Else { items, .. }) => each(items, add),
+        None => {}
     }
 }
 

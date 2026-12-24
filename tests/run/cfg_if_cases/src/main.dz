@@ -1,0 +1,101 @@
+// `#if` among the cases of a `switch` (spec §12.10, T-1035): only the cases of the branch kept
+// are the switch's, so what is left out may name what does not exist, and the ones kept are
+// held to covering the subject.
+
+enum Event {
+    Key
+    Quit
+    Log
+}
+
+union Shape {
+    Dot {}
+    Box { w: i32 }
+}
+
+fn name(e: Event) -> const &str {
+    return switch e {
+        case Key { "key" }
+        #if LOGGED {
+            case Log { "log" }
+        } #else {
+            case NotThere { "nothing by this name" }
+        }
+        case Quit { "quit" }
+    }
+}
+
+fn area(s: &Shape) -> i32 {
+    switch s {
+        #if MISSING {
+            case Lost(&l) {
+                return l.not_a_field
+            }
+        } #else #if LOGGED {
+            // Both of them, and one of its own in a nested one.
+            case Dot {
+                return 0
+            }
+            #if DEBUG || RELEASE || SHIPPING {
+                case Box(&b) {
+                    return b.w * b.w
+                }
+            } #else {
+                default {
+                    return missing()
+                }
+            }
+        } #else {
+            default {
+                return -1
+            }
+        }
+    }
+}
+
+fn number(n: i32) -> i32 {
+    let mut total = 0
+    switch n {
+        case 1 {
+            total += 1
+        }
+        #if LOGGED {
+            case 2, 3 {
+                total += 2
+            }
+            default {
+                total += 100
+            }
+        } #else {
+            default {}
+        }
+    }
+    return total
+}
+
+macro pick -> expr {
+    pattern { ( $e: expr ) }
+    expand {
+        switch $e {
+            #if LOGGED {
+                case 5 {
+                    let x = 50
+                    x
+                }
+            } #else {
+                case 5 {
+                    let x = 51
+                    x
+                }
+            }
+            default { 0 }
+        }
+    }
+}
+
+fn main() {
+    println!("{} {} {}", name(.Key), name(.Quit), name(.Log))
+    println!("{} {}", area(&.Dot{}), area(&.Box{ w: 4 }))
+    println!("{} {} {}", number(1), number(3), number(9))
+    println!("{} {}", pick!(5), pick!(6))
+}

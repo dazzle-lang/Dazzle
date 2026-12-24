@@ -1,0 +1,13 @@
+[module]
+name    = "cfg_if_cases"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+
+[flags]
+LOGGED = true
+MISSING = false

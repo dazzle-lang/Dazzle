@@ -363,6 +363,43 @@ impl<'a> Dumper<'a> {
         }
     }
 
+    fn switch_case(&mut self, c: &SwitchCase) {
+        match c {
+            SwitchCase::Arm(arm) => self.switch_arm(arm),
+            SwitchCase::Default(def) => self.switch_default(def),
+            SwitchCase::CfgIf(c) => self.cfg_if(c, &mut |d, x| d.switch_case(x)),
+            SwitchCase::Error => self.line(format_args!("<error>")),
+        }
+    }
+
+    fn switch_arm(&mut self, arm: &SwitchArm) {
+        let pats: Vec<String> = arm
+            .patterns
+            .iter()
+            .map(|p| match p {
+                CasePat::Variant(VariantPat { name, binding: Some(b), mode, .. }) => {
+                    format!("{}({}{})", name.name, mode.prefix(), b.name)
+                }
+                CasePat::Variant(v) => v.name.name.clone(),
+                CasePat::Value(_) => "value".to_owned(),
+            })
+            .collect();
+        self.line(format_args!("case {}", pats.join(", ")));
+        self.nest(|d| {
+            for p in &arm.patterns {
+                if let CasePat::Value(v) = p {
+                    d.expr(v);
+                }
+            }
+            d.block(&arm.body)
+        });
+    }
+
+    fn switch_default(&mut self, def: &Block) {
+        self.line(format_args!("default"));
+        self.nest(|d| d.block(def));
+    }
+
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::CfgIf(c) => self.cfg_if(c, &mut |d, x| d.stmt(x)),
@@ -593,36 +630,18 @@ impl<'a> Dumper<'a> {
                 self.line(format_args!("switch"));
                 self.nest(|d| {
                     d.expr(&s.subject);
-                    for arm in &s.arms {
-                        let pats: Vec<String> = arm
-                            .patterns
-                            .iter()
-                            .map(|p| match p {
-                                CasePat::Variant(VariantPat {
-                                    name,
-                                    binding: Some(b),
-                                    mode,
-                                    ..
-                                }) => {
-                                    format!("{}({}{})", name.name, mode.prefix(), b.name)
-                                }
-                                CasePat::Variant(v) => v.name.name.clone(),
-                                CasePat::Value(_) => "value".to_owned(),
-                            })
-                            .collect();
-                        d.line(format_args!("case {}", pats.join(", ")));
-                        d.nest(|d| {
-                            for p in &arm.patterns {
-                                if let CasePat::Value(v) = p {
-                                    d.expr(v);
-                                }
-                            }
-                            d.block(&arm.body)
-                        });
+                    let mut conditional = s.conditional.iter().peekable();
+                    for (i, arm) in s.arms.iter().enumerate() {
+                        while let Some((_, c)) = conditional.next_if(|(at, _)| *at <= i) {
+                            d.cfg_if(c, &mut |d, x| d.switch_case(x));
+                        }
+                        d.switch_arm(arm);
+                    }
+                    for (_, c) in conditional {
+                        d.cfg_if(c, &mut |d, x| d.switch_case(x));
                     }
                     if let Some(def) = &s.default {
-                        d.line(format_args!("default"));
-                        d.nest(|d| d.block(def));
+                        d.switch_default(def);
                     }
                 });
             }

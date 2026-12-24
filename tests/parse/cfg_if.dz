@@ -26,3 +26,18 @@ fn main() {
     }
     record()
 }
+
+fn cases(n: i32) -> i32 {
+    switch n {
+        case 1 { return 1 }
+        #if DEBUG {
+            case 2, 3 { return 2 }
+            #if OS_WINDOWS { case 4 {} }
+        } #else #if RELEASE {
+            default { return 5 }
+        } #else {
+        }
+        case 6 {}
+        #if SHIPPING { default {} }
+    }
+}

@@ -115,6 +115,14 @@ struct MissingBrace
     block
       return
         bool true
+  fn not_a_case_in_a_cfg_if(n: i32)
+    block
+      switch
+        path n
+        #if DEBUG
+          <error>
+        default
+          block
 
 === DIAGNOSTICS ===
 error[DZ0201]: expected a name, found `{`
@@ -289,8 +297,16 @@ error[DZ0201]: expected a name, found keyword `in`
 118 │     #for in T::fields {}
     │          ^^ expected an identifier here
 
-error[DZ0201]: expected `}` to close the body, found end of file
-    ┌─ tests/parse/errors.dz:124:1
+error[DZ0201]: expected `case`, found keyword `let`
+    ┌─ tests/parse/errors.dz:127:21
     │
-124 │ 
+127 │         #if DEBUG { let x = 1 }
+    │                     ^^^ expected a `case` arm
+    │
+    = help: arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`
+
+error[DZ0201]: expected `}` to close the body, found end of file
+    ┌─ tests/parse/errors.dz:131:1
+    │
+131 │ 
     │ ^ expected `}` here

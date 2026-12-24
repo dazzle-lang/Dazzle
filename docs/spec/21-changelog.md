@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r376 | 2026-12-24 | **`#if` stands around the cases of a `switch`** (§12.10; GAME-07, the user's call, T-1035): `#if TOOLS { case Force(&f) { … } } #else { … }`, nested and with an `#else #if` as elsewhere. The cases of the branch kept are the switch's, and are what must cover the subject. |
 | r375 | 2026-12-24 | **A constructor's type arguments come from the type wanted of it** (§8.1; D-0193, the user's call, T-1034): `static NAMES: List<String> = List()`, `let xs: List<i32> = List()`, `xs = List()`, a field's default, a `return`, an argument. They had to be written, `List<i32>()`, which still works. |
 | r374 | 2026-12-24 | **`a or b` between two optionals is one, and `or` chains** (§9.4, §11.1; GAME-12, the user's call, D-0215, T-1033): `near or seen` is a `T?` where both are, and `near or seen or 0` is a `T`, taking the first that holds a value. `or` reads from the left, where a second one in a row was always `DZ0211`; that is left for a chain whose first `or` has given a value already. |
 | r373 | 2026-12-24 | **`or` with a plain fallback gives a copy of what a lookup finds** (§9.4; D-0189, the user's call, T-1032): `m.get(&1) or 0`, `xs.first() or 0`, `m.get(&k) or "none"`, and `e.health or 7` on a `Box<i32>` or a `^i32`. It was `DZ0523`, and still is for what is not plain data, whose help says to clone. |

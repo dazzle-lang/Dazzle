@@ -379,6 +379,23 @@ impl Stripper<'_> {
         b.stmts = self.stmts(std::mem::take(&mut b.stmts));
     }
 
+    /// The cases the `#if` keeps, put with the ones of the `switch` it is in.
+    fn cases(
+        &mut self,
+        c: CfgIf<SwitchCase>,
+        arms: &mut Vec<SwitchArm>,
+        default: &mut Option<Block>,
+    ) {
+        for case in self.select(c) {
+            match case {
+                SwitchCase::Arm(arm) => arms.push(arm),
+                SwitchCase::Default(body) => *default = Some(body),
+                SwitchCase::CfgIf(c) => self.cases(c, arms, default),
+                SwitchCase::Error => {}
+            }
+        }
+    }
+
     fn stmts(&mut self, stmts: Vec<Stmt>) -> Vec<Stmt> {
         let mut out = Vec::with_capacity(stmts.len());
         for mut s in stmts {
@@ -487,6 +504,12 @@ impl Stripper<'_> {
             }
             ExprKind::Switch(s) => {
                 self.expr(&mut s.subject);
+                // From the last, so that each is put where it was counted to stand.
+                for (at, c) in std::mem::take(&mut s.conditional).into_iter().rev() {
+                    let mut arms = Vec::new();
+                    self.cases(c, &mut arms, &mut s.default);
+                    s.arms.splice(at..at, arms);
+                }
                 for arm in &mut s.arms {
                     for pat in &mut arm.patterns {
                         if let CasePat::Value(v) = pat {
