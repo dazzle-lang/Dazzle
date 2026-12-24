@@ -1135,8 +1135,14 @@ impl Body<'_, '_> {
                         // `return error(...)` is the failure case of a `!->` function
                         // (spec §9.1); its payload is `Never`, so it unifies with any
                         // success type and only the signature has to be checked.
-                        if let Ty::Fallible(_) = &t {
-                            if !self.fallible {
+                        if let Ty::Fallible(inner) = &t {
+                            if self.fallible {
+                                // `return g()`: what `g` gives where it succeeds is what this
+                                // function gives too (T-1092).
+                                if !matches!(**inner, Ty::Never) {
+                                    self.expect(&ret, inner, expr.span);
+                                }
+                            } else {
                                 self.cx.error_help(
                                     codes::TRY_OUTSIDE_FALLIBLE,
                                     expr.span,

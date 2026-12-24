@@ -118,12 +118,15 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// value as this body's success.
     fn return_passed(&mut self, x: Expr, ty: &Ty) {
         let r = self.temp_of(ty, x);
-        let void = matches!(ty, Ty::Fallible(i) if matches!(**i, Ty::Void));
+        let Ty::Fallible(given) = ty else { unreachable!("a call that may fail") };
+        let void = matches!(**given, Ty::Void);
+        let ret = self.body.ret.clone();
         let good = self.nested(|l| {
             if void {
                 l.finish_return();
             } else {
-                l.return_result(r.clone().field("value"), false);
+                let v = l.coerce(r.clone().field("value"), given, &ret);
+                l.return_result(v, false);
             }
         });
         let bad = self.nested(|l| l.return_result(r.clone().field("error"), true));

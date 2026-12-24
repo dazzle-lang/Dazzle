@@ -327,6 +327,10 @@ pub fn load_config(path: &Path) !-> Config {
 }
 ```
 
+**`return g()`, inside a `!->` function, passes on whatever `g` gives**, its failure or its value, as
+`return g() or return` does. The value is held to the function's type as any other is (`DZ0501`): a
+`!-> i32` is not passed on from a `!-> i64`. (T-1092)
+
 Reserving bare `or return` for propagation keeps "I passed this up" and "I threw this away"
 from sharing a spelling. A function that cannot fail, and wants to stop when a call fails,
 writes the discard out:

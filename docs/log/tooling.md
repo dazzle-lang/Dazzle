@@ -5064,3 +5064,8 @@ a `return` of a value; a script that puts each construct last in each kind of fu
 Temporaries and scopes were two lists, and an exit emptied one and then the other. That is right only while no
 scope opens inside a statement that holds a temporary, which every `if let` and `switch` does. A scope records
 how many temporaries it opened over, and the exit walks the two lists as one.
+
+## `return g()` is held to the function's type (T-1092; 2026-12-24)
+
+A failure fits every function that may fail, and the checker let the whole result through on the strength of
+that. The value inside is checked as any returned value is now, and wrapped for a `T?`.

@@ -1,0 +1,53 @@
+// `return g()` passes on what `g` gives, its failure or its value, and the value is held to the
+// function's type as any other is (spec §9.5, T-1092).
+// expect: DZ0501, DZ0501, DZ0501, DZ0501
+
+fn number(n: i32) !-> i32 {
+    if n == 0 {
+        return error("zero")
+    }
+    return n
+}
+
+fn nothing(n: i32) !-> void {
+    number(n) or return
+}
+
+fn a_text(n: i32) !-> String {
+    return number(n)
+}
+
+fn from_nothing(n: i32) !-> String {
+    return nothing(n)
+}
+
+fn to_nothing(n: i32) !-> void {
+    return number(n)
+}
+
+fn wider(n: i32) !-> i64 {
+    return number(n)
+}
+
+// These are passed on: the same type, and a value where one may be absent.
+fn the_same(n: i32) !-> i32 {
+    return number(n)
+}
+
+fn perhaps(n: i32) !-> i32? {
+    return number(n)
+}
+
+fn done(n: i32) !-> void {
+    return nothing(n)
+}
+
+fn main() {
+    a_text(1) or ignore
+    from_nothing(1) or ignore
+    to_nothing(1) or ignore
+    wider(1) or ignore
+    the_same(1) or ignore
+    perhaps(1) or ignore
+    done(1) or ignore
+}

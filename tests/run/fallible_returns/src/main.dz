@@ -59,6 +59,27 @@ fn both(a: i64, b: i64) !-> Tree {
     return t
 }
 
+/// What another call gives, passed on where a value may be absent (T-1092).
+fn perhaps(n: i64) !-> i64? {
+    if n == 0 {
+        return none
+    }
+    return measured(n)
+}
+
+fn measured(n: i64) !-> i64 {
+    let t = chain(n, 4) or return
+    return sum(&t)
+}
+
+fn perhaps_text(n: i64) !-> String? {
+    return text(n)
+}
+
+fn text(n: i64) !-> String {
+    return format!("{} and a text of its own", measured(n) or return)
+}
+
 fn main() {
     let a = chain(4, 0) or Tree::Leaf{ value: -1 }
     println!("chain 4: {}", sum(&a))
@@ -86,4 +107,13 @@ fn main() {
         n += 1
     }
     println!("total: {}", total)
+    for n in [0 as i64, 2, 5] {
+        let found = perhaps(n) or { e ->
+            println!("perhaps {}: {}", n, e.message)
+            continue
+        }
+        println!("perhaps {}: {}", n, found or -1)
+        let written = perhaps_text(n) or none
+        println!("{}", written or String("no text"))
+    }
 }

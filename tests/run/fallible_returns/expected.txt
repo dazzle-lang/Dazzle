@@ -8,3 +8,8 @@ both 3 4: -3
   too deep at 5
   too deep at 6
 total: 20
+perhaps 0: -1
+1 and a text of its own
+perhaps 2: 3
+3 and a text of its own
+perhaps 5: too deep
