@@ -452,7 +452,9 @@ the name does not exist, and `dz api` lists it after what was imported.
 
 ### Structs and classes
 
-A C `struct` and a C++ `struct` or `class` become a Dazzle `struct`.
+A C `struct` and a C++ `struct` or `class` become a Dazzle `struct`. What follows holds of a
+member however it is named: `kind` in a method on the type is `self.kind` (§7.3), in a
+closure there too.
 
 - **Its public fields are fields.** Private and protected C++ members become padding that
   cannot be named: they stay in the type, since Dazzle never redeclares it. A field whose

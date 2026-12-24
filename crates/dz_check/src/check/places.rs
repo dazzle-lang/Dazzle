@@ -7,6 +7,45 @@ const SELF_FIELD_HELP: &str = "a field is written through `&mut self`, a `let mu
      `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)";
 
 impl Body<'_, '_> {
+    /// `e` as every rule about a member reads it: a field of a C type that its method names
+    /// bare, `kind`, is the `self.kind` it stands for, inside a closure too (spec §7.3, §15.2).
+    ///
+    /// A C type's member may be in a union, be vouched for by a tag, be `const`, be a few bits,
+    /// or sit where no reference may point, and each of those rules asks about an
+    /// [`ExprKind::Field`]. A bare name was none, and escaped them all (T-1180). So whatever
+    /// takes a place apart begins here, and so does [`Self::expr_inner`], which reads one.
+    pub(super) fn spelled<'e>(&self, e: &'e Expr) -> Cow<'e, Expr> {
+        match self.bare_member(e) {
+            Some(member) => Cow::Owned(member),
+            None => Cow::Borrowed(e),
+        }
+    }
+
+    fn bare_member(&self, e: &Expr) -> Option<Expr> {
+        let ExprKind::Path(p) = &e.kind else { return None };
+        let [seg] = p.segments.as_slice() else { return None };
+        if !seg.generics.is_empty() {
+            return None;
+        }
+        let mut slot = self.local(&seg.name.name)?.slot;
+        let mut frames = self.closure_frames.iter().rev();
+        while let Slot::Capture(k) = slot {
+            slot = frames.next()?.sources[k].slot;
+        }
+        let Slot::SelfField { .. } = slot else { return None };
+        let sym = self.local("self")?.ty.peeled().named()?;
+        self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.as_ref()?;
+        let me = PathSegment {
+            span: e.span,
+            name: Ident { span: e.span, name: "self".to_owned() },
+            generics: Vec::new(),
+        };
+        let me = ExprKind::Path(Path { span: e.span, segments: vec![me] });
+        let base = Box::new(Expr { span: e.span, kind: me });
+        let kind = ExprKind::Field { base, name: seg.name.clone(), generics: Vec::new() };
+        Some(Expr { span: e.span, kind })
+    }
+
     /// Report if `e` is not something that can be assigned to.
     pub(super) fn require_mutable(&mut self, e: &Expr) {
         self.parallel_write(e);
@@ -51,6 +90,7 @@ impl Body<'_, '_> {
 
     /// `Some(mutable)` when `e` denotes a place, `None` when it is a value.
     pub(super) fn place_mutability(&mut self, e: &Expr) -> Option<bool> {
+        let e = &*self.spelled(e);
         match &e.kind {
             ExprKind::Path(p) if p.segments.len() == 1 => {
                 let name = &p.segments[0].name.name;
@@ -215,6 +255,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn describe_place(&mut self, e: &Expr) -> (String, String) {
+        let e = &*self.spelled(e);
         if let Some(help) = self.read_only_view_help(e) {
             return ("memory behind a read-only reference".to_owned(), help);
         }
@@ -293,6 +334,7 @@ impl Body<'_, '_> {
     /// struct included. A pointer or a reference leads to another object, whose own members
     /// decide.
     pub(super) fn in_c_union(&mut self, base: &Expr, base_ty: &Ty, name: &str) -> bool {
+        let base = &*self.spelled(base);
         let union = base_ty
             .peeled_refs()
             .named()
@@ -320,6 +362,7 @@ impl Body<'_, '_> {
         }
         let mut place = base;
         let mut owner = true;
+        let mut bare;
         loop {
             let ty = self.expr_quiet(place);
             let Some(sym) = ty.peeled().named() else { return false };
@@ -346,7 +389,14 @@ impl Body<'_, '_> {
                         place = base;
                         continue;
                     }
-                    _ => return false,
+                    _ => match self.bare_member(place) {
+                        Some(member) => {
+                            bare = member;
+                            place = &bare;
+                            continue;
+                        }
+                        None => return false,
+                    },
                 }
                 break;
             }
@@ -356,6 +406,7 @@ impl Body<'_, '_> {
     /// The tag, or a member the tag says is there, that the place `e` is in, `ev.key` for
     /// `ev.key.down`, and how it is written (spec §15.2, D-0237).
     fn tagged_member(&mut self, e: &Expr) -> Option<(String, String)> {
+        let e = &*self.spelled(e);
         match &e.kind {
             ExprKind::Field { base, name, .. } => {
                 let base_ty = self.expr_quiet(base);
@@ -394,6 +445,7 @@ impl Body<'_, '_> {
     /// `k.inner.x` where `inner` is one. A place reached through a reference or a pointer
     /// is another object, whose own members decide.
     fn const_member(&mut self, e: &Expr) -> Option<String> {
+        let e = &*self.spelled(e);
         match &e.kind {
             ExprKind::Field { base, name, .. } => {
                 let base_ty = self.expr_quiet(base);
@@ -461,6 +513,7 @@ impl Body<'_, '_> {
 
     /// The imported bit-field place `e` is, with its declaration, where it is one.
     pub(super) fn bitfield_of(&mut self, e: &Expr) -> Option<crate::FieldSig> {
+        let e = &*self.spelled(e);
         let ExprKind::Field { base, name, .. } = &e.kind else { return None };
         let base_ty = self.expr_quiet(base);
         let sym = base_ty.peeled().named()?;
@@ -476,6 +529,7 @@ impl Body<'_, '_> {
     /// `o.inner.v`, at the same byte (T-0399). Not through a reference or pointer, whose
     /// pointee is aligned.
     pub(super) fn bitfield_name(&mut self, e: &Expr) -> Option<String> {
+        let e = &*self.spelled(e);
         let (base, name) = match &e.kind {
             ExprKind::Field { base, name, .. } => (base, Some(name)),
             ExprKind::Index { base, .. } => (base, None),

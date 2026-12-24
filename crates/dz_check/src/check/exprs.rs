@@ -137,6 +137,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn expr_inner(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+        let e = &*self.spelled(e);
         if std::mem::take(&mut self.arm_value) {
             return self.expr_kind(e, expected);
         }

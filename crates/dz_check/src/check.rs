@@ -1,5 +1,6 @@
 //! Checking function bodies: statements, expressions, and the rules of spec §9–§11.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 

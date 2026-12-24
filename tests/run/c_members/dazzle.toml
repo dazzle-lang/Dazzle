@@ -1,0 +1,16 @@
+[module]
+name    = "c_members"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+mem = { cpp = "mem" }
+std = { open = true }
+
+[cpp.libs.mem]
+root         = "vendor/mem"
+sources      = ["mem.c"]
+include_dirs = ["."]
+import       = ["mem.h"]
+keeps        = []
+thread_safe  = true
+tags         = { "MemVal.kind" = { whole = "MEM_INT", flag = "MEM_FLAG" } }

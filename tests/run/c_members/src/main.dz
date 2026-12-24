@@ -1,0 +1,74 @@
+/// What the rules on a C type's members leave allowed (spec §15.2). What they refuse is
+/// `crates/dz/tests/run/c_members.rs`.
+trait Named {
+    fn named(&mut self) -> i64
+}
+
+// A method names its type's fields bare, and each is what `self.` makes it (spec §7.3).
+impl Named for mem::MemAny {
+    fn named(&mut self) -> i64 {
+        // Any bits are a number, and writing a member needs none of them to be a value.
+        let was = n
+        b = true
+        n = 0
+        raw[1] = 2
+        raw[1] = 0
+        n = 1
+        let on = unsafe {
+            b
+        }
+        return was as i64 * 100 + n as i64 + if on {
+            10
+        } else {
+            0
+        }
+    }
+}
+
+impl Named for mem::MemFixed {
+    fn named(&mut self) -> i64 {
+        let grow = fn() { m += k }
+        grow()
+        grow()
+        return m as i64
+    }
+}
+
+impl Named for mem::MemBits {
+    fn named(&mut self) -> i64 {
+        on = 1
+        level = 9
+        count += level as i32
+        return count as i64 + on as i64
+    }
+}
+
+impl Named for mem::MemVal {
+    fn named(&mut self) -> i64 {
+        let set = fn() {
+            unsafe {
+                kind = mem::MemKind::MEM_INT
+                whole = 40
+            }
+        }
+        set()
+        // A parameter or a local of a field's name is itself.
+        let flag: i64 = 2
+        return switch self {
+            case whole(n) { n + flag }
+            default { -1 }
+        }
+    }
+}
+
+fn named_bare() {
+    let mut any = mem::MemAny{ n: 7 }
+    let mut fixed = mem::MemFixed{ k: 3, m: 4 }
+    let mut bits = mem::MemBits{ count: 5 }
+    let mut v = mem::mem_flag(true)
+    println!("{} {} {} {}", any.named(), fixed.named(), bits.named(), v.named())
+}
+
+fn main() {
+    named_bare()
+}
