@@ -23,3 +23,9 @@ nothing. `std` has no idea of a frame: the program takes two readings and subtra
 | Their numbers | `crates/dz_c/src/runtime.rs`: `dz_native_profile_totals`, `dz_prof_row_sum`, `dz_native_profile_zone_end` |
 | Zones in the report's text | `crates/dz/src/profile.rs`: `Zone` |
 | Test | `crates/dz/tests/profile.rs`: `a_running_program_reads_its_own_profile` |
+
+## After it landed
+
+`#[no_heap]` took any method of a `virtual` one's name for an override of it, so the private
+`sort` of `ProfileTables` made `examples/roguelike` a `DZ0437`. Only the methods of related types
+are looked at now (`crates/dz_flow/src/no_heap.rs`: `targets`; `tests/run/no_heap`).

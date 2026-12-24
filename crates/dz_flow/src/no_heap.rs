@@ -1319,14 +1319,20 @@ impl Reader<'_, '_> {
                 if !dynamic {
                     return Ok(vec![owner.clone()]);
                 }
-                // Every override of the name is a body the call may run.
+                // Every override of the name is a body the call may run: the type's own, one it
+                // inherits, and those of the types that inherit from it. Another type's method of
+                // the same name is not, as `std`'s private `sort` was taken to be.
+                let related = |t: SymbolId| {
+                    t == *o || table.inherits_from(t, *o) || table.inherits_from(*o, t)
+                };
                 let all = self
                     .cx
                     .hir
                     .bodies()
-                    .filter(
-                        |(_, b)| matches!(&b.owner, BodyOwner::Method { name: n, .. } if n == name),
-                    )
+                    .filter(|(_, b)| {
+                        matches!(&b.owner, BodyOwner::Method { owner: t, name: n }
+                            if n == name && related(*t))
+                    })
                     .map(|(_, b)| b.owner.clone())
                     .collect();
                 return Ok(all);

@@ -1,3 +1,4 @@
+heavier 10 1
 defaults 69
 labels 39
 energy 5500

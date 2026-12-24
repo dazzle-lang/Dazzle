@@ -146,7 +146,38 @@ fn defaults() -> usize {
     return t.text.len() + n as usize + lists[1].len() + was.len()
 }
 
+// A `virtual` method may run any override of it, and no other type's method of that name.
+struct Shape {
+    pub virtual fn weigh(&self) -> i32 {
+        return 1
+    }
+}
+
+struct Square : Shape {
+    pub side: i32
+
+    pub override fn weigh(&self) -> i32 {
+        return side * side
+    }
+}
+
+struct Scales {
+    pub m_notes: List<i32>
+
+    pub fn weigh(&mut self) kills self.m_notes@items {
+        self.m_notes.push(1)
+    }
+}
+
+#[no_heap]
+fn heavier(s: &Shape) -> i32 {
+    return s.weigh() + 1
+}
+
 fn main() {
+    let mut scales = Scales{ m_notes: List<i32>() }
+    scales.weigh()
+    println!("heavier {} {}", heavier(&Square{ side: 3 }), scales.m_notes.len())
     println!("defaults {}", defaults())
     println!("labels {}", labels(3))
     let mut w = World{ particles: List<Particle>() }
