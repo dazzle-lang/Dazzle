@@ -18,7 +18,18 @@ const LIB_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
      raw[64]; } Outer;\n\
      #pragma pack(push, 1)\n\
      typedef struct Tight { uint8_t a; uint32_t b; uint64_t c[2]; } Tight;\n\
-     #pragma pack(pop)\n";
+     typedef struct Anon { uint8_t a; union { uint32_t b; float f; }; } Anon;\n\
+     typedef struct Bitty { uint8_t a; uint32_t b : 5; uint32_t c : 9; uint32_t d; } Bitty;\n\
+     typedef struct Bitties { int n; Bitty b; } Bitties;\n\
+     #pragma pack(pop)\n\
+     #pragma pack(push, 2)\n\
+     typedef struct Bmp { uint16_t type; uint32_t size; uint16_t r[2]; uint32_t off; } Bmp;\n\
+     #pragma pack(pop)\n\
+     #pragma pack(push, 4)\n\
+     typedef struct Four { uint32_t a; uint64_t b; double d; } Four;\n\
+     #pragma pack(pop)\n\
+     typedef struct Page { int n; Four f; } Page;\n\
+     Bitty bitty(void);\n";
 
 /// The codes `dz check` gives a program over [`LIB_H`], sorted; `None` with no libclang.
 fn codes(test: &str, program: &str) -> Option<Vec<String>> {
@@ -166,4 +177,43 @@ fn a_switch_on_an_element_is_held_to_what_one_on_a_name_is() {
     let cases: Vec<(&str, &str, &str)> =
         cases.iter().zip(&programs).map(|((t, code, _), p)| (*t, *code, p.as_str())).collect();
     refused("element", &cases);
+}
+
+/// A member of a C struct packed to any number of bytes has no address (`DZ0706`): one packed to
+/// 2 or to 4 was taken for an ordinary one, and so was any C one, to 1 too (T-1183).
+#[test]
+fn a_member_of_a_packed_c_struct_has_no_address() {
+    let main = |ty: &str, member: &str| {
+        format!(
+            "fn set<T>(_x: &mut T) {{}}\n\nfn main() {{\n    let mut x = c::{ty}{{}}\n    \
+             set(&mut x.{member})\n}}\n"
+        )
+    };
+    let cases = [
+        ("one", "Tight", "b"),
+        ("two", "Bmp", "size"),
+        ("four", "Four", "b"),
+        ("four_double", "Four", "d"),
+        ("anonymous", "Anon", "b"),
+        ("held", "Page", "f.b"),
+    ];
+    let programs: Vec<String> = cases.iter().map(|(_, ty, m)| main(ty, m)).collect();
+    let cases: Vec<(&str, &str, &str)> =
+        cases.iter().zip(&programs).map(|((t, ..), p)| (*t, "DZ0706", p.as_str())).collect();
+    refused("packed", &cases);
+}
+
+/// A packed C struct with bit-fields is a handle, and what holds or returns one is left out: C
+/// compilers disagree on where its members are (T-1183).
+#[test]
+fn a_packed_c_struct_with_bit_fields_is_a_handle() {
+    refused(
+        "bitty",
+        &[
+            ("sized", "DZ0704", "fn main() {\n    println!(\"{}\", sizeof(c::Bitty))\n}\n"),
+            ("listed", "DZ0704", "fn main() {\n    let _ = List<c::Bitty>()\n}\n"),
+            ("held", "DZ0704", "fn main() {\n    println!(\"{}\", sizeof(c::Bitties))\n}\n"),
+            ("returned", "DZ0301", "fn main() {\n    let _ = c::bitty()\n}\n"),
+        ],
+    );
 }

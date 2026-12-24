@@ -372,7 +372,7 @@ impl Body<'_, '_> {
                 return false;
             }
             if owner && !self.cx.table.plain(field_ty)
-                || self.cx.table.struct_sig(sym).is_some_and(|s| s.unaligned)
+                || self.cx.table.struct_sig(sym).is_some_and(|s| s.packed)
             {
                 return true;
             }
@@ -522,7 +522,7 @@ impl Body<'_, '_> {
     }
 
     /// The name of the imported member with no address `e` reads, when it reads one: a C
-    /// bit-field, or any member of a packed C++ class (spec §15.2, T-0383).
+    /// bit-field, or any member of a packed struct (spec §15.2, T-0383).
     ///
     /// A place inside such a member by value has no address either, and is named by it: an
     /// element of a packed array member, `o.xs[1]`, or a member of a packed class member,
@@ -556,7 +556,7 @@ impl Body<'_, '_> {
     }
 
     /// `DZ0706` where `recv`, a method call's receiver, is a member with no address: a
-    /// bit-field, or a member of a packed C++ class, or a place inside one. A method is handed
+    /// bit-field, or a member of a packed struct, or a place inside one. A method is handed
     /// its receiver's address, `self` being a reference (T-0399). Reading the member by
     /// value stays allowed, so the help says to copy it out.
     pub(super) fn refuse_unaddressable_receiver(&mut self, place: &Expr) {
@@ -565,7 +565,7 @@ impl Body<'_, '_> {
             ("is a C bit-field", "what it names is a few bits inside another member")
         } else {
             (
-                "is a member of a packed C++ class",
+                "is a member of a packed struct",
                 "it may sit at a byte its type's alignment does not allow, which no reference \
                  may point at",
             )

@@ -411,14 +411,11 @@ pub struct StructSig {
     /// literal of it is refused, since it would leave out its vtable or step around its
     /// constructor (spec §15.2, T-0367).
     pub ctor_only: bool,
-    /// An imported C++ class C++ packs to one byte: a member of it may sit at any address,
-    /// so, as a bit-field, it has no address to take, and is read by value (spec §15.2,
-    /// T-0383).
+    /// An imported struct or class that its header packs, to one byte or to more: a member of
+    /// it may sit where its type's alignment does not allow, so, as a bit-field, it has no
+    /// address to take, and is read by value (spec §15.2, T-0383, T-1183). An array in it is not
+    /// copied through a pointer to one (D-0230).
     pub packed: bool,
-    /// An imported struct, C's too, some field of which sits where its type's alignment would not
-    /// put it: a packed one, to any number of bytes. An array in it is not copied through a
-    /// pointer to one (spec §15.2, D-0230).
-    pub unaligned: bool,
     /// Keyed by method key: the name itself, or `name#1`, `name#2`… for a second and later
     /// method of the same name, which is allowed only for implementations of one trait at
     /// different arguments (spec §18.27).
@@ -2528,9 +2525,7 @@ impl Ctx<'_> {
                             },
                             ctor_only: f.header.cpp
                                 && f.header.layouts.get(&d.cpp).is_some_and(|l| l.ctor_only),
-                            packed: f.header.cpp
-                                && f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
-                            unaligned: f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
+                            packed: f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
                             ..StructSig::default()
                         };
                         sig.foreign_bases = bases

@@ -48,6 +48,37 @@ typedef union MemOuter {
     uint8_t raw[32];
 } MemOuter;
 
+/* A bitmap file's header, whose size no compiler puts at a multiple of 4. */
+#pragma pack(push, 2)
+typedef struct MemBmp {
+    uint16_t type;
+    uint32_t size;
+    uint16_t spare[2];
+    uint32_t start;
+} MemBmp;
+/* Packed, with bit-fields: compilers disagree on where they go, so it is a handle. */
+typedef struct MemTight {
+    uint8_t a;
+    uint32_t low : 5;
+    uint32_t high : 9;
+    uint32_t last;
+} MemTight;
+#pragma pack(pop)
+
+/* Packed with nothing out of its place: an ordinary struct. */
+#pragma pack(push, 4)
+typedef struct MemEven {
+    uint32_t a;
+    uint32_t b;
+} MemEven;
+#pragma pack(pop)
+
+MemBmp mem_bmp(uint32_t size);
+uint32_t mem_bmp_end(const MemBmp *b);
+uint32_t mem_bmp_sum(MemBmp b);
+MemTight *mem_tight(uint32_t last);
+uint32_t mem_tight_last(const MemTight *t);
+
 MemVal mem_flag(bool b);
 MemVal mem_whole(int64_t n);
 

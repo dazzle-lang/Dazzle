@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r415 | 2026-12-24 | **A member of a packed C struct has no address** (`DZ0706`; §15.2, T-1183), as a packed C++ class's has none, whether the header packs it to 1 byte or to 2 or 4: `&header.size` was accepted, and referred to a `u32` where none may be. Such a struct is still a value, passed, returned and read by member. One packed with bit-fields is now a handle, since C compilers place those differently. |
 | r414 | 2026-12-24 | **A `switch` on a C type with a tag finds its subject once** (§15.2, T-1182): `switch ring[i]` called an `Index` implementation twice, for the tag and for the member, and could read two elements. What works out an element may now be any expression, `switch events[next()]`, which was refused. |
 | r413 | 2026-12-24 | **A `switch` on a C type with a tag, inside a C union without one, takes `unsafe`** (§15.2, T-1181), as reading that member does: `switch outer.val { … }` trusted a tag nothing says is there. So does copying one out, where its tag is beside a union with a name. One whose members are all numbers needs none, as before. |
 | r412 | 2026-12-24 | **A C type's member named bare in a method is held to the rules on C members** (§15.2, T-1180): in `impl Trait for c::Any`, `b` is `self.b`, so reading a union's `bool` takes `unsafe`, a `const` member is not written, and a bit-field has no address. It was accepted, and could read a `bool` that holds 2. |

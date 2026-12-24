@@ -705,9 +705,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
                 }
             }
         }
-        if w.cpp {
-            unpackable(&mut w);
-        }
+        unpackable(&mut w);
         let header = Header {
             requested: req.headers.to_vec(),
             paths,
@@ -733,32 +731,98 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
 /// A C++ class packed other than to one byte, or packed with bit-fields, is a handle: the C
 /// struct the C output holds it as is packed by `#pragma pack(1)` (T-0383), and no other
 /// packing is said alike by every C compiler. Why is listed with what was left out.
+///
+/// A C struct is the header's own to C, whatever it is packed to, so only one with bit-fields
+/// is a handle: TCC gives `{ uint8_t a; uint32_t b : 5, c : 9; uint32_t d; }` packed to 2 bytes
+/// 8 of them, where clang, GCC and MSVC give 10 (T-1183).
 fn unpackable(w: &mut Walker) {
-    for d in &mut w.decls {
-        let DeclKind::Struct { fields, opaque, methods, consts, bases, .. } = &mut d.kind else {
-            continue;
-        };
+    let what = if w.cpp { "class" } else { "struct" };
+    let mut handles: Vec<String> = Vec::new();
+    for i in 0..w.decls.len() {
+        let d = &w.decls[i];
+        let DeclKind::Struct { fields, opaque: false, .. } = &d.kind else { continue };
         let Some(l) = w.layouts.get(&d.cpp) else { continue };
-        if *opaque || !l.packed || (l.align == 1 && !fields.iter().any(|f| f.bitfield)) {
+        let bits = fields.iter().any(|f| f.bitfield);
+        if !l.packed || !(bits || w.cpp && l.align > 1) {
             continue;
         }
-        let reason = if l.align == 1 {
-            "a packed class with bit-fields, which C compilers place differently".to_owned()
+        let reason = if bits {
+            format!("a packed {what} with bit-fields, which C compilers place differently")
         } else {
             format!("a class packed to {} bytes: the C struct says only a packing to one", l.align)
         };
-        w.skipped.push(Skipped {
+        handles.push(d.cpp.clone());
+        make_handle(w, i, reason);
+    }
+    if w.cpp || handles.is_empty() {
+        return;
+    }
+    // A C++ class that holds one is a C struct of the size C++ gives it. A C struct is C's own,
+    // and its layout, or how a call passes it, is no more sure than what it holds.
+    while let Some((i, held)) = (0..w.decls.len()).find_map(|i| match &w.decls[i].kind {
+        DeclKind::Struct { fields, opaque: false, .. } => {
+            let held = fields.iter().find_map(|f| by_value(&f.ty, &handles))?;
+            Some((i, held.to_owned()))
+        }
+        _ => None,
+    }) {
+        handles.push(w.decls[i].cpp.clone());
+        make_handle(w, i, format!("one that holds {}", handle_named(&held)));
+    }
+    let (skipped, mut left) = (&mut w.skipped, Vec::new());
+    w.decls.retain(|d| {
+        let held = match &d.kind {
+            DeclKind::Fn { params, ret, .. } => {
+                params.iter().map(|p| &p.ty).chain([ret]).find_map(|t| by_value(t, &handles))
+            }
+            DeclKind::Static { ty } => by_value(ty, &handles),
+            _ => None,
+        };
+        let Some(held) = held else { return true };
+        left.push(Skipped {
             name: d.name.clone(),
             scope: d.scope.clone(),
             loc: d.loc,
-            reason,
-            help: Some(
-                "it is a handle, used behind a pointer; reach its members through functions \
-                 of your own in a C++ file the recipe's `sources` build (spec §15.6)"
-                    .to_owned(),
-            ),
+            reason: format!("it takes, returns or is {}", handle_named(held)),
+            help: None,
         });
-        w.layouts.remove(&d.cpp);
+        false
+    });
+    skipped.append(&mut left);
+}
+
+fn handle_named(cpp: &str) -> String {
+    let name = cpp.trim_start_matches("::");
+    format!(
+        "a `{name}` by value, a packed struct with bit-fields, which C compilers place differently"
+    )
+}
+
+/// The one of `handles` that a `ty` is, or is an array of.
+fn by_value<'t>(ty: &'t CType, handles: &[String]) -> Option<&'t str> {
+    match ty {
+        CType::Named(n) => handles.contains(n).then_some(n),
+        CType::Array { elem, .. } => by_value(elem, handles),
+        _ => None,
+    }
+}
+
+/// Leaves the value of the struct declaration `i` out, for `reason`, and keeps its name.
+fn make_handle(w: &mut Walker, i: usize, reason: String) {
+    let d = &mut w.decls[i];
+    w.skipped.push(Skipped {
+        name: d.name.clone(),
+        scope: d.scope.clone(),
+        loc: d.loc,
+        reason,
+        help: Some(
+            "it is a handle, used behind a pointer; reach its members through functions \
+             of your own in a C or C++ file the recipe's `sources` build (spec §15.6)"
+                .to_owned(),
+        ),
+    });
+    w.layouts.remove(&d.cpp);
+    if let DeclKind::Struct { fields, opaque, methods, consts, bases, .. } = &mut d.kind {
         fields.clear();
         methods.clear();
         consts.clear();
@@ -2096,10 +2160,19 @@ unsafe fn record_fields(ty: CXType, base: u64, out: &mut Vec<FieldAt>) {
 /// Whether C++ packs record `ty`, of alignment `align` (see [`Layout::packed`]): a field,
 /// public or not, at a byte its type's alignment would not put it, or the record aligned
 /// less than a field's type is. A bit-field is placed by bits, so it says nothing either way.
-unsafe fn packed(ty: CXType, align: u64) -> bool {
+/// An anonymous `union { … };`'s members are the record's own, from its byte `start`: it is
+/// packed with the record by `#pragma pack`, so it is itself aligned to any byte.
+unsafe fn packed(ty: CXType, align: u64, start: u64) -> bool {
     fields_of(ty).into_iter().any(|f| {
         let offset = clang_Cursor_getOffsetOfField(f);
         let fty = clang_getCanonicalType(clang_getCursorType(f));
+        if offset >= 0
+            && fty.kind == CXType_Record
+            && clang_Cursor_isAnonymousRecordDecl(clang_getTypeDeclaration(fty)) != 0
+            && packed(fty, align, start + offset as u64)
+        {
+            return true;
+        }
         let fa = clang_Type_getAlignOf(fty);
         // A reference's alignment is its referent's, not the pointer's the class holds.
         if offset < 0
@@ -2110,7 +2183,7 @@ unsafe fn packed(ty: CXType, align: u64) -> bool {
             return false;
         }
         let fa = fa as u64;
-        !(offset as u64).is_multiple_of(fa * 8) || align < fa
+        !(start + offset as u64).is_multiple_of(fa * 8) || align < fa
     })
 }
 

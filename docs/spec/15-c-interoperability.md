@@ -473,10 +473,12 @@ closure there too.
 - **A reference member**, `int& r;`, is no field. It stays in the type as bytes, as a
   private member does, is listed as left out, and makes the class one only a constructor
   makes.
-- **A class packed to one byte**, by `#pragma pack(1)` or `__attribute__((packed))`, is
-  packed alike in C. A member of it may sit at any byte, so, like a bit-field, it has no
-  address (`DZ0706`) and is read and assigned directly. A class packed any other way, or
-  packed with bit-fields, is a handle: its value is left out, with the reason.
+- **A packed struct or class**, by `#pragma pack` or `__attribute__((packed))`: a member of it
+  may sit at any byte, so, like a bit-field, it has no address (`DZ0706`) and is read and
+  assigned directly. This is every member of one some member of which is, or may be, where
+  its type's alignment would not put it. A C struct may be packed to any number of bytes; a
+  C++ class packed to more than one is a handle, and so is a struct or a class packed with
+  bit-fields: its value is left out, with the reason.
 
 **One C++ type is one Dazzle type, whichever import reads it.** C++ has one type per
 qualified name in a program, so when two imports declare the same one, both names lead to

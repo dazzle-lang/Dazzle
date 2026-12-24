@@ -46,15 +46,26 @@ impl<'a> Ctx<'a> {
         }
         if let Some(sym) = self.opaque_by_value(&ty) {
             let name = self.res.symbol(sym).name.clone();
+            let why = self.why_handle(sym);
             self.error_help(
                 codes::OPAQUE_BY_VALUE,
                 t.span,
-                format!("`{name}` has no definition in its header"),
+                match &why {
+                    Some(why) => format!("`{name}` is only a handle here: {why}"),
+                    None => format!("`{name}` has no definition in its header"),
+                },
                 "its size is unknown here",
-                format!(
-                    "the header only declares `{name}`, so it is a handle: write `^{name}` \
-                     or `^mut {name}` and let the library make one (spec §15.2)"
-                ),
+                match why {
+                    Some(_) => format!(
+                        "write `^{name}` or `^mut {name}`, and reach its members through \
+                         functions of your own in a C or C++ file the recipe's `sources` build \
+                         (spec §15.2, §15.6)"
+                    ),
+                    None => format!(
+                        "the header only declares `{name}`, so it is a handle: write `^{name}` \
+                         or `^mut {name}` and let the library make one (spec §15.2)"
+                    ),
+                },
             );
         }
         ty
@@ -86,6 +97,13 @@ impl<'a> Ctx<'a> {
     pub(crate) fn is_prelude_handle(&self, sym: SymbolId) -> bool {
         let symbol = self.res.symbol(sym);
         symbol.module == self.res.prelude && matches!(symbol.name.as_str(), "Box" | "Rc" | "Weak")
+    }
+
+    /// Why the import left out the value of the handle `sym`, which its header does define.
+    pub(crate) fn why_handle(&self, sym: SymbolId) -> Option<String> {
+        let s = self.res.symbol(sym);
+        let at = dz_resolve::LeftOutIn::Module(s.module);
+        self.res.left_out(at, &s.name).map(|(why, _)| why.to_owned())
     }
 
     /// The first imported handle inside `t` that is not behind a pointer, if there is one.

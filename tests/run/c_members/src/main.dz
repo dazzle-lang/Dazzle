@@ -183,8 +183,29 @@ fn found_once() {
     say(&vs[1])
 }
 
+/// A struct packed to 2 bytes is C's own, whole or by member; its members have no address.
+fn packed_to_two() {
+    let mut b = mem::mem_bmp(100)
+    b.size += 1
+    let end = mem::mem_bmp_end(&b)
+    let made = mem::MemBmp{ type: 1, size: 7 }
+    let sum = mem::mem_bmp_sum(made)
+    println!("{} {} {}", end, sum, sizeof(mem::MemBmp))
+    let mut even = mem::MemEven{ a: 1, b: 2 }
+    grow(&mut even.b)
+    println!("{}", even.b)
+    let t = mem::mem_tight(9)
+    let last = mem::mem_tight_last(t)
+    println!("{}", last)
+}
+
+fn grow(n: &mut u32) {
+    n += 1
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
     found_once()
+    packed_to_two()
 }

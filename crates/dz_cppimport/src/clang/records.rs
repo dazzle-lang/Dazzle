@@ -29,7 +29,7 @@ impl Walker {
             default_ctor,
             ctor_only,
             constructs: ctor_only || clang_isPODType(ty) == 0,
-            packed: packed(ty, align as u64),
+            packed: packed(ty, align as u64, 0),
         })
     }
 

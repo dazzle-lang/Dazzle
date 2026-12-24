@@ -388,7 +388,7 @@ impl Body<'_, '_> {
                         )
                     } else {
                         (
-                            "is a member of a packed C++ class",
+                            "is a member of a packed struct",
                             "read it or assign it directly; it may sit at a byte its type's \
                              alignment does not allow, which no reference may point at \
                              (spec §15.2)",
@@ -425,13 +425,21 @@ impl Body<'_, '_> {
                         // the pointer (spec §15.2, §18.40).
                         if self.cx.table.is_opaque(i) {
                             let n = self.cx.name_of(i);
+                            let why = match &**i {
+                                Ty::Named { sym, .. } => self.cx.why_handle(*sym),
+                                _ => None,
+                            };
+                            let why = match why {
+                                Some(why) => format!("`{n}` is {why}"),
+                                None => format!("its header only declares `{n}`"),
+                            };
                             self.cx.error_help(
                                 codes::OPAQUE_BY_VALUE,
                                 e.span,
                                 format!("`{n}` cannot be read out of a pointer"),
                                 "its size is unknown here",
                                 format!(
-                                    "its header only declares `{n}`, so it is a handle: pass \
+                                    "{why}, so it is a handle: pass \
                                      the `^{n}` on, and let the library's own functions work \
                                      on what it points at (spec §15.2)"
                                 ),

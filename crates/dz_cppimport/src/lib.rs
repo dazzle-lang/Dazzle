@@ -143,9 +143,10 @@ pub struct Layout {
     /// it has none, it has no default (T-0368).
     #[serde(default)]
     pub constructs: bool,
-    /// C++ packs it, `__attribute__((packed))` or `#pragma pack(1)`: its fields sit at
-    /// bytes their types' alignment would not put them, and the C struct is packed to match
-    /// (T-0383). The only packing imported is to one byte; any other is left out.
+    /// It is packed, `__attribute__((packed))` or `#pragma pack`: some field sits at a byte
+    /// its type's alignment would not put it, or may (T-0383). A C++ class so is packed to one
+    /// byte, as the C struct that stands for it is, and any other packing of one is left out. A
+    /// C struct is packed to any number of bytes, since C reads the header's own (T-1183).
     #[serde(default)]
     pub packed: bool,
 }
