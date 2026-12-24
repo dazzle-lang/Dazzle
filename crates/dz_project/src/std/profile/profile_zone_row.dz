@@ -1,0 +1,10 @@
+/// A zone's row in `ProfileTables` (spec §16.7): every `Profile::zone` of its name.
+pub struct ProfileZoneRow {
+    pub name: const &str = ""
+    /// How many ended, and how long they took together.
+    pub count:      i64 = 0
+    pub total_time: Duration = Duration{}
+    /// The longest one since the program started.
+    pub longest_time: Duration = Duration{}
+    pub(module) m_id: u32 = 0
+}

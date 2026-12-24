@@ -1,0 +1,37 @@
+// The profiler's numbers while the program runs, from the runtime's C, which has them in a
+// build with `--profile` alone (spec §16.7).
+
+/// The profiler's tables, by the number the runtime knows each by.
+const PROFILE_FUNCTIONS: u32 = 0
+
+const PROFILE_LINES: u32 = 1
+
+const PROFILE_REGIONS: u32 = 2
+
+const PROFILE_ZONES: u32 = 3
+
+const PROFILE_DROPS: u32 = 4
+
+#if PROFILE {
+    /// `Profile`'s seven numbers, in the order of its fields.
+    extern fn profile_totals(out: ^mut i64)
+
+    /// The clock a zone's start is read on.
+    extern fn profile_zone_start() -> u64
+
+    /// How many timed calls this thread has made, whose cost a zone's time leaves out.
+    extern fn profile_zone_calls() -> u64
+
+    /// A zone called `name` ends now, on this thread: it started at `start`, after `calls`.
+    extern fn profile_zone_end(name: const &str, start: u64, calls: u64)
+
+    /// How many rows a table has: their ids are from 1 to it, and stay theirs.
+    extern fn profile_rows(table: u32) -> usize
+
+    /// The six numbers of a row, added up over every thread.
+    extern fn profile_row(table: u32, id: usize, out: ^mut i64)
+
+    extern fn profile_row_name(table: u32, id: usize) -> const &str
+
+    extern fn profile_row_file(table: u32, id: usize) -> const &str
+}

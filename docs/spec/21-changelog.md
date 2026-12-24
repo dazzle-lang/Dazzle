@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r381 | 2026-12-24 | **A program reads its own profile while it runs** (§16.7; D-0198, T-0512): `Profile::now()` and the difference of two, what was allocated, held and how long it took; `Profile::zone("physics")`, timed until it is dropped; and `Profile::tables()`, the report's tables as lists, with `since` for what happened between two. All are zero, empty or nothing without `--profile`, so they stay in the program. |
 | r380 | 2026-12-24 | **A `switch` has one `default`** (§10.3, T-1038). A second is `DZ0548`, as a value two cases name is, and so is one from an `#if` among the cases. Of two, only the last ran, and nothing said so. |
 | r379 | 2026-12-24 | **A recipe gives a name of its header's another** (§15.1; the user's call, D-0217, T-1036): `rename = { match = "match_", "Style.in" = "in_" }`, for a word Dazzle keeps, which no program could write, or any other. `dz bind` writes it for the names it left out. |
 | r378 | 2026-12-24 | **`dz test` and `dz bench` run the project's own** (§17.3; the user's call, T-0940): its root module's, and those of the modules it reaches by `path` inside its folder. They ran every library's too, fetched ones included, from a folder where the files those read are not. |

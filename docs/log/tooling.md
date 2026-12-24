@@ -4909,3 +4909,22 @@ types the call is in, so a report can tell a channel's lock from a `Mutex`'s.
 **What it costs.** Nothing with the profiler off: the C is the same byte for byte but for text under
 `#if DZ_PROFILE`. With it on, `json`, which drops 4.7 million small values, is 24% to 61% slower than
 under the profiler before; the task has the table.
+
+## A program reads its own profile (T-0512, M14, r381; 2026-12-24)
+
+`Profile::now()`, zones and the report's tables, for a game to draw in its own window (D-0198).
+
+The tables are the report's own: `dz_prof_row_sum` adds one row up over the threads, for the
+program while it runs and for the report. So a thread's table is now read by others while it
+is written. Its memory counters are atomics that one thread writes, a load and a store with no
+locked instruction; its function counters are read whole, and growing the table takes the
+profiler's lock. What a timed call costs was measured only as the report was written, since a
+processor starts slow; a program that reads the tables has it measured the first time it asks.
+
+A zone keeps its start and how many timed calls its thread had made, and the cost of those
+made in it is left out when it is read, as a function's is. So a zone around a thousand calls
+is not a thousand timings longer.
+
+A generic's instances, each with a site of its own, were rows of their own in the program and
+added up by `dz` afterwards. A site that says what another says now has its number, so they are
+one row everywhere, and a recursion through two instances counts its total once.

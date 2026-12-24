@@ -1,0 +1,13 @@
+/// A function's row in `ProfileTables` (spec §16.7).
+pub struct ProfileFunction {
+    /// Its name with its module's, `game::Player::update`, and where it is.
+    pub name: const &str = ""
+    pub file: const &str = ""
+    pub line: u32 = 0
+    /// The calls that returned.
+    pub calls: i64 = 0
+    /// Its own time, and with what it called.
+    pub own_time:     Duration = Duration{}
+    pub total_time:   Duration = Duration{}
+    pub(module) m_id: u32 = 0
+}

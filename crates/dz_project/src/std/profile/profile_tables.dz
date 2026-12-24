@@ -1,0 +1,209 @@
+/// The profiler's tables while the program runs (spec §16.7), from `Profile::tables()`: each
+/// with the row that took the most first, functions by their own time, lines by the bytes they
+/// allocated, regions by the most one held, zones by their time, types by what dropping them
+/// took. Empty without `--profile`.
+///
+/// ```dz
+/// let now = Profile::tables()
+/// for &f in now.since(&last).functions.as_slice()[..10] {
+///     draw(f.name, f.own_time.as_secs_f64())
+/// }
+/// last = now
+/// ```
+pub struct ProfileTables {
+    pub functions: List<ProfileFunction> = List<ProfileFunction>()
+    pub lines:     List<ProfileLine> = List<ProfileLine>()
+    pub regions:   List<ProfileRegion> = List<ProfileRegion>()
+    pub zones:     List<ProfileZoneRow> = List<ProfileZoneRow>()
+    pub drops:     List<ProfileDrops> = List<ProfileDrops>()
+
+    /// What happened since `earlier`: each row less its own there, and none of those nothing
+    /// happened in.
+    pub fn since(&self, earlier: &ProfileTables) -> ProfileTables {
+        let mut out = ProfileTables{}
+        // Rows are in the order of their numbers in `at`, whatever order the tables are in.
+        let mut at = List<usize>()
+        for i, &r in earlier.functions.indexed() {
+            set_at(&mut at, r.m_id, i)
+        }
+        for &r in functions {
+            let mut row = r.clone()
+            if let i = get_at(&at, r.m_id) {
+                let old = &earlier.functions[i]
+                row.calls -= old.calls
+                row.own_time = row.own_time - old.own_time
+                row.total_time = row.total_time - old.total_time
+            }
+            if row.calls != 0 {
+                out.functions.push(row)
+            }
+        }
+        at.clear()
+        for i, &r in earlier.lines.indexed() {
+            set_at(&mut at, r.m_id, i)
+        }
+        for &r in lines {
+            let mut row = r.clone()
+            if let i = get_at(&at, r.m_id) {
+                let old = &earlier.lines[i]
+                row.heap_allocations -= old.heap_allocations
+                row.heap_bytes -= old.heap_bytes
+                row.region_allocations -= old.region_allocations
+                row.region_bytes -= old.region_bytes
+                row.held -= old.held
+            }
+            if row.heap_allocations != 0 || row.region_allocations != 0 || row.held != 0 {
+                out.lines.push(row)
+            }
+        }
+        at.clear()
+        for i, &r in earlier.regions.indexed() {
+            set_at(&mut at, r.m_id, i)
+        }
+        for &r in regions {
+            let mut row = r.clone()
+            if let i = get_at(&at, r.m_id) {
+                row.opened -= earlier.regions[i].opened
+            }
+            if row.opened != 0 {
+                out.regions.push(row)
+            }
+        }
+        at.clear()
+        for i, &r in earlier.zones.indexed() {
+            set_at(&mut at, r.m_id, i)
+        }
+        for &r in zones {
+            let mut row = r.clone()
+            if let i = get_at(&at, r.m_id) {
+                row.count -= earlier.zones[i].count
+                row.total_time = row.total_time - earlier.zones[i].total_time
+            }
+            if row.count != 0 {
+                out.zones.push(row)
+            }
+        }
+        at.clear()
+        for i, &r in earlier.drops.indexed() {
+            set_at(&mut at, r.m_id, i)
+        }
+        for &r in drops {
+            let mut row = r.clone()
+            if let i = get_at(&at, r.m_id) {
+                let old = &earlier.drops[i]
+                row.count -= old.count
+                row.own_time = row.own_time - old.own_time
+                row.total_time = row.total_time - old.total_time
+            }
+            if row.count != 0 {
+                out.drops.push(row)
+            }
+        }
+        out.sort()
+        return out
+    }
+
+    pub(module) fn read() -> ProfileTables {
+        let mut out = ProfileTables{}
+        #if PROFILE {
+            let mut n: [6]i64
+            for id in 1..=profile_rows(PROFILE_FUNCTIONS) {
+                profile_row(PROFILE_FUNCTIONS, id, &mut n[0])
+                if n[1] != 0 {
+                    out.functions.push(ProfileFunction{
+                        name: profile_row_name(PROFILE_FUNCTIONS, id),
+                        file: profile_row_file(PROFILE_FUNCTIONS, id),
+                        line: n[0] as u32,
+                        calls: n[1],
+                        own_time: Duration::from_nanos(n[2] as u64),
+                        total_time: Duration::from_nanos(n[3] as u64),
+                        m_id: id as u32,
+                    })
+                }
+            }
+            // 0 is what no line of the program asked for.
+            for id in 0..=profile_rows(PROFILE_LINES) {
+                profile_row(PROFILE_LINES, id, &mut n[0])
+                if n[1] != 0 || n[3] != 0 || n[5] != 0 {
+                    out.lines.push(ProfileLine{
+                        function: profile_row_name(PROFILE_LINES, id),
+                        file: profile_row_file(PROFILE_LINES, id),
+                        line: n[0] as u32,
+                        heap_allocations: n[1],
+                        heap_bytes: n[2],
+                        region_allocations: n[3],
+                        region_bytes: n[4],
+                        held: n[5],
+                        m_id: id as u32,
+                    })
+                }
+            }
+            for id in 1..=profile_rows(PROFILE_REGIONS) {
+                profile_row(PROFILE_REGIONS, id, &mut n[0])
+                if n[1] != 0 {
+                    out.regions.push(ProfileRegion{
+                        function: profile_row_name(PROFILE_REGIONS, id),
+                        file: profile_row_file(PROFILE_REGIONS, id),
+                        line: n[0] as u32,
+                        opened: n[1],
+                        most: n[2],
+                        m_id: id as u32,
+                    })
+                }
+            }
+            for id in 1..=profile_rows(PROFILE_ZONES) {
+                profile_row(PROFILE_ZONES, id, &mut n[0])
+                if n[1] != 0 {
+                    out.zones.push(ProfileZoneRow{
+                        name: profile_row_name(PROFILE_ZONES, id),
+                        count: n[1],
+                        total_time: Duration::from_nanos(n[2] as u64),
+                        longest_time: Duration::from_nanos(n[3] as u64),
+                        m_id: id as u32,
+                    })
+                }
+            }
+            for id in 1..=profile_rows(PROFILE_DROPS) {
+                profile_row(PROFILE_DROPS, id, &mut n[0])
+                if n[1] != 0 {
+                    out.drops.push(ProfileDrops{
+                        name: profile_row_name(PROFILE_DROPS, id),
+                        file: profile_row_file(PROFILE_DROPS, id),
+                        line: n[0] as u32,
+                        count: n[1],
+                        own_time: Duration::from_nanos(n[2] as u64),
+                        total_time: Duration::from_nanos(n[3] as u64),
+                        m_id: id as u32,
+                    })
+                }
+            }
+            out.sort()
+        }
+        return out
+    }
+
+    fn sort(
+        &mut self
+    ) kills self.functions@items, self.lines@items, self.regions@items, self.zones@items, self.drops@items {
+        functions.sort_by(fn(a, b) { return b.own_time < a.own_time })
+        lines.sort_by(fn(a, b) { return b.heap_bytes + b.region_bytes < a.heap_bytes + a.region_bytes })
+        regions.sort_by(fn(a, b) { return b.most < a.most })
+        zones.sort_by(fn(a, b) { return b.total_time < a.total_time })
+        drops.sort_by(fn(a, b) { return b.own_time < a.own_time })
+    }
+}
+
+/// Where the row of number `id` is in a table: one more than its place, 0 for none.
+fn set_at(at: &mut List<usize>, id: u32, place: usize) kills at@items {
+    while at.len() <= id as usize {
+        at.push(0)
+    }
+    at[id as usize] = place + 1
+}
+
+fn get_at(at: &List<usize>, id: u32) -> usize? {
+    if id as usize >= at.len() || at[id as usize] == 0 {
+        return none
+    }
+    return at[id as usize] - 1
+}

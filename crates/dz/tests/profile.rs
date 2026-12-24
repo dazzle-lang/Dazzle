@@ -288,6 +288,152 @@ fn the_profile_flag_is_not_turned_on_by_hand() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a running program reads (T-0512): the totals, its zones on every thread, and the
+/// tables since a reading. Without `--profile` the same program reads zeros and empty tables.
+#[test]
+fn a_running_program_reads_its_own_profile() {
+    let dir = project("api", API);
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let said = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    let line = |text: &str| line_of(&dir, text);
+    let expected = format!(
+        "on true\nbytes true\nmost true\ntime true\nzones 1 3\nzone physics true true\n\
+         zone collide true true\nline prof::sums {}\nsums 1 true {}\nfound 1\ndrops 5 true\nquiet 0\n\
+         threads 3 9\ndone true\n",
+        line("// grows"),
+        line("fn sums(")
+    );
+    assert_eq!(said, expected, "{stderr}");
+    let r = report(&dir);
+    let zones = r["zones"].as_array().unwrap();
+    let physics = zones.iter().find(|z| z["name"] == "physics").unwrap();
+    assert_eq!(physics["count"], 4, "{r}");
+    let text = std::fs::read_to_string(dir.join("build/profile/prof.txt")).unwrap();
+    assert!(text.contains("the program's zones:"), "{text}");
+
+    let out = dz(&dir, &["run"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let said = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    assert_eq!(
+        said,
+        "on false\nbytes false\nmost false\ntime false\nzones 0 0\nfound 0\nquiet 0\n\
+         threads 0 0\ndone true\n",
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+const API: &str = r#"fn sums(n: i32) -> i64 {
+    let mut xs = List<i64>()
+    for i in 0..n {
+        xs.push(i as i64) // grows
+    }
+    let mut t: i64 = 0
+    let mut odd: i64 = 0
+    for &x in xs {
+        t += x
+        if x % 2 == 1 {
+            odd += x * 3
+        } else {
+            odd -= x / 2
+        }
+    }
+    for &mut x in xs {
+        x = (x * 7 + 3) % 1000
+        t += x - x / 3
+    }
+    return t + odd % 5
+}
+
+struct Unit {
+    pub name: String
+}
+
+impl Drop for Unit {
+    fn drop(&mut self) {
+        name.clear()
+    }
+}
+
+fn drop_some() {
+    for i in 0..5 {
+        let _u = Unit{ name: format!("unit {}", i) }
+    }
+}
+
+fn physics() {
+    let _outer = Profile::zone("physics")
+    for _ in 0..3 {
+        let _inner = Profile::zone("collide")
+        Time::sleep(Duration::from_millis(2))
+    }
+}
+
+fn row(t: &ProfileTables, name: &str) -> i64 {
+    for &z in t.zones {
+        if z.name == name {
+            return z.count
+        }
+    }
+    return 0
+}
+
+fn main() {
+    let start = Profile::now()
+    let tables = Profile::tables()
+    let done = sums(100000)
+    physics()
+    drop_some()
+    let spent = Profile::now() - start
+    let since = Profile::tables().since(&tables)
+    let on = spent.region_allocations != 0
+    println!("on {}", on)
+    println!("bytes {}", spent.region_bytes + spent.heap_bytes >= 800000)
+    println!("most {}", spent.most_held >= 400000)
+    println!("time {}", spent.time >= Duration::from_millis(6))
+    println!("zones {} {}", row(&since, "physics"), row(&since, "collide"))
+    for &z in since.zones {
+        println!("zone {} {} {}", z.name, z.total_time >= Duration::from_millis(6), z.longest_time <= z.total_time)
+    }
+    if let &first = since.lines.get(0) {
+        println!("line {} {}", first.function, first.line)
+    }
+    let mut found = 0
+    for &f in since.functions {
+        if f.name == "prof::sums" {
+            found += 1
+            println!("sums {} {} {}", f.calls, f.own_time <= f.total_time, f.line)
+        }
+    }
+    println!("found {}", found)
+    for &d in since.drops {
+        if d.name == "prof::Unit" {
+            println!("drops {} {}", d.count, d.own_time <= d.total_time)
+        }
+    }
+
+    // Nothing happens between two readings of the tables but their own reading.
+    let again = Profile::tables()
+    println!("quiet {}", again.since(&again).functions.len())
+
+    // On other threads, whose zones are the same rows.
+    let before = Profile::tables()
+    let mut threads = List<Thread>()
+    for _ in 0..3 {
+        threads.push(spawn(physics))
+    }
+    for &mut th in threads {
+        th.join()
+    }
+    let after = Profile::tables().since(&before)
+    println!("threads {} {}", row(&after, "physics"), row(&after, "collide"))
+    println!("done {}", done != 0)
+}
+"#;
+
 #[test]
 fn without_profile_the_c_has_no_profiler() {
     let dir = project("off", "fn main() {\n    println!(\"{}\", work(1))\n}\n");

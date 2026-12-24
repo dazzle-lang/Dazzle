@@ -1,0 +1,79 @@
+/// What the program has done and holds, read while it runs (spec §16.7): `Profile::now()`, and
+/// the difference of two readings is what was done between them. Every number is zero unless
+/// the program was built with `--profile`, so a program reads it in every build.
+///
+/// ```dz
+/// let before = Profile::now()
+/// update(&mut world)
+/// let spent = Profile::now() - before
+/// graph.push(spent.heap_bytes)
+/// ```
+pub struct Profile {
+    /// Since the program started, or between the two readings.
+    pub time: Duration = Duration{}
+    /// Allocations on the heap, and their bytes; a block that grows counts as one more.
+    pub heap_allocations: i64 = 0
+    pub heap_bytes:       i64 = 0
+    /// Allocations in regions, and their bytes.
+    pub region_allocations: i64 = 0
+    pub region_bytes:       i64 = 0
+    /// The bytes held now, on the heap and in regions. In a difference it is how many more,
+    /// below zero when there are fewer.
+    pub held: i64 = 0
+    /// The most held at once since the program started, in a difference too.
+    pub most_held: i64 = 0
+
+    pub fn now() -> Profile {
+        #if PROFILE {
+            let mut n: [7]i64
+            profile_totals(&mut n[0])
+            return Profile{
+                time: Duration::from_nanos(n[0] as u64),
+                heap_allocations: n[1],
+                heap_bytes: n[2],
+                region_allocations: n[3],
+                region_bytes: n[4],
+                held: n[5],
+                most_held: n[6],
+            }
+        } #else {
+            return Profile{}
+        }
+    }
+
+    /// Times what this thread does until the zone is dropped, under a name of the program's
+    /// own. Zones may be inside one another; each counts all the time it lasts.
+    ///
+    /// ```dz
+    /// {
+    ///     let _physics = Profile::zone("physics")
+    ///     step(&mut world)
+    /// }
+    /// ```
+    /// @param name what the report calls it: every zone of one name is one row
+    pub fn zone(name: const &str) -> ProfileZone {
+        return ProfileZone(name)
+    }
+
+    /// The tables the report prints, as they are now: every function timed, line that
+    /// allocated, region, zone and type dropped. Reading them allocates, which is charged to the line that
+    /// asks.
+    pub fn tables() -> ProfileTables {
+        return ProfileTables::read()
+    }
+}
+
+impl Sub for Profile {
+    type Output = Profile
+    fn sub(&self, rhs: Profile) -> Profile {
+        return Profile{
+            time: time - rhs.time,
+            heap_allocations: heap_allocations - rhs.heap_allocations,
+            heap_bytes: heap_bytes - rhs.heap_bytes,
+            region_allocations: region_allocations - rhs.region_allocations,
+            region_bytes: region_bytes - rhs.region_bytes,
+            held: held - rhs.held,
+            most_held: most_held,
+        }
+    }
+}

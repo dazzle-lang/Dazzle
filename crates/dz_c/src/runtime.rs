@@ -453,6 +453,8 @@ typedef struct dz_prof_thread {
     dz_prof_slot* slots;
     dz_prof_frame* stack;
     struct dz_prof_thread* next;
+    /* How many timed calls and drops have ended on it, whose cost a zone's time leaves out. */
+    uint64_t timed;
     uint32_t cap;
     uint32_t depth;
     uint32_t stack_cap;
@@ -538,6 +540,7 @@ static DZ_INLINE void dz_prof_exit(void) {
     dz_prof_frame* f = &t->stack[--t->depth];
     uint64_t spent = now - f->start;
     dz_prof_slot* s = &t->slots[f->id];
+    t->timed++;
     s->calls++;
     s->self += spent - f->child;
     s->child_calls += f->direct;
@@ -600,6 +603,7 @@ static DZ_INLINE void dz_prof_drop_exit(void) {
     uint64_t spent = now - f->start;
     uint64_t below = caller->below - f->below;
     dz_prof_slot* s = &t->drop_slots[f->id];
+    t->timed++;
     s->calls++;
     s->self += spent - f->child;
     s->child_calls += below - f->child_below;
@@ -3862,7 +3866,12 @@ static uint64_t dz_prof_cost;
 static dz_prof_thread* dz_prof_threads;
 /* Every function timed, every line memory or a wait was charged to, and every type whose drop
    was timed, by its id, from 1. */
-typedef struct dz_prof_list { dz_prof_site** sites; uint32_t count; uint32_t cap; } dz_prof_list;
+typedef struct dz_prof_list {
+    dz_prof_site** sites; uint32_t count; uint32_t cap;
+    /* The ids by what their sites say, so a generic's instances share one: open addressing, twice
+       `cap`. */
+    uint32_t* index;
+} dz_prof_list;
 static dz_prof_list dz_prof_functions;
 static dz_prof_list dz_prof_lines;
 static dz_prof_list dz_prof_types;
@@ -3883,16 +3892,18 @@ static void dz_prof_unlock(void) {
 }
 #endif
 
-static dz_prof_site dz_prof_cal_outer = {"", "", 0, 0};
-static dz_prof_site dz_prof_cal_inner = {"", "", 0, 0};
+static dz_prof_site dz_prof_cal_outer = {"", "", 1, 0};
+static dz_prof_site dz_prof_cal_inner = {"", "", 2, 0};
 
 /* Measures `dz_prof_cost`: a call timed with nothing in it, a thousand times over under one
    that is timed too, whose own time is then what those thousand cost it. The least of a few
    tries, since anything else the machine does only adds. The two are left out of the report
-   by their calls set back to none. On the thread writing the report, its stack empty. */
+   by their calls set back to none, and so are the counts of whatever function asked. */
 static void dz_prof_calibrate(dz_prof_thread* t) {
     enum { N = 1000 };
     uint64_t best = UINT64_MAX;
+    const uint64_t timed = t->timed;
+    const dz_prof_frame asked = t->depth != 0 ? t->stack[t->depth - 1] : t->outside;
     for (int round = 0; round < 8; round++) {
         dz_prof_enter(&dz_prof_cal_outer);
         for (int i = 0; i < N; i++) {
@@ -3909,6 +3920,10 @@ static void dz_prof_calibrate(dz_prof_thread* t) {
     memset(&t->slots[dz_prof_cal_outer.id], 0, sizeof t->slots[0]);
     memset(&t->slots[dz_prof_cal_inner.id], 0, sizeof t->slots[0]);
     dz_prof_cost = best / N;
+    t->timed = timed;
+    dz_prof_frame* asker = t->depth != 0 ? &t->stack[t->depth - 1] : &t->outside;
+    asker->below = asked.below;
+    asker->direct = asked.direct;
 }
 
 static bool dz_prof_registered;
@@ -3934,26 +3949,55 @@ dz_prof_thread* dz_prof_thread_start(void) {
     return t;
 }
 
-/* With the profiler's lock held. */
-static void dz_prof_list_put(dz_prof_list* list, dz_prof_site* site) {
+/* Where in the index the id of a site saying what `site` does is, or would go. Locked. */
+static uint32_t* dz_prof_list_at(dz_prof_list* list, const dz_prof_site* site) {
+    uint32_t hash = 2166136261u ^ site->line;
+    for (const char* c = site->name; *c != 0; c++) { hash = (hash ^ (uint8_t)*c) * 16777619u; }
+    for (const char* c = site->file; *c != 0; c++) { hash = (hash ^ (uint8_t)*c) * 16777619u; }
+    uint32_t i = hash % (list->cap * 2);
+    while (list->index[i] != 0) {
+        const dz_prof_site* s = list->sites[list->index[i]];
+        if (s->line == site->line && strcmp(s->name, site->name) == 0 && strcmp(s->file, site->file) == 0) {
+            break;
+        }
+        i = (i + 1) % (list->cap * 2);
+    }
+    return &list->index[i];
+}
+
+/* The id of a site saying what `site` does, 0 when there is none. Locked. */
+static uint32_t dz_prof_list_find(dz_prof_list* list, const dz_prof_site* site) {
+    return list->cap == 0 ? 0 : *dz_prof_list_at(list, site);
+}
+
+/* Gives `site` its id, that of the one saying the same if there is one. Locked. */
+static uint32_t dz_prof_list_put(dz_prof_list* list, dz_prof_site* site) {
     if (list->count + 1 >= list->cap) {
         uint32_t cap = list->cap ? list->cap * 2 : 1024;
         dz_prof_site** sites = (dz_prof_site**)realloc(list->sites, cap * sizeof *sites);
-        if (sites == NULL) { abort(); }
+        uint32_t* index = (uint32_t*)calloc((size_t)cap * 2, sizeof *index);
+        if (sites == NULL || index == NULL) { abort(); }
+        free(list->index);
         list->sites = sites;
+        list->index = index;
         list->cap = cap;
+        for (uint32_t id = 1; id <= list->count; id++) {
+            *dz_prof_list_at(list, list->sites[id]) = id;
+        }
     }
-    list->count += 1;
-    list->sites[list->count] = site;
-    *(volatile uint32_t*)&site->id = list->count;
+    uint32_t* at = dz_prof_list_at(list, site);
+    if (*at == 0) {
+        list->count += 1;
+        list->sites[list->count] = site;
+        *at = list->count;
+    }
+    *(volatile uint32_t*)&site->id = *at;
+    return *at;
 }
 
 static uint32_t dz_prof_list_add(dz_prof_list* list, dz_prof_site* site) {
     dz_prof_lock();
-    if (site->id == 0) {
-        dz_prof_list_put(list, site);
-    }
-    uint32_t id = site->id;
+    uint32_t id = site->id != 0 ? site->id : dz_prof_list_put(list, site);
     dz_prof_unlock();
     return id;
 }
@@ -3979,11 +4023,14 @@ uint32_t dz_prof_register(dz_prof_site* site) {
 void dz_prof_grow(dz_prof_thread* t, uint32_t id) {
     uint32_t cap = t->cap ? t->cap : 256;
     while (cap <= id) { cap *= 2; }
+    /* Locked, as another thread may be adding this one's table up (T-0512). */
+    dz_prof_lock();
     dz_prof_slot* slots = (dz_prof_slot*)realloc(t->slots, cap * sizeof *slots);
     if (slots == NULL) { abort(); }
     memset(slots + t->cap, 0, (size_t)(cap - t->cap) * sizeof *slots);
     t->slots = slots;
     t->cap = cap;
+    dz_prof_unlock();
 }
 
 void dz_prof_grow_stack(dz_prof_thread* t) {
@@ -3997,18 +4044,7 @@ void dz_prof_grow_stack(dz_prof_thread* t) {
 /* By its name: a type may have two functions that drop it, one asking its table which type it
    is and one not, and one inside the other is one drop's time, not two. */
 uint32_t dz_prof_drop_register(dz_prof_site* type) {
-    dz_prof_lock();
-    for (uint32_t id = 1; type->id == 0 && id <= dz_prof_types.count; id++) {
-        if (strcmp(dz_prof_types.sites[id]->name, type->name) == 0) {
-            *(volatile uint32_t*)&type->id = id;
-        }
-    }
-    if (type->id == 0) {
-        dz_prof_list_put(&dz_prof_types, type);
-    }
-    uint32_t id = type->id;
-    dz_prof_unlock();
-    return id;
+    return dz_prof_list_add(&dz_prof_types, type);
 }
 
 /* Room for the drops of type `id`, and for one more under way. */
@@ -4016,11 +4052,13 @@ void dz_prof_drop_grow(dz_prof_thread* t, uint32_t id) {
     if (id >= t->drop_cap) {
         uint32_t cap = t->drop_cap ? t->drop_cap : 32;
         while (cap <= id) { cap *= 2; }
+        dz_prof_lock(); /* as in `dz_prof_grow` */
         dz_prof_slot* slots = (dz_prof_slot*)realloc(t->drop_slots, cap * sizeof *slots);
         if (slots == NULL) { abort(); }
         memset(slots + t->drop_cap, 0, (size_t)(cap - t->drop_cap) * sizeof *slots);
         t->drop_slots = slots;
         t->drop_cap = cap;
+        dz_prof_unlock();
     }
     if (t->drop_depth == t->drop_stack_cap) {
         uint32_t cap = t->drop_stack_cap ? t->drop_stack_cap * 2 : 32;
@@ -4035,17 +4073,32 @@ void dz_prof_drop_grow(dz_prof_thread* t, uint32_t id) {
    `dz_prof_at`. Each thread counts into a table of its own, in pages that never move, since
    the thread that finds a peak adds up every thread's while they run. */
 enum { DZ_PROF_PAGE = 128, DZ_PROF_PAGES = 512 };
-/* Counts are the thread's alone until the end; `held` is read by others as it changes: the
-   bytes allocated at the line less those freed, on this thread, so it may be below 0 where
-   one thread frees what another allocated, and only the sum over the threads means anything. */
+/* One thread writes them and any may read them. `held` is the bytes allocated at the line less
+   those freed, on this thread, so it may be below 0 where one thread frees what another
+   allocated, and only the sum over the threads means anything. */
 typedef struct dz_prof_line {
-    uint64_t heap_count; uint64_t heap_bytes; uint64_t region_count; uint64_t region_bytes;
+    _Atomic uint64_t heap_count; _Atomic uint64_t heap_bytes;
+    _Atomic uint64_t region_count; _Atomic uint64_t region_bytes;
     _Atomic int64_t held;
 } dz_prof_line;
+/* One more on a counter this thread alone writes: no locked instruction. */
+static void dz_prof_add(_Atomic uint64_t* n, uint64_t by) {
+    atomic_store_explicit(n, atomic_load_explicit(n, memory_order_relaxed) + by, memory_order_relaxed);
+}
+/* The program's zones of one name on this thread (T-0512). `key` is the name's text where the
+   program wrote it, so finding it again compares an address. */
+typedef struct dz_prof_zone {
+    const char* key; size_t len; uint32_t id;
+    /* Their time, and the timed calls made in it, whose cost is left out of it when it is read:
+       what a call costs is not known yet. The same of the longest. */
+    _Atomic uint64_t count; _Atomic uint64_t total; _Atomic uint64_t calls;
+    _Atomic uint64_t most; _Atomic uint64_t most_calls;
+    struct dz_prof_zone* next;
+} dz_prof_zone;
 /* The regions opened at one place on this thread: how many held memory, the most one held,
    and what those open now hold of the region stack. */
 typedef struct dz_prof_regions {
-    size_t site; uint64_t opened; uint64_t most; _Atomic int64_t held;
+    size_t site; _Atomic uint64_t opened; _Atomic uint64_t most; _Atomic int64_t held;
     struct dz_prof_regions* next;
 } dz_prof_regions;
 /* What a thread waited for at a line (T-0515), one of these for each kind of thing: how many
@@ -4062,6 +4115,9 @@ typedef struct dz_prof_table {
     uint32_t number;
     uint32_t pad;
     _Atomic(dz_prof_regions*) regions;
+    _Atomic(dz_prof_zone*) zones;
+    /* The sum of its lines' counts, which a running program reads often. */
+    dz_prof_line all;
     /* This thread's own way to one of `regions`, by its site: open addressing. */
     dz_prof_regions** index;
     size_t index_cap; size_t index_used;
@@ -4197,12 +4253,17 @@ static void dz_prof_before_less(void) {
 /* An allocation of `bytes` at the line this thread is at, on the heap or in a region. */
 void dz_native_profile_count(bool region, size_t bytes) {
     dz_prof_line* line = dz_prof_line_of(dz_prof_line_here());
+    dz_prof_line* all = &dz_prof_my_table->all;
     if (region) {
-        line->region_count++;
-        line->region_bytes += bytes;
+        dz_prof_add(&line->region_count, 1);
+        dz_prof_add(&line->region_bytes, bytes);
+        dz_prof_add(&all->region_count, 1);
+        dz_prof_add(&all->region_bytes, bytes);
     } else {
-        line->heap_count++;
-        line->heap_bytes += bytes;
+        dz_prof_add(&line->heap_count, 1);
+        dz_prof_add(&line->heap_bytes, bytes);
+        dz_prof_add(&all->heap_count, 1);
+        dz_prof_add(&all->heap_bytes, bytes);
     }
 }
 
@@ -4302,10 +4363,10 @@ void dz_native_profile_region(size_t site, size_t before, size_t now, int64_t st
     }
     dz_prof_regions* r = dz_prof_regions_of(site);
     if (before == 0 && now != 0) {
-        r->opened++;
+        dz_prof_add(&r->opened, 1);
     }
-    if (now > r->most) {
-        r->most = now;
+    if (now > atomic_load_explicit(&r->most, memory_order_relaxed)) {
+        atomic_store_explicit(&r->most, now, memory_order_relaxed);
     }
     atomic_fetch_add_explicit(&r->held, stack, memory_order_relaxed);
     dz_prof_hold(stack);
@@ -4551,6 +4612,247 @@ static FILE* dz_prof_open(const char** path) {
     return fopen(*path, "wb");
 }
 #endif
+
+/* What a running program reads (T-0512): the tables' sums over the threads, row by row. A row's
+   id is the function's, line's, zone's or type's, from 1, or the region's; 0 of the lines is no
+   line of the program. In a function's row are the calls that have returned. */
+enum { DZ_PROF_FUNCTIONS, DZ_PROF_LINES, DZ_PROF_REGIONS, DZ_PROF_ZONES, DZ_PROF_DROPS };
+typedef struct dz_prof_sum {
+    dz_prof_site at; uint64_t calls; uint64_t own; uint64_t total; uint64_t most;
+    uint64_t heap_count; uint64_t heap_bytes; uint64_t region_count; uint64_t region_bytes;
+    int64_t held; size_t site;
+} dz_prof_sum;
+static dz_prof_list dz_prof_zone_names;
+
+static double dz_prof_ns_per_tick(void) {
+    uint64_t ticks = dz_prof_ticks() - dz_prof_start_ticks;
+    uint64_t wall = dz_native_monotonic_nanos() - dz_prof_start_ns;
+    return ticks != 0 ? (double)wall / (double)ticks : 1.0;
+}
+
+static uint32_t dz_prof_row_count(uint32_t table) {
+    switch (table) {
+    case DZ_PROF_FUNCTIONS: return dz_prof_functions.count;
+    case DZ_PROF_LINES:
+        return dz_prof_lines.count < DZ_PROF_PAGE * DZ_PROF_PAGES ? dz_prof_lines.count : DZ_PROF_PAGE * DZ_PROF_PAGES - 1;
+    case DZ_PROF_REGIONS: return dz_prof_region_count;
+    case DZ_PROF_DROPS: return dz_prof_types.count;
+    default: return dz_prof_zone_names.count;
+    }
+}
+
+/* Row `id` of a table, its times in clock ticks. Under the profiler's lock. */
+static dz_prof_sum dz_prof_row_sum(uint32_t table, uint32_t id) {
+    dz_prof_sum sum;
+    memset(&sum, 0, sizeof sum);
+    sum.at.name = "";
+    sum.at.file = "";
+    if (table == DZ_PROF_FUNCTIONS || table == DZ_PROF_DROPS) {
+        const bool drops = table == DZ_PROF_DROPS;
+        const dz_prof_list* list = drops ? &dz_prof_types : &dz_prof_functions;
+        if (id == 0 || list->sites[id] == &dz_prof_cal_outer || list->sites[id] == &dz_prof_cal_inner) {
+            return sum;
+        }
+        sum.at = *list->sites[id];
+        double own = 0.0;
+        double total = 0.0;
+        for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
+            if (id < (drops ? t->drop_cap : t->cap)) {
+                /* Its thread may be writing it: each number is read whole, one a moment newer
+                   than another at worst. */
+                volatile dz_prof_slot* slot = drops ? &t->drop_slots[id] : &t->slots[id];
+                sum.calls += slot->calls;
+                own += (double)slot->self - (double)slot->child_calls * (double)dz_prof_cost;
+                total += (double)slot->total - (double)slot->below_calls * (double)dz_prof_cost;
+            }
+        }
+        sum.own = own > 0.0 ? (uint64_t)own : 0;
+        sum.total = total > 0.0 ? (uint64_t)total : 0;
+        return sum;
+    }
+    if (table == DZ_PROF_ZONES) {
+        sum.at = *dz_prof_zone_names.sites[id];
+    } else if (table == DZ_PROF_LINES && id != 0) {
+        sum.at = *dz_prof_lines.sites[id];
+    } else if (table == DZ_PROF_REGIONS) {
+        for (dz_prof_region* r = dz_prof_known_regions; r != NULL; r = r->next) {
+            if (r->at.id == id) {
+                sum.at = r->at;
+                sum.site = r->site;
+            }
+        }
+    }
+    for (dz_prof_table* t = atomic_load(&dz_prof_tables); t != NULL; t = t->next) {
+        if (table == DZ_PROF_LINES) {
+            dz_prof_line* page = atomic_load_explicit(&t->pages[id / DZ_PROF_PAGE], memory_order_acquire);
+            if (page != NULL) {
+                dz_prof_line* l = &page[id % DZ_PROF_PAGE];
+                sum.heap_count += atomic_load_explicit(&l->heap_count, memory_order_relaxed);
+                sum.heap_bytes += atomic_load_explicit(&l->heap_bytes, memory_order_relaxed);
+                sum.region_count += atomic_load_explicit(&l->region_count, memory_order_relaxed);
+                sum.region_bytes += atomic_load_explicit(&l->region_bytes, memory_order_relaxed);
+                sum.held += atomic_load_explicit(&l->held, memory_order_relaxed);
+            }
+        } else if (table == DZ_PROF_REGIONS) {
+            for (dz_prof_regions* r = atomic_load(&t->regions); r != NULL; r = r->next) {
+                if (r->site == sum.site) {
+                    uint64_t most = atomic_load_explicit(&r->most, memory_order_relaxed);
+                    sum.calls += atomic_load_explicit(&r->opened, memory_order_relaxed);
+                    sum.most = most > sum.most ? most : sum.most;
+                }
+            }
+        } else {
+            for (dz_prof_zone* z = atomic_load(&t->zones); z != NULL; z = z->next) {
+                if (z->id == id) {
+                    uint64_t total = atomic_load_explicit(&z->total, memory_order_relaxed);
+                    uint64_t cost = atomic_load_explicit(&z->calls, memory_order_relaxed) * dz_prof_cost;
+                    uint64_t most = atomic_load_explicit(&z->most, memory_order_relaxed);
+                    uint64_t most_cost = atomic_load_explicit(&z->most_calls, memory_order_relaxed) * dz_prof_cost;
+                    most = most > most_cost ? most - most_cost : 0;
+                    sum.calls += atomic_load_explicit(&z->count, memory_order_relaxed);
+                    sum.total += total > cost ? total - cost : 0;
+                    sum.most = most > sum.most ? most : sum.most;
+                }
+            }
+        }
+    }
+    return sum;
+}
+
+void dz_native_profile_totals(int64_t* out) {
+    memset(out, 0, 7 * sizeof *out);
+    dz_prof_lock();
+    out[0] = (int64_t)(dz_native_monotonic_nanos() - dz_prof_start_ns);
+    for (dz_prof_table* t = atomic_load(&dz_prof_tables); t != NULL; t = t->next) {
+        out[1] += (int64_t)atomic_load_explicit(&t->all.heap_count, memory_order_relaxed);
+        out[2] += (int64_t)atomic_load_explicit(&t->all.heap_bytes, memory_order_relaxed);
+        out[3] += (int64_t)atomic_load_explicit(&t->all.region_count, memory_order_relaxed);
+        out[4] += (int64_t)atomic_load_explicit(&t->all.region_bytes, memory_order_relaxed);
+    }
+    dz_prof_unlock();
+    out[5] = atomic_load(&dz_prof_held);
+    out[6] = atomic_load(&dz_prof_most_held);
+}
+
+size_t dz_native_profile_rows(uint32_t table) {
+    if ((table == DZ_PROF_FUNCTIONS || table == DZ_PROF_DROPS) && dz_prof_cost == 0) {
+        /* The first time a running program asks; the report measures it again. */
+        dz_prof_calibrate(dz_prof_me != NULL ? dz_prof_me : dz_prof_thread_start());
+    }
+    dz_prof_lock();
+    uint32_t n = dz_prof_row_count(table);
+    dz_prof_unlock();
+    return n;
+}
+
+void dz_native_profile_row(uint32_t table, size_t id, int64_t* out) {
+    memset(out, 0, 6 * sizeof *out);
+    double ns = dz_prof_ns_per_tick();
+    dz_prof_lock();
+    if (id <= dz_prof_row_count(table)) {
+        dz_prof_sum s = dz_prof_row_sum(table, (uint32_t)id);
+        out[0] = (int64_t)s.at.line;
+        switch (table) {
+        case DZ_PROF_FUNCTIONS:
+        case DZ_PROF_DROPS:
+            out[1] = (int64_t)s.calls;
+            out[2] = (int64_t)((double)s.own * ns);
+            out[3] = (int64_t)((double)s.total * ns);
+            break;
+        case DZ_PROF_LINES:
+            out[1] = (int64_t)s.heap_count;
+            out[2] = (int64_t)s.heap_bytes;
+            out[3] = (int64_t)s.region_count;
+            out[4] = (int64_t)s.region_bytes;
+            out[5] = s.held;
+            break;
+        case DZ_PROF_REGIONS:
+            out[1] = (int64_t)s.calls;
+            out[2] = (int64_t)s.most;
+            break;
+        default:
+            out[1] = (int64_t)s.calls;
+            out[2] = (int64_t)((double)s.total * ns);
+            out[3] = (int64_t)((double)s.most * ns);
+            break;
+        }
+    }
+    dz_prof_unlock();
+}
+
+dz_str dz_native_profile_row_name(uint32_t table, size_t id) {
+    dz_prof_lock();
+    const char* name = id <= dz_prof_row_count(table) ? dz_prof_row_sum(table, (uint32_t)id).at.name : "";
+    dz_prof_unlock();
+    return dz_str_of(name, strlen(name));
+}
+
+dz_str dz_native_profile_row_file(uint32_t table, size_t id) {
+    dz_prof_lock();
+    const char* file = id <= dz_prof_row_count(table) ? dz_prof_row_sum(table, (uint32_t)id).at.file : "";
+    dz_prof_unlock();
+    return dz_str_of(file, strlen(file));
+}
+
+/* A zone's start, never 0, which is a zone that has been moved from; and the timed calls made
+   by then, whose cost its time leaves out. */
+uint64_t dz_native_profile_zone_start(void) {
+    uint64_t now = dz_prof_ticks();
+    return now != 0 ? now : 1;
+}
+
+uint64_t dz_native_profile_zone_calls(void) {
+    return dz_prof_me != NULL ? dz_prof_me->timed : 0;
+}
+
+/* The number of the zones of a name, new or not. */
+static uint32_t dz_prof_zone_id(dz_str name) {
+    char* text = (char*)malloc(name.len + 1);
+    if (text == NULL) { abort(); }
+    memcpy(text, name.ptr, name.len);
+    text[name.len] = 0;
+    dz_prof_site site = {text, "", 0, 0};
+    dz_prof_lock();
+    uint32_t id = dz_prof_list_find(&dz_prof_zone_names, &site);
+    if (id == 0) {
+        dz_prof_site* kept = (dz_prof_site*)malloc(sizeof *kept);
+        if (kept == NULL) { abort(); }
+        *kept = site;
+        id = dz_prof_list_put(&dz_prof_zone_names, kept);
+        text = NULL;
+    }
+    dz_prof_unlock();
+    free(text);
+    return id;
+}
+
+void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
+    uint64_t spent = dz_prof_ticks() - start;
+    dz_prof_table* t = dz_prof_my_table != NULL ? dz_prof_my_table : dz_prof_table_start();
+    dz_prof_zone* z = atomic_load_explicit(&t->zones, memory_order_relaxed);
+    while (z != NULL && !(z->key == (const char*)name.ptr && z->len == name.len)) {
+        z = z->next;
+    }
+    if (z == NULL) {
+        z = (dz_prof_zone*)calloc(1, sizeof *z);
+        if (z == NULL) { abort(); }
+        z->key = (const char*)name.ptr;
+        z->len = name.len;
+        z->id = dz_prof_zone_id(name);
+        z->next = atomic_load_explicit(&t->zones, memory_order_relaxed);
+        atomic_store(&t->zones, z);
+    }
+    uint64_t made = dz_native_profile_zone_calls();
+    /* Fewer than at its start is another thread's count: it was sent to this one. */
+    calls = made > calls ? made - calls : 0;
+    dz_prof_add(&z->count, 1);
+    dz_prof_add(&z->total, spent);
+    dz_prof_add(&z->calls, calls);
+    if (spent > atomic_load_explicit(&z->most, memory_order_relaxed)) {
+        atomic_store_explicit(&z->most, spent, memory_order_relaxed);
+        atomic_store_explicit(&z->most_calls, calls, memory_order_relaxed);
+    }
+}
 
 /* The report's memory: what was allocated and held by line, and what the regions held. `early`
    is a run that did not come to its end, whose lines at the end say what it was using. */
@@ -4902,6 +5204,16 @@ void dz_prof_finish(void) {
                 (unsigned long long)(total > 0 ? total * ns_per_tick : 0.0));
         comma = ",";
     }
+    fprintf(f, "\n  ],\n  \"zones\": [");
+    comma = "";
+    for (uint32_t id = 1; id <= dz_prof_zone_names.count; id++) {
+        dz_prof_sum z = dz_prof_row_sum(DZ_PROF_ZONES, id);
+        fprintf(f, "%s\n    {\"name\": ", comma);
+        dz_prof_json_string(f, z.at.name);
+        fprintf(f, ", \"count\": %llu, \"total_ns\": %llu, \"most_ns\": %llu}", (unsigned long long)z.calls,
+                (unsigned long long)((double)z.total * ns_per_tick), (unsigned long long)((double)z.most * ns_per_tick));
+        comma = ",";
+    }
     fprintf(f, "\n  ]");
     dz_prof_write_memory(f, early);
     dz_prof_write_drops(f, ns_per_tick);
@@ -4988,6 +5300,16 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "profile_malloc" => "uint8_t* dz_native_profile_malloc(size_t size);",
         "profile_realloc" => "uint8_t* dz_native_profile_realloc(uint8_t* p, size_t size);",
         "profile_free" => "void dz_native_profile_free(uint8_t* p);",
+        "profile_totals" => "void dz_native_profile_totals(int64_t* out);",
+        "profile_zone_start" => "uint64_t dz_native_profile_zone_start(void);",
+        "profile_zone_calls" => "uint64_t dz_native_profile_zone_calls(void);",
+        "profile_zone_end" => {
+            "void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls);"
+        }
+        "profile_rows" => "size_t dz_native_profile_rows(uint32_t table);",
+        "profile_row" => "void dz_native_profile_row(uint32_t table, size_t id, int64_t* out);",
+        "profile_row_name" => "dz_str dz_native_profile_row_name(uint32_t table, size_t id);",
+        "profile_row_file" => "dz_str dz_native_profile_row_file(uint32_t table, size_t id);",
         "profile_region" => {
             "void dz_native_profile_region(size_t site, size_t before, size_t now, int64_t stack);"
         }

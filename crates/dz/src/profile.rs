@@ -44,6 +44,15 @@ pub struct MemoryLine {
     pub held_at_end: u64,
 }
 
+/// The program's own zones of one name, `Profile::zone` (spec §16.7).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Zone {
+    pub name: String,
+    pub count: u64,
+    pub total_ns: u64,
+    pub most_ns: u64,
+}
+
 /// The regions opened at one place (spec §14.6).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Region {
@@ -364,6 +373,7 @@ pub struct Report {
     /// How many runs were added up: one, but `dz test` adds up every test's.
     pub runs: u64,
     pub functions: Vec<Function>,
+    pub zones: Vec<Zone>,
     pub memory: Memory,
     /// Drops timed, each at the cost of a call.
     pub timed_drops: u64,
@@ -388,6 +398,21 @@ impl Report {
             call_cost_ns: v.get("call_cost_ns").and_then(Value::as_f64).unwrap_or(0.0),
             runs: 1,
             functions: Vec::new(),
+            zones: v
+                .get("zones")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|z| {
+                    let n = |key: &str| z.get(key).and_then(Value::as_u64).unwrap_or(0);
+                    Zone {
+                        name: z.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+                        count: n("count"),
+                        total_ns: n("total_ns"),
+                        most_ns: n("most_ns"),
+                    }
+                })
+                .collect(),
             memory: v.get("memory").map(Memory::parse).unwrap_or_default(),
             timed_drops: n("timed_drops"),
             drops: rows(&v, "drops", |d| Drops {
@@ -515,6 +540,16 @@ impl Report {
         self.waits.extend(other.waits);
         self.thread_starts.extend(other.thread_starts);
         self.merge_instances();
+        for z in other.zones {
+            match self.zones.iter_mut().find(|o| o.name == z.name) {
+                Some(o) => {
+                    o.count += z.count;
+                    o.total_ns += z.total_ns;
+                    o.most_ns = o.most_ns.max(z.most_ns);
+                }
+                None => self.zones.push(z),
+            }
+        }
         self.memory.add(other.memory);
     }
 
@@ -554,6 +589,27 @@ impl Report {
         self.drops_text(&mut out);
         self.waits_text(&mut out);
         self.threads_text(&mut out);
+        if !self.zones.is_empty() {
+            let mut zones: Vec<&Zone> = self.zones.iter().collect();
+            zones.sort_by_key(|z| std::cmp::Reverse(z.total_ns));
+            let _ = writeln!(out, "\nthe program's zones:");
+            let _ = writeln!(
+                out,
+                "  {:>11} {:>10} {:>11} {:>11}  zone",
+                "total", "times", "each", "longest"
+            );
+            for z in zones {
+                let _ = writeln!(
+                    out,
+                    "  {:>11} {:>10} {:>11} {:>11}  {}",
+                    ms(z.total_ns),
+                    z.count,
+                    ms(z.total_ns / z.count.max(1)),
+                    ms(z.most_ns),
+                    z.name,
+                );
+            }
+        }
         self.memory.text(&mut out);
         out
     }

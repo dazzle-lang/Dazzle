@@ -1,0 +1,14 @@
+/// A line of the program that allocated, in `ProfileTables` (spec §16.7).
+pub struct ProfileLine {
+    /// The function it is in, and where; all empty for what no line of the program asked for.
+    pub function:           const &str = ""
+    pub file:               const &str = ""
+    pub line:               u32 = 0
+    pub heap_allocations:   i64 = 0
+    pub heap_bytes:         i64 = 0
+    pub region_allocations: i64 = 0
+    pub region_bytes:       i64 = 0
+    /// What it holds of the heap now; in a difference, how much more.
+    pub held:         i64 = 0
+    pub(module) m_id: u32 = 0
+}

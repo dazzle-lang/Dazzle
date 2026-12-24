@@ -1,0 +1,10 @@
+/// The regions opened at one place (§14.6), in `ProfileTables` (spec §16.7).
+pub struct ProfileRegion {
+    pub function: const &str = ""
+    pub file:     const &str = ""
+    pub line:     u32 = 0
+    /// How many held memory, and the most one has held since the program started.
+    pub opened:       i64 = 0
+    pub most:         i64 = 0
+    pub(module) m_id: u32 = 0
+}

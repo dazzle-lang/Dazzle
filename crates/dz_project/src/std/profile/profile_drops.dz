@@ -1,0 +1,13 @@
+/// A type's drops in `ProfileTables` (spec §16.7).
+pub struct ProfileDrops {
+    /// The type's name with its module's, `game::Enemy`, and where it is.
+    pub name: const &str = ""
+    pub file: const &str = ""
+    pub line: u32 = 0
+    /// The values dropped.
+    pub count: i64 = 0
+    /// The time their drops took themselves, and with the drops of what was in them.
+    pub own_time:     Duration = Duration{}
+    pub total_time:   Duration = Duration{}
+    pub(module) m_id: u32 = 0
+}

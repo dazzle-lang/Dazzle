@@ -2,7 +2,7 @@
 id: T-0512
 title: Profiler: the API a running program reads, Profile::now, zones and the tables
 milestone: M14
-status: open
+status: done
 kind: feature
 area: tooling
 ---
@@ -14,3 +14,12 @@ difference of two readings; `Profile::zone("physics")`, its own named zones, on 
 and the tables the report prints, the hottest functions since a reading, allocations by
 line, the zones. With the profiler off it reads zeros and `Profile::zone` compiles to
 nothing. `std` has no idea of a frame: the program takes two readings and subtracts.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| `Profile`, zones and the tables | `crates/dz_project/src/std/profile/` |
+| Their numbers | `crates/dz_c/src/runtime.rs`: `dz_native_profile_totals`, `dz_prof_row_sum`, `dz_native_profile_zone_end` |
+| Zones in the report's text | `crates/dz/src/profile.rs`: `Zone` |
+| Test | `crates/dz/tests/profile.rs`: `a_running_program_reads_its_own_profile` |

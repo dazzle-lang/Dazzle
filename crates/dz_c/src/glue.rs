@@ -235,7 +235,7 @@ impl<'a> Gen<'a> {
     /// struct's or a union's is timed as its type's. An optional's, a tuple's or an array's is
     /// what is in it, and so is told as that. Neither is a `MutexGuard`'s, `std`'s one view with
     /// a drop, which gives a lock back and frees nothing: timed, it would cost more than the
-    /// lock. The site is `static` in the function, which keeps the function in one file
+    /// lock; nor is a `ProfileZone`'s, which is the profiler's own. The site is `static` in the function, which keeps the function in one file
     /// (`split_helpers`).
     ///
     /// `silent`: `std`'s code alone runs, and on a value moved from does nothing, so a drop of
@@ -244,7 +244,8 @@ impl<'a> Gen<'a> {
         let Ty::Named { sym, .. } = t else { return Default::default() };
         let at = self.res.symbol(*sym);
         if self.profile.is_none()
-            || at.module == self.res.prelude && self.table.is_view_struct(*sym)
+            || at.module == self.res.prelude
+                && (self.table.is_view_struct(*sym) || at.name == "ProfileZone")
         {
             return Default::default();
         }

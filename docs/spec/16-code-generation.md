@@ -510,11 +510,30 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   waited, with how much of that was after the thread's work was done, which is what joining
   itself costs. The workers of `parallel`, started by the first block or loop that needs
   them and joined as the program ends, are told as that line's.
+- **What the program reads while it runs.** `Profile::now()` is what the program has done and
+  holds: `time`, `heap_allocations`, `heap_bytes`, `region_allocations`, `region_bytes`,
+  `held` and `most_held`. The difference of two is what was done between them, but for
+  `most_held`, which is the later one's. `Profile::zone("physics")` times what its thread does
+  until what it returns is dropped, a row of its own in the report, by name, whichever thread
+  and wherever in the program. `Profile::tables()` has the report's tables as they are now, as
+  lists: `functions`, `lines`, `regions`, `zones` and `drops`, each with what took the most
+  first, and `now.since(&earlier)` is what happened between two of them. In a build without `--profile`
+  the numbers are zero, the tables empty and a zone nothing at all, so a program needs no `#if`
+  around them. (D-0198)
+
+  ```dz
+  let before = Profile::now()
+  {
+      let _physics = Profile::zone("physics")
+      step(&mut world)
+  }
+  graph.push((Profile::now() - before).heap_bytes)
+  ```
 - **The report.** The program writes `build/profile/<name>.json` as it ends, or as it panics,
   so the run that crashed is the one reported; `DZ_PROFILE_OUT` names another file. It holds
   the run's wall time, its peak memory and page faults, its threads, and each function's
   calls, own and total time, added up over every thread, by its Dazzle name, file and line,
-  its memory, drops and waits, and the threads it started, the first 256 of each line one by
+  its zones, memory, drops and waits, and the threads it started, the first 256 of each line one by
   one.
   `dz run` and `dz test` then write it as text beside it, `<name>.txt`, with the functions
   ranked by own time and by total, and print the top of it. `dz profile <file.json>` prints
