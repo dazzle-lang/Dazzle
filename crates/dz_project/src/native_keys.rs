@@ -102,6 +102,15 @@ impl<'a> Loader<'a> {
             "language",
             "flags",
             "import",
+            // What is vouched for of the functions this target's headers declare (T-1098).
+            "keeps",
+            "thread_safe",
+            "frees",
+            "spans",
+            "same_thread",
+            "static_text",
+            "owns",
+            "rename",
         ];
         const MANIFEST_DIR: &str = "the directory holding dazzle.toml";
         const LIB_ROOT: &str = "the library's `root`, or the manifest's directory without one";
@@ -180,7 +189,14 @@ impl<'a> Loader<'a> {
         let mut module = Lists::default();
         let mut instantiate: Vec<(String, String)> = Vec::new();
         let mut libs: Vec<(String, Span, Lists)> = Vec::new();
-        for table in &doc.tables {
+        // A target's table adds to its base table, or says otherwise, wherever it is written:
+        // the bases are read first.
+        let of_target = |t: &&Table| {
+            let parts: Vec<&str> = t.name.split('.').collect();
+            matches!(parts[..], ["cpp", "target", _] | ["cpp", "libs", _, "target", _])
+        };
+        let bases = doc.tables.iter().filter(|t| !of_target(t));
+        for table in bases.chain(doc.tables.iter().filter(of_target)) {
             let parts: Vec<&str> = table.name.split('.').collect();
             match parts[..] {
                 ["cpp"] => {
@@ -211,6 +227,9 @@ impl<'a> Loader<'a> {
                         let mut elsewhere = Lists { elsewhere: true, ..Lists::default() };
                         let out = if applies { &mut libs[idx].2 } else { &mut elsewhere };
                         self.cpp_section(file, table, &base, LIB_ROOT, LIB_TARGET_KEYS, out);
+                        if !elsewhere.import.is_empty() {
+                            libs[idx].2.imports_for.push(os.to_owned());
+                        }
                     } else {
                         libs[idx].1 = table.header_span;
                         self.cpp_section(file, table, &base, LIB_ROOT, LIB_KEYS, &mut libs[idx].2);
@@ -352,6 +371,7 @@ impl<'a> Loader<'a> {
                         .chain(l.flags)
                         .collect(),
                     import: l.import,
+                    imports_for: l.imports_for,
                     keeps: l.keeps,
                     thread_safe: l.thread_safe,
                     frees: l.frees,
@@ -590,7 +610,11 @@ impl<'a> Loader<'a> {
                         out.thread_safe = if *b { ThreadSafe::All } else { ThreadSafe::No };
                         continue;
                     }
-                    Value::Array(..) => out.thread_safe = ThreadSafe::Only(Vec::new()),
+                    // A target's list adds to its base table's, and to a `true` nothing.
+                    Value::Array(..) if matches!(out.thread_safe, ThreadSafe::No) => {
+                        out.thread_safe = ThreadSafe::Only(Vec::new())
+                    }
+                    Value::Array(..) => {}
                     other => {
                         self.type_error(
                             file,

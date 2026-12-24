@@ -1100,6 +1100,70 @@ fn a_recipe_same_thread_names_what_the_header_declares() {
     assert_eq!(stderr.matches("error[").count(), 3, "{stderr}");
 }
 
+/// A recipe may import a header for one target alone, and vouch there for what it declares, as
+/// Emscripten's is the web's (spec §15.1, T-1098): the web's build holds each name to the header,
+/// and the host's has no module by the recipe's key, and no error for want of one.
+#[test]
+fn a_recipe_vouches_for_one_targets_functions_in_its_table() {
+    let manifest = |base: &str, web: &str| {
+        format!(
+            "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = \
+             true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api.target.web]\nimport = [\"api.h\"]\n{web}\n\
+             [cpp.libs.api]\ninclude_dirs = [\".\"]\n{base}\n"
+        )
+    };
+    let guarded = "static n: i32 = 0\n\n#if OS_WEB {\n    #[main_thread]\n    fn frame(x: i32) -> i32 \
+                   {\n        n += x\n        return n\n    }\n}\n\n#[main_thread]\nfn main() {\n    \
+                   n += 1\n    #if OS_WEB {\n        println!(\"{}\", api::run_cb(frame, 1))\n    }\n}\n";
+    let bare = "fn main() {\n    println!(\"{}\", api::count())\n}\n";
+    let whole = "keeps = []\nthread_safe = [\"count\"]\nsame_thread = [\"run_cb\"]";
+    let said = |test: &str, manifest: &str, main: &str, web: bool| {
+        let dir = scratch(&format!("dz_import_one_target_{test}"), manifest, main);
+        std::fs::write(
+            dir.join("api.h"),
+            "#pragma once\nint run_cb(int (*cb)(int), int x);\nint count(void);\n",
+        )
+        .unwrap();
+        let mut c = Command::new(dz());
+        c.args(["check", dir.to_str().unwrap()]);
+        if web {
+            c.args(["--target", "web"]);
+        }
+        let stderr = String::from_utf8_lossy(&c.output().unwrap().stderr).to_string();
+        let _ = std::fs::remove_dir_all(&dir);
+        stderr
+    };
+    let ok = manifest("", whole);
+    let web = said("web", &ok, guarded, true);
+    if web.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(!web.contains("error["), "{web}");
+    let host = said("host", &ok, guarded, false);
+    assert!(!host.contains("error["), "{host}");
+    // Outside an `#if`, the host is told which target has it.
+    let host = said("host_bare", &ok, bare, false);
+    assert!(host.matches("error[").count() == 1 && host.contains("`#if OS_WEB`"), "{host}");
+    // Without the key the callback is refused, and a name is held to the header.
+    let web = said("unsaid", &manifest("", "keeps = []"), guarded, true);
+    assert!(web.matches("error[").count() == 1 && web.contains("DZ0594"), "{web}");
+    let web =
+        said("misspelt", &manifest("", "keeps = []\nowns = [\"cuont\"]"), "fn main() {}\n", true);
+    assert!(web.matches("error[").count() == 1 && web.contains("`cuont`"), "{web}");
+    // A target's list adds to the base's, and its `false` answers a `true`, whichever is first.
+    let calls = "fn off_the_main_thread() {\n    #if OS_WEB {\n        println!(\"{}\", api::count())\n    \
+                 }\n}\n\nfn main() {\n    off_the_main_thread()\n}\n";
+    let listed = manifest("thread_safe = [\"run_cb\"]", "keeps = []\nthread_safe = [\"count\"]");
+    let web = said("listed", &listed, calls, true);
+    assert!(!web.contains("error["), "{web}");
+    let not = manifest("thread_safe = true", "keeps = []\nthread_safe = false");
+    let web = said("not", &not, calls, true);
+    assert!(web.matches("error[").count() == 1 && web.contains("DZ0592"), "{web}");
+    // A recipe that imports nowhere is the mistake it was.
+    let nowhere = said("nowhere", &ok.replace("import = [\"api.h\"]\n", ""), bare, false);
+    assert!(nowhere.contains("DZ0003"), "{nowhere}");
+}
+
 /// A recipe's `static_text` names a function the header declares that returns C's text (spec
 /// §15.1, T-0421): a misspelt one, and one returning a number, are an error each.
 #[test]

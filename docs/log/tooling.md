@@ -5000,7 +5000,7 @@ Whole functions moved and none changed, so a program's C is what it was. The run
 strings for `crates/dz_c/src/runtime/*.c`, which an editor reads as C; they are included as text, so
 `.gitattributes` keeps their line endings.
 
-## What a real game found, recipes and pages (T-1095, T-1096; 2026-12-24)
+## What a real game found, recipes and pages (T-1095, T-1096, T-1098; 2026-12-24)
 
 GAME-44, 45, 47 and 48 of `docs/audit-game-2026-12-24.md`, all met when one program was built for the
 desktop and for a browser.
@@ -5012,3 +5012,7 @@ absence is no mistake on a machine that does not make that build. Sources stay c
 **The web has no pages to give back** (T-1096). T-0479 took the region stack off the web, and what is left,
 heap chunks, still gave a large hole's pages back. Emscripten links `madvise` and warns when it is called, so
 no build failed, and the corpus compared only what a program printed. It reads the other stream now too.
+
+**What is said of a header stands beside its `import`** (T-1098). A target's table could import a header
+and not say one thing about its functions. All that a recipe vouches for goes there now, by the same
+code as the base table's. A recipe that imports for another target only was taken for one that forgot to.

@@ -2007,7 +2007,19 @@ impl<'a, 'w> Walker<'a, 'w> {
             format!("cannot find {what} `{}` in this scope", name.name),
         )
         .at(file, name.span, "not found");
+        let elsewhere = self.ws.imported_for(self.module, &name.name);
         d = match (in_dep, suggestion) {
+            // A header only another target imports (spec §15.1, T-1098).
+            _ if !elsewhere.is_empty() => {
+                let flags: Vec<String> =
+                    elsewhere.iter().map(|os| format!("OS_{}", os.to_uppercase())).collect();
+                d.with_help(format!(
+                    "its recipe imports a header for another target only: name `{}` under `#if \
+                     {}` (spec §12.10, §15.1)",
+                    name.name,
+                    flags.join(" || ")
+                ))
+            }
             // `println("…")` as it was spelled before formatting became a macro.
             _ if use_kind == PathUse::Value && FORMAT_MACROS.contains(&name.name.as_str()) => d
                 .with_help(format!(

@@ -204,6 +204,9 @@ pub struct CppLib {
     /// `import = ["raylib.h"]`: the header Dazzle code sees of this library, as a
     /// `cpp = "…"` dependency names it (spec §15.1).
     pub import: Vec<(String, Span)>,
+    /// The targets this build is not for whose own tables have an `import`: a recipe with only
+    /// those has nothing for Dazzle code to see here, and is no mistake (spec §15.1, T-1098).
+    pub imports_for: Vec<String>,
     /// `keeps = ["ma_device_init"]`: the recipe vouches for the library's functions, and
     /// names the ones that keep a pointer past the call, which stay `unsafe` to call. `None`
     /// when the key is absent: then a function taking a pointer is `unsafe` to call, and
@@ -606,6 +609,23 @@ impl Workspace {
             }
         }
         out
+    }
+
+    /// The recipe `name` of `module`'s manifest, or of a dependency's that carries it for its
+    /// users (spec §15.1): the first one found, nearest first.
+    fn recipe(&self, module: ModuleId, name: &str) -> Option<&CppLib> {
+        std::iter::once(module)
+            .chain(self.module(module).deps.iter().map(|d| d.module))
+            .find_map(|m| self.module(m).cpp.libs.iter().find(|l| l.name == name))
+    }
+
+    /// The other targets `key`, a `cpp = "…"` dependency of `module`, is a header's module on,
+    /// where its recipe imports none for this one (spec §15.1, T-1098).
+    pub fn imported_for(&self, module: ModuleId, key: &str) -> &[String] {
+        let dep = self.module(module).cpp_deps.iter().find(|d| d.alias == key);
+        dep.and_then(|d| self.recipe(module, &d.recipe))
+            .filter(|r| r.import.is_empty())
+            .map_or(&[], |r| &r.imports_for)
     }
 
     /// The template instantiations one module's imports should produce: its own, and those
@@ -1959,12 +1979,7 @@ fn import_headers(
             || if cfg!(target_family = "wasm") { PathBuf::new() } else { std::env::temp_dir() };
         let from_dir = if embedded { std_dir() } else { from_dir.clone() };
         for dep in wanted {
-            // The recipe is this manifest's, or a dependency's that carries it for its users
-            // (spec §15.1): the first one found, nearest first.
-            let recipe = std::iter::once(id)
-                .chain(ws.module(id).deps.iter().map(|d| d.module))
-                .find_map(|m| ws.module(m).cpp.libs.iter().find(|l| l.name == dep.recipe).cloned());
-            let Some(recipe) = recipe else {
+            let Some(recipe) = ws.recipe(id, &dep.recipe).cloned() else {
                 diags.push(
                     Diagnostic::error(
                         codes::MANIFEST_BAD_VALUE,
@@ -1981,6 +1996,9 @@ fn import_headers(
             let names: Vec<String> = recipe.import.iter().map(|(n, _)| n.clone()).collect();
             let header = match &recipe.import[..] {
                 [(_, first), ..] => *first,
+                // Another target's: there is no module here, and what names it is under an
+                // `#if` (T-1098).
+                [] if !recipe.imports_for.is_empty() => continue,
                 [] => {
                     diags.push(
                         Diagnostic::error(
@@ -2643,6 +2661,8 @@ struct Lists {
     language: Option<String>,
     flags: Vec<String>,
     import: Vec<(String, Span)>,
+    /// The other targets that import a header: see [`CppLib::imports_for`].
+    imports_for: Vec<String>,
     keeps: Option<Vec<(String, Span)>>,
     thread_safe: ThreadSafe<(String, Span)>,
     frees: Vec<(String, Span)>,

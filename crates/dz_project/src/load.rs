@@ -88,6 +88,7 @@ impl<'a> Loader<'a> {
                     frameworks: Vec::new(),
                     flags: Vec::new(),
                     import: vec![("stdlib.h".to_owned(), Span::DUMMY)],
+                    imports_for: Vec::new(),
                     // std's bodies are trusted already (D-0094 point 8), so it vouches for
                     // the C library it calls.
                     keeps: Some(Vec::new()),

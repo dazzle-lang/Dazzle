@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r396 | 2026-12-24 | **A recipe's part for one target may vouch for its functions** (§15.1, T-1098): `[cpp.libs.<name>.target.<os>]` takes `keeps`, `thread_safe`, `frees`, `spans`, `same_thread`, `static_text`, `owns` and `rename`, beside the `import` it had already. And a recipe that imports a header for another target only, as Emscripten's `emscripten.h` is the web's, is no error on this one: its key names nothing there, and what uses it goes under `#if`. |
 | r395 | 2026-12-24 | **A recipe's folders for one target are looked for when that target is built** (§15.1, T-1095): the `include_dirs` and `lib_dirs` of `[cpp.target.<os>]` and `[cpp.libs.<name>.target.<os>]`, which may hold what only that target's build makes. A folder missing for the web was an error on the desktop too. The rest of such a table is still checked on every platform. |
 | r394 | 2026-12-24 | **A view given to a type's pack needs a `view` pack** (§6.7, §8.7, T-1088), as one given to any other parameter does: `Many<&str>` of a `struct Many<..A>` is `DZ0517`. It was accepted, and a thread given one read text its owner had freed. |
 | r393 | 2026-12-24 | **The type chosen for an associated type is held to its bounds** (§8.5, T-1087), `DZ0531`. §8.5 said that it must meet them, and nothing checked: with `type Item : Send`, an implementation chose an `Rc`, and a generic body moved it to another thread. |

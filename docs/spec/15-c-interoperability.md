@@ -80,7 +80,10 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   says so here too, but for the folders of its `include_dirs` and `lib_dirs`: those of
   another target are looked for when that target is built, since they may hold what only its
   build makes. A library's target section takes `sources`, `include_dirs`, `defines`,
-  `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`.
+  `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`, and
+  what a recipe vouches for (below): `keeps`, `thread_safe`, `frees`, `spans`,
+  `same_thread`, `static_text`, `owns` and `rename`. Lists add to the base table's.
+  `thread_safe = true` or `false` replaces what the base table says.
 - **A system library belongs in a target section**, never in the base table: `opengl32`
   exists only on Windows, and naming it at the top makes a recipe that cannot link anywhere
   else.
@@ -218,6 +221,19 @@ fn main() {
 - A library whose API is spread over several headers lists them all, `import =
   ["raylib.h", "raymath.h"]`, and they are read together, as one module under one key.
 - A library with no `import` is built and linked, and nothing more.
+- A recipe may import a header for one target only, as Emscripten's is, in that target's
+  section with what it vouches for of it:
+
+  ```toml
+  [cpp.libs.em.target.web]
+  import      = ["emscripten.h"]
+  keeps       = []
+  same_thread = ["emscripten_set_main_loop"]
+  ```
+
+  On any other target its key in `[dependencies]` names nothing, so what uses it goes under
+  `#if OS_WEB` (§12.10). What the section vouches for is held to the headers when its target
+  is built or checked.
 - A system library needs no sources, only its link names and the header:
   `[cpp.libs.opengl]` with `import = ["GL/gl.h"]` under `target.linux`.
 - There is no `import cpp` in a source file. A header is named once, beside the recipe that
