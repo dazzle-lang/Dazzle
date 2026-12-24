@@ -61,6 +61,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
         "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "void dz_native_process_exit(int32_t code);",
+        "process_flush" => "void dz_native_process_flush(void);",
         "write_main_error" => "void dz_native_write_main_error(dz_str message, dz_loc where);",
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",
         "mutex_lock" => "void dz_native_mutex_lock(size_t* state);",

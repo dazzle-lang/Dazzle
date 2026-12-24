@@ -684,7 +684,8 @@ Every call that touches the disk is fallible (§9), and its error's `code` is an
 everywhere, including on Windows. (D-0068)
 
 **The process**: `Process::args()`, the command line as a `List<String>` with the program
-first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`; and
+first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`;
+`Process::flush()`, which sends out what `print!` and `println!` hold (§12.9); and
 `Process::exit(code)`, which flushes output and ends the program at once, without dropping
 what is still alive — returning from `main` is the normal way to end.
 

@@ -704,6 +704,8 @@ struct opt_str dz_native_process_env(dz_str name) {
 void dz_native_process_env_done(dz_str value) { (void)value; }
 #endif
 
+void dz_native_process_flush(void) { fflush(stdout); }
+
 void dz_native_process_exit(int32_t code) {
     fflush(NULL);
     exit(code);

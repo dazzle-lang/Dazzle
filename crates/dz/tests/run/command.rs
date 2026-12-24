@@ -347,3 +347,50 @@ fn a_crash_is_said() {
     assert!(stdout.contains("crashed: ") && stdout.contains(what), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `Process::flush` sends out what `println!` holds (spec §14.4, D-0233). Into a pipe, C keeps it
+/// until its buffer is full or the program ends, so the line is read while the program still
+/// waits for a file this test makes only once it has it.
+#[test]
+fn process_flush_sends_out_what_was_printed() {
+    use std::io::BufRead;
+
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_flush",
+        "[module]\nname = \"flushes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        concat!(
+            "fn main() {\n    println!(\"first\")\n    print!(\"sec\")\n    println!(\"ond\")\n",
+            "    Process::flush()\n    let args = Process::args()\n    let go = Path(args[1])\n",
+            "    for _ in 0..6000 {\n        if go.exists() { break }\n",
+            "        Time::sleep(Duration::from_millis(10))\n    }\n    println!(\"last\")\n}\n"
+        ),
+    );
+    let built = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().expect("run dz");
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let exe = dir.join("build/c/bin").join(if cfg!(windows) { "flushes.exe" } else { "flushes" });
+    let go = dir.join("go");
+    let mut child = Command::new(&exe)
+        .arg(&go)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("run the program");
+    let out = child.stdout.take().unwrap();
+    let (send, lines) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            let _ = send.send(line);
+        }
+    });
+    let wait = std::time::Duration::from_secs(30);
+    let early: Vec<_> = (0..2).map(|_| lines.recv_timeout(wait).ok()).collect();
+    std::fs::write(&go, "").unwrap();
+    assert!(child.wait().unwrap().success());
+    reader.join().unwrap();
+    assert_eq!(early, [Some("first".to_owned()), Some("second".to_owned())]);
+    assert_eq!(lines.try_iter().collect::<Vec<_>>(), ["last"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

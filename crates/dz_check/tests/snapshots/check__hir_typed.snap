@@ -12799,6 +12799,9 @@ body method Process::env -> String?
       local _1 value: &str
     return: !
       local _2 copy: String
+body method Process::flush -> void
+  block
+    call process_flush: void
 body method Process::exit -> void
   param _0 code: i32
   block
@@ -12817,6 +12820,9 @@ body fn process_env -> (&str)?
     (empty)
 body fn process_env_done -> void
   param _0 value: &str
+  block
+    (empty)
+body fn process_flush -> void
   block
     (empty)
 body fn process_exit -> void

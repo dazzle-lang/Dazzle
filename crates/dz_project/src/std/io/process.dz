@@ -1,5 +1,5 @@
-/// The running program: its command-line arguments, its environment, and ending it
-/// (spec §14.4).
+/// The running program: its command-line arguments, its environment, sending out what it has
+/// printed, and ending it (spec §14.4).
 pub struct Process {
     /// The arguments the program was started with, the program's own path first, as UTF-8 on
     /// every platform.
@@ -24,6 +24,14 @@ pub struct Process {
         return copy
     }
 
+    /// Send out what `print!` and `println!` hold. Into a pipe or a file, what they write is held
+    /// until there is much of it or the program ends, so an editor, a CI job or a program that
+    /// reads this one as it runs sees a line only then: call this where it should be seen now.
+    /// What `eprintln!` writes is never held. `File::flush` is a file's own.
+    pub fn flush() {
+        process_flush()
+    }
+
     /// End the program now. Output is flushed, but nothing still alive is dropped: return from
     /// `main` to end normally.
     /// @param code the exit code, 0 meaning success
@@ -41,5 +49,7 @@ extern fn process_arg(index: usize) -> const &str
 extern fn process_env(name: &str) -> (&str)?
 
 extern fn process_env_done(value: &str)
+
+extern fn process_flush()
 
 extern fn process_exit(code: i32)
