@@ -155,6 +155,34 @@ fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
     assert_eq!(unused, vec!["dependency `spare` is never used".to_owned()], "{rendered}");
 }
 
+/// A type named through its module answers the queries every type does (spec §5.5, T-1100).
+#[test]
+fn a_type_of_another_module_answers_its_queries() {
+    let root = std::env::temp_dir().join("dz_driver_module_type_query");
+    let _ = std::fs::remove_dir_all(&root);
+    for (at, name, deps, main) in [
+        (root.join("lib"), "lib", "", "pub struct Event {\n    pub a: i32\n}\n\npub enum Kind {\n    A\n}\n"),
+        (
+            root.clone(),
+            "app",
+            "lib = { path = \"lib\" }\n",
+            "fn main() {\n    let n: usize = lib::Event::size + lib::Kind::align\n    \
+             let plain: bool = lib::Event::is_copyable\n    println!(\"{} {} {}\", n, plain, lib::Event::name)\n}\n",
+        ),
+    ] {
+        std::fs::create_dir_all(at.join("src")).unwrap();
+        let manifest = format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n{deps}"
+        );
+        std::fs::write(at.join("dazzle.toml"), manifest).unwrap();
+        std::fs::write(at.join("src/main.dz"), main).unwrap();
+    }
+    let a = dz_driver::analyse(&root);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(!a.diags.has_errors(), "{rendered}");
+}
+
 /// A module that does not list `std` cannot name what is in it — and is told how to —
 /// while the language's own constructs, which use it, still work (spec §14.4).
 #[test]

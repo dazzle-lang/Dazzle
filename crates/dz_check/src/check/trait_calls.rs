@@ -369,6 +369,38 @@ impl Body<'_, '_> {
                 return Some(c);
             }
         }
+        // `P::size()`: a query is a value, and written without the brackets (spec §5.5, T-1100).
+        if let Some(query) = hir::TypeQuery::from_name(&name.name)
+            .filter(|_| found.is_empty() && own_trait.is_none())
+        {
+            let written: Vec<&str> = prefix.segments.iter().map(|s| s.name.name.as_str()).collect();
+            let written = written.join("::");
+            let also = match query {
+                hir::TypeQuery::Size => format!(", or `sizeof({written})`"),
+                hir::TypeQuery::Align => format!(", or `alignof({written})`"),
+                _ => String::new(),
+            };
+            let mut d = Diagnostic::error(
+                codes::NOT_CALLABLE,
+                format!("`{shown}::{}` is a value, not a function", name.name),
+            )
+            .at(self.cx.file, name.span, "a compile-time query")
+            .with_help(format!(
+                "write `{written}::{}`, with no brackets{also} (spec §5.5)",
+                name.name
+            ));
+            if args.is_empty() {
+                let brackets = Span::new(seg.span.end as usize, span.end as usize);
+                let edit =
+                    dz_diag::Edit { file: self.cx.file, span: brackets, text: String::new() };
+                d = d.with_fix("remove the brackets", vec![edit]);
+            }
+            self.cx.diags.push(d);
+            for a in args {
+                self.expr(a, None);
+            }
+            return Some(self.mk(e, query.result(), hir::ExprKind::TypeQuery { ty, query }));
+        }
         if found.is_empty() {
             // A builtin's own functions, `str::from_utf8`, are found where they always were.
             if is_param || builtin {

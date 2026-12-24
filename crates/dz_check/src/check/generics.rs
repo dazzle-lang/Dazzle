@@ -327,14 +327,19 @@ impl Body<'_, '_> {
     /// or is a type whose own member of that name should win.
     pub(super) fn path_type_query(
         &mut self,
-        head: &PathSegment,
+        path: &Path,
         q: &Ident,
     ) -> Option<(Ty, hir::ExprKind)> {
+        let head = path.segments.last()?;
         let name = &head.name.name;
-        let is_param = self.cx.param_in_scope(name).is_some();
+        let single = path.segments.len() == 1;
+        let is_param = single && self.cx.param_in_scope(name).is_some();
         // `Self` is a declared type where it is one, and what implements the trait in a trait.
         let own = match name.as_str() {
-            "Self" => self.path_symbol(&Path { span: head.span, segments: vec![head.clone()] }),
+            _ if !single => {
+                Some(self.path_head(path).filter(|(_, used)| *used == path.segments.len())?.0)
+            }
+            "Self" => self.path_symbol(path),
             _ => None,
         };
         let is_builtin = own.is_none() && crate::builtin_type(name).is_some();
@@ -354,8 +359,8 @@ impl Body<'_, '_> {
                 return None;
             }
         }
-        let path = Path { span: head.span, segments: vec![head.clone()] };
-        let ty = self.cx.lower_type(&Type { span: head.span, kind: TypeKind::Path(path) });
+        let kind = TypeKind::Path(path.clone());
+        let ty = self.cx.lower_type(&Type { span: path.span, kind });
         let ty = self.subst(&ty);
         match hir::TypeQuery::from_name(&q.name) {
             Some(query) => Some((query.result(), hir::ExprKind::TypeQuery { ty, query })),

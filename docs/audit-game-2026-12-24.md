@@ -69,7 +69,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | Open |
 | [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | Open |
 | [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | Open |
-| [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | Open |
+| [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | T-1100 |
 | [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | Open |
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | Open |
 | [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | Open |

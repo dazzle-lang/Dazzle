@@ -1439,3 +1439,26 @@ fn dropping_a_value_by_name_is_told_how_one_ends() {
     assert!(s.contains("DZ0301") && s.contains("a block of its own"), "{s}");
     assert!(!s.contains("did you mean"), "{s}");
 }
+
+/// A type's query called as a function (spec §5.5, T-1100): told that it is a value, with the
+/// brackets taken away as its fix. A function of the type's own by that name is called.
+#[test]
+fn a_type_query_called_is_told_it_is_a_value() {
+    let program = |body: &str| {
+        format!(
+            "struct P {{\n    pub x: i32\n}}\n\nstruct Own {{\n    pub x: i32\n\n    pub fn size() -> usize {{\n        \
+             return 3\n    }}\n}}\n\nfn of<T>() -> usize {{\n    return T::align\n}}\n\nfn main() {{\n    \
+             println!(\"{{}} {{}} {{}}\", {body}, Own::size(), of<P>())\n}}\n"
+        )
+    };
+    for (i, (wrote, meant)) in
+        [("P::size()", "P::size"), ("i32::size()", "i32::size"), ("P::name()", "P::name")]
+            .into_iter()
+            .enumerate()
+    {
+        let s = said(&format!("query_{i}"), &program(wrote));
+        assert!(s.contains("DZ0503") && s.contains(&format!("write `{meant}`")), "{s}");
+        assert!(s.contains("sizeof(") == wrote.contains("size"), "{s}");
+        assert_eq!(fixed(&format!("query_fixed_{i}"), &program(wrote)), program(meant));
+    }
+}

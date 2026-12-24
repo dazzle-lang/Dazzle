@@ -5030,3 +5030,7 @@ the compiler had met and not what to write.
 **A value ended early** (T-1099): `drop(xs)` was asked whether it meant `Drop`. It is one of the habits
 `unresolved` answers now, with the block and the function that do it. Whether `std` has a name for it is the
 user's to say.
+
+**A type's queries** (T-1100) were read only of a path of two segments, so `c::Event::size` was taken for a value
+the type did not have. Every type answers them (§5.5), however it is named. Called, `P::size()`, they are told to
+be values, and `dz fix` takes the brackets away.

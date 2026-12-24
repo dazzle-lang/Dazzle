@@ -50,9 +50,14 @@ impl Body<'_, '_> {
 
         // `T::is_trivially_copyable`, `i32::size`, `Vec3::is_copyable` — a compile-time
         // query about a type rather than a path to a value (spec §5.5).
-        if p.segments.len() == 2 {
-            if let Some((ty, kind)) = self.path_type_query(first, &p.segments[1].name) {
-                return self.mk(e, ty, kind);
+        // A type in another module answers as well: `c::Event::size` (T-1100).
+        if let [head @ .., last] = p.segments.as_slice() {
+            if let Some(end) = head.last().map(|s| s.span.end as usize) {
+                let head =
+                    Path { span: Span::new(p.span.start as usize, end), segments: head.to_vec() };
+                if let Some((ty, kind)) = self.path_type_query(&head, &last.name) {
+                    return self.mk(e, ty, kind);
+                }
             }
         }
 
