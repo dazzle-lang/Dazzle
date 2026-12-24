@@ -240,9 +240,8 @@ impl Body<'_, '_> {
     /// its names has.
     fn tag_of(&mut self, s: &SwitchExpr, sym: SymbolId, tagged: &Tagged) -> Checked {
         let place = member_place(&s.subject, &tagged.tag, s.subject.span);
-        let writing = self.writing_member.replace(place.span);
+        self.member_use = MemberUse::Vouched(tagged.tag.len());
         let read = self.expr(&place, None);
-        self.writing_member = writing;
         let backing = match self.cx.table.member_type(sym, &tagged.tag) {
             Some(Ty::Named { sym, .. }) => match self.cx.table.get(sym) {
                 Some(ItemSig::Enum { backing, .. }) => Ty::Int(*backing),
@@ -295,9 +294,8 @@ impl Body<'_, '_> {
             }
             self.refuse_const_member(&place);
         }
-        let writing = self.writing_member.replace(place.span);
+        self.member_use = MemberUse::Vouched(member.path.len());
         let read = self.expr(&place, None);
-        self.writing_member = writing;
         let kind = match pat.mode {
             BindMode::Value => return Checked { ty, id: read.id },
             BindMode::Ref => {

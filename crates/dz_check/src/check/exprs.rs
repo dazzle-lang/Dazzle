@@ -138,19 +138,20 @@ impl Body<'_, '_> {
 
     pub(super) fn expr_inner(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
         let e = &*self.spelled(e);
+        let used = std::mem::take(&mut self.member_use);
         if std::mem::take(&mut self.arm_value) {
-            return self.expr_kind(e, expected);
+            return self.expr_kind(e, expected, used);
         }
         // `(if a { none } else { none }) or b` inside an arm: the arm's value is the `or`'s, so
         // these `none`s are not the arm's to type. They were, the `or` had no type, and its
         // value was never stored (T-1115).
         let outer = std::mem::take(&mut self.pending_nones);
-        let checked = self.expr_kind(e, expected);
+        let checked = self.expr_kind(e, expected, used);
         self.pending_nones = outer;
         checked
     }
 
-    fn expr_kind(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+    fn expr_kind(&mut self, e: &Expr, expected: Option<&Ty>, used: MemberUse) -> Checked {
         match &e.kind {
             ExprKind::Int(text) => {
                 let mut ty = Ty::IntLit;
@@ -752,17 +753,13 @@ impl Body<'_, '_> {
                 let reached_into = std::mem::replace(&mut self.reaching_into, true);
                 // `u.inner.n = 1` writes a part of `u.inner`, and `u.inner.n` reads only
                 // `n`: what a C union's member check below asks about is the member read.
-                let written = self.writing_member == Some(e.span);
-                let reached = self.member_base == Some(e.span);
-                let writing = self.writing_member.take();
-                if written {
-                    self.writing_member = Some(base.span);
-                }
-                let outer = self.member_base.replace(base.span);
                 let called = self.method_callee.take() == Some(e.span);
+                self.member_use = match used {
+                    MemberUse::Vouched(1) => MemberUse::Read,
+                    MemberUse::Vouched(n) => MemberUse::Vouched(n - 1),
+                    _ => MemberUse::Into,
+                };
                 let b = self.expr(base, None);
-                self.member_base = outer;
-                self.writing_member = writing;
                 self.reaching_into = reached_into;
                 if called {
                     self.method_callee = Some(e.span);
@@ -775,8 +772,7 @@ impl Body<'_, '_> {
                 // reading one whose type not every bit pattern is, a `bool`, an enum, a
                 // pointer, is undefined unless the program knows it was the one written
                 // (spec §15.2, D-0041, T-0380). A number is safe to read: any bits are one.
-                if !written
-                    && !reached
+                if matches!(used, MemberUse::Read)
                     && self.cx.table.has_invalid_values(&ty)
                     && self.in_c_union(base, &b.ty, &name.name)
                 {

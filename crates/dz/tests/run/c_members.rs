@@ -11,6 +11,11 @@ const LIB_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
      typedef enum Kind { K_NONE = 0, K_INT, K_FLAG } Kind;\n\
      typedef struct Val { Kind kind; union { int64_t whole; bool flag; uint8_t raw[8]; }; } Val;\n\
      typedef struct Wrap { Val v; Val arr[2]; Any u; } Wrap;\n\
+     typedef struct Num { uint32_t tag; union { int32_t a; float b; }; } Num;\n\
+     typedef struct Msg { uint32_t kind; union { struct { float r; bool full; } disc; int n; } u; \
+     } Msg;\n\
+     typedef union Outer { Val v; Val vs[2]; Num n; Msg m; struct { int x; Val v; } in_; uint8_t \
+     raw[64]; } Outer;\n\
      #pragma pack(push, 1)\n\
      typedef struct Tight { uint8_t a; uint32_t b; uint64_t c[2]; } Tight;\n\
      #pragma pack(pop)\n";
@@ -22,7 +27,8 @@ fn codes(test: &str, program: &str) -> Option<Vec<String>> {
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = \
          true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = \
          [\"lib.h\"]\nkeeps = []\nthread_safe = true\ntags = { \"Val.kind\" = { whole = \
-         \"K_INT\", flag = \"K_FLAG\" } }\n",
+         \"K_INT\", flag = \"K_FLAG\" }, \"Num.tag\" = { a = 1, b = 2 }, \"Msg.kind\" = { \
+         \"u.disc\" = 1, \"u.n\" = 2 } }\n",
         program,
     );
     std::fs::write(dir.join("lib.h"), LIB_H).unwrap();
@@ -91,4 +97,47 @@ fn a_c_member_named_bare_in_a_method_is_held_to_its_rules() {
     let cases: Vec<(&str, &str, &str)> =
         cases.iter().zip(&programs).map(|((t, code, ..), p)| (*t, *code, p.as_str())).collect();
     refused("bare", &cases);
+}
+
+/// A `switch` on a type with a tag vouches for the member it reads, never for what holds the
+/// whole: in a C union without one, nothing says the bytes are such a value at all (T-1181).
+#[test]
+fn a_switch_vouches_for_nothing_around_its_subject() {
+    let main = |body: &str| {
+        format!(
+            "macro on -> expr {{\n    pattern {{ ( $a: expr ) }}\n    expand {{\n        switch \
+             $a {{\n            case flag(b) {{ b }}\n            default {{ false }}\n        }}\n    \
+             }}\n}}\n\nmacro written -> stmt {{\n    pattern {{ () }}\n    expand {{\n        let o \
+             = c::Outer{{}}\n        let mut xs = [1, 2]\n        xs[(o.v.flag as i32) as usize] = \
+             3\n        println!(\"{{}}\", xs[0])\n    }}\n}}\n\nfn main() {{\n    let mut o = \
+             c::Outer{{}}\n    o.raw[8] = 2\n    {body}\n}}\n"
+        )
+    };
+    let cases = [
+        ("member", "switch o.v {\n        case flag(b) { println!(\"{}\", b) }\n        default {}\n    }"),
+        ("by_ref", "switch o.v {\n        case flag(&mut b) { b = true }\n        default {}\n    }"),
+        ("other", "switch o.v {\n        case other(t) { println!(\"{}\", t) }\n        default {}\n    }"),
+        ("element", "switch o.vs[1] {\n        case flag(_) {}\n        default {}\n    }"),
+        ("deeper", "switch o.in_.v {\n        case flag(_) {}\n        default {}\n    }"),
+        // Its members are in a union with a name, which any bits are.
+        ("named_union", "switch o.m {\n        case disc(d) { println!(\"{}\", d.full) }\n        default {}\n    }"),
+        ("copied", "let m = o.m\n    switch m {\n        case disc(d) { println!(\"{}\", d.full) }\n        default {}\n    }"),
+        ("closure", "let f = fn() {\n        switch o.v {\n            case flag(_) {}\n            default {}\n        }\n    }\n    f()"),
+        ("macro_arg", "println!(\"{}\", on!(o.v))"),
+        // Every token here has one span, the invocation's, the target's and the read's.
+        ("macro_target", "written!()"),
+    ];
+    let programs: Vec<String> = cases.iter().map(|(_, body)| main(body)).collect();
+    let cases: Vec<(&str, &str, &str)> =
+        cases.iter().zip(&programs).map(|((t, _), p)| (*t, "DZ0528", p.as_str())).collect();
+    refused("around", &cases);
+    // Numbers alone, whatever the tag says, and what the program vouches for.
+    for (test, body) in [
+        ("numbers", "switch o.n {\n        case a(n) { println!(\"{}\", n) }\n        default {}\n    }"),
+        ("vouched", "unsafe {\n        switch o.v {\n            case flag(_) {}\n            default {}\n        }\n    }"),
+        ("written_whole", "o.m = c::Msg{}\n    o.v = c::Val{}"),
+    ] {
+        let Some(got) = codes(&format!("around_{test}"), &main(body)) else { return };
+        assert!(got.is_empty(), "{test}: {got:?}");
+    }
 }

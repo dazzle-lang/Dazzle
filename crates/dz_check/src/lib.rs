@@ -1457,11 +1457,16 @@ impl TypeTable {
                     Step::Endless => return true,
                 }
                 let answer = match self.get(*sym) {
-                    Some(ItemSig::Struct(s)) if s.is_union => self.tag_members(*sym, stack),
-                    Some(ItemSig::Struct(s)) => self
-                        .field_types(*sym, args, &s.fields)
-                        .iter()
-                        .any(|t| self.invalid_values(t, stack)),
+                    // Any bits are a C union, but for one a `switch` believes the tag of; and so
+                    // for a struct whose tag is beside a union with a name (T-1181).
+                    Some(ItemSig::Struct(s)) => {
+                        self.tag_members(*sym, stack)
+                            || !s.is_union
+                                && self
+                                    .field_types(*sym, args, &s.fields)
+                                    .iter()
+                                    .any(|t| self.invalid_values(t, stack))
+                    }
                     _ => true,
                 };
                 stack.leave(ty, !answer);

@@ -596,7 +596,9 @@ A C `union` is a type whose members are the same memory, as in C. It is not a Da
   (`DZ0528`): a `bool`, an enum, any pointer, `^cstr`, a function, or a struct or array
   holding one. Nothing records which member was written last, and a `bool` holding 2, or a
   pointer made of an integer, is undefined behaviour. `unsafe { ev.key.down }` vouches that
-  the member holds one.
+  the member holds one. A type with a tag, below, is such a type wherever a member of it is, so
+  a `switch` on one inside a union without a tag takes `unsafe` too: nothing says its tag is
+  there.
 - A number inside such a struct member, `ev.key.code`, is safe to read, since only it is
   read.
 - The members of an anonymous `union { … };` in a C struct are the struct's own, and share

@@ -95,6 +95,26 @@ enum Slot {
     Field(usize),
 }
 
+/// What is done with a C union's member, which decides whether reading it is `unsafe` (spec
+/// §15.2, T-0380).
+///
+/// It is said of an expression by whoever checks it, never found by comparing spans: a
+/// `switch` on `o.v` gave the member it read `o.v`'s span, so `o.v` itself was taken for the
+/// one its tag vouched for (T-1181), and every token a macro writes has the same span.
+#[derive(Clone, Copy, Default)]
+enum MemberUse {
+    /// Its value is taken, whole.
+    #[default]
+    Read,
+    /// It is assigned: writing one is safe whatever its type.
+    Written,
+    /// Only a part of it is named, `u.key` in `u.key.code`, and that part is asked instead.
+    Into,
+    /// A `switch` on a type with a tag reads it, as the tag says: this member and those it is
+    /// in, this many in all, are vouched for, and what holds them is read as any place is.
+    Vouched(usize),
+}
+
 /// An `or { … }` clause being checked: whether it says `ignore`, and the first `return` in
 /// it, which is how it drops an `Error` it neither binds nor ignores (spec §9.5, D-0019).
 #[derive(Default)]
@@ -196,13 +216,10 @@ struct Body<'a, 'c> {
     /// The span of a `for`'s head while it is checked, when that head may be a range with no
     /// end: the one place one counts, until the body leaves (spec §10.4, T-0051).
     endless_head: Option<Span>,
-    /// The member an assignment writes, `u.flag` in `u.flag = true`, while its target is
-    /// checked: writing a C union's member is safe whatever its type, reading it may not be
-    /// (spec §15.2, T-0380).
-    writing_member: Option<Span>,
-    /// The base of the member access being checked, `u.key` in `u.key.code`: a C union's
-    /// member reached into is not read whole, only the part named (T-0380).
-    member_base: Option<Span>,
+    /// What is done with the member the next expression checked is, where it is one. Set just
+    /// before that expression is checked, and taken on entry to [`Self::expr_inner`], so it is
+    /// never of anything inside.
+    member_use: MemberUse,
     /// Spans `require_unsafe` has reported. One missing `unsafe` around
     /// `construct(m_data[i], v)` is one mistake, not one per operation inside it.
     unsafe_reported: Vec<Span>,
@@ -357,8 +374,7 @@ impl<'a, 'c> Body<'a, 'c> {
             reaching_into: false,
             method_callee: None,
             endless_head: None,
-            writing_member: None,
-            member_base: None,
+            member_use: MemberUse::Read,
             unsafe_reported: Vec::new(),
             self_full: None,
             self_local_ty: None,

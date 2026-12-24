@@ -458,12 +458,10 @@ impl Body<'_, '_> {
                     }
                 }
                 // `expr_inner`: a `const &str` place takes only a `const &str` (spec §5.3).
-                let writing = std::mem::replace(
-                    &mut self.writing_member,
-                    (*op == AssignOp::Assign).then_some(target.span),
-                );
+                if *op == AssignOp::Assign {
+                    self.member_use = MemberUse::Written;
+                }
                 let mut t = self.expr_inner(target, None);
-                self.writing_member = writing;
                 // Assigning to a `&mut T` writes the `T` it refers to (spec §5.2). A `&T` is
                 // typed the same way, so the one error about it is that it is read-only.
                 // `b[i] = v` through `IndexMut` is the same: its `index_mut` returns the `&mut`.

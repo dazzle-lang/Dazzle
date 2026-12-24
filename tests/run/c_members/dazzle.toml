@@ -13,4 +13,7 @@ include_dirs = ["."]
 import       = ["mem.h"]
 keeps        = []
 thread_safe  = true
-tags         = { "MemVal.kind" = { whole = "MEM_INT", flag = "MEM_FLAG" } }
+tags         = {                 # which member each value of the tag means
+    "MemVal.kind" = { whole = "MEM_INT", flag = "MEM_FLAG" },
+    "MemNum.tag"  = { a = 1, b = 2 },
+}

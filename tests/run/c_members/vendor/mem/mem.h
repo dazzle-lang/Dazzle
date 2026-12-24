@@ -33,6 +33,21 @@ typedef struct MemVal {
     };
 } MemVal;
 
+/* A type with a tag inside a union without one. */
+typedef struct MemNum {
+    uint32_t tag;
+    union {
+        int32_t a;
+        float b;
+    };
+} MemNum;
+
+typedef union MemOuter {
+    MemVal v;
+    MemNum n;
+    uint8_t raw[32];
+} MemOuter;
+
 MemVal mem_flag(bool b);
 MemVal mem_whole(int64_t n);
 

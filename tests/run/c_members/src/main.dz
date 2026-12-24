@@ -69,6 +69,38 @@ fn named_bare() {
     println!("{} {} {} {}", any.named(), fixed.named(), bits.named(), v.named())
 }
 
+/// A type with a tag inside a union without one is read as any member is: one whose members
+/// are numbers alone always, and any other in `unsafe`, which vouches for the whole.
+fn tag_in_a_union() {
+    let mut o = mem::MemOuter{}
+    o.raw[0] = 1
+    o.raw[4] = 5
+    switch o.n {
+        case a(n) {
+            println!("a {}", n)
+        }
+        default {
+            println!("not a")
+        }
+    }
+    o.v = mem::mem_flag(true)
+    unsafe {
+        switch o.v {
+            case flag(&mut b) {
+                b = !b
+            }
+            default {}
+        }
+        switch o.v {
+            case flag(b) {
+                println!("flag {}", b)
+            }
+            default {}
+        }
+    }
+}
+
 fn main() {
     named_bare()
+    tag_in_a_union()
 }
