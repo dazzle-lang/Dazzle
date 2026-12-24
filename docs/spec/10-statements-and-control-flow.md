@@ -104,8 +104,8 @@ switch state {
 ```
 
 - **It is exhaustive over unions and enums.** A missing variant is an error that lists which
-  are missing (`DZ0513`). `default` covers the rest, and the editor offers a "fill in missing
-  cases" action.
+  are missing (`DZ0513`). `default` covers the rest, and a `switch` has one (`DZ0548`). The
+  editor offers a "fill in missing cases" action.
 - **There is no fallthrough, ever.** So `break` and `continue` inside an arm act on the
   enclosing loop: there is nothing in a `switch` to break out of.
 - **`case A, B { ... }` matches several variants**, when none of them binds a payload.

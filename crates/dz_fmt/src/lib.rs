@@ -530,7 +530,7 @@ impl<'a> Printer<'a> {
         for x in items {
             match x {
                 SwitchCase::Arm(arm) => self.switch_arm(s, arm),
-                SwitchCase::Default(def) => self.switch_default(s, def),
+                SwitchCase::Default(def) => self.switch_default(s, &def.body),
                 SwitchCase::CfgIf(c) => self.switch_cfg(s, c),
                 // A file with a syntax error is not formatted.
                 SwitchCase::Error => {}
@@ -1424,7 +1424,7 @@ impl<'a> Printer<'a> {
                 // `switch x { // why` — or the first `case` would take it as its own.
                 // Not one after the whole of a `switch` written on one line.
                 let first = sw.arms.first().map(|a| a.span.start);
-                let first = first.or(sw.default.as_ref().map(|d| d.span.start));
+                let first = first.or(sw.default.as_ref().map(|d| d.at.start));
                 let cfg = sw.conditional.first().map(|(_, c)| c.span.start);
                 let first = first.into_iter().chain(cfg).min();
                 if self.next_comment().is_some_and(|c| c.span.start < first.unwrap_or(e.span.end)) {
@@ -1443,8 +1443,8 @@ impl<'a> Printer<'a> {
                 for (_, c) in conditional {
                     self.switch_cfg(&mut s, c);
                 }
-                if let Some(def) = &sw.default {
-                    self.switch_default(&mut s, def);
+                for def in sw.default.iter().chain(&sw.again) {
+                    self.switch_default(&mut s, &def.body);
                 }
                 // After the last arm, before the `}`.
                 self.switch_comments(&mut s, e.span.end);

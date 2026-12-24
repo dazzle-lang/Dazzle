@@ -366,7 +366,7 @@ impl<'a> Dumper<'a> {
     fn switch_case(&mut self, c: &SwitchCase) {
         match c {
             SwitchCase::Arm(arm) => self.switch_arm(arm),
-            SwitchCase::Default(def) => self.switch_default(def),
+            SwitchCase::Default(def) => self.switch_default(&def.body),
             SwitchCase::CfgIf(c) => self.cfg_if(c, &mut |d, x| d.switch_case(x)),
             SwitchCase::Error => self.line(format_args!("<error>")),
         }
@@ -640,8 +640,8 @@ impl<'a> Dumper<'a> {
                     for (_, c) in conditional {
                         d.cfg_if(c, &mut |d, x| d.switch_case(x));
                     }
-                    if let Some(def) = &s.default {
-                        d.switch_default(def);
+                    for def in s.default.iter().chain(&s.again) {
+                        d.switch_default(&def.body);
                     }
                 });
             }

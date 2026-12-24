@@ -109,8 +109,8 @@ fn expr_blocks(e: &Expr, add: &mut impl FnMut(&Block)) {
             for arm in &sw.arms {
                 add(&arm.body);
             }
-            if let Some(d) = &sw.default {
-                add(d);
+            for d in sw.default.iter().chain(&sw.again) {
+                add(&d.body);
             }
             for (_, c) in &sw.conditional {
                 case_blocks(c, add);
@@ -131,7 +131,7 @@ fn case_blocks(c: &CfgIf<SwitchCase>, add: &mut dyn FnMut(&Block)) {
         for x in xs {
             match x {
                 SwitchCase::Arm(arm) => add(&arm.body),
-                SwitchCase::Default(body) => add(body),
+                SwitchCase::Default(d) => add(&d.body),
                 SwitchCase::CfgIf(c) => case_blocks(c, add),
                 SwitchCase::Error => {}
             }

@@ -1,0 +1,19 @@
+---
+source: crates/dz_fmt/tests/fmt.rs
+expression: fmt(&source)
+input_file: tests/fmt/switch_defaults.dz
+---
+// Two `default`s are the checker's mistake to report, and neither is lost here (T-1038).
+fn two(n: i32) {
+    switch n {
+        case 1 {
+            first()
+        }
+        default {
+            second()
+        }
+        default {
+            third()
+        }
+    }
+}

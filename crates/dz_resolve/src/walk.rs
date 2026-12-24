@@ -1256,8 +1256,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                     self.block(&arm.body);
                     self.pop_scope();
                 }
-                if let Some(d) = &s.default {
-                    self.block(d);
+                for d in s.default.iter().chain(&s.again) {
+                    self.block(&d.body);
                 }
             }
             ExprKind::Return(v) => {

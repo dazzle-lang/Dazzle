@@ -922,7 +922,7 @@ impl<'a> Parser<'a> {
         self.bump(); // `switch`
         let subject = self.parse_expr_no_struct();
         let mut arms = Vec::new();
-        let mut default = None;
+        let (mut default, mut again) = (None, Vec::new());
         let mut conditional = Vec::new();
 
         if self.expect_in(TokenKind::LBrace, "to begin the switch body") {
@@ -936,7 +936,8 @@ impl<'a> Parser<'a> {
                 }
                 match self.parse_switch_case() {
                     SwitchCase::Arm(arm) => arms.push(arm),
-                    SwitchCase::Default(body) => default = Some(body),
+                    SwitchCase::Default(d) if default.is_some() => again.push(d),
+                    SwitchCase::Default(d) => default = Some(d),
                     SwitchCase::CfgIf(c) => conditional.push((arms.len(), c)),
                     SwitchCase::Error => {}
                 }
@@ -948,7 +949,7 @@ impl<'a> Parser<'a> {
         let subject = Box::new(subject);
         Expr {
             span,
-            kind: ExprKind::Switch(SwitchExpr { span, subject, arms, default, conditional }),
+            kind: ExprKind::Switch(SwitchExpr { span, subject, arms, default, again, conditional }),
         }
     }
 
@@ -960,8 +961,9 @@ impl<'a> Parser<'a> {
             );
         }
         if self.at(TokenKind::Ident) && self.cur_text() == "default" {
+            let at = self.peek_token().span;
             self.bump();
-            return SwitchCase::Default(self.parse_block());
+            return SwitchCase::Default(SwitchDefault { at, body: self.parse_block() });
         }
         if !self.at(TokenKind::Case) {
             let span = self.peek_token().span;

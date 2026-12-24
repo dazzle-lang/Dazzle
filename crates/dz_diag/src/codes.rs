@@ -476,7 +476,8 @@ pub const BAD_TEST: &str = "DZ0546";
 /// value on an enum or union, a payload binding on an integer, a `switch` on a float
 /// (spec §10.3).
 pub const BAD_CASE_LABEL: &str = "DZ0547";
-/// The same variant or constant named by two `case` labels of one `switch` (spec §10.3).
+/// The same variant or constant named by two `case` labels of one `switch`, or a second
+/// `default` in it (spec §10.3).
 pub const DUPLICATE_CASE: &str = "DZ0548";
 /// A `for` or `case` binding that does not fit what it names: `&e` over values nothing can
 /// refer to, a count of names that is not the element tuple's size, `&` on the pass count

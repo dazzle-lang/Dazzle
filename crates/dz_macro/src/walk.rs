@@ -372,7 +372,7 @@ fn cases<H: Hooks>(h: &mut H, xs: &mut [SwitchCase]) {
     for x in xs {
         match x {
             SwitchCase::Arm(arm) => switch_arm(h, arm),
-            SwitchCase::Default(body) => block(h, body),
+            SwitchCase::Default(d) => block(h, &mut d.body),
             SwitchCase::CfgIf(c) => cfg_cases(h, c),
             SwitchCase::Error => {}
         }
@@ -499,8 +499,8 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
             for arm in &mut s.arms {
                 switch_arm(h, arm);
             }
-            if let Some(d) = &mut s.default {
-                block(h, d);
+            for d in s.default.iter_mut().chain(&mut s.again) {
+                block(h, &mut d.body);
             }
             for (_, c) in &mut s.conditional {
                 cfg_cases(h, c);

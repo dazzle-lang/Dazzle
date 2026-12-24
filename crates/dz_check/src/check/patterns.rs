@@ -252,10 +252,21 @@ impl Body<'_, '_> {
 
         let mut default = None;
         if let Some(d) = &s.default {
-            let c = self.block_valued(d, expected, wanted);
+            for again in &s.again {
+                self.cx.diags.push(
+                    Diagnostic::error(codes::DUPLICATE_CASE, "this `switch` has a `default` already")
+                        .at(self.cx.file, again.at, "a second `default`")
+                        .with_secondary(self.cx.file, d.at, "the first is here")
+                        .with_help(
+                            "a `default` runs for whatever no `case` matched, so there is one: put \
+                             what both do in it, or give one of them the `case` it is for (spec §10.3)",
+                        ),
+                );
+            }
+            let c = self.block_valued(&d.body, expected, wanted);
             default = Some(c.id);
             result = Some(match result {
-                Some(prev) => self.join_arms(&prev, &c.ty, d.span, "switch", wanted),
+                Some(prev) => self.join_arms(&prev, &c.ty, d.body.span, "switch", wanted),
                 None => c.ty,
             });
         } else if !variants.is_empty() {

@@ -601,7 +601,7 @@ fn main() {
 ## DZ0548
 
 Each variant or value is handled by one `case`: a second would never run. Labels are folded
-first, so `2 + 2` and `4` are the same label.
+first, so `2 + 2` and `4` are the same label. A `switch` has one `default` too.
 
 ```dz
 fn main() {

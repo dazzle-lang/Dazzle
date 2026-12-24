@@ -384,13 +384,13 @@ impl Stripper<'_> {
         &mut self,
         c: CfgIf<SwitchCase>,
         arms: &mut Vec<SwitchArm>,
-        default: &mut Option<Block>,
+        defaults: &mut Vec<SwitchDefault>,
     ) {
         for case in self.select(c) {
             match case {
                 SwitchCase::Arm(arm) => arms.push(arm),
-                SwitchCase::Default(body) => *default = Some(body),
-                SwitchCase::CfgIf(c) => self.cases(c, arms, default),
+                SwitchCase::Default(d) => defaults.push(d),
+                SwitchCase::CfgIf(c) => self.cases(c, arms, defaults),
                 SwitchCase::Error => {}
             }
         }
@@ -505,11 +505,19 @@ impl Stripper<'_> {
             ExprKind::Switch(s) => {
                 self.expr(&mut s.subject);
                 // From the last, so that each is put where it was counted to stand.
-                for (at, c) in std::mem::take(&mut s.conditional).into_iter().rev() {
+                let conditional = std::mem::take(&mut s.conditional);
+                let mut defaults: Vec<_> =
+                    s.default.take().into_iter().chain(s.again.drain(..)).collect();
+                for (at, c) in conditional.into_iter().rev() {
                     let mut arms = Vec::new();
-                    self.cases(c, &mut arms, &mut s.default);
+                    self.cases(c, &mut arms, &mut defaults);
                     s.arms.splice(at..at, arms);
                 }
+                // As they are written: the first is the `switch`'s.
+                defaults.sort_by_key(|d| d.at.start);
+                let mut defaults = defaults.into_iter();
+                s.default = defaults.next();
+                s.again = defaults.collect();
                 for arm in &mut s.arms {
                     for pat in &mut arm.patterns {
                         if let CasePat::Value(v) = pat {
@@ -518,8 +526,8 @@ impl Stripper<'_> {
                     }
                     self.block(&mut arm.body);
                 }
-                if let Some(d) = &mut s.default {
-                    self.block(d);
+                for d in s.default.iter_mut().chain(&mut s.again) {
+                    self.block(&mut d.body);
                 }
             }
             ExprKind::Return(Some(v)) => self.expr(v),

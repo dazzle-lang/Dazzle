@@ -1,0 +1,54 @@
+// expect: DZ0548, DZ0548, DZ0548, DZ0548, DZ0548
+//
+// A `switch` has one `default` (T-1038): of two, only the last was built, and nothing said so.
+
+fn statement(n: i32) {
+    switch n {
+        default { println!("first") }
+        case 1 { println!("one") }
+        case 1 { println!("one again") }
+        default { println!("second") }
+    }
+}
+
+fn value(n: i32) -> i32 {
+    return switch n {
+        case 1 { 1 }
+        default { 2 }
+        default { 3 }
+    }
+}
+
+fn from_an_if(n: i32) {
+    switch n {
+        #if DEBUG || !DEBUG {
+            default { println!("kept") }
+        }
+        case 1 { println!("one") }
+        default { println!("after") }
+    }
+    switch n {
+        #if DEBUG || !DEBUG {
+            default { println!("kept") }
+            default { println!("and another") }
+        }
+    }
+}
+
+// One is kept, whichever it is.
+fn one_of_two(n: i32) {
+    switch n {
+        case 1 { println!("one") }
+        #if DEBUG {
+            default { println!("debug") }
+        } #else {
+            default { println!("release") }
+        }
+    }
+}
+
+fn main() {
+    statement(1)
+    from_an_if(value(1))
+    one_of_two(1)
+}
