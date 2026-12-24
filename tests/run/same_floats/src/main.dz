@@ -1,0 +1,119 @@
+// The same arithmetic gives the same bits with every C compiler and on every processor (spec
+// §5.1, T-1080): nothing joins `a * b + c` into one step that rounds once. What is printed is the
+// same in a debug and a release build, so a run saved as a seed is the same run everywhere.
+
+/// The values the sums below start from: the same on every machine, since they are integers'.
+struct Rng {
+    pub state: u64
+
+    pub fn next(&mut self) -> u64 {
+        state = state * 6364136223846793005 + 1442695040888963407
+        return state >> 11
+    }
+
+    pub fn f64_in(&mut self, lo: f64, hi: f64) -> f64 {
+        return lo + (hi - lo) * (self.next() as f64 / 9007199254740992.0)
+    }
+
+    pub fn f32_in(&mut self, lo: f32, hi: f32) -> f32 {
+        return lo + (hi - lo) * ((self.next() >> 29) as f32 / 16777216.0)
+    }
+}
+
+struct Bits {
+    pub hash: u64
+
+    pub fn put(&mut self, bits: u64) {
+        hash = (hash ^^ bits) * 1099511628211
+    }
+
+    pub fn add(&mut self, x: f64) {
+        let p: ^f64 = &x
+        self.put(unsafe {
+            (p as ^u64)^
+        })
+    }
+
+    pub fn add32(&mut self, x: f32) {
+        let p: ^f32 = &x
+        self.put(unsafe {
+            (p as ^u32)^
+        } as u64)
+    }
+}
+
+struct Vec3 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+fn dot(a: &Vec3, b: &Vec3) -> f32 {
+    return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+/// Built so that one last bit grows until it shows.
+fn grown32() -> f32 {
+    let mut x: f32 = 0.3
+    for i in 0..200 {
+        x = 3.9 * x * (1 - x) + 0.0001 * i as f32
+        x = x - x.floor()
+    }
+    return x
+}
+
+fn grown64() -> f64 {
+    let mut x: f64 = 0.3
+    for i in 0..400 {
+        x = 3.9 * x * (1 - x) + 0.0001 * i as f64
+        x = x - x.floor()
+    }
+    return x
+}
+
+/// Constants, which a compiler works out itself.
+fn constants(h: &mut Bits) {
+    let a = [0.1 + 0.7, 0.1 * 0.3 + 0.02, 1.0 / 3.0 - 0.33, 0.7 * 0.7 * 0.7, 1e16 + 1.1, 5e-324 * 0.6]
+    let b: [6]f32 = [0.1 + 0.7, 0.1 * 0.3 + 0.02, 1.0 / 3.0 - 0.33, 0.7 * 0.7 * 0.7, 1e7 + 1.1, 1e-45 * 0.6]
+    for x in a {
+        h.add(x)
+    }
+    for x in b {
+        h.add32(x)
+    }
+}
+
+fn main() {
+    println!("{} {}", grown32(), grown64())
+
+    let mut rng = Rng{ state: 7 }
+    let mut h = Bits{ hash: 14695981039346656037 }
+    for _i in 0..20000 {
+        let (a, b, c, d) = (rng.f64_in(-9, 9), rng.f64_in(-9, 9), rng.f64_in(-9, 9), rng.f64_in(0.1, 9))
+        h.add(a * b + c)
+        h.add(a * b - c * d)
+        h.add(c - a * b)
+        h.add(a / d + b)
+        h.add(d.sqrt() * a + b)
+        h.add(-(a * b) - c)
+    }
+    println!("f64 {}", h.hash)
+
+    h = Bits{ hash: 14695981039346656037 }
+    let mut sum = Vec3{ x: 0, y: 0, z: 0 }
+    for _i in 0..20000 {
+        let v = Vec3{ x: rng.f32_in(-9, 9), y: rng.f32_in(-9, 9), z: rng.f32_in(-9, 9) }
+        let w = Vec3{ x: rng.f32_in(-9, 9), y: rng.f32_in(-9, 9), z: rng.f32_in(0.1, 9) }
+        h.add32(dot(&v, &w))
+        h.add32(v.x * w.y - v.y * w.x)
+        h.add32(w.z.sqrt() * v.x + v.y / w.z)
+        sum.x += v.x * w.x
+        sum.y += v.y * w.y * 0.5
+        sum.z -= v.z * w.z
+    }
+    println!("f32 {} {} {} {}", h.hash, sum.x, sum.y, sum.z)
+
+    h = Bits{ hash: 14695981039346656037 }
+    constants(&mut h)
+    println!("constants {}", h.hash)
+}

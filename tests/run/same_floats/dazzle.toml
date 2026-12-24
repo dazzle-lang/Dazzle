@@ -1,0 +1,6 @@
+[module]
+name    = "same_floats"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

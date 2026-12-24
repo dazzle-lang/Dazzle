@@ -44,6 +44,14 @@ an answer exists, it wraps. Where none does, it panics, as an index out of bound
 
 A float divided by zero is an infinity or NaN, as IEEE 754 says. (D-0094 point 5)
 
+**The same float arithmetic gives the same bits everywhere**: with every C compiler, on every
+processor, and in a debug and a release build. `+`, `-`, `*`, `/`, `%`, `sqrt` and what rounds to a
+whole number each give the exact answer rounded once to the type they work in, and nothing joins or
+reorders two of them: `a * b + c` rounds twice, though ARM and newer x86 processors have an
+instruction that rounds once. So a game saved as a seed and its inputs plays back the same on
+another machine. `sin`, `exp`, `pow` and their like are not promised: they are the system's C
+library's, whose last bits differ. (D-0225)
+
 `%` on floats is the remainder of a division truncated toward zero, as on integers, C's
 `fmod` and Rust's `%`: the result has the sign of the dividend, so `-1.5 % 1.0` is `-0.5`
 and `7.5 % -2.0` is `1.5`. A divisor of zero gives NaN, as does an infinite dividend; an

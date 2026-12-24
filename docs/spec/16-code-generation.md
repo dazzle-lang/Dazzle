@@ -174,10 +174,10 @@ no global constructors.
 **The generated code must build warning-clean** with GCC and clang under:
 
 ```
--std=c11 -fno-strict-aliasing -fno-finite-loops -Wall -Wextra
+-std=c11 -fno-strict-aliasing -fno-finite-loops -ffp-contract=off -Wall -Wextra
 ```
 
-and under MSVC's `cl.exe` with `/std:c11 /experimental:c11atomics /utf-8 /W4`. CI holds the
+and under MSVC's `cl.exe` with `/std:c11 /experimental:c11atomics /utf-8 /fp:precise /W4`. CI holds the
 MSVC build to `/WX`, with the `/W4` warnings that fire on correct code turned off: an unused
 parameter or local, unreachable code after a body that always returns, a guess that a local
 may be read unassigned (Dazzle has proved it is not, §6), a declined `__forceinline`, and
@@ -202,6 +202,10 @@ generated code itself where it can be, and by the flags where it cannot:
 - **Memory reached through a pointer cast** (`unsafe`, §10.6) is read as the type the pointer
   names: `-fno-strict-aliasing` stops the optimiser from assuming two types never share
   memory. MSVC does no type-based alias analysis.
+
+**`-ffp-contract=off` is for the same floats everywhere** (§5.1): without it clang makes `a * b + c`
+one step where the processor has one. What `DZ_CFLAGS` holds comes after, so a program that would
+rather have the speed is built with `DZ_CFLAGS="-march=native -ffp-contract=fast"`.
 
 `-fno-finite-loops` needs clang 12 or GCC 10. A vendored C or C++ library is built without
 these flags, with the semantics it was written for. What else the emitted C relies on, and

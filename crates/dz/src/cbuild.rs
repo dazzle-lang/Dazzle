@@ -446,7 +446,9 @@ pub fn build(
         // C4717, "recursive on all control paths": a recursion with no way out overflows the
         // stack, which is a defined panic (spec §1.1, T-0578), as GCC's and clang's
         // `-Winfinite-recursion` below.
-        for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
+        // `/fp:precise`, its default, is `-ffp-contract=off` below, said so that it stays.
+        for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/fp:precise", "/W4"]
+        {
             flags.push(f.into());
         }
         flags.extend(MSVC_QUIET.iter().map(|w| w.to_string()));
@@ -457,6 +459,11 @@ pub fn build(
         // C lets an optimiser assume a loop with no effect ends (C11 6.8.5p6), and Clang
         // does in C11; Dazzle runs the loop as written (D-0094, T-0255).
         flags.push("-fno-finite-loops".into());
+        // `a * b + c` rounds twice, as it is written, on every processor: clang joins the two
+        // into one step that rounds once wherever the target has one, which ARM always does,
+        // and a run saved as a seed was another run there (spec §5.1, T-1080). `DZ_CFLAGS` is
+        // read after, so a program that wants the speed can ask for it.
+        flags.push("-ffp-contract=off".into());
         // Clang stops at 256 brackets in one another, which an expression can be written past
         // (T-0820). Not many more: it reads them by recursion, and a few thousand overflow its
         // stack. GCC has no limit and refuses the flag.

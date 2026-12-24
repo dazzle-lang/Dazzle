@@ -8025,3 +8025,36 @@ fn main() {
     assert!(looped.len() > 4, "{looped:?}");
     assert_eq!(looped, written);
 }
+
+/// `a * b + c` rounds twice where the processor could do it in one step (spec §5.1, T-1080):
+/// `tests/run/same_floats` prints what it prints everywhere. On ARM, which always could, it is
+/// that program's own run that says so.
+#[test]
+fn floats_are_the_same_on_a_processor_that_fuses() {
+    #[cfg(target_arch = "x86_64")]
+    let fuses = std::arch::is_x86_feature_detected!("fma");
+    #[cfg(not(target_arch = "x86_64"))]
+    let fuses = false;
+    let has =
+        |cc: &str| Command::new(cc).arg("--version").output().is_ok_and(|o| o.status.success());
+    let ccs: Vec<&str> = ["clang", "gcc"].into_iter().filter(|cc| has(cc)).collect();
+    if !fuses || ccs.is_empty() {
+        eprintln!("skipping: it takes an x86-64 processor with FMA, and clang or GCC");
+        return;
+    }
+    let dir = copy_fixture("same_floats", "dz_same_floats_fma");
+    let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+    for cc in ccs {
+        let out = Command::new(dz())
+            .arg("run")
+            .arg(&dir)
+            .args(["--release", "--cc", cc])
+            .env_remove("DZ_CC")
+            .env("DZ_CFLAGS", "-mfma")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{cc}: {stderr}");
+        assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected, "{cc}: {stderr}");
+    }
+}
