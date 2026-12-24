@@ -48,8 +48,9 @@ No example: it takes a vendored C header.
 
 ## DZ0707
 
-C++ cannot copy or assign a raw array, so an imported struct's array member is indexed,
-iterated or pointed at rather than taken whole (spec §15.2).
+An imported struct's array member is a value, except in a packed struct, or inside a member of
+one, where it may start at any byte: there it is indexed, iterated or pointed at rather than
+taken whole (spec §15.2).
 
 No example: it takes a vendored C header.
 

@@ -1,0 +1,74 @@
+// `MAX` and `MIN` of every integer type (spec §5.1, D-0230): values of the type, constants
+// where a constant is wanted.
+
+const TOP: u8 = u8::MAX
+
+const LOWEST = i64::MIN
+
+const HALF: i32 = i32::MAX / 2
+
+const TABLE: [4]u16 = [u16::MIN, 1, 2, u16::MAX]
+
+struct Range {
+    pub const WIDEST: u32 = u32::MAX
+
+    pub low:  i32 = i32::MAX
+    pub high: i32 = i32::MIN
+
+    pub fn take(&mut self, n: i32) {
+        low = low.min(n)
+        high = high.max(n)
+    }
+}
+
+fn kind(n: i32) -> const &str {
+    switch n {
+        case i32::MIN {
+            return "least"
+        }
+        case 0, 1 {
+            return "small"
+        }
+        case i32::MAX {
+            return "most"
+        }
+        default {
+            return "other"
+        }
+    }
+}
+
+fn or_most(n: u16 = u16::MAX) -> u16 {
+    return n
+}
+
+fn main() {
+    println!("{} {}", i8::MIN, i8::MAX)
+    println!("{} {}", i16::MIN, i16::MAX)
+    println!("{} {}", i32::MIN, i32::MAX)
+    println!("{} {}", i64::MIN, i64::MAX)
+    println!("{} {}", u8::MIN, u8::MAX)
+    println!("{} {}", u16::MIN, u16::MAX)
+    println!("{} {}", u32::MIN, u32::MAX)
+    println!("{} {}", u64::MIN, u64::MAX)
+    // The target's own width.
+    println!("{} {}", usize::MIN, usize::MAX.count_ones() as usize == usize::size * 8)
+    println!("{} {}", isize::MAX as usize == usize::MAX / 2, isize::MIN + isize::MAX)
+
+    println!("{} {} {} {} {}", TOP, LOWEST == i64::MIN, HALF, TABLE[3], Range::WIDEST)
+    // An array's length, alone and in arithmetic.
+    let table: [u8::MAX]u8
+    let small: [u8::MAX - 250]i32
+    println!("{} {}", table.len, small.len)
+
+    let mut r = Range{}
+    for n in [4, -3, 9] {
+        r.take(n)
+    }
+    println!("{} {}", r.low, r.high)
+    println!("{} {} {} {}", kind(i32::MIN), kind(1), kind(i32::MAX), kind(2))
+    println!("{} {}", or_most(), or_most(3))
+    // They wrap as any value of the type does.
+    let top = i32::MAX
+    println!("{} {}", top + 1 == i32::MIN, u8::MAX.checked_add(1) == none)
+}

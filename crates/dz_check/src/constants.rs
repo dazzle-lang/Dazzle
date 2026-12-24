@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// What `i32::MAX` and `i32::MIN` are, the largest and the smallest value of an integer type
+/// (spec §5.1, D-0230): `isize`'s and `usize`'s are the target's. `None` for another name.
+pub(crate) fn int_limit(i: IntTy, name: &str, pointer_bits: u32) -> Option<i128> {
+    let (min, max) = i.range(pointer_bits);
+    match name {
+        "MIN" => Some(min),
+        "MAX" => Some(max),
+        _ => None,
+    }
+}
+
 impl<'a> Ctx<'a> {
     /// Fold an integer constant expression: literals, unary `-`, the arithmetic and bitwise
     /// operators, and the names of other constants — what an array length needs. `None`
@@ -43,6 +54,9 @@ impl<'a> Ctx<'a> {
                 }
             }
             ExprKind::Path(p) => {
+                if let Some((_, v)) = self.limit_named(p) {
+                    return Some(v);
+                }
                 if let Some(v) = self.foreign_const(p, module, file) {
                     return self.table.foreign_ints.get(&v).copied();
                 }
@@ -52,6 +66,14 @@ impl<'a> Ctx<'a> {
             }
             _ => None,
         }
+    }
+
+    /// The integer type and the value that `i32::MAX` or `u8::MIN` names (spec §5.1, D-0230).
+    /// No declaration takes a built-in type's name, so where it is written does not matter.
+    fn limit_named(&self, p: &Path) -> Option<(IntTy, i128)> {
+        let [ty, limit] = &p.segments[..] else { return None };
+        let i = IntTy::from_name(&ty.name.name)?;
+        Some((i, int_limit(i, &limit.name.name, self.ws.target.pointer_bits())?))
     }
 
     /// The constant a path names, resolved from the file the path was written in.
@@ -120,6 +142,9 @@ impl<'a> Ctx<'a> {
                 }
             },
             ExprKind::Path(p) => {
+                if let Some((i, _)) = self.limit_named(p) {
+                    return Ty::Int(i);
+                }
                 if let Some(sym) = self.foreign_const(p, module, file) {
                     let Some(ItemSig::Const(t)) = self.table.get(sym) else { return Ty::Error };
                     return t.clone();

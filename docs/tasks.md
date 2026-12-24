@@ -465,9 +465,8 @@ milestones' open tasks come after.
 - **[T-0528](tasks/T-0528-checker-knows-shared-handle-by-marker.md)** The checker knows a shared handle by a marker trait, not by the names Rc and Weak · feature, ownership
 - **[T-0885](tasks/T-0885-one-notion-what-call-drop-or.md)** One notion of what a call, a drop or a callback may write through a handle, in the ties check · feature, ownership
 
-## M7b — Full C and C++ interop (7 open)
+## M7b — Full C and C++ interop (6 open)
 
-- **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0663](tasks/T-0663-libclang-reads-headers-for-its-own.md)** libclang reads headers for its own default target on the host, where the C compiler's differs · deferral, interop
@@ -543,7 +542,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (23 open)
+## M22 — Placement finished (22 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -557,7 +556,6 @@ milestones' open tasks come after.
 - **[T-1122](tasks/T-1122-where-slice-wanted-empty-slice.md)** `[]` where a slice is wanted is an empty slice · feature, checker
 - **[T-1123](tasks/T-1123-let-mut-b-f.md)** `let (a, mut b) = f()` · feature, language
 - **[T-1124](tasks/T-1124-lending-what-may-not-be-replaced.md)** Lending what may not be replaced is a `view struct` · feature, checker
-- **[T-1125](tasks/T-1125-arrays-plain-values-are-compared-copied.md)** Arrays of plain values are compared and copied, and an integer names its limits · feature, stdlib
 - **[T-1126](tasks/T-1126-from-value-enum-takes-any-integer.md)** `from_value` of an enum takes any integer · feature, stdlib
 - **[T-1127](tasks/T-1127-box-t-clone-where-t-has.md)** A `Box<T>` is `Clone` where `T` is and has no `virtual` method · feature, stdlib
 - **[T-1128](tasks/T-1128-program-can-send-what-it-has.md)** A program can send what it has printed at once · feature, stdlib

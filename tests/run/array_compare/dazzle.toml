@@ -1,0 +1,18 @@
+[module]
+name    = "array_compare"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "guids" }
+
+[build]
+output = "executable"
+
+# A C struct's arrays, taken whole (spec §15.2, T-1125).
+[cpp.libs.guids]
+root         = "vendor"
+include_dirs = ["."]
+import       = ["guids.h"]
+keeps        = []
+thread_safe  = true

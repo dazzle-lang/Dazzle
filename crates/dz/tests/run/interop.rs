@@ -1251,25 +1251,35 @@ fn a_c_bit_field_has_no_address() {
 }
 
 #[test]
-fn a_c_array_member_is_indexed_not_copied() {
-    // spec §15.2 — a raw array cannot be copied or assigned in C++, so taking one as a
-    // value is refused here rather than emitted as code that will not compile.
+fn a_c_array_member_is_copied_unless_its_struct_is_packed() {
+    // spec §15.2, D-0230: an array of plain data is a value, read and written whole. One in a
+    // packed struct may sit at any byte, which the copy's type does not allow.
     let dir = scratch(
         "dz_import_carray",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-        "fn main() {\n    let box: api::Box\n    let first = box.items[0]\n    \
-         let n = box.items.len\n    let copied = box.items\n    \
-         println!(\"{} {} {}\", first, n, copied[0])\n}\n",
+        "fn main() {\n    let mut box: api::Box\n    let first = box.items[0]\n    \
+         let n = box.items.len\n    let copied = box.items\n    box.items = [1, 2, 3, 4]\n    \
+         println!(\"{} {} {}\", first, n, copied[0])\n    let tight: api::Tight\n    \
+         let one = tight.items[1]\n    let whole = tight.items\n    \
+         println!(\"{} {}\", one, whole[0])\n    let outer: api::Outer\n    \
+         let inside = outer.boxes[1].items\n    println!(\"{}\", inside[0])\n}\n",
     );
-    std::fs::write(dir.join("api.h"), "#pragma once\ntypedef struct Box { int items[4]; } Box;\n")
-        .unwrap();
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\ntypedef struct Box { int items[4]; } Box;\n#pragma pack(push, 1)\n\
+         typedef struct Tight { char c; int items[4]; } Tight;\n\
+         typedef struct Outer { char c; Box boxes[2]; } Outer;\n#pragma pack(pop)\n",
+    )
+    .unwrap();
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     if stderr.contains("DZ0703") {
         return; // no libclang here
     }
-    // Indexing and `.len` are fine; only the copy is refused.
-    assert_eq!(stderr.matches("DZ0707").count(), 1, "expected one array-copy error:\n{stderr}");
+    assert_eq!(stderr.matches("DZ0707").count(), 2, "expected two array-copy errors:\n{stderr}");
+    assert_eq!(stderr.matches("error[").count(), 2, "and nothing else:\n{stderr}");
+    assert!(stderr.contains("whole = tight.items"), "the packed one's:\n{stderr}");
+    assert!(stderr.contains("outer.boxes[1].items"), "one in a packed struct's:\n{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -144,6 +144,28 @@ Rust makes floats only `PartialEq` and `PartialOrd` and has `total_cmp` beside t
 `Vec<f64>` does not `sort()`; here it does, and the cost is one test for NaN where two
 values are not ordered.
 
+### Two arrays
+
+**`==` and `!=` compare two arrays of one length whose element type has `==`** (D-0230): they are
+equal when each element equals the one in its place. The elements are asked in order, up to the
+first that differs, each by its own `==`: a struct's `Eq`, a number's operator, an array's own.
+So an array that holds a NaN is not equal to itself. Neither side is copied or moved.
+
+```dz
+fn main() {
+    let a = [1, 2, 3]
+    let mut b = a
+    println!("{}", a == b)              // true
+    b[2] = 9
+    println!("{}", a != b)              // true
+    println!("{}", [[1, 2], [3, 4]] == [[1, 2], [3, 4]])   // true
+}
+```
+
+An element with no `==`, an optional say, or a struct with no `Eq`, is `DZ0531`, and two lengths
+are `DZ0514`. An array has the operator and is not `Eq`: a `T: Eq` bound does not take one, and
+arrays have no order. A slice and a tuple have no `==`.
+
 ### One operator, several right-hand types
 
 A type may implement one operator trait at several arguments, one `impl` each. The right

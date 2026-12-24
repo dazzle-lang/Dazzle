@@ -151,6 +151,9 @@ impl Body<'_, '_> {
                          by binding the value itself where it is plain data (`for key in keys`, \
                          not `for &key`), or by referring to the other, `&player` (spec §5.2, \
                          §10.4)"
+                    } else if arrays_apart(&a.ty, &b.ty) {
+                        "two arrays are compared where they have one length and one element type \
+                         (spec §11.2)"
                     } else {
                         "Dazzle has no implicit conversions (spec §5.1) — cast one side"
                     };
@@ -247,6 +250,10 @@ impl Body<'_, '_> {
                         );
                         return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                     }
+                }
+                // Two arrays of one length are equal when their elements are (D-0230).
+                if let (Ty::Array { .. }, Eq | Ne) = (a.ty.peeled_refs(), op) {
+                    return self.compare_arrays(op, &a, &b, (lhs, rhs), e);
                 }
                 // A slice, an array or a tuple has no `Eq` or `Ord` (spec §11.2). Left to the
                 // machine as a number is, it reached C++, which has no operator for it.
@@ -780,4 +787,9 @@ impl Body<'_, '_> {
         let a = self.expr(lhs, Some(t));
         Some(self.read_operand(a, lhs))
     }
+}
+
+/// Whether both are arrays, whose lengths or elements then differ, or they would compare.
+fn arrays_apart(a: &Ty, b: &Ty) -> bool {
+    matches!((a.peeled_refs(), b.peeled_refs()), (Ty::Array { .. }, Ty::Array { .. }))
 }

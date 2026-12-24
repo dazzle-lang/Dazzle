@@ -525,6 +525,11 @@ impl<'a> Query<'a> {
             walked = walked.and_then(|s| self.res.inner(s, seg));
         }
         let Some(sym) = walked else {
+            // `i32::`: an integer type's limits come first (spec §5.1, D-0230).
+            if rest.is_empty() && dz_hir::ty::IntTy::from_name(head).is_some() {
+                out.push("MAX", CompletionKind::Constant, None);
+                out.push("MIN", CompletionKind::Constant, None);
+            }
             for q in TYPE_QUERIES {
                 out.push(q, CompletionKind::Constant, None);
             }

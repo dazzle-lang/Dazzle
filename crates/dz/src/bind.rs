@@ -566,8 +566,8 @@ impl Gen<'_> {
                 return false;
             }
         }
-        // A C array field is not a value in Dazzle (DZ0707), so a struct holding one is
-        // exported as it is rather than copied.
+        // A struct holding a C array is exported as it is rather than copied: such structs are
+        // large, or hold text the binding would have to read.
         self.plain_named(sym) && !fields.iter().any(|f| matches!(f.ty, Ty::Array { .. }))
     }
 

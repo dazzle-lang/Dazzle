@@ -299,11 +299,46 @@ impl Body<'_, '_> {
         }
     }
 
-    pub(super) fn is_c_array_member(&self, base_ty: &Ty, field_ty: &Ty) -> bool {
-        matches!(field_ty, Ty::Array { .. })
-            && base_ty.peeled().named().is_some_and(|sym| {
-                self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.is_some()
-            })
+    /// Whether `base`'s member, of type `field_ty`, is an array imported from C or C++ that cannot
+    /// be taken whole (spec §15.2, D-0230): its elements are not plain data, or it is in a packed
+    /// struct, by itself or inside a member of one, and may start at any byte.
+    pub(super) fn c_array_not_a_value(&mut self, base: &Expr, field_ty: &Ty) -> bool {
+        if !matches!(field_ty, Ty::Array { .. }) {
+            return false;
+        }
+        let mut place = base;
+        let mut owner = true;
+        loop {
+            let ty = self.expr_quiet(place);
+            let Some(sym) = ty.peeled().named() else { return false };
+            let foreign = self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.is_some();
+            // The array is read through a pointer to Dazzle's own array only from C's structs.
+            if owner && !foreign {
+                return false;
+            }
+            if owner && !self.cx.table.plain(field_ty)
+                || self.cx.table.struct_sig(sym).is_some_and(|s| s.unaligned)
+            {
+                return true;
+            }
+            owner = false;
+            // What a reference or a pointer refers to is where its type may be.
+            if matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                return false;
+            }
+            // Out of the arrays between, `outer.inners[1].items`.
+            loop {
+                match &place.kind {
+                    ExprKind::Field { base, .. } => place = base,
+                    ExprKind::Index { base, .. } => {
+                        place = base;
+                        continue;
+                    }
+                    _ => return false,
+                }
+                break;
+            }
+        }
     }
 
     /// The imported `const` member place `e` is, or is a part of, by its name: `k.k`, or

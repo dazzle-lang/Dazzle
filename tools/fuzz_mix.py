@@ -68,6 +68,17 @@ impl Clone for Loud {
     }
 }
 
+/// Said of both, so what an array's `==` asks, and in what order, is seen.
+impl Eq for Loud {
+    fn eq(&self, rhs: &Self) -> bool {
+        return self.seen() % 2 == rhs.seen() % 2
+    }
+}
+
+fn one_if(b: bool) -> i32 {
+    return if b { 1 } else { 0 }
+}
+
 struct Pair {
     pub a: Loud
     pub n: i32 = 5
@@ -636,8 +647,21 @@ class Gen:
             ps = [(w, x) for w, x in self.places(LD) if w.mut]
             return f"all_at_once(&mut {r.choice(ps)[1]}, {self.num(d + 1)})" if ps else self.tapped(d)
 
+        def compared():
+            """Two arrays, each a place or made here."""
+            t = r.choice([AD, AD, "numbers"])
+
+            def side():
+                if t == "numbers":
+                    return f"[{self.num(d + 1)}, {self.num(d + 1)}]"
+                ps = self.places(AD)
+                return r.choice(ps)[1] if ps and r.random() < 0.6 else self.value(AD, d + 1)
+
+            return f"one_if({side()} {r.choice(['==', '!='])} {side()})"
+
         return self.one(
             (4, of_var),
+            (2, compared),
             (2, lengths),
             (1, lent_twice),
             (1, at_once),

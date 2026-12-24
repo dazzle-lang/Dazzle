@@ -706,8 +706,8 @@ pub const UNION_LITERAL: &str = "DZ0705";
 /// `&` or `&mut` on an imported C bit-field. It is a few bits inside a larger member, and
 /// C++ has no pointer or reference to one (spec §15.2).
 pub const BITFIELD_ADDRESS: &str = "DZ0706";
-/// An imported C array member taken as a value. C++ cannot copy or assign a raw array, so
-/// it is indexed, iterated or pointed at instead (spec §15.2).
+/// An imported array member taken as a value where its elements are not plain data, or its
+/// struct is packed: it is indexed, iterated or pointed at instead (spec §15.2, D-0230).
 pub const C_ARRAY_BY_VALUE: &str = "DZ0707";
 /// A library with a CMake build that could not be built: CMake is not installed, or its
 /// configure, build or install step failed (spec §15.1, D-0090).

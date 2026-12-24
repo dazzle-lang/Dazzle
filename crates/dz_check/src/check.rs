@@ -10,6 +10,7 @@ use dz_resolve::{SymbolId, SymbolKind};
 use dz_span::Span;
 
 use crate::build::{BodyBuilder, Checked, CheckedBlock};
+use crate::constants::int_limit;
 use crate::impls::might_overlap;
 use crate::ty::{self, assignable, join, FnKills, IntTy, MainThread, Ty};
 use crate::{
@@ -20,6 +21,7 @@ use crate::{
 mod access;
 mod aggregates;
 mod args;
+mod array_eq;
 mod calls;
 mod closures;
 mod coerce;

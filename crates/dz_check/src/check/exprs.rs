@@ -800,17 +800,19 @@ impl Body<'_, '_> {
                     }
                     _ => ty,
                 };
-                // An imported C array member is a raw array in C++, which cannot be copied
-                // or assigned as a whole — only indexed, iterated or pointed at (§15.2).
-                if !reached_into && self.is_c_array_member(&b.ty, &ty) {
+                // An imported C array member is a value where its elements are plain data, read
+                // and written by its bytes (§15.2, D-0230). One in a packed struct, where it may
+                // start at any byte, is only reached into.
+                if !reached_into && self.c_array_not_a_value(base, &ty) {
                     let n = self.cx.name_of(&ty);
                     self.cx.error_help(
                         codes::C_ARRAY_BY_VALUE,
                         e.span,
-                        format!("`{}` is a C array member, so it is not a value here", name.name),
-                        format!("a `{n}` in C cannot be copied"),
-                        "index it, iterate it with `for`, or take `.ptr`; C has no way to \
-                         copy or assign a whole array (spec §15.2)",
+                        format!("`{}` is a C array member that is not a value here", name.name),
+                        format!("this `{n}` cannot be copied whole"),
+                        "index it, iterate it with `for`, or take `.ptr`; a C array is copied \
+                         where its elements are plain data and its struct is not packed \
+                         (spec §15.2)",
                     );
                 }
                 match index {

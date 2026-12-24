@@ -1,0 +1,156 @@
+// `==` and `!=` of two arrays of one length, by the `==` of their elements (spec §11.2, D-0230),
+// and an array a C struct holds taken as a value (§15.2).
+
+/// Compared through its `Eq`, by its id alone, and counted.
+struct Card {
+    pub id:   i32
+    pub name: String
+}
+
+static ASKED: i32 = 0
+
+impl Eq for Card {
+    fn eq(&self, rhs: &Self) -> bool {
+        unsafe {
+            ASKED += 1
+        }
+        return self.id == rhs.id
+    }
+}
+
+enum Suit {
+    Clubs
+    Hearts
+}
+
+fn made(first: i32) -> [3]i32 {
+    println!("made {}", first)
+    return [first, 2, 3]
+}
+
+fn same<view T: Eq>(a: &[2]T, b: &[2]T) -> bool {
+    return a == b
+}
+
+const ORIGIN: [3]i32 = [1, 2, 3]
+
+struct Board {
+    pub cells: [3][3]u8
+
+    pub fn won(&self, other: &Board) -> bool {
+        return cells == other.cells
+    }
+}
+
+fn numbers() {
+    let a = [1, 2, 3]
+    let mut b = a
+    println!("{} {}", a == b, a != b)
+    b[2] = 4
+    println!("{} {}", a == b, a != b)
+    println!("{} {} {}", a == [1, 2, 3], [1, 2, 4] == b, ORIGIN == a)
+    println!("{}", made(1) == made(2))
+    let none_at_all: [0]i32 = []
+    println!("{}", none_at_all == none_at_all)
+    let r = &a
+    println!("{}", r == &b)
+    // Compared in a condition, and beside one that is not asked.
+    if a != b && made(1) == a {
+        println!("in a condition")
+    }
+    if a == b && made(7) == a {
+        println!("not here")
+    }
+    let mut passes = 0
+    while b != a {
+        b[2] -= 1
+        passes += 1
+    }
+    println!("{} pass", passes)
+}
+
+fn floats() {
+    let zero = 0.0
+    let nan = zero / zero
+    let a = [1.0, nan]
+    // `==` on a float is IEEE's, so an array that holds a NaN is not equal to itself, and
+    // `Eq`'s, which a generic body reaches, calls it equal.
+    println!("{} {} {}", a == a, a != a, same(&a, &a))
+    println!("{}", [0.0, -0.0] == [-0.0, 0.0])
+}
+
+fn nested() {
+    let a = Board{ cells: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] }
+    let mut b = Board{ cells: a.cells }
+    println!("{}", a.won(&b))
+    b.cells[2][2] = 0
+    println!("{} {}", a.won(&b), a.cells[0] == b.cells[0])
+}
+
+fn owned() {
+    let a = [Card{ id: 1, name: String("one") }, Card{ id: 2, name: String("two") }]
+    let b = [Card{ id: 1, name: String("uno") }, Card{ id: 3, name: String("tre") }]
+    println!("{} {}", a == b, a[0] == b[0])
+    // The first that differs is the last that is asked.
+    let c = [Card{ id: 9, name: String("nine") }, Card{ id: 3, name: String("three") }]
+    let before = unsafe {
+        ASKED
+    }
+    println!("{} {}", c == b, unsafe {
+        ASKED
+    } - before)
+    // Nothing was moved.
+    println!("{} {}", a[1].name, b[1].name)
+    println!("{}", [String("a"), String("b")] == [String("a"), String("b")])
+    println!("{}", same(&["x", "y"], &["x", "z"]))
+}
+
+fn others() {
+    println!("{} {}", ['a', 'b'] == ['a', 'b'], [true, false] == [true, true])
+    println!("{}", [Suit::Clubs, Suit::Hearts] == [Suit::Clubs, Suit::Hearts])
+    println!("{}", ["ab", "cd"] != ["ab", "ce"])
+    let mut lists: List<[2]i32>
+    lists.push([1, 2])
+    println!("{} {}", lists[0] == [1, 2], lists[0] != [1, 2])
+}
+
+fn from_c() {
+    let mut a = c::Guid{ kind: 7, data: [1, 2, 3, 4] }
+    let b = c::guid_of(1)
+    println!("{} {}", a.data == b.data, a.data == [1, 2, 3, 4])
+    let copy = a.data
+    a.data[0] = 9
+    println!("{} {} {}", copy[0], a.data[0], copy == a.data)
+    // Written whole, and lent as a slice.
+    a.data = b.data
+    println!("{} {}", a.data == b.data, total(&a.data))
+    double(&mut a.data)
+    println!("{} {}", a.data == [2, 4, 6, 8], a.kind)
+    let grid = c::grid_of(2.0)
+    let rows = grid.m
+    println!("{} {}", rows == grid.m, rows[1] == [3.0, 4.0])
+    println!("{}", c::guid_of(5).data == [5, 6, 7, 8])
+}
+
+fn total(xs: &[]u8) -> i32 {
+    let mut sum = 0
+    for x in xs {
+        sum += x as i32
+    }
+    return sum
+}
+
+fn double(xs: &mut []u8) {
+    for &mut x in xs {
+        x *= 2
+    }
+}
+
+fn main() {
+    numbers()
+    floats()
+    nested()
+    owned()
+    others()
+    from_c()
+}

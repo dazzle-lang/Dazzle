@@ -14,6 +14,24 @@ char                  32-bit Unicode scalar value
 void                  the type of a function that returns nothing
 ```
 
+**Every integer type names its limits**: `i32::MAX` and `i32::MIN` are the largest and the
+smallest value of an `i32`, and so for each of the ten. Each is a constant of its own type, used
+where a constant is wanted: another constant, an array's length, a `case`. `usize`'s and
+`isize`'s are the target's. A float has neither, and nor does a type parameter, `T::MAX`.
+(D-0230)
+
+```dz
+const HIGHEST: u8 = u8::MAX
+
+fn main() {
+    let mut nearest = i32::MAX
+    for d in [40, 7, 12] {
+        nearest = nearest.min(d)
+    }
+    println!("{} {} {}", nearest, HIGHEST, i64::MIN)   // 7 255 -9223372036854775808
+}
+```
+
 **Integer overflow wraps, in every build, and never panics.** `+`, `-` and `*` on an `i32`
 that go past its range come back round, for signed types as well as unsigned ones. Java and
 C# do the same; C leaves signed overflow undefined. A program that wants something else says
@@ -662,6 +680,7 @@ T::is_trivially_copyable   bool — no drop, no copy, all fields trivially copya
 T::is_relocatable          bool — a move may copy the bytes and forget the source (§14.3)
 T::is_copyable             bool — has an implicit or explicit copy
 T::has_drop                bool
+i32::MAX, i32::MIN         i32 — an integer type's limits (§5.1)
 T::fields                  the fields, only in `#for f in T::fields { … }` (§13.6)
 ```
 

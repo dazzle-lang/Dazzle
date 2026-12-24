@@ -2,7 +2,7 @@
 id: T-0019
 title: A whole C array member cannot be copied or passed as a slice
 milestone: M7b
-status: open
+status: done
 kind: deferral
 area: checker
 where: `dz_check/src/check/access.rs`, C array member access (`codes::C_ARRAY_BY_VALUE`)
@@ -53,3 +53,7 @@ struct's array at all.
 `DZ0707`'s help should then say which is allowed, so the error teaches the workaround.
 Compiler work only, for `docs/log/`, unless the copy is wanted, which makes a valid program
 of one refused today and is a §21 row.
+
+**Done** (2026-12-24) by T-1125: both pieces, since the backend already reads the member through a
+pointer to Dazzle's `[16]f32` (T-0968), so it is a place like any other. Refused still in a packed
+struct, and where the elements own something.

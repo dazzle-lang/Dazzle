@@ -1,0 +1,30 @@
+true false
+false true
+true true true
+made 1
+made 2
+false
+true
+false
+made 1
+in a condition
+1 pass
+false true true
+true
+true
+false true
+false true
+false 1
+two tre
+true
+false
+true false
+true
+true
+true false
+true true
+1 9 false
+true 10
+true 7
+true true
+true

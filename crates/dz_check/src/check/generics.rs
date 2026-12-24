@@ -362,6 +362,11 @@ impl Body<'_, '_> {
         let kind = TypeKind::Path(path.clone());
         let ty = self.cx.lower_type(&Type { span: path.span, kind });
         let ty = self.subst(&ty);
+        if let Ty::Int(i) = ty {
+            if let Some(n) = int_limit(i, &q.name, self.cx.ws.target.pointer_bits()) {
+                return Some((ty, hir::ExprKind::Int(n)));
+            }
+        }
         match hir::TypeQuery::from_name(&q.name) {
             Some(query) => Some((query.result(), hir::ExprKind::TypeQuery { ty, query })),
             // A type an error is about already, `Self::new()` outside one (invariant 6).
@@ -376,6 +381,11 @@ impl Body<'_, '_> {
                 )
                 .at(self.cx.file, q.span, "unknown query");
                 d = d.with_help(match suggestion {
+                    _ if matches!(q.name.as_str(), "MAX" | "MIN") => format!(
+                        "an integer type has `MAX` and `MIN`, by its own name: `i32::{}` \
+                         (spec §5.1)",
+                        q.name
+                    ),
                     Some(s) => format!("did you mean `{s}`? (spec §5.5)"),
                     None => format!(
                         "a type answers {} (spec §5.5)",

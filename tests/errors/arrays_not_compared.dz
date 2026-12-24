@@ -1,0 +1,31 @@
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0501, DZ0514, DZ0514, DZ0531, DZ0531
+//
+// `==` of arrays is their elements' `==` (spec §11.2, D-0230), so there is none where the
+// element has none, where the lengths or the element types differ, or for `<`.
+
+struct Plain {
+    pub n: i32 = 0
+}
+
+fn generic<T>(a: &[2]T, b: &[2]T) -> bool {
+    return a == b
+}
+
+fn wants_eq<T: Eq>(a: &T, b: &T) -> bool {
+    return a == b
+}
+
+fn main() {
+    let a = [Plain{}, Plain{}]
+    println!("{}", a == a)
+    let nested = [[Plain{}], [Plain{}]]
+    println!("{}", nested != nested)
+    let maybe: [2]i32? = [1, none]
+    println!("{}", maybe == maybe)
+    println!("{}", [1, 2] == [1, 2, 3])
+    let wide: [2]i64 = [1, 2]
+    println!("{}", [1, 2] == wide || [1i32, 2] == wide)
+    println!("{}", [1, 2] < [1, 3])
+    // An array has the operator, and is not `Eq` for a bound.
+    println!("{}", wants_eq(&[1, 2], &[1, 2]))
+}

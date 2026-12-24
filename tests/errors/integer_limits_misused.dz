@@ -1,0 +1,20 @@
+// expect: DZ0505, DZ0505, DZ0501, DZ0548, DZ0501
+//
+// `MAX` and `MIN` are every integer type's, and values of that type (spec §5.1, D-0230): a
+// float has neither, nor does a type parameter, and one type's is not another's.
+
+fn generic<T: Integer>(n: T) -> T {
+    return T::MAX
+}
+
+fn main() {
+    println!("{}", f32::MAX)
+    let wide: i64 = i32::MAX
+    println!("{} {}", generic(1), wide)
+    switch 3u8 {
+        case u8::MAX { println!("most") }
+        case 255 { println!("again") }
+        case i32::MAX { println!("another type's") }
+        default {}
+    }
+}

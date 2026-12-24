@@ -14,6 +14,7 @@ mod parallel;
 /// What it does not build yet. One that builds is taken off; one it stopped building is a
 /// regression, never an addition.
 const REFUSED: &[&str] = &[
+    "array_compare",
     "atomics",
     "c_behind_cpp",
     "c_name_clash",

@@ -562,6 +562,9 @@ fn main() {
 fn completion_after_type_colons_offers_type_queries() {
     let got = complete_after("println!(\"done", "i32::");
     assert!(got.iter().any(|l| l == "is_trivially_copyable"));
+    assert!(got.iter().any(|l| l == "MAX") && got.iter().any(|l| l == "MIN"), "{got:?}");
+    let got = complete_after("println!(\"done", "f32::");
+    assert!(!got.iter().any(|l| l == "MAX"), "{got:?}");
 }
 
 /// What is offered at `¦` in `src`, a program of its own analysed as it stands there: the label,

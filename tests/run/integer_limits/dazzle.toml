@@ -1,0 +1,9 @@
+[module]
+name    = "integer_limits"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
