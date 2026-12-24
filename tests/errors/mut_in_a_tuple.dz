@@ -1,0 +1,12 @@
+// `mut` goes before a whole tuple of names (spec §7.1), and the one before a name of it is one error.
+// expect: DZ0207
+
+fn both() -> (i32, i32) {
+    return (1, 2)
+}
+
+fn main() {
+    let (a, mut b) = both()
+    b += a
+    println!("{}", b)
+}

@@ -1,0 +1,23 @@
+// One `}` too many ends the struct early: one error, at the statement that is left outside, which
+// names the function it was in.
+// expect: DZ0202
+
+struct Counter {
+    pub n: i32
+
+    fn one(&self) -> i32 {
+        if n > 1 {
+            return 1
+        }}
+        return 2
+    }
+
+    fn two(&self) -> i32 {
+        return 2
+    }
+}
+
+fn main() {
+    let c = Counter{ n: 1 }
+    println!("{} {}", c.one(), c.two())
+}

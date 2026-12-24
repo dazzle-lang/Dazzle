@@ -23,6 +23,14 @@ impl<'a> Parser<'a> {
                 ast.imports.push(self.parse_import());
                 continue;
             }
+            if let Some(ItemKind::Fn(f)) = ast.items.last().map(|i| &i.kind) {
+                if let Some(body) = &f.body {
+                    let (name, span) = (f.name.name.clone(), body.span);
+                    if self.body_closed_early("a declaration", &name, span) {
+                        continue;
+                    }
+                }
+            }
             match self.parse_item() {
                 Some(item) => ast.items.push(item),
                 None => {
@@ -957,6 +965,14 @@ impl Parser<'_> {
             }
             if self.stalled() {
                 continue;
+            }
+            if let Some(MemberKind::Fn(f) | MemberKind::Ctor(f)) = members.last().map(|m| &m.kind) {
+                if let Some(body) = &f.body {
+                    let (name, span) = (f.name.name.clone(), body.span);
+                    if self.body_closed_early("a member", &name, span) {
+                        continue;
+                    }
+                }
             }
             members.push(self.parse_member(struct_name, own_methods));
         }

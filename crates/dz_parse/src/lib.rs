@@ -816,7 +816,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Skip to the end of the current statement.
+    /// Skip to the end of the current statement. A `)` or `]` whose opening bracket was read
+    /// before the mistake closes nothing here: counted, it ran on to the end of the file, and a
+    /// second error said a `}` was missing (T-1003).
     pub(crate) fn recover_to_statement_end(&mut self) {
         let mut depth = 0i32;
         loop {
@@ -829,7 +831,7 @@ impl<'a> Parser<'a> {
                     self.bump();
                 }
                 TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
-                    depth -= 1;
+                    depth = (depth - 1).max(0);
                     self.bump();
                 }
                 _ => {
@@ -837,6 +839,48 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+    }
+
+    /// A statement where a declaration or a member belongs, after a body that ended: the body has
+    /// a `}` too many, which closed it early (T-1003). Reported here, with the `}` that did, and
+    /// the rest of the body read as its statements, up to the `}` meant to close it, so what
+    /// follows is read as it was written. Only where the file has more `}` than `{`: a stray
+    /// statement in a file whose braces match is not one.
+    pub(crate) fn body_closed_early(&mut self, expected: &str, name: &str, body: Span) -> bool {
+        use TokenKind::*;
+        let statement = matches!(
+            self.peek(),
+            Return | Let | If | For | While | Switch | Break | Continue | Defer | SelfValue
+        ) || (self.at(Ident)
+            && matches!(self.peek_at(1), Eq | Dot | LBracket | PlusEq | MinusEq));
+        let count = |k: TokenKind| self.tokens.iter().filter(|t| t.kind == k).count();
+        if !statement || self.texts.is_some() || count(RBrace) <= count(LBrace) {
+            return false;
+        }
+        let at = self.peek_token().span;
+        let found = self.describe_current();
+        let closed = Span { start: body.end.saturating_sub(1), end: body.end };
+        if self.should_report() {
+            self.diags.push(
+                Diagnostic::error(
+                    codes::EXPECTED_ITEM,
+                    format!("expected {expected}, found {found}"),
+                )
+                .at(self.file, at, format!("a statement, after the end of `{name}`"))
+                .with_label(dz_diag::Label::secondary(
+                    self.file,
+                    closed,
+                    format!("`{name}` ends here"),
+                ))
+                .with_help(format!(
+                    "the file has more `}}` than `{{`: if this belongs to `{name}`, a `}}` \
+                         before it is one too many"
+                )),
+            );
+        }
+        let start = self.start();
+        self.parse_block_body(start);
+        true
     }
 }
 

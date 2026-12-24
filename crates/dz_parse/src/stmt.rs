@@ -430,6 +430,20 @@ impl<'a> Parser<'a> {
                 );
                 PatKind::Error
             }
+            // `let (a, mut b)`: Rust's, one name of several (T-1003). The name is read as it
+            // stands, so what follows is still a pattern.
+            TokenKind::Mut => {
+                let span = self.bump().span;
+                self.error_help(
+                    codes::EXPECTED_PATTERN,
+                    span,
+                    "`mut` is written once, before the whole pattern",
+                    "not before one name of it",
+                    "write `let mut (a, b) = …`, where every name can be changed, or bind the one \
+                     that must change again: `let mut b = b` (spec §7.1)",
+                );
+                return self.parse_pat();
+            }
             _ => {
                 let span = self.peek_token().span;
                 let found = self.describe_current();

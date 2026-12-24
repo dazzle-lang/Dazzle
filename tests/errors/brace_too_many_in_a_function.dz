@@ -1,0 +1,14 @@
+// One `}` too many ends a function early: one error, at the statement that is left outside.
+// expect: DZ0202
+
+fn one(n: i32) -> i32 {
+    if n > 1 {
+        return 1
+    }}
+    let more = n + 1
+    return more
+}
+
+fn main() {
+    println!("{}", one(1))
+}
