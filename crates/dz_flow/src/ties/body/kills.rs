@@ -1,0 +1,221 @@
+//! What a kill ends, and reading what has ended (spec §6.7).
+
+use super::*;
+
+impl Analysis<'_> {
+    /// A give-up in safe code: outside `unsafe`, and not at a call to C or C++, which §1.1
+    /// leaves to the code that vouches for it. Safe code the walk cannot follow is refused,
+    /// since it may read freed memory (spec §6.7, T-0275).
+    fn refusable(&mut self, span: Span, reason: &'static str) {
+        if self.unsafe_depth == 0 && !self.foreign {
+            let item = Incomplete { span, reason };
+            if !self.result.unfollowed.contains(&item) {
+                self.result.unfollowed.push(item);
+            }
+        }
+    }
+
+    pub(super) fn unchecked(&mut self, span: Span, reason: &'static str) {
+        self.guards_meet(None, KillKind::Call);
+        self.refusable(span, reason);
+        let item = Incomplete { span, reason };
+        if !self.result.unchecked.contains(&item) {
+            self.result.unchecked.push(item);
+        }
+    }
+
+    pub(super) fn incomplete(&mut self, span: Span, reason: &'static str) {
+        self.guards_meet(None, KillKind::Call);
+        self.refusable(span, reason);
+        let item = Incomplete { span, reason };
+        if !self.result.incomplete.contains(&item) {
+            self.result.incomplete.push(item);
+        }
+    }
+
+    pub(super) fn read(&mut self, value: &Value, span: Span) {
+        if self.reported.contains(&span) {
+            return;
+        }
+        if let Some(origin) = value.origins().into_iter().find(|o| o.dead.is_some()) {
+            // `observe(&c.r)` reads `c` first; the argument around it is the same mistake.
+            let killed = origin.dead.as_ref().unwrap();
+            // Nor is a second use of what one kill ended: `t` read twice after the push that
+            // freed its text is one mistake, reported at its first use, as Rust reports a
+            // borrow once; a loop's element and the loop's next pass are one too (T-0396). A
+            // drop that reads it is reported apart: there the mistake does something.
+            if self.result.invalid_uses.iter().any(|u| {
+                &u.killed == killed
+                    && (u.span.start >= span.start && u.span.end <= span.end
+                        || u.tie == origin.tie && !u.by_drop && !self.dropping)
+            }) {
+                return;
+            }
+            self.result.invalid_uses.push(InvalidUse {
+                span,
+                tie: origin.tie.clone(),
+                next_pass: false,
+                by_drop: false,
+                unsaid: origin.unsaid.map(|i| self.unsaid[i as usize].clone()),
+                killed: origin.dead.clone().unwrap(),
+            });
+            self.reported.insert(span);
+        }
+    }
+
+    /// `local` is dropped at `span`. When its type has a `drop` and holds views, the drop
+    /// may read them, so they are used here although no line shows it: Rust's drop check
+    /// (spec §6.7, T-0127). A type with no `drop` of its own, such as an iterator, loses
+    /// nothing.
+    pub(super) fn drop_reads(&mut self, local: LocalId, span: Span) {
+        let ty = &self.body.local(local).ty;
+        if !self.table.needs_drop(ty) || !crate::ties::contains_views(ty, self.table) {
+            return;
+        }
+        // A list of views frees only its array: it reads what it holds only through their
+        // own drops, and a `&str` has none (T-0313, Rust's `may_dangle`).
+        if !drop_reads_views(self.table, ty) {
+            return;
+        }
+        let Some(value) = self.state.get(&local).cloned() else { return };
+        let before = self.result.invalid_uses.len();
+        self.dropping = true;
+        self.read(&value, span);
+        self.dropping = false;
+        for u in &mut self.result.invalid_uses[before..] {
+            u.by_drop = true;
+        }
+    }
+
+    /// Whether killing `place` can free or move memory, or change a variant: an allocation
+    /// behind a tie, or a value that owns one. Killing an `i32` field changes nothing a
+    /// view can lose (D-0094 point 1). A place whose type cannot be followed counts as one.
+    pub(super) fn owns_memory(&self, place: &Place) -> bool {
+        let mut ty = crate::ties::root_ty(self.body, self.table, place.local);
+        for step in &place.steps {
+            match step {
+                // What a tie names is what views point into, whatever type it is kept as: a
+                // `String`'s `@text` is two words, which may say where the text is.
+                Step::Field(name) if crate::ties::is_tied(self.table, &ty, name) => return true,
+                // `field_of` looks through references and pointers to the struct.
+                Step::Field(name) => match crate::ties::part_of(self.table, &ty, name) {
+                    Some(t) => ty = t,
+                    None => return true,
+                },
+                Step::Elements | Step::Element(_) | Step::Storage | Step::Part(_) => return true,
+            }
+        }
+        match ty.peeled_refs() {
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } => true,
+            t => moves_memory(t, self.table),
+        }
+    }
+
+    pub(super) fn kill(&mut self, place: Place, span: Span, kind: KillKind) {
+        self.kill_spelt(place, 0, None, span, kind);
+    }
+
+    /// [`Self::kill`], ending as well what `also` reaches: the same place spelt as this
+    /// frame's ties name it (T-0207). The kill is recorded, and reported, as `place`. What is
+    /// killed is `layers` payloads into it ([`Origin::ended_within`]).
+    pub(super) fn kill_spelt(
+        &mut self,
+        place: Place,
+        layers: u32,
+        also: Option<&Place>,
+        span: Span,
+        kind: KillKind,
+    ) {
+        if kind == KillKind::Call {
+            for viewed in self.viewed_through(&place, 0) {
+                self.kill_spelt(viewed, 0, None, span, kind);
+            }
+        }
+        if let Some((local, at)) = self.returning {
+            // The caller's copy holds the same memory: this would free it, or leave it with two
+            // owners. Its drop is left out, being the caller's.
+            let given = (local, at, span);
+            // Through a reference to it as well: `defer r.push_str(…)`, `r` a `&mut` of it.
+            let reached = [Some(&place), also].into_iter().flatten().any(|p| {
+                p.local == local || self.canonical(Origin::at(p.clone())).target.local == local
+            });
+            if reached
+                && kind != KillKind::Drop
+                && self.owns_memory(&place)
+                && !self.result.given_away.contains(&given)
+            {
+                self.result.given_away.push(given);
+            }
+        }
+        self.guards_meet(Some(&place), kind);
+        if let Some(also) = also {
+            self.guards_meet(Some(also), kind);
+        }
+        let killed = BodyKill { place, span, kind };
+        let reach = killed.kind.reach();
+        let statics = self.statics_a_parameter_may_be(&killed.place);
+        for value in self.state.values_mut().chain(&mut self.held) {
+            for origin in value.origins_mut() {
+                let ended = origin.ended_within(&killed.place, layers, reach)
+                    || also.is_some_and(|p| origin.ended_within(p, layers, reach))
+                    || statics.iter().any(|s| origin.ended_by(s, reach));
+                if origin.dead.is_none() && ended {
+                    origin.dead = Some(killed.clone());
+                }
+            }
+        }
+        // A static changed inside `unsafe` is vouched for there, as before statics could be
+        // named (D-0046): it ends this body's references but is no kill a clause must name.
+        let vouched = self.unsafe_depth > 0 && crate::ties::static_of(killed.place.local).is_some();
+        if !vouched && !self.result.kills.contains(&killed) {
+            self.result.kills.push(killed);
+        }
+    }
+
+    /// The statics this body views that a kill through a `&mut` parameter may reach. A
+    /// caller keeps its arguments apart from each other (D-0094 point 1), but not from a
+    /// static the body reads by name, which no signature lists: `grow_and_read(&mut
+    /// SCORES.list)` hands the body `SCORES.list` as `xs`, and its push through `xs` frees
+    /// what its `&SCORES.list[0]` points into (T-0469). So a kill through such a parameter
+    /// ends what this body views in any static that may hold a value of the parameter's
+    /// type, as a kill of the static whole with the same reach would: a superset of
+    /// wherever in it the parameter may point.
+    fn statics_a_parameter_may_be(&self, place: &Place) -> Vec<Place> {
+        let local = place.local;
+        if local.index() >= self.body.locals.len() || !self.body.params.contains(&local) {
+            return Vec::new();
+        }
+        let ty = &self.body.local(local).ty;
+        if !crate::ties::mutable_input(ty) || !self.owns_memory(place) {
+            return Vec::new();
+        }
+        let Some(target) = pointee(ty) else { return Vec::new() };
+        let mut viewed: Vec<SymbolId> = Vec::new();
+        for value in self.state.values().chain(&self.held) {
+            for origin in value.places.iter().chain(&value.views) {
+                if let Some(sym) = static_of(origin.tie.local) {
+                    if !viewed.contains(&sym) {
+                        viewed.push(sym);
+                    }
+                }
+            }
+        }
+        viewed
+            .into_iter()
+            .filter(|sym| may_hold(self.table, &crate::ties::static_ty(self.table, *sym), target))
+            .map(|sym| Place::local(crate::ties::static_local(sym)))
+            .collect()
+    }
+
+    pub(super) fn kill_places(&mut self, places: &[Origin], span: Span, kind: KillKind) {
+        for place in places {
+            self.kill(place.target.clone(), span, kind);
+            if place.tie != place.target && place.tie.local == place.target.local {
+                // Replacing a slot ends its inline references as well as what the
+                // old element owned. Reallocating the array alone still ends only
+                // the address tie; the two effects must not be conflated.
+                self.kill(place.tie.clone(), span, kind);
+            }
+        }
+    }
+}

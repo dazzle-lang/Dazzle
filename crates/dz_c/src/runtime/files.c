@@ -1,0 +1,766 @@
+// --- files and directories (spec §14.4) --------------------------------------------
+//
+// As the C++ runtime's: a file's handle is the `FILE*` as a number, a directory's its state,
+// and 0 is none. `std::IoError`'s values. Each thread's own, as the C++ shim's.
+
+enum { IO_OK = 0, IO_NOT_FOUND = 1, IO_PERMISSION_DENIED = 2, IO_ALREADY_EXISTS = 3,
+       IO_INVALID_DATA = 4, IO_OTHER = 5 };
+
+// `(&str)?` and `f64?` as the program's file spells them: the same tags and members, so the
+// same types across the two files (C11 6.2.7), as `sl_u8` is.
+struct opt_str { bool has; dz_str value; };
+struct opt_f64 { bool has; double value; };
+struct opt_f32 { bool has; float value; };
+
+static struct opt_str dz_some_str(dz_str v) { struct opt_str o; o.has = true; o.value = v; return o; }
+static struct opt_str dz_no_str(void) { struct opt_str o; memset(&o, 0, sizeof o); return o; }
+
+static _Thread_local uint32_t g_last_error = IO_OK;
+
+uint32_t dz_native_io_last_error(void) { return g_last_error; }
+
+static bool dz_io_ok(void) {
+    g_last_error = IO_OK;
+    return true;
+}
+
+static bool dz_io_failed(void) {
+    switch (errno) {
+        case ENOENT:
+        case ENOTDIR: g_last_error = IO_NOT_FOUND; break;
+        case EACCES:
+        case EPERM:
+        case EROFS: g_last_error = IO_PERMISSION_DENIED; break;
+        case EEXIST: g_last_error = IO_ALREADY_EXISTS; break;
+        default: g_last_error = IO_OTHER; break;
+    }
+    return false;
+}
+
+#if defined(_WIN32)
+static bool dz_io_failed_windows(void) {
+    switch (GetLastError()) {
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+        case ERROR_DIRECTORY:  // A file where a folder should be: `ENOTDIR` elsewhere.
+        case ERROR_INVALID_DRIVE:
+        case ERROR_BAD_NETPATH:
+        case ERROR_INVALID_NAME: g_last_error = IO_NOT_FOUND; break;
+        case ERROR_ACCESS_DENIED:
+        case ERROR_SHARING_VIOLATION:
+        case ERROR_LOCK_VIOLATION:
+        case ERROR_WRITE_PROTECT: g_last_error = IO_PERMISSION_DENIED; break;
+        case ERROR_ALREADY_EXISTS:
+        case ERROR_FILE_EXISTS: g_last_error = IO_ALREADY_EXISTS; break;
+        default: g_last_error = IO_OTHER; break;
+    }
+    return false;
+}
+
+// Text as Windows wants it: UTF-16 and zero-terminated, `suffix` after it, so a name outside
+// ASCII opens. In `small` when it fits, which is nearly always, else allocated (freed by
+// `dz_wpath_done`).
+static wchar_t* dz_wide(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
+    // A name with a zero in it would be cut there, and `safe.txt\0.png` open `safe.txt`. No name
+    // on Windows has a `|`, so this one is not found (T-0867).
+    if (s.len > 0 && memchr(s.ptr, 0, s.len) != NULL) { s = dz_str_of("|", 1); }
+    const int n = s.len == 0 ? 0
+        : MultiByteToWideChar(CP_UTF8, 0, (const char*)s.ptr, (int)s.len, NULL, 0);
+    const size_t extra = wcslen(suffix);
+    const size_t need = (size_t)n + extra + 1;
+    wchar_t* p = need <= cap ? small : (wchar_t*)malloc(need * sizeof(wchar_t));
+    if (p == NULL) { small[0] = 0; return small; }
+    if (n > 0) { MultiByteToWideChar(CP_UTF8, 0, (const char*)s.ptr, (int)s.len, p, n); }
+    memcpy(p + n, suffix, (extra + 1) * sizeof(wchar_t));
+    return p;
+}
+
+static void dz_wpath_done(wchar_t* p, wchar_t* small) { if (p != small) { free(p); } }
+
+// A path as Windows wants it. One past 247 characters, a folder's most, is given whole and after
+// `\\?\`, without which Windows takes no path past 259 unless the machine and the program both say
+// otherwise (T-0969). A relative one counts the folder it is from.
+static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t cap) {
+    wchar_t* p = dz_wide(s, suffix, small, cap);
+    const size_t n = wcslen(p);
+    if (n == 0) { return p; }
+    const bool rooted = p[0] == L'/' || p[0] == L'\\' || (n > 1 && p[1] == L':');
+    if (n + (rooted ? 0 : (size_t)GetCurrentDirectoryW(0, NULL)) < 248) { return p; }
+    const bool share = (p[0] == L'/' || p[0] == L'\\') && (p[1] == L'/' || p[1] == L'\\');
+    // `\\?\` or `\\.\` already, which says how it is to be read.
+    if (share && (p[2] == L'?' || p[2] == L'.') && (p[3] == L'/' || p[3] == L'\\')) { return p; }
+    const DWORD room = GetFullPathNameW(p, 0, NULL, NULL);
+    wchar_t* whole = room == 0 ? NULL : (wchar_t*)malloc(((size_t)room + 8) * sizeof(wchar_t));
+    if (whole == NULL) { return p; }
+    // A share, `\\server\folder`, is `\\?\UNC\server\folder`: one of its two is written over.
+    const size_t at = share ? 6 : 4;
+    const DWORD got = GetFullPathNameW(p, room, whole + at, NULL);
+    if (got == 0 || got >= room) { free(whole); return p; }
+    memcpy(whole, share ? L"\\\\?\\UNC\\" : L"\\\\?\\", (share ? 8 : 4) * sizeof(wchar_t));
+    if (p != small) { free(p); }
+    return whole;
+}
+
+#define DZ_WITH_WPATH(path, suffix, var) wchar_t var##_small[260]; wchar_t* var = dz_wpath(path, suffix, var##_small, sizeof var##_small / sizeof var##_small[0])
+#define DZ_WPATH_DONE(var) dz_wpath_done(var, var##_small)
+
+static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
+
+static void dz_seek_end(FILE* f) { (void)_fseeki64(f, 0, SEEK_END); }
+
+size_t dz_native_file_open(dz_str path, uint32_t mode) {
+    static const wchar_t* const modes[] = {L"rb", L"wb", L"ab", L"r+b"};
+    DZ_WITH_WPATH(path, L"", p);
+    // `_wfsopen`, not `_wfopen`, which MSVC's runtime deprecates (a warning in generated code,
+    // invariant 7); `_SH_DENYNO` shares the file as `fopen` would.
+    FILE* f = mode < 4 ? _wfsopen(p, modes[mode], _SH_DENYNO) : NULL;
+    // A name Windows allows no file, as `GetLastError`'s ERROR_INVALID_NAME below.
+    if (f == NULL && errno == EINVAL) { errno = ENOENT; }
+    if (f == NULL) { dz_io_failed(); }
+    DZ_WPATH_DONE(p);
+    if (f == NULL) { return 0; }
+    // C says 0 until the first write to a file opened to append, whose end is where it is (T-0980).
+    if (mode == 2) { dz_seek_end(f); }
+    dz_io_ok();
+    return (size_t)(uintptr_t)f;
+}
+
+static int dz_seek_to(FILE* f, uint64_t position, int whence) { return _fseeki64(f, (__int64)position, whence); }
+#if defined(__TINYC__)
+// TCC links Windows' own `msvcrt.dll`, which has no `_ftelli64`; its `fpos_t` is the 64-bit
+// position, as MinGW's `ftello64` reads it.
+static int64_t dz_tell(FILE* f) {
+    fpos_t at;
+    return fgetpos(f, &at) == 0 ? (int64_t)at : -1;
+}
+#else
+static int64_t dz_tell(FILE* f) { return (int64_t)_ftelli64(f); }
+#endif
+#else
+// A path zero-terminated: in `small` when it fits, else allocated (freed by `dz_path_done`).
+static char* dz_path(dz_str s, char* small, size_t cap) {
+    // As `dz_wpath` on Windows: the empty name is nothing's.
+    if (s.len > 0 && memchr(s.ptr, 0, s.len) != NULL) { s = dz_str_of("", 0); }
+    char* p = s.len + 1 <= cap ? small : (char*)malloc(s.len + 1);
+    if (p == NULL) { small[0] = 0; return small; }
+    if (s.len > 0) { memcpy(p, s.ptr, s.len); }
+    p[s.len] = 0;
+    return p;
+}
+
+static void dz_path_done(char* p, char* small) { if (p != small) { free(p); } }
+
+#define DZ_WITH_PATH(path, var) char var##_small[512]; char* var = dz_path(path, var##_small, sizeof var##_small)
+#define DZ_PATH_DONE(var) dz_path_done(var, var##_small)
+
+static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
+
+static void dz_seek_end(FILE* f) { (void)fseeko(f, 0, SEEK_END); }
+
+size_t dz_native_file_open(dz_str path, uint32_t mode) {
+    static const char* const modes[] = {"rb", "wb", "ab", "r+b"};
+    DZ_WITH_PATH(path, p);
+    FILE* f = mode < 4 ? fopen(p, modes[mode]) : NULL;
+    // A folder opens for reading here, where on Windows it does not, and then has no bytes to
+    // read and a size of no meaning: `read_text` asked for 9 EiB (T-0845).
+    struct stat what;
+    if (f != NULL && fstat(fileno(f), &what) == 0 && S_ISDIR(what.st_mode)) {
+        fclose(f);
+        f = NULL;
+        errno = EISDIR;
+    }
+    if (f == NULL) { dz_io_failed(); }
+    DZ_PATH_DONE(p);
+    if (f == NULL) { return 0; }
+    // C says 0 until the first write to a file opened to append, whose end is where it is (T-0980).
+    if (mode == 2) { dz_seek_end(f); }
+    dz_io_ok();
+    return (size_t)(uintptr_t)f;
+}
+
+static int dz_seek_to(FILE* f, uint64_t position, int whence) { return fseeko(f, (off_t)position, whence); }
+static int64_t dz_tell(FILE* f) { return (int64_t)ftello(f); }
+#endif
+
+#if defined(__EMSCRIPTEN__)
+// A page has no disk: what the program writes is kept in the browser's IndexedDB and put back
+// before the next run's `main` (T-0505). These are `dz`'s own JavaScript (`web_saves.js`),
+// which the web link passes as a library; under Node, with no IndexedDB, they do nothing.
+extern void dz_web_kept(int fd);
+extern void dz_web_removed(const char* path);
+extern void dz_web_dir_made(const char* path);
+#define DZ_WEB_KEPT(f) (fflush(f), dz_web_kept(fileno(f)))
+#define DZ_WEB_REMOVED(p, done) ((done) ? dz_web_removed(p) : (void)0)
+#define DZ_WEB_DIR_MADE(p, done) ((done) ? dz_web_dir_made(p) : (void)0)
+#else
+#define DZ_WEB_KEPT(f) ((void)0)
+#define DZ_WEB_REMOVED(p, done) ((void)0)
+#define DZ_WEB_DIR_MADE(p, done) ((void)0)
+#endif
+
+void dz_native_file_close(size_t handle) {
+    if (handle != 0) {
+        DZ_WEB_KEPT(dz_as_file(handle));
+        fclose(dz_as_file(handle));
+    }
+}
+
+size_t dz_native_file_read(size_t handle, struct sl_u8 buf) {
+    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    FILE* f = dz_as_file(handle);
+    const size_t n = buf.len == 0 ? 0 : fread(buf.ptr, 1, buf.len, f);
+    if (n < buf.len && ferror(f)) {
+        dz_io_failed();
+        clearerr(f);
+    } else {
+        dz_io_ok();
+    }
+    return n;
+}
+
+size_t dz_native_file_write(size_t handle, struct sl_u8 data) {
+    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    FILE* f = dz_as_file(handle);
+    const size_t n = data.len == 0 ? 0 : fwrite(data.ptr, 1, data.len, f);
+    if (n < data.len) {
+        dz_io_failed();
+        clearerr(f);
+    } else {
+        dz_io_ok();
+    }
+    return n;
+}
+
+bool dz_native_file_seek(size_t handle, uint64_t position) {
+    if (handle == 0) { g_last_error = IO_OTHER; return false; }
+    return dz_seek_to(dz_as_file(handle), position, SEEK_SET) == 0 ? dz_io_ok() : dz_io_failed();
+}
+
+uint64_t dz_native_file_position(size_t handle) {
+    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    const int64_t at = dz_tell(dz_as_file(handle));
+    if (at < 0) { dz_io_failed(); return 0; }
+    dz_io_ok();
+    return (uint64_t)at;
+}
+
+uint64_t dz_native_file_size(size_t handle) {
+    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    FILE* f = dz_as_file(handle);
+    const int64_t at = dz_tell(f);
+    if (at < 0 || dz_seek_to(f, 0, SEEK_END) != 0) { dz_io_failed(); return 0; }
+    const int64_t end = dz_tell(f);
+    if (end < 0 || dz_seek_to(f, (uint64_t)at, SEEK_SET) != 0) { dz_io_failed(); return 0; }
+    dz_io_ok();
+    return (uint64_t)end;
+}
+
+bool dz_native_file_flush(size_t handle) {
+    if (handle == 0) { g_last_error = IO_OTHER; return false; }
+    const bool done = fflush(dz_as_file(handle)) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_KEPT(dz_as_file(handle));
+    return done;
+}
+
+#if defined(_WIN32)
+bool dz_native_file_remove(dz_str path) {
+    DZ_WITH_WPATH(path, L"", p);
+    const bool done = DeleteFileW(p) ? dz_io_ok() : dz_io_failed_windows();
+    DZ_WPATH_DONE(p);
+    return done;
+}
+
+static DWORD dz_attributes(dz_str path) {
+    dz_io_ok();
+    if (path.len == 0) { return INVALID_FILE_ATTRIBUTES; }
+    DZ_WITH_WPATH(path, L"", p);
+    const DWORD a = GetFileAttributesW(p);
+    DZ_WPATH_DONE(p);
+    return a;
+}
+
+bool dz_native_path_exists(dz_str path) { return dz_attributes(path) != INVALID_FILE_ATTRIBUTES; }
+
+bool dz_native_path_is_file(dz_str path) {
+    const DWORD a = dz_attributes(path);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+bool dz_native_path_is_dir(dz_str path) {
+    const DWORD a = dz_attributes(path);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+bool dz_native_dir_create(dz_str path) {
+    DZ_WITH_WPATH(path, L"", p);
+    const bool done = CreateDirectoryW(p, NULL) ? dz_io_ok() : dz_io_failed_windows();
+    DZ_WPATH_DONE(p);
+    return done;
+}
+
+bool dz_native_dir_remove(dz_str path) {
+    DZ_WITH_WPATH(path, L"", p);
+    const bool done = RemoveDirectoryW(p) ? dz_io_ok() : dz_io_failed_windows();
+    DZ_WPATH_DONE(p);
+    return done;
+}
+
+uint64_t dz_native_path_modified_nanos(dz_str path) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    DZ_WITH_WPATH(path, L"", p);
+    const BOOL found = GetFileAttributesExW(p, GetFileExInfoStandard, &data);
+    DZ_WPATH_DONE(p);
+    if (!found) {
+        dz_io_failed_windows();
+        return 0;
+    }
+    dz_io_ok();
+    // 100-nanosecond ticks since 1601-01-01; the Unix epoch is 11644473600 seconds later.
+    const uint64_t ticks = ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32)
+        | data.ftLastWriteTime.dwLowDateTime;
+    const uint64_t epoch = 116444736000000000ull;
+    return ticks < epoch ? 0 : (ticks - epoch) * 100;
+}
+
+typedef struct dz_dir_state {
+    HANDLE find;
+    WIN32_FIND_DATAW data;
+    bool pending;
+    char name[MAX_PATH * 4 + 1];
+} dz_dir_state;
+
+size_t dz_native_dir_open(dz_str path) {
+    dz_dir_state* d = (dz_dir_state*)malloc(sizeof(dz_dir_state));
+    if (d == NULL) { g_last_error = IO_OTHER; return 0; }
+    DZ_WITH_WPATH(path.len == 0 ? dz_str_of(".", 1) : path, L"/*", p);
+    d->find = FindFirstFileW(p, &d->data);
+    DZ_WPATH_DONE(p);
+    if (d->find == INVALID_HANDLE_VALUE) {
+        dz_io_failed_windows();
+        free(d);
+        return 0;
+    }
+    d->pending = true;
+    dz_io_ok();
+    return (size_t)(uintptr_t)d;
+}
+
+// The next name in the directory, `.` and `..` aside; it lives until the next call.
+struct opt_str dz_native_dir_next(size_t handle) {
+    dz_dir_state* d = (dz_dir_state*)(uintptr_t)handle;
+    while (d != NULL) {
+        if (!d->pending && !FindNextFileW(d->find, &d->data)) { break; }
+        d->pending = false;
+        const wchar_t* w = d->data.cFileName;
+        if (wcscmp(w, L".") == 0 || wcscmp(w, L"..") == 0) { continue; }
+        const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, d->name, (int)sizeof d->name, NULL, NULL);
+        if (n <= 1) { continue; }
+        return dz_some_str(dz_str_of(d->name, (size_t)(n - 1)));
+    }
+    return dz_no_str();
+}
+
+void dz_native_dir_close(size_t handle) {
+    dz_dir_state* d = (dz_dir_state*)(uintptr_t)handle;
+    if (d != NULL) {
+        FindClose(d->find);
+        free(d);
+    }
+}
+#else
+bool dz_native_file_remove(dz_str path) {
+    DZ_WITH_PATH(path, p);
+    const bool done = unlink(p) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_REMOVED(p, done);
+    DZ_PATH_DONE(p);
+    return done;
+}
+
+static bool dz_stat_path(dz_str path, struct stat* st) {
+    dz_io_ok();
+    if (path.len == 0) { return false; }
+    DZ_WITH_PATH(path, p);
+    const bool found = stat(p, st) == 0;
+    DZ_PATH_DONE(p);
+    return found;
+}
+
+bool dz_native_path_exists(dz_str path) {
+    struct stat st;
+    return dz_stat_path(path, &st);
+}
+
+bool dz_native_path_is_file(dz_str path) {
+    struct stat st;
+    return dz_stat_path(path, &st) && S_ISREG(st.st_mode);
+}
+
+bool dz_native_path_is_dir(dz_str path) {
+    struct stat st;
+    return dz_stat_path(path, &st) && S_ISDIR(st.st_mode);
+}
+
+bool dz_native_dir_create(dz_str path) {
+    DZ_WITH_PATH(path, p);
+    const bool done = mkdir(p, 0777) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_DIR_MADE(p, done);
+    DZ_PATH_DONE(p);
+    return done;
+}
+
+bool dz_native_dir_remove(dz_str path) {
+    DZ_WITH_PATH(path, p);
+    const bool done = rmdir(p) == 0 ? dz_io_ok() : dz_io_failed();
+    DZ_WEB_REMOVED(p, done);
+    DZ_PATH_DONE(p);
+    return done;
+}
+
+uint64_t dz_native_path_modified_nanos(dz_str path) {
+    struct stat st;
+    if (!dz_stat_path(path, &st)) {
+        dz_io_failed();
+        return 0;
+    }
+    dz_io_ok();
+#if defined(__APPLE__)
+    const long nanos = st.st_mtimespec.tv_nsec;
+#else
+    const long nanos = st.st_mtim.tv_nsec;
+#endif
+    const int64_t secs = (int64_t)st.st_mtime;
+    return secs < 0 ? 0 : (uint64_t)secs * 1000000000ull + (uint64_t)nanos;
+}
+
+size_t dz_native_dir_open(dz_str path) {
+    DZ_WITH_PATH(path.len == 0 ? dz_str_of(".", 1) : path, p);
+    DIR* d = opendir(p);
+    if (d == NULL) { dz_io_failed(); }
+    DZ_PATH_DONE(p);
+    if (d == NULL) { return 0; }
+    dz_io_ok();
+    return (size_t)(uintptr_t)d;
+}
+
+// The next name in the directory, `.` and `..` aside; it lives until the next call.
+struct opt_str dz_native_dir_next(size_t handle) {
+    DIR* d = (DIR*)(uintptr_t)handle;
+    while (d != NULL) {
+        struct dirent* e = readdir(d);
+        if (e == NULL) { break; }
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) { continue; }
+        return dz_some_str(dz_str_of(e->d_name, strlen(e->d_name)));
+    }
+    return dz_no_str();
+}
+
+void dz_native_dir_close(size_t handle) {
+    if (handle != 0) { closedir((DIR*)(uintptr_t)handle); }
+}
+#endif
+
+// Clinger's fast path ("How to Read Floating Point Numbers Accurately", 1990): a decimal of
+// at most 19 digits whose value is below 2^53, scaled by at most 10^22, is that integer
+// times or divided by an exact power of ten, which the one IEEE operation rounds correctly,
+// as `strtod` does. Most numbers a program reads are such (`json`'s); the rest, and anything
+// that is not `[+-]digits[.digits][(e|E)[+-]digits]`, go to `strtod`. `false` for those.
+static bool dz_parse_f64_fast(const uint8_t* p, size_t len, double* out) {
+    static const double pow10[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
+                                     1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+                                     1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+    size_t i = 0;
+    bool negative = false;
+    if (i < len && (p[i] == '+' || p[i] == '-')) { negative = p[i++] == '-'; }
+    uint64_t m = 0;
+    int digits = 0, scale = 0;
+    bool any = false;
+    for (; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+        any = true;
+        if (m == 0 && p[i] == '0') { continue; }
+        if (++digits > 19) { return false; }
+        m = m * 10 + (uint64_t)(p[i] - '0');
+    }
+    if (i < len && p[i] == '.') {
+        for (++i; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+            any = true;
+            --scale;
+            if (m == 0 && p[i] == '0') { continue; }
+            if (++digits > 19) { return false; }
+            m = m * 10 + (uint64_t)(p[i] - '0');
+        }
+    }
+    if (!any) { return false; }
+    if (i < len && (p[i] == 'e' || p[i] == 'E')) {
+        ++i;
+        bool down = false;
+        if (i < len && (p[i] == '+' || p[i] == '-')) { down = p[i++] == '-'; }
+        if (i == len) { return false; }
+        int e = 0;
+        for (; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+            if (e > 1000) { return false; }
+            e = e * 10 + (p[i] - '0');
+        }
+        scale += down ? -e : e;
+    }
+    if (i != len || m > (1ull << 53) || scale < -22 || scale > 22) { return false; }
+    double v = (double)m;
+    v = scale < 0 ? v / pow10[-scale] : v * pow10[scale];
+    *out = negative ? -v : v;
+    return true;
+}
+
+// Where the first digit of a decimal that is not zero is, and the power of ten it counts;
+// `false` for a zero.
+static bool dz_decimal_top(const uint8_t* p, size_t len, size_t* first, long* power) {
+    size_t digits = 0, before = 0;
+    bool found = false, point = false;
+    size_t i = 0;
+    long top = 0;
+    for (; i < len && p[i] != 'e' && p[i] != 'E'; ++i) {
+        if (p[i] == '.') { point = true; before = digits; continue; }
+        if (p[i] < '0' || p[i] > '9') { continue; }  // The sign.
+        if (!found && p[i] != '0') { found = true; *first = i; top = (long)digits; }
+        ++digits;
+    }
+    if (!point) { before = digits; }
+    long e = 0;
+    if (i < len) {
+        const bool down = p[++i] == '-';
+        if (down || p[i] == '+') { ++i; }
+        for (; i < len; ++i) {
+            if (e < 100000000) { e = e * 10 + (p[i] - '0'); }
+        }
+        if (down) { e = -e; }
+    }
+    *power = (long)before - 1 - top + e;
+    return found;
+}
+
+// The magnitudes of two decimals compared, digit by digit: -1, 0 or 1.
+static int dz_decimal_compare(const uint8_t* a, size_t an, const uint8_t* b, size_t bn) {
+    size_t i = 0, j = 0;
+    long pa = 0, pb = 0;
+    const bool some_a = dz_decimal_top(a, an, &i, &pa), some_b = dz_decimal_top(b, bn, &j, &pb);
+    if (!some_a || !some_b) { return (int)some_a - (int)some_b; }
+    if (pa != pb) { return pa < pb ? -1 : 1; }
+    for (;;) {
+        if (i < an && a[i] == '.') { ++i; }
+        if (j < bn && b[j] == '.') { ++j; }
+        const bool more_a = i < an && a[i] >= '0' && a[i] <= '9';
+        const bool more_b = j < bn && b[j] >= '0' && b[j] <= '9';
+        if (!more_a && !more_b) { return 0; }
+        const uint8_t x = more_a ? a[i++] : '0', y = more_b ? b[j++] : '0';
+        if (x != y) { return x < y ? -1 : 1; }
+    }
+}
+
+#if defined(_WIN32)
+// Whether `strtod` may be one double off for this decimal. `msvcrt.dll`'s, which TCC links, reads 17
+// digits and drops the rest; the Universal CRT rounds some exact middles to the odd double, all of
+// them 22 digits or longer (T-0978).
+static bool dz_strtod_may_miss(const uint8_t* p, size_t len) {
+#if defined(__TINYC__)
+    (void)p;
+    return len != 0;
+#else
+    size_t digits = 0;
+    for (size_t i = 0; i < len && p[i] != 'e' && p[i] != 'E'; ++i) {
+        if (p[i] >= '0' && p[i] <= '9' && (digits != 0 || p[i] != '0')) { ++digits; }
+    }
+    return digits > 19;
+#endif
+}
+
+// The nearest double to a decimal, from one beside it. The text is held against the exact middle on
+// each side, and one just there goes to the even double.
+static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
+    char middle[1500];
+    double v = isinf(beside) ? 1.7976931348623157e308 : fabs(beside);
+    for (int tries = 0; tries < 4; ++tries) {
+        uint64_t m;
+        int e;
+        dz_double_parts(v, &m, &e);
+        size_t n = dz_exact_parts(false, 2 * m + 1, e - 1, e < 1 ? 1 - e : 0, middle, sizeof middle);
+        int side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
+        if (side > 0 || (side == 0 && (m & 1))) {
+            v = nextafter(v, INFINITY);
+            if (isinf(v)) { break; }
+            continue;
+        }
+        if (m == 0) { break; }
+        // Below a power of two the doubles are twice as close.
+        const bool power = m == 1ull << 52 && e > -1074;
+        const uint64_t half = power ? 4 * m - 1 : 2 * m - 1;
+        const int he = power ? e - 2 : e - 1;
+        n = dz_exact_parts(false, half, he, he < 0 ? -he : 0, middle, sizeof middle);
+        side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
+        if (side < 0 || (side == 0 && (m & 1))) {
+            v = nextafter(v, 0.0);
+            continue;
+        }
+        break;
+    }
+    // The text's sign, which `msvcrt.dll` loses with a number too small for a double (T-0978).
+    return p[0] == '-' ? -v : v;
+}
+#endif
+
+// `strtod` on the whole text, which must all be taken. Past what an `f64` holds is `none`
+// (spec §14.4), where `strtod` says infinity.
+struct opt_f64 dz_native_text_parse_f64(dz_str text) {
+    struct opt_f64 o;
+    memset(&o, 0, sizeof o);
+    if (dz_parse_f64_fast(text.ptr, text.len, &o.value)) {
+        o.has = true;
+        return o;
+    }
+    // `strtod` reads the point of C's locale, which is what it writes between these two digits.
+    char point[16];
+    const int written = snprintf(point, sizeof point, "%.1f", 1.5);
+    const size_t point_len = written > 2 && written < 16 ? (size_t)written - 2 : 1;
+    char small[128];
+    const size_t cap = text.len + point_len + 1;
+    char* buf = cap <= sizeof small ? small : (char*)malloc(cap);
+    if (buf == NULL) { return o; }
+    size_t n = 0;
+    for (size_t i = 0; i < text.len; ++i) {
+        if (text.ptr[i] == '.' && n + point_len + (text.len - i) <= cap) {
+            memcpy(buf + n, point + 1, point_len);
+            n += point_len;
+        } else {
+            buf[n++] = (char)text.ptr[i];
+        }
+    }
+    buf[n] = 0;
+    char* end = NULL;
+    double v = strtod(buf, &end);
+#if defined(_WIN32)
+    if (end == buf + n && dz_strtod_may_miss(text.ptr, text.len)) {
+        v = dz_nearest_double(text.ptr, text.len, v);
+    }
+#endif
+    o.has = end == buf + n && !isinf(v);
+    o.value = o.has ? v : 0.0;
+    if (buf != small) { free(buf); }
+    return o;
+}
+
+static double dz_f32_wide(float f) { return isinf(f) ? (f < 0 ? -0x1p128 : 0x1p128) : (double)f; }
+
+// The nearest `f32`. The nearest `f64` rounded again is that one, unless the `f64` is exactly
+// halfway between two `f32`s: which side the text was on is lost, and it is asked of the text.
+// Not `strtof`, which rounds twice itself where TCC links `msvcrt.dll` (`tools/tcc`).
+struct opt_f32 dz_native_text_parse_f32(dz_str text) {
+    struct opt_f32 o;
+    memset(&o, 0, sizeof o);
+    const struct opt_f64 wide = dz_native_text_parse_f64(text);
+    if (!wide.has) { return o; }
+    const double v = wide.value;
+    float f = (float)v;
+    if (dz_f32_wide(f) != v) {
+        const float g = nextafterf(f, v > dz_f32_wide(f) ? INFINITY : -INFINITY);
+        if ((dz_f32_wide(f) + dz_f32_wide(g)) / 2 == v) {
+            uint8_t exact[256];
+            const struct sl_u8 out = {exact, sizeof exact};
+            // An `f32`'s halves have 150 digits after the point at most.
+            const size_t n = dz_native_format_float(v, 160, false, out);
+            const int side = dz_decimal_compare(text.ptr, text.len, exact, n);
+            const bool f_is_less = fabs(dz_f32_wide(f)) < fabs(dz_f32_wide(g));
+            if (side != 0 && (side < 0) != f_is_less) { f = g; }
+        }
+    }
+    o.has = !isinf(f);
+    o.value = o.has ? f : 0.0f;
+    return o;
+}
+
+#if defined(_WIN32)
+// In UTF-16, as the C++ runtime reads it, and as UTF-8, in memory that is the caller's to free
+// (`dz_native_process_env_done`): one kept here for the next call to free was freed while
+// another thread read it (T-0836).
+struct opt_str dz_native_process_env(dz_str name) {
+    wchar_t wname_small[260];
+    wchar_t* wname = dz_wide(name, L"", wname_small, sizeof wname_small / sizeof wname_small[0]);
+    const DWORD size = GetEnvironmentVariableW(wname, NULL, 0);
+    wchar_t* value = size == 0 ? NULL : (wchar_t*)malloc(size * sizeof(wchar_t));
+    if (value != NULL) { GetEnvironmentVariableW(wname, value, size); }
+    DZ_WPATH_DONE(wname);
+    if (value == NULL) { return dz_no_str(); }
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, value, -1, NULL, 0, NULL, NULL);
+    char* text = bytes > 0 ? (char*)malloc((size_t)bytes) : NULL;
+    if (text != NULL) { WideCharToMultiByte(CP_UTF8, 0, value, -1, text, bytes, NULL, NULL); }
+    free(value);
+    return text == NULL ? dz_no_str() : dz_some_str(dz_str_of(text, (size_t)(bytes - 1)));
+}
+void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
+#else
+struct opt_str dz_native_process_env(dz_str name) {
+    DZ_WITH_PATH(name, n);
+    const char* value = getenv(n);
+    DZ_PATH_DONE(n);
+    return value == NULL ? dz_no_str() : dz_some_str(dz_str_of(value, strlen(value)));
+}
+// `getenv`'s is the environment's own.
+void dz_native_process_env_done(dz_str value) { (void)value; }
+#endif
+
+void dz_native_process_exit(int32_t code) {
+    fflush(NULL);
+    exit(code);
+}
+
+// `TrackingAllocator`'s one lock (spec §14.7), as the C++ shim's.
+#if defined(_WIN32)
+static SRWLOCK dz_memory_tracker_mutex = SRWLOCK_INIT;
+
+void dz_native_memory_tracker_lock(void) {
+    if (dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (!TryAcquireSRWLockExclusive(&dz_memory_tracker_mutex)) { dz_panic_try_again(since); }
+        return;
+    }
+    AcquireSRWLockExclusive(&dz_memory_tracker_mutex);
+}
+void dz_native_memory_tracker_unlock(void) { ReleaseSRWLockExclusive(&dz_memory_tracker_mutex); }
+#else
+static pthread_mutex_t dz_memory_tracker_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+void dz_native_memory_tracker_lock(void) {
+    if (dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (pthread_mutex_trylock(&dz_memory_tracker_mutex) != 0) { dz_panic_try_again(since); }
+        return;
+    }
+    if (pthread_mutex_lock(&dz_memory_tracker_mutex) != 0) { abort(); }
+}
+
+void dz_native_memory_tracker_unlock(void) {
+    if (pthread_mutex_unlock(&dz_memory_tracker_mutex) != 0) { abort(); }
+}
+#endif
+
+// The atomic counts of an `Rc` or `Weak` whose value code running at the same time may reach
+// (spec §14.5, §22.4); `std` counts every other with plain integers itself. The release
+// orders what this thread did with the value before the count reaching zero, and the drop
+// after.
+#define DZ_COUNT(p) ((_Atomic size_t*)(size_t*)(p))
+void dz_native_rc_count_add(size_t* count) {
+    atomic_fetch_add_explicit(DZ_COUNT(count), 1, memory_order_relaxed);
+}
+bool dz_native_rc_count_release(size_t* count) {
+    return atomic_fetch_sub_explicit(DZ_COUNT(count), 1, memory_order_acq_rel) == 1;
+}
+size_t dz_native_rc_count_load(const size_t* count) {
+    return atomic_load_explicit(DZ_COUNT(count), memory_order_acquire);
+}
+bool dz_native_rc_count_add_unless_zero(size_t* count) {
+    size_t n = atomic_load_explicit(DZ_COUNT(count), memory_order_relaxed);
+    while (n != 0) {
+        if (atomic_compare_exchange_weak_explicit(DZ_COUNT(count), &n, n + 1,
+                                                  memory_order_acquire, memory_order_relaxed)) {
+            return true;
+        }
+    }
+    return false;
+}
+

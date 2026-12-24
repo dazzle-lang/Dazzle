@@ -1,0 +1,1209 @@
+//! A call: what it is given, what it kills and what it returns (spec §6.7).
+
+use super::*;
+
+impl Analysis<'_> {
+    pub(super) fn call(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) -> Value {
+        let mut result = self.call_inner(callee, args, expression);
+        if self.live {
+            self.rc_values_written(callee, args, expression);
+            if !self.passes.is_empty() {
+                let w = self.call_writes(callee, args);
+                let at = self.body.expr(expression).span;
+                if w.every {
+                    self.pass_writes_handle(None, at, true);
+                }
+                for (rc, _) in w.rcs {
+                    self.pass_writes_handle(Some(rc), at, true);
+                }
+            }
+        }
+        if let Some(r) = &mut self.regions {
+            for site in std::mem::take(&mut r.result) {
+                if !result.owned.contains(&site) {
+                    result.owned.push(site);
+                }
+            }
+        }
+        for source in std::mem::take(&mut self.homes_result) {
+            if !result.owned.contains(&source) {
+                result.owned.push(source);
+            }
+        }
+        // An element taken out of a container is in whatever region the values stored
+        // into it were (T-0145): `pop`, `remove`, `HashMap::replace`.
+        for site in self.taken_out(callee, expression) {
+            if !result.owned.contains(&site) {
+                result.owned.push(site);
+            }
+        }
+        result
+    }
+
+    pub(super) fn call_inner(
+        &mut self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+    ) -> Value {
+        let held_start = self.held.len();
+        let mut called = None;
+        let recv = match callee {
+            Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
+                let mut value = self.expr(*recv);
+                // A method called through a pointer acts on its pointee, never on the
+                // place holding the pointer: `c.p.add()` must not kill `c`.
+                if matches!(self.body.ty(*recv), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                    value.places = value.views.clone();
+                }
+                // Nor on where a list keeps the `&str` it is called on, `words[1].trim()`: the
+                // text it views is what the result is in (T-0915).
+                let node = self.body.expr(*recv);
+                if matches!(node.kind, hir::ExprKind::Deref(_))
+                    && matches!(node.ty, Ty::Ref { .. } | Ty::Str | Ty::CStr | Ty::Slice { .. })
+                    && !value.views.is_empty()
+                {
+                    value.places = value.views.clone();
+                }
+                Some(value)
+            }
+            Callee::Value(value) => {
+                called = Some(self.expr(*value));
+                None
+            }
+            _ => None,
+        };
+        let has_recv = recv.is_some();
+        if let Some(recv) = recv {
+            self.held.push(recv);
+        }
+        // In the order they run, which a call passing some by name may not pass them in
+        // (spec §7.2): each is held from when it runs.
+        let order: Vec<usize> = match self.body.arg_order(expression) {
+            Some(o) if o.len() == args.len() => o.iter().map(|&k| k as usize).collect(),
+            _ => (0..args.len()).collect(),
+        };
+        for &k in &order {
+            let arg = &args[k];
+            let mut value = self.expr(*arg);
+            // A clone is copied as its argument runs (spec §6.3, D-0106): what a later
+            // argument kills of the place it read is no longer its, so `f(s.clone(), s)` is
+            // a copy and then a move.
+            if self.body.is_clone(*arg) {
+                value.places.clear();
+            }
+            self.held.push(value);
+        }
+        let span = self.body.expr(expression).span;
+        if !self.live {
+            self.held.truncate(held_start);
+            return Value::default();
+        }
+        let mut held = self.held.split_off(held_start).into_iter();
+        let recv = if has_recv { held.next() } else { None };
+        let mut values = held.collect::<Vec<_>>();
+        // Back in the order they are passed, as the rest reads them.
+        if order.iter().enumerate().any(|(i, &k)| i != k) {
+            let mut passed: Vec<Value> = (0..values.len()).map(|_| Value::default()).collect();
+            for (v, &k) in values.into_iter().zip(&order) {
+                passed[k] = v;
+            }
+            values = passed;
+        }
+        self.arrays_as_slices(callee, args, expression, &mut values);
+        // A call given a `&mut` to the handle of a watched guard may replace it, which no
+        // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).
+        if !self.guard_watch.is_empty() {
+            if let (Some(value), Callee::Method { .. } | Callee::BaseMethod { .. }) =
+                (&recv, callee)
+            {
+                let writes = self
+                    .signature(callee, args, expression)
+                    .is_none_or(|s| s.sig.takes_self != Some(false));
+                if writes {
+                    let origins =
+                        if value.places.is_empty() { &value.views } else { &value.places };
+                    self.guards_meet_origins(&origins.clone(), value.unknown);
+                }
+            }
+            for (arg, value) in args.iter().zip(&values) {
+                let mutable = matches!(
+                    self.body.ty(*arg),
+                    Ty::Ref { mutable: true, .. }
+                        | Ty::Slice { mutable: true, .. }
+                        | Ty::Ptr { mutable: true, .. }
+                        | Ty::OwnPtr { mutable: true, .. }
+                );
+                if mutable {
+                    self.guards_meet_origins(&value.views, value.unknown);
+                }
+            }
+        }
+        if matches!(self.parallel, Some((at, _)) if at == expression) {
+            let recv = recv.as_ref().or(called.as_ref());
+            self.record_parallel(callee, args, recv, &values, expression);
+        }
+        if let Some(value) = &recv {
+            if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
+                self.read(value, self.body.expr(*recv).span);
+            }
+        }
+        let arg_spans: Vec<Span> = args.iter().map(|a| self.body.expr(*a).span).collect();
+        let callers = (recv.as_ref(), called.as_ref());
+        self.freed_through_an_rc(callee, callers, args, &values, expression);
+        self.gives_to_threads(callee, args, recv.as_ref(), &values, expression);
+        let boxed = self.regions.is_some() && crate::placement::boxes_argument(self.res, callee);
+        for (i, (arg, value)) in args.iter().zip(&values).enumerate() {
+            self.read(value, self.body.expr(*arg).span);
+            // The homes walk follows what a call keeps in [`Self::homes_call`].
+            if self.homes.is_some() {
+                continue;
+            }
+            // What a `Box` is made of is its contents, in the box's own memory: it holds
+            // the region as a struct literal holds its fields' (spec §14.6). The call's
+            // value carries it, through `contents`.
+            if boxed && i == 0 {
+                let owned = self.passed(*arg, value.clone()).all_owned();
+                self.contents.extend(owned);
+                continue;
+            }
+            // A value given to a call by value is the callee's, which may keep it anywhere:
+            // `push`, a constructor, a function of the program's own. A receiver is always
+            // borrowed (spec §7.3), and a reference argument carries no region. A parameter
+            // that stays in the call does not keep it: it is gone when the call returns. A
+            // copy made for one is a site of its own, in the region it is proposed for, which
+            // the call cannot take it out of; it is followed there as any site is, so the
+            // check sees it rather than refusing it as unfollowed (T-0727).
+            if self.stays_in_call(callee, args, i) {
+                if self.is_copy(*arg) {
+                    self.passed(*arg, value.clone());
+                }
+                continue;
+            }
+            // What may leave in the call for somewhere no clause names is the callee's to keep,
+            // whatever its clauses say of the rest (T-0997).
+            if self.leaves_in_call(callee, args, Some(i)) {
+                self.sink(*arg, value, Refusal::Passed(expression));
+                continue;
+            }
+            // A copy a constructor makes a field of the value it builds is in that value, as
+            // the proposer reads it: [`Self::region_clauses`] gives the result its region
+            // (T-0727), as it does any argument the constructor keeps.
+            if self.is_copy(*arg) && self.ctor_keeps(callee, i) {
+                continue;
+            }
+            // Stored into the receiver, a local's container: it lives where that local
+            // does (T-0145).
+            if let Some(container) = self.stored_into(callee, i) {
+                self.region_store(container, *arg, value, expression);
+                continue;
+            }
+            if self.placed_by_clauses(callee, args, i, value, expression) {
+                continue;
+            }
+            // A value in a lent container's home, handed to that container by a call whose
+            // `sends` says so, is where it belongs (D-0097): a copy made there too.
+            let roots = self.home_sent_roots(callee, args, i);
+            if !roots.is_empty() && self.is_copy(*arg) {
+                let site = self.regions.as_ref().and_then(|r| r.by_call.get(arg).copied());
+                let home = site.and_then(|s| {
+                    self.regions.as_ref().and_then(|r| r.home_input.get(s).copied().flatten())
+                });
+                if let (Some(site), Some(input)) = (site, home) {
+                    if roots.contains(&input) {
+                        regions_seen(&mut self.regions, site);
+                        continue;
+                    }
+                }
+            }
+            let value = &self.without_home(&roots, value);
+            self.sink(*arg, value, Refusal::Passed(expression));
+        }
+        if self.homes.is_some() {
+            self.homes_left_by(callee, args, &values, expression);
+            self.homes_call(callee, args, &values, expression);
+        }
+        if self.regions.is_some() {
+            self.region_clauses(callee, recv.as_ref(), args, &values, expression);
+        }
+        if let Some(signature) = self.signature(callee, args, expression) {
+            if !signature.sig.lends.is_empty() {
+                let recv_at = match callee {
+                    Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
+                        Some(self.body.expr(*recv).span)
+                    }
+                    _ => None,
+                };
+                let receiver = recv.as_ref().zip(recv_at);
+                self.record_lends(&signature, receiver, args, &values);
+            }
+            // A default left out is the callee's own expression, which cannot name the
+            // caller's places: it kills nothing here, and its provenance is unknown, which
+            // `invoke` reports only where a clause or tie depends on that parameter.
+            self.hold_sent(&signature, recv.as_ref(), &values, span);
+            let handles = self.handles_of(callee, args);
+            let opened = self.opened(&handles, callee, args);
+            let mut result =
+                self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span);
+            // What an `in self@home` result takes out of a container of views points where
+            // it did, not into the container.
+            let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
+            if !holders.is_empty() {
+                let ret = self.body.ty(expression);
+                let ret_views = crate::ties::points(ret)
+                    || self.table.stored_as_view(ret)
+                    || matches!(ret, Ty::Optional(inner) if crate::ties::points(inner)
+                        || self.table.stored_as_view(inner));
+                if !signature.sig.ret_home.is_empty() && ret_views {
+                    let views = self.held_views(&holders);
+                    // A container given nothing but text that never dies holds nothing that
+                    // does, and what comes out of it is followed (T-0865).
+                    let exact = views.is_empty()
+                        && !result.unknown
+                        && holders
+                            .iter()
+                            .all(|h| self.state.get(h).is_some_and(|v| v.exact && !v.unknown));
+                    result = Value { views, unknown: result.unknown, exact, ..Value::default() };
+                }
+            }
+            if !signature.sig.lends.is_empty() {
+                let recv_at = match callee {
+                    Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
+                        Some(self.body.expr(*recv).span)
+                    }
+                    _ => None,
+                };
+                self.lent_apart(&signature, recv.as_ref(), recv_at, args, &values, &handles, span);
+            }
+            if let Callee::Method { owner, .. } = callee {
+                let index = self.table.prelude_trait_named("Index") == Some(*owner)
+                    || self.table.prelude_trait_named("IndexMut") == Some(*owner);
+                if index {
+                    if let Some(recv) = &recv {
+                        let parents =
+                            if recv.places.is_empty() { &recv.views } else { &recv.places };
+                        // `xs[1]` on a `List` is this call; its argument may say which element.
+                        let element = args
+                            .first()
+                            .and_then(|a| self.index_key(*a))
+                            .map_or(Step::Elements, Step::Element);
+                        let mut elements = Vec::new();
+                        for parent in parents {
+                            // The result is spelt canonically, as the tie that names it:
+                            // `self.m_books@items` is `self@items` where a struct declares
+                            // `tie @items = m_books@items` (T-0207).
+                            let canonical = self.canonical(parent.clone()).target;
+                            if parent.anywhere() {
+                                elements.push(parent.clone());
+                                continue;
+                            }
+                            for origin in &result.views {
+                                if parent.target.covers(&origin.target)
+                                    || canonical.covers(&origin.target)
+                                {
+                                    let mut origin = origin.clone();
+                                    origin.target =
+                                        parent.target.followed_by(std::slice::from_ref(&element));
+                                    elements.push(origin);
+                                }
+                            }
+                        }
+                        // Never fewer views than the call said: a result no parent covers
+                        // keeps the ones it has, where `index` put it (T-0275).
+                        if !elements.is_empty() || result.views.is_empty() {
+                            result.views = elements;
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+        // A call through a function value reads the function type's clause, the most a
+        // function stored in it may kill, as a direct call reads its callee's (§6.7). A
+        // pointer from C has none, and kills what its `&mut` arguments reach.
+        if let Callee::Value(value) = callee {
+            if let Ty::Fn { params, ret, kills, .. } = self.body.ty(*value) {
+                let signature = Signature {
+                    sig: dz_check::ties::fn_type_sig(params, ret, kills),
+                    module: self.module(),
+                    name: "the function value".into(),
+                    self_ty: None,
+                    owner: None,
+                    which: Which::Plain,
+                    known: crate::ties::Known::default(),
+                };
+                // The type's `lends` is the call's, as a named function's is (§22.12).
+                if !signature.sig.lends.is_empty() {
+                    self.record_lends(&signature, None, args, &values);
+                }
+                self.hold_sent(&signature, None, &values, span);
+                let handles = self.handles_of(callee, args);
+                let opened = self.opened(&handles, callee, args);
+                let result = self.invoke(&signature, None, &values, &arg_spans, &opened, span);
+                if !signature.sig.lends.is_empty() {
+                    self.lent_apart(&signature, None, None, args, &values, &handles, span);
+                }
+                return result;
+            }
+        }
+        self.incomplete(span, "the callee's signature is unknown");
+        let ret = self.body.ty(expression);
+        let carries = crate::ties::points(ret) || crate::ties::contains_views(ret, self.table);
+        Value { unknown: carries, ..Value::default() }
+    }
+
+    /// [`call_signature`] of the call `expression`, worked out once: a call is asked for it
+    /// several times, and walked again for each pass over the loops it is in.
+    pub(super) fn signature(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+    ) -> Option<Rc<Signature>> {
+        if let Some(known) = self.signatures.borrow().get(&expression) {
+            return known.clone();
+        }
+        let found = call_signature(self.body, callee, args, expression, self.table, self.res);
+        let found = found.map(Rc::new);
+        self.signatures.borrow_mut().insert(expression, found.clone());
+        found
+    }
+
+    pub(super) fn signature_at(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+    ) -> Option<Rc<Signature>> {
+        if let Some(s) = self.signature(callee, args, expression) {
+            return Some(s);
+        }
+        let Callee::Value(value) = callee else { return None };
+        let Ty::Fn { params, ret, kills, .. } = self.body.ty(*value) else { return None };
+        Some(Rc::new(Signature {
+            sig: dz_check::ties::fn_type_sig(params, ret, kills),
+            module: self.module(),
+            name: "the function value".into(),
+            self_ty: None,
+            owner: None,
+            which: Which::Plain,
+            known: crate::ties::Known::default(),
+        }))
+    }
+
+    /// The module this body is in, which a function type's clause is read in.
+    pub(super) fn module(&self) -> ModuleId {
+        let sym = match &self.body.owner {
+            BodyOwner::Fn(s)
+            | BodyOwner::Copy(s)
+            | BodyOwner::Drop(s)
+            | BodyOwner::Const(s)
+            | BodyOwner::Static(s) => Some(*s),
+            BodyOwner::Method { owner, .. }
+            | BodyOwner::Ctor { owner, .. }
+            | BodyOwner::AssocConst { owner, .. }
+            | BodyOwner::FieldDefault { owner, .. }
+            | BodyOwner::PayloadDefault { owner, .. }
+            | BodyOwner::TraitDefaults { owner, .. } => Some(*owner),
+            BodyOwner::ImplMethod { imp, .. } => {
+                return self.table.impls()[*imp as usize].module;
+            }
+            #[allow(unreachable_patterns)]
+            _ => None,
+        };
+        sym.map_or(ModuleId(0), |s| self.res.symbol(s).module)
+    }
+
+    /// Whether `p` is a view struct's own storage, as distinct from what it views (D-0093,
+    /// option A of r95): a field holding no view, or the struct itself behind a reference
+    /// that `returned` is. A result elided to a view struct, or `in` it whole, is in what it
+    /// views, so it may be neither.
+    pub(super) fn own_storage(&self, p: &Place, returned: &Ty) -> bool {
+        let ty = &crate::ties::local_ty(self.body, self.table, p.local);
+        if !self.table.placed_as_view(ty.peeled()) {
+            return false;
+        }
+        match p.steps.first() {
+            None => matches!(
+                returned,
+                Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } if self.table.placed_as_view(inner)
+            ),
+            Some(Step::Field(name)) => crate::ties::field_of(self.table, ty, name)
+                .is_some_and(|f| !dz_check::ties::holds_view(self.table, &f, true)),
+            Some(_) => false,
+        }
+    }
+
+    /// An array given where a slice is wanted, `evens(&mut xs)`, is the place the slice points
+    /// into: the argument is the array itself, which views nothing, and a slice parameter is
+    /// bound by what its argument views, so a result `in` it would point nowhere (T-0298).
+    fn arrays_as_slices(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+        values: &mut [Value],
+    ) {
+        for i in sliced_args(self.body, callee, args, expression, self.table, self.res) {
+            if let Some(value) = values.get_mut(i).filter(|v| v.views.is_empty()) {
+                value.views = value.places.clone();
+            }
+        }
+    }
+
+    pub(super) fn invoke(
+        &mut self,
+        signature: &Signature,
+        recv: Option<&Value>,
+        args: &[Value],
+        arg_spans: &[Span],
+        handles: &Handles,
+        span: Span,
+    ) -> Value {
+        // The `in` a help is trying out on this callee ([`analyse_body_assuming`]).
+        let names = |who: &Called| {
+            signature.owner == Some(who.home)
+                && signature.name == who.name
+                && signature.which == who.which
+        };
+        let assumed = self
+            .assumed
+            .ins
+            .as_ref()
+            .filter(|(who, _)| names(who) && signature.sig.ret_ties.is_empty())
+            .map(|(_, paths)| {
+                let mut s = signature.clone();
+                s.sig.ret_ties = paths.clone();
+                s
+            });
+        let signature = assumed.as_ref().unwrap_or(signature);
+        // The `kills` a help is trying out on it ([`analyse_body_killing`]).
+        let assumed = self
+            .assumed
+            .kills
+            .iter()
+            .find(|(who, _)| names(who) && !signature.sig.kills_unknown)
+            .map(|(_, paths)| {
+                let mut s = signature.clone();
+                s.sig.kills = paths.clone();
+                s
+            });
+        let signature = assumed.as_ref().unwrap_or(signature);
+        let outer_foreign = self.foreign;
+        self.foreign |= signature.sig.kills_unknown;
+        let scope = signature.scope(self.table, self.res);
+        let origins = |value: &Value, reference: bool| {
+            if reference {
+                value.views.clone()
+            } else {
+                value.places.clone()
+            }
+        };
+        let receiver = recv
+            .map(|r| if r.places.is_empty() { r.views.clone() } else { r.places.clone() })
+            .unwrap_or_default();
+        // A view taken by value is bound by what it views, as a reference is by what it
+        // refers to (D-0093).
+        let params = signature
+            .sig
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let view = crate::ties::points(&p.ty) || self.table.placed_as_view(&p.ty);
+                args.get(i).map(|v| origins(v, view)).unwrap_or_default()
+            })
+            .collect::<Vec<_>>();
+        let first = |origins: &[Origin]| origins.first().map(|o| o.target.clone());
+        let initial = Bindings {
+            receiver: first(&receiver),
+            params: params.iter().map(|o| first(o)).collect(),
+        };
+        let mut variants = vec![initial.clone()];
+        // Every tie has exactly one root, so varying one argument at a time gives the
+        // union without a Cartesian product of branch-merged argument origins.
+        for origin in receiver.iter().skip(1) {
+            variants.push(Bindings { receiver: Some(origin.target.clone()), ..initial.clone() });
+        }
+        for (i, origins) in params.iter().enumerate() {
+            for origin in origins.iter().skip(1) {
+                let mut bindings = initial.clone();
+                bindings.params[i] = Some(origin.target.clone());
+                variants.push(bindings);
+            }
+        }
+        let mut value = Value::default();
+        let mut kills = Vec::new();
+        for bindings in variants {
+            match signature.effects(&scope, &bindings) {
+                Ok(effects) => {
+                    // A kill through a temporary, `make().push(x)`: nothing this body can
+                    // still use is in it, since a view of a temporary cannot be kept (DZ0407).
+                    let temporary = |v: Option<&Value>| {
+                        v.is_some_and(|v| v.places.is_empty() && v.views.is_empty() && !v.unknown)
+                    };
+                    let unbound_are_temporaries = (bindings.receiver.is_some()
+                        || signature.sig.takes_self.is_none()
+                        || temporary(recv))
+                        && signature.sig.params.iter().enumerate().all(|(i, p)| {
+                            !crate::ties::mutable_input(&p.ty)
+                                || bindings.params.get(i).is_some_and(Option::is_some)
+                                || temporary(args.get(i))
+                        });
+                    // A raw pointer given for a parameter the clause kills through, with
+                    // nothing known of what it points at: C's handle, most often. It has
+                    // its own help, which names the binding that makes it safe (T-0678).
+                    let raw = signature.sig.params.iter().enumerate().any(|(i, p)| {
+                        matches!(p.ty, Ty::Ptr { .. })
+                            && bindings.params.get(i).is_some_and(Option::is_none)
+                            && args.get(i).is_some_and(|v| v.views.is_empty() && v.unknown)
+                    });
+                    if effects.incomplete && !unbound_are_temporaries {
+                        self.incomplete(
+                            span,
+                            if raw {
+                                RAW_POINTER_KILLED
+                            } else {
+                                "a call effect has unknown provenance"
+                            },
+                        );
+                    }
+                    for kill in effects.kills {
+                        if !kills.contains(&kill.place) {
+                            kills.push(kill.place);
+                        }
+                    }
+                    match &effects.result {
+                        ReturnTie::Explicit(_) | ReturnTie::Elided(_) => {
+                            // A Dazzle body held to its tie, not C's or an `unsafe fn`'s.
+                            value.vouched = !signature.sig.is_unsafe
+                                && (signature.sig.has_body || signature.sig.takes_self.is_some());
+                            // `in (a, b)`: the result may be in either, so it holds a view
+                            // of each, and a kill of any ends it.
+                            let paths: Vec<Option<&TiePath>> = match &effects.result {
+                                ReturnTie::Explicit(_) => effects
+                                    .result_paths
+                                    .iter()
+                                    .map(|i| signature.sig.ret_ties.get(*i))
+                                    .collect(),
+                                _ => vec![None],
+                            };
+                            for (place, path) in effects.result.places().iter().zip(paths) {
+                                // Bound through an input that may be anywhere under a value,
+                                // `hero.pack.first()` with `hero` from a result with no `in`:
+                                // anywhere under it too, whatever the signature says it is
+                                // in relative to that input (T-0324).
+                                let root = match path {
+                                    Some(p) => signature.known.one(&scope, p).ok().map(|n| n.root),
+                                    None if bindings.receiver.as_ref() == Some(place) => {
+                                        Some(dz_check::ties::Root::SelfValue)
+                                    }
+                                    None => bindings
+                                        .params
+                                        .iter()
+                                        .position(|b| b.as_ref() == Some(place))
+                                        .map(dz_check::ties::Root::Param),
+                                };
+                                let (bound, inputs): (Option<&Place>, &[Origin]) = match root {
+                                    Some(dz_check::ties::Root::SelfValue) => {
+                                        (bindings.receiver.as_ref(), &receiver)
+                                    }
+                                    Some(dz_check::ties::Root::Param(i)) => (
+                                        bindings.params.get(i).and_then(Option::as_ref),
+                                        params.get(i).map_or(&[][..], Vec::as_slice),
+                                    ),
+                                    _ => (None, &[]),
+                                };
+                                if let Some(input) =
+                                    inputs.iter().find(|o| Some(&o.target) == bound && o.anywhere())
+                                {
+                                    let origin = Origin { dead: None, ..input.clone() };
+                                    if !value.views.contains(&origin) {
+                                        value.views.push(origin);
+                                    }
+                                    continue;
+                                }
+                                // A result `in` a place is that place's own bytes, not what it
+                                // owns: `-> &mut Actor in w.hero` is the `Actor`, so a push
+                                // into its pack does not end it (T-0460). `@*` and a result
+                                // with no `in` are anywhere under the place, what it owns
+                                // included. A storage, `in self@items`, was always exact.
+                                //
+                                // A result of another type than the place, `-> &mut Actor in
+                                // w`, is somewhere inside its bytes, but where is not known: a
+                                // change made through it cannot be placed, so it is taken as
+                                // anywhere under the place, as before. Naming the place itself,
+                                // `in w.hero`, which `dz fix` writes, makes it exact.
+                                let storage = matches!(place.steps.last(), Some(Step::Storage));
+                                let elided = path.is_none();
+                                // A tie is the memory its type says, whatever the type of the
+                                // first field it names: `in self@text` on a `String` is the
+                                // text, a `&str` into it is in it, as the type's `kills
+                                // self@text` ends it.
+                                let tie = path.is_some_and(|p| {
+                                    matches!(
+                                        p.steps.last(),
+                                        Some(dz_ast::TieStep::Tie(t)) if t.name != "*"
+                                    ) || matches!(
+                                        p.steps.last(),
+                                        Some(dz_ast::TieStep::Keyed(_, _, true))
+                                    )
+                                });
+                                let itself = tie
+                                    || path
+                                        .and_then(|p| crate::ties::path_ty(&scope, p))
+                                        .is_some_and(|t| {
+                                            t.peeled() == view_result(&signature.sig.ret).peeled()
+                                        });
+                                let broad = !storage
+                                    && (elided
+                                        || !itself
+                                        || path.is_some_and(dz_check::ties::ends_anywhere));
+                                // Through a view struct's view field: in what the input
+                                // holds, not in the local holding it (spec §6.7).
+                                if let Some(held) = path.and_then(|p| {
+                                    self.through_view_field(signature, &scope, p, recv, args, broad)
+                                }) {
+                                    for origin in held {
+                                        if !value.views.contains(&origin) {
+                                            value.views.push(origin);
+                                        }
+                                    }
+                                    continue;
+                                }
+                                // In a view struct whole: anywhere in what it views (D-0093).
+                                // Not where it views, though a struct built by a literal views
+                                // an exact place: its method may return anything under that
+                                // place, an element of the list it views say (T-0461).
+                                let whole = path.is_none_or(|p| {
+                                    signature.known.one(&scope, p).is_ok_and(|n| n.steps.is_empty())
+                                });
+                                if let Some(held) = whole
+                                    .then(|| self.what_it_views(&Origin::at(place.clone())))
+                                    .flatten()
+                                {
+                                    for origin in held {
+                                        let origin = origin.broadened();
+                                        if !value.views.contains(&origin) {
+                                            value.views.push(origin);
+                                        }
+                                    }
+                                    continue;
+                                }
+                                let target =
+                                    logical_result(signature, &scope, &bindings, path, place);
+                                // A tie reached through no pointer's storage is memory inside
+                                // the input itself, a short `String`'s text say (T-0156). When
+                                // the input lives in another value's storage, an element of a
+                                // list, the view dies with that storage too, as a field read
+                                // through the element would (`Origin::field`): growing or
+                                // sorting the list moves the element and what is inside it.
+                                let bound = bindings
+                                    .receiver
+                                    .iter()
+                                    .chain(bindings.params.iter().flatten())
+                                    .collect::<Vec<_>>();
+                                let holders: Vec<Place> = receiver
+                                    .iter()
+                                    .chain(params.iter().flatten())
+                                    .filter(|o| {
+                                        o.tie != o.target
+                                            && bound.contains(&&o.target)
+                                            && o.target.covers(place)
+                                            && !place.past(&o.target).contains(&Step::Storage)
+                                    })
+                                    .map(|o| o.tie.clone())
+                                    // And named through `[*]`, `in xs[*]@text`: inside the
+                                    // array the elements are in, as `&xs[0]` is (T-0462).
+                                    .chain(path.into_iter().flat_map(|p| {
+                                        crate::ties::element_arrays(&scope, p)
+                                            .into_iter()
+                                            .filter_map(|a| a.bind(&bindings))
+                                    }))
+                                    .collect();
+                                for holder in holders {
+                                    let inside = Origin {
+                                        target: target.clone(),
+                                        tie: holder,
+                                        broad: false,
+                                        payload: None,
+                                        dead: None,
+                                        unsaid: None,
+                                    };
+                                    if !value.views.contains(&inside) {
+                                        value.views.push(inside);
+                                    }
+                                }
+                                // Tied to the input whole only because the signature says
+                                // no more: remembered, so a use a kill ends can say that an
+                                // `in` there may be the cure (T-0308). A `virtual` method's
+                                // `in` is its overriders' too, so it is not one to narrow.
+                                let unsaid = signature
+                                    .owner
+                                    .filter(|_| {
+                                        broad
+                                            && matches!(effects.result, ReturnTie::Elided(_))
+                                            && signature.sig.has_body
+                                            && signature.sig.dispatch == dz_ast::Dispatch::Static
+                                    })
+                                    .map(|home| {
+                                        let known = self.unsaid.iter().position(|u| {
+                                            u.home == home
+                                                && u.name == signature.name
+                                                && u.which == signature.which
+                                        });
+                                        known.unwrap_or_else(|| {
+                                            let name = signature.name.clone();
+                                            let which = signature.which;
+                                            self.unsaid.push(Called { home, name, which });
+                                            self.unsaid.len() - 1
+                                        }) as u32
+                                    });
+                                // Its own bytes may still change under it: a short `String`'s
+                                // text is inside the string, rewritten when it grows. So any
+                                // kill of the place, or of what holds it, ends it, as a kill of
+                                // a union ends a view of its payload; one strictly inside it,
+                                // into what it owns, does not.
+                                let payload = (!storage && !broad)
+                                    .then(|| Inside { whole: place.clone(), layers: None });
+                                let origin = Origin {
+                                    target,
+                                    tie: place.clone(),
+                                    broad,
+                                    payload,
+                                    dead: None,
+                                    unsaid,
+                                };
+                                if !value.views.contains(&origin) {
+                                    value.views.push(origin);
+                                }
+                            }
+                            for root in result_roots(signature, &scope) {
+                                let input = match root {
+                                    dz_check::ties::Root::SelfValue => &receiver,
+                                    dz_check::ties::Root::Param(i) => &params[i],
+                                    // The clause bound the static's own place above.
+                                    dz_check::ties::Root::Static(_) => continue,
+                                };
+                                // A result in an input that is a local view, a `str` say,
+                                // is in what that local views too: `v.trim()` dies with
+                                // the text `v` points into, not only with `v`. A view
+                                // struct stands for what it views alone (D-0093).
+                                let mut all = Vec::new();
+                                for origin in input {
+                                    if let Some(held) = self.what_it_views(origin) {
+                                        all.extend(held.iter().map(Origin::broadened));
+                                        continue;
+                                    }
+                                    all.push(origin.clone());
+                                    if origin.target.steps.is_empty() {
+                                        if let Some(v) = self.state.get(&origin.target.local) {
+                                            all.extend(v.views.iter().cloned());
+                                        }
+                                    }
+                                }
+                                for origin in all {
+                                    if !value.views.contains(&origin) {
+                                        value.views.push(origin);
+                                    }
+                                }
+                            }
+                        }
+                        // An elided result whose view inputs hold nothing that dies, static
+                        // text say, holds nothing either: `"a b".split_whitespace()` is in
+                        // the literal, which no place names (spec §6.7).
+                        ReturnTie::Unknown if self.static_inputs(signature, recv, args) => {
+                            value.exact = true;
+                        }
+                        // A view struct's constructor with a body keeps only what it says
+                        // `into` of, which its body is held to and the arm after this binds:
+                        // an argument with no `into` is only read (D-0155 point 5).
+                        ReturnTie::Unknown
+                            if signature.sig.takes_self.is_none()
+                                && signature.sig.ret_ties.is_empty()
+                                && signature.sig.has_body
+                                && self.table.placed_as_view(&signature.sig.ret) =>
+                        {
+                            value.exact = true;
+                        }
+                        // One with none, which nothing checks, keeps what it is given: its
+                        // value is in every view input, as `in (a, b)` says (D-0093).
+                        ReturnTie::Unknown
+                            if signature.sig.takes_self.is_none()
+                                && signature.sig.ret_ties.is_empty()
+                                && self.table.placed_as_view(&signature.sig.ret) =>
+                        {
+                            for (i, p) in signature.sig.params.iter().enumerate() {
+                                if !dz_check::ties::view_input(self.table, &p.ty) {
+                                    continue;
+                                }
+                                let arg = args.get(i);
+                                if arg.is_none_or(|a| a.unknown) {
+                                    value.unknown = true;
+                                }
+                                for origin in &params[i] {
+                                    let held = self
+                                        .what_it_views(origin)
+                                        .unwrap_or_else(|| vec![origin.clone()]);
+                                    for o in held {
+                                        if !value.views.contains(&o) {
+                                            value.views.push(o);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // `in (self, separator)` given a literal separator: a root that holds
+                        // nothing that dies adds nothing, and the result is in the others.
+                        ReturnTie::Unknown
+                            if !signature.sig.ret_ties.is_empty()
+                                && self
+                                    .static_roots_only_unbound(signature, &scope, recv, args) =>
+                        {
+                            for root in result_roots(signature, &scope) {
+                                let input = match root {
+                                    dz_check::ties::Root::SelfValue => &receiver,
+                                    dz_check::ties::Root::Param(i) => &params[i],
+                                    dz_check::ties::Root::Static(_) => continue,
+                                };
+                                for origin in input {
+                                    // In the input somewhere, as `in self` says of a result
+                                    // with one root (the arm above): any kill inside it ends
+                                    // the result, `xs.clear()` ending `xs.filter(keep)`
+                                    // (T-0448).
+                                    let held = self
+                                        .what_it_views(origin)
+                                        .unwrap_or_else(|| vec![origin.broadened()]);
+                                    for o in held {
+                                        if !value.views.contains(&o) {
+                                            value.views.push(o);
+                                        }
+                                    }
+                                    if origin.target.steps.is_empty() {
+                                        if let Some(v) = self.state.get(&origin.target.local) {
+                                            for o in v.views.clone() {
+                                                if !value.views.contains(&o) {
+                                                    value.views.push(o);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // `m.remove(&k)`, `in self@home`: what comes out of a container of
+                        // views is in what the container holds, which the caller of this
+                        // reads, and in no other input.
+                        ReturnTie::Unknown
+                            if !signature.sig.ret_home.is_empty()
+                                && recv.is_some_and(|r| !self.view_holders(r).is_empty()) =>
+                        {
+                            value.unknown = recv.is_some_and(|r| r.unknown);
+                        }
+                        ReturnTie::Unknown => {
+                            value.unknown = true;
+                            if !receiver.is_empty() || params.iter().any(|p| !p.is_empty()) {
+                                // A raw pointer from an allocator, say: untied, so safe code
+                                // can neither read through it nor make a reference of it
+                                // (spec §5.2, T-0114), and losing where it points hides
+                                // nothing.
+                                let raw = matches!(
+                                    signature.sig.ret,
+                                    Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr
+                                );
+                                self.unsafe_depth += u32::from(raw);
+                                self.unchecked(
+                                    span,
+                                    "a returned view has no unambiguous input tie",
+                                );
+                                self.unsafe_depth -= u32::from(raw);
+                            }
+                        }
+                        // The signature's result holds no view: a plain `T` given static text at
+                        // most, since a view there is refused (DZ0517, D-0093). Not when it owns
+                        // memory: a `String` holds no view, but a view into it dies with it.
+                        ReturnTie::None => {
+                            value.exact = !self.table.needs_drop(&signature.sig.ret);
+                        }
+                    }
+                }
+                Err(_) => self.incomplete(span, "a callee's tie path does not resolve"),
+            }
+        }
+        // A view struct made with `into @t` is kept in exactly what each such argument was
+        // given, and in nothing an argument with no `into` gave, which it only read (spec
+        // §6.7, D-0155): `Edit(&mut xs)` is at `xs`, and an argument already anywhere in
+        // `world` stays so. Its ties are one span of validity, so a kill of any ends it.
+        let filled: Vec<usize> = signature
+            .sig
+            .params
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.into.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        if !filled.is_empty() {
+            value.views = Vec::new();
+            for origin in filled.iter().flat_map(|i| params.get(*i).into_iter().flatten()) {
+                let origin = Origin { dead: None, unsaid: None, ..origin.clone() };
+                if !value.views.contains(&origin) {
+                    value.views.push(origin);
+                }
+            }
+            value.unknown = filled.iter().any(|i| args.get(*i).is_some_and(|a| a.unknown));
+            value.vouched = !signature.sig.is_unsafe && signature.sig.has_body;
+            // Given only literals, it views exactly nothing that dies.
+            value.exact = true;
+        }
+        // What the call binds is spelt in the callee's frame, or in that of the type whose
+        // method produced it (`List::index`'s `self@items` bound to `w.b`), so each place is
+        // made canonical in this one before it meets this body's own: a tie standing for
+        // several places names them by its first, `w.b@items` as `w.a@items`, and a kill
+        // through any of them ends a view into any other (§6.7, T-0207).
+        value.views = {
+            let mut views: Vec<Origin> = Vec::new();
+            for origin in std::mem::take(&mut value.views) {
+                let origin = self.canonical(origin);
+                if !views.contains(&origin) {
+                    views.push(origin);
+                }
+            }
+            views
+        };
+        // The callee's `kills` paths in its own frame, worked out once for the call: each
+        // kill below asks of each of them for each input, and resolving one is most of what
+        // a call costs this walk (T-0291). One that does not resolve names nothing.
+        let kill_paths: Vec<Rc<crate::ties::Path>> = if kills.is_empty() {
+            Vec::new()
+        } else {
+            signature.sig.kills.iter().filter_map(|p| signature.known.one(&scope, p).ok()).collect()
+        };
+        for exact in kills {
+            // The input the clause names this kill through. Where that input may be anywhere
+            // under a value, so may what the call kills, and the kill is of that value whole:
+            // `hero.pack.push(1)`, `hero` from a result with no `in`, kills `world` (T-0324).
+            // Which input it was is still `exact`'s, so the call is not refused for it.
+            let owner = |root: dz_check::ties::Root, origins: &[Origin]| {
+                kill_paths.iter().find_map(|p| {
+                    if p.root != root {
+                        return None;
+                    }
+                    origins.iter().find(|o| o.target.followed_by(&p.steps) == exact).cloned()
+                })
+            };
+            let wide = std::iter::once(owner(dz_check::ties::Root::SelfValue, &receiver))
+                .chain(
+                    params
+                        .iter()
+                        .enumerate()
+                        .map(|(i, o)| owner(dz_check::ties::Root::Param(i), o)),
+                )
+                .flatten()
+                .find(Origin::anywhere);
+            let kill = wide.map_or_else(|| exact.clone(), |o| o.target);
+            let canonical = self.canonical(Origin::at(kill.clone())).target;
+            // Independent argument aliases that the call can invalidate cannot safely
+            // be given to it. The argument through which this kill happens is allowed:
+            // `reset(&mut world)` is what the clause is for.
+            let receiver_owns_kill = kill_paths.iter().any(|p| {
+                p.root == dz_check::ties::Root::SelfValue
+                    && receiver.iter().any(|o| o.target.followed_by(&p.steps) == exact)
+            }) || (signature.sig.kills_unknown
+                && signature.sig.takes_self == Some(true)
+                && signature.sig.is_mut
+                && receiver.iter().any(|o| o.target == exact));
+            // The inputs the clause kills this through, and the others that reach it, by
+            // name and argument: the receiver first, then the parameters in order.
+            let mut naming: Vec<(String, Option<Span>)> = Vec::new();
+            let mut reaching: Vec<(String, Option<Span>)> = Vec::new();
+            let reaches = |origins: &[Origin]| origins.iter().any(|o| o.target.covers(&kill));
+            // What dies may be in the value of an `Rc`, which any `Rc` of a type whose value
+            // may be the same one reaches, wherever it is held: an argument holding one
+            // reaches what dies, by value too, since the callee can take a view through it
+            // (spec §14.5, T-0272).
+            let shared = self.shared_type_of(&kill).or_else(|| self.shared_type_of(&canonical));
+            let through_handle = |held: &[Ty]| {
+                shared.as_ref().is_some_and(|t| held.iter().any(|h| self.table.handles_meet(t, h)))
+            };
+            if receiver_owns_kill {
+                naming.push(("self".into(), None));
+            } else if reaches(&receiver) || through_handle(&handles.receiver) {
+                reaching.push(("self".into(), None));
+            }
+            if !receiver_owns_kill {
+                for origin in &receiver {
+                    let ended = origin.ended_by(&kill, Reach::Owned)
+                        || origin.ended_by(&canonical, Reach::Owned);
+                    if ended && self.reported.insert(span) {
+                        self.result.invalid_uses.push(InvalidUse {
+                            span,
+                            tie: origin.tie.clone(),
+                            next_pass: false,
+                            by_drop: false,
+                            unsaid: None,
+                            killed: BodyKill { place: kill.clone(), span, kind: KillKind::Call },
+                        });
+                    }
+                }
+            }
+            for (i, origins) in params.iter().enumerate() {
+                let owns_kill = kill_paths.iter().any(|p| {
+                    p.root == dz_check::ties::Root::Param(i)
+                        && origins.iter().any(|o| o.target.followed_by(&p.steps) == exact)
+                }) || (signature.sig.kills_unknown
+                    && crate::ties::mutable_input(&signature.sig.params[i].ty)
+                    && origins.iter().any(|o| o.target == exact));
+                // A value parameter is a copy made before the callee runs, so where it was
+                // read from cannot dangle inside the call: `counts.insert(*n, 0)`.
+                let holds = crate::ties::points(&signature.sig.params[i].ty);
+                let name = signature.sig.params[i].name.clone();
+                let held = handles.params.get(i).map_or(&[][..], Vec::as_slice);
+                if owns_kill {
+                    naming.push((name, arg_spans.get(i).copied()));
+                } else if (holds && reaches(origins)) || through_handle(held) {
+                    reaching.push((name, arg_spans.get(i).copied()));
+                }
+                if !owns_kill && holds {
+                    for origin in origins {
+                        let ended = origin.ended_by(&kill, Reach::Owned)
+                            || origin.ended_by(&canonical, Reach::Owned);
+                        if ended && self.reported.insert(span) {
+                            self.result.invalid_uses.push(InvalidUse {
+                                span,
+                                tie: origin.tie.clone(),
+                                next_pass: false,
+                                by_drop: false,
+                                unsaid: None,
+                                killed: BodyKill {
+                                    place: kill.clone(),
+                                    span,
+                                    kind: KillKind::Call,
+                                },
+                            });
+                        }
+                    }
+                }
+            }
+            // A call may reach what it kills through one argument only (D-0094 point 1): the
+            // callee was checked with its parameters taken as separate. Another argument
+            // pointing at the owner of what dies (`append_copy(&mut ys, &ys)`), or naming
+            // the same kill, would dangle inside it. Memory that cannot die, an `i32`
+            // field, is no reason to refuse two arguments.
+            // A static the clause names is one of the callee's roots too, apart from its
+            // parameters inside it: `read_and_grow(&SCORES.list)`, whose body views `xs` and
+            // grows `SCORES.list`, would read freed memory, so an argument reaching what a
+            // static loses is refused as one reaching what a parameter loses is (T-0469).
+            if naming.is_empty()
+                && kill_paths.iter().any(|p| {
+                    matches!(p.root, dz_check::ties::Root::Static(sym)
+                        if crate::ties::static_of(exact.local) == Some(sym))
+                })
+            {
+                let root = Place::local(exact.local);
+                naming.push((
+                    crate::ties::report::render(self.table, self.res, self.body, &root),
+                    None,
+                ));
+            }
+            if let Some((through, _)) = naming.first() {
+                let other = naming.get(1).or_else(|| reaching.first());
+                if let Some((other, other_span)) = other {
+                    if self.owns_memory(&kill) && self.reported.insert(span) {
+                        self.result.aliased_kills.push(AliasedKill {
+                            span,
+                            killed: kill.clone(),
+                            through: through.clone(),
+                            other: other.clone(),
+                            other_span: *other_span,
+                            by_handle: false,
+                        });
+                    }
+                }
+            }
+            let also = (canonical != kill).then_some(&canonical);
+            // Through a reference to a payload, `replace(p, v)`, the callee writes that payload
+            // and not the union or optional it is in. The least of the inputs that name it.
+            let layers = kill_paths
+                .iter()
+                .flat_map(|p| {
+                    let given: &[Origin] = match p.root {
+                        dz_check::ties::Root::SelfValue => &receiver,
+                        dz_check::ties::Root::Param(i) => &params[i],
+                        dz_check::ties::Root::Static(_) => &[],
+                    };
+                    given.iter().filter(|o| o.target.followed_by(&p.steps) == exact).map(|o| {
+                        if p.steps.is_empty() {
+                            o.layers()
+                        } else {
+                            0
+                        }
+                    })
+                })
+                .min()
+                .filter(|_| kill == exact)
+                .unwrap_or(0);
+            self.kill_spelt(kill.clone(), layers, also, span, KillKind::Call);
+        }
+        // Trusted whatever was known of the inputs: the callee's body is held to the tie its
+        // signature declares, `in` or elided to its one view input (T-0114).
+        let inputs = usize::from(signature.sig.takes_self.is_some())
+            + signature
+                .sig
+                .params
+                .iter()
+                .filter(|p| dz_check::ties::view_input(self.table, &p.ty))
+                .count();
+        let declares = !signature.sig.ret_ties.is_empty() || inputs == 1;
+        value.vouched |= declares
+            && !signature.sig.is_unsafe
+            && (signature.sig.has_body || signature.sig.takes_self.is_some());
+        // A C or C++ result in nothing but raw pointers it was given has no tie (T-0378): a
+        // pointer is untied, so `or` on it needs `unsafe`, and a reference, which is safe to
+        // use as it is, needs it at the call.
+        if dz_check::ties::foreign_untied(self.table, &signature.sig) {
+            if matches!(view_result(&signature.sig.ret), Ty::Ref { .. }) {
+                if self.unsafe_depth == 0 && !self.result.untied_references.contains(&span) {
+                    self.result.untied_references.push(span);
+                }
+            } else {
+                value = Value { owned: value.owned, ..Value::default() };
+            }
+        }
+        self.foreign = outer_foreign;
+        value
+    }
+
+    /// Adds to `scopes` each temporary a branch held for the statement around it, which
+    /// lives past the branch: what `self.scopes` has now and `entry`, before it, had not.
+    pub(super) fn hoisted(&self, entry: &[Vec<Exit>], scopes: &mut [Vec<Exit>]) {
+        for ((now, was), into) in self.scopes.iter().zip(entry).zip(scopes) {
+            for exit in now.iter().skip(was.len()) {
+                if !into.contains(exit) {
+                    into.push(*exit);
+                }
+            }
+        }
+    }
+
+    /// The blocks `e` takes its value from.
+    pub(super) fn takes_value_of(&mut self, e: ExprId) {
+        let mut blocks = Vec::new();
+        match &self.body.expr(e).kind {
+            hir::ExprKind::Block(b) | hir::ExprKind::Formatted { body: b, .. } => blocks.push(*b),
+            hir::ExprKind::If { then, else_branch, .. }
+            | hir::ExprKind::IfLet { then, else_branch, .. } => {
+                blocks.push(*then);
+                blocks.extend(*else_branch);
+            }
+            hir::ExprKind::Switch { arms, default, .. } => {
+                blocks.extend(arms.iter().map(|a| a.body));
+                blocks.extend(*default);
+            }
+            hir::ExprKind::Or { clause: hir::OrClause::Block { body, .. }, .. } => {
+                blocks.push(*body);
+            }
+            _ => {}
+        }
+        self.value_blocks.extend(blocks);
+    }
+}

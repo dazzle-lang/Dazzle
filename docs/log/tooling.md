@@ -4992,3 +4992,10 @@ file" of two entries.
 
 **An answer that existed and was not named.** `File::write_text`, a function's address, a width with decimals.
 Each was in the spec, and the game wrote a way round it.
+
+## The biggest files, split by topic (T-1083; 2026-12-24)
+
+Ten files of 4,500 to 9,900 lines are roots of 160 to 3,800 now, each beside a folder of files by topic.
+Whole functions moved and none changed, so a program's C is what it was. The run-time's C left its Rust
+strings for `crates/dz_c/src/runtime/*.c`, which an editor reads as C; they are included as text, so
+`.gitattributes` keeps their line endings.

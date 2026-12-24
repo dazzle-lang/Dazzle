@@ -1,0 +1,548 @@
+//! What a value views, through its fields and what holds it.
+
+use super::*;
+
+impl Analysis<'_> {
+    /// What an origin denoting a view struct itself stands for, as a result's input (D-0093,
+    /// option A of r95): what the struct views. `None` for an origin that is not a view
+    /// struct local, or whose views are not known; it stands for itself then.
+    pub(super) fn what_it_views(&self, origin: &Origin) -> Option<Vec<Origin>> {
+        if !origin.target.steps.is_empty() {
+            return None;
+        }
+        let local = origin.target.local;
+        if !self.table.placed_as_view(crate::ties::local_ty(self.body, self.table, local).peeled())
+        {
+            return None;
+        }
+        let value = self.state.get(&local)?;
+        (!value.unknown && !value.views.is_empty()).then(|| value.views.clone())
+    }
+
+    /// What a view read out of the place `origin` points into, where that is in a local that
+    /// keeps views, however deep: `rows[0]`, `h.inner.text`. What its parts hold is not told
+    /// apart. `None` for a parameter, whose views are the caller's, and for a local whose
+    /// views are not known.
+    pub(super) fn kept_in(&self, origin: &Origin) -> Option<Vec<Origin>> {
+        let local = origin.target.local;
+        let value = self.state.get(&local)?;
+        let held = value.held_views();
+        // The type last: most locals hold no view, and a large struct is long to walk.
+        let known = !value.unknown && !held.is_empty() && !self.body.params.contains(&local);
+        (known && self.keeps_views(local)).then_some(held)
+    }
+
+    /// What a result `in` a path through a view struct's view field points into (spec
+    /// §6.7, D-0093): `tie @items = m_slice` on a `view struct` and `-> &T in self@items`
+    /// name what `m_slice` views, so the result is in what the receiver holds, and outlives
+    /// the local holding it. What the path names past the field is followed from there, so
+    /// `in self.m_list@items` is in the storage of the list `m_list` refers to, which a push
+    /// through the field ends; `broad` is a result anywhere under that, as at a plain place.
+    /// `None` where the path is not through such a field, or what the input holds is not
+    /// known; the place then stands.
+    pub(super) fn through_view_field(
+        &self,
+        signature: &Signature,
+        scope: &dz_check::ties::Scope<'_>,
+        path: &TiePath,
+        recv: Option<&Value>,
+        args: &[Value],
+        broad: bool,
+    ) -> Option<Vec<Origin>> {
+        let normalized = signature.known.one(scope, path).ok()?;
+        let (root_ty, input) = match normalized.root {
+            dz_check::ties::Root::SelfValue => (signature.self_ty.clone()?, recv?),
+            dz_check::ties::Root::Param(i) => {
+                (signature.sig.params.get(i)?.ty.clone(), args.get(i)?)
+            }
+            // A static is no input: nothing the caller passed holds it.
+            dz_check::ties::Root::Static(_) => return None,
+        };
+        let Ty::Named { sym, .. } = root_ty.peeled() else { return None };
+        if !self.table.is_view_struct(*sym) {
+            return None;
+        }
+        let Some(Step::Field(name)) = normalized.steps.first() else { return None };
+        let field_ty = crate::ties::field_of(self.table, &root_ty, name)?;
+        if !dz_check::ties::holds_view(self.table, &field_ty, true) {
+            return None;
+        }
+        // A temporary has no place, only the views it holds; a local's are in the state.
+        // The struct's views are kept whole, which is its one tie (D-0093, point 3).
+        let held = if input.places.is_empty() {
+            if input.views.is_empty() {
+                return None;
+            }
+            input.views.clone()
+        } else {
+            let mut held = Vec::new();
+            for origin in &input.places {
+                if !origin.target.steps.is_empty() {
+                    return None;
+                }
+                let value = self.state.get(&origin.target.local)?;
+                if value.unknown || value.views.is_empty() {
+                    return None;
+                }
+                // A parameter views itself, standing for its caller's memory: what its field
+                // views is not known here, so the path names it, `self.m`, as the body's own
+                // `in self@s` does. Taken as the parameter whole, it was outside that `in`
+                // (T-0728).
+                if value.views.iter().any(|v| v.target == origin.target) {
+                    return None;
+                }
+                held.extend(value.views.iter().cloned());
+            }
+            held
+        };
+        // What the field views stands for the field, so the rest of the path goes on from
+        // there: since T-0460 a view at a place is its own bytes, and stopping at the list
+        // would let a push through the field leave an element of it alive.
+        let rest = &normalized.steps[1..];
+        Some(
+            held.into_iter()
+                .map(|o| {
+                    let o = rest.iter().fold(o, |o, step| o.field(step.clone()));
+                    if broad {
+                        o.broadened()
+                    } else {
+                        o
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// Where a call ends memory when what it names goes through a view's field: a clause
+    /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
+    /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the
+    /// path follows into it; through a slice or a view held as a value, the whole variable
+    /// it views ends, since what the rest would name in it is not known.
+    pub(super) fn viewed_through(&self, place: &Place, depth: usize) -> Vec<Place> {
+        let Some(held) = self.state.get(&place.local) else { return Vec::new() };
+        let mut ty = crate::ties::root_ty(self.body, self.table, place.local);
+        for (i, step) in place.steps.iter().enumerate() {
+            // A path into an optional's payload is filed straight under the optional.
+            while let Ty::Optional(inner) = ty.peeled_refs() {
+                ty = (**inner).clone();
+            }
+            ty = match step {
+                Step::Field(name) => {
+                    let view = match ty.peeled_refs() {
+                        Ty::Named { sym, .. } => self.table.is_view_struct(*sym),
+                        _ => false,
+                    };
+                    let Some(field) = crate::ties::part_of(self.table, &ty, name) else { break };
+                    let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
+                        || matches!(field, Ty::Slice { .. } | Ty::Str)
+                        || self.table.placed_as_view(&field);
+                    if view && points {
+                        let rest = &place.steps[i + 1..];
+                        // What a reference field refers to; a slice is filed under its
+                        // list's storage and its elements elsewhere, so has no one type.
+                        let referent = match &field {
+                            Ty::Ref { inner, .. } => Some(inner.peeled_refs().clone()),
+                            _ => None,
+                        };
+                        let mut out = Vec::new();
+                        for origin in &held.held_views() {
+                            if origin.target.local == place.local {
+                                continue;
+                            }
+                            let local = origin.target.local;
+                            let from = crate::ties::root_ty(self.body, self.table, local);
+                            let whole = origin.target.steps.is_empty();
+                            // `let x = w`, or `w` held in an optional or a tuple: `x` holds
+                            // what `w` views, so what ends through `x.items` ends through
+                            // `w.items`.
+                            let holds = whole && self.table.placed_as_view(from.peeled_refs());
+                            let mut found = Vec::new();
+                            if holds {
+                                found.push(Place { local, steps: place.steps.clone() });
+                            }
+                            // The memory itself, which the rest of the path goes on into.
+                            if !holds || referent.as_ref() == Some(from.peeled_refs()) {
+                                let mut viewed = origin.target.clone();
+                                match referent {
+                                    Some(_) => viewed = viewed.followed_by(rest),
+                                    None => viewed = Place::local(local),
+                                }
+                                found.push(viewed);
+                            }
+                            for viewed in found {
+                                if depth < 8 {
+                                    out.extend(self.viewed_through(&viewed, depth + 1));
+                                }
+                                out.push(viewed);
+                            }
+                        }
+                        return out;
+                    }
+                    field
+                }
+                Step::Elements | Step::Element(_) => match ty.peeled_refs() {
+                    Ty::Array { elem, .. } => (**elem).clone(),
+                    _ => break,
+                },
+                // Whichever field it is, what it views is some of what the struct does.
+                Step::Part(crate::ties::Index::Walked) => {
+                    if !self.table.placed_as_view(ty.peeled_refs()) {
+                        break;
+                    }
+                    let mut out = Vec::new();
+                    for origin in &held.views {
+                        let viewed = Place::local(origin.target.local);
+                        if viewed.local != place.local && depth < 8 {
+                            out.extend(self.viewed_through(&viewed, depth + 1));
+                            out.push(viewed);
+                        }
+                    }
+                    return out;
+                }
+                Step::Storage | Step::Part(_) => continue,
+            };
+        }
+        Vec::new()
+    }
+
+    /// Whether `local` is a struct that is a view only through its arguments, a
+    /// `List<&str>`, which holds the views it is given (T-0313).
+    pub(super) fn is_view_holder(&self, local: LocalId) -> bool {
+        // A static or a loop's iterator stands under a made-up local, which is no holder.
+        if local.index() >= self.body.locals.len() {
+            return false;
+        }
+        match self.body.local(local).ty.peeled_refs() {
+            Ty::Named { sym, args } => self.table.view_by_args(*sym, args),
+            _ => false,
+        }
+    }
+
+    /// Whether `local` keeps in itself, or in what it refers to, the views written into it: a
+    /// view struct, an array of views, a `&mut &str` (spec §6.7, T-0911).
+    fn keeps_views(&self, local: LocalId) -> bool {
+        if local.index() >= self.body.locals.len() {
+            return false;
+        }
+        match &self.body.local(local).ty {
+            Ty::Ref { inner, .. } => self.is_view(inner),
+            ty => self.is_view(ty),
+        }
+    }
+
+    /// Whether a value of `ty` is a view, or holds one.
+    pub(super) fn is_view(&self, ty: &Ty) -> bool {
+        let raw = matches!(ty, Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        !raw && (crate::ties::points(ty) || self.table.placed_as_view(ty) || self.holds_views(ty))
+    }
+
+    /// The locals a receiver or a `&mut` argument is, or is a part of, that keep the views
+    /// handed to it.
+    pub(super) fn kept_by(&self, value: &Value) -> Vec<LocalId> {
+        let mut out = Vec::new();
+        let at = if value.places.is_empty() { &value.views } else { &value.places };
+        for origin in at {
+            let l = origin.target.local;
+            if self.keeps_views(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        for origin in value.places.iter().chain(&value.views) {
+            let l = origin.target.local;
+            if self.is_view_holder(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        out
+    }
+
+    /// The view holders a receiver's value is, by the locals its places start at.
+    pub(super) fn view_holders(&self, value: &Value) -> Vec<LocalId> {
+        let mut out = Vec::new();
+        for origin in value.places.iter().chain(&value.views) {
+            let l = origin.target.local;
+            if self.is_view_holder(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        out
+    }
+
+    /// `value`, a view or something holding some, is stored in a part of a local, `h.text = s`,
+    /// `row[0] = s` or `r.text = s` through a `&mut`: the local holds what it views from now on
+    /// (T-0911). Beside what its other parts hold, which are not told apart, unless `target` is
+    /// the one part of it that can hold any.
+    pub(super) fn stored_in_part(
+        &mut self,
+        target: ExprId,
+        places: &[Origin],
+        value: &Value,
+        span: Span,
+    ) {
+        // A constructor's fields are its struct's to say (`kept_in_field`).
+        if matches!(self.body.owner, BodyOwner::Ctor { .. })
+            && crate::placement::self_field(self.body, target)
+        {
+            return;
+        }
+        if let Some(only) = self.only_view_part(target) {
+            if let Some(held) = self.state.get_mut(&only) {
+                held.views.clear();
+            }
+        }
+        let mut holders: Vec<LocalId> = Vec::new();
+        for origin in places {
+            let l = origin.target.local;
+            if self.keeps_views(l) && !holders.contains(&l) {
+                holders.push(l);
+            }
+        }
+        for h in holders {
+            if value.unknown || !value.exact {
+                self.not_exact(h);
+            }
+            self.hold(h, &value.held_views(), span);
+        }
+    }
+
+    /// The local `target` is a field path of, by value, where no other part of it can hold a
+    /// view: what is written there replaces all the local held.
+    fn only_view_part(&self, target: ExprId) -> Option<LocalId> {
+        let hir::ExprKind::Field { base, index } = self.body.expr(target).kind else {
+            let hir::ExprKind::Local(local) = self.body.expr(target).kind else { return None };
+            let own = !matches!(self.body.ty(target), Ty::Ref { .. });
+            return (own && !self.body.params.contains(&local)).then_some(local);
+        };
+        let Ty::Named { sym, args } = self.body.ty(base) else { return None };
+        let fields = &self.table.struct_sig(*sym)?.fields;
+        let tys = self.table.field_types(*sym, args, fields);
+        let alone = tys.iter().enumerate().all(|(i, t)| i == index || !self.holds_views(t));
+        if alone {
+            self.only_view_part(base)
+        } else {
+            None
+        }
+    }
+
+    /// `holder` holds `views` from now on. Into a parameter's, from
+    /// another parameter, that is the body's to say with `sends` (T-0313): a caller follows
+    /// what its list holds by that clause alone.
+    pub(super) fn hold(&mut self, holder: LocalId, views: &[Origin], span: Span) {
+        // A parameter's container is the caller's: what it holds is the caller's to follow,
+        // by this body's `sends`, which is all that is recorded here. A view of the body's
+        // own memory could not outlive the call, so it is refused at once.
+        if self.body.params.contains(&holder) {
+            for origin in views {
+                let from = origin.target.local;
+                if from == holder || from.index() >= self.body.locals.len() {
+                    continue;
+                }
+                if !self.body.params.contains(&from) {
+                    if !self.result.view_escapes.iter().any(|(f, _, s)| *f == from && *s == span) {
+                        self.result.view_escapes.push((from, holder, span));
+                    }
+                } else if !self.result.view_sends.iter().any(|(f, t, _)| *f == from && *t == holder)
+                {
+                    self.result.view_sends.push((from, holder, span));
+                }
+            }
+            return;
+        }
+        fn add(held: &mut Value, views: &[Origin]) {
+            for origin in views {
+                if !held.views.contains(origin) {
+                    held.views.push(origin.clone());
+                    held.exact = false;
+                }
+            }
+            // Which part of a tuple took it is not followed here.
+            held.parts.iter_mut().for_each(|p| add(p, views));
+        }
+        add(self.state.entry(holder).or_default(), views);
+    }
+
+    /// Whether `place` is an element read through a container's indexing, `xs[i]`: a
+    /// reference to it points into the container, and what the element views is the
+    /// container's to answer for, not the reference's (T-0313).
+    pub(super) fn element_of_container(&self, place: ExprId) -> bool {
+        match &self.body.expr(place).kind {
+            hir::ExprKind::Deref(inner) => {
+                matches!(self.body.expr(*inner).kind, hir::ExprKind::Call { .. })
+            }
+            _ => false,
+        }
+    }
+
+    /// The containers of views whose elements `element` names, where a binding of `ty` is a
+    /// copy of one: `ty` is what the container was given, `&str` from a `List<&str>`.
+    pub(super) fn copied_from_holders(&self, element: &[Origin], ty: &Ty) -> Vec<LocalId> {
+        let mut out = Vec::new();
+        for origin in element {
+            let l = origin.target.local;
+            if !self.is_view_holder(l) || out.contains(&l) {
+                continue;
+            }
+            if let Ty::Named { args, .. } = self.body.local(l).ty.peeled_refs() {
+                if args.iter().any(|a| a == ty) {
+                    out.push(l);
+                }
+            }
+        }
+        out
+    }
+
+    /// Something whose views are not all known was put in `holder`, which then holds more than
+    /// nothing that dies.
+    pub(super) fn not_exact(&mut self, holder: LocalId) {
+        if let Some(held) = self.state.get_mut(&holder) {
+            held.exact = false;
+        }
+    }
+
+    /// What `holders` hold: every view handed to them.
+    pub(super) fn held_views(&self, holders: &[LocalId]) -> Vec<Origin> {
+        let mut views: Vec<Origin> = Vec::new();
+        for h in holders {
+            for origin in self.state.get(h).map_or(&[][..], |v| &v.views[..]) {
+                if !views.contains(origin) {
+                    views.push(origin.clone());
+                }
+            }
+        }
+        views
+    }
+
+    pub(super) fn bind(&mut self, local: LocalId, value: Value) {
+        self.forget_index(local);
+        let owned = value.owned.clone();
+        self.bind_views(local, value);
+        if let Some(regions) = &mut self.regions {
+            // A binding lives in the frame it is made in: a `let`'s block, or the one around
+            // an `if let`, a `for` or a formatting macro.
+            if !self.body.params.contains(&local) {
+                let frame = self.scopes.len().saturating_sub(1);
+                regions.frames.entry(local).or_insert(frame);
+            }
+        }
+        if self.regions.is_some() || self.homes.is_some() {
+            // Whatever its type: a `List<i32>` holds no view, but it may hold a region, or
+            // be in an input's home.
+            if !owned.is_empty() {
+                self.state.entry(local).or_default().owned = owned;
+            } else if let Some(v) = self.state.get_mut(&local) {
+                v.owned.clear();
+            }
+        }
+    }
+
+    /// `local` is bound again, to what may be another value, so an element indexed by it
+    /// (`xs[i + 1]`) is no longer known apart from one indexed by the new value: each index
+    /// it named becomes any element, `[*]` (spec §6.7). Only a local that is not `mut` keys an
+    /// index, so binding it is the one way it changes.
+    fn forget_index(&mut self, local: LocalId) {
+        let forget = |value: &mut Value| {
+            for o in value.origins_mut() {
+                o.target.forget_index(local);
+                o.tie.forget_index(local);
+                if let Some(p) = &mut o.payload {
+                    p.whole.forget_index(local);
+                }
+                if let Some(d) = &mut o.dead {
+                    d.place.forget_index(local);
+                }
+            }
+        };
+        self.state.values_mut().for_each(forget);
+        self.held.iter_mut().for_each(forget);
+        for frame in &mut self.loops {
+            for (state, held) in frame.breaks.iter_mut().chain(frame.continues.iter_mut()) {
+                state.values_mut().for_each(forget);
+                held.iter_mut().for_each(forget);
+            }
+        }
+    }
+
+    fn bind_views(&mut self, local: LocalId, value: Value) {
+        if crate::ties::points(&self.body.local(local).ty) {
+            self.state.insert(local, Value { places: Vec::new(), ..value });
+        } else if !value.parts.is_empty() {
+            // A tuple, or an optional holding one, keeps each part's views apart.
+            if value.unknown {
+                self.unchecked(
+                    self.body.local(local).span,
+                    "aggregate view bindings are not modeled yet",
+                );
+            }
+            self.state.insert(local, value.held());
+        } else if !value.unknown
+            && !value.views.is_empty()
+            && self.holds_views(&self.body.local(local).ty)
+        {
+            // A struct holding a view a call returned (`xs.iter()`'s `SliceIter`) is in
+            // that call's tie, so reading the local after a kill of it is a use (§6.7).
+            self.state.insert(local, value.held());
+        } else if value.exact && !value.unknown {
+            // A literal, `none` or an aggregate of them: it holds exactly the views it lists,
+            // none, and reading it later is as exact.
+            self.state.insert(local, value.held());
+        } else {
+            if self.holds_views(&self.body.local(local).ty) {
+                self.unchecked(
+                    self.body.local(local).span,
+                    "aggregate view bindings are not modeled yet",
+                );
+            }
+            self.state.remove(&local);
+        }
+    }
+
+    /// Whether a value of `ty` may hold a view, as the body is checked: a plain type
+    /// parameter is never one, only a `view` one (D-0093), so `let acc = start` with `start:
+    /// T` holds none.
+    pub(super) fn holds_views(&self, ty: &Ty) -> bool {
+        dz_check::ties::holds_view(self.table, ty, false)
+    }
+
+    /// Whether `value`, the value of `id`, holds every view it may: none is lost. It lists
+    /// some, or is known to hold none, or its type cannot hold one, or it is a local whose
+    /// binding was followed (a binding that was not is reported where it is made).
+    pub(super) fn followed(&self, id: ExprId, value: &Value) -> bool {
+        !value.unknown
+            && (value.exact
+                || !value.held_views().is_empty()
+                || !self.holds_views(self.body.ty(id))
+                || matches!(self.body.expr(id).kind, hir::ExprKind::Local(l)
+                    if self.state.contains_key(&l) || self.body.params.contains(&l)))
+    }
+
+    /// A struct, union payload or array built of `parts`, each with its value: it holds
+    /// every view they hold, and is exact when each part was followed.
+    pub(super) fn aggregate(&mut self, ty: &Ty, parts: Vec<(ExprId, Value)>, span: Span) -> Value {
+        let mut owned = Vec::new();
+        let mut views = Vec::new();
+        let mut lost = false;
+        for (e, value) in parts {
+            let value = self.passed(e, value);
+            lost |= !self.followed(e, &value);
+            for site in value.all_owned() {
+                if !owned.contains(&site) {
+                    owned.push(site);
+                }
+            }
+            for o in value.held_views() {
+                if !views.contains(&o) {
+                    views.push(o);
+                }
+            }
+        }
+        if !self.holds_views(ty) {
+            // Nothing in it is a view: `[m_floor, m_cube]` of plain structs.
+            return Value { owned, exact: true, ..Value::default() };
+        }
+        if lost {
+            self.unchecked(span, "aggregate view provenance is not modeled yet");
+        }
+        let exact = !lost && views.is_empty();
+        Value { owned, views, unknown: lost, exact, ..Value::default() }
+    }
+}

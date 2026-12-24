@@ -210,6 +210,12 @@ examples/             real projects, every one built by `every_example_builds`, 
 
 Follow that layout, spec §17.1's, rather than inventing one.
 
+**A big file is a root and a folder of topics** (T-1083): `lower.rs` and `lower/`, `ties/body.rs` and
+`ties/body/`, `placement.rs`, `ide.rs`, `clang.rs`, `dz/tests/run.rs`, `dz_flow/tests/placement.rs`; the
+run-time's C is `dz_c/src/runtime/*.c`. Each file says in its first line what it holds: read those to find
+the one you need (`head -1 crates/dz_c/src/lower/*.rs`), put new code in the file of its topic, and start
+a new file when none fits, rather than growing a root.
+
 ## Commands
 
 ```bash

@@ -1,0 +1,352 @@
+//! What a place refers to: temporaries, fields, a tuple's parts.
+
+use super::*;
+
+impl Analysis<'_> {
+    /// Where the temporary `e` takes a view of is ([`hir::Body::held`]), which dies as the
+    /// block of the statement it is in ends.
+    pub(super) fn temporary(&mut self, e: ExprId) -> Option<Origin> {
+        let (_, local) = *self.body.held.iter().find(|(at, _)| *at == e)?;
+        if let Some(scope) = self.scopes.get_mut(self.held_scope) {
+            if !scope.contains(&Exit::Drop(local)) {
+                scope.push(Exit::Drop(local));
+            }
+        }
+        Some(Origin::at(Place::local(local)))
+    }
+
+    /// The same of a temporary that holds `held`, `&[s.as_str()]` or a slice of it: what is read
+    /// out of it points there.
+    pub(super) fn temporary_holding(&mut self, e: ExprId, held: &[Origin]) -> Option<Origin> {
+        let at = self.temporary(e)?;
+        if !held.is_empty() {
+            let value = Value { views: held.to_vec(), ..Value::default() };
+            self.state.insert(at.target.local, value);
+        }
+        Some(at)
+    }
+
+    /// `value`, of the expression `e`, given a place of its own when it is a temporary used where
+    /// it is made ([`hir::Body::made`]): a view of it is in that place, and dies with it.
+    pub(super) fn made_here(&mut self, e: ExprId, value: &mut Value) {
+        let Some(&(_, local)) = self.body.made.iter().find(|(at, _)| *at == e) else { return };
+        // A loop's condition makes another on every pass, where the last one was.
+        self.kill(Place::local(local), self.body.expr(e).span, KillKind::Drop);
+        if !value.unknown {
+            self.state.insert(local, value.clone().held());
+        }
+        value.places = vec![Origin::at(Place::local(local))];
+        if self.own_block || self.table.needs_drop(&self.body.local(local).ty) {
+            self.made.push(local);
+        } else if let Some(scope) = self.scopes.get_mut(self.held_scope) {
+            // Nothing drops it, so only its storage ends, with its block.
+            if !scope.contains(&Exit::Drop(local)) {
+                scope.push(Exit::Drop(local));
+            }
+        }
+    }
+
+    /// The value of `e`, which runs only sometimes, `b` in `a or b` and `a && b`, or once a
+    /// pass, or is a block's value: it is C statements of its own, and the temporaries it makes
+    /// end with them, before the rest of the statement reads the value. A view of one is dead
+    /// there, and said so there: what reads it next may be an operator, which names no place.
+    pub(super) fn on_its_own(&mut self, e: ExprId) -> Value {
+        let outer = (std::mem::take(&mut self.made), std::mem::replace(&mut self.own_block, true));
+        let mut value = self.expr(e);
+        let span = self.body.expr(e).span;
+        self.made_end(span, &mut value);
+        // A part copied out, `{ make().ready }`, is where the temporary was, and no view of it.
+        let ty = self.body.ty(e);
+        let viewing = crate::ties::points(ty) || crate::ties::contains_views(ty, self.table);
+        if self.live && viewing {
+            self.read(&Value { views: value.views.clone(), ..Value::default() }, span);
+        }
+        // Copied or moved out before they end, as a block's value is of its locals: what it was
+        // read from is not where it lives (T-0960). A number read out of a value in a region is
+        // not in the region either.
+        value.places.retain(|o| o.dead.is_none());
+        if self.table.plain(ty) && !viewing {
+            value.owned.clear();
+        }
+        (self.made, self.own_block) = outer;
+        value
+    }
+
+    /// The temporaries of the statement that ends at `span` are dropped, the last made first,
+    /// with the views into them, those `value` hands on included.
+    pub(super) fn made_end(&mut self, span: Span, value: &mut Value) {
+        for local in std::mem::take(&mut self.made).into_iter().rev() {
+            let at = Place::local(local);
+            self.kill(at.clone(), span, KillKind::Drop);
+            self.state.remove(&local);
+            for origin in value.origins_mut() {
+                if origin.dead.is_none() && origin.ended_by(&at, Reach::All) {
+                    origin.dead = Some(BodyKill { place: at.clone(), span, kind: KillKind::Drop });
+                }
+            }
+        }
+    }
+
+    /// Whether `place` is a constant object or a part of one, which is there for the whole
+    /// program and views nothing that is not (`storage::constant_object`), so a view of it is
+    /// exactly one of nothing that dies.
+    pub(super) fn in_object(&self, place: ExprId) -> bool {
+        let mut at = place;
+        while let hir::ExprKind::Field { base, .. }
+        | hir::ExprKind::TupleIndex { base, .. }
+        | hir::ExprKind::Index { base, .. } = self.body.expr(at).kind
+        {
+            at = base;
+        }
+        let array = matches!(self.body.ty(at), Ty::Array { .. });
+        let object = match &self.body.expr(at).kind {
+            hir::ExprKind::Const(_) => array,
+            hir::ExprKind::AssocConst { name, .. } => array || dz_check::lift::is_lifted_name(name),
+            _ => false,
+        };
+        object && !self.body.held.iter().any(|(e, _)| *e == at)
+    }
+
+    pub(super) fn targets(&self, expression: ExprId, value: &Value) -> Vec<Origin> {
+        // An `own` pointer is not a view in a signature, but what it denotes is still
+        // the memory behind it, never the field holding it.
+        let ty = self.body.ty(expression);
+        if crate::ties::points(ty) || matches!(ty, Ty::OwnPtr { .. }) {
+            value.views.clone()
+        } else {
+            value.places.clone()
+        }
+    }
+
+    pub(super) fn field(&mut self, base: ExprId, index: usize) -> Value {
+        let value = self.expr(base);
+        // A payload's fields are read like a struct's (`case Circle(&c)`, then `c.r`).
+        let field = match self.body.ty(base).peeled() {
+            Ty::Named { sym, args } => self
+                .table
+                .struct_sig(*sym)
+                .and_then(|s| s.fields.get(index))
+                .map(|f| (*sym, args, f)),
+            Ty::Variant(sym, variant, args) => match self.table.get(*sym) {
+                Some(ItemSig::Union { variants, .. }) => variants
+                    .get(*variant)
+                    .and_then(|v| v.fields.get(index))
+                    .map(|f| (*sym, args, f)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((sym, args, field)) = field else {
+            // `Error` and `SourceLocation` hold numbers and static text: a location is
+            // static storage, and every message is, since `e.message = …` takes nothing
+            // else (spec §9.2). Nothing a body does ends a view of one.
+            if matches!(self.body.ty(base).peeled_refs(), Ty::Builtin(_)) {
+                return Value { owned: value.owned, ..Value::default() };
+            }
+            self.unchecked(self.body.expr(base).span, "field storage is not known");
+            self.lost(&value.owned, "a field the check cannot follow", self.body.expr(base).span);
+            return Value::default();
+        };
+        let sym = &sym;
+        let field_ty = self.table.field_types(*sym, args, std::slice::from_ref(field)).remove(0);
+        let places = self
+            .targets(base, &value)
+            .iter()
+            .map(|o| {
+                o.field(Step::Field(crate::ties::canonical_field(self.table, *sym, &field.name)))
+            })
+            .collect::<Vec<_>>();
+        let mut views = Vec::new();
+        let mut unknown = false;
+        if crate::ties::points(&field_ty) || matches!(field_ty, Ty::OwnPtr { .. }) {
+            if field.tie.is_some() && matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                views = places
+                    .iter()
+                    .map(|o| {
+                        if o.anywhere() {
+                            return o.clone();
+                        }
+                        let place = o.target.followed_by(&[Step::Storage]);
+                        Origin {
+                            target: place.clone(),
+                            tie: place,
+                            broad: false,
+                            // What a pointer owns is not inline in a payload: dropping
+                            // the payload ends it as owned memory instead.
+                            payload: None,
+                            dead: o.dead.clone(),
+                            unsaid: None,
+                        }
+                    })
+                    .collect();
+            } else if self.table.placed_as_view(self.body.ty(base).peeled_refs())
+                && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. })
+            {
+                // A view field of a view struct points where the struct's views do (D-0093).
+                // A local's are in its state; a parameter's or `self`'s are the field itself,
+                // which the struct's tie names: `m_slice` is `self@items` where it declares
+                // `tie @items = m_slice`, so `&m_slice[i]` is in `self@items`.
+                let targets = self.targets(base, &value);
+                for (o, field_place) in targets.iter().zip(&places) {
+                    let held = self.kept_in(o).unwrap_or_else(|| vec![field_place.clone()]);
+                    for h in held {
+                        if !views.contains(&h) {
+                            views.push(h);
+                        }
+                    }
+                }
+                unknown = views.is_empty();
+            } else {
+                unknown = true;
+            }
+        }
+        // A struct made where its field is read, `V{ xs: [s.as_str()] }.xs`, is in no place, and
+        // the field points where the struct's views do all the same.
+        let raw = matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        if places.is_empty() && views.is_empty() && !raw && self.holds_views(&field_ty) {
+            views = value.held_views();
+            unknown = value.unknown || views.is_empty();
+        }
+        let places = places.into_iter().map(|o| self.canonical(o)).collect();
+        let views = views.into_iter().map(|o| self.canonical(o)).collect();
+        // A field of a value in a region is in it too: moving one out takes region memory.
+        // A field of a value that holds no view holds none either: a reference or slice
+        // field of a type's description, say. Not a raw pointer field, which stays untied
+        // (spec §6.7, T-0114) wherever it was read from.
+        if value.exact && unknown && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            unknown = false;
+        }
+        let exact = value.exact && !unknown;
+        Value {
+            places,
+            views,
+            unknown,
+            parts: Vec::new(),
+            vouched: false,
+            owned: value.owned,
+            exact,
+        }
+    }
+
+    /// The views held at `base`, whose value is `value`, where each place it may be is in a
+    /// local that keeps views ([`Self::kept_in`]) or is known to hold none. `None` where one
+    /// is not.
+    fn kept_at(&self, base: ExprId, value: &Value) -> Option<Value> {
+        let places = self.targets(base, value);
+        let mut views: Vec<Origin> = Vec::new();
+        for origin in &places {
+            let Some(kept) = self.kept_in(origin) else {
+                let held = self.state.get(&origin.target.local)?;
+                if held.exact && !held.unknown {
+                    continue;
+                }
+                return None;
+            };
+            for held in kept {
+                if !views.contains(&held) {
+                    views.push(held);
+                }
+            }
+        }
+        let exact = views.is_empty();
+        (!places.is_empty()).then(|| Value { views, exact, ..Value::default() })
+    }
+
+    /// The local tuple `t.0.1` is a part of, and the indices down to it.
+    pub(super) fn tuple_path(&self, id: ExprId) -> Option<(LocalId, Vec<usize>)> {
+        match self.body.expr(id).kind {
+            hir::ExprKind::TupleIndex { base, index } => {
+                let (local, mut path) = self.tuple_path(base)?;
+                path.push(index);
+                Some((local, path))
+            }
+            hir::ExprKind::Local(local) if matches!(self.body.ty(id), Ty::Tuple(_)) => {
+                Some((local, Vec::new()))
+            }
+            _ => None,
+        }
+    }
+
+    /// `t.0`: the views that part holds, apart from the other parts', and its place in
+    /// `t`. The tuple is not read as a whole, so `t.1` is fine after a kill that ended
+    /// the view in `t.0`; reading the part is left to the caller, which knows the span.
+    /// `local`, holding `value`, read at `span` inside every `parallel for` it is from
+    /// outside of: each `Rc` type it reaches, and what it reaches, for the checks at the end
+    /// of the loop ([`Self::pass_handle_reads`], [`Self::pass_alias_reads`]). Every read of a
+    /// local comes here, the `Local` arm's and a tuple part's, which reads its tuple directly.
+    pub(super) fn pass_read(&mut self, local: LocalId, value: &Value, span: Span) {
+        if self.passes.iter().any(|frame| local.index() < frame.first_local) {
+            self.thread_local_lent(&value.views, span);
+        }
+        for frame in &mut self.passes {
+            if local.index() >= frame.first_local {
+                continue;
+            }
+            let ty = &self.body.local(local).ty;
+            for rc in self.table.handles_reached(ty) {
+                frame.handles.push((rc, span));
+            }
+            if frame.subject_root != Some(local) && static_of(local).is_none() {
+                let mut reach = vec![Origin::at(Place::local(local))];
+                reach.extend(value.views.iter().cloned());
+                frame.reads.push((local, reach, span));
+            }
+        }
+    }
+
+    pub(super) fn tuple_part(&mut self, id: ExprId) -> Value {
+        let hir::ExprKind::TupleIndex { base, index } = self.body.expr(id).kind else {
+            return self.expr(id);
+        };
+        let by_value = matches!(self.body.ty(base), Ty::Tuple(_));
+        let value = match self.body.expr(base).kind {
+            hir::ExprKind::Local(local) if by_value => {
+                let mut value = self.state.get(&local).cloned().unwrap_or_default();
+                self.pass_read(local, &value, self.body.expr(base).span);
+                value.places = vec![Origin::at(Place::local(local))];
+                value
+            }
+            hir::ExprKind::TupleIndex { .. } => self.tuple_part(base),
+            _ => self.expr(base),
+        };
+        let ty = self.body.ty(id).clone();
+        // A plain `T` part is never a view (D-0093); nor is static text.
+        let carries = crate::ties::points(&ty) || self.holds_views(&ty);
+        let mut part = if by_value && (!value.parts.is_empty() || !carries) {
+            value.part(index)
+        } else if by_value && !value.unknown && !value.views.is_empty() {
+            // A tuple a call returned is in the call's tie as a whole (§6.7).
+            Value { views: value.views.clone(), ..Value::default() }
+        } else if by_value && value.exact && !value.unknown {
+            // A tuple that holds no view has parts that hold none.
+            Value { exact: true, ..Value::default() }
+        } else if let Some(kept) = carries.then(|| self.kept_at(base, &value)).flatten() {
+            // One in a view struct, an array or a list this body holds: its views are kept
+            // with that local's, whole.
+            kept
+        } else {
+            if carries {
+                self.unchecked(
+                    self.body.expr(id).span,
+                    "tuple field provenance is not modeled yet",
+                );
+            }
+            Value { unknown: carries, ..Value::default() }
+        };
+        // A part is a place under the tuple wherever the tuple is, a field, an element or
+        // behind a reference, as a field is under its struct (T-0942). No clause can write
+        // `t.0`, so there a kill in one is a kill of the tuple whole ([`crate::ties::ties`]).
+        part.places = self
+            .targets(base, &value)
+            .iter()
+            .map(|o| o.field(Step::Field(index.to_string())))
+            .collect();
+        // A region the tuple is in as a whole may be any part's.
+        for site in &value.owned {
+            if !part.owned.contains(site) {
+                part.owned.push(*site);
+            }
+        }
+        part
+    }
+}

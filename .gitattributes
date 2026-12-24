@@ -12,3 +12,5 @@ examples/sdl3/vendor/glad/** linguist-generated
 # checkout would change them.
 tests/run/load/data/** -text
 tests/workspace/*/data/** -text
+# The run-time's C, put into every program as it is here.
+crates/dz_c/src/runtime/* text eol=lf
