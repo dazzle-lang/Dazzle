@@ -2912,3 +2912,10 @@ fn or_copies_only_plain_data(names: &List<String>, ns: &List<i32>) {
     let a = names.first() or String("none") // DZ0523
     let b = ns.first() or "none"            // DZ0523
 }
+
+// D-0215: a chain goes on only while a value may be absent, and an `Error` has its own clause.
+fn or_chains_that_are_not(a: i32?, n: i64?) {
+    let x = a or 0 or 1                   // DZ0211
+    let y = a or n                        // DZ0523
+    let z = may_fail() or may_fail() or 0 // DZ0510
+}

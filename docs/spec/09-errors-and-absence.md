@@ -153,7 +153,8 @@ File::write_text(&path, "saved")    or ignore                // deliberately dro
 ```
 
 **The single rule: an `or` clause must either produce a `T` or diverge.** Everything above is
-an instance of it. The clause forms are:
+an instance of it. One clause more is allowed where the left side is a `T?`: another `T?`, which
+leaves the question open, as below. The clause forms are:
 
 | Form | Meaning |
 |---|---|
@@ -174,22 +175,39 @@ an instance of it. The clause forms are:
   values are `const &str`, and `e.health or 7` on a `Box<i32>`. A fallback that is a reference
   gives a reference: `xs.first() or &spare`. What is not plain data is not copied silently, so
   `names.first() or String("none")` is an error (`DZ0523`): clone it. (D-0189)
-- `or` binds looser than `||` and tighter than assignment, and is **non-associative**
-  (§11.1): `a() or b() or c` is a syntax error (`DZ0211`), not a fallback chain. The first
-  clause has already produced a value or diverged, so a second `or` could only apply to
-  something that can no longer fail. Comparison is non-associative for the same reason
-  (§11.1).
+- `or` binds looser than `||` and tighter than assignment, and reads from the left (§11.1).
 
-**A fallback that can itself fail** gets its own clause, which is what the block form is for:
+**`a or b` where both are a `T?` is a `T?`**: the first that holds a value, and `none` where
+neither does. So a chain takes the first there is, and its last clause says what to do without
+one:
+
+```dz
+fn target(near: i32?, seen: i32?) -> i32? {
+    return near or seen                       // an `i32?` still
+}
+
+fn main() {
+    println!("{}", target(none, 3) or 0)      // 3
+    let id = target(none, none) or target(4, none) or return
+    println!("{}", id)                        // 4
+}
+```
+
+Each side runs only when those before it held nothing, and the value that is taken is moved, as
+any other is. A chain goes on only while a value may still be absent: in `a or 0 or 1` the first
+`or` has given one already, so nothing is left for the second (`DZ0211`). (D-0215)
+
+**A fallback that is a `!->` call** gets its own clause, which is what the block form is for:
 
 ```dz
 let config = load_config(&path) or { load_config(&default_path) or Config{} }
 ```
 
 Read it outside-in: try the first path; if that fails, try the default; if that fails too,
-use the defaults. Each fallible call has exactly one clause, and the nesting is visible rather
-than inferred from precedence. Flat chaining cannot express this, so it is rejected rather
-than silently misread.
+use the defaults. Each fallible call has exactly one clause, which is given its `Error`, and the
+nesting is visible rather than inferred from precedence. A flat chain, `load_config(&path) or
+load_config(&default_path) or Config{}`, would lose the first `Error` with nothing said, so it is
+rejected (`DZ0510`).
 
 ### `or unreachable`
 

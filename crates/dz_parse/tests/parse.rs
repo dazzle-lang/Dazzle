@@ -232,14 +232,11 @@ fn the_xor_help_offers_nothing_that_does_not_parse() {
 }
 
 #[test]
-fn chained_or_is_rejected() {
-    // spec §9.4, §11.1 — `or` is non-associative. The first clause has already produced a
-    // value or diverged, so a second `or` could only apply to something that cannot fail.
-    let p = parse_str("fn f() { let x = a() or b() or c }");
-    assert_eq!(p.codes, vec![dz_diag::codes::CHAINED_OR]);
-    // One `or` is of course fine, and so is a second one inside a parenthesised operand.
-    assert!(parse_str("fn f() { let x = a() or 0 }").codes.is_empty());
-    assert!(parse_str("fn f() { let x = (a() or b()) or 0 }").codes.is_empty());
+fn an_or_chain_reads_from_the_left() {
+    // spec §9.4, §11.1 (D-0215). Whether each value but the last may be absent is the
+    // checker's question, which has the types.
+    assert_eq!(expr_shape("a() or b() or c"), expr_shape("(a() or b()) or c"));
+    assert_ne!(expr_shape("a() or b() or c"), expr_shape("a() or { b() or c }"));
 }
 
 // --- the turbofish-free generic rule (spec §3.3) --------------------------

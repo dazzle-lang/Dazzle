@@ -217,8 +217,9 @@ it.
 
 ## DZ0211
 
-`or` handles one failure or absence (spec §9.4): `a or b or c` would leave it unclear which
-`or` applies to which. Name the intermediate value, or bracket the inner `or`.
+`or` says what to do without a value, so in `a or b or c` the first `or` must still be able to
+give none: `a` and `b` are both a `T?` (spec §9.4). Here the first has given a value already, and
+the last clause could never run. Take one of the two out.
 
 ```dz
 fn positive(n: i32) -> i32? {
@@ -229,7 +230,7 @@ fn positive(n: i32) -> i32? {
 }
 
 fn main() {
-    let n = positive(-1) or positive(2) or 0
+    let n = positive(-1) or 0 or 1
     println!("{}", n)
 }
 ```

@@ -1,0 +1,81 @@
+3 2 0
+true true
+let
+  make 1
+  drop 1
+1
+  nothing 1
+  make 2
+  drop 2
+2
+  nothing 1
+  nothing 2
+9
+argument
+  nothing 4
+  make 5
+  drop 5
+5
+  make 6
+  make 7
+  drop 7
+  drop 6
+6
+  make 8
+  drop 8
+8
+  make 10
+  drop 10
+10 -1
+  nothing 1
+  make 2
+  drop 2
+  nothing 1
+  nothing 3
+2 0
+local moved
+  make 11
+  make 12
+  drop 11
+11
+condition
+  nothing 13
+  make 14
+there
+  drop 14
+  make 0
+  drop 0
+  make 1
+  drop 1
+  nothing 2
+  nothing 20
+if let
+  nothing 15
+  make 16
+16
+  drop 16
+clauses
+  nothing 17
+  asked
+  make 18
+18
+  make 0
+0
+  drop 0
+  make 1
+1
+  drop 1
+2
+references
+0
+4
+5
+22 0
+5
+7 1
+5
+1
+end
+  drop 18
+  drop 12
+  drop 9

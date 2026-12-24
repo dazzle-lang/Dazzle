@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r374 | 2026-12-24 | **`a or b` between two optionals is one, and `or` chains** (§9.4, §11.1; GAME-12, the user's call, D-0215, T-1033): `near or seen` is a `T?` where both are, and `near or seen or 0` is a `T`, taking the first that holds a value. `or` reads from the left, where a second one in a row was always `DZ0211`; that is left for a chain whose first `or` has given a value already. |
 | r373 | 2026-12-24 | **`or` with a plain fallback gives a copy of what a lookup finds** (§9.4; D-0189, the user's call, T-1032): `m.get(&1) or 0`, `xs.first() or 0`, `m.get(&k) or "none"`, and `e.health or 7` on a `Box<i32>` or a `^i32`. It was `DZ0523`, and still is for what is not plain data, whose help says to clone. |
 | r372 | 2026-12-24 | **A handle is compared with `null` through a reference** (§14.5; D-0181, the user's call, T-1031): `children[i] == null` on a `List<Box<Node>>`. It was `DZ0514`. |
 | r371 | 2026-12-24 | **A function value is called through a reference** (§5.4; D-0182, the user's call, T-1030): `handlers[0](x)` on a `List<fn(i32)>`, `for &f in handlers { f(x) }`, `if let &f = m.get(&k) { f(x) }`. It was `DZ0503`, where an array's element and a field were called. |

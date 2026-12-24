@@ -1,0 +1,162 @@
+// `a or b` where both are a `T?` is a `T?`, so a chain takes the first value there is, and
+// its last clause says what to do without one (spec §9.4, D-0215).
+
+struct Counted {
+    pub n: i32
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        println!("  drop {}", n)
+    }
+}
+
+fn some(n: i32) -> Counted? {
+    println!("  make {}", n)
+    return Counted{ n: n }
+}
+
+fn nothing(n: i32) -> Counted? {
+    println!("  nothing {}", n)
+    return none
+}
+
+fn pick(a: i32?, b: i32?) -> i32? {
+    return a or b
+}
+
+fn either(a: Counted?, b: Counted?) -> Counted? in (a@home, b@home) {
+    return a or b
+}
+
+fn given(a: Counted?, b: Counted?) -> i32 {
+    let c = a or b or return -1
+    return c.n
+}
+
+fn passed_on(first: bool) -> i32? {
+    let c = nothing(1) or if first {
+        some(2)
+    } else {
+        nothing(3)
+    } or return
+    return c.n
+}
+
+fn number(c: Counted?) -> i32 {
+    if let &v = c {
+        return v.n
+    }
+    return 0
+}
+
+fn half(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return error("odd")
+    }
+    return n / 2
+}
+
+fn names(a: &List<String>, b: &List<String>) -> usize {
+    let s = a.first() or b.first() or return 0
+    return s.len()
+}
+
+fn main() {
+    println!("{} {} {}", pick(none, 3) or 0, pick(2, 3) or 0, pick(none, none) or 0)
+    println!("{} {}", pick(none, none) == none, pick(none, 1) != none)
+
+    println!("let")
+    let a = some(1) or some(2)
+    println!("{}", number(a))
+    let b = nothing(1) or some(2) or some(3)
+    println!("{}", number(b))
+    let c = nothing(1) or nothing(2) or Counted{ n: 9 }
+    println!("{}", c.n)
+
+    println!("argument")
+    println!("{}", number(nothing(4) or some(5)))
+    println!("{}", number(either(some(6), some(7))))
+    println!("{}", number(either(none, some(8))))
+    println!("{} {}", given(some(10), none), given(none, none))
+    println!("{} {}", passed_on(true) or 0, passed_on(false) or 0)
+
+    println!("local moved")
+    let one = some(11)
+    let two = some(12)
+    let kept = one or two
+    println!("{}", number(kept))
+
+    println!("condition")
+    if (nothing(13) or some(14)) != none {
+        println!("there")
+    }
+    let mut n = 0
+    while (if n < 2 {
+        some(n)
+    } else {
+        nothing(n)
+    } or nothing(20)) != none {
+        n += 1
+    }
+
+    println!("if let")
+    if let v = nothing(15) or some(16) {
+        println!("{}", v.n)
+    } else {
+        println!("no")
+    }
+
+    println!("clauses")
+    let d = nothing(17) or {
+        println!("  asked")
+        some(18)
+    } or panic!("neither")
+    println!("{}", d.n)
+    for i in 0..3 {
+        let e = if i == 0 {
+            some(i)
+        } else {
+            none
+        } or if i == 1 {
+            some(i)
+        } else {
+            none
+        } or continue
+        println!("{}", e.n)
+    }
+    println!("{}", half(3) or {
+        half(4) or -1
+    })
+
+    println!("references")
+    let mut xs = List<String>()
+    let mut ys = List<String>()
+    println!("{}", names(&xs, &ys))
+    ys.push(String("four"))
+    println!("{}", names(&xs, &ys))
+    xs.push(String("three"))
+    println!("{}", names(&xs, &ys))
+    let mut m = HashMap<i32, i32>()
+    m.insert(2, 22)
+    println!("{} {}", m.get(&1) or m.get(&2) or 0, m.get(&1) or m.get(&3) or 0)
+    let spare: i32? = 5
+    println!("{}", m.get(&1) or spare or 0)
+    let mut list = List<i32?>()
+    list.push(none)
+    list.push(7)
+    println!("{} {}", list[0] or list[1] or 0, list[0] or none or 1)
+    println!("{}", list[0] or if n == 2 {
+        spare
+    } else {
+        none
+    } or 1)
+    println!("{}", list[0] or {
+        if n == 3 {
+            spare
+        } else {
+            none
+        }
+    } or 1)
+    println!("end")
+}

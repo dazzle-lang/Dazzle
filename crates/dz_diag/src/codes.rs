@@ -68,7 +68,8 @@ pub const UNCLOSED_DELIMITER: &str = "DZ0208";
 pub const ASSIGN_IN_EXPRESSION: &str = "DZ0209";
 /// A struct literal in a position where `{` starts a block instead.
 pub const AMBIGUOUS_STRUCT_LITERAL: &str = "DZ0210";
-/// Two `or` clauses on one expression. `or` is non-associative (spec §9.4, §11.1).
+/// An `or` after one that has given a value already, `a or 0 or 1` (spec §9.4). The checker
+/// reports it: until D-0215 every second `or` was one, and the parser did.
 pub const CHAINED_OR: &str = "DZ0211";
 /// `break` followed by a value. A loop is a statement and has no result to give, so the
 /// language has no such form (spec §10.2, §18.28).

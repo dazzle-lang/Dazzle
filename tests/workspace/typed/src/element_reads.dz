@@ -98,3 +98,12 @@ fn or_gives_a_copy(
     let still: &u8 = b or &small
     return if still == 1 { "one" } else { "more" }
 }
+
+// `a or b` between two optionals is one, and a chain ends in a value or leaves (§9.4, D-0215).
+fn or_between_optionals(a: i32?, b: i32?, m: &HashMap<i32, i32>) -> i32? {
+    let both: i32? = a or b
+    let n: i32 = a or b or 0
+    let k = m.get(&n) or m.get(&1) or a or 7
+    let c = both or (if k > 1 { b } else { none }) or return
+    return a or c
+}

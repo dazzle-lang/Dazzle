@@ -677,8 +677,8 @@ fn an_or_clause_must_produce_the_success_type_or_diverge() {
 #[test]
 fn a_fallback_that_can_itself_fail_gets_a_clause_of_its_own() {
     // spec §9.4 — "try a, else try b, else c" is a real thing to want, and the block form
-    // is how it is written. Flat chaining cannot mean it: an `or` always produces the
-    // success type, so `a() or b()` can no longer fail and has nothing left to catch.
+    // is how it is written. A flat chain is for values that may be absent (D-0215): `a()`'s
+    // `Error` would be dropped with nothing said.
     let base = "fn a() !-> i32 {\n return 1\n}\nfn b() !-> i32 {\n return 2\n}\n";
     assert!(
         snippet(&format!("{base}fn g() -> i32 {{\n return a() or {{ b() or 0 }}\n}}\n")).is_empty()
@@ -686,9 +686,8 @@ fn a_fallback_that_can_itself_fail_gets_a_clause_of_its_own() {
     assert!(snippet(&format!("{base}fn g() -> i32 {{\n return a() or {{ b() or {{ 0 }} }}\n}}\n"))
         .is_empty());
     // Without a clause of its own, the fallback's failure would be discarded.
-    let flat = snippet(&format!("{base}fn g() -> i32 {{\n return (a() or b()) or 0\n}}\n"));
-    assert!(flat.contains(&dz_diag::codes::UNUSED_RESULT), "{flat:?}");
-    assert!(flat.contains(&dz_diag::codes::NOT_FALLIBLE), "{flat:?}");
+    let flat = snippet(&format!("{base}fn g() -> i32 {{\n return a() or b() or 0\n}}\n"));
+    assert_eq!(flat, vec![dz_diag::codes::UNUSED_RESULT]);
 }
 
 #[test]

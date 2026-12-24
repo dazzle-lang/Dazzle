@@ -178,7 +178,7 @@ parallel_stmt = "parallel" block ;
 ### Expressions
 
 ```ebnf
-expr          = binary [ "or" or_clause ] ;     (* `or` does not chain, §9.4 *)
+expr          = binary { "or" or_clause } ;     (* from the left, §9.4 *)
 or_clause     = "{" [ ident "->" ] { statement } "}"
               | "ignore" | "unreachable"
               | binary ;                        (* `return`, `break` and `continue` included *)

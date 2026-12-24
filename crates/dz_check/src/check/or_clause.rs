@@ -51,7 +51,22 @@ impl Body<'_, '_> {
     ) -> Checked {
         // The clause's own position is what matters; the operand is a subexpression.
         let stmt_position = std::mem::replace(&mut self.stmt_position, false);
-        let subject = self.expr(operand, None);
+        let mut subject = self.expr(operand, None);
+        // `a or b or c` where `a or b` is a `T` already, or `b` leaves: nothing is left that
+        // can fail (spec §9.4).
+        if matches!(operand.kind, ExprKind::Or { .. })
+            && self.never_absent(&subject.ty, operand.span)
+        {
+            self.cx.error_help(
+                codes::CHAINED_OR,
+                operand.span,
+                "nothing is left here for the last `or` to replace",
+                "this always gives a value",
+                "in a chain, `a or b or c`, each value but the last may be absent, a `T?`; a call \
+                 that can fail is given a clause of its own, `a() or { b() or c }` (spec §9.4)",
+            );
+            subject.ty = Ty::Error;
+        }
         // An `Rc`, `Weak` or `Box` is reached as a `^T` is, through a guard (spec §14.5).
         let subject = match self.guarded_handle(&subject, operand) {
             Some((guarded, _, _)) => guarded,
@@ -176,6 +191,43 @@ impl Body<'_, '_> {
             }
         }
 
+        self.or_settled.depth += 1;
+        let made = self.or_clause_settled(
+            subject,
+            &subject_ty,
+            success,
+            payload,
+            operand_span,
+            clause,
+            e,
+            stmt_position,
+        );
+        self.or_settled.depth -= 1;
+        if self.or_settled.depth == 0 {
+            self.or_settled.how.clear();
+        }
+        made
+    }
+
+    /// The clause checked, and what the whole `or` gives. What that is follows from what the
+    /// clause gives, so a clause may be checked again as what it turned out to be. An `or` inside
+    /// it is checked again with it, and settles once: checked twice at each level, twenty
+    /// nested ones took seconds.
+    #[allow(clippy::too_many_arguments)]
+    fn or_clause_settled(
+        &mut self,
+        subject: Checked,
+        subject_ty: &Ty,
+        success: Ty,
+        payload: Option<Ty>,
+        operand_span: Span,
+        clause: &OrClause,
+        e: &Expr,
+        stmt_position: bool,
+    ) -> Checked {
+        let key = std::ptr::from_ref(clause) as usize;
+        let known = self.or_settled.how.get(&key).filter(|(of, _)| of == subject_ty);
+        let known = known.map(|(_, how)| how.clone());
         let from = (self.hir.mark(), self.cx.diags.len(), self.unsafe_reported.len());
         let again = |s: &mut Self| {
             s.hir.rollback(from.0);
@@ -183,25 +235,87 @@ impl Body<'_, '_> {
             s.unsafe_reported.truncate(from.2);
         };
         let at = or_clause_span(clause);
-        let (mut hir_clause, got) =
-            self.or_clause(clause, &subject, payload.as_ref(), &success, stmt_position);
-        // `.Idle` names a variant of the value, and is a mistake where a reference is wanted.
-        let failed = self.cx.diags.len() > from.1;
-        if let Some(wanted) = self.or_copies(&subject, &success, &got, failed) {
-            // Checked again as what the `or` gives, which a literal takes its type from.
-            again(self);
-            let (copied, got) =
-                self.or_clause(clause, &subject, payload.as_ref(), &wanted, stmt_position);
-            let clean = self.cx.diags.len() == from.1;
-            if clean && !matches!(got, Ty::Never | Ty::Ref { .. }) || !failed {
+        let check = |s: &mut Self, wanted: &Ty| {
+            s.or_clause(clause, &subject, payload.as_ref(), wanted, stmt_position)
+        };
+        // `a or b` with both a `T?`: the first that holds a value, and `none` where neither
+        // does (spec §9.4, D-0215).
+        let whole = Ty::Optional(Rc::new(success.clone()));
+        let mut first = None;
+        let how = match known {
+            Some(how) => how,
+            None => {
+                let (made, got) = check(self, &success);
+                let stays = self.or_stays_optional(subject_ty, &success, &got);
+                // `a or { if c { b } else { none } }`: a `none` has no type where a `T` is
+                // wanted.
+                let untyped = matches!(subject_ty, Ty::Optional(_)) && self.cx.diags.len() > from.1;
+                // `.Idle` names a variant of the value, and is a mistake where a reference is
+                // wanted.
+                let errors = self.cx.diags.len();
+                let failed = errors > from.1;
+                let copies = self.or_copies(&subject, &success, &got, failed);
+                let mut how = OrGives::Success;
+                if stays {
+                    how = OrGives::Optional;
+                } else {
+                    if untyped {
+                        again(self);
+                        let (_, given) = check(self, &whole);
+                        let given = self.subst(&given);
+                        let fits = matches!(given, Ty::Optional(_)) && assignable(&whole, &given);
+                        // Or a mistake of its own beside that one.
+                        if fits && self.cx.diags.len() < errors {
+                            how = OrGives::Optional;
+                        }
+                    }
+                    if let (OrGives::Success, Some(wanted)) = (&how, copies) {
+                        let mut copied = !failed;
+                        if failed {
+                            again(self);
+                            let (_, got) = check(self, &wanted);
+                            let got = self.subst(&got);
+                            let fits = !got.is_wildcard() && assignable(&wanted, &got);
+                            copied = !matches!(got, Ty::Never | Ty::Ref { .. })
+                                && (fits || self.cx.diags.len() == from.1);
+                        }
+                        if copied {
+                            how = OrGives::Copy(wanted);
+                        }
+                    }
+                }
+                if matches!(how, OrGives::Success) && !failed {
+                    first = Some((made, got));
+                } else {
+                    again(self);
+                }
+                self.or_settled.how.insert(key, (subject_ty.clone(), how.clone()));
+                how
+            }
+        };
+        match how {
+            OrGives::Success => {}
+            OrGives::Optional => {
+                let (made, given) = check(self, &whole);
+                self.expect_or_clause(&whole, &given, at);
+                let kind = hir::ExprKind::Or { operand: subject.id, clause: made };
+                return self.mk(e, whole, kind);
+            }
+            // Checked as what the `or` gives, which a literal takes its type from.
+            OrGives::Copy(wanted) => {
+                let (copied, got) = check(self, &wanted);
                 self.expect_or_clause(&wanted, &got, at);
                 return self.or_copied(subject, operand_span, copied, wanted, e);
             }
-            again(self);
-            hir_clause =
-                self.or_clause(clause, &subject, payload.as_ref(), &success, stmt_position).0;
         }
-        self.expect_or_clause(&success, &got, at);
+        let (hir_clause, got) = match first {
+            Some(first) => first,
+            None => check(self, &success),
+        };
+        if !self.expect_or_clause(&success, &got, at) && matches!(got, Ty::Fallible(_)) {
+            // Another `or` after it, as in `a() or b() or 0`, would only say it again.
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        }
 
         // `or ignore` discards, so the expression yields nothing at all — and where a value
         // was wanted that has just been reported, so it is an error type rather than a
@@ -282,17 +396,35 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether nothing of type `t` can be missing, so an `or` after it has nothing to do.
+    fn never_absent(&self, t: &Ty, span: Span) -> bool {
+        let t = self.subst(t);
+        let fails = matches!(
+            t.peeled_refs(),
+            Ty::Optional(_) | Ty::Fallible(_) | Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr
+        );
+        !fails && !t.is_wildcard() && self.nullable(t.peeled_refs(), span).is_none()
+    }
+
+    /// Whether `a or b` is a `T?` still: `a` is one, or a reference to one, and so is what `b`
+    /// gives (spec §9.4, D-0215).
+    fn or_stays_optional(&self, subject: &Ty, success: &Ty, got: &Ty) -> bool {
+        let (success, got) = (self.subst(success), self.subst(got));
+        // `kept[i]`, a reference to an optional, is read where it can be copied.
+        let read = match &got {
+            Ty::Ref { inner, .. } if self.cx.table.plain(inner) => &**inner,
+            t => t,
+        };
+        matches!(subject, Ty::Optional(_))
+            && !assignable(&success, &got)
+            && matches!(read, Ty::Optional(held) if assignable(&success, held))
+    }
+
     /// The type `m.get(&k) or 0` has where the left side gives a `success`, a reference to
     /// plain data, and the clause a value, `got`: the value read out of the reference, or the
     /// clause's (spec §9.4, D-0189). `None` where the `or` gives the reference. `failed` is
     /// whether the clause was a mistake where a `success` was wanted.
-    fn or_copies(
-        &self,
-        subject: &Checked,
-        success: &Ty,
-        got: &Ty,
-        failed: bool,
-    ) -> Option<Ty> {
+    fn or_copies(&self, subject: &Checked, success: &Ty, got: &Ty, failed: bool) -> Option<Ty> {
         let (Ty::Ref { inner, .. }, got) = (self.subst(success), self.subst(got)) else {
             return None;
         };
@@ -304,6 +436,10 @@ impl Body<'_, '_> {
         // Text a map of `const &str` gives, or a literal: one that may die is refused as such.
         let text = matches!((&*inner, &got), (Ty::ConstStr, Ty::Str));
         let number = inner.is_numeric() && matches!(got, Ty::IntLit | Ty::FloatLit);
+        // `m.get(&k) or spare`, a `(&T)?` and a `T?`: the value, if either has one.
+        if matches!(&got, Ty::Optional(held) if assignable(&inner, held)) {
+            return Some(got);
+        }
         (text || number || failed || assignable(&inner, &got)).then(|| (*inner).clone())
     }
 
@@ -326,7 +462,11 @@ impl Body<'_, '_> {
         let binding = self.hir.local("_value", bound.clone(), false, at, LocalKind::Let);
         let mut value = self.hir.expr(at, bound, hir::ExprKind::Local(binding)).id;
         if through {
-            value = self.hir.expr(at, ty.clone(), hir::ExprKind::Deref(value)).id;
+            let read = match &ty {
+                Ty::Optional(held) => (**held).clone(),
+                t => t.clone(),
+            };
+            value = self.hir.expr(at, read, hir::ExprKind::Deref(value)).id;
         }
         let stmt = self.hir.stmt(at, hir::StmtKind::Expr(value));
         let then = self.hir.block(at, vec![stmt]);
@@ -344,16 +484,17 @@ impl Body<'_, '_> {
         self.mk(e, ty, kind)
     }
 
-    /// The clause's own type rule, reported against the clause rather than the operand.
-    fn expect_or_clause(&mut self, expected: &Ty, actual: &Ty, span: Span) {
+    /// The clause's own type rule, reported against the clause rather than the operand. `false`
+    /// where it is broken.
+    fn expect_or_clause(&mut self, expected: &Ty, actual: &Ty, span: Span) -> bool {
         let mut expected = self.subst(expected);
         let actual = self.subst(actual);
         if matches!(actual, Ty::Never) || assignable(&expected, &actual) {
-            return;
+            return true;
         }
         // A fallible fallback — `a() or b()` where `b` can fail too. Nesting is a real
-        // thing to want; it just has to be written out, because an `or` always produces
-        // the success type and so can never be chained onto.
+        // thing to want; it just has to be written out, so that each failure has a clause
+        // that is plainly its own.
         if let Ty::Fallible(_) = &actual {
             self.cx.error_help(
                 codes::UNUSED_RESULT,
@@ -362,7 +503,7 @@ impl Body<'_, '_> {
                 "this may fail",
                 "give it a clause of its own: `a() or { b() or <fallback> }` (spec §9.4)",
             );
-            return;
+            return false;
         }
         // A value beside a reference to plain data is held to what the `or` would give.
         if let Ty::Ref { inner, .. } = &expected {
@@ -391,7 +532,27 @@ impl Body<'_, '_> {
             format!("this is `{a}`"),
             help,
         );
+        false
     }
+}
+
+/// What an `or` gives.
+#[derive(Clone)]
+enum OrGives {
+    /// What its left side holds, or a reference to it.
+    Success,
+    /// A `T?`, as both sides are.
+    Optional,
+    /// A copy of what the left side refers to, of this type.
+    Copy(Ty),
+}
+
+/// What each `or` in the clauses being checked was found to give, by its clause, with the type of
+/// its left side. Forgotten once the outermost is done.
+#[derive(Default)]
+pub(super) struct OrSettled {
+    depth: usize,
+    how: HashMap<usize, (Ty, OrGives)>,
 }
 
 pub(super) fn fallible_result(sig: &FnSig, ret: Ty) -> Ty {

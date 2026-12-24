@@ -21,7 +21,7 @@ Operators bind in this order, highest first:
 11  <  >  <=  >=  ==  !=           comparison (non-associative)
 12  &&
 13  ||
-14  or                            failure clause (non-associative)
+14  or                            failure clause
 15  =  +=  -=  *=  /=  %=          assignment (statement, not expression)
     &=  |=  ^^=  <<=  >>=
 ```
@@ -41,7 +41,8 @@ comparison, on either side. Dazzle binds `&` tighter than `==`, as the table say
 bare form would be `(a & b) == c`; C, C++ and Rust read the same text as `a & (b == c)`, and
 one reader or the other would be misled. (D-0168)
 
-**`or` does not chain either.** `a() or b() or c` is an error (DZ0211); §9.4 says why.
+**`or` reads from the left**: `a or b or c` is `(a or b) or c`, which is for a chain of `T?`; any
+other is an error (§9.4).
 
 **The bitwise operators assign too.** `x ^^= x >> 33` is `x = x ^^ (x >> 33)`, and `&=`,
 `|=`, `<<=` and `>>=` are alike. They take integers, as `&`, `|`, `^^`, `<<` and `>>` do

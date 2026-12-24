@@ -263,6 +263,7 @@ struct Body<'a, 'c> {
     /// The `or { … }` clauses being checked, innermost last: what an `ignore` statement
     /// belongs to, and what a `return` inside one leaves by (spec §9.4, D-0019).
     or_blocks: Vec<OrBlock>,
+    or_settled: or_clause::OrSettled,
     /// Set while a place's mutability is asked rather than needed: choosing between a
     /// method's `&self` and `&mut self` overloads writes nothing a closure captured.
     asking_mutability: bool,
@@ -371,6 +372,7 @@ impl<'a, 'c> Body<'a, 'c> {
             read_only_views: HashSet::new(),
             closure_frames: Vec::new(),
             or_blocks: Vec::new(),
+            or_settled: Default::default(),
             asking_mutability: false,
             writing_part: false,
             field_vars: Vec::new(),

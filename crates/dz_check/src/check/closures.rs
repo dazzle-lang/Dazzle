@@ -123,6 +123,8 @@ impl Body<'_, '_> {
         let stmt_position = std::mem::replace(&mut self.stmt_position, false);
         let pending_nones = std::mem::take(&mut self.pending_nones);
         let or_blocks = std::mem::take(&mut self.or_blocks);
+        // Its parameters may have other types the next time it is checked.
+        let or_settled = std::mem::take(&mut self.or_settled);
         let body_returns = std::mem::replace(&mut self.body_returns, from_body.then(Vec::new));
 
         for (p, ty) in c.params.iter().zip(&params) {
@@ -160,6 +162,7 @@ impl Body<'_, '_> {
 
         self.pending_nones = pending_nones;
         self.or_blocks = or_blocks;
+        self.or_settled = or_settled;
         self.stmt_position = stmt_position;
         self.in_base_init = in_base_init;
         self.binding_prefix = binding_prefix;

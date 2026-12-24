@@ -4790,9 +4790,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return;
             }
         };
+        // `a or b` with both a `T?` is one too, and what `a` held is wrapped again.
+        let held = match (oty.peeled_refs(), ty) {
+            (Ty::Optional(held), Ty::Optional(whole)) if held == whole => &**held,
+            _ => ty,
+        };
         let good = self.nested(|l| {
             if !matches!(ty, Ty::Void) {
-                l.put(&dest, value, ty);
+                l.put(&dest, value, held);
             }
         });
         let at = self.body.expr(operand).span;

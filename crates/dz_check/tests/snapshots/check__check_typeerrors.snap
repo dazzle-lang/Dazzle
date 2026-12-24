@@ -3482,3 +3482,27 @@ error[DZ0523]: this `or` clause produces `&str`, but `i32` is needed
      │                           ^^^^^^ this is `&str`
      │
      = help: an `or` clause must produce the success type or diverge (spec §9.4)
+
+error[DZ0211]: nothing is left here for the last `or` to replace
+     ┌─ typeerrors/src/errors.dz:2918:13
+     │
+2918 │     let x = a or 0 or 1                   // DZ0211
+     │             ^^^^^^ this always gives a value
+     │
+     = help: in a chain, `a or b or c`, each value but the last may be absent, a `T?`; a call that can fail is given a clause of its own, `a() or { b() or c }` (spec §9.4)
+
+error[DZ0523]: this `or` clause produces `i64?`, but `i32` is needed
+     ┌─ typeerrors/src/errors.dz:2919:18
+     │
+2919 │     let y = a or n                        // DZ0523
+     │                  ^ this is `i64?`
+     │
+     = help: an `or` clause must produce the success type or diverge (spec §9.4)
+
+error[DZ0510]: this fallback can fail too, and its failure is not consumed
+     ┌─ typeerrors/src/errors.dz:2920:27
+     │
+2920 │     let z = may_fail() or may_fail() or 0 // DZ0510
+     │                           ^^^^^^^^^^ this may fail
+     │
+     = help: give it a clause of its own: `a() or { b() or <fallback> }` (spec §9.4)

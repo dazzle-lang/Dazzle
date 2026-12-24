@@ -117,22 +117,8 @@ impl<'a> Parser<'a> {
                     kind: ExprKind::Or { expr: Box::new(lhs), clause: Box::new(clause) },
                 };
                 lhs_op = None;
-                // `a() or b() or c` is rejected rather than silently misparsed. An `or`
-                // clause already produces the success type or diverges (spec §9.4), so a
-                // second `or` can only apply to a value that has stopped being fallible —
-                // it reads as a fallback chain and is not one.
-                if self.at(TokenKind::Or) {
-                    let span = self.peek_token().span;
-                    self.error_help(
-                        codes::CHAINED_OR,
-                        span,
-                        "`or` clauses cannot be chained",
-                        "this `or` follows another",
-                        "`or` is non-associative — the first clause already produced a \
-                         value or diverged, so nothing here can fail (spec §9.4)",
-                    );
-                    break;
-                }
+                // `a or b or c` is `(a or b) or c`: a chain of values that may be absent, which
+                // the checker holds it to (`DZ0211`, spec §9.4).
                 continue;
             }
 
