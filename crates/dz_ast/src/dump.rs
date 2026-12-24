@@ -412,6 +412,10 @@ impl<'a> Dumper<'a> {
                     d.block(&f.body);
                 });
             }
+            StmtKind::FieldFor(f) => {
+                self.line(format_args!("{}", field_for_str(f)));
+                self.nest(|d| d.block(&f.body));
+            }
             StmtKind::Defer(inner) => {
                 self.line(format_args!("defer"));
                 self.nest(|d| d.stmt(inner));
@@ -998,6 +1002,14 @@ pub fn pat_str(p: &Pat) -> String {
         }
         PatKind::Error => "<error pat>".to_owned(),
     }
+}
+
+/// `#for f: Serialize in Self::fields`, as written, for the formatter to reuse.
+pub fn field_for_str(f: &FieldForStmt) -> String {
+    let bounds: Vec<String> = f.bounds.iter().map(path_str).collect();
+    let bounds =
+        if bounds.is_empty() { String::new() } else { format!(": {}", bounds.join(" + ")) };
+    format!("#for {}{bounds} in {}::fields", f.name.name, type_str(&f.ty))
 }
 
 /// `e`, `&e`, `&mut e` — as written, so the formatter can reuse it.

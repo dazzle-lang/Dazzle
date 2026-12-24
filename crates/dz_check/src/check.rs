@@ -26,6 +26,7 @@ mod coerce;
 mod conformance;
 mod decls;
 mod exprs;
+mod field_for;
 mod for_loop;
 mod format;
 mod function;
@@ -85,6 +86,9 @@ enum Slot {
     /// closure's [`ClosureFrame::sources`], captured by reference where it is used (spec
     /// §7.8).
     Capture(usize),
+    /// A `#for`'s field, entry `i` of [`Body::field_vars`]: no value, and so in no closure's
+    /// environment either (spec §13.6).
+    Field(usize),
 }
 
 /// An `or { … }` clause being checked: whether it says `ignore`, and the first `return` in
@@ -265,6 +269,8 @@ struct Body<'a, 'c> {
     /// Whether an element of an array or a part of a tuple is what is being assigned: one that
     /// is a `&T` is then replaced, so it is as writable as what holds it (§5.2, T-0916).
     writing_part: bool,
+    /// The `#for` loops checked in this body so far, by the number their field's type has.
+    field_vars: Vec<field_for::FieldVar>,
     hir: BodyBuilder,
 }
 
@@ -280,6 +286,9 @@ struct LoopFrame {
     left: bool,
     /// A `parallel for`, whose passes nothing may leave but by `continue` (spec §22.3).
     parallel: bool,
+    /// A `#for`, which is no loop once it is written out: no jump leaves or restarts it
+    /// (spec §13.6).
+    fields: bool,
 }
 
 /// A local bound to a bare number, `let k = 7` or `for t in 1..20` (§2.5, T-0475): where the
@@ -364,6 +373,7 @@ impl<'a, 'c> Body<'a, 'c> {
             or_blocks: Vec::new(),
             asking_mutability: false,
             writing_part: false,
+            field_vars: Vec::new(),
             hir,
         }
     }

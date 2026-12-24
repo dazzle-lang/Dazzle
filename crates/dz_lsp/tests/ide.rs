@@ -2078,3 +2078,73 @@ fn colouring_a_long_file_takes_as_long_a_name() {
     }
     assert!(a_name[1] < a_name[0] * 4.0, "seconds a name, short file and long: {a_name:?}");
 }
+
+const FIELDS: &str = "\
+trait Show {
+    fn show(&self) -> i32 {
+        let mut n = 0
+        #for field: Show in Self::fields {
+            println!(\"{}\", field.name())
+            let one: &field::Type = &self[field]
+            n += one.show()
+        }
+        return n
+    }
+}
+
+impl Show for i32 {
+    fn show(&self) -> i32 {
+        return self
+    }
+}
+
+struct Two {
+    pub a: i32
+    pub b: i32
+}
+
+impl Show for Two {}
+
+fn main() {
+    println!(\"{}\", Two{ a: 1, b: 2 }.show())
+}
+";
+
+/// The field a `#for` names: its hover says what the block may do with it, and every spelling
+/// of it is one name to go to and to rename (spec §13.6).
+#[test]
+fn a_field_loop_s_field_is_a_name() {
+    let (a, f) = program("field_for", FIELDS);
+    let declared = at(&a, f, "field: Show", 0);
+    let uses = ["field: Show", "field.name()", "field::Type", "field]"];
+    for u in uses {
+        let i = info(&a, f, u, 0);
+        assert_eq!(i.definition.map(|(_, s)| s.start), Some(declared), "{u}");
+        let hover = i.hover.unwrap();
+        assert!(hover.contains("#for field: Show in Self::fields"), "{hover}");
+        let places = ide::rename(&a, f, at(&a, f, u, 0), "part").unwrap();
+        assert_eq!(places.len(), uses.len(), "{u}: {places:?}");
+    }
+    // The type of what is read through it is the field's.
+    let one = info(&a, f, "one:", 0).hover.unwrap();
+    assert!(one.contains("&field::Type"), "{one}");
+}
+
+#[test]
+fn completion_knows_a_field_loop() {
+    let labels = |typed: &str| -> Vec<String> {
+        let text =
+            FIELDS.replacen("            n += one.show()\n", &format!("            {typed}\n"), 1);
+        let line = format!("            {typed}\n");
+        let offset = text.find(&line).unwrap() + line.len() - 1;
+        let (a, f) = program("field_for_complete", FIELDS);
+        ide::complete(None, Some((&a, f)), &text, offset).into_iter().map(|c| c.label).collect()
+    };
+    assert_eq!(labels("field."), ["name"]);
+    assert!(labels("let q: field::").contains(&"Type".to_owned()));
+    assert!(labels("fiel").contains(&"field".to_owned()));
+    assert!(labels("#for g in Self::").contains(&"fields".to_owned()));
+    assert!(!labels("let q = Self::").contains(&"fields".to_owned()));
+    // What the loop's bound gives, on the field itself.
+    assert!(labels("#").contains(&"for".to_owned()));
+}

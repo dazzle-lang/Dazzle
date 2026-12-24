@@ -42,6 +42,7 @@ pub mod ties;
 /// The type model lives in `dz_hir`, since the HIR stores a `Ty` on every node and
 /// `dz_hir` sits below this crate. Re-exported so `dz_check::ty::Ty` keeps working.
 pub use dz_hir::ty;
+pub use dz_hir::ty::TraitRef;
 pub use export::crossing;
 pub use threads::SharedCounts;
 
@@ -88,26 +89,20 @@ impl ParamDef {
     }
 }
 
-/// One trait applied to arguments: `Ord`, `Mul<f32>`, `Iterate` (spec §7.6, §11.2).
-///
-/// The arguments matter. `Mul<f32>` and `Mul<Vec3>` are different obligations, and reading
-/// `mul`'s signature off the first has to give `fn mul(&self, rhs: &f32) -> Output` — so a
-/// bare `SymbolId` is not enough to say what a bound or an implementation means.
-#[derive(Clone, Debug)]
-pub struct TraitRef {
-    pub trait_sym: SymbolId,
-    /// Positional, already filled in from the trait's parameter defaults where the source
-    /// left them out, so this is always as long as the trait's parameter list.
-    pub args: Vec<Ty>,
-    pub span: Span,
+/// The map that turns a type written inside the trait `r` names into one seen through that
+/// reference. `self_ty` is what the trait is applied to, which is what `Self` means.
+pub(crate) fn subst_map(r: &TraitRef, params: &[ParamDef]) -> HashMap<u32, Ty> {
+    params.iter().map(|p| p.param.id).zip(r.args.iter().cloned()).collect()
 }
 
-impl TraitRef {
-    /// The map that turns a type written inside the trait into one seen through this
-    /// reference. `self_ty` is what the trait is applied to, which is what `Self` means.
-    pub(crate) fn subst_map(&self, params: &[ParamDef]) -> HashMap<u32, Ty> {
-        params.iter().map(|p| p.param.id).zip(self.args.iter().cloned()).collect()
-    }
+const STRUCTS_ONLY: &str =
+    "only a struct, and an imported C one, has fields to go over (spec §13.6)";
+
+/// Why `#for` cannot go over a type's fields ([`TypeTable::fields_not_walked`]).
+pub struct NotWalked {
+    /// What the type is, as a noun phrase: "an enum".
+    pub what: String,
+    pub help: String,
 }
 
 #[derive(Clone, Debug)]
@@ -755,9 +750,73 @@ impl TypeTable {
 
     /// What a generic parameter is allowed to do (spec §8.1). Empty means §8.2's
     /// unbounded case, not "unknown".
-    pub fn bounds_of(&self, p: &ty::Param) -> &[TraitRef] {
+    pub fn bounds_of<'a>(&'a self, p: &'a ty::Param) -> &'a [TraitRef] {
+        if let Some(bounds) = &p.bounds {
+            return bounds;
+        }
         // A pack's element is bounded as the pack is (spec §8.7).
         self.param_bounds.get(&p.declared()).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Why `#for` cannot go over the fields of `t`, or `None` where it can, or where only an
+    /// instance can say (spec §13.6). Asked of the type the loop names as its body is checked,
+    /// and of the one it is in each instance.
+    pub fn fields_not_walked(&self, t: &Ty) -> Option<NotWalked> {
+        let no = |what: &str, help: &str| {
+            Some(NotWalked { what: what.to_owned(), help: help.to_owned() })
+        };
+        let Ty::Named { sym, .. } = t else {
+            return match t {
+                Ty::Param(p) if p.reference => no(
+                    "always a reference",
+                    "take the struct itself as a type parameter, `fn f<T>(x: &T)` (spec §13.6)",
+                ),
+                Ty::Param(p) if !p.pack => None,
+                Ty::Assoc(_) | Ty::Error => None,
+                Ty::SelfTy => no(
+                    "no type outside one",
+                    "`Self` is the type a method, a trait or an `impl` is of; name the type here \
+                     (spec §7.3, §13.6)",
+                ),
+                Ty::Tuple(_) => no(
+                    "a tuple",
+                    "its parts are read by position, `t.0`, or as a pack (spec §8.7, §13.6)",
+                ),
+                _ => no("no struct", STRUCTS_ONLY),
+            };
+        };
+        match self.get(*sym) {
+            // `Self`, in a trait's default body.
+            Some(ItemSig::Trait(_)) => None,
+            Some(ItemSig::Struct(s)) => {
+                // What a header declares may have no field to name, no address for one, or a
+                // copy C has no form for.
+                let member = s.fields.iter().find(|f| {
+                    f.bitfield
+                        || s.packed
+                        || f.read_only
+                        || (f.foreign && matches!(f.ty, Ty::Array { .. }))
+                });
+                if s.opaque || s.cpp_owned {
+                    no("a type whose fields the header does not give", STRUCTS_ONLY)
+                } else if s.is_union {
+                    no("a C union, whose members share their memory", STRUCTS_ONLY)
+                } else if let Some(f) = member {
+                    no(
+                        &format!("imported, with a member no reference reaches, `{}`", f.name),
+                        STRUCTS_ONLY,
+                    )
+                } else {
+                    None
+                }
+            }
+            Some(ItemSig::Union { .. }) => no(
+                "a union, which has one variant's fields at a time",
+                "`switch` over its variants instead (spec §10.3, §13.6)",
+            ),
+            Some(ItemSig::Enum { .. }) => no("an enum", STRUCTS_ONLY),
+            _ => no("no struct", STRUCTS_ONLY),
+        }
     }
 
     /// `trait Ord : Eq` — the traits a trait requires (spec §7.6).
@@ -778,7 +837,7 @@ impl TypeTable {
             if out.iter().any(|x| x.trait_sym == r.trait_sym && x.args == r.args) {
                 continue;
             }
-            let map = r.subst_map(self.type_params(r.trait_sym));
+            let map = subst_map(&r, self.type_params(r.trait_sym));
             for s in self.supertraits(r.trait_sym) {
                 queue.push(TraitRef {
                     trait_sym: s.trait_sym,
@@ -958,7 +1017,7 @@ impl TypeTable {
     /// `type Output = Vec3` therefore gives `fn mul(&self, rhs: &f32) -> Vec3`.
     pub fn trait_method(&self, r: &TraitRef, self_ty: &Ty, name: &str) -> Option<FnSig> {
         let sig = self.struct_sig(r.trait_sym)?.methods.get(name)?;
-        let mut map = r.subst_map(self.type_params(r.trait_sym));
+        let mut map = subst_map(r, self.type_params(r.trait_sym));
         map.extend(self.assoc_bindings(r, self_ty));
         Some(FnSig {
             params: sig
@@ -2224,6 +2283,7 @@ impl Ctx<'_> {
                                             view: false,
                                             pack: false,
                                             reference: false,
+                                            bounds: None,
                                         },
                                         bounds: Vec::new(),
                                         default: None,
@@ -2868,21 +2928,7 @@ impl<'a> Ctx<'a> {
 
     /// `Mul<f32>` — a trait reference as it would be written, for a diagnostic.
     pub(crate) fn trait_ref_name(&self, r: &TraitRef) -> String {
-        let name = self.res.symbol(r.trait_sym).name.clone();
-        // A default argument is not shown: `Mul<Vec3>` on a `Vec3` is spelled `Mul`.
-        let params = self.table.type_params(r.trait_sym);
-        let interesting: Vec<&Ty> = r
-            .args
-            .iter()
-            .zip(params)
-            .filter(|(_, p)| p.default.is_none())
-            .map(|(a, _)| a)
-            .collect();
-        if interesting.is_empty() {
-            return name;
-        }
-        let args: Vec<String> = interesting.iter().map(|a| self.name_of(a)).collect();
-        format!("{name}<{}>", args.join(", "))
+        trait_ref_name(self.res, &self.table, r)
     }
 
     /// An insertion just inside the closing brace of the construct `span` covers, with
@@ -3155,6 +3201,7 @@ impl<'a> Ctx<'a> {
                     view: p.is_view || p.is_ref,
                     pack: p.is_pack,
                     reference: p.is_ref,
+                    bounds: None,
                 },
                 bounds: Vec::new(),
                 default: None,
@@ -4214,7 +4261,16 @@ impl<'a> Ctx<'a> {
         let Some(first) = p.segments.first() else {
             return Ty::Error;
         };
+        if let Some(p) = self.field_type_path(p) {
+            return self.lower_path_type(&p, span);
+        }
         let name = first.name.name.as_str();
+        // A `#for`'s `f`, whose type is `f::Type` and nothing else (spec §13.6).
+        if let Some(Ty::Param(q)) = self.param_in_scope(name) {
+            if q.is_field() && *q.name != *name {
+                return self.not_a_field_type(p, &q, span);
+            }
+        }
 
         if p.segments.len() == 1 {
             // A generic parameter shadows everything: inside `struct Buffer<T>`, `T` is
@@ -4724,6 +4780,7 @@ impl<'a> Ctx<'a> {
                         view: *is_view,
                         pack: false,
                         reference: false,
+                        bounds: None,
                     },
                 ));
             }
@@ -5670,6 +5727,7 @@ impl<'a> Ctx<'a> {
                                     view: false,
                                     pack: false,
                                     reference: false,
+                                    bounds: None,
                                 },
                                 bounds: Vec::new(),
                                 default: None,
@@ -6380,4 +6438,22 @@ pub(crate) fn parse_float_literal(text: &str) -> f64 {
         .map(|(i, _)| i)
         .unwrap_or(cleaned.len());
     cleaned[..end].parse().unwrap_or(0.0)
+}
+
+/// `Mul<f32>` — a trait reference as it would be written, for a diagnostic.
+pub fn trait_ref_name(res: &Resolution, table: &TypeTable, r: &TraitRef) -> String {
+    let name = res.symbol(r.trait_sym).name.clone();
+    // A default argument is not shown: `Mul<Vec3>` on a `Vec3` is spelled `Mul`.
+    let args: Vec<String> = r
+        .args
+        .iter()
+        .zip(table.type_params(r.trait_sym))
+        .filter(|(_, p)| p.default.is_none())
+        .map(|(a, _)| type_name(res, a))
+        .collect();
+    if args.is_empty() {
+        name
+    } else {
+        format!("{name}<{}>", args.join(", "))
+    }
 }

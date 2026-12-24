@@ -816,6 +816,8 @@ impl<'a> Flow<'a> {
                     let span = self.body.expr(e).span;
                     let (from, label) = if self.in_static(e) {
                         ("a `static`", "this belongs to the program, not to this function")
+                    } else if self.body.field_read(e) {
+                        ("its struct in a `#for`", "the struct is still read for its next field")
                     } else {
                         ("a reference", "this is borrowed, not owned")
                     };

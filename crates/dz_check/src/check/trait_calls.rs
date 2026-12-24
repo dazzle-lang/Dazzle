@@ -799,6 +799,14 @@ impl Body<'_, '_> {
                     p.name
                 ),
             )
+        } else if let (true, Some(f)) = (bounds.is_empty(), field_of_loop(on)) {
+            (
+                format!("`{t}` has no bounds, so it has no {what}s"),
+                format!(
+                    "say what every field's type has to be, `#for {f}: SomeTrait in …`, and \
+                     that trait's members are there (spec §13.6)"
+                ),
+            )
         } else if bounds.is_empty() {
             (
                 format!("`{t}` has no bounds, so it has no {what}s"),
@@ -947,5 +955,13 @@ impl Body<'_, '_> {
             .with_label(dz_diag::Label::secondary(decl_file, decl_span, "declared here"))
             .with_help(help),
         );
+    }
+}
+
+/// The `f` of `#for f in T::fields` that `t` is the type of, if it is one's (spec §13.6).
+fn field_of_loop(t: &Ty) -> Option<&str> {
+    match t {
+        Ty::Param(p) if p.is_field() => p.name.strip_suffix("::Type"),
+        _ => None,
     }
 }

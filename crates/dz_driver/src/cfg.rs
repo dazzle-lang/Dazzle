@@ -413,6 +413,7 @@ impl Stripper<'_> {
                 self.expr(&mut f.iter);
                 self.block(&mut f.body);
             }
+            StmtKind::FieldFor(f) => self.block(&mut f.body),
             StmtKind::Defer(inner) => self.stmt(inner),
             StmtKind::Parallel(b) => self.block(b),
             StmtKind::Item(item) => {

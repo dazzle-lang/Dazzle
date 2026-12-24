@@ -834,8 +834,12 @@ impl Frees<'_, '_> {
             | K::DefaultArg(_)
             | K::Defaults
             | K::SpreadRest { .. }
+            | K::FieldIndex(_)
+            | K::FieldName(_)
             | K::Break(_)
             | K::Continue(_) => true,
+            // Which fields there are, and what is done to each, only an instance knows.
+            K::Fields { .. } => false,
             K::Field { base, .. }
             | K::TupleIndex { base, .. }
             | K::Deref(base)

@@ -572,6 +572,12 @@ impl<'a> Dumper<'a> {
                 let t = self.names.name_of_type(&reflected);
                 node!("typeof {}{t}", if open { "the generic " } else { "" })
             }
+            ExprKind::Fields { over, .. } => {
+                let t = self.names.name_of_type(&over);
+                node!("another field of {t}")
+            }
+            ExprKind::FieldIndex(_) => node!("field"),
+            ExprKind::FieldName(_) => node!("field-name"),
             ExprKind::Builtin { name, args } => {
                 node!("builtin {name}");
                 self.nest(|d| {

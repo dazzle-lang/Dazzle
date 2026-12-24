@@ -164,6 +164,9 @@ pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
+    // One block per field: its name, and the field read and written (spec §13.6).
+    ("field_for", "let mut p = Pt{ x: 1, y: 2 }\nlet q = Pt{ x: 3, y: 4 }\n#for f: Clone in Pt::fields {\n    p[f] = q[f].clone()\n    r += f.name().len() as i32\n}\nr += p.x * 100 + p.y * 10", 342),
+    ("field_for_in_a_closure", "let p = Pt{ x: 1, y: 2 }\nlet q = Pt{ x: 1, y: 2 }\n#for f: Ord in Pt::fields {\n    each_of([5, 6], fn(x) { r += if p[f].cmp(&q[f]) == Ordering::Equal { x } else { 0 } })\n}", 22),
     // `&=`, `|=`, `^^=`, `<<=`, `>>=` on an integer (T-0473).
     ("bitwise_assign", "let mut b = 12\nb &= 10\nb |= 1\nb ^^= 2\nb <<= 2\nb >>= 1\nr = b", 22),
     ("enum_switch", "let s = Step::Stop\nswitch s {\n    case Go { r = 1 }\n    case Stop { r = 2 }\n}", 2),
@@ -334,6 +337,11 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("run_time_case_label","let n = 1\nlet m = 2\nswitch n {\n    case m {}\n    default {}\n}", "DZ0547"),
     ("break_out_of_defer", "for i in 0..3 {\n    defer { break }\n    r += i\n}", "DZ0931"),
     ("return_out_of_defer", "{\n    defer { return }\n    r = 1\n}", "DZ0931"),
+    ("break_out_of_field_for", "#for _f in Pt::fields {\n    r = 1\n    break\n}", "DZ0934"),
+    ("field_for_over_an_enum", "#for f in Step::fields {\n    r += f.name().len() as i32\n}", "DZ0932"),
+    ("field_for_field_as_a_value", "#for f in Pt::fields {\n    r = f\n}", "DZ0933"),
+    ("field_for_moves_each_pass", "let a = Res{ n: 1 }\n#for _f in Pt::fields {\n    r = take(a)\n}", "DZ0401"),
+    ("field_for_misses_its_bound", "#for f: Add<bool> in Pt::fields {\n    r += f.name().len() as i32\n}", "DZ0935"),
     ("use_after_move", "let a = Res{ n: 1 }\nlet b = take(a)\nr = a.n + b", "DZ0401"),
     ("copy_move_only_element", "let rs = [Res{ n: 1 }]\nlet seen = &rs\nfor x in seen {\n    r = x.n\n}", "DZ0403"),
     ("reference_to_a_range_value", "for &i in 0..2 {\n    r = i\n}", "DZ0549"),

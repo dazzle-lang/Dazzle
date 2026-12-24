@@ -5,8 +5,18 @@ use super::*;
 impl Body<'_, '_> {
     pub(super) fn call(&mut self, callee: &Expr, args: &[Expr], e: &Expr) -> Checked {
         let span = e.span;
+        // `f::Type::zero()`, `f::Type` being what a `#for` calls its field's type (§13.6).
+        if let ExprKind::Path(p) = &callee.kind {
+            if let Some(p) = self.field_type_path(p) {
+                let callee = Expr { span: callee.span, kind: ExprKind::Path(p) };
+                return self.call(&callee, args, e);
+            }
+        }
         // A method call parses as a call on a field access.
         if let ExprKind::Field { base, name, generics } = &callee.kind {
+            if let Some(c) = self.field_call(e, base, name, args, None) {
+                return c;
+            }
             let mark = self.hir.mark();
             let mut recv = self.expr(base, None);
             // `5.hash()`, `2.5.sqrt()`: a literal receiver has nothing else to give it a type,

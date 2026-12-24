@@ -624,6 +624,9 @@ impl Body<'_, '_> {
                 self.slice_range(e, base, start.as_deref(), end.as_deref())
             }
             ExprKind::Index { base, index } => {
+                if let Some(c) = self.field_read(e, base, index) {
+                    return c;
+                }
                 let reached_into = std::mem::replace(&mut self.reaching_into, true);
                 let b = self.expr(base, None);
                 self.reaching_into = reached_into;

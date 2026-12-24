@@ -1,0 +1,22 @@
+// expect: DZ0932, DZ0932, DZ0932
+// What a type parameter is is known in an instance, so a type with no fields is reported there
+// (spec §13.6).
+
+union Shape {
+    Round { r: i32 }
+    Point {}
+}
+
+fn walk<T>(_x: &T) -> i32 {
+    let mut n = 0
+    #for _f in T::fields {
+        n += 1
+    }
+    return n
+}
+
+fn main() {
+    println!("{}", walk(&Shape::Point{}))
+    println!("{}", walk(&(1, 2)))
+    println!("{}", walk(&5))
+}

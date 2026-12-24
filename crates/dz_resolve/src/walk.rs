@@ -1095,6 +1095,19 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.block(&f.body);
                 self.pop_scope();
             }
+            StmtKind::FieldFor(f) => {
+                for b in &f.bounds {
+                    self.path(b, PathUse::Type);
+                }
+                self.ty(&f.ty);
+                self.push_scope();
+                self.bind(&f.name.name, f.name.span);
+                // `f::Type` is a path into the field, not into a module named `f`, as
+                // `T::name` is a query of the parameter (spec §13.6).
+                self.generic_spans.push(f.name.span);
+                self.block(&f.body);
+                self.pop_scope();
+            }
             StmtKind::Defer(inner) => self.stmt(inner),
             StmtKind::Parallel(b) => self.parallel(b),
             StmtKind::Item(item) => self.item(item),

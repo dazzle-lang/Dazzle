@@ -8,8 +8,10 @@
 //!
 //! The copies are ordinary [`Body`] values with every type substituted, so codegen emits an
 //! instance with the same code it uses for any other body and never has to know it is
-//! looking at one. The single diagnostic this crate can produce is DZ0536, for
-//! instantiation that would never end.
+//! looking at one. A `#for` over a type's fields is written out here too, since here the type
+//! is known (`fields.rs`, spec §13.6). What this crate reports is what only an instance can
+//! answer: instantiation that would never end (DZ0536), a default a type has not (DZ0590), and
+//! a field a `#for` cannot go over.
 //!
 //! Instances are collected **per module**: each module gets every instantiation reachable
 //! from its own non-generic code. Two modules that both use `Buffer<f32>` therefore both
@@ -21,6 +23,7 @@
 //! methods are free functions of their own in the output — and methods with type parameters
 //! of their own (`fn fold<A>(&self, …)`, §8.1), one per call's arguments.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -31,6 +34,8 @@ use dz_hir::{Body, BodyOwner, Callee, ExprKind, Hir, StmtKind};
 use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
 use dz_span::{FileId, SourceMap, Span};
+
+mod fields;
 
 /// How deeply type arguments may nest before instantiation is taken not to terminate.
 ///
@@ -106,6 +111,9 @@ pub struct ModuleInstances {
     /// The trait defaults each of the module's non-generic implementations inherits rather
     /// than writing (spec §7.6), one concrete body each, owned by the implementation.
     pub defaults: Vec<Body>,
+    /// The module's bodies that are not generic and have a `#for` over a type's fields, with
+    /// it written out: what codegen reads in place of the ones that were checked (§13.6).
+    pub unrolled: Vec<Body>,
 }
 
 pub struct Mono {
@@ -321,7 +329,6 @@ fn monomorphize_with(
             recording: None,
             std_files: &std_files,
             texts,
-            requested_at: Vec::new(),
             asked_at: None,
             requested_impls: Vec::new(),
             requested_methods: Vec::new(),
@@ -376,6 +383,7 @@ fn monomorphize_with(
             || !o.methods.is_empty()
             || !o.impl_methods.is_empty()
             || !o.defaults.is_empty()
+            || !o.unrolled.is_empty()
         {
             by_module.insert(m, w.out);
         }
@@ -716,16 +724,15 @@ struct Worklist<'a> {
     std_files: &'a HashSet<FileId>,
     /// The program's texts, which key its walks in the memo; none where nothing is kept.
     texts: Option<&'a SourceMap>,
-    /// Where each function instance in `requested` was first asked for, by its place there:
-    /// what a mistake inside `std`'s body is reported at, since the program wrote that call
-    /// and not the body (invariant 5, D-0141).
-    requested_at: Vec<(FileId, Span)>,
-    /// The call the function instance being made was first asked for at.
+    /// Where the instance being made was first asked for: what a mistake inside `std`'s body
+    /// is reported at, since the program wrote that call and not the body (invariant 5,
+    /// D-0141).
     asked_at: Option<(FileId, Span)>,
     requested_impls: Vec<(usize, Vec<Ty>)>,
     requested_methods: Vec<(SymbolId, Vec<Ty>, String, Vec<Ty>)>,
     requested_impl_methods: Vec<(usize, Vec<Ty>, String, Vec<Ty>)>,
-    queue: Vec<Pending>,
+    /// The instances still to make, each with where it was first asked for.
+    queue: Vec<(Pending, (FileId, Span))>,
     diags: Diagnostics,
     /// Set after the first DZ0536, so one runaway instantiation is one diagnostic.
     too_deep: bool,
@@ -736,7 +743,8 @@ struct Worklist<'a> {
 
 impl Worklist<'_> {
     fn drain(&mut self) {
-        while let Some(p) = self.queue.pop() {
+        while let Some((p, at)) = self.queue.pop() {
+            self.asked_at = Some(at);
             match p {
                 Pending::Type(sym, args) => self.instantiate_type(sym, args),
                 Pending::Fn(sym, args) => self.instantiate_fn(sym, args),
@@ -818,7 +826,7 @@ impl Worklist<'_> {
         }
         self.requested_impl_methods.push(wanted.clone());
         let (imp, impl_args, name, args) = wanted;
-        self.queue.push(Pending::ImplMethod { imp, impl_args, name, args });
+        self.queue.push((Pending::ImplMethod { imp, impl_args, name, args }, at));
     }
 
     fn instantiate_impl_method(
@@ -842,8 +850,8 @@ impl Worklist<'_> {
                 let Some(b) = impl_default(self.table, self.hir, idx, &map, &name, &args) else {
                     return;
                 };
-                self.visit_body(&b);
-                self.memo.is_none().then_some(b)
+                let b = self.visit_whole(Cow::Owned(b));
+                self.memo.is_none().then(|| b.into_owned())
             }
         };
         if let Some(body) = body {
@@ -885,7 +893,7 @@ impl Worklist<'_> {
         }
         self.requested_methods.push(wanted.clone());
         let (owner, owner_args, name, args) = wanted;
-        self.queue.push(Pending::Method { owner, owner_args, name, args });
+        self.queue.push((Pending::Method { owner, owner_args, name, args }, at));
     }
 
     fn params_map(&self, sym: SymbolId, args: &[Ty]) -> HashMap<u32, Ty> {
@@ -965,11 +973,7 @@ impl Worklist<'_> {
     fn instantiate_fn(&mut self, sym: SymbolId, args: Vec<Ty>) {
         let Some(body) = self.hir.find(&BodyOwner::Fn(sym)) else { return };
         let map = self.params_map(sym, &args);
-        let at = self.requested_at_args(false, sym, &args);
-        self.asked_at = at.and_then(|i| self.requested_at.get(i).copied());
-        let concrete = self.walk(body, &map);
-        self.asked_at = None;
-        if let Some(concrete) = concrete {
+        if let Some(concrete) = self.walk(body, &map) {
             self.out.fns.push(Instance { sym, args, bodies: vec![concrete] });
         }
     }
@@ -991,12 +995,28 @@ impl Worklist<'_> {
             }
         }
         for b in impl_defaults(self.table, self.hir, idx, &map) {
-            self.visit_body(&b);
-            bodies.push(b);
+            bodies.push(self.visit_whole(Cow::Owned(b)).into_owned());
         }
         if self.memo.is_none() {
             self.out.impls.push(ImplInstance { imp: idx, args, bodies });
         }
+    }
+
+    /// [`Self::visit_body`] of `b` as codegen is given it: with each `#for` over a type's
+    /// fields written out, which `T`, or `Self`, being known here makes possible (§13.6).
+    fn visit_whole<'b>(&mut self, b: Cow<'b, Body>) -> Cow<'b, Body> {
+        let b = if b.has_field_loop() {
+            let fields = fields::Fields { res: self.res, table: self.table };
+            let (b, said) = fields.unrolled(&b, self.asked_at);
+            for d in said {
+                self.diags.push(d);
+            }
+            Cow::Owned(b)
+        } else {
+            b
+        };
+        self.visit_body(&b);
+        b
     }
 
     /// Everything a concrete body mentions: the types of its locals and expressions, the
@@ -1204,7 +1224,7 @@ impl Worklist<'_> {
             self.visit_ty(a, at);
         }
         self.requested_impls.push((idx, args.clone()));
-        self.queue.push(Pending::Impl(idx, args));
+        self.queue.push((Pending::Impl(idx, args), at));
     }
 
     fn visit_ty(&mut self, t: &Ty, at: (FileId, Span)) {
@@ -1261,9 +1281,9 @@ impl Worklist<'_> {
         }
         self.requested_by.entry((is_type, sym)).or_default().push(self.requested.len());
         self.requested.push((is_type, sym, args.to_vec()));
-        self.requested_at.push(at);
         let args = args.to_vec();
-        self.queue.push(if is_type { Pending::Type(sym, args) } else { Pending::Fn(sym, args) });
+        let p = if is_type { Pending::Type(sym, args) } else { Pending::Fn(sym, args) };
+        self.queue.push((p, at));
     }
 
     /// The concrete copy of `template` at `map`, walked for what it needs, and kept for
@@ -1273,8 +1293,7 @@ impl Worklist<'_> {
     fn walk(&mut self, template: &Body, map: &HashMap<u32, Ty>) -> Option<Body> {
         let Some(memo) = self.memo else {
             let concrete = table_body(self.table, template, map, None);
-            self.visit_body(&concrete);
-            return Some(concrete);
+            return Some(self.visit_whole(Cow::Owned(concrete)).into_owned());
         };
         let kept = self.std_files.contains(&template.file);
         let key: Vec<(u32, Ty)> = {
@@ -1326,7 +1345,7 @@ impl Worklist<'_> {
         for (idx, imp) in self.table.impls().iter().enumerate() {
             if imp.module == m && imp.generics.is_empty() {
                 for b in impl_defaults(self.table, self.hir, idx, &HashMap::new()) {
-                    self.visit_body(&b);
+                    let b = self.visit_whole(Cow::Owned(b)).into_owned();
                     self.out.defaults.push(b);
                 }
             }
@@ -1372,7 +1391,10 @@ impl Worklist<'_> {
     /// no arguments, and kept the same way in the editor (T-0428).
     fn visit_root(&mut self, b: &Body) {
         if self.memo.is_none() || self.std_files.contains(&b.file) {
-            return self.visit_body(b);
+            if let Cow::Owned(whole) = self.visit_whole(Cow::Borrowed(b)) {
+                self.out.unrolled.push(whole);
+            }
+            return;
         }
         let program = self.program_key(b);
         if self.replay_program(program.as_ref(), &[], b) {
@@ -1436,7 +1458,7 @@ impl Worklist<'_> {
         let said = self.diags.len();
         // A root's walk records inside the module's seeds' own recording, and adds to it.
         let outer = self.recording.replace(Vec::new());
-        self.visit_body(body);
+        self.visit_whole(Cow::Borrowed(body));
         let asked = std::mem::replace(&mut self.recording, outer);
         if let (Some(outer), Some(asked)) = (&mut self.recording, &asked) {
             outer.extend(asked.iter().cloned());
@@ -1513,7 +1535,8 @@ impl Worklist<'_> {
     /// binding whose type names no parameter.
     fn refuse_default_binding(&mut self, b: &Body, l: dz_hir::LocalId) {
         let Some(template) = self.hir.find(&b.owner) else { return };
-        if !template.local(l).ty.has_params() {
+        // A local of a `#for`'s copy was checked as the one it is a copy of (§13.6).
+        if !template.local(b.copies.local(l)).ty.has_params() {
             return;
         }
         let Some(module) = self.res.module_of_file(b.file) else { return };

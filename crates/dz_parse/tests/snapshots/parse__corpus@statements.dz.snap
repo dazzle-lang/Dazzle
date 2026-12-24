@@ -299,6 +299,31 @@ fn nested_declarations()
     let a
       call
         path helper
+trait Walk
+  fn walk(&mut self)
+    block
+      #for f: Walk + Clone in Self::fields
+        block
+          call
+            field .walk
+              index
+                path self
+                path f
+          let kept: f::Type
+            call
+              field .clone
+                index
+                  path self
+                  path f
+fn over_a_type()
+  block
+    #for f in shapes::Pair<i32, f32>::fields
+      block
+        intrinsic println!
+          str "{}"
+          call
+            field .name
+              path f
 
 === DIAGNOSTICS ===
 (none)

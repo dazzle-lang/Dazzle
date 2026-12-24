@@ -140,7 +140,7 @@ pub(super) fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
     reference_impl(cx, &imp, &trait_name, &me);
 
     // `impl Ord for S` promises an `Eq` as well, since every `Ord` is an `Eq` (spec §7.6).
-    let map = imp.trait_ref.subst_map(cx.table.type_params(trait_sym));
+    let map = crate::subst_map(&imp.trait_ref, cx.table.type_params(trait_sym));
     for s in cx.table.supertraits(trait_sym).to_vec() {
         let s = TraitRef {
             trait_sym: s.trait_sym,

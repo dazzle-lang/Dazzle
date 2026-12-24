@@ -1,0 +1,24 @@
+// expect: DZ0933, DZ0933, DZ0933, DZ0933
+// The field a `#for` names is no value: `f.name()`, `f::Type` and `x[f]` are what it has, and `x`
+// is of the type the loop goes over (spec §13.6).
+
+struct Two {
+    pub a: i32
+    pub b: i32
+}
+
+struct Other {
+    pub a: i32
+}
+
+fn main() {
+    let t = Two{ a: 1, b: 2 }
+    let o = Other{ a: 1 }
+    #for f: Format in Two::fields {
+        let _whole = f
+        println!("{}", f.size())
+        let _r = &o[f]
+        let _n: f::Kind = 1
+        println!("{}", t[f])
+    }
+}

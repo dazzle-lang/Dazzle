@@ -650,7 +650,7 @@ T::is_trivially_copyable   bool — no drop, no copy, all fields trivially copya
 T::is_relocatable          bool — a move may copy the bytes and forget the source (§14.3)
 T::is_copyable             bool — has an implicit or explicit copy
 T::has_drop                bool
-T::fields                  a compile-time sequence of the fields — deferred (§12.11, §13.4)
+T::fields                  the fields, only in `#for f in T::fields { … }` (§13.6)
 ```
 
 `sizeof(T)` and `alignof(T)` are accepted as aliases for `T::size` and `T::align`, because

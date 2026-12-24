@@ -1,0 +1,6 @@
+[module]
+name    = "field_for_kept"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

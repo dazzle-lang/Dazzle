@@ -1,0 +1,33 @@
+// expect: DZ0936
+// A `#for` reads a private field only where the code it is in may name one: never skipped, since
+// a field left out of what is written is found much later (spec §4, §13.6).
+
+struct Hidden {
+    a:     i32
+    pub b: i32
+
+    pub Hidden() {
+        a = 1
+    }
+
+    // Inside the type, every field.
+    pub fn count(&self) -> i32 {
+        let mut n = 0
+        #for _f in Self::fields {
+            n += 1
+        }
+        return n
+    }
+}
+
+fn names<T>(_x: &T) {
+    #for f in T::fields {
+        println!("{}", f.name())
+    }
+}
+
+fn main() {
+    let h = Hidden()
+    println!("{}", h.count())
+    names(&h)
+}

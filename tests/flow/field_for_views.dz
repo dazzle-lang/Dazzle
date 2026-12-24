@@ -1,0 +1,75 @@
+// `x[f]` may be any field of `x`: what is written through it ends every view into `x`'s memory,
+// one into a named field included, and `x` is what a `kills` says (spec §6.7, §13.6).
+// expect: DZ0415, DZ0413, DZ0413, DZ0413, DZ0414
+
+trait Text {
+    fn look(&self) -> &str in self@*
+    fn wipe(&mut self) kills self
+}
+
+impl Text for String {
+    fn look(&self) -> &str in self@* {
+        return self.as_str()
+    }
+    fn wipe(&mut self) kills self {
+        self.clear()
+    }
+}
+
+fn says_nothing<T>(x: &mut T, y: &T) {
+    #for f: Clone in T::fields {
+        x[f] = y[f].clone()
+    }
+}
+
+fn into_the_same_field<T>(x: &mut T, y: &T) kills x {
+    #for f: Clone + Text in T::fields {
+        let t = x[f].look()
+        x[f] = y[f].clone()
+        println!("{}", t)
+    }
+}
+
+struct Doc {
+    pub title: String
+    pub body:  String
+
+    fn a_named_field_first(&mut self) kills self {
+        let t = self.title.as_str()
+        #for f: Text in Self::fields {
+            self[f].wipe()
+        }
+        println!("{}", t)
+    }
+
+    fn a_named_field_after(&mut self) kills self {
+        #for f: Text in Self::fields {
+            let t = self[f].look()
+            self.title.clear()
+            println!("{}", t)
+        }
+    }
+}
+
+// A reference to the field itself lives through a write of it, as one to a named field does.
+fn the_field_itself<T>(x: &mut T, y: &T) kills x {
+    #for f: Clone + Text in T::fields {
+        let r = &x[f]
+        x[f] = y[f].clone()
+        println!("{}", r.look())
+    }
+}
+
+fn first<T>(x: &T) -> (&str)? in x {
+    #for f: Text in T::fields {
+        return x[f].look()
+    }
+    return none
+}
+
+fn first_anywhere<T>(x: &T) -> (&str)? in x@* {
+    #for f: Text in T::fields {
+        return x[f].look()
+    }
+    return none
+}

@@ -195,6 +195,10 @@ tests/run/exits_inside_an_expression
   src/main.dz:144:14 mk  heap: passed to `count` (line 145)
   src/main.dz:144:21 mk  heap: passed to `count` (line 145)
   src/main.dz:145:25 opt  heap: passed to `count`
+tests/run/field_for_shapes
+  src/main.dz:27:16 String::from  heap: returned
+  src/main.dz:50:16 Outer{…}  heap: returned
+  src/main.dz:66:13 T{…}  heap: returned (line 70)
 tests/run/files
   src/main.dz:24:42 Path  heap: passed to `….eq`
   src/main.dz:24:69 Path  heap: passed to `….eq`
@@ -851,4 +855,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-280 programs, 42 importing C++ or fetching with git left out
+282 programs, 42 importing C++ or fetching with git left out

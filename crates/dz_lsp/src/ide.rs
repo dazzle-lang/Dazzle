@@ -642,6 +642,8 @@ pub struct Info {
 /// Something a name can refer to.
 enum Ref<'a> {
     Local(&'a Body, LocalId),
+    /// The field a `#for` names, by the loop's condition (spec §13.6).
+    LoopField(&'a Body, ExprId),
     Symbol(SymbolId),
     /// A struct field, by declaration order.
     Field(SymbolId, usize),
@@ -1607,6 +1609,13 @@ impl<'a> Query<'a> {
     fn expr_refs(&self, body: &'a Body, e: ExprId) -> Vec<Ref<'a>> {
         match &body.expr(e).kind {
             ExprKind::Local(l) => vec![Ref::Local(body, *l)],
+            // The loop may be in the body around a closure's.
+            ExprKind::FieldIndex(id) | ExprKind::FieldName(id) => {
+                let loops = self.bodies(body.file).field_loops.at(body.expr(e).span.start);
+                let of = |(b, c): &(&'a Body, ExprId)| matches!(&b.expr(*c).kind, ExprKind::Fields { field, .. } if field.id == *id);
+                let found = loops.into_iter().map(|(_, l)| l).rfind(of);
+                found.map(|(b, c)| Ref::LoopField(b, c)).into_iter().collect()
+            }
             ExprKind::Const(s) | ExprKind::Static(s) | ExprKind::FnItem { sym: s, .. } => {
                 vec![Ref::Symbol(*s)]
             }
@@ -1677,6 +1686,15 @@ impl<'a> Query<'a> {
         let locals = self.bodies(file).locals.at(offset);
         if let Some((_, (body, l))) = locals.iter().find(|(_, (b, l))| b.local(*l).name == name) {
             return Some(Target::Ref(Ref::Local(body, *l)));
+        }
+
+        // A `#for`'s field, where the loop names it.
+        let loops = self.bodies(file);
+        let mut loops = loops.field_loops.items();
+        if let Some((b, c)) = loops.find(
+            |(b, c)| matches!(b.expr(*c).kind, ExprKind::Fields { name, .. } if name == tok.span),
+        ) {
+            return Some(Target::Ref(Ref::LoopField(b, c)));
         }
 
         // A name inside checked code. The innermost expression containing the cursor is not
@@ -2007,6 +2025,14 @@ impl<'a> Query<'a> {
     fn path_ref(&self, file: FileId, tokens: &[Token], i: usize, text: &str) -> Option<Ref<'a>> {
         let module = self.module_of(file)?;
         let name = tokens[i].text(text);
+        // `f::Type`, the type of a `#for`'s field.
+        if tokens.get(i + 1).map(|t| t.kind) == Some(TokenKind::ColonColon)
+            && tokens.get(i + 2).is_some_and(|t| t.text(text) == "Type")
+        {
+            if let Some((b, c)) = self.loop_field(file, tokens[i].span.start, name) {
+                return Some(Ref::LoopField(b, c));
+            }
+        }
         if i >= 2 && tokens[i - 1].kind == TokenKind::ColonColon && is_name(tokens[i - 2].kind) {
             // Every segment before this one, so `rl::shapes::Rectangle` walks the public
             // dependency `shapes` of `rl` (spec §3.2).
@@ -2053,9 +2079,38 @@ impl<'a> Query<'a> {
         Ref::Method(owner, name.to_owned())
     }
 
+    /// The innermost `#for` around `offset` whose field is called `name`, by its condition.
+    fn loop_field(&self, file: FileId, offset: u32, name: &str) -> Option<(&'a Body, ExprId)> {
+        let around = self.bodies(file).field_loops.at(offset);
+        let called = |(b, c): &(&'a Body, ExprId)| self.field_name(b, *c) == Some(name);
+        around.into_iter().map(|(_, l)| l).rfind(called)
+    }
+
+    /// What the `#for` with this condition calls its field.
+    fn field_name(&self, b: &'a Body, cond: ExprId) -> Option<&'a str> {
+        let ExprKind::Fields { name, .. } = &b.expr(cond).kind else { return None };
+        self.a.map.get(b.file).text().get(name.range())
+    }
+
+    /// `f: Serialize in T::fields`, as its loop declares it.
+    fn field_header(&self, b: &'a Body, cond: ExprId) -> Option<String> {
+        let ExprKind::Fields { bounds, .. } = &b.expr(cond).kind else { return None };
+        let table = self.table?;
+        let bounds: Vec<String> =
+            bounds.iter().map(|t| dz_check::trait_ref_name(self.res, table, t)).collect();
+        let bounds = match bounds.is_empty() {
+            true => String::new(),
+            false => format!(": {}", bounds.join(" + ")),
+        };
+        // As written: `Self` in a trait has the trait's name as a type.
+        let over = self.a.map.get(b.file).text().get(b.expr(cond).span.range())?;
+        Some(format!("{}{bounds} in {over}", self.field_name(b, cond)?))
+    }
+
     fn name(&self, r: &Ref<'a>) -> Option<String> {
         Some(match r {
             Ref::Local(b, l) => b.local(*l).name.clone(),
+            Ref::LoopField(b, c) => self.field_name(b, *c)?.to_owned(),
             Ref::Symbol(s) | Ref::Ctor(s, _) => self.res.symbol(*s).name.clone(),
             Ref::Field(s, i) => self.fields(*s)?.get(*i)?.name.clone(),
             Ref::VariantField(s, v, i) => self.variants(*s)?.get(*v)?.fields.get(*i)?.name.clone(),
@@ -2068,6 +2123,10 @@ impl<'a> Query<'a> {
         let file_of = |s: &SymbolId| self.res.symbol(*s).file;
         let (file, span) = match r {
             Ref::Local(b, l) => return Some((b.file, b.local(*l).span)),
+            Ref::LoopField(b, c) => {
+                let ExprKind::Fields { name, .. } = b.expr(*c).kind else { return None };
+                return Some((b.file, name));
+            }
             Ref::Symbol(s) => (file_of(s), self.res.symbol(*s).span),
             Ref::Field(s, i) => (file_of(s), self.fields(*s)?.get(*i)?.span),
             Ref::VariantField(s, v, i) => {
@@ -2201,6 +2260,14 @@ impl<'a> Query<'a> {
 
     /// The hover as the declaration reads: a local's type, or what the declaration says.
     fn declared_hover(&self, r: &Ref<'a>) -> Option<String> {
+        if let Ref::LoopField(b, c) = r {
+            let f = self.field_name(b, *c)?;
+            let header = code(&format!("#for {}", self.field_header(b, *c)?));
+            return Some(format!(
+                "{header}\n\nEach field in turn: `{f}.name()` is its name, `{f}::Type` its type, \
+                 and `x[{f}]` the field of `x` (spec §13.6)."
+            ));
+        }
         if let Ref::Local(b, l) = r {
             let local = b.local(*l);
             // A name a closure captured is the binding around it, held by reference.
@@ -2866,6 +2933,14 @@ impl<'a> Query<'a> {
     ) -> bool {
         let Some(body) = self.body_at(file, offset) else { return false };
         let local = self.locals_at(body, offset).into_iter().find(|l| l.name == recv);
+        // `f.` on a `#for`'s field, but for a local of its name declared inside the loop.
+        if let Some((b, c)) = self.loop_field(file, offset, recv) {
+            let ExprKind::Fields { name, .. } = b.expr(c).kind else { return false };
+            if local.is_none_or(|l| l.span.start < name.start) {
+                out.push("name", CompletionKind::Method, Some("fn name() -> &str".to_owned()));
+                return true;
+            }
+        }
         let ty = match local {
             Some(l) => l.ty.clone(),
             None => {
@@ -2886,6 +2961,11 @@ impl<'a> Query<'a> {
         if let Some(body) = self.body_at(file, offset) {
             for l in self.locals_at(body, offset) {
                 out.push(&l.name, CompletionKind::Variable, Some(type_name(self.res, &l.ty)));
+            }
+            for (_, (b, c)) in self.bodies(file).field_loops.at(offset).into_iter().rev() {
+                if let Some(name) = self.field_name(b, c) {
+                    out.push(name, CompletionKind::Variable, self.field_header(b, c));
+                }
             }
             if let Some(owner) = self.self_type(body) {
                 self.type_members(owner, true, false, out);
@@ -3476,6 +3556,16 @@ pub fn completion(
         let segments = path_segments(rest);
         for (q, file) in &analyses {
             q.complete_path(*file, &segments, &mut out);
+            if let [f] = segments[..] {
+                if q.loop_field(*file, offset as u32, f).is_some() {
+                    out.push("Type", CompletionKind::Type, None);
+                }
+            }
+        }
+        // `#for f in T::`, the one place a type's `fields` is written (spec §13.6).
+        let line = rest.rsplit('\n').next().unwrap_or(rest);
+        if line.trim_start().starts_with("#for ") && line.contains(" in ") {
+            out.push("fields", CompletionKind::Keyword, None);
         }
         return CompletionSet { items: out.items, incomplete: false };
     }
@@ -3517,6 +3607,7 @@ pub fn completion(
         for m in INTRINSICS.iter().filter(|m| !FORMAT_MACROS.contains(m)) {
             out.push(m, CompletionKind::Macro, None);
         }
+        out.push("for", CompletionKind::Keyword, Some("#for f in T::fields { … }".to_owned()));
         let mut scope = Completions::default();
         for (q, file) in &analyses {
             q.complete_scope(*file, offset as u32, &mut scope);
@@ -4362,6 +4453,10 @@ pub fn semantic_tokens(a: &Analysis, file: FileId) -> Vec<SemanticToken> {
                         TokenClass::Variable
                     };
                     (class, local.span == t.span, false)
+                }
+                Ref::LoopField(..) => {
+                    let declared = q.definition(r) == Some((file, t.span));
+                    (TokenClass::Variable, declared, true)
                 }
                 Ref::Symbol(s) => {
                     let (class, readonly) = symbol_class(q.res.symbol(*s).kind);

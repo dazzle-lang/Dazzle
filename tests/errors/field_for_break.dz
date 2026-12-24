@@ -1,0 +1,31 @@
+// expect: DZ0934, DZ0934
+// A `#for` is no loop once it is written out: `break` and `continue` have nothing to leave. A loop
+// inside it keeps its own, and a label reaches a loop around it (spec §13.6).
+
+struct Two {
+    pub a: i32
+    pub b: i32
+}
+
+fn main() {
+    let mut n = 0
+    #for _f in Two::fields {
+        if n > 0 {
+            break
+        }
+        if n > 1 {
+            continue
+        }
+        for i in 0..3 {
+            if i == 1 {
+                break
+            }
+        }
+        n += 1
+    }
+    outer: for _i in 0..3 {
+        #for _f in Two::fields {
+            continue outer
+        }
+    }
+}

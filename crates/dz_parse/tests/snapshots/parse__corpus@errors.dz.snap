@@ -95,6 +95,26 @@ struct MissingBrace
     block
       return
         bool true
+  fn field_loops()
+    block
+      #for x in <error type>::fields
+        block
+          call
+            path first
+      #for f in <error type>::fields
+        block
+          call
+            path second
+      #for f in <error type>::fields
+        block
+          call
+            path third
+      #for <error> in T::fields
+        block
+  fn after_the_field_loops() -> bool
+    block
+      return
+        bool true
 
 === DIAGNOSTICS ===
 error[DZ0201]: expected a name, found `{`
@@ -239,8 +259,38 @@ error[DZ0212]: `break` does not take a value
    │
    = help: a loop is a statement, not an expression — to leave one with a result, assign it to a variable declared before the loop (spec §10.2)
 
-error[DZ0201]: expected `}` to close the body, found end of file
-    ┌─ tests/parse/errors.dz:106:1
+error[DZ0201]: `#for` goes over the fields of a type
+    ┌─ tests/parse/errors.dz:109:15
     │
-106 │ 
+109 │     #for x in xs {
+    │               ^^ expected `T::fields` here
+    │
+    = help: write `#for f in T::fields { … }`, or `Self::fields` in a trait or a method; a loop over values is `for x in xs { … }` (spec §13.6)
+
+error[DZ0201]: `#for` goes over the fields of a type
+    ┌─ tests/parse/errors.dz:112:15
+    │
+112 │     #for f in T::variants {
+    │               ^^^^^^^^^^^ expected `T::fields` here
+    │
+    = help: write `#for f in T::fields { … }`, or `Self::fields` in a trait or a method; a loop over values is `for x in xs { … }` (spec §13.6)
+
+error[DZ0201]: `#for` goes over the fields of a type
+    ┌─ tests/parse/errors.dz:115:15
+    │
+115 │     #for f in {
+    │               ^ expected `T::fields` here
+    │
+    = help: write `#for f in T::fields { … }`, or `Self::fields` in a trait or a method; a loop over values is `for x in xs { … }` (spec §13.6)
+
+error[DZ0201]: expected a name, found keyword `in`
+    ┌─ tests/parse/errors.dz:118:10
+    │
+118 │     #for in T::fields {}
+    │          ^^ expected an identifier here
+
+error[DZ0201]: expected `}` to close the body, found end of file
+    ┌─ tests/parse/errors.dz:124:1
+    │
+124 │ 
     │ ^ expected `}` here

@@ -3374,3 +3374,81 @@ error[DZ0513]: this `switch` has no value when no arm matches
      │ ╰─────^ its value is used, and it has no `default`
      │  
      = help: add a `default { … }` that gives the value for everything else (spec §10.3)
+
+error[DZ0932]: `#for` goes over a struct's fields, and `NoFields` is an enum
+     ┌─ typeerrors/src/errors.dz:2882:15
+     │
+2882 │     #for f in NoFields::fields { // DZ0932
+     │               ^^^^^^^^ no fields to go over
+     │
+     = help: only a struct, and an imported C one, has fields to go over (spec §13.6)
+
+error[DZ0933]: `f` is a field, not a value
+     ┌─ typeerrors/src/errors.dz:2886:13
+     │
+2886 │         n = f // DZ0933
+     │             ^ a value is wanted here
+     │
+     = help: `x[f]` is the field in a value `x` of type `T`; `f.name()` is its name and `f::Type` its type (spec §13.6)
+
+error[DZ0933]: `f` answers only `name()`
+     ┌─ typeerrors/src/errors.dz:2887:16
+     │
+2887 │         n += f.offset() // DZ0933
+     │                ^^^^^^ not something a field is asked
+     │
+     = help: `x[f]` is the field in a value `x` of type `T`; `f.name()` is its name and `f::Type` its type (spec §13.6)
+
+error[DZ0933]: `f` is a field of `T`, and this is `&TwoFields`
+     ┌─ typeerrors/src/errors.dz:2888:14
+     │
+2888 │         n += other[f].counted() // DZ0933
+     │              ^^^^^ not `T`
+     │
+     = help: `x[f]` reads the field from a value of the type the `#for` goes over, or a reference to one (spec §13.6)
+
+error[DZ0933]: `f` is a field of `T`, and this is `&TwoFields`
+     ┌─ typeerrors/src/errors.dz:2888:14
+     │
+2888 │         n += other[f].counted() // DZ0933
+     │              ^^^^^ not `T`
+     │
+     = help: `x[f]` reads the field from a value of the type the `#for` goes over, or a reference to one (spec §13.6)
+
+error[DZ0933]: `f::Size` is not a type
+     ┌─ typeerrors/src/errors.dz:2889:16
+     │
+2889 │         let y: f::Size = 1 // DZ0933
+     │                ^^^^^^^ a type is wanted here
+     │
+     = help: `f` is a field of the `#for` around this, and its type is `f::Type` (spec §13.6)
+
+error[DZ0501]: expected `i32`, found `f::Type`
+     ┌─ typeerrors/src/errors.dz:2890:13
+     │
+2890 │         n = x[f] // DZ0501
+     │             ^^^^ this is `f::Type`
+
+error[DZ0531]: `f::Type` has no method `uncounted`
+     ┌─ typeerrors/src/errors.dz:2891:19
+     │
+2891 │         n += x[f].uncounted() // DZ0531
+     │                   ^^^^^^^^^ not provided by `Counted`
+     │
+     = help: `f::Type` is bounded by `Counted`, and that is the whole of what it can do here — add `uncounted` to one of those traits, or add a bound to `f::Type` (spec §8.1)
+
+error[DZ0934]: `break` has no loop to act on in a `#for`
+     ┌─ typeerrors/src/errors.dz:2892:9
+     │
+2892 │         break // DZ0934
+     │         ^^^^^ each field's copy of this block runs once
+     │
+     = help: a `#for` is written out as one block per field, so skip what is left of one with an `if` (spec §13.6)
+
+error[DZ0531]: `f::Type` has no method `counted`
+     ┌─ typeerrors/src/errors.dz:2895:19
+     │
+2895 │         n += x[f].counted() // DZ0531
+     │                   ^^^^^^^ `f::Type` has no bounds, so it has no methods
+     │
+     = help: say what every field's type has to be, `#for f: SomeTrait in …`, and that trait's members are there (spec §13.6)

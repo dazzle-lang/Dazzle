@@ -4476,6 +4476,8 @@ const WARNING_CLEAN: &[&str] = &[
     "implicit_as",
     "written_as",
     "field_init",
+    "field_for",
+    "field_for_shapes",
     "ref_fields",
     "view_struct_ties",
     "region_arena",
@@ -7941,4 +7943,85 @@ fn mingw_gives_way_for_a_value_aligned_past_16() {
         "{stderr}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Spec §13.6 (T-0029): a trait's default over `Self::fields` is, in the C, the calls an `impl`
+/// written by hand makes, with braces round each field's. Nothing is looked up, and no loop is left.
+#[test]
+fn a_field_loop_costs_what_the_lines_by_hand_do() {
+    let source = "\
+struct Out {
+    pub n: i32
+
+    pub fn key(&mut self, k: &str) {
+        n += k.len() as i32
+    }
+}
+
+trait Save {
+    fn save(&self, out: &mut Out) {
+        #for f: Save in Self::fields {
+            out.key(f.name())
+            self[f].save(out)
+        }
+    }
+}
+
+impl Save for i32 {
+    fn save(&self, out: &mut Out) {
+        out.n += self
+    }
+}
+
+struct Looped {
+    pub hp: i32
+    pub speed: i32
+}
+
+impl Save for Looped {}
+
+struct Written {
+    pub hp: i32
+    pub speed: i32
+}
+
+impl Save for Written {
+    fn save(&self, out: &mut Out) {
+        out.key(\"hp\")
+        self.hp.save(out)
+        out.key(\"speed\")
+        self.speed.save(out)
+    }
+}
+
+fn main() {
+    let mut out = Out{}
+    Looped{ hp: 1, speed: 2 }.save(&mut out)
+    Written{ hp: 1, speed: 2 }.save(&mut out)
+    println!(\"{}\", out.n)
+}
+";
+    let manifest = "[module]\nname = \"cost\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let dir = scratch("dz_field_for_cost", manifest, source);
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    // A default an `impl` takes is an instance, in a file of its own.
+    let c = ["cost.c", "cost.inst.c"]
+        .map(|f| std::fs::read_to_string(dir.join("build/c").join(f)).unwrap())
+        .concat();
+    let body = |of: &str| -> Vec<String> {
+        let name = format!("{of}__cost_Save__save(");
+        let mut lines = c.lines().skip_while(|l| !(l.contains(&name) && l.ends_with('{')));
+        assert!(lines.next().is_some(), "no `{name}` in:\n{c}");
+        lines
+            .take_while(|l| *l != "}")
+            .map(|l| l.trim().replace(of, "It"))
+            // The braces, and where each line came from.
+            .filter(|l| !matches!(l.as_str(), "{" | "}" | "") && !l.starts_with("#line"))
+            .filter(|l| !l.starts_with("dz_tf.line") && !l.starts_with("dz_trace_frame"))
+            .collect()
+    };
+    let (looped, written) = (body("Looped"), body("Written"));
+    assert!(looped.len() > 4, "{looped:?}");
+    assert_eq!(looped, written);
 }

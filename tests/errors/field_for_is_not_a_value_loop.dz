@@ -1,0 +1,10 @@
+// expect: DZ0201
+// `#for` takes a type's fields; a loop over values is `for` (spec §13.6).
+
+fn main() {
+    let xs = [1, 2, 3]
+    #for x in xs {}
+    for x in xs {
+        println!("{}", x)
+    }
+}

@@ -1,0 +1,17 @@
+// expect: DZ0531
+// The block is checked once, for any field: what one may do is what the loop's bound says, so a
+// mistake is reported here and not in every type that uses it (spec §8.1, §13.6).
+
+trait Show {
+    fn show(&self) -> i32
+}
+
+fn walk<T>(x: &T) -> i32 {
+    let mut n = 0
+    #for f in T::fields {
+        n += x[f].show()
+    }
+    return n
+}
+
+fn main() {}

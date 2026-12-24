@@ -44,6 +44,9 @@ impl Body<'_, '_> {
         let Some(first) = p.segments.first() else {
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         };
+        if let Some(p) = self.field_type_path(p) {
+            return self.path_expr(&p, e, expected);
+        }
 
         // `T::is_trivially_copyable`, `i32::size`, `Vec3::is_copyable` — a compile-time
         // query about a type rather than a path to a value (spec §5.5).
@@ -76,6 +79,7 @@ impl Body<'_, '_> {
                         let cap = self.capture(k, e.span);
                         hir::ExprKind::Deref(cap)
                     }
+                    Slot::Field(i) => return self.field_alone(e, i),
                 };
                 return self.mk(e, l.ty.clone(), kind);
             }

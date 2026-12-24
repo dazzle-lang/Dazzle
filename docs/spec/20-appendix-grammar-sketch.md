@@ -164,6 +164,8 @@ assign_op     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^^=" | "
 while_stmt    = [ label ] "while" expr block ;                (* §10.2 *)
 loop_stmt     = [ label ] "loop" block ;                      (* §10.2 *)
 for_stmt      = [ label ] [ "parallel" ] "for" for_binding { "," for_binding } "in" expr block ;
+field_for     = "#" "for" ident [ ":" type_path { "+" type_path } ] "in" type "::" "fields" block ;
+                                                              (* §13.6 *)
                 (* §10.4; `parallel for`, §22.3 *)
 label         = ident ":" ;
 for_binding   = [ "&" [ "mut" ] ] pattern ;

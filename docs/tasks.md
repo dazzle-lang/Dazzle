@@ -31,7 +31,7 @@ T-0895, a leak the placement fuzzer found on the way; whether to release them is
 
 **0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
-(T-0029), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
+(T-0029, done), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
 rows. The user added what a release does for modules made for an older one (D-0196, T-0937 to
@@ -484,9 +484,8 @@ milestones' open tasks come after.
 - **[T-0725](tasks/T-0725-editor-completes-call-parameter-names-name.md)** "The editor completes a call's parameter names, name: …" · feature, lsp
 - **[T-0781](tasks/T-0781-fetched-library-read-only-editor-lists.md)** A fetched library is read-only, and the editor lists the project's libraries · feature, lsp
 
-## M10 — Macros (4 open)
+## M10 — Macros (3 open)
 
-- **[T-0029](tasks/T-0029-t-fields-type-parameter.md)** `T::fields` of a type parameter · deferral, checker
 - **[T-0030](tasks/T-0030-type-macro.md)** A `type` macro · deferral, macros
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros

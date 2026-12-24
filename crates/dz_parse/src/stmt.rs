@@ -3,6 +3,7 @@
 use dz_ast::*;
 use dz_diag::codes;
 use dz_lex::TokenKind;
+use dz_span::Span;
 
 use crate::{item::item_starts_here, Parser};
 
@@ -100,6 +101,10 @@ impl<'a> Parser<'a> {
             return Stmt { span: self.span_from(start), docs, kind: StmtKind::CfgIf(c) };
         }
         let kind = match self.peek() {
+            // `#for f in T::fields { … }` (spec §13.6).
+            TokenKind::Hash if self.peek_at(1) == TokenKind::For => {
+                StmtKind::FieldFor(self.parse_field_for())
+            }
             TokenKind::Let => StmtKind::Let(self.parse_let()),
             TokenKind::While => StmtKind::While(self.parse_while(None)),
             TokenKind::Loop => StmtKind::While(self.parse_loop(None)),
@@ -470,6 +475,69 @@ impl<'a> Parser<'a> {
         let iter = self.parse_expr_no_struct();
         let body = self.parse_block();
         ForStmt { span: self.span_from(start), label, parallel, bindings, iter, body }
+    }
+
+    /// `#for f: Serialize in Self::fields { … }` (spec §13.6, D-0197).
+    fn parse_field_for(&mut self) -> FieldForStmt {
+        let start = self.start();
+        self.bump(); // `#`
+        self.bump(); // `for`
+        let keyword = self.span_from(start);
+        let name = self.parse_ident_or_error();
+        let mut bounds = Vec::new();
+        if self.eat(TokenKind::Colon) {
+            while let Some(p) = self.parse_type_path() {
+                bounds.push(p);
+                if !self.eat(TokenKind::Plus) {
+                    break;
+                }
+            }
+        }
+        self.expect_in(TokenKind::In, "in a `#for` loop");
+        let (ty, fields) = self.parse_type_fields();
+        let body = self.parse_block();
+        FieldForStmt { span: self.span_from(start), keyword, name, bounds, ty, fields, body }
+    }
+
+    /// `Self::fields` or `T::fields`: the type, and where `fields` is written.
+    fn parse_type_fields(&mut self) -> (Type, Span) {
+        let start = self.start();
+        if self.at(TokenKind::SelfType) {
+            let span = self.bump().span;
+            if self.eat(TokenKind::ColonColon) && self.at(TokenKind::Ident) {
+                let name = self.bump().span;
+                if self.prev_text() == "fields" && !self.at(TokenKind::ColonColon) {
+                    return (Type { span, kind: TypeKind::SelfType }, name);
+                }
+            }
+        } else if self.at(TokenKind::Ident) {
+            if let Some(mut p) = self.parse_type_path() {
+                if p.segments.len() > 1
+                    && p.segments
+                        .last()
+                        .is_some_and(|s| s.name.name == "fields" && s.generics.is_empty())
+                {
+                    let fields = p.segments.pop().map_or(p.span, |s| s.span);
+                    p.span.end = p.segments.last().map_or(p.span.end, |s| s.span.end);
+                    return (Type { span: p.span, kind: TypeKind::Path(p) }, fields);
+                }
+            }
+        }
+        // What is there instead is read to the `{`, so the body is still a body.
+        if !self.at(TokenKind::LBrace) && self.start() == start {
+            self.parse_expr_no_struct();
+        }
+        let span =
+            if self.start() == start { self.peek_token().span } else { self.span_from(start) };
+        self.error_help(
+            codes::EXPECTED_TOKEN,
+            span,
+            "`#for` goes over the fields of a type",
+            "expected `T::fields` here",
+            "write `#for f in T::fields { … }`, or `Self::fields` in a trait or a method; a \
+             loop over values is `for x in xs { … }` (spec §13.6)",
+        );
+        (Type { span, kind: TypeKind::Error }, span)
     }
 
     /// `e`, `&e` or `&mut e` (spec §10.4).

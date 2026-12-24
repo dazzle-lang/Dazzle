@@ -971,6 +971,13 @@ impl<'a> Printer<'a> {
                 self.indent -= 1;
                 self.line("}");
             }
+            StmtKind::FieldFor(f) => {
+                self.line(&format!("{} {{", dump::field_for_str(f)));
+                self.indent += 1;
+                self.block_body(&f.body);
+                self.indent -= 1;
+                self.line("}");
+            }
             StmtKind::Parallel(b) => {
                 self.line("parallel {");
                 self.indent += 1;

@@ -1,0 +1,39 @@
+// A `#for`'s block is written once per field, so what holds for a loop holds for it: a value moved
+// in one copy is gone in the next, a field is not moved out of its struct, and a block that may
+// be written no times returns nothing (spec §6.4, §13.6).
+// expect: DZ0401, DZ0402, DZ0402, DZ0405
+
+pub struct Res {
+    pub n: i32
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {}
+}
+
+fn eat<T>(_x: T) {}
+
+fn a_local<T>(_x: &T) {
+    let r = Res{ n: 1 }
+    #for _f in T::fields {
+        eat(r)
+    }
+}
+
+fn a_field_of_a_reference<T>(x: &T) {
+    #for f in T::fields {
+        eat(x[f])
+    }
+}
+
+fn a_field_of_a_value<T>(x: T) {
+    #for f in T::fields {
+        eat(x[f])
+    }
+}
+
+fn returned<T>(_x: &T) -> i32 {
+    #for _f in T::fields {
+        return 1
+    }
+}

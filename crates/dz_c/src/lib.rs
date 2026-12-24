@@ -418,6 +418,15 @@ pub fn lower(
         .filter(|s| !harnessed.contains(s))
         .copied()
         .collect();
+    // A body with a `#for` over a type's fields is read as instantiation wrote it out.
+    let written: Hir;
+    let mut unrolled = mono.by_module.values().flat_map(|m| &m.unrolled).peekable();
+    let hir = if unrolled.peek().is_some() {
+        written = hir.with(unrolled);
+        &written
+    } else {
+        hir
+    };
     let mut g = Gen::new(ws, res, table, hir, mono, map, placements);
     g.excluded = excluded;
     g.line_directives = line_directives;

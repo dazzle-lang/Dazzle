@@ -845,3 +845,14 @@ pub const SHIFT_PAST_WIDTH: &str = "DZ0930";
 /// A `return`, or a `break` or `continue` to a loop around it, inside a `defer`: it runs while its
 /// scope is already being left, and would replace what is leaving it (spec §10.5, D-0184).
 pub const DEFER_LEAVES: &str = "DZ0931";
+/// `#for` over a type that is not a struct (spec §13.6).
+pub const NO_FIELDS_TO_WALK: &str = "DZ0932";
+/// A `#for`'s field used as something it is not: as a value, or on a value of another type
+/// (spec §13.6).
+pub const BAD_FIELD_USE: &str = "DZ0933";
+/// `break` or `continue` in a `#for`, which is no loop once it is written out (spec §13.6).
+pub const JUMP_IN_FIELD_LOOP: &str = "DZ0934";
+/// A field whose type does not implement what the `#for` over it asks (spec §13.6).
+pub const FIELD_MISSES_BOUND: &str = "DZ0935";
+/// A `#for` in a body that may not name one of the type's fields (spec §4, §13.6).
+pub const FIELD_NOT_VISIBLE: &str = "DZ0936";

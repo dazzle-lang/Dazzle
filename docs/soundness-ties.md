@@ -277,6 +277,12 @@ any path since the view was made has been applied to them:
   binding runs again, at which point every index naming it is forgotten (T-0168).
   Arithmetic wraps (§5.1), so an offset is used only below half the index type's range,
   where two different constants never meet (T-0390).
+- **A `#for`'s field is any field** (§13.6). `x[f]` is checked once, for whichever field a copy
+  names, so its place is `x` and one step that meets every field of `x`, a named one included: a
+  view through `x[f]` may be into any of them, and a kill through it reaches all of them. What is
+  owned under it is not told apart further, and a clause can only say `x`. The block is walked as a
+  loop's, since a copy follows a copy. Only the names of the fields differ between the copies, so
+  what holds for any field holds for each.
 - **Results say where they point.** Every result that points says `in` (`DZ0439`). The body
   is held to it (`DZ0414`), and a caller ties the result to the substituted places. `@*`
   means anywhere under a place, and is taken that way. A view struct names a tie for each

@@ -2862,3 +2862,37 @@ fn switch_with_no_value(n: i32) -> i32 {
         case 1 { 2 }
     }
 }
+
+// `#for` goes over a struct's fields, and its field is no value and no loop (spec §13.6).
+trait Counted {
+    fn counted(&self) -> i32
+}
+
+enum NoFields {
+    One
+}
+
+struct TwoFields {
+    pub a: i32
+    pub b: i32
+}
+
+fn field_loops<T>(x: &T, other: &TwoFields) -> i32 {
+    let mut n = 0
+    #for f in NoFields::fields { // DZ0932
+        n += 1
+    }
+    #for f: Counted in T::fields {
+        n = f // DZ0933
+        n += f.offset() // DZ0933
+        n += other[f].counted() // DZ0933
+        let y: f::Size = 1 // DZ0933
+        n = x[f] // DZ0501
+        n += x[f].uncounted() // DZ0531
+        break // DZ0934
+    }
+    #for f in T::fields {
+        n += x[f].counted() // DZ0531
+    }
+    return n
+}

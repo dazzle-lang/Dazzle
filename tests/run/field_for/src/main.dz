@@ -1,0 +1,201 @@
+// `#for` over a type's fields, written out once per field in each instance (spec §13.6).
+
+trait Describe {
+    fn describe(&self, out: &mut String) kills out@text {
+        out.push_str("{")
+        #for f: Describe in Self::fields {
+            out.push_str(f.name())
+            out.push_str("=")
+            self[f].describe(out)
+            out.push_str(";")
+        }
+        out.push_str("}")
+    }
+
+    // Writing through `&mut self`, and a name and a local of the block's own.
+    fn reset(&mut self) kills self {
+        #for f: Describe in Self::fields {
+            let field = &mut self[f]
+            field.reset()
+        }
+    }
+}
+
+impl Describe for i32 {
+    fn describe(&self, out: &mut String) kills out@text {
+        out.push_str(format!("{}", self).as_str())
+    }
+    fn reset(&mut self) kills self {
+        self = 0
+    }
+}
+
+impl Describe for bool {
+    fn describe(&self, out: &mut String) kills out@text {
+        out.push_str(format!("{}", self).as_str())
+    }
+    fn reset(&mut self) kills self {
+        self = false
+    }
+}
+
+impl Describe for String {
+    fn describe(&self, out: &mut String) kills out@text {
+        out.push_str(self.as_str())
+    }
+    fn reset(&mut self) kills self {
+        self.clear()
+    }
+}
+
+impl<T: Describe> Describe for List<T> {
+    fn describe(&self, out: &mut String) kills out@text {
+        for &x in self {
+            x.describe(out)
+        }
+    }
+    fn reset(&mut self) kills self {
+        self.clear()
+    }
+}
+
+// Private fields: the `impl` is in the type's own module, so its default reads them.
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+impl Describe for Point {
+}
+
+struct User {
+    m_name:   String
+    m_at:     Point
+    m_scores: List<i32>
+    m_admin:  bool
+
+    pub User(name: &str, at: Point) {
+        m_name = String::from(name)
+        m_at = at
+        m_scores.push(3)
+        m_scores.push(4)
+        m_admin = true
+    }
+}
+
+impl Describe for User {
+}
+
+// The base's fields come first.
+struct Shape {
+    protected id: i32
+
+    protected Shape(id: i32) {
+        self.id = id
+    }
+}
+
+struct Circle : Shape {
+    radius: i32
+
+    pub Circle(id: i32, radius: i32) : Shape(id) {
+        self.radius = radius
+    }
+}
+
+impl Describe for Circle {
+}
+
+struct Pair<A, B> {
+    pub first:  A
+    pub second: B
+}
+
+impl<A: Describe, B: Describe> Describe for Pair<A, B> {
+}
+
+struct Empty {
+}
+
+impl Describe for Empty {
+}
+
+// A generic function, over the fields its caller's type opens.
+fn names<T>(value: &T) -> i32 {
+    let mut count = 0
+    #for f: Format in T::fields {
+        println!("{} is {}", f.name(), value[f])
+        count += 1
+    }
+    return count
+}
+
+// Two values of the type at once, the field's type named, and a `return` out of the middle.
+trait Same {
+    fn same(&self, other: &Self) -> bool {
+        #for f: Same in Self::fields {
+            let a: &f::Type = &self[f]
+            if !a.same(&other[f]) {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+impl Same for i32 {
+    fn same(&self, other: &i32) -> bool {
+        return self == other
+    }
+}
+
+impl Same for Point {
+}
+
+trait Count {
+    fn count(&self) -> i32
+}
+
+impl Count for i32 {
+    fn count(&self) -> i32 {
+        return self
+    }
+}
+
+// A type's own fields, no type parameter anywhere.
+struct Stats {
+    pub hits:   i32
+    pub misses: i32
+
+    pub fn total(&self) -> i32 {
+        let mut sum = 0
+        #for f: Count in Self::fields {
+            sum += self[f].count()
+        }
+        return sum
+    }
+}
+
+fn main() {
+    let mut u = User("ada", Point{ x: 1, y: 2 })
+    let mut out = String()
+    u.describe(&mut out)
+    println!("{}", out)
+
+    u.reset()
+    out.clear()
+    u.describe(&mut out)
+    println!("{}", out)
+
+    out.clear()
+    let c = Circle(7, 9)
+    c.describe(&mut out)
+    let p = Pair<i32, Point>{ first: 5, second: Point{ x: 6, y: 7 } }
+    p.describe(&mut out)
+    Empty{}.describe(&mut out)
+    println!("{}", out)
+
+    println!("{}", names(&Pair<i32, bool>{ first: 1, second: false }))
+    println!("{}", Stats{ hits: 3, misses: 4 }.total())
+    println!("{} {}", Point{ x: 1, y: 2 }.same(&Point{ x: 1, y: 2 }), Point{ x: 1, y: 2 }.same(&Point{ x: 1, y: 3 }))
+}

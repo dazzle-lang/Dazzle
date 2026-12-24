@@ -610,6 +610,9 @@ impl Body<'_, '_> {
                 "write `impl Format for {shown}` to give it a way to be written, or format the \
                  fields you mean (spec §12.9)"
             ),
+            Ty::Param(p) if p.is_field() => "say so of every field, `#for f: Format in …` \
+                                             (spec §13.6)"
+                .to_owned(),
             _ => "the numbers, `bool`, `char`, `str`, `cstr`, `String` and every type with \
                   `impl Format` can be formatted (spec §12.9)"
                 .to_owned(),

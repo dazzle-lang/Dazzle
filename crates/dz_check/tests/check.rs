@@ -260,6 +260,10 @@ fn every_rule_has_a_failing_case() {
         DEFAULT_NOT_TRAILING,
         // A statement that does nothing (spec §10.8, T-0731).
         STATEMENT_HAS_NO_EFFECT,
+        // `#for` over a type's fields (spec §13.6, D-0197).
+        NO_FIELDS_TO_WALK,
+        BAD_FIELD_USE,
+        JUMP_IN_FIELD_LOOP,
     ] {
         assert!(r.codes.contains(&expected), "expected {expected} in:\n{}", r.rendered);
     }

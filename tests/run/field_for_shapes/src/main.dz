@@ -1,0 +1,191 @@
+// Shapes a `#for`'s block may take.
+trait Show {
+    fn show(&self) -> i32 {
+        let mut n = 0
+        #for f: Show in Self::fields {
+            n += self[f].show()
+        }
+        return n
+    }
+    fn make() -> Self
+}
+
+impl Show for i32 {
+    fn show(&self) -> i32 {
+        return self
+    }
+    fn make() -> i32 {
+        return 7
+    }
+}
+
+impl Show for String {
+    fn show(&self) -> i32 {
+        return self.len() as i32
+    }
+    fn make() -> String {
+        return String::from("made")
+    }
+}
+
+struct Inner {
+    pub a: i32
+    pub s: String
+}
+
+impl Show for Inner {
+    fn make() -> Inner {
+        return fresh<Inner>()
+    }
+}
+
+struct Outer {
+    pub one:   Inner
+    pub two:   i32
+    pub three: String
+}
+
+impl Show for Outer {
+    fn make() -> Outer {
+        return Outer{}
+    }
+}
+
+struct Noisy {
+    pub n: i32
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+// Writes each field with a value its type makes, `f::Type::make()`.
+fn fresh<T>() -> T {
+    let mut out: T
+    #for f: Show in T::fields {
+        out[f] = f::Type::make()
+    }
+    return out
+}
+
+// A loop in the block, its jumps, a label around it, and a value dropped per field.
+fn loops<T>(x: &T) -> i32 {
+    let mut n = 0
+    outer: for i in 0..5 {
+        #for f: Show in T::fields {
+            let _guard = Noisy{ n: i }
+            inner: for j in 0..10 {
+                if j == 2 {
+                    continue
+                }
+                if j == 4 {
+                    break inner
+                }
+                n += x[f].show()
+            }
+            if i == 1 {
+                break outer
+            }
+            if n < 0 {
+                continue outer
+            }
+        }
+    }
+    return n
+}
+
+// One loop inside another, over two types.
+fn pairs<A, B>(a: &A, b: &B) -> i32 {
+    let mut n = 0
+    #for f: Show in A::fields {
+        #for g: Show in B::fields {
+            println!("{}.{} {}", f.name(), g.name(), a[f].show() * b[g].show())
+            n += 1
+        }
+    }
+    return n
+}
+
+// Closures, with and without captures, `defer`, `switch`, `if let` and the type's queries.
+fn closures<T>(x: &T) {
+    #for f: Show + Format in T::fields {
+        let k = 2
+        let times = fn(m: i32) -> i32 { return x[f].show() * m * k }
+        defer println!("left {}", f.name())
+        println!("{} {} {} {}", f.name(), times(10), f::Type::name, sizeof(f::Type) > 0)
+        let maybe: (&f::Type)? = &x[f]
+        if let some = maybe {
+            println!("some {}", some)
+        }
+        let kind = switch f.name() {
+            case "a" { 1 }
+            default { 2 }
+        }
+        println!("kind {}", kind)
+    }
+}
+
+// Memory the block builds, freed with it.
+fn texts<T>(x: &T) -> List<String> {
+    let mut out = List<String>()
+    #for f: Format in T::fields {
+        let mut line = String()
+        line.push_str(f.name())
+        line.push_str(": ")
+        line.push_str(format!("{}", x[f]).as_str())
+        let mut parts = List<String>()
+        parts.push(line.clone())
+        parts.push(String::from("a text far too long to be kept inside of the string itself"))
+        println!("{}", parts.len())
+        out.push(line)
+    }
+    return out
+}
+
+fn fails<T>(x: &T) !-> i32 {
+    let mut n = 0
+    #for f: Show in T::fields {
+        if x[f].show() == 4 {
+            return error("four")
+        }
+        n += 1
+    }
+    return n
+}
+
+struct Holder<T> {
+    pub item: T
+    pub more: List<T>
+
+    pub fn names(&self) -> i32 {
+        let mut n = 0
+        #for f in Self::fields {
+            println!("{}", f.name())
+            n += 1
+        }
+        return n
+    }
+}
+
+const COUNT: i32 = 3
+
+fn main() {
+    let i = Inner{ a: 1, s: String::from("two") }
+    println!("{}", i.show())
+    let made = fresh<Outer>()
+    println!("{} {} {}", made.one.a, made.one.s, made.three)
+    println!("{}", loops(&i))
+    println!("{}", pairs(&i, &made))
+    closures(&i)
+    for &t in texts(&i) {
+        println!("{}", t)
+    }
+    println!("{}", fails(&i) or 0)
+    let long = Inner{ a: 1, s: String::from("four") }
+    println!("{}", fails(&long) or -1)
+    let h = Holder<i32>{ item: 1, more: List<i32>() }
+    println!("{}", h.names())
+    more()
+}

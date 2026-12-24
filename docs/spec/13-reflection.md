@@ -240,8 +240,8 @@ macro serializable -> decl {
 
 The two mechanisms complement each other. A macro generates fast, specialised code for the
 types declared through it; the runtime table handles every type, including those known only
-by their `Type`. Iterating `T::fields` of a type *parameter* at compile time is deferred
-(§12.11).
+by their `Type`. For code generic over a type it does not declare, `#for` over `T::fields`
+(§13.6) writes a block for each field once the type is known.
 
 ## 13.5 Mapping back to the generated code
 
@@ -251,3 +251,99 @@ by their `Type`. Iterating `T::fields` of a type *parameter* at compile time is 
   of which the generated code has none (§16.4).
 - **Type names are the Dazzle names**, `Transform` or `List<i32>`, with the module apart in
   `module_name()`; never the mangled C ones.
+
+## 13.6 `#for` over a type's fields
+
+**`#for f in T::fields { … }` is its block written once for each field of `T`**, in the order they
+are laid out: a base's fields first, then the struct's own (§7.3). It is a statement, and the
+compiler does it at compile time (§12.8): nothing is looked up when the program runs, and it costs
+what the same lines written by hand cost. Its main use is a trait's default method, which then
+serves every struct an `impl` names:
+
+```dz
+trait Serialize {
+    fn serialize(&self, w: &mut Writer) {
+        #for f: Serialize in Self::fields {
+            w.key(f.name())
+            self[f].serialize(w)
+        }
+    }
+}
+
+struct Transform {
+    position: Vec3
+    scale: f32
+}
+
+impl Serialize for Transform {}         // the default, over `position` and `scale`
+```
+
+A generic function goes over its parameter's, `T::fields`, and any code over a named struct's,
+`Transform::fields` or `Pair<i32, f32>::fields`. A trait's default that writes takes `&mut self`:
+
+```dz
+fn assign<T>(to: &mut T, from: &T) kills to {
+    #for f: Clone in T::fields {
+        to[f] = from[f].clone()
+    }
+}
+```
+
+**In the block the field has three uses**, and is no value itself (`DZ0933`):
+
+| Written | What it is |
+|---|---|
+| `x[f]` | the field, of any `x` whose type is the one the loop goes over: a place, read, written and borrowed as `x.name` is |
+| `f.name()` | its name, a string literal |
+| `f::Type` | its type: `let old: f::Type = …`, `f::Type::size`, a function of a bound, `f::Type::make()` |
+
+### What is checked, and where
+
+**The block is checked once, where it is written**, as a generic body is (§8.1), and not again for
+each field. `f::Type` is an unknown type with the bounds the loop gives it, so
+`#for f: Serialize + Format in …` lets the block call what those traits have and nothing else, and
+without a bound a field may be named, borrowed and passed on, as an unbounded `T` may (§8.2). A
+mistake in the block is one error, at the line that has it, whether or not anything uses the
+function.
+
+**Three things only an instance can answer**, and each is asked for every field once `T` is known:
+
+- the type is a struct (`DZ0932`);
+- the field's type implements the bounds (`DZ0935`);
+- code written there could name the field (`DZ0936`).
+
+Such an error points at the loop as written, at the bound or at `T::fields`, and names the field, its
+type, and the `impl` or the call that asked for it.
+
+### Which fields
+
+- **Every field, or it does not compile.** No field is left out because of its type or its
+  visibility: one missing from a saved file is found much later. A struct that needs one left out
+  has its `impl` written by hand.
+- **Visibility is that of code written in the loop's place** (§4). A trait's default stands in the
+  `impl` that takes it, so an `impl` in the struct's own module goes over its private fields, and one
+  elsewhere does not compile. A generic function sees what its own module does. A base's private
+  fields are the base's alone, as they are to any derived struct.
+- **Only a struct has fields to go over**: not an enum, a union, a tuple, an array or a number. An
+  imported C struct does; a C union, one whose layout C++ keeps to itself, and one with a member
+  that is a bit-field, `const`, packed or an array do not.
+- **A struct with no fields has no copies**, so a function that returns only inside the block needs a
+  `return` after it.
+- **A view is a field like another in a view struct's own `T::fields`.** In a trait's default, or over a
+  plain `T`, one is refused (`DZ0517`), as storing one there would be (§5.2).
+
+### What the block may do
+
+**It is held to what a loop's body is**, since it is written an unknown number of times: a local
+moved in it is gone for the next field (§6.4). A field is not moved out of its struct through `x[f]`:
+borrow it, or clone it.
+
+**A change through `x[f]` may be to any field of `x`**, so it ends every reference into what `x`'s
+fields own, and a function says `kills x`, or `kills self` (§6.7).
+
+**`break` and `continue` have nothing to act on** (`DZ0934`), a `#for` not being a loop once written
+out; a loop inside the block has its own, a label reaches a loop around the `#for`, and `return`
+leaves the function. One `#for` may stand inside another.
+
+It is not a macro: macros expand before there are types (§12.11). Nor does it run the program's code
+at compile time. (D-0197)

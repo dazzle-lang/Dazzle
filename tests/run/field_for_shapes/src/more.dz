@@ -1,0 +1,178 @@
+// More shapes: associated types, generic traits, lifted constants, threads, by-value.
+trait Conv<X> {
+    fn conv(&self, by: X) -> X in by@home {
+        let mut out = by
+        #for f: Conv<X> in Self::fields {
+            out = self[f].conv(out)
+        }
+        return out
+    }
+}
+
+impl Conv<i32> for i32 {
+    fn conv(&self, by: i32) -> i32 {
+        return self + by
+    }
+}
+
+impl Conv<f32> for i32 {
+    fn conv(&self, by: f32) -> f32 {
+        return by * 2
+    }
+}
+
+struct Two {
+    pub a: i32
+    pub b: i32
+}
+
+impl Conv<i32> for Two {
+}
+
+impl Conv<f32> for Two {
+}
+
+struct Lists {
+    pub xs: List<i32>
+    pub ys: List<i32>
+}
+
+trait Firsts {
+    type Elem: Format
+    fn first(&self) -> Elem
+}
+
+impl Firsts for List<i32> {
+    type Elem = i32
+    fn first(&self) -> i32 {
+        return self[0]
+    }
+}
+
+fn count<T>(x: &T) -> usize {
+    let mut n: usize = 0
+    #for f: Firsts in T::fields {
+        let one: f::Type::Elem = x[f].first()
+        println!("{}", one)
+        n += sizeof(f::Type::Elem)
+    }
+    return n
+}
+
+fn labels<T>() -> usize {
+    let mut n: usize = 0
+    #for f in T::fields {
+        let all = [f.name(), "end"]
+        for s in all {
+            n += s.len()
+        }
+        n += total(&[1, 2, 3])
+    }
+    return n
+}
+
+fn total(xs: &[]i32) -> usize {
+    return xs.len()
+}
+
+trait Bump {
+    fn bump(&mut self)
+}
+
+impl Bump for i32 {
+    fn bump(&mut self) {
+        self += 1
+    }
+}
+
+// The block shares nothing between two passes of `parallel for`: each writes its element.
+fn bump_all<T: Send + Share>(xs: &mut []T) lends xs {
+    parallel for &mut x in xs {
+        #for f: Bump in T::fields {
+            x[f].bump()
+        }
+    }
+}
+
+fn by_value<T>(x: T) -> i32 {
+    let mut n = 0
+    #for f: Conv<i32> in T::fields {
+        n = x[f].conv(n)
+    }
+    return n
+}
+
+// `f` shadowed by a local of the block.
+fn shadow<T>(_x: &T) {
+    #for f in T::fields {
+        let name = f.name()
+        let f = 3
+        println!("{} {}", name, f + 1)
+    }
+}
+
+struct Tree {
+    pub value: i32
+    pub kids:  List<Tree>
+}
+
+impl Conv<i32> for Tree {
+}
+
+impl<T: Conv<i32>> Conv<i32> for List<T> {
+    fn conv(&self, by: i32) -> i32 {
+        let mut out = by
+        for &x in self {
+            out = x.conv(out)
+        }
+        return out
+    }
+}
+
+struct Zero {
+    pub n: i32
+
+    #[no_heap]
+    pub fn sum(&self) -> i32 {
+        let mut s = 0
+        #for f: Conv<i32> in Self::fields {
+            s = self[f].conv(s)
+        }
+        return s
+    }
+}
+
+// Over a type chosen in the program, not a parameter.
+fn known(t: &Two) {
+    #for f: Format in Two::fields {
+        println!("{}={}", f.name(), t[f])
+    }
+}
+
+pub fn more() {
+    let t = Two{ a: 1, b: 2 }
+    let i: i32 = t.conv(10)
+    let x: f32 = t.conv(1.5)
+    println!("{} {}", i, x)
+    let mut l = Lists{}
+    l.xs.push(1)
+    l.ys.push(2)
+    l.ys.push(3)
+    println!("{}", count(&l))
+    println!("{}", labels<Two>())
+    let mut ts = List<Two>()
+    for k in 0..100 {
+        ts.push(Two{ a: k, b: 0 })
+    }
+    bump_all<Two>(&mut ts[..])
+    println!("{} {}", ts[99].a, ts[99].b)
+    println!("{}", by_value(t))
+    shadow(&ts[0])
+    let mut root = Tree{ value: 1 }
+    root.kids.push(Tree{ value: 2 })
+    root.kids.push(Tree{ value: 3 })
+    let r: i32 = root.conv(0)
+    println!("{}", r)
+    println!("{}", Zero{ n: 4 }.sum())
+    known(&ts[1])
+}

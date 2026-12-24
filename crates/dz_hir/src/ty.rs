@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use dz_resolve::SymbolId;
+use dz_span::Span;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum IntTy {
@@ -138,8 +139,8 @@ impl BuiltinTy {
 ///
 /// Identity is [`Param::id`] and nothing else: two parameters written `T` in two different
 /// declarations are different types. The name rides along only so a type can be rendered
-/// for a diagnostic without a side table; bounds live in `dz_check`'s table, since only the
-/// checker needs them.
+/// for a diagnostic without a side table; a declared parameter's bounds live in `dz_check`'s
+/// table, since only the checker needs them.
 #[derive(Clone, Debug)]
 pub struct Param {
     pub id: u32,
@@ -155,6 +156,24 @@ pub struct Param {
     /// `ref A`: given only a `&T` or a `&mut T` (spec §22.8), so a `&mut A::Target` is an
     /// `A` whichever it is. Not part of the identity.
     pub reference: bool,
+    /// For a `#for`'s field type, `f::Type` (spec §13.6), what the loop says every field's
+    /// type implements. No declaration has it, so it is here rather than in the table, and a
+    /// body kept from an earlier analysis brings it along. Not part of the identity.
+    pub bounds: Option<Rc<[TraitRef]>>,
+}
+
+/// One trait applied to arguments: `Ord`, `Mul<f32>`, `Iterate` (spec §7.6, §11.2).
+///
+/// The arguments matter. `Mul<f32>` and `Mul<Vec3>` are different obligations, and reading
+/// `mul`'s signature off the first has to give `fn mul(&self, rhs: &f32) -> Output` — so a
+/// bare `SymbolId` is not enough to say what a bound or an implementation means.
+#[derive(Clone, Debug)]
+pub struct TraitRef {
+    pub trait_sym: SymbolId,
+    /// Positional, already filled in from the trait's parameter defaults where the source
+    /// left them out, so this is always as long as the trait's parameter list.
+    pub args: Vec<Ty>,
+    pub span: Span,
 }
 
 impl PartialEq for Param {
@@ -167,7 +186,29 @@ impl PartialEq for Param {
 /// has the id `n | ELEMENT`, so it needs no table to be found or to find its bounds.
 pub const ELEMENT: u32 = 1 << 30;
 
+/// The bit that marks the type of a `#for`'s field: the `n`th loop of a body has the id
+/// `n | FIELD`, which no other body sees, since a loop's field is named only inside it.
+pub const FIELD: u32 = 1 << 29;
+
 impl Param {
+    /// `f::Type` in the body of `#for f: … in T::fields` (spec §13.6), the `n`th such loop of
+    /// its function: every field's type in turn, of which only `bounds` are known.
+    pub fn field(n: u32, name: &str, view: bool, bounds: Rc<[TraitRef]>) -> Param {
+        Param {
+            id: n | FIELD,
+            name: Rc::from(format!("{name}::Type")),
+            view,
+            pack: false,
+            reference: false,
+            bounds: Some(bounds),
+        }
+    }
+
+    /// Whether this is the type of a `#for`'s field, [`Param::field`].
+    pub fn is_field(&self) -> bool {
+        self.id & FIELD != 0
+    }
+
     /// The one type of a pack that a pattern repeated over it is checked with, `A` in
     /// `..Option<A>`: named as the pack, bounded as it is, and no pack itself (spec §8.7).
     pub fn element(&self) -> Param {
@@ -177,6 +218,7 @@ impl Param {
             view: self.view,
             pack: false,
             reference: self.reference,
+            bounds: None,
         }
     }
 

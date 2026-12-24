@@ -91,6 +91,10 @@ pub enum Index {
     /// by a hash of how it is written. It may be any type's part, so it is apart from
     /// nothing; but a signature naming it is matched by it alone ([`Place::contains`]).
     Generic(u64),
+    /// Only in a [`Step::Part`]: a field of the place so far, by a `#for` over its type, any
+    /// of them (spec §13.6). What is under it is not followed: that is the part with
+    /// [`Step::Storage`] after it, which may be any memory under the place so far.
+    Walked,
 }
 
 impl Index {
@@ -139,14 +143,33 @@ impl Place {
     /// proven different are apart: killing `xs[0]@text` does not end a view of `xs[1]`.
     pub fn covers(&self, other: &Self) -> bool {
         self.local == other.local
-            && other.steps.len() >= self.steps.len()
-            && self.steps.iter().zip(&other.steps).all(|(a, b)| a.may_alias(b))
+            // Some field of a value may be any it has, and what is under one any memory there.
+            && (other.steps.len() >= self.steps.len() || other.walked().is_some())
+            && self.steps[..self.walked().map_or(self.steps.len(), |at| at + 1)]
+                .iter()
+                .zip(&other.steps[..other.walked().map_or(other.steps.len(), |at| at + 1)])
+                .all(|(a, b)| a.may_alias(b))
+    }
+
+    /// The steps of this past `held`, which covers it.
+    fn past(&self, held: &Place) -> &[Step] {
+        let end = self.walked().map_or(self.steps.len(), |at| at + 1);
+        &self.steps[held.steps.len().min(end)..]
+    }
+
+    /// Where the step that is some field of a value, by a `#for` over its type, is.
+    fn walked(&self) -> Option<usize> {
+        self.steps.iter().position(|s| matches!(s, Step::Part(Index::Walked)))
     }
 
     /// Whether this is one type's part, or in one (spec §22.8).
     pub fn names_a_part(&self) -> bool {
         self.steps.iter().any(|step| {
-            matches!(step, Step::Element(Index::Type(_) | Index::Generic(_)) | Step::Part(_))
+            matches!(
+                step,
+                Step::Element(Index::Type(_) | Index::Generic(_))
+                    | Step::Part(Index::Type(_) | Index::Generic(_))
+            )
         })
     }
 
@@ -192,7 +215,13 @@ impl Place {
 
     fn followed_by(&self, steps: &[Step]) -> Self {
         let mut place = self.clone();
-        place.steps.extend_from_slice(steps);
+        match place.walked() {
+            Some(at) if !steps.is_empty() => {
+                place.steps.truncate(at + 1);
+                place.steps.push(Step::Storage);
+            }
+            _ => place.steps.extend_from_slice(steps),
+        }
         place
     }
 }
@@ -1099,6 +1128,11 @@ pub fn compare_ties(declared: &[Vec<Place>], actual: &[Vec<Place>]) -> Vec<Misma
 pub fn ties(scope: &Scope<'_>, place: &Place, root: &Ty) -> Vec<Place> {
     // A reference or pointer parameter's place is what it points at.
     let mut ty = Some(root.peeled().clone());
+    // Some field of a value (§13.6) names whatever ties each has: those of the value.
+    if let Some(at) = place.walked() {
+        let held = Place { local: place.local, steps: place.steps[..at].to_vec() };
+        return ties(scope, &held, root);
+    }
     for (i, step) in place.steps.iter().enumerate() {
         ty = match (ty, step) {
             (Some(t), Step::Field(name)) => match field(scope, &t, name) {

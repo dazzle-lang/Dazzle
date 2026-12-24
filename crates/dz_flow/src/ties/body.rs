@@ -482,7 +482,7 @@ impl Origin {
         reach == Reach::All
             || self.broad
             || kill.steps.last() == Some(&Step::Storage)
-            || self.tie.steps[kill.steps.len()..].contains(&Step::Storage)
+            || self.tie.past(kill).contains(&Step::Storage)
     }
 
     /// A view that may be anywhere under `target`, and not at it: a call's result with no
@@ -4173,8 +4173,7 @@ impl Analysis<'_> {
                                         o.tie != o.target
                                             && bound.contains(&&o.target)
                                             && o.target.covers(place)
-                                            && !place.steps[o.target.steps.len()..]
-                                                .contains(&Step::Storage)
+                                            && !place.past(&o.target).contains(&Step::Storage)
                                     })
                                     .map(|o| o.tie.clone())
                                     // And named through `[*]`, `in xs[*]@text`: inside the
@@ -6552,7 +6551,7 @@ impl Analysis<'_> {
                             if !holds || referent.as_ref() == Some(from.peeled_refs()) {
                                 let mut viewed = origin.target.clone();
                                 match referent {
-                                    Some(_) => viewed.steps.extend_from_slice(rest),
+                                    Some(_) => viewed = viewed.followed_by(rest),
                                     None => viewed = Place::local(local),
                                 }
                                 found.push(viewed);
@@ -6572,6 +6571,21 @@ impl Analysis<'_> {
                     Ty::Array { elem, .. } => (**elem).clone(),
                     _ => break,
                 },
+                // Whichever field it is, what it views is some of what the struct does.
+                Step::Part(super::Index::Walked) => {
+                    if !self.table.placed_as_view(ty.peeled_refs()) {
+                        break;
+                    }
+                    let mut out = Vec::new();
+                    for origin in &held.views {
+                        let viewed = Place::local(origin.target.local);
+                        if viewed.local != place.local && depth < 8 {
+                            out.extend(self.viewed_through(&viewed, depth + 1));
+                            out.push(viewed);
+                        }
+                    }
+                    return out;
+                }
                 Step::Storage | Step::Part(_) => continue,
             };
         }
@@ -7792,8 +7806,15 @@ impl Analysis<'_> {
                 let value = self.expr(base);
                 let at = self.expr(index);
                 self.sink(index, &at, Refusal::Unfollowed("used as an index"));
-                let key = self.index_key(index);
-                let places = self.index_origins_at(base, &value, key, node.span);
+                let places = if matches!(self.body.expr(index).kind, hir::ExprKind::FieldIndex(_))
+                {
+                    let part = Step::Part(super::Index::Walked);
+                    let whole = self.targets(base, &value);
+                    whole.iter().map(|o| self.canonical(o.field(part.clone()))).collect()
+                } else {
+                    let key = self.index_key(index);
+                    self.index_origins_at(base, &value, key, node.span)
+                };
                 // A view read out of an array points where the array's do, not into it.
                 let mut views: Vec<Origin> = Vec::new();
                 for held in places.iter().filter_map(|o| self.kept_in(o)).flatten() {
@@ -8105,7 +8126,7 @@ impl Analysis<'_> {
                                 // payload, a short string's text), nor one that may be
                                 // anywhere under somewhere (T-0460).
                                 let own = |e: &Place, p: &Place| {
-                                    e.contains(p) && !p.steps[e.steps.len()..].contains(&Step::Storage)
+                                    e.contains(p) && !p.past(e).contains(&Step::Storage)
                                 };
                                 // A view anywhere under a place fits only when that place is
                                 // the one named and owns nothing, so anywhere in it is in its
@@ -8483,6 +8504,11 @@ impl Analysis<'_> {
             | hir::ExprKind::NoneOpt
             // `typeof<T>()`: an index into the compiler's static table (spec §13.1).
             | hir::ExprKind::Reflect { .. }
+            // `#for`'s condition, its field as an index, and the field's name, which is a
+            // literal (spec §13.6).
+            | hir::ExprKind::Fields { .. }
+            | hir::ExprKind::FieldIndex(_)
+            | hir::ExprKind::FieldName(_)
             // A function or method named as a value captures nothing, so it views nothing:
             // `xs.filter(standing)`'s result is in `xs` alone (spec §7.8, T-0448).
             | hir::ExprKind::FnItem { .. }
@@ -9421,6 +9447,7 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
                 Ty::Named { .. } => return false,
                 _ => return true,
             },
+            Step::Part(super::Index::Walked) => return table.placed_as_view(&ty),
             Step::Storage | Step::Part(_) => return false,
         };
     }

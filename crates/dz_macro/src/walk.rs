@@ -315,6 +315,16 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
             block(h, &mut f.body);
             h.close();
         }
+        StmtKind::FieldFor(f) => {
+            for b in &mut f.bounds {
+                h.type_path(b);
+            }
+            ty(h, &mut f.ty);
+            h.open();
+            h.binder(&mut f.name);
+            block(h, &mut f.body);
+            h.close();
+        }
         StmtKind::Defer(inner) => stmt(h, inner),
         StmtKind::Parallel(b) => block(h, b),
         StmtKind::Item(i) => item(h, i),

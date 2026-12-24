@@ -81,11 +81,16 @@ impl Body<'_, '_> {
         let mut sources = Vec::new();
         let mut scope = HashMap::new();
         for (name, local) in visible {
+            // Not a value, so there is nothing of it to capture.
+            if let Slot::Field(_) = local.slot {
+                scope.insert(name, local);
+                continue;
+            }
             let k = sources.len();
             let span = match local.slot {
                 Slot::Local(id) => Some(self.hir.local_span(id)),
                 Slot::Capture(k) => self.closure_frames.last().and_then(|f| f.sources[k].span),
-                Slot::SelfField { .. } => None,
+                Slot::SelfField { .. } | Slot::Field(_) => None,
             };
             let source =
                 CaptureSource { name: name.clone(), slot: local.slot, ty: local.ty.clone(), span };
@@ -191,7 +196,7 @@ impl Body<'_, '_> {
                 let local = match source.slot {
                     Slot::Local(id) => Some(Some(id)),
                     Slot::SelfField { .. } => Some(None),
-                    Slot::Capture(_) => None,
+                    Slot::Capture(_) | Slot::Field(_) => None,
                 };
                 if let Some(local) = local {
                     let name = source.name.clone();
@@ -211,6 +216,7 @@ impl Body<'_, '_> {
                     };
                     self.hir.expr(at, ty.clone(), kind).id
                 }
+                Slot::Field(_) => self.hir.expr(at, Ty::Error, hir::ExprKind::Error).id,
                 Slot::Capture(k) => {
                     if cap.written {
                         self.capture_written(k, at);

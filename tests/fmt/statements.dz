@@ -144,3 +144,11 @@ fn nested_declarations() {
 
     let a = helper()
 }
+
+fn fields<T>(x: &T) {
+    #for   f   in T :: fields { println!("{}",f.name()) }
+    #for f:Clone+Format in   T::fields {
+      let y:f::Type=x[ f ].clone()
+    }
+    #for f: ser::Write<T> in Map<K, V>::fields {}
+}

@@ -1495,6 +1495,31 @@ impl BodyPlacement {
         format!("{sites:?}\n{:?}\n{:?}\n{:?}", self.demoted, self.skipped, self.per_instance)
     }
 
+    /// This, for an instance whose `#for` loops are written out (spec §13.6): what was
+    /// decided of a call or a local in a loop's block, decided of each copy of it.
+    pub fn with_copies(&self, copies: &hir::unroll::Copies) -> BodyPlacement {
+        let mut out = self.clone();
+        for s in &self.sites {
+            for call in copies.of_expr(s.call) {
+                let mut s = Site { call, ..s.clone() };
+                match &mut s.decision {
+                    Decision::Region { block, .. } | Decision::Shared { block, .. } => {
+                        *block = copies.block_beside(call, *block)
+                    }
+                    Decision::Home { container: e, .. } | Decision::Arena { owner: e, .. } => {
+                        *e = copies.expr_beside(call, *e)
+                    }
+                    Decision::Result { .. } | Decision::Heap { .. } => {}
+                }
+                out.sites.push(s);
+            }
+        }
+        out.demoted.extend(self.demoted.iter().flat_map(|e| copies.of_expr(*e)));
+        out.skipped.extend(self.skipped.iter().flat_map(|l| copies.of_local(*l)));
+        out.per_instance.extend(self.per_instance.iter().flat_map(|l| copies.of_local(*l)));
+        out
+    }
+
     /// The blocks that declare a region, each once, in id order.
     pub fn region_blocks(&self) -> Vec<BlockId> {
         let mut blocks: Vec<BlockId> = self

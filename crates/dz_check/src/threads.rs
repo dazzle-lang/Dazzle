@@ -240,6 +240,9 @@ impl CountWalk<'_> {
             | ExprKind::EnumVariant { .. }
             | ExprKind::TypeQuery { .. }
             | ExprKind::Reflect { .. }
+            | ExprKind::Fields { .. }
+            | ExprKind::FieldIndex(_)
+            | ExprKind::FieldName(_)
             | ExprKind::DefaultArg(_)
             | ExprKind::Defaults
             | ExprKind::Break(_)

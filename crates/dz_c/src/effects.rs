@@ -89,6 +89,9 @@ pub(crate) fn expr_effects(body: &hir::Body, e: ExprId) -> bool {
         | K::Continue(_)
         | K::TypeQuery { .. }
         | K::Reflect { .. }
+        | K::Fields { .. }
+        | K::FieldIndex(_)
+        | K::FieldName(_)
         | K::DefaultArg(_) => false,
         K::Field { base, .. }
         | K::TupleIndex { base, .. }

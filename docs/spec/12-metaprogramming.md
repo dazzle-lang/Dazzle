@@ -755,5 +755,5 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
 What that gives up is a macro asking questions of a type: a macro cannot be handed `T` and
 iterate `T::fields`. A macro that generates code for each field, such as serialization or an
 editor's inspector, takes the declaration itself and reads its fields from the tokens
-(§13.4). Iterating the fields of a type parameter is a compile-time loop over an
-instantiation, not a macro, and is deferred. (D-0074)
+(§13.4). Code generic over a type it does not declare goes over its fields with a `#for` that
+is not a macro, written out once the type is known (§13.6). (D-0074)

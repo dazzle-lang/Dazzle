@@ -795,6 +795,8 @@ pub enum StmtKind {
     Expr(Expr),
     While(WhileStmt),
     For(ForStmt),
+    /// `#for f: Bound in T::fields { … }` (spec §13.6).
+    FieldFor(FieldForStmt),
     Defer(Box<Stmt>),
     /// `parallel { f(…) g(…) }`: calls that run at the same time (spec §22.3, D-0118). The
     /// parser takes any statements; the checker holds each to one call.
@@ -940,6 +942,24 @@ pub struct ForStmt {
     /// `for entity, btn, state in query` binds one name per part of a tuple element.
     pub bindings: Vec<ForBinding>,
     pub iter: Expr,
+    pub body: Block,
+}
+
+/// `#for f: Serialize in Self::fields { … }`: its body once for each field of a type, written
+/// out at compile time (spec §13.6, D-0197).
+#[derive(Clone, Debug)]
+pub struct FieldForStmt {
+    pub span: Span,
+    /// `#for`, where an error about the loop as a whole points.
+    pub keyword: Span,
+    /// What the body calls the field.
+    pub name: Ident,
+    /// What every field's type must implement, and so what the body may do with one.
+    pub bounds: Vec<Path>,
+    /// The type before `::fields`.
+    pub ty: Type,
+    /// `fields`, or a stand-in at what was written there instead.
+    pub fields: Span,
     pub body: Block,
 }
 

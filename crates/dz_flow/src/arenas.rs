@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 use dz_hir::{self as hir, Body, BodyOwner, Callee, ExprId, Hir, LocalId};
-use dz_resolve::{Resolution, SymbolId};
+use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 /// The fields that keep an owner arena, by the struct that owns them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -106,6 +106,27 @@ pub fn owner_arenas(hir: &Hir, table: &TypeTable, res: &Resolution) -> OwnerAren
     }
     if candidates.is_empty() {
         return OwnerArenas::default();
+    }
+
+    // A `#for` reaches every field of the type it goes over, with no field named (§13.6):
+    // `T::fields` of a type parameter only the visible ones, which no candidate is.
+    let mut walked: Vec<SymbolId> = Vec::new();
+    for (_, body) in hir.bodies_and_closures() {
+        for e in &body.exprs {
+            let hir::ExprKind::Fields { over: Ty::Named { sym, .. }, .. } = &e.kind else {
+                continue;
+            };
+            if res.symbol(*sym).kind == SymbolKind::Trait {
+                let of = table.impls().iter().filter(|i| i.trait_ref.trait_sym == *sym);
+                walked
+                    .extend(of.filter_map(|i| i.self_ty.named()).flat_map(|s| table.with_bases(s)));
+            } else {
+                walked.extend(table.with_bases(*sym));
+            }
+        }
+    }
+    for ((sym, _), c) in candidates.iter_mut() {
+        c.ok &= !walked.contains(sym);
     }
 
     for (_, body) in hir.bodies() {

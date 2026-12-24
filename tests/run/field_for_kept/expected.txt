@@ -1,0 +1,8 @@
+default: 10 the text of number 10, long enough for the heap
+default: 12 the text of number 12, long enough for the heap
+generic: 20 the text of number 20, long enough for the heap
+generic: 22 the text of number 22, long enough for the heap
+named: 30 the text of number 30, long enough for the heap
+named: 32 the text of number 32, long enough for the heap
+swapped: 40 the text of number 40, long enough for the heap
+swapped: 41 the text of number 41, long enough for the heap

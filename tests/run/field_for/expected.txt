@@ -1,0 +1,8 @@
+{m_name=ada;m_at={x=1;y=2;};m_scores=34;m_admin=true;}
+{m_name=;m_at={x=0;y=0;};m_scores=;m_admin=false;}
+{id=7;radius=9;}{first=5;second={x=6;y=7;};}{}
+first is 1
+second is false
+2
+7
+true false

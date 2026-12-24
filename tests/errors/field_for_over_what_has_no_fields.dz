@@ -1,0 +1,14 @@
+// expect: DZ0932, DZ0932
+// `#for` goes over a struct's fields: an enum, a union, a tuple and a number have none (spec §13.6).
+
+enum Color {
+    Red
+    Green
+}
+
+fn main() {
+    #for _f in Color::fields {
+    }
+    #for _f in i32::fields {
+    }
+}

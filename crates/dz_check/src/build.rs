@@ -515,6 +515,7 @@ impl BodyBuilder {
             closures: self.closures,
             captures: self.captures,
             closure_kills: self.closure_kills,
+            copies: Default::default(),
         }
     }
 }

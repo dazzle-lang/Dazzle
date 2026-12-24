@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use dz_check::TypeTable;
-use dz_hir::{ArgLabel, Arm, Body, BodyOwner, ExprId, ExprKind, Hir, LocalId};
+use dz_hir::{ArgLabel, Arm, Body, BodyOwner, ExprId, ExprKind, Hir, LocalId, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{FileId, Span};
 
@@ -39,6 +39,10 @@ impl<T: Copy> Around<T> {
         }
         fill(&items, &mut reach);
         Around { items, reach }
+    }
+
+    pub(super) fn items(&self) -> impl Iterator<Item = T> + '_ {
+        self.items.iter().map(|(_, _, t)| *t)
     }
 
     /// Every item whose span holds `offset`, its end included, in the order they were given.
@@ -146,6 +150,8 @@ pub(super) struct BodyIndex<'a> {
     pub(super) heads: Around<&'a Body>,
     /// The structs with a `ties` clause.
     pub(super) tied: Vec<SymbolId>,
+    /// Each `#for`, by its block, with the condition that says what it goes over (spec §13.6).
+    pub(super) field_loops: Around<(&'a Body, ExprId)>,
 }
 
 impl<'a> BodyIndex<'a> {
@@ -200,7 +206,15 @@ impl<'a> BodyIndex<'a> {
             let sig = table.and_then(|t| t.struct_sig(*s));
             sig.is_some_and(|s| s.ties.iter().chain(&s.keyed_tie).next().is_some())
         });
+        let field_loops = all().flat_map(|b| {
+            b.stmts.iter().filter_map(move |s| {
+                let StmtKind::While { cond, body, .. } = &s.kind else { return None };
+                let ExprKind::Fields { .. } = b.expr(*cond).kind else { return None };
+                Some((b.block(*body).span, (b, *cond)))
+            })
+        });
         BodyIndex {
+            field_loops: Around::new(field_loops),
             exprs: Around::new(exprs),
             locals: Around::new(locals),
             labels,

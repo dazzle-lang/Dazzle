@@ -153,3 +153,18 @@ fn nested_declarations() {
 
     let a = helper()
 }
+
+trait Walk {
+    fn walk(&mut self) {
+        #for f: Walk + Clone in Self::fields {
+            self[f].walk()
+            let kept: f::Type = self[f].clone()
+        }
+    }
+}
+
+fn over_a_type() {
+    #for f in shapes::Pair<i32, f32>::fields {
+        println!("{}", f.name())
+    }
+}

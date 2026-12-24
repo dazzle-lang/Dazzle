@@ -1,0 +1,125 @@
+// `#for` hands each field to something that keeps it out of sight (T-0029 with T-0997).
+struct Loud {
+    pub id:   i32
+    pub text: String
+}
+
+fn mk(id: i32) -> Loud {
+    return Loud{ id: id, text: format!("the text of number {}, long enough for the heap", id) }
+}
+
+static SHELF: Mutex<List<Loud>> = Mutex<List<Loud>>(List<Loud>())
+
+fn shelve(a: Loud) {
+    let mut held = SHELF.lock()
+    held.get_mut().push(a)
+}
+
+fn show(name: &str) {
+    {
+        let _other = mk(-1)
+        let _another = mk(-2)
+        let _third = mk(-3)
+    }
+    let mut held = SHELF.lock()
+    let xs = held.get_mut()
+    for &x in xs {
+        println!("{}: {} {}", name, x.id, x.text)
+    }
+    xs.clear()
+}
+
+trait Leave {
+    fn leave(&mut self) kills self
+}
+
+impl Leave for Loud {
+    fn leave(&mut self) kills self {
+        shelve(replace(&mut self, mk(90)))
+    }
+}
+
+impl Leave for List<Loud> {
+    fn leave(&mut self) kills self {
+        if let a = self.pop() {
+            shelve(a)
+        }
+    }
+}
+
+struct Pair {
+    pub a:  Loud
+    pub xs: List<Loud>
+}
+
+trait LeaveAll {
+    fn leave_all(&mut self) kills self {
+        #for f: Leave in Self::fields {
+            self[f].leave()
+        }
+    }
+}
+
+impl LeaveAll for Pair {}
+
+fn leave_each<T>(t: &mut T) kills t {
+    #for f: Leave in T::fields {
+        t[f].leave()
+    }
+}
+
+fn keep_swapped<T>(t: &mut T, from: &T) kills t {
+    #for f: Leave + Clone in T::fields {
+        let mut old = replace(&mut t[f], from[f].clone())
+        old.leave()
+    }
+}
+
+struct Two {
+    pub a: Loud
+    pub b: Loud
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Loud) {
+        id = other.id + 100
+        text = other.text.clone()
+    }
+}
+
+fn named(p: &mut Pair) kills p {
+    #for f: Leave in Pair::fields {
+        p[f].leave()
+    }
+}
+
+fn pair(n: i32) -> Pair {
+    let mut xs = List<Loud>()
+    xs.push(mk(n + 1))
+    xs.push(mk(n + 2))
+    return Pair{ a: mk(n), xs: xs }
+}
+
+fn main() {
+    {
+        let mut p = pair(10)
+        p.leave_all()
+    }
+    show("default")
+    {
+        let mut p = pair(20)
+        leave_each(&mut p)
+    }
+    show("generic")
+    {
+        let mut p = pair(30)
+        named(&mut p)
+    }
+    show("named")
+    {
+        let mut t = Two{ a: mk(40), b: mk(41) }
+        let u = Two{ a: mk(42), b: mk(43) }
+        keep_swapped(&mut t, &u)
+    }
+    show("swapped")
+}

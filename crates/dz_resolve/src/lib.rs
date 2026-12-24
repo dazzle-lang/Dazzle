@@ -577,8 +577,8 @@ pub const STD_BUILTIN_FNS: &[&str] =
 /// The compile-time queries every type answers through `::` (spec §5.5), so resolution can
 /// accept `T::size` and `Vec3::is_copyable` without mistaking them for members.
 /// `dz_hir::TypeQuery::from_name` is the authority on what each one means, and a test there
-/// keeps the two lists in step. `T::fields` is absent: it is a compile-time sequence for
-/// macros and reflection, which are M10 and M11.
+/// keeps the two lists in step. `T::fields` is absent: it is no value, and is written only
+/// after a `#for`'s `in` (spec §13.6), which the parser reads itself.
 pub const TYPE_QUERIES: &[&str] = &[
     "size",
     "align",

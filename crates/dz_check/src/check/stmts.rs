@@ -511,6 +511,7 @@ impl Body<'_, '_> {
                 hir::StmtKind::While { cond: c.id, body, label, forever: w.is_loop && !left }
             }
             StmtKind::For(f) => self.for_stmt(f),
+            StmtKind::FieldFor(f) => self.field_for(f),
             StmtKind::Defer(inner) => {
                 let outer = self.deferred.replace(self.loops.len());
                 let inner = self.stmt(inner);
@@ -544,6 +545,7 @@ impl Body<'_, '_> {
             continues: false,
             left: false,
             parallel: false,
+            fields: false,
         });
         let body = check(self);
         let frame = self.loops.pop().expect("pushed above");
@@ -593,6 +595,27 @@ impl Body<'_, '_> {
                 format!("`{word}` outside a loop"),
                 "not inside a `for` or `while`",
                 format!("`{word}` leaves or restarts the loop it is written in (spec §10.2)"),
+            );
+            return None;
+        }
+        if label.is_none() && self.loops.last().is_some_and(|f| f.fields) {
+            let around = self.loops.iter().any(|f| !f.fields);
+            self.cx.error_help(
+                codes::JUMP_IN_FIELD_LOOP,
+                span,
+                format!("`{word}` has no loop to act on in a `#for`"),
+                "each field's copy of this block runs once",
+                if around {
+                    format!(
+                        "a `#for` is written out as one block per field, so skip what is left of \
+                         one with an `if`; for the loop around the `#for`, label it and write \
+                         `{word} name` (spec §13.6)"
+                    )
+                } else {
+                    "a `#for` is written out as one block per field, so skip what is left of one \
+                     with an `if` (spec §13.6)"
+                        .to_owned()
+                },
             );
             return None;
         }

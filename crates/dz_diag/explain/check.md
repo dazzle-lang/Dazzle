@@ -2984,3 +2984,229 @@ fn main() {
     work(-1) or ignore
 }
 ```
+
+## DZ0932
+
+`#for f in T::fields` writes its block once for each field of a struct (spec §13.6). An enum, a
+union, a tuple, a number, a reference and a C union have no fields of the kind it goes over, and
+neither has an imported struct whose fields C++ keeps to itself. Where the type is a parameter, or
+the `Self` of a trait, what it is is known only where the function or the `impl` gives it, so the
+error says which one did.
+
+```dz
+enum Color {
+    Red
+    Green
+}
+
+fn main() {
+    #for f in Color::fields {
+        println!("{}", f.name())
+    }
+}
+```
+
+```dz
+struct Color {
+    pub red: f32
+    pub green: f32
+}
+
+fn main() {
+    #for f in Color::fields {
+        println!("{}", f.name())
+    }
+}
+```
+
+## DZ0933
+
+The field a `#for` goes over is a name the compiler replaces, not a value (spec §13.6). Three things
+are written with it: `x[f]` is that field of `x`, where `x` is of the type the loop goes over;
+`f.name()` is its name, a `&str`; and `f::Type` is its type.
+
+```dz
+struct Size {
+    pub w: i32
+    pub h: i32
+}
+
+fn main() {
+    #for f in Size::fields {
+        println!("{}", f)
+    }
+}
+```
+
+```dz
+struct Size {
+    pub w: i32
+    pub h: i32
+}
+
+fn main() {
+    let s = Size{ w: 1, h: 2 }
+    #for f: Format in Size::fields {
+        println!("{} is {}", f.name(), s[f])
+    }
+}
+```
+
+## DZ0934
+
+A `#for` is written out as one block for each field, one after the other, so there is no loop for a
+`break` or a `continue` in it to act on (spec §13.6). Skip the rest of a block with an `if`. A
+`return` leaves the function as anywhere, a loop inside the block has its own `break`, and a label
+reaches a loop around the `#for`.
+
+```dz
+struct Size {
+    pub w: i32
+    pub h: i32
+}
+
+fn main() {
+    #for f in Size::fields {
+        if f.name() == "h" {
+            continue
+        }
+        println!("{}", f.name())
+    }
+}
+```
+
+```dz
+struct Size {
+    pub w: i32
+    pub h: i32
+}
+
+fn main() {
+    #for f in Size::fields {
+        if f.name() != "h" {
+            println!("{}", f.name())
+        }
+    }
+}
+```
+
+## DZ0935
+
+`#for f: Show in T::fields` says that every field's type implements `Show`, which is what lets its
+block call `x[f].show()` whatever the field is (spec §13.6). The block is checked once against that,
+and each field is checked where `T` is known: this is a field that does not have it. Implement the
+trait for the field's type, or write the function or the `impl` for that struct by hand.
+
+```dz
+trait Show {
+    fn show(&self) {
+        #for f: Show in Self::fields {
+            self[f].show()
+        }
+    }
+}
+
+impl Show for i32 {
+    fn show(&self) {
+        println!("{}", self)
+    }
+}
+
+struct Unit {
+    pub hp: i32
+    pub alive: bool
+}
+
+impl Show for Unit {}
+
+fn main() {
+    Unit{ hp: 3, alive: true }.show()
+}
+```
+
+```dz
+trait Show {
+    fn show(&self) {
+        #for f: Show in Self::fields {
+            self[f].show()
+        }
+    }
+}
+
+impl Show for i32 {
+    fn show(&self) {
+        println!("{}", self)
+    }
+}
+
+impl Show for bool {
+    fn show(&self) {
+        println!("{}", self)
+    }
+}
+
+struct Unit {
+    pub hp: i32
+    pub alive: bool
+}
+
+impl Show for Unit {}
+
+fn main() {
+    Unit{ hp: 3, alive: true }.show()
+}
+```
+
+## DZ0936
+
+A `#for` goes over every field of a type, and its code may name only what code written in its place
+could (spec §4, §13.6). A field it cannot name is an error and is not skipped: a field quietly left
+out of a saved file is found much later. A trait's default method stands in the `impl` that takes it,
+so an `impl` in the struct's own module goes over the private fields too, which is the usual answer;
+a function anyone calls sees only what is `pub`.
+
+```dz
+struct Account {
+    id: i32
+    pub name: i32
+
+    pub Account(id: i32) {
+        self.id = id
+    }
+}
+
+fn names<T>(_x: &T) {
+    #for f in T::fields {
+        println!("{}", f.name())
+    }
+}
+
+fn main() {
+    names(&Account(7))
+}
+```
+
+```dz
+trait Names {
+    fn names(&self) {
+        #for f in Self::fields {
+            println!("{}", f.name())
+        }
+    }
+}
+
+struct Account {
+    id: i32
+    pub name: i32
+
+    pub Account(id: i32) {
+        self.id = id
+    }
+}
+
+impl Names for Account {}
+
+fn main() {
+    Account(7).names()
+}
+```

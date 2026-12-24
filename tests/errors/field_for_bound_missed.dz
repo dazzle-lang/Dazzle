@@ -1,0 +1,43 @@
+// expect: DZ0935, DZ0935
+// The loop's bound is asked of each field where the type is known, and the error is at the bound
+// as written, once for each instance that misses it (spec §13.6).
+
+trait Show {
+    fn show(&self) -> i32 {
+        let mut n = 0
+        #for f: Show in Self::fields {
+            n += self[f].show()
+        }
+        return n
+    }
+}
+
+impl Show for i32 {
+    fn show(&self) -> i32 {
+        return self
+    }
+}
+
+struct Plain {
+    pub a: i32
+    pub b: f32
+}
+
+impl Show for Plain {
+}
+
+struct Held {
+    pub b: bool
+}
+
+fn walk<T>(x: &T) -> i32 {
+    let mut n = 0
+    #for f: Show in T::fields {
+        n += x[f].show()
+    }
+    return n
+}
+
+fn main() {
+    println!("{}", walk(&Held{ b: true }))
+}

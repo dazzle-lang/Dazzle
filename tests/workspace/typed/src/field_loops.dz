@@ -1,0 +1,109 @@
+// `#for` over a type's fields (spec §13.6): the block is checked once, for any field, with what the
+// loop's bound says of its type. Everything here must type-check.
+
+pub trait Measure<U> {
+    fn measure(&self, by: U) -> U in by@home {
+        let mut out = by
+        #for f: Measure<U> in Self::fields {
+            out = self[f].measure(out)
+        }
+        return out
+    }
+
+    fn zero(&mut self) {
+        #for f: Measure<U> in Self::fields {
+            self[f].zero()
+        }
+    }
+}
+
+impl Measure<i32> for i32 {
+    fn measure(&self, by: i32) -> i32 {
+        return self + by
+    }
+    fn zero(&mut self) {
+        self = 0
+    }
+}
+
+pub struct Base {
+    protected id: i32
+}
+
+pub struct Wide : Base {
+    m_width:    i32
+    pub height: i32
+
+    // A type's own fields, private ones and its base's among them.
+    pub fn own_names(&self) -> usize {
+        let mut n: usize = 0
+        #for f in Self::fields {
+            n += f.name().len()
+        }
+        return n
+    }
+}
+
+impl Measure<i32> for Wide {
+}
+
+pub struct Open {
+    pub first:  i32
+    pub second: i32
+}
+
+pub trait Holds {
+    type Item: Clone
+    fn held(&self) -> Item in self@home
+}
+
+// Several bounds, the field's type and one of its own named, a `&mut`, and a value of the type
+// the loop goes over that is not the receiver.
+pub fn copy_fields<T>(to: &mut T, from: &T) kills to {
+    #for f: Clone + Format in T::fields {
+        let place: &mut f::Type = &mut to[f]
+        place = from[f].clone()
+        println!("{}: {}, {} bytes", f.name(), to[f], sizeof(f::Type))
+    }
+}
+
+pub fn items<T>(x: &T) -> usize {
+    let mut n: usize = 0
+    #for f: Holds in T::fields {
+        let item: f::Type::Item = x[f].held()
+        let _again = item.clone()
+        n += sizeof(f::Type::Item)
+    }
+    return n
+}
+
+// One inside another, a loop inside, a label around, and a `return` through all of them.
+pub fn pairs<A, B>(rounds: i32) -> i32 {
+    let mut n = 0
+    outer: for i in 0..rounds {
+        #for a in A::fields {
+            #for b in B::fields {
+                for j in 0..3 {
+                    if j == i {
+                        break
+                    }
+                    n += 1
+                }
+                if a.name() == b.name() {
+                    continue outer
+                }
+                if n > 100 {
+                    return n
+                }
+            }
+        }
+    }
+    return n
+}
+
+pub fn used() -> i32 {
+    let mut w = Wide{ height: 2 }
+    let v = Wide{ height: 3 }
+    w.zero()
+    return w.measure(1) + v.measure(2) + pairs<Open, Open>(2) + w.own_names() as i32
+}

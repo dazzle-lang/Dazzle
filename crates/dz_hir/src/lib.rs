@@ -29,6 +29,7 @@ use dz_span::{FileId, Span};
 
 pub mod dump;
 pub mod ty;
+pub mod unroll;
 pub mod walk;
 
 /// Re-exported so consumers of the HIR do not have to depend on `dz_ast` for the
@@ -107,6 +108,17 @@ impl Hir {
     /// body it is written in (spec §7.8).
     pub fn bodies_and_closures(&self) -> impl Iterator<Item = (BodyId, &Body)> {
         self.bodies().flat_map(|(id, b)| b.with_closures().into_iter().map(move |c| (id, c)))
+    }
+
+    /// These bodies with each of `new` in place of the one it has the owner of.
+    pub fn with<'b>(&self, new: impl Iterator<Item = &'b Body>) -> Hir {
+        let mut out = self.clone();
+        for b in new {
+            if let Some(id) = out.index.get(&b.owner) {
+                out.bodies[id.index()] = std::rc::Rc::new(b.clone());
+            }
+        }
+        out
     }
 
     /// Drop the body pushed last: a body checked again replaces it (T-0475).
@@ -274,6 +286,9 @@ pub struct Body {
     /// is the most it may kill through its own parameters (spec §7.8); and the names that
     /// type gives them, which the clause's paths are rooted at.
     pub closure_kills: Option<ty::FnKills>,
+    /// In a body copied for an instance, what the copies of a `#for`'s block were made from
+    /// (spec §13.6). Empty in what the checker builds.
+    pub copies: unroll::Copies,
 }
 
 /// A parameter's name where an argument is passed by it.
@@ -881,6 +896,23 @@ pub enum ExprKind {
         ty: Ty,
         open: bool,
     },
+    /// The condition of the [`StmtKind::While`] that `#for f: bounds in over::fields { … }` is
+    /// (spec §13.6): whether `over` has another field. `field` is `f::Type`. Checked once, as
+    /// the body is; [`unroll::unroll`] makes the loop one block per field in a copy where
+    /// `over` is known, so nothing after monomorphization meets one, nor either node below.
+    Fields {
+        over: Ty,
+        field: ty::Param,
+        bounds: Vec<ty::TraitRef>,
+        /// Where `f` is declared.
+        name: Span,
+    },
+    /// `f` in `x[f]`: the index of an [`ExprKind::Index`] whose base is the struct, by the id of
+    /// `f::Type`. Which field it is is not known, as an element's index is not, so every pass
+    /// that asks what `x[f]` may be reads it as an element.
+    FieldIndex(u32),
+    /// `f.name()`, likewise.
+    FieldName(u32),
 
     /// `println`, `sizeof`, `panic`, … — temporary builtins that become stdlib functions
     /// at M12. Kept as a node of their own so that when they do, only this variant and its
@@ -947,6 +979,12 @@ fn map_node_types(e: &mut Expr, s: &dyn Fn(&Ty) -> Ty) {
     e.ty = s(&e.ty);
     match &mut e.kind {
         ExprKind::Expand { types, .. } => *types = s(types),
+        ExprKind::Fields { over, bounds, .. } => {
+            *over = s(over);
+            for t in bounds.iter_mut().flat_map(|b| b.args.iter_mut()) {
+                *t = s(t);
+            }
+        }
         ExprKind::TypeQuery { ty: queried, .. } | ExprKind::Reflect { ty: queried, .. } => {
             *queried = s(queried)
         }
@@ -1121,6 +1159,9 @@ pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> O
         | K::EnumVariant { .. }
         | K::TypeQuery { .. }
         | K::Reflect { .. }
+        | K::Fields { .. }
+        | K::FieldIndex(_)
+        | K::FieldName(_)
         | K::DefaultArg(_)
         | K::Defaults => kind.clone(),
         K::Field { base, index } => K::Field { base: f(*base), index: *index },

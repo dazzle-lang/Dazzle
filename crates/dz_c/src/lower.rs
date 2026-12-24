@@ -15,6 +15,7 @@
 //! moved-from value is reset to zero, which every drop treats as empty, so a drop runs
 //! whatever happened before it and no flags are needed.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -282,7 +283,7 @@ struct Lower<'g, 'a> {
     returned_local: Option<String>,
     /// Where this body's allocating calls are placed (spec §14.6), and the blocks that hold
     /// a region for them.
-    placement: Option<&'a dz_flow::placement::BodyPlacement>,
+    placement: Option<Cow<'a, dz_flow::placement::BodyPlacement>>,
     regions: Vec<BlockId>,
     /// The blocks that declare a shared region (T-0521).
     shared: Vec<BlockId>,
@@ -462,7 +463,14 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .map(|f| f.path().display().to_string().replace('\\', "/"))
         .unwrap_or_default();
     let location_file = g.location_path(body.file);
-    let placement = g.placements.and_then(|p| p.body(&body.owner));
+    // Placed as it was checked, before its `#for` loops were written out (spec §13.6).
+    let placement = g.placements.and_then(|p| p.body(body.checked_as()));
+    let placement = placement.map(|p| match body.copies.is_empty() {
+        true => Cow::Borrowed(p),
+        false => Cow::Owned(p.with_copies(&body.copies)),
+    });
+    let (regions, shared) =
+        placement.as_ref().map(|p| (p.region_blocks(), p.shared_blocks())).unwrap_or_default();
     let unguarded = dz_flow::ties::unguarded(body, g.table, g.res);
     let mut l = Lower {
         g,
@@ -482,10 +490,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         call_expr: None,
         returned_local: None,
         placement,
-        regions: placement
-            .map(dz_flow::placement::BodyPlacement::region_blocks)
-            .unwrap_or_default(),
-        shared: placement.map(dz_flow::placement::BodyPlacement::shared_blocks).unwrap_or_default(),
+        regions,
+        shared,
         unsafe_depth: 0,
         temp: 0,
         ret_c: String::new(),
@@ -1881,6 +1887,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Where a call placed anywhere but the heap has its placement, and where that is.
+    fn placed(&self, call: ExprId) -> Option<(usize, dz_flow::placement::Placed)> {
+        self.placement.as_ref()?.placed(call)
+    }
+
     /// What the call being lowered passes for its result placement.
     fn result_arg(&mut self) -> Expr {
         match self.call_expr {
@@ -1903,7 +1914,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Placement in a container's home or an owner's arena is not built yet: the heap.
     fn call_placement(&mut self, call: ExprId) -> Expr {
         use dz_flow::placement::Placed;
-        let placed = self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p);
+        let placed = self.placed(call).map(|(_, p)| p);
         match placed {
             Some(Placed::Region(block)) if self.regions.contains(&block) => {
                 let Some(sym) = self.g.res.lookup(self.g.res.prelude, "ScopeArena") else {
@@ -2034,7 +2045,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// in the region, which frees it all at once. In a generic body that is decided for the
     /// instance, whose types are concrete (T-0147).
     fn skips_drop(&self, l: LocalId) -> bool {
-        let Some(p) = self.placement else { return false };
+        let Some(p) = &self.placement else { return false };
         p.skips_drop(l)
             || (p.skips_drop_per_instance(l)
                 && dz_flow::release::instance_skips_drop(
@@ -2526,7 +2537,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return self.g.default_value(ty);
             }
             // Its parts are built in the placement chosen for the whole.
-            let placed = self.placement.and_then(|p| p.placed(e)).is_some();
+            let placed = self.placed(e).is_some();
             let at = placed.then(|| {
                 let p = self.call_placement(e);
                 if p.is_simple() { p } else { self.temp_of(&self.g.allocator_ptr(), p) }.text()
@@ -4730,6 +4741,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             // it on drops it first, unless the region the call was placed in frees it whole.
             let freed = self
                 .placement
+                .as_ref()
                 .and_then(|p| p.region_for(operand))
                 .is_some_and(|(_, b)| self.regions.contains(&b));
             let rehome = self.error_elsewhere(operand);
@@ -4787,7 +4799,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // As above: a call through a function value gives its error with its result, and that one
         // owns its message as well (T-0951).
         let freed = names_place(self.body, operand)
-            || (self.placement)
+            || (self.placement.as_deref())
                 .and_then(|p| p.region_for(operand))
                 .is_some_and(|(_, b)| self.regions.contains(&b));
         let bad = self.nested(|l| {
@@ -4853,7 +4865,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// it.
     fn placed_here(&self, call: ExprId) -> bool {
         use dz_flow::placement::Placed;
-        match self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p) {
+        match self.placed(call).map(|(_, p)| p) {
             Some(Placed::Region(b)) => self.regions.contains(&b),
             Some(Placed::Shared(b)) => self.shared.contains(&b),
             Some(Placed::Home(_) | Placed::Arena { .. }) => true,
@@ -4870,7 +4882,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// no result placement, a closure's: its caller keeps what it returns on the heap.
     fn error_elsewhere(&self, call: ExprId) -> bool {
         use dz_flow::placement::Placed;
-        match self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p) {
+        match self.placed(call).map(|(_, p)| p) {
             Some(Placed::Result) => false,
             Some(_) => self.placed_here(call),
             None => self.g.placements.is_some() && self.g.takes_result(&self.body.owner),
@@ -5677,7 +5689,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.body.is_clone(e) {
             let ty = self.ty(e).clone();
             // A copy the compiler placed is built where it was placed (T-0140).
-            let placed = self.placement.and_then(|p| p.placed(e)).is_some();
+            let placed = self.placed(e).is_some();
             if let Some(glue) = self.g.placed_copy_glue(&ty).filter(|_| placed) {
                 let v = self.expr_value(e);
                 let p = self.unowned(e, v);
@@ -5759,6 +5771,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let ty = ex.ty.clone();
         match &ex.kind {
             ExprKind::Error => self.unsupported("an expression the checker refused"),
+            ExprKind::Fields { .. } | ExprKind::FieldIndex(_) | ExprKind::FieldName(_) => {
+                self.unsupported("a `#for` no instance wrote out")
+            }
             ExprKind::Closure { index, env } => self.closure(*index, env),
             ExprKind::Int(v) => int_literal(*v, &ty),
             ExprKind::Float(v) => float_literal(*v, &ty),
@@ -7142,7 +7157,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let foreign = self.g.foreign_c_name(sym).is_some() || self.g.wrapped(sym).is_some();
         // Where the defaults it leaves out are built, when the literal is a placed site: once,
         // before any of them.
-        let placed = at.filter(|e| self.placement.and_then(|p| p.placed(*e)).is_some());
+        let placed = at.filter(|e| self.placed(*e).is_some());
         let place = match placed {
             Some(e) => {
                 let p = self.call_placement(e);
