@@ -1,0 +1,6 @@
+[module]
+name    = "array_for_moves_on"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

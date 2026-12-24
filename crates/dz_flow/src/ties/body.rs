@@ -7346,6 +7346,9 @@ impl Analysis<'_> {
                 // A container no place holds, `for &s in make()`, which owns its elements and
                 // is dropped when the loop ends (spec §6.5).
                 let mut temporary = false;
+                // The regions, or the homes, of what the loop takes its elements out of: each
+                // is where the array was (T-1068).
+                let mut taken = Vec::new();
                 let (element, iterator) = match walked {
                     Some(container) => {
                         let mut value = self.expr(container);
@@ -7374,6 +7377,7 @@ impl Analysis<'_> {
                         let outer = std::mem::replace(&mut self.own_block, true);
                         let value = self.expr(subject);
                         self.own_block = outer;
+                        taken = value.all_owned();
                         // `for &mut h in rows` over an array lends its own elements, which
                         // are written there, not what they view.
                         let lent = matches!(self.body.ty(subject), Ty::Array { .. })
@@ -7474,7 +7478,8 @@ impl Analysis<'_> {
                         // A view struct or a `view T` element is in the same memory as a
                         // reference to one would be (D-0093).
                         let ty = &self.body.local(local).ty;
-                        let value = if temporary && (super::points(ty) || self.holds_views(ty)) {
+                        let mut value = if temporary && (super::points(ty) || self.holds_views(ty))
+                        {
                             // Into the temporary, which nothing else names: the binding stands
                             // for it, so a view of it kept past the pass, returned say, is one
                             // of a local that dies (spec §6.5).
@@ -7500,6 +7505,9 @@ impl Analysis<'_> {
                         } else {
                             Value::default()
                         };
+                        if crate::storing::owns(self.table, ty) {
+                            value.owned = taken.clone();
+                        }
                         (local, value)
                     })
                     .collect::<Vec<_>>();

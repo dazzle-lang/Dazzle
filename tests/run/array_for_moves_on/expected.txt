@@ -1,0 +1,10 @@
+whole: the text of number 2, long enough for the heap
+replaced: the text of number 3, long enough for the heap
+parts: the text of number 6, long enough for the heap
+a_field: the text of number 8, long enough for the heap
+nested: the text of number 10, long enough for the heap
+nested: the text of number 9, long enough for the heap
+through_a_clause: the text of number 15, long enough for the heap
+through_a_clause: the text of number 16, long enough for the heap
+kept_around: the text of number 12, long enough for the heap
+stays: the text of number 14, long enough for the heap

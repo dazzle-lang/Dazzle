@@ -2,6 +2,23 @@
 source: crates/dz_flow/tests/placement.rs
 expression: out
 ---
+tests/run/array_for_moves_on
+  src/main.dz:10:57 List<String>  heap: a static's value
+  src/main.dz:22:32 mk  heap: passed to `shelve` (line 25)
+  src/main.dz:22:39 mk  heap: passed to `shelve` (line 25)
+  src/main.dz:30:32 mk  heap: passed to `shelve` (line 33)
+  src/main.dz:30:39 mk  heap: passed to `shelve` (line 33)
+  src/main.dz:31:47 String  heap: passed to `replace`
+  src/main.dz:38:32 mk  heap: passed to `shelve` (line 42)
+  src/main.dz:38:39 mk  heap: passed to `shelve` (line 42)
+  src/main.dz:48:32 mk  heap: passed to `shelve` (line 51)
+  src/main.dz:48:39 mk  heap: passed to `shelve` (line 51)
+  src/main.dz:56:32 mk  heap: passed to `shelve` (line 60)
+  src/main.dz:56:39 mk  heap: passed to `shelve` (line 60)
+  src/main.dz:68:36 mk  heap: stored in `kept` (line 71)
+  src/main.dz:68:44 mk  heap: stored in `kept` (line 71)
+  src/main.dz:94:35 mk  heap: passed to `first_or_shelved`
+  src/main.dz:94:43 mk  heap: passed to `first_or_shelved`
 tests/run/base_assigned
   src/main.dz:90:22 String  heap: assigned to `n`, which is not a local of this body nor a field of one
 tests/run/binary_heap
@@ -40,16 +57,12 @@ tests/run/consumed_tuples
   src/main.dz:94:16 note  heap: consumed by a `for` (line 96)
   src/main.dz:94:30 note  heap: consumed by a `for` (line 96)
   src/main.dz:112:18 String  heap: assigned to `a.name` on every pass of a loop
-  src/main.dz:125:28 note  heap: passed to `given`
-  src/main.dz:125:37 note  heap: passed to `given`
-  src/main.dz:125:48 note  heap: passed to `given`
-  src/main.dz:125:57 note  heap: passed to `given`
 tests/run/default_bodies
   src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
   src/main.dz:160:40 String  heap: returned
   src/main.dz:197:36 String  heap: not inside the body's blocks
-  src/main.dz:230:47 String  heap: passed to `x.repeat`
-  src/main.dz:234:44 String  heap: passed to `x.repeat`
+  src/main.dz:228:47 String  heap: passed to `x.repeat`
+  src/main.dz:232:44 String  heap: passed to `x.repeat`
 tests/run/defaults_in_parts
   src/main.dz:36:15 T{…}  heap: a field's default
 tests/run/defer_after_return
@@ -195,6 +208,14 @@ tests/run/exits_inside_an_expression
   src/main.dz:144:14 mk  heap: passed to `count` (line 145)
   src/main.dz:144:21 mk  heap: passed to `count` (line 145)
   src/main.dz:145:25 opt  heap: passed to `count`
+tests/run/field_for_kept
+  src/main.dz:11:53 List<Loud>  heap: a static's value
+  src/main.dz:38:35 mk  heap: passed to `replace`
+  src/main.dz:105:21 pair  heap: passed to `p.leave_all` (line 106)
+  src/main.dz:110:21 pair  heap: passed to `leave_each` (line 111)
+  src/main.dz:115:21 pair  heap: passed to `named` (line 116)
+  src/main.dz:120:29 mk  heap: passed to `keep_swapped` (line 122)
+  src/main.dz:120:40 mk  heap: passed to `keep_swapped` (line 122)
 tests/run/field_for_shapes
   src/main.dz:27:16 String::from  heap: returned
   src/main.dz:50:16 Outer{…}  heap: returned
@@ -573,12 +594,12 @@ tests/run/region_defaults
   src/main.dz:69:26 Store{…}  heap: stored in `stores` on every pass of a loop
 tests/run/region_skipped_drops
   src/main.dz:38:10 List<i32>  heap: assigned to `xs`, which is not a local of this body nor a field of one
-  src/main.dz:241:26 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
-  src/main.dz:251:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
-  src/main.dz:258:9 text  heap: assigned to `s`, which is not a local of this body nor a field of one
-  src/main.dz:278:13 text  heap: assigned to `x`, which is not a local of this body nor a field of one
-  src/main.dz:292:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
-  src/main.dz:314:43 String  heap: passed to `gathered`
+  src/main.dz:239:26 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:249:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:256:9 text  heap: assigned to `s`, which is not a local of this body nor a field of one
+  src/main.dz:276:13 text  heap: assigned to `x`, which is not a local of this body nor a field of one
+  src/main.dz:290:22 text  heap: assigned to `s.0.of`, which is not a local of this body nor a field of one
+  src/main.dz:312:43 String  heap: passed to `gathered`
 tests/run/region_temporaries
   src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
   src/main.dz:93:22 item.label  heap: stored in `names` on every pass of a loop
@@ -781,7 +802,7 @@ tests/run/threads
   src/main.dz:107:46 String  heap: passed to `spawn`
   src/main.dz:111:42 String  heap: passed to `spawn`
 tests/run/trait_generic_methods
-  src/main.dz:100:16 String  heap: passed to `loud.write`
+  src/main.dz:98:16 String  heap: passed to `loud.write`
 tests/run/transfers
   src/main.dz:33:16 String::from  heap: handed on by `store.names.append` from `names` (line 34)
   src/main.dz:43:20 String::from  heap: moved on, once taken out of `inner` (line 44)
@@ -832,7 +853,7 @@ tests/run/workers
   src/main.dz:14:21 Seen{…}  heap: a static's value
 tests/run/written_as
   src/main.dz:47:16 String  heap: returned
-  src/main.dz:85:16 a copy of `self.items`  heap: returned
+  src/main.dz:84:16 a copy of `self.items`  heap: returned
 tests/bench_programs/ecs_frames
   src/main.dz:358:21 World  shared region: `run_lent`, lent to another thread
 tests/bench_programs/game_frames
@@ -855,4 +876,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-282 programs, 42 importing C++ or fetching with git left out
+285 programs, 42 importing C++ or fetching with git left out

@@ -1790,3 +1790,10 @@ function each counted as a way out, and the roguelike's whole `World` went with 
 
 An `Rc`'s value was the last road. `if let &mut b = h.r` binds a view into the value a hidden handle holds,
 whose root the walk took for one of the body's own locals. The handle's type says otherwise.
+
+## An element a `for` takes out of an array (T-1068; 2026-12-24)
+
+The random programs, run by the Cranelift work to compare the two backends, crashed both. `for e in v` over an
+array moves each element out, and the region walk bound `e` as a value in no region at all, so nothing
+stopped a text of the function's own region from going behind a lock. The binding now carries what the array
+did.

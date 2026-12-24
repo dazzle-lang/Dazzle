@@ -65,7 +65,7 @@ fn left_out() {
     println!("after")
 }
 
-fn given(xs: [2](Note, Note)) -> List<Note> {
+fn given(xs: [2](Note, Note)) -> List<Note> in xs@home {
     let mut out = List<Note>()
     for a, b in xs {
         if out.is_empty() {

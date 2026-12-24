@@ -2307,8 +2307,15 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// here it places what the check then sends to the heap (T-0784). What each of them prints is
 /// their test, and the snapshot below pins where everything in them goes. The ledger is here for
 /// its `t_c_list_swap`. `kept_out_of_sight` hands values to functions that keep them where no
-/// clause can say, which the check reads from their bodies (T-0997).
-const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger", "kept_out_of_sight"];
+/// clause can say, which the check reads from their bodies (T-0997), and `field_for_kept` does
+/// so by `#for`. `array_for_moves_on` takes a value out of an array through a `for` (T-1068).
+const CHECK_REFUSES: &[&str] = &[
+    "taken_from_regions",
+    "drop_ledger",
+    "kept_out_of_sight",
+    "field_for_kept",
+    "array_for_moves_on",
+];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose
 /// other holders may outlive the caller's (T-0997).
