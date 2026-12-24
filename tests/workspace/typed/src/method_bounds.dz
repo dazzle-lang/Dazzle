@@ -7,8 +7,7 @@ pub trait Order<T> {
     fn before(&self, a: &T, b: &T) -> bool
 }
 
-pub struct Smaller<view T: Ord> {
-}
+pub struct Smaller<view T: Ord> {}
 
 impl<view T: Ord> Order<T> for Smaller<T> {
     fn before(&self, a: &T, b: &T) -> bool {

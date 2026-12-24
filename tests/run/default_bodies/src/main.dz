@@ -204,8 +204,7 @@ trait Repeated {
     }
 }
 
-struct Ho {
-}
+struct Ho {}
 
 impl Repeated for Ho {
     fn word(&self) -> const &str {
@@ -213,8 +212,7 @@ impl Repeated for Ho {
     }
 }
 
-struct Hum {
-}
+struct Hum {}
 
 impl Repeated for Hum {
     fn word(&self) -> const &str {

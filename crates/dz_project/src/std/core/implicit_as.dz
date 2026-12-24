@@ -20,5 +20,4 @@
 /// It is written by the module that declares the type converted from, or the type
 /// converted to: `impl ImplicitAs<Vec2> for rl::Vector2` belongs with `Vec2`. A plain
 /// method never converts on its own.
-pub trait ImplicitAs<T> : As<T> {
-}
+pub trait ImplicitAs<T> : As<T> {}

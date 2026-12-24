@@ -26,11 +26,9 @@ struct Two {
     pub b: i32
 }
 
-impl Conv<i32> for Two {
-}
+impl Conv<i32> for Two {}
 
-impl Conv<f32> for Two {
-}
+impl Conv<f32> for Two {}
 
 struct Lists {
     pub xs: List<i32>
@@ -116,8 +114,7 @@ struct Tree {
     pub kids:  List<Tree>
 }
 
-impl Conv<i32> for Tree {
-}
+impl Conv<i32> for Tree {}
 
 impl<T: Conv<i32>> Conv<i32> for List<T> {
     fn conv(&self, by: i32) -> i32 {

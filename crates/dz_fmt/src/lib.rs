@@ -527,11 +527,7 @@ impl<'a> Printer<'a> {
                     s.name.name,
                     generics_str(&s.generics)
                 );
-                self.line(&head);
-                self.indent += 1;
-                self.members(&s.members);
-                self.indent -= 1;
-                self.line("}");
+                self.braced(&head, item.span, &s.members);
             }
             ItemKind::Union(u) => {
                 self.line(&format!("{vis}union {}{} {{", u.name.name, generics_str(&u.generics)));
@@ -578,8 +574,7 @@ impl<'a> Printer<'a> {
                     self.pending_blank = true;
                     self.members(&u.methods);
                 }
-                self.indent -= 1;
-                self.line("}");
+                self.close(item.span);
             }
             ItemKind::Enum(e) => {
                 let backing =
@@ -604,20 +599,16 @@ impl<'a> Printer<'a> {
                     }
                     self.emit_trailing_comment(v.span.end);
                 }
-                self.indent -= 1;
-                self.line("}");
+                self.close(item.span);
             }
             ItemKind::Trait(t) => {
-                self.line(&format!(
+                let head = format!(
                     "{vis}trait {}{}{} {{",
                     t.name.name,
                     generics_str(&t.generics),
                     traits_str(&t.supertraits)
-                ));
-                self.indent += 1;
-                self.members(&t.items);
-                self.indent -= 1;
-                self.line("}");
+                );
+                self.braced(&head, item.span, &t.items);
             }
             ItemKind::Impl(i) => {
                 let tr = i.trait_path.as_ref().map(|p| self.path(p)).unwrap_or_default();
@@ -627,11 +618,7 @@ impl<'a> Printer<'a> {
                 } else {
                     format!("impl{} {tr} for {} {{", generics_str(&i.generics), self.ty(&i.self_ty))
                 };
-                self.line(&head);
-                self.indent += 1;
-                self.members(&i.items);
-                self.indent -= 1;
-                self.line("}");
+                self.braced(&head, item.span, &i.items);
             }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
@@ -667,6 +654,29 @@ impl<'a> Printer<'a> {
             }
             ItemKind::Error => self.line("/* <error> */"),
         }
+        // `}  // why`, after a block as after a line.
+        self.emit_trailing_comment(item.span.end);
+    }
+
+    /// `head`, which ends in `{`, its members and the `}`; `{}` where there is nothing between
+    /// them, as `impl Save for Player {}` is written (T-0999).
+    fn braced(&mut self, head: &str, span: Span, members: &[Member]) {
+        if members.is_empty() && !self.comment_inside(span) {
+            self.line(&format!("{head}}}"));
+            return;
+        }
+        self.line(head);
+        self.indent += 1;
+        self.members(members);
+        self.close(span);
+    }
+
+    /// The `}` that ends `span`, after the comments written last before it, which stay inside.
+    fn close(&mut self, span: Span) {
+        self.emit_comments_before(span.end.saturating_sub(1));
+        self.pending_blank = false;
+        self.indent -= 1;
+        self.line("}");
     }
 
     /// The comments inside `span` are placed: they are in text just reproduced as written.
@@ -784,6 +794,7 @@ impl<'a> Printer<'a> {
             }
             MemberKind::Error => self.line("/* <error member> */"),
         }
+        self.emit_trailing_comment(m.span.end);
     }
 
     fn fn_decl(&mut self, vis: &str, f: &FnDecl) {
@@ -890,9 +901,12 @@ impl<'a> Printer<'a> {
     // --- statements -------------------------------------------------------
 
     fn block_body(&mut self, b: &Block) {
+        // `{ return 1 }  // why`: the comment is after the block, not after its statement.
+        let ends = std::mem::replace(&mut self.ends, b.span.end);
         for s in &b.stmts {
             self.stmt(s);
         }
+        self.ends = ends;
         // Comments sitting at the end of the block, after the last statement.
         self.emit_comments_before(b.span.end);
     }

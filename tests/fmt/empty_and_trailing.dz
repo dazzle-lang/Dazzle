@@ -1,0 +1,40 @@
+// Nothing between the braces, and a comment after them (T-0999).
+
+trait Mark {
+}
+
+trait Named {
+    fn name(&self) -> const &str { return "" }  // what most have
+    fn reset(&mut self) {}  // nothing by default
+}  // the end of Named
+
+struct Empty {}  // no fields
+struct Point {
+    x: i32  // across
+    fn get(&self) -> i32 {
+        return x
+    }  // after get
+}
+impl Mark for Point {
+}
+impl Mark for Empty {}  // the default
+impl Named for Point { /* kept */ }
+impl Named for Empty {
+    // kept too
+}
+
+fn nothing() {}  // empty
+
+struct Later {
+    x: i32
+
+    // y: i32, once it is used
+}
+enum Kind {
+    One
+    // Two
+}
+union Shape {
+    Circle { r: f32 }
+    // Square
+}

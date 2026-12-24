@@ -15,8 +15,7 @@ impl Eq for Point2 {
 }
 
 /// Adds no fields: `Point2`'s `Eq` sees all of it.
-pub struct Named2 : Point2 {
-}
+pub struct Named2 : Point2 {}
 
 /// Adds `z`, so it writes its own `Eq`, which compares `Point2`'s part through `Point2`'s.
 pub struct Point3 : Point2 {

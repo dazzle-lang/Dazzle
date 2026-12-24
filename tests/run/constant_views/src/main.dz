@@ -84,8 +84,7 @@ struct S {
     }
 }
 
-impl Second for S {
-}
+impl Second for S {}
 
 fn two() -> i32 {
     return 2

@@ -65,8 +65,7 @@ struct Point {
     pub y: i32
 }
 
-impl Describe for Point {
-}
+impl Describe for Point {}
 
 struct User {
     m_name:   String
@@ -83,8 +82,7 @@ struct User {
     }
 }
 
-impl Describe for User {
-}
+impl Describe for User {}
 
 // The base's fields come first.
 struct Shape {
@@ -103,22 +101,18 @@ struct Circle : Shape {
     }
 }
 
-impl Describe for Circle {
-}
+impl Describe for Circle {}
 
 struct Pair<A, B> {
     pub first:  A
     pub second: B
 }
 
-impl<A: Describe, B: Describe> Describe for Pair<A, B> {
-}
+impl<A: Describe, B: Describe> Describe for Pair<A, B> {}
 
-struct Empty {
-}
+struct Empty {}
 
-impl Describe for Empty {
-}
+impl Describe for Empty {}
 
 // A generic function, over the fields its caller's type opens.
 fn names<T>(value: &T) -> i32 {
@@ -149,8 +143,7 @@ impl Same for i32 {
     }
 }
 
-impl Same for Point {
-}
+impl Same for Point {}
 
 trait Count {
     fn count(&self) -> i32

@@ -112,8 +112,7 @@ struct Plain {
     pub held: i32
 }
 
-impl Cached for Plain {
-}
+impl Cached for Plain {}
 
 struct Cache {
     pub held: i32
@@ -156,8 +155,7 @@ impl Clone for Tag {
     }
 }
 
-impl Twin for Tag {
-}
+impl Twin for Tag {}
 
 fn traited() -> usize {
     let r = Repeating{ word: String("a word long enough to allocate ") }

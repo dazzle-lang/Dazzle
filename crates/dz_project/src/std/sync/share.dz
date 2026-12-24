@@ -4,5 +4,4 @@
 /// A `&` is read-only all the way down (§5.2), so plain data is `Share`; a `&mut` or a raw
 /// pointer that is not `own` is not, and neither is anything holding one. `Mutex` and the
 /// atomics are `Share` by `std`'s word, since writing through `&` is what they are for.
-pub trait Share {
-}
+pub trait Share {}

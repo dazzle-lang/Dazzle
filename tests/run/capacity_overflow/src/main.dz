@@ -11,8 +11,7 @@ struct Header {
     pub count: i32
 }
 
-struct Nothing {
-}
+struct Nothing {}
 
 fn counted(h: Header) -> usize {
     return h.count as usize

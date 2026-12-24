@@ -54,8 +54,7 @@ impl As<Meters> for Label {
     }
 }
 
-impl ImplicitAs<Meters> for Label {
-}
+impl ImplicitAs<Meters> for Label {}
 
 /// An enum's own cast to a number wins over an `As`, which is still what a bound reaches.
 enum Gem : u8 {
@@ -118,8 +117,7 @@ trait Measured : As<Meters> {
     }
 }
 
-impl Measured for Feet {
-}
+impl Measured for Feet {}
 
 fn main() {
     let f = Feet{ v: 10 }

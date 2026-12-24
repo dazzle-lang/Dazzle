@@ -49,8 +49,7 @@ trait Stamp {
     fn stamp<T: Format>(&mut self, value: T)
 }
 
-struct Stamps {
-}
+struct Stamps {}
 
 impl Stamp for Stamps {
     fn stamp<T: Format>(&mut self, value: T) {
@@ -58,8 +57,7 @@ impl Stamp for Stamps {
     }
 }
 
-struct Last {
-}
+struct Last {}
 
 impl Picker for Last {
     fn pick<T: Clone>(&self, xs: &List<T>) -> T {

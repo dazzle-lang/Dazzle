@@ -19,75 +19,52 @@ extern fn atomic_add(target: ^mut u8, value: ^u8, out: ^mut u8, width: usize)
 extern fn atomic_sub(target: ^mut u8, value: ^u8, out: ^mut u8, width: usize)
 
 /// What an `Atomic` can hold: `bool` and the integers. Implemented here and nowhere else.
-trait AtomicValue : Clone {
-}
+trait AtomicValue : Clone {}
 
 /// The `AtomicValue`s that can be added to and subtracted from: the integers.
-trait AtomicInteger : AtomicValue {
-}
+trait AtomicInteger : AtomicValue {}
 
-impl AtomicValue for bool {
-}
+impl AtomicValue for bool {}
 
-impl AtomicValue for i8 {
-}
+impl AtomicValue for i8 {}
 
-impl AtomicValue for i16 {
-}
+impl AtomicValue for i16 {}
 
-impl AtomicValue for i32 {
-}
+impl AtomicValue for i32 {}
 
-impl AtomicValue for i64 {
-}
+impl AtomicValue for i64 {}
 
-impl AtomicValue for isize {
-}
+impl AtomicValue for isize {}
 
-impl AtomicValue for u8 {
-}
+impl AtomicValue for u8 {}
 
-impl AtomicValue for u16 {
-}
+impl AtomicValue for u16 {}
 
-impl AtomicValue for u32 {
-}
+impl AtomicValue for u32 {}
 
-impl AtomicValue for u64 {
-}
+impl AtomicValue for u64 {}
 
-impl AtomicValue for usize {
-}
+impl AtomicValue for usize {}
 
-impl AtomicInteger for i8 {
-}
+impl AtomicInteger for i8 {}
 
-impl AtomicInteger for i16 {
-}
+impl AtomicInteger for i16 {}
 
-impl AtomicInteger for i32 {
-}
+impl AtomicInteger for i32 {}
 
-impl AtomicInteger for i64 {
-}
+impl AtomicInteger for i64 {}
 
-impl AtomicInteger for isize {
-}
+impl AtomicInteger for isize {}
 
-impl AtomicInteger for u8 {
-}
+impl AtomicInteger for u8 {}
 
-impl AtomicInteger for u16 {
-}
+impl AtomicInteger for u16 {}
 
-impl AtomicInteger for u32 {
-}
+impl AtomicInteger for u32 {}
 
-impl AtomicInteger for u64 {
-}
+impl AtomicInteger for u64 {}
 
-impl AtomicInteger for usize {
-}
+impl AtomicInteger for usize {}
 
 /// `value`'s bytes, as a native call reads them.
 fn atomic_bytes<T>(value: &T) -> ^u8 in value@* {
@@ -206,8 +183,6 @@ impl<T: AtomicValue> Clone for Atomic<T> {
 
 // Every operation is atomic, so an `Atomic` may be written through `&` on any thread, and a
 // static of one needs no `#[main_thread]` (spec §22.2, §22.5).
-impl<T: AtomicValue> Share for Atomic<T> {
-}
+impl<T: AtomicValue> Share for Atomic<T> {}
 
-impl<T: AtomicValue> Synchronises for Atomic<T> {
-}
+impl<T: AtomicValue> Synchronises for Atomic<T> {}

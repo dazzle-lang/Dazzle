@@ -37,8 +37,7 @@ trait Loud {
     }
 }
 
-impl Loud for Counter {
-}
+impl Loud for Counter {}
 
 impl Hash for Counter {
     #[inline]

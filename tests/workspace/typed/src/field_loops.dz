@@ -44,8 +44,7 @@ pub struct Wide : Base {
     }
 }
 
-impl Measure<i32> for Wide {
-}
+impl Measure<i32> for Wide {}
 
 pub struct Open {
     pub first:  i32

@@ -9,5 +9,4 @@
 /// ```dz
 /// fn start<T: Send>(value: T) -> Thread { … }
 /// ```
-pub trait Send {
-}
+pub trait Send {}

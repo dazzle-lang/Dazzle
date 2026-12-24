@@ -22,8 +22,7 @@ impl As<Meters> for Feet {
     }
 }
 
-impl ImplicitAs<Meters> for Feet {
-}
+impl ImplicitAs<Meters> for Feet {}
 
 fn distance(d: Meters) -> f32 {
     return d.v
@@ -42,8 +41,7 @@ impl As<Cell> for Vec2 {
     }
 }
 
-impl ImplicitAs<Cell> for Vec2 {
-}
+impl ImplicitAs<Cell> for Vec2 {}
 
 fn cell_sum(c: Cell) -> i32 {
     return c.x + c.y
@@ -60,8 +58,7 @@ impl As<&cstr> for Label {
     }
 }
 
-impl ImplicitAs<&cstr> for Label {
-}
+impl ImplicitAs<&cstr> for Label {}
 
 impl As<Meters> for Label {
     fn convert(&self) -> Meters {
@@ -69,8 +66,7 @@ impl As<Meters> for Label {
     }
 }
 
-impl ImplicitAs<Meters> for Label {
-}
+impl ImplicitAs<Meters> for Label {}
 
 /// A bound: whatever `S` is, it converts, and each instance calls its own `convert`.
 fn length_of<S: ImplicitAs<&cstr>>(s: &S) -> usize {

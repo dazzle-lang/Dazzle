@@ -5,8 +5,7 @@ struct Values {
 #[thread_local]
 static EARLY: Values = Values{}
 
-struct ProcessReport {
-}
+struct ProcessReport {}
 
 impl Drop for ProcessReport {
     fn drop(&mut self) {

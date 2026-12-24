@@ -1,5 +1,4 @@
-struct Entity {
-}
+struct Entity {}
 
 // A zero sparse slot means absent. Otherwise it stores the dense row plus one.
 // Check the whole key so an old generation cannot name a replacement entity.
