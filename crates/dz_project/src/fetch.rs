@@ -327,6 +327,12 @@ pub(crate) fn glob_entered_checkout(base: &str, path: &Path) -> bool {
     checkouts_in(path).len() > checkouts_in(Path::new(base)).len()
 }
 
+/// Whether `dir` is in a checkout that the project at `root` fetched, or one it did; `root` may
+/// be in one itself, a binding's opened where it was fetched.
+pub(crate) fn fetched_into(root: &Path, dir: &Path) -> bool {
+    checkouts_in(dir).len() > checkouts_in(root).len()
+}
+
 /// `git` with no prompt for a password, which would hang a build waiting on a terminal
 /// nobody is looking at, and none of the user's hooks: a fetched dependency is not their
 /// repository. A global `core.hooksPath` runs its `post-checkout` in the temporary

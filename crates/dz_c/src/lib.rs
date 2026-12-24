@@ -418,11 +418,16 @@ pub fn lower(
     lower_only: Option<&HashSet<ModuleId>>,
     profile: Option<&str>,
 ) -> Lowered {
-    let harnessed: &[SymbolId] = match mode {
-        Mode::Program => &[],
+    // Those of the project's own modules: a library's run in its own project (spec §17.3).
+    let harnessed: Vec<SymbolId> = match mode {
+        Mode::Program => &[][..],
         Mode::Tests => &table.tests,
         Mode::Benches => &table.benches,
-    };
+    }
+    .iter()
+    .filter(|s| ws.is_the_projects(res.symbol(**s).module))
+    .copied()
+    .collect();
     let excluded = table
         .tests
         .iter()
@@ -475,7 +480,7 @@ pub fn lower(
         }
         entry
     } else {
-        for &sym in harnessed {
+        for &sym in &harnessed {
             let symbol = res.symbol(sym);
             let name = format!("{}::{}", ws.module(symbol.module).name, symbol.name);
             if let Some(c) = g.fn_name(sym, &[]) {

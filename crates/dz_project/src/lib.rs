@@ -991,6 +991,24 @@ impl Workspace {
 }
 
 impl Workspace {
+    /// Whether `module` is the project's: its root, or one reached by `path` inside the
+    /// root's folder. What was fetched with git is in that folder too, under `build/deps/`, and
+    /// is not (spec §17.3, T-0940).
+    pub fn is_the_projects(&self, module: ModuleId) -> bool {
+        let m = self.module(module);
+        if module == self.root || m.embedded || m.foreign.is_some() {
+            return module == self.root;
+        }
+        // `path = "../beside"` is in the root's folder as it is written.
+        let real = |p: &Path| {
+            // The folder `dz` was run in has no name.
+            let p = if p.as_os_str().is_empty() { Path::new(".") } else { p };
+            std::fs::canonicalize(p).unwrap_or_else(|_| normalize(p))
+        };
+        let (root, dir) = (real(&self.module(self.root).root_dir), real(&m.root_dir));
+        dir.starts_with(&root) && !fetch::fetched_into(&root, &dir)
+    }
+
     /// The module whose manifest carries the recipe an imported header's module came from,
     /// when `module` is one (spec §15.1). Its types count as that module's own for the
     /// orphan rule (§7.6); there is one such module, since two recipes for one library are

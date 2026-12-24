@@ -123,6 +123,9 @@ dz lsp                     the language server, on standard input and output
   With `--format=json` they print one document: the tests or benchmarks, how many passed and
   failed, or the diagnostics as `check --format=json` gives them. A filter runs only the
   ones whose name contains it.
+- **The project's tests and benchmarks are its root's, and those of the modules it reaches by
+  `path` inside its folder.** A library's, fetched with `git` or beside the project, are run
+  in the library's own folder, where the files they read are. (T-0940)
 - **`fmt --check` reports the files that are not formatted** and exits 1 if there are any;
   `fmt --stdout <file.dz>` prints the formatted file without writing it.
 - **The commands that build take a mode and flags**: `--debug` (the default), `--release`

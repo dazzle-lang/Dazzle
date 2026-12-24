@@ -86,3 +86,67 @@ fn told_apart(name: &str, backend: &[&str]) {
 fn a_failing_test_is_told_from_a_project_that_does_not_build() {
     told_apart("tests", &[]);
 }
+
+/// The tests of the project are its root's and those of the modules it reaches by `path` inside
+/// its folder (spec §17.3, T-0940). A library's, fetched with git or beside the project, run
+/// where it is: they read files of its own, and in its user's folder they failed.
+#[test]
+fn a_librarys_tests_are_not_the_projects() {
+    let dir = std::env::temp_dir().join(format!("dz-harness-whose-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let module = |at: &Path, name: &str, deps: &str, called: &str| {
+        std::fs::create_dir_all(at.join("src")).unwrap();
+        let manifest = format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+             std = {{ open = true }}\n{deps}\n[build]\noutput = \"executable\"\n"
+        );
+        std::fs::write(at.join("dazzle.toml"), manifest).unwrap();
+        let text = format!(
+            "pub fn f_{name}() {{}}\n\n#[test]\nfn t_{name}() {{\n    assert({called})\n}}\n\n\
+             #[bench]\nfn b_{name}() {{}}\n"
+        );
+        std::fs::write(at.join("src/lib.dz"), text).unwrap();
+    };
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .arg("-C")
+            .arg(dir.join("far"))
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    module(&dir.join("beside"), "beside", "", "false");
+    module(&dir.join("far"), "far", "", "false");
+    let mut deps = "near = { path = \"near\" }\nbeside = { path = \"../beside\" }\n".to_owned();
+    let fetched = git(&["init", "-q"])
+        && git(&["add", "-A"])
+        && git(&["commit", "-q", "-m", "release"])
+        && git(&["tag", "-a", "v1.0.0", "-m", "v1.0.0"]);
+    if fetched {
+        let url = dir.join("far").to_string_lossy().replace('\\', "/");
+        deps += &format!("far = {{ git = \"{url}\", version = \"1.0.0\" }}\n");
+    }
+    let app = dir.join("app");
+    module(&app, "app", &deps, "true");
+    module(&app.join("near"), "near", "", "true");
+    let mut main = std::fs::read_to_string(app.join("src/lib.dz")).unwrap();
+    main += "\nfn main() {}\n";
+    std::fs::write(app.join("src/lib.dz"), main).unwrap();
+
+    let names = |ran: &Value, key: &str| {
+        let mut names: Vec<String> = (ran[key].as_array().unwrap().iter())
+            .map(|t| t["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let (code, ran) = dz(&app, &["test", "--format=json"]);
+    assert_eq!((code, names(&ran, "tests")), (0, vec!["app::t_app".into(), "near::t_near".into()]));
+    let (_, ran) = dz(&app, &["bench", "--format=json", "--debug"]);
+    assert_eq!(names(&ran, "benchmarks"), ["app::b_app", "near::b_near"]);
+    // The library's own, where it is.
+    let (code, ran) = dz(&dir.join("beside"), &["test", "--format=json"]);
+    assert_eq!((code, names(&ran, "tests")), (2, vec!["beside::t_beside".into()]));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -943,11 +943,14 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         println!("{}", serde_json::json!({key: rows, "passed": passed, "failed": failed}));
     };
 
-    let count = analysis
-        .table
-        .as_ref()
-        .map(|t| if benching { t.benches.len() } else { t.tests.len() })
-        .unwrap_or(0);
+    // Those of the project's own modules, which are the ones the harness runs (spec §17.3).
+    let count = match (&analysis.table, &analysis.resolution, &analysis.ws) {
+        (Some(t), Some(res), Some(ws)) => {
+            let found = if benching { &t.benches } else { &t.tests };
+            found.iter().filter(|s| ws.is_the_projects(res.symbol(**s).module)).count()
+        }
+        _ => 0,
+    };
     if count == 0 {
         let attr = if benching { "bench" } else { "test" };
         if json {
