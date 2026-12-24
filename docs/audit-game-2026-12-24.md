@@ -17,6 +17,8 @@ None of them stops the game: each has a way round, named in its entry.
 
 **Third round, 24 December**, still at `f644b4c6`: GAME-44 to GAME-49, all met when one program was built for the desktop and for a browser. The worst is [GAME-44](#game-44).
 
+**Fourth round, the same day**: GAME-50 to GAME-55, from the second part of the SDL 3 binding. [GAME-51](#game-51) also concerns the `sdl2` binding as it is.
+
 ## How to use this file
 
 Every entry stands alone. Unless it says otherwise, make a project with `std = { open = true }` and put the program in `src/main.dz`.
@@ -78,6 +80,12 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran |
 | [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran |
 | [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met |
+| [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran |
+| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran |
+| [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran |
+| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran |
+| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met |
+| [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met |
 
 ## The entries
 
@@ -836,6 +844,114 @@ A list of 200,000 strings, built as in GAME-47 and run in node: the right answer
 - `///` above a top-level `#if` is a syntax error (DZ0202), though what it speaks of is the `pub const` inside.
 - A dependency used only under `#if OS_WEB` is "never used" (DZ0313) on the desktop.
 - A plain function that C calls cannot call a `#[main_thread]` one, not even in `unsafe` (DZ0592). `same_thread` in the recipe is what helps, and the message does not name it.
+
+<a id="game-50"></a>
+### GAME-50: a handler that leaves the function does not drop the error
+
+```dazzle
+fn b() {
+    let _ = a() or { e ->
+        println!("{}", e.message)
+        return
+    }
+}
+```
+
+The C made of this has no `dz_drop` of `e`. A handler that gives a value, or ends its block without `return`, does drop it. Mostly nothing shows, because the message lies in the caller's region, which frees it. Where the failing function puts the message on the heap, each error leaks it. That happens when the function touches a `static` whose type has a `Drop` that moves a value into C's memory. Called 100 times, AddressSanitizer reports 8,800 bytes in 100 blocks. The whole program:
+
+```dazzle
+struct All {
+    pub list: List<Box<i32>>
+    pub n:    u32
+}
+
+static ALL: All = All{ list: List<Box<i32>>(), n: 0 }
+
+impl Drop for All {
+    fn drop(&mut self) {
+        let b = list.pop() or return
+        unsafe {
+            let to = c::own_malloc(8) as ^mut Box<i32>    // malloc, from a header of our own
+            if to != null {
+                construct(to[0], b)
+            }
+        }
+    }
+}
+
+#[main_thread]
+fn a() !-> u32 {
+    ALL.n += 1
+    if ALL.n > 0 {
+        return error("a text long enough to be on the heap, {}, surely, and longer", 1)
+    }
+    return ALL.n
+}
+```
+
+with `b` as above, marked `#[main_thread]`, and a `main` that calls it 100 times. Beside [GAME-29](#game-29), another leak on the way out of a block.
+
+<a id="game-51"></a>
+### GAME-51: a guard's slice outlives the guard
+
+```dazzle
+struct Texture {
+    pub(module) bytes: [4]u8
+
+    pub(module) fn lock(&mut self) -> Lock in self {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+fn end(_l: Lock) {}
+
+fn main() {
+    let mut t = Texture{ bytes: [1, 2, 3, 4] }
+    let l = t.lock()
+    let p = l.pixels
+    end(l)
+    p[0] = 9
+    println!("{}", p[0])
+}
+```
+
+Prints "unlocked", then 9. `p` points into what the guard views, not into the guard, so by the rules it may stay. But a guard's `drop` is what ends the right to those bytes: over a locked texture or a mapped buffer this writes to memory that is gone, in safe code. It is the natural way to write such a guard, and **the `sdl2` binding's `TextureLock` is written like this**. **Way round.** The slice in a private field, given out by a method with a `tie`; then keeping it is refused. **The question.** Should a `pub` reference field in a view struct with a `drop` be a warning, or be bound to the guard itself?
+
+<a id="game-52"></a>
+### GAME-52: `construct` through a pointer
+
+```dazzle
+let to = c::own_malloc(8) as ^mut Box<i32> or return
+construct(to, Box<i32>(1))
+```
+
+`dz check` accepts it and the C compiler does not ("incompatible types when assigning"). It wants the place, `construct(to[0], b)`. With a `&mut Box<T>` in place of the pointer that spelling is refused ("cannot be indexed"), and there is no other.
+
+<a id="game-53"></a>
+### GAME-53: an empty slice
+
+In `fn none_of(a: &[]i32) -> &[]i32 in a`, `return []` is DZ0507, "cannot store a temporary array as `&[]i32`". There is nothing in it that could be gone. **Way round.** `a[0..0]`.
+
+<a id="game-54"></a>
+### GAME-54: lending something that must stay where it is
+
+A C library lends an object that it frees itself, for as long as a lock is held. Given out as `&mut T`, the borrower may call `replace(&mut lent, other)`, walks off with the lent one and leaves its own to be freed twice. So the binding leaves such a function out (`SDL_LockTextureToSurface`). A `&mut` that allows calls and field writes but no replacing would do.
+
+<a id="game-55"></a>
+### GAME-55: two messages when a C library is built
+
+- `dz build --target web` with an empty `EM_CACHE` stops because libclang does not find `stdio.h`, and names the library's header. Emscripten makes its system headers on first use; `embuilder build sysroot`, or any run of `emcc`, helps. The message could say so.
+- When CMake's configure fails, the help blames the recipe's `options`, also when CMake has said why itself.
 
 ## What the game wants from tasks that are open
 
