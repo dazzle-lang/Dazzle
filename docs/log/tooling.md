@@ -4978,3 +4978,17 @@ two loops and a `defer` need nothing of their own, and the zone has the block's 
 calls still counts for the rules on moves, under an `if` on `false` as a log call below its level is. For a
 literal or a constant there is nothing to count and nothing is written, so the C is a plain block's,
 to the letter.
+
+## What a real game found, the first round (T-0995, T-1000 to T-1011; 2026-12-24)
+
+27 entries in `docs/audit-game-2026-12-24.md`, most of them small. Three things were behind several.
+
+**A rule the spec did not state.** Nothing said what form `main` may have, so the checker asked nothing and the
+C compiler answered. The same shape as GAME-24, where the spec did say it and only one place followed.
+
+**Recovery that ran too far.** The parser's skip to the end of a statement counted a closing bracket it had not
+seen opened as one level down, and so went past the end of the block. One line gave the false "found end of
+file" of two entries.
+
+**An answer that existed and was not named.** `File::write_text`, a function's address, a width with decimals.
+Each was in the spec, and the game wrote a way round it.

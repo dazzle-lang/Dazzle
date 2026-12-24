@@ -2,7 +2,7 @@
 
 A large game is being written in Dazzle from its first line: a simulation that must play the same from the same seed, an OpenGL picture, tools, and a new SDL 3 binding beside it. Whoever works on it writes down everything in Dazzle that is wrong or in the way. This file holds all of it, in one place.
 
-**It is not triaged.** Nothing here is a task or a decision yet. T-0995 is the task to go through it: which entry becomes a bug, which a design question for the user, which is refused with a reason. It grows while the game is written; new entries go at the end of the table with the next number.
+**The first 27 entries are triaged** (T-0995, 2026-12-24): the table's last column has each one's task or decision, or says who it waits for. Where it waits for the user, the entry ends with the ways there are and one that is suggested; nothing there is settled. It grows while the game is written; new entries go at the end of the table with the next number, and open a new round.
 
 **The short version**, at `04a41ce` (compiler 0.5.0, spec r358): the first day of the game found no safe code that reads the wrong memory. It found
 
@@ -29,63 +29,63 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 
 ## All entries
 
-| Entry | Severity | What | Kind | How sure |
-|---|---|---|---|---|
-| [GAME-01](#game-01) | high | `fn main() !-> void` passes `dz check` and fails in the C compiler | bug | Ran |
-| [GAME-02](#game-02) | high | `a * b + c` gives other bits under clang than under gcc where the processor can fuse them | bug or design | Ran |
-| [GAME-03](#game-03) | medium | `f() or return as i32` gives three errors, and one advises what is already written | error message | Ran |
-| [GAME-04](#game-04) | medium | A new plain value for a private `T?` field needs a `tie` and a `kills` clause in every caller | design | Ran |
-| [GAME-05](#game-05) | medium | A struct with a `Box` of plain data cannot be cloned, and the help cannot be followed simply | design, error message | Ran |
-| [GAME-06](#game-06) | medium | No way to say that a function never returns, `Process::exit` included | design | Ran |
-| [GAME-07](#game-07) | medium | No `#if` around the cases of a `switch` | design | Ran |
-| [GAME-08](#game-08) | medium | What `{}` writes for NaN and the infinities, `parse_f32` does not read | missing | Ran |
-| [GAME-09](#game-09) | medium | `dz test` does not show what a failing test printed | missing | Ran |
-| [GAME-10](#game-10) | medium | Compilers of different commits all call themselves `0.5.0` | missing | Ran |
-| [GAME-11](#game-11) | low | No `mut` in the names of a tuple, and a second error that is not one | missing, error message | Ran |
-| [GAME-12](#game-12) | low | `a or b` where both are `T?` is refused | design | Ran |
-| [GAME-13](#game-13) | low | C's constants become `i32` in an array loop, where the same constant passes as `u32` | design | Ran |
-| [GAME-14](#game-14) | low | A struct's first `List` changes the signatures of other modules | note | Ran, in part |
-| [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug, fixed: T-0996 | Ran |
-| [GAME-16](#game-16) | medium | `f(&g() or return)`: the second of two errors sends you the wrong way | error message | Ran |
-| [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran |
-| [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran |
-| [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran |
-| [GAME-20](#game-20) | low | `format!` cannot align left, nor give a width together with decimals | missing | Ran |
-| [GAME-21](#game-21) | medium | Manifests in one folder overwrite each other's `dazzle.lock`, and a pin is lost | bug or design | Ran |
-| [GAME-22](#game-22) | medium | A C function pointer cannot be given another type | missing | Ran |
-| [GAME-23](#game-23) | low | One `}` too many in a method, and a second error at the end of the struct | error message | Ran |
-| [GAME-24](#game-24) | low | `(T?)` is a tuple of one, and the errors speak of something else | error message | Ran |
-| [GAME-25](#game-25) | low | `File::write(&path, …)`: the help does not name `write_text` | error message | Ran |
-| [GAME-26](#game-26) | low | A helper method needs `pub` for the type beside it, a helper function does not | design | Ran |
-| [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran |
-| [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran |
-| [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran |
-| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked |
-| [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran |
-| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran |
-| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran |
-| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran |
-| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran |
-| [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met |
-| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran |
-| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran |
-| [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran |
-| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran |
-| [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran |
-| [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran |
-| [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran |
-| [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran |
-| [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran |
-| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran |
-| [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran |
-| [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran |
-| [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met |
-| [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran |
-| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran |
-| [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran |
-| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran |
-| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met |
-| [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met |
+| Entry | Severity | What | Kind | How sure | Answer |
+|---|---|---|---|---|---|
+| [GAME-01](#game-01) | high | `fn main() !-> void` passes `dz check` and fails in the C compiler | bug | Ran | T-1000, D-0210 |
+| [GAME-02](#game-02) | high | `a * b + c` gives other bits under clang than under gcc where the processor can fuse them | bug or design | Ran | T-1080, D-0225 |
+| [GAME-03](#game-03) | medium | `f() or return as i32` gives three errors, and one advises what is already written | error message | Ran | T-1002 |
+| [GAME-04](#game-04) | medium | A new plain value for a private `T?` field needs a `tie` and a `kills` clause in every caller | design | Ran | For the user |
+| [GAME-05](#game-05) | medium | A struct with a `Box` of plain data cannot be cloned, and the help cannot be followed simply | design, error message | Ran | For the user |
+| [GAME-06](#game-06) | medium | No way to say that a function never returns, `Process::exit` included | design | Ran | Not for now (the user) |
+| [GAME-07](#game-07) | medium | No `#if` around the cases of a `switch` | design | Ran | T-1035 |
+| [GAME-08](#game-08) | medium | What `{}` writes for NaN and the infinities, `parse_f32` does not read | missing | Ran | T-1007 |
+| [GAME-09](#game-09) | medium | `dz test` does not show what a failing test printed | missing | Ran | T-1008 |
+| [GAME-10](#game-10) | medium | Compilers of different commits all call themselves `0.5.0` | missing | Ran | T-1009 |
+| [GAME-11](#game-11) | low | No `mut` in the names of a tuple, and a second error that is not one | missing, error message | Ran | T-1003; `mut` per name for the user |
+| [GAME-12](#game-12) | low | `a or b` where both are `T?` is refused | design | Ran | T-1033 |
+| [GAME-13](#game-13) | low | C's constants become `i32` in an array loop, where the same constant passes as `u32` | design | Ran | For the user |
+| [GAME-14](#game-14) | low | A struct's first `List` changes the signatures of other modules | note | Ran, in part | Answered: `dz fix` |
+| [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug | Ran | T-0996 |
+| [GAME-16](#game-16) | medium | `f(&g() or return)`: the second of two errors sends you the wrong way | error message | Ran | T-1002 |
+| [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran | T-1005; running a file for the user |
+| [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran | Waits for `#for` (T-0029) |
+| [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran | For the user |
+| [GAME-20](#game-20) | low | `format!` cannot align left, nor give a width together with decimals | missing | Ran | T-1011, D-0212 |
+| [GAME-21](#game-21) | medium | Manifests in one folder overwrite each other's `dazzle.lock`, and a pin is lost | bug or design | Ran | T-1001, D-0211 |
+| [GAME-22](#game-22) | medium | A C function pointer cannot be given another type | missing | Ran | T-1006 |
+| [GAME-23](#game-23) | low | One `}` too many in a method, and a second error at the end of the struct | error message | Ran | T-1003 |
+| [GAME-24](#game-24) | low | `(T?)` is a tuple of one, and the errors speak of something else | error message | Ran | T-1004 |
+| [GAME-25](#game-25) | low | `File::write(&path, …)`: the help does not name `write_text` | error message | Ran | T-1006 |
+| [GAME-26](#game-26) | low | A helper method needs `pub` for the type beside it, a helper function does not | design | Ran | For the user |
+| [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran | T-1010 |
+| [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | Open |
+| [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran | Open |
+| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | Open |
+| [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | Open |
+| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | Open |
+| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | Open |
+| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | Open |
+| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | Open |
+| [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | Open |
+| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | Open |
+| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | Open |
+| [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | Open |
+| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | Open |
+| [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | Open |
+| [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | Open |
+| [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran | Open |
+| [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | Open |
+| [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | Open |
+| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | Open |
+| [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | Open |
+| [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | Open |
+| [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met | Open |
+| [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | Open |
+| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | Open |
+| [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran | Open |
+| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | Open |
+| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | Open |
+| [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met | Open |
 
 ## The entries
 
@@ -179,6 +179,13 @@ fn main() {
 
 **Way round.** The clauses are written. In the game's viewer that is a `tie` and a clause on three functions, for "follow the next one". A second case: a list kept in a private field as a cache, two types down, took five signatures, and the errors name one level a run, so it took three runs to get through (met).
 
+**Answer.** DZ0415 is the rule as it stands (§6.7), not a fault. Two ways to need fewer clauses:
+
+- **Leave the clause out where nothing can be hurt**: the field is private, the value is plain data, and no signature of the type gives a reference into it. The compiler can read all three from the type's own declaration. It is not a clause inferred, since there is no effect on a caller to declare; but adding one method that lends the field then makes the clause needed in the methods that write it.
+- **Say all of a chain at once**: `dz check` names one level a run, so a cache two types down takes three runs. That asks nothing of the language.
+
+Suggested: the second in any case, and the first if the clauses turn out to be common in the game.
+
 <a id="game-05"></a>
 ### GAME-05: cloning what holds a `Box`
 
@@ -203,6 +210,14 @@ fn main() {
 **The question.** `World` can be copied, so a clone of the box is clear: a new box with a copy. `List<T>` does this. Should `Box<T>` be `Clone` when `T` is? The game keeps its whole world in a `Box` and wants copies of it: to step back in time, and to play "what if" from one moment.
 
 **Way round.** Playing from the start again, which is slow for a long run.
+
+**Answer.** DZ0403 is right as the language stands. "`Clone` when `T` is" is not enough for a `Box`: a `Box<Shape>` may hold a `Circle` (§14.5), and a copy made as a `Shape` would cut it. `List<T>` holds its values themselves and has no such case. The ways:
+
+- **`Clone` for a `Box<T>` whose `T` is `Clone` and has no `virtual` method**, which is what makes the upcast possible. It needs the compiler to say so, as no bound does today.
+- **For every `T`, copied as what it was made as**, through the vtable, as `drop` and the size are found now. Then every type with a `virtual` method carries a copy function.
+- **As it is, with a help that writes the `impl`.** It is short, and was run: `impl Clone for Play { fn clone(&mut self, other: &Play) { if let &w = other.world { world = Box(w.clone()) } } }`.
+
+Suggested: the first. It covers the game's world, and the second can follow.
 
 <a id="game-06"></a>
 ### GAME-06: a function that never returns
@@ -330,6 +345,8 @@ fn main() {
 
 **Way round.** `let mut c = b` on the next line.
 
+**Answer.** The second error is gone, and the first says what to write (T-1003). Whether the names may take `mut` one by one, `let (a, mut b) = …`, is a question for the user. For: only what changes is marked, as everywhere else. Against: a second way to write what `let mut (a, b)` does. Suggested: allow it, beside the one before the tuple.
+
 <a id="game-12"></a>
 ### GAME-12: this one, or else that one, or none
 
@@ -373,6 +390,14 @@ fn main() {
 
 **Way round.** `as u32` on each, or an array with its type written out.
 
+**Answer.** Not a fault: a constant of a header is a literal of its value (§15.2, r363), and `[11, 12]` is an array of `i32` too, whose elements a `u32` parameter refuses the same way. The ways:
+
+- **As it is.** `let all: [2]u32 = […]` works, and so does `as u32` on the first element, which gives the others their type.
+- **Look ahead**: the array's type from how the loop's variable is used. Nothing in the language does that today, and an error would then be said far from its cause.
+- **The header's own type**, which C does not give a `#define`.
+
+Suggested: as it is.
+
 <a id="game-14"></a>
 ### GAME-14: the first `List` in a struct of another module
 
@@ -391,6 +416,8 @@ fn build(book: lib::Book) -> Picture {
 When `Book` gets its first `List`, `build` no longer checks: DZ0421, write `in book@home`. That is right, and `dz fix` writes it (ran). In the game it then went on to the caller of `build`, one function at a time (met, not cut down).
 
 **The question.** Could `check` name all the functions of the chain at once, or `dz fix` go on until it is done? Otherwise only a note on what a small change in a library does to the code that uses it.
+
+**Answer.** `dz fix` goes on until it is done: with a chain of three functions, one run wrote `in book@home` in all three (run on 2026-12-24, on two modules as above). `dz check` names one a run, since what a caller must say follows from what its callee says, which is not written yet. No task. Naming the whole chain at once is the second way out of [GAME-04](#game-04).
 
 <a id="game-15"></a>
 ### GAME-15: the wrong function is called
@@ -455,6 +482,8 @@ fn main() {
 
 **Expected.** Either it runs the file, which is what most would try first, or one error that says `dz run` takes a project's folder.
 
+**Answer.** One error now, which says that `dz` takes a project's folder, and which folder the file is in (T-1005). Whether `dz run lone.dz` should run it is a question for the user. It would be a project with that one file and `std` open, its build in the user's cache folder. Suggested: yes, for `run` and `check` alone. It is the first thing one tries, and Go, Zig and Odin do it.
+
 <a id="game-18"></a>
 ### GAME-18: comparing plain structs
 
@@ -465,10 +494,20 @@ fn main() {
 
 With `enum Foot : u8`, `Foot::from_value(n)` refuses a `u8`: it takes `i64`. The number read from a file has the enum's own type, so every such line needs `as i64`.
 
+**Answer.** As D-0130 has it, the user's choice: `from_value(value: i64)`, one signature for every enum, which `fn parse<E: Enum>(n: i64)` relies on. The ways:
+
+- **Any integer type.** The function would take a parameter `N: Integer`. The checker already gives a literal its type there, and generic code goes on working.
+- **The enum's own type**, `u8` for `Foot`. A generic body would then need a name for it, and callers with an `i64` a cast that can lose bits.
+- **As it is.** `as i64` loses nothing from any type but a `u64`.
+
+Suggested: the first.
+
 <a id="game-20"></a>
 ### GAME-20: columns of text
 
 `{:<8}` and `{:>8.2}` are DZ0526. `{:N}` pads and `{:.N}` gives decimals, but not both at once, and there is no way to say left or right. A table of numbers takes a `format!` inside a `print!`.
+
+**Answer.** A width together with decimals was there already: `{:8.2}` (§12.9). The side is new.
 
 <a id="game-21"></a>
 ### GAME-21: one lock for all manifests
@@ -502,6 +541,8 @@ fn main() {
 **Expected.** The cast inside `unsafe`, or a help that names what to use.
 
 **Way round.** An array of one function pointer, its `.ptr` cast to a pointer to the other type, read back.
+
+**Answer.** It could be done already: one function type becomes another through its address, `f as ^void as fn(i32) -> i32` in `unsafe` (§10.6, D-0160), and a loader's `void*` is cast directly. The error did not say so, and does now.
 
 <a id="game-23"></a>
 ### GAME-23: one brace too many
@@ -548,6 +589,8 @@ fn main() {
 
 **Expected.** An error or a warning at the type: a tuple of one is nearly always brackets.
 
+**Answer.** §5.4 said that parentheses group one type, so `(usize?)` is `usize?` now, and the program prints 7.
+
 <a id="game-25"></a>
 ### GAME-25: writing a text file
 
@@ -583,6 +626,13 @@ fn main() {
 **Got.** DZ0506 for `a.hidden()`; `loose(1)` is fine. So a helper that only the neighbour in the same file needs is marked `pub` when it is a method and not when it is a function, or becomes a function for no other reason.
 
 **Expected.** Perhaps nothing: this is the rule of §4. It is here because it came up in several files of the game, and `pub(module)` was not found by those who met it until the help named it.
+
+**Answer.** As §4 says, for a method and for a function. A method is private to its type and a function to its module, so what looks like one rule is two. The ways:
+
+- **As it is**: `pub(module)` says that the rest of the module may use it, and the help names it.
+- **A private method visible in its module**, as a function is. Then nothing says "only this type", which is what keeps `m_` fields right.
+
+Suggested: as it is.
 
 <a id="game-27"></a>
 ### GAME-27: the bits of a number

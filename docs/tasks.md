@@ -552,7 +552,7 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (36 open)
+## none — not scheduled (35 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -582,7 +582,6 @@ milestones' open tasks come after.
 - **[T-0881](tasks/T-0881-sizes-at-edge.md)** Sizes at the edge · feature, testing
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
-- **[T-0995](tasks/T-0995-high-priority-triage-what-game-finds.md)** High priority: triage what a game written in Dazzle finds wrong · bug, language
 - **[T-1061](tasks/T-1061-cranelift-calls-into-c-libraries.md)** Cranelift backend: calls into C libraries · feature, codegen
 - **[T-1062](tasks/T-1062-cranelift-recompiles-only-what-changed.md)** Cranelift backend: an edit compiles only what it changed · feature, codegen
 - **[T-1063](tasks/T-1063-cranelift-debug-information.md)** Cranelift backend: debug information · feature, codegen
