@@ -60,31 +60,31 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran | T-1010 |
 | [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | T-1085 |
 | [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran | Open |
-| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | Open |
+| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | For the user |
 | [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | Open |
-| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | Open |
-| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | Open |
-| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | Open |
+| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | For the user |
+| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | For the user |
+| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | For the user |
 | [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | T-1099; the name is for the user |
-| [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | Open |
-| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | Open |
-| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | Open |
+| [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | For the user |
+| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | For the user |
+| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | For the user |
 | [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | T-1100 |
-| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | Open |
+| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | For the user |
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | T-1101 |
 | [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | T-1102 |
 | [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran | T-1103 |
 | [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | T-1095 |
 | [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | T-1098 |
-| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | Open |
+| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | For the user |
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | T-1097 |
 | [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | T-1096 |
 | [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met | T-1104 |
 | [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | Open |
-| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | Open |
+| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | For the user |
 | [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran | Open |
-| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | Open |
-| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | Open |
+| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | For the user |
+| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | For the user |
 | [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met | T-1104 |
 
 ## The entries
