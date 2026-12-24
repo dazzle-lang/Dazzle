@@ -35,21 +35,21 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-02](#game-02) | high | `a * b + c` gives other bits under clang than under gcc where the processor can fuse them | bug or design | Ran | T-1080, D-0225 |
 | [GAME-03](#game-03) | medium | `f() or return as i32` gives three errors, and one advises what is already written | error message | Ran | T-1002 |
 | [GAME-04](#game-04) | medium | A new plain value for a private `T?` field needs a `tie` and a `kills` clause in every caller | design | Ran | For the user |
-| [GAME-05](#game-05) | medium | A struct with a `Box` of plain data cannot be cloned, and the help cannot be followed simply | design, error message | Ran | For the user |
+| [GAME-05](#game-05) | medium | A struct with a `Box` of plain data cannot be cloned, and the help cannot be followed simply | design, error message | Ran | decided, T-1127, D-0232 |
 | [GAME-06](#game-06) | medium | No way to say that a function never returns, `Process::exit` included | design | Ran | Not for now (the user) |
 | [GAME-07](#game-07) | medium | No `#if` around the cases of a `switch` | design | Ran | T-1035 |
 | [GAME-08](#game-08) | medium | What `{}` writes for NaN and the infinities, `parse_f32` does not read | missing | Ran | T-1007 |
 | [GAME-09](#game-09) | medium | `dz test` does not show what a failing test printed | missing | Ran | T-1008 |
 | [GAME-10](#game-10) | medium | Compilers of different commits all call themselves `0.5.0` | missing | Ran | T-1009 |
-| [GAME-11](#game-11) | low | No `mut` in the names of a tuple, and a second error that is not one | missing, error message | Ran | T-1003; `mut` per name for the user |
+| [GAME-11](#game-11) | low | No `mut` in the names of a tuple, and a second error that is not one | missing, error message | Ran | T-1003; decided, T-1123, D-0229 |
 | [GAME-12](#game-12) | low | `a or b` where both are `T?` is refused | design | Ran | T-1033 |
 | [GAME-13](#game-13) | low | C's constants become `i32` in an array loop, where the same constant passes as `u32` | design | Ran | For the user |
 | [GAME-14](#game-14) | low | A struct's first `List` changes the signatures of other modules | note | Ran, in part | Answered: `dz fix` |
 | [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug | Ran | T-0996 |
 | [GAME-16](#game-16) | medium | `f(&g() or return)`: the second of two errors sends you the wrong way | error message | Ran | T-1002 |
-| [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran | T-1005; running a file for the user |
+| [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran | T-1005; decided, T-1129, D-0234 |
 | [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran | Waits for `#for` (T-0029) |
-| [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran | For the user |
+| [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran | decided, T-1126, D-0231 |
 | [GAME-20](#game-20) | low | `format!` cannot align left, nor give a width together with decimals | missing | Ran | T-1011, D-0212 |
 | [GAME-21](#game-21) | medium | Manifests in one folder overwrite each other's `dazzle.lock`, and a pin is lost | bug or design | Ran | T-1001, D-0211 |
 | [GAME-22](#game-22) | medium | A C function pointer cannot be given another type | missing | Ran | T-1006 |
@@ -60,31 +60,31 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran | T-1010 |
 | [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | T-1085 |
 | [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran | T-1090 |
-| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | For the user |
+| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | decided, T-1130, D-0235 |
 | [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | T-1093 |
-| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | For the user |
-| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | For the user |
-| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | For the user |
-| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | T-1099; the name is for the user |
+| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | decided, T-1131, D-0236 |
+| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | decided, T-1120, D-0227 |
+| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | decided, T-1128, D-0233 |
+| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | T-1099; decided, T-1121 |
 | [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | For the user |
-| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | For the user |
-| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | For the user |
+| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | decided, T-1132, D-0237 |
+| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | decided, T-1133, D-0238 |
 | [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | T-1100 |
-| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | For the user |
+| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | decided, T-1125, D-0230 |
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | T-1101 |
 | [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | T-1102 |
 | [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran | T-1103 |
 | [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | T-1095 |
 | [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | T-1098 |
-| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | For the user |
+| [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | decided, T-1134, D-0239 |
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | T-1097 |
 | [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | T-1096 |
 | [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met | T-1104 |
 | [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | T-1094 |
-| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | For the user |
+| [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | decided, T-1119, D-0226 |
 | [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran | T-1110 |
-| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | For the user |
-| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | For the user |
+| [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | decided, T-1122, D-0228 |
+| [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | decided, T-1124 |
 | [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met | T-1104 |
 
 ## The entries

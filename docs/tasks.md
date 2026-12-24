@@ -543,7 +543,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (6 open)
+## M22 — Placement finished (23 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -551,6 +551,23 @@ milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
+- **[T-1119](tasks/T-1119-what-guard-lends-used-after-guard.md)** What a guard lends is used after the guard has dropped · bug, checker
+- **[T-1120](tasks/T-1120-function-that-takes-t-given-where.md)** A function that takes a `T?` is given where one that takes a `T` is wanted · feature, checker
+- **[T-1121](tasks/T-1121-error-for-drop-x-names-let.md)** The error for `drop(x)` names `let _ = x` · feature, checker
+- **[T-1122](tasks/T-1122-where-slice-wanted-empty-slice.md)** `[]` where a slice is wanted is an empty slice · feature, checker
+- **[T-1123](tasks/T-1123-let-mut-b-f.md)** `let (a, mut b) = f()` · feature, language
+- **[T-1124](tasks/T-1124-lending-what-may-not-be-replaced.md)** Lending what may not be replaced is a `view struct` · feature, checker
+- **[T-1125](tasks/T-1125-arrays-plain-values-are-compared-copied.md)** Arrays of plain values are compared and copied, and an integer names its limits · feature, stdlib
+- **[T-1126](tasks/T-1126-from-value-enum-takes-any-integer.md)** `from_value` of an enum takes any integer · feature, stdlib
+- **[T-1127](tasks/T-1127-box-t-clone-where-t-has.md)** A `Box<T>` is `Clone` where `T` is and has no `virtual` method · feature, stdlib
+- **[T-1128](tasks/T-1128-program-can-send-what-it-has.md)** A program can send what it has printed at once · feature, stdlib
+- **[T-1129](tasks/T-1129-dz-run-lone-dz-dz-check.md)** `dz run lone.dz` and `dz check lone.dz` · feature, tooling
+- **[T-1130](tasks/T-1130-calling-function-pointer-that-came-from.md)** Calling a function pointer that came from C is unsafe · bug, interop
+- **[T-1131](tasks/T-1131-recipe-says-which-library-types-may.md)** A recipe says which of a library's types may go to another thread · feature, interop
+- **[T-1132](tasks/T-1132-tagged-c-union-imported-as-dazzle.md)** A tagged C union is imported as a Dazzle union · feature, interop
+- **[T-1133](tasks/T-1133-cstr-casts-another-pointer-in-unsafe.md)** A `^cstr` casts to another pointer in `unsafe` · feature, checker
+- **[T-1134](tasks/T-1134-c-typedef-number-imported-by-its.md)** A C typedef of a number is imported by its name · feature, interop
+- **[T-1135](tasks/T-1135-destroy-at-then-construct-at-through.md)** `destroy(at)` then `construct(at, …)` through a `&mut T` · feature, checker
 
 ## none — not scheduled (35 open)
 
