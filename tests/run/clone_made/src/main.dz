@@ -1,0 +1,170 @@
+// A copy of a value made where it is copied, `make().clone()`: the value is dropped at the end of its
+// statement, and the copy where its owner ends (spec §6.3, §6.5, T-1127).
+
+/// Counts what is alive.
+struct Live {
+    pub name: String = String()
+}
+
+impl Clone for Live {
+    fn clone(&mut self, other: &Self) {
+        name = format!("{}'", other.name)
+        println!("  copy {}", other.name)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+struct Pair {
+    pub names: List<String> = List<String>()
+    pub best:  Box<String> = null
+}
+
+union Thing {
+    Nothing {}
+    Named { name: String, held: Box<i32> }
+}
+
+fn list(n: i32) -> List<String> {
+    let mut out = List<String>()
+    for i in 0..n {
+        out.push(format!("name number {}", i))
+    }
+    return out
+}
+
+fn pair() -> Pair {
+    return Pair{ names: list(2), best: Box(String("best")) }
+}
+
+fn live(s: &str) -> Live {
+    return Live{ name: String(s) }
+}
+
+fn thing() -> Thing {
+    return Thing::Named{ name: String("a thing"), held: Box(4) }
+}
+
+/// The copy goes to the caller, and the value it was made from does not.
+fn copied_list() -> List<String> {
+    return list(3).clone()
+}
+
+fn copied_pair() -> Pair {
+    return pair().clone()
+}
+
+fn copied_box() -> Box<List<String>> {
+    return Box(list(2)).clone()
+}
+
+fn copied_live() -> Live {
+    return live("back").clone()
+}
+
+fn maybe(yes: bool) -> List<String>? {
+    return if yes {
+        list(1)
+    } else {
+        none
+    }
+}
+
+fn all(xs: &List<String>) -> String {
+    let mut out = String()
+    for &x in xs {
+        out.push_str(format!("[{}]", x))
+    }
+    return out
+}
+
+fn show(p: &Pair) {
+    println!("{} {}", all(&p.names), if let &b = p.best {
+        b.len()
+    } else {
+        0
+    })
+}
+
+fn main() {
+    let a = list(2).clone()
+    println!("{}", all(&a))
+    let b = pair().clone()
+    show(&b)
+    let c = String("a text long enough to be on the heap").clone()
+    println!("{}", c)
+
+    println!("live")
+    {
+        let one = live("one").clone()
+        println!("  have {}", one.name)
+        let _ = live("two").clone()
+        let three = Box(live("three")).clone()
+        if let &l = three {
+            println!("  box of {}", l.name)
+        }
+    }
+
+    // Boxes made and copied, of values that own memory, in values of every shape.
+    let d = Box(String("boxed")).clone()
+    if let &s = d {
+        println!("{}", s)
+    }
+    let e = Box(Box(list(1))).clone()
+    if let &inner = e {
+        if let &l = inner {
+            println!("{}", all(l))
+        }
+    }
+    let f = Pair{ names: list(1), best: Box(String("made")) }.clone()
+    show(&f)
+    let g = [Box(1), Box(2)].clone()
+    if let &n = g[1] {
+        println!("{}", n)
+    }
+    let h = (Box(String("left")), list(1)).clone()
+    if let &s = h.0 {
+        println!("{} {}", s, h.1.len())
+    }
+    let i = thing().clone()
+    switch i {
+        case Nothing {}
+        case Named(&t) {
+            if let &n = t.held {
+                println!("{} {}", t.name, n)
+            }
+        }
+    }
+
+    println!("{} {}", all(&copied_list()), copied_pair().names.len())
+    let j = copied_box()
+    if let &l = j {
+        println!("{}", all(l))
+    }
+    let k = copied_live()
+    println!("  have {}", k.name)
+    let l = maybe(true).clone() or list(3)
+    println!("{}", all(&l))
+
+    // In a loop: what a round makes goes with the round.
+    let mut kept = List<Box<String>>()
+    for r in 0..3 {
+        let one = Box(format!("round {}", r)).clone()
+        kept.push(one.clone())
+    }
+    for &one in kept {
+        if let &s = one {
+            println!("{}", s)
+        }
+    }
+    let again = kept.clone()
+    kept.clear()
+    println!("{} {}", kept.len(), again.len())
+    if let &s = again[2] {
+        println!("{}", s)
+    }
+}

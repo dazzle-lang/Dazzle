@@ -613,6 +613,8 @@ pub struct TypeTable {
     /// The prelude's `Reference`, which `ref A` implies and every `&T` and `&mut T` has, with
     /// `Target` their `T` (spec §22.8).
     pub(crate) reference_trait: Option<SymbolId>,
+    /// `std`'s `Unextended`, worked out as `Reference` is (spec §14.5, D-0232).
+    pub(crate) unextended_trait: Option<SymbolId>,
     /// `std`'s private `Synchronises`: `Mutex` and `Atomic`, whose statics need no
     /// `#[main_thread]` (spec §22.5).
     synchronises_trait: Option<SymbolId>,
@@ -1699,9 +1701,58 @@ impl TypeTable {
         }
     }
 
+    /// Whether a value of `t` seen through a pointer is a `t` and no type derived from it, which
+    /// a struct with a `virtual` method, its own or a base's, may not be (spec §7.3, §14.5). No
+    /// for a type nobody has chosen yet, and for a trait, where any implementer may stand.
+    fn unextended(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy => false,
+            Ty::Named { sym, .. } => match self.get(*sym) {
+                Some(ItemSig::Struct(s)) => !s.polymorphic,
+                Some(ItemSig::Trait(_)) => false,
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    /// Why a handle to a value that may be of a derived type is not cloned (spec §14.5, D-0232):
+    /// the bound of its `impl Clone` that is [`TypeTable::unextended`]'s and does not hold.
+    pub(crate) fn may_be_cut(&self, ty: &Ty, name: &dyn Fn(&Ty) -> String) -> Option<String> {
+        let Ty::Named { sym, args } = ty else { return None };
+        let imp = &self.impls[self.copy_impl(*sym)?];
+        let asked = imp.generics.iter().zip(args).find(|(g, arg)| {
+            g.bounds.iter().any(|b| Some(b.trait_sym) == self.unextended_trait)
+                && !self.unextended(arg)
+        });
+        let (_, arg) = asked?;
+        // Where the value could not be cloned either, that is what to say.
+        if !matches!(arg, Ty::Param(_) | Ty::Assoc(_)) && !self.copyable(arg) {
+            return None;
+        }
+        let (handle, held) = (name(ty), name(arg));
+        Some(match arg {
+            Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy => format!(
+                "`{held}` may be a type with a `virtual` method, whose `{handle}` may hold a type \
+                 derived from it: ask for the whole handle to be `Clone`, `fn f<H: Clone>(h: &H)`, \
+                 rather than for what it holds (spec §14.5)"
+            ),
+            _ if arg.named().is_some_and(|s| matches!(self.get(s), Some(ItemSig::Trait(_)))) => {
+                format!(
+                    "`{held}` is a trait, so a `{handle}` may hold any type that has it, and \
+                     nothing says how to copy that one (spec §14.5)"
+                )
+            }
+            _ => format!(
+                "`{held}` has a `virtual` method, so a `{handle}` may hold a type derived from it, \
+                 and a copy made as a `{held}` would leave the rest out (spec §14.5)"
+            ),
+        })
+    }
+
     /// Why `ty` is move-only, phrased for the `help:` of a diagnostic. `None` when it is
-    /// copyable after all.
-    pub fn move_only_because(&self, ty: &Ty) -> Option<String> {
+    /// copyable after all. `name` shows a type as the program writes it.
+    pub fn move_only_because(&self, ty: &Ty, name: &dyn Fn(&Ty) -> String) -> Option<String> {
         if self.copyable(ty) {
             return None;
         }
@@ -1717,9 +1768,11 @@ impl TypeTable {
                     .to_owned()
             }
             Ty::Named { sym: id, .. } => match self.get(*id) {
-                Some(ItemSig::Struct(s)) if s.copy.is_some() => {
-                    "its `impl Clone` does not apply to these type arguments (spec §8.2)".to_owned()
-                }
+                Some(ItemSig::Struct(s)) if s.copy.is_some() => match self.may_be_cut(ty, name) {
+                    Some(why) => why,
+                    None => "its `impl Clone` does not apply to these type arguments (spec §8.2)"
+                        .to_owned(),
+                },
                 Some(ItemSig::Struct(s)) if s.cpp_owned => {
                     "the C++ class it is imported from has a destructor, so copying its \
                      bytes would destroy the same resource twice (spec §15.2)"
@@ -1737,13 +1790,12 @@ impl TypeTable {
                             f.name
                         ),
                         None => {
-                            let field = s
-                                .fields
-                                .iter()
-                                .find(|f| !self.copyable(&f.ty))
-                                .map(|f| f.name.clone())
-                                .unwrap_or_default();
-                            format!("its field `{field}` is move-only")
+                            let field = s.fields.iter().find(|f| !self.copyable(&f.ty));
+                            let its = field.map(|f| f.name.clone()).unwrap_or_default();
+                            // Through as many structs as hold it: what stands in the way is the box.
+                            let why = field.and_then(|f| self.may_be_cut(&f.ty, name));
+                            let why = why.map(|w| format!(", since {w}")).unwrap_or_default();
+                            format!("its field `{its}` is move-only{why}")
                         }
                     }
                 }
@@ -1985,6 +2037,7 @@ impl<'a> Ctx<'a> {
                 send_trait: None,
                 share_trait: None,
                 reference_trait: None,
+                unextended_trait: None,
                 synchronises_trait: None,
                 handles: Vec::new(),
                 std_module: None,
@@ -2017,6 +2070,7 @@ impl<'a> Ctx<'a> {
         cx.table.send_trait = cx.prelude_trait("Send");
         cx.table.share_trait = cx.prelude_trait("Share");
         cx.table.reference_trait = cx.prelude_trait("Reference");
+        cx.table.unextended_trait = cx.prelude_trait("Unextended");
         cx.table.synchronises_trait = cx.prelude_trait("Synchronises");
         cx.table.std_module = Some(cx.res.prelude);
         cx.table.handles =

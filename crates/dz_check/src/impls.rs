@@ -744,6 +744,9 @@ impl TypeTable {
         if Some(r.trait_sym) == self.reference_trait {
             return matches!(t, Ty::Ref { .. });
         }
+        if Some(r.trait_sym) == self.unextended_trait {
+            return self.unextended(t);
+        }
         // So are `Send` and `Share`, with `std`'s own implementations as exceptions (§22.2).
         match self.crossing_of(r.trait_sym) {
             Some(crate::threads::Crossing::Send) => return self.sendable(t),

@@ -1464,13 +1464,13 @@ error[DZ0589]: `ShowAny::show` has type parameters of its own, and cannot be cal
      │
      = help: a trait object's vtable has one function per method, and this one is a function per type argument: call it on a value whose type is known, or a parameter bounded by `ShowAny`, `fn f<W: ShowAny>(w: &W)` (D-0108)
 
-error[DZ0531]: `Box<i32>` does not implement `Clone`
+error[DZ0531]: `Box<Crate2>` does not implement `Clone`
      ┌─ typeerrors/src/errors.dz:1241:13
      │
 1241 │     let _ = c.both(owned)
      │             ^^^^^^^^^^^^^ `T` is bounded by `Clone`
      │
-     = help: implement it: `impl Clone for Box<i32> { … }` (spec §7.6)
+     = help: `Crate2` has a `virtual` method, so a `Box<Crate2>` may hold a type derived from it, and a copy made as a `Crate2` would leave the rest out (spec §14.5)
 
 error[DZ0534]: cannot infer `T` in this call to `Crate2::fresh`
      ┌─ typeerrors/src/errors.dz:1242:18
@@ -1530,13 +1530,13 @@ error[DZ0531]: `List<Plain>` has `contains` only when `Plain` implements `Eq`
      │
      = help: `contains` comes from `Search`, implemented for `List<Plain>` when its argument is `Eq`: implement `Eq` for `Plain` (spec §7.6)
 
-error[DZ0531]: `List<Box<i32>>` has `fill` only when `Box<i32>` implements `Clone`
+error[DZ0531]: `List<Box<Crate2>>` has `fill` only when `Box<Crate2>` implements `Clone`
      ┌─ typeerrors/src/errors.dz:1276:8
      │
-1276 │     ts.fill(Box<i32>(3))
-     │        ^^^^ `Box<i32>` does not implement `Clone`
+1276 │     ts.fill(Box(Crate2{}))
+     │        ^^^^ `Box<Crate2>` does not implement `Clone`
      │
-     = help: `fill` comes from `Extend`, implemented for `List<Box<i32>>` when its argument is `Clone`: implement `Clone` for `Box<i32>` (spec §7.6)
+     = help: `fill` comes from `Extend`, implemented for `List<Box<Crate2>>` when its argument is `Clone`: implement `Clone` for `Box<Crate2>` (spec §7.6)
 
 error[DZ0520]: `HashMap<i32, i32>` has no method `get_str`
      ┌─ typeerrors/src/errors.dz:1277:19

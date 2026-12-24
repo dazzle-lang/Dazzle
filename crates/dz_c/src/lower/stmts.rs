@@ -233,8 +233,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.value_into(e, Dest::Var(target, lt.clone()));
                 } else {
                     // A call in the value out form builds the value where it goes: in the
-                    // local, or in this body's caller's place.
+                    // local, or in this body's caller's place. A copy is made from the call's.
                     let direct = matches!(self.body.expr(e).kind, ExprKind::Call { .. })
+                        && !self.body.is_clone(e)
                         && self.g.mangle(&et) == self.g.mangle(&lt);
                     if direct {
                         let slot = if nrv {

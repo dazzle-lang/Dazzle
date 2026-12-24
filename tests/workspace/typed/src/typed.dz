@@ -4183,3 +4183,9 @@ fn grouped_types_called() -> usize {
     let xs: [2](usize?) = [none, 3]
     return grouped_types(&xs, (4,))
 }
+
+// §14.5, D-0232: a `Box<T>` is cloned where `T` is and has no `virtual` method, and through any
+// struct that holds one.
+fn clones_a_box(b: &Box<i32>, all: &List<Box<String>>) -> (Box<i32>, List<Box<String>>) {
+    return (b.clone(), all.clone())
+}

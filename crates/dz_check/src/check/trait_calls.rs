@@ -164,10 +164,13 @@ impl Body<'_, '_> {
             let why = self
                 .cx
                 .table
-                .move_only_because(&ty)
+                .move_only_because(&ty, &|t| self.cx.name_of(t))
                 .unwrap_or_else(|| "it owns a resource".to_owned());
             let help = if ty::is_abstract(&ty) {
                 format!("{why}: bound it by `Clone`, or move the value instead")
+            } else if self.cx.table.may_be_cut(&ty, &|_| String::new()).is_some() {
+                // `std`'s handle, which no program gives an `impl`.
+                why
             } else {
                 format!(
                     "{why}: move the value instead, or give `{shown}` an `impl Clone` (spec \

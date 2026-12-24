@@ -1,6 +1,7 @@
-/// Sole ownership of one value, in an allocation of its own (spec §14.5). Move-only;
-/// dropping it drops the value and frees it. May be `null`, which is its default and what a moved-from one is left
-/// as. Reach the value with `or` or `if let`:
+/// Sole ownership of one value, in an allocation of its own (spec §14.5). It moves, and
+/// `b.clone()` is a second box with a copy of the value, where the value may be copied;
+/// dropping it drops the value and frees it. May be `null`, which is its default and what a
+/// moved-from one is left as. Reach the value with `or` or `if let`:
 ///
 /// ```dz
 /// let node = Box<Node>(Node{ value: 1 })
@@ -83,6 +84,17 @@ impl<T> Drop for Box<T> {
         unsafe { destroy(value[0]) }
         let a = unsafe { allocator or return }
         a.free(unsafe { (at - header) as ^mut u8 }, header + size, align)
+    }
+}
+
+/// A box of its own with a copy of the value, placed wherever the copy is, as a new `Box` is; a
+/// `null` box's copy is `null`. Not of a value with a `virtual` method, which may be a type derived
+/// from `T`: a copy of it as a `T` would be cut (D-0232).
+impl<T: Clone + Unextended> Clone for Box<T> {
+    fn clone(&mut self, other: &Self) {
+        if let &value = other {
+            self = Box<T>(value.clone())
+        }
     }
 }
 

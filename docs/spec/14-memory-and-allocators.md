@@ -699,7 +699,7 @@ handles:
 |---|---|---|---|
 | `Rc<T>` | a share | shares the value, counting one more owner | with the last `Rc` |
 | `Weak<T>` | nothing | refers to the same value | never by a `Weak` |
-| `Box<T>` | all of it | not allowed: move-only | with the `Box` |
+| `Box<T>` | all of it | makes a box of its own with a copy of the value, where `T` allows it | with the `Box` |
 
 Like any value that owns something, a handle moves when it is used by value (§6.4).
 
@@ -730,6 +730,33 @@ through a reference to the handle too: `children[i] == null` on a `List<Box<Node
 ```dz
 if let &mut t = sprite.texture { t.width = 64 } else { use_placeholder() }
 let target = self.target or return             // a Weak: `return` if the entity is gone
+```
+
+**A `Box<T>` is cloneable when `T` is and has no `virtual` method**, its own or a base's (D-0232).
+The copy is a new `Box`, placed where it lives as any is (§14.6), and a `null` one's is `null`. So
+what holds a `Box` of plain data or of a `String` is cloneable field by field (§6.3). With a
+`virtual` method the box may hold a type derived from `T`, below, and a copy made as a `T` would
+leave the rest of it out, so it is move-only and `b.clone()` is `DZ0403`.
+
+```dz
+struct World { pub tick: i32 = 0 }
+struct Play  { pub world: Box<World> }
+
+fn main() {
+    let now = Play{ world: Box(World{ tick: 3 }) }
+    let before = now.clone()                       // a World of its own
+    if let &w = before.world { println!("{}", w.tick) }
+}
+```
+
+Generic code is checked at its definition, where a `T` may be a type with a `virtual` method, so
+`T: Clone` alone does not make a `Box<T>` cloneable there. Ask it of the box instead:
+
+```dz error=DZ0403
+fn copy<T: Clone>(b: &Box<T>) -> Box<T> { return b.clone() }   // error[DZ0403]
+fn copy_of<H: Clone>(h: &H) -> H { return h.clone() }          // a Box<World> is an H
+
+fn main() {}
 ```
 
 **While the value is used, it cannot be freed.** `or` and `if let` on an `Rc` or a `Weak`

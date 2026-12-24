@@ -494,8 +494,9 @@ fn which_copies_can_be_placed() {
         (named(res.prelude, "HashMap", vec![string.clone(), int.clone()]), true),
         (named(main, "Store", vec![]), true),
         (named(main, "Named", vec![]), true),
+        (named(res.prelude, "Box", vec![int.clone()]), true),
         // Move-only, or nothing to place.
-        (named(res.prelude, "Box", vec![int.clone()]), false),
+        (named(res.prelude, "Box", vec![named(res.prelude, "File", vec![])]), false),
         (named(res.prelude, "Vec2", vec![]), false),
     ] {
         assert_eq!(

@@ -1,0 +1,33 @@
+[name number 0][name number 1]
+[name number 0][name number 1] 4
+a text long enough to be on the heap
+live
+  copy one
+  drop one
+  have one'
+  copy two
+  drop two'
+  drop two
+  copy three
+  drop three
+  box of three'
+  drop three'
+  drop one'
+boxed
+[name number 0]
+[name number 0] 4
+2
+left 1
+a thing 4
+[name number 0][name number 1][name number 2] 2
+[name number 0][name number 1]
+  copy back
+  drop back
+  have back'
+[name number 0]
+round 0
+round 1
+round 2
+0 3
+round 2
+  drop back'

@@ -1,0 +1,8 @@
+/// What a handle asks of the type it names before it may copy the value (spec §14.5, D-0232):
+/// that a `T` seen through one is a `T` and no more. A struct with a `virtual` method, its own or
+/// a base's, is not `Unextended`: a `Box<Shape>` may hold a `Circle`, and a copy made as a `Shape`
+/// would cut it. Nor is a type parameter, which may be such a struct.
+///
+/// Nothing implements it: the compiler works it out. `std`'s own, as `Reference` is: a program can
+/// neither name nor implement it.
+trait Unextended {}

@@ -1,0 +1,176 @@
+// A `Box<T>` is `Clone` where `T` is and has no `virtual` method (spec §14.5, D-0232): a box of its
+// own with a copy of the value, `null` where the box is `null`.
+
+struct World {
+    pub tick:  i32 = 0
+    pub names: List<String> = List<String>()
+}
+
+/// Cloned by the derived `clone`, through its field (GAME-05).
+struct Play {
+    pub world: Box<World>
+    pub best:  Box<World> = null
+}
+
+/// Holds itself through a box, so its copy copies the whole of it.
+struct Node {
+    pub value: i32 = 0
+    pub next:  Box<Node> = null
+}
+
+/// A base with no `virtual` method: a `Box<Base>` holds a `Base` and nothing else.
+struct Base {
+    pub n: i32 = 0
+}
+
+struct Derived : Base {
+    pub m: i32 = 0
+}
+
+/// Says when it is copied and when it is dropped.
+struct Loud {
+    pub id: i32 = 0
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Self) {
+        id = other.id + 100
+        println!("  copy {}", other.id)
+    }
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", id)
+    }
+}
+
+union Shape {
+    Dot {}
+    Named { name: Box<String> }
+}
+
+struct Holder<T> {
+    pub item: Box<T>
+}
+
+fn twice<H: Clone>(h: &H) -> (H, H) {
+    return (h.clone(), h.clone())
+}
+
+fn play() -> Play {
+    let mut w = World{ tick: 1 }
+    w.names.push(String("Ann"))
+    return Play{ world: Box(w) }
+}
+
+/// Made in a call and given back: the copy lives where the caller has it.
+fn later(p: &Play) -> Play {
+    let mut q = p.clone()
+    if let &mut w = q.world {
+        w.tick += 1
+        w.names.push(format!("tick {}", w.tick))
+    }
+    return q
+}
+
+fn show(what: &str, p: &Play) {
+    if let &w = p.world {
+        println!("{}: {} with {} names, best {}", what, w.tick, w.names.len(), p.best != null)
+    }
+}
+
+fn sum(n: &Node) -> i32 {
+    let rest = if let &next = n.next {
+        sum(next)
+    } else {
+        0
+    }
+    return n.value + rest
+}
+
+fn main() {
+    let mut a = play()
+    let b = a.clone()
+    if let &mut w = a.world {
+        w.tick = 40
+        w.names.push(String("Bob"))
+    }
+    show("a", &a)
+    show("b", &b)
+
+    // Copies of many ticks, each of its own, in a list that outlives the calls.
+    let mut history = List<Play>()
+    history.push(b.clone())
+    for i in 0..4 {
+        let next = later(&history[i])
+        history.push(next)
+    }
+    for &p in history {
+        show("then", p)
+    }
+    history.clear()
+    show("b", &b)
+
+    // `null` stays `null`.
+    let none_yet: Box<World> = null
+    println!("null: {}", none_yet.clone() == null)
+
+    // A list of nodes, deep.
+    let mut head = Node{ value: 1 }
+    for i in 2..6 {
+        head = Node{ value: i, next: Box(head) }
+    }
+    let copy = head.clone()
+    head.next = null
+    println!("{} {}", sum(&head), sum(&copy))
+
+    let base = Box(Base{ n: 7 })
+    let base2 = base.clone()
+    let derived = Box(Derived{ m: 8 }).clone()
+    if let &x = base2 {
+        if let &y = derived {
+            println!("{} {}", x.n, y.m)
+        }
+    }
+
+    // One copy for each, one drop for each.
+    println!("loud")
+    {
+        let one = Box(Loud{ id: 1 })
+        let two = one.clone()
+        println!("  same {}", one.ptr() == two.ptr())
+        let (three, four) = twice(&one)
+        println!("  {} {}", three != null, four != null)
+    }
+
+    let s = Shape::Named{ name: Box(String("square")) }
+    let t = s.clone()
+    switch t {
+        case Dot {}
+        case Named(&n) {
+            if let &name = n.name {
+                println!("{}", name)
+            }
+        }
+    }
+
+    let h = Holder<i64>{ item: Box(9i64) }
+    let h2 = h.clone()
+    if let &n = h2.item {
+        println!("{}", n)
+    }
+
+    // An array and a tuple of them, and a box in a box.
+    let row = [Box(1), Box(2)]
+    let row2 = row.clone()
+    if let &n = row2[1] {
+        println!("{}", n)
+    }
+    let deep = Box(Box(String("in"))).clone()
+    if let &inner = deep {
+        if let &text = inner {
+            println!("{}", text)
+        }
+    }
+}

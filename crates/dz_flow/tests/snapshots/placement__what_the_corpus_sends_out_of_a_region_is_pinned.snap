@@ -25,6 +25,11 @@ tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
 tests/run/bit_set
   src/main.dz:73:86 BitSet  heap: passed to `set.eq`
+tests/run/box_clone
+  src/main.dz:72:22 String  heap: passed to `w.names.push`
+  src/main.dz:97:22 String  heap: passed to `w.names.push`
+  src/main.dz:106:20 later  heap: stored in `history` on every pass of a loop
+  src/main.dz:122:38 Box<Node>  heap: assigned to `head` on every pass of a loop
 tests/run/branch_lent
   src/main.dz:93:18 make  heap: made by a `while` condition, on every pass
   src/main.dz:103:16 make  heap: made by a `while` condition, on every pass (line 102)
@@ -35,6 +40,9 @@ tests/run/channels
 tests/run/clauses_place
   src/main.dz:24:21 String  heap: stored in `names` on every pass of a loop
   src/main.dz:25:34 String  heap: stored in `names` on every pass of a loop
+tests/run/clone_made
+  src/main.dz:105:17 live  heap: not kept by `let`
+  src/main.dz:157:19 a copy of `one`  heap: stored in `kept` on every pass of a loop
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
@@ -922,4 +930,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-309 programs, 44 importing C++ or fetching with git left out
+311 programs, 44 importing C++ or fetching with git left out

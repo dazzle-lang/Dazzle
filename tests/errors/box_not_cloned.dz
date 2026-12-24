@@ -1,0 +1,67 @@
+// expect: DZ0403, DZ0403, DZ0403, DZ0403, DZ0403, DZ0403, DZ0531, DZ0403
+// A `Box<T>` is cloned only where the value in it is surely a `T` that can be (spec §14.5, D-0232).
+
+struct Shape {
+    pub x: i32 = 0
+
+    pub virtual fn area(&self) -> i32 {
+        return 0
+    }
+}
+
+struct Circle : Shape {
+    pub r: i32 = 1
+
+    pub override fn area(&self) -> i32 {
+        return r
+    }
+}
+
+struct Scene {
+    pub shape: Box<Shape> = null
+}
+
+struct File {
+    handle: own ^mut u8 = null
+}
+
+impl Drop for File {
+    fn drop(&mut self) {}
+}
+
+trait Speak {
+    fn speak(&self) -> i32
+}
+
+fn copied<H: Clone>(h: &H) -> H {
+    return h.clone()
+}
+
+/// What a `T` is may have a `virtual` method, and nothing at this definition says it has none.
+fn generic<T: Clone>(b: &Box<T>) -> Box<T> {
+    return b.clone()
+}
+
+fn main() {
+    let shape: Box<Shape> = Box(Circle{})
+    let a = shape.clone()
+
+    // A `virtual` method of its base's is one of its own.
+    let circle = Box(Circle{})
+    let b = circle.clone()
+
+    let scene = Scene{}
+    let c = scene.clone()
+
+    // What it holds cannot be cloned at all.
+    let file = Box(File{})
+    let d = file.clone()
+
+    let speaker: Box<Speak> = null
+    let e = speaker.clone()
+
+    let f = copied(&shape)
+
+    let many = List<Box<Shape>>()
+    let g = many.clone()
+}

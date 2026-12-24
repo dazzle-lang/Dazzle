@@ -1,0 +1,10 @@
+[module]
+name    = "clone_made"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+

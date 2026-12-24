@@ -542,7 +542,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (21 open)
+## M22 — Placement finished (20 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -556,7 +556,6 @@ milestones' open tasks come after.
 - **[T-1122](tasks/T-1122-where-slice-wanted-empty-slice.md)** `[]` where a slice is wanted is an empty slice · feature, checker
 - **[T-1123](tasks/T-1123-let-mut-b-f.md)** `let (a, mut b) = f()` · feature, language
 - **[T-1124](tasks/T-1124-lending-what-may-not-be-replaced.md)** Lending what may not be replaced is a `view struct` · feature, checker
-- **[T-1127](tasks/T-1127-box-t-clone-where-t-has.md)** A `Box<T>` is `Clone` where `T` is and has no `virtual` method · feature, stdlib
 - **[T-1128](tasks/T-1128-program-can-send-what-it-has.md)** A program can send what it has printed at once · feature, stdlib
 - **[T-1129](tasks/T-1129-dz-run-lone-dz-dz-check.md)** `dz run lone.dz` and `dz check lone.dz` · feature, tooling
 - **[T-1130](tasks/T-1130-calling-function-pointer-that-came-from.md)** Calling a function pointer that came from C is unsafe · bug, interop

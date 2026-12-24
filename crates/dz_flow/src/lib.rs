@@ -801,7 +801,7 @@ impl<'a> Flow<'a> {
                     let name = self.type_name(&ty);
                     let why = self
                         .table
-                        .move_only_because(&ty)
+                        .move_only_because(&ty, &|t| self.type_name(t))
                         .unwrap_or_else(|| "it is not plain data".to_owned());
                     let span = self.body.expr(e).span;
                     let d = Diagnostic::error(

@@ -646,7 +646,10 @@ pub fn placed_copy_kind(table: &TypeTable, res: &Resolution, sym: SymbolId) -> O
         return None;
     }
     let keeps = Keeps::of(res);
-    if !s.fields.iter().any(|f| holds_allocator(table, keeps, &f.ty, &mut Vec::new())) {
+    // A `Box` keeps its allocator in its allocation, not in a field.
+    if keeps.boxed != Some(sym)
+        && !s.fields.iter().any(|f| holds_allocator(table, keeps, &f.ty, &mut Vec::new()))
+    {
         return None;
     }
     match (&s.copy, &s.drop) {

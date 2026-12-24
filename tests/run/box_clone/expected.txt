@@ -1,0 +1,25 @@
+a: 40 with 2 names, best false
+b: 1 with 1 names, best false
+then: 1 with 1 names, best false
+then: 2 with 2 names, best false
+then: 3 with 3 names, best false
+then: 4 with 4 names, best false
+then: 5 with 5 names, best false
+b: 1 with 1 names, best false
+null: true
+5 15
+7 8
+loud
+  copy 1
+  same false
+  copy 1
+  copy 1
+  true true
+  drop 101
+  drop 101
+  drop 101
+  drop 1
+square
+9
+2
+in

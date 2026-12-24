@@ -19,6 +19,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // `return g()` in the value out form: `g` writes where this body's does.
                 if self.out_value
                     && matches!(self.body.expr(v).kind, ExprKind::Call { .. })
+                    && !self.body.is_clone(v)
                     && self.g.mangle(&vty) == self.g.mangle(&self.body.ret)
                 {
                     let slot = OutSlot::Ptr(Expr::raw(OUT_VALUE));

@@ -224,6 +224,8 @@ impl Ctx<'_> {
             // way to give it a trait is a struct around it (spec §7.6).
             let help = if let Some(help) = self.unbounded_help(chosen, &shown) {
                 help
+            } else if let Some(why) = self.handle_not_cloned(chosen, bound.trait_sym) {
+                why
             } else if let Some(base) = self.table.not_inherited_from(chosen, bound.trait_sym) {
                 self.not_inherited_help(chosen, bound.trait_sym, base)
             } else if self.trait_out_of_reach(bound.trait_sym) {
@@ -302,6 +304,15 @@ impl Ctx<'_> {
         };
         let def = ParamDef { param, bounds, default: None, span: declared.span };
         self.check_bounds(&def, ty, &HashMap::new(), chosen.span, Some(r.trait_sym));
+    }
+
+    /// The help for a `std` handle given for `Clone` that may hold a type derived from its own
+    /// (spec §14.5, D-0232): no `impl` a program can write would give it one.
+    fn handle_not_cloned(&self, t: &Ty, bound: SymbolId) -> Option<String> {
+        if self.table.copy_trait() != Some(bound) {
+            return None;
+        }
+        self.table.may_be_cut(t, &|t| self.name_of(t))
     }
 
     /// The help for a type nobody has chosen yet, which is what its own bounds say and no more:

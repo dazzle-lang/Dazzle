@@ -1,7 +1,15 @@
 // expect: DZ0531
 //
 // A generic method's bound is checked at the call, as a generic function's is: `keep_two`
-// copies its argument, and a `Box` cannot be copied (spec §8.1).
+// copies its argument, and a type with a `drop` cannot be copied (spec §8.1).
+
+struct Lock {
+    pub n: i32 = 0
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {}
+}
 
 struct Shelf {
     pub fn keep_two<T: Clone>(&self, v: T) -> (T, T) {
@@ -11,6 +19,6 @@ struct Shelf {
 
 fn main() {
     let s = Shelf{}
-    let pair = s.keep_two(Box<i32>(5))
+    let pair = s.keep_two(Lock{ n: 5 })
     let _ = pair
 }

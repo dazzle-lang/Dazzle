@@ -1227,6 +1227,11 @@ impl Whole<'_, '_> {
         if !self.d.owns(body.ty(e)) {
             return true;
         }
+        // The copy is in the region, and what its own `copy` makes to put in it, an element or a
+        // `Box`'s value, may be on the heap.
+        if body.is_clone(e) {
+            return false;
+        }
         match &body.expr(e).kind {
             K::Move(inner) => self.value(*inner, true),
             K::Cast { operand, explicit: false } => self.value(*operand, moved),
@@ -1305,7 +1310,7 @@ impl Whole<'_, '_> {
             // `f() or …`: the value is the operand's, or what the clause gives, if it gives
             // anything.
             K::Or { operand, clause } => self.value(*operand, moved) && self.clause(clause),
-            K::Local(l) => moved && !body.is_clone(e) && self.local(*l),
+            K::Local(l) => moved && self.local(*l),
             _ => false,
         }
     }

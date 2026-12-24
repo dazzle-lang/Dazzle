@@ -752,9 +752,15 @@ class Gen:
                 (1, lambda: f"({v(OD)} or {v(OD)})"),
             )
         if t == LD:
-            return "List()" if r.random() < 0.15 else f"some_list({r.randrange(0, 4)})"
+            copied = ".clone()" if r.random() < 0.1 else ""
+            return "List()" if r.random() < 0.15 else f"some_list({r.randrange(0, 4)}){copied}"
         if t == BD:
-            return f"Box({v(D)})"
+            ps = self.places(BD)
+            if ps and r.random() < 0.3:
+                return f"{r.choice(ps)[1]}.clone()"
+            # A copy of a box made for it, which the statement drops (T-1127).
+            copied = ".clone()" if r.random() < 0.4 else ""
+            return f"Box({v(D)}){copied}"
         if t == M:
             return "HashMap()" if r.random() < 0.15 else f"some_map({r.randrange(0, 4)})"
         if t == R:
