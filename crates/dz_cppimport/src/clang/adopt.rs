@@ -153,7 +153,9 @@ impl Walker {
                         }
                     }
                 }
-                DeclKind::Static { ty } | DeclKind::FnType { ty } => collect(ty, d.loc, &mut found),
+                DeclKind::Static { ty } | DeclKind::TypeName { ty } => {
+                    collect(ty, d.loc, &mut found)
+                }
                 _ => {}
             }
         }

@@ -1611,7 +1611,14 @@ impl Walker {
             }
         }
 
-        for c in top {
+        // A number's typedef may have the name of a tag, `enum Flags { … }; typedef int Flags;`,
+        // which C keeps apart. The tag is what the header's other types are read by, so it has
+        // the name wherever the typedef stands (D-0239).
+        let (numbers, top): (Vec<_>, Vec<_>) = top.into_iter().partition(|&c| {
+            matches!(clang_getCursorKind(c), CXCursor_TypedefDecl | CXCursor_TypeAliasDecl)
+                && names_number(c)
+        });
+        for c in top.into_iter().chain(numbers) {
             // A namespace is walked in place: what it holds is named through it, and an
             // anonymous one has no name to reach it by, so it is left alone.
             if clang_getCursorKind(c) == CXCursor_Namespace {
@@ -1855,6 +1862,12 @@ fn fixed_width(name: &str) -> bool {
         .and_then(|rest| rest.strip_suffix("_t"))
         .map(|rest| rest.strip_prefix("_least").or(rest.strip_prefix("_fast")).unwrap_or(rest));
     matches!(digits, Some("8" | "16" | "32" | "64"))
+}
+
+/// Whether a typedef's type is a number, whatever other typedefs it is written with.
+unsafe fn names_number(c: CXCursor) -> bool {
+    let kind = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(c)).kind;
+    (CXType_Bool..=CXType_LongDouble).contains(&kind)
 }
 
 fn size_type(name: &str) -> Option<CType> {

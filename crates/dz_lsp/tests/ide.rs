@@ -1623,6 +1623,32 @@ fn definition_of_a_cpp_dependency_key_is_its_header() {
     assert!(i.hover.unwrap().contains("`mini.h`"));
 }
 
+/// A header's name for a number says which number it is here, on hover and in completion
+/// (spec §15.2, D-0239).
+#[test]
+fn a_c_number_s_name_says_what_it_is() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/cinterop");
+    let a = analyse(&root);
+    if a.diags.has_errors() {
+        eprintln!("skipping: the fixture needs libclang");
+        return;
+    }
+    let f = main_file(&a);
+    let i = info(&a, f, "mini::MiniOffset", "mini::".len());
+    let (file, _) = i.definition.expect("a definition for `MiniOffset`");
+    assert!(a.map.get(file).path().ends_with("mini.h"));
+    let hover = i.hover.unwrap();
+    // Which of the two is the target's own.
+    let shown = ["type MiniOffset = i32", "type MiniOffset = i64"];
+    assert!(shown.iter().any(|s| hover.contains(s)), "{hover}");
+    assert!(hover.contains("A name for a number"), "{hover}");
+    let text = a.map.get(f).text();
+    let at = offset_in(text, "mini::MiniOffset", "mini::Mini".len());
+    let found = ide::complete(Some((&a, f)), None, text, at as usize);
+    let c = found.iter().find(|c| c.label == "MiniOffset").expect("`MiniOffset` is offered");
+    assert!(matches!(c.kind, ide::CompletionKind::Type), "{:?}", c.kind);
+}
+
 /// Append a declaration to the fixture's buffer, and give back the analysis and the text.
 fn with_appended(extra: &str) -> (Analysis, FileId, String) {
     let extra = extra.to_owned();

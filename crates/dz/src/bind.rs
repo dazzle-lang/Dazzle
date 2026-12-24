@@ -787,7 +787,9 @@ impl Gen<'_> {
             .collect();
         syms.sort_by_key(|s| self.res.symbol(*s).span.start);
         for &s in &syms {
-            if let Some(ItemSig::TypeAlias(t)) = self.table.get(s) {
+            // A callback's name. A number's is not looked for: `u32` may be any of a header's,
+            // and the one a parameter was written with is not known here (D-0239).
+            if let Some(ItemSig::TypeAlias(t @ Ty::Optional(_))) = self.table.get(s) {
                 // By its path, `n::Inner` in a C++ namespace, which is how it is exported.
                 let path = self.path(s);
                 if writable(&path) {

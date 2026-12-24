@@ -197,6 +197,11 @@ fn main() {
     let all = glyphs()
     println!("glyphs {} {} {}", all.len, all[0][3], all[1][2])
     println!("{} {}", colour(mini::MiniColour::MINI_RED), colour(mini::MiniColour::MINI_BLUE))
+
+    // A name the header gives a number is the number it is here, a `long`'s 32 bits or 64
+    // (D-0239), so a cast to it is right for every compiler.
+    let from = 40
+    println!("offset {}", mini::mini_offset(from as mini::MiniOffset))
 }
 
 /// Both texts' lengths, as C measures them.

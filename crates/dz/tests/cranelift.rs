@@ -18,6 +18,7 @@ const REFUSED: &[&str] = &[
     "atomics",
     "c_behind_cpp",
     "c_name_clash",
+    "c_number_names",
     "c_only",
     "c_renamed",
     "c_untagged",

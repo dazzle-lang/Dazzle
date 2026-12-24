@@ -1,0 +1,10 @@
+bytes 24 true
+chain 7 true
+enum 5
+real 1.5 2.25
+yes true
+small 200 65000
+tag 2 3
+renamed 9
+other 4000000000 7
+table 6

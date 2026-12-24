@@ -1714,6 +1714,9 @@ impl<'a> Query<'a> {
             Some(ItemSig::Static(ty)) => {
                 format!("static {}: {}", symbol.name, type_name(self.res, ty))
             }
+            Some(ItemSig::TypeAlias(ty)) => {
+                format!("type {} = {}", symbol.name, type_name(self.res, ty))
+            }
             Some(ItemSig::Enum { variants, .. }) => {
                 let names: Vec<&str> = variants.iter().map(|v| v.name.as_str()).collect();
                 format!("enum {} {{ {} }}", symbol.name, names.join(", "))

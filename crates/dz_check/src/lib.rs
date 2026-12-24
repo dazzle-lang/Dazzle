@@ -2513,9 +2513,9 @@ impl Ctx<'_> {
                     DeclKind::Static { ty } => {
                         ItemSig::Static(loader_fn(self.foreign_ty(module.id, ty)))
                     }
-                    // The alias's name already leads to its target's symbol.
+                    // A struct's or an enum's second name already leads to its symbol.
                     DeclKind::Alias { .. } => continue,
-                    DeclKind::FnType { ty } => ItemSig::TypeAlias(self.foreign_ty(module.id, ty)),
+                    DeclKind::TypeName { ty } => ItemSig::TypeAlias(self.foreign_ty(module.id, ty)),
                 };
                 self.table.sigs.insert(sym, sig);
             }

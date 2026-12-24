@@ -1,0 +1,67 @@
+// A C header's names for its numbers, each an alias of the type it is on the target (spec §15.2,
+// D-0239): what is written with one is right wherever the program is built.
+
+struct Vertex {
+    pub x: f32
+    pub y: f32
+}
+
+// An alias in a signature, a field, a `const`, and an array's element.
+const DYNAMIC: gl::GLenum = 5
+
+struct Upload {
+    pub bytes: gl::GLsizeiptr
+    pub kinds: [2]gl::GLenum
+}
+
+trait Doubled {
+    fn doubled(&self) -> Self
+}
+
+// `gl::GLushort` is `u16`, so this is `u16`'s.
+impl Doubled for gl::GLushort {
+    fn doubled(&self) -> gl::GLushort {
+        return self * 2
+    }
+}
+
+fn bytes_of(vertices: &[]Vertex) -> gl::GLsizeiptr {
+    return (vertices.len() * sizeof(Vertex)) as gl::GLsizeiptr
+}
+
+fn main() {
+    let vertices = [Vertex{ x: 1, y: 2 }, Vertex{ x: 3, y: 4 }, Vertex{ x: 5, y: 6 }]
+    let size = bytes_of(&vertices)
+    // As wide as a pointer, on a desktop and on the web.
+    println!("bytes {} {}", size, sizeof(gl::GLsizeiptr) == sizeof(^void))
+
+    // `long` is 32 bits with some compilers and 64 with others, and the name is right on all.
+    let n = 6
+    let long = gl::as_long(n as gl::GLlong) as i32 + 1
+    let count: usize = gl::counted(3 as gl::gl_count)
+    println!("chain {} {}", long, count == 4)
+
+    println!("enum {}", DYNAMIC)
+    let half: gl::GLfloat = 1.5
+    let whole = half as gl::GLdouble * 1.5
+    println!("real {} {}", half, whole)
+    let yes: gl::GLbool = size > 0
+    println!("yes {}", yes)
+    let wide = 200
+    println!("small {} {}", wide as gl::u8, (32500 as gl::GLushort).doubled())
+
+    // The tags kept their names, and are the enums they were.
+    println!("tag {} {}", gl::Early::EARLY_B as i32, gl::Late::LATE_A as i32)
+    let renamed: gl::Match = 9
+    println!("renamed {}", renamed)
+
+    // The other library names two of them too.
+    let big: audio::GLenum = 4_000_000_000
+    let small: audio::u8 = 7
+    println!("other {} {}", big, small as gl::u8)
+
+    let up = Upload{ bytes: 1, kinds: [2, 3] }
+    let mut table: [2]gl::GLsizeiptr = [up.bytes, 0]
+    table[1] = gl::buffer_size(gl::Buffer{ size: 1, target: up.kinds[1], tag: [1, 0] })
+    println!("table {}", table[0] + table[1])
+}

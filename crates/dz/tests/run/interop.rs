@@ -1462,3 +1462,53 @@ fn an_imported_constant_that_does_not_fit_is_refused_as_a_literal() {
     assert_eq!(stderr.matches("error[").count(), 10, "and nothing else:\n{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A C header's name for a number is that number: another type is refused for it as it is for the
+/// number, one `impl` is the other's, and a name the header has not is said to be missing (spec
+/// §15.2, D-0239).
+#[test]
+fn a_c_number_s_name_is_the_number() {
+    let cases = [
+        ("alias", "    let e: c::Enum = 3\n    let n: u32 = e\n    println!(\"{}\", n + e)\n", ""),
+        ("cast", "    println!(\"{}\", 3 as c::Wide as f64 as c::Real)\n", ""),
+        (
+            "other_type",
+            "    let e: c::Enum = 3\n    let n: i32 = e\n    println!(\"{}\", n)\n",
+            "DZ0501",
+        ),
+        ("too_big", "    let s: c::Small = 300\n    println!(\"{}\", s)\n", "DZ0502"),
+        ("no_such_name", "    let s: c::Smal = 3\n    println!(\"{}\", s)\n", "DZ0301"),
+        ("the_tag", "    let f: c::Flags = 3\n    println!(\"{}\", f as i32)\n", "DZ0501"),
+        (
+            "two_impls",
+            "}\n\ntrait Go {\n    fn go(&self)\n}\n\nimpl Go for u32 {\n    fn go(&self) {}\n}\n\n\
+             impl Go for c::Enum {\n    fn go(&self) {}\n",
+            "DZ0540",
+        ),
+    ];
+    for (name, body, code) in cases {
+        let dir = scratch(
+            &format!("dz_number_names_{name}"),
+            "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
+            &format!("fn main() {{\n{body}}}\n"),
+        );
+        std::fs::write(
+            dir.join("api.h"),
+            "#pragma once\ntypedef unsigned int Enum;\ntypedef long Wide;\ntypedef float Real;\n\
+             typedef unsigned char Small;\ntypedef int Flags;\nenum Flags { A = 1 };\n",
+        )
+        .unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if stderr.contains("DZ0703") {
+            return; // no libclang here
+        }
+        if code.is_empty() {
+            assert!(out.status.success(), "`{name}`:\n{stderr}");
+        } else {
+            assert!(stderr.contains(&format!("error[{code}]")), "`{name}`, no {code}:\n{stderr}");
+            assert_eq!(stderr.matches("error[").count(), 1, "`{name}`:\n{stderr}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

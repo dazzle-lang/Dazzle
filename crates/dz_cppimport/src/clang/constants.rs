@@ -188,8 +188,9 @@ impl Walker {
         }
     }
 
-    /// A typedef naming a struct or enum under a second name becomes an alias. One naming
-    /// anything else needs no symbol: every use of it is mapped through to the type itself.
+    /// A typedef naming a struct or enum under a second name becomes an alias, and one naming a
+    /// function pointer or a number a name for that type. One naming anything else needs no
+    /// symbol: every use of it is mapped through to the type itself.
     pub(super) unsafe fn typedef(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let under = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(c));
@@ -198,8 +199,17 @@ impl Walker {
         if under.kind == CXType_Pointer {
             if let ty @ CType::Fn { .. } = self.map_type(clang_getTypedefDeclUnderlyingType(c)) {
                 if self.claim(&name) {
-                    self.push_at(c, name, loc, DeclKind::FnType { ty });
+                    self.push_at(c, name, loc, DeclKind::TypeName { ty });
                 }
+            }
+            return;
+        }
+        // `typedef long GLsizeiptr;`: the number it is on this target, as a parameter of it is
+        // read, so a `size_t` behind it is still one (D-0239).
+        let own = self.map_type(clang_getCursorType(c));
+        if matches!(own, CType::Bool | CType::Int(_) | CType::Size { .. } | CType::Float { .. }) {
+            if self.claim(&name) {
+                self.push_at(c, name, loc, DeclKind::TypeName { ty: own });
             }
             return;
         }

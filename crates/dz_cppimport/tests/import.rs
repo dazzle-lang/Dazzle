@@ -1506,7 +1506,7 @@ fn a_function_pointer_typedef_imports_as_its_fn_type() {
         "typedef int (*AddProc)(int, int);\ntypedef void (*LogFn)(const char *fmt, ...);\n";
     let Some(h) = import_text("t0094", "procs.h", header) else { return };
     match &h.decl("AddProc").expect("AddProc was not imported").kind {
-        DeclKind::FnType { ty } => {
+        DeclKind::TypeName { ty } => {
             assert_eq!(*ty, CType::Fn { params: vec![I32, I32], ret: Box::new(I32) })
         }
         other => panic!("{other:?}"),
@@ -1572,4 +1572,58 @@ fn an_unnamed_bit_field_is_no_field() {
     let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["a", "b"]);
     assert!(!h.skipped.iter().any(|s| s.name.starts_with("Bits")), "{:?}", h.skipped);
+}
+
+/// A typedef of a number is a name for the number it is on the target, whatever typedefs it is
+/// written with (spec §15.2, D-0239). A tag of the same name keeps it, before or after.
+#[test]
+fn a_typedef_of_a_number_is_a_name_for_it() {
+    let header = "#pragma once
+#include <stddef.h>
+#include <stdint.h>
+typedef unsigned int GLenum;
+typedef long Long;
+typedef ptrdiff_t GLsizeiptr;
+typedef size_t Size;
+typedef Size Count;
+typedef int64_t Stamp;
+typedef float Real;
+typedef int Early;
+enum Early { EARLY_A };
+enum Late { LATE_A };
+typedef int Late;
+typedef void *Handle;
+typedef struct Point { int x; } Dot;
+";
+    let Some(h) = import_text("t1134", "names.h", header) else { return };
+    let number = |h: &dz_cppimport::Header, name: &str| match &h
+        .decls
+        .iter()
+        .find(|d| d.qualified() == name)?
+        .kind
+    {
+        DeclKind::TypeName { ty } => Some(ty.clone()),
+        _ => None,
+    };
+    let named = |name: &str| number(&h, name);
+    let int = |bits, signed| Some(CType::Int(CInt { bits, signed, varies: false }));
+    assert_eq!(named("GLenum"), int(32, false));
+    assert!(matches!(named("Long"), Some(CType::Int(CInt { signed: true, varies: true, .. }))));
+    assert_eq!(named("GLsizeiptr"), Some(CType::Size { signed: true }));
+    assert_eq!(named("Size"), Some(CType::Size { signed: false }));
+    assert_eq!(named("Count"), Some(CType::Size { signed: false }));
+    assert_eq!(named("Stamp"), int(64, true));
+    assert_eq!(named("Real"), Some(CType::Float { bits: 32 }));
+    for tag in ["Early", "Late"] {
+        assert!(matches!(h.decl(tag).unwrap().kind, DeclKind::Enum { .. }), "{tag}");
+        assert_eq!(h.decls.iter().filter(|d| d.name == tag).count(), 1, "{tag}");
+    }
+    assert!(h.decl("Handle").is_none());
+    assert!(matches!(h.decl("Dot").unwrap().kind, DeclKind::Alias { .. }));
+    // What the system's own headers name stays theirs.
+    assert!(h.decl("size_t").is_none() && h.decl("int64_t").is_none());
+
+    let cpp = "#pragma once\nnamespace n { using Index = unsigned short; }\n";
+    let Some(h) = import_text("t1134_cpp", "names.hpp", cpp) else { return };
+    assert_eq!(number(&h, "n::Index"), int(16, false));
 }

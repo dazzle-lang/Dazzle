@@ -1296,7 +1296,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
             DeclKind::Fn { .. } => (SymbolKind::Fn, Vec::new()),
             DeclKind::Const { .. } => (SymbolKind::Const, Vec::new()),
             DeclKind::Static { .. } => (SymbolKind::Static, Vec::new()),
-            DeclKind::FnType { .. } => (SymbolKind::TypeAlias, Vec::new()),
+            DeclKind::TypeName { .. } => (SymbolKind::TypeAlias, Vec::new()),
             // A C++ class's `static` member functions and constants are named through it,
             // `Buffer::make`, `Buffer::MAX` (spec §15.2); its other members are reached by
             // `.`, which the checker resolves.

@@ -1,0 +1,24 @@
+[module]
+name = "c_number_names"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+gl = { cpp = "gl" }
+audio = { cpp = "audio" }
+
+[cpp.libs.gl]
+include_dirs = ["native"]
+sources = ["native/gl.c"]
+import = ["gl.h"]
+rename = { match = "Match" }
+keeps = []
+thread_safe = true
+
+[cpp.libs.audio]
+include_dirs = ["native"]
+import = ["audio.h"]
+thread_safe = true
+
+[build]
+output = "executable"

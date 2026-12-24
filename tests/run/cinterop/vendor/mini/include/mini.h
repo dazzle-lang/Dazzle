@@ -157,6 +157,10 @@ extern int mini_table[3];
 unsigned int *mini_glyphs(void);
 int mini_frames_seen(void);
 
+/** A name for a number, which is 32 bits with some compilers and 64 with others (D-0239). */
+typedef long MiniOffset;
+MiniOffset mini_offset(MiniOffset from);
+
 #ifdef __cplusplus
 }
 

@@ -542,7 +542,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (17 open)
+## M22 — Placement finished (16 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -559,7 +559,6 @@ milestones' open tasks come after.
 - **[T-1131](tasks/T-1131-recipe-says-which-library-types-may.md)** A recipe says which of a library's types may go to another thread · feature, interop
 - **[T-1132](tasks/T-1132-tagged-c-union-imported-as-dazzle.md)** A tagged C union is imported as a Dazzle union · feature, interop
 - **[T-1133](tasks/T-1133-cstr-casts-another-pointer-in-unsafe.md)** A `^cstr` casts to another pointer in `unsafe` · feature, checker
-- **[T-1134](tasks/T-1134-c-typedef-number-imported-by-its.md)** A C typedef of a number is imported by its name · feature, interop
 - **[T-1135](tasks/T-1135-destroy-at-then-construct-at-through.md)** `destroy(at)` then `construct(at, …)` through a `&mut T` · feature, checker
 
 ## none — not scheduled (35 open)

@@ -36,3 +36,4 @@ watched 9
 frames 3 3 23
 glyphs 2 4 30
 red blue
+offset 41
