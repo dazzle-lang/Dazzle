@@ -30,6 +30,7 @@ mod contain;
 mod cycles;
 mod export;
 mod impls;
+use impls::ImplKey;
 pub mod lift;
 mod moves;
 pub mod reuse;
@@ -1700,8 +1701,8 @@ pub struct Layer {
     diags: Diagnostics,
     next_param: u32,
     consts: HashMap<SymbolId, (ConstDecl, ModuleId, FileId)>,
-    impl_params: HashMap<(FileId, u32), Vec<ParamDef>>,
-    impl_at: HashMap<(FileId, u32), usize>,
+    impl_params: HashMap<ImplKey, Vec<ParamDef>>,
+    impl_at: HashMap<ImplKey, usize>,
     /// The `T?`s the layer's modules wrote, checked once every `impl` is known.
     written_optionals: Vec<(FileId, Span, Ty)>,
     /// How many modules are below it.
@@ -2807,10 +2808,10 @@ pub(crate) struct Ctx<'a> {
     /// modules and in any declaration order (spec §5.3, §8.3).
     consts: HashMap<SymbolId, (ConstDecl, ModuleId, FileId)>,
     /// An `impl`'s parameters from pass 0, until pass 1 builds its [`ImplSig`]. An
-    /// implementation has no symbol, so it is keyed by where it is written.
-    pub(crate) impl_params: HashMap<(FileId, u32), Vec<ParamDef>>,
+    /// implementation has no symbol, so it is keyed by where it is written, and what it is.
+    pub(crate) impl_params: HashMap<ImplKey, Vec<ParamDef>>,
     /// Where each `impl` landed in [`TypeTable::impls`], by the same key.
-    pub(crate) impl_at: HashMap<(FileId, u32), usize>,
+    pub(crate) impl_at: HashMap<ImplKey, usize>,
     /// Each `T?` written over a named type or a parameter, checked once every `impl` is
     /// known ([`Ctx::refuse_optional_nullables`]).
     pub(crate) written_optionals: Vec<(FileId, Span, Ty)>,
@@ -4644,7 +4645,7 @@ impl<'a> Ctx<'a> {
         }
         if let ItemKind::Impl(i) = &item.kind {
             let defs = self.declare_params(&i.generics);
-            self.impl_params.insert((self.file, item.span.start), defs);
+            self.impl_params.insert(impls::impl_key(self.file, item, i), defs);
             return;
         }
         let Some(sym) = self.symbol_of(item) else { return };

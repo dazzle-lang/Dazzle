@@ -12,13 +12,25 @@
 
 use std::collections::HashMap;
 
+use dz_ast::dump::type_str;
 use dz_ast::*;
 use dz_diag::codes;
 use dz_resolve::SymbolId;
+use dz_span::FileId;
 
 use crate::ty::{self, Ty};
 use crate::ParamDef;
 use crate::{Ctx, ImplSig, ItemSig, TraitRef, TypeTable};
+
+/// Which `impl` one is: its file, where it starts, and `Trait for Type` as written, since all that one
+/// macro invocation expands to starts where the invocation does (T-0990).
+pub(crate) type ImplKey = (FileId, u32, String);
+
+pub(crate) fn impl_key(file: FileId, item: &Item, i: &ImplDecl) -> ImplKey {
+    let of = |p: &Path| type_str(&Type { span: p.span, kind: TypeKind::Path(p.clone()) });
+    let what = i.trait_path.as_ref().map(of).unwrap_or_default();
+    (file, item.span.start, format!("{what} for {}", type_str(&i.self_ty)))
+}
 
 // ---------------------------------------------------------------------------
 // signature passes
@@ -28,7 +40,7 @@ impl Ctx<'_> {
     /// Pass 1: what the implementation is — its trait, its type, its parameters' bounds,
     /// and its associated-type choices (spec §7.6, §8.5).
     pub(crate) fn impl_header(&mut self, item: &Item, i: &ImplDecl) {
-        let key = (self.file, item.span.start);
+        let key = impl_key(self.file, item, i);
         let mut defs = self.impl_params.get(&key).cloned().unwrap_or_default();
         self.push_params(&defs);
         let self_ty = self.lower_type(&i.self_ty);
@@ -248,7 +260,7 @@ impl Ctx<'_> {
 
     /// Pass 2: the implementation's method signatures, with `Self` replaced by the type.
     pub(crate) fn impl_methods(&mut self, item: &Item, i: &ImplDecl) {
-        let Some(&idx) = self.impl_at.get(&(self.file, item.span.start)) else { return };
+        let Some(&idx) = self.impl_at.get(&impl_key(self.file, item, i)) else { return };
         let self_ty = self.table.impls[idx].self_ty.clone();
         self.push_impl_scope(idx);
         let empty = HashMap::new();

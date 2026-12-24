@@ -1,0 +1,6 @@
+[module]
+name    = "macro_impls"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

@@ -28,7 +28,7 @@ struct Ceiling<'a> {
 /// Checked where the implementation is written, so a missing method or a mismatched
 /// signature is reported at the `impl`, never at some later use.
 pub(super) fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
-    let Some(&idx) = cx.impl_at.get(&(cx.file, it.span.start)) else { return };
+    let Some(&idx) = cx.impl_at.get(&crate::impls::impl_key(cx.file, it, i)) else { return };
     let imp = cx.table.impls()[idx].clone();
     let trait_sym = imp.trait_ref.trait_sym;
     let trait_name = cx.res.symbol(trait_sym).name.clone();

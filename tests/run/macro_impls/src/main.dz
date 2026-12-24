@@ -1,0 +1,81 @@
+// One macro invocation may expand to several implementations: of two traits for one type, of one
+// trait for several, and generic ones (T-0990).
+
+trait Named {
+    fn name(&self) -> &str in self@*
+}
+
+trait Sized {
+    fn size(&self) -> i32
+
+    fn twice(&self) -> i32 {
+        return self.size() * 2
+    }
+}
+
+struct Cat {
+    pub age: i32
+}
+
+struct Dog {
+    pub age: i32
+}
+
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+macro described -> decl {
+    syntax Entry {
+        $t: ident $name: expr : $size: expr
+    }
+
+    pattern {
+        {
+            $entries: []Entry
+        }
+    }
+
+    expand {
+        #for e in $entries {
+            impl Named for $e.t {
+                fn name(&self) -> &str {
+                    return $e.name
+                }
+            }
+
+            impl Sized for $e.t {
+                fn size(&self) -> i32 {
+                    return $e.size + self.age
+                }
+            }
+        }
+
+        impl<T: Sized> Sized for Pair<T> {
+            fn size(&self) -> i32 {
+                return self.a.size() + self.b.size()
+            }
+        }
+
+        impl<T> Named for Pair<T> {
+            fn name(&self) -> &str {
+                return "a pair"
+            }
+        }
+    }
+}
+
+#described {
+    Cat "Cat": 3
+    Dog "Dog": 40
+}
+
+fn main() {
+    let c = Cat{ age: 1 }
+    let d = Dog{ age: 2 }
+    println!("{} {} {}", c.name(), c.size(), c.twice())
+    println!("{} {} {}", d.name(), d.size(), d.twice())
+    let p = Pair<Cat>{ a: c, b: Cat{ age: 5 } }
+    println!("{} {} {}", p.name(), p.size(), p.twice())
+}
