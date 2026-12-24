@@ -447,6 +447,8 @@ impl Body<'_, '_> {
         let ty = self.subst(&ty);
         match hir::TypeQuery::from_name(&q.name) {
             Some(query) => Some((query.result(), hir::ExprKind::TypeQuery { ty, query })),
+            // A type an error is about already, `Self::new()` outside one (invariant 6).
+            None if ty == Ty::Error => Some((Ty::Error, hir::ExprKind::Error)),
             None => {
                 let shown = self.cx.name_of(&ty);
                 let suggestion =

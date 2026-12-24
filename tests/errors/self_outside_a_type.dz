@@ -1,0 +1,53 @@
+// `Self` in a function of no type names nothing (spec §7.3, T-0989): it was accepted, and the C
+// backend then had no type to write.
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+// expect: DZ0301
+
+fn takes(x: &Self) -> i32 {
+    return 1
+}
+
+fn gives() -> Self? {
+    return none
+}
+
+const LIMIT: Self = 1
+
+// A type, a trait and an `impl` have one, in a closure and a local type inside them too.
+struct Node {
+    pub next: Box<Self>
+
+    pub fn new() -> Self {
+        let make = fn(k: i32) { println!("{} {}", k, Self{}.next == null) }
+        make(1)
+        return Self{}
+    }
+}
+
+trait Twice {
+    fn twice(&self) -> Self
+}
+
+impl Twice for Node {
+    fn twice(&self) -> Self {
+        let n: Self = Self{}
+        return n
+    }
+}
+
+fn main() {
+    let a: Self = 1
+    let b = List<Self>()
+    let c = Self{ x: 1 }
+    let d = Self::new()
+    let e = 1 as Self
+    let f = fn(q: Self) { println!("called") }
+    println!("{}", Node::new().twice().next == null)
+}

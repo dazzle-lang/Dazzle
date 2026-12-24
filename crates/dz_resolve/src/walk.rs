@@ -57,6 +57,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         exported: None,
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
+        in_a_type: false,
     };
     w.imports(&pf.ast);
     let links: Vec<(SymbolId, SymbolId)> = pf
@@ -99,6 +100,7 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         exported: None,
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
+        in_a_type: false,
     };
     w.imports(&pf.ast);
     for item in &pf.ast.items {
@@ -139,6 +141,8 @@ struct Walker<'a, 'w> {
     /// binds, with the binding's span, and how many scopes were open around the block. A
     /// line naming one is DZ0324, since its result is there only after the block.
     parallel_results: Vec<(String, Span, usize)>,
+    /// Inside a type, a trait or an `impl`, where `Self` names something (spec §7.3).
+    in_a_type: bool,
 }
 
 impl<'a, 'w> Walker<'a, 'w> {
@@ -479,6 +483,34 @@ impl<'a, 'w> Walker<'a, 'w> {
     // --- items ------------------------------------------------------------
 
     fn item(&mut self, item: &Item) {
+        let outer = self.in_a_type;
+        self.in_a_type |= matches!(
+            item.kind,
+            ItemKind::Struct(_)
+                | ItemKind::Union(_)
+                | ItemKind::Enum(_)
+                | ItemKind::Trait(_)
+                | ItemKind::Impl(_)
+        );
+        self.item_inner(item);
+        self.in_a_type = outer;
+    }
+
+    /// `Self` in a function, a constant or a `static` of the module's own names no type, and was
+    /// read as one nothing is known of, with no error (T-0989).
+    fn self_type(&mut self, span: Span) {
+        if self.in_a_type {
+            return;
+        }
+        let file = self.file;
+        self.error(
+            Diagnostic::error(codes::UNRESOLVED_NAME, "there is no `Self` here")
+                .at(file, span, "not in a type, a trait or an `impl`")
+                .with_help("`Self` is the type it is written in (spec §7.3): name the type"),
+        );
+    }
+
+    fn item_inner(&mut self, item: &Item) {
         // At module level when no scope is open: a declaration inside a body has one.
         let target = match &item.kind {
             ItemKind::Fn(_) if self.scopes.is_empty() => AttrTarget::ModuleFn,
@@ -931,7 +963,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
             }
             TypeKind::Const(inner) => self.ty(inner),
-            TypeKind::SelfType | TypeKind::Error => {}
+            TypeKind::SelfType => self.self_type(t.span),
+            TypeKind::Error => {}
         }
     }
 
@@ -1228,6 +1261,9 @@ impl<'a, 'w> Walker<'a, 'w> {
             }
         }
         let Some(first) = p.segments.first() else { return };
+        if first.name.name == "Self" {
+            self.self_type(first.name.span);
+        }
 
         let head = self.resolve_head(&first.name, use_kind, p.segments.len() > 1);
         match head {
