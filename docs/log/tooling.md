@@ -5087,3 +5087,9 @@ every way out was right once everything was on the heap, which is what pointed a
 
 Its arguments were checked with nothing expected of them, so any value went into any place and C had the last
 word. It is held to the place's type now, and a reference is the place it refers to.
+
+## The random programs end in every way (T-1117; 2026-12-24)
+
+A generator finds what it writes, and this one wrote no function without a value and none that may fail, so
+a clean run said nothing of either. Worth asking of each bug found by hand: could the generator have written
+it? Its new endings were tried on the compiler from before the fixes first, which showed that they can.

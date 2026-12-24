@@ -364,6 +364,22 @@ fn passed(n: i32) !-> Loud {
     return a
 }
 
+/// Fails over something it was lent.
+fn check(a: &Loud, n: i32) !-> void {
+    if n % 3 == 0 {
+        return error("{} is refused {}", see(a), n)
+    }
+    see(a)
+}
+
+/// Fails with what it was given in its hands.
+fn hand_in(a: Loud, n: i32) !-> void {
+    if n % 2 == 0 {
+        return error("{} is not taken", a.id)
+    }
+    shelve(a)
+}
+
 fn is_even(a: &Loud) -> bool {
     return see(a) % 2 == 0
 }
@@ -504,6 +520,7 @@ class Var:
 class Gen:
     def __init__(self, rng):
         self.r, self.n = rng, 0
+        self.ret, self.fails = None, False
 
     def fresh(self, p):
         self.n += 1
@@ -848,6 +865,10 @@ class Gen:
 
     def result(self):
         """What a `return` part way gives: made there, so nothing live is gone after it."""
+        if self.fails and self.r.random() < 0.3:
+            return self.error()
+        if self.ret is None:
+            return ""
         live = [(v, v.dead) for s in self.scopes for v in s]
         text = self.value(self.ret, 3)
         for v, dead in live:
@@ -1085,10 +1106,89 @@ class Gen:
             (1, while_),
         )
 
+    def error(self):
+        """A failure, whose message may read what the function is about to drop."""
+        ps = self.places(D)
+        what = f"{self.r.choice(ps)[1]}.id" if ps and self.r.random() < 0.5 else self.num(2)
+        return f'error("wrong by {{}}", {what})'
+
+    def failing(self):
+        """A call that may fail, and what is done about it."""
+        ps = self.places(D)
+        lent = f"&{self.r.choice(ps)[1]}" if ps and self.r.random() < 0.5 else f"&{self.value(D, 2)}"
+        call = self.one(
+            (3, lambda: f"check({lent}, {self.num(2)})"),
+            (2, lambda: f"hand_in({self.value(D, 2)}, {self.num(2)})"),
+        )
+        e = self.fresh("e")
+        # `or return` hands the failure on where the function may fail, and is refused elsewhere.
+        return self.one(
+            (4 if self.fails else 0.1, lambda: [f"{call} or return"]),
+            (2 if self.fails else 0.1, lambda: self.let_try()),
+            (1, lambda: [f"{call} or ignore"]),
+            (1, lambda: [f"{call} or return {self.result()}".rstrip()]),
+            (2, lambda: [f"{call} or {{ {e} ->", f'    print!("e{{}} ", {e}.message.len())', "}"]),
+        )
+
+    def let_try(self):
+        made = self.r.choice(["mk_try", "passed"])
+        text, name = f"{made}({self.num(2)}) or return", self.fresh("v")
+        self.scopes[-1].append(Var(name, D, self.loops, True))
+        return [f"let mut {name} = {text}"]
+
+    def endless(self):
+        """A `loop` that only a `return` or a failure leaves, which it does on its third turn."""
+        turn = self.fresh("turn")
+        head = [f"let mut {turn} = 0", "loop {", f"    {turn} += 1", f"    if {turn} > 2 {{"]
+        self.loops += 1
+        head += [f"        return {self.result()}".rstrip(), "    }"]
+        self.loops -= 1
+        return head + self.body(self.few(), loop=True) + ["}"]
+
+    def ending(self):
+        """How the function ends. Without a value to give, in any statement at all: what the last one
+        made is dropped where the function is left, and a branch's end is the function's (T-1090)."""
+        if self.r.random() < 0.12:
+            return self.endless()
+        if self.ret is None:
+            return self.one(
+                (4, self.if_let),
+                (3, self.switch),
+                (2, self.if_),
+                (2, self.for_),
+                (3, self.failing),
+                (2, self.ignored),
+                (1, lambda: ["{"] + self.body(self.few()) + self.nested_end() + ["}"]),
+                (3, self.stmt),
+                (1, lambda: [f"return {self.result()}".rstrip()]),
+            )
+        if self.fails and self.r.random() < 0.3:
+            # The call's own failure is the function's.
+            if self.ret == D:
+                return [f"return {self.r.choice(['mk_try', 'passed'])}({self.num()})"]
+            if self.ret == I:
+                return [f"return num_try({self.num()})"]
+            return [f"return {self.error()}"]
+        if self.r.random() < 0.15:
+            c = self.cond()
+            a, b = self.either(self.last_value, self.last_value)
+            return [f"if {c} {{"] + a + ["} else {"] + b + ["}"]
+        # A bare local, which is handed over in place, half of the time there is one.
+        vs = [v for v in self.scopes[1] if v.t == self.ret and not v.dead]
+        back = self.r.choice(vs).name if vs and self.r.random() < 0.6 else self.value(self.ret)
+        return [f"return {back}"]
+
+    def last_value(self):
+        """A branch that ends the function."""
+        return self.body(1) + [f"    return {self.result()}"]
+
+    def nested_end(self):
+        return ["    " + line for line in self.one((2, self.if_let), (1, self.switch), (1, self.failing))]
+
     def leave(self):
         if self.loops and self.r.random() < 0.7:
             return [f"if {self.cond()} {{", f"    {self.r.choice(['break', 'continue'])}", "}"]
-        return [f"if {self.cond()} {{", f"    return {self.result()}", "}"]
+        return [f"if {self.cond()} {{", f"    return {self.result()}".rstrip(), "}"]
 
     def defer(self):
         # What it reads is read at the end of the scope, so nothing may move it meanwhile: the
@@ -1147,6 +1247,7 @@ class Gen:
             (1, self.text),
             (1, lambda: [f"shelve({self.value(D)})"]),
             (2, self.ignored),
+            (2, self.failing),
             (2, self.show),
             (3, self.if_),
             (2, self.if_let),
@@ -1162,18 +1263,18 @@ class Gen:
 
     def function(self, name, size):
         self.n, self.loops, self.budget = 0, 0, size * 2
-        self.ret = self.r.choice(OWNING + [D, D, I])
+        self.ret = None if self.r.random() < 0.35 else self.r.choice(OWNING + [D, D, I])
+        self.fails = self.r.random() < 0.45
         self.scopes = [[Var("n", I, 0, False), Var("p", D, 0, False)]]
         lines = [f"let mut k = n"]
         self.scopes.append([Var("k", I, 0, True)])
         for _ in range(size):
             lines += self.stmt()
-        # A bare local, which is handed over in place, half of the time there is one.
-        vs = [v for v in self.scopes[1] if v.t == self.ret and not v.dead]
-        back = self.r.choice(vs).name if vs and self.r.random() < 0.6 else self.value(self.ret)
-        lines.append(f"return {back}")
+        lines += self.ending()
         body = "\n".join("    " + line for text in lines for line in text.split("\n"))
-        return f"fn {name}(n: i32, p: Loud) -> {self.ret} {{\n{body}\n}}\n"
+        gives = "" if self.ret is None and not self.fails else \
+            f" {'!->' if self.fails else '->'} {self.ret or 'void'}"
+        return f"fn {name}(n: i32, p: Loud){gives} {{\n{body}\n}}\n"
 
 
 def functions(seed, cases, size):
@@ -1207,9 +1308,15 @@ def program(fns):
         at[text.count("\n") + 1] = name
         text += f + "\n"
     text += "fn main() {\n"
-    for name, _ in fns:
+    for name, f in fns:
+        fails, ret = head_of(f)
         for n in (1, 2):
-            text += f'    print!("\\n{name} {n}: ")\n    {{\n        let _back = {name}({n}, mk())\n        print!("| ")\n    }}\n'
+            call = ("" if ret == "void" else "let _back = ") + f"{name}({n}, mk())"
+            if fails:
+                left = "" if ret == "void" else "            continue\n"
+                call += f' or {{ e ->\n            print!("E{{}} ", e.message)\n{left}        }}'
+            # A loop of one turn, which a failure that leaves no value goes on from.
+            text += f'    print!("\\n{name} {n}: ")\n    for _ in 0..1 {{\n        {call}\n        print!("| ")\n    }}\n'
     return text + '    println!("")\n}\n', at
 
 
@@ -1260,8 +1367,10 @@ def refused_at(dz, folder, env):
     return code, found, text
 
 
-def ret_of(f):
-    return re.match(r"fn \w+\(n: i32, p: Loud\) -> (.*?)(?: in p@home)? \{\n", f)[1]
+def head_of(f):
+    """Whether a function may fail, and the type it gives."""
+    m = re.match(r"fn \w+\(n: i32, p: Loud\)(?: (!?)-> (.*?)(?: in p@home)?)? \{\n", f)
+    return bool(m[1]), m[2] or "void"
 
 
 def accepted(dz, folder, fns, env, refused):
@@ -1282,7 +1391,7 @@ def accepted(dz, folder, fns, env, refused):
             if owner is None:
                 return [], f"the prelude is refused: {c} at line {line}\n{said[:1500]}"
             # A result that may be `p` says so, and one that never is does not: `dz check` knows.
-            head = f"-> {ret_of(dict(fns)[at[owner]])}"
+            head = f"-> {head_of(dict(fns)[at[owner]])[1]}"
             if c in ("DZ0421", "DZ0422"):
                 with_home = {"DZ0421": (f"{head} {{", f"{head} in p@home {{"),
                              "DZ0422": (f"{head} in p@home {{", f"{head} {{")}[c]
