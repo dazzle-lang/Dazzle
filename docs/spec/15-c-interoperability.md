@@ -82,7 +82,7 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   build makes. A library's target section takes `sources`, `include_dirs`, `defines`,
   `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`, and
   what a recipe vouches for (below): `keeps`, `thread_safe`, `frees`, `spans`,
-  `same_thread`, `static_text`, `owns` and `rename`. Lists add to the base table's.
+  `same_thread`, `static_text`, `owns`, `send` and `rename`. Lists add to the base table's.
   `thread_safe = true` or `false` replaces what the base table says.
 - **A system library belongs in a target section**, never in the base table: `opengl32`
   exists only on Windows, and naming it at the top makes a recipe that cannot link anywhere
@@ -314,6 +314,13 @@ not declare is an error.
   field it would be freed twice, so storing it there needs `unsafe`. A header cannot tell
   the two apart, which is why the recipe says. An entry must return a pointer; one
   returning anything else is an error. (T-0616)
+- **`send`** names the library's types that may be given to another thread, `send =
+  ["SDL_AudioStream"]`. A struct that owns one behind a pointer, `own ^mut
+  sdl::SDL_AudioStream`, is then `Send` where the rest of it is (§22.2), so it may be handed to
+  `spawn` or lent to a pass of a `parallel for`. It says that one thread at a time may use the
+  value, whichever it is, and not that two may at once: the type is no more `Share` for it. The
+  functions called there are `thread_safe`'s to vouch for. An entry names a struct, a union or
+  a handle, or a typedef of one; anything else is an error. (D-0236)
 - **`rename`** gives a name of the header's another in Dazzle, `rename = { match = "match_",
   "Style.in" = "in_" }`, where the header's is a word Dazzle keeps (§2.7), which no Dazzle
   source can write, or one a program would rather not. An entry names a function, a type, a
@@ -336,6 +343,7 @@ frees        = ["free_person"]            # void free_person(Person*);
 spans        = ["fill_n(out, n)"]         # void fill_n(int* out, size_t n, int v);
 same_thread  = ["people_desc.on_tick"]    # people_run calls it before it returns
 static_text  = ["people_version"]         # const char* people_version(void);
+send         = ["Person"]                 # a Person may go to another thread
 ```
 
 ```dz

@@ -240,6 +240,9 @@ pub struct CppLib {
     /// T-0616). Nothing in a header tells a creator from a getter, whose result its library
     /// still owns, and a getter's stored as an owner is freed twice.
     pub owns: Vec<(String, Span)>,
+    /// `send = ["SDL_AudioStream"]`: the library's types that may be given to another thread,
+    /// so a struct that owns one behind a pointer is `Send` (spec §15.1, §22.2, D-0236).
+    pub send: Vec<(String, Span)>,
     /// `rename = { match = "match_", "Style.in" = "in_" }`: what Dazzle calls a name of the
     /// header's that it cannot write, or that a program would rather not (spec §15.1, T-1036).
     /// The recipe's other keys, and every program, use the new name.
@@ -890,6 +893,9 @@ pub struct Trust {
     /// `owns`: functions as `keeps` names them, whose pointer result is the caller's
     /// (spec §6.3, §15.1, T-0616).
     pub owns: Vec<String>,
+    /// `send`: types, as Dazzle names them, that may be given to another thread (spec
+    /// §15.1, D-0236).
+    pub send: Vec<String>,
 }
 
 impl Trust {
@@ -932,6 +938,7 @@ impl Trust {
             (&mut self.same_thread, theirs.same_thread),
             (&mut self.static_text, theirs.static_text),
             (&mut self.owns, theirs.owns),
+            (&mut self.send, theirs.send),
         ] {
             let (ours, theirs) = list;
             for f in theirs {
@@ -1749,6 +1756,35 @@ fn not_pointer(
     }
 }
 
+/// A `send` entry names a struct, a union or a handle of the header's, or a typedef of one: what
+/// a pointer owns, and what a value may hold a pointer in. A number and an enum may go to any
+/// thread already, and a misspelt name would leave what it meant refused (spec §15.1, D-0236).
+fn unknown_types(
+    header: &dz_cppimport::Header,
+    entries: &[(String, Span)],
+    file: FileId,
+    diags: &mut Diagnostics,
+) {
+    for (name, span) in entries {
+        if header.type_named(name).is_some() {
+            continue;
+        }
+        diags.push(
+            Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                format!(
+                    "`send` names `{name}`, which is no struct or handle of the library's headers"
+                ),
+            )
+            .at(file, *span, "no type by this name")
+            .with_help(
+                "`send` names the types that may be given to another thread, as Dazzle code \
+                 names them, `SDL_AudioStream` or `JPH::Body` (spec §15.1)",
+            ),
+        );
+    }
+}
+
 /// Whether a C type is a pointer to C's text: `const char *`, or a pointer to bytes, `const
 /// unsigned char *` or `char *` (spec §15.1, T-0421).
 pub fn text_pointer(ty: &dz_cppimport::CType) -> bool {
@@ -2153,10 +2189,12 @@ fn import_headers(
                             unknown_callbacks(&h, &recipe.same_thread, pf_file, diags);
                             not_text(&h, &recipe.static_text, pf_file, diags);
                             not_pointer(&h, &recipe.owns, pf_file, diags);
+                            unknown_types(&h, &recipe.send, pf_file, diags);
                         }
                         let static_text =
                             recipe.static_text.iter().map(|(n, _)| n.clone()).collect();
                         let owns = recipe.owns.iter().map(|(n, _)| n.clone()).collect();
+                        let send = recipe.send.iter().map(|(n, _)| n.clone()).collect();
                         let same_thread =
                             recipe.same_thread.iter().map(|(n, _)| n.clone()).collect();
                         let trust = Trust {
@@ -2168,6 +2206,7 @@ fn import_headers(
                             same_thread,
                             static_text,
                             owns,
+                            send,
                         };
                         let flags = flags.clone();
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust, flags });
@@ -2692,6 +2731,7 @@ struct Lists {
     same_thread: Vec<(String, Span)>,
     static_text: Vec<(String, Span)>,
     owns: Vec<(String, Span)>,
+    send: Vec<(String, Span)>,
     rename: Vec<Rename>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,

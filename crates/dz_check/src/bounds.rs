@@ -232,15 +232,32 @@ impl Ctx<'_> {
                 self.out_of_reach_help(bound.trait_sym)
             } else if let Some(which) = self.table.crossing_of(bound.trait_sym) {
                 // Worked out from the fields, so no `impl` gives it: say what stands in the way.
-                let why = self
-                    .table
-                    .crossing_blocker(chosen, which)
-                    .map(|b| format!("{}: ", self.describe_blocker(&b)))
+                let blocker = self.table.crossing_blocker(chosen, which);
+                let why = blocker
+                    .as_ref()
+                    .map(|b| format!("{}: ", self.describe_blocker(b)))
                     .unwrap_or_default();
+                // A library's own type, which its recipe may say it of (D-0236).
+                let theirs = blocker.as_ref().and_then(|b| b.ty.named()).filter(|s| {
+                    self.ws.module(self.res.symbol(*s).module).foreign.is_some()
+                        && matches!(which, threads::Crossing::Send)
+                });
+                let recipe = theirs.and_then(|s| {
+                    let header =
+                        &self.ws.module(self.res.symbol(s).module).foreign.as_ref()?.header;
+                    let path = self.res.cpp_path(s)?;
+                    let name = header.decls.iter().find(|d| d.cpp == path)?.qualified();
+                    Some(format!(
+                        "; where the library allows it, its recipe says so, `send = [\"{name}\"]` \
+                         (spec §15.1)"
+                    ))
+                });
+                let recipe = recipe.unwrap_or_default();
                 format!(
                     "{why}a type is `{shown}` exactly when everything it holds is, and a raw \
                      pointer that is not `own`, a view, an `Rc` or a value whose drop is the main \
-                     thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)"
+                     thread's never is; share through a `Mutex` or an atomic instead (spec \
+                     §22.2){recipe}"
                 )
             } else if chosen.named().is_some() {
                 format!("implement it: `impl {shown} for {t} {{ … }}` (spec §7.6)")

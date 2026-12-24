@@ -33,6 +33,7 @@ const REFUSED: &[&str] = &[
     "foreign_grids",
     "foreign_nested",
     "foreign_numbers",
+    "foreign_send",
     "foreign_thread_regions",
     "function_pointers",
     "mutex",

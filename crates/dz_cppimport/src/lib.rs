@@ -269,6 +269,19 @@ impl Header {
         })
     }
 
+    /// The struct, union or handle Dazzle code names `name`, `JPH::Body`, a typedef of one
+    /// seen through: its C++ path, [`Decl::cpp`].
+    pub fn type_named(&self, name: &str) -> Option<&str> {
+        self.decls.iter().filter(|d| d.qualified() == name).find_map(|d| match &d.kind {
+            DeclKind::Struct { .. } => Some(d.cpp.as_str()),
+            DeclKind::Alias { target } => {
+                let of = self.decl_by_cpp(target)?;
+                matches!(of.kind, DeclKind::Struct { .. }).then_some(of.cpp.as_str())
+            }
+            _ => None,
+        })
+    }
+
     /// `param`: `ty` is a parameter's own type, not a field's, an element's or an alias's.
     fn is_value(&self, ty: &CType, seen: &mut Vec<String>, param: bool) -> bool {
         match ty {

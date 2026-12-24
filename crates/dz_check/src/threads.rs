@@ -841,6 +841,12 @@ impl TypeTable {
         if self.own_drop_on_main_thread(sym) {
             return false;
         }
+        // What only its library sees into, given to another thread on its recipe's word. That
+        // it may be read there while it is read here is another thing, which `send` says
+        // nothing of (spec §15.1, D-0236).
+        if matches!(which, Crossing::Send) && self.foreign_send.contains(&sym) {
+            return true;
+        }
         // A struct cannot contain itself by value; through `own` it can (a list's node),
         // and the answer for the cycle is the one being worked out.
         match stack.enter(ty) {

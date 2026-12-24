@@ -1,0 +1,90 @@
+/// A library's stream, owned, and given to another thread on its recipe's word (spec §15.1, D-0236).
+struct Output {
+    m_stream: own ^mut audio::Stream = null
+
+    pub Output(rate: i32) {
+        m_stream = audio::stream_open(rate)
+    }
+
+    pub fn put(&mut self, sample: i32) {
+        audio::stream_put(m_stream, sample)
+    }
+
+    pub fn total(&self) -> i32 {
+        return audio::stream_total(m_stream)
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        audio::stream_close(m_stream)
+    }
+}
+
+/// A block C fills, held by value: its own pointer crosses with it.
+struct Sound {
+    m_block: audio::Block
+
+    pub Sound(count: i32, sample: i32) {
+        m_block = audio::block_of(count, sample)
+    }
+
+    pub fn total(&self) -> i32 {
+        return audio::block_total(&m_block)
+    }
+}
+
+impl Drop for Sound {
+    fn drop(&mut self) {
+        audio::block_free(&mut m_block)
+    }
+}
+
+/// What asks for a `Send`, by its bound.
+fn crosses<T: Send>(_value: &T) -> bool {
+    return true
+}
+
+fn play(out: Output, sound: Sound, done: Sender<i32>) {
+    let mut out = out
+    for i in 0..4 {
+        out.put(i)
+    }
+    out.put(sound.total())
+    done.send(out.total())
+}
+
+fn main() {
+    let (done, results) = channel<i32>()
+    let mut threads = List<Thread>()
+    for i in 1..=3 {
+        threads.push(spawn(play, Output(i), Sound(5, i), done.clone()))
+    }
+    {
+        let _mine = done
+    }
+    let mut sum = 0
+    loop {
+        sum += results.recv() or break
+    }
+    // Each is 6 and its block's five samples of `i`, at the rate `i`: 11, 32 and 63.
+    println!("total {}", sum)
+    for &mut t in threads {
+        t.join()
+    }
+
+    // A list of them crosses too, and one lent to a pass of a `parallel for` as `&mut`.
+    let mut outs = List<Output>()
+    for i in 1..=4 {
+        outs.push(Output(i))
+    }
+    parallel for &mut o in outs {
+        o.put(10)
+    }
+    let mut lent = 0
+    for &o in outs {
+        lent += o.total()
+    }
+    println!("lent {}", lent)
+    println!("bound {}", crosses(&outs))
+}

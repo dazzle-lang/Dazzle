@@ -1,0 +1,19 @@
+[module]
+name    = "foreign_send"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+audio = { cpp = "audio" }
+std = { open = true }
+
+# `send` says a stream may be given to another thread, and a block by the name another typedef
+# gives it (spec §15.1, D-0236).
+[cpp.libs.audio]
+root         = "vendor/audio"
+sources      = ["audio.c"]
+include_dirs = ["."]
+import       = ["audio.h"]
+keeps        = []
+thread_safe  = true
+owns         = ["stream_open"]
+send         = ["Stream", "Samples"]

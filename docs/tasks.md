@@ -542,7 +542,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (15 open)
+## M22 — Placement finished (14 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -556,7 +556,6 @@ milestones' open tasks come after.
 - **[T-1122](tasks/T-1122-where-slice-wanted-empty-slice.md)** `[]` where a slice is wanted is an empty slice · feature, checker
 - **[T-1123](tasks/T-1123-let-mut-b-f.md)** `let (a, mut b) = f()` · feature, language
 - **[T-1124](tasks/T-1124-lending-what-may-not-be-replaced.md)** Lending what may not be replaced is a `view struct` · feature, checker
-- **[T-1131](tasks/T-1131-recipe-says-which-library-types-may.md)** A recipe says which of a library's types may go to another thread · feature, interop
 - **[T-1132](tasks/T-1132-tagged-c-union-imported-as-dazzle.md)** A tagged C union is imported as a Dazzle union · feature, interop
 - **[T-1135](tasks/T-1135-destroy-at-then-construct-at-through.md)** `destroy(at)` then `construct(at, …)` through a `&mut T` · feature, checker
 

@@ -86,6 +86,7 @@ impl<'a> Loader<'a> {
             "same_thread",
             "static_text",
             "owns",
+            "send",
             "rename",
             "cmake",
             "options",
@@ -110,6 +111,7 @@ impl<'a> Loader<'a> {
             "same_thread",
             "static_text",
             "owns",
+            "send",
             "rename",
         ];
         const MANIFEST_DIR: &str = "the directory holding dazzle.toml";
@@ -379,6 +381,7 @@ impl<'a> Loader<'a> {
                     same_thread: l.same_thread,
                     static_text: l.static_text,
                     owns: l.owns,
+                    send: l.send,
                     rename: l.rename,
                     uses: l.uses,
                     // Where it builds is the root project's to say, so it is placed when the
@@ -679,6 +682,8 @@ impl<'a> Loader<'a> {
                     "static_text" => out.static_text.push((s.clone(), *span)),
                     // Checked against the header once it is read (`not_pointer`).
                     "owns" => out.owns.push((s.clone(), *span)),
+                    // Checked against the header once it is read (`unknown_types`).
+                    "send" => out.send.push((s.clone(), *span)),
                     // Checked against the manifest's other recipes once all are read.
                     "uses" => out.uses.push((s.clone(), *span)),
                     "sources" => {

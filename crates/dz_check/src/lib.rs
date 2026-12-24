@@ -582,6 +582,9 @@ pub struct TypeTable {
     /// An imported integer constant's value, by its symbol: it is untyped as a literal is,
     /// so a narrow context checks its range as a literal's (spec §5.1, §15.2, T-0021).
     pub foreign_ints: HashMap<SymbolId, i128>,
+    /// The imported types a recipe's `send` names, which may be given to another thread (spec
+    /// §15.1, §22.2, D-0236).
+    pub foreign_send: HashSet<SymbolId>,
     /// Imported variadic functions of `printf`'s kind, whose last argument is a text the call
     /// passes after a `"%s"` format (spec §15.2, T-0008).
     pub printf_fns: HashSet<SymbolId>,
@@ -2026,6 +2029,7 @@ impl<'a> Ctx<'a> {
                 elements: Default::default(),
                 kept: Default::default(),
                 foreign_ints: HashMap::new(),
+                foreign_send: HashSet::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),
                 param_bounds: HashMap::new(),
@@ -2277,6 +2281,10 @@ impl Ctx<'_> {
         let ws = self.ws;
         for module in ws.modules().filter(|m| in_layer(m.id)) {
             let Some(f) = &module.foreign else { continue };
+            for name in &f.trust.send {
+                let cpp = f.header.type_named(name);
+                self.table.foreign_send.extend(cpp.and_then(|c| self.res.foreign(module.id, c)));
+            }
             for (index, d) in f.header.decls.iter().enumerate() {
                 let Some(sym) = self.res.foreign_decl.get(&(module.id, index)).copied() else {
                     continue;

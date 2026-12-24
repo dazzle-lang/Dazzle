@@ -1512,3 +1512,77 @@ fn a_c_number_s_name_is_the_number() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// A recipe's `send` makes a handle over the library's type `Send` and nothing more (spec §15.1,
+/// §22.2, D-0236): not `Share`, not a struct with something else that stays, not a pointer it does
+/// not own. An entry that names no type of the library is an error at its line.
+#[test]
+fn a_recipes_send_reaches_its_own_types_alone() {
+    let said = |test: &str, keys: &str, field: &str, on_drop: &str, bound: &str, web: bool| {
+        let dir = scratch(
+            &format!("dz_import_send_{test}"),
+            &format!(
+                "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = \
+                 true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\n\
+                 import = [\"api.h\"]\nkeeps = []\nthread_safe = {}\n{keys}\n",
+                on_drop.is_empty()
+            ),
+            &format!(
+                "struct Held {{\n    pub s: own ^mut api::Stream = null\n{field}}}\n\nimpl Drop for Held \
+                 {{\n{on_drop}    fn drop(&mut self) {{\n        api::stream_close(s)\n    \
+                 }}\n}}\n\nfn asks<T: {bound}>(_value: &T) {{\n}}\n\nfn main() {{\n    let h = \
+                 Held{{}}\n    asks(&h)\n}}\n"
+            ),
+        );
+        std::fs::write(
+            dir.join("api.h"),
+            "#pragma once\ntypedef struct Stream Stream;\ntypedef Stream Channel;\n\
+             typedef enum Mode { MODE_A } Mode;\ntypedef int Rate;\nvoid stream_close(Stream *s);\n",
+        )
+        .unwrap();
+        let mut c = Command::new(dz());
+        c.args(["check", dir.to_str().unwrap()]);
+        if web {
+            c.args(["--target", "web"]);
+        }
+        let stderr = String::from_utf8_lossy(&c.output().unwrap().stderr).to_string();
+        let _ = std::fs::remove_dir_all(&dir);
+        stderr
+    };
+    let send = "send = [\"Stream\"]";
+    let ok = said("ok", send, "", "", "Send", false);
+    if ok.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(!ok.contains("error["), "{ok}");
+    // By another name of the header's for it.
+    let alias = said("alias", "send = [\"Channel\"]", "", "", "Send", false);
+    assert!(!alias.contains("error["), "{alias}");
+    let refused = |said: String, code: &str, what: &str| {
+        assert_eq!(said.matches("error[").count(), 1, "{said}");
+        assert!(said.contains(&format!("error[{code}]")) && said.contains(what), "{said}");
+    };
+    // Unsaid, it is refused, and told which key says it.
+    refused(said("unsaid", "", "", "", "Send", false), "DZ0531", "send = [\"Stream\"]");
+    refused(said("share", send, "", "", "Share", false), "DZ0531", "`Share`");
+    refused(
+        said("rc", send, "    pub count: Rc<i32> = Rc<i32>(1)\n", "", "Send", false),
+        "DZ0531",
+        "`count`",
+    );
+    refused(
+        said("lent", send, "    pub other: ^mut api::Stream = null\n", "", "Send", false),
+        "DZ0531",
+        "`other`",
+    );
+    refused(said("drop", send, "", "    #[main_thread]\n", "Send", false), "DZ0531", "main thread");
+    for name in ["Straem", "Mode", "Rate", "stream_close"] {
+        let keys = format!("send = [\"Stream\", \"{name}\"]");
+        refused(said(name, &keys, "", "", "Send", false), "DZ0004", &format!("`{name}`"));
+    }
+    // One target's table adds to the library's, as `keeps` does.
+    let web = "[cpp.libs.api.target.web]\nsend = [\"Stream\"]";
+    let there = said("web", web, "", "", "Send", true);
+    assert!(!there.contains("error["), "{there}");
+    refused(said("host", web, "", "", "Send", false), "DZ0531", "`Stream`");
+}
