@@ -29,6 +29,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -273,6 +274,202 @@ fn call(f: view fn(i32) -> i32, n: i32) -> i32 {
     return f(n) + f(n + 1)
 }
 
+/// An iterator that owns something and hands out numbers.
+struct Count {
+    pub held: Loud
+    pub at:   i32
+    pub end:  i32
+}
+
+impl Iterate for Count {
+    type Item = i32
+    fn valid(&self) -> bool {
+        return at < end
+    }
+    fn get(&mut self) -> i32 {
+        return at
+    }
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+/// One that hands out references into what it owns.
+struct Walk {
+    pub xs: List<Loud>
+    pub at: usize
+}
+
+impl Iterate for Walk {
+    type Item = &Loud
+    fn valid(&self) -> bool {
+        return at < xs.len()
+    }
+    fn get(&mut self) -> &Loud {
+        return &xs[at]
+    }
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+/// One that hands out values, each its own.
+struct Makes {
+    pub like: Loud
+    pub left: i32
+}
+
+impl Iterate for Makes {
+    type Item = Loud
+    fn valid(&self) -> bool {
+        return left > 0
+    }
+    fn get(&mut self) -> Loud {
+        return like.clone()
+    }
+    fn advance(&mut self) {
+        left -= 1
+    }
+}
+
+/// What a loop walks by an iterator made for it.
+struct Bag {
+    pub n: i32
+}
+
+impl Iterable for Bag {
+    type Iter = Count
+    fn iter(&self) -> Count {
+        return Count{ held: mk(), at: 0, end: n }
+    }
+}
+
+struct Wrap<T> {
+    pub v: T
+    pub n: i32 = 6
+
+    pub fn of(v: T, n: i32) -> Wrap<T> in v@home {
+        return Wrap<T>{ n: n, v: v }
+    }
+}
+
+fn unwrap<T>(w: Wrap<T>) -> T in w@home {
+    return w.v
+}
+
+fn passed(n: i32) !-> Loud {
+    let a = mk_try(n) or return
+    tap(num_try(n + 1) or return)
+    return a
+}
+
+fn is_even(a: &Loud) -> bool {
+    return see(a) % 2 == 0
+}
+
+fn is_odd(a: &Loud) -> bool {
+    return see(a) % 2 == 1
+}
+
+/// How much an iterator gives.
+fn sum_of<I: Iterate>(it: I) -> i32 {
+    let mut n = 0
+    for _ in it {
+        n += 1
+    }
+    return n
+}
+
+macro either_of -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand {
+        let a = $a
+        let b = $b
+        if see(&a) % 2 == 0 { a } else { b }
+    }
+}
+
+macro lend -> expr {
+    pattern { ( $a: expr ) }
+    expand { see(&$a) }
+}
+
+macro sum_all -> expr {
+    pattern { ( $xs: [,]expr ) }
+    expand { 0 #for x in $xs { + $x } }
+}
+
+/// What a thread does with a value it is given. Each is joined before anything else runs, so
+/// what is printed is in one order.
+fn on_its_own(a: Loud, n: i32) {
+    see(&a)
+    if n % 2 == 0 {
+        let b = mk()
+        see(&b)
+    }
+}
+
+fn apart(a: Loud, n: i32) -> i32 {
+    let mut t = spawn(on_its_own, a, n)
+    t.join()
+    return n + 1
+}
+
+fn send_back(a: Loud, out: Sender<Loud>) {
+    see(&a)
+    out.send(a)
+}
+
+fn there_and_back(a: Loud) -> Loud {
+    let (out, back) = channel<Loud>()
+    let mut t = spawn(send_back, a, out)
+    let got = back.recv() or mk()
+    t.join()
+    return got
+}
+
+static SHELF: Mutex<List<Loud>> = Mutex<List<Loud>>(List<Loud>())
+
+fn shelve(a: Loud) {
+    let mut held = SHELF.lock()
+    let xs = held.get_mut()
+    xs.push(a)
+}
+
+fn off_the_shelf(n: i32) -> Loud {
+    let mut held = SHELF.lock()
+    let xs = held.get_mut()
+    if xs.len() as i32 > n % 3 {
+        if let a = xs.pop() {
+            return a
+        }
+    }
+    return mk()
+}
+
+fn all_at_once(xs: &mut List<Loud>, n: i32) -> i32 lends xs kills xs[*].text {
+    parallel for &mut x in xs {
+        x.text = format!("{} and {}", x.id, n)
+    }
+    let mut len = 0
+    for &x in xs {
+        len += x.text.len() as i32
+    }
+    return len
+}
+
+fn some_lists(n: i32) -> List<List<Loud>> {
+    let mut xs = List<List<Loud>>()
+    for i in 0..n {
+        xs.push(some_list(i))
+    }
+    return xs
+}
+
+fn text_of(a: &Loud, n: i32) -> String {
+    return format!("{} with {:4} in it", a.text, n)
+}
+
 fn some_map(n: i32) -> HashMap<i32, Loud> {
     let mut m = HashMap<i32, Loud>()
     for i in 0..n {
@@ -283,10 +480,11 @@ fn some_map(n: i32) -> HashMap<i32, Loud> {
 
 """
 
-D, DN, DD, AD, ADN, OD, LD, BD, P, H, U, I, M, R, K = (
+D, DN, DD, AD, ADN, OD, LD, BD, P, H, U, I, M, R, K, C, W, G, LN, LL, S = (
     "Loud", "(Loud, i32)", "(Loud, Loud)", "[2]Loud", "[2](Loud, i32)", "Loud?", "List<Loud>",
-    "Box<Loud>", "Pair", "Held", "Some3", "i32", "HashMap<i32, Loud>", "Rc<Loud>", "Box<Keeper>")
-OWNING = [D, DN, DD, AD, ADN, OD, LD, BD, P, H, U, M, R, K]
+    "Box<Loud>", "Pair", "Held", "Some3", "i32", "HashMap<i32, Loud>", "Rc<Loud>", "Box<Keeper>",
+    "Count", "Walk", "Wrap<Loud>", "List<(Loud, i32)>", "List<List<Loud>>", "String")
+OWNING = [D, DN, DD, AD, ADN, OD, LD, BD, P, H, U, M, R, K, C, W, G, LN, LL, S]
 
 
 class Var:
@@ -325,6 +523,8 @@ class Gen:
             ADN: [("[1]", DN)],
             P: [(".a", D), (".n", I), (".b", OD)],
             H: [(".t", DN), (".x", AD)],
+            G: [(".v", D), (".n", I)],
+            C: [(".held", D), (".at", I)],
             # A union's payload, whose type has no name.
             "One": [(".a", D)],
             "Num": [(".n", I)],
@@ -398,8 +598,25 @@ class Gen:
             also = f"see(&{r.choice(ps)[1]})" if ps else "1"
             return f"call(fn({q}) {{ return {does} + {also} }}, {self.num(d + 1)})"
 
+        def lengths():
+            ps = self.places(r.choice([S, LD, LL]))
+            return f"({r.choice(ps)[1]}.len() as i32)" if ps else self.tapped(d)
+
+        def lent_twice():
+            ps = self.places(D)
+            return f"lend!({r.choice(ps)[1]})" if ps else f"lend!({self.value(D, d + 1)})"
+
+        def at_once():
+            ps = [(w, x) for w, x in self.places(LD) if w.mut]
+            return f"all_at_once(&mut {r.choice(ps)[1]}, {self.num(d + 1)})" if ps else self.tapped(d)
+
         return self.one(
             (4, of_var),
+            (2, lengths),
+            (1, lent_twice),
+            (1, at_once),
+            (1, lambda: f"apart({self.value(D, d + 1)}, {self.num(d + 1)})"),
+            (1, lambda: f"sum_all!({', '.join(self.num(d + 1) for _ in range(r.randrange(1, 4)))})"),
             (2, held),
             (2, counted),
             (2, closure),
@@ -415,13 +632,18 @@ class Gen:
             (1, lambda: f"[{self.num(d + 1)}, {self.num(d + 1)}][{r.randrange(2)}]"),
             (2, lambda: f"({self.num(d + 1)} {r.choice('+-*')} {self.num(d + 1)})"),
             (1, lambda: self.branch(I, d)),
+            (1, lambda: f"sum_of({self.value(C, d + 1)})"),
+            (1, lambda: f"({self.value(D, d + 1)}.text.len() as i32)"),
         )
 
     def tapped(self, d):
         return f"tap({self.num(d + 1)})"
 
     def cond(self, d=0):
-        return f"({self.num(d + 1)} % 2 {self.r.choice(['==', '!='])} 0)"
+        one = f"({self.num(d + 1)} % 2 {self.r.choice(['==', '!='])} 0)"
+        if d < 2 and self.r.random() < 0.25:
+            return f"({one} {self.r.choice(['&&', '||'])} {self.cond(d + 1)})"
+        return one
 
     def branch(self, t, d):
         """`if`, `switch` and blocks as values; what one arm moves is gone after either."""
@@ -482,6 +704,29 @@ class Gen:
             if ps and r.random() < 0.6:
                 return f"{r.choice(ps)[1]}.clone()"
             return f"Rc<Loud>({v(D)})"
+        if t == C:
+            return f"Count{{ held: {v(D)}, at: {r.randrange(2)}, end: {r.randrange(4)} }}"
+        if t == W:
+            return f"Walk{{ xs: {v(LD)}, at: 0 }}"
+        if t == G:
+            return self.one(
+                (1, lambda: f"Wrap<Loud>::of({v(D)}, {self.num(d + 1)})"),
+                (1, lambda: f"Wrap<Loud>{{ v: {v(D)} }}"),
+                (1, lambda: f"Wrap<Loud>{{ n: {self.num(d + 1)}, v: {v(D)} }}"),
+            )
+        if t == LN:
+            return f"some_pairs({r.randrange(0, 4)})"
+        if t == LL:
+            return f"some_lists({r.randrange(0, 4)})"
+        if t == S:
+            ps = self.places(D)
+            lent = f"&{r.choice(ps)[1]}" if ps and r.random() < 0.7 else f"&{v(D)}"
+            return self.one(
+                (2, lambda: f"text_of({lent}, {self.num(d + 1)})"),
+                (2, lambda: f'format!("{{}} of {{}}", {self.num(d + 1)}, {v(S) if d < 3 else self.num(d + 1)})'),
+                (1, lambda: f'String("{r.choice(["short", "long enough to be on the heap by itself"])}")'),
+                (1, lambda: f"{v(D)}.text"),
+            )
         if t == K:
             return f"keeper({self.num(d + 1)}, {v(D)})"
         if t == P:
@@ -555,6 +800,9 @@ class Gen:
             (5, lambda: "mk()"),
             (2, swapped_in),
             (2, of_map),
+            (1, lambda: f"either_of!({v(D)}, {v(D)})"),
+            (1, lambda: f"there_and_back({v(D)})"),
+            (1, lambda: f"off_the_shelf({self.num(d + 1)})"),
             (1, lambda: f"pick({v(D)}, {v(D)}, {self.num(d + 1)})"),
             (1, lambda: f"pick({v(DN)}, {v(DN)}, {self.num(d + 1)}).0"),
             (2, lambda: f"same({v(D)})"),
@@ -564,6 +812,9 @@ class Gen:
             (2, lambda: f"with_num({v(D)}, {self.num(d + 1)})"),
             (2, lambda: f"(mk_opt({self.num(d + 1)}) or {v(D)})"),
             (2, lambda: f"(mk_try({self.num(d + 1)}) or {v(D)})"),
+            (2, lambda: f"(passed({self.num(d + 1)}) or {v(D)})"),
+            (2, lambda: f"unwrap({v(G)})"),
+            (1, lambda: f"unwrap(Wrap<(Loud, i32)>::of({v(DN)}, {self.num(d + 1)})).0"),
             (1, lambda: f"(mk_try({self.num(d + 1)}) or return {self.result()})"),
             (2, lambda: f"{v(DD)}.{r.randrange(2)}"),
             (1, lambda: f"{v(P)}.a"),
@@ -625,14 +876,38 @@ class Gen:
         ps = [(v, x) for v, x in self.places(LD) if v.mut]
         if not ps:
             return self.let(LD)
-        x = self.fresh("x")
-        return [f"{self.r.choice(ps)[1]}.retain(fn({x}) {{ return see({x}) % 2 == {self.r.randrange(2)} }})"]
+        # A plain function: `retain` takes no closure (spec §7.8).
+        return [f"{self.r.choice(ps)[1]}.retain({self.r.choice(['is_even', 'is_odd'])})"]
 
     def push(self):
         ps = [(v, x) for v, x in self.places(LD) if v.mut]
         if not ps:
             return self.let(LD)
         return [f"{self.r.choice(ps)[1]}.push({self.value(D)})"]
+
+    def lists(self):
+        """A list of lists: one put in, one taken out, or one written where it is."""
+        ps = [(v, x) for v, x in self.places(LL) if v.mut]
+        if not ps:
+            return self.let(LL)
+        place, x = self.r.choice(ps)[1], self.fresh("e")
+        return self.one(
+            (2, lambda: [f"{place}.push({self.value(LD)})"]),
+            (1, lambda: [f"{place}.pop() or ignore"]),
+            (2, lambda: [f"for &mut {x} in {place} {{", f"    {x}.push(mk())"] + self.body(1, loop=True) + ["}"]),
+            (1, lambda: [f"for &{x} in {place} {{", f"    see_all({x})"] + self.body(1, loop=True) + ["}"]),
+        )
+
+    def text(self):
+        ps = [(v, x) for v, x in self.places(S) if v.mut]
+        if not ps:
+            return self.let(S)
+        place = self.r.choice(ps)[1]
+        return self.one(
+            (1, lambda: [f"{place}.push_str(&{self.value(S)})"]),
+            (1, lambda: [f"{place} = {self.value(S)}"]),
+            (1, lambda: [f'print!("{{}} ", {place})']),
+        )
 
     def ignored(self):
         return self.one(
@@ -742,7 +1017,46 @@ class Gen:
             head = [f"let mut {n} = 0", f"while {n} < {r.randrange(1, 4)} {{", f"    {n} += 1"]
             return head + self.body(self.few(), loop=True) + ["}"]
 
+        def own():
+            """An iterator, moved in, or made for the loop."""
+            k = r.randrange(5)
+            new, does = [], []
+            if k == 0:
+                new, head, it = [Var(n, I, 0, False)], n, self.value(C)
+            elif k == 1:
+                head, does, it = f"&{x}", [f"    see({x})"], self.value(W)
+            elif k == 2:
+                new, head = [Var(x, D, 0, False)], x
+                it = f"Makes{{ like: {self.value(D)}, left: {r.randrange(4)} }}"
+            elif k == 3:
+                new, head, it = [Var(n, I, 0, False)], n, f"Bag{{ n: {self.num()} % 4 }}"
+            else:
+                head, does = f"{n}, &{x}", [f"    three(see({x}), {n} as i32, 1)"]
+                it = f"some_list({r.randrange(4)}).indexed()"
+            return [f"for {head} in ({it}) {{"] + does + self.body(self.few(), new, True) + ["}"]
+
+        def pairs():
+            ps = self.places(LN)
+            if not ps:
+                return self.let(LN)
+            head = f"for &{x}, {n} in {r.choice(ps)[1]} {{"
+            return [head, f"    three(see({x}), {n}, 1)"] + self.body(1, loop=True) + ["}"]
+
+        def nested():
+            """A loop left from inside another by its name."""
+            out = self.fresh("out")
+            self.loops += 1
+            xs, subject = self.fresh("v"), self.value(AD)
+            self.loops -= 1
+            inner = self.body(self.few(), [Var(x, D, 0, False)], True)
+            leave = [f"    if {self.cond()} {{", f"        {r.choice(['break', 'continue'])} {out}", "    }"]
+            inner = [f"tap({n})", f"let {xs}: {AD} = {subject}", f"for {x} in {xs} {{"] + inner + leave + ["}"]
+            return [f"{out}: for {n} in 0..2 {{"] + ["    " + line for line in inner] + ["}"]
+
         return self.one(
+            (4, own),
+            (1, pairs),
+            (2, nested),
             (3, lambda: of(AD, lambda p: f"for {x} in {p}", [Var(x, D, 0, False)])),
             (3, lambda: of(ADN, lambda p: f"for {x}, {n} in {p}", [Var(x, D, 0, False), Var(n, I, 0, False)])),
             (1, lambda: of(ADN, lambda p: f"for {x} in {p}", [Var(x, DN, 0, False)])),
@@ -771,6 +1085,9 @@ class Gen:
         ns = [v.name for v in self.vars(I) if v.mut]
         if ns and k < 0.8:
             return [f"defer {self.r.choice(ns)} += 10"]
+        if k < 0.9:
+            x = self.fresh("v")
+            return ["defer {", f"    let {x} = mk()", f"    see(&{x})", "}"]
         return [f"defer tap({self.r.randrange(9)})"]
 
     def view(self):
@@ -808,6 +1125,9 @@ class Gen:
             (2, self.insert),
             (2, self.closure),
             (1, self.retain),
+            (1, self.lists),
+            (1, self.text),
+            (1, lambda: [f"shelve({self.value(D)})"]),
             (2, self.ignored),
             (2, self.show),
             (3, self.if_),
@@ -843,7 +1163,15 @@ def functions(seed, cases, size):
     return [g.function(f"case_{i}", size) for i in range(cases)]
 
 
-LISTS = """fn some_list(n: i32) -> List<Loud> {
+LISTS = """fn some_pairs(n: i32) -> List<(Loud, i32)> {
+    let mut xs = List<(Loud, i32)>()
+    for i in 0..n {
+        xs.push((mk(), i))
+    }
+    return xs
+}
+
+fn some_list(n: i32) -> List<Loud> {
     let mut xs = List<Loud>()
     for _ in 0..n {
         xs.push(mk())
@@ -871,12 +1199,21 @@ def program(fns):
 
 
 def run(args, env=None, timeout=300):
+    """The exit code, output and errors of a command, whose own children end with it: a program that
+    loops for ever is one of `dz`'s, and outlived it."""
+    own = {} if os.name == "nt" else {"start_new_session": True}
+    p = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **own)
     try:
-        p = subprocess.run([str(a) for a in args], capture_output=True, env=env, timeout=timeout)
+        out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
         return -999, "", "TIMEOUT"
     text = lambda b: b.decode("utf8", "replace").replace("\r\n", "\n")
-    return p.returncode, text(p.stdout), text(p.stderr)
+    return p.returncode, text(out), text(err)
 
 
 def write(folder, text):
