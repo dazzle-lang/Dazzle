@@ -1,0 +1,22 @@
+  drop 0
+pass 0
+  drop 1
+pass 1
+  drop 2
+pass 2
+  drop 0
+field 0
+  drop 1
+field 1
+  drop 2
+  drop 2
+none 2
+none 3
+none 4
+  drop 1
+  drop 1
+  drop 2
+true true true false
+  drop 1
+  drop 0
+true false

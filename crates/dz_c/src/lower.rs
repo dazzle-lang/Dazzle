@@ -1738,8 +1738,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let c = l.expr(cond);
                     l.in_while_cond = outer;
                     // The condition's value is kept before its temporaries are dropped:
-                    // `while item.label().len() > n` reads the `String` it then drops.
-                    let c = if l.stmt_drops.len() > l.stmt_mark && !c.is_simple() {
+                    // `while item.label().len() > n` reads the `String` it then drops, and
+                    // `while next(n) != none` a field of the `T?` (T-1037).
+                    let c = if l.stmt_drops.len() > l.stmt_mark && !matches!(c, Expr::Raw(_)) {
                         l.temp_of(&Ty::Bool, c)
                     } else {
                         c

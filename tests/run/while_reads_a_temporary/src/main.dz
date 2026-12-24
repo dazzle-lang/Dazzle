@@ -1,0 +1,62 @@
+// A condition that reads a field of a value it made is worked out before the value is dropped
+// (T-1037): `while next(n) != none` ended after one pass, since what it read had been cleared.
+
+struct Item {
+    pub n:    i32
+    pub left: bool
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        println!("  drop {}", n)
+    }
+}
+
+fn next(n: i32) -> Item? {
+    if n < 3 {
+        return Item{ n: n, left: n < 2 }
+    }
+    return none
+}
+
+fn item(n: i32) -> Item {
+    return Item{ n: n, left: n < 2 }
+}
+
+fn there(n: i32) -> bool {
+    return next(n) != none
+}
+
+fn main() {
+    let mut n = 0
+    while next(n) != none {
+        println!("pass {}", n)
+        n += 1
+    }
+    n = 0
+    while item(n).left {
+        println!("field {}", n)
+        n += 1
+    }
+    n = 2
+    while next(n) == none || n < 4 {
+        println!("none {}", n)
+        n += 1
+        if n > 4 {
+            break
+        }
+    }
+    let a = next(1) != none
+    let b = item(1).left
+    println!("{} {} {} {}", a, b, there(2), there(3))
+    let c = {
+        let k = 1
+        item(k).left
+    }
+    let d = if item(0).left {
+        next(9) != none
+    } else {
+        false
+    }
+    println!("{} {}", c, d)
+}

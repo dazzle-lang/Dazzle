@@ -1,0 +1,9 @@
+[module]
+name    = "while_reads_a_temporary"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
