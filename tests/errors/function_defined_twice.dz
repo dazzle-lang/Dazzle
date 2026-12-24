@@ -1,0 +1,19 @@
+// expect: DZ0302
+//
+// Two functions of one name (spec §3.1): that is the whole of it. The first one's body was
+// held to the second one's signature, and both calls to it, before anything said why (T-1102).
+
+fn apart(a: i32, b: i32) -> i32 {
+    return a - b
+}
+
+fn apart(a: f32) -> bool {
+    return a > 1.0
+}
+
+fn main() {
+    let n = apart(3, 2) + 1
+    if apart(2.5) {
+        println!("{}", n)
+    }
+}

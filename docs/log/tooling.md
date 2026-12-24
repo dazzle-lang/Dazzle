@@ -5038,3 +5038,7 @@ be values, and `dz fix` takes the brackets away.
 **A struct literal in a condition** (T-1101) gave an error at its first `:` and one at the block after it. A `{`
 followed by `name:` can only be a literal, but for a labelled loop, so the parser says so once, reads it as one
 and goes on. `V{}` and `V{ 1, 2 }` could be blocks, and are read as before.
+
+**One name twice** (T-1102). The checker finds an item's symbol by its name, so the second `apart` put its
+signature over the first's, and the first's body and every call were checked against it. The second has no
+symbol now, and a call to such a name says nothing, since it may mean either.

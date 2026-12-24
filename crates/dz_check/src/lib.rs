@@ -3539,21 +3539,28 @@ impl<'a> Ctx<'a> {
 
     // --- signature collection ---------------------------------------------
 
+    /// The symbol `item` declares. `None` for the second of two with one name, whose signature
+    /// would replace the first's, and the first's body be held to it (T-1102).
     pub(crate) fn symbol_of(&self, item: &Item) -> Option<SymbolId> {
         let name = match &item.kind {
             // Removed by the driver before this phase (spec §12.10).
             ItemKind::CfgIf(_) => return None,
-            ItemKind::Fn(f) => &f.name.name,
-            ItemKind::Struct(s) => &s.name.name,
-            ItemKind::Union(u) => &u.name.name,
-            ItemKind::Enum(e) => &e.name.name,
-            ItemKind::Trait(t) => &t.name.name,
-            ItemKind::Const(c) => &c.name.name,
-            ItemKind::Static(s) => &s.name.name,
-            ItemKind::Macro(m) => &m.name.name,
+            ItemKind::Fn(f) => &f.name,
+            ItemKind::Struct(s) => &s.name,
+            ItemKind::Union(u) => &u.name,
+            ItemKind::Enum(e) => &e.name,
+            ItemKind::Trait(t) => &t.name,
+            ItemKind::Const(c) => &c.name,
+            ItemKind::Static(s) => &s.name,
+            ItemKind::Macro(m) => &m.name,
             ItemKind::Impl(_) | ItemKind::MacroInvocation(_) | ItemKind::Error => return None,
         };
-        self.res.lookup(self.module, name)
+        let sym = self.res.lookup(self.module, &name.name)?;
+        if self.res.redefined.contains(&sym) {
+            let first = self.res.symbol(sym);
+            return (first.file == self.file && first.span == name.span).then_some(sym);
+        }
+        Some(sym)
     }
 }
 

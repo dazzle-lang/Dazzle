@@ -292,6 +292,9 @@ pub struct Resolution {
     /// module its key names. Resolution sees only `::`; a dependency used solely through a
     /// `.method()` is found by the checker, and the driver withdraws the warning then (T-0026).
     pub unused_deps: Vec<UnusedDep>,
+    /// The symbols whose name another declaration of their module took again (DZ0302). Which of
+    /// the two a use means is not known, so nothing more is said of one (T-1102).
+    pub redefined: HashSet<SymbolId>,
     pub diagnostics: Diagnostics,
 }
 
@@ -645,6 +648,7 @@ pub fn resolve_from(
         used_deps: HashSet::new(),
         prelude: ws.prelude,
         unused_deps: Vec::new(),
+        redefined: HashSet::new(),
         diagnostics: Diagnostics::new(),
     };
 
@@ -1191,6 +1195,7 @@ fn collect_file(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId, p
                 ),
             );
             r.symbols.push(symbol);
+            r.redefined.insert(previous);
             continue;
         }
 

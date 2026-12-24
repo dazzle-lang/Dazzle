@@ -541,6 +541,13 @@ impl Body<'_, '_> {
             // does not record which parameters have defaults.
             if let Some(sym) = self.path_symbol(p) {
                 let sym = self.pick_foreign_overload(sym, args, span);
+                // Which of the two it means is not known (T-1102).
+                if self.cx.res.redefined.contains(&sym) {
+                    for a in args {
+                        self.expr(a, None);
+                    }
+                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                }
                 if let Some(ItemSig::Fn(sig)) = self.cx.table.get(sym) {
                     let mut sig = sig.clone();
                     let name = self.cx.res.symbol(sym).name.clone();

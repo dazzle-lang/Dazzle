@@ -72,7 +72,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran | T-1100 |
 | [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran | Open |
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | T-1101 |
-| [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | Open |
+| [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | T-1102 |
 | [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran | Open |
 | [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | T-1095 |
 | [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | T-1098 |
