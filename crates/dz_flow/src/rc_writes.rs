@@ -798,7 +798,7 @@ fn value_given(body: &Body, a: ExprId, in_closure: bool) -> Option<Called> {
 
 /// Whether a function made into a value of type `made` may be the one a value of type
 /// `called` holds. A function is stored only where its type fits (§8.1): its parameters the
-/// same, and its result assignable. What the types promise besides, `kills`, `lends`,
+/// same, or a `T?` where a `T` is given (D-0227), and its result assignable. What the types promise besides, `kills`, `lends`,
 /// `#[main_thread]` or `view`, is left out, since it can only widen what fits. A type the
 /// check cannot read fits anything.
 pub(crate) fn fits(called: &Ty, made: &Ty) -> bool {
@@ -811,8 +811,12 @@ pub(crate) fn fits(called: &Ty, made: &Ty) -> bool {
             if called.has_params() || made.has_params() {
                 return true;
             }
+            let same = |a: &Ty, b: &Ty| assignable(a, b) && assignable(b, a);
             p1.len() == p2.len()
-                && p1.iter().zip(p2).all(|(a, b)| assignable(a, b) && assignable(b, a))
+                && p1
+                    .iter()
+                    .zip(p2)
+                    .all(|(a, b)| same(a, b) || matches!(b, Ty::Optional(b) if same(a, b)))
                 && assignable(r1, r2)
         }
         _ => true,

@@ -1,0 +1,118 @@
+// A function whose parameter is a `(&T)?` stands where one whose parameter is a `&T` is wanted:
+// it is only ever given a `&T` (spec §8.1, D-0227). C calls it through a pointer of its own type,
+// since a `(&T)?` is a `T const*` there as a `&T` is. What is refused is
+// `tests/errors/optional_parameter_functions.dz`.
+
+struct Unit {
+    pub name:   String
+    pub health: i32
+}
+
+fn show(u: (&Unit)?) {
+    if let u = u {
+        println!("{} {}", u.name, u.health)
+    } else {
+        println!("nobody")
+    }
+}
+
+fn hurt(u: (&mut Unit)?, by: i32) {
+    if let u = u {
+        u.health -= by
+    }
+}
+
+fn health(u: (&Unit)?) -> i32 {
+    let u = u or return 0
+    return u.health
+}
+
+// A result still points where the type says, which the check does not follow out of an optional.
+fn named(u: (&Unit)?) -> &str in u@* {
+    if let u = u {
+        unsafe { return u.name.as_str() }
+    }
+    return "nobody"
+}
+
+fn answer(f: (fn(i32) -> i32)?) -> i32 {
+    let f = f or return -1
+    return f(20)
+}
+
+fn double(n: i32) -> i32 {
+    return n * 2
+}
+
+fn given(t: (&cstr)?) -> bool {
+    return t != none
+}
+
+fn each(us: &[]Unit, f: fn(&Unit)) {
+    for &u in us {
+        f(u)
+    }
+}
+
+fn each_view(us: &[]Unit, f: view fn(&Unit)) {
+    for &u in us {
+        f(u)
+    }
+}
+
+fn total<T>(xs: &[]T, by: fn(&T) -> i32) -> i32 {
+    let mut n = 0
+    for &x in xs {
+        n += by(x)
+    }
+    return n
+}
+
+fn ask(f: fn(fn(i32) -> i32) -> i32) -> i32 {
+    return f(double)
+}
+
+struct Panel {
+    pub on_pick: (fn(&Unit))?
+    pub score:   fn(&Unit) -> i32 = health
+}
+
+static TABLE: [2]fn(&Unit) = [show, plain]
+
+fn plain(u: &Unit) {
+    println!("plain {}", u.name)
+}
+
+fn main() {
+    let mut us = [Unit{ name: String("ann"), health: 10 }, Unit{ name: String("bob"), health: 7 }]
+    let f: fn(&Unit) = show
+    f(&us[0])
+    let g: fn(&mut Unit, i32) = hurt
+    g(&mut us[0], 3)
+    let kept: fn((&Unit)?) = show
+    each(us[..], kept)
+    each_view(us[..], show)
+
+    let mut seen = 0
+    each_view(us[..], fn(u: (&Unit)?) { seen += health(u) })
+    println!("{}", seen)
+    println!("{}", total(us[..], health))
+
+    let n: fn(u: &Unit) -> &str in u@* = named
+    println!("{}", n(&us[1]))
+
+    println!("{} {}", ask(answer), answer(none))
+    let c: fn(&cstr) -> bool = given
+    println!("{}", c("four"))
+
+    let p = Panel{ on_pick: show }
+    if let pick = p.on_pick {
+        pick(&us[0])
+    }
+    println!("{}", (p.score)(&us[0]))
+    for t in TABLE {
+        t(&us[1])
+    }
+    // Given `none` by whoever knows it may be.
+    kept(none)
+}

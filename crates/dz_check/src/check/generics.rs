@@ -709,7 +709,16 @@ pub(super) fn unify(pattern: &Ty, actual: &Ty, out: &mut HashMap<u32, Ty>) {
             unify_list(xs, ys, out)
         }
         (Ty::Fn { params: ps, ret: r1, .. }, Ty::Fn { params: qs, ret: r2, .. }) => {
-            unify_list(ps, qs, out);
+            // A function taking a `(&U)?` may stand for one taking a `&T` (§8.1, D-0227).
+            let taken: Vec<Ty> = qs
+                .iter()
+                .enumerate()
+                .map(|(i, q)| match (ps.get(i), q) {
+                    (Some(Ty::Ref { .. }), Ty::Optional(inner)) => (**inner).clone(),
+                    _ => q.clone(),
+                })
+                .collect();
+            unify_list(ps, &taken, out);
             unify(r1, r2, out);
         }
         _ => {}

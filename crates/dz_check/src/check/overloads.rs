@@ -161,7 +161,7 @@ impl Body<'_, '_> {
                 if exact {
                     p.ty == *a || p.ty == a.defaulted()
                 } else {
-                    assignable(&p.ty, a)
+                    assignable(&p.ty, &self.given_less(&p.ty, a.clone()))
                 }
             })
         };

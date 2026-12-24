@@ -1,0 +1,15 @@
+ann 10
+ann 7
+bob 7
+ann 7
+bob 7
+14
+14
+bob
+40 -1
+true
+ann 7
+7
+bob 7
+plain bob
+nobody

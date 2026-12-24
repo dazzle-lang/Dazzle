@@ -1024,6 +1024,7 @@ const WARNING_CLEAN: &[&str] = &[
     "ref_fields",
     "view_struct_ties",
     "guard_lends",
+    "optional_parameter_fits",
     "region_arena",
     "regions",
     "region_skipped_drops",

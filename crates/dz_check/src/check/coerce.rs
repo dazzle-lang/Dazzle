@@ -123,6 +123,86 @@ impl Body<'_, '_> {
         );
     }
 
+    /// Whether C holds a `t?` as it holds a `t`, with null for `none` (spec §9.3), so that a
+    /// function taking the one is called as a function taking the other is: a reference it
+    /// holds as one pointer, a plain function, and C's text. `dz_c`'s `niche` says the same of
+    /// more types. What this leaves out is refused, so it errs that way: a `&T` of a type
+    /// parameter, which is a view of two words where `T` is a `&str`, and a `&Trait`.
+    fn stored_as_its_optional(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Fn { view: false, .. } | Ty::CStr | Ty::ConstCStr => true,
+            Ty::Ref { inner, .. } => match &**inner {
+                Ty::Named { sym, .. } => self.cx.res.symbol(*sym).kind != SymbolKind::Trait,
+                Ty::Bool | Ty::Char | Ty::Int(_) | Ty::Float(_) | Ty::Array { .. } => true,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// `actual`, a function's type, as one that takes no more than `expected` gives: a function
+    /// whose parameter is a `(&T)?` stands where one whose parameter is a `&T` is wanted, since
+    /// it is only ever given a `&T` (spec §8.1, D-0227). Only where the two are stored the same,
+    /// since the call converts nothing. `actual` as it was, where that changes nothing.
+    pub(super) fn given_less(&self, expected: &Ty, actual: Ty) -> Ty {
+        let wanted = match expected {
+            Ty::Optional(inner) => &**inner,
+            t => t,
+        };
+        let Ty::Fn { params: want, .. } = wanted else { return actual };
+        match actual {
+            Ty::Fn { params, ret, kills, main_thread, is_unsafe, view }
+                if params.len() == want.len() =>
+            {
+                let params = params.iter().zip(want.iter()).map(|(have, want)| match have {
+                    Ty::Optional(inner)
+                        if !matches!(want, Ty::Optional(_))
+                            && self.stored_as_its_optional(inner) =>
+                    {
+                        (**inner).clone()
+                    }
+                    _ => have.clone(),
+                });
+                Ty::Fn { params: params.collect(), ret, kills, main_thread, is_unsafe, view }
+            }
+            t => t,
+        }
+    }
+
+    /// Two function types that differ in whether a parameter may be `none`, where neither may
+    /// stand for the other (spec §8.1, D-0227): what to write instead.
+    fn optional_parameter_help(&self, expected: &Ty, actual: &Ty) -> Option<String> {
+        let wanted = match expected {
+            Ty::Optional(inner) => &**inner,
+            t => t,
+        };
+        let (Ty::Fn { params: want, .. }, Ty::Fn { params: have, .. }) = (wanted, actual) else {
+            return None;
+        };
+        if want.len() != have.len() {
+            return None;
+        }
+        want.iter().zip(have.iter()).find_map(|(w, h)| match (w, h) {
+            (Ty::Optional(w), h) if !matches!(h, Ty::Optional(_)) && assignable(w, h) => {
+                let h = self.cx.name_of(h);
+                Some(format!(
+                    "whoever calls it may give it `none`, which a function taking a `{h}` cannot \
+                     be given: make its parameter optional, or wrap it in a closure that says \
+                     what `none` does (spec §8.1)"
+                ))
+            }
+            (w, Ty::Optional(h)) if !matches!(w, Ty::Optional(_)) && assignable(h, w) => {
+                let (w, h) = (self.cx.name_of(w), self.cx.name_of(&Ty::Optional(h.clone())));
+                Some(format!(
+                    "a `{w}` and a `{h}` are stored differently, and a call through a function \
+                     value converts nothing: wrap it in a closure, which takes the `{w}` and \
+                     calls it (spec §8.1)"
+                ))
+            }
+            _ => None,
+        })
+    }
+
     /// A trait object needs its implementation's vtable, and only a non-generic
     /// implementation has one yet: `impl<T> Shape for Box<T>` would need one per instance.
     fn refuse_generic_impl_object(&mut self, expected: &Ty, actual: &Ty, span: Span) {
@@ -163,7 +243,10 @@ impl Body<'_, '_> {
 
     pub(super) fn expect(&mut self, expected: &Ty, actual: &Ty, span: Span) {
         let expected = self.subst(expected);
-        let actual = self.subst(actual);
+        let given = self.subst(actual);
+        let actual = self.given_less(&expected, given.clone());
+        // One that takes less and still does not fit is said as it was written.
+        let actual = if assignable(&expected, &actual) { actual } else { given };
         self.want_literal_type(span, &expected);
         // A generic type with an argument that failed was reported where it was made (invariant
         // 6). Only that: a `null` is a pointer to nothing known, which nobody was told of.
@@ -711,7 +794,10 @@ impl Body<'_, '_> {
                      (spec §5.1) — write `... as {e}`"
                 ),
             );
-        } else if let Some(help) = self.implicit_as_help(&expected, &actual) {
+        } else if let Some(help) = self
+            .implicit_as_help(&expected, &actual)
+            .or_else(|| self.optional_parameter_help(&expected, &actual))
+        {
             self.cx.error_help(
                 codes::TYPE_MISMATCH,
                 span,

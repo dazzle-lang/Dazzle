@@ -143,6 +143,22 @@ A function type's parameters must match the function's exactly: a method that ta
 Counter` is not a `fn(&Counter)` (`DZ0501`). A caller through the value passes only what its
 type says, so a looser type would let it pass a read-only receiver to a method that writes.
 
+**One parameter may take more than is asked**: a function that takes a `(&T)?` is a `fn(&T)`,
+since it is only ever given a `&T`. (D-0227)
+
+```dz sketch
+fn show(u: (&Unit)?) { … }
+
+let f: fn(&Unit) = show       // fine: `show` takes any `&Unit`
+fn hurt(u: &Unit) { … }
+let g: fn((&Unit)?) = hurt    // error[DZ0501]: whoever calls `g` may give it `none`
+```
+
+A call through a function value converts nothing, so this holds only where the optional is
+stored as the value is: a `&T` or `&mut T`, a function and a `&cstr`. A `fn(i32?)` is not a
+`fn(i32)`, nor a `fn((&str)?)` a `fn(&str)`; nor, in a generic body, is a `fn((&T)?)` a `fn(&T)`
+for a `T` that may be text. Wrap one in a closure, `fn(n: i32) { f(n) }` (§7.8).
+
 ### Function types that may fail
 
 **A function type may fail**, written as a signature is: `fn(text: &str) !-> i32`, `view

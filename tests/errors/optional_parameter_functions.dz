@@ -1,0 +1,39 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// A function taking a `T?` stands for one taking a `T` only where the two are stored the same,
+// and never the other way round, where it could be given `none` (spec §8.1, D-0227).
+
+struct Unit {
+    pub health: i32
+}
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+fn needs(_u: &Unit) {}
+fn maybe(_u: (&Unit)?) {}
+fn number(_n: i32?) {}
+fn text(_t: (&str)?) {}
+fn shape(_s: (&Shape)?) {}
+fn wants(f: fn((&Unit)?)) {
+    f(none)
+}
+
+fn generic<T>(f: fn((&T)?)) -> fn(&T) {
+    return f
+}
+
+fn main() {
+    // May be given `none`.
+    wants(needs)
+    // Stored differently.
+    let a: fn(i32) = number
+    let b: fn(&str) = text
+    let c: fn(&Shape) = shape
+    // Nothing is written through a `&`, and nothing is read as more than it is.
+    let d: fn(&mut Unit) = maybe
+    // A list of them is a list of that type: it would be written through as the other.
+    let mut many = List<fn((&Unit)?)>()
+    many.push(maybe)
+    let e: &mut List<fn(&Unit)> = &mut many
+}

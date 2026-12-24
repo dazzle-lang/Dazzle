@@ -5138,3 +5138,7 @@ are told once and read past: `=>`, `while let`, `if let` of a variant, `=` for `
 diagnostic itself: a list of what was said would remember what a quiet check said and took back, and a program with a mistake would then get no error at all.
 
 **A name that is assigned** (T-1243) is near only to a variable. **A help** (T-1245) was held to one test: the program it leads to was written and run.
+
+## A function that takes more than it is given (T-1120, D-0227; 2026-12-24)
+
+Decided for what is stored the same, a pointer and a `Box` named among them. Neither has an optional, so what is left is references, functions and C's text. The checker asks less than the C backend's `niche` answers: a `&T` of a type parameter is a pointer for most `T` and two words for a `&str`, and the checker sees one body for all of them.
