@@ -246,4 +246,14 @@ fn main() {
         unpacked.add(c.items.len() as u64)
     }
     println!("crates {} {}", unpacked.load(), DROPPED.load())
+
+    // A local of a pass that nothing reads: the C says so, or a C compiler warns (T-1081).
+    let mut few = [1, 2, 3, 4]
+    parallel for &mut x in few {
+        if x > 2 {
+            let _s = format!("{}", x)
+            x += 1
+        }
+    }
+    println!("few {} {}", few[0], few[3])
 }

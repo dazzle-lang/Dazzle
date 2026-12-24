@@ -6,3 +6,4 @@ swarm 18 2000
 evens 7126
 evens counted true true
 crates 190 136
+few 1 5

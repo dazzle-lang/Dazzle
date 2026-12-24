@@ -1418,12 +1418,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // method may never read `self`. Decided on the C as it stands, since a read Dazzle
         // makes may be gone (a drop `elide_body` removed) and the lowering adds locals of
         // its own. A local Dazzle only writes is marked too: C would warn it is set, not used.
-        let unread: HashSet<String> = hir::local_uses(body)
-            .iter()
-            .enumerate()
-            .filter(|(_, u)| !u.read)
-            .map(|(i, _)| self.names[i].clone())
-            .collect();
+        let unread = self.unread();
         self.at_the_head(&mut stmts);
         let (text, named) = print_marked(&mut stmts, &params, &unread);
         let params: Vec<String> = params
@@ -3244,7 +3239,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut stmts = stmts;
         self.at_the_head(&mut stmts);
         // A pass reads what the subject left only as far as it needs: not a range's end.
-        let (text, _) = print_marked(&mut stmts, &[], &HashSet::new());
+        let (text, _) = print_marked(&mut stmts, &[], &self.unread());
         let mut def =
             format!("static void {fname}(void* dz_context, size_t dz_lo, size_t dz_hi) {{\n");
         def.push_str(&text);
@@ -3254,6 +3249,16 @@ impl<'g, 'a> Lower<'g, 'a> {
             "dz_parallel_range",
             vec![Expr::raw(count), Expr::raw(fname), Expr::raw(ctx)],
         )));
+    }
+
+    /// The C names of the body's locals that Dazzle never reads, a pass's own among them.
+    fn unread(&self) -> HashSet<String> {
+        hir::local_uses(self.body)
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| !u.read)
+            .map(|(i, _)| self.names[i].clone())
+            .collect()
     }
 
     /// The top of a pass: the count `indexed()` keeps, taken first so a `continue` cannot
