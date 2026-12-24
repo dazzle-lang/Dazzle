@@ -20,6 +20,10 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
+**High priority (2026-12-24): triage what a game finds**, T-0942. A large game is being
+written in Dazzle, and all it finds wrong or in the way is in
+`docs/audit-game-2026-12-24.md`: 14 entries on the first day, none a task or a decision yet.
+
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day
 fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5

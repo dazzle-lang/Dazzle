@@ -1,0 +1,21 @@
+---
+id: T-0942
+title: High priority: triage what a game written in Dazzle finds wrong
+milestone: none
+status: open
+kind: bug
+area: language
+filed: 2026-12-24
+---
+
+**High priority**, asked for by the user on 2026-12-24: a game is written in Dazzle so that both get better.
+
+`docs/audit-game-2026-12-24.md` holds everything the game has found wrong or in the way, 14 entries on its first day. None is a task yet, on purpose. Go through them:
+
+1. Run the entry's program on the current `master`. If it is fixed by now, say so in its entry.
+2. A bug becomes a task of its own (`kind: bug`), worst first. GAME-01 and GAME-02 first: one fails in the C compiler, the other gives other numbers with another compiler.
+3. An entry that asks what the language should do becomes an open decision, for the user to settle. Do not settle it here.
+4. An entry that is refused gets its reason, in the entry.
+5. Each entry's row in the table then names its task or decision, as in the audit of 2026-12-22.
+
+The file grows while the game and the SDL 3 binding are written. This task is done when every entry in it has an answer; entries added later open a new round.

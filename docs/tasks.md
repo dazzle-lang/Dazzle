@@ -9,6 +9,10 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
+**High priority (2026-12-24): triage what a game finds**, T-0942. A large game is being
+written in Dazzle, and all it finds wrong or in the way is in
+`docs/audit-game-2026-12-24.md`: 14 entries on the first day, none a task or a decision yet.
+
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day
 fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5
@@ -556,7 +560,7 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 
-## none — not scheduled (28 open)
+## none — not scheduled (29 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -586,3 +590,4 @@ milestones' open tasks come after.
 - **[T-0881](tasks/T-0881-sizes-at-edge.md)** Sizes at the edge · feature, testing
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
+- **[T-0942](tasks/T-0942-high-priority-triage-what-game-finds.md)** High priority: triage what a game written in Dazzle finds wrong · bug, language
