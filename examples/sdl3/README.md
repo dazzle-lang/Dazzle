@@ -70,7 +70,8 @@ pickers change the sun, the sky, each lamp and the knot.
 - **OpenGL through glad, called directly.** Past OpenGL 1.1 every function is asked of the
   driver at run time. [glad](https://github.com/Dav1dde/glad), the usual loader, declares
   each one as a macro over a function pointer, `#define glClear glad_glClear`, and Dazzle
-  imports those like any other name: `gl::glClear(gl::GL_COLOR_BUFFER_BIT)`. `main` hands
+  imports those like any other name: `gl::glClear(gl::GL_COLOR_BUFFER_BIT)`. Nothing but
+  glad says what each pointer the driver gave is, so they are called in `unsafe`. `main` hands
   glad SDL3's lookup function, a C function passed as a value:
 
   ```dz

@@ -2970,3 +2970,12 @@ struct KeepsAll<..A> {
 
 fn keeps_text(k: &KeepsAll<i32, &str>) { // DZ0517
 }
+
+// T-1130: a call through a function pointer C gave, or an `unsafe fn` (spec §5.4, D-0235).
+fn calls_through_unsafe_fn(f: unsafe fn(i32) -> i32) -> i32 {
+    return f(1) // DZ0528
+}
+
+fn unsafe_fn_as_a_safe_one(f: unsafe fn(i32) -> i32) -> fn(i32) -> i32 {
+    return f // DZ0501
+}

@@ -1,0 +1,32 @@
+// Function types whose call is vouched for (spec §5.4, D-0235).
+
+pub unsafe fn at_least(n: i32) -> i32 {
+    return n
+}
+
+fn plain(n: i32) -> i32 {
+    return n
+}
+
+pub struct Hooks {
+    pub on_tick: (unsafe fn(i32) -> i32)? = none
+    pub on_draw: (#[main_thread] unsafe fn(i32) -> i32)? = none
+}
+
+pub fn run_hooks(h: &Hooks) -> i32 {
+    let f = h.on_tick or return 0
+    return unsafe { f(1) }
+}
+
+#[main_thread]
+pub fn draw_hooks(h: &Hooks) -> i32 {
+    return unsafe { (h.on_draw or return 0)(1) }
+}
+
+pub fn made_hooks() -> Hooks {
+    let either = if plain(1) == 1 { plain } else { at_least }
+    let mut fs = List<unsafe fn(i32) -> i32>()
+    fs.push(either)
+    fs.push(plain)
+    return Hooks{ on_tick: fs[0], on_draw: at_least }
+}

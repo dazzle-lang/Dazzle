@@ -80,7 +80,8 @@ fn main() {
     println!("same thread {}", mini::mini_apply(scaled, 2))
 
     // A C function pointer may be null, so it is `fn(…)?` (§15.2): a literal leaves it
-    // `none`, which C sees as null, and one C hands back is called through `or` or `if let`.
+    // `none`, which C sees as null, and one C hands back is called through `or` or `if let`,
+    // in `unsafe`: nothing says it is of the type the header gives it (D-0235).
     let mut hooks = mini::MiniHooks{ base: 4 }
     let unset = mini::mini_hooked(hooks)
     let was_none = hooks.on_value == none
@@ -89,12 +90,12 @@ fn main() {
     let negate = mini::mini_pick(1) or triple
     let fallback = mini::mini_pick(0) or triple
     if let picked = mini::mini_pick(0) {
-        println!("picked {}", picked(1))
+        println!("picked {}", unsafe { picked(1) })
     } else {
-        println!("picked none {} {}", negate(5), fallback(5))
+        println!("picked none {} {}", unsafe { negate(5) }, unsafe { fallback(5) })
     }
     let stored = hooks.on_value or return
-    println!("stored {}", stored(2))
+    println!("stored {}", unsafe { stored(2) })
 
     // `char *` (§15.2): the C++ types differ — `int8_t` is `signed char` — so the call is
     // cast at the boundary. (A platform whose plain `char` is unsigned maps it to `u8`.)
@@ -128,7 +129,9 @@ fn main() {
     // A function pointer named through a macro, glad's way (§15.2), taking a `char *`.
     word[0] = 'o' as i8
     word[1] = 'k' as i8
-    mini::mini_shout(word.ptr, 2)
+    unsafe {
+        mini::mini_shout(word.ptr, 2)
+    }
     println!("shout {} {}", word[0] as i32, word[1] as i32)
 
     // A C array member and bit-fields (§15.2): indexed, iterated and read like any other

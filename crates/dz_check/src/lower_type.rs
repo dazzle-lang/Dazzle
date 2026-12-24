@@ -410,6 +410,7 @@ impl<'a> Ctx<'a> {
                 sends,
                 lends,
                 main_thread,
+                is_unsafe,
                 view,
             } => {
                 let names: Vec<String> = param_names
@@ -447,6 +448,7 @@ impl<'a> Ctx<'a> {
                         keys: keys.into(),
                     },
                     main_thread: ty::MainThread(*main_thread),
+                    is_unsafe: ty::Unsafe(*is_unsafe),
                     view: *view,
                 }
             }

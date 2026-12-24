@@ -720,6 +720,11 @@ recipe in `dazzle.toml` vouches for the library with `keeps = […]`, naming the
 that keep a pointer past the call (`keeps = []` when none do). The ones it names stay
 `unsafe` to call; a function taking only values never is (spec §15.2).
 
+So is a call through an `unsafe fn(…)`, the type of a function pointer C gave: what a loader
+returns, a callback read from a C struct, a function a header holds in a variable. Nothing says
+that the function is of the type the header gives the pointer. Vouch for each call, or once,
+by giving the function its type: `unsafe { f as ^void as fn(i32) -> i32 }` (spec §5.4).
+
 ```dz
 fn main() {
     let n = 3

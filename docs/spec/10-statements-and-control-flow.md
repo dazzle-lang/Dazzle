@@ -378,7 +378,7 @@ SDL's `SDL_GL_GetProcAddress`. `f as ^void` is a function's address. Either is t
 programmer's word that the address is that function, which no language can check, as `p as
 ^T` is for data. `p as (fn(i32) -> i32)?` gives `none` for a null address. A closure, `view
 fn`, is not an address and converts to none of these. One function type becomes another
-through `^void`. (D-0160)
+through `^void`, which is also how an `unsafe fn(…)` becomes a plain one (§5.4). (D-0160)
 
 ### A type's own conversion: `As<T>`
 

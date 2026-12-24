@@ -67,3 +67,9 @@ view struct Cursor {
     pub Cursor(text:&str   into   @text,opts:&Options) {}
 }
 fn cursor_at(text:&str into @text)->Cursor {}
+
+// A function type whose call is vouched for (spec §5.4).
+struct Hooks {
+    pub tick: (unsafe   fn(i32)->i32)? = none
+    pub draw:  #[main_thread]  unsafe fn( n: i32 ) kills n
+}

@@ -265,6 +265,81 @@ impl Body<'_, '_> {
                 return;
             }
         }
+        // One unsafe to call, where the type says that calling is safe (spec §5.4, D-0235).
+        let wanted_fn = match &expected {
+            Ty::Optional(inner) => &**inner,
+            t => t,
+        };
+        let given_fn = match (&expected, &actual) {
+            (Ty::Optional(_), Ty::Optional(inner)) => &**inner,
+            (_, t) => t,
+        };
+        if let (
+            Ty::Fn { params, ret, kills, main_thread, is_unsafe: ty::Unsafe(false), .. },
+            Ty::Fn { is_unsafe: ty::Unsafe(true), .. },
+        ) = (wanted_fn, given_fn)
+        {
+            let vouched = Ty::Fn {
+                params: params.clone(),
+                ret: ret.clone(),
+                kills: kills.clone(),
+                main_thread: *main_thread,
+                is_unsafe: ty::Unsafe(true),
+                view: true,
+            };
+            if assignable(&vouched, given_fn) {
+                let wanted = self.cx.name_of(wanted_fn);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    span,
+                    format!(
+                        "expected `{}`, found `{}`",
+                        self.cx.name_of(&expected),
+                        self.cx.name_of(&actual)
+                    ),
+                    "a function that is unsafe to call",
+                    format!(
+                        "a call through a `{wanted}` needs no `unsafe`, and one through this \
+                         does: C gave the pointer, which may be of another type than C declares, \
+                         or it is an `unsafe fn`. Write the type `unsafe fn(…)`; or, where you \
+                         know what the function is, say so once, `f as ^void as {wanted}` in \
+                         `unsafe`; or give a function of your own that calls it (spec §5.4, \
+                         §15.2)"
+                    ),
+                );
+                return;
+            }
+        }
+        // One that would be handed a function pointer from C and says that calling it is safe:
+        // a callback C passes a callback to.
+        if let (Ty::Fn { params: want, .. }, Ty::Fn { params: got, .. }) = (wanted_fn, given_fn) {
+            let asks = |t: &Ty| {
+                let t = match t {
+                    Ty::Optional(inner) => &**inner,
+                    t => t,
+                };
+                matches!(t, Ty::Fn { is_unsafe: ty::Unsafe(true), .. })
+            };
+            let at = want.iter().zip(got).position(|(w, g)| asks(w) && !asks(g));
+            if let Some(i) = at.filter(|_| want == got) {
+                let theirs = self.cx.name_of(&want[i]);
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    span,
+                    format!(
+                        "expected `{}`, found `{}`",
+                        self.cx.name_of(&expected),
+                        self.cx.name_of(&actual)
+                    ),
+                    "takes a function that is safe to call, and is handed one that is not",
+                    format!(
+                        "C hands this function a pointer of its own, whose call is vouched for: \
+                         write the parameter `{theirs}`, and call it in `unsafe` (spec §15.2)"
+                    ),
+                );
+                return;
+            }
+        }
         // A function that runs on the main thread only, where any thread may call it
         // (spec §22.5), a C callback's `(fn(…))?` among them (D-0151).
         let callback = match &expected {
@@ -281,6 +356,7 @@ impl Body<'_, '_> {
                 ret: ret.clone(),
                 kills: kills.clone(),
                 main_thread: MainThread(true),
+                is_unsafe: ty::Unsafe(true),
                 // Probes ask one thing each: whether a function or a closure fits is not it.
                 view: true,
             };
@@ -312,7 +388,7 @@ impl Body<'_, '_> {
         // the probe below stands for any clauses at all, and no such type allows a `lends`.
         if let (
             Ty::Fn { kills: wider, .. },
-            Ty::Fn { params, ret, kills: narrow, main_thread, .. },
+            Ty::Fn { params, ret, kills: narrow, main_thread, is_unsafe, .. },
         ) = (&expected, &actual)
         {
             let mut unlent = narrow.clone();
@@ -324,6 +400,7 @@ impl Body<'_, '_> {
                 ret: ret.clone(),
                 kills: unlent,
                 main_thread: *main_thread,
+                is_unsafe: *is_unsafe,
                 view: false,
             };
             if !narrow.lends_within(wider) && assignable(&expected, &rest) {
@@ -359,6 +436,7 @@ impl Body<'_, '_> {
                 ret: ret.clone(),
                 kills: FnKills::Unknown,
                 main_thread: MainThread(true),
+                is_unsafe: ty::Unsafe(true),
                 view: true,
             };
             let listed = |paths: &[dz_ast::TiePath]| {

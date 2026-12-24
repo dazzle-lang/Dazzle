@@ -127,6 +127,11 @@ fn into(into: i32) -> i32
   block
     return
       path into
+struct Hooks
+  field tick: (unsafe fn(i32) -> i32)?
+    default
+      none
+  field draw: #[main_thread] unsafe fn(n: &mut i32) kills n
 
 === DIAGNOSTICS ===
 (none)

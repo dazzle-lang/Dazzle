@@ -1186,11 +1186,13 @@ impl<'a> Printer<'a> {
                 sends,
                 lends,
                 main_thread,
+                is_unsafe,
                 view,
             } => {
                 format!(
-                    "{}{}fn({}){}{}{}{}{}",
+                    "{}{}{}fn({}){}{}{}{}{}",
                     if *main_thread { "#[main_thread] " } else { "" },
+                    if *is_unsafe { "unsafe " } else { "" },
                     if *view { "view " } else { "" },
                     params
                         .iter()

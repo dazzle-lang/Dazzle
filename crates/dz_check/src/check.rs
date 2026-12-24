@@ -740,11 +740,12 @@ impl<'a, 'c> Body<'a, 'c> {
             Ty::Named { sym, args } => {
                 Ty::Named { sym: *sym, args: args.iter().map(|a| self.subst(a)).collect() }
             }
-            Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
+            Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => Ty::Fn {
                 params: params.iter().map(|p| self.subst(p)).collect(),
                 ret: rc(ret),
                 kills: kills.clone(),
                 main_thread: *main_thread,
+                is_unsafe: *is_unsafe,
                 view: *view,
             },
             Ty::Assoc(p) => self.cx.table.normalize(&Ty::Assoc(Rc::new(ty::Proj {

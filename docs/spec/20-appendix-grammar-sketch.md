@@ -118,11 +118,12 @@ base_type     = type_path | "Self"
               | fn_type ;
 type_path     = path_segment { "::" path_segment } ;
 path_segment  = ident [ "<" type { "," type } [ "," ] ">" ] ;
-fn_type       = [ "#" "[" "main_thread" "]" ] [ "view" ] "fn" "(" [ fn_type_params ] ")"
+fn_type       = [ "#" "[" "main_thread" "]" ] [ "view" | "unsafe" ] "fn" "(" [ fn_type_params ] ")"
                 [ ( "->" | "!->" ) type [ "in" in_list ] ]
                 [ "kills" one_or_list ] [ "sends" ( send | "(" send { "," send } ")" ) ]
                 [ "lends" one_or_list ] ;
-                (* `view fn` is a closure's type, §7.8; `#[main_thread]`, the one
+                (* `view fn` is a closure's type, §7.8; `unsafe fn` one called in
+                   `unsafe`, §5.4; `#[main_thread]`, the one
                    attribute a type takes, §22.5; parameter names are needed only by a
                    clause, §6.7; `kills`, `sends` and `lends` come in any order, D-0097,
                    §22.12 *)

@@ -177,13 +177,14 @@ impl<'a> Parser<'a> {
                          without arguments (spec §12.8, §22.5)",
                     );
                 }
+                let is_unsafe = self.at(TokenKind::Unsafe) && self.peek_at(1) == TokenKind::Fn;
                 let view = self.at_view_fn();
-                if view {
-                    self.bump(); // `view`
+                if is_unsafe || view {
+                    self.bump(); // `unsafe`, `view`
                 }
                 if self.at(TokenKind::Fn) {
                     self.bump();
-                    self.fn_type(main_thread, view)
+                    self.fn_type(main_thread, is_unsafe, view)
                 } else {
                     let span = self.peek_token().span;
                     let found = self.describe_current();
@@ -201,7 +202,29 @@ impl<'a> Parser<'a> {
             // `fn(i32, f32) -> bool`, or `fn(world: &mut World) kills world` (spec §6.7)
             TokenKind::Fn => {
                 self.bump();
-                self.fn_type(false, false)
+                self.fn_type(false, false, false)
+            }
+            // `unsafe fn(i32) -> i32`: a function type whose call is vouched for, as C's
+            // function pointers have (spec §5.4, D-0235).
+            TokenKind::Unsafe if self.peek_at(1) == TokenKind::Fn => {
+                self.bump(); // `unsafe`
+                self.bump(); // `fn`
+                self.fn_type(false, true, false)
+            }
+            TokenKind::Unsafe if self.peek_at(1) == TokenKind::Ident => {
+                self.bump(); // `unsafe`
+                let span = self.peek_token().span;
+                let found = self.describe_current();
+                self.error_help(
+                    codes::EXPECTED_TYPE,
+                    span,
+                    format!("expected `fn` after `unsafe`, found {found}"),
+                    "expected a function type here",
+                    "`unsafe` is written on a plain function type, `unsafe fn(i32) -> i32`; a \
+                     `view fn` may be a closure, whose body is checked where it stands, so a call \
+                     of one is safe (spec §5.4)",
+                );
+                self.parse_type().kind
             }
             // `view fn(a: &T, b: &T) -> bool`: a closure's type, which a function converts to
             // (spec §7.8). `view` is a word only here and before `struct`, `type` and a type
@@ -209,7 +232,7 @@ impl<'a> Parser<'a> {
             TokenKind::Ident if self.at_view_fn() => {
                 self.bump(); // `view`
                 self.bump(); // `fn`
-                self.fn_type(false, true)
+                self.fn_type(false, false, true)
             }
             TokenKind::SelfType => {
                 self.bump();
@@ -256,7 +279,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A function type after its `fn`: `(params) -> T in … kills … sends … lends …`.
-    fn fn_type(&mut self, main_thread: bool, view: bool) -> TypeKind {
+    fn fn_type(&mut self, main_thread: bool, is_unsafe: bool, view: bool) -> TypeKind {
         {
             {
                 let mut params = Vec::new();
@@ -325,6 +348,7 @@ impl<'a> Parser<'a> {
                     sends: sends.unwrap_or_default(),
                     lends: lends.unwrap_or_default(),
                     main_thread,
+                    is_unsafe,
                     view,
                 }
             }

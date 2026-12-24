@@ -234,6 +234,7 @@ impl Body<'_, '_> {
                                 },
                                 // Where it may run, held to the type as its clauses are (§22.5).
                                 main_thread: MainThread(sig.main_thread),
+                                is_unsafe: value_unsafe(&sig),
                                 view: false,
                             },
                             hir::ExprKind::FnItem { sym, type_args },
@@ -522,6 +523,7 @@ impl Body<'_, '_> {
                 }
             },
             main_thread: MainThread(sig.main_thread),
+            is_unsafe: value_unsafe(&sig),
             view: false,
         };
         (ty, hir::ExprKind::MethodItem { owner, owner_args, name, method_args })
@@ -656,4 +658,13 @@ impl Body<'_, '_> {
             _ => None,
         }
     }
+}
+
+/// Whether calling a function through a value of it needs `unsafe`, which its type then says
+/// (spec §5.4, D-0235): one whose own call does, and an imported one with something of its own
+/// checked at each call, which a call through a value cannot see. That is text C may keep, a
+/// pointer it frees and one it says is never null (spec §15.1, §15.2).
+fn value_unsafe(sig: &FnSig) -> ty::Unsafe {
+    let checked = sig.params.iter().any(|p| p.frees || p.nonnull);
+    ty::Unsafe(sig.is_unsafe || sig.text_unsafe.is_some() || checked)
 }

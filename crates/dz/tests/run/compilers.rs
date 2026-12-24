@@ -213,7 +213,7 @@ fn the_bundled_tcc_links_a_library_s_dll_only_when_it_has_to() {
     assert!(parts.is_file() && other.is_file(), "each library is a DLL beside the program");
 
     // Dazzle's own code, a call to a library taken out of it included.
-    edit("src/main.dz", "step {}\", parts::parts_step(21)", "stepped\"");
+    edit("src/main.dz", "step {}\", unsafe { parts::parts_step(21) }", "stepped\"");
     let edited = build(&[]);
     assert!(!edited.contains("linking"), "an edit links no library: {edited}");
 

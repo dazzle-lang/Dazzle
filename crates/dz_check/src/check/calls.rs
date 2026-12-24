@@ -769,12 +769,37 @@ impl Body<'_, '_> {
         };
         let callee_ty = c.ty.clone();
         let (ty, arg_ids) = match &callee_ty {
-            Ty::Fn { params, ret, main_thread, .. } => {
+            Ty::Fn { params, ret, main_thread, is_unsafe, .. } => {
+                if is_unsafe.0 {
+                    let shown = self.cx.name_of(&callee_ty);
+                    let safe = Ty::Fn {
+                        params: params.clone(),
+                        ret: ret.clone(),
+                        kills: ty::FnKills::none(),
+                        main_thread: *main_thread,
+                        is_unsafe: ty::Unsafe(false),
+                        view: false,
+                    };
+                    let safe = self.cx.name_of(&safe);
+                    self.require_unsafe_because(
+                        span,
+                        &format!("calling through `{shown}`"),
+                        format!(
+                            "a function pointer C gave may be of another type than C declares, \
+                             as a loader's are, and an `unsafe fn` asks something of its caller. \
+                             Wrap the call in `unsafe {{ … }}` to vouch for it, or give the \
+                             function the type you know it has once, `f as ^void as {safe}` in \
+                             `unsafe` (spec §5.4, §15.2)"
+                        ),
+                    );
+                }
                 if main_thread.0 {
-                    self.needs_main_thread(
+                    // Inside `unsafe` too, as a call by name is (T-0707): C's are always there.
+                    self.needs_main_thread_as(
                         span,
                         "calls a `#[main_thread] fn`, which runs on the main thread only"
                             .to_owned(),
+                        true,
                     );
                 }
                 let params = params.clone();

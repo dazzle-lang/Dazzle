@@ -11,7 +11,7 @@ impl Body<'_, '_> {
 
     /// [`Self::needs_main_thread`], `call` saying whether it is a call: inside `unsafe`, a
     /// static is vouched for, but which thread a function runs on never is.
-    fn needs_main_thread_as(&mut self, span: Span, why: String, call: bool) {
+    pub(super) fn needs_main_thread_as(&mut self, span: Span, why: String, call: bool) {
         // A pass of a `parallel for` runs on a thread of its own (spec §22.3).
         if !self.parallel_loops.is_empty() && (call || self.unsafe_depth == 0) {
             let already = self.cx.diags.iter().any(|d| {

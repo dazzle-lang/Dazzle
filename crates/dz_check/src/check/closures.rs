@@ -67,6 +67,8 @@ impl Body<'_, '_> {
             ret: std::rc::Rc::new(if fallible { Ty::fallible(ret.clone()) } else { ret.clone() }),
             kills,
             main_thread,
+            // A closure's body is Dazzle's, checked as it stands, so calling it is safe.
+            is_unsafe: ty::Unsafe(false),
             view: true,
         };
 
@@ -147,11 +149,12 @@ impl Body<'_, '_> {
                     .map(|t| t.defaulted())
                     .unwrap_or(Ty::Void);
                 match fn_ty {
-                    Ty::Fn { params, kills, main_thread, view, .. } => Ty::Fn {
+                    Ty::Fn { params, kills, main_thread, is_unsafe, view, .. } => Ty::Fn {
                         params,
                         ret: std::rc::Rc::new(if fallible { Ty::fallible(ret) } else { ret }),
                         kills,
                         main_thread,
+                        is_unsafe,
                         view,
                     },
                     other => other,

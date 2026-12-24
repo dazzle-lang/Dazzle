@@ -1,0 +1,9 @@
+// `unsafe` is written on a plain function type alone: a closure is Dazzle's own code, checked where
+// it stands (spec §5.4, §7.8).
+// expect: DZ0204
+
+fn go(f: unsafe view fn()) {
+}
+
+fn main() {
+}

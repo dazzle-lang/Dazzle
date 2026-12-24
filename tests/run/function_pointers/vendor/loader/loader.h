@@ -28,4 +28,9 @@ static inline void *loader_find(const char *name) {
 /* A C function that takes the typedef'd type. */
 static inline int loader_apply(ScaleProc f, int x) { return f(x); }
 
+/* One that returns it, one that hands it to a callback, and one that calls what it is given. */
+static inline AddProc loader_given(void) { return loader_add; }
+static inline int loader_hand(int (*with)(AddProc)) { return with(loader_add); }
+static inline int loader_total(AddProc f) { return f(1, 2); }
+
 #endif

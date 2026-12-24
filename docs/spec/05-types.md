@@ -290,7 +290,8 @@ unsafe {
 
 These, and only these, are unsafe: `p^`, `.` and `[i]` through a `^T`; a pointer cast
 (§10.6); `construct`, `destroy`, `move_out`, `memcpy` and `memmove` (§14.3); calling an
-`unsafe fn`; and turning an untied pointer into a reference (below). Everything else is safe:
+`unsafe fn`, or through a value of an `unsafe fn(…)` type, which a function pointer from C has
+(§5.4); and turning an untied pointer into a reference (below). Everything else is safe:
 forming, copying, storing, comparing and passing pointers, and the `or` conversion of a
 **tied** pointer, whose null check is the one thing that *can* be checked.
 
@@ -643,6 +644,7 @@ T?                      optional  — see §5.6; built in, not a library type
 fn(i32, f32) -> bool    function pointer
 fn(&str) !-> i32        a function that may fail (§8.1, §9)
 view fn(i32) -> bool    a closure, or a function, of that signature (§7.8)
+unsafe fn(i32) -> bool  a function whose call is vouched for, as C's are (below)
 ```
 
 Tuples exist mainly for multiple return values. They have positional access, `t.0` and
@@ -666,6 +668,21 @@ answer. Functions have no order. (D-0167)
 
 **A function value is called through a reference to it as it is by itself**: `handlers[0](x)` on
 a `List<fn(i32)>`, and `f(x)` in `for &f in handlers` or `if let &f = by_name.get(&k)`. (D-0182)
+
+**A call through an `unsafe fn(i32) -> bool` is made in `unsafe`** (`DZ0528`). It is the type of a
+function pointer C gave (§15.2), which nothing says is of the type its declaration has, and of an
+`unsafe fn` named as a value (§5.2). The type carries it, so it holds wherever the value goes: a
+local, a field, an optional, a `List`, a generic, a callback's parameter.
+
+- **Any function fits an `unsafe fn(…)`** of its signature, so one type holds C's functions and
+  Dazzle's. An `unsafe fn(…)` fits no plain `fn(…)` or `view fn(…)` (`DZ0501`), whose call would
+  need no `unsafe`.
+- **Knowing what a function is, vouch for it once**, by giving it its type: `unsafe { f as ^void as
+  fn(i32) -> bool }` (§10.6) is a plain function after.
+- `unsafe` goes before `fn` alone. A `view fn` may be a closure, whose body is checked where it
+  stands, so calling one is safe.
+
+(D-0235)
 
 ## 5.5 Compile-time type queries
 

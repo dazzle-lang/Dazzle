@@ -786,6 +786,9 @@ pub enum TypeKind {
         /// `#[main_thread] fn(…)`: may hold a function that runs on the main thread only
         /// (spec §22.5).
         main_thread: bool,
+        /// `unsafe fn(…)`: may hold a function that is unsafe to call, so a call through it is
+        /// (spec §5.4, D-0235).
+        is_unsafe: bool,
         /// `view fn(…)`: may hold a closure as well as a function, and is placed as a
         /// reference is (spec §7.8).
         view: bool,

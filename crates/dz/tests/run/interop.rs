@@ -819,6 +819,14 @@ int run_cb(int (*cb)(int), int x);
 int run_cb_here(int (*cb)(int), int x);
 typedef struct Hooks { int (*on_main)(int); int (*anywhere)(int); } Hooks;
 int run_hooks(Hooks h);
+typedef int (*Tick)(int);
+typedef struct Ticks { Tick ticks[2]; } Ticks;
+Tick get_tick(void);
+Ticks get_ticks(void);
+int with_tick(int (*cb)(Tick));
+extern Tick g_tick;
+#define glTick g_tick
+int twice(int n);
 ";
     let cases: &[(&str, &str, &str)] = &[
         // A union member with invalid bit patterns is read only in `unsafe` (T-0380).
@@ -855,8 +863,68 @@ int run_hooks(Hooks h);
         (
             "fn_pointer_through_or",
             "    let cfg = c::Config{ on_tick: tick, value: 3 }\n    let f = cfg.on_tick or return\n    \
-             println!(\"{} {}\", f(3), c::run_config(cfg))\n}\n\nfn tick(n: i32) -> i32 {\n    \
+             println!(\"{} {}\", unsafe { f(3) }, c::run_config(cfg))\n}\n\nfn tick(n: i32) -> i32 {\n    \
              return n + 1\n",
+            "",
+        ),
+        // One C gave is called in `unsafe`, whatever it was reached through: a result, a
+        // field, a global, a macro naming one, a callback's argument, a typedef's name, an
+        // array's element (T-1130, D-0235).
+        ("fn_from_a_result", "    println!(\"{}\", (c::get_tick() or return)(3))\n", "DZ0528"),
+        (
+            "fn_from_a_field",
+            "    let f = c::Config{ on_tick: tick }.on_tick or return\n    println!(\"{}\", f(3))\n\
+             }\n\nfn tick(n: i32) -> i32 {\n    return n + 1\n",
+            "DZ0528",
+        ),
+        ("fn_from_a_global", "    println!(\"{}\", c::g_tick(3))\n", "DZ0528"),
+        ("fn_from_a_macro", "    println!(\"{}\", c::glTick(3))\n", "DZ0528"),
+        (
+            "fn_from_an_array",
+            "    for f in c::get_ticks().ticks {\n        println!(\"{}\", (f or return)(3))\n    }\n",
+            "DZ0528",
+        ),
+        (
+            "fn_by_its_typedef",
+            "    let f: c::Tick = c::get_tick()\n    println!(\"{}\", (f or return)(3))\n",
+            "DZ0528",
+        ),
+        (
+            "fn_handed_to_a_callback",
+            "    println!(\"{}\", c::with_tick(on_tick))\n}\n\nfn on_tick(f: (fn(i32) -> i32)?) -> i32 {\n    \
+             return (f or return 0)(1)\n",
+            "DZ0501",
+        ),
+        (
+            "fn_handed_to_a_callback_and_called",
+            "    println!(\"{}\", c::with_tick(on_tick))\n}\n\nfn on_tick(f: c::Tick) -> i32 {\n    \
+             return (f or return 0)(1)\n",
+            "DZ0528",
+        ),
+        (
+            "fn_kept_as_a_safe_one",
+            "    let f: (fn(i32) -> i32)? = c::get_tick()\n    println!(\"{}\", (f or return)(3))\n",
+            "DZ0501",
+        ),
+        (
+            "fn_from_c_in_unsafe",
+            "    let f: c::Tick = c::get_tick()\n    unsafe {\n        println!(\"{} {} {}\", (f or \
+             return)(3), c::g_tick(3), c::glTick(3))\n    }\n    println!(\"{}\", c::with_tick(on_tick))\n\
+             }\n\nfn on_tick(f: c::Tick) -> i32 {\n    return unsafe { (f or return 0)(1) }\n",
+            "",
+        ),
+        // A C function named as a value: what its call would be checked for, a pointer it
+        // keeps or frees and one it reads without looking, its value's call cannot see. One
+        // that takes numbers alone is a plain `fn`.
+        (
+            "fn_value_that_frees",
+            "    let free = c::free_person\n    let p = c::make_person(\"a\")\n    free(p)\n",
+            "DZ0528",
+        ),
+        ("fn_value_never_null", "    let len = c::nn_len\n    println!(\"{}\", len(null))\n", "DZ0528"),
+        (
+            "fn_value_of_numbers",
+            "    let f: #[main_thread] fn(i32) -> i32 = c::twice\n    println!(\"{}\", f(3))\n",
             "",
         ),
         // A result tied to nothing but a raw pointer it was given has no tie: a handle may

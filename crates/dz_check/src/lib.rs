@@ -2820,6 +2820,9 @@ impl Ctx<'_> {
                 // spec §22.5, D-0151).
                 kills: FnKills::Unknown,
                 main_thread: ty::MainThread(false),
+                // Nor that it is of this type: a loader's `void (*)(void)` is whatever the
+                // name it was asked for has. So whoever calls it says so (D-0235).
+                is_unsafe: ty::Unsafe(true),
                 view: false,
             })),
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
@@ -2849,11 +2852,12 @@ impl Ctx<'_> {
 /// Dazzle calls on the main thread (spec §15.1, §22.5, D-0151). Anything else is as it is.
 fn same_thread_fn(ty: Ty) -> Ty {
     let on_main = |t: &Ty| match t {
-        Ty::Fn { params, ret, kills, view, .. } => Some(Ty::Fn {
+        Ty::Fn { params, ret, kills, is_unsafe, view, .. } => Some(Ty::Fn {
             params: params.clone(),
             ret: ret.clone(),
             kills: kills.clone(),
             main_thread: ty::MainThread(true),
+            is_unsafe: *is_unsafe,
             view: *view,
         }),
         _ => None,
@@ -3201,7 +3205,7 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         }
         // With its clauses, as written: two function types that differ only there must not
         // read the same in a mismatch (T-0300).
-        Ty::Fn { params, ret, kills, main_thread, view } => {
+        Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => {
             let (names, clauses) = match kills {
                 FnKills::Known { names, results, paths, sends, homes, lends, .. } => {
                     let tied: Vec<_> = results.iter().chain(homes.iter()).cloned().collect();
@@ -3230,8 +3234,9 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
                 other => format!("-> {}", name_of(other)),
             };
             format!(
-                "{}{}fn({}) {ret}{clauses}",
+                "{}{}{}fn({}) {ret}{clauses}",
                 if main_thread.0 { "#[main_thread] " } else { "" },
+                if is_unsafe.0 { "unsafe " } else { "" },
                 if *view { "view " } else { "" },
                 params.join(", "),
             )

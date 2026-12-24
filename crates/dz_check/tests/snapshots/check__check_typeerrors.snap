@@ -3574,3 +3574,19 @@ error[DZ0517]: `&str` is a view, and `KeepsAll`'s `..A` is not a `view` paramete
      │                                 ^^^^ a view given where it could be stored
      │
      = help: a view lives only where a reference does, never in another value's field or a plain type argument; keep it in a local, or declare the parameter `view ..A` where `KeepsAll` only passes it on or holds it as `List` does (spec §6.7)
+
+error[DZ0528]: calling through `unsafe fn(i32) -> i32` is unsafe
+     ┌─ typeerrors/src/errors.dz:2976:12
+     │
+2976 │     return f(1) // DZ0528
+     │            ^^^^ outside an `unsafe` block
+     │
+     = help: a function pointer C gave may be of another type than C declares, as a loader's are, and an `unsafe fn` asks something of its caller. Wrap the call in `unsafe { … }` to vouch for it, or give the function the type you know it has once, `f as ^void as fn(i32) -> i32` in `unsafe` (spec §5.4, §15.2)
+
+error[DZ0501]: expected `fn(i32) -> i32`, found `unsafe fn(i32) -> i32`
+     ┌─ typeerrors/src/errors.dz:2980:12
+     │
+2980 │     return f // DZ0501
+     │            ^ a function that is unsafe to call
+     │
+     = help: a call through a `fn(i32) -> i32` needs no `unsafe`, and one through this does: C gave the pointer, which may be of another type than C declares, or it is an `unsafe fn`. Write the type `unsafe fn(…)`; or, where you know what the function is, say so once, `f as ^void as fn(i32) -> i32` in `unsafe`; or give a function of your own that calls it (spec §5.4, §15.2)

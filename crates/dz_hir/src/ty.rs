@@ -600,6 +600,21 @@ impl PartialEq for MainThread {
 
 impl Eq for MainThread {}
 
+/// Whether a function type is `unsafe fn(…)`: one that may hold a function whose call is
+/// vouched for, an `unsafe fn` or a pointer C gave, which nothing says is of the type its
+/// declaration has (spec §5.4, §15.2, D-0235). Not part of a type's identity, as
+/// [`MainThread`] is not; [`assignable`] and [`same_clauses`] are where it counts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Unsafe(pub bool);
+
+impl PartialEq for Unsafe {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Unsafe {}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Ty {
     /// A type that could not be determined. Already reported, and compatible with
@@ -675,6 +690,9 @@ pub enum Ty {
         kills: FnKills,
         /// `#[main_thread] fn(…)` (spec §22.5), likewise not part of its identity.
         main_thread: MainThread,
+        /// `unsafe fn(…)`, called only in `unsafe` (spec §5.4, D-0235), likewise not part of
+        /// its identity.
+        is_unsafe: Unsafe,
         /// `view fn(…)`: a closure or a function, a code pointer and the captures' address
         /// (spec §7.8). Part of the identity, since it is another C type; a plain function
         /// converts to the `view fn` of its signature, never the reverse.
@@ -955,11 +973,12 @@ pub fn substitute_with(
         Ty::Tuple(parts) => Ty::Tuple(list(parts)),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: list(args) },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, list(args)),
-        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => Ty::Fn {
             params: list(params),
             ret: rc(ret),
             kills: kills.map_keys(|k| substitute(k)),
             main_thread: *main_thread,
+            is_unsafe: *is_unsafe,
             view: *view,
         },
         // The base may become concrete here, and then the projection has an answer — but
@@ -1077,11 +1096,12 @@ pub fn map_parts(t: &Ty, f: &dyn Fn(&Ty) -> Ty) -> Ty {
         Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(f).collect()),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: args.iter().map(f).collect() },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, args.iter().map(f).collect()),
-        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => Ty::Fn {
             params: params.iter().map(f).collect(),
             ret: rc(ret),
             kills: kills.map_keys(|k| f(k)),
             main_thread: *main_thread,
+            is_unsafe: *is_unsafe,
             view: *view,
         },
         other => other.clone(),
@@ -1122,11 +1142,12 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
         Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(r).collect()),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: args.iter().map(r).collect() },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, args.iter().map(r).collect()),
-        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => Ty::Fn {
             params: params.iter().map(r).collect(),
             ret: rc(ret),
             kills: kills.map_keys(r),
             main_thread: *main_thread,
+            is_unsafe: *is_unsafe,
             view: *view,
         },
         Ty::Assoc(p) => Ty::Assoc(Rc::new(Proj {
@@ -1246,12 +1267,12 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| assignable(x, y))
         }
         // A function fits a function type that promises at least what it kills (§6.7), and
-        // one that runs on the main thread only fits only a type that says so (§22.5). A
-        // plain function fits a `view fn` of its signature, which may hold a closure too,
+        // one that runs on the main thread only fits only a type that says so (§22.5), as one
+        // unsafe to call does (§5.4). A plain function fits a `view fn` of its signature, which may hold a closure too,
         // but a `view fn` is no plain function (§7.8).
         (
-            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, view: v1 },
-            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, view: v2 },
+            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, is_unsafe: u1, view: v1 },
+            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, is_unsafe: u2, view: v2 },
         ) => {
             // Each parameter is the same type both ways. A caller through the value passes
             // what the type's parameter says, so a function wanting more, `&mut Counter` where
@@ -1263,6 +1284,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
                 && assignable(r1, r2)
                 && k2.within(k1, p1)
                 && (m1.0 || !m2.0)
+                && (u1.0 || !u2.0)
                 && (*v1 || !*v2)
         }
         // Anything else is invariant: `List<fn() kills x>` is not a `List<fn()>`, whose
@@ -1279,10 +1301,11 @@ pub fn same_clauses(a: &Ty, b: &Ty) -> bool {
     let all = |x: &[Ty], y: &[Ty]| x.iter().zip(y).all(|(x, y)| same_clauses(x, y));
     match (a, b) {
         (
-            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, .. },
-            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, .. },
+            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, is_unsafe: u1, .. },
+            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, is_unsafe: u2, .. },
         ) => {
             m1.0 == m2.0
+                && u1.0 == u2.0
                 && k1.within(k2, p1)
                 && k2.within(k1, p2)
                 && all(p1, p2)

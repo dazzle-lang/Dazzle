@@ -3,3 +3,11 @@ triple 15
 missing true
 double 42
 apply 14
+given 13
+given 5
+given 13
+either 5
+first 2
+field 7
+handed 42 -1
+known 9

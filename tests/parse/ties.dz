@@ -125,3 +125,9 @@ view struct Merge {
 }
 fn merge(a: &mut List<String> into @into, b: &mut List<String> into @from) -> Merge {}
 fn into(into: i32) -> i32 { return into }
+
+// A function type whose call is vouched for (spec §5.4).
+struct Hooks {
+    pub tick: (unsafe fn(i32) -> i32)? = none
+    pub draw: #[main_thread] unsafe fn(n: &mut i32) kills n
+}

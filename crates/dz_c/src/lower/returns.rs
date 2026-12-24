@@ -231,6 +231,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 ret: std::rc::Rc::new(ret.clone()),
                 kills: dz_hir::ty::FnKills::Unknown,
                 main_thread: dz_hir::ty::MainThread(false),
+                is_unsafe: dz_hir::ty::Unsafe(false),
                 view: true,
             };
             self.temp_of(&ty, fv)

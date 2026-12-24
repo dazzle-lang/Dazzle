@@ -1,0 +1,40 @@
+// A call through an `unsafe fn(…)` value is made in `unsafe`, wherever the value was kept (spec
+// §5.4, §15.2, D-0235), and a main thread's one is the main thread's there too (§22.5).
+// expect: DZ0528, DZ0528, DZ0528, DZ0528, DZ0528, DZ0528, DZ0592
+
+unsafe fn at_least(n: i32) -> i32 {
+    return n
+}
+
+struct Table {
+    pub f: (unsafe fn(i32) -> i32)? = none
+}
+
+fn first<T>(xs: &[]T) -> &T {
+    return &xs[0]
+}
+
+fn go(f: unsafe fn(i32) -> i32, t: &Table) {
+    let g = at_least
+    println!("{}", g(1))
+    println!("{}", f(1))
+    println!("{}", (t.f or return)(1))
+    println!("{}", first(&[f, g])(1))
+    let mut fs = List<unsafe fn(i32) -> i32>()
+    fs.push(f)
+    for &h in fs {
+        println!("{}", h(1))
+    }
+    let later = fn(n: i32) -> i32 { return f(n) }
+    println!("{}", unsafe { f(1) } + later(1))
+}
+
+fn on_main(f: #[main_thread] unsafe fn()) {
+    unsafe {
+        f()
+    }
+}
+
+fn main() {
+    go(at_least, &Table{})
+}

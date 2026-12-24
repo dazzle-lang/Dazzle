@@ -295,10 +295,10 @@ not declare is an error.
 - **`same_thread`** names the callbacks the library calls only on the thread that called
   it, during the call. An entry names the function that takes the callback,
   `glfwSetKeyCallback` or `hz::call_twice`, or the field that holds it,
-  `sapp_desc.frame_userdata_cb`. Every other C function pointer is a plain `fn(…)`, which a
+  `sapp_desc.frame_userdata_cb`. Every other C function pointer is an `unsafe fn(…)`, which a
   library may call on a thread of its own, so a `#[main_thread]` function handed to it is
   refused where it is handed over (`DZ0594`, §22.5). One `same_thread` names is a
-  `#[main_thread] fn(…)`, which any function fits. A field that holds no callback is an
+  `#[main_thread] unsafe fn(…)`, which any function fits. A field that holds no callback is an
   error. (D-0151)
 - **`static_text`** names the functions whose text lives as long as the program and never
   changes, `glGetString` or `SDL_GetPlatform`. Each returns a `const &str` (§5.3), measured
@@ -389,8 +389,8 @@ the name does not exist, and `dz api` lists it after what was imported.
 | `struct` / `class` | `struct`: see "Structs and classes" below |
 | a `struct` the header only declares | a **handle**, used behind `^T` and `^mut T` and never by value (D-0040): nothing outside the library knows its size, so a local, field or parameter of it is `DZ0704` |
 | `typedef` of a struct or enum | a second name for the same type |
-| `typedef` of a function pointer, `typedef int (*AddProc)(int, int)` | a name for its type, `c::AddProc`, which is `(fn(i32, i32) -> i32)?` as any C function pointer is (D-0160). A variadic one has no `fn` type and is left out |
-| a function pointer, `void (*)(const RGFW_event *)` | `(fn(^RGFW_event))?`: see "Function pointers" below |
+| `typedef` of a function pointer, `typedef int (*AddProc)(int, int)` | a name for its type, `c::AddProc`, which is `(unsafe fn(i32, i32) -> i32)?` as any C function pointer is (D-0160). A variadic one has no `fn` type and is left out |
+| a function pointer, `void (*)(const RGFW_event *)` | `(unsafe fn(^RGFW_event))?`: see "Function pointers" below |
 | a field whose struct has no name, `struct { ma_format format; … } playback;` | an ordinary field, `config.playback.format = …`. Its struct is imported as `ma_device_config_playback`, the owner's name and the field's, and one nested inside it takes the same rule one level down. An anonymous `struct { … };` with no field name is different: its members belong to the enclosing struct |
 | C `union` | a type whose members are the same memory: see "Unions" below |
 | an array member, `float m[16]` | `[16]f32`: indexed, iterated, `.len`, `.ptr`, bounds-checked, and copied, assigned, compared and lent as a slice whole, as any `[16]f32` is (D-0230). Not whole in a packed struct, or inside a member of one, where it may start at any byte (`DZ0707`) |
@@ -576,18 +576,30 @@ A C `union` is a type whose members are the same memory, as in C. It is not a Da
 ### Function pointers
 
 A C function pointer, `void (*)(const RGFW_event *)`, is an optional function,
-`(fn(^RGFW_event))?` (§5.4, §9.2), since C's may be null. It is C's pointer itself, null for
-`none`, so a struct holding one keeps the header's layout.
+`(unsafe fn(^RGFW_event))?` (§5.4, §9.2), since C's may be null. It is C's pointer itself, null
+for `none`, so a struct holding one keeps the header's layout.
+
+**One C gave is called in `unsafe`** (`DZ0528`). Nothing says that the function is of the type its
+declaration has: a loader, `dlsym` or `SDL_GL_GetProcAddress`, returns the same type for every
+function it finds. The type says so, `unsafe fn(…)` (§5.4), and so it holds for what a C function
+returns, for a C struct's field, whoever filled it, for a C global, and for what C passes to a
+Dazzle callback, wherever Dazzle keeps it after. (D-0235)
 
 - A Dazzle function is handed to C as a callback by giving it where one is wanted, as any
   value is given where its optional is.
 - A literal or a declaration with no value leaves a field of one `none`, which C sees as
   null.
-- One C hands back is called through `or` or `if let`, `(cfg.on_tick or return)(3)`.
+- One C hands back is called through `or` or `if let`, `unsafe { (cfg.on_tick or return)(3) }`.
   Calling it directly is refused (`DZ0503`).
 - A function pointer held in a global variable or named by a macro, as a loader such as
-  glad declares every OpenGL function (`#define glClear glad_glClear`), is a plain `fn(…)`,
-  called as a function is.
+  glad declares every OpenGL function (`#define glClear glad_glClear`), is an `unsafe fn(…)`
+  and no optional: `unsafe { gl::glClear(mask) }`.
+- A Dazzle callback that C hands a function pointer takes it as C's type, `(unsafe fn(i32))?`.
+- A loader's result is given its real type once, `unsafe { p as ^void as (fn(f32) -> void)? }`,
+  or `p as (fn(f32) -> void)?` of a `void *` (§10.6), and is a plain function after.
+- **A C function named as a value** is a plain `fn(…)` where calling it is safe with no more
+  asked of each call. One `unsafe` to call, or whose text, whose `frees` or whose `nonnull` is
+  checked where it is called, is an `unsafe fn(…)`.
 - Which thread a callback may run on is the recipe's `same_thread` (§15.1).
 
 ### Enums

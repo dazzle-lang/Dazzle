@@ -13,8 +13,8 @@ fn main() {
     println!("count {}", parts::parts_count)
     parts::parts_table[0] = 7
     println!("table {}", parts::parts_table[0])
-    // A function pointer in a variable, by the name a macro gives it.
-    println!("step {}", parts::parts_step(21))
+    // A function pointer in a variable, by the name a macro gives it: C's, so called in `unsafe`.
+    println!("step {}", unsafe { parts::parts_step(21) })
 
     // Structs by value, each of a size the calling convention passes its own way.
     let bits = parts::parts_bits()

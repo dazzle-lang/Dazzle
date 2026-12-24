@@ -2,9 +2,40 @@
 // typedef names its `fn` type, `loader::AddProc`, optional as every C function pointer is;
 // an address is a function through a cast in `unsafe`, a null one `none`, and a function is
 // an address the same way. `(fn(i32) -> i32)?` is an optional function, not a tuple.
+//
+// One C gives is an `unsafe fn(…)` (D-0235): it goes wherever its type is written, a struct, a
+// `List`, an optional, a generic, a Dazzle callback C calls with it, and is called in `unsafe`.
+// A plain function fits there too, and one whose type is given once is a plain `fn` after.
 
 fn double(x: i32) -> i32 {
     return 2 * x
+}
+
+struct Loaded {
+    pub add:  loader::AddProc = none
+    pub name: const &str = "none"
+}
+
+/// Handed C's own pointer, by C.
+fn on_loaded(add: loader::AddProc) -> i32 {
+    let f = add or return 0
+    return unsafe { f(20, 22) }
+}
+
+fn minus(a: i32, b: i32) -> i32 {
+    return a - b
+}
+
+unsafe fn raw_sum(a: i32, b: i32) -> i32 {
+    return a + b
+}
+
+fn first<T>(xs: &[]T) -> &T in xs@* {
+    return &xs[0]
+}
+
+fn apply(f: fn(i32, i32) -> i32) -> i32 {
+    return f(6, 3)
 }
 
 #[main_thread]
@@ -17,7 +48,7 @@ fn main() {
     let raw = loader::loader_find("add")
     let add: loader::AddProc = unsafe { raw as loader::AddProc }
     let sum = add or return
-    println!("add {}", sum(2, 3))
+    println!("add {}", unsafe { sum(2, 3) })
 
     if let triple = find("triple") {
         println!("triple {}", triple(5))
@@ -30,4 +61,23 @@ fn main() {
     let back = unsafe { p as fn(i32) -> i32 }
     println!("double {}", back(21))
     println!("apply {}", loader::loader_apply(double, 7))
+
+    // C's pointer, and Dazzle's functions beside it, by the one type.
+    let given = loader::loader_given() or return
+    let mut fns = List<unsafe fn(i32, i32) -> i32>()
+    fns.push(given)
+    fns.push(minus)
+    fns.push(raw_sum)
+    for &f in fns {
+        println!("given {}", unsafe { f(9, 4) })
+    }
+    let either = if missing == none { minus } else { given }
+    println!("either {}", unsafe { either(9, 4) })
+    println!("first {}", unsafe { first(&[given, minus])(1, 1) })
+    let loaded = Loaded{ add: given, name: "add" }
+    println!("field {}", unsafe { (loaded.add or return)(3, 4) })
+    println!("handed {} {}", loader::loader_hand(on_loaded), loader::loader_total(minus))
+    // Vouched for once, it is a plain function.
+    let known = unsafe { given as ^void as fn(i32, i32) -> i32 }
+    println!("known {}", apply(known))
 }
