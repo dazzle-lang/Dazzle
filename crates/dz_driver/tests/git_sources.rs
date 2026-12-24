@@ -112,6 +112,7 @@ fn git_sources() {
     a_checkout_is_read_only_and_not_the_projects_source();
     a_dz_run_from_a_git_hook_leaves_that_repository_alone();
     a_lockfile_that_pins_nothing_is_an_error_and_is_kept();
+    each_manifest_of_a_folder_has_its_own_lockfile();
     a_fetched_module_names_nothing_outside_its_checkout();
     a_fetched_module_reads_nothing_outside_its_checkout();
     a_fetched_module_gives_the_compiler_no_flags();
@@ -339,6 +340,49 @@ fn a_fetched_module_reads_nothing_outside_its_checkout() {
     check(&[], Some(("src/more.dz", "../../../../src/main.dz")), Some("leads out of the checkout"));
 }
 
+/// Two programs of one folder shared `dazzle.lock`, and checking one dropped what the other had
+/// pinned (T-1001). A manifest with no lockfile of its own starts from what `dazzle.lock` pins.
+fn each_manifest_of_a_folder_has_its_own_lockfile() {
+    let s = Sandbox::new("locks");
+    let greet = "pub fn hello() {}\n";
+    let first = s.repo("greet", &[("dazzle.toml", LIB_MANIFEST), ("src/lib.dz", greet)], "v1.0.0");
+    let url = s.url("greet");
+    let source = "fn main() {\n    greet::hello()\n}\n";
+    let app = s.app(&format!("greet = {{ git = \"{url}\", version = \"1.0.0\" }}"), "", source);
+    std::fs::rename(app.join("dazzle.toml"), app.join("one.toml")).unwrap();
+    let two = "[module]\nname = \"two\"\nsources = [\"two/**/*.dz\"]\n";
+    std::fs::write(app.join("two.toml"), two).unwrap();
+    std::fs::create_dir_all(app.join("two")).unwrap();
+    std::fs::write(app.join("two/main.dz"), "fn main() {}\n").unwrap();
+    let written = |a: &dz_driver::Analysis| {
+        assert!(errors(a).is_empty(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
+        a.ws.as_ref().unwrap().lockfile_written.clone()
+    };
+
+    let one_lock = app.join("one.lock");
+    assert_eq!(
+        written(&s.analyse(&app.join("one.toml"), dz_driver::Mode::Build)),
+        Some(one_lock.clone())
+    );
+    let pinned = std::fs::read_to_string(&one_lock).unwrap();
+    assert!(pinned.contains(&first), "{pinned}");
+    assert_eq!(written(&s.analyse(&app.join("two.toml"), dz_driver::Mode::Build)), None);
+    assert_eq!(std::fs::read_to_string(&one_lock).unwrap(), pinned);
+    assert!(!app.join("two.lock").exists() && !app.join("dazzle.lock").exists());
+
+    // The pin of a folder that had the one file is kept, though its tag has moved since.
+    std::fs::rename(&one_lock, app.join("dazzle.lock")).unwrap();
+    let repo = s.dir.join("greet");
+    std::fs::write(repo.join("src/lib.dz"), "pub fn hello() {}\npub fn bye() {}\n").unwrap();
+    git(&repo, &["commit", "-qam", "again"]);
+    git(&repo, &["tag", "-f", "-a", "v1.0.0", "-m", "again"]);
+    assert_eq!(written(&s.analyse(&app.join("two.toml"), dz_driver::Mode::Build)), None);
+    let a = s.analyse(&app.join("one.toml"), dz_driver::Mode::Build);
+    assert_eq!(written(&a), Some(one_lock.clone()));
+    assert_eq!(std::fs::read_to_string(&one_lock).unwrap(), pinned);
+    assert_eq!(std::fs::read_to_string(app.join("dazzle.lock")).unwrap(), pinned);
+}
+
 /// Such an entry was resolved again, and the file written over, with nothing said (T-0854).
 fn a_lockfile_that_pins_nothing_is_an_error_and_is_kept() {
     let s = Sandbox::new("lock");
@@ -350,10 +394,10 @@ fn a_lockfile_that_pins_nothing_is_an_error_and_is_kept() {
     let lock = app.join("dazzle.lock");
     let a = s.analyse(&app, dz_driver::Mode::Build);
     assert!(errors(&a).is_empty());
-    assert!(a.ws.as_ref().unwrap().lockfile_written);
+    assert_eq!(a.ws.as_ref().unwrap().lockfile_written.as_deref(), Some(&*lock));
     assert!(a.map.iter().any(|f| f.path().ends_with("dazzle.lock")), "a build does not know it");
     let a = s.analyse(&app, dz_driver::Mode::Build);
-    assert!(errors(&a).is_empty() && !a.ws.as_ref().unwrap().lockfile_written);
+    assert!(errors(&a).is_empty() && a.ws.as_ref().unwrap().lockfile_written.is_none());
 
     let good = std::fs::read_to_string(&lock).unwrap();
     let short = good.replace(&commit, &commit[..12]);

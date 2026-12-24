@@ -1407,8 +1407,9 @@ fn analyse_selecting_for_build(
         select,
     );
     if let Some(ws) = &analysis.ws {
-        if ws.lockfile_written {
-            eprintln!("wrote dazzle.lock, which pins what the project fetches: check it in");
+        if let Some(lock) = &ws.lockfile_written {
+            let name = lock.file_name().unwrap_or_default().to_string_lossy();
+            eprintln!("wrote {name}, which pins what the project fetches: check it in");
         }
         native::explain_unread_headers(ws, compilers, &mut analysis.diags);
     }

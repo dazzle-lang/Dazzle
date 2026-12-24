@@ -214,7 +214,9 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
   neither, since it names different code from one day to the next. `version` and `rev` on a
   dependency that is not `git` are an error (`DZ0004`).
 - **`dazzle.lock`, beside the root manifest and checked in, records the commit** each one
-  resolved to. So every machine builds the same code, and a tag moved upstream changes
+  resolved to. It is named after the manifest, so a folder with `one.toml` and `two.toml`, two
+  programs of one folder, has `one.lock` and `two.lock`; one that has no lockfile yet starts from what
+  the folder's `dazzle.lock` records (D-0211). So every machine builds the same code, and a tag moved upstream changes
   nothing until its entry is deleted. The commit is git's hash of the whole tree, so it is
   also the content's hash. `dz` rewrites the lockfile when a source is new or no longer
   used, and says so. An entry it cannot read, or a `rev`'s that names another commit, is an

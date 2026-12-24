@@ -2,10 +2,11 @@
 //! `ui = { git = "…", version = "0.2.0" }` or a recipe `[cpp.libs.imgui] git = "…"`.
 //!
 //! A source is pinned to one commit by the **lockfile**, `dazzle.lock` beside the root
-//! manifest, which is checked in: a `version` names a release tag and `rev` a commit, and
-//! the lockfile records the commit each resolved to, so two machines build the same code
-//! and a tag moved upstream changes nothing until the entry is deleted. The commit is
-//! git's own hash of the whole tree, so it is the content hash too.
+//! manifest `dazzle.toml`, `one.lock` beside `one.toml`, which is checked in: a `version`
+//! names a release tag and `rev` a commit, and the lockfile records the commit each resolved
+//! to, so two machines build the same code and a tag moved upstream changes nothing until the
+//! entry is deleted. The commit is git's own hash of the whole tree, so it is the content hash
+//! too.
 //!
 //! Each commit is checked out once into the project's own `build/deps/<repository>-<commit,
 //! 12 digits>/` (T-0782), its files read-only, and from there a fetched source is source: a
@@ -68,8 +69,12 @@ pub enum FetchError {
 
 /// The lockfile and the checkouts, for one load of a workspace.
 pub struct Fetcher {
-    /// `dazzle.lock` beside the root manifest.
+    /// The lockfile beside the root manifest, named after it ([`lockfile_of`]).
     path: PathBuf,
+    /// Whether what is `locked` was read from there. A manifest that has none yet starts from
+    /// what the folder's `dazzle.lock` pins, which every manifest of a folder shared before
+    /// each had its own (T-1001).
+    own: bool,
     /// What the lockfile held when it was read: (url, pin) to commit.
     locked: BTreeMap<(String, Pin), String>,
     /// What this load used, which is what the lockfile will hold.
@@ -89,21 +94,24 @@ impl Fetcher {
         map: &mut SourceMap,
         diags: &mut Diagnostics,
     ) -> Self {
-        let path = root_manifest.with_file_name("dazzle.lock");
+        let path = lockfile_of(root_manifest);
+        let shared = root_manifest.with_file_name("dazzle.lock");
+        let own = path.exists();
+        let from = if own { &path } else { &shared };
         let deps = deps_dir(root_manifest.parent().unwrap_or(Path::new("")));
         let mut locked = BTreeMap::new();
-        match std::fs::read_to_string(&path) {
+        match std::fs::read_to_string(from) {
             Ok(text) => {
-                let file = map.add(path.clone(), text.clone());
-                read_entries(file, &text, &mut locked, diags);
+                let file = map.add(from.clone(), text.clone());
+                read_entries(file, from, &text, &mut locked, diags);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => diags.push(Diagnostic::error(
                 codes::MANIFEST_BAD_VALUE,
-                format!("cannot read `{}`: {e}", path.display()),
+                format!("cannot read `{}`: {e}", from.display()),
             )),
         }
-        Fetcher { path, locked, used: BTreeMap::new(), online, deps }
+        Fetcher { path, own, locked, used: BTreeMap::new(), online, deps }
     }
 
     /// The checkout of `url` at `pin`, fetched first when this load is online and it is
@@ -131,7 +139,7 @@ impl Fetcher {
     /// source, one resolved again, or one no longer used. Never offline, since the editor
     /// does not decide what a build pins. The text it was given, when it was written.
     pub fn save(&self) -> std::io::Result<Option<String>> {
-        if !self.online || self.used == self.locked {
+        if !self.online || (self.own && self.used == self.locked) {
             return Ok(None);
         }
         // Nothing fetched and nothing locked: no lockfile to write or keep.
@@ -153,7 +161,8 @@ impl Fetcher {
         }
         text.push_str("]\n");
         // Whole or not at all, so one cut short does not lose what was pinned.
-        let part = self.path.with_file_name(format!(".dazzle.lock.{}", std::process::id()));
+        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+        let part = self.path.with_file_name(format!(".{name}.{}", std::process::id()));
         let written =
             std::fs::write(&part, &text).and_then(|()| std::fs::rename(&part, &self.path));
         if written.is_err() {
@@ -167,14 +176,23 @@ impl Fetcher {
     }
 }
 
+/// The lockfile of the project `manifest` is of: `dazzle.lock` for `dazzle.toml`, `one.lock` for
+/// `one.toml`. Two manifests of one folder are two programs, and each pins what it fetches: they
+/// shared one file, and each build dropped what the other had pinned (T-1001).
+pub fn lockfile_of(manifest: &Path) -> PathBuf {
+    manifest.with_extension("lock")
+}
+
 /// What the lockfile `text` pins, into `locked`; an entry that pins nothing is an error.
 fn read_entries(
     file: FileId,
+    name: &Path,
     text: &str,
     locked: &mut BTreeMap<(String, Pin), String>,
     diags: &mut Diagnostics,
 ) {
     let before = diags.len();
+    let name = name.file_name().unwrap_or_default().to_string_lossy();
     let doc = toml::parse(file, text, diags);
     if diags.len() != before {
         return;
@@ -183,7 +201,7 @@ fn read_entries(
         diags.push(
             Diagnostic::error(
                 codes::MANIFEST_BAD_VALUE,
-                "`dazzle.lock` has an entry that pins nothing",
+                format!("`{name}` has an entry that pins nothing"),
             )
             .at(file, at, label)
             .with_help(
