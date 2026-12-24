@@ -5991,8 +5991,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.hold_root(place, false);
                 let v = self.expr(place);
                 // Control flow's value is in a fresh local, which only looks like a place
-                // (T-0389): it is held, as any other value is.
-                if is_lvalue(&v) && !self.is_control(place) {
+                // (T-0389): it is held, as any other value is. So does a function named as a
+                // value: `&double` refers to a value that holds it, not to its code.
+                let function = matches!(
+                    self.body.expr(place).kind,
+                    ExprKind::FnItem { .. }
+                        | ExprKind::MethodItem { .. }
+                        | ExprKind::Closure { .. }
+                );
+                if is_lvalue(&v) && !function && !self.is_control(place) {
                     // `&p[0].value` through a `^T` is a `T const*` to C, which the
                     // reference's type is not.
                     if self.through_read_only(place) {

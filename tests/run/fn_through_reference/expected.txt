@@ -1,0 +1,25 @@
+element: 11 20
+nested: 6
+for: 4
+for: 6
+rewritten: 11
+bus: 16 6 10 -1
+parameter: 11 24
+written: 508 then 8
+slice: 42
+fallible: 4 -1
+both: 3 -1
+text: hey!!
+held 1
+took 2
+drop 2
+returned 2
+took 1
+drop 1
+moved 1
+took 4
+drop 4
+in an if
+drop 3
+drop 5
+end

@@ -1,0 +1,9 @@
+[module]
+name    = "fn_through_reference"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

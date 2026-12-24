@@ -33219,6 +33219,48 @@ body fn literal_arm_fits -> i8
                 int 128: i8
     return: !
       local _2 s: i8
+body fn call_through_references -> i32
+  param _0 fs: &List<fn(i32) -> i32>
+  param _1 m: &HashMap<i32, fn(i32) -> i32>
+  param _2 f: &fn(i32) -> i32
+  block
+    let _3 n: i32
+      binary +: i32
+        call-value: i32
+          deref: fn(i32) -> i32
+            call-method Index::index: &fn(i32) -> i32
+              local _0 fs: &List<fn(i32) -> i32>
+              int 0: usize
+          int 1: i32
+        call-value: i32
+          deref: fn(i32) -> i32
+            local _2 f: &fn(i32) -> i32
+          int 2: i32
+    for _4 g
+      call-method Iterable::iter: SliceIter<fn(i32) -> i32>
+        local _0 fs: &List<fn(i32) -> i32>
+      block
+        assign +=
+          local _3 n: i32
+          call-value: i32
+            deref: fn(i32) -> i32
+              local _4 g: &fn(i32) -> i32
+            local _3 n: i32
+    if-let: void
+      call-method HashMap::get: (&fn(i32) -> i32)?
+        local _1 m: &HashMap<i32, fn(i32) -> i32>
+        ref: &i32
+          int 1: i32
+      bind _5 g
+      block
+        assign +=
+          local _3 n: i32
+          call-value: i32
+            deref: fn(i32) -> i32
+              local _5 g: &fn(i32) -> i32
+            local _3 n: i32
+    return: !
+      local _3 n: i32
 body fn not_found !-> i32
   param _0 name: &String
   param _1 at: ^i32

@@ -736,6 +736,14 @@ impl Body<'_, '_> {
         let outer = self.method_callee.replace(callee.span);
         let c = self.expr(callee, None);
         self.method_callee = outer;
+        // `handlers[0](x)`, `for &f in handlers { f(x) }`: a function reached through a
+        // reference is read out of it and called, as it is plain data (spec §5.4, D-0182).
+        let c = match self.subst(&c.ty) {
+            Ty::Ref { inner, .. } if matches!(*inner, Ty::Fn { .. }) => {
+                self.hir.expr(callee.span, (*inner).clone(), hir::ExprKind::Deref(c.id))
+            }
+            _ => c,
+        };
         let callee_ty = c.ty.clone();
         let (ty, arg_ids) = match &callee_ty {
             Ty::Fn { params, ret, main_thread, .. } => {
@@ -751,7 +759,8 @@ impl Body<'_, '_> {
                 ((**ret).clone(), ids)
             }
             t => {
-                if matches!(t, Ty::Optional(inner) if matches!(**inner, Ty::Fn { .. })) {
+                if matches!(t.peeled_refs(), Ty::Optional(inner) if matches!(**inner, Ty::Fn { .. }))
+                {
                     // A C function pointer, which may be null (spec §15.2, T-0381).
                     let n = self.cx.name_of(t);
                     self.cx.error_help(

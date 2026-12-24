@@ -645,6 +645,9 @@ linker folds them into one, as MSVC's does in an optimised build (`/OPT:ICF`). A
 is not compared (DZ0922): it may hold a closure and what it captured, so two have no one
 answer. Functions have no order. (D-0167)
 
+**A function value is called through a reference to it as it is by itself**: `handlers[0](x)` on
+a `List<fn(i32)>`, and `f(x)` in `for &f in handlers` or `if let &f = by_name.get(&k)`. (D-0182)
+
 ## 5.5 Compile-time type queries
 
 Every type answers a set of queries through `::`. They are evaluated during checking, and an

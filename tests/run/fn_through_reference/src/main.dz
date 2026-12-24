@@ -1,0 +1,135 @@
+// A function value called through a reference: an element of a `List`, a map's value, what a
+// `for` or an `if let` refers to, and a parameter (spec §5.4, D-0182).
+
+fn add(n: i32) -> i32 {
+    return n + 1
+}
+
+fn double(n: i32) -> i32 {
+    return n * 2
+}
+
+fn half(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return error("{} is odd", n)
+    }
+    return n / 2
+}
+
+fn loud(s: &String) -> String {
+    return format!("{}!", s)
+}
+
+struct Token {
+    pub id: i32
+}
+
+impl Drop for Token {
+    fn drop(&mut self) {
+        println!("drop {}", id)
+    }
+}
+
+fn make(n: i32) -> Token {
+    return Token{ id: n }
+}
+
+fn take(t: Token) -> i32 {
+    println!("took {}", t.id)
+    return t.id
+}
+
+struct Bus {
+    pub handlers: List<fn(i32) -> i32> = List<fn(i32) -> i32>()
+    pub named:    HashMap<i32, fn(i32) -> i32> = HashMap<i32, fn(i32) -> i32>()
+
+    pub fn on(
+        &mut self,
+        f: fn(i32) -> i32
+    ) kills self.named@items, self.named[*], self.handlers@items {
+        named.insert(handlers.len() as i32, f)
+        handlers.push(f)
+    }
+
+    pub fn send(&self, n: i32) -> i32 {
+        let mut sum = 0
+        for &f in handlers {
+            sum += f(n)
+        }
+        return sum
+    }
+
+    pub fn call(&self, i: i32, n: i32) -> i32 {
+        if let &f = named.get(&i) {
+            return f(n)
+        }
+        return -1
+    }
+}
+
+fn through(f: &fn(i32) -> i32, n: i32) -> i32 {
+    return f(n) + f(f(n))
+}
+
+fn through_mut(f: &mut fn(i32) -> i32, n: i32) -> i32 {
+    let before = f(n)
+    f = double
+    return before * 100 + f(n)
+}
+
+fn first_of(fs: &[]fn(i32) -> i32, n: i32) -> i32 {
+    let f = &fs[0]
+    return f(n)
+}
+
+fn both(fs: &List<fn(i32) !-> i32>, n: i32) !-> i32 {
+    return fs[0](fs[0](n) or return)
+}
+
+fn main() {
+    let mut fs = List<fn(i32) -> i32>()
+    fs.push(add)
+    fs.push(double)
+    println!("element: {} {}", fs[0](10), fs[1](10))
+    println!("nested: {}", fs[1](fs[0](fs[1](1))))
+    for &f in fs {
+        println!("for: {}", f(3))
+    }
+    for &mut f in fs {
+        f = add
+    }
+    println!("rewritten: {}", fs[1](10))
+
+    let mut bus = Bus{}
+    bus.on(add)
+    bus.on(double)
+    println!("bus: {} {} {} {}", bus.send(5), bus.call(0, 5), bus.call(1, 5), bus.call(2, 5))
+
+    let mut one: fn(i32) -> i32 = add
+    println!("parameter: {} {}", through(&one, 4), through(&double, 4))
+    println!("written: {} then {}", through_mut(&mut one, 4), one(4))
+    println!("slice: {}", first_of(&[double, add], 21))
+
+    let mut fallible = List<fn(i32) !-> i32>()
+    fallible.push(half)
+    println!("fallible: {} {}", fallible[0](8) or 0, fallible[0](7) or -1)
+    println!("both: {} {}", both(&fallible, 12) or -1, both(&fallible, 6) or -1)
+
+    let mut texts = List<fn(&String) -> String>()
+    texts.push(loud)
+    println!("text: {}", texts[0](&texts[0](&String("hey"))))
+
+    let mut makers = List<fn(i32) -> Token>()
+    makers.push(make)
+    let mut takers = List<fn(Token) -> i32>()
+    takers.push(take)
+    let held = makers[0](1)
+    println!("held {}", held.id)
+    println!("returned {}", takers[0](makers[0](2)))
+    println!("moved {}", takers[0](held))
+    if makers[0](3).id == 3 && takers[0](makers[0](4)) == 4 {
+        println!("in an if")
+    }
+    makers[0](5)
+    println!("end")
+}

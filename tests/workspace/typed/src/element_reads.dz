@@ -55,3 +55,18 @@ fn literal_arm_fits(xs: &List<i8>, k: bool) -> i8 {
     return s
 }
 
+// A function value is called through a reference to it (§5.4, D-0182).
+fn call_through_references(
+    fs: &List<fn(i32) -> i32>,
+    m: &HashMap<i32, fn(i32) -> i32>,
+    f: &fn(i32) -> i32,
+) -> i32 {
+    let mut n = fs[0](1) + f(2)
+    for &g in fs {
+        n += g(n)
+    }
+    if let &g = m.get(&1) {
+        n += g(n)
+    }
+    return n
+}

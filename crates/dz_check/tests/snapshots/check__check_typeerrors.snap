@@ -3452,3 +3452,9 @@ error[DZ0531]: `f::Type` has no method `counted`
      │                   ^^^^^^^ `f::Type` has no bounds, so it has no methods
      │
      = help: say what every field's type has to be, `#for f: SomeTrait in …`, and that trait's members are there (spec §13.6)
+
+error[DZ0503]: `&i32` is not callable
+     ┌─ typeerrors/src/errors.dz:2902:5
+     │
+2902 │     n(1) // DZ0503
+     │     ^ not a function

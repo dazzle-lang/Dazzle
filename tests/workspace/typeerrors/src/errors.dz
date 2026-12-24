@@ -2896,3 +2896,8 @@ fn field_loops<T>(x: &T, other: &TwoFields) -> i32 {
     }
     return n
 }
+
+// D-0182: a reference is called only where it refers to a function.
+fn calls_a_reference_to_a_number(n: &i32) {
+    n(1) // DZ0503
+}
