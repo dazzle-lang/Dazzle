@@ -21,22 +21,22 @@ impl Drop for Output {
     }
 }
 
-/// A block C fills, held by value: its own pointer crosses with it.
+/// A block C fills, owned too: its own pointer crosses with it.
 struct Sound {
-    m_block: audio::Block
+    m_block: own ^mut audio::Block = null
 
     pub Sound(count: i32, sample: i32) {
-        m_block = audio::block_of(count, sample)
+        m_block = audio::block_new(count, sample)
     }
 
     pub fn total(&self) -> i32 {
-        return audio::block_total(&m_block)
+        return audio::block_total(m_block)
     }
 }
 
 impl Drop for Sound {
     fn drop(&mut self) {
-        audio::block_free(&mut m_block)
+        audio::block_delete(m_block)
     }
 }
 
@@ -87,4 +87,11 @@ fn main() {
     }
     println!("lent {}", lent)
     println!("bound {}", crosses(&outs))
+
+    // One of plain numbers has no pointer for a copy to share: it crosses held any way.
+    let mut levels = [audio::Level{ left: 1, right: 2 }, audio::Level{ left: 3, right: 4 }]
+    parallel for &mut l in levels {
+        l.left += 10
+    }
+    println!("levels {} {}", levels[0].left, levels[1].left)
 }

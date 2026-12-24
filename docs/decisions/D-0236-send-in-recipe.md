@@ -17,6 +17,12 @@ status: decided
   of who else holds the stream.
 - **The struct's other fields count as before**, and so does a `#[main_thread]` drop: the library's function
   that frees the value must be `thread_safe` for the handle to cross.
-- **A C struct held by value is `Send` too** when named, whatever pointers are in it.
+- **A C struct held by value crosses as its fields do**, named or not (T-1194). It was `Send` when named,
+  whatever pointers were in it, and a copy given to a thread wrote through the same ones as the first: a race
+  with no `unsafe`. So `send` reaches a type only in a struct's field that owns one, `own ^mut c::Block`; a bare
+  one, one in a tuple, a list, an array, an optional, a union or a `Box`, or one lent as `&mut`, is refused
+  unless its fields all cross. **Open, to be relaxed**: this is the stricter reading. A struct that holds one by
+  value and frees it in its `drop` is as safe where nothing else kept a copy, which nothing checks today; and so
+  is a C++ class that is only moved.
 - **An entry names a struct, a union or a handle**, or a typedef of one. A number or an enum crosses already,
   so naming one is an error, as a misspelt name is.

@@ -51,8 +51,8 @@ The compiler works both out from a type's fields, as it works out whether a type
 - A raw `^T` or `^mut T` field that is not `own` makes a type neither, since what it points at
   may be anyone's.
 - A C library's struct is what its fields are. One only the library sees into is neither, unless
-  its recipe's `send` names it (§15.1): then it is `Send`, whatever it holds, and `Share` no more
-  than before. (D-0236)
+  its recipe's `send` names it (§15.1): then a struct that owns one, in a field `own ^mut T`, is
+  `Send` where the rest of it is, whatever the `T` holds, and `Share` no more than before. (D-0236)
 - A type whose `drop` is `#[main_thread]` (§22.5) is neither, and neither is anything holding
   one, so it only ever dies on the main thread.
 - A `#[main_thread] fn` is neither; a plain `fn` is both.

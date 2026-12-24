@@ -23,6 +23,7 @@ Decided in D-0236: **`send = ["Stream"]` in a library's section of `dazzle.toml`
 | the help that names the key | `crates/dz_check/src/bounds.rs`, `DZ0531` |
 
 **Done** (2026-12-24). `Send` was worked out from a type's fields already, and a handle's, which has none,
-answered no; the recipe's word is asked before that. A `Share` question never reaches it.
+answered no; the recipe's word is asked before that. A `Share` question never reaches it. T-1194 made the word hold for an
+owned one alone.
 
 Tests: `tests/run/foreign_send`; `tests/run/interop.rs`, `a_recipes_send_reaches_its_own_types_alone`.

@@ -15,5 +15,5 @@ include_dirs = ["."]
 import       = ["audio.h"]
 keeps        = []
 thread_safe  = true
-owns         = ["stream_open"]
-send         = ["Stream", "Samples"]
+owns         = ["stream_open", "block_new"]
+send         = ["Stream", "Samples", "Level"]

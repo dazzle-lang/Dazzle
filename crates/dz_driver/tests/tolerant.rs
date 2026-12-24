@@ -42,8 +42,12 @@ fn analyse(root: &Path, text: &str, mode: Mode) -> Analysis {
 }
 
 fn phase(code: Option<&str>) -> u8 {
-    // The parser's number, but only the types say it: the checker reports it (D-0215).
-    if code == Some(dz_diag::codes::CHAINED_OR) {
+    // The parser's number and ownership's, but only the types say either: the checker reports
+    // them (D-0215, spec §22.3).
+    if [dz_diag::codes::CHAINED_OR, dz_diag::codes::PARALLEL_LOOP_SUBJECT]
+        .iter()
+        .any(|c| code == Some(*c))
+    {
         return 5;
     }
     code.and_then(|c| c.get(2..4)).and_then(|p| p.parse().ok()).unwrap_or(0)

@@ -24,12 +24,15 @@ void stream_close(Stream *s) {
     free(s);
 }
 
-Block block_of(int count, int sample) {
-    Block b;
-    b.samples = malloc((size_t)count * sizeof *b.samples);
-    b.count = b.samples ? count : 0;
-    for (int i = 0; i < b.count; i++) {
-        b.samples[i] = sample;
+Block *block_new(int count, int sample) {
+    Block *b = malloc(sizeof *b);
+    if (!b) {
+        return NULL;
+    }
+    b->samples = malloc((size_t)count * sizeof *b->samples);
+    b->count = b->samples ? count : 0;
+    for (int i = 0; i < b->count; i++) {
+        b->samples[i] = sample;
     }
     return b;
 }
@@ -42,8 +45,9 @@ int block_total(const Block *b) {
     return total;
 }
 
-void block_free(Block *b) {
-    free(b->samples);
-    b->samples = NULL;
-    b->count = 0;
+void block_delete(Block *b) {
+    if (b) {
+        free(b->samples);
+    }
+    free(b);
 }

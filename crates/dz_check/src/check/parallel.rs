@@ -261,7 +261,8 @@ impl Body<'_, '_> {
         } else {
             rule
         };
-        let help = format!("{rule}; `{name}` is not, since {held} (spec §22.2, §22.3)");
+        let own_it = self.cx.own_it_help(&blocker, which).unwrap_or_default();
+        let help = format!("{rule}; `{name}` is not, since {held} (spec §22.2, §22.3){own_it}");
         let message = match how {
             "value" => format!("`{name}` may not cross to another thread given by value"),
             "result" => format!("`{name}` may not cross back from another thread as a result"),

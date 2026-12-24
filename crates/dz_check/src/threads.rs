@@ -341,6 +341,20 @@ pub enum Crossing {
 }
 
 impl crate::Ctx<'_> {
+    /// What to do where `b` is a library's type its recipe's `send` names, held where it may be
+    /// a copy.
+    pub(crate) fn own_it_help(&self, b: &Blocker, which: Crossing) -> Option<String> {
+        if which == Crossing::Share {
+            return None;
+        }
+        let name = self.name_of(&Ty::plain(self.table.sent_unowned(&b.ty)?));
+        Some(format!(
+            "; `send` lets a `{name}` go only with a struct that owns it, in a field `own ^mut \
+             {name}`, since one held by value may be a copy, whose pointers are the first one's \
+             too (spec §15.1)"
+        ))
+    }
+
     /// A [`Blocker`] as a help says it: "its field `m_header` is a raw pointer".
     pub(crate) fn describe_blocker(&self, b: &Blocker) -> String {
         let what = match &b.ty {
@@ -747,13 +761,17 @@ impl TypeTable {
             if self.own_drop_on_main_thread(*sym) || self.hand_impl_for(*sym, which).is_some() {
                 break;
             }
+            // Its recipe's `send` names it, and it is not owned: a pointer in it is not to blame.
+            if self.foreign_send.contains(sym) {
+                break;
+            }
             let Some(ItemSig::Struct(_)) = self.get(*sym) else { break };
             for owner in self.with_bases(*sym) {
                 let Some(s) = self.struct_sig(owner) else { continue };
                 let own_args = self.args_as(*sym, args, owner);
                 let types = self.field_types(owner, &own_args, &s.fields);
                 for (f, t) in s.fields.iter().zip(types) {
-                    if !self.crosses(&t, which, &mut Walk::default()) {
+                    if !self.field_crosses(owner, &t, which, &mut Walk::default()) {
                         // A field `std` keeps to itself, a `Box`'s `m_ptr`, is no name the
                         // program knows: what it holds is said, at the place the program does.
                         let unseen = self.std_structs.contains(&owner)
@@ -821,6 +839,45 @@ impl TypeTable {
         }
     }
 
+    /// Whether a field of `owner`, of type `ty`, crosses. A struct that owns a library's type its
+    /// recipe's `send` names, `own ^mut c::Stream`, takes it to another thread on that word: no
+    /// other value holds that pointer. A `T` held any other way may be a copy, whose pointers are
+    /// the first one's too, so it crosses as its fields do; so may the one in a `Box`, which `std`
+    /// fills from a value (spec §15.1, D-0236, T-1194). That it may be read there while it is
+    /// read here is another thing, which `send` says nothing of.
+    fn field_crosses(&self, owner: SymbolId, ty: &Ty, which: Crossing, stack: &mut Walk) -> bool {
+        which == Crossing::Send && !self.std_structs.contains(&owner) && self.owns_sent(ty)
+            || self.crosses(ty, which, stack)
+    }
+
+    fn owns_sent(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::OwnPtr { inner, .. } => inner.named().is_some_and(|s| {
+                self.foreign_send.contains(&s) && !self.own_drop_on_main_thread(s)
+            }),
+            Ty::Optional(inner) | Ty::Array { elem: inner, .. } => self.owns_sent(inner),
+            _ => false,
+        }
+    }
+
+    /// The library's type its recipe's `send` names that `ty` is, or holds one of, unowned.
+    pub(crate) fn sent_unowned(&self, ty: &Ty) -> Option<SymbolId> {
+        match ty {
+            Ty::Named { sym, .. } if self.foreign_send.contains(sym) => Some(*sym),
+            Ty::Named { args, .. } | Ty::Tuple(args) => {
+                args.iter().find_map(|t| self.sent_unowned(t))
+            }
+            Ty::OwnPtr { inner, .. }
+            | Ty::Ref { inner, .. }
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner)
+            | Ty::Slice { elem: inner, .. }
+            | Ty::ConstSlice(inner)
+            | Ty::Array { elem: inner, .. } => self.sent_unowned(inner),
+            _ => None,
+        }
+    }
+
     fn named_crosses(
         &self,
         sym: SymbolId,
@@ -840,12 +897,6 @@ impl TypeTable {
         // A value whose drop is the main thread's must die there (spec §22.5).
         if self.own_drop_on_main_thread(sym) {
             return false;
-        }
-        // What only its library sees into, given to another thread on its recipe's word. That
-        // it may be read there while it is read here is another thing, which `send` says
-        // nothing of (spec §15.1, D-0236).
-        if matches!(which, Crossing::Send) && self.foreign_send.contains(&sym) {
-            return true;
         }
         // A struct cannot contain itself by value; through `own` it can (a list's node),
         // and the answer for the cycle is the one being worked out.
@@ -868,7 +919,7 @@ impl TypeTable {
                     let own_args = self.args_as(sym, args, owner);
                     self.field_types(owner, &own_args, &s.fields)
                         .iter()
-                        .all(|t| self.crosses(t, which, stack))
+                        .all(|t| self.field_crosses(owner, t, which, stack))
                 }) && self
                     .derived_from(sym)
                     .into_iter()

@@ -460,6 +460,7 @@ impl Body<'_, '_> {
             Crossing::Send => "Send",
         };
         let held = self.cx.describe_blocker(&blocker);
+        let own_it = self.cx.own_it_help(&blocker, which).unwrap_or_default();
         let help = if which == Crossing::Share {
             format!(
                 "the passes run at the same time on several threads, and each reads what the \
@@ -469,7 +470,8 @@ impl Body<'_, '_> {
         } else {
             format!(
                 "each pass runs on a thread of its own and is given its element, so the \
-                 element's type is `Send`; `{name}` is not, since {held} (spec §22.2, §22.3)"
+                 element's type is `Send`; `{name}` is not, since {held} (spec §22.2, \
+                 §22.3){own_it}"
             )
         };
         let message = if what.is_empty() {

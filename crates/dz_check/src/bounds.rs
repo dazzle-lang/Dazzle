@@ -252,7 +252,8 @@ impl Ctx<'_> {
                          (spec §15.1)"
                     ))
                 });
-                let recipe = recipe.unwrap_or_default();
+                let own_it = blocker.as_ref().and_then(|b| self.own_it_help(b, which));
+                let recipe = own_it.or(recipe).unwrap_or_default();
                 format!(
                     "{why}a type is `{shown}` exactly when everything it holds is, and a raw \
                      pointer that is not `own`, a view, an `Rc` or a value whose drop is the main \

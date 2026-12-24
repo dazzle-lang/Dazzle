@@ -8,14 +8,20 @@ void stream_put(Stream *s, int sample);
 int stream_total(const Stream *s);
 void stream_close(Stream *s);
 
-/* A block held by value, with a pointer in it, and a name for it. */
+/* A block with a pointer in it, and a name for it. */
 typedef struct Block {
     int *samples;
     int count;
 } Block;
 typedef Block Samples;
-Block block_of(int count, int sample);
+Block *block_new(int count, int sample);
 int block_total(const Block *b);
-void block_free(Block *b);
+void block_delete(Block *b);
+
+/* Numbers alone. */
+typedef struct Level {
+    int left;
+    int right;
+} Level;
 
 #endif

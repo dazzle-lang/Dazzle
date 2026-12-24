@@ -318,7 +318,9 @@ not declare is an error.
 - **`send`** names the library's types that may be given to another thread, `send =
   ["SDL_AudioStream"]`. A struct that owns one behind a pointer, `own ^mut
   sdl::SDL_AudioStream`, is then `Send` where the rest of it is (§22.2), so it may be handed to
-  `spawn` or lent to a pass of a `parallel for`. It says that one thread at a time may use the
+  `spawn` or lent to a pass of a `parallel for`. One held any other way, by value, in a list or in
+  a `Box`, may be a copy, whose pointers are the first one's too, so it crosses only as its
+  fields do (§22.2). It says that one thread at a time may use the
   value, whichever it is, and not that two may at once: the type is no more `Share` for it. The
   functions called there are `thread_safe`'s to vouch for. An entry names a struct, a union or
   a handle, or a typedef of one; anything else is an error. (D-0236)

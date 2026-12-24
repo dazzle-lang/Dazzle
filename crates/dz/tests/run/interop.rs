@@ -1587,6 +1587,68 @@ fn a_recipes_send_reaches_its_own_types_alone() {
     refused(said("host", web, "", "", "Send", false), "DZ0531", "`Stream`");
 }
 
+/// A type a recipe's `send` names crosses in a struct that owns one, and held no other way: one
+/// held by value may be a copy, whose pointers are the first one's too (T-1194).
+#[test]
+fn a_sent_c_type_held_by_value_stays() {
+    let said = |test: &str, body: &str| {
+        let dir = scratch(
+            &format!("dz_import_sent_{test}"),
+            "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = \
+             true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = \
+             [\"api.h\"]\nkeeps = []\nthread_safe = true\nowns = [\"block_new\"]\nsend = \
+             [\"Block\", \"Pair\"]\n",
+            &format!(
+                "struct Owner {{\n    pub p: own ^mut api::Block = null\n}}\n\nimpl Drop for Owner \
+                 {{\n    fn drop(&mut self) {{\n        api::block_delete(p)\n    }}\n}}\n\nstruct \
+                 Holder {{\n    pub b: api::Block\n}}\n\nunion Either {{\n    one {{\n        b: \
+                 api::Block\n    }}\n    off {{}}\n}}\n\nfn asks<T: Send>(_value: &T) {{\n}}\n\nfn \
+                 work(b: api::Block) {{\n    let _ = b\n}}\n\nfn bump(_b: &mut api::Block) {{\n}}\n\n\
+                 fn main() {{\n    let b = api::block_of(1)\n    {body}\n}}\n"
+            ),
+        );
+        std::fs::write(
+            dir.join("api.h"),
+            "#pragma once\ntypedef struct Block { int *data; int n; } Block;\ntypedef struct Pair \
+             { int a, b; } Pair;\nBlock block_of(int n);\nBlock *block_new(int n);\nvoid \
+             block_delete(Block *b);\n",
+        )
+        .unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        String::from_utf8_lossy(&out.stderr).to_string()
+    };
+    let ok =
+        "let _ = b\n    asks(&Owner{ p: api::block_new(1) })\n    asks(&api::Pair{ a: 1, b: 2 })";
+    let ok = said("ok", ok);
+    if ok.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(!ok.contains("error["), "{ok}");
+    for (test, body, code) in [
+        ("bare", "asks(&b)", "DZ0531"),
+        ("spawned", "let mut t = spawn(work, b)\n    t.join()", "DZ0531"),
+        ("tuple", "asks(&(1, b))", "DZ0531"),
+        ("array", "asks(&[b, b])", "DZ0531"),
+        ("list", "let _ = b\n    asks(&List<api::Block>())", "DZ0531"),
+        ("optional", "let o: api::Block? = b\n    asks(&o)", "DZ0531"),
+        ("field", "asks(&Holder{ b: b })", "DZ0531"),
+        ("union", "asks(&Either::one{ b: b })", "DZ0531"),
+        ("boxed", "asks(&Box<api::Block>(b))", "DZ0531"),
+        ("parallel", "let mut c = b\n    parallel {\n        bump(&mut c)\n    }", "DZ0599"),
+        (
+            "passes",
+            "let mut cs = [b, b]\n    parallel for &mut c in cs {\n        bump(&mut c)\n    }",
+            "DZ0599",
+        ),
+    ] {
+        let said = said(test, body);
+        assert_eq!(said.matches("error[").count(), 1, "{test}: {said}");
+        assert!(said.contains(&format!("error[{code}]")), "{test}: {said}");
+        assert!(test == "union" || said.contains("`own ^mut Block`"), "{test}: {said}");
+    }
+}
+
 /// The headers a recipe's `tags` is read against: a union whose first member is its tag, a struct
 /// with a tag beside an anonymous union, and one of numbers alone.
 const TAGGED_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
