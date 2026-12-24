@@ -137,6 +137,28 @@ impl<'g, 'a> Lower<'g, 'a> {
                     pass,
                 )
             }
+            // Of a packed struct: each element is copied out, and nothing refers to one (§15.2).
+            Ty::Array { elem, len }
+                if !behind
+                    && storage::without_address(self.g.table, self.body, subject).is_some() =>
+            {
+                let (elem, len) = ((**elem).clone(), *len);
+                let array = self.without_address(subject, true);
+                let array = if self.header_has(subject) { array } else { array.field("v") };
+                let idx = self.fresh("i");
+                let at = Expr::Index(Box::new(array), Box::new(Expr::raw(idx.clone())));
+                let item = Expr::Read(Box::new(at));
+                (
+                    Stmt::Decl {
+                        ty: "size_t".into(),
+                        name: idx.clone(),
+                        init: Some(Expr::raw("0")),
+                    },
+                    Expr::binary("<", Expr::raw(idx.clone()), Expr::raw(format!("{len}"))),
+                    Expr::raw(format!("{idx}++")),
+                    Pass { item, ty: elem, owned: consuming, moved: consuming },
+                )
+            }
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
                 let elem = (**elem).clone();
                 let is_array = matches!(looked, Ty::Array { .. });

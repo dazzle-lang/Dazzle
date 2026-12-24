@@ -249,9 +249,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     (None, _) => self.unsupported("a method used as a value"),
                 }
             }
+            ExprKind::Field { .. } | ExprKind::Index { .. }
+                if storage::without_address(self.g.table, self.body, e).is_some() =>
+            {
+                self.read_without_address(e)
+            }
             ExprKind::Field { base, index } => {
                 let (base, index) = (*base, *index);
-                self.field(base, index)
+                self.field(base, index, false)
             }
             ExprKind::TupleIndex { base, index } => {
                 let (base, index) = (*base, *index);

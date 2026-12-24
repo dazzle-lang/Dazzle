@@ -35,3 +35,29 @@ MemTight *mem_tight(uint32_t last) {
 }
 
 uint32_t mem_tight_last(const MemTight *t) { return t->last; }
+
+static char *names[2] = {"one", "two"};
+
+static int twice(int n) { return 2 * n; }
+
+MemRow mem_row(void) {
+    MemRow r = {0};
+    r.tag = 1;
+    r.n = 2;
+    r.d = 3.5;
+    r.xs[0] = 4;
+    r.xs[1] = 5;
+    r.xs[2] = 6;
+    r.grid[1][2] = 12;
+    r.dots[1].x = 21;
+    r.dots[1].hits[1] = 23;
+    r.names = names;
+    r.step = twice;
+    r.val = mem_flag(true);
+    return r;
+}
+
+double mem_row_sum(const MemRow *r) {
+    return r->tag + r->n + r->d + r->xs[0] + r->xs[1] + r->xs[2] + r->grid[1][2] + r->dots[1].x +
+           r->dots[1].hits[1];
+}

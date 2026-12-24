@@ -73,6 +73,30 @@ typedef struct MemEven {
 } MemEven;
 #pragma pack(pop)
 
+/* Packed to a byte, with arrays, one of a type so, and pointers the header spells its own way. */
+#pragma pack(push, 1)
+typedef struct MemDot {
+    uint8_t tag;
+    uint32_t x;
+    uint32_t hits[2];
+} MemDot;
+
+typedef struct MemRow {
+    uint8_t tag;
+    uint32_t n;
+    double d;
+    uint32_t xs[3];
+    uint16_t grid[2][3];
+    MemDot dots[2];
+    char **names;
+    int (*step)(int);
+    MemVal val;
+} MemRow;
+#pragma pack(pop)
+
+MemRow mem_row(void);
+double mem_row_sum(const MemRow *r);
+
 MemBmp mem_bmp(uint32_t size);
 uint32_t mem_bmp_end(const MemBmp *b);
 uint32_t mem_bmp_sum(MemBmp b);

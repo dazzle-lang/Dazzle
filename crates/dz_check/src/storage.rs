@@ -10,6 +10,8 @@ use std::collections::HashSet;
 use dz_hir::ty::Ty;
 use dz_hir::{AssignOp, BlockId, Body, BodyOwner, ExprId, ExprKind, Hir, OrClause, StmtKind};
 
+use dz_resolve::SymbolId;
+
 use crate::{ItemSig, TypeTable};
 
 /// How deep a constant may be made of others: past any program's, and an end to a cycle the
@@ -297,4 +299,31 @@ pub fn arrays_viewed(body: &Body, table: &TypeTable) -> HashSet<ExprId> {
         }
     }
     out
+}
+
+/// The member of an imported struct that has no address and that the place `e` is, or is inside:
+/// the struct, and the member's index in it (spec §15.2). A bit-field is a few bits of another
+/// member, and a member of a packed struct may sit where its type may not be. What a reference
+/// or a pointer in one refers to is somewhere else, and has one.
+///
+/// The checker refuses what takes the address of one, and the C output writes the member itself
+/// wherever it is read or assigned, never `*&member`, whose alignment C takes from its type.
+pub fn without_address(table: &TypeTable, body: &Body, e: ExprId) -> Option<(SymbolId, usize)> {
+    let base = match &body.expr(e).kind {
+        ExprKind::Field { base, index } => {
+            if let Ty::Named { sym, .. } = body.ty(*base).peeled() {
+                let sig = table.struct_sig(*sym)?;
+                if sig.packed || sig.fields.get(*index).is_some_and(|f| f.bitfield) {
+                    return Some((*sym, *index));
+                }
+            }
+            *base
+        }
+        ExprKind::Index { base, .. } => *base,
+        _ => return None,
+    };
+    match body.ty(base) {
+        Ty::Named { .. } | Ty::Array { .. } => without_address(table, body, base),
+        _ => None,
+    }
 }

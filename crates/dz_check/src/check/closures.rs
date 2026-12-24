@@ -187,6 +187,7 @@ impl Body<'_, '_> {
         let captured = own.captured.clone();
         report_literals_past_type(self.cx, &own);
         let mut body = own.finish(root, fallible);
+        super::places::refuse_addresses(self.cx, &body);
         crate::moves::insert(&mut body, &self.cx.table);
 
         // The environment, built here, in the body around the closure: a reference to each

@@ -596,6 +596,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let mut body = self.hir.finish(root, fallible);
         warn_saved_references(self.cx, &body, &self.ref_copies);
         refuse_read_before_given(self.cx, &body);
+        places::refuse_addresses(self.cx, &body);
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
         crate::moves::insert(&mut body, &self.cx.table);

@@ -746,3 +746,108 @@ pub(super) fn tagged_write_help(t: &str) -> String {
          both; assigning a whole `{t}` needs none (spec §15.2)"
     )
 }
+
+/// `DZ0706` wherever `body` takes the address of a C member with none, a bit-field or a member of
+/// a packed struct, and spells no `&` (spec §15.2, T-1184): a loop over an array in one, an `if
+/// let &x`, a slice, a method's `self`. What is written `&` is refused where it is checked, so
+/// this says nothing where something was said.
+pub(super) fn refuse_addresses(cx: &mut crate::Ctx<'_>, body: &hir::Body) {
+    let mut taken: Vec<(hir::ExprId, &str)> = Vec::new();
+    let mut into: std::collections::HashSet<hir::ExprId> = std::collections::HashSet::new();
+    // A value of one of these is not where the member is.
+    let place = |e: hir::ExprId| !matches!(body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. });
+    for e in &body.exprs {
+        match &e.kind {
+            hir::ExprKind::Ref { place, .. } => taken.push((*place, "is referred to here")),
+            hir::ExprKind::DataPtr(base) if place(*base) => {
+                taken.push((*base, "`.ptr` is its address"));
+            }
+            hir::ExprKind::SliceRange { base, .. } if place(*base) => {
+                taken.push((*base, "a slice refers to it"));
+            }
+            hir::ExprKind::Call {
+                callee: hir::Callee::Method { recv, .. } | hir::Callee::BaseMethod { recv, .. },
+                ..
+            } if place(*recv) => taken.push((*recv, "a method call takes its address")),
+            hir::ExprKind::IfLet { binding, operand, .. }
+                if matches!(body.local(*binding).ty, Ty::Ref { .. })
+                    && !matches!(body.ty(*operand), Ty::Optional(i) if matches!(**i, Ty::Ref { .. })) =>
+            {
+                taken.push((*operand, "`&` binds where it is"));
+            }
+            hir::ExprKind::Index { base, .. } | hir::ExprKind::Len(base) => {
+                into.insert(*base);
+            }
+            _ => {}
+        }
+    }
+    for s in &body.stmts {
+        if let hir::StmtKind::For { subject, bindings, parallel, .. } = &s.kind {
+            let Ty::Array { elem, .. } = body.ty(*subject) else { continue };
+            let refers = |l: &hir::LocalId| matches!(body.local(*l).ty, Ty::Ref { .. });
+            if *parallel {
+                taken.push((*subject, "each pass is handed its element where it is"));
+            } else if bindings.iter().flatten().any(refers) {
+                taken.push((*subject, "`&` binds each element where it is"));
+            } else if matches!(**elem, Ty::Array { .. }) {
+                taken.push((*subject, ""));
+            } else {
+                // Each element is copied out.
+                into.insert(*subject);
+            }
+        }
+    }
+    into.extend(taken.iter().map(|(e, _)| *e));
+    // An array in one is C's own, which is no value: only its elements are read and assigned.
+    for (i, e) in body.exprs.iter().enumerate() {
+        let id = hir::ExprId(i as u32);
+        if matches!(e.ty, Ty::Array { .. }) && !into.contains(&id) {
+            taken.push((id, ""));
+        }
+    }
+    for (e, label) in taken {
+        let Some((sym, index)) = crate::storage::without_address(&cx.table, body, e) else {
+            continue;
+        };
+        let at = body.expr(e).span;
+        let said = cx.diags.iter().any(|d| {
+            matches!(d.code, Some(codes::BITFIELD_ADDRESS | codes::C_ARRAY_BY_VALUE))
+                && d.primary_span()
+                    .is_some_and(|(f, s)| f == body.file && s.start <= at.end && at.start <= s.end)
+        });
+        if said {
+            continue;
+        }
+        let Some(field) = cx.table.struct_sig(sym).and_then(|s| s.fields.get(index)) else {
+            continue;
+        };
+        let (name, bits) = (field.name.clone(), field.bitfield);
+        if label.is_empty() {
+            let n = cx.name_of(body.ty(e));
+            cx.error_help(
+                codes::C_ARRAY_BY_VALUE,
+                at,
+                format!("this array in `{name}` is a C array that is not a value here"),
+                format!("this `{n}` cannot be copied whole"),
+                "read or assign its elements: it is in a packed struct, where it may start at any \
+                 byte (spec §15.2)",
+            );
+            continue;
+        }
+        let what = if bits { "a C bit-field" } else { "a member of a packed struct" };
+        let why = if bits {
+            "what it names is a few bits inside another member"
+        } else {
+            "it may sit at a byte its type's alignment does not allow, which no reference may \
+             point at"
+        };
+        cx.diags.push(
+            Diagnostic::error(
+                codes::BITFIELD_ADDRESS,
+                format!("`{name}` is {what}, so it has no address"),
+            )
+            .at(body.file, at, label)
+            .with_help(format!("copy it into a local first; {why} (spec §15.2)")),
+        );
+    }
+}

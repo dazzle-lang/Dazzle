@@ -265,9 +265,17 @@ impl Body<'_, '_> {
         let written = s.arms.iter().flat_map(|a| &a.patterns).any(
             |p| matches!(p, CasePat::Variant(v) if v.mode == BindMode::RefMut && v.binding.is_some()),
         );
+        let referred = s.arms.iter().flat_map(|a| &a.patterns).any(
+            |p| matches!(p, CasePat::Variant(v) if v.mode != BindMode::Value && v.binding.is_some()),
+        );
         let at = s.subject.span;
-        let place = ExprKind::Ref { mutable: written, expr: s.subject.clone() };
-        let place = self.expr(&Expr { span: at, kind: place }, None);
+        // A member with no address is copied where no arm refers into it (spec §15.2).
+        let place = if !referred && self.bitfield_name(&s.subject).is_some() {
+            self.expr(&s.subject, None)
+        } else {
+            let place = ExprKind::Ref { mutable: written, expr: s.subject.clone() };
+            self.expr(&Expr { span: at, kind: place }, None)
+        };
         self.push();
         // No source can write this name.
         let name = "switch·on";

@@ -481,6 +481,11 @@ closure there too.
   its type's alignment would not put it. A C struct may be packed to any number of bytes; a
   C++ class packed to more than one is a handle, and so is a struct or a class packed with
   bit-fields: its value is left out, with the reason.
+- **A member with no address, a bit-field's or a packed one's, is copied for what only reads
+  its value**: a `let`, an operator on numbers, a `for x` over an array in one, a `case` that
+  binds with no `&`, printing it. **What needs the place itself is refused** (`DZ0706`), whether
+  or not `&` is written: a method, whose `self` is a reference, `for &x` and a `parallel for`, an
+  array's `.ptr` or a slice of it, `if let &x`, a `case` that binds with `&`. Copy it into a local first, and assign it back if it changed.
 
 **One C++ type is one Dazzle type, whichever import reads it.** C++ has one type per
 qualified name in a program, so when two imports declare the same one, both names lead to

@@ -65,6 +65,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             && matches!(&ty, Ty::Optional(inner) if **inner == vt && !self.g.niche(inner))
             && !self.ctor_init_targets.contains(&target);
         let v = if op == AssignOp::Assign && !in_place { self.coerce(v, &vt, &ty) } else { v };
+        if storage::without_address(self.g.table, self.body, target).is_some() {
+            let place = self.without_address(target, op != AssignOp::Assign);
+            let value = match (binary_of(op), self.c_spelled(target)) {
+                (Some(bop), _) => {
+                    let at = self.body.expr(target).span;
+                    self.arith(bop, &ty, place.clone(), v, at)
+                }
+                (None, Some(c)) => Expr::cast(c, v),
+                (None, None) => v,
+            };
+            self.push(Stmt::Assign { place, op: "=", value });
+            return;
+        }
         let place = self.place(target);
         let place = if through && !lends_view(self.ty(target)) { place.deref() } else { place };
         let flags = if through { None } else { self.flags_under(target) };
@@ -149,19 +162,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
             _ => {
-                let bop = match op {
-                    AssignOp::Add => BinaryOp::Add,
-                    AssignOp::Sub => BinaryOp::Sub,
-                    AssignOp::Mul => BinaryOp::Mul,
-                    AssignOp::Div => BinaryOp::Div,
-                    AssignOp::Rem => BinaryOp::Rem,
-                    AssignOp::BitAnd => BinaryOp::BitAnd,
-                    AssignOp::BitOr => BinaryOp::BitOr,
-                    AssignOp::BitXor => BinaryOp::BitXor,
-                    AssignOp::Shl => BinaryOp::Shl,
-                    AssignOp::Shr => BinaryOp::Shr,
-                    AssignOp::Assign => unreachable!(),
-                };
+                let bop = binary_of(op).expect("`=` is above");
                 let p =
                     if place.is_simple() { place } else { self.pointer_temp(&ty, place).deref() };
                 let at = self.body.expr(target).span;
@@ -177,4 +178,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.push(Stmt::Decl { ty: format!("{c}*"), name: name.clone(), init: Some(place.addr()) });
         Expr::raw(name)
     }
+}
+
+/// The operator of `+=` and its like; `None` for `=`.
+fn binary_of(op: AssignOp) -> Option<BinaryOp> {
+    Some(match op {
+        AssignOp::Add => BinaryOp::Add,
+        AssignOp::Sub => BinaryOp::Sub,
+        AssignOp::Mul => BinaryOp::Mul,
+        AssignOp::Div => BinaryOp::Div,
+        AssignOp::Rem => BinaryOp::Rem,
+        AssignOp::BitAnd => BinaryOp::BitAnd,
+        AssignOp::BitOr => BinaryOp::BitOr,
+        AssignOp::BitXor => BinaryOp::BitXor,
+        AssignOp::Shl => BinaryOp::Shl,
+        AssignOp::Shr => BinaryOp::Shr,
+        AssignOp::Assign => return None,
+    })
 }

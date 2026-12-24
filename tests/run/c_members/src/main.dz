@@ -203,9 +203,87 @@ fn grow(n: &mut u32) {
     n += 1
 }
 
+trait Go {
+    fn go(&mut self) -> bool
+}
+
+impl Go for mem::MemRow {
+    fn go(&mut self) -> bool {
+        n += 1
+        self.d *= 2.0
+        xs[1] += 1
+        grid[1][0] = 6
+        dots[0].x = 3
+        let more = fn() { n += 10 }
+        more()
+        println!("{} {} {}", n, d, xs[1])
+        return n == 13
+    }
+}
+
+fn counted(i: &mut usize) -> usize {
+    i += 1
+    println!("index {}", i - 1)
+    return i - 1
+}
+
+fn last(rows: &mut List<mem::MemRow>) -> &mut mem::MemRow in rows@items {
+    println!("row")
+    let at = rows.len() - 1
+    return &mut rows[at]
+}
+
+/// A member with no address is read and written where it is, and copied for what only reads it.
+fn packed_members() {
+    let mut rows = List<mem::MemRow>()
+    rows.push(mem::mem_row())
+    rows.push(mem::mem_row())
+    let r = &mut rows[0]
+    println!("{} {} {}", r.n, r.d, r.xs[2])
+    let i: usize = 1
+    r.grid[i][i + 1] += 1
+    r.dots[i].hits[1] -= 1
+    println!("{} {} {}", r.grid[1][2], r.dots[1].hits[1], r.dots[1].x == 21)
+    println!("{} {}", r.go(), mem::mem_row_sum(r))
+    let mut sum: u32 = 0
+    for x in rows[1].xs {
+        sum += x
+    }
+    for i, x in rows[1].grid[1].indexed() {
+        sum += x as u32 * i as u32
+    }
+    println!("{}", sum)
+    let mut at: usize = 0
+    last(&mut rows).xs[counted(&mut at)] += 100
+    last(&mut rows).grid[counted(&mut at)][counted(&mut at)] = 9
+    println!("{} {}", rows[1].xs[0], rows[1].grid[1][2])
+    let kept = rows[1].dots[1]
+    rows[0].dots[0] = kept
+    let texts = rows[1].names
+    rows[1].names = null
+    rows[0].names = texts
+    println!("{} {}", rows[0].dots[0].hits[1], rows[1].names == null)
+    println!("{}", unsafe {
+        (rows[1].step or return)(5)
+    })
+    switch rows[1].val {
+        case flag(b) {
+            println!("flag {}", b)
+        }
+        default {
+            println!("other")
+        }
+    }
+    let mut bits = List<mem::MemBits>()
+    bits.push(mem::MemBits{ level: 3 })
+    bits[0].level += 2
+    println!("{}", bits[0].level)
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
     found_once()
     packed_to_two()
+    packed_members()
 }

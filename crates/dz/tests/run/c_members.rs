@@ -18,6 +18,8 @@ const LIB_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
      raw[64]; } Outer;\n\
      #pragma pack(push, 1)\n\
      typedef struct Tight { uint8_t a; uint32_t b; uint64_t c[2]; } Tight;\n\
+     typedef struct Row { uint8_t a; uint32_t xs[3]; uint16_t grid[2][3]; int (*f)(int); Val v; \
+     Num n; double d; } Row;\n\
      typedef struct Anon { uint8_t a; union { uint32_t b; float f; }; } Anon;\n\
      typedef struct Bitty { uint8_t a; uint32_t b : 5; uint32_t c : 9; uint32_t d; } Bitty;\n\
      typedef struct Bitties { int n; Bitty b; } Bitties;\n\
@@ -216,4 +218,40 @@ fn a_packed_c_struct_with_bit_fields_is_a_handle() {
             ("returned", "DZ0301", "fn main() {\n    let _ = c::bitty()\n}\n"),
         ],
     );
+}
+
+/// What takes the address of a packed member and spells no `&` is refused, and so is an array of
+/// one as a value: each read a `u32` where none may be (T-1184).
+#[test]
+fn nothing_takes_the_address_of_a_packed_member() {
+    let main = |body: &str| {
+        format!(
+            "trait Bump {{\n    fn bump(&mut self)\n}}\n\nimpl Bump for u32 {{\n    fn bump(&mut \
+             self) {{\n        self += 1\n    }}\n}}\n\nimpl Eq for c::Num {{\n    fn eq(&self, rhs: \
+             &c::Num) -> bool {{\n        return self.tag == rhs.tag\n    }}\n}}\n\nfn main() {{\n    \
+             let mut r = c::Row{{}}\n    {body}\n}}\n"
+        )
+    };
+    let cases = [
+        ("for_rows", "DZ0707", "for x in r.grid {\n        println!(\"{}\", x[0])\n    }"),
+        ("for_ref", "DZ0706", "for &x in r.xs {\n        println!(\"{}\", x)\n    }"),
+        ("for_mut", "DZ0706", "for &mut x in r.xs {\n        x = 1\n    }"),
+        ("for_row", "DZ0706", "for &x in r.grid[1] {\n        println!(\"{}\", x)\n    }"),
+        ("passes", "DZ0706", "parallel for &mut x in r.xs {\n        x = 1\n    }"),
+        ("ptr", "DZ0706", "let _ = r.xs.ptr"),
+        ("if_let", "DZ0706", "if let &f = r.f {\n        let _ = f\n    }"),
+        ("if_let_mut", "DZ0706", "if let &mut f = r.f {\n        let _ = f\n    }"),
+        ("method", "DZ0706", "r.xs[1].bump()"),
+        ("reads", "DZ0706", "println!(\"{}\", r.d.abs())"),
+        ("operator", "DZ0706", "println!(\"{}\", r.n == r.n)"),
+        ("arm", "DZ0706", "switch r.v {\n        case flag(&b) { println!(\"{}\", b) }\n        default {}\n    }"),
+        ("row", "DZ0707", "let row = r.grid[1]\n    println!(\"{}\", row[0])"),
+        ("row_set", "DZ0707", "r.grid[1] = [1, 2, 3]"),
+        ("array_set", "DZ0707", "r.xs = [1, 2, 3]"),
+        ("slice", "DZ0706", "println!(\"{}\", r.xs[0..2].len)"),
+    ];
+    let programs: Vec<String> = cases.iter().map(|(_, _, body)| main(body)).collect();
+    let cases: Vec<(&str, &str, &str)> =
+        cases.iter().zip(&programs).map(|((t, code, _), p)| (*t, *code, p.as_str())).collect();
+    refused("taken", &cases);
 }

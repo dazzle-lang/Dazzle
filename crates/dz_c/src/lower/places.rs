@@ -3,7 +3,132 @@
 use super::*;
 
 impl<'g, 'a> Lower<'g, 'a> {
-    pub(super) fn field(&mut self, base: ExprId, index: usize) -> Expr {
+    /// A member with no address, or a place inside one, as C writes it: `p.xs[i]`, where a place
+    /// with an address is `(*(arr3_u32*)(&p.xs)).v[i]`. A C compiler knows where such a member
+    /// may be from its name alone, and takes a pointer to one to be aligned as its type is
+    /// (spec §15.2, T-1184). `again` where the caller writes it twice.
+    pub(super) fn without_address(&mut self, e: ExprId, again: bool) -> Expr {
+        let mut held = Vec::new();
+        if again || self.finds_with_code(e) {
+            self.settle(e, &mut held);
+        }
+        let place = self.bare(e);
+        for h in held {
+            self.held_roots.remove(&h);
+        }
+        place
+    }
+
+    /// The value of a member with no address, as Dazzle's type.
+    pub(super) fn read_without_address(&mut self, e: ExprId) -> Expr {
+        let place = self.without_address(e, false);
+        match self.c_spelled(e) {
+            Some(_) => Expr::cast(self.g.c_ty(&self.ty(e).clone()), place),
+            None => Expr::Read(Box::new(place)),
+        }
+    }
+
+    /// The C type the header gives the member `e`, where Dazzle's is another, `char **`.
+    pub(super) fn c_spelled(&self, e: ExprId) -> Option<String> {
+        let ExprKind::Field { base, index } = self.body.expr(e).kind else { return None };
+        let sym = self.ty(base).peeled().named()?;
+        self.g.table.struct_sig(sym)?.fields.get(index)?.c_cast.clone()
+    }
+
+    /// Whether finding the place `e` runs anything but the reading of a name.
+    fn finds_with_code(&self, e: ExprId) -> bool {
+        match self.body.expr(e).kind {
+            ExprKind::Field { base, .. } => self.finds_with_code(base),
+            ExprKind::Index { base, index } => {
+                !matches!(self.body.expr(index).kind, ExprKind::Int(_) | ExprKind::Local(_))
+                    || self.finds_with_code(base)
+            }
+            _ => false,
+        }
+    }
+
+    /// Works out once, in the order written, what the place `e` is found through: the address of
+    /// the nearest struct around it that has one, and each index.
+    fn settle(&mut self, e: ExprId, held: &mut Vec<ExprId>) {
+        let (base, index) = match self.body.expr(e).kind {
+            ExprKind::Field { base, .. } => (base, None),
+            ExprKind::Index { base, index } => (base, Some(index)),
+            _ => return,
+        };
+        if storage::without_address(self.g.table, self.body, base).is_some() {
+            self.settle(base, held);
+        } else {
+            let bty = self.ty(base).clone();
+            let at = if matches!(bty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                let v = self.expr(base);
+                if v.is_simple() {
+                    v
+                } else {
+                    self.hold(v, &bty)
+                }
+            } else {
+                let v = self.place(base);
+                if v.is_simple() {
+                    v
+                } else {
+                    self.pointer_temp(&bty, v).deref()
+                }
+            };
+            self.held_roots.insert(base, at);
+            held.push(base);
+        }
+        if let Some(index) = index {
+            if !matches!(self.body.expr(index).kind, ExprKind::Int(_)) {
+                let ity = self.ty(index).clone();
+                let i = self.expr(index);
+                let i = self.temp_of(&ity, i);
+                self.held_roots.insert(index, i);
+                held.push(index);
+            }
+        }
+    }
+
+    fn bare(&mut self, e: ExprId) -> Expr {
+        match self.body.expr(e).kind {
+            ExprKind::Field { base, index } => {
+                if storage::without_address(self.g.table, self.body, base).is_none() {
+                    return self.field(base, index, true);
+                }
+                let b = self.bare(base);
+                self.held_roots.insert(base, b);
+                let place = self.field(base, index, true);
+                self.held_roots.remove(&base);
+                place
+            }
+            ExprKind::Index { base, index } => {
+                let array = self.bare(base);
+                // A C++ class's C struct is Dazzle's own, whose arrays are structs of one.
+                let array = if self.header_has(base) { array } else { array.field("v") };
+                let Ty::Array { len, .. } = *self.ty(base) else {
+                    return self.unsupported("an element of a member with no address");
+                };
+                let i = self.expr(index);
+                let at = self.location(self.body.expr(base).span).addr();
+                let i = Expr::call("dz_index", vec![i, Expr::raw(format!("{len}")), at]);
+                Expr::Index(Box::new(array), Box::new(i))
+            }
+            _ => self.place(e),
+        }
+    }
+
+    /// Whether the array `e` is a member of a struct C reads from its own header, or in one.
+    pub(super) fn header_has(&self, e: ExprId) -> bool {
+        match self.body.expr(e).kind {
+            ExprKind::Index { base, .. } => self.header_has(base),
+            ExprKind::Field { base, .. } => {
+                self.ty(base).peeled().named().is_some_and(|s| self.g.foreign_c_name(s).is_some())
+            }
+            _ => false,
+        }
+    }
+
+    /// `bare` for a member as the C struct has it, whatever type Dazzle's is.
+    pub(super) fn field(&mut self, base: ExprId, index: usize, bare: bool) -> Expr {
         let bty = self.ty(base).clone();
         let through = matches!(bty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
         // A field of a value nothing holds (`holder().name`) is read from a temporary that is
@@ -81,7 +206,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A C header's struct holds an array as C does, bare; the C output's `[N]T` is a
         // struct of one, laid out the same, so the member is read as one (spec §15.2).
         if let Ty::Named { sym, args } = bty.peeled() {
-            if self.g.foreign_c_name(*sym).is_some() {
+            if self.g.foreign_c_name(*sym).is_some() && !bare {
                 if let Some(s) = self.g.table.struct_sig(*sym) {
                     let ft = self.g.table.field_types(*sym, args, &s.fields).get(index).cloned();
                     if let Some(ft @ Ty::Array { .. }) = ft {

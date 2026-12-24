@@ -830,9 +830,8 @@ impl Body<'_, '_> {
                         e.span,
                         format!("`{}` is a C array member that is not a value here", name.name),
                         format!("this `{n}` cannot be copied whole"),
-                        "index it, iterate it with `for`, or take `.ptr`; a C array is copied \
-                         where its elements are plain data and its struct is not packed \
-                         (spec §15.2)",
+                        "read or assign its elements, by index; a C array is copied where its \
+                         elements are plain data and its struct is not packed (spec §15.2)",
                     );
                 }
                 match index {

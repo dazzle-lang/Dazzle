@@ -23,6 +23,9 @@ pub enum Expr {
     Arrow(Box<Expr>, String),
     Index(Box<Expr>, Box<Expr>),
     Deref(Box<Expr>),
+    /// The value of a place with no address (`storage::without_address`), which prints as the
+    /// place: whoever wants an address makes a temporary of it.
+    Read(Box<Expr>),
     Addr(Box<Expr>),
     Unary(&'static str, Box<Expr>),
     Binary(&'static str, Box<Expr>, Box<Expr>),
@@ -99,6 +102,7 @@ impl Expr {
             Expr::Field(b, _)
             | Expr::Arrow(b, _)
             | Expr::Deref(b)
+            | Expr::Read(b)
             | Expr::Addr(b)
             | Expr::Unary(_, b)
             | Expr::Cast(_, b) => b.has_call(),
@@ -135,6 +139,7 @@ impl Expr {
                 i.print(out);
                 out.push(']');
             }
+            Expr::Read(e) => e.print(out),
             Expr::Deref(e) => {
                 out.push('*');
                 e.print_operand(out);
@@ -196,6 +201,9 @@ impl Expr {
     /// Printed as an operand of another expression: parenthesised unless it binds tighter
     /// than anything around it.
     fn print_operand(&self, out: &mut String) {
+        if let Expr::Read(e) = self {
+            return e.print_operand(out);
+        }
         let tight = matches!(
             self,
             Expr::Raw(_) | Expr::Field(..) | Expr::Arrow(..) | Expr::Index(..) | Expr::Call(..)
@@ -305,6 +313,7 @@ pub fn drop_idle_lines(stmts: &mut Vec<Stmt>) {
             Expr::Field(b, _)
             | Expr::Arrow(b, _)
             | Expr::Deref(b)
+            | Expr::Read(b)
             | Expr::Addr(b)
             | Expr::Unary(_, b)
             | Expr::Cast(_, b) => calls(b),
