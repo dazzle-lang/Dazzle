@@ -1,0 +1,20 @@
+// `Error` is the type and `error(…)` makes one (spec §9.1). A struct with no constructor is not
+// called either (T-1082).
+// expect: DZ0503, DZ0503, DZ0503
+
+struct Plain {
+    pub x: i32
+}
+
+fn half(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return Error("{} is odd", n)
+    }
+    return n / 2
+}
+
+fn main() {
+    let e = Error("x")
+    let p = Plain(1)
+    println!("{} {} {}", half(3) or 0, e.message, p.x)
+}

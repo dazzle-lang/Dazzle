@@ -131,8 +131,16 @@ impl Body<'_, '_> {
             // `as` (spec §10.6). Without this the name went silently wrong, and the only
             // message left was a later one about whatever consumed the result.
             let name = first.name.name.as_str();
-            if crate::builtin_type(name).is_some() {
-                let help = if name == "cstr" {
+            // `Error("…")` is `std`'s struct and is in scope as a built-in type is, so nothing
+            // else says it is no function (T-1082).
+            let error = name == "Error" && self.path_head(p).is_none();
+            if error || crate::builtin_type(name).is_some() {
+                let help = if error {
+                    "a function fails with `return error(\"…\")`, with a small `e` (spec §9.1)"
+                        .to_owned()
+                } else if name == "SourceLocation" {
+                    "take one with `#location` (spec §12.7)".to_owned()
+                } else if name == "cstr" {
                     "a string literal is a `cstr` wherever one is wanted, or write `\"…\" as cstr` \
                      (spec §5.3)"
                         .to_owned()
@@ -303,6 +311,10 @@ impl Body<'_, '_> {
         let shown = names.join("::");
         let sig = self.path_head(p).and_then(|(sym, _)| self.cx.table.get(sym));
         let help = match sig {
+            Some(ItemSig::Struct(s)) if s.ctors.is_empty() => format!(
+                "a value of it is made with a literal, `{shown}{{ … }}`: it has no constructor \
+                 (spec §7.3)"
+            ),
             Some(ItemSig::Struct(_)) => format!(
                 "a value of it is made with a literal, `{shown}{{ … }}`, or by calling its \
                  constructor, `{shown}(…)` (spec §7.3)"
