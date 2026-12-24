@@ -77,8 +77,8 @@ impl Analysis<'_> {
     pub(super) fn tied_pointer(&self, value: &Value) -> bool {
         value.vouched
             || !value.unknown
-                && !value.views.is_empty()
-                && value.views.iter().all(|o| {
+                && !value.points_nowhere()
+                && value.pointed().iter().all(|o| {
                     !(o.target.steps.is_empty()
                         && self.body.params.contains(&o.target.local)
                         && crate::ties::or_pointer(&self.body.local(o.target.local).ty))

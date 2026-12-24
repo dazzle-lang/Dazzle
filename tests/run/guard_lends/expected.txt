@@ -1,0 +1,31 @@
+lock a
+unlock, 11 20 used 13
+lock a
+unlock, 11 20 used 0
+11
+lock a
+unlock, 11 20 used 0
+21
+lock a
+30
+unlock, 11 30 used 0
+rows done
+48
+rows done
+4
+rows done
+lock b
+unlock, 5 2 used 3
+lock a
+lock b
+unlock, 12 40 used 2
+unlock, 6 50 used 1
+lock a
+lock b
+unlock, 8 8 used 0
+unlock, 7 7 used 1
+rows done
+7 8
+7
+8
+rows done

@@ -7,7 +7,7 @@ impl Analysis<'_> {
     /// option A of r95): what the struct views. `None` for an origin that is not a view
     /// struct local, or whose views are not known; it stands for itself then.
     pub(super) fn what_it_views(&self, origin: &Origin) -> Option<Vec<Origin>> {
-        if !origin.target.steps.is_empty() {
+        if origin.lender || !origin.target.steps.is_empty() {
             return None;
         }
         let local = origin.target.local;
@@ -16,7 +16,7 @@ impl Analysis<'_> {
             return None;
         }
         let value = self.state.get(&local)?;
-        (!value.unknown && !value.views.is_empty()).then(|| value.views.clone())
+        (!value.unknown && !value.points_nowhere()).then(|| value.views.clone())
     }
 
     /// What a view read out of the place `origin` points into, where that is in a local that
@@ -24,11 +24,15 @@ impl Analysis<'_> {
     /// apart. `None` for a parameter, whose views are the caller's, and for a local whose
     /// views are not known.
     pub(super) fn kept_in(&self, origin: &Origin) -> Option<Vec<Origin>> {
+        if origin.lender {
+            return None;
+        }
         let local = origin.target.local;
         let value = self.state.get(&local)?;
         let held = value.held_views();
         // The type last: most locals hold no view, and a large struct is long to walk.
-        let known = !value.unknown && !held.is_empty() && !self.body.params.contains(&local);
+        let known =
+            !value.unknown && held.iter().any(|o| !o.lender) && !self.body.params.contains(&local);
         (known && self.keeps_views(local)).then_some(held)
     }
 
@@ -70,7 +74,7 @@ impl Analysis<'_> {
         // A temporary has no place, only the views it holds; a local's are in the state.
         // The struct's views are kept whole, which is its one tie (D-0093, point 3).
         let held = if input.places.is_empty() {
-            if input.views.is_empty() {
+            if input.points_nowhere() {
                 return None;
             }
             input.views.clone()
@@ -81,14 +85,14 @@ impl Analysis<'_> {
                     return None;
                 }
                 let value = self.state.get(&origin.target.local)?;
-                if value.unknown || value.views.is_empty() {
+                if value.unknown || value.points_nowhere() {
                     return None;
                 }
                 // A parameter views itself, standing for its caller's memory: what its field
                 // views is not known here, so the path names it, `self.m`, as the body's own
                 // `in self@s` does. Taken as the parameter whole, it was outside that `in`
                 // (T-0728).
-                if value.views.iter().any(|v| v.target == origin.target) {
+                if value.views.iter().any(|v| !v.lender && v.target == origin.target) {
                     return None;
                 }
                 held.extend(value.views.iter().cloned());
@@ -146,7 +150,7 @@ impl Analysis<'_> {
                         };
                         let mut out = Vec::new();
                         for origin in &held.held_views() {
-                            if origin.target.local == place.local {
+                            if origin.lender || origin.target.local == place.local {
                                 continue;
                             }
                             let local = origin.target.local;
@@ -190,7 +194,7 @@ impl Analysis<'_> {
                         break;
                     }
                     let mut out = Vec::new();
-                    for origin in &held.views {
+                    for origin in &held.pointed() {
                         let viewed = Place::local(origin.target.local);
                         if viewed.local != place.local && depth < 8 {
                             out.extend(self.viewed_through(&viewed, depth + 1));
@@ -240,14 +244,15 @@ impl Analysis<'_> {
     /// handed to it.
     pub(super) fn kept_by(&self, value: &Value) -> Vec<LocalId> {
         let mut out = Vec::new();
-        let at = if value.places.is_empty() { &value.views } else { &value.places };
+        let pointed = value.pointed();
+        let at = if value.places.is_empty() { &pointed } else { &value.places };
         for origin in at {
             let l = origin.target.local;
             if self.keeps_views(l) && !out.contains(&l) {
                 out.push(l);
             }
         }
-        for origin in value.places.iter().chain(&value.views) {
+        for origin in value.places.iter().chain(&pointed) {
             let l = origin.target.local;
             if self.is_view_holder(l) && !out.contains(&l) {
                 out.push(l);
@@ -259,7 +264,7 @@ impl Analysis<'_> {
     /// The view holders a receiver's value is, by the locals its places start at.
     pub(super) fn view_holders(&self, value: &Value) -> Vec<LocalId> {
         let mut out = Vec::new();
-        for origin in value.places.iter().chain(&value.views) {
+        for origin in value.places.iter().chain(&value.pointed()) {
             let l = origin.target.local;
             if self.is_view_holder(l) && !out.contains(&l) {
                 out.push(l);
@@ -333,11 +338,15 @@ impl Analysis<'_> {
         // own memory could not outlive the call, so it is refused at once.
         if self.body.params.contains(&holder) {
             for origin in views {
+                // What the guard lent is a view into something of its own, which says the rest.
+                if origin.lender && !self.dies_here(&origin.target) {
+                    continue;
+                }
                 let from = origin.target.local;
                 if from == holder || from.index() >= self.body.locals.len() {
                     continue;
                 }
-                if !self.body.params.contains(&from) {
+                if origin.lender || !self.body.params.contains(&from) {
                     if !self.result.view_escapes.iter().any(|(f, _, s)| *f == from && *s == span) {
                         self.result.view_escapes.push((from, holder, span));
                     }
@@ -475,7 +484,7 @@ impl Analysis<'_> {
             }
             self.state.insert(local, value.held());
         } else if !value.unknown
-            && !value.views.is_empty()
+            && !value.points_nowhere()
             && self.holds_views(&self.body.local(local).ty)
         {
             // A struct holding a view a call returned (`xs.iter()`'s `SliceIter`) is in
@@ -509,7 +518,7 @@ impl Analysis<'_> {
     pub(super) fn followed(&self, id: ExprId, value: &Value) -> bool {
         !value.unknown
             && (value.exact
-                || !value.held_views().is_empty()
+                || value.held_views().iter().any(|o| !o.lender)
                 || !self.holds_views(self.body.ty(id))
                 || matches!(self.body.expr(id).kind, hir::ExprKind::Local(l)
                     if self.state.contains_key(&l) || self.body.params.contains(&l)))
@@ -529,8 +538,10 @@ impl Analysis<'_> {
                     owned.push(site);
                 }
             }
+            let plain = !self.holds_views(self.body.ty(e));
             for o in value.held_views() {
-                if !views.contains(&o) {
+                // A number read out of what a guard lent is a number.
+                if !(o.lender && plain) && !views.contains(&o) {
                     views.push(o);
                 }
             }
@@ -542,7 +553,7 @@ impl Analysis<'_> {
         if lost {
             self.unchecked(span, "aggregate view provenance is not modeled yet");
         }
-        let exact = !lost && views.is_empty();
+        let exact = !lost && views.iter().all(|o: &Origin| o.lender);
         Value { owned, views, unknown: lost, exact, ..Value::default() }
     }
 }

@@ -19,6 +19,71 @@ use super::body::{
 use super::narrow::{Narrower, NarrowerKills};
 use super::{canonical_place, export_steps, minimal, ties, Mismatch, Place, Step};
 
+/// A use of what was got from a view struct with a `drop`, `lender`, which `killed` ended
+/// (spec §6.7, D-0226).
+fn got_from_ended(body: &Body, u: &InvalidUse, lender: &str, killed: &str) -> Diagnostic {
+    let returned = u.killed.kind == KillKind::Drop && u.killed.span == u.span;
+    // A body is checked once for every `T` it will be given, which may be one.
+    let which = match u.tie.local {
+        l if l.index() < body.locals.len() => match body.local(l).ty.peeled_refs() {
+            Ty::Param(p) => format!("`{}` may be a `view struct` with a `drop`, which", p.name),
+            _ => "a `view struct` with a `drop`".to_owned(),
+        },
+        _ => "a `view struct` with a `drop`".to_owned(),
+    };
+    if returned {
+        // Written as an `in`, it is asked of each call instead.
+        let unless = match u.tie.local {
+            l if l.index() < body.locals.len()
+                && body.params.contains(&l)
+                && matches!(body.local(l).ty, Ty::Param(_)) =>
+            {
+                format!("; `in {lender}@*` on the result says that no such struct is given here")
+            }
+            _ => String::new(),
+        };
+        return Diagnostic::error(
+            codes::USE_AFTER_KILL,
+            format!("this hands on what was got from `{lender}`, which ends here"),
+        )
+        .at(body.file, u.span, format!("`{lender}` gave it, and takes it back in its `drop`"))
+        .with_help(format!(
+            "{which} gives back what it lends when it ends, although the memory is still \
+             there: return `{lender}` itself, copy out what is needed, or take \
+             it by `&` or `&mut`, so that it outlives the call{unless} (spec §6.7)"
+        ));
+    }
+    let label = if u.next_pass {
+        format!("the loop's next pass uses what was got from `{lender}`")
+    } else if u.by_drop {
+        format!("got from `{lender}`, and its `drop` may use it when this is dropped")
+    } else {
+        format!("got from `{lender}`")
+    };
+    let how = match u.killed.kind {
+        KillKind::Call => format!("this call ends `{killed}`"),
+        KillKind::Assign => format!("`{killed}` is written over here, which drops it"),
+        KillKind::Move => format!("`{killed}` is moved here"),
+        KillKind::Drop => format!("`{killed}` ends here"),
+    };
+    // One a call made and nothing named ends with its statement.
+    let longer = if lender.ends_with(')') {
+        format!("give it a name first, `let owned = {lender}`, so that it lives on")
+    } else {
+        format!("use this while `{lender}` lasts, make `{lender}` live longer")
+    };
+    Diagnostic::error(
+        codes::USE_AFTER_KILL,
+        format!("used after `{lender}`, which it was got from, ended"),
+    )
+    .at(body.file, u.span, label)
+    .with_secondary(body.file, u.killed.span, how)
+    .with_help(format!(
+        "{which} gives back what it lends when it ends, as a guard does its lock, although the \
+         memory is still there: {longer}, or copy out what is needed (spec §6.7)"
+    ))
+}
+
 /// Report what [`super::analyse_body`] found in `body`. `map` is only for laying out the
 /// tie a fix declares, and `hir` only for what a help says of a function `body` calls: the
 /// findings themselves come from `body` and signatures alone.
@@ -209,7 +274,7 @@ pub fn report(
             ));
             continue;
         }
-        if u.killed.span == u.span && u.killed.kind == KillKind::Drop {
+        if !u.guard && u.killed.span == u.span && u.killed.kind == KillKind::Drop {
             diags.push(
                 Diagnostic::error(
                     codes::USE_AFTER_KILL,
@@ -224,6 +289,11 @@ pub fn report(
                      reference so what is returned outlives the call (spec §6.7)"
                 )),
             );
+            continue;
+        }
+        // Still where it was, but given back: the view struct it was got from has a `drop`.
+        if u.guard {
+            diags.push(got_from_ended(body, u, &tie, &killed));
             continue;
         }
         let how = match u.killed.kind {
@@ -545,6 +615,21 @@ pub fn report(
                 "a local a function returns moves to the caller (spec §6.4); a `defer` may still \
                  read it, but not move it, replace it or change the memory it owns: do that before \
                  the `return`, or return a copy, `.clone()`",
+            ),
+        );
+    }
+    for (span, given) in &a.guards_handed {
+        let given = dz_check::type_name(res, given);
+        diags.push(
+            Diagnostic::error(
+                codes::USE_AFTER_KILL,
+                format!("this takes a `{given}` by value and gives back what it got from it"),
+            )
+            .at(file, *span, format!("the `{given}` ends before the result is used"))
+            .with_help(
+                "a `view struct` with a `drop` gives back what it lends when it ends, although the \
+                 memory is still there, and this function's `in` says its result is used after: \
+                 lend it, to a function that takes a `&` or a `&mut` (spec §6.7)",
             ),
         );
     }

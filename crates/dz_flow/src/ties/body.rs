@@ -7,6 +7,7 @@
 mod calls;
 mod elements;
 mod exprs;
+mod guards;
 mod handles;
 mod homes;
 mod kills;
@@ -67,6 +68,9 @@ pub struct InvalidUse {
     /// The call the view came from, when its signature says no `in` and so tied it to
     /// everything under `tie`: an `in` there may be all this use needs (T-0308).
     pub unsaid: Option<Called>,
+    /// What is used is still where it was, and may be used no more: it was got from the view
+    /// struct at `tie`, whose `drop` gives that right back (spec §6.7, D-0226).
+    pub guard: bool,
 }
 
 /// The function a call names, not the body it runs. A help names one where another clause
@@ -331,6 +335,9 @@ pub struct BodyAnalysis {
     /// kill no static (D-0270). Set by who asks for the report.
     pub in_default: bool,
     pub invalid_uses: Vec<InvalidUse>,
+    /// A view struct with a `drop` given by value to a function whose result is `in` it, by where
+    /// and its type (D-0226).
+    pub guards_handed: Vec<(Span, Ty)>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,
     /// Each view a view struct's constructor keeps in a field, with the parameter it is of.
@@ -443,6 +450,9 @@ struct Origin {
     /// The function whose call made it, when its signature says no `in`: an index into
     /// [`Analysis::unsaid`] (T-0308).
     unsaid: Option<u32>,
+    /// Not somewhere the value points: the view struct with a `drop` it was got from, whose end
+    /// ends it, wherever it points ([`guards`], D-0226). Only ever among a value's `views`.
+    lender: bool,
 }
 
 /// How far a kill reaches. Dropping or moving a place ends every view into it. Writing it,
@@ -472,6 +482,7 @@ impl Origin {
             payload: None,
             dead: None,
             unsaid: None,
+            lender: false,
         }
     }
 
@@ -482,6 +493,10 @@ impl Origin {
     /// [`Self::ended_by`] for a write of what is `layers` payloads into `kill`, which leaves
     /// the variants of those as they are: only a view further in may lose its payload.
     fn ended_within(&self, kill: &Place, layers: u32, reach: Reach) -> bool {
+        if self.lender {
+            // Written over, a view struct is dropped, as it is when it goes.
+            return kill.covers(&self.tie) || self.broad && self.tie.covers(kill);
+        }
         let changed = |p: &Inside| {
             kill.covers(&p.whole)
                 && !(p.whole.covers(kill) && p.layers.is_some_and(|mine| mine <= layers))
@@ -513,12 +528,13 @@ impl Origin {
     /// of its type, a path goes on into it (`self@[List<T>]@items`), and a body that names
     /// one is held to returning that part's own memory (spec §22.8, D-0124).
     fn anywhere(&self) -> bool {
-        self.broad && self.target == self.tie && !self.tie.names_a_part()
+        !self.lender && self.broad && self.target == self.tie && !self.tie.names_a_part()
     }
 
     fn field(&self, step: Step) -> Self {
-        // `hero.pack`, where `hero` may be any actor in the world: still anywhere in it.
-        if self.anywhere() {
+        // `hero.pack`, where `hero` may be any actor in the world: still anywhere in it. A part of
+        // what a guard lent is lent by it too.
+        if self.lender || self.anywhere() {
             return self.clone();
         }
         let target = self.target.followed_by(std::slice::from_ref(&step));
@@ -532,11 +548,14 @@ impl Origin {
     /// What a call's result `in` this input is: anywhere under where the input points, so
     /// a kill of any tie in it ends the result (T-0448).
     fn broadened(&self) -> Self {
-        Self { broad: true, ..self.clone() }
+        Self { broad: self.broad || !self.lender, ..self.clone() }
     }
 
     /// A reference to the payload of the union or optional at this place.
     fn payload(&self) -> Self {
+        if self.lender {
+            return self.clone();
+        }
         let layers = match &self.payload {
             // Bounded, so that a loop which goes further in on each pass converges.
             Some(p) if p.whole == self.target => p.layers.map(|n| n + 1).filter(|n| *n < 16),
@@ -802,6 +821,9 @@ enum Exit {
 }
 
 struct Analysis<'a> {
+    /// The body's type parameters that no view struct with a `drop` stands for: its signature
+    /// hands on what it got from one, which every call is held to ([`guards::handed_on`]).
+    plain: Vec<u32>,
     body: &'a Body,
     table: &'a TypeTable,
     res: &'a Resolution,
@@ -1360,6 +1382,7 @@ fn analyse_assuming(
         staying,
         assumed,
         unsaid: Vec::new(),
+        plain: guards::handed_on_by(body, table),
         body,
         table,
         res,
@@ -1797,6 +1820,7 @@ pub(super) fn moves_memory(ty: &Ty, table: &TypeTable) -> bool {
                 Some(ItemSig::Struct(_)) if table.tag_guards(*sym) => true,
                 Some(ItemSig::Struct(s)) => {
                     s.drop.is_some()
+                        || table.base_has_drop(*sym)
                         || s.fields.iter().zip(table.field_types(*sym, args, &s.fields)).any(
                             |(f, t)| {
                                 (f.tie.is_some() && matches!(t, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
@@ -1909,6 +1933,9 @@ pub(crate) struct Signature {
     pub(super) which: Which,
     /// The canonical paths of `sig`'s clauses.
     known: super::Known,
+    /// What the call gives each type parameter that no view struct with a `drop` may stand for
+    /// ([`guards::handed_on`]).
+    handed: Vec<Ty>,
 }
 
 impl Signature {
@@ -1994,6 +2021,7 @@ pub(super) fn body_signature(
                 owner: Some(*owner),
                 which: Which::Ctor(*index),
                 known: super::Known::default(),
+                handed: Vec::new(),
             });
         }
         BodyOwner::Copy(owner) => {
@@ -2013,6 +2041,7 @@ pub(super) fn body_signature(
                 },
                 which: Which::Impl(*at),
                 known: super::Known::default(),
+                handed: Vec::new(),
             });
         }
         // A closure's signature is its parameters, its captures first, and no clause: it
@@ -2043,6 +2072,7 @@ pub(super) fn body_signature(
                 owner: None,
                 which: Which::Plain,
                 known: super::Known::default(),
+                handed: Vec::new(),
             });
         }
         _ => return None,
@@ -2056,6 +2086,7 @@ pub(super) fn body_signature(
         owner: self_local.map(|_| home),
         which: Which::Plain,
         known: super::Known::default(),
+        handed: Vec::new(),
         // A body reads its own signature unsubstituted, where `call_effects` already
         // leaves a `T` result unknown.
     })
@@ -2184,6 +2215,7 @@ pub(crate) fn call_signature(
                     if let Some(sig) = imp.methods.get(name) {
                         return Some(Signature {
                             sig: substitute_signature(sig, &map, Some(recv_ty)),
+                            handed: guards::handed_with(sig, &map, method_args),
                             module: imp.module,
                             name: name.clone(),
                             self_ty: Some(recv_ty.clone()),
@@ -2238,6 +2270,7 @@ pub(crate) fn call_signature(
                 if let Some(sig) = imp.methods.get(name) {
                     return Some(Signature {
                         sig: substitute_signature(sig, &map, Some(self_ty)),
+                        handed: guards::handed_with(sig, &map, method_args),
                         module: imp.module,
                         name: name.clone(),
                         self_ty: Some(self_ty.clone()),
@@ -2304,6 +2337,7 @@ pub(crate) fn call_signature(
         .zip(type_args)
         .collect::<HashMap<_, _>>();
     map.extend(sig.generics.iter().map(|p| p.param.id).zip(method_args));
+    let handed = guards::handed_as(&sig, &map);
     let sig = substitute_signature(&sig, &map, self_ty.as_ref());
     let which = match callee {
         Callee::Ctor { index, .. } => Which::Ctor(*index),
@@ -2317,6 +2351,7 @@ pub(crate) fn call_signature(
         owner: Some(home),
         which,
         known: super::Known::default(),
+        handed,
     })
 }
 
@@ -2478,6 +2513,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
                 },
                 which: Which::Impl(index as u32),
                 known: super::Known::default(),
+                handed: Vec::new(),
                 // `index` returns a reference, which elides whatever its type.
             });
         }
@@ -2491,6 +2527,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
         owner: Some(trait_sym),
         which: Which::Plain,
         known: super::Known::default(),
+        handed: Vec::new(),
     })
 }
 

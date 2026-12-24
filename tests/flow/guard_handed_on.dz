@@ -1,0 +1,119 @@
+// Spec §6.7, D-0226 (T-1119): a generic function given a `T` by value, whose result its `in` says
+// outlives it, hands on what it got from it. No view struct with a `drop` may be given for that
+// `T`, however the function is reached; one with none may, `tests/run/guard_lends`.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+trait Pixels {
+    fn bytes(&self) -> &[]u8 in self@*
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+impl Pixels for Lock {
+    fn bytes(&self) -> &[]u8 in self@* {
+        return pixels
+    }
+}
+
+fn handed_on<view T: Pixels>(x: T) -> &[]u8 in x@* {
+    return x.bytes()
+}
+
+struct Reader {
+    pub n: i32
+
+    pub fn read<view T: Pixels>(&self, x: T) -> &[]u8 in x@* {
+        return x.bytes()
+    }
+
+    pub fn first<view T: Pixels>(x: T) -> &[]u8 in x@* {
+        return x.bytes()
+    }
+}
+
+view struct Two<view T> {
+    pub one: T
+
+    pub fn put(&mut self, x: T) -> &[]u8 in x@* {
+        return []
+    }
+}
+
+fn by_a_call(ps: &mut []u8) -> usize {
+    return handed_on(Lock{ pixels: ps }).len
+}
+
+fn by_a_method(ps: &mut []u8, r: &Reader) -> usize {
+    return r.read(Lock{ pixels: ps }).len
+}
+
+fn by_a_function_of_a_type(ps: &mut []u8) -> usize {
+    return Reader::first(Lock{ pixels: ps }).len
+}
+
+fn by_the_type(t: &mut Two<Lock>, ps: &mut []u8) -> usize {
+    return t.put(Lock{ pixels: ps }).len
+}
+
+fn by_a_value() -> fn(x: Lock) -> &[]u8 in x@* {
+    return handed_on
+}
+
+// Another generic function says so in its turn, or its own `T` may be one.
+fn passed_on<view T: Pixels>(x: T) -> usize {
+    return handed_on(x).len
+}
+
+fn said_again<view T: Pixels>(x: T) -> &[]u8 in x@* {
+    return handed_on(x)
+}
+
+fn by_two_calls(ps: &mut []u8) -> usize {
+    return said_again(Lock{ pixels: ps }).len
+}
+
+// The `T` itself given back beside what it lent: its `drop` is still to come, but it has moved.
+fn both<view T: Pixels>(x: T) -> (T, &[]u8) in x@* {
+    let p = x.bytes()
+    return (x, p)
+}
+
+trait Reads {
+    fn over<view T: Pixels>(&self, x: T) -> &[]u8 in x@*
+}
+
+impl Reads for Reader {
+    fn over<view T: Pixels>(&self, x: T) -> &[]u8 in x@* {
+        return x.bytes()
+    }
+}
+
+fn by_a_trait_s_method(ps: &mut []u8, r: &Reader) -> usize {
+    return r.over(Lock{ pixels: ps }).len
+}
+
+// A view struct with no `drop` that refers to one hands on what that lent, which is the caller's.
+view struct By {
+    pub lock: &Lock
+}
+
+impl Pixels for By {
+    fn bytes(&self) -> &[]u8 in self@* {
+        return lock.pixels
+    }
+}
+
+fn by_what_it_refers_to(ps: &mut []u8) -> usize {
+    let l = Lock{ pixels: ps }
+    let p = handed_on(By{ lock: &l })
+    let _ = l
+    return p.len
+}

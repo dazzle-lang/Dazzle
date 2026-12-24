@@ -98,7 +98,7 @@ impl Analysis<'_> {
                         elements.push(parent.clone());
                         continue;
                     }
-                    for origin in &result.views {
+                    for origin in &result.pointed() {
                         if parent.target.covers(&origin.target) {
                             let mut origin = origin.clone();
                             origin.target =
@@ -165,7 +165,7 @@ impl Analysis<'_> {
         // the words of `t.split_whitespace()` are in the literal, which no place names
         // (spec §6.7, T-0580).
         let mut of_static = false;
-        for origin in value.places.iter().chain(&value.views) {
+        for origin in value.places.iter().chain(&value.pointed()) {
             let held = match self.what_it_views(origin) {
                 Some(held) => held,
                 None if origin.target.steps.is_empty() && self.views_only_statics(origin) => {
@@ -206,7 +206,7 @@ impl Analysis<'_> {
             && self
                 .state
                 .get(&local)
-                .is_some_and(|v| v.exact && !v.unknown && v.views.is_empty() && v.places.is_empty())
+                .is_some_and(|v| v.exact && !v.unknown && v.points_nowhere() && v.places.is_empty())
     }
 
     /// Where each element of the container `base` denotes is, as a loop over it sees them.
@@ -235,6 +235,7 @@ impl Analysis<'_> {
                     payload: None,
                     dead: o.dead.clone(),
                     unsaid: None,
+                    lender: false,
                 }
             })
             .collect()

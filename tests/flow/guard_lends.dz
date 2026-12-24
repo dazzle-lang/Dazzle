@@ -1,0 +1,421 @@
+// Spec §6.7, D-0226 (T-1119): nothing got from a `view struct` that has a `drop` may be used
+// after that value ends, though the memory it points into, the texture's bytes, is still there.
+// Each function below uses it after, got one way and ended another. What stays allowed is
+// `tests/run/guard_lends`.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413
+
+struct Texture {
+    pub bytes: List<u8>
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+
+    pub fn maybe(&mut self) -> Lock? in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+
+    pub fn rows(&self) -> Rows in self.bytes@items {
+        return Rows{ left: bytes[..], row: 0 }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+    pub used: i32 = 0
+    tie @lent = pixels
+
+    pub fn whole(&mut self) -> &mut []u8 in self {
+        return pixels
+    }
+
+    pub fn tied(&mut self) -> &mut []u8 in self@lent {
+        return pixels
+    }
+
+    pub fn some(&mut self) -> &mut []u8 in self@lent {
+        return pixels[1..]
+    }
+
+    pub fn one(&mut self) -> &mut u8 in self@lent {
+        return &mut pixels[0]
+    }
+
+    // Ends what it lent before the value itself ends, and says so.
+    pub fn unlock(&mut self) kills self {
+        used = 0
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+// An iterator with a `drop`: what it hands out is lent by it, not by what it walks.
+view struct Rows {
+    pub left: &[]u8
+    pub row: usize
+}
+
+impl Iterate for Rows {
+    type Item = &[]u8
+
+    fn valid(&self) -> bool {
+        return row < left.len
+    }
+
+    fn get(&mut self) -> &[]u8 in self@* {
+        return left[row..row + 1]
+    }
+
+    fn advance(&mut self) {
+        row += 1
+    }
+}
+
+impl Drop for Rows {
+    fn drop(&mut self) {
+        println!("rows")
+    }
+}
+
+impl Index<usize> for Lock {
+    type Output = u8
+
+    fn index(&self, i: usize, _loc: SourceLocation = #location) -> &u8 in self@* {
+        return &pixels[i]
+    }
+}
+
+impl As<&[]u8> for Lock {
+    fn convert(&self) -> &[]u8 in self@* {
+        return pixels
+    }
+}
+
+fn end(_l: Lock) {}
+
+// --- how it was got
+
+fn a_field(t: &mut Texture) {
+    let l = t.lock()
+    let p = l.pixels
+    end(l)
+    p[0] = 9
+}
+
+fn a_method_in_self(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.whole()
+    let _ = l
+    p[0] = 9
+}
+
+fn a_method_in_its_tie(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.tied()
+    let _ = l
+    p[0] = 9
+}
+
+fn a_part_of_it(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.some()
+    let _ = l
+    p[0] = 9
+}
+
+fn an_element(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.one()
+    let _ = l
+    p = 9
+}
+
+fn through(l: &mut Lock) -> &mut []u8 in l {
+    return l.pixels
+}
+
+fn deeper(l: &mut Lock) -> &mut u8 in l {
+    let p = through(l)
+    return &mut p[1]
+}
+
+fn calls_away(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = deeper(&mut l)
+    let _ = l
+    p = 9
+}
+
+fn through_a_reference(t: &mut Texture) {
+    let mut l = t.lock()
+    let r = &mut l
+    let p = r.pixels
+    let _ = l
+    p[0] = 9
+}
+
+view struct Outer {
+    pub lock: Lock
+    pub name: &str
+}
+
+fn in_a_view_struct(t: &mut Texture) {
+    let o = Outer{ lock: t.lock(), name: "x" }
+    let p = o.lock.pixels
+    let _ = o
+    p[0] = 9
+}
+
+trait Pixels {
+    fn bytes(&self) -> &[]u8 in self@*
+}
+
+impl Pixels for Lock {
+    fn bytes(&self) -> &[]u8 in self@* {
+        return pixels
+    }
+}
+
+fn through_a_trait(t: &mut Texture) {
+    let l = t.lock()
+    let o: &Pixels = &l
+    let p = o.bytes()
+    end(l)
+    println!("{}", p[0])
+}
+
+fn bytes_of<view T: Pixels>(x: &T) -> &[]u8 in x@* {
+    return x.bytes()
+}
+
+fn through_a_generic(t: &mut Texture) {
+    let l = t.lock()
+    let p = bytes_of(&l)
+    end(l)
+    println!("{}", p[0])
+}
+
+view struct Base {
+    pub at: &mut []u8
+}
+
+view struct Derived : Base {
+    pub n: i32 = 0
+}
+
+impl Drop for Derived {
+    fn drop(&mut self) {
+        println!("derived")
+    }
+}
+
+fn at_of(b: &mut Base) -> &mut []u8 in b {
+    return b.at
+}
+
+fn through_its_base(t: &mut Texture) {
+    let mut d = Derived{ at: &mut t.bytes[..] }
+    let p = at_of(&mut d)
+    let _ = d
+    p[0] = 9
+}
+
+fn long(r: &[]u8) -> bool {
+    return r.len > 0
+}
+
+fn from_an_iterator_in_another(t: &Texture) {
+    let mut last: &[]u8 = t.bytes[..]
+    {
+        let mut it = Filter<Rows>(t.rows(), long)
+        while it.valid() {
+            last = it.get()
+            it.advance()
+        }
+    }
+    println!("{}", last.len)
+}
+
+fn by_index(t: &mut Texture) {
+    let l = t.lock()
+    let p = &l[0]
+    let _ = l
+    println!("{}", p)
+}
+
+fn converted(t: &mut Texture) {
+    let l = t.lock()
+    let p = l as &[]u8
+    let _ = l
+    println!("{}", p[0])
+}
+
+fn a_part_moved_out(t: &mut Texture) {
+    let o = Outer{ lock: t.lock(), name: "x" }
+    let p = o.lock.pixels
+    end(o.lock)
+    println!("{}", p[0])
+}
+
+// --- where it was kept
+
+view struct Keeps {
+    pub text: &[]u8
+}
+
+fn kept_in_a_view_struct(t: &mut Texture) {
+    let l = t.lock()
+    let k = Keeps{ text: l.pixels }
+    let _ = l
+    println!("{}", k.text[0])
+}
+
+fn kept_in_a_list(t: &mut Texture) {
+    let l = t.lock()
+    let mut k = List<&[]u8>()
+    k.push(l.pixels)
+    let _ = l
+    println!("{}", k[0][0])
+}
+
+fn kept_in_an_optional(t: &mut Texture) {
+    let l = t.lock()
+    let p: (&mut []u8)? = l.pixels
+    end(l)
+    if let q = p {
+        q[0] = 9
+    }
+}
+
+fn captured(t: &mut Texture) {
+    let l = t.lock()
+    let p = l.pixels
+    let f = fn() { println!("{}", p[0]) }
+    let _ = l
+    f()
+}
+
+fn got_by_a_closure(t: &mut Texture) {
+    let l = t.lock()
+    let f = fn() -> &mut []u8 { return l.pixels }
+    let p = f()
+    end(l)
+    p[0] = 9
+}
+
+// --- how it ended
+
+fn returned(t: &mut Texture) -> &mut []u8 in t.bytes@items {
+    let l = t.lock()
+    return l.pixels
+}
+
+// The parameter is the function's own, and ends with it.
+fn of_a_parameter(l: Lock) -> &mut []u8 in l {
+    return l.pixels
+}
+
+// `T` may be such a view struct.
+fn of_a_generic_parameter<view T: Pixels>(x: T) {
+    let p = x.bytes()
+    let _ = x
+    println!("{}", p[0])
+}
+
+fn written_over(t: &mut Texture, u: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.pixels
+    l = u.lock()
+    p[0] = 9
+}
+
+fn by_scope(t: &mut Texture) {
+    let mut n = [0 as u8]
+    let mut p = n[..]
+    {
+        let l = t.lock()
+        p = l.pixels
+    }
+    println!("{}", p[0])
+}
+
+fn a_temporary(t: &mut Texture) {
+    let p = t.lock().pixels
+    p[0] = 9
+}
+
+fn by_break(t: &mut Texture) {
+    let mut n = [0 as u8]
+    let mut p = n[..]
+    for i in 0..3 {
+        let l = t.lock()
+        if i == 1 {
+            p = l.pixels
+            break
+        }
+    }
+    println!("{}", p[0])
+}
+
+fn by_a_scope_with_a_defer(t: &mut Texture) {
+    let mut n = [0 as u8]
+    let mut p = n[..]
+    defer println!("{}", p[0])
+    let l = t.lock()
+    p = l.pixels
+}
+
+fn by_its_method(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.pixels
+    l.unlock()
+    p[0] = 9
+}
+
+fn swap_in(l: &mut Lock, by: Lock) kills l sends by to l {
+    l = by
+}
+
+fn by_a_call(t: &mut Texture, u: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.pixels
+    swap_in(&mut l, u.lock())
+    p[0] = 9
+}
+
+fn by_its_optional(t: &mut Texture) {
+    let mut o: Lock? = t.lock()
+    if let &mut l = o {
+        let p = l.pixels
+        o = none
+        p[0] = 9
+    }
+}
+
+fn by_if_let(t: &mut Texture) {
+    let mut n = [0 as u8]
+    let mut p = n[..]
+    if let l = t.maybe() {
+        p = l.pixels
+    }
+    p[0] = 9
+}
+
+fn in_a_list_after_a_swap(t: &mut Texture, u: &mut Texture) {
+    let mut ls = List<Lock>()
+    ls.push(t.lock())
+    ls.push(u.lock())
+    let p = ls[0].pixels
+    ls.swap(0, 1)
+    ls[1] = u.lock()
+    p[0] = 9
+}
+
+fn main() {}

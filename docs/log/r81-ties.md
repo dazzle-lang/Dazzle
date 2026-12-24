@@ -2749,3 +2749,21 @@ left out where the binding is a view: it stands for the container, which lives a
 An arm that converts to the wanted `&Shape` is a view of what it was, and the `if` of both arms': killing either
 ends it. An array at an arm's end where a slice is wanted was already in `arrays_viewed`, whose rule reads the
 type of the whole, so the slice points into the arm's local, or is refused as a temporary's.
+## What a guard lends (T-1119, D-0226; 2026-12-24)
+
+The ties follow memory, and a guard's promise is not about memory: a texture's bytes are there
+after it is unlocked, so every tie said the slice was fine. `std`'s `MutexGuard` had met this and
+tied its results to a field of its own by hand, which a guard with a `pub` field cannot do.
+
+The first idea was to end the memory instead, a `drop` that kills what the struct views. It ends
+too much: every other view of the texture goes with it, those taken before the lock included. So a
+value carries one more origin, the struct it was got from, and only what was got from it ends.
+
+Keeping that origin among the value's views was the cheap part, since views already go everywhere a
+value does. The dear part was every place that asks "does this value view anything?": a value that
+lists only a lender is one whose provenance was lost, and reading it as followed would have turned a
+refusal into a hole. `Value::points_nowhere` is that question now.
+
+Trying to get round it found three holes with no guard in them, closed here too: what an `if let` or
+a `for` takes by value never ended, a literal's parts were not held while the next ran, and a closure
+whose result type is inferred returned a view tied to nothing.

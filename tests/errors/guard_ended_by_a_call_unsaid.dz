@@ -1,0 +1,34 @@
+// expect: DZ0415, DZ0421
+// A function that ends a view struct with a `drop` it was lent says so with `kills`, or its
+// caller could not tell that what it got from the old one is gone (spec §6.7, D-0226).
+
+struct Texture {
+    pub bytes: List<u8>
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+
+    pub fn unlock(&mut self) kills self {}
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+fn swap_in(l: &mut Lock, by: Lock) {
+    l = by
+}
+
+fn main() {
+    let mut a = Texture{}
+    let mut b = Texture{}
+    let mut l = a.lock()
+    swap_in(&mut l, b.lock())
+}

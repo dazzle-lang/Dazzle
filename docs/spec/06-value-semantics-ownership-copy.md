@@ -940,6 +940,41 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   it is assigned over, since its `drop` may read them where no line shows it. A view struct
   with a `drop`, dropped after what it views was killed, is `DZ0413`. One with no `drop`, such
   as an iterator, is not.
+- **What is got from a view struct with a `drop` ends with it** (D-0226). Its `drop` gives back
+  the right to what it views, a texture unlocked or a buffer unmapped, so a use after it is
+  `DZ0413` although the memory is still there. It does not matter how the value was got (a field
+  read, a method's result `in self` or in any of its ties, a part or an element of either, a call
+  that was lent the view struct, its base or a trait it implements), where it was kept since, or
+  how the view struct ended: its scope, a move, `let _ = l`, a write over it, a call that says
+  `kills l`.
+
+  ```dz sketch
+  view struct Lock {
+      pub pixels: &mut []u8
+  }
+
+  impl Drop for Lock {
+      fn drop(&mut self) { … }      // unlocks
+  }
+
+  let l = texture.lock()
+  let p = l.pixels
+  p[0] = 255                        // fine: `l` lasts
+  let _ = l
+  p[0] = 0                          // error[DZ0413]: used after `l`, which it was got from, ended
+  ```
+
+  - Moving one ends what it lent too, even to another local: get it again from there.
+  - Its own methods may do as they like with it: `l.count()` ends nothing. One that gives back
+    early, `unlock(&mut self)`, says `kills self`, and what was lent ends there.
+  - What a list, a tuple or an optional of them lent ends with any of them, since which one an
+    element is may change with no kill.
+  - A body checked for any `view T`, or for a trait's value, takes it that it may be one. A
+    function given a `T` by value that says its result outlives it, `fn last<view T: Iterate>(it:
+    T) -> T::Item in it@*`, may be given none for that `T`: the call, or the function named as a
+    value, is `DZ0413`. One that takes it by `&` may be.
+  - One with no `drop` is only what it views: what is got from it outlives it, as `iter()`'s
+    elements do their iterator.
 
 ### Views in structs and containers
 

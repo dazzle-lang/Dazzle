@@ -1,0 +1,39 @@
+// expect: DZ0413, DZ0413
+// The list is the caller's, and the view struct with the `drop` is this function's: its local,
+// or a parameter given by value (spec §6.7, D-0226).
+
+struct Texture {
+    pub bytes: List<u8>
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+
+    pub fn unlock(&mut self) kills self {}
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+fn keep(out: &mut List<&[]u8>, t: &mut Texture) sends t to out kills out@items {
+    let l = t.lock()
+    out.push(l.pixels)
+}
+
+fn keep_given(out: &mut List<&[]u8>, l: Lock) sends l to out kills out@items {
+    out.push(l.pixels)
+}
+
+fn main() {
+    let mut t = Texture{}
+    let mut out = List<&[]u8>()
+    keep(&mut out, &mut t)
+    keep_given(&mut out, t.lock())
+}

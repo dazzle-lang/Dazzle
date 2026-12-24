@@ -1,0 +1,41 @@
+// expect: DZ0424
+// Two calls of one block: one ends the view struct the other's argument was got from, which
+// points into the texture and not into it (spec §6.7, §22.3, D-0226).
+
+struct Texture {
+    pub bytes: List<u8>
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+
+    pub fn unlock(&mut self) kills self {}
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+fn fill(p: &mut []u8) {
+    p[0] = 1
+}
+
+fn frame(t: &mut Texture) lends t {
+    let mut l = t.lock()
+    let p = l.pixels
+    parallel {
+        fill(p)
+        l.unlock()
+    }
+}
+
+fn main() {
+    let mut t = Texture{}
+    frame(&mut t)
+}

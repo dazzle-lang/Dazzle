@@ -1,0 +1,35 @@
+// expect: DZ0413
+// The call takes the view struct and what was got from it, and ends the one while it holds the
+// other (spec §6.7, D-0226).
+
+struct Texture {
+    pub bytes: List<u8>
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        return Lock{ pixels: &mut bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+
+    pub fn unlock(&mut self) kills self {}
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlocked")
+    }
+}
+
+fn give(l: &mut Lock, p: &mut []u8) kills l {
+    l.unlock()
+    p[0] = 1
+}
+
+fn main() {
+    let mut t = Texture{}
+    let mut l = t.lock()
+    let p = l.pixels
+    give(&mut l, p)
+}

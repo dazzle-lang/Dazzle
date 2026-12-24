@@ -54,16 +54,16 @@ impl Analysis<'_> {
                 // A method called through a pointer acts on its pointee, never on the
                 // place holding the pointer: `c.p.add()` must not kill `c`.
                 if matches!(self.body.ty(*recv), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
-                    value.places = value.views.clone();
+                    value.places = value.pointed();
                 }
                 // Nor on where a list keeps the `&str` it is called on, `words[1].trim()`: the
                 // text it views is what the result is in (T-0915).
                 let node = self.body.expr(*recv);
                 if matches!(node.kind, hir::ExprKind::Deref(_))
                     && matches!(node.ty, Ty::Ref { .. } | Ty::Str | Ty::CStr | Ty::Slice { .. })
-                    && !value.views.is_empty()
+                    && !value.points_nowhere()
                 {
-                    value.places = value.views.clone();
+                    value.places = value.pointed();
                 }
                 Some(value)
             }
@@ -91,6 +91,7 @@ impl Analysis<'_> {
             // a copy and then a move.
             if self.body.is_clone(*arg) {
                 value.places.clear();
+                value = self.only_views_are_lent(*arg, value);
             }
             self.held.push(value);
         }
@@ -111,11 +112,27 @@ impl Analysis<'_> {
             values = passed;
         }
         self.arrays_as_slices(callee, args, expression, &mut values);
+        // What each is and points at, without the guards it was got from: those say only when it
+        // ends, which `read`, `hold_sent` and `invoke` ask.
+        let lent = |v: &Value| v.has_lender();
+        let bare: Option<(Option<Value>, Option<Value>, Vec<Value>)> = (recv
+            .iter()
+            .chain(&called)
+            .chain(&values)
+            .any(lent))
+        .then(|| {
+            let bare = |v: &Value| v.clone().without_lenders();
+            (recv.as_ref().map(bare), called.as_ref().map(bare), values.iter().map(bare).collect())
+        });
+        let (bare_recv, bare_called, bare_values) = match &bare {
+            Some((r, c, v)) => (r, c, v),
+            None => (&recv, &called, &values),
+        };
         // A call given a `&mut` to the handle of a watched guard may replace it, which no
         // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).
         if !self.guard_watch.is_empty() {
             if let (Some(value), Callee::Method { .. } | Callee::BaseMethod { .. }) =
-                (&recv, callee)
+                (bare_recv, callee)
             {
                 let writes = self
                     .signature(callee, args, expression)
@@ -126,7 +143,7 @@ impl Analysis<'_> {
                     self.guards_meet_origins(&origins.clone(), value.unknown);
                 }
             }
-            for (arg, value) in args.iter().zip(&values) {
+            for (arg, value) in args.iter().zip(bare_values) {
                 let mutable = matches!(
                     self.body.ty(*arg),
                     Ty::Ref { mutable: true, .. }
@@ -140,8 +157,18 @@ impl Analysis<'_> {
             }
         }
         if matches!(self.parallel, Some((at, _)) if at == expression) {
-            let recv = recv.as_ref().or(called.as_ref());
-            self.record_parallel(callee, args, recv, &values, expression);
+            let recv_and_called = [recv.as_ref(), called.as_ref()];
+            let recv = bare_recv.as_ref().or(bare_called.as_ref());
+            self.record_parallel(callee, args, recv, bare_values, expression);
+            let at = args.iter().map(|a| self.body.expr(*a).span).zip(&values);
+            let whole = self.body.expr(expression).span;
+            let given: Vec<(Span, Vec<Origin>)> = recv_and_called
+                .into_iter()
+                .flatten()
+                .map(|v| (whole, v.lenders()))
+                .chain(at.map(|(s, v)| (s, v.lenders())))
+                .collect();
+            self.lenders_read_in_parallel(&given);
         }
         if let Some(value) = &recv {
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
@@ -149,9 +176,9 @@ impl Analysis<'_> {
             }
         }
         let arg_spans: Vec<Span> = args.iter().map(|a| self.body.expr(*a).span).collect();
-        let callers = (recv.as_ref(), called.as_ref());
-        self.freed_through_an_rc(callee, callers, args, &values, expression);
-        self.gives_to_threads(callee, args, recv.as_ref(), &values, expression);
+        let callers = (bare_recv.as_ref(), bare_called.as_ref());
+        self.freed_through_an_rc(callee, callers, args, bare_values, expression);
+        self.gives_to_threads(callee, args, bare_recv.as_ref(), bare_values, expression);
         let boxed = self.regions.is_some() && crate::placement::boxes_argument(self.res, callee);
         for (i, (arg, value)) in args.iter().zip(&values).enumerate() {
             self.read(value, self.body.expr(*arg).span);
@@ -220,13 +247,14 @@ impl Analysis<'_> {
             self.sink(*arg, value, Refusal::Passed(expression));
         }
         if self.homes.is_some() {
-            self.homes_left_by(callee, args, &values, expression);
-            self.homes_call(callee, args, &values, expression);
+            self.homes_left_by(callee, args, bare_values, expression);
+            self.homes_call(callee, args, bare_values, expression);
         }
         if self.regions.is_some() {
-            self.region_clauses(callee, recv.as_ref(), args, &values, expression);
+            self.region_clauses(callee, bare_recv.as_ref(), args, bare_values, expression);
         }
         if let Some(signature) = self.signature(callee, args, expression) {
+            self.guards_handed(&signature.handed, span);
             if !signature.sig.lends.is_empty() {
                 let recv_at = match callee {
                     Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
@@ -234,8 +262,8 @@ impl Analysis<'_> {
                     }
                     _ => None,
                 };
-                let receiver = recv.as_ref().zip(recv_at);
-                self.record_lends(&signature, receiver, args, &values);
+                let receiver = bare_recv.as_ref().zip(recv_at);
+                self.record_lends(&signature, receiver, args, bare_values);
             }
             // A default left out is the callee's own expression, which cannot name the
             // caller's places: it kills nothing here, and its provenance is unknown, which
@@ -273,7 +301,9 @@ impl Analysis<'_> {
                         && holders
                             .iter()
                             .all(|h| self.state.get(h).is_some_and(|v| v.exact && !v.unknown));
-                    result = Value { views, unknown: result.unknown, exact, ..Value::default() };
+                    let lenders = result.lenders();
+                    result = Value { views, unknown: result.unknown, exact, ..Value::default() }
+                        .lent(&lenders);
                 }
             }
             if !signature.sig.lends.is_empty() {
@@ -283,7 +313,15 @@ impl Analysis<'_> {
                     }
                     _ => None,
                 };
-                self.lent_apart(&signature, recv.as_ref(), recv_at, args, &values, &handles, span);
+                self.lent_apart(
+                    &signature,
+                    bare_recv.as_ref(),
+                    recv_at,
+                    args,
+                    bare_values,
+                    &handles,
+                    span,
+                );
             }
             if let Callee::Method { owner, recv: indexed, .. } = callee {
                 let index = self.table.prelude_trait_named("Index") == Some(*owner)
@@ -302,7 +340,7 @@ impl Analysis<'_> {
                 if index && !own {
                     if let Some(recv) = &recv {
                         let parents =
-                            if recv.places.is_empty() { &recv.views } else { &recv.places };
+                            if recv.places.is_empty() { &recv.pointed() } else { &recv.places };
                         // `xs[1]` on a `List` is this call; its argument may say which element.
                         let element = args
                             .first()
@@ -332,8 +370,10 @@ impl Analysis<'_> {
                         }
                         // Never fewer views than the call said: a result no parent covers
                         // keeps the ones it has, where `index` put it (T-0275).
-                        if !elements.is_empty() || result.views.is_empty() {
+                        if !elements.is_empty() || result.points_nowhere() {
+                            let lenders = result.lenders();
                             result.views = elements;
+                            result = result.lent(&lenders);
                         }
                     }
                 }
@@ -353,17 +393,28 @@ impl Analysis<'_> {
                     owner: None,
                     which: Which::Plain,
                     known: crate::ties::Known::default(),
+                    handed: Vec::new(),
                 };
                 // The type's `lends` is the call's, as a named function's is (§22.12).
                 if !signature.sig.lends.is_empty() {
-                    self.record_lends(&signature, None, args, &values);
+                    self.record_lends(&signature, None, args, bare_values);
                 }
                 self.hold_sent(&signature, None, &values, span);
                 let handles = self.handles_of(callee, args);
                 let opened = self.opened(&handles, callee, args);
-                let result = self.invoke(&signature, None, &values, &arg_spans, &opened, span);
+                let mut result = self.invoke(&signature, None, &values, &arg_spans, &opened, span);
+                // A closure that returns a view and takes nothing it could be in hands out what
+                // it captured (spec §7.8), and what that was got from.
+                let given = called.as_ref().map(Value::held_views).unwrap_or_default();
+                if self.is_view(&signature.sig.ret)
+                    && result.points_nowhere()
+                    && given.iter().any(|o| !o.lender)
+                {
+                    let views = given.iter().map(Origin::broadened).collect();
+                    result = Value { views, ..Value::default() };
+                }
                 if !signature.sig.lends.is_empty() {
-                    self.lent_apart(&signature, None, None, args, &values, &handles, span);
+                    self.lent_apart(&signature, None, None, args, bare_values, &handles, span);
                 }
                 return result;
             }
@@ -410,6 +461,7 @@ impl Analysis<'_> {
             owner: None,
             which: Which::Plain,
             known: crate::ties::Known::default(),
+            handed: Vec::new(),
         }))
     }
 
@@ -469,7 +521,7 @@ impl Analysis<'_> {
         for i in sliced_args(self.body, callee, args, expression, self.table, self.res) {
             // One made here holds what its elements view, `[s.as_str()]`, and is itself viewed.
             let made = self.body.made.iter().any(|(e, _)| *e == args[i]);
-            if let Some(value) = values.get_mut(i).filter(|v| made || v.views.is_empty()) {
+            if let Some(value) = values.get_mut(i).filter(|v| made || v.points_nowhere()) {
                 for at in value.places.clone() {
                     if !value.views.contains(&at) {
                         value.views.push(at);
@@ -522,13 +574,13 @@ impl Analysis<'_> {
         let scope = signature.scope(self.table, self.res);
         let origins = |value: &Value, reference: bool| {
             if reference {
-                value.views.clone()
+                value.pointed()
             } else {
                 value.places.clone()
             }
         };
         let receiver = recv
-            .map(|r| if r.places.is_empty() { r.views.clone() } else { r.places.clone() })
+            .map(|r| if r.places.is_empty() { r.pointed() } else { r.places.clone() })
             .unwrap_or_default();
         // A view taken by value is bound by what it views, as a reference is by what it
         // refers to (D-0093).
@@ -568,7 +620,7 @@ impl Analysis<'_> {
                     // A kill through a temporary, `make().push(x)`: nothing this body can
                     // still use is in it, since a view of a temporary cannot be kept (DZ0407).
                     let temporary = |v: Option<&Value>| {
-                        v.is_some_and(|v| v.places.is_empty() && v.views.is_empty() && !v.unknown)
+                        v.is_some_and(|v| v.places.is_empty() && v.points_nowhere() && !v.unknown)
                     };
                     let unbound_are_temporaries = (bindings.receiver.is_some()
                         || signature.sig.takes_self.is_none()
@@ -584,7 +636,7 @@ impl Analysis<'_> {
                     let raw = signature.sig.params.iter().enumerate().any(|(i, p)| {
                         matches!(p.ty, Ty::Ptr { .. })
                             && bindings.params.get(i).is_some_and(Option::is_none)
-                            && args.get(i).is_some_and(|v| v.views.is_empty() && v.unknown)
+                            && args.get(i).is_some_and(|v| v.points_nowhere() && v.unknown)
                     });
                     if effects.incomplete && !unbound_are_temporaries {
                         self.incomplete(
@@ -757,6 +809,7 @@ impl Analysis<'_> {
                                         payload: None,
                                         dead: None,
                                         unsaid: None,
+                                        lender: false,
                                     };
                                     if !value.views.contains(&inside) {
                                         value.views.push(inside);
@@ -801,6 +854,7 @@ impl Analysis<'_> {
                                     payload,
                                     dead: None,
                                     unsaid,
+                                    lender: false,
                                 };
                                 if !value.views.contains(&origin) {
                                     value.views.push(origin);
@@ -1001,6 +1055,8 @@ impl Analysis<'_> {
                 }
             }
         }
+        // Before the kills below, which may end one.
+        let lenders = self.lenders_of_result(signature, &scope, (recv, &receiver), (args, &params));
         // What the call binds is spelt in the callee's frame, or in that of the type whose
         // method produced it (`List::index`'s `self@items` bound to `w.b`), so each place is
         // made canonical in this one before it meets this body's own: a tie standing for
@@ -1076,6 +1132,27 @@ impl Analysis<'_> {
             } else if reaches(&receiver) || through_handle(&handles.receiver) {
                 reaching.push(("self".into(), None));
             }
+            // One got from a view struct whose `drop` this call may run: the callee, which takes
+            // its parameters as separate, would use it after (D-0226).
+            let lent = recv.into_iter().zip([None]).chain(args.iter().zip((0..).map(Some)));
+            for (value, i) in lent {
+                let at = i.and_then(|i: usize| arg_spans.get(i).copied()).unwrap_or(span);
+                for origin in value.lenders() {
+                    let ended = origin.ended_by(&kill, Reach::Owned)
+                        || origin.ended_by(&canonical, Reach::Owned);
+                    if ended && origin.dead.is_none() && self.reported.insert(span) {
+                        self.result.invalid_uses.push(InvalidUse {
+                            span: at,
+                            tie: origin.tie.clone(),
+                            next_pass: false,
+                            by_drop: false,
+                            unsaid: None,
+                            guard: true,
+                            killed: BodyKill { place: kill.clone(), span, kind: KillKind::Call },
+                        });
+                    }
+                }
+            }
             if !receiver_owns_kill {
                 for origin in &receiver {
                     let ended = origin.ended_by(&kill, Reach::Owned)
@@ -1087,6 +1164,7 @@ impl Analysis<'_> {
                             next_pass: false,
                             by_drop: false,
                             unsaid: None,
+                            guard: false,
                             killed: BodyKill { place: kill.clone(), span, kind: KillKind::Call },
                         });
                     }
@@ -1120,6 +1198,7 @@ impl Analysis<'_> {
                                 next_pass: false,
                                 by_drop: false,
                                 unsaid: None,
+                                guard: false,
                                 killed: BodyKill {
                                     place: kill.clone(),
                                     span,
@@ -1232,7 +1311,7 @@ impl Analysis<'_> {
             }
         }
         self.foreign = outer_foreign;
-        value
+        value.lent(&lenders)
     }
 
     /// The parameters of a constructor whose declared type names a type parameter this call

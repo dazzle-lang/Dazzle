@@ -767,13 +767,14 @@ impl Analysis<'_> {
             for o in value.held_views() {
                 let kept = if inside { self.kept_in(&o) } else { None };
                 for o in kept.unwrap_or_else(|| vec![o]) {
-                    let o = Origin { broad: true, ..o };
+                    let o = o.broadened();
                     if !sent.contains(&o) {
                         sent.push(o);
                     }
                 }
             }
-            let lost = value.unknown || (sent.is_empty() && !value.exact);
+            let nowhere = sent.iter().all(|o| o.lender);
+            let lost = value.unknown || (nowhere && !value.exact);
             for h in self.kept_by(to) {
                 if lost {
                     self.not_exact(h);

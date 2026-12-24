@@ -147,7 +147,7 @@ impl Analysis<'_> {
     /// A reference to the payload of the union or optional `subject` denotes.
     pub(super) fn payload_ref(&self, subject: ExprId, value: &Value) -> Value {
         let views = self.targets(subject, value).iter().map(Origin::payload).collect();
-        Value { views, unknown: value.unknown, ..Value::default() }
+        Value { views, unknown: value.unknown, ..Value::default() }.lent(&value.lenders())
     }
 
     /// The payload of an optional, taken out by value. An optional carries the views of
@@ -161,7 +161,7 @@ impl Analysis<'_> {
             if self.holds_views(inner)
                 && !matches!(**inner, Ty::Ref { .. })
                 && !value.exact
-                && value.views.is_empty()
+                && value.points_nowhere()
                 && value.parts.is_empty()
             {
                 self.unchecked(span, "optional view provenance is not modeled yet");

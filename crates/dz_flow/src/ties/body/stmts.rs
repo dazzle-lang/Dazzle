@@ -75,6 +75,13 @@ impl Analysis<'_> {
         }
         let depth = self.scopes.len();
         self.guard_watch.retain(|w| w.depth < depth);
+        self.leave_scope(self.body.block(block).span, &mut value);
+        value
+    }
+
+    /// The scope walked last ends at `span`: its locals drop and its defers run, the last
+    /// declared first, and the views `value` hands on into any of them are dead.
+    pub(super) fn leave_scope(&mut self, span: Span, value: &mut Value) {
         let exits = self.scopes.pop().unwrap();
         for exit in exits.into_iter().rev() {
             match exit {
@@ -82,8 +89,8 @@ impl Analysis<'_> {
                 // declared inside a nested block and referenced by a binding outside it.
                 Exit::Drop(local) => {
                     self.drop_reads(local, self.body.local(local).span);
-                    self.local_dropped(local, self.body.block(block).span, &mut value);
-                    self.kill(Place::local(local), self.body.block(block).span, KillKind::Drop);
+                    self.local_dropped(local, span, value);
+                    self.kill(Place::local(local), span, KillKind::Drop);
                     self.state.remove(&local);
                     // The block's value is copied or moved out before its locals drop, so a
                     // local it was read from is not where it lives: `{ let q = 4  q }` is a
@@ -96,7 +103,7 @@ impl Analysis<'_> {
                         {
                             origin.dead = Some(BodyKill {
                                 place: Place::local(local),
-                                span: self.body.block(block).span,
+                                span,
                                 kind: KillKind::Drop,
                             });
                         }
@@ -111,7 +118,6 @@ impl Analysis<'_> {
                 }
             }
         }
-        value
     }
 
     /// A deferred statement, run as its block ends, in a scope of its own: a temporary it
@@ -188,11 +194,11 @@ impl Analysis<'_> {
                 let known = !value.parts.is_empty();
                 // A tuple a call returns is in the call's tie as a whole (§6.7), so each
                 // part that can hold a view may point anywhere the whole does.
-                let whole = !known && !value.unknown && !value.views.is_empty();
+                let whole = !known && !value.unknown && !value.points_nowhere();
                 // One that holds exactly no view, as a call given only literals returns, is a
                 // whole that points at nothing that dies, and so is each part (T-0531). An
                 // empty value the walk lost track of is not `exact`, and is unknown (T-0275).
-                let nothing = !known && !value.unknown && value.views.is_empty() && value.exact;
+                let nothing = !known && !value.unknown && value.points_nowhere() && value.exact;
                 if !known
                     && !whole
                     && !nothing
@@ -299,7 +305,7 @@ impl Analysis<'_> {
                     {
                         // A tied pointer field now names other memory. Only a tied one
                         // has views; an untied one stays unchecked (§6.7).
-                        for origin in &destination.views {
+                        for origin in &destination.pointed() {
                             self.kill(origin.target.clone(), node.span, KillKind::Assign);
                         }
                     } else if moves_memory(written, self.table) {
@@ -342,6 +348,12 @@ impl Analysis<'_> {
                 // The regions, or the homes, of what the loop takes its elements out of: each
                 // is where the array was (T-1068).
                 let mut taken = Vec::new();
+                // The guards its elements are got from, the loop's own iterator among them.
+                let mut lenders;
+                let one = match bindings.as_slice() {
+                    [Some(l)] => Some(&self.body.local(*l).ty),
+                    _ => None,
+                };
                 let (element, iterator) = match walked {
                     Some(container) => {
                         let mut value = self.expr(container);
@@ -353,6 +365,7 @@ impl Analysis<'_> {
                             self.writes_end(w, self.body.expr(subject).span, &mut value);
                         }
                         let element = self.iterated_origins(container, &value, span);
+                        lenders = self.lenders_of_elements(container, &value, one);
                         // Whether or not it holds a view: a `List<String>` holds none, and
                         // still frees its elements when dropped.
                         temporary = element.is_empty()
@@ -362,6 +375,9 @@ impl Analysis<'_> {
                         let mut own = Value::default();
                         self.made_here(subject, &mut own);
                         let mut element = element;
+                        if self.reaches_guard(self.body.ty(subject)) {
+                            lenders.extend(own.places.iter().map(|o| self.lender(o, true)));
+                        }
                         element.extend(own.places);
                         let iterator = Value { views: element.clone(), ..Value::default() };
                         (element, iterator)
@@ -371,6 +387,7 @@ impl Analysis<'_> {
                         let value = self.expr(subject);
                         self.own_block = outer;
                         taken = value.all_owned();
+                        lenders = self.lenders_of_elements(subject, &value, one);
                         // `for &mut h in rows` over an array lends its own elements, which
                         // are written there, not what they view.
                         let lent = matches!(self.body.ty(subject), Ty::Array { .. })
@@ -397,9 +414,11 @@ impl Analysis<'_> {
                             Some(viewed) => {
                                 followed = true;
                                 // Over static text alone: its elements hold nothing that dies.
-                                static_subject = viewed.is_empty();
+                                static_subject = viewed.iter().all(|o| o.lender);
+                                lenders.extend(viewed.iter().filter(|o| o.lender).cloned());
                                 let element: Vec<Origin> = viewed
                                     .iter()
+                                    .filter(|o| !o.lender)
                                     .map(|o| {
                                         if o.anywhere() {
                                             o.clone()
@@ -416,6 +435,7 @@ impl Analysis<'_> {
                                                 payload: None,
                                                 dead: o.dead.clone(),
                                                 unsaid: None,
+                                                lender: false,
                                             }
                                         }
                                     })
@@ -440,6 +460,7 @@ impl Analysis<'_> {
                                     && matches!(self.body.ty(subject), Ty::Array { .. })
                                 {
                                     element = value.held_views();
+                                    element.retain(|o| !o.lender);
                                 }
                                 // An iterator over a temporary that owns its memory,
                                 // `format!(…).split_whitespace()`, or a temporary iterator that
@@ -463,6 +484,7 @@ impl Analysis<'_> {
                         }
                     }
                 };
+                let iterator = iterator.lent(&lenders);
                 let fresh = bindings
                     .iter()
                     .copied()
@@ -498,6 +520,9 @@ impl Analysis<'_> {
                             } else {
                                 Value::default()
                             };
+                        if crate::ties::points(ty) || self.holds_views(ty) {
+                            value = value.lent(&lenders);
+                        }
                         if crate::storing::owns(self.table, ty) {
                             value.owned = taken.clone();
                         }
@@ -505,10 +530,13 @@ impl Analysis<'_> {
                     })
                     .collect::<Vec<_>>();
                 // Each ends with the pass, but for one that stands for the temporary: what is in it
-                // lasts as long as the loop.
+                // lasts as long as the loop. One taken by value whose `drop` gives something back
+                // is dropped with the pass, wherever it came from (D-0226).
                 let stands = |l: &LocalId| {
                     let ty = &self.body.local(*l).ty;
-                    temporary && (crate::ties::points(ty) || self.holds_views(ty))
+                    let kept = crate::ties::points(ty)
+                        || self.holds_views(ty) && !self.gives_back(ty);
+                    temporary && kept
                 };
                 let ended = bindings.iter().copied().flatten().filter(|l| !stands(l)).collect();
                 self.bound_in.insert(body, ended);

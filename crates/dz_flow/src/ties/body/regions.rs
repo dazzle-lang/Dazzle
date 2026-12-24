@@ -605,7 +605,7 @@ impl Analysis<'_> {
             out.extend(self.state.keys().filter(|l| !out.contains(l)).collect::<Vec<_>>());
             return out;
         }
-        for o in value.origins() {
+        for o in value.origins().into_iter().filter(|o| !o.lender) {
             let t = o.target.local;
             if static_of(t).is_none() && !out.contains(&t) {
                 out.push(t);
@@ -754,6 +754,22 @@ impl Analysis<'_> {
         let Some(me) = self.self_local() else { return };
         let inputs: Vec<LocalId> = self.body.params.iter().copied().filter(|p| *p != me).collect();
         for origin in &value.views {
+            // The guard it was got from ends with the constructor, and its field with it.
+            if origin.lender {
+                if self.dies_here(&origin.target) && self.reported.insert(span) {
+                    let place = origin.target.clone();
+                    self.result.invalid_uses.push(InvalidUse {
+                        span,
+                        tie: origin.tie.clone(),
+                        next_pass: false,
+                        by_drop: false,
+                        unsaid: None,
+                        guard: true,
+                        killed: BodyKill { place, span, kind: KillKind::Drop },
+                    });
+                }
+                continue;
+            }
             let Some(param) = inputs.iter().position(|l| *l == origin.target.local) else {
                 continue;
             };
@@ -871,7 +887,7 @@ impl Analysis<'_> {
             v.is_some_and(|v| v.exact && !v.unknown && v.held_views().is_empty())
         };
         let bound = |v: Option<&Value>| {
-            v.is_some_and(|v| !v.unknown && !(v.places.is_empty() && v.views.is_empty()))
+            v.is_some_and(|v| !v.unknown && !(v.places.is_empty() && v.points_nowhere()))
         };
         let mut any_bound = false;
         for root in result_roots(signature, scope) {

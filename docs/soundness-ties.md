@@ -304,6 +304,25 @@ any path since the view was made has been applied to them:
 - **A drop reads views.** A value whose `drop` may read its views uses them where it is
   dropped or overwritten, so a view struct with a `drop` outliving what it views is
   `DZ0413`.
+- **A drop takes back what was lent** (D-0226, T-1119). The theorem above is about memory, and a
+  guard's promise is about a right: the texture's bytes are still there once it is unlocked. So a
+  value got from a view struct with a `drop` carries that struct's place among its origins, as a
+  *lender* (`ties/body/guards.rs`), and a move, a drop or a write of the place ends the value.
+  Four things make the set of lenders a may-set too:
+  - *Where one is made.* A view leaves such a struct in three ways: a field read, a call lent it,
+    and a loop over it. Each adds the struct's place. A call adds every one met on the way from
+    an input to where its `in` says the result is, and every one held in what is there. An input
+    the result is not `in` adds none, which rests on the callee: its body is held to its `in`.
+  - *Where one is lost.* Nowhere but at a type that can hold no view. A lender is kept among the
+    value's views, so it goes wherever they do: into a list, a closure, an optional, by `sends`.
+    A value that lists only lenders is still one the walk lost (`Value::points_nowhere`).
+  - *Which types count.* A `view T` and a trait's value may be one. The exception is a `T` taken
+    by value that the result is `in` (`guards::handed_on`): the body takes it that it is none, and
+    every place that gives the function its `T`, a call or its name as a value, is held to that by
+    the same signature, `T`s given on by another generic body included. A `&Base` may be of a struct with a `drop` the
+    base has not, so the type at the place counts beside the expression's.
+  - *Which one it is.* An element may change places with no kill (`swap` kills nothing, T-0456),
+    so one in a list, an array or behind an index is the whole list, ended by any of them ending.
 
 **Putting it together.** Suppose a view `v` is used at a point where its memory has died.
 By Lemma 0, some event `e` at a place covering `v`'s tie caused it. Either `e` is in the

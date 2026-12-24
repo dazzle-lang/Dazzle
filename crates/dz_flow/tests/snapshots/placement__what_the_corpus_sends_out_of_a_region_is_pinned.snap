@@ -855,8 +855,6 @@ tests/run/threads
   src/main.dz:111:42 String  heap: passed to `spawn`
 tests/run/trait_generic_methods
   src/main.dz:98:16 String  heap: passed to `loud.write`
-tests/run/trait_lent
-  src/main.dz:73:28 Box<Derived>  heap: kept as `Box<Base>`
 tests/run/transfers
   src/main.dz:33:16 String::from  heap: handed on by `store.names.append` from `names` (line 34)
   src/main.dz:43:20 String::from  heap: moved on, once taken out of `inner` (line 44)
@@ -932,4 +930,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-326 programs, 47 importing C++ or fetching with git left out
+313 programs, 47 importing C++ or fetching with git left out

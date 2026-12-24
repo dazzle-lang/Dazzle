@@ -1,0 +1,9 @@
+[module]
+name    = "guard_lends"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

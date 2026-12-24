@@ -23,6 +23,7 @@ impl Analysis<'_> {
     /// `HashMap::copy` and the member-wise copies as it trusts std's clauses (§6.7). A copy
     /// that is a proposed site carries its own region (T-0140).
     pub(super) fn passed(&mut self, e: ExprId, value: Value) -> Value {
+        let value = self.only_views_are_lent(e, value);
         if self.regions.is_some() && self.is_copy(e) {
             self.region_site(e, value.without_owned())
         } else if self.homes.is_some() && self.is_copy(e) {
@@ -101,7 +102,7 @@ impl Analysis<'_> {
                 } else if matches!(node.ty, Ty::Ref { .. })
                     || self.body.local(local).name == "self"
                 {
-                    value.places = value.views.clone();
+                    value.places = value.pointed();
                 } else {
                     value.places = vec![Origin::at(Place::local(local))];
                 }
@@ -129,6 +130,7 @@ impl Analysis<'_> {
                     true => value.held_views(),
                     false => Vec::new(),
                 };
+                let lenders = value.lenders();
                 let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
                     value.views
                 } else if !mutable
@@ -157,7 +159,7 @@ impl Analysis<'_> {
                 // (spec §6.5, §12.9).
                 let exact =
                     views.is_empty() && !value.unknown && (value.exact || self.in_object(place));
-                Value { views, unknown: value.unknown, exact, ..Value::default() }
+                Value { views, unknown: value.unknown, exact, ..Value::default() }.lent(&lenders)
             }
             hir::ExprKind::Deref(inner) => {
                 let value = self.expr(inner);
@@ -171,6 +173,7 @@ impl Analysis<'_> {
                     let holders: Vec<LocalId> = value
                         .views
                         .iter()
+                        .filter(|o| !o.lender)
                         .map(|o| o.target.local)
                         .filter(|l| self.is_view_holder(*l))
                         .collect();
@@ -194,7 +197,9 @@ impl Analysis<'_> {
                         }
                     }
                 }
-                Value { places: value.views, views, unknown: value.unknown, ..Value::default() }
+                let lenders = value.lenders();
+                let places = value.pointed();
+                Value { places, views, unknown: value.unknown, ..Value::default() }.lent(&lenders)
             }
             hir::ExprKind::Field { base, index } => self.field(base, index),
             hir::ExprKind::TupleIndex { .. } => {
@@ -206,8 +211,8 @@ impl Analysis<'_> {
                 let value = self.expr(base);
                 let at = self.expr(index);
                 self.sink(index, &at, Refusal::Unfollowed("used as an index"));
-                let places = if matches!(self.body.expr(index).kind, hir::ExprKind::FieldIndex(_))
-                {
+                let of_fields = matches!(self.body.expr(index).kind, hir::ExprKind::FieldIndex(_));
+                let places = if of_fields {
                     let part = Step::Part(crate::ties::Index::Walked);
                     let whole = self.targets(base, &value);
                     whole.iter().map(|o| self.canonical(o.field(part.clone()))).collect()
@@ -224,6 +229,11 @@ impl Analysis<'_> {
                 }
                 // An array made where it is indexed, `[s.as_str(), "c"][0]`, is in no place, and
                 // the element points where the array's do all the same.
+                let lenders = if of_fields {
+                    self.lenders_of_field(base, &value, &node.ty)
+                } else {
+                    self.lenders_of_elements(base, &value, Some(&node.ty))
+                };
                 if places.is_empty() && matches!(self.body.ty(base), Ty::Array { .. }) {
                     views = value.held_views();
                 }
@@ -232,7 +242,7 @@ impl Analysis<'_> {
                 {
                     views.clear();
                 }
-                Value { places, views, unknown: value.unknown, ..Value::default() }
+                Value { places, views, unknown: value.unknown, ..Value::default() }.lent(&lenders)
             }
             hir::ExprKind::SliceRange { base, start, end } => {
                 let value = self.expr(base);
@@ -243,6 +253,7 @@ impl Analysis<'_> {
                 views.extend(self.temporary_holding(id, &value.held_views()));
                 let exact = views.is_empty() && !value.unknown && self.in_object(base);
                 Value { views, unknown: value.unknown, exact, ..Value::default() }
+                    .lent(&value.lenders())
             }
             hir::ExprKind::DataPtr(base) => {
                 let value = self.expr(base);
@@ -251,6 +262,7 @@ impl Analysis<'_> {
                     unknown: value.unknown,
                     ..Value::default()
                 }
+                .lent(&value.lenders())
             }
             hir::ExprKind::Len(base) => {
                 self.expr(base);
@@ -325,8 +337,12 @@ impl Analysis<'_> {
                 self.branches(&[Some(then), else_branch])
             }
             hir::ExprKind::IfLet { binding, operand, then, else_branch } => {
+                // A C block of its own: what it binds by value ends with it, and so does a guard
+                // its operand made (D-0226).
+                self.scopes.push(Vec::new());
                 let value = self.expr(operand);
                 if !self.live {
+                    self.scopes.pop();
                     return Value::default();
                 }
                 // The same conversion as `or`, in every binding form: `&v` and `&mut v` refer
@@ -353,7 +369,8 @@ impl Analysis<'_> {
                 let bound = self.passed(operand, bound);
                 self.bind(binding, bound);
                 self.bound_in.insert(then, vec![binding]);
-                let value = self.branches(&[Some(then), else_branch]);
+                let mut value = self.branches(&[Some(then), else_branch]);
+                self.leave_scope(node.span, &mut value);
                 // A guarded `if let` is a C++ block of its own, so its guard, and the
                 // reference it keeps valid, end with it (T-0002).
                 self.guard_watch.retain(|w| w.guard != operand);
@@ -456,6 +473,7 @@ impl Analysis<'_> {
                 if let Some(returned_id) = value {
                     let returned_ty = self.body.ty(returned_id).clone();
                     let value = self.expr(returned_id);
+                    let value = self.only_views_are_lent(returned_id, value);
                     // `return x` moves a local, copyable or not, so a local returned is
                     // never a copy here, but for one returned as `x.clone()` (T-0895).
                     let moved = !self.body.is_clone(returned_id)
@@ -479,6 +497,30 @@ impl Analysis<'_> {
                     // Scope-exit kills are applied below; returning a view of a local
                     // must be diagnosed before that local disappears from the state.
                     for origin in &returned {
+                        // What gives the right back dies here, whatever the view points at.
+                        if origin.lender {
+                            // Gone already, and said of the part of the result that is it.
+                            let said = origin.dead.is_some()
+                                && self.reported.iter().any(|s| {
+                                    node.span.start <= s.start && s.end <= node.span.end
+                                });
+                            if !said
+                                && self.dies_here(&origin.target)
+                                && self.reported.insert(node.span)
+                            {
+                                let place = origin.target.clone();
+                                self.result.invalid_uses.push(InvalidUse {
+                                    span: node.span,
+                                    tie: origin.tie.clone(),
+                                    next_pass: false,
+                                    by_drop: false,
+                                    unsaid: None,
+                                    guard: true,
+                                    killed: BodyKill { place, span: node.span, kind: KillKind::Drop },
+                                });
+                            }
+                            continue;
+                        }
                         // A static outlives every call; a view of one is checked against
                         // the result's `in` below, as any other (spec §6.7).
                         if crate::ties::static_of(origin.target.local).is_some() {
@@ -502,6 +544,7 @@ impl Analysis<'_> {
                                     next_pass: false,
                                     by_drop: false,
                                     unsaid: None,
+                                    guard: false,
                                     killed,
                                 });
                             }
@@ -556,7 +599,7 @@ impl Analysis<'_> {
                                 // Spelt as the ties that name them, as the signature's
                                 // `in` is: `self.m_books[*]` is `self[*]` (§6.7).
                                 let views: Vec<Origin> =
-                                    value.views.iter().map(|o| self.canonical(o.clone())).collect();
+                                    value.pointed().into_iter().map(|o| self.canonical(o)).collect();
                                 // Each view held to its own bytes must fit them itself: the
                                 // element a short string's text is in does not excuse the text.
                                 // But an element itself, read through a call, is at once at the
@@ -627,7 +670,7 @@ impl Analysis<'_> {
                                     self.unsafe_depth -= u32::from(vouched);
                                 }
                             }
-                            ReturnTie::Unknown if !returned.is_empty() => self.unchecked(
+                            ReturnTie::Unknown if returned.iter().any(|o| !o.lender) => self.unchecked(
                                 node.span,
                                 "the returned view has no unambiguous declared tie",
                             ),
@@ -691,12 +734,18 @@ impl Analysis<'_> {
                 }
                 self.sink(init_expr, &init, Refusal::Unfollowed("held by a guard"));
                 self.bind(guard, init.without_owned());
+                // A guard of the program's own with a `drop`: what it lends ends with its block.
+                if self.gives_back(&self.body.local(guard).ty) {
+                    self.scopes.last_mut().unwrap().push(Exit::Drop(guard));
+                }
                 let mut target = self.expr(value);
+                let lenders = target.lenders();
                 if let Some(views) = handle {
                     // A `Box`'s value is in the box (D-0094 point 3): writing, emptying or
                     // moving the box ends it, as assigning a `String` ends its text.
                     target.views = views;
                     target.unknown = false;
+                    target = target.lent(&lenders);
                 } else if let Some(root) = self.shared_root(guard) {
                     // Any two `Rc<T>`s may share one value, so every one's is one place: the
                     // value, `@value`, kept by its allocation, as a `Box`'s is (D-0094 point
@@ -718,6 +767,10 @@ impl Analysis<'_> {
                     let births_known = self.births().is_some();
                     let mut views = Vec::new();
                     for origin in std::mem::take(&mut target.views) {
+                        if origin.lender {
+                            views.push(origin);
+                            continue;
+                        }
                         if origin.target.local == guard && origin.anywhere() {
                             let at = Place::local(root);
                             for step in &value_steps {
@@ -835,10 +888,9 @@ impl Analysis<'_> {
             | hir::ExprKind::UnionVariant { payload: fields, .. } => {
                 // The struct holds what is moved into it, region and all, and the views in
                 // it: `Pair{ a: &b, b: &c }` is in `b` and `c`.
-                let mut parts = Vec::new();
-                for e in fields.into_iter().flatten() {
-                    let value = self.expr(e);
-                    parts.push((e, value));
+                let parts = self.parts_in_turn(fields.into_iter().flatten().collect());
+                if !self.live {
+                    return Value::default();
                 }
                 // A literal whose omitted fields' defaults allocate is a site of its own,
                 // as a call is: the defaults are built in its placement (T-0398).
@@ -876,7 +928,9 @@ impl Analysis<'_> {
                         self.given(&target, At::Capture(i), &v.held_views(), node.span);
                     }
                 }
-                self.closure_envs.insert(id, values.clone());
+                let captured = values.iter().map(|(e, v)| (*e, v.clone().without_lenders()));
+                let captured = captured.collect();
+                self.closure_envs.insert(id, captured);
                 let captures: Vec<ExprId> = values.iter().map(|(e, _)| *e).collect();
                 let mut value = self.aggregate(&node.ty, values, node.span);
                 value.views.extend(self.captures_of(id, &captures));
@@ -885,10 +939,9 @@ impl Analysis<'_> {
             hir::ExprKind::ArrayLit(parts) => {
                 // An array is in every view its elements hold, taken as one: a kill of what
                 // any element views ends the whole array.
-                let mut values = Vec::new();
-                for e in parts {
-                    let value = self.expr(e);
-                    values.push((e, value));
+                let values = self.parts_in_turn(parts);
+                if !self.live {
+                    return Value::default();
                 }
                 self.aggregate(&node.ty, values, node.span)
             }
@@ -916,11 +969,13 @@ impl Analysis<'_> {
             // literal (spec §13.6).
             | hir::ExprKind::Fields { .. }
             | hir::ExprKind::FieldIndex(_)
-            | hir::ExprKind::FieldName(_)
+            | hir::ExprKind::FieldName(_) => Value { exact: true, ..Value::default() },
             // A function or method named as a value captures nothing, so it views nothing:
             // `xs.filter(standing)`'s result is in `xs` alone (spec §7.8, T-0448).
-            | hir::ExprKind::FnItem { .. }
-            | hir::ExprKind::MethodItem { .. } => Value { exact: true, ..Value::default() },
+            hir::ExprKind::FnItem { .. } | hir::ExprKind::MethodItem { .. } => {
+                self.guards_handed(&guards::handed_by_item(&node.kind, self.table), node.span);
+                Value { exact: true, ..Value::default() }
+            }
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args } => {
                 // `error(…)` fails with the `Error` the checker built: its value is that
                 // error's, which the `return` it is in hands to the caller (T-0617).
@@ -1015,7 +1070,7 @@ impl Analysis<'_> {
         }
         // A place expression of reference type denotes the pointee as well.
         if matches!(node.ty, Ty::Ref { .. }) && value.places.is_empty() {
-            value.places = value.views.clone();
+            value.places = value.pointed();
         }
         // A tuple whose parts were not followed (a parameter's, a field's) holds views
         // from anywhere, which a merge with one whose parts are known must not lose. One a
@@ -1026,7 +1081,7 @@ impl Analysis<'_> {
         };
         if tuple
             && value.parts.is_empty()
-            && value.views.is_empty()
+            && value.points_nowhere()
             && !value.exact
             && self.holds_views(&node.ty)
         {

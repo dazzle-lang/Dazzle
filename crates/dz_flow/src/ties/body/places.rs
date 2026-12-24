@@ -87,6 +87,7 @@ impl Analysis<'_> {
         // A part copied out, `{ make().ready }`, is where the temporary was, and no view of it.
         let ty = self.body.ty(e);
         let viewing = crate::ties::points(ty) || crate::ties::contains_views(ty, self.table);
+        value = self.only_views_are_lent(e, value);
         if self.live && viewing {
             self.read(&Value { views: value.views.clone(), ..Value::default() }, span);
         }
@@ -141,7 +142,7 @@ impl Analysis<'_> {
         // the memory behind it, never the field holding it.
         let ty = self.body.ty(expression);
         if crate::ties::points(ty) || matches!(ty, Ty::OwnPtr { .. }) {
-            value.views.clone()
+            value.pointed()
         } else {
             value.places.clone()
         }
@@ -180,6 +181,7 @@ impl Analysis<'_> {
         let field_ty = self.table.field_types(*sym, args, std::slice::from_ref(field)).remove(0);
         // A member the tag of a C type says is there is a payload: the tag may change (D-0237).
         let member = self.table.tag_vouches_for(*sym, &field.name);
+        let lenders = self.lenders_of_field(base, &value, &field_ty);
         let places = self
             .targets(base, &value)
             .iter()
@@ -214,6 +216,7 @@ impl Analysis<'_> {
                             payload: None,
                             dead: o.dead.clone(),
                             unsaid: None,
+                            lender: false,
                         }
                     })
                     .collect();
@@ -241,7 +244,7 @@ impl Analysis<'_> {
         let raw = matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. });
         if places.is_empty() && views.is_empty() && !raw && self.holds_views(&field_ty) {
             views = value.held_views();
-            unknown = value.unknown || views.is_empty();
+            unknown = value.unknown || value.points_nowhere();
         }
         let places = places.into_iter().map(|o| self.canonical(o)).collect();
         let views = views.into_iter().map(|o| self.canonical(o)).collect();
@@ -262,6 +265,7 @@ impl Analysis<'_> {
             owned: value.owned,
             exact,
         }
+        .lent(&lenders)
     }
 
     /// The views held at `base`, whose value is `value`, where each place it may be is in a
@@ -324,7 +328,7 @@ impl Analysis<'_> {
             }
             if frame.subject_root != Some(local) && static_of(local).is_none() {
                 let mut reach = vec![Origin::at(Place::local(local))];
-                reach.extend(value.views.iter().cloned());
+                reach.extend(value.pointed());
                 frame.reads.push((local, reach, span));
             }
         }
@@ -350,7 +354,7 @@ impl Analysis<'_> {
         let carries = crate::ties::points(&ty) || self.holds_views(&ty);
         let mut part = if by_value && (!value.parts.is_empty() || !carries) {
             value.part(index)
-        } else if by_value && !value.unknown && !value.views.is_empty() {
+        } else if by_value && !value.unknown && !value.points_nowhere() {
             // A tuple a call returned is in the call's tie as a whole (§6.7).
             Value { views: value.views.clone(), ..Value::default() }
         } else if by_value && value.exact && !value.unknown {
@@ -383,6 +387,8 @@ impl Analysis<'_> {
                 part.owned.push(*site);
             }
         }
-        part
+        // The tuple itself may be a part of something a guard lent.
+        let whole: Vec<Origin> = value.views.iter().filter(|o| o.lender).cloned().collect();
+        part.lent(&whole)
     }
 }

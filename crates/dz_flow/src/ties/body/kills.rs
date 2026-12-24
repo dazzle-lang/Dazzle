@@ -37,7 +37,10 @@ impl Analysis<'_> {
         if self.reported.contains(&span) {
             return;
         }
-        if let Some(origin) = value.origins().into_iter().find(|o| o.dead.is_some()) {
+        let dead = |lender: bool| {
+            value.origins().into_iter().find(|o| o.dead.is_some() && o.lender == lender)
+        };
+        if let Some(origin) = dead(false).or_else(|| dead(true)) {
             // `observe(&c.r)` reads `c` first; the argument around it is the same mistake.
             let killed = origin.dead.as_ref().unwrap();
             // Nor is a second use of what one kill ended: `t` read twice after the push that
@@ -57,6 +60,7 @@ impl Analysis<'_> {
                 next_pass: false,
                 by_drop: false,
                 unsaid: origin.unsaid.map(|i| self.unsaid[i as usize].clone()),
+                guard: origin.lender,
                 killed: origin.dead.clone().unwrap(),
             });
             self.reported.insert(span);

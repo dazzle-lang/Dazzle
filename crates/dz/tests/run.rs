@@ -1023,6 +1023,7 @@ const WARNING_CLEAN: &[&str] = &[
     "field_for_shapes",
     "ref_fields",
     "view_struct_ties",
+    "guard_lends",
     "region_arena",
     "regions",
     "region_skipped_drops",

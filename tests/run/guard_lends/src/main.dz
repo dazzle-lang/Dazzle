@@ -1,0 +1,222 @@
+// What a `view struct` with a `drop` lends, used while it lasts, and what one with no `drop`
+// hands out, which outlives it (spec §6.7, D-0226). What is refused is `tests/flow/guard_lends`.
+
+struct Texture {
+    pub name:  String
+    pub bytes: List<u8>
+
+    pub Texture(called: &str) {
+        name = String::from(called)
+        for i in 1..5 {
+            bytes.push(i as u8)
+        }
+    }
+
+    pub fn lock(&mut self) -> Lock in self.bytes@items {
+        println!("lock {}", name)
+        return Lock{ pixels: &mut bytes[..] }
+    }
+
+    pub fn maybe(&mut self) -> Lock? in self.bytes@items {
+        return self.lock()
+    }
+
+    pub fn rows(&self) -> Rows in self.bytes@items {
+        return Rows{ left: bytes[..], row: 0 }
+    }
+
+    pub fn plain_rows(&self) -> Plain in self.bytes@items {
+        return Plain{ left: bytes[..] }
+    }
+}
+
+view struct Lock {
+    pub pixels: &mut []u8
+    pub used: i32 = 0
+    tie @lent = pixels
+
+    pub fn whole(&mut self) -> &mut []u8 in self {
+        return pixels
+    }
+
+    pub fn use_it(&mut self, n: i32) {
+        used += n
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        println!("unlock, {} {} used {}", pixels[0], pixels[1], used)
+    }
+}
+
+view struct Rows {
+    pub left: &[]u8
+    pub row: usize
+}
+
+impl Iterate for Rows {
+    type Item = &[]u8
+
+    fn valid(&self) -> bool {
+        return row < left.len
+    }
+
+    fn get(&mut self) -> &[]u8 in self@* {
+        return left[row..row + 1]
+    }
+
+    fn advance(&mut self) {
+        row += 1
+    }
+}
+
+impl Drop for Rows {
+    fn drop(&mut self) {
+        println!("rows done")
+    }
+}
+
+// No `drop`: what it hands out is the texture's, and stays when it goes.
+view struct Plain {
+    pub left: &[]u8
+
+    pub fn first(&self) -> &[]u8 in self {
+        return left[..1]
+    }
+}
+
+// Several uses, between calls of the guard's own methods that write its fields.
+fn while_it_lasts(t: &mut Texture) {
+    let mut l = t.lock()
+    let p = l.pixels
+    p[0] = 10
+    l.use_it(2)
+    p[1] = 20
+    let q = l.whole()
+    q[0] += 1
+    l.use_it(q[0] as i32)
+}
+
+// A number read out of it is a number, by `return` or out of a block.
+fn a_number(t: &mut Texture) -> u8 {
+    let l = t.lock()
+    return l.pixels[0]
+}
+
+fn from_a_block(t: &mut Texture) -> i32 {
+    let n = {
+        let l = t.lock()
+        l.pixels[1] as i32
+    }
+    return n + 1
+}
+
+// Handed on while the caller's guard lasts.
+fn through(l: &mut Lock) -> &mut []u8 in l {
+    let p = l.whole()
+    p[1] = 30
+    return p
+}
+
+fn long(r: &[]u8) -> bool {
+    return r[0] > 3
+}
+
+fn fill(p: &mut []u8, by: u8) {
+    for &mut b in p {
+        b = by
+    }
+}
+
+fn apart(t: &mut Texture, u: &mut Texture) lends (t, u) {
+    let mut l = t.lock()
+    let mut m = u.lock()
+    let p = l.whole()
+    let q = m.whole()
+    parallel {
+        fill(p, 7)
+        fill(q, 8)
+    }
+    l.use_it(1)
+}
+
+// Got from the texture itself, before the guard and beside it.
+fn beside(t: &Texture) -> &[]u8 in t.bytes@items {
+    let p = t.bytes[..]
+    let r = t.rows()
+    let _ = r
+    return p
+}
+
+fn after_a_plain_one(t: &Texture) -> &[]u8 in t.bytes@items {
+    let first = {
+        let v = t.plain_rows()
+        v.first()
+    }
+    return first
+}
+
+// The last thing got from `it`, which is gone by then: fine of an iterator with no `drop`, which
+// is what the `in` asks for.
+fn last_of<view T: Iterate>(it: T) -> T::Item in it@* {
+    let mut found: T::Item? = none
+    for x in it {
+        found = x
+    }
+    return found or panic!("nothing")
+}
+
+fn now<view T: Iterate>(it: &mut T) -> T::Item in it@* {
+    return it.get()
+}
+
+fn main() {
+    let mut a = Texture("a")
+    let mut b = Texture("b")
+    while_it_lasts(&mut a)
+    println!("{}", a_number(&mut a))
+    println!("{}", from_a_block(&mut a))
+    {
+        let mut l = a.lock()
+        println!("{}", through(&mut l)[1])
+    }
+
+    let mut sum = 0 as i32
+    for r in a.rows() {
+        sum += r[0] as i32
+    }
+    println!("{}", sum)
+    for r in Filter<Rows>(b.rows(), long) {
+        println!("{}", r[0])
+    }
+
+    if let mut l = b.maybe() {
+        l.pixels[0] = 5
+        l.use_it(3)
+    }
+
+    // A list of them, each used and written through.
+    {
+        let mut ls = List<Lock>()
+        ls.push(a.lock())
+        ls.push(b.lock())
+        for &mut l in ls {
+            l.pixels[0] += 1
+            l.use_it(1)
+        }
+        let first = &mut ls[0]
+        first.pixels[1] = 40
+        first.use_it(1)
+        ls[1].pixels[1] = 50
+    }
+
+    apart(&mut a, &mut b)
+    println!("{} {}", beside(&a)[0], after_a_plain_one(&b)[0])
+    // Given by reference, a guard outlives the call.
+    println!("{}", last_of(a.bytes.iter()))
+    {
+        let mut rows = b.rows()
+        println!("{}", now(&mut rows)[0])
+    }
+}

@@ -1,0 +1,98 @@
+// Spec §6.5, §6.7 (T-1119): what an `if let` or a `for` takes by value ends with the branch and
+// with the pass, the parts of a literal are held while the next is evaluated, and a closure's
+// result is in what the closure captured. Each was read after it was freed.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Named {
+    pub name: String
+}
+
+fn one() -> Named? {
+    return Named{ name: String("one") }
+}
+
+/// Makes each value as it is asked for.
+struct Names {
+    pub left: i32
+}
+
+impl Iterate for Names {
+    type Item = Named
+
+    fn valid(&self) -> bool {
+        return left > 0
+    }
+
+    fn get(&mut self) -> Named {
+        return Named{ name: String("made") }
+    }
+
+    fn advance(&mut self) {
+        left -= 1
+    }
+}
+
+fn after_the_branch() {
+    let mut s: &str = ""
+    if let n = one() {
+        s = n.name.as_str()
+    }
+    println!("{}", s)
+}
+
+fn in_the_branch() {
+    if let n = one() {
+        let s = n.name.as_str()
+        println!("{}", s)
+    }
+}
+
+fn after_the_pass() {
+    let mut last: &str = ""
+    for n in (Names{ left: 2 }) {
+        last = n.name.as_str()
+    }
+    println!("{}", last)
+}
+
+view struct Two {
+    pub first: &i32
+    pub len:   usize
+}
+
+fn grow(xs: &mut List<i32>) -> usize kills xs@items {
+    xs.push(1)
+    return xs.len()
+}
+
+fn parts_of_a_struct(xs: &mut List<i32>) kills xs@items {
+    let t = Two{ first: &xs[0], len: grow(xs) }
+    println!("{}", t.first)
+}
+
+fn elements_of_an_array(xs: &mut List<i32>) kills xs@items {
+    let a = [&xs[0], &xs[grow(xs) - 1]]
+    println!("{}", a[0])
+}
+
+fn what_a_closure_returned() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let f = fn() -> &[]i32 { return xs[..] }
+    let p = f()
+    xs.push(2)
+    println!("{}", p[0])
+}
+
+fn what_a_closure_returned_in_time() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    {
+        let f = fn() -> &[]i32 { return xs[..] }
+        let p = f()
+        println!("{}", p[0])
+    }
+    xs.push(2)
+}
+
+fn main() {}

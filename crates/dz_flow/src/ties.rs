@@ -1233,6 +1233,13 @@ fn collect_ties(scope: &Scope<'_>, place: &Place, ty: &Ty, out: &mut Vec<Place>,
             }
             Some(dz_check::ItemSig::Struct(s)) => {
                 let types = scope.table.field_types(*sym, args, &s.fields);
+                // Ending a view struct with a `drop` ends what was got from it, wherever that
+                // points (D-0226): written over whole, it is named whole, beside what it owns.
+                let guard = scope.table.is_view_struct(*sym)
+                    && (s.drop.is_some() || scope.table.base_has_drop(*sym));
+                if guard {
+                    out.push(place.clone());
+                }
                 // A `drop` freeing memory behind an untied `own` pointer owns something no
                 // path inside it names, so the value is named whole.
                 if s.drop.is_some()
