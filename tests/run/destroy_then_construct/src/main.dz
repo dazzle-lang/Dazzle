@@ -1,0 +1,96 @@
+// `destroy(at)` and then `construct(at, …)`, `at` a `&mut T`: what was there is dropped, the
+// place is empty for as long as it takes to make the next, and is whole again after (spec §14.3,
+// T-1135). What is refused is `tests/errors/destroy_leaves_nothing.dz`.
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+fn loud(name: &str) -> Loud {
+    println!("  make {}", name)
+    return Loud{ name: String(name) }
+}
+
+// The old one goes first, where `at = loud(…)` makes the new one first.
+fn renew(at: &mut Loud, name: &str) kills at {
+    unsafe {
+        destroy(at)
+        construct(at, loud(name))
+    }
+}
+
+fn after_a_failure(at: &mut Loud, name: &str) -> bool kills at {
+    if name.byte_len == 0 {
+        return false
+    }
+    let mut left = 2
+    unsafe {
+        destroy(at)
+        // A loop between them, and a branch that fills it either way.
+        while left > 0 {
+            left -= 1
+            if left == 0 {
+                break
+            }
+        }
+        if name.byte_len > 3 {
+            construct(at, loud("long"))
+        } else {
+            construct(at, loud(name))
+        }
+    }
+    return true
+}
+
+fn each(all: &mut List<Loud>) kills all {
+    let mut i = 0
+    while i < all.len() {
+        renew(&mut all[i], if i == 0 {
+            "first"
+        } else {
+            "second"
+        })
+        i += 1
+    }
+}
+
+fn anything<T>(at: &mut T, v: T) kills at sends v to at {
+    unsafe {
+        destroy(at)
+        construct(at, v)
+    }
+}
+
+fn number(at: &mut i32) {
+    unsafe {
+        destroy(at)
+        construct(at, 7)
+    }
+}
+
+fn main() {
+    let mut a = loud("a")
+    renew(&mut a, "b")
+    println!("{}", a.name)
+    println!("{} {}", after_a_failure(&mut a, ""), a.name)
+    println!("{} {}", after_a_failure(&mut a, "c"), a.name)
+    println!("{} {}", after_a_failure(&mut a, "four"), a.name)
+
+    let mut all = List<Loud>()
+    all.push(loud("x"))
+    all.push(loud("y"))
+    each(&mut all)
+
+    let mut s = String("old")
+    anything(&mut s, String("new"))
+    println!("{}", s)
+    let mut n = 1
+    number(&mut n)
+    println!("{}", n)
+}

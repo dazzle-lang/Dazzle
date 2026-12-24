@@ -27,6 +27,29 @@ impl Analysis<'_> {
         true
     }
 
+    /// `destroy(at)`, `at` a `&mut T`: what it refers to is dropped, and `construct(at, …)`
+    /// stores another there, which the ownership walk holds the body to (T-1135). So every
+    /// other view of it ends here, its own included, and `at` itself still names the place. To
+    /// a caller the two are one assignment, `at = v`, and the kill it is told of is that one's.
+    pub(super) fn emptied(&mut self, at: LocalId, places: &[Origin], span: Span) {
+        let held = self.state.get(&at).cloned();
+        let said = self.result.kills.len();
+        self.kill_places(places, span, KillKind::Drop);
+        self.result.kills.truncate(said);
+        if let Some(held) = held {
+            self.state.insert(at, held);
+        }
+        if moves_memory(self.body.local(at).ty.peeled_refs(), self.table) {
+            for place in places {
+                let (target, layers) = (place.target.clone(), place.layers());
+                self.kill_spelt(target, layers, None, span, KillKind::Assign);
+            }
+        }
+        if places.is_empty() {
+            self.incomplete(span, "destruction through unknown storage");
+        }
+    }
+
     /// `construct(dst, …)` of an element `move_out` took: one taken from `dst`'s container,
     /// or any taken when `dst` is a slot of a raw array this body holds in a local of its
     /// own, `fresh[i]`, is no longer killed.

@@ -1016,6 +1016,10 @@ impl Analysis<'_> {
                         self.sink(arg, &value, Refusal::Passed(id));
                     }
                     if i == 0 && name == "move_out" && self.move_element_out(&value.places, node.span) {
+                    } else if let ("destroy", 0, Some(at)) =
+                        (name.as_str(), i, crate::referred_to(self.body, arg))
+                    {
+                        self.emptied(at, &value.places, node.span);
                     } else if i == 0 && matches!(name.as_str(), "destroy" | "move_out") {
                         self.kill_places(&value.places, node.span, KillKind::Drop);
                         if value.places.is_empty() {

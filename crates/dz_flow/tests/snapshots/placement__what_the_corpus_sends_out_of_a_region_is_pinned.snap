@@ -89,6 +89,10 @@ tests/run/defer_after_return
   src/main.dz:95:16 plain_field_as_an_optional  heap: taken out by `if let`
 tests/run/deque
   src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
+tests/run/destroy_then_construct
+  src/main.dz:24:23 loud  heap: passed to `construct`
+  src/main.dz:43:27 loud  heap: passed to `construct`
+  src/main.dz:45:27 loud  heap: passed to `construct`
 tests/run/drop_ledger
   src/main.dz:64:16 mk  heap: returned
   src/main.dz:93:39 self.make  heap: passed to `self.eat`
@@ -930,4 +934,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-314 programs, 47 importing C++ or fetching with git left out
+315 programs, 47 importing C++ or fetching with git left out

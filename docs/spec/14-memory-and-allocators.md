@@ -423,6 +423,26 @@ move_out(dst)             // the value, moved out; the storage is left raw, as a
 `dst` is a place, `m_data[i]` or `p^`, and `value` is of its type, as in an assignment. A reference names
 what it refers to: `construct(at, v)` on an `at: &mut T` stores the `T`. (T-1110)
 
+**`destroy(at)` through a parameter `at: &mut T` is followed by a `construct(at, …)`** in the same
+block. The value is the caller's, who will use it and drop it again, so between the two the place is
+empty: a way out there, a `return`, a failure, a `break` or the block's end, is `DZ0402`, and a use of
+`at` is `DZ0401`. Make first what may fail to be made.
+
+```dz sketch
+fn reset(at: &mut Player) !-> void kills at {
+    let next = load() or return   // before: a failure here leaves `at` as it was
+    unsafe {
+        destroy(at)
+        construct(at, next)
+    }
+}
+```
+
+To a caller the two are the one assignment `at = next`, and `kills` says the same. What else names the
+place while it is empty, a static the caller lent, is for the `unsafe` to vouch for. Through a local
+reference, `let at = &mut s`, the two are refused (`DZ0413`), since `s` names the place beside it.
+(T-1135)
+
 A constructor's arguments make the value `construct` is given: `construct(m_data[i], T(a,
 b))`. In the C the compiler emits, `construct` stores the value into the storage, `destroy` calls
 the type's drop (nothing, for a type with none), and `move_out` reads the value out and

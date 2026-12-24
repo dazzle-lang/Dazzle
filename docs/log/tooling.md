@@ -5142,3 +5142,7 @@ diagnostic itself: a list of what was said would remember what a quiet check sai
 ## A function that takes more than it is given (T-1120, D-0227; 2026-12-24)
 
 Decided for what is stored the same, a pointer and a `Box` named among them. Neither has an optional, so what is left is references, functions and C's text. The checker asks less than the C backend's `niche` answers: a `&T` of a type parameter is a pointer for most `T` and two words for a `&str`, and the checker sees one body for all of them.
+
+## `destroy` then `construct` through a reference (T-1135; 2026-12-24)
+
+The ties walk refused it for the right reason: after a drop, a reference to what was dropped refers to nothing. What it cannot say is that the reference is still good for one thing, being filled. That is a question of what has gone and come back on each path, which the walk that follows moves already answers, joins, loops and `defer`s included, so the place is "moved" there until it is filled.

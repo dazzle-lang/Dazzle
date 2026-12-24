@@ -1,0 +1,124 @@
+// expect: DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402
+// expect: DZ0401, DZ0401, DZ0401, DZ0413, DZ0413, DZ0415
+// Between `destroy(at)` and `construct(at, …)` the caller's value is gone: no way out may leave it
+// so, and nothing may use it (spec §14.3, T-1135).
+
+struct Named {
+    pub name: String
+}
+
+fn make() !-> Named {
+    return Named{ name: String("n") }
+}
+
+fn at_the_end(at: &mut Named) kills at {
+    unsafe {
+        destroy(at)
+    }
+}
+
+fn by_a_return(at: &mut Named, stop: bool) kills at {
+    unsafe {
+        destroy(at)
+        if stop { return }
+        construct(at, Named{ name: String("n") })
+    }
+}
+
+fn by_a_failure(at: &mut Named) !-> void kills at {
+    unsafe {
+        destroy(at)
+        construct(at, make() or return)
+    }
+}
+
+fn on_one_path(at: &mut Named, both: bool) kills at {
+    unsafe {
+        destroy(at)
+        if both {
+            construct(at, Named{ name: String("n") })
+        }
+    }
+}
+
+fn by_a_break(at: &mut Named) kills at {
+    loop {
+        unsafe {
+            destroy(at)
+            break
+        }
+    }
+}
+
+fn by_a_continue(at: &mut Named, xs: &[]i32) kills at {
+    for x in xs {
+        unsafe {
+            destroy(at)
+            if x == 0 { continue }
+            construct(at, Named{ name: String("n") })
+        }
+    }
+}
+
+// Another block fills it, which nothing holds to come.
+fn in_another_block(at: &mut Named) kills at {
+    unsafe {
+        destroy(at)
+    }
+    unsafe {
+        construct(at, Named{ name: String("n") })
+    }
+}
+
+fn read_between(at: &mut Named) kills at {
+    unsafe {
+        destroy(at)
+        construct(at, Named{ name: at.name.clone() })
+    }
+}
+
+fn destroyed_twice(at: &mut Named) kills at {
+    unsafe {
+        destroy(at)
+        destroy(at)
+        construct(at, Named{ name: String("n") })
+    }
+}
+
+fn assigned_between(at: &mut Named) kills at {
+    unsafe {
+        destroy(at)
+        at = Named{ name: String("n") }
+        construct(at, Named{ name: String("n") })
+    }
+}
+
+// Another reference to it is one to the value that went.
+fn through_another(at: &mut Named) kills at {
+    let r = &at
+    unsafe {
+        destroy(at)
+        construct(at, Named{ name: String("n") })
+    }
+    println!("{}", r.name)
+}
+
+// A local's referent has another name in this body, `s`.
+fn through_a_local() {
+    let mut s = String("s")
+    let at = &mut s
+    unsafe {
+        destroy(at)
+        construct(at, String("t"))
+    }
+}
+
+// To its caller it is an assignment, which ends views into what the value owned.
+fn unsaid(at: &mut List<i32>) {
+    unsafe {
+        destroy(at)
+        construct(at, List<i32>())
+    }
+}
+
+fn main() {}

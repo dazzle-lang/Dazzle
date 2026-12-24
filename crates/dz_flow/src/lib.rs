@@ -199,6 +199,7 @@ pub fn moved_at_block_ends(
         moved: HashMap::new(),
         cloneable: std::collections::HashSet::new(),
         freed: std::collections::HashSet::new(),
+        emptied: std::collections::HashSet::new(),
         quiet: true,
         loops: Vec::new(),
         defers: Vec::new(),
@@ -277,6 +278,7 @@ fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut 
         moved: HashMap::new(),
         cloneable: std::collections::HashSet::new(),
         freed: std::collections::HashSet::new(),
+        emptied: std::collections::HashSet::new(),
         quiet: false,
         loops: Vec::new(),
         defers: Vec::new(),
@@ -360,6 +362,10 @@ struct Flow<'a> {
     cloneable: std::collections::HashSet<Span>,
     /// The moves that are a handle given to a function the recipe's `frees` names (T-0378).
     freed: std::collections::HashSet<Span>,
+    /// The "moves" that are a `destroy(at)` of what a `&mut T` refers to (T-1135): the
+    /// reference's local is in `moved` from there to the `construct(at, …)`, since the place
+    /// is empty, and the value it belongs to is someone else's, so no way out may leave it so.
+    emptied: std::collections::HashSet<Span>,
     /// Set while replaying a loop body to find what it moves. The replay must not report,
     /// or every diagnostic inside a loop would appear twice.
     quiet: bool,
@@ -387,6 +393,8 @@ struct LoopFrame {
     id: Option<u32>,
     /// How many blocks were open when the loop began: a jump to it leaves the rest.
     scopes: usize,
+    /// The places already empty when the loop began, which a jump to it does not leave so.
+    emptied: Vec<Place>,
     breaks: Vec<HashMap<Place, Span>>,
     continues: Vec<HashMap<Place, Span>>,
 }
@@ -614,6 +622,7 @@ impl<'a> Flow<'a> {
     fn block(&mut self, id: BlockId) -> bool {
         let stmts = self.body.block(id).stmts.clone();
         let mut diverges = false;
+        let empty = self.empty_places();
         self.defers.push(Vec::new());
         for s in stmts {
             if self.stmt(s) {
@@ -624,6 +633,8 @@ impl<'a> Flow<'a> {
         // a `return` or a jump, which ran them, or by a panic, which runs none.
         if !diverges {
             self.run_defers(self.defers.len() - 1);
+            let at = self.body.block(id).span;
+            self.leaves_empty(&empty, Span { start: at.end.max(at.start + 1) - 1, end: at.end });
             if let Some(ends) = &mut self.ends {
                 ends.entry(id).or_default().extend(self.moved.keys().map(|p| p.local));
             }
@@ -667,6 +678,10 @@ impl<'a> Flow<'a> {
                     self.kept_view(*value);
                     if let Denotes::Owned(p) = self.denotes(*target) {
                         self.check_owner_there(&p, self.body.expr(*target).span);
+                        // Assigning drops what is there, which a `destroy` did already.
+                        if self.emptied_reference(*target).is_some() {
+                            self.check_live(&p, self.body.expr(*target).span);
+                        }
                         self.revive(&p);
                         return diverges;
                     }
@@ -755,7 +770,14 @@ impl<'a> Flow<'a> {
             }
         };
         let scopes = self.defers.len();
-        let frame = || LoopFrame { id, scopes, breaks: Vec::new(), continues: Vec::new() };
+        let emptied = self.empty_places();
+        let frame = || LoopFrame {
+            id,
+            scopes,
+            emptied: emptied.clone(),
+            breaks: Vec::new(),
+            continues: Vec::new(),
+        };
         revive_fresh(self);
         let entry = self.moved.clone();
         let was_quiet = std::mem::replace(&mut self.quiet, true);
@@ -937,6 +959,8 @@ impl<'a> Flow<'a> {
             | hir::ExprKind::TupleIndex { .. } => {
                 if let Denotes::Owned(p) = self.denotes(e) {
                     self.check_live(&p, span);
+                } else if let Some(at) = self.emptied_reference(e) {
+                    self.check_live(&at, span);
                 }
                 self.walk_place_bases(e)
             }
@@ -1114,7 +1138,30 @@ impl<'a> Flow<'a> {
                 if matches!(name.as_str(), "construct" | "destroy" | "move_out") =>
             {
                 let mut rest = args.into_iter();
-                if let Some(dst) = rest.next() {
+                let dst = rest.next();
+                // `destroy(at)` of what a `&mut` refers to empties the place, and `construct(at,
+                // …)` fills it again, once what it stores is made (spec §14.3, T-1135).
+                if let Some(at) = dst.and_then(|d| crate::referred_to(self.body, d)) {
+                    let place = Place { local: at, path: Vec::new() };
+                    match name.as_str() {
+                        "destroy" => {
+                            self.check_live(&place, span);
+                            self.emptied.insert(span);
+                            self.moved.insert(place, span);
+                            return false;
+                        }
+                        "construct" => {
+                            let mut diverges = false;
+                            for a in rest {
+                                diverges |= self.value(a);
+                            }
+                            self.revive(&place);
+                            return diverges;
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(dst) = dst {
                     self.place_only(dst);
                 }
                 for a in rest {
@@ -1219,6 +1266,7 @@ impl<'a> Flow<'a> {
                 }
                 // The value is made first; then every scope of the function is left.
                 self.run_defers(0);
+                self.leaves_empty(&[], span);
                 true
             }
             // A jump diverges: what it moved goes to the loop it names, the innermost or the
@@ -1232,6 +1280,8 @@ impl<'a> Flow<'a> {
                     // The blocks opened inside the loop are left, and what their `defer`s
                     // move goes with the jump.
                     self.run_defers(self.loops[i].scopes);
+                    let empty = self.loops[i].emptied.clone();
+                    self.leaves_empty(&empty, span);
                     let state = self.moved.clone();
                     let frame = &mut self.loops[i];
                     if matches!(self.body.expr(e).kind, hir::ExprKind::Break(_)) {
@@ -1304,6 +1354,63 @@ impl<'a> Flow<'a> {
 
     // --- the moved set -----------------------------------------------------
 
+    /// The places `destroy` has emptied through a `&mut` and nothing has filled yet.
+    fn empty_places(&self) -> Vec<Place> {
+        let empty = self.moved.iter().filter(|(_, at)| self.emptied.contains(at));
+        empty.map(|(p, _)| p.clone()).collect()
+    }
+
+    /// The reference `e` is a part of the referent of, `at` in `at.name`, while that is empty.
+    fn emptied_reference(&self, e: ExprId) -> Option<Place> {
+        let mut e = e;
+        loop {
+            match self.body.expr(e).kind {
+                hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } => {
+                    e = base
+                }
+                hir::ExprKind::Deref(inner) => e = inner,
+                hir::ExprKind::Local(local) => {
+                    let place = Place { local, path: Vec::new() };
+                    let at = self.moved.get(&place)?;
+                    return self.emptied.contains(at).then_some(place);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// Report a way out, at `span`, of the block where `destroy(at)` emptied what a `&mut`
+    /// refers to, with nothing put back (spec §14.3, T-1135): its owner would drop it again.
+    /// `before` were empty as the block began, which is an outer block's to answer for.
+    fn leaves_empty(&mut self, before: &[Place], span: Span) {
+        // A deferred statement leaves nothing: the way out that runs it is asked.
+        if self.in_defer {
+            return;
+        }
+        for place in self.empty_places() {
+            if before.contains(&place) {
+                continue;
+            }
+            let at = self.moved[&place];
+            let name = self.body.local(place.local).name.clone();
+            self.error(
+                Diagnostic::error(
+                    codes::MOVE_OUT_OF_BORROW,
+                    format!("this leaves what `{name}` refers to destroyed"),
+                )
+                .at(self.file, span, "a way out with nothing in its place")
+                .with_secondary(self.file, at, "destroyed here")
+                .with_help(format!(
+                    "the value belongs to whoever lent it, who will use it and drop it again: \
+                     `construct({name}, …)` before every way out of this block, and make the \
+                     value first where making it may fail (spec §14.3)"
+                )),
+            );
+            // Said once: the ways out after this one leave the same place.
+            self.moved.remove(&place);
+        }
+    }
+
     fn revive(&mut self, p: &Place) {
         self.moved.retain(|q, _| !p.is_prefix_of(q) && !q.is_prefix_of(p));
     }
@@ -1348,7 +1455,19 @@ impl<'a> Flow<'a> {
         // The move and the use being the same expression means the loop carried it round:
         // the value was moved on the previous iteration, not before the loop.
         let looped = at.start <= span.start && span.end <= at.end;
-        let d = if whole && self.freed.contains(&at) {
+        let d = if self.emptied.contains(&at) {
+            Diagnostic::error(
+                codes::USE_AFTER_MOVE,
+                format!("what {name} refers to was destroyed and cannot be used"),
+            )
+            .at(self.file, span, "nothing is there")
+            .with_secondary(self.file, at, "destroyed here")
+            .with_help(
+                "between `destroy(at)` and `construct(at, …)` the place is empty, so nothing \
+                 may read it, write it or refer to it: read what is needed before the `destroy` \
+                 (spec §14.3)",
+            )
+        } else if whole && self.freed.contains(&at) {
             Diagnostic::error(
                 codes::USE_AFTER_MOVE,
                 format!("{name} was freed and cannot be used again"),
@@ -1572,4 +1691,15 @@ enum Branch {
     Expr(ExprId),
     /// The path where nothing happens: an `if` with no `else`, an `or` that succeeded.
     Nothing,
+}
+
+/// The parameter `at: &mut T` whose referent `dst`, the storage a `construct` or a `destroy` is
+/// given, is the whole of: `at` in `destroy(at)`, which the checker reads as `at`'s referent.
+/// Not a local's: what `let at = &mut s` refers to has a name here, `s`, which reads it with
+/// `at` nowhere in sight. Nor a closure's, whose captures are the names of another body.
+pub(crate) fn referred_to(body: &hir::Body, dst: ExprId) -> Option<LocalId> {
+    let hir::ExprKind::Deref(inner) = body.expr(dst).kind else { return None };
+    let hir::ExprKind::Local(at) = body.expr(inner).kind else { return None };
+    let given = body.params.contains(&at) && !matches!(body.owner, hir::BodyOwner::Closure { .. });
+    (given && matches!(body.local(at).ty, Ty::Ref { mutable: true, .. })).then_some(at)
 }

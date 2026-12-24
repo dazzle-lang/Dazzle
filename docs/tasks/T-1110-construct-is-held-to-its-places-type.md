@@ -27,7 +27,7 @@ Behind it, the value was never held to the place's type at all:
 `std` names every place it constructs in by an index or `^`, so its C is as it was.
 
 **Left as it is.** After `destroy(at)` or `move_out(at)` through a reference, `construct(at, …)` is refused, as
-`at` was just killed (`DZ0413`). Through a pointer it is written, `destroy(p[0])`.
+`at` was just killed (`DZ0413`). Through a pointer it is written, `destroy(p[0])`. T-1135 allows it since, of a parameter.
 
 ## Where the code is
 

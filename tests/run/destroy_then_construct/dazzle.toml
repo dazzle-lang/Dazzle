@@ -1,0 +1,9 @@
+[module]
+name    = "destroy_then_construct"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

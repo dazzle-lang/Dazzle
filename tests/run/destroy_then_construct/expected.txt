@@ -1,0 +1,22 @@
+  make a
+  drop a
+  make b
+b
+false b
+  drop b
+  make c
+true c
+  drop c
+  make long
+true long
+  make x
+  make y
+  drop x
+  make first
+  drop y
+  make second
+new
+7
+  drop first
+  drop second
+  drop long
