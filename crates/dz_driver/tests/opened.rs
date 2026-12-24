@@ -155,6 +155,40 @@ fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
     assert_eq!(unused, vec!["dependency `spare` is never used".to_owned()], "{rendered}");
 }
 
+/// A dependency named only in a branch this build leaves out is used by the build that has it
+/// (spec §12.10, T-1104): no warning. One named in a comment there is still unused.
+#[test]
+fn a_dependency_of_another_builds_branch_is_used() {
+    let root = std::env::temp_dir().join("dz_driver_dropped_dependency");
+    let _ = std::fs::remove_dir_all(&root);
+    for name in ["page", "other", "spare"] {
+        let at = root.join(name);
+        std::fs::create_dir_all(at.join("src")).unwrap();
+        let manifest = format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n");
+        std::fs::write(at.join("dazzle.toml"), manifest).unwrap();
+        std::fs::write(at.join("src/lib.dz"), "pub fn draw() {}\n").unwrap();
+    }
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("dazzle.toml"),
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[flags]\nPAGE = false\nREST = true\n\n\
+         [dependencies]\nstd = { open = true }\npage = { path = \"page\" }\nother = { path = \"other\" }\n\
+         spare = { path = \"spare\" }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/main.dz"),
+        "#if PAGE {\n    fn paint() {\n        page::draw()\n        // spare::draw()\n    }\n}\n\n\
+         fn main() {\n    #if REST {\n        println!(\"rest\")\n    } #else {\n        other::draw()\n    }\n}\n",
+    )
+    .unwrap();
+    let a = dz_driver::analyse(&root);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    let _ = std::fs::remove_dir_all(&root);
+    let said: Vec<&str> = a.diags.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(said, ["dependency `spare` is never used"], "{rendered}");
+}
+
 /// A type named through its module answers the queries every type does (spec §5.5, T-1100).
 #[test]
 fn a_type_of_another_module_answers_its_queries() {

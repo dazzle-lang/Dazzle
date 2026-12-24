@@ -56,8 +56,8 @@ No example: it takes a vendored C header.
 ## DZ0708
 
 A library whose recipe names its CMake build could not be built: CMake is not installed,
-or its configure, build or install step failed. The note holds the end of CMake's output.
-A failed configure is usually an `options` value the library does not accept (spec §15.1).
+or its configure, build or install step failed. The note holds the end of CMake's output,
+which says why; where it names an option the recipe's `options` set, the help says so (spec §15.1).
 
 No example: it takes a vendored CMake project.
 

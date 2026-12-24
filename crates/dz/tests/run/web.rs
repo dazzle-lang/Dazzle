@@ -262,6 +262,26 @@ fn a_page_with_a_large_list_says_nothing_of_its_memory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// With an empty Emscripten cache there are no system headers to read, and what is said is how to
+/// make them, not where Windows or a recipe has its own (T-1104).
+#[test]
+#[ignore]
+fn an_empty_emscripten_cache_is_told_how_to_be_filled() {
+    let dir = web_project("dz_web_empty_cache", "");
+    let cache = dir.join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    let out = Command::new(dz())
+        .args(["check", "--target", "web", dir.to_str().unwrap()])
+        .env("EM_CACHE", &cache)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("DZ0702"), "{stderr}");
+    let helps = stderr.matches("embuilder build sysroot").count();
+    assert_eq!(helps, stderr.matches("error[").count(), "{stderr}");
+}
+
 /// An optimised web build is optimised as it is linked too (spec §16.5, T-1097): less than half of
 /// what the same objects make without it, and the same output.
 #[test]

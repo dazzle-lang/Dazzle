@@ -204,21 +204,27 @@ fn unknown_flag_in(ws: &Workspace, module: ModuleId, name: &str) -> Diagnostic {
     d
 }
 
-/// Replace every `#if` in a module's files with its active branch's contents.
+/// A branch that is not built, and whose module's file it is in.
+pub type Dropped = (ModuleId, dz_span::FileId, dz_span::Span);
+
+/// Replace every `#if` in a module's files with its active branch's contents. The other
+/// branches are given back: what they name is used in another build.
 pub fn strip(
     ws: &Workspace,
     flags: &Flags,
     module: ModuleId,
     files: &mut [ParsedFile],
     diags: &mut Diagnostics,
-) {
+) -> Vec<Dropped> {
+    let mut dropped = Vec::new();
     // A file with no `#if` is left as it is, and so not copied if it is shared.
     for pf in files.iter_mut().filter(|pf| pf.ast.has_cfg_if) {
-        let mut s = Stripper { ws, flags, module, file: pf.file, diags };
+        let mut s = Stripper { ws, flags, module, file: pf.file, diags, dropped: &mut dropped };
         let ast = std::sync::Arc::make_mut(&mut pf.ast);
         let items = std::mem::take(&mut ast.items);
         ast.items = s.items(items);
     }
+    dropped
 }
 
 struct Stripper<'a> {
@@ -227,6 +233,7 @@ struct Stripper<'a> {
     module: ModuleId,
     file: dz_span::FileId,
     diags: &'a mut Diagnostics,
+    dropped: &'a mut Vec<Dropped>,
 }
 
 impl Stripper<'_> {
@@ -240,12 +247,16 @@ impl Stripper<'_> {
             let on = self.eval(&c.cond);
             if chosen.is_none() && on {
                 chosen = Some(c.then);
+            } else {
+                self.dropped.push((self.module, self.file, c.then_span));
             }
             next = match c.otherwise {
                 Some(CfgElse::If(n)) => Some(*n),
-                Some(CfgElse::Else { items, .. }) => {
+                Some(CfgElse::Else { items, span }) => {
                     if chosen.is_none() {
                         chosen = Some(items);
+                    } else {
+                        self.dropped.push((self.module, self.file, span));
                     }
                     None
                 }

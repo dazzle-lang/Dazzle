@@ -152,8 +152,9 @@ impl<'a> Parser<'a> {
     /// Returns `None` when the current token cannot begin a declaration.
     pub(crate) fn parse_item(&mut self) -> Option<Item> {
         let start = self.start();
+        let docs = self.eat_docs();
         // `#if FLAG { … }` among declarations (spec §12.10).
-        if self.at_cfg_if() {
+        if self.at_cfg_if_after(&docs) {
             let c = self.parse_cfg_if("a declaration", &mut |p| p.parse_item());
             return Some(Item {
                 span: self.span_from(start),
@@ -163,7 +164,6 @@ impl<'a> Parser<'a> {
                 kind: ItemKind::CfgIf(c),
             });
         }
-        let docs = self.eat_docs();
         let attrs = self.parse_attrs();
         self.skip_terminators();
 
@@ -278,6 +278,25 @@ impl<'a> Parser<'a> {
     }
 
     // --- attributes -------------------------------------------------------
+
+    /// At `#if`, past the `docs` above it? They speak of nothing there: which declaration it
+    /// holds, or how many, is the branch's (spec §2.3, T-1104).
+    fn at_cfg_if_after(&mut self, docs: &Docs) -> bool {
+        let Some(first) = docs.first() else { return self.at_cfg_if() };
+        self.skip_terminators();
+        if !self.at_cfg_if() {
+            return false;
+        }
+        self.error_help(
+            codes::EXPECTED_ITEM,
+            *first,
+            "a doc comment belongs to a declaration, and `#if` is none",
+            "nothing here for it to document",
+            "write it inside the branch, above the declaration it is about, or as a plain \
+             comment, `//` (spec §2.3)",
+        );
+        true
+    }
 
     pub(crate) fn parse_attrs(&mut self) -> Vec<Attr> {
         let mut attrs = Vec::new();
@@ -1040,8 +1059,9 @@ impl Parser<'_> {
 
     fn parse_member(&mut self, struct_name: &str, own_methods: bool) -> Member {
         let start = self.start();
+        let docs = self.eat_docs();
         // `#if FLAG { … }` among a type's fields and methods (spec §12.10).
-        if self.at_cfg_if() {
+        if self.at_cfg_if_after(&docs) {
             let name = struct_name.to_owned();
             let c = self.parse_cfg_if("a field or method", &mut |p| {
                 Some(p.parse_member(&name, own_methods))
@@ -1055,7 +1075,6 @@ impl Parser<'_> {
                 file: None,
             };
         }
-        let docs = self.eat_docs();
         let attrs = self.parse_attrs();
         self.skip_terminators();
         let vis = self.parse_vis();

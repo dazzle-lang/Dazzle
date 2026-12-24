@@ -400,10 +400,11 @@ pub fn analyse_selecting(
     } else {
         None
     };
+    let mut dropped = Vec::new();
     if let Some(flags) = &flags {
         let to = if unparsed { &mut quiet } else { &mut diags };
         for (id, parsed) in files.iter_mut() {
-            cfg::strip(&ws, flags, *id, parsed, to);
+            dropped.extend(cfg::strip(&ws, flags, *id, parsed, to));
         }
     }
 
@@ -422,7 +423,7 @@ pub fn analyse_selecting(
     if let Some(flags) = flags.as_ref().filter(|_| !expansions.is_empty()) {
         let to = if unparsed { &mut quiet } else { &mut diags };
         for (id, parsed) in files.iter_mut() {
-            cfg::strip(&ws, flags, *id, parsed, to);
+            dropped.extend(cfg::strip(&ws, flags, *id, parsed, to));
         }
     }
 
@@ -495,7 +496,7 @@ pub fn analyse_selecting(
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
                 diags.extend(checked.diagnostics);
-                withdraw_used_dependencies(&r, &checked.hir, &mut diags);
+                withdraw_used_dependencies(&r, &checked.hir, &map, &dropped, &mut diags);
             }
             // Ownership runs on the typed tree (spec §17.2). Skipped when anything before
             // it failed: a body whose types are unknown moves values of unknown kinds, and
@@ -1185,10 +1186,32 @@ fn parsed_kept(
 /// call, so a module whose bodies call into the dependency's declarations uses it, and its
 /// warning is withdrawn (spec §3.2, T-0026). Read from the checked tree, so resolution and
 /// checking stay pure functions of their input (invariant 3).
-fn withdraw_used_dependencies(r: &Resolution, hir: &dz_hir::Hir, diags: &mut Diagnostics) {
+///
+/// One named in a branch this build leaves out, `#if OS_WEB` on the desktop, is used by the
+/// build that has it, so it is no dependency to remove (T-1104).
+fn withdraw_used_dependencies(
+    r: &Resolution,
+    hir: &dz_hir::Hir,
+    map: &SourceMap,
+    dropped: &[cfg::Dropped],
+    diags: &mut Diagnostics,
+) {
     if r.unused_deps.is_empty() {
         return;
     }
+    let elsewhere = |u: &dz_resolve::UnusedDep| {
+        let key = map.get(u.manifest).text().get(u.span.range()).unwrap_or_default();
+        let key = key.trim_matches('"');
+        dropped.iter().filter(|(module, ..)| *module == u.module).any(|(_, file, span)| {
+            let text = map.get(*file).text().get(span.range()).unwrap_or_default();
+            let tokens = dz_lex::lex(*file, text).tokens;
+            tokens.windows(2).any(|w| {
+                w[0].kind == dz_lex::TokenKind::Ident
+                    && w[1].kind == dz_lex::TokenKind::ColonColon
+                    && text.get(w[0].span.range()) == Some(key)
+            })
+        })
+    };
     let mut used: HashSet<(ModuleId, ModuleId)> = HashSet::new();
     for (_, body) in hir.bodies() {
         let Some(&module) = r.file_module.get(&body.file) else { continue };
@@ -1209,7 +1232,7 @@ fn withdraw_used_dependencies(r: &Resolution, hir: &dz_hir::Hir, diags: &mut Dia
     let withdrawn: HashSet<(FileId, dz_span::Span)> = r
         .unused_deps
         .iter()
-        .filter(|u| used.contains(&(u.module, u.target)))
+        .filter(|u| used.contains(&(u.module, u.target)) || elsewhere(u))
         .map(|u| (u.manifest, u.span))
         .collect();
     if withdrawn.is_empty() {

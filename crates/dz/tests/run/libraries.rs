@@ -161,6 +161,27 @@ fn a_cmake_library_is_built_once_and_again_when_its_source_changes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What stops a library's own CMake is shown as CMake said it, and the recipe's `options` are
+/// named only where it names one of them (T-1104).
+#[test]
+fn a_failed_configure_blames_an_option_only_where_cmake_does() {
+    if !c_compiler().is_some() || !have_cmake() {
+        return;
+    }
+    let dir = copy_fixture("cmake", "dz_cmake_failed");
+    let lists = dir.join("vendor/tally/CMakeLists.txt");
+    let text = std::fs::read_to_string(&lists).unwrap();
+    for (why, blamed) in [("no frobnicator on this machine", false), ("TALLY_STEP is not 3", true)]
+    {
+        std::fs::write(&lists, format!("{text}\nmessage(FATAL_ERROR \"{why}\")\n")).unwrap();
+        let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("DZ0708") && stderr.contains(why), "{stderr}");
+        assert_eq!(stderr.contains("recipe's `options`"), blamed, "{stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse() {
     // T-0418: `dz fetch` does a first build's slow part and nothing else, so neither a check

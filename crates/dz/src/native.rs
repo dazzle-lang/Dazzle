@@ -913,16 +913,24 @@ pub fn build_cmake_libraries(
             match cmd.output() {
                 Ok(out) if out.status.success() => {}
                 Ok(out) => {
+                    let said = format!("{}{}", tail(&out.stdout), tail(&out.stderr));
+                    // The recipe is to blame only where CMake names what it set (T-1104).
+                    let option = build.options.iter().map(|(k, _)| k).find(|k| {
+                        said.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == *k)
+                    });
+                    let set = option.map_or(String::new(), |k| {
+                        format!("; it names `{k}`, which this recipe's `options` set")
+                    });
                     diags.push(
                         Diagnostic::error(
                             codes::CPP_CMAKE_FAILED,
                             format!("CMake could not {step} `{}`", lib.name),
                         )
                         .at(module.manifest, lib.name_span, "this library is built with CMake")
-                        .with_note(format!("{}{}", tail(&out.stdout), tail(&out.stderr)))
+                        .with_note(said)
                         .with_help(format!(
-                            "the whole log is in {}; a failed configure is usually an \
-                             `options` value the library does not accept (spec §15.1)",
+                            "the end of what CMake said is below, and its logs are in {}{set} \
+                             (spec §15.1)",
                             build_dir.display()
                         )),
                     );

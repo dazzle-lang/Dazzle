@@ -205,6 +205,15 @@ impl Body<'_, '_> {
                             if needs.len() == 2 { "" } else { "s" }
                         ));
                     }
+                    // A callback C is given would be refused with the mark (DZ0594) but for
+                    // the recipe's word, and no `unsafe` does instead (T-1104).
+                    let method = matches!(self.hir.owner(), BodyOwner::Method { .. });
+                    if !method && !self.cx.ws.module(self.cx.module).cpp_deps.is_empty() {
+                        d = d.with_note(format!(
+                            "where C calls `{name}`, on the thread it is given it on, mark it and \
+                             name the C function in its recipe's `same_thread` (spec §15.1)"
+                        ));
+                    }
                     if let Some(edit) = self.main_thread_insertion(f) {
                         d = d.with_fix("add `#[main_thread]`", vec![edit]);
                     }

@@ -1,0 +1,26 @@
+// expect: DZ0202, DZ0202
+//
+// A doc comment belongs to the declaration after it (spec §2.3), and an `#if` is none: one
+// error each, and what the branches hold is read as ever (T-1104).
+
+/// How long a step is.
+#if DEBUG {
+    /// Longer, to follow it.
+    const STEP: i32 = 2
+} #else {
+    const STEP: i32 = 1
+}
+
+struct S {
+    /// Kept for the log.
+
+    #if DEBUG {
+        name: String
+    }
+    pub x: i32
+}
+
+fn main() {
+    let s = S{ x: STEP }
+    println!("{}", s.x)
+}

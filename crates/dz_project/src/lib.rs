@@ -2203,7 +2203,10 @@ fn import_headers(
                             codes::CPP_HEADER_FAILED,
                             format!("the standard library cannot import `{name}`"),
                         )
-                        .with_help(libc_dev_help(std::env::consts::OS));
+                        .with_help(
+                            unmade_sysroot(&target_args)
+                                .unwrap_or_else(|| libc_dev_help(std::env::consts::OS).to_owned()),
+                        );
                         for m in messages.iter().take(5) {
                             d = d.with_note(m.clone());
                         }
@@ -2215,7 +2218,10 @@ fn import_headers(
                             format!("cannot import `{name}`"),
                         )
                         .at(pf_file, span_for(&messages), "clang could not read this header")
-                        .with_help(header_failed_help(ws.target));
+                        .with_help(
+                            unmade_sysroot(&target_args)
+                                .unwrap_or_else(|| header_failed_help(ws.target)),
+                        );
                         for m in messages.iter().take(5) {
                             d = d.with_note(m.clone());
                         }
@@ -2230,6 +2236,19 @@ fn import_headers(
 /// Whether this machine's headers are read as Microsoft's compiler reads them (T-0755).
 pub fn reads_microsoft_headers() -> bool {
     dz_cppimport::reads_microsoft_headers()
+}
+
+/// DZ0702's help where the C library of the target's SDK is not there yet: Emscripten makes its
+/// system headers in its cache the first time it compiles, and naming their folder, which is all
+/// `dz` has asked of it so far, does not (T-1104).
+fn unmade_sysroot(target_args: &[String]) -> Option<String> {
+    let root = target_args.iter().find_map(|a| a.strip_prefix("--sysroot="))?;
+    (!Path::new(root).join("include").is_dir()).then(|| {
+        format!(
+            "Emscripten has not made its system headers yet, which go in `{root}`: run \
+             `embuilder build sysroot` once, or compile any file with `emcc` (spec §16.5)"
+        )
+    })
 }
 
 /// DZ0702's help for a header of the project's own. A web build reads C++ headers with

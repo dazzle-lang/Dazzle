@@ -1100,6 +1100,44 @@ fn a_recipe_same_thread_names_what_the_header_declares() {
     assert_eq!(stderr.matches("error[").count(), 3, "{stderr}");
 }
 
+/// A callback that needs the main thread is told of its recipe's `same_thread` where it lacks
+/// the mark too (spec §15.1, §22.5, T-1104); a module with no C is not.
+#[test]
+fn a_callback_without_its_mark_is_told_of_same_thread() {
+    let source = |last: &str| {
+        format!(
+            "static n: i32 = 0\n\n#[main_thread]\nfn tick() {{\n    n += 1\n}}\n\nfn on_event(x: i32) -> i32 \
+             {{\n    unsafe {{\n        tick()\n    }}\n    return x\n}}\n\nfn main() {{\n    println!(\"{{}}\", \
+             {last}(on_event, 1))\n}}\n"
+        )
+    };
+    let said = |test: &str, recipe: &str, main: &str| {
+        let manifest = format!(
+            "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true \
+             }}\n{recipe}"
+        );
+        let dir = scratch(test, &manifest, main);
+        std::fs::write(dir.join("api.h"), "#pragma once\nint run_cb(int (*cb)(int), int x);\n")
+            .unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        String::from_utf8_lossy(&out.stderr).to_string()
+    };
+    let recipe = "api = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = \
+                  [\"api.h\"]\nkeeps = []\n";
+    let c = said("dz_callback_unmarked", recipe, &source("api::run_cb"));
+    if c.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(c.contains("DZ0592") && c.contains("`same_thread`"), "{c}");
+    let own = format!(
+        "{}\nfn run_cb(f: fn(i32) -> i32, x: i32) -> i32 {{\n    return f(x)\n}}\n",
+        source("run_cb")
+    );
+    let own = said("dz_callback_unmarked_no_c", "", &own);
+    assert!(own.contains("DZ0592") && !own.contains("`same_thread`"), "{own}");
+}
+
 /// A recipe may import a header for one target alone, and vouch there for what it declares, as
 /// Emscripten's is the web's (spec §15.1, T-1098): the web's build holds each name to the header,
 /// and the host's has no module by the recipe's key, and no error for want of one.

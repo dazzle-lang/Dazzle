@@ -77,6 +77,7 @@ error[DZ0592]: `poke` runs on the main thread only, and does not say so
   │                ^^^^^ calls `Add::add`, which runs on the main thread only
   │
   = help: a function that touches a plain static, or calls one that does or C that needs the main thread, is written `#[main_thread]`, so no other thread ever runs it; or reach the static through a `Mutex` or an atomic (spec §22.5)
+  = note: where C calls `poke`, on the thread it is given it on, mark it and name the C function in its recipe's `same_thread` (spec §15.1)
 
 
 8 errors emitted

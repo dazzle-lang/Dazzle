@@ -5045,3 +5045,9 @@ symbol now, and a call to such a name says nothing, since it may mean either.
 
 **Two attributes in one pair of brackets** (T-1103), as Rust's `derive` is a list and C#'s attributes are, are
 each read and told of once, and the fix writes them on lines of their own.
+
+**One program, two targets** (T-1104). A doc comment above an `#if` is told where it goes. A dependency named only
+in a branch this build leaves out is not "never used": the branches `cfg::strip` drops are kept as spans, and
+read for the key only when a warning is about to be given. And a callback without `#[main_thread]` is told of
+`same_thread` where its module imports C, as one with it was already. GAME-55, found since, went with it: an
+empty Emscripten cache, whose headers `emcc --cflags` names before they exist, and a failed CMake step.
