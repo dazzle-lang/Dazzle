@@ -470,7 +470,9 @@ pub const BAD_OVERRIDE: &str = "DZ0544";
 /// there is nothing to call: only a derived type that supplies one can exist (spec §7.3).
 pub const ABSTRACT_TYPE: &str = "DZ0545";
 /// A `#[test]` on something that cannot be run as one: a function that takes an argument,
-/// returns a value, is fallible, is generic, or has no body (spec §19 M14).
+/// returns a value, is fallible, is generic, or has no body (spec §19 M14). And a program's
+/// `main` that takes an argument, returns a value or is generic, or a library's that can fail
+/// (spec §3.1, T-1000).
 pub const BAD_TEST: &str = "DZ0546";
 /// A `case` label that is not a constant, or not the kind of label the subject takes: a
 /// value on an enum or union, a payload binding on an integer, a `switch` on a float

@@ -298,6 +298,27 @@ fn a_struct_that_crosses_keeps_no_arena() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A library's `main` runs in its init, which gives C nothing, so it cannot fail (spec §3.1): what
+/// it failed with was thrown away.
+#[test]
+fn a_library_s_main_cannot_fail() {
+    let dir = std::env::temp_dir().join(format!("dz_library_main_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let toml = "[module]\nname = \"engine\"\nsources = [\"src/**/*.dz\"]\n\n\
+                [build]\noutput = \"static-lib\"\n\n[dependencies]\nstd = { open = true }\n";
+    std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+    let check = |main: &str| {
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+        Command::new(dz()).arg("check").arg(&dir).output().unwrap()
+    };
+    let o = check("fn main() !-> void {\n    return error(\"no\")\n}\n");
+    assert!(!o.status.success() && said(&o).contains("DZ0546"), "{}", said(&o));
+    let o = check("fn main() {}\n");
+    assert!(o.status.success(), "{}", said(&o));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A build with nothing to do is up to date only while all of the library is there.
 #[test]
 fn a_deleted_header_is_written_again() {

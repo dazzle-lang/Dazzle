@@ -5410,6 +5410,7 @@ impl<'a> Ctx<'a> {
             ItemKind::Fn(f) => {
                 let sig = self.fn_sig(f, &item.attrs, item.vis, Some(sym));
                 self.check_test_attribute(item, f, &sig, sym);
+                self.check_main(f, &sig);
                 self.table.sigs.insert(sym, ItemSig::Fn(sig));
             }
             ItemKind::Const(c) => {
@@ -5510,6 +5511,48 @@ impl<'a> Ctx<'a> {
             self.table.tests.push(sym);
         } else {
             self.table.benches.push(sym);
+        }
+    }
+
+    /// The root module's `main` is called with nothing, and has nobody to give a value to
+    /// (spec §3.1, T-1000). It may fail: its error is written and the program ends with 1. A
+    /// library's is called by C, which has nowhere to put an error. A `main` of any other
+    /// module is a function like the rest.
+    fn check_main(&mut self, f: &FnDecl, sig: &FnSig) {
+        if f.name.name != "main" || self.module != self.ws.root {
+            return;
+        }
+        let bad = if !sig.params.is_empty() {
+            Some((
+                "`main` takes no arguments",
+                "nothing calls it with one",
+                "the program's arguments are `Process::args()` (spec §14.4)",
+            ))
+        } else if !sig.generics.is_empty() {
+            Some((
+                "`main` has no type parameters",
+                "there is no instance to run",
+                "a program starts at `fn main()` (spec §3.1)",
+            ))
+        } else if sig.fallible && self.ws.module(self.ws.root).is_library() {
+            Some((
+                "a library's `main` cannot fail",
+                "C calls it, and has nowhere to put an error",
+                "handle the failure in it, or export a function C can ask whether the library \
+                 is ready (spec §15.5)",
+            ))
+        } else if !matches!(sig.ret, Ty::Void | Ty::Error) {
+            Some((
+                "`main` returns nothing",
+                "nothing reads what it returns",
+                "write `fn main()`, or `fn main() !-> void` for one that can fail; \
+                 `Process::exit(code)` ends the program with a code (spec §3.1)",
+            ))
+        } else {
+            None
+        };
+        if let Some((message, label, help)) = bad {
+            self.error_help(codes::BAD_TEST, f.name.span, message, label, help);
         }
     }
 

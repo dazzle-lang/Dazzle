@@ -1,0 +1,6 @@
+// Nothing says what `main`'s type parameters would be (spec §3.1).
+// expect: DZ0546
+
+fn main<T>() {
+    println!("ran")
+}

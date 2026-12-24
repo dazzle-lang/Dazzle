@@ -1,0 +1,6 @@
+// `main` is called with nothing (spec §3.1): what the program was given is `Process`'s.
+// expect: DZ0546
+
+fn main(args: &[]&str) {
+    println!("{}", args.len)
+}

@@ -1,0 +1,6 @@
+[module]
+name    = "fallible_main"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

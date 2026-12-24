@@ -1059,6 +1059,16 @@ void dz_panic_str(dz_str message, dz_loc where) {
     dz_abort();
 }
 
+/// A `main` that returned its error (spec §3.1, T-1000): written where a panic's message is,
+/// and the program then ends as one does that returns, its statics dropped.
+void dz_native_write_main_error(dz_str message, dz_loc where) {
+    fflush(stdout);
+    dz_say("error: %.*s\n", (int)message.len, (const char*)message.ptr);
+    dz_write_location(*where);
+    fflush(stderr);
+    dz_show_panic();
+}
+
 void dz_static_cycle(const char* name) {
     fflush(stdout);
     dz_say("panic: `%s` was read while its own value was being built\n", name);
@@ -5824,6 +5834,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
         "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "void dz_native_process_exit(int32_t code);",
+        "write_main_error" => "void dz_native_write_main_error(dz_str message, dz_loc where);",
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",
         "mutex_lock" => "void dz_native_mutex_lock(size_t* state);",
         "mutex_unlock" => "void dz_native_mutex_unlock(size_t* state);",

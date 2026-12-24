@@ -200,6 +200,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/macro_impls` | " | one macro invocation that expands to `impl`s of two traits, for several types (T-0990) |
 | `tests/errors/{compare_lent_optionals,self_outside_a_type}.dz` | `dz_driver/tests/errors.rs` | `==` of two `&T?`, and `Self` where there is no type (T-0988, T-0989) |
 | `tests/run/self_members`, `tests/errors/self_members_missing.dz` | " | `Self::` on a type's own functions, constants, variants and constructors, in the type, an `impl`, and one for `Pair<i32>` (T-0993) |
+| `tests/run/fallible_main`, `tests/errors/main_*.dz` | " | a `main` that can fail and does not; one that fails is `a_main_that_fails_says_so_and_exits_with_1`; and the forms `main` may not have (T-1000) |
 | `tests/run/lent_in_conditions` | " | a value lent on the right of `&&` and `\|\|`, made only when it runs, and dropped once at the block's end (T-0994) |
 | `tests/run/names_called` | " | a call through a parameter, a local or a field runs what it holds, not the module's function of its name (T-0996) |
 | `tests/run/kept_out_of_sight` | " | a value a function keeps in a lock's static, a channel, a thread or an `Rc`, by every road, outlives the region its caller would have built it in (T-0997) |

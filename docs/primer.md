@@ -310,7 +310,8 @@ fn main() {
 ```
 
 `or` takes a value, a block `{ … }` or `{ e -> … }`, `return`, `continue`, `break`,
-`panic!(…)`, `unreachable` or `ignore`.
+`panic!(…)`, `unreachable` or `ignore`. `main` may fail too, `fn main() !-> void`: its error is
+printed, and the exit code is 1.
 
 ## Enums, unions and `switch`
 

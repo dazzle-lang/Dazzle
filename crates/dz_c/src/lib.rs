@@ -638,9 +638,10 @@ pub fn lower(
         };
         // The profiler's report is written after everything registered later has run (T-0511).
         let profile = if g.profile.is_some() { "    dz_prof_begin();\n" } else { "" };
+        let run = g.run_main(entry);
         let _ = write!(
             tail,
-            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}{profile}    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
+            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}{profile}    dz_statics_init();\n    atexit(dz_statics_drop);\n{run}}}\n"
         );
         // A Windows program of no console (`console = false`, spec §3.1, T-0538) is linked for
         // the GUI subsystem, whose C runtime enters through `WinMain`: it runs `main`, which
@@ -1652,6 +1653,26 @@ impl<'a> Gen<'a> {
     /// Whether the emitted function named `f` takes a result placement.
     fn named_takes_result(&self, f: &str) -> bool {
         self.bodies.get(f).is_some_and(|b| self.takes_result(&b.owner))
+    }
+
+    /// The end of C's `main`: a call of the program's, `entry`. One that can fail hands its
+    /// error to `std`'s `main_failed`, which writes it and gives the exit code (spec §3.1,
+    /// T-1000).
+    fn run_main(&mut self, entry: &str) -> String {
+        let sym = self.res.lookup(self.ws.root, "main");
+        let fallible =
+            matches!(sym.and_then(|s| self.table.get(s)), Some(ItemSig::Fn(f)) if f.fallible);
+        let failed = self.res.lookup(self.res.prelude, "main_failed");
+        let Some(failed) = failed.filter(|_| fallible).and_then(|s| self.fn_name(s, &[])) else {
+            return format!("    {entry}();\n    return 0;\n");
+        };
+        let result = self.c_ty(&Ty::Fallible(std::rc::Rc::new(Ty::Void)));
+        // The caller keeps the error, and nothing frees a region here: its message is on the heap.
+        let place =
+            if self.named_takes_result(entry) { self.heap_placement_text() } else { String::new() };
+        format!(
+            "    {result} ran = {entry}({place});\n    return ran.ok ? 0 : {failed}(ran.error);\n"
+        )
     }
 
     /// The heap's placement, `Allocators::Global` as a `^mut Allocator`, as C text: what a

@@ -2382,6 +2382,37 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A `main` that fails (spec §3.1): its error and where it was made go to standard error, what it
+/// holds and the statics are dropped, and the exit code is 1.
+#[test]
+fn a_main_that_fails_says_so_and_exits_with_1() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_main_fails",
+        "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        "struct Held {\n    pub n: i32\n}\n\nimpl Drop for Held {\n    fn drop(&mut self) {\n        \
+         println!(\"dropped {}\", n)\n    }\n}\n\nfn number(s: &str) !-> i64 {\n    \
+         return s.parse_i64() or return error(\"not a number: {}\", s)\n}\n\n\
+         fn main() !-> void {\n    let held = Held{ n: 1 }\n    \
+         println!(\"{}\", number(\"4\") or return)\n    println!(\"{}\", number(\"x\") or return)\n    \
+         println!(\"not here {}\", held.n)\n}\n",
+    );
+    for release in [false, true] {
+        let mut c = Command::new(dz());
+        c.arg("run").args(release.then_some("--release")).arg(&dir);
+        let out = c.output().expect("failed to run dz");
+        let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "4\ndropped 1", "{stderr}");
+        assert!(stderr.contains("error: not a number: x\n  at "), "{stderr}");
+        assert!(stderr.contains("main.dz:12:"), "where it was made\n{stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `Process::args`, `Process::env` and `Process::exit` (spec §14.4), on the built binary run
 /// directly: a non-ASCII argument arrives as UTF-8 (on Windows it is re-read from the wide
 /// command line), a variable set for the child is seen, and the exit code is the program's.

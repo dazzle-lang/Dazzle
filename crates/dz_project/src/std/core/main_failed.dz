@@ -1,0 +1,8 @@
+/// What a program whose `main` failed ends with (spec §3.1): its error on standard error, as a
+/// panic's message is, with where it was made, and the exit code.
+fn main_failed(e: Error) -> i32 {
+    write_main_error(e.message.as_str(), e.location)
+    return 1
+}
+
+extern fn write_main_error(message: &str, location: SourceLocation)

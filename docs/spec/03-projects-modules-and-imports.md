@@ -94,6 +94,21 @@ Every file in `game/src/**` is part of module `game`. It sees every other file's
 module-visible declarations without importing anything. Moving `player.dz` from
 `gameplay/` to `entities/` changes nothing anywhere, which is the point.
 
+**A program starts at `main`**, a function of the root project's module, once its statics are built:
+`fn main()`, or `fn main() !-> void` for one that can fail. A `main` that fails prints its error and
+where it was made to standard error, drops what it holds and the statics, and the program's exit code
+is 1; one that ends any other way gives 0. `main` takes no arguments and gives no value: what the
+program was started with is `Process::args()`, and `Process::exit(code)` ends it with another code
+(§14.4). A `main` of any other form is an error (`DZ0546`), and so is one that can fail in a library,
+whose init runs it and has nobody to tell (§15.5). (D-0210)
+
+```dz
+fn main() !-> void {
+    let config = File::read_text(&Path("game.toml")) or return
+    println!("{}", config)
+}
+```
+
 **`dazzle` says which versions of Dazzle a module is for**, and one read by another is an error
 (`DZ0011`), before anything else is said of the program. `"0.5"` is 0.5.0 or
 any newer one, 0.5.1 and 0.6 included, as `">=0.5"` is; `"<0.7"` is any older than 0.7; and the two

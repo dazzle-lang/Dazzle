@@ -1,0 +1,6 @@
+// `main` gives no value (spec §3.1): an exit code is `Process::exit`'s.
+// expect: DZ0546
+
+fn main() -> i32 {
+    return 3
+}

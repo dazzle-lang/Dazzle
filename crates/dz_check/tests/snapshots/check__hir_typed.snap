@@ -11053,6 +11053,22 @@ body field-default Error.0 -> void
 body field-default Error.1 -> void
   block
     call-ctor String#0: String
+body fn main_failed -> i32
+  param _0 e: Error
+  block
+    call write_main_error: void
+      call-method String::as_str: &str
+        field #1: String
+          local _0 e: Error
+      field #2: SourceLocation
+        local _0 e: Error
+    return: !
+      int 1: i32
+body fn write_main_error -> void
+  param _0 message: &str
+  param _1 location: SourceLocation
+  block
+    (empty)
 body fn passed_message -> String
   param _0 message: &String
   block

@@ -551,6 +551,11 @@ fn main() {
 by returning and fails by panicking (spec §19 M14). So it takes no arguments, returns no
 value, cannot fail, is not generic, and has a body.
 
+A program's `main` is called with nothing too: `fn main()`, or `fn main() !-> void` for one that
+can fail, whose error ends the program with the exit code 1 (spec §3.1). What the program was
+started with is `Process::args()`, and `Process::exit(code)` gives another code. A library's `main`
+runs in its init and cannot fail.
+
 ```dz
 #[test]
 fn adds(n: i32) {

@@ -1,0 +1,25 @@
+// A `main` that can fail and does not (spec §3.1): it runs to its end, drops what it holds, and the
+// program's exit code is 0. One that fails is `dz/tests/run.rs`'s, which reads the exit code.
+struct Held {
+    pub n: i32
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        println!("dropped {}", n)
+    }
+}
+
+fn number(s: &str) !-> i32 {
+    let n = s.parse_i64() or return error("not a number: {}", s)
+    return n as i32
+}
+
+fn main() !-> void {
+    let held = Held{ n: 1 }
+    let n = number("41") or return
+    if n == 0 {
+        return
+    }
+    println!("ran {}", n + held.n)
+}
