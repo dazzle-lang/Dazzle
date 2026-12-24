@@ -1024,6 +1024,7 @@ const WARNING_CLEAN: &[&str] = &[
     "ref_fields",
     "view_struct_ties",
     "guard_lends",
+    "lent_handle",
     "mut_in_a_tuple",
     "empty_slice",
     "destroy_then_construct",

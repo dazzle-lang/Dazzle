@@ -1,0 +1,67 @@
+// What a binding lends and must not lose is a `view struct` over the raw pointer, with methods of
+// its own (spec §15.2, T-1124). One assigned over another only changes which one the name refers
+// to: nothing is freed, and the lender still has both. `replace` and `take` are refused one,
+// `tests/errors/lent_handle_not_replaced.dz`.
+
+// The library's: it makes the lists, and frees them.
+struct CommandList {
+    pub drawn: u32
+}
+
+struct Device {
+    pub m_frame:  CommandList
+    pub m_upload: CommandList
+
+    pub fn new() -> Device {
+        return Device{ m_frame: CommandList{ drawn: 0 }, m_upload: CommandList{ drawn: 0 } }
+    }
+
+    pub fn frame(&mut self) -> Commands {
+        return Commands::over(&mut m_frame)
+    }
+
+    pub fn upload(&mut self) -> Commands {
+        return Commands::over(&mut m_upload)
+    }
+
+    pub fn report(&self) {
+        println!("frame {}, upload {}", m_frame.drawn, m_upload.drawn)
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        println!("freed after {} and {}", m_frame.drawn, m_upload.drawn)
+    }
+}
+
+view struct Commands {
+    raw: ^mut CommandList
+
+    pub fn over(list: ^mut CommandList) -> Commands {
+        return Commands{ raw: list }
+    }
+
+    pub fn draw(&mut self, vertices: u32) {
+        // A call to the library, in a binding.
+        unsafe {
+            raw.drawn += vertices
+        }
+    }
+}
+
+fn borrower(c: &mut Commands) {
+    c.draw(3)
+    c.draw(4)
+}
+
+fn main() {
+    let mut d = Device::new()
+    {
+        let mut c = d.frame()
+        borrower(&mut c)
+        c = d.upload()
+        c.draw(10)
+    }
+    d.report()
+}

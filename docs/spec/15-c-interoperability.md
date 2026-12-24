@@ -845,6 +845,27 @@ impl Drop for Window {
 }
 ```
 
+**What the binding lends and must not lose is a `view struct`.** A `&mut Window` given to the program
+is one it may write a whole new `Window` over, or hand to `replace`, which takes yours out. Where the
+library or the binding still needs the handle, a frame's command list or a body that belongs to its
+world, lend a `view struct` over the raw pointer instead, with methods of its own:
+
+```dz sketch
+pub view struct Commands {
+    raw: ^mut gpu::CommandList    // not `own`: the frame's, which frees it
+}
+
+impl Commands {
+    pub fn draw(&mut self, vertices: u32) {
+        gpu::cmd_draw(raw, vertices)
+    }
+}
+```
+
+`replace` and `take` refuse it (`DZ0517`), since it is a view, and one assigned over another frees
+nothing: only which list the name refers to changes. Its pointer is private, so a program reaches the
+handle through the methods alone. (T-1124)
+
 A binding for a library that is not `thread_safe` marks these `#[main_thread]` (§15.1), as
 SDL's must be. A raw handle passed through the program's own functions instead, `fn
 start(window: ^mut sdl::SDL_Window) kills window`, points at memory the check cannot see,

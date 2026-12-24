@@ -1,0 +1,21 @@
+// A `view struct` over a raw pointer is how a binding lends what it must have back: nobody can walk
+// off with it and leave another in its place (spec §15.2, T-1124).
+// expect: DZ0517, DZ0517
+
+struct CommandList {
+    pub drawn: u32
+}
+
+view struct Commands {
+    raw: ^mut CommandList
+}
+
+fn walks_off(c: &mut Commands, other: Commands) {
+    let _gone = replace(&mut c, other)
+}
+
+fn empties(c: &mut Commands) {
+    let _gone = take(&mut c)
+}
+
+fn main() {}
