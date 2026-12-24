@@ -1,0 +1,211 @@
+// An iterator of the program's own that owns something is the loop's that walks it, and is dropped
+// once as the loop ends, however it is left (spec §10.4, T-0992): none ever was.
+
+struct Count {
+    pub name: String
+    pub k: i32
+}
+
+impl Drop for Count {
+    fn drop(&mut self) {
+        println!("  drop {} at {}", name, k)
+    }
+}
+
+impl Iterate for Count {
+    type Item = i32
+    fn valid(&self) -> bool {
+        return k < 3
+    }
+    fn get(&mut self) -> i32 {
+        return k
+    }
+    fn advance(&mut self) {
+        k += 1
+    }
+}
+
+fn make(s: &str) -> Count {
+    return Count{ name: String(s) }
+}
+
+fn moved() {
+    let c = make("moved")
+    for i in c {
+        print!("{} ", i)
+    }
+    println!("end")
+}
+
+fn temporary() {
+    for i in make("temporary") {
+        print!("{} ", i)
+    }
+    println!("end")
+}
+
+fn broken() -> i32 {
+    let c = make("returned from")
+    for i in c {
+        if i == 1 {
+            return i
+        }
+    }
+    return 9
+}
+
+fn nested() {
+    for i in 0..2 {
+        let c = make("nested")
+        for j in c {
+            if j == i {
+                break
+            }
+        }
+    }
+}
+
+struct Walk {
+    pub of: Count
+}
+
+fn of_a_field() {
+    let w = Walk{ of: make("a field") }
+    for i in w.of {
+        print!("{} ", i)
+    }
+    println!("end")
+}
+
+fn given(c: Count) {
+    for i in c {
+        print!("{} ", i)
+    }
+    println!("end")
+}
+
+fn generic<I: Iterate>(it: I) -> i32 {
+    let mut n = 0
+    for _ in it {
+        n += 1
+    }
+    return n
+}
+
+// One that views what it walks and owns something of its own.
+view struct Marked {
+    pub over: &[]String
+    pub mark: Count
+    pub at: usize
+}
+
+impl Iterate for Marked {
+    type Item = &str
+    fn valid(&self) -> bool {
+        return at < over.len()
+    }
+    fn get(&mut self) -> &str {
+        return over[at].as_str()
+    }
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+fn part_view() {
+    let xs = [String("four"), String("five, too long to be kept in place")]
+    let m = Marked{ over: xs[..], mark: make("a mark") }
+    let mut last: &str = ""
+    for x in m {
+        print!("{} ", x)
+        last = x
+    }
+    // What it only views is there after it.
+    println!("end, last {}", last)
+}
+
+// What `iter()` makes for a loop is the loop's too.
+struct Bag {
+    pub n: i32
+}
+
+impl Iterable for Bag {
+    type Iter = Count
+    fn iter(&self) -> Count {
+        return make("an iter()")
+    }
+}
+
+fn of_iter() {
+    let b = Bag{ n: 1 }
+    for i in b {
+        print!("{} ", i)
+    }
+    println!("end")
+}
+
+// Each part of a `parallel for` is an iterator of its own, and so is what they are cut from.
+static MADE: Atomic<i32> = Atomic<i32>(0)
+static DROPPED: Atomic<i32> = Atomic<i32>(0)
+
+struct Parts {
+    pub at: usize
+    pub end: usize
+    pub made: bool
+
+    pub fn new(at: usize, end: usize) -> Self {
+        MADE.add(1)
+        return Self{ at: at, end: end, made: true }
+    }
+}
+
+impl Drop for Parts {
+    fn drop(&mut self) {
+        if made {
+            DROPPED.add(1)
+        }
+    }
+}
+
+impl Iterate for Parts {
+    type Item = usize
+    fn valid(&self) -> bool {
+        return at < end
+    }
+    fn get(&mut self) -> usize {
+        return at
+    }
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+impl ParallelIterate for Parts {
+    fn passes(&self) -> usize {
+        return end - at
+    }
+    unsafe fn part(&self, start: usize, end: usize) -> Self {
+        return Parts::new(at + start, at + end)
+    }
+}
+
+fn in_parallel() {
+    let sum = Atomic<i32>(0)
+    parallel for i in Parts::new(0, 1000) {
+        sum.add(i as i32)
+    }
+    println!("{} {}", sum.load(), MADE.load() == DROPPED.load())
+}
+
+fn main() {
+    moved()
+    temporary()
+    println!("{}", broken())
+    nested()
+    of_a_field()
+    given(make("a parameter"))
+    println!("{}", generic(make("generic")))
+    part_view()
+    of_iter()
+    in_parallel()
+}

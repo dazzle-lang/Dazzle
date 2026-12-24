@@ -1,0 +1,133 @@
+// A `for` drops the iterator it took as it ends, and with it what the iterator owns: a view of that,
+// or of what its `drop` writes, may not be used after the loop (spec §6.7, §10.4, T-0992).
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+
+struct Words {
+    pub all: List<String>
+    pub k: usize
+}
+impl Iterate for Words {
+    type Item = &String
+    fn valid(&self) -> bool {
+        return k < all.len()
+    }
+    fn get(&mut self) -> &String {
+        return &all[k]
+    }
+    fn advance(&mut self) {
+        k += 1
+    }
+}
+fn words() -> Words {
+    let mut w = Words{}
+    w.all.push(String("a text too long to be kept in place"))
+    w.all.push(String("another text too long to be kept in place"))
+    return w
+}
+fn keeps_moved() {
+    let w = words()
+    let mut last: &str = ""
+    for &x in w {
+        last = x.as_str()
+    }
+    println!("{}", last)
+}
+fn keeps_temporary() {
+    let mut last: &str = ""
+    for &x in words() {
+        last = x.as_str()
+    }
+    println!("{}", last)
+}
+fn keeps_given(w: Words) {
+    let mut last: &str = ""
+    for &x in w {
+        last = x.as_str()
+    }
+    println!("{}", last)
+}
+
+struct Node {
+    pub name: String
+}
+struct Renames {
+    pub n: Rc<Node>
+    pub k: i32
+}
+impl Drop for Renames {
+    fn drop(&mut self) {
+        if let &mut v = n {
+            v.name = String("renamed, and too long to be kept in place")
+        }
+    }
+}
+impl Iterate for Renames {
+    type Item = i32
+    fn valid(&self) -> bool {
+        return k < 3
+    }
+    fn get(&mut self) -> i32 {
+        return k
+    }
+    fn advance(&mut self) {
+        k += 1
+    }
+}
+fn stale(a: &Rc<Node>) {
+    let r = Renames{ n: a.clone() }
+    let s = (a or return).name.as_str()
+    for i in r {
+        print!("{} ", i)
+    }
+    println!("{}", s)
+}
+
+// What `iter()` makes.
+struct Bag {
+    pub n: i32
+}
+
+impl Iterable for Bag {
+    type Iter = Words
+    fn iter(&self) -> Words {
+        return words()
+    }
+}
+
+fn keeps_of_iter(b: &Bag) {
+    let mut last: &str = ""
+    for &x in b {
+        last = x.as_str()
+    }
+    println!("{}", last)
+}
+
+// Accepted: used while the loop runs, or of what the iterator only views.
+fn fine(xs: &[2]String) -> usize {
+    let mut n: usize = 0
+    let mut last = String("")
+    for &x in words() {
+        n += x.len()
+        last = x.clone()
+    }
+    for &x in xs {
+        n += x.len()
+    }
+    println!("{}", last)
+    return n
+}
+
+fn main() {
+    let xs = [String("a"), String("b")]
+    let a = Rc(Node{ name: String("a name") })
+    keeps_moved()
+    keeps_temporary()
+    keeps_given(words())
+    stale(&a)
+    keeps_of_iter(&Bag{ n: 1 })
+    println!("{}", fine(&xs))
+}

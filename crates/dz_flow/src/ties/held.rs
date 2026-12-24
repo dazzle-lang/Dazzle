@@ -20,6 +20,8 @@ use dz_hir::ty::Ty;
 use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, StmtKind};
 use dz_span::SourceMap;
 
+use crate::drop_points::takes_iterator;
+
 /// `body`, with a local for each temporary it takes a view of. Borrowed where there is none,
 /// which is most bodies.
 pub fn with_held<'a>(
@@ -97,6 +99,16 @@ fn used_where_made(body: &Body, table: &TypeTable, held: &[(ExprId, ExprId)]) ->
         }
         _ => None,
     });
+    // An iterator that owns something is the loop's, moved in from a place too, and is dropped as it
+    // ends (T-0992).
+    let taken = body.stmts.iter().filter_map(|s| match s.kind {
+        StmtKind::For { subject, .. } => Some(subject),
+        _ => None,
+    });
+    out.extend(taken.filter(|&s| {
+        let ty = body.ty(s);
+        takes_iterator(ty) && table.needs_drop(ty) && !held.iter().any(|(_, v)| *v == s)
+    }));
     let used = body.exprs.iter().filter_map(|e| {
         let used = match e.kind {
             ExprKind::Call {

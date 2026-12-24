@@ -1402,6 +1402,13 @@ impl Reader<'_, '_> {
             let name = "the drop of what this replaces".to_owned();
             self.drop_at(self.body.expr(target).span, name, ty, self.root(target));
         }
+        let mut walked: Vec<(&StmtId, &Ty)> = points.walked.iter().collect();
+        walked.sort_by_key(|(s, _)| s.0);
+        for (s, ty) in walked {
+            let hir::StmtKind::For { subject, .. } = self.body.stmt(*s).kind else { continue };
+            let name = "the drop of the iterator this loop takes".to_owned();
+            self.drop_at(self.body.expr(subject).span, name, ty, Root::default());
+        }
         let mut after: Vec<(&ExprId, &Vec<Ty>)> = points.after.iter().collect();
         after.sort_by_key(|(e, _)| e.0);
         for (e, tys) in after {

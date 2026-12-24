@@ -4863,6 +4863,10 @@ checker's rules, and would share its mistakes; and what should be refused and is
 It found a crash in `let v = if c { id_of(&make()) } else { 0 }` that was in every release: where the C
 drops a lent value and where its memory goes were each decided by a rule of its own, right on its own.
 
+**A loop's own iterator** was never dropped (T-0992), which the generator could not see: it wrote no
+iterator of its own. Dropping it was the small half of the fix. The checker took the loop to end nothing,
+so a view into the iterator used after it would have become a use of freed memory.
+
 ## The audit of 2026-12-23: ownership, imports and `std` (T-0942 to T-0981, r360 to r363; 2026-12-23)
 
 **Ownership.** Most of what was accepted and unsafe had one shape: a rule stated for the places the walk

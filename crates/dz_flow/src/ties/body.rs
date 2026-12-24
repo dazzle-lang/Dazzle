@@ -7044,6 +7044,11 @@ impl Analysis<'_> {
                         temporary = element.is_empty()
                             && value.places.is_empty()
                             && self.table.needs_drop(self.body.ty(container).peeled_refs());
+                        // What `iter()` made is the loop's, and what it hands out may be in it.
+                        let mut own = Value::default();
+                        self.made_here(subject, &mut own);
+                        let mut element = element;
+                        element.extend(own.places);
                         let iterator = Value { views: element.clone(), ..Value::default() };
                         (element, iterator)
                     }

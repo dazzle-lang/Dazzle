@@ -209,7 +209,8 @@ several names always mean the parts of one element and never anything else.
 plain data, moves each element out into `e` and leaves `entities` moved-from (§6.4). An array
 the function owns is a local, a by-value parameter, or a field of either. A value used by
 value moves, and the loop uses the array that way. It is the one way to take such elements by
-value. A loop over an iterator moves the iterator into the loop. (D-0106)
+value. A loop over an iterator moves the iterator into the loop, which drops it as it ends, by `break`
+and `return` too. (D-0106)
 
 ### Counting, mapping and filtering
 

@@ -17,6 +17,12 @@ use dz_hir::StmtKind;
 use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, ExprKind, LocalId, StmtId};
 
 /// Where the values a body drops die.
+/// Whether a `for` over a `ty` takes the value, an iterator, for its own: not one it is lent, nor
+/// an array, whose elements it takes.
+pub(crate) fn takes_iterator(ty: &Ty) -> bool {
+    matches!(ty, Ty::Named { .. } | Ty::Param(_) | Ty::Assoc(_))
+}
+
 #[derive(Default)]
 pub struct DropPoints {
     /// What is dropped once an expression has been evaluated: a value nothing keeps, a
@@ -24,6 +30,8 @@ pub struct DropPoints {
     pub after: HashMap<ExprId, Vec<Ty>>,
     /// What an assignment drops: the value it replaces.
     pub replaced: HashMap<StmtId, Ty>,
+    /// The iterator a `for` took, by its statement: dropped as the loop ends (T-0992).
+    pub walked: HashMap<StmtId, Ty>,
     /// The locals that own something and may still hold it where their scope ends.
     pub locals: HashSet<LocalId>,
 }
@@ -90,7 +98,11 @@ impl DropPoints {
                             out.replaced.insert(s, to.clone());
                         }
                     }
-                    StmtKind::For { bindings, body: inner, .. } => {
+                    StmtKind::For { bindings, subject, body: inner, .. } => {
+                        let of = body.ty(*subject);
+                        if takes_iterator(of) && owns(of) && !out.after.contains_key(subject) {
+                            out.walked.insert(s, of.clone());
+                        }
                         for l in bindings.iter().flatten() {
                             if owns(&body.local(*l).ty) && !moved_in_block(body, *inner, *l) {
                                 out.locals.insert(*l);
@@ -230,7 +242,8 @@ impl DropPoints {
     /// What dies as the statement `s` ends: the value an assignment replaced; and what a `for`
     /// walked, where it holds that itself, `for &x in make()` or `for x in xs`.
     pub fn at_end(&self, body: &Body, s: StmtId) -> Vec<Ty> {
-        let mut out: Vec<Ty> = self.replaced.get(&s).cloned().into_iter().collect();
+        let own = self.replaced.get(&s).into_iter().chain(self.walked.get(&s));
+        let mut out: Vec<Ty> = own.cloned().collect();
         if let StmtKind::For { subject, bindings, .. } = &body.stmt(s).kind {
             out.extend(self.after.get(subject).into_iter().flatten().cloned());
             let own = bindings.iter().flatten().filter(|l| owns_any(&body.local(**l).ty));
@@ -245,6 +258,7 @@ impl DropPoints {
             .values()
             .flatten()
             .chain(self.replaced.values())
+            .chain(self.walked.values())
             .chain(self.locals.iter().map(|l| &body.local(*l).ty))
     }
 }

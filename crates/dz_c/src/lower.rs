@@ -2827,12 +2827,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let owned = !matches!(item_ty, Ty::Ref { .. });
                 let item = Expr::call(get, vec![it_ptr.clone()]);
                 let pass = Pass { item, ty: item_ty, owned, moved: false };
-                (
-                    Stmt::Decl { ty: c, name: it, init: Some(s) },
-                    Expr::call(valid, vec![it_ptr.clone()]),
-                    Expr::call(advance, vec![it_ptr]),
-                    pass,
-                )
+                let made = Stmt::Decl { ty: c, name: it, init: Some(s) };
+                // The loop took it, and drops it once over, however the loop is left (T-0992).
+                let glue = self.g.drop_glue(&iterated);
+                let init = match glue.filter(|_| !matches!(subject_ty, Ty::Ref { .. })) {
+                    Some(glue) => {
+                        self.push(made);
+                        self.scopes.last_mut().unwrap().drops.push((it_ptr.clone(), glue));
+                        Stmt::Expr(Expr::raw("(void)0"))
+                    }
+                    None => made,
+                };
+                let valid = Expr::call(valid, vec![it_ptr.clone()]);
+                (init, valid, Expr::call(advance, vec![it_ptr]), pass)
             }
             t => {
                 let t = format!("{t:?}");
@@ -2914,6 +2921,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 get: String,
                 advance: String,
                 item_ty: Ty,
+                /// What drops a part, where one owns something.
+                glue: Option<String>,
             },
         }
         let (count, head) = match (&self.body.expr(subject).kind, &looked) {
@@ -3024,8 +3033,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let it = self.fresh("it");
                 self.push(Stmt::Decl { ty: c.clone(), name: it.clone(), init: Some(v) });
                 held.push((it.clone(), c.clone()));
+                // Each part is an iterator of its own, dropped where it is walked (T-0992).
+                let glue = self.g.drop_glue(&iterated);
+                if let Some(glue) = glue.clone().filter(|_| !matches!(subject_ty, Ty::Ref { .. })) {
+                    let at = Expr::raw(it.clone()).addr();
+                    self.scopes.last_mut().unwrap().drops.push((at, glue));
+                }
                 let count = format!("{passes}(&{it})");
-                (count, Head::Part { it_c: c, it, part: cut, valid, get, advance, item_ty })
+                (count, Head::Part { it_c: c, it, part: cut, valid, get, advance, item_ty, glue })
             }
             (_, t) => {
                 let t = format!("{t:?}");
@@ -3153,15 +3168,23 @@ impl<'g, 'a> Lower<'g, 'a> {
                         moved: pass.moved,
                     },
                 ),
-                Head::Part { it_c, it, part, valid, get, advance, item_ty } => {
+                Head::Part { it_c, it, part, valid, get, advance, item_ty, glue } => {
                     let p = Expr::raw("dz_part").addr();
                     let owned = !matches!(item_ty, Ty::Ref { .. });
+                    let made = Stmt::Decl {
+                        ty: it_c.clone(),
+                        name: "dz_part".into(),
+                        init: Some(Expr::raw(format!("{part}(&{it}, dz_lo, dz_hi)"))),
+                    };
+                    let init = match glue {
+                        Some(_) => {
+                            l.push(made);
+                            Stmt::Expr(Expr::raw("(void)0"))
+                        }
+                        None => made,
+                    };
                     (
-                        Stmt::Decl {
-                            ty: it_c.clone(),
-                            name: "dz_part".into(),
-                            init: Some(Expr::raw(format!("{part}(&{it}, dz_lo, dz_hi)"))),
-                        },
+                        init,
                         Expr::call(valid.clone(), vec![p.clone()]),
                         Expr::call(advance.clone(), vec![p.clone()]),
                         Pass {
@@ -3191,6 +3214,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 brk: info.brk_used.then_some(info.brk),
                 cont: info.cont_used.then_some(info.cont),
             });
+            if let Head::Part { glue: Some(glue), .. } = &head {
+                let part = Expr::raw("dz_part").addr();
+                l.push(Stmt::Expr(Expr::call(glue.clone(), vec![part])));
+            }
         });
         self.names = saved_names;
         self.scopes = saved_scopes;

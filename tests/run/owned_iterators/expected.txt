@@ -1,0 +1,19 @@
+0 1 2   drop moved at 3
+end
+0 1 2   drop temporary at 3
+end
+  drop returned from at 1
+1
+  drop nested at 0
+  drop nested at 1
+0 1 2   drop a field at 3
+end
+0 1 2   drop a parameter at 3
+end
+  drop generic at 3
+3
+four five, too long to be kept in place   drop a mark at 0
+end, last five, too long to be kept in place
+0 1 2   drop an iter() at 3
+end
+499500 true

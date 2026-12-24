@@ -19,8 +19,8 @@ From the audit of 2026-12-23, A3: **critical**. The programs that show it and th
 
 **Done** (2026-12-23), as spec §10.4 and §6.4 have it: such a loop consumes the array. It was
 marked as a loop that only reads it, so the array was dropped after it as well, and could be used.
-Each part is moved out into its own name, in a `parallel for` too, and one left out as `_` or left
-by a `break` is dropped with the array.
+Each part is moved out into its own name, in a `parallel for` too, one left out as `_` is
+dropped as its pass begins, and one left by a `break` with the array.
 
 What such a loop leaves in the array still has its `drop` run on it, as after one that names the
 whole element: that is T-0952.

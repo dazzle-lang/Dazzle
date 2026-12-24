@@ -189,6 +189,9 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/moved_never_dropped` | " | a value moved out of its place is dropped once, by what took it: a `for` over an array and what a `break` left, bindings, spreads, a thread's arguments; and what `or ignore` ignores is dropped (T-0951, T-0952). A default that is not empty shows a drop of what a move left |
 | `tests/run/branch_lent` | " | a value lent with `&` in a branch's last line, and in a `while`'s condition: alive until the statement is over, dropped once, its memory still there (T-0986, T-0987) |
 | `tests/run/compiler_words` | " | names that are a word to some C compiler or a macro of its headers, `asm`, `typeof`, `environ`, `_Bool`, `__LINE__`, as fields, locals, parameters, functions and methods (T-0954) |
+| `tests/run/owned_iterators`, `tests/errors/owned_iterator_ends.dz` | " | a `for` drops the iterator it took, once, however it is left, a `parallel for`'s parts too, and no view of it is used after (T-0992) |
+| `tests/run/macro_impls` | " | one macro invocation that expands to `impl`s of two traits, for several types (T-0990) |
+| `tests/errors/{compare_lent_optionals,self_outside_a_type}.dz` | `dz_driver/tests/errors.rs` | `==` of two `&T?`, and `Self` where there is no type (T-0988, T-0989) |
 | `tests/run/quiet_c` | " | correct programs a C compiler warns of, or in MSVC's case refuses, unless told not to: `n >= 0` unsigned, a number too small for an `f32`, a cast zero as a divisor (T-0964, T-0972) |
 | `tests/run/stack_over_aligned` | " | types aligned past 16 bytes, at their alignment on the stack; the bundled TCC hands such a program to another compiler (T-0967) |
 | `tests/run/view_places` | " | a text or a slice changed through a `&mut` of the place that keeps it: elements, fields, parameters, optionals, unions, `virtual` methods, a `Box`, `replace`; and read through one (T-0815, T-0912) |

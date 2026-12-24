@@ -359,6 +359,9 @@ tests/run/optional_owned
 tests/run/or_return
   src/main.dz:87:36 big  heap: used by an operator
   src/main.dz:88:16 big  heap: taken out by `if let`
+tests/run/owned_iterators
+  src/main.dz:135:16 make  heap: returned
+  src/main.dz:207:28 make  heap: passed to `generic`
 tests/run/pack_patterns
   src/main.dz:113:31 Word  heap: passed to `total_size`
   src/main.dz:113:59 Word  heap: passed to `total_size`
@@ -795,4 +798,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-267 programs, 42 importing C++ or fetching with git left out
+276 programs, 42 importing C++ or fetching with git left out
