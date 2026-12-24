@@ -43,7 +43,7 @@ design for review, not built yet):
   `flags = ["CHEATS", "engine::DEBUG_DRAW", "std::PROFILE", "std::TRACK_MEMORY"]`. One rule:
   a profile turns on flags, whoever declares them (the user, 2026-12-06: "why is profiling a
   key and not in flags?"). `TRACK_MEMORY` is a `std` flag already (§12.10). Code never writes
-  `#if` for them: with `std::PROFILE` off, `Profile::zone(…)` compiles to nothing and
+  `#if` for them: with `std::PROFILE` off, `#profile(…) { … }` is the plain block and
   `Profile::now()` reads zeros (T-0442). The **log level** stays a key of the profile,
   `log = "warn"`, since it picks one of five and a flag holds no value.
 - **`println!` is never removed**: a command-line tool's or a web service's output is its job.

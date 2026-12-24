@@ -392,7 +392,7 @@ fn main() {
 ## DZ0217
 
 A formatting macro reads like the call it stands for, `println!(…)`; the other intrinsics
-are written with `#`, `#location`, `#line` (spec §12.7, §12.9). `dz fix` respells
+are written with `#`, `#location`, `#line`, `#profile("name") { … }` (spec §12.7, §12.9). `dz fix` respells
 `#println(…)` and its siblings.
 
 ```dz

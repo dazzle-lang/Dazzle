@@ -1,0 +1,14 @@
+// `#profile(name) { … }` is laid out as any block is (spec §16.7).
+
+fn main() {
+  #profile( "physics" ) { step(&mut world)   // the world's
+      // a comment of its own
+
+      collide() }
+
+  #profile("empty") {}
+  defer #profile("last") { save() }
+    #profile(names::INNER)   {
+        #profile("inside") { go() }
+    }
+}

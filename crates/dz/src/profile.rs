@@ -44,7 +44,7 @@ pub struct MemoryLine {
     pub held_at_end: u64,
 }
 
-/// The program's own zones of one name, `Profile::zone` (spec §16.7).
+/// The program's own zones of one name, `#profile(name) { … }` (spec §16.7).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Zone {
     pub name: String,

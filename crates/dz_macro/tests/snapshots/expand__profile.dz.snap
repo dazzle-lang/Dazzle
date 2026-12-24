@@ -1,0 +1,28 @@
+---
+source: crates/dz_macro/tests/expand.rs
+expression: out
+---
+// The compiler's own `#profile` stays as it is written, a macro's or the program's, with the
+// macros in its block expanded (spec §12.5, §16.7).
+
+macro timed -> stmt {
+    pattern { { $name: literal , $body: code } }
+    expand {
+        #profile($name) {
+            let n = 1
+            $body
+            println!("{}", n)
+        }
+    }
+}
+
+fn main() {
+    let n = 5
+    #profile("outer") {
+        #profile("inner") {
+            let n·1 = 1
+            println!("{}", n)
+            println!("{}", n·1)
+        }
+    }
+}

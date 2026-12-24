@@ -672,6 +672,7 @@ pub const INTRINSICS: &[&str] = &[
     "placement",
     "load",
     "load_bytes",
+    "profile",
     "print",
     "println",
     "eprint",
@@ -821,6 +822,9 @@ pub enum StmtKind {
     /// `#if FLAG { … }` around statements (spec §12.10). The active branch's statements
     /// are spliced into the enclosing block, so it opens no scope of its own.
     CfgIf(CfgIf<Stmt>),
+    /// `#profile("physics") { … }`: the block, timed as a zone of the profiler's (spec §12.7,
+    /// §16.7, D-0198).
+    Profile(ProfileStmt),
     /// `trace!("here")` — a macro invocation in statement position, replaced by its
     /// expansion's statements before resolution (spec §12.5).
     Macro(MacroCall),
@@ -829,6 +833,15 @@ pub enum StmtKind {
     /// the warning for an error dropped unsaid, look for.
     Ignore,
     Error,
+}
+
+/// `#profile(name) { … }`, the compiler's own macro (spec §12.7).
+#[derive(Clone, Debug)]
+pub struct ProfileStmt {
+    /// `#profile`, where a diagnostic about the macro itself points.
+    pub macro_span: Span,
+    pub name: Expr,
+    pub body: Block,
 }
 
 /// `#if cond { … } #else #if cond { … } #else { … }` (spec §12.10), over whatever a

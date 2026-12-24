@@ -1,4 +1,4 @@
-/// A zone's row in `ProfileTables` (spec §16.7): every `Profile::zone` of its name.
+/// A zone's row in `ProfileTables` (spec §16.7): every `#profile` block of its name.
 pub struct ProfileZoneRow {
     pub name: const &str = ""
     /// How many ended, and how long they took together.

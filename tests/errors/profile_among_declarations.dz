@@ -1,0 +1,9 @@
+// expect: DZ0603
+//
+// `#profile(name) { … }` goes where a statement goes, inside a function (spec §16.7).
+
+#profile("start") {
+    println!("start")
+}
+
+fn main() {}

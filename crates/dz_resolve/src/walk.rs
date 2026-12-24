@@ -1110,6 +1110,10 @@ impl<'a, 'w> Walker<'a, 'w> {
             }
             StmtKind::Defer(inner) => self.stmt(inner),
             StmtKind::Parallel(b) => self.parallel(b),
+            StmtKind::Profile(p) => {
+                self.expr(&p.name);
+                self.block(&p.body);
+            }
             StmtKind::Item(item) => self.item(item),
             StmtKind::Ignore | StmtKind::Error => {}
         }

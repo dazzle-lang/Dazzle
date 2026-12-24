@@ -64,7 +64,8 @@ fn main() {
 
 A macro's kind says where it may stand: a `decl` macro writes declarations, so it is invoked
 where a declaration goes, never inside an expression; an `expr` macro produces a value
-(spec §12.5).
+(spec §12.5). The compiler's own `#profile(name) { … }` is a statement: it gives no value, and
+goes inside a function (spec §16.7).
 
 ```dz
 macro constant -> decl {
@@ -199,8 +200,8 @@ fn main() {
 
 ## DZ0607
 
-The compiler's own macros and intrinsics — `println`, `format`, `line`, `location`, `error`
-and the rest — keep their names (spec §12.8), so a macro cannot take one.
+The compiler's own macros and intrinsics — `println`, `format`, `line`, `location`, `profile`,
+`error` and the rest — keep their names (spec §12.8), so a macro cannot take one.
 
 ```dz
 macro line -> expr {

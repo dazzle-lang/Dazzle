@@ -552,6 +552,18 @@ impl<'a> Expander<'a> {
                 }
             };
         let Some(entry) = table.macros.get(&(target, name.to_owned())) else {
+            // Among declarations, where alone the parser leaves it to be looked up.
+            if names[..] == ["profile"] {
+                self.diags.push(
+                    Diagnostic::error(
+                        codes::MACRO_WRONG_POSITION,
+                        "`#profile` is a statement, not a declaration",
+                    )
+                    .at(self.file, call.name_span, "not in a function's body")
+                    .with_help("put it in the function that runs the block (spec §16.7)"),
+                );
+                return None;
+            }
             let mut d = Diagnostic::error(
                 codes::UNKNOWN_MACRO,
                 format!("there is no macro `{name}`"),
@@ -590,6 +602,11 @@ impl<'a> Expander<'a> {
                          `[cpp.libs.<name>]` recipe, `import = [\"stdio.h\"]` (spec §3.2, §15.1)"
                     }
                 });
+            } else if name == "profile" {
+                d = d.with_help(
+                    "`#profile` is the compiler's own, and no module's: write \
+                     `#profile(\"physics\") { … }` (spec §16.7)",
+                );
             } else if INTRINSICS.contains(&name) && pos != Position::Expr {
                 let written = macro_spelling(FORMAT_MACROS.contains(&name), name);
                 d = d.with_help(format!(

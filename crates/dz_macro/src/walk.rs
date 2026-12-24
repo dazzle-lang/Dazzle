@@ -327,6 +327,10 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
         }
         StmtKind::Defer(inner) => stmt(h, inner),
         StmtKind::Parallel(b) => block(h, b),
+        StmtKind::Profile(p) => {
+            expr(h, &mut p.name);
+            block(h, &mut p.body);
+        }
         StmtKind::Item(i) => item(h, i),
         StmtKind::CfgIf(c) => cfg_stmts(h, c),
         StmtKind::Macro(_) | StmtKind::Ignore | StmtKind::Error => {}

@@ -224,6 +224,12 @@ impl Body<'_, '_> {
                 }
             }
             let id = match &s.kind {
+                // One its body always leaves ends the block it is in, as a plain block does.
+                StmtKind::Profile(p) if i == last => {
+                    let c = self.profile_stmt(p, s.span, wanted.then_some(expected));
+                    result = c.ty;
+                    self.hir.stmt(s.span, hir::StmtKind::Expr(c.id))
+                }
                 StmtKind::Assign { target, op: AssignOp::Assign, value } if binding => {
                     match self.bind_ref_field(target, value) {
                         Some(kind) => {
@@ -241,6 +247,59 @@ impl Body<'_, '_> {
         }
         self.pop();
         CheckedBlock { ty: result, id: self.hir.block(b.span, stmts) }
+    }
+
+    /// `#profile(name) { … }` (spec §16.7): the block, and in a profiled build a guard of `std`'s
+    /// as its first local, which every way out of the block drops. `std` has the function that
+    /// makes one in such a build alone, so that is how the build is known. In any other the name
+    /// is still checked, and one that is more than text stays, under an `if` that never runs, as a
+    /// log call below its level does. `wanted` is there when the block this ends has a value to
+    /// give, which this has not, and is the type it is to have, when that is known.
+    fn profile_stmt(
+        &mut self,
+        p: &ProfileStmt,
+        span: Span,
+        wanted: Option<Option<&Ty>>,
+    ) -> Checked {
+        let name = self.expr(&p.name, Some(&Ty::ConstStr));
+        self.expect(&Ty::ConstStr, &name.ty, p.name.span);
+        let mut body = self.block_valued(&p.body, wanted.flatten(), wanted.is_some());
+        let at = p.macro_span;
+        if wanted.is_some() && !matches!(body.ty, Ty::Never | Ty::Void | Ty::Error) {
+            self.cx.error_help(
+                codes::MACRO_WRONG_POSITION,
+                at,
+                "`#profile` is a statement, and gives no value",
+                "the block around it is to end in a value",
+                "set a variable declared before it from inside its block, and end with that \
+                 (spec §16.7)",
+            );
+            body.ty = Ty::Error;
+        }
+        let found = (
+            self.cx.prelude_decl("zone_started", SymbolKind::Fn),
+            self.cx.prelude_decl("ZoneGuard", SymbolKind::Struct),
+        );
+        let first = if let (Some(sym), Some(guard)) = found {
+            let ty = Ty::plain(guard);
+            let callee = hir::Callee::Fn { sym, type_args: Vec::new() };
+            let call = hir::ExprKind::Call { callee, args: vec![name.id] };
+            let init = Some(self.hir.expr(at, ty.clone(), call).id);
+            let local = Some(self.hir.local("zone·", ty, false, at, LocalKind::Let));
+            hir::StmtKind::Let { local, init }
+        } else if matches!(self.hir.kind(name.id), hir::ExprKind::Str(_) | hir::ExprKind::Const(_))
+        {
+            return self.hir.expr(span, body.ty, hir::ExprKind::Block(body.id));
+        } else {
+            let cond = self.hir.expr(at, Ty::Bool, hir::ExprKind::Bool(false)).id;
+            let read = self.hir.stmt(at, hir::StmtKind::Expr(name.id));
+            let then = self.hir.block(at, vec![read]);
+            let never = hir::ExprKind::If { cond, then, else_branch: None };
+            hir::StmtKind::Expr(self.hir.expr(at, Ty::Void, never).id)
+        };
+        let first = self.hir.stmt(at, first);
+        self.hir.prepend_stmt(body.id, first);
+        self.hir.expr(span, body.ty, hir::ExprKind::Block(body.id))
     }
 
     pub(super) fn stmt(&mut self, s: &Stmt) -> StmtId {
@@ -519,6 +578,7 @@ impl Body<'_, '_> {
                 hir::StmtKind::Defer(inner)
             }
             StmtKind::Parallel(b) => self.parallel_stmt(b),
+            StmtKind::Profile(p) => hir::StmtKind::Expr(self.profile_stmt(p, s.span, None).id),
             // Nested declarations are checked by the top-level walk.
             StmtKind::Ignore => {
                 self.ignore_stmt(s.span);

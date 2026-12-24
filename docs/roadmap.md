@@ -33,7 +33,7 @@ The [backlog](tasks.md) has every open task.
 | What | Tasks |
 |---|---|
 | Memory by line: peaks, what was live at the peak, each region's, and leaks | T-0511 |
-| An API a running program reads, `Profile::now`, and its own zones | T-0442, T-0512 |
+| An API a running program reads, `Profile::now`, and its own zones, `#profile("physics") { … }` | T-0512 |
 | Logging, `log_info!` and its neighbours, with `panic!` through the log | T-0513 |
 | A trace for Perfetto, and two profiles compared | T-0514 |
 | Lock waits, what threads cost to start, and drops per type | T-0515 |

@@ -41,20 +41,6 @@ pub struct Profile {
         }
     }
 
-    /// Times what this thread does until the zone is dropped, under a name of the program's
-    /// own. Zones may be inside one another; each counts all the time it lasts.
-    ///
-    /// ```dz
-    /// {
-    ///     let _physics = Profile::zone("physics")
-    ///     step(&mut world)
-    /// }
-    /// ```
-    /// @param name what the report calls it: every zone of one name is one row
-    pub fn zone(name: const &str) -> ProfileZone {
-        return ProfileZone(name)
-    }
-
     /// The tables the report prints, as they are now: every function timed, line that
     /// allocated, region, zone and type dropped. Reading them allocates, which is charged to the line that
     /// asks.

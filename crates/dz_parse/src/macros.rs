@@ -156,6 +156,35 @@ impl<'a> Parser<'a> {
         MacroCall { span: self.span_from(start), name_span, path, bang, ungrouped, tokens }
     }
 
+    /// Is the cursor at `#profile`, the one of the compiler's own macros that is a statement?
+    pub(crate) fn at_profile(&self) -> bool {
+        self.at_intrinsic() && self.at(TokenKind::Hash) && self.text_after(1) == "profile"
+    }
+
+    /// `#profile(name) { … }`: one name in brackets, then the block it times (spec §12.7).
+    pub(crate) fn parse_profile(&mut self) -> ProfileStmt {
+        let start = self.start();
+        self.bump(); // `#`
+        self.bump(); // `profile`
+        let macro_span = self.span_from(start);
+        let mut args = if self.at(TokenKind::LParen) { self.parse_call_args() } else { Vec::new() };
+        if args.len() != 1 {
+            self.report_help(
+                codes::EXPECTED_TOKEN,
+                self.span_from(start),
+                format!("`#profile` takes one name, not {}", args.len()),
+                "what the report calls the block",
+                "write `#profile(\"physics\") { … }` (spec §16.7)",
+            );
+        }
+        let name = if args.is_empty() {
+            Expr { span: macro_span, kind: ExprKind::Error }
+        } else {
+            args.swap_remove(0)
+        };
+        ProfileStmt { macro_span, name, body: self.parse_block() }
+    }
+
     /// `#file`, `#location`, `#expr_text(e)` — and `println!("…", x)`, the formatting
     /// macros reading like a call as an `expr` macro does (spec §12.7, §12.9). The other
     /// spelling of either is read the same way, and reported.
@@ -169,6 +198,9 @@ impl<'a> Parser<'a> {
         };
         if !hashed {
             self.bump(); // `!`
+        }
+        if name.name == "profile" {
+            return self.profile_not_a_statement(start, hashed);
         }
         let formatting = FORMAT_MACROS.contains(&name.name.as_str());
         if hashed == formatting {
@@ -197,6 +229,37 @@ impl<'a> Parser<'a> {
         }
         let args = if self.at(TokenKind::LParen) { self.parse_call_args() } else { Vec::new() };
         ExprKind::Intrinsic { name, args }
+    }
+
+    /// `#profile` where a value goes, or `profile!` anywhere, the cursor after it: reported, with
+    /// the block it was given read past.
+    fn profile_not_a_statement(&mut self, start: u32, hashed: bool) -> ExprKind {
+        let span = self.span_from(start);
+        if hashed {
+            self.report_help(
+                codes::EXPECTED_EXPR,
+                span,
+                "`#profile` is a statement, and gives no value",
+                "a value is expected here",
+                "make it a statement of its own, and set a variable declared before it from \
+                 inside its block (spec §16.7)",
+            );
+        } else {
+            self.report_help(
+                codes::INTRINSIC_SPELLING,
+                span,
+                "`profile!` is not how a block is profiled",
+                "written with `!`",
+                "write `#profile(\"physics\") { … }` (spec §16.7)",
+            );
+        }
+        if self.at(TokenKind::LParen) {
+            self.parse_call_args();
+        }
+        if self.at(TokenKind::LBrace) && self.no_struct_literal == 0 {
+            self.parse_block();
+        }
+        ExprKind::Error
     }
 
     /// One balanced bracketed group, brackets included.

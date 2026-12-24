@@ -1,0 +1,17 @@
+dropped 0
+dropped 1
+find 10
+always 3 4
+quarter 2 -1 -1
+read 2
+read: below zero
+failed 0
+cells 11
+quiet 4
+a text too long to be kept in the string itself, 1 6
+the caller's 5
+in all 1
+closure 5
+closure 5
+job 3
+last

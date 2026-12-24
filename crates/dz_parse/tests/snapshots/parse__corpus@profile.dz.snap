@@ -1,0 +1,124 @@
+---
+source: crates/dz_parse/tests/parse.rs
+expression: "parse_report(&name, &source)"
+input_file: tests/parse/profile.dz
+---
+=== AST ===
+fn main()
+  block
+    profile
+      str "physics"
+      block
+        call
+          path step
+          ref mut
+            path world
+        profile
+          path names::INNER
+          block
+            call
+              path collide
+    profile
+      str "empty"
+      block
+    defer
+      profile
+        str "last"
+        block
+          call
+            path save
+    if
+      path ready
+      block
+        profile
+          str "one line"
+          block
+            call
+              path go
+fn mistakes()
+  block
+    profile
+      <error expr>
+      block
+        call
+          path a
+    profile
+      <error expr>
+      block
+        call
+          path b
+    profile
+      str "x"
+      block
+        call
+          path c
+    let v
+      <error expr>
+    <error expr>
+    if
+      <error expr>
+      block
+        call
+          path e
+    profile
+      str "no block"
+      block
+    call
+      path f
+
+=== DIAGNOSTICS ===
+error[DZ0201]: `#profile` takes one name, not 0
+   ┌─ tests/parse/profile.dz:15:5
+   │
+15 │     #profile {
+   │     ^^^^^^^^ what the report calls the block
+   │
+   = help: write `#profile("physics") { … }` (spec §16.7)
+
+error[DZ0201]: `#profile` takes one name, not 0
+   ┌─ tests/parse/profile.dz:18:5
+   │
+18 │     #profile() { b() }
+   │     ^^^^^^^^^^ what the report calls the block
+   │
+   = help: write `#profile("physics") { … }` (spec §16.7)
+
+error[DZ0201]: `#profile` takes one name, not 2
+   ┌─ tests/parse/profile.dz:19:5
+   │
+19 │     #profile("x", "y") { c() }
+   │     ^^^^^^^^^^^^^^^^^^ what the report calls the block
+   │
+   = help: write `#profile("physics") { … }` (spec §16.7)
+
+error[DZ0203]: `#profile` is a statement, and gives no value
+   ┌─ tests/parse/profile.dz:20:13
+   │
+20 │     let v = #profile("value") { 1 }
+   │             ^^^^^^^^ a value is expected here
+   │
+   = help: make it a statement of its own, and set a variable declared before it from inside its block (spec §16.7)
+
+error[DZ0217]: `profile!` is not how a block is profiled
+   ┌─ tests/parse/profile.dz:21:5
+   │
+21 │     profile!("bang") { d() }
+   │     ^^^^^^^^ written with `!`
+   │
+   = help: write `#profile("physics") { … }` (spec §16.7)
+
+error[DZ0203]: `#profile` is a statement, and gives no value
+   ┌─ tests/parse/profile.dz:22:8
+   │
+22 │     if #profile("head") { e() }
+   │        ^^^^^^^^ a value is expected here
+   │
+   = help: make it a statement of its own, and set a variable declared before it from inside its block (spec §16.7)
+
+error[DZ0201]: expected `{` to begin a block, found end of line
+   ┌─ tests/parse/profile.dz:23:25
+   │  
+23 │       #profile("no block")
+   │ ╭────────────────────────^
+24 │ │     f()
+   │ ╰^ expected `{` here

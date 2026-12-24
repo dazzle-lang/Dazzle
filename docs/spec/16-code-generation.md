@@ -515,18 +515,17 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   `held` and `most_held`. The difference of two is what was done between them, but for
   `most_held`, which is the later one's. `Profile::log(100)` is the log's last hundred lines
   (§12.9), the oldest first, each with its time, thread, level, text and place; the last 8192 are
-  kept, or 4 MiB of text. `Profile::zone("physics")` times what its thread does
-  until what it returns is dropped, a row of its own in the report, by name, whichever thread
+  kept, or 4 MiB of text. `#profile("physics") { … }` (§12.7) is a zone: what its block takes, however
+  it is left, is a row of its own in the report, by name, whichever thread
   and wherever in the program. `Profile::tables()` has the report's tables as they are now, as
   lists: `functions`, `lines`, `regions`, `zones` and `drops`, each with what took the most
   first, and `now.since(&earlier)` is what happened between two of them. In a build without `--profile`
-  the numbers are zero, the tables empty and a zone nothing at all, so a program needs no `#if`
+  the numbers are zero, the tables empty and a zone the plain block, so a program needs no `#if`
   around them. (D-0198)
 
   ```dz
   let before = Profile::now()
-  {
-      let _physics = Profile::zone("physics")
+  #profile("physics") {
       step(&mut world)
   }
   graph.push((Profile::now() - before).heap_bytes)
@@ -543,8 +542,7 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   at the peak is then the test's that held the most.
 - **The trace.** Beside the report is `<name>.trace.json`, which https://ui.perfetto.dev and
   Chrome's `chrome://tracing` open: a timeline for each thread of the program's zones, its calls
-  of 100 microseconds or more, and the log's lines (§12.9). A zone that ends after what it began
-  in, returned from a function or sent to another thread, has a track of its own. The latest
+  of 100 microseconds or more, and the log's lines (§12.9). The latest
   131,072 zones, as many calls and 8192 lines are kept, so a program that runs for hours has the
   end of its run, and `dz run` says how much was let go. Its times still have the timing of
   what was called in them. `dz test` leaves each test's beside its own report, in

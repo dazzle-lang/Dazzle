@@ -22,8 +22,8 @@ user has since approved.
   4 MiB each, touched as they fill. A thread takes a place with one atomic addition. A timed call that
   is not slow costs one more comparison as it returns.
 - **The trace** is written after the report, at exit or at a panic. The log's lines come from what
-  T-0513 keeps. The events are sorted by thread and start, so one that would be half inside another,
-  which a viewer draws wrongly, is found and given a track of its own.
+  T-0513 keeps. The events are sorted by thread and start, and each is inside another or apart from it,
+  since a zone is a block (D-0198).
 - **`dz profile diff`** matches rows by name and file; where there are as many of one name in both, in
   order, so an edit above them changes nothing, and else by line.
 

@@ -147,7 +147,7 @@ included, is the type's, never an enclosing parameter's.
 ```ebnf
 block         = "{" { statement } "}" ;
 statement     = ( let_stmt | assign | expr | while_stmt | loop_stmt | for_stmt
-                | defer_stmt | parallel_stmt
+                | defer_stmt | parallel_stmt | profile_stmt
                 | "ignore"                                    (* in an `or` clause only, §9.4 *)
                 | declaration                                 (* fn, struct, union, enum,
                                                                  const, impl: §7.9 *)
@@ -173,6 +173,7 @@ defer_stmt    = "defer" statement ;                           (* §10.5; not a `
                                                                  or another `defer` *)
 parallel_stmt = "parallel" block ;
                 (* each statement one call, or a `let` of one, §22.3 *)
+profile_stmt  = "#" "profile" "(" expr ")" block ;            (* §12.7, §16.7 *)
 ```
 
 ### Expressions

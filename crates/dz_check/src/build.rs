@@ -257,6 +257,11 @@ impl BodyBuilder {
         id
     }
 
+    /// Put `stmt` before what the block has.
+    pub(crate) fn prepend_stmt(&mut self, id: BlockId, stmt: StmtId) {
+        self.blocks[id.index()].stmts.insert(0, stmt);
+    }
+
     /// Fill in a block reserved earlier. Needed where a block has to exist before its
     /// contents do, e.g. an `else` branch built from an already-checked expression.
     pub(crate) fn set_block_stmts(&mut self, id: BlockId, stmts: Vec<StmtId>) {

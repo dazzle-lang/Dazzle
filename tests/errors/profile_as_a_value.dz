@@ -1,0 +1,10 @@
+// expect: DZ0203
+//
+// `#profile(name) { … }` is a statement, and gives no value (spec §16.7).
+
+fn main() {
+    let n = #profile("sum") {
+        1 + 2
+    }
+    println!("{}", n)
+}

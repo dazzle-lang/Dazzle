@@ -470,6 +470,10 @@ impl Stripper<'_> {
             StmtKind::FieldFor(f) => self.block(&mut f.body),
             StmtKind::Defer(inner) => self.stmt(inner),
             StmtKind::Parallel(b) => self.block(b),
+            StmtKind::Profile(p) => {
+                self.expr(&mut p.name);
+                self.block(&mut p.body);
+            }
             StmtKind::Item(item) => {
                 // A nested `#if` item was spliced by the statement list; this is one item.
                 self.item(item);

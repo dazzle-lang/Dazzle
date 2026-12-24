@@ -4956,7 +4956,25 @@ microseconds in ticks, a number the first slow calls work out, since how long a 
 clock a while to say. Only a slow one is written down, in a ring shared by the threads.
 
 **Events must nest.** The viewer draws a thread's events by their times alone, and one that begins in
-another and ends after it is drawn wrongly. A zone can do that, being a value a function may
-return, so the events are sorted and such a one is written as an "async" pair, with its own track.
+another and ends after it is drawn wrongly. A zone was a value a function may return, and such a one
+was written as an "async" pair, with its own track; since a zone is a block, none can be.
 
 **A diff matches by name, not line**, or every function below an edit would be one gone and one new.
+
+## A zone is a block, `#profile("physics") { … }` (T-0442, M14, r384; 2026-12-24)
+
+It replaces `Profile::zone`, whose value ended the zone where it was dropped (D-0198).
+
+**The compiler's own, and not `std`'s.** A user's macro has one bracketed group and `!`, so this
+spelling could not be declared in Dazzle without wider rules for every macro. It is a statement of the
+tree, `StmtKind::Profile`, kept until the checker, so `dz fmt` and `dz expand` print it as it was written
+and an error in the block is at the block.
+
+**A guard, and no new way to leave a block.** The checker puts a local whose drop ends the zone
+first in the block. What ends a block already drops its locals, last to first, so `return`, `break` out of
+two loops and a `defer` need nothing of their own, and the zone has the block's other drops in it.
+
+**No build accepts what another refuses.** With the profiler off the name is still checked, and what it
+calls still counts for the rules on moves, under an `if` on `false` as a log call below its level is. For a
+literal or a constant there is nothing to count and nothing is written, so the C is a plain block's,
+to the letter.

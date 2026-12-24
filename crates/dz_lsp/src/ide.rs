@@ -716,6 +716,17 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
     let q = Query::new(a)?;
     let text = a.map.get(file).text();
     let tokens = dz_lex::lex(file, text).tokens;
+    // `#profile` is the compiler's, declared nowhere, and stands for no value to give a type.
+    if let Some(i) = name_token_at(&tokens, offset).filter(|i| *i > 0) {
+        let (hash, name) = (&tokens[i - 1], &tokens[i]);
+        if hash.kind == TokenKind::Hash && &text[name.span.range()] == "profile" {
+            let about = "Runs the block, and in a build with `--profile` times it as a zone, by \
+                         its name, in the report and on the trace (spec §16.7).";
+            let shown = code("#profile(name: const &str) { … }");
+            let hover = Some(format!("{shown}\n\n{about}"));
+            return Some(Info { span: hash.span.to(name.span), definition: None, hover });
+        }
+    }
     let Some(i) = name_token_at(&tokens, offset) else {
         // Not on a name: say what type the expression here has.
         let (body, e) = q.exprs_at(file, offset).into_iter().next()?;

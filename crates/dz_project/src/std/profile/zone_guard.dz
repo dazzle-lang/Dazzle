@@ -1,0 +1,15 @@
+#if PROFILE {
+    /// What `#profile(name) { … }` keeps while its block runs (spec §16.7): the compiler makes it
+    /// the block's first local, so it is dropped as the block is left, whichever way.
+    struct ZoneGuard {
+        pub name:  const &str = ""
+        pub start: u64 = 0
+        pub calls: u64 = 0
+    }
+
+    impl Drop for ZoneGuard {
+        fn drop(&mut self) {
+            profile_zone_end(name, start, calls)
+        }
+    }
+}

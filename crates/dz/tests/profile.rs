@@ -368,10 +368,12 @@ fn drop_some() {
 }
 
 fn physics() {
-    let _outer = Profile::zone("physics")
-    for _ in 0..3 {
-        let _inner = Profile::zone("collide")
-        Time::sleep(Duration::from_millis(2))
+    #profile("physics") {
+        for _ in 0..3 {
+            #profile("collide") {
+                Time::sleep(Duration::from_millis(2))
+            }
+        }
     }
 }
 
@@ -561,16 +563,12 @@ fn a_profiled_run_writes_a_trace() {
         "fn slow(n: i32) -> i32 {\n    Time::sleep(Duration::from_millis(2))\n    \
          return work(n) + work(n + 1) + work(n + 2) + work(n + 3) + work(n + 4) + work(n + 5) + work(n + 6) \
          + work(n + 7) + work(n + 8) + work(n + 9) + work(n + 10)\n}\n\n\
-         fn begin() -> ProfileZone {\n    return Profile::zone(\"across \\\"calls\\\"\")\n}\n\n\
-         fn on_a_thread(n: i32) {\n    let _z = Profile::zone(\"job\")\n    \
-         log_warn!(\"job {}\", slow(n))\n}\n\n\
-         fn main() {\n    {\n        let _frame = Profile::zone(\"frame\")\n        \
-         let _inner = Profile::zone(\"inner\")\n        slow(1)\n        \
-         log_info!(\"two\\nlines, a \\\"quote\\\", a \\\\ and a \\t tab\")\n    }\n    \
-         let mut t = spawn(on_a_thread, 5)\n    t.join()\n    let mut held: ProfileZone? = none\n    {\n        \
-         let _short = Profile::zone(\"short\")\n        Time::sleep(Duration::from_millis(1))\n        \
-         held = begin()\n        Time::sleep(Duration::from_millis(1))\n    }\n    \
-         Time::sleep(Duration::from_millis(1))\n    held = none\n}\n",
+         fn on_a_thread(n: i32) {\n    #profile(\"job\") {\n        \
+         log_warn!(\"job {}\", slow(n))\n    }\n}\n\n\
+         fn main() {\n    #profile(\"frame\") {\n        \
+         #profile(\"in \\\"quotes\\\"\") {\n            slow(1)\n            \
+         log_info!(\"two\\nlines, a \\\"quote\\\", a \\\\ and a \\t tab\")\n        }\n    }\n    \
+         let mut t = spawn(on_a_thread, 5)\n    t.join()\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -593,13 +591,9 @@ fn a_profiled_run_writes_a_trace() {
     assert!(slow[0]["args"]["at"].as_str().unwrap().contains("main.dz:"), "{slow:?}");
     assert_eq!(of("call", "prof::main").len(), 1);
     assert!(of("call", "prof::work").len() < 22, "every call is on it, and not the slow ones");
-    let (frame, inner) = (of("zone", "frame")[0], of("zone", "inner")[0]);
+    let (frame, inner) = (of("zone", "frame")[0], of("zone", "in \"quotes\"")[0]);
     assert!(frame["ts"].as_f64() <= inner["ts"].as_f64(), "{frame} {inner}");
     assert_eq!(of("zone", "job")[0]["tid"], 2);
-    // One that ends after what it began in has a track of its own.
-    let across = of("zone", "across \"calls\"");
-    assert_eq!(across.iter().map(|e| e["ph"].as_str().unwrap()).collect::<Vec<_>>(), ["b", "e"]);
-    assert!(across[1]["ts"].as_f64().unwrap() - across[0]["ts"].as_f64().unwrap() >= 1900.0);
     let line = of("log", "info: two")[0];
     assert_eq!(line["args"]["text"], "two\nlines, a \"quote\", a \\ and a \t tab");
     let within = |outer: &Value, at: &Value| {
@@ -617,14 +611,100 @@ fn a_profiled_run_writes_a_trace() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `#profile` blocks left by every way out of a block (D-0198): each is a zone, ended, and the
+/// program prints what it does without the profiler.
+#[test]
+fn every_way_out_of_a_profile_block_ends_its_zone() {
+    let dir = project("blocks", &profile_blocks());
+    let expected = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/profile_blocks");
+    let expected = std::fs::read_to_string(expected.join("expected.txt")).unwrap();
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && !stderr.contains("warning"), "{stderr}");
+    let lines = |s: &str| s.lines().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(lines(&String::from_utf8_lossy(&out.stdout)), lines(&expected));
+    let report = report(&dir);
+    let mut zones: Vec<(String, u64)> = (report["zones"].as_array().unwrap().iter())
+        .map(|z| (z["name"].as_str().unwrap().to_owned(), z["count"].as_u64().unwrap()))
+        .collect();
+    zones.sort();
+    let wanted = [
+        ("always", 2),
+        ("cell", 17),
+        ("closure", 2),
+        ("deferred", 1),
+        ("find", 2),
+        ("frame", 1),
+        ("from a macro", 1),
+        ("job", 1),
+        ("quarter", 3),
+        ("quiet", 1),
+        ("quiet inside", 1),
+        ("read", 2),
+        ("row", 3),
+    ];
+    assert_eq!(zones, wanted.map(|(n, c)| (n.to_owned(), c)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without `--profile` a `#profile` block is the plain block: the same C, and the same places for
+/// what it allocates (spec §16.7).
+#[test]
+fn a_profile_block_is_a_plain_block_with_the_profiler_off() {
+    let source = profile_blocks();
+    // Each `#profile(…) {` as `{`, on the same line.
+    let mut plain = String::new();
+    let mut rest = source.as_str();
+    while let Some(at) = rest.find("#profile(").filter(|_| !rest.is_empty()) {
+        let open = at + rest[at..].find(" {").unwrap() + 1;
+        plain.push_str(&rest[..at]);
+        rest = &rest[open..];
+    }
+    plain.push_str(rest);
+    assert_ne!(plain, source);
+    let dir = project("plain", &source);
+    let mut built = Vec::new();
+    for text in [source, plain] {
+        std::fs::write(dir.join("src/main.dz"), text).unwrap();
+        let out = dz(&dir, &["c"]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let mut files: Vec<_> = std::fs::read_dir(dir.join("build/c"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.is_file())
+            .collect();
+        files.sort();
+        let c: Vec<_> =
+            files.iter().map(|p| (p.clone(), std::fs::read_to_string(p).unwrap())).collect();
+        assert!(c.len() > 3, "{files:?}");
+        let out = dz(&dir, &["placements"]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        built.push((c, String::from_utf8_lossy(&out.stdout).into_owned()));
+    }
+    for ((path, a), (_, b)) in built[0].0.iter().zip(&built[1].0) {
+        let differs = a.lines().zip(b.lines()).find(|(x, y)| x != y);
+        assert!(a == b, "{}: {differs:?}", path.display());
+    }
+    assert_eq!(built[0].0.len(), built[1].0.len());
+    assert_eq!(built[0].1, built[1].1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The program of `tests/run/profile_blocks`.
+fn profile_blocks() -> String {
+    let at =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/profile_blocks/src/main.dz");
+    std::fs::read_to_string(at).unwrap().replace("\r\n", "\n")
+}
+
 /// A program that runs for hours keeps the end of it, in a file of a bounded size, and one that
 /// panics has its trace too.
 #[test]
 fn a_trace_is_bounded_and_written_at_a_panic() {
     let dir = project(
         "trace-end",
-        "fn main() {\n    for i in 0..200000 {\n        let _z = Profile::zone(\"tick\")\n        \
-         if i < 10000 {\n            log_info!(\"tick {}\", i)\n        }\n    }\n    \
+        "fn main() {\n    for i in 0..200000 {\n        #profile(\"tick\") {\n            \
+         if i < 10000 {\n                log_info!(\"tick {}\", i)\n            }\n        }\n    }\n    \
          if work(1) != 0 {\n        panic!(\"over {}\", work(1))\n    }\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);

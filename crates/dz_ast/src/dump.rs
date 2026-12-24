@@ -457,6 +457,13 @@ impl<'a> Dumper<'a> {
                 self.line(format_args!("defer"));
                 self.nest(|d| d.stmt(inner));
             }
+            StmtKind::Profile(p) => {
+                self.line(format_args!("profile"));
+                self.nest(|d| {
+                    d.expr(&p.name);
+                    d.block(&p.body);
+                });
+            }
             StmtKind::Parallel(b) => {
                 self.line(format_args!("parallel"));
                 self.nest(|d| d.block(b));

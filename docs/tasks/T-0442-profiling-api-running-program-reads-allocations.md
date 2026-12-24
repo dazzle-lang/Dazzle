@@ -28,7 +28,7 @@ graph.push(spent.heap_bytes)
   (the site `dz placements` names, so a spike points at a line and its reason);
 - **memory**: resident memory, heap bytes in use, region bytes in use, and the peaks;
 - **drops**: time spent dropping, per type;
-- **zones**: the program's own named zones, `Profile::zone("physics")`, for CPU time per
+- **zones**: the program's own named zones, `#profile("physics") { … }`, for CPU time per
   system, on every thread.
 
 Off, it costs nothing: a build flag turns the counting on, and `Profile::now()` then reads
@@ -79,7 +79,7 @@ function, measured with nothing written in the program, needs the compiler to em
   Functions the C compiler would inline (`#[inline]`, or a leaf of a few statements) are
   left out and charged to their caller, so the smallest functions are not made to look slow.
   Sampling could come later beside it.
-- **Zones** the program names, `Profile::zone("physics")`, on every thread.
+- **Zones** the program names, `#profile("physics") { … }`, on every thread.
 - **Memory**: allocations by the Dazzle line that asked for them (the compiler passes the
   site as it passes `#location`), heap against region, count and bytes; memory in use and
   its peak, and what was live at the peak, by line; each region site's peak; leaks, as
@@ -96,7 +96,7 @@ function, measured with nothing written in the program, needs the compiler to em
 same tables the report prints: the hottest functions since a reading, allocations by line,
 the zones, the log's latest lines, so an ImGui window shows them per frame. The log's sink
 is the program's to replace, so a game shows its log in its own console (T-0445). With the
-profiler off, the API reads zeros and `Profile::zone` compiles to nothing.
+profiler off, the API reads zeros and a zone is the plain block.
 
 **Read by `dz` at exit**: `dz run --profile` and `dz test --profile` turn it on for that run,
 nothing in the program changed, and `--log debug` picks the log's level. At exit:
@@ -170,4 +170,19 @@ report gives beside it.
 T-0510 (`--profile`, function times, the report), T-0511 (memory by line), T-0512 (the API
 a running program reads), T-0513 (logging, and `panic!` through the log), T-0514 (the trace,
 `dz profile diff`), T-0515 (lock waits, threads, drops), T-0516 (Asyncify, after the web
-builds). This task closes with the last of them.
+builds). This task closes with the last of them, T-0516, which is still open.
+
+**Zones as a block, `#profile("physics") { … }`** (the user, 2026-12-24, D-0198), in place of the
+value `Profile::zone` returned (spec §12.7, §16.7). It reads better, and says where the zone ends.
+
+| Where `#profile` is | |
+|---|---|
+| Read as a statement, and refused elsewhere | `crates/dz_parse/src/macros.rs`: `at_profile`, `parse_profile`, `profile_not_a_statement`; `ast::ProfileStmt` |
+| Its block with a guard as the first local | `crates/dz_check/src/check/stmts.rs`: `profile_stmt` |
+| The guard, private to `std` | `crates/dz_project/src/std/profile/zone_guard.dz`, `zone_started.dz` |
+| Hover | `crates/dz_lsp/src/ide.rs`: `info_at` |
+| Tests | `tests/run/profile_blocks`, which `crates/dz/tests/profile.rs` also builds with `--profile` and as plain blocks; `tests/errors/profile_*.dz`, `macro_named_profile.dz`; `tests/{parse,fmt,expand}/profile.dz` |
+
+The compiler knows a build with the profiler by `std::zone_started`, which is declared under
+`#if PROFILE`. In any other build a name that is more than text or a constant is kept under an `if`
+that never runs, so that no build accepts what another refuses.

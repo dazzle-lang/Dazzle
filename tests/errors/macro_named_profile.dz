@@ -1,0 +1,10 @@
+// expect: DZ0607
+//
+// `profile` is one of the compiler's own macros, `#profile(name) { … }` (spec §12.8).
+
+macro profile -> stmt {
+    pattern { ( $name: expr ) }
+    expand { println!("{}", $name) }
+}
+
+fn main() {}

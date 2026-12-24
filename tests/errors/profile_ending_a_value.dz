@@ -1,0 +1,15 @@
+// expect: DZ0603
+//
+// Nor does it give one to the block it ends (spec §16.7).
+
+fn main() {
+    let n = 3
+    let m = if n > 2 {
+        #profile("one") {
+            1
+        }
+    } else {
+        2
+    }
+    println!("{}", m)
+}

@@ -1070,6 +1070,13 @@ impl<'a> Printer<'a> {
                 self.indent -= 1;
                 self.line("}");
             }
+            StmtKind::Profile(p) => {
+                self.emit_multiline(&format!("#profile({}) {{", self.expr(&p.name)));
+                self.indent += 1;
+                self.block_body(&p.body);
+                self.indent -= 1;
+                self.line("}");
+            }
             StmtKind::Parallel(b) => {
                 self.line("parallel {");
                 self.indent += 1;

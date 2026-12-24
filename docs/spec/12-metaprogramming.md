@@ -286,7 +286,8 @@ of a `name!` invocation included.
   `DZ0201`.
 
 **The intrinsics are the compiler's own macros.** `#file`, `#line`, `#location` and the rest
-(§12.7) are written with `#`, since they stand for a value rather than a call. The formatting
+(§12.7) are written with `#`, since they stand for a value rather than a call, and so is
+`#profile(name) { … }`, which stands around a block. The formatting
 macros, `println!` and its family (§12.9), read like a call and take `!`. Their names are
 reserved (§12.8), and the other spelling of any of them is an error (DZ0217).
 
@@ -432,6 +433,20 @@ can take its memory from there. (D-0091)
   parameter's default cannot be it (DZ0579).
 - It is `std`'s alone, as the allocators are (§14): outside `std` it is an error (DZ0917).
 
+**`#profile(name) { … }` runs its block, and times it** in a build with `--profile`, as one of the
+program's zones (§16.7). It is the one intrinsic that is a statement, and gives no value.
+(D-0198)
+
+- `name` is a `const &str` of any kind: a literal, a constant, a parameter, a call's result.
+- The block is an ordinary one. What it declares is its own, and `return`, `or return`, `break`
+  and `continue` leave it as they leave any other, a labelled loop around it included.
+- Without `--profile` it is that block and nothing else: the same moves, the same drops and the
+  same C. The name is checked in every build, and worked out only with `--profile`.
+- It goes where a statement goes, `defer` included. In an expression it is an error (DZ0203), as
+  any other statement is, and so it is as the value a block ends in or among a module's
+  declarations (DZ0603).
+- `dz expand` leaves it as it is written, since it is not a macro's invocation (§12.5).
+
 ## 12.8 Attributes
 
 An attribute, `#[name]` before a declaration, tells the compiler something about it:
@@ -458,6 +473,7 @@ The forms are told apart by their first tokens, so the parser never has to guess
 | `#name …`, `#dep::name …` | declaration position, at module level or in a body, to the end of the line | `decl` macro invocation (§12.5) |
 | `name!(…)`, `name![…]`, `name!{…}`, `dep::name!(…)` | expression or statement position; one bracketed group | `expr` or `stmt` macro invocation (§12.5) |
 | `#file`, `#location`, `#expr_text(…)`, … | expression or default-argument position | intrinsic, a built-in macro (§12.7) |
+| `#profile(name) { … }` | statement position | intrinsic around a block (§12.7) |
 | `println!(…)`, `format!(…)`, … | expression position, which includes a statement | formatting, a built-in macro (§12.9) |
 
 `!` after a name is an invocation and nowhere else. As a prefix it is "not", and in `!->`
@@ -465,7 +481,7 @@ The forms are told apart by their first tokens, so the parser never has to guess
 
 **The intrinsics' names are reserved, and so is `error`**, which `#error` (§12.6) uses. A
 macro may not be called `file`, `line`, `column`, `function`, `module`, `location`,
-`expr_text`, `placement`, `load`, `load_bytes`, `print`, `println`, `eprint`, `eprintln`,
+`expr_text`, `placement`, `load`, `load_bytes`, `profile`, `print`, `println`, `eprint`, `eprintln`,
 `log_debug`, `log_info`, `log_warn`, `log_error`, `panic`, `format` or `error` (DZ0607).
 
 **Every attribute is one the language defines, written where it applies.** (D-0060)

@@ -187,6 +187,8 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
+            // `#profile("physics") { … }` (spec §12.7, §16.7).
+            TokenKind::Hash if self.at_profile() => StmtKind::Profile(self.parse_profile()),
             // `#record Size(…)` — a `decl` macro in a body, to the end of the line (spec
             // §12.5). `#location` is an intrinsic, and so an expression.
             TokenKind::Hash if self.at_macro_call() => {

@@ -1,0 +1,25 @@
+// `#profile(name) { … }` is a statement, wherever one goes (spec §12.7, §16.7).
+
+fn main() {
+    #profile("physics") {
+        step(&mut world)
+        #profile(names::INNER) { collide() }
+    }
+    #profile("empty") {}
+    defer #profile("last") { save() }
+    if ready { #profile("one line") { go() } }
+}
+
+// Each is reported, and the statement after it is still read.
+fn mistakes() {
+    #profile {
+        a()
+    }
+    #profile() { b() }
+    #profile("x", "y") { c() }
+    let v = #profile("value") { 1 }
+    profile!("bang") { d() }
+    if #profile("head") { e() }
+    #profile("no block")
+    f()
+}

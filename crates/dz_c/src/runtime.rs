@@ -5134,9 +5134,7 @@ void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
         atomic_store(&t->zones, z);
     }
     dz_prof_traced(&dz_prof_zones_done, z->id, start, end);
-    uint64_t made = dz_native_profile_zone_calls();
-    /* Fewer than at its start is another thread's count: it was sent to this one. */
-    calls = made > calls ? made - calls : 0;
+    calls = dz_native_profile_zone_calls() - calls;
     dz_prof_add(&z->count, 1);
     dz_prof_add(&z->total, spent);
     dz_prof_add(&z->calls, calls);
@@ -5608,9 +5606,6 @@ static void dz_prof_write_trace(const char* report, double ns_per_tick) {
         marks[n++] = m;
     }
     qsort(marks, n, sizeof *marks, &dz_prof_mark_order);
-    /* When what is open at a mark ends, innermost last. */
-    uint64_t* open = (uint64_t*)malloc((n + 1) * sizeof *open);
-    size_t depth = 0;
     const char* name = path + stem;
     while (name > path && name[-1] != '/' && name[-1] != '\\') { name--; }
     fprintf(f, "{\"displayTimeUnit\": \"ms\", \"otherData\": {\"calls_from_us\": %d, \"earlier_events_left_out\": %llu},\n\"traceEvents\": [\n"
@@ -5635,7 +5630,6 @@ static void dz_prof_write_trace(const char* report, double ns_per_tick) {
     for (size_t i = 0; i < n; i++) {
         const dz_prof_mark* m = &marks[i];
         if (i == 0 || m->track != marks[i - 1].track) {
-            depth = 0;
             if (m->track > DZ_PROF_FOREIGN) { dz_prof_trace_thread(f, m->track, "a thread not Dazzle's"); }
         }
         const double at = m->start > dz_prof_start_ticks ? (double)(m->start - dz_prof_start_ticks) * ns_per_tick : 0.0;
@@ -5650,18 +5644,9 @@ static void dz_prof_write_trace(const char* report, double ns_per_tick) {
         const double spent = (double)(m->end - m->start) * ns_per_tick;
         const bool zone = m->kind == DZ_PROF_ON_ZONE;
         const dz_prof_site* site = (zone ? &dz_prof_zone_names : &dz_prof_functions)->sites[m->id];
-        while (open != NULL && depth != 0 && open[depth - 1] <= m->start) { depth--; }
-        /* On a thread's track one thing is inside another or beside it. A zone that ends after
-           what it began in, returned from a function or sent to another thread, is neither, and
-           has a track of its own. */
-        const bool apart = open != NULL && depth != 0 && open[depth - 1] < m->end;
-        if (open != NULL && !apart) { open[depth++] = m->end; }
-        fprintf(f, "\"%s\"", apart ? "b" : "X");
-        if (apart) {
-            fprintf(f, ", \"id\": %llu", (unsigned long long)i);
-        } else {
-            dz_prof_trace_time(f, "dur", spent);
-        }
+        /* On a thread's track one thing is inside another or beside it, a zone being a block. */
+        fprintf(f, "\"X\"");
+        dz_prof_trace_time(f, "dur", spent);
         fprintf(f, ", \"cat\": \"%s\", \"name\": ", zone ? "zone" : "call");
         dz_prof_json_string(f, site->name);
         if (!zone) {
@@ -5670,17 +5655,9 @@ static void dz_prof_write_trace(const char* report, double ns_per_tick) {
             fputc('}', f);
         }
         fputc('}', f);
-        if (apart) {
-            fprintf(f, ",\n{\"pid\": 1, \"tid\": %u", (unsigned)m->track);
-            dz_prof_trace_time(f, "ts", at + spent);
-            fprintf(f, ", \"ph\": \"e\", \"id\": %llu, \"cat\": \"%s\", \"name\": ", (unsigned long long)i, zone ? "zone" : "call");
-            dz_prof_json_string(f, site->name);
-            fputc('}', f);
-        }
     }
     fprintf(f, "\n]}\n");
     fclose(f);
-    free(open);
     free(marks);
     free(path);
 }

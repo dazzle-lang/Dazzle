@@ -1,0 +1,12 @@
+// expect: DZ0201, DZ0201
+//
+// `#profile` takes one name, in brackets, before its block (spec §16.7).
+
+fn main() {
+    #profile {
+        println!("none")
+    }
+    #profile("a", "b") {
+        println!("two")
+    }
+}

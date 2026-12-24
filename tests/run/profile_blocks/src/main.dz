@@ -1,0 +1,150 @@
+// `#profile(name) { … }` runs its block as a plain one, whichever way it is left (spec §16.7,
+// D-0198). `dz/tests/profile.rs` builds this with `--profile` too, and counts the zones, and
+// holds the C without it to be a plain block's.
+
+const FRAME: const &str = "frame"
+
+struct Noted {
+    pub n: i32
+}
+
+impl Drop for Noted {
+    fn drop(&mut self) {
+        println!("dropped {}", n)
+    }
+}
+
+fn find(n: i32) -> i32 {
+    for i in 0..n {
+        #profile("find") {
+            let _noted = Noted{ n: i }
+            if i == 1 {
+                return i * 10
+            }
+        }
+    }
+    return -1
+}
+
+// Every path returns from inside the block, so nothing is needed after it.
+fn always(n: i32) -> i32 {
+    #profile("always") {
+        if n > 0 {
+            return n
+        }
+        return -n
+    }
+}
+
+fn half(n: i32) -> i32? {
+    if n % 2 == 1 {
+        return none
+    }
+    return n / 2
+}
+
+fn quarter(n: i32) -> i32? {
+    #profile("quarter") {
+        let h = half(n) or return none
+        return half(h) or return
+    }
+}
+
+fn read(n: i32) !-> i32 {
+    #profile("read") {
+        if n < 0 {
+            return error("below zero")
+        }
+        return n
+    }
+}
+
+// Out of both loops, from two zones in.
+fn cells() -> i32 {
+    let mut n = 0
+    rows: for y in 0..10 {
+        #profile("row") {
+            for x in 0..10 {
+                #profile("cell") {
+                    if x * y > 6 {
+                        break rows
+                    }
+                    if x == 2 {
+                        continue
+                    }
+                    if x == 5 {
+                        break
+                    }
+                    n += 1
+                }
+            }
+        }
+    }
+    return n
+}
+
+#[no_heap]
+fn quiet(n: i32) -> i32 {
+    let mut t = 0
+    #profile("quiet") {
+        #profile("quiet inside") {
+            t += n
+        }
+    }
+    return t
+}
+
+fn job(n: i32) {
+    #profile("job") {
+        println!("job {}", n)
+    }
+}
+
+macro timed -> stmt {
+    pattern { { $name: literal , $body: code } }
+    expand {
+        #profile($name) {
+            let n = 1
+            $body
+            println!("in all {}", n)
+        }
+    }
+}
+
+fn main() {
+    println!("find {}", find(5))
+    println!("always {} {}", always(3), always(-4))
+    println!("quarter {} {} {}", quarter(8) or -1, quarter(3) or -1, quarter(6) or -1)
+    println!("read {}", read(2) or -1)
+    let failed = read(-2) or { e ->
+        println!("read: {}", e.message)
+        0
+    }
+    println!("failed {}", failed)
+    println!("cells {}", cells())
+    println!("quiet {}", quiet(4))
+
+    // The block's names are its own, and what it moves is gone after it.
+    let text = format!("a text too long to be kept in the string itself, {}", 1)
+    let n = 5
+    #profile(FRAME) {
+        let n = n + 1
+        let moved = text
+        println!("{} {}", moved, n)
+    }
+    timed! { "from a macro",
+        println!("the caller's {}", n)
+    }
+    let mut twice = fn() {
+        #profile("closure") {
+            println!("closure {}", n)
+        }
+    }
+    twice()
+    twice()
+    defer #profile("deferred") {
+        println!("last")
+    }
+    let mut t = spawn(job, 3)
+    t.join()
+}

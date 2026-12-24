@@ -1,0 +1,8 @@
+#if PROFILE {
+    /// `#profile(name)` begins, on this thread. The compiler calls it by this name, and takes a
+    /// build without it to be one that is not profiled.
+    fn zone_started(name: const &str) -> ZoneGuard {
+        let calls = profile_zone_calls()
+        return ZoneGuard{ name: name, calls: calls, start: profile_zone_start() }
+    }
+}

@@ -364,7 +364,7 @@ fn complete_after(needle: &str, typed: &str) -> Vec<String> {
 #[test]
 fn completion_after_a_hash_offers_intrinsics_and_println_writes_its_bang() {
     let got = complete_after("println!(\"pair", "#");
-    for want in ["location", "file"] {
+    for want in ["location", "file", "profile"] {
         assert!(got.iter().any(|l| l == want), "{want} missing from {got:?}");
     }
     for unwanted in ["println", "format", "let", "ints"] {
@@ -376,6 +376,24 @@ fn completion_after_a_hash_offers_intrinsics_and_println_writes_its_bang() {
     let items = ide::complete(Some((&a, f)), None, &text, offset);
     let println = items.iter().find(|c| c.label == "println").expect("println offered");
     assert_eq!(println.insert.as_deref(), Some("println!"));
+}
+
+/// `#profile` is declared nowhere, so its hover is the compiler's own (spec §16.7), and what is in
+/// its block is told as in any other.
+#[test]
+fn hover_on_a_profile_block_and_inside_it() {
+    let (a, f, text) = edited(typed_above(
+        "println!(\"pair",
+        "#profile(\"zone\") {\n        let inside = 41 + 1\n        println!(\"{}\", inside)\n    }",
+    ));
+    let at = |needle: &str| {
+        let offset = text.find(needle).unwrap_or_else(|| panic!("no {needle}")) + 1;
+        ide::info_at(&a, f, offset as u32).and_then(|i| i.hover).unwrap_or_default()
+    };
+    let hover = at("#profile(");
+    assert!(hover.contains("#profile(name: const &str) { … }"), "{hover}");
+    let hover = at("inside = 41");
+    assert!(hover.contains("inside: i32"), "{hover}");
 }
 
 #[test]
