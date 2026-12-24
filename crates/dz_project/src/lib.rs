@@ -1342,6 +1342,9 @@ pub fn load_for(
                         lib.name
                     )),
                 ),
+                // Two modules of one name, two versions of a library, are one error already
+                // (DZ0010), and their recipes are the same ones twice (T-0941).
+                Some(&(_, _, first)) if modules[first.0 as usize].name == m.name => {}
                 Some(&(first_file, first_span, _)) => diags.push(
                     Diagnostic::error(
                         codes::MANIFEST_BAD_VALUE,

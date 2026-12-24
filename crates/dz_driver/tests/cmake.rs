@@ -213,6 +213,43 @@ fn a_cmake_recipe_refuses_the_keys_that_build_from_source() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Two versions of a library are one error, that there are two modules of the name, and not
+/// one more for each recipe both have (T-0941).
+#[test]
+fn two_versions_of_a_library_are_said_once() {
+    let library = |name: &str| {
+        format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/*.dz\"]\n\n[cpp.libs.imgui]\nimport = \
+             [\"imgui.h\"]\ninclude_dirs = [\".\"]\n\n[cpp.libs.fonts]\nimport = [\"fonts.h\"]\n\
+             include_dirs = [\".\"]\n"
+        )
+    };
+    let app = "[module]\nname = \"app\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+        one = { path = \"one\" }\ntwo = { path = \"two\" }\n";
+    let codes_with = |second: &str| {
+        let mut files =
+            vec![("dazzle.toml", app.to_owned()), ("src/main.dz", "fn main() {}\n".to_owned())];
+        for (at, name) in [
+            (["one/dazzle.toml", "one/imgui.h", "one/fonts.h", "one/src/a.dz"], "imgui"),
+            (["two/dazzle.toml", "two/imgui.h", "two/fonts.h", "two/src/a.dz"], second),
+        ] {
+            files.push((at[0], library(name)));
+            files.push((at[1], "void imgui_begin(void);\n".to_owned()));
+            files.push((at[2], "void fonts_load(void);\n".to_owned()));
+            files.push((at[3], "pub fn unused() {}\n".to_owned()));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        let dir = project(&format!("two_versions_{second}"), &files);
+        let analysis = analyse_with(&dir, &|_| None, Mode::Build);
+        let codes: Vec<_> = analysis.diags.iter().filter_map(|d| d.code).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        codes
+    };
+    assert_eq!(codes_with("imgui"), ["DZ0010"]);
+    // Two libraries that build the same C library are still told, once for each.
+    assert_eq!(codes_with("other"), ["DZ0004", "DZ0004"]);
+}
+
 /// A recipe named `libc` clashes with the standard library's, which the compiler makes and no
 /// manifest holds: the error says so, and points at nothing in `std`'s sources (T-0594).
 #[test]

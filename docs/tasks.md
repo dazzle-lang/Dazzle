@@ -490,7 +490,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -507,7 +507,6 @@ milestones' open tasks come after.
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
 - **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
 - **[T-0939](tasks/T-0939-change-meaning-said-in-module-for.md)** A change of meaning is said in a module for an older Dazzle · feature, project
-- **[T-0941](tasks/T-0941-two-versions-library-are-said-again.md)** Two versions of a library are said again for each of its C libraries · bug, project
 
 ## M13 — Hot reload (§17.6) (2 open)
 
