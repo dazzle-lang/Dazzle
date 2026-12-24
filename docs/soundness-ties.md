@@ -33,7 +33,8 @@ the promise ends:
 - **A4. Placement keeps a region for as long as anything placed in it lives** (§14.6).
   Freeing a region is then the drop of what is in it, an event this argument already counts.
   Whether placement keeps that promise is a separate argument, and it is what `@home` and
-  `sends` exist for.
+  `sends` exist for, with one thing no clause says: that a function keeps what it is given
+  where only the heap will do. That is read from the bodies of the whole program (T-0997).
 - **A5. A panic ends the program** (§9.8). No unwinding runs a `drop` at a point the analysis
   did not walk.
 - **A6. The checker implements these rules.** This document argues that the rules are

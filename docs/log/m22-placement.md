@@ -1770,3 +1770,23 @@ returned local is a move, and the walks that know it did not look for the mark t
 of the local is a clone. So the copy went to the heap while the caller was told that all of the
 result was in its region, and skipped the drop. With the mark asked for, the copy is placed in the
 result like any other (T-0140), and a function may return a clone of what it was given by value.
+
+## What a function keeps where no clause can say (T-0997; 2026-12-24)
+
+`shelve(p)`, in a function whose clause says `-> Loud in p@home`, puts `p` in a static behind a lock when
+it does not return it. The caller read the clause, built `p` in the region of a block, and the static's
+value was gone with it. The random programs found it (seed 21114); it is as old as clauses.
+
+A clause cannot say it, and asking for a new one would be a rule for every program about something a
+caller has no use for. So the compiler works it out, as it does what stays in a call (T-0142): which of a
+function's inputs may leave for a static, a thread, a channel or an `Rc`. A call through a trait, a base or
+a function value takes the sum over every body it may run. That needs the whole program, which the
+placements already read, and is written in what a rebuild compares.
+
+The first version sent too much to the heap, and only a comparison of every program's placements between
+the two compilers showed it: a comparison with `none`, an `Rc` handed over by value, and any call given a
+function each counted as a way out, and the roguelike's whole `World` went with them. After that one call in
+324 programs moved, and rightly: `out.add(…)` puts its text in an `Rc`.
+
+An `Rc`'s value was the last road. `if let &mut b = h.r` binds a view into the value a hidden handle holds,
+whose root the walk took for one of the body's own locals. The handle's type says otherwise.

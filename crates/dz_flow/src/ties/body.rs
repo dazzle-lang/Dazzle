@@ -726,6 +726,11 @@ struct Homes {
     sent: Vec<(usize, LocalId, Span)>,
     /// Each source a returned value's memory is in, and where.
     returned: Vec<(usize, Span)>,
+    /// In [`analyse_leaving`]: each source whose memory goes somewhere no clause names, where
+    /// it may outlive every region, and where.
+    left: Option<Vec<(usize, Span)>>,
+    /// In the same walk: what the reference each call returned is into, where it is known.
+    returned_into: HashMap<ExprId, Vec<LocalId>>,
 }
 
 impl Homes {
@@ -1052,6 +1057,81 @@ pub fn frees_through_rcs(body: &Body, table: &TypeTable, res: &Resolution) -> Ve
 /// recorded instead: stored under another input, given to a call that sends it there, or
 /// returned. A call is read by its callee's clauses alone, `std`'s included.
 pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesFound {
+    let homes = homes_of(body, table, res);
+    let (analysis, _, homes) = analyse(body, table, res, None, Some(homes), None);
+    let Some(homes) = homes else { return HomesFound::default() };
+    let mut found = HomesFound::default();
+    for (source, to, span) in homes.sent {
+        let from = homes.sources[source];
+        if from != to && !found.sent.iter().any(|(f, t, _)| *f == from && *t == to) {
+            found.sent.push((from, to, span));
+        }
+    }
+    for (source, span) in homes.returned {
+        let from = homes.sources[source];
+        if !found.returned.iter().any(|(f, _)| *f == from) {
+            found.returned.push((from, span));
+        }
+    }
+    // Where the views walk gives up is not where homes are lost: a body over a pointer's
+    // elements is trusted for its views (T-0116), and destroying through a pointer moves
+    // nothing, but this walk follows what `construct` and `move_out` move there. A type with
+    // no `tie [*]` is the same to it: its elements are still in the pointer's memory, and a
+    // value stored there still goes where that memory is (T-0567).
+    found.incomplete = analysis
+        .incomplete
+        .into_iter()
+        .filter(|i| {
+            !matches!(
+                i.reason,
+                "a body over a tied pointer's elements is trusted"
+                    | "the type declares no `tie [*]` for this pointer"
+                    | "destruction through unknown storage"
+            )
+        })
+        .collect();
+    found
+}
+
+/// The inputs of `body` whose memory may leave for somewhere its signature does not name, and
+/// the first place each does (T-0997): given to a function that keeps it out of sight, in a
+/// static behind a lock, a channel, a thread or an `Rc`, or put under a reference that cannot
+/// change it. Every home may die before such a place, so a caller builds what it hands in on
+/// the heap. The homes walk again, which a clause is no answer to: `in p@home` says where the
+/// result is, not that `p` goes nowhere else.
+///
+/// `staying` holds the summaries of what the body calls ([`Staying`]).
+pub(crate) fn analyse_leaving(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    staying: &Staying,
+) -> Vec<(LocalId, Span)> {
+    let mut homes = Homes { left: Some(Vec::new()), ..homes_of(body, table, res) };
+    if let BodyOwner::Drop(_) = body.owner {
+        for local in body.params.iter().filter(|l| body.local(**l).name == "self") {
+            homes.source(*local);
+            homes.dests.insert(*local);
+        }
+    }
+    if homes.sources.is_empty() {
+        return Vec::new();
+    }
+    let Some(homes) = analyse(body, table, res, None, Some(homes), Some(staying)).2 else {
+        return Vec::new();
+    };
+    let mut found: Vec<(LocalId, Span)> = Vec::new();
+    for (source, span) in homes.left.unwrap_or_default() {
+        let from = homes.sources[source];
+        if !found.iter().any(|(f, _)| *f == from) {
+            found.push((from, span));
+        }
+    }
+    found
+}
+
+/// The inputs of `body` a home is followed for, and those a value may be sent to.
+fn homes_of(body: &Body, table: &TypeTable, res: &Resolution) -> Homes {
     let mut homes = Homes {
         module: Some(crate::placement::owner_module(table, res, &body.owner)),
         ..Homes::default()
@@ -1089,39 +1169,7 @@ pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesF
             homes.source(*local);
         }
     }
-    let (analysis, _, homes) = analyse(body, table, res, None, Some(homes), None);
-    let Some(homes) = homes else { return HomesFound::default() };
-    let mut found = HomesFound::default();
-    for (source, to, span) in homes.sent {
-        let from = homes.sources[source];
-        if from != to && !found.sent.iter().any(|(f, t, _)| *f == from && *t == to) {
-            found.sent.push((from, to, span));
-        }
-    }
-    for (source, span) in homes.returned {
-        let from = homes.sources[source];
-        if !found.returned.iter().any(|(f, _)| *f == from) {
-            found.returned.push((from, span));
-        }
-    }
-    // Where the views walk gives up is not where homes are lost: a body over a pointer's
-    // elements is trusted for its views (T-0116), and destroying through a pointer moves
-    // nothing, but this walk follows what `construct` and `move_out` move there. A type with
-    // no `tie [*]` is the same to it: its elements are still in the pointer's memory, and a
-    // value stored there still goes where that memory is (T-0567).
-    found.incomplete = analysis
-        .incomplete
-        .into_iter()
-        .filter(|i| {
-            !matches!(
-                i.reason,
-                "a body over a tied pointer's elements is trusted"
-                    | "the type declares no `tie [*]` for this pointer"
-                    | "destruction through unknown storage"
-            )
-        })
-        .collect();
-    found
+    homes
 }
 
 /// The region check (spec §14.6): the walk again, with each of `sites` (a call, and the
@@ -1230,6 +1278,15 @@ pub(crate) fn analyse_regions(
     let Some(mut regions) = analyse(body, table, res, Some(regions), None, Some(staying)).1 else {
         return Vec::new();
     };
+    // A `drop` or an operator of a value here may take what these are in, with no call to see.
+    if regions.refused.iter().any(Option::is_none) && staying.taken_unseen(body, table) {
+        for (i, slot) in regions.refused.iter_mut().enumerate() {
+            let site = regions.sites[i].0;
+            let at = body.exprs.get(site.0 as usize).map_or(body.span, |e| e.span);
+            let why = Refusal::Unfollowed("near a value whose `drop` takes what it holds");
+            slot.get_or_insert(RegionRefusal { why, at });
+        }
+    }
     for (i, (site, _, _)) in sites.iter().enumerate() {
         let copy = !matches!(
             body.expr(*site).kind,
@@ -2754,6 +2811,12 @@ impl Analysis<'_> {
                 }
                 continue;
             }
+            // What may leave in the call for somewhere no clause names is the callee's to keep,
+            // whatever its clauses say of the rest (T-0997).
+            if self.leaves_in_call(callee, args, Some(i)) {
+                self.sink(*arg, value, Refusal::Passed(expression));
+                continue;
+            }
             // A copy a constructor makes a field of the value it builds is in that value, as
             // the proposer reads it: [`Self::region_clauses`] gives the result its region
             // (T-0727), as it does any argument the constructor keeps.
@@ -2788,6 +2851,7 @@ impl Analysis<'_> {
             self.sink(*arg, value, Refusal::Passed(expression));
         }
         if self.homes.is_some() {
+            self.homes_left_by(callee, args, &values, expression);
             self.homes_call(callee, args, &values, expression);
         }
         if self.regions.is_some() {
@@ -4817,6 +4881,73 @@ impl Analysis<'_> {
         staying.stays(self.table, self.res, self.body, module, callee, args, arg)
     }
 
+    /// Whether what the callee is given for its input `input`, its `self` when `None`, may
+    /// leave in the call for somewhere no clause names ([`Staying::leaves`]).
+    fn leaves_in_call(&self, callee: &Callee, args: &[ExprId], input: Option<usize>) -> bool {
+        match (self.staying, self.walk_module()) {
+            (Some(staying), Some(module)) => {
+                staying.leaves(self.body, self.res, module, callee, args, input)
+            }
+            _ => false,
+        }
+    }
+
+    /// `owned` leaves for somewhere no clause names, in [`analyse_leaving`]'s walk.
+    fn homes_leave(&mut self, owned: &[usize], span: Span) {
+        if let Some(left) = self.homes.as_mut().and_then(|h| h.left.as_mut()) {
+            left.extend(owned.iter().map(|s| (*s, span)));
+        }
+    }
+
+    /// What a call keeps of its inputs' memory that no clause of its callee's says, in
+    /// [`analyse_leaving`]'s walk. A by-value argument no clause speaks of stays in the call or
+    /// is the callee's to keep anywhere, as the region check takes it.
+    fn homes_left_by(&mut self, callee: &Callee, args: &[ExprId], values: &[Value], call: ExprId) {
+        if self.homes.as_ref().is_none_or(|h| h.left.is_none()) {
+            return;
+        }
+        let span = self.body.expr(call).span;
+        let signature = self.signature_at(callee, args, call);
+        let made = matches!(callee, Callee::Ctor { .. });
+        // `Rc(v)`, whose value another handle may keep: `std`'s other constructors hold what
+        // they are given where they are.
+        let counted = made && crate::placement::counts_handles(self.res, callee);
+        if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
+            if self.leaves_in_call(callee, args, None) {
+                let owned = self.homes_under(*recv);
+                self.homes_leave(&owned, span);
+            }
+        }
+        for (i, (a, v)) in args.iter().zip(values).enumerate() {
+            let ty = self.body.ty(*a);
+            if matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. }) {
+                if self.leaves_in_call(callee, args, Some(i)) {
+                    let owned = self.homes_under(*a);
+                    self.homes_leave(&owned, span);
+                }
+                continue;
+            }
+            // An `Rc` is on the heap already.
+            if !ty.has_params() && !crate::placement::keeps_allocator(self.table, self.res, ty) {
+                continue;
+            }
+            let owned = self.passed(*a, v.clone()).all_owned();
+            if owned.is_empty() || self.stays_in_call(callee, args, i) {
+                continue;
+            }
+            let said = signature.as_ref().is_some_and(|s| {
+                s.sig.params.get(i).is_some_and(|p| {
+                    s.sig.ret_home.iter().any(|t| t.root.name == p.name)
+                        || s.sig.sends.iter().any(|t| t.what.root.name == p.name)
+                })
+            });
+            let held = made && !counted || crate::placement::boxes_argument(self.res, callee);
+            if self.leaves_in_call(callee, args, Some(i)) || !(said || held) {
+                self.homes_leave(&owned, span);
+            }
+        }
+    }
+
     /// Whether argument `arg` of a constructor call becomes a field of the value it makes and
     /// nothing else, so the result is in its home, as the proposer reads it (T-0671).
     fn ctor_keeps(&self, callee: &Callee, arg: usize) -> bool {
@@ -5038,7 +5169,12 @@ impl Analysis<'_> {
     /// `value`, computed by `e`, goes where the walk does not follow it: every region in it
     /// is refused. A copy carries none of them, only its own when it is a site (T-0140).
     fn sink(&mut self, e: ExprId, value: &Value, why: Refusal) {
-        let Some(regions) = &self.regions else { return };
+        let Some(regions) = &self.regions else {
+            if self.homes.as_ref().is_some_and(|h| h.left.is_some()) && !self.is_copy(e) {
+                self.homes_leave(&value.all_owned(), self.body.expr(e).span);
+            }
+            return;
+        };
         if self.is_copy(e) {
             if let Some(&site) = regions.by_call.get(&e) {
                 regions_seen(&mut self.regions, site);
@@ -5260,18 +5396,172 @@ impl Analysis<'_> {
         let roots = self.input_roots(inner);
         let homes = self.homes.as_mut().unwrap();
         let mut given = false;
+        // Under an input it cannot be sent to, a `&` whose value a lock or an `Rc` lets change.
+        let mut lost = false;
+        // Put in a value this body was given, which holds it as one of its own would.
+        let mut holder = None;
         for root in roots {
             if homes.dests.contains(&root) || static_of(root).is_some() {
                 for s in owned {
                     homes.sent.push((*s, root, span));
                 }
                 given = true;
+                lost |= static_of(root).is_some();
+            } else if super::points(&self.body.local(root).ty)
+                || self.body.local(root).name == "self"
+            {
+                // What a constructor puts in a field is in the value it makes.
+                match self.body.owner {
+                    BodyOwner::Ctor { .. } | BodyOwner::Copy(_) => given = true,
+                    _ => lost = true,
+                }
+            } else {
+                holder = Some(root);
             }
+        }
+        if lost || self.under_shared(inner) {
+            lost = true;
+            self.homes_leave(owned, span);
         }
         if given {
             return;
         }
-        if let Some(local) = self.local_root(inner) {
+        let to = holder.or_else(|| self.local_root(inner));
+        if to.is_none() && !lost {
+            self.homes_give_viewed(owned, inner, span);
+        }
+        if let Some(local) = to {
+            let v = self.state.entry(local).or_default();
+            for s in owned {
+                if !v.owned.contains(s) {
+                    v.owned.push(*s);
+                }
+            }
+        }
+    }
+
+    /// Whether the path `e` goes through a handle several may hold, `x.shared.list`: what is
+    /// put there lives as long as the last of them, whatever `x` is.
+    fn under_shared(&self, e: ExprId) -> bool {
+        let mut at = e;
+        while let hir::ExprKind::Field { base, .. }
+        | hir::ExprKind::TupleIndex { base, .. }
+        | hir::ExprKind::Index { base, .. }
+        | hir::ExprKind::Deref(base)
+        | hir::ExprKind::Ref { place: base, .. } = self.body.expr(at).kind
+        {
+            at = base;
+            if crate::placement::is_shared_handle(self.res, self.body.ty(at)) {
+                return true;
+            }
+        }
+        // `if let &mut x = h.shared`: what `x` is into is `h`, by way of its handle.
+        let hir::ExprKind::Local(l) = self.body.expr(at).kind else { return false };
+        let ty = &self.body.local(l).ty;
+        if !matches!(ty, Ty::Ref { .. }) {
+            return false;
+        }
+        let Some(v) = self.state.get(&l) else { return false };
+        v.views.iter().chain(&v.places).any(|o| {
+            let root = self.canonical(o.clone()).target.local;
+            root != l && static_of(root).is_none() && {
+                // The hidden handle an `if let` holds is one itself.
+                let from = super::local_ty(self.body, self.table, root);
+                crate::rc_writes::behind_handle(
+                    self.table,
+                    self.res,
+                    from.peeled_refs(),
+                    ty.peeled_refs(),
+                )
+            }
+        })
+    }
+
+    /// Memory in `owned`'s homes, handed to a place `dest` that no input and no local's own path
+    /// is: the locals a reference in it points into hold it, `for &mut x in xs { x.push(p) }`, and
+    /// it has left where the walk does not know them, or where one is a handle's value.
+    fn homes_give_viewed(&mut self, owned: &[usize], dest: ExprId, span: Span) {
+        if self.homes.as_ref().is_none_or(|h| h.left.is_none()) {
+            return;
+        }
+        let mut at = dest;
+        let mut held_by = Vec::new();
+        let known = loop {
+            match self.body.expr(at).kind {
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Index { base, .. }
+                | hir::ExprKind::Deref(base)
+                | hir::ExprKind::Ref { place: base, .. } => at = base,
+                hir::ExprKind::Local(l) => {
+                    let Some(v) = self.state.get(&l) else { break false };
+                    // A guard is a value, and what is put through it goes to what it guards.
+                    if !super::points(&self.body.local(l).ty) && v.views.is_empty() && !v.unknown {
+                        held_by.push(l);
+                        break true;
+                    }
+                    for o in v.views.iter().chain(&v.places) {
+                        held_by.push(self.canonical(o.clone()).target.local);
+                    }
+                    break !v.unknown && !held_by.is_empty();
+                }
+                // `self.storage().push(v)`: into what the reference the call returned is into.
+                // It is into no `Rc`, whose value no function may return a reference to.
+                hir::ExprKind::Call { .. } => {
+                    let into = self.homes.as_ref().and_then(|h| h.returned_into.get(&at));
+                    let Some(into) = into else { break false };
+                    held_by.extend(into.iter().copied());
+                    // `held.get_mut()` of a lock's guard: into what the guard is of.
+                    for l in into {
+                        let guards = static_of(*l).is_none()
+                            && !self.body.params.contains(l)
+                            && !super::points(&self.body.local(*l).ty);
+                        if let (true, Some(v)) = (guards, self.state.get(l)) {
+                            for o in v.views.iter().chain(&v.places) {
+                                held_by.push(self.canonical(o.clone()).target.local);
+                            }
+                        }
+                    }
+                    break !held_by.is_empty();
+                }
+                _ => break false,
+            }
+        };
+        // An input a signature may name is one the body's own must, as a place in it is.
+        let said = |l: &LocalId, s: &usize| {
+            let (Some(sig), Some(homes)) =
+                (body_signature(self.body, self.table, self.res), self.homes.as_ref())
+            else {
+                return false;
+            };
+            let name = |l: LocalId| self.body.local(l).name.as_str();
+            homes.dests.contains(l)
+                && sig.sig.sends.iter().any(|t| {
+                    t.to.root.name == name(*l) && t.what.root.name == name(homes.sources[*s])
+                })
+        };
+        // What a static holds, or an `Rc` through the handle an `if let` keeps, outlives the body.
+        let outlives = |l: &LocalId| {
+            static_of(*l).is_some()
+                || crate::placement::is_shared_handle(self.res, &self.body.local(*l).ty)
+        };
+        if !known || held_by.iter().any(outlives) {
+            self.homes_leave(owned, span);
+            return;
+        }
+        for l in held_by.iter().filter(|l| self.body.params.contains(l)) {
+            let unsaid: Vec<usize> = owned
+                .iter()
+                .copied()
+                .filter(|s| self.homes.as_ref().is_some_and(|h| h.sources[*s] != *l) && !said(l, s))
+                .collect();
+            if !unsaid.is_empty() {
+                self.homes_leave(&unsaid, span);
+                return;
+            }
+        }
+        held_by.retain(|l| !self.body.params.contains(l));
+        for local in held_by {
             let v = self.state.entry(local).or_default();
             for s in owned {
                 if !v.owned.contains(s) {
@@ -5348,6 +5638,9 @@ impl Analysis<'_> {
                         if let Some(h) = &mut self.homes {
                             for s in &owned {
                                 h.sent.push((*s, super::static_local(sym), span));
+                            }
+                            if let Some(left) = &mut h.left {
+                                left.extend(owned.iter().map(|s| (*s, span)));
                             }
                         }
                     }
@@ -5512,6 +5805,17 @@ impl Analysis<'_> {
                     let span = self.body.expr(expression).span;
                     self.refuse(&owned, Refusal::Passed(expression), span);
                 }
+            }
+        }
+        // What a place the callee is lent holds, and may leave in the call for somewhere no
+        // clause names (T-0997).
+        let lent = recv.map(|r| (r, None)).into_iter();
+        for (e, input) in lent.chain(args.iter().enumerate().map(|(i, a)| (*a, Some(i)))) {
+            let by_ref = input.is_none() || matches!(self.body.ty(e), Ty::Ref { .. });
+            if by_ref && self.leaves_in_call(callee, args, input) {
+                let owned = self.regions_held(e, value_of(e), None, None);
+                let span = self.body.expr(expression).span;
+                self.refuse(&owned, Refusal::Passed(expression), span);
             }
         }
         if let Some(r) = &mut self.regions {
@@ -7345,6 +7649,15 @@ impl Analysis<'_> {
         let mut value = self.expr_inner(id);
         if self.live {
             self.made_here(id, &mut value);
+            if self.homes.as_ref().is_some_and(|h| h.left.is_some())
+                && matches!(self.body.expr(id).kind, hir::ExprKind::Call { .. })
+                && super::points(self.body.ty(id))
+                && !value.unknown
+            {
+                let into = value.views.iter().chain(&value.places);
+                let into = into.map(|o| self.canonical(o.clone()).target.local).collect();
+                self.homes.as_mut().unwrap().returned_into.insert(id, into);
+            }
             if !self.shared.is_empty() || !self.passes.is_empty() {
                 let w = self.assumed.writes.as_ref();
                 let w = w.map(|w| w.expr_of(self.table, self.res, self.body, id));
@@ -8058,7 +8371,9 @@ impl Analysis<'_> {
             }
             hir::ExprKind::Binary { op, lhs, rhs } => {
                 let left = self.expr(lhs);
-                self.sink(lhs, &left, Refusal::Unfollowed("used by an operator"));
+                // What is compared is read and dropped, and goes nowhere.
+                let compared = self.homes.is_some() && node.ty == Ty::Bool;
+                if !compared { self.sink(lhs, &left, Refusal::Unfollowed("used by an operator")); }
                 if !self.live {
                     return Value::default();
                 }
@@ -8067,7 +8382,7 @@ impl Analysis<'_> {
                     let held_entry = self.held.clone();
                     let scope_entry = self.scopes.clone();
                     let right = self.on_its_own(rhs);
-                    self.sink(rhs, &right, Refusal::Unfollowed("used by an operator"));
+                    if !compared { self.sink(rhs, &right, Refusal::Unfollowed("used by an operator")); }
                     if self.live {
                         merge_state(&mut self.state, &entry);
                         merge_held(&mut self.held, &held_entry);
@@ -8079,7 +8394,7 @@ impl Analysis<'_> {
                     }
                 } else {
                     let right = self.expr(rhs);
-                    self.sink(rhs, &right, Refusal::Unfollowed("used by an operator"));
+                    if !compared { self.sink(rhs, &right, Refusal::Unfollowed("used by an operator")); }
                 }
                 Value::default()
             }

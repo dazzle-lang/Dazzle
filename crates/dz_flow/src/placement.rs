@@ -175,6 +175,26 @@ pub fn callee_owner(res: &Resolution, callee: &Callee) -> Option<(SymbolId, Body
     })
 }
 
+/// Whether a call makes a handle several may hold, `Rc(value)`: its value lives as long as the
+/// last of them.
+pub(crate) fn counts_handles(res: &Resolution, callee: &Callee) -> bool {
+    let Callee::Ctor { owner, .. } = callee else { return false };
+    let s = res.symbol(*owner);
+    s.module == res.prelude && matches!(s.name.as_str(), "Rc" | "Weak")
+}
+
+/// Whether type `ty` is a handle several may hold: what is behind it lives as long as the last.
+pub(crate) fn is_shared_handle(res: &Resolution, ty: &Ty) -> bool {
+    let mut ty = ty.peeled_refs();
+    while let Ty::Optional(t) | Ty::Fallible(t) = ty {
+        ty = t.peeled_refs();
+    }
+    ty.named().is_some_and(|sym| {
+        let s = res.symbol(sym);
+        s.module == res.prelude && matches!(s.name.as_str(), "Rc" | "Weak")
+    })
+}
+
 /// Whether a call is `std`'s `Box(value)`, whose first argument becomes the box's own
 /// contents: it lives where the box lives, as a struct literal's fields live where the
 /// struct does (spec §14.6, "a `Box`'s contents go where the `Box` goes").
@@ -697,6 +717,124 @@ pub struct Staying {
     /// field is, so its argument lives where that value does. A constructor has no result
     /// type to write `in p@home` on (D-0097), so it is read from the body.
     ctor_kept: HashMap<BodyOwner, (ModuleId, Vec<usize>)>,
+    /// The inputs whose memory a function of the program's may keep somewhere its signature
+    /// does not name, `None` its `self` (T-0997): a caller builds what it hands in there on the
+    /// heap ([`crate::ties::analyse_leaving`]). `std`'s signatures are trusted to say all.
+    left: HashMap<BodyOwner, (ModuleId, Vec<Option<usize>>)>,
+    /// The same for calls that name no one body, from the whole program (T-0997).
+    dispatched: Dispatched,
+}
+
+/// What may leave by a call that does not say which body it runs ([`Staying::left`]): the sum
+/// over every body it may run, whichever module each is in. A rebuild that places only some
+/// modules compares it whole ([`Placements::shared`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Dispatched {
+    /// By a trait's method, or a `virtual` one and its overrides.
+    methods: std::collections::BTreeMap<String, Vec<Option<usize>>>,
+    /// By a function value, by position among its arguments.
+    values: Vec<Option<usize>>,
+    /// The types whose `drop`, or method of a trait of `std`'s, lets part of them leave: code
+    /// runs these with no call written, so a body with such a value places nothing.
+    unseen: std::collections::BTreeSet<SymbolId>,
+}
+
+impl Dispatched {
+    fn key(owner: &BodyOwner) -> Option<String> {
+        match owner {
+            BodyOwner::TraitDefaults { owner, name } => Some(format!("{owner:?} {name}")),
+            // A `virtual` method and its overrides, by name alone, as `#[no_heap]` reads them.
+            BodyOwner::Method { name, .. } => Some(format!("virtual {name}")),
+            _ => None,
+        }
+    }
+
+    fn add(to: &mut Vec<Option<usize>>, inputs: impl IntoIterator<Item = Option<usize>>) {
+        for i in inputs {
+            if !to.contains(&i) {
+                to.push(i);
+            }
+        }
+        to.sort();
+    }
+
+    /// Read from what each body lets leave, `left`.
+    fn of(
+        hir: &Hir,
+        table: &TypeTable,
+        res: &Resolution,
+        left: &HashMap<BodyOwner, (ModuleId, Vec<Option<usize>>)>,
+    ) -> Dispatched {
+        let mut out = Dispatched::default();
+        if left.is_empty() {
+            return out;
+        }
+        for (owner, (_, inputs)) in left {
+            match owner {
+                BodyOwner::ImplMethod { imp, name } => {
+                    let Some(imp) = table.impls().get(*imp as usize) else { continue };
+                    let trait_sym = imp.trait_ref.trait_sym;
+                    if inputs.contains(&None) && res.symbol(trait_sym).module == res.prelude {
+                        out.unseen.extend(imp.self_ty.named());
+                    }
+                    let method = BodyOwner::TraitDefaults { owner: trait_sym, name: name.clone() };
+                    if let Some(key) = Dispatched::key(&method) {
+                        let of = out.methods.entry(key).or_default();
+                        Dispatched::add(of, inputs.iter().copied());
+                    }
+                }
+                BodyOwner::Method { owner: on, name } => {
+                    let default = res.symbol(*on).kind == dz_resolve::SymbolKind::Trait;
+                    let method = match default {
+                        true => BodyOwner::TraitDefaults { owner: *on, name: name.clone() },
+                        false => owner.clone(),
+                    };
+                    let dispatched = default
+                        || owner_sig(table, owner).is_some_and(|s| s.dispatch != Dispatch::Static);
+                    if let (true, Some(key)) = (dispatched, Dispatched::key(&method)) {
+                        let of = out.methods.entry(key).or_default();
+                        Dispatched::add(of, inputs.iter().copied());
+                    }
+                }
+                BodyOwner::Drop(sym) => {
+                    out.unseen.insert(*sym);
+                }
+                BodyOwner::Closure { .. } => {
+                    Dispatched::add(&mut out.values, inputs.iter().copied());
+                }
+                _ => {}
+            }
+        }
+        for body in hir.bodies().flat_map(|(_, b)| b.with_closures()) {
+            for e in &body.exprs {
+                match &e.kind {
+                    hir::ExprKind::FnItem { sym, .. } => {
+                        if let Some((_, inputs)) = left.get(&BodyOwner::Fn(*sym)) {
+                            Dispatched::add(&mut out.values, inputs.iter().copied());
+                        }
+                    }
+                    // A method's value takes its `self` first.
+                    hir::ExprKind::MethodItem { owner, name, .. } => {
+                        let method = BodyOwner::Method { owner: *owner, name: name.clone() };
+                        let of_trait =
+                            BodyOwner::TraitDefaults { owner: *owner, name: name.clone() };
+                        let own = left.get(&method).map(|(_, i)| i.as_slice()).unwrap_or_default();
+                        let any = Dispatched::key(&of_trait).and_then(|k| out.methods.get(&k));
+                        let any = any.map(Vec::as_slice).unwrap_or_default();
+                        let shifted: Vec<_> =
+                            own.iter().chain(any).map(|i| Some(i.map_or(0, |i| i + 1))).collect();
+                        Dispatched::add(&mut out.values, shifted);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
+    fn is_empty(&self) -> bool {
+        self.methods.is_empty() && self.values.is_empty() && self.unseen.is_empty()
+    }
 }
 
 impl Staying {
@@ -717,6 +855,70 @@ impl Staying {
         self.ctor_kept
             .get(&owner)
             .is_some_and(|(m, params)| summarised_before(*m, module) && params.contains(&arg))
+    }
+
+    /// Whether what a call from a body in `module` hands `callee`'s input `input`, its `self`
+    /// when `None`, may leave in the call for somewhere no clause names ([`Staying::left`]).
+    pub(crate) fn leaves(
+        &self,
+        body: &Body,
+        res: &Resolution,
+        module: ModuleId,
+        callee: &Callee,
+        args: &[ExprId],
+        input: Option<usize>,
+    ) -> bool {
+        let any = &self.dispatched;
+        let Some((sym, owner)) = callee_owner(res, callee) else {
+            return any.values.contains(&input);
+        };
+        // `std` calls the function it is handed on what it is lent, `xs.each(f)`.
+        if res.symbol(sym).module == res.prelude && args.iter().any(|a| self.passes_on(body, *a)) {
+            return true;
+        }
+        let dispatched = !any.methods.is_empty()
+            && Dispatched::key(&owner)
+                .and_then(|k| any.methods.get(&k))
+                .is_some_and(|inputs| inputs.contains(&input));
+        dispatched
+            || self
+                .left
+                .get(&owner)
+                .is_some_and(|(m, inputs)| summarised_before(*m, module) && inputs.contains(&input))
+    }
+
+    /// Whether argument `arg` is a function that lets something it is given leave: the one
+    /// written there, or for a value from elsewhere, any the program makes a value of.
+    fn passes_on(&self, body: &Body, arg: ExprId) -> bool {
+        if !matches!(body.ty(arg).peeled_refs(), Ty::Fn { .. }) {
+            return false;
+        }
+        let mut at = arg;
+        while let hir::ExprKind::Move(e) | hir::ExprKind::Ref { place: e, .. } = body.expr(at).kind
+        {
+            at = e;
+        }
+        let owner = match &body.expr(at).kind {
+            hir::ExprKind::FnItem { sym, .. } => BodyOwner::Fn(*sym),
+            hir::ExprKind::Closure { index, .. } => {
+                BodyOwner::Closure { parent: Box::new(body.owner.clone()), index: *index }
+            }
+            _ => return !self.dispatched.values.is_empty(),
+        };
+        self.left.contains_key(&owner)
+    }
+
+    /// Whether `body` has a value whose memory code it does not call may take
+    /// ([`Dispatched::unseen`]).
+    pub(crate) fn taken_unseen(&self, body: &Body, table: &TypeTable) -> bool {
+        let unseen = &self.dispatched.unseen;
+        if unseen.is_empty() {
+            return false;
+        }
+        body.with_closures().into_iter().any(|b| {
+            let mut types = b.locals.iter().map(|l| &l.ty).chain(b.exprs.iter().map(|e| &e.ty));
+            types.any(|t| crate::rc_writes::holds_any(table, t.peeled_refs(), unseen))
+        })
     }
 
     /// Whether argument `arg` of a method call from a body in `module` is stored into the
@@ -837,6 +1039,93 @@ fn staying_owner(
     Some(BodyOwner::ImplMethod { imp: imp as u32, name })
 }
 
+/// What a summary is read under: an implementation's method is found through its trait's
+/// ([`staying_owner`]).
+fn summary_of(table: &TypeTable, owner: &BodyOwner) -> BodyOwner {
+    match owner {
+        BodyOwner::ImplMethod { imp, name } => match table.impls().get(*imp as usize) {
+            Some(i) => {
+                BodyOwner::TraitDefaults { owner: i.trait_ref.trait_sym, name: name.clone() }
+            }
+            None => owner.clone(),
+        },
+        _ => owner.clone(),
+    }
+}
+
+/// The summaries what is read of `body` may depend on: of what it calls, and of the functions
+/// it makes values of. In the order it has them, each once.
+fn summaries_read(body: &Body, res: &Resolution) -> Vec<BodyOwner> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for b in body.with_closures() {
+        for e in &b.exprs {
+            let owner = match &e.kind {
+                hir::ExprKind::Call { callee, .. } => callee_owner(res, callee).map(|(_, o)| o),
+                hir::ExprKind::FnItem { sym, .. } => Some(BodyOwner::Fn(*sym)),
+                hir::ExprKind::Closure { index, .. } => {
+                    Some(BodyOwner::Closure { parent: Box::new(b.owner.clone()), index: *index })
+                }
+                _ => None,
+            };
+            out.extend(owner.filter(|o| seen.insert(o.clone())));
+        }
+    }
+    out
+}
+
+/// When each summary last changed and each body was last read, so that a body is read again only
+/// after one it reads changed.
+struct Settling {
+    reads: HashMap<BodyOwner, Vec<BodyOwner>>,
+    clock: usize,
+    changed: HashMap<BodyOwner, usize>,
+}
+
+impl Settling {
+    /// Whether `owner` is to be read, now noted in `read` as done.
+    fn due(&self, owner: &BodyOwner, read: &mut HashMap<BodyOwner, usize>) -> bool {
+        let due = read.get(owner).is_none_or(|at| {
+            let of = self.reads.get(owner).into_iter().flatten();
+            of.filter_map(|o| self.changed.get(o)).any(|c| c > at)
+        });
+        if due {
+            read.insert(owner.clone(), self.clock);
+        }
+        due
+    }
+
+    fn change(&mut self, table: &TypeTable, owner: &BodyOwner) {
+        self.clock += 1;
+        self.changed.insert(summary_of(table, owner), self.clock);
+    }
+
+    /// `bodies`, each after those it calls where nothing recurses, so one reading does.
+    fn callees_first<'a>(&self, bodies: &[&'a Body]) -> Vec<&'a Body> {
+        let index: HashMap<&BodyOwner, usize> =
+            bodies.iter().enumerate().map(|(i, b)| (&b.owner, i)).collect();
+        let mut met = vec![false; bodies.len()];
+        let mut out = Vec::with_capacity(bodies.len());
+        for first in 0..bodies.len() {
+            let mut stack = vec![(first, 0)];
+            while let Some((i, next)) = stack.pop() {
+                if next == 0 && std::mem::replace(&mut met[i], true) {
+                    continue;
+                }
+                let reads = self.reads.get(&bodies[i].owner).map_or(&[][..], Vec::as_slice);
+                match reads.get(next) {
+                    Some(o) => {
+                        stack.push((i, next + 1));
+                        stack.extend(index.get(o).filter(|c| !met[**c]).map(|c| (*c, 0)));
+                    }
+                    None => out.push(bodies[i]),
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Which by-value parameters stay in the call ([`Staying`]). Every parameter that keeps an
 /// allocator is claimed, and a claim is withdrawn when the proposer sees the parameter leave
 /// or the region check refuses it, the parameter checked as a region of the caller's that
@@ -855,6 +1144,8 @@ fn staying_owner(
 /// tested alone.
 fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Proposer) -> Staying {
     let mut bodies: HashMap<BodyOwner, &Body> = HashMap::new();
+    let mut keepers: HashMap<ModuleId, Vec<&Body>> = HashMap::new();
+    let mut reads: HashMap<BodyOwner, Vec<BodyOwner>> = HashMap::new();
     let mut by_module: std::collections::BTreeMap<ModuleId, Vec<(BodyOwner, Vec<usize>)>> =
         std::collections::BTreeMap::new();
     for (_, body) in hir.bodies() {
@@ -902,45 +1193,108 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
     let no_arenas = crate::arenas::OwnerArenas::default();
     // The modules settled so far, and the claims of the one being settled.
     let mut known = Staying::default();
-    for (module, mut claims) in by_module {
-        for (owner, params) in &claims {
-            known.params.insert(owner.clone(), (module, params.clone()));
+    // The program's own bodies a call by name runs, for what each may keep out of sight.
+    for body in hir.bodies().flat_map(|(_, b)| b.with_closures()) {
+        let called = matches!(
+            body.owner,
+            BodyOwner::Fn(_)
+                | BodyOwner::Method { .. }
+                | BodyOwner::Ctor { .. }
+                | BodyOwner::ImplMethod { .. }
+                | BodyOwner::Drop(_)
+                | BodyOwner::Closure { .. }
+        );
+        let module = owner_module(table, res, &body.owner);
+        if called && module != res.prelude {
+            by_module.entry(module).or_default();
+            keepers.entry(module).or_default().push(body);
+            reads.insert(body.owner.clone(), summaries_read(body, res));
         }
-        loop {
-            let mut changed = false;
-            for (owner, params) in &mut claims {
-                let body = bodies[&*owner];
-                let offset =
-                    body.params.len() - owner_sig(table, owner).map_or(0, |s| s.params.len());
-                let had = params.len();
-                if proposer == Proposer::Rules {
-                    let cx = Cx::new(table, res, body, false, &known, &no_arenas);
-                    params.retain(|i| {
-                        matches!(cx.escape_of(body.params[i + offset], 0), Escape::Stays)
-                    });
-                }
-                if !params.is_empty() {
-                    let locals: Vec<LocalId> =
-                        params.iter().map(|i| body.params[i + offset]).collect();
-                    let refused = analyse_regions(body, table, res, &[], &[], &[], &locals, &known);
-                    let mut kept = refused.iter().map(Option::is_none);
-                    params.retain(|_| kept.next().unwrap_or(false));
-                }
-                changed |= params.len() != had;
+    }
+    for (owner, body) in &bodies {
+        reads.entry(owner.clone()).or_insert_with(|| summaries_read(body, res));
+    }
+    let mut settling = Settling { reads, clock: 0, changed: HashMap::new() };
+    for bodies in keepers.values_mut() {
+        *bodies = settling.callees_first(bodies);
+    }
+    // A module's summaries read only those before it, but for what a call that names no one body
+    // may keep, which is the whole program's: worked out from the round before, and again until
+    // it says nothing new. Nearly always nothing leaves by one, and there is one round.
+    loop {
+        let (mut claims_read, mut left_read) = (HashMap::new(), HashMap::new());
+        for (&module, claims) in &mut by_module {
+            for (owner, params) in claims.iter() {
+                known.params.insert(owner.clone(), (module, params.clone()));
             }
-            if !changed {
-                break;
-            }
-            // Every body of the round read the same claims; the next reads what it withdrew.
-            for (owner, params) in &claims {
-                if params.is_empty() {
-                    known.params.remove(owner);
-                } else {
-                    known.params.insert(owner.clone(), (module, params.clone()));
+            loop {
+                let mut withdrawn: Vec<usize> = Vec::new();
+                for (at, (owner, params)) in claims.iter_mut().enumerate() {
+                    if params.is_empty() || !settling.due(owner, &mut claims_read) {
+                        continue;
+                    }
+                    let body = bodies[&*owner];
+                    let offset =
+                        body.params.len() - owner_sig(table, owner).map_or(0, |s| s.params.len());
+                    let had = params.len();
+                    if proposer == Proposer::Rules {
+                        let cx = Cx::new(table, res, body, false, &known, &no_arenas);
+                        params.retain(|i| {
+                            matches!(cx.escape_of(body.params[i + offset], 0), Escape::Stays)
+                        });
+                    }
+                    if !params.is_empty() {
+                        let locals: Vec<LocalId> =
+                            params.iter().map(|i| body.params[i + offset]).collect();
+                        let refused =
+                            analyse_regions(body, table, res, &[], &[], &[], &locals, &known);
+                        let mut kept = refused.iter().map(Option::is_none);
+                        params.retain(|_| kept.next().unwrap_or(false));
+                    }
+                    if params.len() != had {
+                        withdrawn.push(at);
+                    }
+                }
+                // Every body of the round read the same claims; the next reads what it withdrew.
+                for at in &withdrawn {
+                    let (owner, params) = &claims[*at];
+                    if params.is_empty() {
+                        known.params.remove(owner);
+                    } else {
+                        known.params.insert(owner.clone(), (module, params.clone()));
+                    }
+                    settling.change(table, owner);
+                }
+                if !withdrawn.is_empty() {
+                    continue;
+                }
+                // What each body may keep out of sight, read with the claims as they are: a claim
+                // withdrawn lets more leave, and what leaves withdraws claims, so both only move
+                // one way and this ends (T-0997).
+                let mut more = false;
+                for body in keepers.get(&module).into_iter().flatten() {
+                    if !settling.due(&body.owner, &mut left_read) {
+                        continue;
+                    }
+                    let left = inputs_left(body, table, res, &known);
+                    let had = known.left.get(&body.owner).map_or(0, |(_, l)| l.len());
+                    if left.len() > had {
+                        known.left.insert(body.owner.clone(), (module, left));
+                        settling.change(table, &body.owner);
+                        more = true;
+                    }
+                }
+                if !more {
+                    break;
                 }
             }
             claims.retain(|(_, params)| !params.is_empty());
         }
+        let dispatched = Dispatched::of(hir, table, res, &known.left);
+        if dispatched == known.dispatched {
+            break;
+        }
+        known.dispatched = dispatched;
     }
     for (_, body) in hir.bodies() {
         if !matches!(body.owner, BodyOwner::Ctor { .. }) {
@@ -964,6 +1318,26 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
         }
     }
     known
+}
+
+/// The inputs of `body` whose memory it may keep somewhere its signature does not name, by their
+/// position among its arguments, `None` its `self` ([`Staying::left`]).
+fn inputs_left(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    known: &Staying,
+) -> Vec<Option<usize>> {
+    let written = owner_sig(table, &body.owner).map_or(0, |s| s.params.len());
+    // A closure's captures come first. It may kill none of them (§7.8), so none leaves.
+    let closure = matches!(body.owner, BodyOwner::Closure { .. });
+    let offset = if closure { body.captures } else { body.params.len() - written };
+    crate::ties::analyse_leaving(body, table, res, known)
+        .into_iter()
+        .filter_map(|(l, _)| body.params.iter().position(|p| *p == l))
+        .filter(|i| !closure || *i >= offset)
+        .map(|i| i.checked_sub(offset))
+        .collect()
 }
 
 /// Whether a constructor's parameter `l` is used once, as the whole value of a plain
@@ -1382,6 +1756,10 @@ impl Placements {
         out.extend(self.staying.params.iter().map(|(o, p)| format!("stays {o:?} {p:?}")));
         out.extend(self.staying.stored.iter().map(|(o, p)| format!("stored {o:?} {p:?}")));
         out.extend(self.arenas.entries());
+        if !self.staying.dispatched.is_empty() {
+            out.push(format!("leaves {:?}", self.staying.dispatched));
+        }
+        out.extend(self.staying.left.iter().map(|(o, p)| format!("left {o:?} {p:?}")));
         out
     }
 

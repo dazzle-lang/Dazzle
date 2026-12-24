@@ -1,0 +1,6 @@
+[module]
+name    = "kept_out_of_sight"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

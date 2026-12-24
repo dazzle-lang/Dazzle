@@ -2306,8 +2306,13 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// region check's to see: the proposer does not follow what leaves a value a call returned, so
 /// here it places what the check then sends to the heap (T-0784). What each of them prints is
 /// their test, and the snapshot below pins where everything in them goes. The ledger is here for
-/// its `t_c_list_swap`.
-const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger"];
+/// its `t_c_list_swap`. `kept_out_of_sight` hands values to functions that keep them where no
+/// clause can say, which the check reads from their bodies (T-0997).
+const CHECK_REFUSES: &[&str] = &["taken_from_regions", "drop_ledger", "kept_out_of_sight"];
+
+/// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose
+/// other holders may outlive the caller's (T-0997).
+const KEPT_IN_AN_RC: (&str, &str) = ("game/src/bestiary.dz", "passed to `out.add`");
 
 /// The corpus: std and every program that checks clean. The check must refuse nothing the
 /// proposer placed; if it does, one of the two is wrong, but for [`CHECK_REFUSES`].
@@ -2346,6 +2351,12 @@ fn refuses_nothing_in_the_corpus() {
                 let site = b.sites.iter().find(|s| s.call == *call).unwrap();
                 let file = a.map.get(b.file);
                 let at = file.location(site.span.start as usize);
+                let (within, kept) = KEPT_IN_AN_RC;
+                if file.name().replace('\\', "/").ends_with(within)
+                    && matches!(&site.decision, Decision::Heap { why, .. } if why == kept)
+                {
+                    continue;
+                }
                 refused.push(format!(
                     "{}:{}:{} {} {:?}",
                     file.name(),

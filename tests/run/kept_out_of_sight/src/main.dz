@@ -1,0 +1,369 @@
+// A function may put what it is given where no clause can say: a static behind a lock, a channel,
+// a thread, an `Rc`. The caller then builds it on the heap, whatever the function's `in` and
+// `sends` say of the other ways out (spec §6.7, §14.6, T-0997). Each case below hands `shelve`
+// a value by another road; in a region, it would be gone when the case's block ends.
+
+struct Loud {
+    pub id:   i32
+    pub text: String
+}
+
+fn mk(id: i32) -> Loud {
+    return Loud{ id: id, text: format!("the text of number {}, long enough for the heap", id) }
+}
+
+static SHELF: Mutex<List<Loud>> = Mutex<List<Loud>>(List<Loud>())
+
+fn shelve(a: Loud) {
+    let mut held = SHELF.lock()
+    held.get_mut().push(a)
+}
+
+fn show(case_name: &str) {
+    // What takes the place of anything freed too soon.
+    {
+        let _other = mk(-1)
+        let _another = mk(-2)
+        let _third = mk(-3)
+    }
+    let mut held = SHELF.lock()
+    let xs = held.get_mut()
+    for &x in xs {
+        println!("{}: {} {}", case_name, x.id, x.text)
+    }
+    xs.clear()
+}
+
+// `in p@home` is one way out, and `shelve` another.
+fn put_or_back(n: i32, p: Loud) -> Loud in p@home {
+    if n > 0 {
+        shelve(p)
+        return mk(90)
+    }
+    return p
+}
+
+fn through(n: i32, p: Loud) -> Loud in p@home {
+    return put_or_back(n, p)
+}
+
+fn put_or_push(n: i32, to: &mut List<Loud>, p: Loud) kills to@items sends p to to {
+    if n > 0 {
+        shelve(p)
+        return
+    }
+    to.push(p)
+}
+
+fn drain(xs: &mut List<Loud>) kills xs {
+    if let a = xs.pop() {
+        shelve(a)
+    }
+}
+
+fn swapped(x: &mut Loud) kills x {
+    shelve(replace(x, mk(91)))
+}
+
+fn part(n: i32, p: (Loud, Loud)) -> Loud in p@home {
+    if n > 0 {
+        shelve(p.0)
+        return mk(92)
+    }
+    return p.1
+}
+
+struct Keep {
+    pub held: Loud?
+    pub xs:   List<Loud>
+
+    pub fn drain(&mut self) kills self {
+        if let a = xs.pop() {
+            shelve(a)
+        }
+        if let a = std::take(&mut held) {
+            shelve(a)
+        }
+    }
+
+    pub fn hold(&mut self, n: i32, p: Loud) kills self sends p to self {
+        if n > 0 {
+            shelve(p)
+            return
+        }
+        held = p
+    }
+}
+
+struct Made {
+    pub a: Loud
+
+    pub Made(n: i32, p: Loud) {
+        if n > 0 {
+            shelve(p)
+            a = mk(94)
+        } else {
+            a = p
+        }
+    }
+}
+
+fn drain_each(all: &mut List<List<Loud>>) kills all[*] {
+    for &mut xs in all {
+        if let a = xs.pop() {
+            shelve(a)
+        }
+    }
+}
+
+// A call through a trait, a base or a function value names no one body: it is taken to do what any
+// it may run does.
+trait Step {
+    fn step(&mut self) kills self
+    fn pass(&self, n: i32, p: Loud) -> Loud in p@home
+
+    fn twice(&mut self) kills self {
+        self.step()
+        self.step()
+    }
+}
+
+struct Queue {
+    pub xs: List<Loud>
+}
+
+impl Step for Queue {
+    fn step(&mut self) kills self {
+        if let a = xs.pop() {
+            shelve(a)
+        }
+    }
+
+    fn pass(&self, n: i32, p: Loud) -> Loud in p@home {
+        return put_or_back(n, p)
+    }
+}
+
+fn by_object(s: &mut Step) kills s {
+    s.step()
+    let _b = s.pass(1, mk(12))
+}
+
+fn by_bound<S: Step>(s: &mut S) kills s {
+    s.twice()
+    let _b = s.pass(1, mk(13))
+}
+
+struct Base {
+    pub xs: List<Loud>
+
+    pub virtual fn go(&mut self) kills self {}
+}
+
+struct Derived : Base {
+    pub n: i32
+
+    pub override fn go(&mut self) kills self {
+        if let a = xs.pop() {
+            shelve(a)
+        }
+    }
+}
+
+fn by_base(b: &mut Base) kills b {
+    b.go()
+}
+
+fn by_value(xs: &mut List<Loud>, f: view fn(xs: &mut List<Loud>) kills xs) kills xs {
+    f(xs)
+}
+
+// Its `drop` runs with no call written, wherever one dies.
+struct Bag {
+    pub xs: List<Loud>
+}
+
+impl Drop for Bag {
+    fn drop(&mut self) {
+        if let a = xs.pop() {
+            shelve(a)
+        }
+    }
+}
+
+fn post(n: i32, p: Loud, out: &Sender<Loud>) -> Loud in p@home {
+    if n > 0 {
+        out.send(p)
+        return mk(95)
+    }
+    return p
+}
+
+static THREADS: Mutex<List<Thread>> = Mutex<List<Thread>>(List<Thread>())
+
+fn start(n: i32, p: Loud) -> Loud in p@home {
+    if n > 0 {
+        let mut held = THREADS.lock()
+        held.get_mut().push(spawn(shelve, p))
+        return mk(96)
+    }
+    return p
+}
+
+fn join_all() {
+    let mut held = THREADS.lock()
+    if let mut t = held.get_mut().pop() {
+        t.join()
+    }
+}
+
+struct Bin {
+    pub xs: List<Loud>
+}
+
+struct Holder {
+    pub r:      Rc<Bin>
+    pub locked: Rc<Mutex<List<Loud>>>
+}
+
+// `h` may die before the last `Rc` of what it holds.
+fn put_shared(h: &mut Holder, n: i32, p: Loud) -> Loud in p@home kills h {
+    if n > 0 {
+        if let &mut b = h.r {
+            b.xs.push(p)
+        }
+        return mk(90)
+    }
+    return p
+}
+
+fn put_locked(h: &Holder, n: i32, p: Loud) -> Loud in p@home {
+    if n > 0 {
+        if let &m = h.locked {
+            let mut held = m.lock()
+            held.get_mut().push(p)
+        }
+        return mk(90)
+    }
+    return p
+}
+
+fn shared_cases() {
+    let bin = Rc<Bin>(Bin{ xs: List<Loud>() })
+    let locked = Rc<Mutex<List<Loud>>>(Mutex<List<Loud>>(List<Loud>()))
+    {
+        let mut h = Holder{ r: bin.clone(), locked: locked.clone() }
+        let _b = put_shared(&mut h, 1, mk(24))
+        let _c = put_locked(&h, 1, mk(25))
+    }
+    show("nothing")
+    if let &b = bin {
+        println!("an Rc: {} {}", b.xs[0].id, b.xs[0].text)
+    }
+    if let &m = locked {
+        let mut held = m.lock()
+        let xs = held.get_mut()
+        println!("an Rc with a lock: {} {}", xs[0].id, xs[0].text)
+    }
+}
+
+fn main() {
+    let (out, back) = channel<Loud>()
+    {
+        let _b = put_or_back(1, mk(1))
+    }
+    show("clause")
+    {
+        let _b = through(1, mk(2))
+    }
+    show("through another")
+    {
+        let mut xs = List<Loud>()
+        put_or_push(1, &mut xs, mk(3))
+    }
+    show("sends")
+    {
+        let mut xs = List<Loud>()
+        xs.push(mk(4))
+        drain(&mut xs)
+    }
+    show("popped")
+    {
+        let mut x = mk(5)
+        swapped(&mut x)
+    }
+    show("replaced")
+    {
+        let _b = part(1, (mk(6), mk(93)))
+    }
+    show("a tuple's part")
+    {
+        let mut k = Keep{ held: mk(7) }
+        k.xs.push(mk(8))
+        k.drain()
+        k.hold(1, mk(9))
+    }
+    show("self")
+    {
+        let _m = Made(1, mk(10))
+    }
+    show("a constructor")
+    {
+        let mut xs = List<Loud>()
+        xs.push(mk(11))
+        let mut all = List<List<Loud>>()
+        all.push(xs)
+        drain_each(&mut all)
+    }
+    show("each")
+    {
+        let mut q = Queue{}
+        q.xs.push(mk(14))
+        q.xs.push(mk(15))
+        q.xs.push(mk(16))
+        by_object(&mut q)
+        by_bound(&mut q)
+    }
+    show("a trait")
+    {
+        let mut d = Derived{}
+        d.xs.push(mk(17))
+        by_base(&mut d)
+    }
+    show("a base")
+    {
+        let mut xs = List<Loud>()
+        xs.push(mk(18))
+        let f = drain
+        f(&mut xs)
+        xs.push(mk(19))
+        by_value(&mut xs, fn(xs) {
+            if let a = xs.pop() {
+                shelve(a)
+            }
+        })
+    }
+    show("a function value")
+    {
+        let mut b = Bag{}
+        b.xs.push(mk(20))
+        let mut other = Bag{}
+        other.xs.push(mk(21))
+        let mut all = List<Bag>()
+        all.push(other)
+    }
+    show("a drop")
+    {
+        let _b = post(1, mk(22), &out)
+    }
+    if let a = back.recv() {
+        shelve(a)
+    }
+    show("a channel")
+    {
+        let _b = start(1, mk(23))
+    }
+    join_all()
+    show("a thread")
+    shared_cases()
+}

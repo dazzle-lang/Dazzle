@@ -1255,6 +1255,12 @@ fn put(f: fn(xs: &mut List<String>, s: String) kills xs@items sends s to xs, xs:
 
 See D-0097.
 
+**What goes where no clause can name is on the heap.** A function may put what it is given in a
+static behind a `Mutex`, a channel, a thread or an `Rc`, any of which may outlive every region.
+Nothing is written for it. The compiler reads it from the bodies, those a trait, a base or a
+function value may run included, and a caller of such a function builds what it hands over on
+the heap, whatever the clauses say of the other places it may go.
+
 `std` says this for every container: `sends` on `List`'s `push`, `insert_at` and `append`, on
 `HashMap`'s `insert`, `replace` and `get_or_insert`, and on `HashSet`'s and `SlotMap`'s
 `insert`; `in self@home` on `List`'s `pop`, `remove_at` and `swap_remove_at`, `HashMap`'s `replace`

@@ -337,6 +337,59 @@ tests/run/if_let_takes_its_value
   src/main.dz:37:19 striker  heap: taken out by `if let` (line 38)
 tests/run/indexed
   src/main.dz:106:28 String  heap: passed to `Indexed<Letters>` (line 107)
+tests/run/kept_out_of_sight
+  src/main.dz:15:53 List<Loud>  heap: a static's value
+  src/main.dz:65:23 mk  heap: passed to `replace`
+  src/main.dz:149:14 s.pass  heap: near a value whose `drop` takes what it holds
+  src/main.dz:149:24 mk  heap: passed to `s.pass`
+  src/main.dz:154:14 s.pass  heap: near a value whose `drop` takes what it holds
+  src/main.dz:154:24 mk  heap: passed to `s.pass`
+  src/main.dz:202:59 List<Thread>  heap: a static's value
+  src/main.dz:252:15 Rc<Bin>  heap: a `Weak` can outlive the scope
+  src/main.dz:252:32 List<Loud>  heap: passed to `Rc<Bin>`
+  src/main.dz:253:18 Rc<Mutex<List<Loud>>>  heap: a `Weak` can outlive the scope
+  src/main.dz:253:58 List<Loud>  heap: passed to `Mutex<List<Loud>>`
+  src/main.dz:256:40 mk  heap: passed to `put_shared`
+  src/main.dz:257:36 mk  heap: passed to `put_locked`
+  src/main.dz:273:18 put_or_back  heap: near a value whose `drop` takes what it holds
+  src/main.dz:273:33 mk  heap: passed to `put_or_back`
+  src/main.dz:277:18 through  heap: near a value whose `drop` takes what it holds
+  src/main.dz:277:29 mk  heap: passed to `through`
+  src/main.dz:281:22 List<Loud>  heap: near a value whose `drop` takes what it holds
+  src/main.dz:282:33 mk  heap: passed to `put_or_push`
+  src/main.dz:286:22 List<Loud>  heap: passed to `drain` (line 288)
+  src/main.dz:287:17 mk  heap: passed to `drain` (line 288)
+  src/main.dz:292:21 mk  heap: passed to `swapped` (line 293)
+  src/main.dz:297:18 part  heap: near a value whose `drop` takes what it holds
+  src/main.dz:297:27 mk  heap: passed to `part`
+  src/main.dz:297:34 mk  heap: passed to `part`
+  src/main.dz:301:21 Keep{…}  heap: passed to `k.drain` (line 303)
+  src/main.dz:301:33 mk  heap: passed to `k.drain` (line 303)
+  src/main.dz:302:19 mk  heap: passed to `k.drain` (line 303)
+  src/main.dz:304:19 mk  heap: passed to `k.hold`
+  src/main.dz:308:18 Made  heap: near a value whose `drop` takes what it holds
+  src/main.dz:308:26 mk  heap: passed to `Made`
+  src/main.dz:312:22 List<Loud>  heap: passed to `drain_each` (line 316)
+  src/main.dz:313:17 mk  heap: stored in `xs`, which is stored in turn
+  src/main.dz:314:23 List<List<Loud>>  heap: passed to `drain_each` (line 316)
+  src/main.dz:320:21 Queue{…}  heap: passed to `by_object` (line 324)
+  src/main.dz:321:19 mk  heap: passed to `by_object` (line 324)
+  src/main.dz:322:19 mk  heap: passed to `by_object` (line 324)
+  src/main.dz:323:19 mk  heap: passed to `by_object` (line 324)
+  src/main.dz:329:21 Derived{…}  heap: passed to `by_base` (line 331)
+  src/main.dz:330:19 mk  heap: passed to `by_base` (line 331)
+  src/main.dz:335:22 List<Loud>  heap: passed to a function value (line 338)
+  src/main.dz:336:17 mk  heap: passed to a function value (line 338)
+  src/main.dz:339:17 mk  heap: passed to `by_value` (line 340)
+  src/main.dz:348:21 Bag{…}  heap: near a value whose `drop` takes what it holds
+  src/main.dz:349:19 mk  heap: near a value whose `drop` takes what it holds
+  src/main.dz:350:25 Bag{…}  heap: near a value whose `drop` takes what it holds
+  src/main.dz:351:23 mk  heap: stored in `other`, which is stored in turn
+  src/main.dz:352:23 List<Bag>  heap: near a value whose `drop` takes what it holds
+  src/main.dz:357:18 post  heap: near a value whose `drop` takes what it holds
+  src/main.dz:357:26 mk  heap: passed to `post`
+  src/main.dz:364:18 start  heap: near a value whose `drop` takes what it holds
+  src/main.dz:364:27 mk  heap: passed to `start`
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
@@ -798,4 +851,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-278 programs, 42 importing C++ or fetching with git left out
+280 programs, 42 importing C++ or fetching with git left out

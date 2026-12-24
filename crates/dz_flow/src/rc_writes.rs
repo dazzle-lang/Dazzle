@@ -888,6 +888,65 @@ fn parts(table: &TypeTable, ty: &Ty) -> Parts {
     out
 }
 
+/// Whether a `T` reached from a value of `ty` may be in what a handle several may hold keeps, as
+/// a `Bin` is from a struct with an `Rc<Bin>`: by the types alone.
+pub(crate) fn behind_handle(table: &TypeTable, res: &Resolution, ty: &Ty, target: &Ty) -> bool {
+    let holds = |ty: &Ty| {
+        let parts = parts(table, ty);
+        parts.any || ty == target || target.named().is_none_or(|s| parts.syms.contains(&s))
+    };
+    let mut seen: Vec<SymbolId> = Vec::new();
+    let mut queue = vec![ty.clone()];
+    while let Some(ty) = queue.pop() {
+        match &ty {
+            Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
+                queue.push((**inner).clone())
+            }
+            Ty::Array { elem, .. } => queue.push((**elem).clone()),
+            Ty::Tuple(ts) => queue.extend(ts.iter().cloned()),
+            Ty::Named { args, .. } if crate::placement::is_shared_handle(res, &ty) => {
+                if args.iter().any(holds) {
+                    return true;
+                }
+            }
+            Ty::Named { sym, args } => {
+                queue.extend(args.iter().cloned());
+                for s in table.with_bases(*sym) {
+                    if seen.contains(&s) {
+                        continue;
+                    }
+                    seen.push(s);
+                    match table.get(s) {
+                        Some(ItemSig::Struct(sig)) => {
+                            queue.extend(sig.fields.iter().map(|f| f.ty.clone()))
+                        }
+                        Some(ItemSig::Union { variants, .. }) => {
+                            for v in variants {
+                                queue.extend(v.fields.iter().map(|f| f.ty.clone()));
+                                queue.extend(v.carries.map(Ty::plain));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether a value of `ty` is, or holds, one of the types `syms`, or may: a type parameter's
+/// value may be anything.
+pub(crate) fn holds_any(
+    table: &TypeTable,
+    ty: &Ty,
+    syms: &std::collections::BTreeSet<SymbolId>,
+) -> bool {
+    let parts = parts(table, ty);
+    parts.any || parts.syms.iter().any(|s| syms.contains(s))
+}
+
 fn std_impls(bodies: &[&Body], table: &TypeTable) -> Impls {
     let mut impls = Impls::new();
     for b in bodies {

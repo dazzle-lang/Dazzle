@@ -1,0 +1,25 @@
+clause: 1 the text of number 1, long enough for the heap
+through another: 2 the text of number 2, long enough for the heap
+sends: 3 the text of number 3, long enough for the heap
+popped: 4 the text of number 4, long enough for the heap
+replaced: 5 the text of number 5, long enough for the heap
+a tuple's part: 6 the text of number 6, long enough for the heap
+self: 8 the text of number 8, long enough for the heap
+self: 7 the text of number 7, long enough for the heap
+self: 9 the text of number 9, long enough for the heap
+a constructor: 10 the text of number 10, long enough for the heap
+each: 11 the text of number 11, long enough for the heap
+a trait: 16 the text of number 16, long enough for the heap
+a trait: 12 the text of number 12, long enough for the heap
+a trait: 15 the text of number 15, long enough for the heap
+a trait: 14 the text of number 14, long enough for the heap
+a trait: 13 the text of number 13, long enough for the heap
+a base: 17 the text of number 17, long enough for the heap
+a function value: 18 the text of number 18, long enough for the heap
+a function value: 19 the text of number 19, long enough for the heap
+a drop: 21 the text of number 21, long enough for the heap
+a drop: 20 the text of number 20, long enough for the heap
+a channel: 22 the text of number 22, long enough for the heap
+a thread: 23 the text of number 23, long enough for the heap
+an Rc: 24 the text of number 24, long enough for the heap
+an Rc with a lock: 25 the text of number 25, long enough for the heap
