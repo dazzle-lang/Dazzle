@@ -5069,3 +5069,9 @@ how many temporaries it opened over, and the exit walks the two lists as one.
 
 A failure fits every function that may fail, and the checker let the whole result through on the strength of
 that. The value inside is checked as any returned value is now, and wrapped for a `T?`.
+
+## A last `loop` that never ends (T-1093; 2026-12-24)
+
+What follows such a loop is not reached, and the C said otherwise in two ways: a success after it in a
+`!-> void` function marked `noreturn`, and a `return` with no value where the loop was inside another block of
+a function that promises one, which C compilers refuse. One question is asked at both ends of a body now.

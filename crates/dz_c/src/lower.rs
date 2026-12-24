@@ -1914,8 +1914,12 @@ fn never_returns(body: &Body) -> bool {
     if body.exprs.iter().any(|e| matches!(e.kind, ExprKind::Return(_))) {
         return false;
     }
-    let Some(last) = body.block(body.root).stmts.last() else { return false };
-    match &body.stmt(*last).kind {
+    body.block(body.root).stmts.last().is_some_and(|last| never_ends(body, *last))
+}
+
+/// Whether nothing after `s` runs: an expression of type `!`, or a `loop` no `break` leaves.
+fn never_ends(body: &Body, s: StmtId) -> bool {
+    match &body.stmt(s).kind {
         dz_hir::StmtKind::Expr(e) => matches!(body.ty(*e), Ty::Never),
         dz_hir::StmtKind::While { forever, .. } => *forever,
         _ => false,

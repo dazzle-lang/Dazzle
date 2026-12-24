@@ -61,7 +61,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | T-1085 |
 | [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran | T-1090 |
 | [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | For the user |
-| [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | Open |
+| [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | T-1093 |
 | [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | For the user |
 | [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | For the user |
 | [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | For the user |

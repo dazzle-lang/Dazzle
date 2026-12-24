@@ -1,0 +1,243 @@
+// A function whose last statement never ends, a `loop` no `break` leaves or a panic, has nothing
+// to give back where C would look for it (spec §10.2, T-1093). In a `!-> void` one the C had a
+// success after the loop, and with the loop inside a block, an `if` or a `switch` a function that
+// promises a value had a `return` without one, which C compilers refuse.
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+fn make(name: &str) -> Loud {
+    return Loud{ name: String(name) }
+}
+
+fn maybe(name: &str, there: bool) -> Loud? {
+    if !there {
+        return none
+    }
+    return make(name)
+}
+
+fn step(n: i32) !-> i32 {
+    if n > 2 {
+        return error("end")
+    }
+    return n + 1
+}
+
+// Left by the failure alone.
+fn until_it_fails() !-> void {
+    let mut n = 0
+    loop {
+        n = step(n) or return
+    }
+}
+
+fn until_it_returns(last: i32) !-> void {
+    let _held = make("held")
+    let mut n = 0
+    loop {
+        n += 1
+        if n > last {
+            return
+        }
+        if n > 5 {
+            return error("past five")
+        }
+    }
+}
+
+fn a_number() -> i32 {
+    let mut n = 0
+    loop {
+        n += 1
+        if n > 2 {
+            return n
+        }
+    }
+}
+
+fn a_number_or_not() !-> i32 {
+    let mut n = 0
+    loop {
+        n = step(n) or {
+            ignore
+            return n
+        }
+    }
+}
+
+fn in_a_block() -> i32 {
+    let mut n = 0
+    {
+        let _held = make("in a block")
+        loop {
+            n += 1
+            if n > 3 {
+                return n
+            }
+        }
+    }
+}
+
+fn in_an_if(up: bool) -> i32 {
+    let mut n = 0
+    if up {
+        loop {
+            n += 1
+            if n > 4 {
+                return n
+            }
+        }
+    } else {
+        loop {
+            n -= 1
+            if n < -4 {
+                return n
+            }
+        }
+    }
+}
+
+fn in_an_if_let(there: bool) -> String? {
+    let mut n = 0
+    if let &x = maybe("looked into", there) {
+        loop {
+            n += 1
+            if n > 1 {
+                return x.name.clone()
+            }
+        }
+    } else {
+        loop {
+            n += 1
+            if n > 1 {
+                return none
+            }
+        }
+    }
+}
+
+fn in_a_switch(way: i32) !-> i32 {
+    let mut n = way
+    switch way {
+        case 0 {
+            loop {
+                n = step(n) or return
+            }
+        }
+        case 1 {
+            return 1
+        }
+        default {
+            loop {
+                n += 1
+                if n > 9 {
+                    return n
+                }
+            }
+        }
+    }
+}
+
+fn in_a_branch_that_may_not_run(there: bool) !-> void {
+    let mut n = 0
+    if let &x = maybe("beside a loop", there) {
+        println!("  {}", x.name)
+        loop {
+            n = step(n) or return
+        }
+    }
+}
+
+fn one_in_another() !-> String {
+    let mut n = 0
+    outer: loop {
+        loop {
+            n += 1
+            if n % 2 == 0 {
+                continue outer
+            }
+            if n > 6 {
+                return format!("{}", n)
+            }
+        }
+    }
+}
+
+fn in_a_zone() -> i32 {
+    let mut n = 0
+    #profile("zone") {
+        loop {
+            n += 1
+            if n > 7 {
+                return n
+            }
+        }
+    }
+}
+
+fn panics(why: i32) !-> void {
+    if why == 0 {
+        return
+    }
+    panic!("not run: {}", why)
+}
+
+fn panics_in_a_branch(why: i32) -> i32 {
+    if why > 0 {
+        return why
+    } else {
+        let _held = make("never made")
+        panic!("not run: {}", why)
+    }
+}
+
+// The program of GAME-31.
+fn until_the_program_ends() !-> void {
+    let mut n = 0
+    loop {
+        n = step(n) or {
+            println!("again")
+            Process::exit(0)
+            continue
+        }
+    }
+}
+
+fn main() {
+    until_it_fails() or { e ->
+        println!("{}", e.message)
+    }
+    until_it_returns(3) or { e ->
+        println!("{}", e.message)
+    }
+    until_it_returns(8) or { e ->
+        println!("{}", e.message)
+    }
+    println!("{} {}", a_number(), a_number_or_not() or 0)
+    println!("{}", in_a_block())
+    println!("{} {}", in_an_if(true), in_an_if(false))
+    println!("{}", in_an_if_let(true) or String("none"))
+    println!("{}", in_an_if_let(false) or String("none"))
+    for way in 0..3 {
+        println!("{}", in_a_switch(way) or -1)
+    }
+    in_a_branch_that_may_not_run(true) or { e ->
+        println!("{}", e.message)
+    }
+    in_a_branch_that_may_not_run(false) or { e ->
+        println!("{}", e.message)
+    }
+    println!("{}", one_in_another() or String("none"))
+    println!("{}", in_a_zone())
+    panics(0) or ignore
+    println!("{}", panics_in_a_branch(4))
+    until_the_program_ends() or ignore
+}

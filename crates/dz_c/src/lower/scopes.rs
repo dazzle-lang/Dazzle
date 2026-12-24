@@ -129,7 +129,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         // A `void` body's last expression that does not return itself, as
                         // `f() or return` does not when `f` succeeds: the body ends here.
                         if void && matches!(dest, Dest::Return) && !self.ends_in_jump() {
-                            self.finish_return();
+                            self.end_of_body(Some(s));
                         }
                         // An enum's `switch` whose every arm returns: C sees a path past it,
                         // which only a value no variant names takes (an enum from C's).
@@ -145,21 +145,23 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             self.stmt(s);
         }
-        // A function whose body ends without a value: only reachable if it never returns.
-        if matches!(dest, Dest::Return)
-            && !self.ends_in_jump()
-            && self.body.fallible
-            && matches!(self.body.ret, Ty::Void)
-        {
+        if matches!(dest, Dest::Return) && !self.ends_in_jump() {
+            self.end_of_body(block.stmts.last().copied());
+        }
+    }
+
+    /// The end of the body, reached after `last`, which lowered to no jump: a `!-> void` body
+    /// succeeds there. Any other's is not reached, since the checker proved that every path
+    /// returns (spec §6.8), and neither is one past a `loop` no `break` leaves or a panic: C
+    /// cannot see it and is told, or it warns of a value not returned, and of a `return` in a
+    /// function that never does (T-1093).
+    fn end_of_body(&mut self, last: Option<StmtId>) {
+        let ends = !last.is_some_and(|s| never_ends(self.body, s));
+        if matches!(self.body.ret, Ty::Void) && ends {
             // Drops the temporaries of the statement this block is a branch of too: where the
             // function goes on, they end after the branches, and here it does not (T-1090).
             self.finish_return();
-        } else if matches!(dest, Dest::Return)
-            && !self.ends_in_jump()
-            && !matches!(self.body.ret, Ty::Void)
-        {
-            // The checker proved every path returns (spec §6.8), as a `switch` whose every
-            // arm does; C cannot see it.
+        } else {
             self.push(Stmt::Expr(Expr::unreachable()));
         }
     }

@@ -1043,6 +1043,7 @@ const WARNING_CLEAN: &[&str] = &[
     "fallible_returns",
     "last_statement_drops",
     "exits_drop_in_order",
+    "endless_loops",
 ];
 
 /// The C compilers the warning checks use: every one of clang and gcc present.
