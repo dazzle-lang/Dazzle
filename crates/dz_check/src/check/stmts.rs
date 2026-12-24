@@ -749,6 +749,10 @@ impl Body<'_, '_> {
         if !wanted {
             return Ty::Void;
         }
+        // A tuple with a mistake in it was told of there.
+        if prev.mentions_error() || next.mentions_error() {
+            return Ty::Error;
+        }
         let (a, b) = (self.cx.name_of(&prev.defaulted()), self.cx.name_of(&next.defaulted()));
         let article = if what == "if" { "an" } else { "a" };
         self.cx.error_help(

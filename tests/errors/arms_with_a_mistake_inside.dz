@@ -1,0 +1,27 @@
+// An arm whose value has a mistake in it is told of the mistake, and not that the arms disagree
+// about a type nobody could work out (T-1118).
+// expect: DZ0301, DZ0301, DZ0501
+
+fn by_if(k: bool) -> (i32, i32) {
+    return if k { (1, missing) } else { (2, 3) }
+}
+
+fn by_switch(n: i32) -> (i32, i32) {
+    let two = switch n {
+        case 0 { (1, 2) }
+        default { (missing, 2) }
+    }
+    return two
+}
+
+// Two whole types that differ are still told of.
+fn differ(k: bool) -> i32 {
+    let two = if k { (1, 2) } else { (true, "a") }
+    return 0
+}
+
+fn main() {
+    by_if(true)
+    by_switch(1)
+    differ(false)
+}
