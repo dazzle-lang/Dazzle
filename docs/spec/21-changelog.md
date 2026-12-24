@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r391 | 2026-12-24 | **A type's arguments meet its parameters' bounds wherever it is named** (§8.1, T-1085). `struct Holder<S: Send>` was given an `Rc` with no error, in a field, a `let`, a literal or by a static method, and so safe code moved one to another thread; only a call and a constructor asked. It is `DZ0531` now, as for a function. A generic that names `Holder<T>`, an `impl<T> … for Holder<T>` among them, says `T: Send` itself; an `impl Drop`, which may not, has the type's bounds. A trait's arguments are held to its bounds too, and a trait that requires `Send` has a `Self` that is. |
 | r390 | 2026-12-24 | **`{:<N}` and `{:>N}` say which side of a width a value goes** (§12.9, D-0212, T-1011), alone or with what follows a width: `{:<8}`, `{:>8.2}`, `{:<6x}`. A width by itself still puts numbers at the right and the rest at the left. |
 | r389 | 2026-12-24 | **A float's bits and back, with no `unsafe`** (§14.4, T-1010): `x.to_bits()`, a `u32` for an `f32` and a `u64` for an `f64`, and `f32::from_bits(n)`. They are the trait `FloatBits`, for a bound. |
 | r388 | 2026-12-24 | **`parse_f32` and `parse_f64` read back `inf`, `-inf` and `NaN`** (§12.9, §14.4, T-1007), as `{}` writes them and no other way. They gave `none`. |

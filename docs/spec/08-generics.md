@@ -40,6 +40,13 @@ generic is reported in the generic.
   (§22.8).
 - The bounds **`Send`** and **`Share`** say a `T` may cross to another thread (§22.2).
 
+**A type's arguments meet its parameters' bounds wherever it is named** or worked out
+(`DZ0531`): in a field, a signature, a `let`, a literal, a static method's path, an `impl`'s head,
+inside another type. A trait's do too. So a generic type's own body relies on its bounds, and a
+generic that names `Holder<T>`, with `struct Holder<S: Send>`, bounds its own `T: Send`. The one
+place that writes no bounds is `impl Drop`, which covers every instance (§6.1): its parameters
+have the type's.
+
 **A constructor's type arguments come from its own arguments, then from the type wanted of
 it**, wherever one is: a binding's or a `static`'s type, a field's, what is assigned to, a
 parameter's, a function's result. They are written where neither says (`DZ0534`).

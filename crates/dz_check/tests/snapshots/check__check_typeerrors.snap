@@ -3534,3 +3534,19 @@ error[DZ0501]: expected `i32`, found `(i32,)`
      │
 2934 │     return t
      │            ^ this is `(i32,)`
+
+error[DZ0531]: `Rc<i32>` does not implement `Send`
+     ┌─ typeerrors/src/errors.dz:2943:22
+     │
+2943 │     pub h: OnlySends<Rc<i32>> // DZ0531
+     │                      ^^^^^^^^ `OnlySends`'s `S` is bounded by `Send`
+     │
+     = help: it is an `Rc<i32>`, whose count is not atomic, so two threads would race on it: a type is `Send` exactly when everything it holds is, and a raw pointer that is not `own`, a view, an `Rc` or a value whose drop is the main thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)
+
+error[DZ0531]: `T` does not implement `Send`
+     ┌─ typeerrors/src/errors.dz:2946:40
+     │
+2946 │ fn names_it_unbounded<T>(h: &OnlySends<T>) { // DZ0531
+     │                                        ^ `OnlySends`'s `S` is bounded by `Send`
+     │
+     = help: `T` may be any type its own bounds allow, so bound it too: `T: Send` (spec §8.1)

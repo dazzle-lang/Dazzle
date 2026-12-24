@@ -1,0 +1,85 @@
+// A type is named only with arguments its parameters' bounds allow (spec §8.1, T-1085), wherever
+// it is named or worked out. A bound on a struct was never asked of anything, so safe code gave a
+// `Holder<S: Send>` an `Rc`, and a library that started a thread with it raced on the count.
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531
+
+struct State {
+    pub n: Rc<i32>
+}
+
+struct Holder<S: Send> {
+    pub s: S
+    pub const MOST: i32 = 4
+
+    pub fn take_it(s: S) {
+        let _ = s
+    }
+}
+
+struct Made<S: Send> {
+    s: S
+
+    pub Made(s: S) {
+        self.s = s
+    }
+}
+
+union Slot<S: Send> {
+    Full { value: S }
+    Empty {}
+}
+
+view struct Lent<S: Send> {
+    pub s: &S
+}
+
+trait Sends<X: Send> {
+    fn give(&self) -> i32
+}
+
+struct Fields {
+    pub one:  Holder<State> // DZ0531
+    pub many: List<Holder<State>?> // DZ0531
+    pub call: (fn(Holder<State>) -> i32)? // DZ0531
+}
+
+struct Child : Holder<State> { // DZ0531
+}
+
+static KEPT: Holder<State>? = none // DZ0531
+
+impl Sends<State> for i32 { // DZ0531
+    fn give(&self) -> i32 {
+        return 1
+    }
+}
+
+trait Below : Sends<State> { // DZ0531
+}
+
+fn lent(v: Lent<State>) { // DZ0531
+}
+
+fn given<T: Sends<State>>(t: &T) -> Slot<State>? { // DZ0531, DZ0531
+    return none
+}
+
+fn unkeyed(m: &HashMap<Fields, i32>) { // DZ0531, DZ0531: `Hash` and `Eq`
+}
+
+fn state() -> State {
+    return State{ n: Rc<i32>(1) }
+}
+
+fn main() {
+    Holder<State>::take_it(state()) // DZ0531
+    let a = Holder<State>{ s: state() } // DZ0531
+    let b = Made(state()) // DZ0531
+    let c = Slot::Full{ value: state() } // DZ0531
+    let d = Slot<State>::Empty{} // DZ0531
+    let e: Holder<State>? = none // DZ0531
+    let f = Holder<State>::take_it // DZ0531
+    let g = fn(h: &Holder<State>) {}  // DZ0531
+    println!("{} {}", sizeof(Holder<State>), Holder<State>::MOST) // DZ0531, DZ0531
+}

@@ -676,7 +676,7 @@ impl Body<'_, '_> {
         let help = match t {
             _ if skipped.is_some() => {
                 let (tr, base) = skipped.expect("tested");
-                self.not_inherited_help(t, tr, base)
+                self.cx.not_inherited_help(t, tr, base)
             }
             Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Enum => {
                 "an enum is written through its backing integer: `x as i32` (spec §7.4)".to_owned()

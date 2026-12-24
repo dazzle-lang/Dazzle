@@ -1,0 +1,50 @@
+// Inside a generic, a type's argument is a parameter still: its own bounds have to give what the
+// type named asks for (spec §8.1, T-1085), as they do where it is passed to a function.
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531
+
+struct Holder<S: Send> {
+    pub s: S
+}
+
+struct Many<..A: Send> {
+    pub all: (..A)
+}
+
+struct Wrapped<T> {
+    pub h: Holder<T> // DZ0531
+}
+
+trait Shown {
+    fn show(&self) -> i32
+}
+
+impl<T> Shown for Holder<T> { // DZ0531
+    fn show(&self) -> i32 {
+        return 1
+    }
+}
+
+trait Has {
+    type Item
+
+    fn give(&self, h: &Holder<Item>) // DZ0531
+    fn me(&self, h: &Holder<Self>) // DZ0531
+}
+
+fn borrows<T>(h: &Holder<T>) { // DZ0531
+}
+
+fn lists<T>(h: &Holder<List<T>>) { // DZ0531
+}
+
+fn chosen<H: Has>(h: &Holder<H::Item>) { // DZ0531
+}
+
+fn packs<..B>(m: &Many<..B>) { // DZ0531
+}
+
+fn makes<T>(t: T) {
+    let h = Holder<T>{ s: t } // DZ0531
+}
+
+fn main() {}

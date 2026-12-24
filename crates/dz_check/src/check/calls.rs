@@ -316,8 +316,8 @@ impl Body<'_, '_> {
                                     name.name
                                 ),
                                 format!("`{a}` does not implement `{b}`"),
-                                if self.trait_out_of_reach(bound.trait_sym) {
-                                    self.out_of_reach_help(bound.trait_sym)
+                                if self.cx.trait_out_of_reach(bound.trait_sym) {
+                                    self.cx.out_of_reach_help(bound.trait_sym)
                                 } else {
                                     format!(
                                         "`{}` comes from `{tname}`, implemented for `{t}` when \

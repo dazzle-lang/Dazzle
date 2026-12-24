@@ -380,7 +380,7 @@ impl Body<'_, '_> {
             .and_then(|tr| Some((tr, self.cx.table.not_inherited_from(t, tr)?)));
         // A type parameter is given a trait by its bound, not by an `impl` (T-0593).
         let help = if let Some((tr, base)) = skipped {
-            self.not_inherited_help(t, tr, base)
+            self.cx.not_inherited_help(t, tr, base)
         } else if matches!(t, Ty::Param(_)) {
             format!(
                 "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \
@@ -399,30 +399,5 @@ impl Body<'_, '_> {
             format!("`{shown}` does not implement `{trait_name}`"),
             help,
         );
-    }
-
-    /// The help for `t`, which does not inherit `base`'s implementation of a
-    /// `#[not_inherited]` trait because it adds fields (spec §7.3, T-0619): the
-    /// implementation to write, with the base's part through the base's own.
-    pub(super) fn not_inherited_help(&self, t: &Ty, trait_sym: SymbolId, base: SymbolId) -> String {
-        let shown = self.cx.name_of(t);
-        let base_name = self.cx.res.symbol(base).name.clone();
-        let tr = self.cx.res.symbol(trait_sym).name.clone();
-        let field = t
-            .named()
-            .and_then(|sym| self.cx.table.struct_sig(sym))
-            .and_then(|s| s.fields.get(s.inherited))
-            .map(|f| f.name.clone());
-        let example = match (self.cx.table.prelude_names_of(trait_sym), field) {
-            (Some("Eq"), Some(f)) => format!(
-                ": `impl Eq for {shown} {{ fn eq(&self, rhs: &{shown}) -> bool {{ return \
-                 {base_name}::eq(self, rhs) && {f} == rhs.{f} }} }}`"
-            ),
-            _ => format!(", `impl {tr} for {shown} {{ … }}`, reaching the base's part through `{base_name}`'s"),
-        };
-        format!(
-            "`{shown}` adds fields to `{base_name}`, so it does not inherit `{base_name}`'s \
-             `{tr}`, which would ignore them (spec §7.3): write its own{example}"
-        )
     }
 }

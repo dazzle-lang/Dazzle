@@ -851,6 +851,8 @@ tests/run/tuple_parts
   src/main.dz:78:17 long  heap: assigned to `list[…].0`, which is not a local of this body nor a field of one
   src/main.dz:80:29 long  heap: passed to `set_part`
   src/main.dz:84:19 long  heap: assigned to `found.0`, which is not a local of this body nor a field of one
+tests/run/type_bounds
+  src/main.dz:87:58 String  heap: passed to `passed`
 tests/run/utf8
   src/main.dz:62:49 String::from_utf8  heap: used by an operator
 tests/run/value_shapes
@@ -895,4 +897,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-300 programs, 43 importing C++ or fetching with git left out
+301 programs, 43 importing C++ or fetching with git left out

@@ -1,6 +1,7 @@
 //! A type as it is written, made the `Ty` it means (spec §5).
 
 use super::*;
+use crate::bounds::Given;
 
 impl<'a> Ctx<'a> {
     /// Lower a written type, refusing an imported handle anywhere a value of it would have
@@ -838,6 +839,12 @@ impl<'a> Ctx<'a> {
             }
             let mut grouped = args[..fixed].to_vec();
             grouped.push(Ty::Tuple(args[fixed..].to_vec()));
+            let given = seg.generics.iter().enumerate().map(|(i, t)| Given {
+                param: i.min(fixed),
+                part: i.checked_sub(fixed),
+                span: t.span,
+            });
+            self.hold_to_bounds(sym, &grouped, given.collect());
             return grouped;
         }
         if args.len() == wanted {
@@ -845,6 +852,8 @@ impl<'a> Ctx<'a> {
             for ((def, arg), written) in params.iter().zip(&args).zip(&seg.generics) {
                 self.check_view_arg(sym, def, arg, written.span);
             }
+            let given = seg.generics.iter().enumerate().map(|(i, t)| Given::whole(i, t.span));
+            self.hold_to_bounds(sym, &args, given.collect());
             return args;
         }
         let name = self.res.symbol(sym).name.clone();

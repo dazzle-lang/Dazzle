@@ -146,8 +146,14 @@ impl Body<'_, '_> {
             // A type that fails its bound was reported here; the call's result is built of
             // the error type, so nothing later says it again: `Indexed(xs)` of an array is
             // one mistake, not also a loop over something that cannot be iterated
-            // (invariant 6).
-            if !self.check_bounds(def, &chosen, &map, span) {
+            // (invariant 6). One of the type wanted was held to it where that was written.
+            let wanted = made.as_ref().is_some_and(|(own, wanted)| {
+                matches!((own, wanted), (Ty::Named { sym: a, args: own }, Ty::Named { sym: b, args })
+                    if a == b && own.iter().zip(args).any(|(p, t)| {
+                        *p == def.as_arg() && *t == chosen
+                    }))
+            });
+            if !wanted && !self.cx.check_bounds(def, &chosen, &map, span, None) {
                 map.insert(def.param.id, Ty::Error);
             }
         }
@@ -248,7 +254,7 @@ impl Body<'_, '_> {
                     Ty::Error
                 }
             };
-            if !self.check_bounds(def, &chosen, &map, span) {
+            if !self.cx.check_bounds(def, &chosen, &map, span, None) {
                 args.push(Ty::Error);
                 continue;
             }
@@ -294,137 +300,6 @@ impl Body<'_, '_> {
             }
         };
         self.solve_call(&sig, seg, args, span, name, false, None)
-    }
-
-    /// Does the type chosen for a parameter satisfy the parameter's bounds (spec §8.1)? Each
-    /// one it does not is reported, and the answer is `false`.
-    ///
-    /// The bounds are written in terms of the parameter, so `T: Mul` is `T: Mul<T>`; when
-    /// `T` is solved to `Vec3` the obligation becomes `Mul<Vec3>`, which is why the bound is
-    /// substituted before it is checked, with every parameter the call solved, so a bound
-    /// naming another, `B: From<A>`, is checked against what `A` was solved to.
-    pub(super) fn check_bounds(
-        &mut self,
-        def: &ParamDef,
-        chosen: &Ty,
-        solved: &HashMap<u32, Ty>,
-        span: Span,
-    ) -> bool {
-        if chosen.is_wildcard() {
-            return true;
-        }
-        if def.param.pack {
-            return self.check_pack_bounds(def, chosen, solved, span);
-        }
-        // A plain parameter is never a view, so its body may store one anywhere; only a
-        // `view` parameter may be given a view (spec §6.7, D-0093).
-        if !def.param.view && self.cx.table.stored_as_view(chosen) {
-            let shown = self.cx.name_of(chosen);
-            let p = def.name();
-            self.cx.error_help(
-                codes::REF_IN_FIELD,
-                span,
-                format!(
-                    "`{shown}` {}, and `{p}` is not a `view` parameter",
-                    self.cx.table.stored_view_word(chosen)
-                ),
-                if self.cx.table.placed_as_view(chosen) {
-                    "a view given where it could be stored"
-                } else {
-                    "a reference given where it could be stored"
-                },
-                format!(
-                    "a view lives only where a reference does, and a value of `{p}` may be \
-                     stored in a container or a field; keep the view in a local, or declare \
-                     the parameter `view {p}` where it is only passed on (spec §6.7)"
-                ),
-            );
-            return false;
-        }
-        let mut ok = true;
-        let mut map = solved.clone();
-        map.insert(def.param.id, chosen.clone());
-        for bound in &def.bounds {
-            let wanted = TraitRef {
-                trait_sym: bound.trait_sym,
-                args: bound.args.iter().map(|a| ty::substitute(a, &map)).collect(),
-                span: bound.span,
-            };
-            if self.satisfies(chosen, &wanted) {
-                continue;
-            }
-            let t = self.cx.name_of(chosen);
-            let shown = self.cx.trait_ref_name(&wanted);
-            let p = def.name();
-            // `ref A`'s bound is the language's, and nothing implements it by hand.
-            if Some(bound.trait_sym) == self.cx.table.reference_trait {
-                self.cx.error_help(
-                    codes::UNSATISFIED_BOUND,
-                    span,
-                    format!("`{p}` is a `ref` parameter, and `{t}` is not a reference"),
-                    format!("`ref {p}` takes a `&T` or a `&mut T`"),
-                    format!(
-                        "give it `&{t}` to read or `&mut {t}` to write: the body is checked once \
-                         for both, with `{p}::Target` the `{t}` (spec §22.8)"
-                    ),
-                );
-                ok = false;
-                continue;
-            }
-            // A type the language provides has no module for an `impl` to live in, so the
-            // way to give it a trait is a struct around it (spec §7.6).
-            let help = if let Some(base) = self.cx.table.not_inherited_from(chosen, bound.trait_sym)
-            {
-                self.not_inherited_help(chosen, bound.trait_sym, base)
-            } else if self.trait_out_of_reach(bound.trait_sym) {
-                self.out_of_reach_help(bound.trait_sym)
-            } else if let Some(which) = self.cx.table.crossing_of(bound.trait_sym) {
-                // Worked out from the fields, so no `impl` gives it: say what stands in the way.
-                let why = self
-                    .cx
-                    .table
-                    .crossing_blocker(chosen, which)
-                    .map(|b| format!("{}: ", self.cx.describe_blocker(&b)))
-                    .unwrap_or_default();
-                format!(
-                    "{why}a type is `{shown}` exactly when everything it holds is, and a raw \
-                     pointer that is not `own`, a view, an `Rc` or a value whose drop is the main \
-                     thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)"
-                )
-            } else if chosen.named().is_some() {
-                format!("implement it: `impl {shown} for {t} {{ … }}` (spec §7.6)")
-            } else {
-                format!(
-                    "`{t}` is built in, and implements only what the language gives it; wrap \
-                     it in a struct that implements `{shown}` (spec §7.6)"
-                )
-            };
-            self.cx.error_help(
-                codes::UNSATISFIED_BOUND,
-                span,
-                format!("`{t}` does not implement `{shown}`"),
-                format!("`{p}` is bounded by `{shown}`"),
-                help,
-            );
-            ok = false;
-        }
-        ok
-    }
-
-    /// Is this trait private to another module, so this one cannot implement it? `std` keeps
-    /// what an `Atomic` can hold that way (spec §22.9).
-    pub(super) fn trait_out_of_reach(&self, tr: SymbolId) -> bool {
-        let s = self.cx.res.symbol(tr);
-        !dz_resolve::visible_from(s.vis, s.module, self.cx.module)
-    }
-
-    /// The help for a bound on such a trait, in place of telling the program to implement it.
-    pub(super) fn out_of_reach_help(&self, tr: SymbolId) -> String {
-        format!(
-            "`{}` is private to the module that declares it, which decides what implements it; \
-             use one of those types",
-            self.cx.res.symbol(tr).name
-        )
     }
 
     /// Does `t` satisfy `wanted`, directly or through a supertrait chain (spec §7.6)?

@@ -1,6 +1,7 @@
 //! The signatures of a module's declarations, read before any body is (spec §17.1).
 
 use super::*;
+use crate::bounds::Given;
 
 impl<'a> Ctx<'a> {
     /// Each variant of `owner` has a name of its own (spec §7.4, §7.5, T-0835).
@@ -551,7 +552,12 @@ impl<'a> Ctx<'a> {
             }
             // A bound is on whatever the implementer chooses, so `Self` in it means that
             // implementer: `type Item : Format`.
+            self.push_params(&[]);
+            if let Some(item) = self.param_in_scope(&name.name) {
+                self.set_self_ty(item);
+            }
             let bounds = bounds.iter().filter_map(|b| self.trait_bound(b, &Ty::SelfTy)).collect();
+            self.pop_params();
             out.push(AssocType {
                 name: name.name.clone(),
                 ty: ty.as_ref().map(|t| self.lower_type(t)),
@@ -584,6 +590,17 @@ impl<'a> Ctx<'a> {
             def.bounds = self.param_bounds(p, &self_ty);
             def.default = p.default.as_ref().map(|t| self.lower_type(t));
             self.table.param_bounds.insert(def.param.id, def.bounds.clone());
+        }
+        // A default meets the bounds of its own parameter. One that names `Self` does or does
+        // not where the trait is applied to something (`Ctx::trait_args`).
+        for (i, (def, p)) in defs.iter().zip(&g.params).enumerate() {
+            let (Some(t), Some(written)) = (&def.default, &p.default) else { continue };
+            if t.mentions_self() || def.param.pack {
+                continue;
+            }
+            let mut args: Vec<Ty> = defs.iter().map(ParamDef::as_arg).collect();
+            args[i] = t.clone();
+            self.hold_to_bounds(sym, &args, vec![Given::whole(i, written.span)]);
         }
         self.table.type_params.insert(sym, defs);
     }

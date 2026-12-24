@@ -34,6 +34,10 @@ A generic body may do with `T` only what its bounds allow (spec §8.1). This is 
 the generic function itself, at the line that does it, rather than at some later
 instantiation — which is the point of definition-site generics (§8.6). Add the bound.
 
+Whoever gives a type for `T` has to give one that meets the bounds: at a call, and wherever a
+type is named, so with `struct Holder<S: Send>` a `Holder<Rc<i32>>` is this error in a field or a
+`let` too.
+
 ```dz
 fn larger<T: Clone>(a: T, b: T) -> T in (a@home, b@home) {
     if a > b {

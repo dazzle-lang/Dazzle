@@ -601,35 +601,6 @@ impl Body<'_, '_> {
         fits
     }
 
-    /// A pack's bounds hold of every type it was given (spec §8.7): each is checked as a
-    /// parameter of one type with the same bounds would be.
-    pub(super) fn check_pack_bounds(
-        &mut self,
-        def: &ParamDef,
-        chosen: &Ty,
-        solved: &HashMap<u32, Ty>,
-        span: Span,
-    ) -> bool {
-        let Ty::Tuple(parts) = chosen else { return true };
-        // Named as written, so a refusal says `..A`, and `view ..A` where it suggests one.
-        let one = ParamDef {
-            param: ty::Param {
-                pack: false,
-                name: format!("..{}", def.param.name).into(),
-                ..def.param.clone()
-            },
-            bounds: def.bounds.clone(),
-            default: None,
-            span: def.span,
-        };
-        let mut ok = true;
-        // A pack passed on, `..T` among them, meets these bounds when its own do.
-        for p in parts {
-            ok &= self.check_bounds(&one, p, solved, span);
-        }
-        ok
-    }
-
     /// A call of a function with a pack parameter, `fn f(a: A, args: ..T)`: the fixed
     /// arguments as usual, then every remaining one, spreads included, gathered into the
     /// tuple the parameter is, and any after it by name (spec §7.2, §8.7).

@@ -1,0 +1,32 @@
+// A type is named with arguments that meet its parameters' bounds (spec §8.1, T-1085): a
+// parameter whose own bounds give it, by a supertrait too, `Self` where the trait requires it, and
+// an `impl Drop`, which writes no bounds and has the type's. Everything here must type-check.
+
+pub struct Crossing<S: Send> {
+    pub s:     S
+    pub again: List<Crossing<S>>
+}
+
+impl<T> Drop for Crossing<T> {
+    fn drop(&mut self) {
+        let _none: Crossing<T>? = none
+    }
+}
+
+pub trait Crosses : Send {
+    fn beside(&self, c: &Crossing<Self>) -> usize
+}
+
+impl Crosses for i32 {
+    fn beside(&self, c: &Crossing<i32>) -> usize {
+        return c.again.len()
+    }
+}
+
+pub fn crossing<T: Crosses>(t: T) -> Crossing<T> in t@home {
+    return Crossing<T>{ s: t, again: List() }
+}
+
+pub fn crossing_lists<T: Send>(c: &Crossing<List<T>>) -> usize {
+    return c.s.len()
+}

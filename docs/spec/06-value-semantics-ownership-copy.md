@@ -33,7 +33,8 @@ behaviour a type has, so a bound can ask for it: `T: Clone`. A struct has at mos
 definition: they decide how every value of it is destroyed and copied. So each is written in
 the struct's own module, and for the struct itself, every instance of it:
 `impl<T> Drop for Buffer<T>`, never `impl Drop for Buffer<i32>`. `impl Drop`'s parameters
-take no bounds, since a destructor cannot exist for some instances and not others.
+take no bounds, since a destructor cannot exist for some instances and not others, and have the
+type's own, which every instance meets.
 
 **Neither is called by name.** `drop` runs where §6.5 says, and `clone` runs on every
 `a.clone()` (§6.3). (D-0031, D-0106)

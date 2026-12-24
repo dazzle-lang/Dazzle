@@ -1,6 +1,7 @@
 //! Struct, variant, array and flags literals (spec §5.3, §7.3, §7.4).
 
 use super::*;
+use crate::bounds::Given;
 
 impl Body<'_, '_> {
     pub(super) fn struct_literal(
@@ -342,6 +343,8 @@ impl Body<'_, '_> {
                 }
             }
             if let Some(args) = self.infer_variant_args(owner, &params, payload) {
+                let given = (0..args.len()).map(|i| Given::whole(i, seg.span)).collect();
+                self.cx.hold_to_bounds(owner, &args, given);
                 return args;
             }
         }

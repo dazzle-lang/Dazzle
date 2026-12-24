@@ -58,7 +58,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-25](#game-25) | low | `File::write(&path, …)`: the help does not name `write_text` | error message | Ran | T-1006 |
 | [GAME-26](#game-26) | low | A helper method needs `pub` for the type beside it, a helper function does not | design | Ran | For the user |
 | [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran | T-1010 |
-| [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | Open |
+| [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran | T-1085 |
 | [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran | Open |
 | [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked | Open |
 | [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran | Open |

@@ -855,8 +855,15 @@ impl TypeTable {
             Some(ItemSig::Union { variants, .. }) => variants.iter().all(|v| {
                 self.payload_types(sym, args, v).iter().all(|t| self.crosses(t, which, stack))
             }),
-            // A trait as a value stands for any implementer, like a type parameter.
-            Some(ItemSig::Trait(_)) => false,
+            // A trait as a value stands for any implementer, like a type parameter: it crosses
+            // where the trait requires that of them all, and all of them do.
+            Some(ItemSig::Trait(_)) => {
+                let own = self.self_trait_bounds(ty).unwrap_or_default();
+                self.trait_closure(&own, ty).iter().any(|r| Some(r.trait_sym) == trait_sym)
+                    && (self.impls.iter())
+                        .filter(|i| i.trait_ref.trait_sym == sym)
+                        .all(|i| self.crosses(&i.self_ty, which, stack))
+            }
             _ => true,
         };
         stack.pop();

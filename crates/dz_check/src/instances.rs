@@ -1,6 +1,7 @@
 //! A generic's signature with its types put in, and the traits those have (spec §8).
 
 use super::*;
+use crate::bounds::Given;
 
 impl<'a> Ctx<'a> {
     /// A type written inside `sym`'s declaration, as seen from an instantiation of it
@@ -121,7 +122,21 @@ impl<'a> Ctx<'a> {
             })
             .collect();
         // A pack takes the rest, as the tuple of them (spec §8.7).
-        if params.last().is_some_and(|d| d.param.pack) && written.len() + 1 >= params.len() {
+        let pack = params.last().is_some_and(|d| d.param.pack);
+        let mut given: Vec<Given> = seg
+            .generics
+            .iter()
+            .enumerate()
+            .map(|(i, t)| match pack {
+                true => Given {
+                    param: i.min(params.len() - 1),
+                    part: i.checked_sub(params.len() - 1),
+                    span: t.span,
+                },
+                false => Given::whole(i, t.span),
+            })
+            .collect();
+        if pack && written.len() + 1 >= params.len() {
             let rest = written.split_off(params.len() - 1);
             written.push(Ty::Tuple(rest));
         }
@@ -147,7 +162,12 @@ impl<'a> Ctx<'a> {
                 Some(t) => args.push(t.clone()),
                 None => match &p.default {
                     // `Rhs = Self` becomes the type the trait is applied to.
-                    Some(d) => args.push(ty::substitute_with(d, &empty, Some(self_ty))),
+                    Some(d) => {
+                        if d.mentions_self() {
+                            given.push(Given::whole(i, seg.span));
+                        }
+                        args.push(ty::substitute_with(d, &empty, Some(self_ty)));
+                    }
                     None => {
                         let name = self.res.symbol(trait_sym).name.clone();
                         let pn = p.name();
@@ -163,6 +183,8 @@ impl<'a> Ctx<'a> {
                 },
             }
         }
+        given.retain(|g| g.param < args.len());
+        self.hold_to_bounds(trait_sym, &args, given);
         args
     }
 }

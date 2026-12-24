@@ -1,0 +1,9 @@
+[module]
+name    = "type_bounds"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

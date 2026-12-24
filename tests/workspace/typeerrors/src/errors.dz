@@ -2933,3 +2933,15 @@ fn constructors_with_nothing_wanted() -> i32 {
 fn takes_one(t: (i32,)) -> (i32) {
     return t
 }
+
+// T-1085: a type's arguments meet its parameters' bounds wherever it is named (spec §8.1).
+struct OnlySends<S: Send> {
+    pub s: S
+}
+
+struct HoldsAnRc {
+    pub h: OnlySends<Rc<i32>> // DZ0531
+}
+
+fn names_it_unbounded<T>(h: &OnlySends<T>) { // DZ0531
+}

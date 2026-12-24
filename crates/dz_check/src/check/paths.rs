@@ -376,6 +376,12 @@ impl Body<'_, '_> {
                 let c = st.consts.iter().find(|c| c.name == seg.name.name).cloned();
                 let Some(c) = c else { return (Ty::Error, hir::ExprKind::Error) };
                 self.check_member_visible(owner, &c.name, c.vis, c.span, seg.name.span, "constant");
+                // One constant whatever the type is given, but the type named still has to be one.
+                let at = path.segments.iter().position(|s| std::ptr::eq(s, seg)).unwrap_or(0);
+                let named = at.checked_sub(1).and_then(|i| path.segments.get(i));
+                if let Some(named) = named.filter(|s| !s.generics.is_empty()) {
+                    self.owner_args(owner, named);
+                }
                 (c.ty, hir::ExprKind::AssocConst { owner, name: c.name })
             }
             Some(ItemSig::Union { variants, .. }) => {

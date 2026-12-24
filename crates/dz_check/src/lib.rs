@@ -24,6 +24,7 @@ use dz_project::{ModuleId, Workspace};
 use dz_resolve::{ParsedFile, Resolution, SymbolId, SymbolKind};
 use dz_span::{FileId, SourceMap, Span};
 
+mod bounds;
 mod build;
 mod check;
 mod contain;
@@ -1985,6 +1986,9 @@ impl<'a> Ctx<'a> {
             module: ModuleId(0),
             file: FileId(0),
             param_scopes: Vec::new(),
+            self_tys: Vec::new(),
+            named_generics: Vec::new(),
+            bounds_known: false,
             next_param: 0,
             consts: HashMap::new(),
             impl_params: HashMap::new(),
@@ -2131,6 +2135,7 @@ impl<'a> Ctx<'a> {
             }
         };
         let impls_before = self.table.impls.len();
+        self.bounds_known = false;
         run(self, &|cx, it| cx.collect_type_params(it));
         run(self, &|cx, it| cx.collect_trait_refs(it));
         run(self, &|cx, it| cx.collect_item(it));
@@ -2151,6 +2156,8 @@ impl<'a> Ctx<'a> {
         // any body is checked (spec §6.1).
         self.attach_special_impls(impls_before);
         self.check_allocator_impls(impls_before);
+        // And every bound can be asked: the ones on what the signatures named.
+        self.check_named_generics(impls_before);
         // What an exported struct holds is in its header (spec §15.5), so every field is
         // known by now.
         run(self, &|cx, it| cx.check_export(it));
@@ -2879,6 +2886,12 @@ pub(crate) struct Ctx<'a> {
     /// back from the table rather than allocated twice — otherwise a field's type and the
     /// same type written in a method body would be two different `Ty::Param`s.
     pub(crate) param_scopes: Vec<HashMap<String, Ty>>,
+    /// What `Self` is in each scope [`Ctx::push_params`] pushed, where that scope says.
+    pub(crate) self_tys: Vec<Option<Ty>>,
+    /// The generics a layer's signatures named, held to their bounds once every `impl` and
+    /// field of the layer is known ([`Ctx::check_named_generics`]), and whether they are.
+    pub(crate) named_generics: Vec<bounds::NamedGeneric>,
+    pub(crate) bounds_known: bool,
     next_param: u32,
     /// Every module-level `const`: its declaration and where it was written. Kept so array
     /// lengths and un-annotated constants can be folded before any body is checked, across
@@ -3394,6 +3407,9 @@ impl<'a> Ctx<'a> {
     pub(crate) fn push_declared_params(&mut self, sym: SymbolId) {
         let defs = self.table.type_params.get(&sym).cloned().unwrap_or_default();
         self.push_params(&defs);
+        if self.res.symbol(sym).kind != SymbolKind::Fn {
+            self.set_self_ty(self.self_type_of(sym));
+        }
         // A trait's associated types are in scope for its own members, so `fn get(&self) ->
         // Item` resolves (spec §8.5). They go in the same scope as the generic parameters,
         // since neither can shadow the other — both are names the declaration introduces.
@@ -3413,10 +3429,19 @@ impl<'a> Ctx<'a> {
         let scope =
             defs.iter().map(|d| (d.name().to_owned(), Ty::Param(d.param.clone()))).collect();
         self.param_scopes.push(scope);
+        self.self_tys.push(None);
+    }
+
+    /// Say what `Self` is in the scope pushed last.
+    pub(crate) fn set_self_ty(&mut self, ty: Ty) {
+        if let Some(last) = self.self_tys.last_mut() {
+            *last = Some(ty);
+        }
     }
 
     pub(crate) fn pop_params(&mut self) {
         self.param_scopes.pop();
+        self.self_tys.pop();
     }
 
     pub(crate) fn param_in_scope(&self, name: &str) -> Option<Ty> {

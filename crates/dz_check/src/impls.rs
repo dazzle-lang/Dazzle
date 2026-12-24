@@ -44,6 +44,7 @@ impl Ctx<'_> {
         let mut defs = self.impl_params.get(&key).cloned().unwrap_or_default();
         self.push_params(&defs);
         let self_ty = self.lower_type(&i.self_ty);
+        self.set_self_ty(self_ty.clone());
         // A parameter that reaches the type's `view` parameter may be given a view, so the
         // implementation must treat it as one (spec §6.7): `impl<view I: Iterate> Iterate
         // for Numbered<I>`. Otherwise its body could store an `I` anywhere. A struct that is a
@@ -326,6 +327,7 @@ impl Ctx<'_> {
                 scope.insert(a.name.clone(), t.clone());
             }
         }
+        self.self_tys.push(Some(imp.self_ty.clone()));
         self.param_scopes.push(scope);
     }
 

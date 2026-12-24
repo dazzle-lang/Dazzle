@@ -1,0 +1,90 @@
+// What a type's own bound allows (spec §8.1, T-1085): a parameter whose bounds give it, by a
+// supertrait too, `Self`, a pack, an `impl` below the type that needs it, a type that holds itself,
+// and an `impl Drop`, which writes no bounds and has the type's.
+
+trait Named {
+    fn title(&self) -> String
+}
+
+struct Ends<T: Named> {
+    pub t: T
+}
+
+// `T` has `Ends`'s bound here with nothing written.
+impl<T> Drop for Ends<T> {
+    fn drop(&mut self) {
+        println!("end of {}", t.title())
+    }
+}
+
+// Named above the `impl` that makes it one.
+struct Uses {
+    pub e: Ends<Dog>
+}
+
+struct Dog {
+    pub n: i32
+}
+
+impl Named for Dog {
+    fn title(&self) -> String {
+        return format!("dog {}", n)
+    }
+}
+
+struct Holder<S: Send> {
+    pub s: S
+    pub const MOST: i32 = 4
+}
+
+trait Both : Send {
+    fn size(&self) -> i32
+
+    fn same(&self, h: &Holder<Self>) -> i32 {
+        return self.size() + h.s.size()
+    }
+}
+
+impl Both for Dog {
+    fn size(&self) -> i32 {
+        return self.n
+    }
+}
+
+fn hold<T: Both>(t: T) -> Holder<T> in t@home {
+    return Holder<T>{ s: t }
+}
+
+impl<T: Both> Named for Holder<T> {
+    fn title(&self) -> String {
+        return format!("holder of {}", s.size())
+    }
+}
+
+struct Many<..A: Send> {
+    pub all: (..A)
+}
+
+fn passed<..B: Send>(_m: Many<..B>) -> usize {
+    return sizeof(Many<..B>)
+}
+
+struct Node<T: Send> {
+    pub t:    T
+    pub kids: List<Node<T>>
+}
+
+struct Tree {
+    pub all:  List<Holder<Tree>>
+    pub root: Node<i32>?
+}
+
+fn main() {
+    let u = Uses{ e: Ends<Dog>{ t: Dog{ n: 1 } } }
+    let h = hold(Dog{ n: 2 })
+    println!("{} {}", h.title(), Dog{ n: 3 }.same(&h))
+    let _e = Ends<Holder<Dog>>{ t: h }
+    println!("{} {}", passed(Many<i32, String>{ all: (1, String("a")) }) > 4, Holder<i32>::MOST)
+    let tree = Tree{ all: List(), root: Node<i32>{ t: 5, kids: List() } }
+    println!("{} {}", tree.all.len(), u.e.t.n)
+}
