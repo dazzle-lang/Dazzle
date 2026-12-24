@@ -329,6 +329,9 @@ A type's `drop` runs deterministically, at these points:
 It never runs on a moved-from value, a returned local included, nor on a field moved out of
 its owner (§6.4). (T-0618)
 
+**`let _ = x` ends a value at once**: it moves out of `x` and into nothing, which drops it there.
+A block of its own ends one too, `{ let lock = … }`, so there is no function for it. (T-1121)
+
 **`defer { ... }` runs a block at scope exit**, for what RAII does not cover
 (`defer profiler::end_zone()`). A scope's drops and its `defer`s run together, in reverse
 order of declaration. So a `defer` runs after the drops of the locals declared after it and

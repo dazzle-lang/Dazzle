@@ -1505,7 +1505,7 @@ fn a_kill_no_clause_can_name_is_offered_none() {
 #[test]
 fn dropping_a_value_by_name_is_told_how_one_ends() {
     let s = said("drop", "fn main() {\n    let xs = List<i32>()\n    drop(xs)\n}\n");
-    assert!(s.contains("DZ0301") && s.contains("a block of its own"), "{s}");
+    assert!(s.contains("DZ0301") && s.contains("`let _ = x` ends a value"), "{s}");
     assert!(!s.contains("did you mean"), "{s}");
 }
 

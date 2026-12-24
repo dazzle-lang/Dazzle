@@ -5154,3 +5154,7 @@ The error said the array does not outlive the statement, of an array with nothin
 ## `mut` on one name (T-1123, D-0229; 2026-12-24)
 
 T-1003 had taught the parser to read `let (a, mut b)` only to say it was wrong, so the name was already found. It carries the word now.
+
+## `drop(x)` is told `let _ = x` (T-1121; 2026-12-24)
+
+The help offered a block and a function to write. The owner wants no such function, and the shortest answer was the one it left out.
