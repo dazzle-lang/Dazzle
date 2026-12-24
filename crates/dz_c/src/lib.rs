@@ -1460,9 +1460,11 @@ impl<'a> Gen<'a> {
     /// `None` when it has no body to emit.
     fn fn_name(&mut self, sym: SymbolId, args: &[Ty]) -> Option<String> {
         let s = self.res.symbol(sym);
-        // A function of an imported header is the header's own, by its own name (spec §15.1).
+        // A function of an imported header is the header's own, by its own name, whatever the
+        // recipe's `rename` calls it (spec §15.1).
         if self.ws.module(s.module).foreign.is_some() {
-            return Some(s.name.clone());
+            let own = self.res.cpp_path(sym).map(|p| p.trim_start_matches("::"));
+            return Some(own.filter(|p| !p.contains("::")).unwrap_or(&s.name).to_owned());
         }
         if let Some(ItemSig::Fn(sig)) = self.table.get(sym) {
             if !sig.has_body {

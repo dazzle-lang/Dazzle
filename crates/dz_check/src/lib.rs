@@ -161,6 +161,16 @@ pub struct FieldSig {
     /// An imported field the header spells as another C type than Dazzle's, `char **`: the
     /// C output reads and writes it cast (spec §15.2).
     pub c_cast: Option<String>,
+    /// What the header calls an imported field a recipe's `rename` gave another name (spec
+    /// §15.1).
+    pub c_name: Option<String>,
+}
+
+impl FieldSig {
+    /// The name the header has for an imported field.
+    pub fn header_name(&self) -> &str {
+        self.c_name.as_deref().unwrap_or(&self.name)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -2318,6 +2328,7 @@ impl Ctx<'_> {
                                     declared_in: None,
                                     tie: None,
                                     c_cast: x.c_cast.clone(),
+                                    c_name: x.c_name.clone(),
                                 })
                                 .collect(),
                             opaque: *opaque,
@@ -5844,6 +5855,7 @@ impl<'a> Ctx<'a> {
             // Filled in from the struct's `tie` declarations, once they are all read.
             tie: None,
             c_cast: None,
+            c_name: None,
         }
     }
 

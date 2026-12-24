@@ -523,6 +523,7 @@ version = "0.5.0"
 dependencies = [
  "dz_cppimport",
  "dz_diag",
+ "dz_lex",
  "dz_span",
  "glob",
 ]

@@ -230,6 +230,10 @@ pub struct CppLib {
     /// T-0616). Nothing in a header tells a creator from a getter, whose result its library
     /// still owns, and a getter's stored as an owner is freed twice.
     pub owns: Vec<(String, Span)>,
+    /// `rename = { match = "match_", "Style.in" = "in_" }`: what Dazzle calls a name of the
+    /// header's that it cannot write, or that a program would rather not (spec §15.1, T-1036).
+    /// The recipe's other keys, and every program, use the new name.
+    pub rename: Vec<Rename>,
     /// `uses = ["sdl3"]`: recipes of the same manifest, or of a module it depends on, whose
     /// headers this library's sources include, so they are compiled with those recipes'
     /// include dirs and shared defines. ImGui's SDL3 backend includes `SDL3/SDL.h`, which
@@ -246,6 +250,15 @@ pub struct CppLib {
     pub shared_defines: Vec<String>,
     /// The rest of an install's link line: `-pthread`, a `-Wl,` option.
     pub link_flags: Vec<String>,
+}
+
+/// One entry of a recipe's `rename`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rename {
+    pub from: String,
+    pub from_span: Span,
+    pub to: String,
+    pub to_span: Span,
 }
 
 /// Everything the final link needs, gathered from the whole dependency graph.
@@ -991,6 +1004,21 @@ impl Workspace {
 }
 
 impl Workspace {
+    /// Give the library `recipe` describes these names too, as its `rename` would, before its
+    /// headers are read: `dz bind` tries the ones it will write (spec §15.1, T-1036).
+    pub fn rename_in_recipe(&mut self, recipe: &str, names: &[(String, String)]) {
+        let libs = self.modules.iter_mut().flat_map(|m| &mut m.cpp.libs);
+        for lib in libs.filter(|l| l.name == recipe) {
+            let at = lib.name_span;
+            lib.rename.extend(names.iter().map(|(from, to)| Rename {
+                from: from.clone(),
+                from_span: at,
+                to: to.clone(),
+                to_span: at,
+            }));
+        }
+    }
+
     /// Whether `module` is the project's: its root, or one reached by `path` inside the
     /// root's folder. What was fetched with git is in that folder too, under `build/deps/`, and
     /// is not (spec §17.3, T-0940).
@@ -1210,7 +1238,7 @@ pub fn load_for(
     optimize: Option<Optimize>,
     target: Option<Target>,
     online: bool,
-    prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
+    prepare: &mut dyn FnMut(&mut Workspace, &mut Diagnostics),
 ) -> Option<Workspace> {
     let manifest_path =
         normalize(&if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() });
@@ -1354,7 +1382,7 @@ pub fn load_for(
     if !diags.has_errors() {
         let mut prepared = Diagnostics::new();
         let started = std::time::Instant::now();
-        prepare(&ws, &mut prepared);
+        prepare(&mut ws, &mut prepared);
         ws.load_times.prepare = started.elapsed();
         let failed = prepared.has_errors();
         diags.extend(prepared);
@@ -1535,6 +1563,70 @@ fn unknown_names(
             .with_help(help),
         );
     }
+}
+
+/// Headers with a recipe's names in them, and the header and names each was made from: two
+/// modules that import through one recipe then have one header still, which is what makes them
+/// one module, and the editor's next analysis the layers it kept.
+type Shared = std::sync::Arc<dz_cppimport::Header>;
+type RenamedHeaders = Vec<(Shared, Vec<Rename>, Shared)>;
+static RENAMED: std::sync::Mutex<RenamedHeaders> = std::sync::Mutex::new(Vec::new());
+
+/// `header` with the names the recipe's `rename` gives it (spec §15.1, T-1036). An entry must
+/// name something of the header, and not give it a name the header has beside it.
+fn renamed(header: &Shared, names: &[Rename], file: FileId, diags: &mut Diagnostics) -> Shared {
+    let mut out = dz_cppimport::Header::clone(header);
+    // What is inside another first, so each entry says the header's own names on the way to it.
+    let mut inner_first: Vec<&Rename> = names.iter().collect();
+    inner_first.sort_by_key(|r| {
+        std::cmp::Reverse(r.from.split("::").count() * 2 + usize::from(r.from.contains('.')))
+    });
+    for r in inner_first {
+        let sides = |d: &str| match r.from.rfind(['.', ':']) {
+            Some(at) => format!("{}{d}", &r.from[..=at]),
+            None => d.to_owned(),
+        };
+        // Whether the new name is another's already, asked by trying to rename that.
+        if out.clone().rename(&sides(&r.to), "_") {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("the header has a `{}` already", sides(&r.to)),
+                )
+                .at(file, r.to_span, "another name of the library's")
+                .with_help("give it a name the header does not have beside it (spec §15.1)"),
+            );
+            continue;
+        }
+        if !out.rename(&r.from, &r.to) {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!(
+                        "`rename` names `{}`, which the library's headers do not declare",
+                        r.from
+                    ),
+                )
+                .at(file, r.from_span, "nothing by this name")
+                .with_help(
+                    "name a function, a type or a constant as the header does, a struct's field \
+                     with its type, `\"Style.in\"`, and a method or an enumerator as \
+                     `\"Type::name\"` (spec §15.1)",
+                ),
+            );
+        }
+    }
+    let mut kept = RENAMED.lock().unwrap_or_else(|e| e.into_inner());
+    let same = |h: &Shared| std::sync::Arc::ptr_eq(h, header);
+    if let Some((_, _, made)) = kept.iter().find(|(h, n, _)| same(h) && n == names) {
+        return made.clone();
+    }
+    let out = Shared::new(out);
+    if kept.len() == 16 {
+        kept.remove(0);
+    }
+    kept.push((header.clone(), names.to_vec(), out.clone()));
+    out
 }
 
 /// A `static_text` entry names a function, as `keeps` names one, that returns C's text:
@@ -1968,6 +2060,15 @@ fn import_headers(
                             );
                             continue;
                         }
+                        // Before the recipe's other keys, which say Dazzle's names.
+                        let h = if recipe.rename.is_empty() {
+                            h
+                        } else {
+                            let mut sink = Diagnostics::default();
+                            let first = checked_names.insert((pf_file, recipe.name_span));
+                            let report = if first { &mut *diags } else { &mut sink };
+                            renamed(&h, &recipe.rename, pf_file, report)
+                        };
                         let keeps = recipe.keeps.as_ref().map(|k| {
                             if checked_keeps.insert((pf_file, recipe.name_span)) {
                                 unknown_names(&h, "keeps", k, pf_file, diags);
@@ -2526,6 +2627,7 @@ impl<'a> Loader<'a> {
                     same_thread: Vec::new(),
                     static_text: Vec::new(),
                     owns: Vec::new(),
+                    rename: Vec::new(),
                     uses: Vec::new(),
                     cmake: None,
                     shared_defines: Vec::new(),
@@ -4038,6 +4140,7 @@ impl<'a> Loader<'a> {
             "same_thread",
             "static_text",
             "owns",
+            "rename",
             "cmake",
             "options",
             "uses",
@@ -4310,6 +4413,7 @@ impl<'a> Loader<'a> {
                     same_thread: l.same_thread,
                     static_text: l.static_text,
                     owns: l.owns,
+                    rename: l.rename,
                     uses: l.uses,
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
@@ -4443,6 +4547,36 @@ impl<'a> Loader<'a> {
                     // A target section's value replaces the base table's.
                     out.options.retain(|(k, _)| *k != option.key);
                     out.options.push((option.key.clone(), value));
+                }
+                continue;
+            }
+            // `rename = { match = "match_" }`, checked against the header once it is read
+            // (`renamed`).
+            if key == "rename" {
+                let Value::InlineTable(entries, _) = &entry.value else {
+                    self.type_error(
+                        file,
+                        &entry.value,
+                        &format!("{}.{key}", table.name),
+                        "a table of the header's names and Dazzle's, `{ match = \"match_\" }`",
+                    );
+                    continue;
+                };
+                for e in entries {
+                    match &e.value {
+                        Value::Str(to, to_span) if is_a_name(to) => out.rename.push(Rename {
+                            from: e.key.clone(),
+                            from_span: e.key_span,
+                            to: to.clone(),
+                            to_span: *to_span,
+                        }),
+                        other => self.type_error(
+                            file,
+                            other,
+                            &format!("{}.{key}.{}", table.name, e.key),
+                            "a name Dazzle can write, with no `::` and no word it keeps (spec §2.7)",
+                        ),
+                    }
                 }
                 continue;
             }
@@ -4761,6 +4895,7 @@ struct Lists {
     same_thread: Vec<(String, Span)>,
     static_text: Vec<(String, Span)>,
     owns: Vec<(String, Span)>,
+    rename: Vec<Rename>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,
     options: Vec<(String, String)>,

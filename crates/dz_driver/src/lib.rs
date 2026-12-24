@@ -256,7 +256,7 @@ pub fn analyse_prepared(
     overlay: &dyn Fn(&Path) -> Option<String>,
     mode: Mode,
     options: &BuildOptions,
-    prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
+    prepare: &mut dyn FnMut(&mut Workspace, &mut Diagnostics),
 ) -> Analysis {
     analyse_selecting(entry, overlay, mode, options, prepare, &Everything)
 }
@@ -268,7 +268,7 @@ pub fn analyse_selecting(
     overlay: &dyn Fn(&Path) -> Option<String>,
     mode: Mode,
     options: &BuildOptions,
-    prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
+    prepare: &mut dyn FnMut(&mut Workspace, &mut Diagnostics),
     select: &dyn Selector,
 ) -> Analysis {
     let mut map = SourceMap::new();

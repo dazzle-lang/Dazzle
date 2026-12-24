@@ -743,7 +743,7 @@ impl Gen<'_> {
         let fields = match self.table.get(sym) {
             Some(ItemSig::Struct(s)) => {
                 let tys = self.table.field_types(sym, args, &s.fields);
-                s.fields.iter().map(|f| f.name.clone()).zip(tys).collect::<Vec<_>>()
+                s.fields.iter().map(|f| f.header_name().to_owned()).zip(tys).collect::<Vec<_>>()
             }
             _ => Vec::new(),
         };
@@ -818,7 +818,7 @@ impl Gen<'_> {
             return true;
         }
         let Some(s) = self.table.struct_sig(sym) else { return true };
-        let names: Vec<String> = s.fields.iter().map(|f| f.name.clone()).collect();
+        let names: Vec<String> = s.fields.iter().map(|f| f.header_name().to_owned()).collect();
         arrange(layout, &names).iter().any(|line| match line {
             Line::Fields(members) => members.contains(&index),
             Line::Bits(i, _) => *i == index,
@@ -986,7 +986,8 @@ pub fn handle_tags(header: &Header) -> Vec<String> {
             DeclKind::Struct { opaque: true, is_union, .. }
                 if d.scope.is_empty() && !d.cpp.contains('<') =>
             {
-                Some(format!("{} {};", if *is_union { "union" } else { "struct" }, d.name))
+                let tag = d.cpp.trim_start_matches("::");
+                Some(format!("{} {tag};", if *is_union { "union" } else { "struct" }))
             }
             _ => None,
         })

@@ -5231,6 +5231,57 @@ fn an_own_field_takes_what_owns_lists() {
     assert_eq!(found("owns = [\"make_persn\"]").unwrap(), at("DZ0004", &[14]), "not in the header");
 }
 
+/// Spec §15.1 (D-0217, T-1036): a recipe's `rename` names something its header has, a C++ one's
+/// namespaces, methods and enumerators too, and gives a name the header does not have beside it.
+#[test]
+fn a_recipes_rename_is_checked_against_the_header() {
+    let header = "#pragma once\n#include <new>\nnamespace mut {\nstruct impl {\n    int in;\n    \
+                  int defer(int by) const { return in * by; }\n    static int trait(int n) { return n + 1; }\n};\n\
+                  enum class Kind { match = 3, Other };\ninline int use(Kind k) { return (int)k; }\n}\n\
+                  inline int plain(int n) { return n; }\ninline int other(int n) { return n; }\n";
+    let source = "fn main() {\n    let v = api::m::Impl{ in_: 4 }\n    \
+                  println!(\"{} {} {} {}\", v.later(5), api::m::Impl::kind(6), api::m::use_it(api::m::Kind::Match), api::plain(1))\n}\n";
+    let project = |rename: &str| {
+        let dir = scratch(
+            "dz_import_rename",
+            &format!(
+                "[module]\nname = \"k\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+                 std = {{ open = true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\n\
+                 import = [\"api.hpp\"]\nkeeps = []\nthread_safe = true\nrename = {{ {rename} }}\n\
+                 [build]\noutput = \"executable\"\n"
+            ),
+            source,
+        );
+        std::fs::write(dir.join("api.hpp"), header).unwrap();
+        dir
+    };
+    // Each by the header's own names, whatever the others give.
+    let all = "mut = \"m\", \"mut::impl\" = \"Impl\", \"mut::impl.in\" = \"in_\", \"mut::impl::defer\" = \"later\", \
+               \"mut::impl::trait\" = \"kind\", \"mut::Kind::match\" = \"Match\", \"mut::use\" = \"use_it\"";
+    let dir = project(all);
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    if said.contains("DZ0703") {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    assert_eq!(stdout, "20 7 3 1\n", "{said}");
+    for (more, what) in [
+        ("plian = \"x\"", "`rename` names `plian`, which"),
+        ("\"mut::impl.out\" = \"x\"", "`rename` names `mut::impl.out`, which"),
+        ("plain = \"other\"", "the header has a `other` already"),
+        ("plain = \"p\", other = \"p\"", "the header has a `p` already"),
+    ] {
+        let dir = project(&format!("{all}, {more}"));
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(said.matches("error[DZ0004]").count(), 1, "{more}: {said}");
+        assert!(said.contains(what), "{more}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Spec §15.2 (T-0615): a C string is a pointer C may keep, so text from a `String` given to
 /// a library no recipe vouches for, or to a function `keeps` lists, is `unsafe`, checked
 /// argument by argument. A literal lives as long as the program and is safe to give either.
@@ -5889,7 +5940,7 @@ fn a_binding_is_generated_from_a_cpp_header() {
 /// so called keeps its struct the library's, and a parameter is renamed. A callback type in a
 /// namespace is named by its path.
 #[test]
-fn a_binding_leaves_out_what_dazzle_cannot_name() {
+fn a_binding_renames_what_dazzle_cannot_name() {
     let header = "#pragma once\n\
                   struct impl { int x; };\n\
                   struct Plain { int x; };\n\
@@ -5921,16 +5972,24 @@ fn a_binding_leaves_out_what_dazzle_cannot_name() {
     let binding = dir.join("bindings/k");
     let text = std::fs::read_to_string(binding.join("src/k.dz")).unwrap();
     let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
-    let left = text.find("// Not bound, since a name in them").unwrap_or_else(|| panic!("{text}"));
-    for name in ["`impl`", "`match`", "`takes`", "`n::as`"] {
-        assert!(text[left..].contains(name), "{name}: {text}");
+    assert!(!text.contains("// Not bound"), "{text}");
+    for name in
+        ["impl = \"impl_\"", "\"Odd.in\" = \"in_\"", "match = \"match_\"", "\"n::as\" = \"as_\""]
+    {
+        assert!(manifest.contains(name), "{name}: {manifest}");
     }
-    assert!(!manifest.contains("\"impl\"") && manifest.contains("\"Odd\""), "{manifest}");
+    assert!(text.contains("pub fn takes(v: impl_) -> i32 {"), "{text}");
+    assert!(text.contains("pub struct Odd {") && text.contains("native::match_(a)"), "{text}");
     assert!(text.contains("pub fn plain(mut_: Plain, defer_: i32) -> i32 {"), "{text}");
     assert!(text.contains("(f: n::Inner)") && text.contains("(f: Fn)"), "{text}");
     let out = Command::new(dz()).args(["check", binding.to_str().unwrap()]).output().unwrap();
     let checked = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(!checked.contains("error["), "{checked}\n{text}");
+    // Run again, the names it has are the binding's own, and the library still has them.
+    let out =
+        Command::new(dz()).args(["bind", "k", "--path", dir.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read_to_string(binding.join("src/k.dz")).unwrap(), text);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

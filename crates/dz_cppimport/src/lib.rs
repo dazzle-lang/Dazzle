@@ -185,6 +185,73 @@ impl Header {
         out
     }
 
+    /// Calls `from` `to` in Dazzle, as a recipe's `rename` asks (spec §15.1): a function, a
+    /// type, a constant or a global by its namespaces and name, `match` or `n::match`, a
+    /// namespace too; a method or an enumerator as `Type::name`; a struct's field as
+    /// `Type.name`. C still has its own name for each, [`Decl::cpp`]. `false` where the header
+    /// has no such name.
+    pub fn rename(&mut self, from: &str, to: &str) -> bool {
+        let mut found = false;
+        let (scope, name) = match from.rsplit_once("::") {
+            Some((scope, name)) => (scope.split("::").collect::<Vec<_>>(), name),
+            None => (Vec::new(), from),
+        };
+        let field = from.rsplit_once('.');
+        for d in &mut self.decls {
+            let here = d.qualified();
+            // What a namespace or a class of this name holds is reached through it.
+            if d.scope.len() > scope.len()
+                && d.scope[scope.len()] == name
+                && d.scope[..scope.len()] == scope[..]
+            {
+                d.scope[scope.len()] = to.to_owned();
+                found = true;
+            }
+            let of_this = scope.join("::") == here;
+            match &mut d.kind {
+                DeclKind::Struct { fields, methods, .. } => {
+                    if let Some((_, f)) = field.filter(|(of, _)| *of == here) {
+                        for x in fields.iter_mut().filter(|x| x.name == f) {
+                            x.c_name.get_or_insert(std::mem::replace(&mut x.name, to.to_owned()));
+                            found = true;
+                        }
+                    }
+                    for m in methods.iter_mut() {
+                        if m.is_ctor && here == from {
+                            m.name = to.to_owned();
+                        } else if of_this && !m.is_ctor && m.op.is_none() && m.name == name {
+                            m.cpp_name.get_or_insert(std::mem::replace(&mut m.name, to.to_owned()));
+                            found = true;
+                        }
+                    }
+                }
+                // C's enumerators are names of the header's own scope, and constants too.
+                DeclKind::Enum { variants, scoped, .. }
+                    if of_this || !*scoped && d.scope == scope =>
+                {
+                    for v in variants.iter_mut().filter(|v| v.name == name) {
+                        v.name = to.to_owned();
+                        found = true;
+                    }
+                }
+                _ => {}
+            }
+            if here == from {
+                d.name = to.to_owned();
+                found = true;
+            }
+        }
+        for s in &mut self.skipped {
+            if s.scope.len() > scope.len()
+                && s.scope[scope.len()] == name
+                && s.scope[..scope.len()] == scope[..]
+            {
+                s.scope[scope.len()] = to.to_owned();
+            }
+        }
+        found
+    }
+
     /// Whether a call can hand C or C++ a pointer to Dazzle memory, which it might keep:
     /// some parameter is a pointer, a reference, or a struct by value with one inside it.
     /// Numbers, enums, callbacks and handles are values (spec §15.2, D-0094 point 6). A
@@ -541,6 +608,10 @@ pub struct Field {
     /// `^mut ^mut i8`, as [`Param::c_cast`]: the field is read and written cast to Dazzle's.
     #[serde(default)]
     pub c_cast: Option<String>,
+    /// What the header calls it, where [`Header::rename`] gave it another name. Never in what
+    /// an import keeps on disk, which is the header's own.
+    #[serde(skip)]
+    pub c_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

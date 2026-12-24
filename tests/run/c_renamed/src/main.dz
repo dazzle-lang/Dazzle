@@ -1,0 +1,53 @@
+// Names of a C header's that Dazzle keeps for itself, or that this program would rather not
+// write, given others by the recipe's `rename` (spec §15.1, D-0217): functions, structs, their
+// fields, a union's, an enum, its variants and the constants they are, a macro and an opaque
+// type. C still has its own for each.
+
+fn triple(n: i32) -> i32 {
+    return n * 3
+}
+
+fn after(s: lib::Stage) -> const &str {
+    return switch s {
+        case STEP_GO { "go" }
+        case DEFER { "defer" }
+        case STEP_END { "end" }
+    }
+}
+
+fn main() {
+    let v = lib::case_impl(7)
+    println!("{} {}", v.x, unsafe {
+        lib::match_(&v, 6)
+    })
+    let made = lib::Impl{ x: 5 }
+    println!("{}", unsafe {
+        lib::match_(&made, lib::COUNT)
+    })
+
+    let mut s = lib::style_of(40)
+    println!("{} {}", s.changes, lib::run(&s, 1))
+    s.changes += 1
+    s.in_ = triple
+    println!("{} {}", s.changes, lib::run(&s, 1))
+    let fresh = lib::Style{ in_: triple, changes: 100 }
+    println!("{}", lib::run(&fresh, 10))
+
+    let w = lib::Word{ whole: 0x01010101 }
+    println!("{}", unsafe {
+        w.bytes[2]
+    })
+
+    println!("{} {}", after(lib::next(lib::Stage::STEP_GO)), after(lib::next(lib::Stage::DEFER)))
+    println!("{}", lib::DEFER)
+    println!("{}", lib::is_on(lib::Unsafe::UNSAFE_ON))
+
+    let h: ^mut lib::Handle = lib::open_it(9)
+    if h != null {
+        println!("{}", lib::read_it(h))
+        lib::close_it(h)
+    }
+    println!("{}", unsafe {
+        lib::in_all
+    })
+}

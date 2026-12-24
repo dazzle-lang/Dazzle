@@ -9,5 +9,6 @@ description = "Project manifests and the workspace graph for Dazzle"
 [dependencies]
 dz_span.workspace = true
 dz_diag.workspace = true
+dz_lex.workspace = true
 glob = "0.3"
 dz_cppimport.workspace = true

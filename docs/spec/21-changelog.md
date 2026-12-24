@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r379 | 2026-12-24 | **A recipe gives a name of its header's another** (§15.1; the user's call, D-0217, T-1036): `rename = { match = "match_", "Style.in" = "in_" }`, for a word Dazzle keeps, which no program could write, or any other. `dz bind` writes it for the names it left out. |
 | r378 | 2026-12-24 | **`dz test` and `dz bench` run the project's own** (§17.3; the user's call, T-0940): its root module's, and those of the modules it reaches by `path` inside its folder. They ran every library's too, fetched ones included, from a folder where the files those read are not. |
 | r377 | 2026-12-24 | **A package fetched with `git` may not give the C compiler `flags`, and a recipe has a `language`** (§15.1; the user's call, T-0957): `language = "objective-c"` is what packages needed one for. `flags` in a fetched package is an error, since a flag can run a program; `["-x", "objective-c"]` is still read, as `language`. A project's own recipes and its `path` dependencies' keep `flags`. |
 | r376 | 2026-12-24 | **`#if` stands around the cases of a `switch`** (§12.10; GAME-07, the user's call, T-1035): `#if TOOLS { case Force(&f) { … } } #else { … }`, nested and with an `#else #if` as elsewhere. The cases of the branch kept are the switch's, and are what must cover the subject. |

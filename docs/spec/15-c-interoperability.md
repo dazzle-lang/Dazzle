@@ -296,6 +296,15 @@ not declare is an error.
   field it would be freed twice, so storing it there needs `unsafe`. A header cannot tell
   the two apart, which is why the recipe says. An entry must return a pointer; one
   returning anything else is an error. (T-0616)
+- **`rename`** gives a name of the header's another in Dazzle, `rename = { match = "match_",
+  "Style.in" = "in_" }`, where the header's is a word Dazzle keeps (§2.7), which no Dazzle
+  source can write, or one a program would rather not. An entry names a function, a type, a
+  constant or a global as the header does, by its namespaces, `"n::match"`; a namespace; a
+  struct's or union's field with its type, `"Style.in"`; or a method or an enumerator,
+  `"Type::name"`. C keeps its own name for each, so nothing changes there. The new name is
+  what every program and the recipe's other keys use, `keeps = ["match_"]`. A name the header
+  does not have is an error, and so is a new one that it has already, or that is a keyword.
+  (D-0217)
 
 ```toml
 [cpp.libs.people]
@@ -764,8 +773,10 @@ published as any module is, in a repository of its own that programs fetch with 
 - **What Dazzle spells one way is bound one way.** A C++ overload set is one function of the
   binding's, the first overload the types show safe. Two functions Dazzle would spell
   alike, `SDL_Log` and `SDL_log`, keep their C names. A function taking a `va_list`, which
-  Dazzle cannot make, is not bound. `--strip-prefix Gui` leaves a prefix every function
-  has off their names, since the binding's own name says it: `GuiButton` is `gui::button`.
+  Dazzle cannot make, is not bound. What the header calls by a word Dazzle keeps is given
+  another name by the draft's recipe, `rename = { match = "match_" }` (§15.1).
+  `--strip-prefix Gui` leaves a prefix every function has off their names, since the
+  binding's own name says it: `GuiButton` is `gui::button`.
 - **A binding is written over the bindings it depends on.** raygui's header includes
   `raylib.h`, which the raylib binding reads: those declarations are that binding's, so this
   one binds none of them, and depends on it, `pub = true`, since its signatures name its

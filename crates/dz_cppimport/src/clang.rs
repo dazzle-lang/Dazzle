@@ -2917,6 +2917,7 @@ impl Walker {
                     c_cast: self
                         .mismatched_spelling(fty)
                         .or_else(|| (!bitfield && mismatched(fty)).then(|| spelling(fty))),
+                    c_name: None,
                 }),
             }
         }

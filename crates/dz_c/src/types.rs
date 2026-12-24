@@ -751,7 +751,7 @@ pub fn hash_as_named(t: &Ty, h: &mut impl std::hash::Hasher) {
 /// A field as C calls it: a C library's own name for its struct's, else [`names::field`].
 pub fn field_name(f: &dz_check::FieldSig) -> String {
     if f.foreign {
-        names::foreign_field(&f.name)
+        names::foreign_field(f.header_name())
     } else {
         names::field(&f.name)
     }

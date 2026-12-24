@@ -21,8 +21,8 @@ library's where it was copied, since the copy named it to convert it.
 And a callback type in a C++ namespace, `n::Inner`, is named by its path, which is what the draft
 exports; it was named `Inner`, which is nothing's.
 
-Whether Dazzle should have a way to write such a name, so that a program can call the library's
-`match`, is the user's to say: today it needs a C function of another name.
+Such a name is given another in the recipe since T-1036, `rename = { match = "match_" }` (D-0217), which
+`dz bind` writes.
 
 ## Where the code is
 

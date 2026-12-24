@@ -63,7 +63,7 @@ pub fn bind(args: &[String]) -> ExitCode {
         }
     }
     let Some(key) = key else { return usage("name the library, by its key in `[dependencies]`") };
-    let loaded = match Loaded::fetching(path) {
+    let mut loaded = match Loaded::fetching(path) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("error: {e}");
@@ -74,6 +74,35 @@ pub fn bind(args: &[String]) -> ExitCode {
         eprintln!("error: no project here: `dz bind` reads a project that imports the library");
         return ExitCode::FAILURE;
     };
+    let out = out.unwrap_or_else(|| root_dir.join("bindings").join(key));
+    // A first draft names what the library calls by a word Dazzle keeps, so the project is read
+    // again with those names in its recipe. A binding written once keeps the ones it has.
+    let mut renames = Vec::new();
+    if let Some(ws) = loaded.analysis.ws.as_ref() {
+        let dep = ws.module(ws.root).deps.iter().find(|d| d.alias == key);
+        if let Some(foreign) = dep.and_then(|d| ws.module(d.module).foreign.as_ref()) {
+            let recipe = foreign.trust.recipe.clone();
+            renames = if out.join("src").exists() {
+                let mut had = renames_in(&out, &recipe);
+                // What the header no longer has is said of the function that calls it.
+                had.retain(|(from, to)| {
+                    dz_project::cppimport::Header::clone(&foreign.header).rename(from, to)
+                });
+                had
+            } else {
+                unwritable_names(&foreign.header)
+            };
+            if !renames.is_empty() {
+                loaded.analysis = dz_driver::analyse_prepared(
+                    &root_dir.join("dazzle.toml"),
+                    &|_| None,
+                    dz_driver::Mode::Build,
+                    &dz_driver::BuildOptions::default(),
+                    &mut |ws, _| ws.rename_in_recipe(&recipe, &renames),
+                );
+            }
+        }
+    }
     let a = &loaded.analysis;
     let (Some(ws), Some(res), Some(table)) = (&a.ws, &a.resolution, &a.table) else {
         loaded.note_errors();
@@ -90,7 +119,6 @@ pub fn bind(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let recipe = foreign.trust.recipe.clone();
-    let out = out.unwrap_or_else(|| root_dir.join("bindings").join(key));
     // A folder is written in when it is new, or holds this library's binding already: another
     // project's manifest was replaced by the binding's, and nothing was said (T-0847).
     let theirs = out.join("dazzle.toml");
@@ -184,6 +212,9 @@ pub fn bind(args: &[String]) -> ExitCode {
     // And each recipe it `uses`, whose headers its sources include (spec §15.1): ImGui's
     // SDL3 backend builds against SDL's.
     let mut recipe_text = rooted(&recipe_text, &root_dir, &out);
+    if !renames.is_empty() {
+        recipe_text = with_renames(&recipe_text, &recipe, &renames);
+    }
     let mut todo = uses(&recipe_text);
     let mut seen: HashSet<String> = HashSet::from([recipe.clone()]);
     while let Some(used) = todo.pop() {
@@ -214,6 +245,13 @@ pub fn bind(args: &[String]) -> ExitCode {
         binding.reviews,
         binding.types
     );
+    if !renames.is_empty() {
+        let names: Vec<String> = renames.iter().map(|(n, to)| format!("`{n}` as `{to}`")).collect();
+        println!(
+            "renamed in its manifest, since each is a word Dazzle keeps (spec §2.7): {}",
+            names.join(", ")
+        );
+    }
     println!(
         "next: `dz check {}` lists each function awaiting review. To use it, depend on it \
          (`{key} = {{ path = \"…\" }}`) in place of `{key} = {{ cpp = \"{recipe}\" }}`, and \
@@ -1588,6 +1626,91 @@ fn field_name(name: &str) -> String {
 /// is a keyword or a reserved word (spec §2.7).
 fn writable(path: &str) -> bool {
     path.split("::").all(|s| dz_lex::keyword(s).is_none() && !dz_lex::RESERVED.contains(&s))
+}
+
+/// The names `header` declares that are words Dazzle keeps, each with the one the binding's
+/// recipe gives it by its `rename` (spec §15.1, T-1036), `match` as `match_`: a function, a type
+/// or a constant that would be left out of the binding, and a struct's field, which would leave
+/// the struct out of what it copies.
+fn unwritable_names(header: &dz_project::cppimport::Header) -> Vec<(String, String)> {
+    let mut renames: Vec<(String, String)> = Vec::new();
+    let mut spare = |sides: &str, own: &str| {
+        let from = format!("{sides}{own}");
+        if writable(own) || renames.iter().any(|(f, _)| *f == from) {
+            return;
+        }
+        let mut to = format!("{own}_");
+        while header.clone().rename(&format!("{sides}{to}"), "_") {
+            to.push('_');
+        }
+        renames.push((from, to));
+    };
+    for d in &header.decls {
+        // Its namespaces and itself, each by the header's own names on the way to it.
+        let mut sides = String::new();
+        for own in d.scope.iter().chain([&d.name]) {
+            spare(&sides, own);
+            sides += &format!("{own}::");
+        }
+        if let dz_project::cppimport::DeclKind::Struct { fields, .. } = &d.kind {
+            for f in fields {
+                spare(&format!("{}.", d.qualified()), &f.name);
+            }
+        }
+    }
+    renames
+}
+
+/// The `rename` of the `recipe` that the binding written in `out` carries.
+fn renames_in(out: &Path, recipe: &str) -> Vec<(String, String)> {
+    let (mut map, mut diags) = (dz_span::SourceMap::new(), dz_diag::Diagnostics::new());
+    let ws = dz_project::load_for(out, &mut map, &mut diags, None, None, false, &mut |_, _| {});
+    let libs = ws.iter().flat_map(|ws| ws.modules()).flat_map(|m| &m.cpp.libs);
+    libs.filter(|l| l.name == recipe)
+        .flat_map(|l| &l.rename)
+        .map(|r| (r.from.clone(), r.to.clone()))
+        .collect()
+}
+
+/// A manifest's text with `renames` in the `rename` of its `recipe`, beside what is there.
+fn with_renames(text: &str, recipe: &str, renames: &[(String, String)]) -> String {
+    let plain = |n: &str| n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+    let made: Vec<String> = renames
+        .iter()
+        .map(|(n, to)| match plain(n) {
+            true => format!("{n} = \"{to}\""),
+            false => format!("\"{n}\" = \"{to}\""),
+        })
+        .collect();
+    let made = made.join(", ");
+    let is_rename = |l: &str| {
+        l.trim_start().strip_prefix("rename").is_some_and(|r| r.trim_start().starts_with('='))
+    };
+    let head = format!("[cpp.libs.{recipe}]");
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let Some(at) = lines.iter().position(|l| l.trim_start().starts_with(&head)) else {
+        return text.to_owned();
+    };
+    let had = lines[at + 1..]
+        .iter()
+        .take_while(|l| !l.trim_start().starts_with('['))
+        .position(|l| is_rename(l))
+        .map(|i| at + 1 + i);
+    match had {
+        Some(i) => {
+            // A table over several lines becomes one.
+            while !lines[i].contains('}') && i + 1 < lines.len() {
+                let next = lines.remove(i + 1);
+                lines[i] = format!("{} {}", lines[i].trim_end(), next.trim_start());
+            }
+            let end = lines[i].rfind('}').unwrap_or_default();
+            let before = lines[i][..end].trim_end();
+            let comma = if before.ends_with(['{', ',']) { "" } else { "," };
+            lines[i] = format!("{before}{comma} {made} {}", &lines[i][end..]);
+        }
+        None => lines.insert(at + 1, format!("rename       = {{ {made} }}")),
+    }
+    lines.join("\n") + "\n"
 }
 
 /// `[cpp.libs.<recipe>]` and its own tables, as the manifest writes them.

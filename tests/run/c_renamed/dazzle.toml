@@ -1,0 +1,19 @@
+[module]
+name = "c_renamed"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+lib = { cpp = "lib" }
+
+[cpp.libs.lib]
+include_dirs = ["native"]
+sources = ["native/lib.c"]
+import = ["lib.h"]
+rename = { match = "match_", impl = "Impl", defer = "DEFER", "Style.in" = "in_", "Style.mut" = "changes", "Word.view" = "whole", OLD_COUNT = "COUNT", unsafe = "Unsafe", Step = "Stage", handle_s = "Handle" }
+keeps = ["match_"]
+same_thread = ["Style.in_"]
+thread_safe = true
+
+[build]
+output = "executable"

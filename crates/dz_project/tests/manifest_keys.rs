@@ -69,6 +69,31 @@ fn a_misspelled_key_or_table_is_an_error_that_names_the_one_meant() {
     assert!(said[0].contains("did you mean `[dependencies]`?"), "{said:?}");
 }
 
+/// `language` is a word of a short list, and `rename` a table of names Dazzle can write (spec
+/// §15.1). Whether the header has them is asked once it is read.
+#[test]
+fn a_recipes_language_and_names_are_checked() {
+    let recipe = |lines: &str| format!("{MODULE}{DEPS}[cpp.libs.k]\nsources = []\n{lines}\n");
+    let ok = recipe(
+        "language = \"objective-c\"\nrename = { match = \"match_\", \"Style.in\" = \"in_\" }\n\
+         [cpp.libs.k.target.macos]\nlanguage = \"objective-c\"",
+    );
+    assert_eq!(said("recipe_ok", &ok), Vec::<String>::new());
+    let cases = [
+        ("language = \"-fplugin=x\"", "objective-c"),
+        ("rename = [\"match\"]", "a table of the header's names"),
+        ("rename = { match = \"impl\" }", "a name Dazzle can write"),
+        ("rename = { match = \"a::b\" }", "a name Dazzle can write"),
+        ("rename = { match = \"\" }", "a name Dazzle can write"),
+        ("rename = { match = true }", "a name Dazzle can write"),
+    ];
+    for (i, (lines, what)) in cases.iter().enumerate() {
+        let said = said(&format!("recipe{i}"), &recipe(lines));
+        assert_eq!(said.len(), 1, "{lines}: {said:?}");
+        assert!(said[0].contains(what), "{lines}: {said:?}");
+    }
+}
+
 #[test]
 fn what_has_no_near_name_is_told_what_there_is() {
     let cases = [
