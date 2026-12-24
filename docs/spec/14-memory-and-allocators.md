@@ -567,7 +567,8 @@ operations, literals included:
 - `replace(from, to)`, `to_ascii_lowercase`, `to_ascii_uppercase` and `repeat(n)`, each a
   new `String`;
 - `parse_i64`, `parse_u64`, `parse_f64` and `parse_f32`: the whole text as a number, or
-  `none` for anything else, surrounding spaces and a value that does not fit included.
+  `none` for anything else, surrounding spaces and a value that does not fit included. What `{}`
+  writes for a float they read back, `inf`, `-inf` and `NaN` too, spelled so and no other way.
 
 Pieces are views of the text they came from, never copies. **`Join`** writes pieces with a
 separator between them into a new `String`: `names.join(", ")` on a `&[]&str`, a

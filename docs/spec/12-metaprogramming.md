@@ -577,8 +577,8 @@ the error says to write `println!`.
 value, in plain decimal with no exponent, and with no point when it is whole: `1`, `0.1`,
 `0.30000000000000004` for `0.1 + 0.2`, `1000000000000000000000` for `1e21`, as Rust's `{}`
 writes them. An `f32` is written as an `f32`, so one that holds 0.1 is `0.1`, not the digits of the
-`f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, and negative zero is
-`-0`. `{:.N}` writes `N` digits after the point, rounded. (D-0101)
+`f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, which `parse_f32` and
+`parse_f64` read back too, and negative zero is `-0`. `{:.N}` writes `N` digits after the point, rounded. (D-0101)
 
 **A width comes first and combines with the rest**: `{:8x}`, `{:08X}`, `{:10.3}`,
 `{:010.3}`.

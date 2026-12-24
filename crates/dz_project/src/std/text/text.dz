@@ -344,12 +344,13 @@ pub trait Text {
     }
 
     /// The whole text as a float: `1.5`, `-3`, `2.5e-3`, `.5`. Only digits, a sign, a point
-    /// and an exponent: no spaces, no `inf` or `nan`, no hex.
+    /// and an exponent, or what `{}` writes for a float that is no number: `inf`, `-inf` and
+    /// `NaN`, spelled so. No spaces and no hex.
     /// @return the nearest `f64`, or `none` for anything else and for one past what an `f64` holds
     fn parse_f64(&self) -> f64? {
         let t = self.text()
         if !is_decimal_number(t) {
-            return none
+            return parse_float_word(t)
         }
         return text_parse_f64(t)
     }
@@ -358,7 +359,8 @@ pub trait Text {
     fn parse_f32(&self) -> f32? {
         let t = self.text()
         if !is_decimal_number(t) {
-            return none
+            let word = parse_float_word(t) or return none
+            return word as f32
         }
         return text_parse_f32(t)
     }
@@ -681,6 +683,21 @@ fn ascii_case(t: &str, lower: bool) -> String {
         }
     }
     return out
+}
+
+/// The float `{}` writes as a word, not as digits (spec §12.9).
+fn parse_float_word(t: &str) -> f64? {
+    let zero: f64 = 0
+    if t == "inf" {
+        return 1 / zero
+    }
+    if t == "-inf" {
+        return -1 / zero
+    }
+    if t == "NaN" {
+        return zero / zero
+    }
+    return none
 }
 
 /// `[+-] digits [. digits] [(e|E) [+-] digits]`, with a digit on at least one side of the

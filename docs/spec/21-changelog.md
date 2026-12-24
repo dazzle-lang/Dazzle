@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r388 | 2026-12-24 | **`parse_f32` and `parse_f64` read back `inf`, `-inf` and `NaN`** (§12.9, §14.4, T-1007), as `{}` writes them and no other way. They gave `none`. |
 | r387 | 2026-12-24 | **`(T)` is `T`, and a tuple of one type is `(T,)`** (§5.4, T-1004). §5.4 said that parentheses around one type group it, and it was so before a `?` alone: elsewhere `(usize?)` was a tuple of one, and what was then wrong was said of something else. |
 | r386 | 2026-12-24 | **Each manifest of a folder has its own lockfile** (§3.2, D-0211, T-1001): `one.toml` has `one.lock`, and `dazzle.toml` still has `dazzle.lock`. They shared `dazzle.lock`, and each build dropped what the other had pinned. A manifest with no lockfile yet starts from what `dazzle.lock` records. |
 | r385 | 2026-12-24 | **What `main` may be is said** (§3.1, D-0210, T-1000). `fn main() !-> void` works: a `main` that fails prints its error and where it was made to standard error, and the program exits with 1. It passed `dz check` and failed in the C compiler. A `main` with arguments, a result or type parameters is `DZ0546`, where it failed there too or its value was ignored, and so is a library's that can fail. |

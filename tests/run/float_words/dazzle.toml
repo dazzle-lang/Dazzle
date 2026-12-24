@@ -1,0 +1,6 @@
+[module]
+name    = "float_words"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

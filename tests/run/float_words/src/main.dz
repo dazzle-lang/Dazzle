@@ -1,0 +1,31 @@
+// What `{}` writes for a float, `parse_f32` and `parse_f64` read back, the infinities and NaN too
+// (spec §12.9, §14.4).
+fn round_trip(x: f64) -> bool {
+    let text = format!("{}", x)
+    let back = text.parse_f64() or return false
+    return format!("{}", back) == text && (back == x || back.is_nan() && x.is_nan())
+}
+
+fn round_trip_f32(x: f32) -> bool {
+    let text = format!("{}", x)
+    let back = text.parse_f32() or return false
+    return format!("{}", back) == text && (back == x || back.is_nan() && x.is_nan())
+}
+
+fn main() {
+    let zero = 0.0
+    let zero_f32: f32 = 0
+    for x in [0.1, 1e21, -0.0, 1.0 / zero, -1.0 / zero, zero / zero, 5e-324] {
+        print!("{} ", round_trip(x))
+    }
+    println!("")
+    for x in [0.1 as f32, -0.0, 1 / zero_f32, -1 / zero_f32, zero_f32 / zero_f32, 1e-45] {
+        print!("{} ", round_trip_f32(x))
+    }
+    println!("")
+    // Only as `{}` writes them.
+    for word in ["Inf", "+inf", "nan", "-NaN", "infinity", " inf", "in", "", "-"] {
+        print!("{} ", word.parse_f64() == none && word.parse_f32() == none)
+    }
+    println!("")
+}

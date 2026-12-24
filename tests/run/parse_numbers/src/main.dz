@@ -112,7 +112,7 @@ fn numbers() {
 fn main() {
     numbers()
     println!("{} {}", "1.5e3".parse_f32() or 0.0, "-0.25".parse_f64() or 0.0)
-    println!("{} {}", "1,5".parse_f64() == none, "inf".parse_f32() == none)
+    println!("{} {}", "1,5".parse_f64() == none, "infinity".parse_f32() == none)
     // Germany's point is a comma. The name differs by system, and a machine may have none of them.
     for name in ["de_DE.UTF-8", "de-DE", "German"] {
         unsafe {

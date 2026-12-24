@@ -31800,7 +31800,8 @@ body method Text::parse_f64 -> f64?
           local _1 t: &str
       block
         return: !
-          none: f64?
+          call parse_float_word: f64?
+            local _1 t: &str
     return: !
       call text_parse_f64: f64?
         local _1 t: &str
@@ -31815,6 +31816,12 @@ body method Text::parse_f32 -> f32?
         call is_decimal_number: bool
           local _1 t: &str
       block
+        let _2 word: f64
+          or: f64
+            call parse_float_word: f64?
+              local _1 t: &str
+            return: !
+              none: f32?
         return: !
           none: f32?
     return: !
@@ -32645,6 +32652,41 @@ body fn ascii_case -> String
                       local _3 c: char
     return: !
       local _2 out: String
+body fn parse_float_word -> f64?
+  param _0 t: &str
+  block
+    let _1 zero: f64
+      float 0: f64
+    if: void
+      binary ==: bool
+        local _0 t: &str
+        str "inf": &str
+      block
+        return: !
+          binary /: f64
+            float 1: f64
+            local _1 zero: f64
+    if: void
+      binary ==: bool
+        local _0 t: &str
+        str "-inf": &str
+      block
+        return: !
+          binary /: f64
+            unary -: f64
+              float 1: f64
+            local _1 zero: f64
+    if: void
+      binary ==: bool
+        local _0 t: &str
+        str "NaN": &str
+      block
+        return: !
+          binary /: f64
+            local _1 zero: f64
+            local _1 zero: f64
+    return: !
+      none: f64?
 body fn is_decimal_number -> bool
   param _0 t: &str
   block
