@@ -239,6 +239,11 @@ tests/run/formatting
 tests/run/generic_arrays
   src/main.dz:80:22 String  heap: stored in `m` on every pass of a loop
   src/main.dz:80:72 String  heap: stored in `m` on every pass of a loop
+tests/run/handle_null_through_reference
+  src/main.dz:55:28 node  heap: assigned to `root.children[…]`, which is not a local of this body nor a field of one
+  src/main.dz:61:18 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:61:27 Node{…}  heap: passed to `Rc<Node>`
+  src/main.dz:61:39 String  heap: passed to `Rc<Node>`
 tests/run/handle_upcast
   src/main.dz:74:13 Rc<Button>  heap: a `Weak` can outlive the scope
   src/main.dz:77:16 Rc<UiElement>  heap: a `Weak` can outlive the scope
@@ -876,4 +881,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-286 programs, 42 importing C++ or fetching with git left out
+287 programs, 42 importing C++ or fetching with git left out

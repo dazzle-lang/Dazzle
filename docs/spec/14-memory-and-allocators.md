@@ -714,7 +714,8 @@ how an asset owner unloads something others still refer to.
 
 **Its value is reached as a pointer's is**, and never with a bare `.`: `h == null` and
 `h != null` test it, `h or …` gives a reference to the value (§9.4), and `if let` binds it
-with `v`, `&v` or `&mut v`. `&mut` needs the handle itself in a writable place.
+with `v`, `&v` or `&mut v`. `&mut` needs the handle itself in a writable place. All of them work
+through a reference to the handle too: `children[i] == null` on a `List<Box<Node>>` (D-0181).
 
 ```dz
 if let &mut t = sprite.texture { t.width = 64 } else { use_placeholder() }

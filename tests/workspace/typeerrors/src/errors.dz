@@ -2901,3 +2901,8 @@ fn field_loops<T>(x: &T, other: &TwoFields) -> i32 {
 fn calls_a_reference_to_a_number(n: &i32) {
     n(1) // DZ0503
 }
+
+// D-0181: `null` has no order, through a reference or not.
+fn orders_a_handle_with_null(b: &Box<i32>) -> bool {
+    return b < null // DZ0514
+}

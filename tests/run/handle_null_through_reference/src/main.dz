@@ -1,0 +1,72 @@
+// `== null` and `!= null` ask a handle reached through a reference what they ask the handle
+// itself (spec §14.5, D-0181).
+
+struct Node {
+    pub name:     String
+    pub children: List<Box<Node>> = List<Box<Node>>()
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn node(name: &str) -> Box<Node> {
+    return Box(Node{ name: String(name) })
+}
+
+fn count(n: &Node) -> i32 {
+    let mut found = 0
+    for i in 0..n.children.len() {
+        if n.children[i] == null {
+            continue
+        }
+        found += 1 + count(&(n.children[i] or unreachable))
+    }
+    return found
+}
+
+fn empty(b: &Box<Node>) -> bool {
+    return b == null
+}
+
+fn empty_mut(b: &mut Box<Node>) -> bool {
+    return null == b
+}
+
+fn main() {
+    let mut root = Node{ name: String("root") }
+    root.children.push(node("a"))
+    root.children.push(null)
+    root.children.push(node("b"))
+    println!("{} {}", root.children[0] == null, root.children[1] == null)
+    println!("{} {}", null != root.children[0], root.children[1] != null)
+    println!("count {}", count(&root))
+    println!("parameter {} {}", empty(&root.children[0]), empty_mut(&mut root.children[1]))
+
+    for &c in root.children {
+        println!("for {}", c == null)
+    }
+    if let &c = root.children.get(1) {
+        println!("lookup {}", c == null)
+    }
+    if root.children[1] == null {
+        root.children[1] = node("c")
+    }
+    println!("count {}", count(&root))
+    root.children[0] = null
+    println!("count {}", count(&root))
+
+    let shared = Rc<Node>(Node{ name: String("shared") })
+    let mut kept = List<Rc<Node>>()
+    let mut seen = List<Weak<Node>>()
+    kept.push(shared.clone())
+    seen.push(Weak(&shared))
+    println!("rc {} weak {}", kept[0] == null, seen[0] == null)
+    kept.clear()
+    println!("weak {}", seen[0] == null)
+    let mut last = shared
+    last = null
+    println!("gone {} {}", last == null, seen[0] == null)
+}

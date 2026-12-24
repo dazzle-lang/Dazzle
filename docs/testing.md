@@ -208,6 +208,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/enum_defaults` | " | an enum starts as its variant that is 0, a `#[flags]` one as no flag and a C header's as C zeroes it (D-0192); one with no 0 is `tests/errors/enum_with_no_default*.dz`, and what a constructor may not read yet `constructor_reads_an_ungiven_field.dz` |
 | `tests/run/rounding` | " | `floor`, `ceil`, `round` and `trunc` of both float types, large, negative and NaN (T-0924) |
 | `tests/run/fn_through_reference` | " | a function value called through a reference (§5.4, D-0182): a list's element, a map's value, what a `for` and an `if let` refer to, a parameter, a fallible one, and one that takes or gives a value with a `drop` |
+| `tests/run/handle_null_through_reference` | " | `== null` and `!= null` on a `Box`, an `Rc` and a `Weak` reached through a reference (§14.5, D-0181): an element, a parameter, a `for`'s and an `if let`'s binding, and an element set to `null` or replaced after |
 | `tests/run/optional_asked` | " | `== none` and `!= none` take nothing out (§9.4, T-0816): a local, a field, an element and a tuple's part asked twice and then used, and every drop |
 | `tests/errors/holds_itself_*` | `dz_driver/tests/errors.rs` | a type that holds itself (§7.3, DZ0928, T-0818): through an optional, an array, a tuple, a union, another type, a generic and a base |
 | `tests/run/defaults_in_parts` | " | what a tuple, an array, a generic field and a payload hold at their default, by `let`, a field left out, `take` and `resize` (T-0798) |

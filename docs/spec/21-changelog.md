@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r372 | 2026-12-24 | **A handle is compared with `null` through a reference** (§14.5; D-0181, the user's call, T-1031): `children[i] == null` on a `List<Box<Node>>`. It was `DZ0514`. |
 | r371 | 2026-12-24 | **A function value is called through a reference** (§5.4; D-0182, the user's call, T-1030): `handlers[0](x)` on a `List<fn(i32)>`, `for &f in handlers { f(x) }`, `if let &f = m.get(&k) { f(x) }`. It was `DZ0503`, where an array's element and a field were called. |
 | r370 | 2026-12-24 | **A function that returns an element a `for` took out of an array it was given says so**, `fn first(v: [2]String) -> String in v@home`, as one that returns `v` or part of it always did (§6.7, T-1068). The compiler did not see that such an element was `v`'s: it refused the clause, took the function without one, and let an element kept behind a lock be freed under it. `DZ0421` gives the clause to write. |
 | r369 | 2026-12-24 | **The same float arithmetic gives the same bits everywhere** (§5.1, §16.5; D-0225, T-1080, the user's call): `a * b + c` rounds twice on every processor. clang made it one step, which rounds once, on ARM and wherever `DZ_CFLAGS` named a processor that can, so a run saved as a seed was another run there. `sin`, `exp` and the like are the system's still, and not promised. A program that wants the joined step asks: `DZ_CFLAGS="-ffp-contract=fast"`. |

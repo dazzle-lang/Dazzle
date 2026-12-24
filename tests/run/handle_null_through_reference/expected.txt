@@ -1,0 +1,18 @@
+false true
+true false
+count 2
+parameter false true
+for false
+for true
+for false
+lookup true
+count 3
+drop a
+count 2
+rc false weak false
+weak false
+drop shared
+gone true true
+drop root
+drop c
+drop b

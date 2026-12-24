@@ -33261,6 +33261,31 @@ body fn call_through_references -> i32
             local _3 n: i32
     return: !
       local _3 n: i32
+body fn null_through_references -> bool
+  param _0 xs: &mut List<Box<i32>>
+  param _1 one: &Rc<i32>
+  block
+    for _2 x
+      call-method Iterable::iter: SliceIter<Box<i32>>
+        local _0 xs: &mut List<Box<i32>>
+      block
+        if: void
+          unary !: bool
+            call-method Nullable::is_null: bool
+              local _2 x: &Box<i32>
+          block
+            return: !
+              call-method Nullable::is_null: bool
+                local _1 one: &Rc<i32>
+    return: !
+      binary ||: bool
+        call-method Nullable::is_null: bool
+          call-method IndexMut::index_mut: &mut Box<i32>
+            local _0 xs: &mut List<Box<i32>>
+            int 0: usize
+        unary !: bool
+          call-method Nullable::is_null: bool
+            local _1 one: &Rc<i32>
 body fn not_found !-> i32
   param _0 name: &String
   param _1 at: ^i32

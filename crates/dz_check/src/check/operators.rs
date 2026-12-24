@@ -39,16 +39,29 @@ impl Body<'_, '_> {
                     }
                     t => t.clone(),
                 };
+                // `children[i] == null`: the same question of a handle, asked of the one the
+                // reference refers to (§14.5, D-0181).
+                let null = |x: &Expr| matches!(x.kind, ExprKind::Null);
                 let (a, b) = if let Some(pair) = self.literal_on_left(lhs, rhs, None) {
                     pair
-                } else if needs_context(lhs) && !needs_context(rhs) {
+                } else if (needs_context(lhs) || null(lhs)) && !needs_context(rhs) {
                     let b = self.expr(rhs, None);
                     let b = self.read_operand(b, rhs);
+                    if null(lhs) {
+                        if let Some(test) = self.handle_is_null(op, &b, rhs, e) {
+                            return test;
+                        }
+                    }
                     let a = self.expr(lhs, Some(&for_none(lhs, &b.ty)));
                     (self.read_operand(a, lhs), b)
                 } else {
                     let a = self.expr(lhs, None);
                     let a = self.read_operand(a, lhs);
+                    if null(rhs) {
+                        if let Some(test) = self.handle_is_null(op, &a, lhs, e) {
+                            return test;
+                        }
+                    }
                     let b = self.expr(rhs, Some(&for_none(rhs, &a.ty)));
                     (a, self.read_operand(b, rhs))
                 };
@@ -195,22 +208,6 @@ impl Body<'_, '_> {
                          with `or` first (spec §9.4)",
                     );
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
-                }
-                // `h == null` on a handle asks the handle, which for a `Weak` also means
-                // "what it referred to is gone" (spec §14.5). Nothing else compares one with
-                // `null`; two handles compare only through `Eq`, like any struct.
-                let is_null = |x: &Expr| matches!(x.kind, ExprKind::Null);
-                if matches!(op, Eq | Ne) && (is_null(lhs) || is_null(rhs)) {
-                    let (handle, handle_ast) = if is_null(rhs) { (&a, lhs) } else { (&b, rhs) };
-                    let handle_ty = handle.ty.peeled_refs().clone();
-                    if let Some(r) = self.nullable(&handle_ty, handle_ast.span) {
-                        let test = self.nullable_call(&r, handle.id, &handle_ty, "is_null", span);
-                        if op == Eq {
-                            return test;
-                        }
-                        let kind = hir::ExprKind::Unary { op: UnaryOp::Not, operand: test.id };
-                        return self.mk(e, Ty::Bool, kind);
-                    }
                 }
                 // A user type is compared through `Eq` or `Ord`, not by the machine
                 // (spec §11.2). Without this the comparison would reach C++ and fail there
@@ -445,6 +442,30 @@ impl Body<'_, '_> {
             self.warn_self_compared(op, lhs, &a.ty, span);
         }
         self.mk(e, ty, hir::ExprKind::Binary { op, lhs: a.id, rhs: b.id })
+    }
+
+    /// `h == null` and `h != null` on a handle, or on a reference to one, ask the handle, which
+    /// for a `Weak` also means "what it referred to is gone" (spec §14.5). Nothing else compares
+    /// one with `null`; two handles compare only through `Eq`, like any struct. `None` where the
+    /// operator is another or `h` is no handle.
+    fn handle_is_null(
+        &mut self,
+        op: BinaryOp,
+        handle: &Checked,
+        ast: &Expr,
+        e: &Expr,
+    ) -> Option<Checked> {
+        if !matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            return None;
+        }
+        let handle_ty = self.subst(&handle.ty).peeled_refs().clone();
+        let r = self.nullable(&handle_ty, ast.span)?;
+        let test = self.nullable_call(&r, handle.id, &handle_ty, "is_null", e.span);
+        if op == BinaryOp::Eq {
+            return Some(test);
+        }
+        let kind = hir::ExprKind::Unary { op: UnaryOp::Not, operand: test.id };
+        Some(self.mk(e, Ty::Bool, kind))
     }
 
     /// Whether `a` and `b` read one place: a local, or a path of fields and dereferences

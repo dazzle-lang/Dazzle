@@ -3458,3 +3458,11 @@ error[DZ0503]: `&i32` is not callable
      │
 2902 │     n(1) // DZ0503
      │     ^ not a function
+
+error[DZ0514]: cannot compare `&Box<i32>` with `^mut {unknown}`
+     ┌─ typeerrors/src/errors.dz:2907:12
+     │
+2907 │     return b < null // DZ0514
+     │            ^^^^^^^^ operands have different types
+     │
+     = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
