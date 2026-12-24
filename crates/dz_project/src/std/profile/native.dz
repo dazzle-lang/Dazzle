@@ -34,4 +34,12 @@ const PROFILE_DROPS: u32 = 4
     extern fn profile_row_name(table: u32, id: usize) -> const &str
 
     extern fn profile_row_file(table: u32, id: usize) -> const &str
+
+    /// How many lines the log has had, which are numbered from 0.
+    extern fn profile_log_lines() -> u64
+
+    /// Line `number`, if it is still kept: five numbers, and its text, of at most 4096 bytes.
+    extern fn profile_log_line(number: u64, out: ^mut i64, text: ^mut u8) -> bool
+
+    extern fn profile_log_file(number: u64) -> const &str
 }

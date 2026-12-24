@@ -513,7 +513,9 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
 - **What the program reads while it runs.** `Profile::now()` is what the program has done and
   holds: `time`, `heap_allocations`, `heap_bytes`, `region_allocations`, `region_bytes`,
   `held` and `most_held`. The difference of two is what was done between them, but for
-  `most_held`, which is the later one's. `Profile::zone("physics")` times what its thread does
+  `most_held`, which is the later one's. `Profile::log(100)` is the log's last hundred lines
+  (§12.9), the oldest first, each with its time, thread, level, text and place; the last 8192 are
+  kept, or 4 MiB of text. `Profile::zone("physics")` times what its thread does
   until what it returns is dropped, a row of its own in the report, by name, whichever thread
   and wherever in the program. `Profile::tables()` has the report's tables as they are now, as
   lists: `functions`, `lines`, `regions`, `zones` and `drops`, each with what took the most

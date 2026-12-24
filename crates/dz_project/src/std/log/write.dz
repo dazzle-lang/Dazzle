@@ -1,0 +1,14 @@
+/// Give the log a line (spec §12.9): what `log_info!` and the others call with nothing to fill in.
+extern fn log_write(level: LogLevel, text: &str, at: SourceLocation)
+
+/// Text added to a line too long for the formatter's buffer, `kept`, which is null at first; what
+/// is kept now. The memory is the runtime's own, so `#[no_heap]` code may log.
+extern fn log_keep(kept: ^mut u8, text: &str) -> ^mut u8 in kept
+
+/// Give the log a line so kept, and let its memory go.
+extern fn log_write_kept(level: LogLevel, kept: ^mut u8, at: SourceLocation)
+
+/// Give the log the line `f` holds, `Formatter::line()`'s.
+fn log_line(level: LogLevel, f: &mut Formatter, at: SourceLocation) {
+    f.end_line(level, at)
+}

@@ -79,8 +79,9 @@ A function's result is never its last line: it is `return`ed. A block used as a 
 give its last expression, as the `if` that makes `parity` does, and an `or { … }` block.
 
 A `!` after a name marks a macro, code written for you where it is called: `println!`,
-`print!`, `eprintln!`, `eprint!`, `format!`, `panic!`. `assert(…)`, `error(…)` and
-`sizeof(T)` are the compiler's own functions and take no `!`.
+`print!`, `eprintln!`, `eprint!`, `format!`, `panic!`, and the log's `log_debug!`,
+`log_info!`, `log_warn!`, `log_error!`, which `dz run --log debug` picks from. `assert(…)`,
+`error(…)` and `sizeof(T)` are the compiler's own functions and take no `!`.
 
 ## Structs and methods
 

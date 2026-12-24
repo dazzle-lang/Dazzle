@@ -466,7 +466,7 @@ The forms are told apart by their first tokens, so the parser never has to guess
 **The intrinsics' names are reserved, and so is `error`**, which `#error` (§12.6) uses. A
 macro may not be called `file`, `line`, `column`, `function`, `module`, `location`,
 `expr_text`, `placement`, `load`, `load_bytes`, `print`, `println`, `eprint`, `eprintln`,
-`panic`, `format` or `error` (DZ0607).
+`log_debug`, `log_info`, `log_warn`, `log_error`, `panic`, `format` or `error` (DZ0607).
 
 **Every attribute is one the language defines, written where it applies.** (D-0060)
 
@@ -518,8 +518,8 @@ that say so (DZ0316), rather than being accepted and doing nothing: `#[align(n)]
 ## 12.9 Format strings
 
 Formatting is neither string interpolation nor varargs: it is a set of macros the compiler
-checks. **`print!`, `println!`, `eprint!`, `eprintln!`, `format!` and `panic!` are the
-compiler's own macros** (§12.5, §12.7). Each takes a **string literal** as its format string,
+checks. **`print!`, `println!`, `eprint!`, `eprintln!`, `format!`, `panic!` and the log's four are
+the compiler's own macros** (§12.5, §12.7). Each takes a **string literal** as its format string,
 then the values it names, and the compiler parses the literal where it is written.
 
 | Macro | Writes the text |
@@ -528,6 +528,7 @@ then the values it names, and the compiler parses the literal where it is writte
 | `eprint!`, `eprintln!` | to standard error, the same way, for diagnostics that must not mix with a program's output |
 | `format!` | into a new `String` |
 | `panic!` | as the message the program aborts with (§9.8) |
+| `log_debug!`, `log_info!`, `log_warn!`, `log_error!` | to the program's log, with where it is written: the log, below |
 
 ```dz
 println!("player {} has {} hp", name, hp)
@@ -657,22 +658,64 @@ This is the formatting macros' doing, not an implementation of `Format` for poin
 parameter bounded by `Format` is not satisfied by a pointer.
 
 **A function of one's own that takes a format string is a macro** (§12.1). A format string
-is checked only where it is written in one of these. So a wrapper, such as a `log` with
-levels, hands its literal on to one of them, where it is checked against the arguments
-exactly as the caller wrote them:
+is checked only where it is written in one of these. So a wrapper hands its literal on to one
+of them, where it is checked against the arguments exactly as the caller wrote them:
 
 ```dz
-macro log -> stmt {
+macro say -> stmt {
     syntax Arg { $value: expr }
-    pattern { ( $level: literal , $fmt: literal $( , $args: [,]Arg )? ) }
+    pattern { ( $who: literal , $fmt: literal $( , $args: [,]Arg )? ) }
     expand {
-        print!("[{}] ", $level)
+        print!("{}: ", $who)
         println!($fmt #for a in $args { , $a.value })
     }
 }
 
-log!("warn", "hp is {} of {}", hp, max_hp)   // a missing argument is reported at this string
+say!("guard", "hp is {} of {}", hp, max_hp)   // a missing argument is reported at this string
 ```
+
+**The log** is what a program says of itself, by how much it matters: `log_debug!`,
+`log_info!`, `log_warn!` and `log_error!`, each a line, with no line break of its own.
+
+```dz
+log_info!("loaded {} levels", levels.len())
+log_warn!("no save to load")     // on standard error: warn: no save to load (src/main.dz:12:5)
+```
+
+- **`--log LEVEL` picks the least a build says**: `dz run --log debug`, and `build`, `test` and
+  the rest; `debug`, `info`, `warn` or `error`. Without it a build of any mode says `info` and
+  above. Each level is a flag of `std` (§12.10), `LOG_DEBUG` to `LOG_ERROR`, which `--log`
+  turns on.
+- **A call below the level is not in the program.** Its arguments are not evaluated, and
+  nothing of it is in the C. It is still checked, and what it would do to the values it is given
+  counts: one that moves a value has moved it at every level. So a program that builds at one
+  level builds at all of them.
+- **Where it was written is with it**: the invocation's own line, unless a `SourceLocation` is
+  passed as the last argument, after the format arguments, as to `panic!` (§9.8).
+- **`Log::set_sink` sends the log somewhere else**, to a game's own console: a function given each
+  line, its level and its place. It is called on the thread that logged, so by two at once when
+  two do, with one whole line each time, and one line of the log never mixes with another. A line
+  logged inside it goes to standard error, not back to it. `Log::stderr`, with the same
+  parameters, is what the log uses before it is told otherwise.
+
+  ```dz
+  static LINES: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+
+  fn to_console(level: LogLevel, text: &str, at: SourceLocation) {
+      LINES.lock().get_mut().push(format!("{}: {}", level, text))
+      Log::stderr(level, text, at)
+  }
+
+  fn main() {
+      Log::set_sink(to_console)
+      log_info!("ready")
+  }
+  ```
+- **A panic is the log's last line**, as `LogLevel::Panic`, above `error` (§9.8).
+- **It allocates nothing of the program's**, so a `#[no_heap]` function (§14.6) may log. A line of
+  more than 512 bytes is kept by the runtime, in memory of C's, until it has been written.
+- With the profiler on, the lines are kept too, and `Profile::log` reads them (§16.7).
+  (D-0199)
 
 **Nothing of the format string is left to parse when the program runs.** An invocation
 lowers to its arguments, evaluated and kept as a call's are, then for each placeholder the
@@ -737,7 +780,8 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
   dependency: `#if engine::PROFILE`. A package's flags are turned on by what depends on it
   (`engine = { path = "…", flags = ["PROFILE"] }`), or from the command line for one build:
   `dz run --flag CHEATS`, `--flag engine::PROFILE`. The standard library's `TRACK_MEMORY` is
-  `--track-memory` or `[build] track_memory = true`, and its `PROFILE` is `--profile`, which
+  `--track-memory` or `[build] track_memory = true`, its `LOG_DEBUG`, `LOG_INFO`, `LOG_WARN` and
+  `LOG_ERROR` are `--log`'s (§12.9), and its `PROFILE` is `--profile`, which
   also times the program (§16.7).
 - **The inactive branch is parsed, not checked.** It is formatted and shown by the editor,
   but never resolved or type-checked, so it may name what exists only on another platform or

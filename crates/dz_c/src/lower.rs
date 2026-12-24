@@ -1679,7 +1679,9 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     fn stmt_inner(&mut self, id: StmtId) {
         let s = self.body.stmt(id);
-        self.line_of(s.span);
+        if !self.never_runs(s) {
+            self.line_of(s.span);
+        }
         match &s.kind {
             StmtKind::Let { local, init } => self.let_stmt(*local, *init),
             StmtKind::LetTuple { locals, init } => {
@@ -7043,6 +7045,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let what = format!("a conversion from {from:?} to {to:?}");
                 self.unsupported(what)
             }
+        }
+    }
+
+    /// Whether a statement is an `if` known not to run, a log call below the build's level
+    /// (spec §12.9) being one: nothing of it is written, its line neither.
+    fn never_runs(&self, s: &hir::Stmt) -> bool {
+        let StmtKind::Expr(e) = s.kind else { return false };
+        match self.body.expr(e).kind {
+            ExprKind::If { cond, else_branch: None, .. } => self.folded_cond(cond) == Some(false),
+            _ => false,
         }
     }
 

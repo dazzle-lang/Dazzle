@@ -15,7 +15,7 @@ use dz_span::{FileId, SourceMap};
 
 pub mod cfg;
 pub mod load;
-pub use cfg::BuildOptions;
+pub use cfg::{BuildOptions, Log};
 
 /// How long each phase of one build took, in the order they ran: what `--timings` prints.
 ///

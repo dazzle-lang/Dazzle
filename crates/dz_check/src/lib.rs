@@ -3288,6 +3288,12 @@ impl<'a> Ctx<'a> {
         self.fold_int(e, self.module, self.file, 0)
     }
 
+    /// The value of the integer constant `sym`, folded where it is declared.
+    pub(crate) fn const_value(&self, sym: SymbolId) -> Option<i128> {
+        let (decl, module, file) = self.consts.get(&sym)?;
+        self.fold_int(&decl.value, *module, *file, 0)
+    }
+
     fn fold_int(&self, e: &Expr, module: ModuleId, file: FileId, depth: u32) -> Option<i128> {
         // Deep enough for any honest chain of constants; a cycle hits it and yields None.
         if depth > 64 {

@@ -1,0 +1,156 @@
+// The log (spec §12.9), sent to a function that prints each line to standard output.
+
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+impl Format for Point {
+    fn format(&self, f: &mut Formatter) {
+        // Its own line comes whole, before the one it is a part of.
+        log_debug!("a point is written")
+        f.write_str("(")
+        self.x.format(f)
+        f.write_str(", ")
+        self.y.format(f)
+        f.write_str(")")
+    }
+}
+
+static CALLS: Atomic<i32> = Atomic<i32>(0)
+
+static SEEN: Mutex<List<usize>> = Mutex<List<usize>>(List<usize>())
+
+fn to_stdout(level: LogLevel, text: &str, at: SourceLocation) {
+    if text.byte_len > 200 {
+        println!("{} of {} bytes, ending {}", level, text.byte_len, text_end(text))
+        return
+    }
+    println!("{} | {} | line {} in {}", level, text, at.line, at.function)
+}
+
+/// The last eight bytes of a text.
+fn text_end(text: &str) -> String {
+    let mut out = String()
+    let bytes = text as &[]u8
+    for i in bytes.len - 8..bytes.len {
+        out.push(char::from_u32(bytes[i] as u32) or '?')
+    }
+    return out
+}
+
+/// Only counts, from several threads at once.
+fn count(level: LogLevel, text: &str, at: SourceLocation) {
+    let _ = level
+    let _ = at
+    SEEN.lock().get_mut().push(text.byte_len)
+}
+
+fn counted(n: i32) -> i32 {
+    CALLS.add(1)
+    return n
+}
+
+/// A helper that names its caller's line, as `assert` does.
+fn note(what: &str, loc: SourceLocation = #location) {
+    log_warn!("noted {}", what, loc)
+    log_warn!("noted", loc)
+}
+
+fn generic<T: Format>(v: T) {
+    log_info!("generic {}", v)
+}
+
+/// Takes its argument, so logging it moves it: the same at every level.
+fn told(s: String) -> usize {
+    return s.byte_len()
+}
+
+fn with_one(f: view fn(i32)) {
+    f(1)
+}
+
+/// A line of any length may be logged where the heap may not be used.
+#[no_heap]
+fn draw(frame: i32) {
+    log_info!("frame {}", frame)
+    log_warn!("frame {:600}", frame)
+}
+
+fn worker(id: i32) {
+    for i in 0..200 {
+        log_info!("{} {:900}", id, i)
+        log_info!("short")
+    }
+}
+
+fn main() {
+    Log::set_sink(to_stdout)
+    log_info!("ready")
+    log_info!("{} and {}", 1, "two")
+    log_warn!("{:6}|{:06}|{:.2}|{:x}", 42, -7, 3.14159, 255)
+    log_error!("braces {{}} and \"quotes\"")
+    log_info!("at {}", Point{ x: 3, y: -4 })
+    log_info!("")
+
+    // Below the level this is built at: checked, and never evaluated.
+    log_debug!("never {}", counted(1))
+    log_debug!("never")
+    println!("calls {}", CALLS.load())
+    log_info!("once {}", counted(1))
+    println!("calls {}", CALLS.load())
+
+    note("this")
+    generic(true)
+    generic(7u8)
+
+    // One longer than a line's buffer is whole all the same, wherever it passes the end.
+    let long = "0123456789".repeat(60)
+    log_info!("{}|end", long)
+    log_info!("{}{:20}|end.", long, 5)
+    log_info!("{:700}|end!", 12)
+    log_info!("{:0700}", -12)
+    log_info!("{:700}|end?", "left")
+    for n in 505..515 {
+        let text = "x".repeat(n)
+        log_info!("{}é{}", text, 1234567)
+    }
+
+    let s = String("moved into a call")
+    log_info!("{} bytes", told(s))
+
+    draw(3)
+
+    // Where a statement may be: an arm, a closure, a `defer`.
+    defer log_info!("last")
+    switch CALLS.load() {
+        case 1 {
+            log_info!("an arm")
+        }
+        default {
+            log_info!("no arm")
+        }
+    }
+    let k = 5
+    with_one(fn(n) { log_info!("a closure {} {}", n, k) })
+
+    Log::set_sink(count)
+    let mut threads = List<Thread>()
+    for id in 0..4 {
+        threads.push(spawn(worker, id))
+    }
+    for &mut t in threads {
+        t.join()
+    }
+    let mut whole = 0
+    let mut short = 0
+    for &n in SEEN.lock().get() {
+        if n == 902 {
+            whole += 1
+        } else if n == 5 {
+            short += 1
+        }
+    }
+    println!("{} and {} whole lines", whole, short)
+    Log::set_sink(to_stdout)
+}

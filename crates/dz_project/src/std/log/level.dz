@@ -1,0 +1,13 @@
+// The least a build's log says, chosen by `--log` (spec §12.9): the compiler leaves out a call below it.
+
+#if LOG_DEBUG {
+    const LOG_LEVEL: u32 = 0
+} #else #if LOG_INFO {
+    const LOG_LEVEL: u32 = 1
+} #else #if LOG_WARN {
+    const LOG_LEVEL: u32 = 2
+} #else #if LOG_ERROR {
+    const LOG_LEVEL: u32 = 3
+} #else {
+    const LOG_LEVEL: u32 = 1
+}

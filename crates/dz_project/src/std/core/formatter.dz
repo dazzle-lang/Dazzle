@@ -19,11 +19,12 @@
 /// }
 /// ```
 pub struct Formatter {
+    /// Where text goes on -1; on 3, what the runtime keeps of a line longer than `m_buf`.
     m_out: ^mut String = null
     /// Which stream the text goes to — 0 standard output, 1 standard error — or -1 when it
-    /// goes into `m_out`, and 2 when it stays in `m_buf` as a panic's message. A formatter at
-    /// its default is that last one: it has no string, and writing through `m_out` was a
-    /// write through a null pointer from safe code (T-0950).
+    /// goes into `m_out`, 2 when it stays in `m_buf` as a panic's message, and 3 when it is a
+    /// line of the log. A formatter at its default is 2: it has no string, and writing through
+    /// `m_out` was a write through a null pointer from safe code (T-0950).
     m_stream: i32 = 2
     /// Text for the stream not written yet, so an invocation is one write rather than one
     /// per piece. It never ends inside a character.
@@ -76,8 +77,8 @@ pub struct Formatter {
         return Formatter::stream(1)
     }
 
-    /// A formatter on stream `which`: 0 standard output, 1 standard error, and 2 for the
-    /// one that keeps its text, `message()`.
+    /// A formatter on stream `which`: 0 standard output, 1 standard error, 2 for the one that
+    /// keeps its text, `message()`, and 3 for a line of the log, `line()`.
     fn stream(which: i32) -> Formatter {
         let mut f: Formatter
         f.m_stream = which
@@ -125,7 +126,7 @@ pub struct Formatter {
             self.flush()
         }
         if s.byte_len > 512 {
-            stream_write(m_stream, s)
+            self.send(s)
             return
         }
         let bytes = s as &[]u8
@@ -337,8 +338,18 @@ pub struct Formatter {
     /// Write out what a formatter on a stream holds. Dropping it does the same.
     pub fn flush(&mut self) {
         if m_used > 0 && m_stream != 2 {
-            stream_write(m_stream, unsafe { m_buf[0..m_used] as &str })
+            let n = m_used
             m_used = 0
+            self.send(unsafe { m_buf[0..n] as &str })
+        }
+    }
+
+    /// Text on its way out of a formatter on a stream, or into the log's line.
+    fn send(&mut self, text: &str) {
+        if m_stream == 3 {
+            m_out = unsafe { log_keep(m_out as ^mut u8, text) as ^mut String }
+        } else {
+            stream_write(m_stream, text)
         }
     }
 
@@ -352,6 +363,26 @@ pub struct Formatter {
     /// What a `message()` formatter holds.
     fn message_text(&self) -> &str in self.m_buf {
         return unsafe { m_buf[0..m_used] as &str }
+    }
+
+    /// A formatter for a line of the log (spec §12.9), which is given to the log whole by
+    /// `end_line`. One longer than the buffer is kept by the runtime meanwhile.
+    fn line() -> Formatter {
+        return Formatter::stream(3)
+    }
+
+    /// Give the log the line a `line()` formatter holds.
+    pub(module) fn end_line(&mut self, level: LogLevel, at: SourceLocation) {
+        if m_out == null {
+            log_write(level, unsafe { m_buf[0..m_used] as &str }, at)
+            m_used = 0
+            return
+        }
+        self.flush()
+        unsafe {
+            log_write_kept(level, m_out as ^mut u8, at)
+        }
+        m_out = null
     }
 
     /// As much of `s` as still fits in the buffer, cut where a character begins.

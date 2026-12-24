@@ -115,6 +115,8 @@ and build flags, which `#if` reads (spec §12.10):
     --track-memory              record every allocation; report leaks and bad frees
     --profile                   time every function; the report is written at exit,
                                 to build/profile/ (`dz profile` reads it again)
+    --log LEVEL                 the least the program's log says: `debug`, `info` (without
+                                this), `warn` or `error`. A call below it is not built
 
 `check`, `c`, `build` and `run` take a target, the machine the program is for,
 which `#if` reads too: `OS_WEB` and `POINTER_32` for the web. Without one, the
@@ -883,6 +885,14 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             "--shipping" => mode = Some(Optimize::Shipping),
             "--track-memory" => build_flags.track_memory = true,
             "--profile" => build_flags.profile = true,
+            "--log" => match log_level(rest.next().map(String::as_str)) {
+                Ok(l) => build_flags.log = Some(l),
+                Err(code) => return code,
+            },
+            other if other.starts_with("--log=") => match log_level(Some(&other[6..])) {
+                Ok(l) => build_flags.log = Some(l),
+                Err(code) => return code,
+            },
             "--no-line-directives" => line_directives = false,
             "--format=json" => json = true,
             "--format=human" => json = false,
@@ -1250,6 +1260,10 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--shipping" => out.options.optimize = Some(Optimize::Shipping),
             "--track-memory" => out.options.track_memory = true,
             "--profile" => out.options.profile = true,
+            "--log" => out.options.log = Some(log_level(rest.next().map(String::as_str))?),
+            other if other.starts_with("--log=") => {
+                out.options.log = Some(log_level(Some(&other[6..]))?)
+            }
             "--flag" => match rest.next() {
                 Some(f) => out.options.flags.push(f.clone()),
                 None => {
@@ -1287,6 +1301,18 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         }
     }
     Ok(out)
+}
+
+/// `--log`'s value (spec §12.9).
+fn log_level(name: Option<&str>) -> Result<dz_driver::Log, ExitCode> {
+    name.and_then(dz_driver::Log::named).ok_or_else(|| {
+        match name {
+            Some(n) => eprintln!("error: `{n}` is no level of the log"),
+            None => eprintln!("error: `--log` needs a level"),
+        }
+        eprintln!("  = help: `--log` takes `debug`, `info`, `warn` or `error` (spec §12.9)");
+        ExitCode::FAILURE
+    })
 }
 
 /// `--target`'s value: `web`, or the host's own name (spec §12.10, D-0157).

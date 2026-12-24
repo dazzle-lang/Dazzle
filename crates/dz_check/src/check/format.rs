@@ -22,6 +22,10 @@ enum FormatWrite {
     Address,
 }
 
+/// The log's levels (spec §12.9), each a macro and the number of its variant of `std`'s
+/// `LogLevel`.
+const LOG_MACROS: [&str; 4] = ["log_debug", "log_info", "log_warn", "log_error"];
+
 impl Body<'_, '_> {
     /// `println!("…", args)` and the rest of the formatting macros (spec §12.9).
     ///
@@ -77,9 +81,12 @@ impl Body<'_, '_> {
         let mut value_args = &positional[1..];
         // `panic!("…", args…, loc)`: a final `SourceLocation` is where the panic reports it
         // happened, not something to write — which is how `assert` names its caller's line
-        // (spec §9.8, §12.7). It cannot be mistaken for a value, since it has no `Format`.
+        // (spec §9.8, §12.7). It cannot be mistaken for a value, since it has no `Format`. The
+        // log's place is given the same way.
         let mut loc = None;
-        if which == "panic" && values.last().is_some_and(|v| is_source_location(&v.ty)) {
+        let log = LOG_MACROS.iter().position(|m| *m == which);
+        let placed = which == "panic" || log.is_some();
+        if placed && values.last().is_some_and(|v| is_source_location(&v.ty)) {
             loc = values.last().map(|v| v.id);
             values = &values[..values.len() - 1];
             value_args = &value_args[..value_args.len() - 1];
@@ -121,6 +128,13 @@ impl Body<'_, '_> {
             let text = self.hir.expr(fmt.span, Ty::Str, hir::ExprKind::Str(piece(0, raw.len())));
             let args = std::iter::once(text.id).chain(loc).collect();
             return self.mk(e, Ty::Never, hir::ExprKind::Builtin { name: "panic".into(), args });
+        }
+
+        // Text alone, given to the log as it is.
+        if let (Some(level), true) = (log, values.is_empty()) {
+            let text = self.hir.expr(fmt.span, Ty::Str, hir::ExprKind::Str(piece(0, raw.len())));
+            let call = self.log_call(level, "log_write", text.id, loc, span);
+            return self.logged(e, level, call);
         }
 
         // The text around the placeholders, split here; `println!`'s line break joins the
@@ -211,7 +225,7 @@ impl Body<'_, '_> {
             bound.push((self.hir.expr(*at, r.clone(), kind).id, r));
         }
         // What the invocation is given besides the values is evaluated with them, in the
-        // order it is written: `panic!`'s location, last of all.
+        // order it is written: `panic!`'s location, or the log's, last of all.
         let extra_from = bound.len();
         if let Some(l) = loc {
             bound.push((l, Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation)));
@@ -347,6 +361,10 @@ impl Body<'_, '_> {
             None if which == "panic" => {
                 hir::ExprKind::Call { callee: assoc("message"), args: Vec::new() }
             }
+            // The log is given a line whole, so two threads' never mix.
+            None if log.is_some() => {
+                hir::ExprKind::Call { callee: assoc("line"), args: Vec::new() }
+            }
             None => {
                 let which = self.hir.expr(span, Ty::Int(IntTy::I32), hir::ExprKind::Int(stream));
                 hir::ExprKind::Call { callee: assoc("stream"), args: vec![which.id] }
@@ -438,9 +456,26 @@ impl Body<'_, '_> {
                 stmts.push(self.hir.stmt(span, hir::StmtKind::Expr(panic.id)));
                 self.hir.block(span, stmts)
             }
-            None => self.hir.block(span, stmts),
+            None => {
+                if let Some(level) = log {
+                    let place = self.hir.expr(span, fmt_ty.clone(), hir::ExprKind::Local(f)).id;
+                    let kind = hir::ExprKind::Ref { mutable: true, place, temporary: false };
+                    let line = self.hir.expr(span, Ty::reference(true, fmt_ty), kind).id;
+                    let loc = loc_param.map(|p| {
+                        let ty = self.hir_local_ty(p);
+                        self.hir.expr(span, ty, hir::ExprKind::Local(p)).id
+                    });
+                    let call = self.log_call(level, "log_line", line, loc, span);
+                    stmts.push(self.hir.stmt(span, hir::StmtKind::Expr(call)));
+                }
+                self.hir.block(span, stmts)
+            }
         };
         let formatted = hir::ExprKind::Formatted { args, params, body };
+        if let Some(level) = log {
+            let formatted = self.hir.expr(span, Ty::Void, formatted).id;
+            return self.logged(e, level, formatted);
+        }
         if which != "panic" {
             return self.mk(e, result, formatted);
         }
@@ -449,6 +484,48 @@ impl Body<'_, '_> {
         let stmt = self.hir.stmt(span, hir::StmtKind::Expr(formatted));
         let block = self.hir.block(span, vec![stmt]);
         self.mk(e, Ty::Never, hir::ExprKind::Block(block))
+    }
+
+    /// `std`'s `name(level, line, loc)`, which gives the log a line: `loc` when the invocation
+    /// was given one, else where it is written (spec §12.9).
+    fn log_call(
+        &mut self,
+        level: usize,
+        name: &str,
+        line: hir::ExprId,
+        loc: Option<hir::ExprId>,
+        span: Span,
+    ) -> hir::ExprId {
+        let found = (
+            self.cx.prelude_decl(name, SymbolKind::Fn),
+            self.cx.prelude_decl("LogLevel", SymbolKind::Enum),
+        );
+        let (Some(sym), Some(owner)) = found else {
+            return self.hir.expr(span, Ty::Void, hir::ExprKind::Error).id;
+        };
+        let variant = hir::ExprKind::EnumVariant { owner, index: level };
+        let level = self.hir.expr(span, Ty::plain(owner), variant).id;
+        let loc = loc.unwrap_or_else(|| {
+            let here = hir::ExprKind::Intrinsic { name: "location".into(), args: Vec::new() };
+            self.hir.expr(span, Ty::Builtin(dz_hir::ty::BuiltinTy::SourceLocation), here).id
+        });
+        let callee = hir::Callee::Fn { sym, type_args: Vec::new() };
+        let args = vec![level, line, loc];
+        self.hir.expr(span, Ty::Void, hir::ExprKind::Call { callee, args }).id
+    }
+
+    /// `call`, made only in a build whose log says `level`: under an `if` whose answer is known
+    /// here, from `std`'s `LOG_LEVEL`. So the arguments are checked, and what they do to the
+    /// program's values is the same, in every build, and a call that is not made leaves nothing
+    /// in the C (spec §12.9).
+    fn logged(&mut self, e: &Expr, level: usize, call: hir::ExprId) -> Checked {
+        let least = self.cx.prelude_decl("LOG_LEVEL", SymbolKind::Const);
+        let least = least.and_then(|sym| self.cx.const_value(sym));
+        let said = least.is_none_or(|least| level as i128 >= least);
+        let cond = self.hir.expr(e.span, Ty::Bool, hir::ExprKind::Bool(said)).id;
+        let stmt = self.hir.stmt(e.span, hir::StmtKind::Expr(call));
+        let then = self.hir.block(e.span, vec![stmt]);
+        self.mk(e, Ty::Void, hir::ExprKind::If { cond, then, else_branch: None })
     }
 
     /// The type of a local this body has made.

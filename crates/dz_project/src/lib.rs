@@ -2379,13 +2379,23 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/profile/profile_drops.dz", include_str!("std/profile/profile_drops.dz")),
     ("<std>/profile/profile_function.dz", include_str!("std/profile/profile_function.dz")),
     ("<std>/profile/profile_line.dz", include_str!("std/profile/profile_line.dz")),
+    ("<std>/profile/profile_log_line.dz", include_str!("std/profile/profile_log_line.dz")),
     ("<std>/profile/profile_region.dz", include_str!("std/profile/profile_region.dz")),
     ("<std>/profile/profile_tables.dz", include_str!("std/profile/profile_tables.dz")),
     ("<std>/profile/profile_zone.dz", include_str!("std/profile/profile_zone.dz")),
     ("<std>/profile/profile_zone_row.dz", include_str!("std/profile/profile_zone_row.dz")),
+    ("<std>/log/level.dz", include_str!("std/log/level.dz")),
+    ("<std>/log/log.dz", include_str!("std/log/log.dz")),
+    ("<std>/log/log_level.dz", include_str!("std/log/log_level.dz")),
+    ("<std>/log/write.dz", include_str!("std/log/write.dz")),
     ("<std>/time/native.dz", include_str!("std/time/native.dz")),
     ("<std>/time/time.dz", include_str!("std/time/time.dz")),
 ];
+
+/// One of `std`'s flags for the least level its log says (spec §12.9).
+fn log_flag(name: &str, doc: &str) -> FlagDecl {
+    FlagDecl { name: name.to_owned(), span: Span::DUMMY, default: false, doc: Some(doc.to_owned()) }
+}
 
 /// The text of the standard-library file shown at `pseudo`, if it is one.
 pub fn std_source(pseudo: &Path) -> Option<&'static str> {
@@ -2609,6 +2619,11 @@ impl<'a> Loader<'a> {
                     default: false,
                     doc: Some("time every function and write a report at exit".to_owned()),
                 },
+                // One of them is on, `--log`'s or `LOG_INFO` (T-0513): the least the log says.
+                log_flag("LOG_DEBUG", "the log says everything, `log_debug!` too"),
+                log_flag("LOG_INFO", "the log says `log_info!` and above, as with no `--log`"),
+                log_flag("LOG_WARN", "the log says `log_warn!` and `log_error!`"),
+                log_flag("LOG_ERROR", "the log says `log_error!` alone"),
             ],
             build: BuildConfig::default(),
             // Its recipe: a system header and nothing to compile, since every C++ compiler

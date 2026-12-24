@@ -1,0 +1,35 @@
+info | ready | line 89 in main
+info | 1 and two | line 90 in main
+warn |     42|-00007|3.14|ff | line 91 in main
+error | braces {} and "quotes" | line 92 in main
+info | at (3, -4) | line 93 in main
+info |  | line 94 in main
+calls 0
+info | once 1 | line 100 in main
+calls 1
+warn | noted this | line 103 in main
+warn | noted | line 103 in main
+info | generic true | line 61 in generic
+info | generic 7 | line 61 in generic
+info of 604 bytes, ending 6789|end
+info of 625 bytes, ending   5|end.
+info of 705 bytes, ending  12|end!
+info of 700 bytes, ending 00000012
+info of 705 bytes, ending    |end?
+info of 514 bytes, ending ©1234567
+info of 515 bytes, ending ©1234567
+info of 516 bytes, ending ©1234567
+info of 517 bytes, ending ©1234567
+info of 518 bytes, ending ©1234567
+info of 519 bytes, ending ©1234567
+info of 520 bytes, ending ©1234567
+info of 521 bytes, ending ©1234567
+info of 522 bytes, ending ©1234567
+info of 523 bytes, ending ©1234567
+info | 17 bytes | line 120 in main
+info | frame 3 | line 76 in draw
+warn of 606 bytes, ending        3
+info | an arm | line 128 in main
+info | a closure 1 5 | line 135 in 
+800 and 800 whole lines
+info | last | line 125 in main

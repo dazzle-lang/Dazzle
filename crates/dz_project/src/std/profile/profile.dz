@@ -61,6 +61,41 @@ pub struct Profile {
     pub fn tables() -> ProfileTables {
         return ProfileTables::read()
     }
+
+    /// The log's latest lines (spec §12.9), the oldest of them first: at most `most`, and as many
+    /// as are kept, the last 8192 or 4 MiB of text. Empty in a build without `--profile`.
+    /// @param most how many to give at most
+    pub fn log(most: usize) -> List<ProfileLogLine> {
+        let mut out = List<ProfileLogLine>()
+        #if PROFILE {
+            let end = profile_log_lines()
+            let start = if end > most as u64 {
+                end - most as u64
+            } else {
+                0
+            }
+            let mut n: [5]i64
+            let mut text: [4096]u8
+            for number in start..end {
+                if !profile_log_line(number, &mut n[0], &mut text[0]) {
+                    continue
+                }
+                out.push(ProfileLogLine{
+                    time: Duration::from_nanos(n[0] as u64),
+                    thread: n[1] as u32,
+                    level: LogLevel::from_value(n[2]) or LogLevel::Panic,
+                    text: String(unsafe {
+                        text[0..n[4] as usize] as &str
+                    }),
+                    file: profile_log_file(number),
+                    line: n[3] as u32,
+                })
+            }
+        } #else {
+            let _ = most
+        }
+        return out
+    }
 }
 
 impl Sub for Profile {

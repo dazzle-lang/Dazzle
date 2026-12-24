@@ -391,6 +391,14 @@ stack: each function running on the thread, innermost first, with the line it ha
 It formats as `println!` does (§12.9), but without allocating, since the allocators panic too;
 so a message longer than a few hundred bytes is cut.
 
+**A panic is the last line of the program's log** (§12.9), as `LogLevel::Panic`, above `error`. It is
+written to standard error first, whatever the log's sink is; then a sink of the program's own is
+given its text, the message and the stack under it, and its place; then the profile's report is
+written (§16.7), and the program ends. A sink that keeps lines to write later writes them out then.
+Whatever it does, the program ends: if it panics itself, or waits more than a second for a lock the
+panicking code held. A stack overflow, below, is told to standard error alone: there is no stack
+left to run a sink on.
+
 The location is the `panic!`'s own line, unless a `SourceLocation` is passed as the **last
 argument**, after the format arguments: `panic!("missing {}", what, loc)`. That is how a
 helper reports its caller's line: it takes `loc: SourceLocation = #location` (§12.7) and hands

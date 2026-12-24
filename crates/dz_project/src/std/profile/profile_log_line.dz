@@ -1,0 +1,12 @@
+/// A line of the log, in `Profile::log` (spec §16.7).
+pub struct ProfileLogLine {
+    /// Since the program started.
+    pub time: Duration = Duration{}
+    /// The thread that wrote it, by number: `main`'s is 1, and 0 is one a C library started.
+    pub thread: u32 = 0
+    pub level:  LogLevel = LogLevel::Debug
+    /// Its first 4096 bytes.
+    pub text: String = String()
+    pub file: const &str = ""
+    pub line: u32 = 0
+}

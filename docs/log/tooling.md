@@ -4928,3 +4928,20 @@ is not a thousand timings longer.
 A generic's instances, each with a site of its own, were rows of their own in the program and
 added up by `dz` afterwards. A site that says what another says now has its number, so they are
 one row everywhere, and a recursion through two instances counts its total once.
+
+## The log (T-0513, M14, r382; 2026-12-24)
+
+`log_debug!` and its three neighbours, `--log`, `Log::set_sink`, and `panic!` through the log
+(D-0199).
+
+**A call below the level** is an `if` on `false`, not a call left out by the checker: the rules on
+moves and borrows then see it, so no level builds what another refuses. The C backend already wrote
+only the live side of such an `if`.
+
+**The runtime calls the sink**, not `std`, since a panic is the runtime's and may start in C++. It
+writes to standard error first, so a sink that hangs, panics or loses the line loses nothing. A sink
+that takes a lock is the ordinary one, and the panicking code may hold that lock: a mutex asked for
+by the thread that is telling of its panic is tried for a second and then given up. The check costs
+the Windows lock one relaxed load, and the others nothing until a lock is contended.
+
+**The lines a profile keeps** are a ring of 8192, for the program to read and for the trace.

@@ -673,9 +673,7 @@ typedef BOOL (WINAPI* PINIT_ONCE_FN)(PINIT_ONCE, PVOID, PVOID*);
 __declspec(dllimport) BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE, PINIT_ONCE_FN, PVOID, LPVOID*);
 __declspec(dllimport) void WINAPI AcquireSRWLockExclusive(PSRWLOCK);
 __declspec(dllimport) void WINAPI ReleaseSRWLockExclusive(PSRWLOCK);
-#if DZ_PROFILE
 __declspec(dllimport) BOOLEAN WINAPI TryAcquireSRWLockExclusive(PSRWLOCK);
-#endif
 __declspec(dllimport) BOOL WINAPI SleepConditionVariableSRW(PCONDITION_VARIABLE, PSRWLOCK, DWORD, ULONG);
 __declspec(dllimport) void WINAPI WakeConditionVariable(PCONDITION_VARIABLE);
 __declspec(dllimport) void WINAPI WakeAllConditionVariable(PCONDITION_VARIABLE);
@@ -714,14 +712,30 @@ static dz_str* g_args;
 
 _Thread_local dz_trace_frame* dz_trace_top;
 
-/* What a panic says, written to the error stream and kept, for a Windows program of no
-   console (`console = false`, T-0538), which has no stream to write it to when it was started
-   by a double click: it is shown in a message box as the program ends, and given to a
-   debugger. The first panic is the one kept: the program ends with it. */
-#if defined(_WIN32)
-static char dz_panic_said[2048];
+/* What a panic says, written to the error stream and kept: for the program's log (spec §12.9),
+   and for a Windows program of no console (`console = false`, T-0538), which has no stream to
+   write it to when it was started by a double click: it is shown in a message box as the
+   program ends, and given to a debugger. The first panic is the one kept: the program ends with
+   it. */
+static char dz_panic_said[4096];
 static size_t dz_panic_said_len;
-#endif
+/* Its place, and which of the bytes said are that place's line, which the log is given apart. */
+static dz_SourceLocation dz_panic_where = {"", "", 0, 0};
+static size_t dz_panic_where_from;
+static size_t dz_panic_where_to;
+
+/* Whether this thread is the first to have panicked, whose panic the program ends with. */
+static _Atomic int dz_panicked;
+static _Thread_local bool dz_panicking;
+static bool dz_panic_first(void) {
+    if (!dz_panicking) {
+        dz_panicking = atomic_exchange(&dz_panicked, 1) == 0;
+    }
+    return dz_panicking;
+}
+/* The log is being told of the panic, and once it has been, the program is only ending. */
+static _Atomic int dz_panic_telling;
+static _Atomic int dz_panic_ending;
 
 /* MinGW's GCC takes `printf` to mean the old msvcrt's format, which has no `%zu` and warns of
    every one; its C library prints them, and declares its own `fprintf` as `gnu_printf`.
@@ -736,9 +750,8 @@ static void dz_say(const char* format, ...) {
     va_start(args, format);
     vfprintf(stderr, format, args);
     va_end(args);
-#if defined(_WIN32)
     const size_t room = sizeof dz_panic_said - dz_panic_said_len;
-    if (room > 1) {
+    if (dz_panic_first() && room > 1) {
         va_start(args, format);
         const int n = vsnprintf(dz_panic_said + dz_panic_said_len, room, format, args);
         va_end(args);
@@ -746,7 +759,6 @@ static void dz_say(const char* format, ...) {
             dz_panic_said_len += (size_t)n < room ? (size_t)n : room - 1;
         }
     }
-#endif
 }
 
 /* A panic's text where it can be seen: to a debugger always, and in a message box when the
@@ -803,12 +815,131 @@ static void dz_write_trace(void) {
     }
 }
 
-// How a panic ends the program: with the stack a debug build keeps (T-0577), and the
-// profile's report written first, when there is one (T-0510), so the run that crashed is the
-// one an agent can read.
-static DZ_NORETURN void dz_abort(void) {
-    dz_write_trace();
-    fflush(stderr);
+/* The log (spec §12.9, T-0513): where its lines go, the program's own function or, while there
+   is none, standard error. A `uintptr_t`, since C's atomics of a function pointer are more than
+   TinyCC has. */
+typedef void (*dz_log_sink)(uint32_t level, dz_str text, dz_loc where);
+static _Atomic uintptr_t dz_log_to;
+/* This thread is in the program's function, whose own lines would come back to it for ever, or
+   wait for a lock it holds: they go to standard error. */
+static _Thread_local bool dz_log_inside;
+/* `std`'s `LogLevel::Panic`. */
+enum { DZ_LOG_PANIC = 4 };
+static void dz_write_stream(int32_t which, const char* p, size_t n);
+uint64_t dz_native_monotonic_nanos(void);
+void dz_native_sleep_nanos(uint64_t nanos);
+#if DZ_PROFILE
+static void dz_prof_log(uint32_t level, dz_str text, dz_loc where);
+#endif
+
+/* `warn: no save to load (src/main.dz:12:5)`, in one write, so two threads' lines never mix. */
+void dz_native_log_stderr(uint32_t level, dz_str text, dz_loc where) {
+    static const char* const names[] = {"debug", "info", "warn", "error", "panic"};
+    if (level == DZ_LOG_PANIC && dz_panicking && atomic_load(&dz_panic_telling) != 0) {
+        return; /* it is there already, with its stack */
+    }
+    const char* name = names[level <= DZ_LOG_PANIC ? level : DZ_LOG_PANIC];
+    const size_t name_len = strlen(name);
+    const size_t file_len = where->file != NULL ? strlen(where->file) : 0;
+    /* `: `, ` (`, two `:`, the two numbers, `)`, the line break and the zero. */
+    const size_t room = name_len + text.len + file_len + 40;
+    char small[1024];
+    char* line = room <= sizeof small ? small : (char*)malloc(room);
+    if (line == NULL) {
+        dz_write_stream(1, (const char*)text.ptr, text.len);
+        return;
+    }
+    size_t n = name_len;
+    memcpy(line, name, n);
+    line[n++] = ':';
+    line[n++] = ' ';
+    if (text.len != 0) { memcpy(line + n, text.ptr, text.len); }
+    n += text.len;
+    if (file_len != 0) {
+        line[n++] = ' ';
+        line[n++] = '(';
+        memcpy(line + n, where->file, file_len);
+        n += file_len;
+        const int more = snprintf(line + n, room - n, ":%u:%u)", (unsigned)where->line, (unsigned)where->column);
+        n += more > 0 ? (size_t)more : 0;
+    }
+    line[n++] = '\n';
+    fflush(stdout);
+    dz_write_stream(1, line, n);
+    if (line != small) { free(line); }
+}
+
+void dz_native_log_set_sink(dz_log_sink sink) {
+    atomic_store_explicit(&dz_log_to, (uintptr_t)sink, memory_order_release);
+}
+
+void dz_native_log_write(uint32_t level, dz_str text, dz_loc where) {
+#if DZ_PROFILE
+    dz_prof_log(level, text, where);
+#endif
+    const dz_log_sink sink = (dz_log_sink)atomic_load_explicit(&dz_log_to, memory_order_acquire);
+    if (sink == NULL || dz_log_inside) {
+        dz_native_log_stderr(level, text, where);
+        return;
+    }
+    dz_log_inside = true;
+    sink(level, text, where);
+    dz_log_inside = false;
+}
+
+/* A line longer than a `Formatter` holds, as it is made: from `malloc`, not `std`'s heap, which
+   `#[no_heap]` code may not reach and `--track-memory` watches. */
+typedef struct dz_log_kept { size_t len; size_t room; } dz_log_kept;
+
+uint8_t* dz_native_log_keep(uint8_t* kept, dz_str text) {
+    dz_log_kept* k = (dz_log_kept*)(void*)kept;
+    const size_t len = k != NULL ? k->len : 0;
+    if (k == NULL || k->room - len < text.len) {
+        const size_t room = (len + text.len) * 2;
+        dz_log_kept* more = (dz_log_kept*)realloc(k, sizeof *k + room);
+        if (more == NULL) {
+            return kept; /* the line goes without it */
+        }
+        k = more;
+        k->room = room;
+    }
+    memcpy((char*)(k + 1) + len, text.ptr, text.len);
+    k->len = len + text.len;
+    return (uint8_t*)(void*)k;
+}
+
+void dz_native_log_write_kept(uint32_t level, uint8_t* kept, dz_loc where) {
+    dz_log_kept* k = (dz_log_kept*)(void*)kept;
+    if (k == NULL) {
+        return;
+    }
+    dz_native_log_write(level, dz_str_of((const char*)(k + 1), k->len), where);
+    free(k);
+}
+
+/* The length of the character at `p`, of `n` bytes, or 0 where there is no whole one. */
+static size_t dz_utf8_len(const uint8_t* p, size_t n) {
+    const size_t len = p[0] < 0x80 ? 1 : p[0] < 0xC2 ? 0 : p[0] < 0xE0 ? 2 : p[0] < 0xF0 ? 3 : p[0] < 0xF5 ? 4 : 0;
+    if (len == 0 || len > n) {
+        return 0;
+    }
+    for (size_t i = 1; i < len; i++) {
+        if ((p[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+    }
+    const bool wrong = (p[0] == 0xE0 && p[1] < 0xA0) || (p[0] == 0xED && p[1] > 0x9F)
+        || (p[0] == 0xF0 && p[1] < 0x90) || (p[0] == 0xF4 && p[1] > 0x8F);
+    return wrong ? 0 : len;
+}
+
+/* The end of a panic, once it has been written to standard error: the profile's report, when
+   there is one (T-0510), so the run that crashed is the one an agent can read. */
+static DZ_NORETURN void dz_end_panic(void) {
+    atomic_store(&dz_panic_telling, 0);
+    atomic_store(&dz_panic_ending, 1);
+    /* What the log's function printed: `abort` leaves it in the buffer. */
+    fflush(stdout);
 #if DZ_PROFILE
     dz_prof_finish();
 #endif
@@ -816,9 +947,87 @@ static DZ_NORETURN void dz_abort(void) {
     abort();
 }
 
+/* The program's log told of the panic: its message, and under it the stack. */
+static void dz_tell_panic(void) {
+    static char told[sizeof dz_panic_said];
+    static bool once;
+    if (once) {
+        return; /* the program's function panicked too, told of the first */
+    }
+    once = true;
+    size_t n = 0;
+    size_t i = dz_panic_said_len > 7 ? 7 : 0; /* past `panic: ` */
+    while (i < dz_panic_said_len) {
+        if (i >= dz_panic_where_from && i < dz_panic_where_to) {
+            i = dz_panic_where_to;
+            continue;
+        }
+        /* A `&str` is UTF-8, which a C++ exception's text need not be, nor what was cut. */
+        const size_t len = dz_utf8_len((const uint8_t*)dz_panic_said + i, dz_panic_said_len - i);
+        if (len == 0) {
+            told[n++] = '?';
+            i++;
+            continue;
+        }
+        memcpy(told + n, dz_panic_said + i, len);
+        n += len;
+        i += len;
+    }
+    while (n > 0 && told[n - 1] == '\n') { n--; }
+    const dz_str text = dz_str_of(told, n);
+#if DZ_PROFILE
+    dz_prof_log(DZ_LOG_PANIC, text, &dz_panic_where);
+#endif
+    const dz_log_sink sink = (dz_log_sink)atomic_load_explicit(&dz_log_to, memory_order_acquire);
+    if (sink == NULL || dz_log_inside) {
+        return;
+    }
+    dz_log_inside = true;
+    atomic_store(&dz_panic_telling, 1);
+    sink(DZ_LOG_PANIC, text, &dz_panic_where);
+}
+
+/* Whether this thread is telling the log of its panic: a lock it asks for may be one it holds
+   itself, a game's console's, whose drawing code is what panicked. */
+static bool dz_panic_may_hold(void) {
+    return atomic_load_explicit(&dz_panic_telling, memory_order_relaxed) != 0 && dz_panicking;
+}
+
+/* Another try at such a lock, asked for since `since`. After a second it is taken to be this
+   thread's own, and the program ends as it would have with no function of its own. */
+static void dz_panic_try_again(uint64_t since) {
+    if (dz_native_monotonic_nanos() - since > 1000000000u) {
+        fputs("the log was not told of all of it: its function waits for a lock the panicking code holds\n", stderr);
+        fflush(stderr);
+        dz_end_panic();
+    }
+    dz_native_sleep_nanos(1000000);
+}
+
+// How a panic ends the program: with the stack a debug build keeps (T-0577), then the program's
+// log told of it. A second thread that panics meanwhile leaves the first to it.
+static DZ_NORETURN void dz_abort(void) {
+    dz_write_trace();
+    fflush(stderr);
+    if (!dz_panic_first()) {
+        for (int i = 0; i < 200 || atomic_load(&dz_panic_ending) != 0; i++) {
+            dz_native_sleep_nanos(10000000);
+        }
+        abort();
+    }
+    dz_tell_panic();
+    dz_end_panic();
+}
+
 static void dz_write_location(dz_SourceLocation where) {
     if (where.file && where.file[0]) {
+        const size_t from = dz_panic_said_len;
         dz_say("  at %s:%u:%u\n", where.file, (unsigned)where.line, (unsigned)where.column);
+        if (dz_panic_first() && dz_panic_where_to == 0) {
+            dz_panic_where = where;
+            dz_panic_where_from = from;
+            dz_panic_where_to = dz_panic_said_len;
+        }
     }
 }
 
@@ -2588,12 +2797,24 @@ void dz_native_process_exit(int32_t code) {
 #if defined(_WIN32)
 static SRWLOCK dz_memory_tracker_mutex = SRWLOCK_INIT;
 
-void dz_native_memory_tracker_lock(void) { AcquireSRWLockExclusive(&dz_memory_tracker_mutex); }
+void dz_native_memory_tracker_lock(void) {
+    if (dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (!TryAcquireSRWLockExclusive(&dz_memory_tracker_mutex)) { dz_panic_try_again(since); }
+        return;
+    }
+    AcquireSRWLockExclusive(&dz_memory_tracker_mutex);
+}
 void dz_native_memory_tracker_unlock(void) { ReleaseSRWLockExclusive(&dz_memory_tracker_mutex); }
 #else
 static pthread_mutex_t dz_memory_tracker_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 void dz_native_memory_tracker_lock(void) {
+    if (dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (pthread_mutex_trylock(&dz_memory_tracker_mutex) != 0) { dz_panic_try_again(since); }
+        return;
+    }
     if (pthread_mutex_lock(&dz_memory_tracker_mutex) != 0) { abort(); }
 }
 
@@ -2658,7 +2879,14 @@ static void dz_prof_block_waited(dz_prof_site* at, bool waited, uint64_t ticks);
 // `Mutex`'s state is, so it needs no constructor and can start in a static; as the C++ shim's.
 _Static_assert(sizeof(SRWLOCK) == sizeof(size_t), "a Mutex's state must hold an SRWLOCK");
 
-void dz_native_mutex_lock(size_t* state) { AcquireSRWLockExclusive((PSRWLOCK)(void*)state); }
+void dz_native_mutex_lock(size_t* state) {
+    if (dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (!TryAcquireSRWLockExclusive((PSRWLOCK)(void*)state)) { dz_panic_try_again(since); }
+        return;
+    }
+    AcquireSRWLockExclusive((PSRWLOCK)(void*)state);
+}
 void dz_native_mutex_unlock(size_t* state) { ReleaseSRWLockExclusive((PSRWLOCK)(void*)state); }
 
 // A channel's signal, which its receiver waits on: a condition variable, one word that is
@@ -2845,6 +3073,11 @@ void dz_native_mutex_lock(size_t* state) {
         return;
     }
     if (seen != 2) { seen = atomic_exchange_explicit(word, 2, memory_order_acquire); }
+    if (seen != 0 && dz_panic_may_hold()) {
+        const uint64_t since = dz_native_monotonic_nanos();
+        while (atomic_exchange_explicit(word, 2, memory_order_acquire) != 0) { dz_panic_try_again(since); }
+        return;
+    }
     while (seen != 0) {
         dz_wait_on(word, 2);
         seen = atomic_exchange_explicit(word, 2, memory_order_acquire);
@@ -4854,6 +5087,87 @@ void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
     }
 }
 
+/* The log's latest lines (T-0513), as many as fit in the numbers below: a program may log for
+   hours. Each has its time, thread, level, text and place. The time is both clocks': ticks, for
+   the trace, and nanoseconds, since how long a tick is comes out a little different each time it
+   is worked out, and a line would seem to be before the one above it. */
+enum { DZ_PROF_LOGGED = 8192, DZ_PROF_LOGGED_BYTES = 4 << 20, DZ_PROF_LOGGED_TEXT = 4096 };
+typedef struct dz_prof_logged {
+    uint64_t at; uint64_t ns; dz_loc where; char* text; uint32_t len; uint32_t thread; uint32_t level;
+} dz_prof_logged;
+static dz_prof_logged dz_prof_log_lines[DZ_PROF_LOGGED];
+/* The number of the first still kept, and of the next. */
+static uint64_t dz_prof_log_first;
+static uint64_t dz_prof_log_next;
+static size_t dz_prof_log_bytes;
+
+static void dz_prof_log(uint32_t level, dz_str text, dz_loc where) {
+    dz_prof_logged line;
+    size_t len = text.len;
+    if (len > DZ_PROF_LOGGED_TEXT) {
+        len = DZ_PROF_LOGGED_TEXT;
+        while (len > 0 && (((const uint8_t*)text.ptr)[len] & 0xC0) == 0x80) { len--; }
+    }
+    line.text = (char*)malloc(len + 1);
+    if (line.text == NULL) { return; }
+    if (len != 0) { memcpy(line.text, text.ptr, len); }
+    line.text[len] = 0;
+    line.where = where;
+    line.len = (uint32_t)len;
+    line.thread = dz_prof_number;
+    line.level = level;
+    dz_prof_lock();
+    /* Under the lock, so the lines are in the order of their times. */
+    line.at = dz_prof_ticks();
+    line.ns = dz_native_monotonic_nanos() - dz_prof_start_ns;
+    dz_prof_log_bytes += len;
+    while (dz_prof_log_next != dz_prof_log_first
+           && (dz_prof_log_next - dz_prof_log_first == DZ_PROF_LOGGED || dz_prof_log_bytes > DZ_PROF_LOGGED_BYTES)) {
+        dz_prof_logged* old = &dz_prof_log_lines[dz_prof_log_first % DZ_PROF_LOGGED];
+        dz_prof_log_bytes -= old->len;
+        free(old->text);
+        dz_prof_log_first++;
+    }
+    dz_prof_log_lines[dz_prof_log_next % DZ_PROF_LOGGED] = line;
+    dz_prof_log_next++;
+    dz_prof_unlock();
+}
+
+/* How many lines have been logged since the program started: they are numbered from 0. */
+uint64_t dz_native_profile_log_lines(void) {
+    dz_prof_lock();
+    const uint64_t n = dz_prof_log_next;
+    dz_prof_unlock();
+    return n;
+}
+
+/* Line `number` if it is still kept: its time, thread, level, line in its file and length, and
+   its text, which is at most `DZ_PROF_LOGGED_TEXT` bytes. */
+bool dz_native_profile_log_line(uint64_t number, int64_t* out, uint8_t* text) {
+    dz_prof_lock();
+    const bool kept = number >= dz_prof_log_first && number < dz_prof_log_next;
+    if (kept) {
+        const dz_prof_logged* l = &dz_prof_log_lines[number % DZ_PROF_LOGGED];
+        out[0] = (int64_t)l->ns;
+        out[1] = (int64_t)l->thread;
+        out[2] = (int64_t)l->level;
+        out[3] = (int64_t)l->where->line;
+        out[4] = (int64_t)l->len;
+        memcpy(text, l->text, l->len);
+    }
+    dz_prof_unlock();
+    return kept;
+}
+
+dz_str dz_native_profile_log_file(uint64_t number) {
+    dz_prof_lock();
+    const bool kept = number >= dz_prof_log_first && number < dz_prof_log_next;
+    const char* file = kept ? dz_prof_log_lines[number % DZ_PROF_LOGGED].where->file : NULL;
+    dz_prof_unlock();
+    file = file != NULL ? file : "";
+    return dz_str_of(file, strlen(file));
+}
+
 /* The report's memory: what was allocated and held by line, and what the regions held. `early`
    is a run that did not come to its end, whose lines at the end say what it was using. */
 static void dz_prof_write_memory(FILE* f, bool early) {
@@ -5230,6 +5544,16 @@ void dz_prof_finish(void) {
 pub fn native_proto(name: &str) -> Option<&'static str> {
     Some(match name {
         "stream_write" => "void dz_native_stream_write(int32_t which, dz_str text);",
+        // The log (spec §12.9): a `LogLevel` is its number.
+        "log_write" => "void dz_native_log_write(uint32_t level, dz_str text, dz_loc where);",
+        "log_keep" => "uint8_t* dz_native_log_keep(uint8_t* kept, dz_str text);",
+        "log_write_kept" => {
+            "void dz_native_log_write_kept(uint32_t level, uint8_t* kept, dz_loc where);"
+        }
+        "log_stderr" => "void dz_native_log_stderr(uint32_t level, dz_str text, dz_loc where);",
+        "log_set_sink" => {
+            "void dz_native_log_set_sink(void (*sink)(uint32_t, dz_str, dz_loc));"
+        }
         "process_arg_count" => "size_t dz_native_process_arg_count(void);",
         "process_arg" => "dz_str dz_native_process_arg(size_t index);",
         "cstr_text" => "dz_str dz_native_cstr_text(const char* s);",
@@ -5306,6 +5630,11 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "profile_zone_end" => {
             "void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls);"
         }
+        "profile_log_lines" => "uint64_t dz_native_profile_log_lines(void);",
+        "profile_log_line" => {
+            "bool dz_native_profile_log_line(uint64_t number, int64_t* out, uint8_t* text);"
+        }
+        "profile_log_file" => "dz_str dz_native_profile_log_file(uint64_t number);",
         "profile_rows" => "size_t dz_native_profile_rows(uint32_t table);",
         "profile_row" => "void dz_native_profile_row(uint32_t table, size_t id, int64_t* out);",
         "profile_row_name" => "dz_str dz_native_profile_row_name(uint32_t table, size_t id);",

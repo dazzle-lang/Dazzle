@@ -1,0 +1,10 @@
+// expect: DZ0526
+// expect: DZ0301
+//
+// A call below the build's log level is not made, and is checked as every other is, its format
+// string and its names (spec §12.9).
+
+fn main() {
+    log_debug!("{} and {}", 1)
+    log_debug!("{}", missing)
+}

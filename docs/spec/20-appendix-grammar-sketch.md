@@ -248,7 +248,8 @@ Three rules settle what the sketch leaves ambiguous:
 (* A `token` is any token but an unbalanced bracket; a `token_tree` is a bracket-balanced
    run of them. *)
 intrinsic     = "#" ( ident | "module" ) [ "(" [ args ] ")" ] ;   (* §12.7 *)
-format_call   = ( "print" | "println" | "eprint" | "eprintln" | "format" | "panic" )
+format_call   = ( "print" | "println" | "eprint" | "eprintln" | "format" | "panic"
+                | "log_debug" | "log_info" | "log_warn" | "log_error" )
                 "!" "(" [ args ] ")" ;                            (* §12.9 *)
 expr_macro_call = path "!" bracket_group ;   (* an `expr` macro, wherever an expression goes *)
 stmt_macro_call = path "!" bracket_group ;   (* a `stmt` macro, as the whole statement *)

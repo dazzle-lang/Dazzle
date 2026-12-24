@@ -678,12 +678,27 @@ pub const INTRINSICS: &[&str] = &[
     "eprintln",
     "panic",
     "format",
+    "log_debug",
+    "log_info",
+    "log_warn",
+    "log_error",
 ];
 
 /// The formatting macros (spec §12.9): intrinsics whose first argument is a format string,
 /// checked against the arguments after it and lowered to `Format::format` calls. They are
 /// the intrinsics invoked like an `expr` macro, `println!(…)`; the rest are `#file`.
-pub const FORMAT_MACROS: &[&str] = &["print", "println", "eprint", "eprintln", "panic", "format"];
+pub const FORMAT_MACROS: &[&str] = &[
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "panic",
+    "format",
+    "log_debug",
+    "log_info",
+    "log_warn",
+    "log_error",
+];
 
 // ---------------------------------------------------------------------------
 // types

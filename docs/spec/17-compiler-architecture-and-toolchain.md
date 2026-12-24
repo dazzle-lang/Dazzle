@@ -130,7 +130,7 @@ dz lsp                     the language server, on standard input and output
   `fmt --stdout <file.dz>` prints the formatted file without writing it.
 - **The commands that build take a mode and flags**: `--debug` (the default), `--release`
   or `--shipping` (§16.5); `--flag NAME` and `--flag engine::NAME` (§12.10);
-  `--track-memory` (§14.2); `--profile` (§16.7); `--target` (§12.10); and
+  `--track-memory` (§14.2); `--profile` (§16.7); `--log LEVEL` (§12.9); `--target` (§12.10); and
   `--no-line-directives` (§16.3). The C compiler is `--cc`, and the C++ compiler `--cxx`
   (§16.5).
 

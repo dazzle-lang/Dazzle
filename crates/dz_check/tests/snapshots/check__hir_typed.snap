@@ -9821,9 +9821,8 @@ body method Formatter::write_str_slowly -> void
           local _1 s: &str
         int 512: usize
       block
-        call stream_write: void
-          field #1: i32
-            local _0 self: Formatter
+        call-method Formatter::send: void
+          local _0 self: Formatter
           local _1 s: &str
         return: !
     let _4 bytes: &[]u8
@@ -10482,9 +10481,15 @@ body method Formatter::flush -> void
             local _0 self: Formatter
           int 2: i32
       block
-        call stream_write: void
-          field #1: i32
+        let _1 n: usize
+          field #3: usize
             local _0 self: Formatter
+        assign =
+          field #3: usize
+            local _0 self: Formatter
+          int 0: usize
+        call-method Formatter::send: void
+          local _0 self: Formatter
           block-value: &str
             block
               cast: &str
@@ -10492,12 +10497,35 @@ body method Formatter::flush -> void
                   field #2: [512]u8
                     local _0 self: Formatter
                   int 0: usize
-                  field #3: usize
-                    local _0 self: Formatter
+                  local _1 n: usize
+body method Formatter::send -> void
+  param _0 self: Formatter
+  param _1 text: &str
+  block
+    if: void
+      binary ==: bool
+        field #1: i32
+          local _0 self: Formatter
+        int 3: i32
+      block
         assign =
-          field #3: usize
+          field #0: ^mut String
             local _0 self: Formatter
-          int 0: usize
+          block-value: ^mut String
+            block
+              cast: ^mut String
+                call log_keep: ^mut u8
+                  cast: ^mut u8
+                    field #0: ^mut String
+                      local _0 self: Formatter
+                  local _1 text: &str
+      block
+        block-value: void
+          block
+            call stream_write: void
+              field #1: i32
+                local _0 self: Formatter
+              local _1 text: &str
 body method Formatter::message -> Formatter
   block
     return: !
@@ -10516,6 +10544,53 @@ body method Formatter::message_text -> &str
               int 0: usize
               field #3: usize
                 local _0 self: Formatter
+body method Formatter::line -> Formatter
+  block
+    return: !
+      call-assoc Formatter::stream: Formatter
+        int 3: i32
+body method Formatter::end_line -> void
+  param _0 self: Formatter
+  param _1 level: LogLevel
+  param _2 at: SourceLocation
+  block
+    if: void
+      binary ==: bool
+        field #0: ^mut String
+          local _0 self: Formatter
+        null: ^mut String
+      block
+        call log_write: void
+          local _1 level: LogLevel
+          block-value: &str
+            block
+              cast: &str
+                slice: &mut []u8
+                  field #2: [512]u8
+                    local _0 self: Formatter
+                  int 0: usize
+                  field #3: usize
+                    local _0 self: Formatter
+          local _2 at: SourceLocation
+        assign =
+          field #3: usize
+            local _0 self: Formatter
+          int 0: usize
+        return: !
+    call-method Formatter::flush: void
+      local _0 self: Formatter
+    block-value: void
+      block
+        call log_write_kept: void
+          local _1 level: LogLevel
+          cast: ^mut u8
+            field #0: ^mut String
+              local _0 self: Formatter
+          local _2 at: SourceLocation
+    assign =
+      field #0: ^mut String
+        local _0 self: Formatter
+      null: ^mut String
 body method Formatter::keep -> void
   param _0 self: Formatter
   param _1 s: &str
@@ -33004,6 +33079,825 @@ body impl#260 method cmp -> Ordering
         ref: &u64
           field #0: u64
             local _1 rhs: &Instant
+body const PROFILE_FUNCTIONS -> void
+  block
+    int 0: u32
+body const PROFILE_LINES -> void
+  block
+    int 1: u32
+body const PROFILE_REGIONS -> void
+  block
+    int 2: u32
+body const PROFILE_ZONES -> void
+  block
+    int 3: u32
+body const PROFILE_DROPS -> void
+  block
+    int 4: u32
+body field-default Profile.0 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default Profile.1 -> void
+  block
+    int 0: i64
+body field-default Profile.2 -> void
+  block
+    int 0: i64
+body field-default Profile.3 -> void
+  block
+    int 0: i64
+body field-default Profile.4 -> void
+  block
+    int 0: i64
+body field-default Profile.5 -> void
+  block
+    int 0: i64
+body field-default Profile.6 -> void
+  block
+    int 0: i64
+body method Profile::now -> Profile
+  block
+    return: !
+      struct-lit Profile: Profile
+        #0 (default)
+        #1 (default)
+        #2 (default)
+        #3 (default)
+        #4 (default)
+        #5 (default)
+        #6 (default)
+body method Profile::zone -> ProfileZone
+  param _0 name: const &str
+  block
+    return: !
+      call-ctor ProfileZone#0: ProfileZone
+        local _0 name: const &str
+body method Profile::tables -> ProfileTables
+  block
+    return: !
+      call-assoc ProfileTables::read: ProfileTables
+body method Profile::log -> List<ProfileLogLine>
+  param _0 most: usize
+  block
+    let _1 out: List<ProfileLogLine>
+      call-ctor List#0: List<ProfileLogLine>
+    let _: _
+      local _0 most: usize
+    return: !
+      local _1 out: List<ProfileLogLine>
+body impl#261 method sub -> Profile
+  param _0 self: Profile
+  param _1 rhs: Profile
+  block
+    return: !
+      struct-lit Profile: Profile
+        #0
+          call-method Sub::sub: Duration
+            field #0: Duration
+              local _0 self: Profile
+            field #0: Duration
+              local _1 rhs: Profile
+        #1
+          binary -: i64
+            field #1: i64
+              local _0 self: Profile
+            field #1: i64
+              local _1 rhs: Profile
+        #2
+          binary -: i64
+            field #2: i64
+              local _0 self: Profile
+            field #2: i64
+              local _1 rhs: Profile
+        #3
+          binary -: i64
+            field #3: i64
+              local _0 self: Profile
+            field #3: i64
+              local _1 rhs: Profile
+        #4
+          binary -: i64
+            field #4: i64
+              local _0 self: Profile
+            field #4: i64
+              local _1 rhs: Profile
+        #5
+          binary -: i64
+            field #5: i64
+              local _0 self: Profile
+            field #5: i64
+              local _1 rhs: Profile
+        #6
+          field #6: i64
+            local _0 self: Profile
+body field-default ProfileDrops.0 -> void
+  block
+    str "": const &str
+body field-default ProfileDrops.1 -> void
+  block
+    str "": const &str
+body field-default ProfileDrops.2 -> void
+  block
+    int 0: u32
+body field-default ProfileDrops.3 -> void
+  block
+    int 0: i64
+body field-default ProfileDrops.4 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileDrops.5 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileDrops.6 -> void
+  block
+    int 0: u32
+body field-default ProfileFunction.0 -> void
+  block
+    str "": const &str
+body field-default ProfileFunction.1 -> void
+  block
+    str "": const &str
+body field-default ProfileFunction.2 -> void
+  block
+    int 0: u32
+body field-default ProfileFunction.3 -> void
+  block
+    int 0: i64
+body field-default ProfileFunction.4 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileFunction.5 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileFunction.6 -> void
+  block
+    int 0: u32
+body field-default ProfileLine.0 -> void
+  block
+    str "": const &str
+body field-default ProfileLine.1 -> void
+  block
+    str "": const &str
+body field-default ProfileLine.2 -> void
+  block
+    int 0: u32
+body field-default ProfileLine.3 -> void
+  block
+    int 0: i64
+body field-default ProfileLine.4 -> void
+  block
+    int 0: i64
+body field-default ProfileLine.5 -> void
+  block
+    int 0: i64
+body field-default ProfileLine.6 -> void
+  block
+    int 0: i64
+body field-default ProfileLine.7 -> void
+  block
+    int 0: i64
+body field-default ProfileLine.8 -> void
+  block
+    int 0: u32
+body field-default ProfileLogLine.0 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileLogLine.1 -> void
+  block
+    int 0: u32
+body field-default ProfileLogLine.2 -> void
+  block
+    enum-variant LogLevel#0: LogLevel
+body field-default ProfileLogLine.3 -> void
+  block
+    call-ctor String#0: String
+body field-default ProfileLogLine.4 -> void
+  block
+    str "": const &str
+body field-default ProfileLogLine.5 -> void
+  block
+    int 0: u32
+body field-default ProfileRegion.0 -> void
+  block
+    str "": const &str
+body field-default ProfileRegion.1 -> void
+  block
+    str "": const &str
+body field-default ProfileRegion.2 -> void
+  block
+    int 0: u32
+body field-default ProfileRegion.3 -> void
+  block
+    int 0: i64
+body field-default ProfileRegion.4 -> void
+  block
+    int 0: i64
+body field-default ProfileRegion.5 -> void
+  block
+    int 0: u32
+body field-default ProfileTables.0 -> void
+  block
+    call-ctor List#0: List<ProfileFunction>
+body field-default ProfileTables.1 -> void
+  block
+    call-ctor List#0: List<ProfileLine>
+body field-default ProfileTables.2 -> void
+  block
+    call-ctor List#0: List<ProfileRegion>
+body field-default ProfileTables.3 -> void
+  block
+    call-ctor List#0: List<ProfileZoneRow>
+body field-default ProfileTables.4 -> void
+  block
+    call-ctor List#0: List<ProfileDrops>
+body method ProfileTables::since -> ProfileTables
+  param _0 self: ProfileTables
+  param _1 earlier: &ProfileTables
+  block
+    let _2 out: ProfileTables
+      struct-lit ProfileTables: ProfileTables
+        #0 (default)
+        #1 (default)
+        #2 (default)
+        #3 (default)
+        #4 (default)
+    let _3 at: List<usize>
+      call-ctor List#0: List<usize>
+    for _4 i, _5 r (indexed)
+      call-method Iterable::iter: SliceIter<ProfileFunction>
+        field #0: List<ProfileFunction>
+          local _1 earlier: &ProfileTables
+      block
+        call set_at: void
+          ref mut: &mut List<usize>
+            local _3 at: List<usize>
+          field #6: u32
+            local _5 r: &ProfileFunction
+          local _4 i: usize
+    for _6 r
+      call-method Iterable::iter: SliceIter<ProfileFunction>
+        field #0: List<ProfileFunction>
+          local _0 self: ProfileTables
+      block
+        let _7 row: ProfileFunction
+          deref: ProfileFunction
+            local _6 r: &ProfileFunction
+        if-let: void
+          call get_at: usize?
+            ref: &List<usize>
+              local _3 at: List<usize>
+            field #6: u32
+              local _6 r: &ProfileFunction
+          bind _8 i
+          block
+            let _9 old: &ProfileFunction
+              ref: &ProfileFunction
+                call-method Index::index: &ProfileFunction
+                  field #0: List<ProfileFunction>
+                    local _1 earlier: &ProfileTables
+                  local _8 i: usize
+            assign -=
+              field #3: i64
+                local _7 row: ProfileFunction
+              field #3: i64
+                local _9 old: &ProfileFunction
+            assign =
+              field #4: Duration
+                local _7 row: ProfileFunction
+              call-method Sub::sub: Duration
+                field #4: Duration
+                  local _7 row: ProfileFunction
+                field #4: Duration
+                  local _9 old: &ProfileFunction
+            assign =
+              field #5: Duration
+                local _7 row: ProfileFunction
+              call-method Sub::sub: Duration
+                field #5: Duration
+                  local _7 row: ProfileFunction
+                field #5: Duration
+                  local _9 old: &ProfileFunction
+        if: void
+          binary !=: bool
+            field #3: i64
+              local _7 row: ProfileFunction
+            int 0: i64
+          block
+            call-method List::push: void
+              field #0: List<ProfileFunction>
+                local _2 out: ProfileTables
+              local _7 row: ProfileFunction
+    call-method List::clear: void
+      local _3 at: List<usize>
+    for _10 i, _11 r (indexed)
+      call-method Iterable::iter: SliceIter<ProfileLine>
+        field #1: List<ProfileLine>
+          local _1 earlier: &ProfileTables
+      block
+        call set_at: void
+          ref mut: &mut List<usize>
+            local _3 at: List<usize>
+          field #8: u32
+            local _11 r: &ProfileLine
+          local _10 i: usize
+    for _12 r
+      call-method Iterable::iter: SliceIter<ProfileLine>
+        field #1: List<ProfileLine>
+          local _0 self: ProfileTables
+      block
+        let _13 row: ProfileLine
+          deref: ProfileLine
+            local _12 r: &ProfileLine
+        if-let: void
+          call get_at: usize?
+            ref: &List<usize>
+              local _3 at: List<usize>
+            field #8: u32
+              local _12 r: &ProfileLine
+          bind _14 i
+          block
+            let _15 old: &ProfileLine
+              ref: &ProfileLine
+                call-method Index::index: &ProfileLine
+                  field #1: List<ProfileLine>
+                    local _1 earlier: &ProfileTables
+                  local _14 i: usize
+            assign -=
+              field #3: i64
+                local _13 row: ProfileLine
+              field #3: i64
+                local _15 old: &ProfileLine
+            assign -=
+              field #4: i64
+                local _13 row: ProfileLine
+              field #4: i64
+                local _15 old: &ProfileLine
+            assign -=
+              field #5: i64
+                local _13 row: ProfileLine
+              field #5: i64
+                local _15 old: &ProfileLine
+            assign -=
+              field #6: i64
+                local _13 row: ProfileLine
+              field #6: i64
+                local _15 old: &ProfileLine
+            assign -=
+              field #7: i64
+                local _13 row: ProfileLine
+              field #7: i64
+                local _15 old: &ProfileLine
+        if: void
+          binary ||: bool
+            binary ||: bool
+              binary !=: bool
+                field #3: i64
+                  local _13 row: ProfileLine
+                int 0: i64
+              binary !=: bool
+                field #5: i64
+                  local _13 row: ProfileLine
+                int 0: i64
+            binary !=: bool
+              field #7: i64
+                local _13 row: ProfileLine
+              int 0: i64
+          block
+            call-method List::push: void
+              field #1: List<ProfileLine>
+                local _2 out: ProfileTables
+              local _13 row: ProfileLine
+    call-method List::clear: void
+      local _3 at: List<usize>
+    for _16 i, _17 r (indexed)
+      call-method Iterable::iter: SliceIter<ProfileRegion>
+        field #2: List<ProfileRegion>
+          local _1 earlier: &ProfileTables
+      block
+        call set_at: void
+          ref mut: &mut List<usize>
+            local _3 at: List<usize>
+          field #5: u32
+            local _17 r: &ProfileRegion
+          local _16 i: usize
+    for _18 r
+      call-method Iterable::iter: SliceIter<ProfileRegion>
+        field #2: List<ProfileRegion>
+          local _0 self: ProfileTables
+      block
+        let _19 row: ProfileRegion
+          deref: ProfileRegion
+            local _18 r: &ProfileRegion
+        if-let: void
+          call get_at: usize?
+            ref: &List<usize>
+              local _3 at: List<usize>
+            field #5: u32
+              local _18 r: &ProfileRegion
+          bind _20 i
+          block
+            assign -=
+              field #3: i64
+                local _19 row: ProfileRegion
+              field #3: i64
+                call-method Index::index: &ProfileRegion
+                  field #2: List<ProfileRegion>
+                    local _1 earlier: &ProfileTables
+                  local _20 i: usize
+        if: void
+          binary !=: bool
+            field #3: i64
+              local _19 row: ProfileRegion
+            int 0: i64
+          block
+            call-method List::push: void
+              field #2: List<ProfileRegion>
+                local _2 out: ProfileTables
+              local _19 row: ProfileRegion
+    call-method List::clear: void
+      local _3 at: List<usize>
+    for _21 i, _22 r (indexed)
+      call-method Iterable::iter: SliceIter<ProfileZoneRow>
+        field #3: List<ProfileZoneRow>
+          local _1 earlier: &ProfileTables
+      block
+        call set_at: void
+          ref mut: &mut List<usize>
+            local _3 at: List<usize>
+          field #4: u32
+            local _22 r: &ProfileZoneRow
+          local _21 i: usize
+    for _23 r
+      call-method Iterable::iter: SliceIter<ProfileZoneRow>
+        field #3: List<ProfileZoneRow>
+          local _0 self: ProfileTables
+      block
+        let _24 row: ProfileZoneRow
+          deref: ProfileZoneRow
+            local _23 r: &ProfileZoneRow
+        if-let: void
+          call get_at: usize?
+            ref: &List<usize>
+              local _3 at: List<usize>
+            field #4: u32
+              local _23 r: &ProfileZoneRow
+          bind _25 i
+          block
+            assign -=
+              field #1: i64
+                local _24 row: ProfileZoneRow
+              field #1: i64
+                call-method Index::index: &ProfileZoneRow
+                  field #3: List<ProfileZoneRow>
+                    local _1 earlier: &ProfileTables
+                  local _25 i: usize
+            assign =
+              field #2: Duration
+                local _24 row: ProfileZoneRow
+              call-method Sub::sub: Duration
+                field #2: Duration
+                  local _24 row: ProfileZoneRow
+                field #2: Duration
+                  call-method Index::index: &ProfileZoneRow
+                    field #3: List<ProfileZoneRow>
+                      local _1 earlier: &ProfileTables
+                    local _25 i: usize
+        if: void
+          binary !=: bool
+            field #1: i64
+              local _24 row: ProfileZoneRow
+            int 0: i64
+          block
+            call-method List::push: void
+              field #3: List<ProfileZoneRow>
+                local _2 out: ProfileTables
+              local _24 row: ProfileZoneRow
+    call-method List::clear: void
+      local _3 at: List<usize>
+    for _26 i, _27 r (indexed)
+      call-method Iterable::iter: SliceIter<ProfileDrops>
+        field #4: List<ProfileDrops>
+          local _1 earlier: &ProfileTables
+      block
+        call set_at: void
+          ref mut: &mut List<usize>
+            local _3 at: List<usize>
+          field #6: u32
+            local _27 r: &ProfileDrops
+          local _26 i: usize
+    for _28 r
+      call-method Iterable::iter: SliceIter<ProfileDrops>
+        field #4: List<ProfileDrops>
+          local _0 self: ProfileTables
+      block
+        let _29 row: ProfileDrops
+          deref: ProfileDrops
+            local _28 r: &ProfileDrops
+        if-let: void
+          call get_at: usize?
+            ref: &List<usize>
+              local _3 at: List<usize>
+            field #6: u32
+              local _28 r: &ProfileDrops
+          bind _30 i
+          block
+            let _31 old: &ProfileDrops
+              ref: &ProfileDrops
+                call-method Index::index: &ProfileDrops
+                  field #4: List<ProfileDrops>
+                    local _1 earlier: &ProfileTables
+                  local _30 i: usize
+            assign -=
+              field #3: i64
+                local _29 row: ProfileDrops
+              field #3: i64
+                local _31 old: &ProfileDrops
+            assign =
+              field #4: Duration
+                local _29 row: ProfileDrops
+              call-method Sub::sub: Duration
+                field #4: Duration
+                  local _29 row: ProfileDrops
+                field #4: Duration
+                  local _31 old: &ProfileDrops
+            assign =
+              field #5: Duration
+                local _29 row: ProfileDrops
+              call-method Sub::sub: Duration
+                field #5: Duration
+                  local _29 row: ProfileDrops
+                field #5: Duration
+                  local _31 old: &ProfileDrops
+        if: void
+          binary !=: bool
+            field #3: i64
+              local _29 row: ProfileDrops
+            int 0: i64
+          block
+            call-method List::push: void
+              field #4: List<ProfileDrops>
+                local _2 out: ProfileTables
+              local _29 row: ProfileDrops
+    call-method ProfileTables::sort: void
+      local _2 out: ProfileTables
+    return: !
+      local _2 out: ProfileTables
+body method ProfileTables::read -> ProfileTables
+  block
+    let _0 out: ProfileTables
+      struct-lit ProfileTables: ProfileTables
+        #0 (default)
+        #1 (default)
+        #2 (default)
+        #3 (default)
+        #4 (default)
+    return: !
+      local _0 out: ProfileTables
+body method ProfileTables::sort -> void
+  param _0 self: ProfileTables
+  block
+    call-method List::sort_by: void
+      field #0: List<ProfileFunction>
+        local _0 self: ProfileTables
+      closure #0: view fn(&ProfileFunction, &ProfileFunction) -> bool
+        body closure #0 -> bool
+          param _0 a: &ProfileFunction
+          param _1 b: &ProfileFunction
+          block
+            return: !
+              binary ==: bool
+                call-method Ord::cmp: Ordering
+                  field #4: Duration
+                    local _1 b: &ProfileFunction
+                  ref: &Duration
+                    field #4: Duration
+                      local _0 a: &ProfileFunction
+                enum-variant Ordering#0: Ordering
+    call-method List::sort_by: void
+      field #1: List<ProfileLine>
+        local _0 self: ProfileTables
+      closure #1: view fn(&ProfileLine, &ProfileLine) -> bool
+        body closure #1 -> bool
+          param _0 a: &ProfileLine
+          param _1 b: &ProfileLine
+          block
+            return: !
+              binary <: bool
+                binary +: i64
+                  field #4: i64
+                    local _1 b: &ProfileLine
+                  field #6: i64
+                    local _1 b: &ProfileLine
+                binary +: i64
+                  field #4: i64
+                    local _0 a: &ProfileLine
+                  field #6: i64
+                    local _0 a: &ProfileLine
+    call-method List::sort_by: void
+      field #2: List<ProfileRegion>
+        local _0 self: ProfileTables
+      closure #2: view fn(&ProfileRegion, &ProfileRegion) -> bool
+        body closure #2 -> bool
+          param _0 a: &ProfileRegion
+          param _1 b: &ProfileRegion
+          block
+            return: !
+              binary <: bool
+                field #4: i64
+                  local _1 b: &ProfileRegion
+                field #4: i64
+                  local _0 a: &ProfileRegion
+    call-method List::sort_by: void
+      field #3: List<ProfileZoneRow>
+        local _0 self: ProfileTables
+      closure #3: view fn(&ProfileZoneRow, &ProfileZoneRow) -> bool
+        body closure #3 -> bool
+          param _0 a: &ProfileZoneRow
+          param _1 b: &ProfileZoneRow
+          block
+            return: !
+              binary ==: bool
+                call-method Ord::cmp: Ordering
+                  field #2: Duration
+                    local _1 b: &ProfileZoneRow
+                  ref: &Duration
+                    field #2: Duration
+                      local _0 a: &ProfileZoneRow
+                enum-variant Ordering#0: Ordering
+    call-method List::sort_by: void
+      field #4: List<ProfileDrops>
+        local _0 self: ProfileTables
+      closure #4: view fn(&ProfileDrops, &ProfileDrops) -> bool
+        body closure #4 -> bool
+          param _0 a: &ProfileDrops
+          param _1 b: &ProfileDrops
+          block
+            return: !
+              binary ==: bool
+                call-method Ord::cmp: Ordering
+                  field #4: Duration
+                    local _1 b: &ProfileDrops
+                  ref: &Duration
+                    field #4: Duration
+                      local _0 a: &ProfileDrops
+                enum-variant Ordering#0: Ordering
+body fn set_at -> void
+  param _0 at: &mut List<usize>
+  param _1 id: u32
+  param _2 place: usize
+  block
+    while
+      binary <=: bool
+        call-method List::len: usize
+          local _0 at: &mut List<usize>
+        cast: usize
+          local _1 id: u32
+      block
+        call-method List::push: void
+          local _0 at: &mut List<usize>
+          int 0: usize
+    assign =
+      call-method IndexMut::index_mut: &mut usize
+        local _0 at: &mut List<usize>
+        cast: usize
+          local _1 id: u32
+      binary +: usize
+        local _2 place: usize
+        int 1: usize
+body fn get_at -> usize?
+  param _0 at: &List<usize>
+  param _1 id: u32
+  block
+    if: void
+      binary ||: bool
+        binary >=: bool
+          cast: usize
+            local _1 id: u32
+          call-method List::len: usize
+            local _0 at: &List<usize>
+        binary ==: bool
+          deref: usize
+            call-method Index::index: &usize
+              local _0 at: &List<usize>
+              cast: usize
+                local _1 id: u32
+          int 0: usize
+      block
+        return: !
+          none: usize?
+    return: !
+      binary -: usize
+        deref: usize
+          call-method Index::index: &usize
+            local _0 at: &List<usize>
+            cast: usize
+              local _1 id: u32
+        int 1: usize
+body ctor ProfileZone#0 -> void
+  param _0 self: ProfileZone
+  param _1 name: const &str
+  block
+    let _: _
+      local _1 name: const &str
+body field-default ProfileZoneRow.0 -> void
+  block
+    str "": const &str
+body field-default ProfileZoneRow.1 -> void
+  block
+    int 0: i64
+body field-default ProfileZoneRow.2 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileZoneRow.3 -> void
+  block
+    struct-lit Duration: Duration
+      #0 (default)
+body field-default ProfileZoneRow.4 -> void
+  block
+    int 0: u32
+body const LOG_LEVEL -> void
+  block
+    int 1: u32
+body method Log::set_sink -> void
+  param _0 sink: fn(LogLevel, &str, SourceLocation) -> void
+  block
+    call log_set_sink: void
+      local _0 sink: fn(LogLevel, &str, SourceLocation) -> void
+body method Log::stderr -> void
+  param _0 level: LogLevel
+  param _1 text: &str
+  param _2 at: SourceLocation
+  block
+    call log_stderr: void
+      local _0 level: LogLevel
+      local _1 text: &str
+      local _2 at: SourceLocation
+body fn log_set_sink -> void
+  param _0 sink: fn(LogLevel, &str, SourceLocation) -> void
+  block
+    (empty)
+body fn log_stderr -> void
+  param _0 level: LogLevel
+  param _1 text: &str
+  param _2 at: SourceLocation
+  block
+    (empty)
+body impl#262 method format -> void
+  param _0 self: LogLevel
+  param _1 f: &mut Formatter
+  block
+    call-method Formatter::write_str: void
+      local _1 f: &mut Formatter
+      switch: &str
+        local _0 self: LogLevel
+        case #0 bind _
+          block
+            str "debug": &str
+        case #1 bind _
+          block
+            str "info": &str
+        case #2 bind _
+          block
+            str "warn": &str
+        case #3 bind _
+          block
+            str "error": &str
+        case #4 bind _
+          block
+            str "panic": &str
+body fn log_write -> void
+  param _0 level: LogLevel
+  param _1 text: &str
+  param _2 at: SourceLocation
+  block
+    (empty)
+body fn log_keep -> ^mut u8
+  param _0 kept: ^mut u8
+  param _1 text: &str
+  block
+    (empty)
+body fn log_write_kept -> void
+  param _0 level: LogLevel
+  param _1 kept: ^mut u8
+  param _2 at: SourceLocation
+  block
+    (empty)
+body fn log_line -> void
+  param _0 level: LogLevel
+  param _1 f: &mut Formatter
+  param _2 at: SourceLocation
+  block
+    call-method Formatter::end_line: void
+      local _1 f: &mut Formatter
+      local _0 level: LogLevel
+      local _2 at: SourceLocation
 body fn monotonic_nanos -> u64
   block
     (empty)

@@ -1,0 +1,38 @@
+/// Where the log goes (spec §12.9): what `log_debug!`, `log_info!`, `log_warn!` and `log_error!`
+/// write, and what a `panic!` says. It is standard error until the program says otherwise.
+pub struct Log {
+    /// Send the log to a function of the program's own from now on, on every thread:
+    ///
+    /// ```dz
+    /// static LINES: Mutex<List<String>> = Mutex<List<String>>(List<String>())
+    ///
+    /// fn to_console(level: LogLevel, text: &str, at: SourceLocation) {
+    ///     LINES.lock().get_mut().push(format!("{}: {}", level, text))
+    ///     Log::stderr(level, text, at)
+    /// }
+    ///
+    /// fn main() {
+    ///     Log::set_sink(to_console)
+    ///     log_info!("ready")
+    /// }
+    /// ```
+    ///
+    /// It is given one whole line at a time, with no line break at its end, on the thread that wrote
+    /// it, so two threads may be in it at once. A line logged from inside it goes to standard error.
+    /// A panic is its last line, as `LogLevel::Panic`, so one that keeps lines back writes them out
+    /// then; standard error has the panic already.
+    /// @param sink what is given each line; `Log::stderr` is the one the log starts with
+    pub fn set_sink(sink: fn(LogLevel, &str, SourceLocation)) {
+        log_set_sink(sink)
+    }
+
+    /// Write a line to standard error as the log does before `set_sink`:
+    /// `warn: no save to load (src/main.dz:12:5)`.
+    pub fn stderr(level: LogLevel, text: &str, at: SourceLocation) {
+        log_stderr(level, text, at)
+    }
+}
+
+extern fn log_set_sink(sink: fn(LogLevel, &str, SourceLocation))
+
+extern fn log_stderr(level: LogLevel, text: &str, at: SourceLocation)

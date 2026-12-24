@@ -1,0 +1,27 @@
+/// How much a line of the log matters (spec §12.9), the least first. `--log` picks the least a
+/// build says.
+pub enum LogLevel : u32 {
+    /// What only someone looking for a mistake wants: `log_debug!`.
+    Debug
+    /// What the program did: `log_info!`.
+    Info
+    /// What is odd and may be a mistake: `log_warn!`.
+    Warn
+    /// A failure the program handles and goes on from, a file it could not read: `log_error!`.
+    Error
+    /// What a `panic!` said, and its stack: the last line there is.
+    Panic
+}
+
+// As standard error is written: `warn`.
+impl Format for LogLevel {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(switch self {
+            case Debug { "debug" }
+            case Info { "info" }
+            case Warn { "warn" }
+            case Error { "error" }
+            case Panic { "panic" }
+        })
+    }
+}

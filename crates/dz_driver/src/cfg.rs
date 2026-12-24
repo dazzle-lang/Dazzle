@@ -33,6 +33,32 @@ pub struct BuildOptions {
     /// `--profile`: every function timed, a report at exit, and the prelude's `PROFILE`
     /// (T-0510, spec §14.2).
     pub profile: bool,
+    /// `--log debug`: the least the program's log says, which is one of the prelude's `LOG_`
+    /// flags (T-0513, spec §12.9). With none, the flags as they are, and so `info`.
+    pub log: Option<Log>,
+}
+
+/// The least a program's log says (spec §12.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Log {
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+impl Log {
+    /// Every one, as `--log` names it, and the prelude's flag for it.
+    const ALL: [(Log, &'static str, &'static str); 4] = [
+        (Log::Debug, "debug", "LOG_DEBUG"),
+        (Log::Info, "info", "LOG_INFO"),
+        (Log::Warn, "warn", "LOG_WARN"),
+        (Log::Error, "error", "LOG_ERROR"),
+    ];
+
+    pub fn named(name: &str) -> Option<Log> {
+        Log::ALL.iter().find(|(_, n, _)| *n == name).map(|(l, _, _)| *l)
+    }
 }
 
 /// The flags that are on, by module. A built-in flag is on for every module it is true for.
@@ -132,6 +158,17 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
     }
     if opts.profile {
         on.entry(ws.prelude).or_default().insert(PROFILE.to_owned());
+    }
+    // In the place of whatever a manifest turned on: the command line is this one build's.
+    if let Some(log) = opts.log {
+        let set = on.entry(ws.prelude).or_default();
+        for (level, _, flag) in Log::ALL {
+            if level == log {
+                set.insert(flag.to_owned());
+            } else {
+                set.remove(flag);
+            }
+        }
     }
     if root.build.type_info != TypeInfo::None {
         on.entry(ws.prelude).or_default().insert(STD_TYPE_INFO_FLAG.to_owned());

@@ -1,0 +1,14 @@
+// expect: DZ0401
+//
+// What a call below the build's log level does to the values it is given counts at every level, so
+// a program that builds with `--log error` builds with `--log debug` (spec §12.9).
+
+fn told(s: String) -> usize {
+    return s.byte_len()
+}
+
+fn main() {
+    let s = String("text")
+    log_debug!("{}", told(s))
+    log_info!("{}", s)
+}
