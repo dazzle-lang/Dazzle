@@ -13,13 +13,15 @@ A large game is being written in Dazzle from its first line: a simulation that m
 
 None of them stops the game: each has a way round, named in its entry.
 
+**Second round, the same day**, at `f644b4c6` (spec r367). Every entry from GAME-01 on whose program stands alone was run again: GAME-15 is fixed, the others are as they were. New since then are GAME-28 to GAME-43, most of them from the SDL 3 binding. The worst are [GAME-28](#game-28), where safe code can race, [GAME-29](#game-29), a leak, and [GAME-30](#game-30). Two more were found at `04a41ce` and were already gone at `f644b4c6`, so they have no entry: a temporary made in one branch of an `if` value was dropped though the other branch ran (T-0986), and unsigned C constants from 2^31 on came in with another value (T-0949).
+
 ## How to use this file
 
 Every entry stands alone. Unless it says otherwise, make a project with `std = { open = true }` and put the program in `src/main.dz`.
 
 **Severity**, as in [the audit of 2026-12-22](audit-2026-12-22.md): *critical*: safe code silently gets wrong values. *High*: ordinary code fails in the C compiler, or results differ where they should not. *Medium*: something a game needs is missing, or an error misleads. *Low*: small. These are the reporter's; triage may change them.
 
-**How sure.** *Ran*: the program in the entry was run on `04a41ce`, on Linux, and gave what the entry says. *Met*: it happened in the game's code and was not cut down to a program of its own.
+**How sure.** *Ran*: the program in the entry was run on `04a41ce`, on Linux, and gave what the entry says. *Checked*: `dz check` was run on it, and the program was not. *Met*: it happened in the game's code and was not cut down to a program of its own.
 
 ## All entries
 
@@ -52,6 +54,22 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-25](#game-25) | low | `File::write(&path, …)`: the help does not name `write_text` | error message | Ran |
 | [GAME-26](#game-26) | low | A helper method needs `pub` for the type beside it, a helper function does not | design | Ran |
 | [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran |
+| [GAME-28](#game-28) | **critical** | A bound on a struct's type parameter is not checked: safe code moves an `Rc` to another thread | bug | Ran |
+| [GAME-29](#game-29) | high | `if let &mut h = rc.clone()` as the last statement of a fallible function leaks | bug | Ran |
+| [GAME-30](#game-30) | high | A function pointer that came from C is called in safe code, whatever it takes | bug or design | Checked |
+| [GAME-31](#game-31) | medium | An endless `loop` in a `!-> void` function gives a C warning | bug | Ran |
+| [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran |
+| [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran |
+| [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran |
+| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran |
+| [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met |
+| [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran |
+| [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran |
+| [GAME-39](#game-39) | low | The size of a C type: neither error names `sizeof` | error message | Ran |
+| [GAME-40](#game-40) | low | No `==` and no copy for a C struct's array member, and no `i32::MAX` | missing | Ran |
+| [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran |
+| [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran |
+| [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran |
 
 ## The entries
 
@@ -554,6 +572,207 @@ fn main() {
 ### GAME-27: the bits of a number
 
 `x.to_bits()` on an `f32` is DZ0505, and there is no other name for it. Writing a binary file, a checksum over numbers, or comparing two runs bit by bit each take a pointer cast inside `unsafe`. Wanted: `to_bits` and `from_bits` on `f32` and `f64`, safe.
+
+<a id="game-28"></a>
+### GAME-28: a struct's bound is not checked
+
+```dazzle
+struct State {
+    pub n: Rc<i32>
+}
+
+struct Holder<S: Send> {
+    pub s: S
+
+    pub fn take_it(s: S) {
+        let _ = s
+    }
+}
+
+fn main() {
+    let n = Rc<i32>(1)
+    Holder<State>::take_it(State{ n: n.clone() })
+    let _ = Holder<State>{ s: State{ n: n } }
+}
+```
+
+**Got.** `dz check` says nothing, neither to the literal nor to the static method. The same bound on a function's own parameter, `fn take<S: Send>(s: S)`, is DZ0531, as it should be here.
+
+**Why it matters.** A library that hands state to another thread writes exactly this bound. With it on the struct, a user moves an `Rc` over without a word of `unsafe`, and its count is raced on. The SDL 3 binding met it with the state of its audio callback.
+
+**Way round.** A free function with the bound on its own parameter, in place of `Holder<S>::open`.
+
+<a id="game-29"></a>
+### GAME-29: a clone that is never dropped
+
+```dazzle
+struct Node {
+    pub name: i32
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn adopt(b: &Rc<Node>) !-> void {
+    if let &mut h = b.clone() {
+        h.name = 3
+    }
+}
+
+fn main() {
+    let b = Rc<Node>(Node{ name: 2 })
+    adopt(&b) or { ignore }
+}
+```
+
+**Got.** Nothing is printed: the clone is not dropped, so the count never reaches zero. AddressSanitizer reports the memory.
+
+**Expected.** `drop 3`. That comes when `adopt` is `-> void`, when any statement follows the `if`, or when the clone gets a name first.
+
+**Why it matters.** In the SDL 3 binding this kept windows open for ever.
+
+<a id="game-30"></a>
+### GAME-30: C's function pointers are safe to call
+
+With a header that holds
+
+```c
+typedef void (*Proc)(void);
+Proc get_proc(const char *name);
+```
+
+imported as `c`:
+
+```dazzle
+fn main() {
+    let f = c::get_proc("glClearColor") or return
+    f()
+}
+```
+
+**Got.** `dz check` accepts it. The function behind `f` takes four floats, and nobody can know from here. Every loader (`dlsym`, `SDL_GL_GetProcAddress`) returns such a pointer.
+
+**Expected.** A function pointer that came from C is called in `unsafe`. Its other half is [GAME-22](#game-22): giving it its real type is refused.
+
+**Way round.** The binding returns a `^void` instead.
+
+<a id="game-31"></a>
+### GAME-31: a loop that does not end
+
+```dazzle
+fn step(n: i32) !-> i32 {
+    if n > 2 {
+        return error("end")
+    }
+    return n + 1
+}
+
+fn run() !-> void {
+    let mut n = 0
+    loop {
+        n = step(n) or {
+            println!("again")
+            Process::exit(0)
+            continue
+        }
+    }
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}
+```
+
+**Got.** `dz check` says nothing, and gcc warns: "function declared 'noreturn' has a 'return' statement", at `continue`. A warning today; if the compiler believes `noreturn`, what follows a `return` there is undefined. Near [GAME-06](#game-06).
+
+<a id="game-32"></a>
+### GAME-32: a C handle for another thread
+
+A handle over an imported opaque struct, `struct Out { pub(module) m: own ^mut c::Stream }`, is refused by `spawn(play, out)` with DZ0531, "`Out` does not implement `Send`". The recipe says `thread_safe = true`, and only `std` may implement `Send`.
+
+**Why it matters.** SDL locks its audio streams, and filling one from a thread of its own is what they are for. With the binding a program can't: sound is decoded and handed over on the main thread.
+
+**Expected.** A way for a binding's author to say it: a word in the recipe for a type, or an `unsafe impl Send`.
+
+<a id="game-33"></a>
+### GAME-33: a function that takes more than is asked
+
+A C function's callback parameters are imported as optional: `load_all` takes a `(fn(^cstr) -> (fn())?)?`. Passed where a function that takes the same thing without the `?` is wanted, it is DZ0501. It takes every value the caller could hand it. So a wrapper over a C function with a callback carries the odd type in its own signature.
+
+<a id="game-34"></a>
+### GAME-34: what a running program has printed
+
+```dazzle
+fn main() {
+    println!("first")
+    Time::sleep(Duration::from_secs_f32(2.0))
+    println!("second")
+}
+```
+
+**Got.** Run through a pipe (`app | cat`) and stopped after 1.5 seconds, it has shown nothing. C does the same. But a watcher, a server or a long check that reports as it goes is read through a pipe by editors, by CI and by other programs, and what was printed is lost when it is stopped.
+
+**Expected.** A line written when it ends, or a `flush` that `dz api` finds. Rust writes line by line, for this reason.
+
+**Way round.** `eprintln!`.
+
+<a id="game-35"></a>
+### GAME-35: ending a value early
+
+`drop(xs)` is DZ0301, "cannot find value `drop` in this scope", with the help "did you mean `Drop`?". Nothing says how a value is ended before its scope is: a lock let go, a file closed. The binding's tests write `fn end<T>(_x: T) {}`.
+
+<a id="game-36"></a>
+### GAME-36: what a binding cannot say
+
+From writing the SDL 3 binding so that its users need no `unsafe`. No programs; each is a check that happens at run time, or by hand, because no signature can hold it.
+
+1. "This call ends every handle this library made." `SDL_Quit` does. The handles are the program's own locals, so `quit` cannot name them in a `kills`. Every method checks an era number and panics.
+2. "This value is for another thread", outside `spawn`. The state of a callback that C runs on its own thread must live on the heap at a fixed place; today that takes a static list of boxes and five `unsafe`s.
+3. A recipe's CMake `options` cannot name the folder of another recipe's source. The pinned commit stands twice in the manifest, and the CMake file finds the folder by how `dz` spells it.
+4. `static_text` has no form for a C function that may return null, so such text is copied.
+5. `own ^mut X` and `^mut X` neither convert nor compare: one `unsafe` in each handle.
+6. A helper cannot make an error in the caller's name: `return error("SDL_X: {}", get_error())` stands there some 200 times.
+7. A method that takes a `view fn(&mut S)` and hands it state through an untied pointer was accepted without `kills self`, and a program could clear a list while reading it. That is the author's mistake inside `unsafe`; a lint could name it.
+
+<a id="game-37"></a>
+### GAME-37: a tagged C union
+
+After `if e.type == 1`, `e.key` is still DZ0528. SDL's events are the usual shape: a union whose first field says which member is there. A recipe could say so (`tag = "type"`, and which value means which member). The binding's whole translation of events stands in one `unsafe` block.
+
+<a id="game-38"></a>
+### GAME-38: a `^cstr` and other pointers
+
+`e.text as ^u8` for a `^cstr` is DZ0511, in `unsafe` too, while `^u8 as ^cstr` is allowed. The help says that `as` converts between pointers. Freeing a text through a C struct's `const char *` needs it.
+
+<a id="game-39"></a>
+### GAME-39: the size of a C type
+
+`c::Event::size()` is "has no member `size`", and `c::Event::size` gets a help about constructors. `sizeof(c::Event)` works, and neither message says so.
+
+<a id="game-40"></a>
+### GAME-40: arrays inside C structs
+
+`a.data == b.data` for a `uint8_t data[16]` (a GUID) is DZ0531, and `let copy = a.data` is DZ0707, so both are loops. In the same place `i32::MAX` was looked for: there is no name for a type's largest value.
+
+<a id="game-41"></a>
+### GAME-41: a literal in a condition
+
+`if V{ x: 2 }.big() {` gives "expected end of statement, found `:`" and one more at the `{`. That a struct literal in a condition needs brackets, or a `let`, is not said.
+
+<a id="game-42"></a>
+### GAME-42: one name twice
+
+Two functions `apart` in one module, with other parameters. The first errors are about types inside the first one's body and at its calls, as if the second one's signature held there; "`apart` is defined more than once" comes third. It should come first, or alone. Met with a helper in a `_test.dz`, whose names share the module's.
+
+<a id="game-43"></a>
+### GAME-43: two attributes
+
+`#[test, main_thread]` is "expected `]` to close the attribute, found `,`". Two lines are meant; a help could say so.
 
 ## What the game wants from tasks that are open
 
