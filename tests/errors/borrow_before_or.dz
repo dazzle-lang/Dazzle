@@ -1,0 +1,19 @@
+// `&g() or return` borrows before the failure is dealt with (spec §9.4): one error, and it says
+// where the parentheses go.
+// expect: DZ0525
+
+fn g() !-> i32 {
+    return 4
+}
+
+fn f(n: &i32) -> i32 {
+    return n
+}
+
+fn h() !-> i32 {
+    return f(&g() or return)
+}
+
+fn main() {
+    println!("{}", h() or 0)
+}

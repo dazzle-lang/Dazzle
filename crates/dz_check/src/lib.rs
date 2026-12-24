@@ -2917,6 +2917,11 @@ impl<'a> Ctx<'a> {
         );
     }
 
+    /// What the source says at `span`, for a help that writes it out put right.
+    pub(crate) fn text(&self, span: Span) -> Option<&'a str> {
+        self.map.get(self.file).text().get(span.range())
+    }
+
     /// Report what [`ties::check_fn_types`] found, each with its fix where it has one: the
     /// `in p@*` a function type must say, which keeps the reading it had with none (T-0465).
     pub(crate) fn report_fn_types(&mut self, found: Vec<ties::FnTypeError>) {

@@ -1,0 +1,19 @@
+// `f() or return as i32` casts the `return`, not the number (spec §9.4): one error, which says so.
+// expect: DZ0523
+// expect: DZ0523
+
+fn number(s: &str) -> i64? {
+    return s.parse_i64()
+}
+
+fn small(s: &str) -> i32? {
+    return number(s) or return as i32
+}
+
+fn more(s: &str) -> i64? {
+    return number(s) or return + 1
+}
+
+fn main() {
+    println!("{} {}", small("7") or 0, more("7") or 0)
+}

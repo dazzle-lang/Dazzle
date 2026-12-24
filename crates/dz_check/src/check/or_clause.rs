@@ -106,6 +106,7 @@ impl Body<'_, '_> {
             }
             t => t.clone(),
         };
+        let mut cannot_fail = false;
         let (success, payload) = match &subject_ty {
             // A fallible call is the only shape that carries an `Error` to bind.
             Ty::Fallible(inner) => ((**inner).clone(), Some(self.cx.error_ty())),
@@ -121,7 +122,32 @@ impl Body<'_, '_> {
             // So is C's `^cstr` to a borrowed `&cstr` (spec §15.2, T-0112).
             Ty::RawCStr => (Ty::CStr, None),
             t if t.is_wildcard() => (Ty::Error, None),
+            // `&g() or return`: a prefix binds tighter than `or`, so this refers to the call
+            // before its failure is dealt with (T-1002).
+            Ty::Ref { mutable, inner } if matches!(**inner, Ty::Fallible(_)) => {
+                let sign = if *mutable { "&mut " } else { "&" };
+                let (whole, call) = (self.cx.text(e.span), self.cx.text(operand_span));
+                let help = match (whole, call.and_then(|c| c.strip_prefix('&'))) {
+                    (Some(w), Some(_)) => format!(
+                        "write `{sign}({})`, or bind it first with a `let` (spec §11.1)",
+                        w[1..].trim_start().trim_start_matches("mut ")
+                    ),
+                    _ => format!(
+                        "write `{sign}(f() or …)`, or bind it first with a `let` (spec §11.1)"
+                    ),
+                };
+                self.cx.error_help(
+                    codes::NOT_FALLIBLE,
+                    operand_span,
+                    "the `&` is taken before the `or`, of a call whose failure is not dealt with",
+                    "a reference to a call that can fail",
+                    help,
+                );
+                cannot_fail = true;
+                (Ty::Error, None)
+            }
             t => {
+                cannot_fail = true;
                 let n = self.cx.name_of(t);
                 self.cx.error_help(
                     codes::NOT_FALLIBLE,
@@ -149,6 +175,8 @@ impl Body<'_, '_> {
                     // As the `defer`'s, which runs while the function is already being left.
                 } else if self.leaves_pass(v.span, "return", None) {
                     // And as the `parallel for`'s, whose other passes it would skip (T-0810).
+                } else if cannot_fail {
+                    // The operand is the mistake, and is reported.
                 } else if !carries {
                     let ret = self.cx.name_of(&self.ret.clone());
                     // An absence in a function that can fail: its author wrote `or return`
@@ -186,6 +214,35 @@ impl Body<'_, '_> {
                 return self.mk(
                     e,
                     success,
+                    hir::ExprKind::Or { operand: subject.id, clause: hir::OrClause::Value(c) },
+                );
+            }
+        }
+
+        // `f() or return as i32`: the cast is read as part of the clause, `(return) as i32`, so
+        // it converts nothing (T-1002). As is what else is written after a jump, `or return.x`.
+        if let OrClause::Value(v) = clause {
+            if let Some((jump, after)) = after_a_jump(v) {
+                let help = match (self.cx.text(e.span), self.cx.text(after)) {
+                    (Some(whole), Some(rest)) if whole.ends_with(rest) => format!(
+                        "write `({}) {}` (spec §9.4)",
+                        whole[..whole.len() - rest.len()].trim_end(),
+                        rest.trim_start()
+                    ),
+                    _ => "put the whole `or` in brackets first (spec §9.4)".to_owned(),
+                };
+                let word = self.cx.text(jump).unwrap_or("return").to_owned();
+                self.cx.error_help(
+                    codes::OR_CLAUSE_TYPE,
+                    after,
+                    format!("this is applied to the `{word}`, not to what the `or` gives"),
+                    "read as part of the `or` clause",
+                    help,
+                );
+                let c = self.hir.expr(v.span, Ty::Error, hir::ExprKind::Error).id;
+                return self.mk(
+                    e,
+                    Ty::Error,
                     hir::ExprKind::Or { operand: subject.id, clause: hir::OrClause::Value(c) },
                 );
             }
@@ -553,6 +610,25 @@ enum OrGives {
 pub(super) struct OrSettled {
     depth: usize,
     how: HashMap<usize, (Ty, OrGives)>,
+}
+
+/// Where a clause starts with a `return`, `break` or `continue` that takes no value and goes on
+/// past it: the jump, and what is written after it.
+fn after_a_jump(clause: &Expr) -> Option<(Span, Span)> {
+    let mut e = clause;
+    loop {
+        e = match &e.kind {
+            ExprKind::Return(None) | ExprKind::Break { .. } | ExprKind::Continue { .. }
+                if e.span != clause.span =>
+            {
+                return Some((e.span, Span { start: e.span.end, end: clause.span.end }));
+            }
+            ExprKind::Cast { expr, .. } => expr,
+            ExprKind::Binary { lhs, .. } => lhs,
+            ExprKind::Field { base, .. } => base,
+            _ => return None,
+        };
+    }
 }
 
 pub(super) fn fallible_result(sig: &FnSig, ret: Ty) -> Ty {
