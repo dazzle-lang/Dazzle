@@ -141,3 +141,29 @@ fn a_switch_vouches_for_nothing_around_its_subject() {
         assert!(got.is_empty(), "{test}: {got:?}");
     }
 }
+
+/// A `switch` on an element finds it once, `switch vs[i]` of a list as of an array (T-1182), and
+/// is held to the rules one on a name is: what it may write, and what its views end with.
+#[test]
+fn a_switch_on_an_element_is_held_to_what_one_on_a_name_is() {
+    let main = |body: &str| {
+        format!(
+            "fn zero() -> usize {{\n    return 0\n}}\n\nfn look(vs: &List<c::Val>) {{\n    switch \
+             vs[0] {{\n        case flag(_) {{}}\n        default {{}}\n    }}\n}}\n\nfn main() \
+             {{\n    let fixed = [c::Val{{}}]\n    let mut vs = List<c::Val>()\n    \
+             vs.push(c::Val{{}})\n    look(&vs)\n    {body}\n    println!(\"{{}}\", \
+             fixed.len)\n}}\n"
+        )
+    };
+    let cases = [
+        ("assigned", "DZ0413", "switch vs[0] {\n        case flag(&b) {\n            vs[0] = c::Val{}\n            println!(\"{}\", b)\n        }\n        default {}\n    }"),
+        ("grown", "DZ0413", "switch vs[zero()] {\n        case flag(&b) {\n            vs.push(c::Val{})\n            println!(\"{}\", b)\n        }\n        default {}\n    }"),
+        ("read_only", "DZ0507", "switch fixed[zero()] {\n        case flag(&mut b) { b = true }\n        default {}\n    }"),
+        ("left_out", "DZ0513", "switch vs[0] {\n        case flag(_) {}\n    }"),
+        ("made", "DZ0501", "switch (if zero() == 0 { fixed[0] } else { vs[0] }) {\n        case flag(_) {}\n        default {}\n    }"),
+    ];
+    let programs: Vec<String> = cases.iter().map(|(_, _, body)| main(body)).collect();
+    let cases: Vec<(&str, &str, &str)> =
+        cases.iter().zip(&programs).map(|((t, code, _), p)| (*t, *code, p.as_str())).collect();
+    refused("element", &cases);
+}

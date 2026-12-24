@@ -100,7 +100,91 @@ fn tag_in_a_union() {
     }
 }
 
+/// Hands out its two values in turn, whichever is asked for.
+struct Ring {
+    pub items: [2]mem::MemVal
+    pub turn:  Atomic<u32>
+}
+
+impl Index<usize> for Ring {
+    type Output = mem::MemVal
+
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &mem::MemVal in self@* {
+        let _ = i
+        let _ = loc
+        return &items[(turn.add(1) % 2) as usize]
+    }
+}
+
+fn next(i: &mut usize) -> usize {
+    i += 1
+    return i - 1
+}
+
+fn say(v: &mem::MemVal) {
+    switch v {
+        case flag(b) {
+            println!("flag {}", b)
+        }
+        case whole(n) {
+            println!("whole {}", n)
+        }
+        default {
+            println!("other")
+        }
+    }
+}
+
+/// The place a `switch` is on is found once, though its tag and its member are read apart.
+fn found_once() {
+    let ring = Ring{ items: [mem::mem_flag(true), mem::mem_whole(0x0202)], turn: Atomic<u32>(0) }
+    for _ in 0..2 {
+        switch ring[0] {
+            case flag(b) {
+                println!("flag {}", b)
+            }
+            case whole(n) {
+                println!("whole {}", n)
+            }
+            default {
+                println!("other")
+            }
+        }
+    }
+    let mut vs = List<mem::MemVal>()
+    vs.push(mem::mem_whole(4))
+    vs.push(mem::mem_flag(false))
+    let mut i: usize = 0
+    while i < vs.len() {
+        switch vs[next(&mut i)] {
+            case flag(&mut b) {
+                b = true
+            }
+            case whole(&mut n) {
+                n += 1
+            }
+            default {}
+        }
+    }
+    let first: i64 = switch vs[0] {
+        case whole(n) { n }
+        default { 0 }
+    }
+    println!("{} seen, {}", i, first)
+    say(&vs[1])
+    switch vs[1] {
+        case flag(&b) {
+            println!("{}", b)
+            vs[1] = mem::mem_whole(7)
+            vs.push(mem::mem_flag(false))
+        }
+        default {}
+    }
+    say(&vs[1])
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
+    found_once()
 }

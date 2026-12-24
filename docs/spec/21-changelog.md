@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r414 | 2026-12-24 | **A `switch` on a C type with a tag finds its subject once** (§15.2, T-1182): `switch ring[i]` called an `Index` implementation twice, for the tag and for the member, and could read two elements. What works out an element may now be any expression, `switch events[next()]`, which was refused. |
 | r413 | 2026-12-24 | **A `switch` on a C type with a tag, inside a C union without one, takes `unsafe`** (§15.2, T-1181), as reading that member does: `switch outer.val { … }` trusted a tag nothing says is there. So does copying one out, where its tag is beside a union with a name. One whose members are all numbers needs none, as before. |
 | r412 | 2026-12-24 | **A C type's member named bare in a method is held to the rules on C members** (§15.2, T-1180): in `impl Trait for c::Any`, `b` is `self.b`, so reading a union's `bool` takes `unsafe`, a `const` member is not written, and a bit-field has no address. It was accepted, and could read a `bool` that holds 2. |
 | r411 | 2026-12-25 | **`{:^N}` puts a value in the middle of a width** (§12.9, D-0212, T-1142), alone or with what follows a width, `{:^9.2}`. A space that cannot be shared goes after the value, as Rust's does. The width is at most 128 characters, and zeros do not go with it (DZ0526). |

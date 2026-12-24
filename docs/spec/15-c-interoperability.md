@@ -637,7 +637,8 @@ while sdl::SDL_PollEvent(&mut ev) {
   (§6.7): `k`, above, is not used after a call given `&mut ev`. So a function that writes one
   behind a `&mut` says `kills`.
 - The `switch`'s subject is a place with a name, `ev`, `self.last`, `events[i]` or `p^`, since
-  its arms refer into it. What a call returns is given a `let` first.
+  its arms refer into it. What a call returns is given a `let` first. The place is found once,
+  whatever finding it runs: a type's `Index`, or `events[next()]`.
 - Outside a `switch` its members are read as any C union's are.
 
 ### Function pointers

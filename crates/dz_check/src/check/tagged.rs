@@ -14,6 +14,17 @@ enum Named {
     Other,
 }
 
+/// What reading a place twice does, since a `switch` on it reads its tag and then a member.
+#[derive(Clone, Copy, PartialEq)]
+enum ReadTwice {
+    /// The same place, and runs nothing: a name, and fields, elements and pointers from it.
+    Same,
+    /// It runs an `index`, or whatever works out which element.
+    Runs,
+    /// It is no place, but a value made there.
+    NoPlace,
+}
+
 impl Body<'_, '_> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn tagged_switch(
@@ -27,8 +38,11 @@ impl Body<'_, '_> {
         tagged: &Tagged,
     ) -> Checked {
         let owner = self.cx.res.symbol(sym).name.clone();
-        if !is_named_place(&s.subject) {
-            // Its tag and a member are read apart, and it is worked out once.
+        let place = self.reading_twice(&s.subject);
+        if place == ReadTwice::Runs {
+            return self.switch_once(s, e, expected, wanted, sym, tagged);
+        }
+        if place == ReadTwice::NoPlace {
             self.cx.error_help(
                 codes::TYPE_MISMATCH,
                 s.subject.span,
@@ -236,6 +250,64 @@ impl Body<'_, '_> {
         self.settle_pending_nones(wanted, c, e.span)
     }
 
+    /// `switch r[i]`, where finding the place runs something, as `{ let on = &r[i]  switch on }`:
+    /// the tag and the member are read apart, and an `index` that counts, or that another thread
+    /// steps, gives another element the second time, whose tag was never asked (T-1182).
+    fn switch_once(
+        &mut self,
+        s: &SwitchExpr,
+        e: &Expr,
+        expected: Option<&Ty>,
+        wanted: bool,
+        sym: SymbolId,
+        tagged: &Tagged,
+    ) -> Checked {
+        let written = s.arms.iter().flat_map(|a| &a.patterns).any(
+            |p| matches!(p, CasePat::Variant(v) if v.mode == BindMode::RefMut && v.binding.is_some()),
+        );
+        let at = s.subject.span;
+        let place = ExprKind::Ref { mutable: written, expr: s.subject.clone() };
+        let place = self.expr(&Expr { span: at, kind: place }, None);
+        self.push();
+        // No source can write this name.
+        let name = "switch·on";
+        let on = self.bind(name, place.ty.clone(), false, LocalKind::Let, at);
+        let kind = hir::StmtKind::Let { local: Some(on), init: Some(place.id) };
+        let mut stmts = vec![self.hir.stmt(at, kind)];
+        let name = Ident { span: at, name: name.to_owned() };
+        let segments = vec![PathSegment { span: at, name, generics: Vec::new() }];
+        let kind = ExprKind::Path(Path { span: at, segments });
+        let subject = Box::new(Expr { span: at, kind });
+        let once = SwitchExpr { subject, ..s.clone() };
+        let c = self.tagged_switch(&once, e, expected, wanted, &place.ty, sym, tagged);
+        self.pop();
+        stmts.push(self.hir.stmt(e.span, hir::StmtKind::Expr(c.id)));
+        let block = self.hir.block(e.span, stmts);
+        self.mk(e, c.ty, hir::ExprKind::Block(block))
+    }
+
+    /// What reading the place `e` twice does.
+    fn reading_twice(&mut self, e: &Expr) -> ReadTwice {
+        match &e.kind {
+            ExprKind::Path(_) => ReadTwice::Same,
+            ExprKind::Field { base, .. } => self.reading_twice(base),
+            ExprKind::Deref(inner) => self.reading_twice(inner),
+            ExprKind::Index { base, index } => {
+                let held = self.reading_twice(base);
+                let plain = matches!(index.kind, ExprKind::Int(_))
+                    || self.reading_twice(index) == ReadTwice::Same;
+                // `r[i]` is a call of an `Index` implementation's where `r` is no array, slice or
+                // pointer (spec §11.2).
+                let called = matches!(self.expr_quiet(base).peeled_refs(), Ty::Named { .. });
+                match held {
+                    ReadTwice::Same if !plain || called => ReadTwice::Runs,
+                    _ => held,
+                }
+            }
+            _ => ReadTwice::NoPlace,
+        }
+    }
+
     /// The tag of the `switch`'s subject, as a number: an enum of C's may hold a value none of
     /// its names has.
     fn tag_of(&mut self, s: &SwitchExpr, sym: SymbolId, tagged: &Tagged) -> Checked {
@@ -322,21 +394,6 @@ impl Body<'_, '_> {
             d = d.did_you_mean(&x);
         }
         self.cx.diags.push(d);
-    }
-}
-
-/// Whether reading `e` twice reads one place and runs nothing: a name, and fields, elements and
-/// pointers from it.
-fn is_named_place(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Path(_) => true,
-        ExprKind::Field { base, .. } => is_named_place(base),
-        ExprKind::Deref(inner) => is_named_place(inner),
-        ExprKind::Index { base, index } => {
-            is_named_place(base)
-                && (matches!(index.kind, ExprKind::Int(_)) || is_named_place(index))
-        }
-        _ => false,
     }
 }
 
