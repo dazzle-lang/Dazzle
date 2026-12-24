@@ -67,23 +67,110 @@ fn fmt_takes_folders() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `dz run lone.dz` read the program as a manifest, with an error for each of its lines.
+/// `dz build lone.dz` read the program as a manifest, with an error for each of its lines; and a
+/// file that a project lists is the project's, never one of its own (spec §3.1, D-0234).
 #[test]
-fn a_source_file_is_not_a_project() {
+fn a_source_file_of_a_project_is_refused() {
     let dir = two_projects("lone");
     std::fs::write(dir.join("lone.dz"), "fn main() {\n    let x = 1\n}\n").unwrap();
-    for command in ["run", "check", "build", "test"] {
+    for command in ["build", "test", "c"] {
         let out = dz(&[command, "lone.dz"], &dir);
         assert!(!out.status.success(), "{command}");
         let said = errors(&out);
         assert_eq!(said.matches("error[").count(), 1, "{command}: {said}");
         assert!(said.contains("lone.dz is a source file") && said.contains("dz new"), "{said}");
     }
-    // One of a project's own names the project.
-    let said = errors(&dz(&["run", "a/src/main.dz"], &dir));
-    assert_eq!(said.matches("error[").count(), 1, "{said}");
-    let folder = dir.join("a").display().to_string();
-    assert!(said.contains(&folder), "{folder} in {said}");
+    let folder = std::fs::canonicalize(dir.join("a")).unwrap().display().to_string();
+    let folder = folder.trim_start_matches(r"\\?\").to_owned();
+    for command in ["run", "check", "build"] {
+        let said = errors(&dz(&[command, "a/src/main.dz"], &dir));
+        assert_eq!(said.matches("error[").count(), 1, "{command}: {said}");
+        assert!(said.contains(&folder), "{folder} in {said}");
+    }
+    // What is refused leaves no build folder behind.
+    assert!(!dir.join("build").exists() && !dir.join("a/src/build").exists());
+    // Read as JSON, the refusal is a diagnostic as any other is.
+    let out = dz(&["check", "a/src/main.dz", "--format=json"], &dir);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("DZ0001"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz check` and `dz run` of a file that is in no project (spec §3.1, D-0234): a path with spaces
+/// and a `[`, two files of one name, what the program is given, its exit code, and nothing written
+/// beside it.
+#[test]
+fn one_file_runs_and_leaves_nothing_beside_it() {
+    let dir = std::env::temp_dir().join(format!("dz_command_one_file_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cache = dir.join("cache");
+    let dz_in = |args: &[&str], at: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_dz"))
+            .args(args)
+            .current_dir(at)
+            .env("DZ_CACHE_DIR", &cache)
+            .output()
+            .unwrap()
+    };
+    let program = |text: &str| {
+        format!(
+            "fn main() {{\n    let args = Process::args()\n    println!(\"{text} {{}}\", args.len() - 1)\n    \
+             for &a in args.as_slice()[1..] {{ println!(\"{{}}\", a) }}\n    Process::exit(3)\n}}\n"
+        )
+    };
+    let (one, two) = (dir.join("my [first] files"), dir.join("second"));
+    for (folder, text) in [(&one, "one"), (&two, "two")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("try it.dz"), program(text)).unwrap();
+    }
+    // Beside a project, and not in what it lists.
+    std::fs::create_dir_all(two.join("src")).unwrap();
+    std::fs::write(two.join("src/main.dz"), "fn main() {}\n").unwrap();
+    let manifest = "[module]\nname = \"two\"\nsources = [\"src/**/*.dz\"]\n";
+    std::fs::write(two.join("dazzle.toml"), manifest).unwrap();
+
+    let names = |folder: &Path| {
+        let mut all: Vec<_> =
+            std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name()).collect();
+        all.sort();
+        all
+    };
+    let before = (names(&one), names(&two));
+    let full = one.join("try it.dz");
+    for (path, at) in [("try it.dz", &one), ("try it.dz", &two), (full.to_str().unwrap(), &dir)] {
+        let out = dz_in(&["check", path], at);
+        assert!(out.status.success(), "{}", errors(&out));
+    }
+    // A mistake is the file's, by its own path.
+    std::fs::write(one.join("wrong.dz"), "fn main() {\n    let x: i32 = true\n}\n").unwrap();
+    let out = dz_in(&["check", "wrong.dz"], &one);
+    let said = errors(&out);
+    assert!(!out.status.success() && said.contains("DZ0501"), "{said}");
+    assert!(said.contains("wrong.dz:2:18") && !said.contains("cache"), "{said}");
+    std::fs::remove_file(one.join("wrong.dz")).unwrap();
+    // One that is not there is no file to run.
+    assert!(!dz_in(&["run", "gone.dz"], &one).status.success());
+
+    // Checking needs no compiler; running does.
+    let compiler = ["cc", "clang", "gcc"]
+        .iter()
+        .find(|c| Command::new(c).arg("--version").output().is_ok_and(|o| o.status.success()));
+    if let Some(cc) = compiler {
+        let ran = |args: &[&str], at: &Path| {
+            let out = dz_in(&[&["run"], args].concat(), at);
+            assert_eq!(out.status.code(), Some(3), "{}", errors(&out));
+            String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
+        };
+        assert_eq!(ran(&["try it.dz", "--cc", cc, "--", "a b", "-c"], &one), "one 2\na b\n-c\n");
+        assert_eq!(ran(&["try it.dz", "--cc", cc], &two), "two 0\n");
+        assert_eq!(ran(&["--release", full.to_str().unwrap(), "--cc", cc], &dir), "one 0\n");
+        // Edited, it is built again.
+        std::fs::write(one.join("try it.dz"), program("changed")).unwrap();
+        assert_eq!(ran(&["try it.dz", "--cc", cc], &one), "changed 0\n");
+    } else {
+        eprintln!("skipping: no C compiler available");
+    }
+    assert_eq!((names(&one), names(&two)), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

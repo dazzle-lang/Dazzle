@@ -21,4 +21,4 @@ GAME-17 of `docs/audit-game-2026-12-24.md`. `dz run lone.dz` gave an error for e
 the file is in, or `dz new` where it is in none. Test: `a_source_file_is_not_a_project` in
 `crates/dz/tests/command.rs`.
 
-**Not covered**: whether `dz run` should run the file, a question for the user, in GAME-17.
+`dz run` and `dz check` take a file that is in no project since T-1129.

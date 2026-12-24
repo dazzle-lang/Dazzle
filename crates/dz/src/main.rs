@@ -18,6 +18,7 @@ mod doc;
 mod files;
 mod fresh;
 mod library;
+mod lone;
 mod native;
 mod profile;
 mod profile_diff;
@@ -86,7 +87,8 @@ usage:
     dz --help
 
 `path` is a dazzle.toml or a directory containing one; it defaults to the current
-directory. `expand` finds the project the file belongs to by looking for the
+directory. `run` and `check` also take one source file that is in no project: it is
+built in your cache folder, with nothing written beside it. `expand` finds the project the file belongs to by looking for the
 nearest dazzle.toml above it, since a macro may come from a dependency.
 
 `test` and `bench` exit 1 when the project does not build and 2 when a test fails.
@@ -204,7 +206,7 @@ fn dz_main() -> ExitCode {
         }
     }
     match args.first().map(String::as_str) {
-        Some("check") => match build_args(&args) {
+        Some("check") => match build_args(&args).and_then(one_file) {
             Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.compilers()),
             Ok(b) => cmd_check(&b.path, &b.options, b.compilers(), b.timings),
             Err(code) => code,
@@ -1338,10 +1340,25 @@ fn target(name: Option<&String>) -> Result<dz_project::Target, ExitCode> {
     })
 }
 
+/// `dz run` and `dz check` take a source file that is in no project, as a project of its own
+/// (spec §3.1, D-0234).
+fn one_file(mut b: BuildArgs) -> Result<BuildArgs, ExitCode> {
+    match lone::project_of(&b.path) {
+        Ok(Some(folder)) => b.path = folder.to_string_lossy().into_owned(),
+        Ok(None) => {}
+        Err(why) => {
+            eprintln!("error: {why}");
+            return Err(ExitCode::FAILURE);
+        }
+    }
+    Ok(b)
+}
+
 fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
-    match build_args(args) {
+    let parsed = build_args(args);
+    match if stage == Stage::Run { parsed.and_then(one_file) } else { parsed } {
         Ok(b) => {
             let cargs = cbuild::CArgs {
                 entry: &b.path,

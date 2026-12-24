@@ -39,6 +39,17 @@ pub struct CArgs<'a> {
     pub program_args: &'a [String],
 }
 
+/// The lock of a build of `entry` into `c_dir`, where `entry` is a project. What is not one is
+/// refused when it is loaded, and its folder is left as it was.
+fn lock(entry: &str, c_dir: &Path) -> Option<crate::native::TreeLock> {
+    let entry = Path::new(entry);
+    let project = match entry.is_dir() {
+        true => entry.join("dazzle.toml").is_file(),
+        false => entry.is_file() && entry.extension().is_none_or(|e| e != "dz"),
+    };
+    project.then(|| crate::native::TreeLock::of_build(c_dir)).flatten()
+}
+
 pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let mut c_dir = crate::project_root(args.entry).join("build").join("c");
     // A build for another target has a folder of its own, the same shape again, as `dz
@@ -54,7 +65,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         c_dir = c_dir.join("profile");
     }
     if args.emit_only {
-        let _held = crate::native::TreeLock::of_build(&c_dir);
+        let _held = lock(args.entry, &c_dir);
         return emit_only(&args, &c_dir);
     }
     // Said before anything is analysed, as a missing system compiler is not: without
@@ -86,7 +97,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // One `dz` at a time in the folder, from asking whether the last build still holds until
     // the program is there: a `dz run` beside an editor's build wrote the same C and the same
     // objects as it did (T-0851). Let go before the program runs, for as long as that takes.
-    let held = std::cell::Cell::new(crate::native::TreeLock::of_build(&c_dir));
+    let held = std::cell::Cell::new(lock(args.entry, &c_dir));
     let done = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
         // What goes beside the program, copied before it runs (T-0716).
         if let (Some((from, entries)), Some(bin)) = (carried, exe.parent()) {

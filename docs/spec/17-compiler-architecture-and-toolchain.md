@@ -84,12 +84,14 @@ dz new <path>              create a project: a manifest, a hello world, a test
 dz new --agent <path>      the same, with the files that tell a coding agent the language
 dz agent init [path]       add those files to a project, overwriting none
 dz run [path] [-- args]    build the project and execute it, giving it `args`
+dz run <file.dz> [-- args] the same of one file that is in no project (§3.1)
 dz build [path]            generate C and compile it
 dz c [path]                generate C only, no compilation
 dz test [path] [filter]    build the project's #[test] functions and run them
 dz bench [path] [filter]   build the project's #[bench] functions and time them (--release)
 dz fetch [path]            fetch the dependencies and build their C and C++ libraries (§3.2)
 dz check [path]            check the project without generating code (what the editor runs)
+dz check <file.dz>         the same of one file that is in no project
 dz fix [path]              apply the fixes the compiler is certain of (--dry-run lists them)
 dz placements [path]       where each allocation goes, a region or the heap, and why (§14.6)
 dz hir [path]              check, and print the typed tree

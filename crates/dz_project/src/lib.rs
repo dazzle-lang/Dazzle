@@ -17,11 +17,13 @@ pub mod compat;
 mod dependencies;
 pub mod fetch;
 mod load;
+mod lone;
 mod native_keys;
 
 pub mod toml;
 
 pub use cmake::CmakeBuild;
+pub use lone::{one_spelling, project_with_source, source_entry};
 
 /// The header importer, re-exported so every phase that meets an imported header reads its
 /// declarations through the crate that holds them.
@@ -1247,23 +1249,23 @@ fn check_uses(modules: &[Module], diags: &mut Diagnostics) {
     }
 }
 
-/// `dz run lone.dz`: a source file where a project goes. Read as a manifest it gave an error for
-/// each of its lines, about a `[module]` table nobody left out.
+/// `dz build lone.dz`: a source file where a project goes. Read as a manifest it gave an error for
+/// each of its lines, about a `[module]` table nobody left out. `dz run` and `dz check` come here
+/// with a file of a project alone: any other is given a project of its own (D-0234).
 fn source_for_a_project(file: &Path) -> Diagnostic {
-    let project = std::path::absolute(file).ok().and_then(|f| {
-        f.ancestors().skip(1).find(|d| d.join("dazzle.toml").is_file()).map(normalize)
-    });
-    let help = match project {
-        Some(folder) => format!("give the folder of its project: {}", folder.display()),
-        None => "`dz new <name>` makes a project: the file goes in its `src` folder, and the \
-                 folder is what `dz` takes (spec §3.1)"
-            .to_owned(),
+    let (what, help) = match project_with_source(file) {
+        Some(folder) => (
+            "is one file of a project, and `dz` takes the project's folder",
+            format!("give the folder: {}", folder.display()),
+        ),
+        None => (
+            "is a source file, and this command takes a project's folder",
+            "`dz run` and `dz check` take one file; `dz new <name>` makes a project, whose `src` \
+             folder the file goes in (spec §3.1)"
+                .to_owned(),
+        ),
     };
-    Diagnostic::error(
-        codes::MANIFEST_MISSING,
-        format!("{} is a source file, and `dz` takes a project's folder", file.display()),
-    )
-    .with_help(help)
+    Diagnostic::error(codes::MANIFEST_MISSING, format!("{} {what}", file.display())).with_help(help)
 }
 
 /// [`load`] for one build. `optimize` overrides every manifest's `[build] optimize`, since

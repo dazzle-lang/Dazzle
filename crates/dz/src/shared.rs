@@ -62,6 +62,11 @@ pub fn wrap_dir(c_dir: &Path, module: &str, key: &str) -> PathBuf {
     open(&root, "", &format!("{}-{key}", dz_c::module_stem(module)), WRAP_KEEP).0
 }
 
+/// The folder of the project that stands for one file (`lone.rs`), `files/<key>/` in `cache`.
+pub fn lone_dir(cache: &Path, key: &str, keep: usize) -> PathBuf {
+    open(&cache.join("files"), "", key, keep).0
+}
+
 /// The folder `root/<prefix><key>/`, made if it is not there and marked used now, and whether
 /// it was made. Making one prunes those of `root` that start with `prefix` to `keep`, so it
 /// grows only by what is in use.

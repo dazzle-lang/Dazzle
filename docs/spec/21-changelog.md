@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r405 | 2026-12-24 | **`dz run lone.dz` and `dz check lone.dz` take one file that is in no project** (§3.1, §17.3, D-0234, T-1129): a project of that file with `std` open, built in the user's cache folder. A file that a project's `sources` list is still refused, naming the project's folder. |
 | r404 | 2026-12-24 | **`Process::flush()` sends out what `print!` and `println!` hold** (§14.4, §12.9, D-0233, T-1128). Into a pipe or a file that is until much is written or the program ends, which is unchanged: a program that is read as it runs calls it after what should be seen now. |
 | r403 | 2026-12-24 | **A `Box<T>` is `Clone` where `T` is and has no `virtual` method** (§14.5, D-0232, T-1127): a new box with a copy of the value, `null` where it is `null`. So a struct that holds one is cloned field by field. With a `virtual` method the box may hold a type derived from `T`, and it stays move-only (`DZ0403`), as a `Box<T>` of a type parameter `T: Clone` is. |
 | r402 | 2026-12-24 | **`E::from_value(n)` takes a value of any integer type** (§7.4, D-0231, T-1126), where it took an `i64`: a `u8` from a file and a `usize` need no cast. The value is never cut to the enum's backing type, so one no variant has is `none` whatever its type. Changes D-0130. |

@@ -125,6 +125,13 @@ nothing. (D-0196)
 Two libraries that each bring a different `util` cannot be in one program until one is renamed,
 and neither can two versions of one library: every module must depend on the same one. (D-0188)
 
+**One file needs no project**: `dz run lone.dz` and `dz check lone.dz` take a source file that no
+`dazzle.toml` in its folder or above lists in its `sources`. It is a project of that one file,
+named after it, that depends on nothing but `std`, opened. What the build writes is in the user's
+cache folder and never beside the file. A file that a project does list is refused with the
+project's folder, which is what to give; and every other command takes a project's folder.
+(D-0234)
+
 ## 3.2 Imports
 
 **What a module can name is declared once, in its `dazzle.toml`, and holds in every one of
