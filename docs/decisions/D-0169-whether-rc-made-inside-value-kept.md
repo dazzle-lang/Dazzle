@@ -7,6 +7,9 @@ status: open
 **Left open by the user, 2026-12-14 (T-0633): spec §14.5, §22.4.** The rule stays D-0164's,
 and DZ0430's and DZ0424's help names the ways out a program has today.
 
+**Asked again on 2026-12-24, the user left it refused for now**, and may look at it later. It stays open, and
+nothing changed.
+
 **The question.** A war band is an `Rc<Band>` its members share, made inside a `World` by
 its constructor and never leaving it. Two worlds played in one `parallel for`, each writing
 through its own bands, are refused (DZ0430): every handle made by one `Rc<Band>(…)` may hold

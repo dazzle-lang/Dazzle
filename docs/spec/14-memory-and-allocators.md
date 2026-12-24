@@ -388,6 +388,9 @@ the methods can be called on them directly — `id.hash()`, `name.eq(&other)`, `
 Floats do not implement `Hash`: `-0.0` and `0.0` are equal with different bits, and a float
 key computed again is rarely the one stored. `String`
 hashes as its text. A struct combines its fields' hashes with `hash_combine(seed, h)`.
+Text's hash is the same every run, so a program with the same input does the same thing. It has no
+seed, so keys can be made that all share one: a program that keys a map by text a stranger
+sends uses a key type of its own, whose `Hash` mixes in a seed. (D-0194)
 
 A reference to a value that is not a place — `m.get(&7)`, `&make()` — refers to a
 temporary holding the value until the end of the enclosing block, and the literal takes its
