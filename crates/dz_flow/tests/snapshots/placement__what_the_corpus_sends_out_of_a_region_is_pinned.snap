@@ -439,6 +439,10 @@ tests/run/optional_defaults
 tests/run/optional_owned
   src/main.dz:49:17 String::from  heap: moved to `_`, once taken out of `source` (line 52)
   src/main.dz:64:69 Rc<i32>  heap: a `Weak` can outlive the scope
+tests/run/or_copies
+  src/main.dz:48:22 String  heap: stored in `found` on every pass of a loop
+  src/main.dz:111:45 Rc<Mood>  heap: a `Weak` can outlive the scope
+  src/main.dz:132:12 made  heap: made by a `while` condition, on every pass
 tests/run/or_return
   src/main.dz:87:36 big  heap: used by an operator
   src/main.dz:88:16 big  heap: taken out by `if let`
@@ -881,4 +885,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-288 programs, 42 importing C++ or fetching with git left out
+289 programs, 42 importing C++ or fetching with git left out

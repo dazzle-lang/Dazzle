@@ -80,3 +80,21 @@ fn null_through_references(xs: &mut List<Box<i32>>, one: &Rc<i32>) -> bool {
     }
     return xs[0] == null || null != one
 }
+
+// `or` with a plain fallback gives a copy of what a lookup refers to (§9.4, D-0189).
+fn or_gives_a_copy(
+    m: &HashMap<i32, i64>,
+    names: &HashMap<i32, const &str>,
+    b: &Box<u8>,
+    p: ^f32,
+) -> const &str {
+    let mut n = m.get(&1) or 0
+    n += m.get(&2) or n
+    let small: u8 = b or 7
+    let wide: f32 = unsafe { p or 1 }
+    if n > small as i64 && wide > 0 {
+        return names.get(&1) or "none"
+    }
+    let still: &u8 = b or &small
+    return if still == 1 { "one" } else { "more" }
+}

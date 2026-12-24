@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r373 | 2026-12-24 | **`or` with a plain fallback gives a copy of what a lookup finds** (§9.4; D-0189, the user's call, T-1032): `m.get(&1) or 0`, `xs.first() or 0`, `m.get(&k) or "none"`, and `e.health or 7` on a `Box<i32>` or a `^i32`. It was `DZ0523`, and still is for what is not plain data, whose help says to clone. |
 | r372 | 2026-12-24 | **A handle is compared with `null` through a reference** (§14.5; D-0181, the user's call, T-1031): `children[i] == null` on a `List<Box<Node>>`. It was `DZ0514`. |
 | r371 | 2026-12-24 | **A function value is called through a reference** (§5.4; D-0182, the user's call, T-1030): `handlers[0](x)` on a `List<fn(i32)>`, `for &f in handlers { f(x) }`, `if let &f = m.get(&k) { f(x) }`. It was `DZ0503`, where an array's element and a field were called. |
 | r370 | 2026-12-24 | **A function that returns an element a `for` took out of an array it was given says so**, `fn first(v: [2]String) -> String in v@home`, as one that returns `v` or part of it always did (§6.7, T-1068). The compiler did not see that such an element was `v`'s: it refused the clause, took the function without one, and let an element kept behind a lock be freed under it. `DZ0421` gives the clause to write. |

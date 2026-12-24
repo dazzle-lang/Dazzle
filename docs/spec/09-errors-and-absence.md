@@ -169,6 +169,11 @@ an instance of it. The clause forms are:
 - The error binding must be named explicitly. There is no implicit `it`.
 - On a `T?` or a `^T` there is no payload, so `{ e -> … }` is an error (`DZ0523`); write
   `{ … }`.
+- **Where the left side gives a reference and the fallback is a value, the `or` gives a copy**,
+  for plain data: `m.get(&k) or 0`, `xs.first() or 0`, `names.get(&k) or "none"` where the
+  values are `const &str`, and `e.health or 7` on a `Box<i32>`. A fallback that is a reference
+  gives a reference: `xs.first() or &spare`. What is not plain data is not copied silently, so
+  `names.first() or String("none")` is an error (`DZ0523`): clone it. (D-0189)
 - `or` binds looser than `||` and tighter than assignment, and is **non-associative**
   (§11.1): `a() or b() or c` is a syntax error (`DZ0211`), not a fallback chain. The first
   clause has already produced a value or diverged, so a second `or` could only apply to

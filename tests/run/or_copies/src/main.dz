@@ -1,0 +1,137 @@
+// `or` with a plain fallback where the left side gives a reference: a lookup's, a pointer's or
+// a handle's. It gives a copy of what is there, or the fallback (spec §9.4, D-0189).
+
+enum Mood {
+    Idle
+    Angry
+}
+
+struct Spot {
+    pub x: i32
+    pub y: i32
+}
+
+struct Unit {
+    pub health: Box<i32>
+    pub mood:   Rc<Mood>
+}
+
+struct Counted {
+    pub n: i32
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+fn fallback(n: i32) -> i32 {
+    println!("asked for {}", n)
+    return n
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn counted(n: i32) -> Counted {
+    return Counted{ n: n }
+}
+
+fn count_words(text: &str) -> HashMap<String, i32> {
+    let mut found = HashMap<String, i32>()
+    for w in text.split(" ") {
+        let n = found.get_str(w) or 0
+        found.insert(String(w), n + 1)
+    }
+    return found
+}
+
+fn first_or(xs: &List<i32>, other: i32) -> i32 {
+    return xs.first() or other
+}
+
+fn show(n: i32) {
+    println!("shown {}", n)
+}
+
+fn main() {
+    let mut m = HashMap<i32, i32>()
+    m.insert(1, 10)
+    println!("map {} {}", m.get(&1) or 0, m.get(&2) or 0)
+    m.insert(1, (m.get(&1) or 0) + 1)
+    m.insert(2, (m.get(&2) or 0) + 1)
+    println!("counted {} {}", m.get(&1) or 0, m.get(&2) or 0)
+
+    // The fallback runs only when it is needed, and the value is a copy.
+    let mut xs = made(5)
+    let first = xs.first() or fallback(6)
+    let last = xs.get(3) or fallback(7)
+    xs[0] = 50
+    println!("copy {} {} {}", first, last, xs[0])
+    let mut mine = xs.first() or 0
+    mine += 1
+    println!("mine {} {}", mine, xs[0])
+    show(xs.last() or 0)
+    println!("made {} {}", made(8).first() or 0, first_or(&made(9), 1))
+
+    let words = count_words("a b a c a")
+    println!("words {} {} {}", words.get_str("a") or 0, words.get_str("c") or 0, words.get_str("d") or 0)
+
+    // Text that never dies, and text in a list of views.
+    let mut names = HashMap<i32, const &str>()
+    names.insert(1, "one")
+    let name: const &str = names.get(&2) or "none"
+    println!("text {} {}", names.get(&1) or "none", name)
+    let line = String("left right")
+    let mut parts = List<&str>()
+    for p in line.split(" ") {
+        parts.push(p)
+    }
+    println!("views {} {}", parts.get(1) or "nothing", parts.get(2) or "nothing")
+
+    // An enum and a struct that are plain data, and a fallback in a block.
+    let mut moods = List<Mood>()
+    println!("mood {}", (moods.first() or .Idle) == .Idle)
+    moods.push(.Angry)
+    println!("mood {}", (moods.first() or .Idle) == .Angry)
+    let mut spots = List<Spot>()
+    spots.push(Spot{ x: 1, y: 2 })
+    let there = spots.get(0) or Spot{ x: 0, y: 0 }
+    let away = spots.get(1) or {
+        let far = 90
+        Spot{ x: far, y: far + 1 }
+    }
+    println!("spots {} {} {} {}", there.x, there.y, away.x, away.y)
+
+    // A handle's value, a pointer's, and a reference still where the clause is one.
+    let mut u = Unit{ health: Box(3), mood: Rc(Mood::Angry) }
+    println!("handle {} {}", u.health or 7, (u.mood or .Idle) == .Angry)
+    u.health = null
+    println!("handle {}", u.health or 7)
+    let n = 4
+    let p: ^i32 = &n
+    println!("pointer {}", unsafe {
+        p or 7
+    })
+    let spare = 12
+    let r = xs.get(9) or &spare
+    println!("reference {}", r)
+
+    // Beside values that are dropped, in a condition, a loop and a return.
+    if (made(1).first() or counted(20).n) == 1 {
+        println!("in an if")
+    }
+    if (made(1).get(1) or counted(21).n) == 21 {
+        println!("in an else")
+    }
+    let mut left = 2
+    while (made(left).first() or 0) > 0 {
+        left -= 1
+        show(xs.get(5) or counted(30 + left).n)
+    }
+    println!("end")
+}

@@ -2906,3 +2906,9 @@ fn calls_a_reference_to_a_number(n: &i32) {
 fn orders_a_handle_with_null(b: &Box<i32>) -> bool {
     return b < null // DZ0514
 }
+
+// D-0189: only plain data is copied out of a reference, and the fallback is one of the same type.
+fn or_copies_only_plain_data(names: &List<String>, ns: &List<i32>) {
+    let a = names.first() or String("none") // DZ0523
+    let b = ns.first() or "none"            // DZ0523
+}

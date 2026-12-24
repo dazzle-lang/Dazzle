@@ -1,0 +1,25 @@
+map 10 0
+counted 11 1
+asked for 7
+copy 5 7 50
+mine 51 50
+shown 50
+made 8 9
+words 3 1 0
+text one none
+views right nothing
+mood true
+mood true
+spots 1 2 90 91
+handle 3 true
+handle 7
+pointer 4
+reference 12
+in an if
+drop 21
+in an else
+drop 31
+shown 31
+drop 30
+shown 30
+end

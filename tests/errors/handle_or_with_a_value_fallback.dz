@@ -1,16 +1,16 @@
 // expect: DZ0523
 //
-// A handle's `or` hands back its value where it lives, a `&i32` here, so a fallback that is
-// a value has nothing to refer to (spec §9.4). The user kept the refusal (T-0003); the help
-// teaches `if let v = h { v } else { 7 }`, which copies the value out.
+// A handle's `or` hands back its value where it lives, a `&String` here, so a fallback that is
+// a value has nothing to refer to (spec §9.4). Plain data is copied instead (D-0189); this is
+// not, and the help says to clone it.
 
 struct Entity {
-    pub health: Box<i32>
+    pub name: Box<String>
 }
 
-fn health_of(e: &Entity) -> i32 {
-    let hp = e.health or 7
-    return hp
+fn length_of(e: &Entity) -> usize {
+    let name = e.name or String("none")
+    return name.len()
 }
 
 fn main() {}

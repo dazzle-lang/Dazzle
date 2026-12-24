@@ -176,16 +176,61 @@ impl Body<'_, '_> {
             }
         }
 
-        let hir_clause = match clause {
+        let from = (self.hir.mark(), self.cx.diags.len(), self.unsafe_reported.len());
+        let again = |s: &mut Self| {
+            s.hir.rollback(from.0);
+            s.cx.diags.truncate(from.1);
+            s.unsafe_reported.truncate(from.2);
+        };
+        let at = or_clause_span(clause);
+        let (mut hir_clause, got) =
+            self.or_clause(clause, &subject, payload.as_ref(), &success, stmt_position);
+        // `.Idle` names a variant of the value, and is a mistake where a reference is wanted.
+        let failed = self.cx.diags.len() > from.1;
+        if let Some(wanted) = self.or_copies(&subject, &success, &got, failed) {
+            // Checked again as what the `or` gives, which a literal takes its type from.
+            again(self);
+            let (copied, got) =
+                self.or_clause(clause, &subject, payload.as_ref(), &wanted, stmt_position);
+            let clean = self.cx.diags.len() == from.1;
+            if clean && !matches!(got, Ty::Never | Ty::Ref { .. }) || !failed {
+                self.expect_or_clause(&wanted, &got, at);
+                return self.or_copied(subject, operand_span, copied, wanted, e);
+            }
+            again(self);
+            hir_clause =
+                self.or_clause(clause, &subject, payload.as_ref(), &success, stmt_position).0;
+        }
+        self.expect_or_clause(&success, &got, at);
+
+        // `or ignore` discards, so the expression yields nothing at all — and where a value
+        // was wanted that has just been reported, so it is an error type rather than a
+        // `void` for the binding to be reported against a second time.
+        let ty = match clause {
+            OrClause::Ignore(_) if !stmt_position => Ty::Error,
+            OrClause::Ignore(_) => Ty::Void,
+            _ => success,
+        };
+        self.mk(e, ty, hir::ExprKind::Or { operand: subject.id, clause: hir_clause })
+    }
+
+    /// The clause, checked where a `success` is wanted, and the type of what it gives: `Never`
+    /// where it gives nothing.
+    fn or_clause(
+        &mut self,
+        clause: &OrClause,
+        subject: &Checked,
+        payload: Option<&Ty>,
+        success: &Ty,
+        stmt_position: bool,
+    ) -> (hir::OrClause, Ty) {
+        match clause {
             OrClause::Value(v) => {
                 // `or return`, `or break`, `or continue` and `or panic!(…)` arrive here as
                 // the diverging expressions they are, and `Never` satisfies anything — so
                 // divergence needs no special case, only the type rule.
-                let c = self.expr(v, Some(&success));
-                if !matches!(c.ty, Ty::Never) {
-                    self.expect_or_clause(&success, &c.ty, v.span);
-                }
-                hir::OrClause::Value(c.id)
+                let c = self.expr(v, Some(success));
+                (hir::OrClause::Value(c.id), c.ty)
             }
             OrClause::Block { binding, body } => {
                 self.push();
@@ -202,24 +247,22 @@ impl Body<'_, '_> {
                                  with no binding (spec §9.4)",
                             );
                         }
-                        let bound = payload.clone().unwrap_or(Ty::Error);
+                        let bound = payload.cloned().unwrap_or(Ty::Error);
                         Some(self.bind(&b.name, bound, false, LocalKind::Binding, b.span))
                     }
                     None => None,
                 };
                 self.or_blocks.push(OrBlock::default());
-                let c = self.block(body, Some(&success));
+                let c = self.block(body, Some(success));
                 let marks = self.or_blocks.pop().expect("this clause's own entry");
-                if !matches!(c.ty, Ty::Never | Ty::Void) {
-                    self.expect_or_clause(&success, &c.ty, body.span);
-                }
                 if let (Ty::Fallible(_), None, Some(at), false) =
                     (&subject.ty, binding, marks.returns, marks.ignored)
                 {
                     self.warn_error_dropped(at);
                 }
                 self.pop();
-                hir::OrClause::Block { binding: local, body: c.id }
+                let ty = if matches!(c.ty, Ty::Void) { Ty::Never } else { c.ty };
+                (hir::OrClause::Block { binding: local, body: c.id }, ty)
             }
             // `or ignore` produces nothing, so it is legal only where nothing is wanted.
             OrClause::Ignore(span) => {
@@ -233,27 +276,79 @@ impl Body<'_, '_> {
                          fallback instead (spec §9.4)",
                     );
                 }
-                hir::OrClause::Ignore
+                (hir::OrClause::Ignore, Ty::Never)
             }
-            OrClause::Unreachable(_) => hir::OrClause::Unreachable,
-        };
+            OrClause::Unreachable(_) => (hir::OrClause::Unreachable, Ty::Never),
+        }
+    }
 
-        // `or ignore` discards, so the expression yields nothing at all — and where a value
-        // was wanted that has just been reported, so it is an error type rather than a
-        // `void` for the binding to be reported against a second time.
-        let ty = match clause {
-            OrClause::Ignore(_) if !stmt_position => Ty::Error,
-            OrClause::Ignore(_) => Ty::Void,
-            _ => success,
+    /// The type `m.get(&k) or 0` has where the left side gives a `success`, a reference to
+    /// plain data, and the clause a value, `got`: the value read out of the reference, or the
+    /// clause's (spec §9.4, D-0189). `None` where the `or` gives the reference. `failed` is
+    /// whether the clause was a mistake where a `success` was wanted.
+    fn or_copies(
+        &self,
+        subject: &Checked,
+        success: &Ty,
+        got: &Ty,
+        failed: bool,
+    ) -> Option<Ty> {
+        let (Ty::Ref { inner, .. }, got) = (self.subst(success), self.subst(got)) else {
+            return None;
         };
-        self.mk(e, ty, hir::ExprKind::Or { operand: subject.id, clause: hir_clause })
+        let refers = matches!(&got, Ty::Ref { .. } | Ty::Never) && !failed;
+        // A failed call's `Error` is not an absence, and nothing binds it here.
+        if refers || matches!(subject.ty, Ty::Fallible(_)) || !self.cx.table.plain(&inner) {
+            return None;
+        }
+        // Text a map of `const &str` gives, or a literal: one that may die is refused as such.
+        let text = matches!((&*inner, &got), (Ty::ConstStr, Ty::Str));
+        let number = inner.is_numeric() && matches!(got, Ty::IntLit | Ty::FloatLit);
+        (text || number || failed || assignable(&inner, &got)).then(|| (*inner).clone())
+    }
+
+    /// `m.get(&k) or 0`, giving a copy: `if let v = m.get(&k) { v } else { 0 }`, which is what
+    /// it is built as, so everything that follows a value follows this one.
+    fn or_copied(
+        &mut self,
+        subject: Checked,
+        at: Span,
+        clause: hir::OrClause,
+        ty: Ty,
+        e: &Expr,
+    ) -> Checked {
+        let bound = match &subject.ty {
+            Ty::Optional(r) => (**r).clone(),
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
+            _ => Ty::Error,
+        };
+        let through = matches!(bound, Ty::Ref { .. });
+        let binding = self.hir.local("_value", bound.clone(), false, at, LocalKind::Let);
+        let mut value = self.hir.expr(at, bound, hir::ExprKind::Local(binding)).id;
+        if through {
+            value = self.hir.expr(at, ty.clone(), hir::ExprKind::Deref(value)).id;
+        }
+        let stmt = self.hir.stmt(at, hir::StmtKind::Expr(value));
+        let then = self.hir.block(at, vec![stmt]);
+        let other = match clause {
+            hir::OrClause::Value(v) => {
+                let stmt = self.hir.stmt(e.span, hir::StmtKind::Expr(v));
+                self.hir.block(e.span, vec![stmt])
+            }
+            hir::OrClause::Block { body, .. } => body,
+            // Neither gives a value, so the `or` gave the reference.
+            hir::OrClause::Ignore | hir::OrClause::Unreachable => self.hir.block(at, vec![]),
+        };
+        let kind =
+            hir::ExprKind::IfLet { binding, operand: subject.id, then, else_branch: Some(other) };
+        self.mk(e, ty, kind)
     }
 
     /// The clause's own type rule, reported against the clause rather than the operand.
     fn expect_or_clause(&mut self, expected: &Ty, actual: &Ty, span: Span) {
-        let expected = self.subst(expected);
+        let mut expected = self.subst(expected);
         let actual = self.subst(actual);
-        if assignable(&expected, &actual) {
+        if matches!(actual, Ty::Never) || assignable(&expected, &actual) {
             return;
         }
         // A fallible fallback — `a() or b()` where `b` can fail too. Nesting is a real
@@ -269,15 +364,23 @@ impl Body<'_, '_> {
             );
             return;
         }
+        // A value beside a reference to plain data is held to what the `or` would give.
+        if let Ty::Ref { inner, .. } = &expected {
+            let value = !matches!(actual, Ty::Ref { .. }) && !assignable(inner, &actual);
+            if value && self.cx.table.plain(inner) {
+                expected = (**inner).clone();
+            }
+        }
         let (x, a) = (self.cx.name_of(&expected), self.cx.name_of(&actual));
-        // A value where the success side is a reference to one, `entity.health or 7`: a
-        // handle's or a pointer's `or` hands back the value where it lives, and `7` lives
-        // nowhere. The user kept the refusal (T-0003); `if let` copies the value out.
+        // `names.first() or String("none")`: the left side refers to a value that is not plain
+        // data, and the fallback is one. Neither is copied, nor given a place, silently
+        // (D-0189).
         let help = match &expected {
             Ty::Ref { inner, .. } if assignable(inner, &actual) => format!(
-                "this `or` reaches the value where it lives, a `{x}`, and a fallback value lives \
-                 nowhere; to copy the value out or take the fallback, write `if let v = \
-                 <handle> {{ v }} else {{ <fallback> }}` (spec §9.4)"
+                "this `or` gives a reference to the value where it lives, `{x}`, and a fallback \
+                 that is a value lives nowhere; clone the one that is there, `if let &v = … \
+                 {{ v.clone() }} else {{ … }}`, or refer to a fallback that is kept, `or &other` \
+                 (spec §9.4)"
             ),
             _ => "an `or` clause must produce the success type or diverge (spec §9.4)".to_owned(),
         };
@@ -296,5 +399,14 @@ pub(super) fn fallible_result(sig: &FnSig, ret: Ty) -> Ty {
         Ty::Fallible(Rc::new(ret))
     } else {
         ret
+    }
+}
+
+/// Where a clause's value is written, which a wrong type is reported at.
+fn or_clause_span(clause: &OrClause) -> Span {
+    match clause {
+        OrClause::Value(v) => v.span,
+        OrClause::Block { body, .. } => body.span,
+        OrClause::Ignore(span) | OrClause::Unreachable(span) => *span,
     }
 }

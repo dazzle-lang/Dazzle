@@ -3466,3 +3466,19 @@ error[DZ0514]: cannot compare `&Box<i32>` with `^mut {unknown}`
      │            ^^^^^^^^ operands have different types
      │
      = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
+
+error[DZ0523]: this `or` clause produces `String`, but `&String` is needed
+     ┌─ typeerrors/src/errors.dz:2912:30
+     │
+2912 │     let a = names.first() or String("none") // DZ0523
+     │                              ^^^^^^^^^^^^^^ this is `String`
+     │
+     = help: this `or` gives a reference to the value where it lives, `&String`, and a fallback that is a value lives nowhere; clone the one that is there, `if let &v = … { v.clone() } else { … }`, or refer to a fallback that is kept, `or &other` (spec §9.4)
+
+error[DZ0523]: this `or` clause produces `&str`, but `i32` is needed
+     ┌─ typeerrors/src/errors.dz:2913:27
+     │
+2913 │     let b = ns.first() or "none"            // DZ0523
+     │                           ^^^^^^ this is `&str`
+     │
+     = help: an `or` clause must produce the success type or diverge (spec §9.4)
