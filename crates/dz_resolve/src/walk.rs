@@ -58,6 +58,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
         in_a_type: false,
+        self_sym: None,
     };
     w.imports(&pf.ast);
     let links: Vec<(SymbolId, SymbolId)> = pf
@@ -101,6 +102,7 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
         in_a_type: false,
+        self_sym: None,
     };
     w.imports(&pf.ast);
     for item in &pf.ast.items {
@@ -143,6 +145,9 @@ struct Walker<'a, 'w> {
     parallel_results: Vec<(String, Span, usize)>,
     /// Inside a type, a trait or an `impl`, where `Self` names something (spec §7.3).
     in_a_type: bool,
+    /// The struct, union or enum `Self` is there, whose members `Self::name` names. `None` in a
+    /// trait, whose functions it names instead, and in an `impl` for a type with no members.
+    self_sym: Option<SymbolId>,
 }
 
 impl<'a, 'w> Walker<'a, 'w> {
@@ -492,8 +497,24 @@ impl<'a, 'w> Walker<'a, 'w> {
                 | ItemKind::Trait(_)
                 | ItemKind::Impl(_)
         );
+        let outer_sym = self.self_sym;
+        self.self_sym = match &item.kind {
+            ItemKind::Struct(s) => self.r.lookup(self.module, &s.name.name),
+            ItemKind::Union(u) => self.r.lookup(self.module, &u.name.name),
+            ItemKind::Enum(e) => self.r.lookup(self.module, &e.name.name),
+            ItemKind::Impl(i) => match &i.self_ty.kind {
+                TypeKind::Path(p) => self.decl_by_path(p).filter(|s| {
+                    use crate::SymbolKind::{Enum, Struct, Union};
+                    matches!(self.r.symbol(*s).kind, Struct | Union | Enum)
+                }),
+                _ => None,
+            },
+            ItemKind::Trait(_) => None,
+            _ => outer_sym,
+        };
         self.item_inner(item);
         self.in_a_type = outer;
+        self.self_sym = outer_sym;
     }
 
     /// `Self` in a function, a constant or a `static` of the module's own names no type, and was
@@ -706,6 +727,10 @@ impl<'a, 'w> Walker<'a, 'w> {
     /// The struct a type path names, by the same rules `struct_of` uses — the base of a
     /// `struct X : Base` is a bare path rather than a `Type` (spec §7.3).
     fn struct_by_path(&self, p: &Path) -> Option<SymbolId> {
+        self.decl_by_path(p).filter(|s| self.r.symbol(*s).kind == crate::SymbolKind::Struct)
+    }
+
+    fn decl_by_path(&self, p: &Path) -> Option<SymbolId> {
         let sym = match p.segments.as_slice() {
             [one] => {
                 let name = &one.name.name;
@@ -732,7 +757,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             }
             [] => return None,
         };
-        (self.r.symbol(sym).kind == crate::SymbolKind::Struct).then_some(sym)
+        Some(sym)
     }
 
     fn fields_of_type(&self, t: &Type) -> Vec<String> {
@@ -1263,6 +1288,9 @@ impl<'a, 'w> Walker<'a, 'w> {
         let Some(first) = p.segments.first() else { return };
         if first.name.name == "Self" {
             self.self_type(first.name.span);
+            if let (Some(sym), true) = (self.self_sym, p.segments.len() > 1) {
+                return self.check_members(sym, &p.segments[1..]);
+            }
         }
 
         let head = self.resolve_head(&first.name, use_kind, p.segments.len() > 1);

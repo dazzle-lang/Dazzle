@@ -324,8 +324,9 @@ See D-0139.
 
 **A function with no receiver is an associated function.** It belongs to the type, not to a
 value of it, and is called through the type: `Quat::from_axis_angle(axis, angle)`,
-`Buffer<f32>::with_capacity(8)`. It has no `self`, so the type's fields are not in scope in
-it, and calling one on a value, `q.from_axis_angle(axis, angle)`, is an error (`DZ0520`). Inside the type's own
+`Buffer<f32>::with_capacity(8)`. Inside the type, `Self::with_capacity(8)` is the same call, and
+`Self::` reaches its constants and variants too. The function has no `self`, so the type's fields
+are not in scope in it, and calling one on a value, `q.from_axis_angle(axis, angle)`, is an error (`DZ0520`). Inside the type's own
 body a bare `Buffer` means `Buffer<T>`, as everywhere else there.
 
 **A `const` declared in a type is an associated constant**, named through the type:

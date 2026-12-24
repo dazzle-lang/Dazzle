@@ -4881,3 +4881,31 @@ literal of its value now, asked by name wherever the checker asks what a literal
 
 **A fetched module's paths** were compared as text for a list of manifest keys. Each is now asked where
 it is read, through its links.
+
+## A library written for an older Dazzle (T-0937, D-0196, r365), and MinGW's GCC (T-0983; 2026-12-24)
+
+**The note** (DZ0012) is put before a module's first error once everything is sorted, so the terminal,
+the JSON and the editor show one diagnostic. An error counts for the file it is shown in, and what is
+around a module (git, libclang, a missing folder) gives no note, since a newer version would meet it too.
+
+**MinGW's GCC** misplaces a value aligned past 16 bytes that is passed whole (GCC 54412). `dz` passes over
+it for another compiler where a header has such a type and Microsoft's headers are installed, and says
+which type and why where it cannot.
+
+## The profiler's waits, threads and drops (T-0515, M14, r366; 2026-12-24)
+
+`--profile` also says what waiting cost, by the line that waited; what starting and joining threads
+cost, by the line that started them; and what drops cost, by type.
+
+**Drops** are timed in the function that drops a type, on a stack apart from the functions', so a
+function's own time still has the drops it runs. What timing them costs is left out with the calls'.
+A value moved from is not counted, nor is a `MutexGuard`, which would cost more to time than the lock.
+
+**Waits.** A lock is tried first and the clock read only when that fails, so one nobody holds costs a
+count. `std` is the same in both builds: doing it there under an `#if` moved `std`'s line numbers,
+which are in every build's C. The compiler calls another native instead, chosen by which of `std`'s
+types the call is in, so a report can tell a channel's lock from a `Mutex`'s.
+
+**What it costs.** Nothing with the profiler off: the C is the same byte for byte but for text under
+`#if DZ_PROFILE`. With it on, `json`, which drops 4.7 million small values, is 24% to 61% slower than
+under the profiler before; the task has the table.

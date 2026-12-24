@@ -778,7 +778,11 @@ impl Body<'_, '_> {
         // A generic struct's parameters are solved exactly as a generic function's are:
         // written (`Buffer<f32>(8)`) or inferred from the arguments (spec §8.1). The result
         // is the instantiation.
-        let (sig, ty) = if self.cx.table.is_generic(sym) {
+        let (sig, ty) = if self.cx.table.is_generic(sym) && last.name.name == "Self" {
+            // `Self(8)` in `Buffer<T>` makes one of the same `T`, whatever it is given.
+            let args = self.owner_args(sym, last);
+            (self.cx.instantiate_sig(sym, &args, &sig), Ty::Named { sym, args })
+        } else if self.cx.table.is_generic(sym) {
             let generic = FnSig { generics: self.cx.table.type_params(sym).to_vec(), ..sig };
             let handle = self.cx.is_prelude_handle(sym);
             let (solved, targs) = self.solve_call(&generic, last, args, span, &name, handle);

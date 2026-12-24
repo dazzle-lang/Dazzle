@@ -271,8 +271,7 @@ impl Body<'_, '_> {
         let name = &seg.name;
         let head = prefix.segments.last()?;
         let single = prefix.segments.len() == 1;
-        let is_param = single
-            && (head.name.name == "Self" || self.cx.param_in_scope(&head.name.name).is_some());
+        let is_param = single && self.cx.param_in_scope(&head.name.name).is_some();
         let declared = if is_param { None } else { self.path_symbol(prefix) };
         let builtin =
             single && declared.is_none() && crate::builtin_type(&head.name.name).is_some();
@@ -544,7 +543,7 @@ impl Body<'_, '_> {
         // Written on the path, or — inside the type's own body — its parameters in scope.
         let generic = !self.cx.table.type_params(owner).is_empty();
         let type_args = match prefix.segments.last() {
-            Some(seg) if generic => self.cx.type_args(owner, seg),
+            Some(seg) if generic => self.owner_args(owner, seg),
             _ => Vec::new(),
         };
         let Some((sig, key)) = self.method_by_args(owner, &type_args, &name.name, args, span, None)

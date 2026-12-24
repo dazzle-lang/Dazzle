@@ -1,0 +1,68 @@
+// `Self::name` for a name the type does not have says so as the type's own name would, once
+// (spec §7.3, T-0993).
+// expect: DZ0305
+// expect: DZ0305
+// expect: DZ0305
+// expect: DZ0520
+// expect: DZ0501
+
+enum Side {
+    Left
+    Right
+}
+
+trait Flip {
+    fn flip(&self) -> Self
+}
+
+impl Flip for Side {
+    fn flip(&self) -> Self {
+        return Self::Middle
+    }
+}
+
+struct Node {
+    pub n: i32
+
+    pub const MOST: i32 = 40
+
+    pub fn a() -> Self {
+        return Self::missing()
+    }
+
+    pub fn b() -> i32 {
+        return Self::LEAST
+    }
+
+    pub fn c(&self) -> i32 {
+        return self.d()
+    }
+
+    pub fn d() -> i32 {
+        return Self::MOST
+    }
+}
+
+struct Pair<T> {
+    pub a: T
+
+    pub fn of(a: T) -> Self in a@home {
+        return Self{ a: a }
+    }
+}
+
+trait Doubled {
+    fn doubled(&self) -> Self
+}
+
+impl Doubled for Pair<i32> {
+    fn doubled(&self) -> Self {
+        return Self::of(true)
+    }
+}
+
+fn main() {
+    println!("{}", Node::a().c() + Node::b())
+    println!("{}", Pair<i32>::of(1).doubled().a)
+    println!("{}", Side::Left.flip() == Side::Left)
+}

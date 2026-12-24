@@ -1,0 +1,154 @@
+// `Self::name` names what the type's own name does: its functions, constructors, constants, variants
+// and queries, in the type, in an `impl` for it, and for the type arguments it has there (spec §7.3,
+// T-0993).
+
+struct Node {
+    pub n: i32
+
+    pub const MOST: i32 = 40
+
+    pub fn new() -> Self {
+        return Self{ n: Self::MOST }
+    }
+
+    pub fn other(&self) -> Self {
+        let mut made = Self::new()
+        made.n += Self::step(n)
+        return made
+    }
+
+    fn step(by: i32) -> i32 {
+        return by / 20
+    }
+
+    /// As a value.
+    pub fn stepped(&self) -> i32 {
+        let f = Self::step
+        return f(n)
+    }
+
+    pub fn bytes() -> usize {
+        return Self::size
+    }
+}
+
+trait Flip {
+    fn flip(&self) -> Self
+    fn start() -> Self
+
+    fn twice(&self) -> Self {
+        let _ = Self::start()
+        return self.flip().flip()
+    }
+}
+
+impl Flip for Node {
+    fn flip(&self) -> Self {
+        return Self{ n: Self::new().n - n }
+    }
+
+    // The trait's function and the type's own, each by `Self`.
+    fn start() -> Self {
+        return Self::new()
+    }
+}
+
+enum Side {
+    Left
+    Right
+}
+
+impl Flip for Side {
+    fn flip(&self) -> Self {
+        switch self {
+            case Left { return Self::Right }
+            case Right { return Self::start() }
+        }
+    }
+
+    fn start() -> Self {
+        return Self::Left
+    }
+}
+
+struct Pair<T> {
+    pub a: T
+    pub b: T
+
+    pub Pair(a: T, b: T) {
+        self.a = a
+        self.b = b
+    }
+
+    pub fn of(a: T, b: T) -> Self in (a@home, b@home) {
+        return Self::made(a, b)
+    }
+
+    fn made(a: T, b: T) -> Self in (a@home, b@home) {
+        return Self(a, b)
+    }
+}
+
+trait Doubled {
+    fn doubled(&self) -> Self
+}
+
+// `Self` is a `Pair<i32>` here, with nothing to say what `T` is but that.
+impl Doubled for Pair<i32> {
+    fn doubled(&self) -> Self {
+        return Self::of(a * 2, b * 2)
+    }
+}
+
+union Shape {
+    Dot {}
+    Line { length: i32 }
+
+    pub fn unit() -> Self {
+        return Self::Line{ length: 1 }
+    }
+
+    pub fn length(&self) -> i32 {
+        switch self {
+            case Dot { return 0 }
+            case Line(&l) { return l.length }
+        }
+    }
+
+    pub fn dot() -> Self {
+        return Self::Dot
+    }
+}
+
+union Maybe<T> {
+    Nothing {}
+    Just { value: T }
+
+    pub fn just(value: T) -> Self in value@home {
+        return Self::Just{ value: value }
+    }
+
+    pub fn nothing() -> Self {
+        return Self::Nothing
+    }
+
+    pub fn has(&self) -> bool {
+        switch self {
+            case Just(_) { return true }
+            case Nothing { return false }
+        }
+    }
+}
+
+fn main() {
+    let n = Node::new()
+    println!("{} {} {} {}", n.n, n.other().n, n.stepped(), Node::bytes())
+    println!("{} {} {}", n.flip().n, n.twice().n, Node::start().n)
+    println!("{} {}", Side::Left.flip() == Side::Right, Side::Right.twice() == Side::Right)
+    let p = Pair<String>::of(String("one, too long to be kept in place"), String("two"))
+    println!("{} {}", p.a, p.b)
+    let q = Pair<i32>::of(3, 4).doubled()
+    println!("{} {}", q.a, q.b)
+    println!("{} {}", Shape::unit().length(), Shape::dot().length())
+    println!("{} {}", Maybe<i32>::just(3).has(), Maybe<String>::nothing().has())
+}

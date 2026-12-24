@@ -491,7 +491,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (18 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (17 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -506,7 +506,6 @@ milestones' open tasks come after.
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
-- **[T-0937](tasks/T-0937-library-made-for-older-dazzle-that.md)** A library made for an older Dazzle that does not build says so once · feature, project
 - **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
 - **[T-0939](tasks/T-0939-change-meaning-said-in-module-for.md)** A change of meaning is said in a module for an older Dazzle · feature, project
 - **[T-0940](tasks/T-0940-dz-test-runs-tests-fetched-library.md)** `dz test` runs the tests of a fetched library · bug, cli
@@ -517,14 +516,13 @@ milestones' open tasks come after.
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
 
-## M14 — `dz test` — tests as a language feature (7 open)
+## M14 — `dz test` — tests as a language feature (6 open)
 
 - **[T-0442](tasks/T-0442-profiling-api-running-program-reads-allocations.md)** 'A profiling API a running program reads: allocations, memory, drops, zones' · feature, tooling
 - **[T-0445](tasks/T-0445-build-profiles-project-named-builds-their.md)** 'Build profiles: a project''s named builds, their flags, and log levels' · design, tooling
 - **[T-0512](tasks/T-0512-profiler-api-running-program-reads-profile.md)** Profiler: the API a running program reads, Profile::now, zones and the tables · feature, tooling
 - **[T-0513](tasks/T-0513-logging-log-debug-log-info-log.md)** Logging: log_debug!, log_info!, log_warn!, log_error!, --log, a sink; panic! through the log · feature, tooling
 - **[T-0514](tasks/T-0514-profiler-trace-for-perfetto-dz-profile.md)** Profiler: a trace for Perfetto, and dz profile diff · feature, tooling
-- **[T-0515](tasks/T-0515-profiler-lock-waits-thread-start-costs.md)** Profiler: lock waits, thread start costs, drops per type · feature, tooling
 - **[T-0516](tasks/T-0516-profiler-asyncify-cost-per-frame-on.md)** Profiler: Asyncify's cost per frame on the web · feature, tooling
 
 ## M15 — `dz bench`, and the C++ comparison (5 open)
@@ -551,7 +549,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (35 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -559,35 +557,7 @@ milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
-- **[T-0942](tasks/T-0942-a-view-of-a-tuple-element.md)** A view of a tuple element that is not in a local tuple outlives its owner · bug, ownership
-- **[T-0943](tasks/T-0943-writes-through-an-rc-by-code.md)** Writes through an `Rc` by code called implicitly are not seen · bug, ownership
-- **[T-0944](tasks/T-0944-for-a-n-in-xs-over.md)** `for a, n in xs` over an owned array of tuples drops what is moved out twice · bug, ownership
-- **[T-0945](tasks/T-0945-a-defer-may-move-or-assign.md)** A `defer` may move or assign the local a bare `return` hands back · bug, ownership
-- **[T-0949](tasks/T-0949-an-imported-integer-constant-outside-i32.md)** An imported integer constant outside `i32` silently gives a wrong number · bug, interop
-- **[T-0950](tasks/T-0950-a-default-formatter-writes-through-a.md)** A default `Formatter` writes through a null pointer · bug, stdlib
-- **[T-0953](tasks/T-0953-what-if-let-binds-by-value.md)** What `if let` binds by value in a loop cannot be moved · bug, ownership
-- **[T-0955](tasks/T-0955-a-two-dimensional-c-array-parameter.md)** A two-dimensional C array parameter generates C that does not compile · bug, interop
-- **[T-0956](tasks/T-0956-the-enumerators-of-an-unnamed-enum.md)** The enumerators of an unnamed `enum` are not imported, and nothing says so · bug, interop
 - **[T-0957](tasks/T-0957-a-fetched-package-s-flags-can.md)** A fetched package's `flags` can run a command and write outside the project · bug, packaging
-- **[T-0958](tasks/T-0958-a-fetched-package-can-read-files.md)** A fetched package can read files outside its checkout · bug, packaging
-- **[T-0959](tasks/T-0959-no-heap-misses-the-heap-in.md)** `#[no_heap]` misses the heap in code called implicitly · bug, ownership
-- **[T-0960](tasks/T-0960-a-plain-element-of-a-temporary.md)** A plain element of a temporary, as a branch's or `or`'s value passed directly, is refused · bug, ownership
-- **[T-0963](tasks/T-0963-returning-a-pack-as-a-tuple.md)** Returning a pack as a tuple under a home clause is refused · bug, ownership
-- **[T-0965](tasks/T-0965-a-named-struct-declared-inside-a.md)** A named struct declared inside a C struct is not imported · bug, interop
-- **[T-0966](tasks/T-0966-a-const-c-method-ends-every.md)** A `const` C++ method ends every reference into its object · bug, interop
-- **[T-0968](tasks/T-0968-const-float-m-4-4-is.md)** `const float m[4][4]` is imported as `&mut` · bug, interop
-- **[T-0969](tasks/T-0969-paths-over-about-260-characters-fail.md)** Paths over about 260 characters fail on Windows · bug, stdlib
-- **[T-0970](tasks/T-0970-a-c-char-field-taken-by.md)** A C `char` field taken by reference gives C compiler warnings · bug, codegen
-- **[T-0971](tasks/T-0971-dz-bind-drafts-modules-that-do.md)** `dz bind` drafts modules that do not parse or check · bug, interop
-- **[T-0974](tasks/T-0974-diagnostics-are-written-unbuffered.md)** Diagnostics are written unbuffered · bug, tooling
-- **[T-0975](tasks/T-0975-one-file-named-two-ways-in.md)** One file named two ways in `sources` is loaded twice · bug, project
-- **[T-0976](tasks/T-0976-path-has-a-stem-of-and.md)** `Path("..")` has a stem of `.` and takes an extension · bug, stdlib
-- **[T-0977](tasks/T-0977-a-number-longer-than-the-formatter.md)** A number longer than the formatter's buffer is cut or aligned wrong · bug, stdlib
-- **[T-0978](tasks/T-0978-parse-f64-gets-the-last-bit.md)** `parse_f64` gets the last bit wrong on some exact ties · bug, stdlib
-- **[T-0979](tasks/T-0979-random-range-over-more-than-the.md)** `Random::range` over more than the largest `f64` always returns the low end · bug, stdlib
-- **[T-0980](tasks/T-0980-a-file-opened-to-append-says.md)** A `File` opened to append says 0, and listing a file says Other · bug, stdlib
-- **[T-0981](tasks/T-0981-three-small-gaps-in-imported-headers.md)** Three small gaps in imported headers · bug, interop
-- **[T-0983](tasks/T-0983-mingw-gcc-passes-value-aligned-past.md)** MinGW's GCC passes a value aligned past 16 bytes off its alignment · bug, codegen
 
 ## none — not scheduled (29 open)
 

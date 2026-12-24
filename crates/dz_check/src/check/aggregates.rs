@@ -345,7 +345,7 @@ impl Body<'_, '_> {
                 return args;
             }
         }
-        self.cx.type_args(owner, seg)
+        self.owner_args(owner, seg)
     }
 
     /// Solve a generic union's parameters from a variant literal's field values.

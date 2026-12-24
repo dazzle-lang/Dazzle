@@ -428,10 +428,18 @@ impl Body<'_, '_> {
     ) -> Option<(Ty, hir::ExprKind)> {
         let name = &head.name.name;
         let is_param = self.cx.param_in_scope(name).is_some();
-        let is_builtin = crate::builtin_type(name).is_some();
+        // `Self` is a declared type where it is one, and what implements the trait in a trait.
+        let own = match name.as_str() {
+            "Self" => self.path_symbol(&Path { span: head.span, segments: vec![head.clone()] }),
+            _ => None,
+        };
+        let is_builtin = own.is_none() && crate::builtin_type(name).is_some();
         if !is_param && !is_builtin {
             // A declared type answers only if it has no member of that name.
-            let sym = self.cx.res.lookup_in_file(self.cx.module, self.cx.file, name)?;
+            let sym = match own {
+                Some(sym) => sym,
+                None => self.cx.res.lookup_in_file(self.cx.module, self.cx.file, name)?,
+            };
             let symbol = self.cx.res.symbol(sym);
             let is_type =
                 matches!(symbol.kind, SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum);

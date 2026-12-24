@@ -16,7 +16,28 @@ impl Body<'_, '_> {
         // path resolved to nothing and, because "nothing" types as `Ty::Error`, it was
         // accepted in silence rather than reported (spec §3.3).
         let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        // `Self::new()` in a type is the type's own, as `Node::new()` is (spec §7.3, T-0993). In a
+        // trait `Self` is whatever implements it, and has the trait's functions alone.
+        if names.first() == Some(&"Self") {
+            let sym = self.subst(&Ty::SelfTy).named()?;
+            let kind = self.cx.res.symbol(sym).kind;
+            let own = matches!(kind, SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum);
+            return own.then_some((sym, 1));
+        }
         self.cx.res.path_item(self.cx.module, self.cx.file, &names)
+    }
+
+    /// The type arguments `seg` gives the type `owner`: written, or its parameters in scope, or
+    /// those of `Self`, which in an `impl` for `Buffer<i32>` are not the declaration's.
+    pub(super) fn owner_args(&mut self, owner: SymbolId, seg: &PathSegment) -> Vec<Ty> {
+        if seg.name.name == "Self" {
+            if let Ty::Named { sym, args } = self.subst(&Ty::SelfTy) {
+                if sym == owner {
+                    return args;
+                }
+            }
+        }
+        self.cx.type_args(owner, seg)
     }
 
     pub(super) fn path_expr(&mut self, p: &Path, e: &Expr, expected: Option<&Ty>) -> Checked {
@@ -403,7 +424,7 @@ impl Body<'_, '_> {
         let name = seg.name.name.clone();
         let generic = !self.cx.table.type_params(owner).is_empty();
         let owner_args = match owner_seg {
-            Some(s) if generic => self.cx.type_args(owner, s),
+            Some(s) if generic => self.owner_args(owner, s),
             _ => Vec::new(),
         };
         let Some((sig, _)) = self.method_by_args(owner, &owner_args, &name, &[], seg.span, None)
