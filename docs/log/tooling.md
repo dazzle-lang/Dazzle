@@ -4999,3 +4999,12 @@ Ten files of 4,500 to 9,900 lines are roots of 160 to 3,800 now, each beside a f
 Whole functions moved and none changed, so a program's C is what it was. The run-time's C left its Rust
 strings for `crates/dz_c/src/runtime/*.c`, which an editor reads as C; they are included as text, so
 `.gitattributes` keeps their line endings.
+
+## What a real game found, recipes and pages (T-1095; 2026-12-24)
+
+GAME-44, 45, 47 and 48 of `docs/audit-game-2026-12-24.md`, all met when one program was built for the
+desktop and for a browser.
+
+**A target's folders are its build's to look for** (T-1095). Every table of a recipe is checked on every
+platform, which finds a mistake where it is made. A folder can be a build's output, though, so its
+absence is no mistake on a machine that does not make that build. Sources stay checked: they are written.

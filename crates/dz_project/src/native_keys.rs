@@ -55,7 +55,7 @@ impl<'a> Loader<'a> {
     /// `[cpp]`, `[cpp.target.<os>]`, `[cpp.libs.<name>]` and `[cpp.libs.<name>.target.<os>]`
     /// (spec §15.1). A target section adds to its base table and only the host's is kept,
     /// but every section is checked, so a recipe that is wrong for another platform says so
-    /// on this one too.
+    /// on this one too, but for its folders, which that platform's build may make (T-1095).
     pub(super) fn cpp_config(
         &mut self,
         file: FileId,
@@ -188,7 +188,7 @@ impl<'a> Loader<'a> {
                 }
                 ["cpp", "target", os] => {
                     let applies = self.check_target(file, table, os) && os == host;
-                    let mut elsewhere = Lists::default();
+                    let mut elsewhere = Lists { elsewhere: true, ..Lists::default() };
                     let out = if applies { &mut module } else { &mut elsewhere };
                     self.cpp_section(file, table, root_dir, MANIFEST_DIR, MODULE_KEYS, out);
                 }
@@ -208,7 +208,7 @@ impl<'a> Loader<'a> {
                     }
                     if let ["cpp", "libs", _, "target", os] = parts[..] {
                         let applies = self.check_target(file, table, os) && os == host;
-                        let mut elsewhere = Lists::default();
+                        let mut elsewhere = Lists { elsewhere: true, ..Lists::default() };
                         let out = if applies { &mut libs[idx].2 } else { &mut elsewhere };
                         self.cpp_section(file, table, &base, LIB_ROOT, LIB_TARGET_KEYS, out);
                     } else {
@@ -662,7 +662,12 @@ impl<'a> Loader<'a> {
                     }
                     _ => {
                         let dir = normalize(&base.join(s));
-                        if self.recipe_stays_in_checkout(file, s, *span, base) && !dir.is_dir() {
+                        // Another target's folder may hold what only that target's build
+                        // makes, so it is looked for when that target is built (T-1095).
+                        if self.recipe_stays_in_checkout(file, s, *span, base)
+                            && !out.elsewhere
+                            && !dir.is_dir()
+                        {
                             self.missing_dir(file, s, *span, base_desc);
                         }
                         let list = if key == "include_dirs" {

@@ -156,3 +156,38 @@ fn one_file_named_two_ways_is_loaded_once() {
     assert_eq!(names.len(), 3, "{names:?}");
     assert!(names[2].ends_with("src/sub/a.dz"), "{names:?}");
 }
+
+/// A recipe's folders for one target may hold what only that target's build makes, so they are
+/// looked for when that target is built, and only then (spec §15.1, T-1095). What else a table
+/// for another target says is checked on every one: its keys, and the sources it names.
+#[test]
+fn a_folder_of_another_target_is_looked_for_when_that_target_is_built() {
+    let dir = std::env::temp_dir().join(format!("dz_keys_elsewhere_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/main.dz"), "fn main() {}\n").unwrap();
+    let said = |tables: &str, target: dz_project::Target| {
+        std::fs::write(dir.join("dazzle.toml"), format!("{MODULE}{DEPS}{tables}")).unwrap();
+        let mut diags = Diagnostics::default();
+        let map = &mut SourceMap::new();
+        dz_project::load_for(&dir, map, &mut diags, None, Some(target), true, &mut |_, _| {});
+        diags.iter().map(|d| d.message.clone()).collect::<Vec<_>>()
+    };
+    let (host, web) = (dz_project::Target::Host, dz_project::Target::Web);
+    let missing = |d: &str| format!("directory `{d}` does not exist");
+    for table in ["cpp", "cpp.libs.k"] {
+        let folders = |of: &str| {
+            format!("[{table}{of}]\ninclude_dirs = [\"page\"]\nlib_dirs = [\"page/lib\"]\n")
+        };
+        let page = folders(".target.web");
+        assert_eq!(said(&page, host), Vec::<String>::new(), "{table}");
+        assert_eq!(said(&page, web), [missing("page"), missing("page/lib")], "{table}");
+        let base = folders("");
+        assert_eq!(said(&base, host), [missing("page"), missing("page/lib")], "{table}");
+        let wrong = said(&format!("[{table}.target.web]\ninclude_dir = [\"page\"]\n"), host);
+        assert!(wrong.len() == 1 && wrong[0].contains("unknown key"), "{wrong:?}");
+    }
+    let sources = said("[cpp.libs.k.target.web]\nsources = [\"page.c\"]\n", host);
+    assert_eq!(sources, ["source `page.c` does not exist"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

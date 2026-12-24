@@ -77,7 +77,9 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   when building for that target: `windows`, `linux`, `macos` or `web`. The target is the one
   `--target` names, else the host (§12.10), so a web build on Windows reads `target.web`.
   Every section is checked on every platform, so a recipe that is wrong for another platform
-  says so here too. A library's target section takes `sources`, `include_dirs`, `defines`,
+  says so here too, but for the folders of its `include_dirs` and `lib_dirs`: those of
+  another target are looked for when that target is built, since they may hold what only its
+  build makes. A library's target section takes `sources`, `include_dirs`, `defines`,
   `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`.
 - **A system library belongs in a target section**, never in the base table: `opengl32`
   exists only on Windows, and naming it at the top makes a recipe that cannot link anywhere

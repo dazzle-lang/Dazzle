@@ -2630,6 +2630,9 @@ fn is_a_name(s: &str) -> bool {
 /// The lists one C++ table contributes, gathered before they become a [`CppConfig`].
 #[derive(Default)]
 struct Lists {
+    /// A `target` table's of a system this build is not for: read for its mistakes, and then
+    /// dropped.
+    elsewhere: bool,
     sources: Vec<PathBuf>,
     headers: Vec<PathBuf>,
     include_dirs: Vec<PathBuf>,

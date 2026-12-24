@@ -74,7 +74,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-41](#game-41) | low | A struct literal in an `if` condition | error message | Ran | Open |
 | [GAME-42](#game-42) | low | A name defined twice: the type errors come first | error message | Ran | Open |
 | [GAME-43](#game-43) | low | `#[test, main_thread]` | error message | Ran | Open |
-| [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | Open |
+| [GAME-44](#game-44) | medium | A recipe's folders for one target must exist while another is built | bug | Ran | T-1095 |
 | [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | Open |
 | [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | Open |
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | Open |
