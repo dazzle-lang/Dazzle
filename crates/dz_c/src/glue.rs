@@ -223,8 +223,72 @@ impl<'a> Gen<'a> {
         } else {
             ""
         };
-        let _ = write!(self.helper_defs, "static void {name}({c}* v) {{\n{body}{zero}}}\n\n");
+        let (enter, exit) = self.time_drop(t, self.silent_drops.contains(&name));
+        let _ = write!(
+            self.helper_defs,
+            "static void {name}({c}* v) {{\n{enter}{body}{zero}{exit}}}\n\n"
+        );
         Some(name)
+    }
+
+    /// What a profiled build puts around the drop of a `t` (T-0515), nothing in any other: a
+    /// struct's or a union's is timed as its type's. An optional's, a tuple's or an array's is
+    /// what is in it, and so is told as that. Neither is a `MutexGuard`'s, `std`'s one view with
+    /// a drop, which gives a lock back and frees nothing: timed, it would cost more than the
+    /// lock. The site is `static` in the function, which keeps the function in one file
+    /// (`split_helpers`).
+    ///
+    /// `silent`: `std`'s code alone runs, and on a value moved from does nothing, so a drop of
+    /// zeros is not counted. One of the program's own never runs on such a value (§6.5).
+    fn time_drop(&self, t: &Ty, silent: bool) -> (String, &'static str) {
+        let Ty::Named { sym, .. } = t else { return Default::default() };
+        let at = self.res.symbol(*sym);
+        if self.profile.is_none()
+            || at.module == self.res.prelude && self.table.is_view_struct(*sym)
+        {
+            return Default::default();
+        }
+        let (file, line) = self.map.try_get(at.file).map_or_else(Default::default, |f| {
+            let path = f.path().display().to_string().replace('\\', "/");
+            (path, f.location(at.span.start as usize).line)
+        });
+        let site = format!(
+            "    static dz_prof_site dz_pd = {{\"{}\", \"{}\", {line}, 0}};\n",
+            crate::c_string_text(&self.profile_type(t)),
+            crate::c_string_text(&file),
+        );
+        if silent {
+            let when = "    const bool dz_pt = !dz_prof_all_zero(v, sizeof *v);\n    \
+                        if (dz_pt) { dz_prof_drop_enter(&dz_pd); }\n";
+            (site + when, "    if (dz_pt) { dz_prof_drop_exit(); }\n")
+        } else {
+            (site + "    dz_prof_drop_enter(&dz_pd);\n", "    dz_prof_drop_exit();\n")
+        }
+    }
+
+    /// What the profiler's report calls a type: by its path, as a function is, and its
+    /// arguments, `std::List<game::Enemy>`.
+    fn profile_type(&self, t: &Ty) -> String {
+        match t {
+            Ty::Named { sym, args } => {
+                let s = self.res.symbol(*sym);
+                let path = format!("{}::{}", self.ws.module(s.module).name, s.name);
+                if args.is_empty() {
+                    return path;
+                }
+                let args: Vec<String> = args.iter().map(|a| self.profile_type(a)).collect();
+                format!("{path}<{}>", args.join(", "))
+            }
+            Ty::Optional(inner) if matches!(**inner, Ty::Named { .. }) => {
+                format!("{}?", self.profile_type(inner))
+            }
+            Ty::Array { len, elem } => format!("[{len}]{}", self.profile_type(elem)),
+            Ty::Tuple(ts) => {
+                let ts: Vec<String> = ts.iter().map(|t| self.profile_type(t)).collect();
+                format!("({})", ts.join(", "))
+            }
+            _ => dz_check::type_name(self.res, t),
+        }
     }
 
     /// About how many bytes a `t` takes, padding left out: enough to tell a value a function

@@ -433,7 +433,7 @@ void dz_run_once(int* state, void (*fill)(void));
 typedef struct dz_prof_site { const char* name; const char* file; uint32_t line; uint32_t id; } dz_prof_site;
 /* `child`: the time the timed calls it made took; `direct`: how many it made, and `below`:
    how many were made under it at any depth, so the report can leave out what timing each
-   cost it. */
+   cost it. A drop timed in it is in both counts, since timing it costs the same (T-0515). */
 typedef struct dz_prof_frame { uint64_t start; uint64_t child; uint64_t below; uint32_t id; uint32_t direct; } dz_prof_frame;
 /* As measured, the timing's cost in: `child_calls` and `below_calls` say how much of it to
    take out of `self` and `total`. `active`: how many calls of the function are on this
@@ -443,6 +443,12 @@ typedef struct dz_prof_slot {
     uint64_t calls; uint64_t self; uint64_t total; uint64_t child_calls; uint64_t below_calls;
     uint32_t active; uint32_t pad;
 } dz_prof_slot;
+/* A type's drop being run (T-0515). Drops are timed as functions are, each type's in a slot
+   as a function's, but on a stack of their own, so a function's own time still has the drops
+   it runs: `child` is the time of the timed drops in this one. `below` is what the function
+   it runs in had in its `below` as it began, so what was timed in it is a difference, and
+   `child_below` how much of that was in those drops. */
+typedef struct dz_prof_drop { uint64_t start; uint64_t child; uint64_t below; uint64_t child_below; uint64_t id; } dz_prof_drop;
 typedef struct dz_prof_thread {
     dz_prof_slot* slots;
     dz_prof_frame* stack;
@@ -450,13 +456,21 @@ typedef struct dz_prof_thread {
     uint32_t cap;
     uint32_t depth;
     uint32_t stack_cap;
-    uint32_t pad;
+    uint32_t drop_cap;
+    uint32_t drop_depth;
+    uint32_t drop_stack_cap;
+    dz_prof_slot* drop_slots;
+    dz_prof_drop* drop_stack;
+    /* What a call timed in no other is under: a drop the thread's end runs, or the program's. */
+    dz_prof_frame outside;
 } dz_prof_thread;
 extern _Thread_local dz_prof_thread* dz_prof_me;
 dz_prof_thread* dz_prof_thread_start(void);
 uint32_t dz_prof_register(dz_prof_site* site);
 void dz_prof_grow(dz_prof_thread* t, uint32_t id);
 void dz_prof_grow_stack(dz_prof_thread* t);
+uint32_t dz_prof_drop_register(dz_prof_site* type);
+void dz_prof_drop_grow(dz_prof_thread* t, uint32_t id);
 void dz_prof_finish(void);
 void dz_prof_begin(void);
 uint64_t dz_native_monotonic_nanos(void);
@@ -531,11 +545,74 @@ static DZ_INLINE void dz_prof_exit(void) {
         s->total += spent;
         s->below_calls += f->below;
     }
-    if (t->depth != 0) {
-        dz_prof_frame* caller = &t->stack[t->depth - 1];
-        caller->child += spent;
-        caller->below += f->below + 1;
-        caller->direct += 1;
+    dz_prof_frame* caller = t->depth != 0 ? &t->stack[t->depth - 1] : &t->outside;
+    caller->child += spent;
+    caller->below += f->below + 1;
+    caller->direct += 1;
+}
+
+/* Whether a value is nothing but zeros, as a move leaves it: of a type whose drop is all
+   `std`'s, nothing is left to drop, and it is no drop of the report's. */
+static DZ_INLINE bool dz_prof_all_zero(const void* value, size_t size) {
+    const unsigned char* p = (const unsigned char*)value;
+    size_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        uint64_t word;
+        memcpy(&word, p + i, 8);
+        if (word != 0) {
+            return false;
+        }
+    }
+    for (; i < size; i++) {
+        if (p[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static DZ_INLINE void dz_prof_drop_enter(dz_prof_site* type) {
+    dz_prof_thread* t = dz_prof_me;
+    if (t == NULL) {
+        t = dz_prof_thread_start();
+    }
+    uint32_t id = *(volatile uint32_t*)&type->id;
+    if (id == 0) {
+        id = dz_prof_drop_register(type);
+    }
+    if (id >= t->drop_cap || t->drop_depth == t->drop_stack_cap) {
+        dz_prof_drop_grow(t, id);
+    }
+    dz_prof_drop* f = &t->drop_stack[t->drop_depth++];
+    f->id = id;
+    f->child = 0;
+    f->child_below = 0;
+    f->below = t->depth != 0 ? t->stack[t->depth - 1].below : t->outside.below;
+    t->drop_slots[id].active++;
+    f->start = dz_prof_ticks();
+}
+
+static DZ_INLINE void dz_prof_drop_exit(void) {
+    uint64_t now = dz_prof_ticks();
+    dz_prof_thread* t = dz_prof_me;
+    dz_prof_drop* f = &t->drop_stack[--t->drop_depth];
+    dz_prof_frame* caller = t->depth != 0 ? &t->stack[t->depth - 1] : &t->outside;
+    uint64_t spent = now - f->start;
+    uint64_t below = caller->below - f->below;
+    dz_prof_slot* s = &t->drop_slots[f->id];
+    s->calls++;
+    s->self += spent - f->child;
+    s->child_calls += below - f->child_below;
+    if (--s->active == 0) {
+        s->total += spent;
+        s->below_calls += below;
+    }
+    caller->below += 1;
+    caller->direct += 1;
+    if (t->drop_depth != 0) {
+        dz_prof_drop* outer = &t->drop_stack[t->drop_depth - 1];
+        outer->child += spent;
+        outer->child_below += below;
     }
 }
 #endif
@@ -592,6 +669,9 @@ typedef BOOL (WINAPI* PINIT_ONCE_FN)(PINIT_ONCE, PVOID, PVOID*);
 __declspec(dllimport) BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE, PINIT_ONCE_FN, PVOID, LPVOID*);
 __declspec(dllimport) void WINAPI AcquireSRWLockExclusive(PSRWLOCK);
 __declspec(dllimport) void WINAPI ReleaseSRWLockExclusive(PSRWLOCK);
+#if DZ_PROFILE
+__declspec(dllimport) BOOLEAN WINAPI TryAcquireSRWLockExclusive(PSRWLOCK);
+#endif
 __declspec(dllimport) BOOL WINAPI SleepConditionVariableSRW(PCONDITION_VARIABLE, PSRWLOCK, DWORD, ULONG);
 __declspec(dllimport) void WINAPI WakeConditionVariable(PCONDITION_VARIABLE);
 __declspec(dllimport) void WINAPI WakeAllConditionVariable(PCONDITION_VARIABLE);
@@ -2560,6 +2640,15 @@ static void dz_thread_uncounted(void) {
     atomic_fetch_sub_explicit(&dz_threads_running, 1, memory_order_release);
 }
 
+#if DZ_PROFILE
+// What the profiler times of each thread (T-0515), with the rest of it below.
+struct dz_prof_started;
+static size_t dz_prof_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool spawned);
+static struct dz_prof_started* dz_prof_let_go(size_t handle, bool joining);
+static void dz_prof_joined(struct dz_prof_started* thread);
+static void dz_prof_block_waited(dz_prof_site* at, bool waited, uint64_t ticks);
+#endif
+
 #if defined(_WIN32)
 // `Mutex`'s lock: an SRW lock, which is one pointer-sized word that is zero when free, as a
 // `Mutex`'s state is, so it needs no constructor and can start in a static; as the C++ shim's.
@@ -2612,11 +2701,22 @@ static size_t dz_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool co
 }
 
 void dz_native_thread_join(size_t handle) {
+#if DZ_PROFILE
+    struct dz_prof_started* const thread = dz_prof_let_go(handle, true);
+#endif
     WaitForSingleObject((HANDLE)handle, INFINITE);
     CloseHandle((HANDLE)handle);
+#if DZ_PROFILE
+    dz_prof_joined(thread);
+#endif
 }
 
-void dz_native_thread_detach(size_t handle) { CloseHandle((HANDLE)handle); }
+void dz_native_thread_detach(size_t handle) {
+#if DZ_PROFILE
+    (void)dz_prof_let_go(handle, false);
+#endif
+    CloseHandle((HANDLE)handle);
+}
 
 // A thread's `#[thread_local]` statics are dropped as it ends (spec §7.7), by a fiber-local
 // slot's callback, which Windows runs on the ending thread while its `_Thread_local` storage
@@ -2888,6 +2988,9 @@ static size_t dz_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool co
 }
 
 void dz_native_thread_join(size_t raw) {
+#if DZ_PROFILE
+    struct dz_prof_started* const thread = dz_prof_let_go(raw, true);
+#endif
     dz_thread_handle* handle = (dz_thread_handle*)raw;
     const int was =
         atomic_exchange_explicit(&handle->state, DZ_THREAD_JOINING, memory_order_acq_rel);
@@ -2895,9 +2998,15 @@ void dz_native_thread_join(size_t raw) {
     // Still running when marked, so it left its guard up; it is gone now.
     if (was == DZ_THREAD_RUNNING) { free(handle->guard); }
     free(handle);
+#if DZ_PROFILE
+    dz_prof_joined(thread);
+#endif
 }
 
 void dz_native_thread_detach(size_t raw) {
+#if DZ_PROFILE
+    (void)dz_prof_let_go(raw, false);
+#endif
 #if defined(__EMSCRIPTEN__)
     if (dz_web_drop(raw)) { return; }
 #endif
@@ -2971,7 +3080,11 @@ static void dz_thread_statics_finish(void) {
 #endif
 
 size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
+#if DZ_PROFILE
+    return dz_prof_thread_begin(entry, context, true);
+#else
     return dz_thread_begin(entry, context, true);
+#endif
 }
 
 // 0 not run, 1 running, 2 done. A thread that finds it running yields until it is done: what
@@ -3179,7 +3292,11 @@ static size_t dz_pool_start(void) {
     dz_pool_handles = (size_t*)calloc(wanted, sizeof(size_t));
     if (dz_pool_handles == NULL) { return 0; }
     for (size_t i = 0; i < wanted; ++i) {
+#if DZ_PROFILE
+        const size_t handle = dz_prof_thread_begin(&dz_pool_worker, NULL, false);
+#else
         const size_t handle = dz_thread_begin(&dz_pool_worker, NULL, false);
+#endif
         if (handle == 0) { break; }
         dz_pool_handles[dz_pool_workers++] = handle;
     }
@@ -3193,6 +3310,10 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
         jobs[0].run(jobs[0].context);
         return;
     }
+#if DZ_PROFILE
+    // The block's line, which the first job, run on this thread, moves on from.
+    dz_prof_site* const at = dz_prof_at;
+#endif
     dz_job_group group = {jobs, count, 1, count, NULL};
     dz_pool_acquire();
     DZ_POOL_ASK_AVX512();
@@ -3207,7 +3328,14 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
     }
     dz_pool_run(&group, jobs[0]);
     while (group.next < group.count) { dz_pool_run(&group, dz_pool_take(&group)); }
+#if DZ_PROFILE
+    const bool waited = group.left > 0;
+    const uint64_t since = dz_prof_ticks();
+#endif
     while (group.left > 0) { dz_pool_wait(&dz_pool_done); }
+#if DZ_PROFILE
+    dz_prof_block_waited(at, waited, dz_prof_ticks() - since);
+#endif
     if (workers > 0) { --dz_pool_open; }
     dz_pool_release();
 }
@@ -3732,10 +3860,12 @@ _Thread_local dz_prof_thread* dz_prof_me;
    where callgrind found its time. */
 static uint64_t dz_prof_cost;
 static dz_prof_thread* dz_prof_threads;
-/* Every function timed, and every line memory was charged to, by its id, from 1. */
+/* Every function timed, every line memory or a wait was charged to, and every type whose drop
+   was timed, by its id, from 1. */
 typedef struct dz_prof_list { dz_prof_site** sites; uint32_t count; uint32_t cap; } dz_prof_list;
 static dz_prof_list dz_prof_functions;
 static dz_prof_list dz_prof_lines;
+static dz_prof_list dz_prof_types;
 static uint64_t dz_prof_start_ticks;
 static uint64_t dz_prof_start_ns;
 static int dz_prof_finished;
@@ -3804,28 +3934,39 @@ dz_prof_thread* dz_prof_thread_start(void) {
     return t;
 }
 
+/* With the profiler's lock held. */
+static void dz_prof_list_put(dz_prof_list* list, dz_prof_site* site) {
+    if (list->count + 1 >= list->cap) {
+        uint32_t cap = list->cap ? list->cap * 2 : 1024;
+        dz_prof_site** sites = (dz_prof_site**)realloc(list->sites, cap * sizeof *sites);
+        if (sites == NULL) { abort(); }
+        list->sites = sites;
+        list->cap = cap;
+    }
+    list->count += 1;
+    list->sites[list->count] = site;
+    *(volatile uint32_t*)&site->id = list->count;
+}
+
 static uint32_t dz_prof_list_add(dz_prof_list* list, dz_prof_site* site) {
     dz_prof_lock();
     if (site->id == 0) {
-        if (list->count + 1 >= list->cap) {
-            uint32_t cap = list->cap ? list->cap * 2 : 1024;
-            dz_prof_site** sites = (dz_prof_site**)realloc(list->sites, cap * sizeof *sites);
-            if (sites == NULL) { abort(); }
-            list->sites = sites;
-            list->cap = cap;
-        }
-        list->count += 1;
-        list->sites[list->count] = site;
-        *(volatile uint32_t*)&site->id = list->count;
+        dz_prof_list_put(list, site);
     }
     uint32_t id = site->id;
     dz_prof_unlock();
     return id;
 }
 
+/* The program's threads in the order they were started, `main`'s the first; 0 is a thread the
+   program did not start, a C library's. */
+static _Thread_local uint32_t dz_prof_number;
+static uint32_t dz_prof_numbered = 1;
+
 /* First in `main`, before the program's statics are dropped at exit, so the report is written
    after they are, and what is still held then is what nothing dropped. */
 void dz_prof_begin(void) {
+    dz_prof_number = 1;
     dz_prof_registered = true;
     atexit(&dz_prof_finish);
     (void)dz_prof_thread_start();
@@ -3853,6 +3994,43 @@ void dz_prof_grow_stack(dz_prof_thread* t) {
     t->stack_cap = cap;
 }
 
+/* By its name: a type may have two functions that drop it, one asking its table which type it
+   is and one not, and one inside the other is one drop's time, not two. */
+uint32_t dz_prof_drop_register(dz_prof_site* type) {
+    dz_prof_lock();
+    for (uint32_t id = 1; type->id == 0 && id <= dz_prof_types.count; id++) {
+        if (strcmp(dz_prof_types.sites[id]->name, type->name) == 0) {
+            *(volatile uint32_t*)&type->id = id;
+        }
+    }
+    if (type->id == 0) {
+        dz_prof_list_put(&dz_prof_types, type);
+    }
+    uint32_t id = type->id;
+    dz_prof_unlock();
+    return id;
+}
+
+/* Room for the drops of type `id`, and for one more under way. */
+void dz_prof_drop_grow(dz_prof_thread* t, uint32_t id) {
+    if (id >= t->drop_cap) {
+        uint32_t cap = t->drop_cap ? t->drop_cap : 32;
+        while (cap <= id) { cap *= 2; }
+        dz_prof_slot* slots = (dz_prof_slot*)realloc(t->drop_slots, cap * sizeof *slots);
+        if (slots == NULL) { abort(); }
+        memset(slots + t->drop_cap, 0, (size_t)(cap - t->drop_cap) * sizeof *slots);
+        t->drop_slots = slots;
+        t->drop_cap = cap;
+    }
+    if (t->drop_depth == t->drop_stack_cap) {
+        uint32_t cap = t->drop_stack_cap ? t->drop_stack_cap * 2 : 32;
+        dz_prof_drop* stack = (dz_prof_drop*)realloc(t->drop_stack, cap * sizeof *stack);
+        if (stack == NULL) { abort(); }
+        t->drop_stack = stack;
+        t->drop_stack_cap = cap;
+    }
+}
+
 /* Memory (T-0511). What `std` allocates is charged to the line of the program it is at,
    `dz_prof_at`. Each thread counts into a table of its own, in pages that never move, since
    the thread that finds a peak adds up every thread's while they run. */
@@ -3870,8 +4048,19 @@ typedef struct dz_prof_regions {
     size_t site; uint64_t opened; uint64_t most; _Atomic int64_t held;
     struct dz_prof_regions* next;
 } dz_prof_regions;
+/* What a thread waited for at a line (T-0515), one of these for each kind of thing: how many
+   times it took or asked for one, how many of them it had to wait, and for how long. */
+enum {
+    DZ_PROF_MUTEX, DZ_PROF_ONCE, DZ_PROF_CHANNEL, DZ_PROF_REGION, DZ_PROF_RECEIVE,
+    DZ_PROF_PARALLEL, DZ_PROF_WAITS
+};
+typedef struct dz_prof_wait { uint64_t times; uint64_t waited; uint64_t ticks; uint64_t longest; } dz_prof_wait;
 typedef struct dz_prof_table {
     _Atomic(dz_prof_line*) pages[DZ_PROF_PAGES];
+    /* Each `DZ_PROF_WAITS` for each line of a page. */
+    _Atomic(dz_prof_wait*) waits[DZ_PROF_PAGES];
+    uint32_t number;
+    uint32_t pad;
     _Atomic(dz_prof_regions*) regions;
     /* This thread's own way to one of `regions`, by its site: open addressing. */
     dz_prof_regions** index;
@@ -3904,6 +4093,7 @@ static size_t dz_prof_peak_region_cap;
 static dz_prof_table* dz_prof_table_start(void) {
     dz_prof_table* t = (dz_prof_table*)calloc(1, sizeof *t);
     if (t == NULL) { abort(); }
+    t->number = dz_prof_number;
     dz_prof_lock();
     t->next = atomic_load(&dz_prof_tables);
     atomic_store(&dz_prof_tables, t);
@@ -4121,6 +4311,162 @@ void dz_native_profile_region(size_t site, size_t before, size_t now, int64_t st
     dz_prof_hold(stack);
 }
 
+/* Waits (T-0515), charged to the line the thread is at, as memory is. */
+
+static dz_prof_wait* dz_prof_wait_of(uint32_t line, uint32_t kind) {
+    dz_prof_table* t = dz_prof_my_table != NULL ? dz_prof_my_table : dz_prof_table_start();
+    dz_prof_wait* page = atomic_load_explicit(&t->waits[line / DZ_PROF_PAGE], memory_order_relaxed);
+    if (page == NULL) {
+        page = (dz_prof_wait*)calloc((size_t)DZ_PROF_PAGE * DZ_PROF_WAITS, sizeof *page);
+        if (page == NULL) { abort(); }
+        atomic_store_explicit(&t->waits[line / DZ_PROF_PAGE], page, memory_order_release);
+    }
+    return &page[line % DZ_PROF_PAGE * DZ_PROF_WAITS + kind];
+}
+
+static void dz_prof_waited(dz_prof_wait* w, uint64_t ticks) {
+    w->waited++;
+    w->ticks += ticks;
+    if (ticks > w->longest) {
+        w->longest = ticks;
+    }
+}
+
+/* `mutex_lock`, for a lock of `kind`. One nobody holds is taken at the first try, and only
+   counted: the clock is read by a thread that has to wait. */
+static void dz_prof_take(size_t* state, uint32_t kind) {
+    dz_prof_wait* w = dz_prof_wait_of(dz_prof_line_here(), kind);
+    w->times++;
+#if defined(_WIN32)
+    if (TryAcquireSRWLockExclusive((PSRWLOCK)(void*)state)) {
+        return;
+    }
+#else
+    uint32_t free_word = 0;
+    if (atomic_compare_exchange_strong_explicit((_Atomic uint32_t*)(void*)state, &free_word, 1,
+                                                memory_order_acquire, memory_order_relaxed)) {
+        return;
+    }
+#endif
+    const uint64_t since = dz_prof_ticks();
+    dz_native_mutex_lock(state);
+    dz_prof_waited(w, dz_prof_ticks() - since);
+}
+
+/* Called for `mutex_lock` by whose lock it is (`Lower::timed_wait`). */
+void dz_native_profile_lock_mutex(size_t* state) { dz_prof_take(state, DZ_PROF_MUTEX); }
+void dz_native_profile_lock_once(size_t* state) { dz_prof_take(state, DZ_PROF_ONCE); }
+void dz_native_profile_lock_channel(size_t* state) { dz_prof_take(state, DZ_PROF_CHANNEL); }
+void dz_native_profile_lock_region(size_t* state) { dz_prof_take(state, DZ_PROF_REGION); }
+
+/* `signal_wait`: a receiver whose queue is empty. */
+void dz_native_profile_signal_wait(size_t* signal, size_t* lock) {
+    dz_prof_wait* w = dz_prof_wait_of(dz_prof_line_here(), DZ_PROF_RECEIVE);
+    w->times++;
+    const uint64_t since = dz_prof_ticks();
+    dz_native_signal_wait(signal, lock);
+    dz_prof_waited(w, dz_prof_ticks() - since);
+}
+
+/* The end of a `parallel` block or loop at line `at`, whose thread had run all it could, and
+   then, if it `waited`, waited for the workers that had not finished theirs. */
+static void dz_prof_block_waited(dz_prof_site* at, bool waited, uint64_t ticks) {
+    dz_prof_site* const now = dz_prof_at;
+    dz_prof_at = at;
+    dz_prof_wait* w = dz_prof_wait_of(dz_prof_line_here(), DZ_PROF_PARALLEL);
+    dz_prof_at = now;
+    w->times++;
+    if (waited) {
+        dz_prof_waited(w, ticks);
+    }
+}
+
+/* Threads (T-0515): each `spawn` and each worker of `parallel`'s pool, by the line that had it
+   started. In ticks: asked for, made (the starter goes on), begun (at the first of the
+   program's code), ended, and the join asked for and done; 0 is not yet. The thread itself
+   writes `began` and `ended`. */
+typedef struct dz_prof_started {
+    void (*entry)(uint8_t*);
+    uint8_t* context;
+    dz_prof_site* at;
+    size_t handle;
+    uint64_t asked; uint64_t made;
+    _Atomic uint64_t began; _Atomic uint64_t ended;
+    uint64_t join; uint64_t joined;
+    uint32_t number;
+    bool worker;
+    bool told;
+    struct dz_prof_started* next;
+    /* Among those not joined nor let go yet, so whose handle no other thread has. */
+    struct dz_prof_started* next_unjoined;
+} dz_prof_started;
+static dz_prof_started* dz_prof_first_started;
+static dz_prof_started* dz_prof_last_started;
+static dz_prof_started* dz_prof_unjoined;
+
+static void dz_prof_thread_entry(uint8_t* raw) {
+    dz_prof_started* s = (dz_prof_started*)(void*)raw;
+    dz_prof_number = s->number;
+    atomic_store(&s->began, dz_prof_ticks());
+    s->entry(s->context);
+    /* Its `#[thread_local]` statics are its own work, not its joiner's wait. */
+    dz_thread_statics_finish();
+    atomic_store(&s->ended, dz_prof_ticks());
+}
+
+static size_t dz_prof_thread_begin(void (*entry)(uint8_t*), uint8_t* context, bool spawned) {
+    dz_prof_started* s = (dz_prof_started*)calloc(1, sizeof *s);
+    if (s == NULL) { return 0; }
+    s->entry = entry;
+    s->context = context;
+    s->worker = !spawned;
+    s->at = dz_prof_at;
+    dz_prof_lock();
+    s->number = ++dz_prof_numbered;
+    dz_prof_unlock();
+    s->asked = dz_prof_ticks();
+    const size_t handle = dz_thread_begin(&dz_prof_thread_entry, (uint8_t*)s, spawned);
+    s->made = dz_prof_ticks();
+    if (handle == 0) {
+        free(s);
+        return 0;
+    }
+    s->handle = handle;
+    dz_prof_lock();
+    if (dz_prof_last_started != NULL) {
+        dz_prof_last_started->next = s;
+    } else {
+        dz_prof_first_started = s;
+    }
+    dz_prof_last_started = s;
+    s->next_unjoined = dz_prof_unjoined;
+    dz_prof_unjoined = s;
+    dz_prof_unlock();
+    return handle;
+}
+
+/* The thread of `handle`, about to be joined or let go on by itself. */
+static dz_prof_started* dz_prof_let_go(size_t handle, bool joining) {
+    dz_prof_lock();
+    dz_prof_started** link = &dz_prof_unjoined;
+    while (*link != NULL && (*link)->handle != handle) { link = &(*link)->next_unjoined; }
+    dz_prof_started* s = *link;
+    if (s != NULL) {
+        *link = s->next_unjoined;
+    }
+    dz_prof_unlock();
+    if (s != NULL && joining) {
+        s->join = dz_prof_ticks();
+    }
+    return s;
+}
+
+static void dz_prof_joined(dz_prof_started* thread) {
+    if (thread != NULL) {
+        thread->joined = dz_prof_ticks();
+    }
+}
+
 #if defined(_WIN32)
 // `psapi.h`'s `PROCESS_MEMORY_COUNTERS` and kernel32's own export of the call, so no import
 // library is linked for it: every Windows since 7 has it.
@@ -4291,6 +4637,176 @@ static void dz_prof_write_memory(FILE* f, bool early) {
     fprintf(f, "\n    ]\n  }");
 }
 
+/* `ticks` in nanoseconds, less than none being none. */
+static unsigned long long dz_prof_ns(double ticks, double ns_per_tick) {
+    return (unsigned long long)(ticks > 0 ? ticks * ns_per_tick : 0.0);
+}
+
+static uint64_t dz_prof_between(uint64_t from, uint64_t to) { return to > from ? to - from : 0; }
+
+/* A row's place: its function or type, file and line. */
+static void dz_prof_write_place(FILE* f, const char* key, const dz_prof_site* site) {
+    static const dz_prof_site none = {"", "", 0, 0};
+    site = site == NULL ? &none : site;
+    fprintf(f, "\"%s\": ", key);
+    dz_prof_json_string(f, site->name);
+    fprintf(f, ", \"file\": ");
+    dz_prof_json_string(f, site->file);
+    fprintf(f, ", \"line\": %u", (unsigned)site->line);
+}
+
+/* How many threads are listed one by one in a row, whose sums are of all of them: a program
+   that starts one for each small job has tens of thousands. */
+enum { DZ_PROF_LISTED = 256 };
+
+static void dz_prof_write_drops(FILE* f, double ns_per_tick) {
+    const char* comma = "";
+    fprintf(f, ",\n  \"drops\": [");
+    for (uint32_t id = 1; id <= dz_prof_types.count; id++) {
+        uint64_t drops = 0;
+        double self = 0.0;
+        double total = 0.0;
+        for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
+            if (id < t->drop_cap) {
+                const dz_prof_slot* d = &t->drop_slots[id];
+                drops += d->calls;
+                self += (double)d->self - (double)d->child_calls * (double)dz_prof_cost;
+                total += (double)d->total - (double)d->below_calls * (double)dz_prof_cost;
+            }
+        }
+        if (drops == 0) {
+            continue;
+        }
+        fprintf(f, "%s\n    {", comma);
+        dz_prof_write_place(f, "type", dz_prof_types.sites[id]);
+        fprintf(f, ", \"drops\": %llu, \"self_ns\": %llu, \"total_ns\": %llu}", (unsigned long long)drops,
+                dz_prof_ns(self, ns_per_tick), dz_prof_ns(total, ns_per_tick));
+        comma = ",";
+    }
+    fprintf(f, "\n  ]");
+}
+
+static void dz_prof_write_waits(FILE* f, double ns_per_tick) {
+    static const char* const kinds[DZ_PROF_WAITS] = {"mutex", "once", "channel", "region", "receive", "parallel"};
+    const char* comma = "";
+    fprintf(f, ",\n  \"waits\": [");
+    for (uint32_t id = 0; id <= dz_prof_lines.count && id < DZ_PROF_PAGE * DZ_PROF_PAGES; id++) {
+        for (uint32_t kind = 0; kind < DZ_PROF_WAITS; kind++) {
+            dz_prof_wait all = {0};
+            uint32_t listed = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                for (dz_prof_table* t = atomic_load(&dz_prof_tables); t != NULL; t = t->next) {
+                    const dz_prof_wait* page = atomic_load_explicit(&t->waits[id / DZ_PROF_PAGE], memory_order_acquire);
+                    if (page == NULL) {
+                        continue;
+                    }
+                    const dz_prof_wait w = page[id % DZ_PROF_PAGE * DZ_PROF_WAITS + kind];
+                    if (pass == 0) {
+                        all.times += w.times;
+                        all.waited += w.waited;
+                        all.ticks += w.ticks;
+                        all.longest = w.longest > all.longest ? w.longest : all.longest;
+                    } else if (w.times != 0 && listed < DZ_PROF_LISTED) {
+                        fprintf(f, "%s{\"thread\": %u, \"times\": %llu, \"waited\": %llu, \"wait_ns\": %llu}",
+                                listed == 0 ? "" : ", ", (unsigned)t->number, (unsigned long long)w.times,
+                                (unsigned long long)w.waited, dz_prof_ns((double)w.ticks, ns_per_tick));
+                        listed++;
+                    }
+                }
+                if (all.times == 0) {
+                    break;
+                }
+                if (pass == 0) {
+                    fprintf(f, "%s\n    {\"for\": \"%s\", ", comma, kinds[kind]);
+                    dz_prof_write_place(f, "function", id == 0 ? NULL : dz_prof_lines.sites[id]);
+                    fprintf(f, ", \"times\": %llu, \"waited\": %llu, \"wait_ns\": %llu, \"longest_ns\": %llu, \"by_thread\": [",
+                            (unsigned long long)all.times, (unsigned long long)all.waited,
+                            dz_prof_ns((double)all.ticks, ns_per_tick), dz_prof_ns((double)all.longest, ns_per_tick));
+                    comma = ",";
+                } else {
+                    fprintf(f, "]}");
+                }
+            }
+        }
+    }
+    fprintf(f, "\n  ]");
+}
+
+/* What each thread took, as `thread_starts`' rows and the threads in them say it. A join's
+   `end` is the part of it after the thread had done its work. `now` stands for the end of
+   what is still running. */
+typedef struct dz_prof_took { uint64_t made; uint64_t start; uint64_t run; uint64_t join; uint64_t end; } dz_prof_took;
+static dz_prof_took dz_prof_took_of(dz_prof_started* s, uint64_t now) {
+    const uint64_t began = atomic_load(&s->began);
+    const uint64_t ended = atomic_load(&s->ended);
+    dz_prof_took t = {0};
+    t.made = dz_prof_between(s->asked, s->made);
+    t.start = dz_prof_between(s->asked, began != 0 ? began : now);
+    t.run = began != 0 ? dz_prof_between(began, ended != 0 ? ended : now) : 0;
+    if (s->joined != 0) {
+        t.join = dz_prof_between(s->join, s->joined);
+        t.end = dz_prof_between(ended > s->join ? ended : s->join, s->joined);
+    }
+    return t;
+}
+
+static void dz_prof_write_starts(FILE* f, uint64_t now, double ns_per_tick) {
+    const char* comma = "";
+    fprintf(f, ",\n  \"thread_starts\": [");
+    for (dz_prof_started* first = dz_prof_first_started; first != NULL; first = first->next) {
+        if (first->told) {
+            continue;
+        }
+        uint64_t threads = 0;
+        uint64_t joined = 0;
+        dz_prof_took all = {0};
+        dz_prof_took most = {0};
+        for (dz_prof_started* s = first; s != NULL; s = s->next) {
+            if (s->at != first->at || s->worker != first->worker) {
+                continue;
+            }
+            const dz_prof_took t = dz_prof_took_of(s, now);
+            threads++;
+            joined += s->joined != 0;
+            all.made += t.made;
+            all.start += t.start;
+            all.run += t.run;
+            all.join += t.join;
+            all.end += t.end;
+            most.start = t.start > most.start ? t.start : most.start;
+            most.end = t.end > most.end ? t.end : most.end;
+        }
+        fprintf(f, "%s\n    {\"by\": \"%s\", ", comma, first->worker ? "parallel" : "spawn");
+        dz_prof_write_place(f, "function", first->at);
+        fprintf(f, ", \"threads\": %llu, \"spawn_ns\": %llu, \"start_ns\": %llu, \"longest_start_ns\": %llu, \"run_ns\": %llu, \"joined\": %llu, \"join_ns\": %llu, \"join_end_ns\": %llu, \"longest_join_end_ns\": %llu, \"each\": [",
+                (unsigned long long)threads, dz_prof_ns((double)all.made, ns_per_tick),
+                dz_prof_ns((double)all.start, ns_per_tick), dz_prof_ns((double)most.start, ns_per_tick),
+                dz_prof_ns((double)all.run, ns_per_tick), (unsigned long long)joined,
+                dz_prof_ns((double)all.join, ns_per_tick), dz_prof_ns((double)all.end, ns_per_tick),
+                dz_prof_ns((double)most.end, ns_per_tick));
+        comma = ",";
+        uint32_t listed = 0;
+        for (dz_prof_started* s = first; s != NULL; s = s->next) {
+            if (s->at != first->at || s->worker != first->worker) {
+                continue;
+            }
+            s->told = true;
+            if (listed == DZ_PROF_LISTED) {
+                continue;
+            }
+            const dz_prof_took t = dz_prof_took_of(s, now);
+            fprintf(f, "%s\n      {\"thread\": %u, \"spawn_ns\": %llu, \"start_ns\": %llu, \"run_ns\": %llu, \"joined\": %s, \"join_ns\": %llu, \"join_end_ns\": %llu}",
+                    listed == 0 ? "" : ",", (unsigned)s->number, dz_prof_ns((double)t.made, ns_per_tick),
+                    dz_prof_ns((double)t.start, ns_per_tick), dz_prof_ns((double)t.run, ns_per_tick),
+                    s->joined != 0 ? "true" : "false", dz_prof_ns((double)t.join, ns_per_tick),
+                    dz_prof_ns((double)t.end, ns_per_tick));
+            listed++;
+        }
+        fprintf(f, "\n    ]}");
+    }
+    fprintf(f, "\n  ]");
+}
+
 /* Adds every thread's table up and writes the report, once: at exit, or at a panic, so the
    run that crashed is the one reported. A call still on this thread's stack is ended now, so
    `main`'s time is counted when the program exits from below it. Another thread's table is
@@ -4306,6 +4822,9 @@ void dz_prof_finish(void) {
     dz_prof_unlock();
     dz_prof_before_less();
     if (dz_prof_me != NULL) {
+        while (dz_prof_me->drop_depth != 0) {
+            dz_prof_drop_exit();
+        }
         while (dz_prof_me->depth != 0) {
             dz_prof_exit();
         }
@@ -4323,7 +4842,8 @@ void dz_prof_finish(void) {
         return;
     }
     dz_prof_finished = 1;
-    uint64_t ticks = dz_prof_ticks() - dz_prof_start_ticks;
+    const uint64_t now = dz_prof_ticks();
+    uint64_t ticks = now - dz_prof_start_ticks;
     uint64_t wall = dz_native_monotonic_nanos() - dz_prof_start_ns;
     double ns_per_tick = ticks != 0 ? (double)wall / (double)ticks : 1.0;
     /* In hundredths, since `%.2f` writes the point of whatever locale the program set. */
@@ -4337,18 +4857,24 @@ void dz_prof_finish(void) {
     }
     uint32_t threads = 0;
     uint64_t timed = 0;
+    uint64_t timed_drops = 0;
     for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
-        threads += 1;
+        /* One that only dropped something ran no timed function. */
+        threads += t->cap != 0;
         for (uint32_t id = 1; id < t->cap; id++) {
             timed += t->slots[id].calls;
+        }
+        for (uint32_t id = 1; id < t->drop_cap; id++) {
+            timed_drops += t->drop_slots[id].calls;
         }
     }
     uint64_t peak_kib;
     uint64_t faults;
     dz_prof_memory(&peak_kib, &faults);
-    fprintf(f, "{\n  \"dz_profile\": 1,\n  \"wall_ns\": %llu,\n  \"peak_memory_kib\": %llu,\n  \"page_faults\": %llu,\n  \"threads\": %u,\n  \"timed_calls\": %llu,\n  \"call_cost_ns\": %llu.%02u,\n  \"functions\": [",
+    fprintf(f, "{\n  \"dz_profile\": 1,\n  \"wall_ns\": %llu,\n  \"peak_memory_kib\": %llu,\n  \"page_faults\": %llu,\n  \"threads\": %u,\n  \"timed_calls\": %llu,\n  \"call_cost_ns\": %llu.%02u,\n  \"timed_drops\": %llu,\n  \"functions\": [",
             (unsigned long long)wall, (unsigned long long)peak_kib, (unsigned long long)faults, (unsigned)threads,
-            (unsigned long long)timed, (unsigned long long)cost / 100, (unsigned)((unsigned long long)cost % 100));
+            (unsigned long long)timed, (unsigned long long)cost / 100, (unsigned)((unsigned long long)cost % 100),
+            (unsigned long long)timed_drops);
     const char* comma = "";
     for (uint32_t id = 1; id <= dz_prof_functions.count; id++) {
         uint64_t calls = 0;
@@ -4378,6 +4904,9 @@ void dz_prof_finish(void) {
     }
     fprintf(f, "\n  ]");
     dz_prof_write_memory(f, early);
+    dz_prof_write_drops(f, ns_per_tick);
+    dz_prof_write_waits(f, ns_per_tick);
+    dz_prof_write_starts(f, now, ns_per_tick);
     fprintf(f, "\n}\n");
     fclose(f);
     dz_prof_unlock();
@@ -4461,6 +4990,14 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "profile_free" => "void dz_native_profile_free(uint8_t* p);",
         "profile_region" => {
             "void dz_native_profile_region(size_t site, size_t before, size_t now, int64_t stack);"
+        }
+        // And its waits (T-0515), which `Lower::timed_wait` calls in the others' place.
+        "profile_lock_mutex" => "void dz_native_profile_lock_mutex(size_t* state);",
+        "profile_lock_once" => "void dz_native_profile_lock_once(size_t* state);",
+        "profile_lock_channel" => "void dz_native_profile_lock_channel(size_t* state);",
+        "profile_lock_region" => "void dz_native_profile_lock_region(size_t* state);",
+        "profile_signal_wait" => {
+            "void dz_native_profile_signal_wait(size_t* signal, size_t* lock);"
         }
         "pages_granularity" => "size_t dz_native_pages_granularity(void);",
         "atomic_load" => {

@@ -156,6 +156,113 @@ fn memory_is_charged_to_the_line_that_asked_for_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The number of the line of `main.dz` that holds `text`.
+fn line_of(dir: &Path, text: &str) -> u64 {
+    let source = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+    source.lines().position(|l| l.contains(text)).unwrap() as u64 + 1
+}
+
+/// A type's drops are counted and timed, its own time apart from that of the types inside it,
+/// and once where it is inside itself (T-0515).
+#[test]
+fn drops_are_timed_by_type() {
+    let dir = project(
+        "drops",
+        "struct Part {\n    pub name: String\n}\n\n\
+         struct Slow {\n    pub parts: List<Part> = List<Part>()\n    pub next: Box<Slow> = null\n}\n\n\
+         impl Drop for Slow {\n    fn drop(&mut self) {\n        \
+         Time::sleep(Duration::from_millis(5))\n    }\n}\n\n\
+         struct Holder {\n    pub first: Slow\n}\n\n\
+         fn chain(n: i32) -> Slow {\n    let mut s = Slow{}\n    for i in 0..10 {\n        \
+         s.parts.push(Part{ name: format!(\"part {} of a slow one, in a long name\", i) })\n    }\n    \
+         if n > 1 {\n        s.next = Box<Slow>(chain(n - 1))\n    }\n    return s\n}\n\n\
+         fn main() {\n    let h = Holder{ first: chain(8) }\n    \
+         println!(\"{}\", h.first.parts.len())\n}\n",
+    );
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let r = report(&dir);
+    let of = |ty: &str| -> (u64, u64, u64) {
+        let all = r["drops"].as_array().unwrap();
+        let d = all.iter().find(|d| d["type"] == ty).unwrap_or_else(|| panic!("no {ty}: {r}"));
+        let n = |key: &str| d[key].as_u64().unwrap();
+        (n("drops"), n("self_ns"), n("total_ns"))
+    };
+    let (slow, slow_own, slow_total) = of("prof::Slow");
+    assert!(slow == 8 && slow_own >= 8 * 4_000_000, "{r}");
+    // Each is inside the one before: added up as each took, they are 4.5 times the time.
+    assert!(slow_total >= slow_own && slow_total < 2 * slow_own, "{r}");
+    let (holders, holder_own, holder_total) = of("prof::Holder");
+    assert!(holders == 1 && holder_own < holder_total && holder_total >= slow_total, "{r}");
+    assert_eq!(of("prof::Part").0, 80, "{r}");
+    assert_eq!(of("std::List<prof::Part>").0, 8, "{r}");
+    let text = std::fs::read_to_string(dir.join("build/profile/prof.txt")).unwrap();
+    let first = text.lines().skip_while(|l| !l.starts_with("drops, by type")).nth(2).unwrap();
+    assert!(first.ends_with("  8  prof::Slow"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A wait is told of the line of the program that waited, by what it waited for, and so are
+/// the threads a line started (T-0515). A lock nobody holds is counted, and never timed.
+#[test]
+fn waits_and_threads_are_told_by_line() {
+    let dir = project(
+        "waits",
+        "static TOTAL: Mutex<i64> = Mutex<i64>(0)\n\n\
+         static SLOW: Once<i32> = Once<i32>(build)\n\n\
+         fn build() -> i32 {\n    return 5\n}\n\n\
+         fn hold(out: Sender<i32>) {\n    Time::sleep(Duration::from_millis(100))\n    \
+         let mut t = TOTAL.lock()\n    out.send(1)\n    Time::sleep(Duration::from_millis(400))\n    \
+         let n = t.get_mut()\n    n += SLOW.get() as i64 // built\n}\n\n\
+         fn add(n: i64) {\n    let mut t = TOTAL.lock() // locked in add\n    \
+         let to = t.get_mut()\n    to += n\n}\n\n\
+         fn main() {\n    let (out, from) = channel<i32>()\n    \
+         let mut holding = spawn(hold, out) // started\n    \
+         let _ = from.recv() // received\n    \
+         { let _held = TOTAL.lock() } // contended\n    holding.join()\n    \
+         for _ in 0..1000 {\n        add(1)\n    }\n    \
+         parallel { // both\n        add(1)\n        add(2)\n    }\n    \
+         println!(\"{}\", TOTAL.lock().get())\n}\n",
+    );
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "1008", "{stderr}");
+    let r = report(&dir);
+    let wait = |what: &str, at: &str| -> &Value {
+        let line = line_of(&dir, at);
+        let all = r["waits"].as_array().unwrap();
+        let found = all.iter().find(|w| w["for"] == what && w["line"] == line);
+        found.unwrap_or_else(|| panic!("no {what} at line {line}, `{at}`: {r}"))
+    };
+    let n = |v: &Value, key: &str| v[key].as_u64().unwrap();
+    let contended = wait("mutex", "// contended");
+    assert_eq!((n(contended, "times"), n(contended, "waited")), (1, 1), "{r}");
+    assert!(n(contended, "wait_ns") >= 100_000_000, "{r}");
+    assert_eq!(contended["function"], "prof::main", "{r}");
+    // Thread 1 is `main`'s.
+    assert_eq!(contended["by_thread"][0]["thread"], 1, "{r}");
+    assert!(n(wait("mutex", "// locked in add"), "times") == 1002, "{r}");
+    let received = wait("receive", "// received");
+    assert!(n(received, "waited") >= 1 && n(received, "wait_ns") >= 50_000_000, "{r}");
+    assert_eq!(n(wait("once", "// built"), "waited"), 0, "{r}");
+    assert_eq!(n(wait("parallel", "// both"), "times"), 1, "{r}");
+    let starts = r["thread_starts"].as_array().unwrap();
+    let spawned = starts.iter().find(|t| t["by"] == "spawn").unwrap();
+    assert_eq!((n(spawned, "threads"), n(spawned, "joined")), (1, 1), "{r}");
+    assert_eq!(n(spawned, "line"), line_of(&dir, "// started"), "{r}");
+    assert!(n(spawned, "start_ns") > 0 && n(spawned, "run_ns") >= 400_000_000, "{r}");
+    // The join waited for the thread's work, and a little for its end.
+    assert!(n(spawned, "join_end_ns") <= n(spawned, "join_ns"), "{r}");
+    assert_eq!(spawned["each"][0]["thread"], 2, "{r}");
+    let text = std::fs::read_to_string(dir.join("build/profile/prof.txt")).unwrap();
+    assert!(text.contains("a Mutex           prof::main  src/main.dz:"), "{text}");
+    assert!(!text.contains("<std>/sync/mutex"), "a wait is told of `std`'s line\n{text}");
+    assert!(stderr.contains("\nlocks: "), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What a program that calls `exit` half-way was using is not a leak, whichever thread calls
 /// it.
 #[test]
@@ -242,6 +349,8 @@ fn profiled_programs_print_what_they_print_and_compile_warning_clean() {
         "parse_numbers",
         "exit_beside_a_thread",
         "threads",
+        "mutex",
+        "drop_ledger",
     ] {
         let dir = corpus_copy(name);
         let expected = std::fs::read_to_string(dir.join("expected.txt")).unwrap();

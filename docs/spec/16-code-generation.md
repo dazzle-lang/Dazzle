@@ -470,10 +470,10 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   theirs. Every way out of a function is timed: each `return`, the end of its body, and a
   `!->` failure.
 - **Own time and total time.** A function's own time is its body's, less what the functions
-  it called took; its total includes them, counted once in a recursion. Each call costs its
-  caller a few nanoseconds of timing, which is measured as the report is written and left
-  out of every time. What is left of it shows in the times of functions called millions of
-  times.
+  it called took; its total includes them, counted once in a recursion. Each call, and each
+  drop timed, costs its caller a few nanoseconds of timing, which is measured as the report
+  is written and left out of every time. What is left of it shows in the times of functions
+  called millions of times.
 - **Memory, by line.** Each allocation is charged to the line of the program that was running,
   not to `std`'s: growing a `List` is the line that pushed. A line's report is how many
   allocations it made and of how many bytes, on the heap and in regions (§14.6) apart, a
@@ -485,11 +485,33 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
 - **Leaks.** What is still held after the program's statics are dropped is reported as
   leaked, by the line that allocated it. A run that panicked, called `exit` or left a thread
   running was still using what it held, and is reported so.
+- **Drops, by type.** How many values of each struct and union were dropped, and the time
+  their drops took: a drop's own, less the drops of other types inside it, and with them,
+  where a type inside itself, a tree's nodes, is counted once. An optional, a tuple or an
+  array is told as what is in it. A value moved from, or still at zero, of a type whose drop is
+  all `std`'s, has nothing to drop and is not counted, nor is a `MutexGuard`, whose drop
+  gives a lock back. A region's end is the drop of
+  `std::ScopeArena`, or of `std::SharedArena`. A function's own time still has the drops it
+  runs.
+- **Waits, by line.** The line of the program that locked a `Mutex` (§22.10) says how many
+  times it did, how many of them had to wait for another thread, for how long in all and at
+  the longest, and the same for each thread. A lock taken at once is only counted: the clock
+  is read by a thread that has to wait. Two mutexes locked at one line are one row. The same
+  is said, apart, of a line that waited for a `Once` another thread was building, for the
+  lock of a channel's queue or of a region several threads share, for a message in `recv`,
+  and, at the end of a `parallel` block or loop, for the jobs other threads had not
+  finished. The time is in the functions' too.
+- **Threads.** For each line that started threads with `spawn`, how many; how long `spawn`
+  took, how long until each ran the program's code, and how long it ran; and how long `join`
+  waited, with how much of that was after the thread's work was done, which is what joining
+  itself costs. The workers of `parallel`, started by the first block or loop that needs
+  them and joined as the program ends, are told as that line's.
 - **The report.** The program writes `build/profile/<name>.json` as it ends, or as it panics,
   so the run that crashed is the one reported; `DZ_PROFILE_OUT` names another file. It holds
   the run's wall time, its peak memory and page faults, its threads, and each function's
   calls, own and total time, added up over every thread, by its Dazzle name, file and line,
-  and its memory.
+  its memory, drops and waits, and the threads it started, the first 256 of each line one by
+  one.
   `dz run` and `dz test` then write it as text beside it, `<name>.txt`, with the functions
   ranked by own time and by total, and print the top of it. `dz profile <file.json>` prints
   one again. `dz test` adds up the profiles of its tests, each a run of its own; what was held

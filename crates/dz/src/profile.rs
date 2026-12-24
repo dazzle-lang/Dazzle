@@ -5,7 +5,9 @@
 //! each timed on their own and share a name, so they are added up here, by the name and the
 //! line. Times are what the runtime measured, less what timing each call cost its caller.
 
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -13,7 +15,7 @@ use serde_json::Value;
 /// How many functions each table of the text report lists.
 const SHOWN: usize = 30;
 
-/// How many lines or regions each table of its memory lists.
+/// How many lines, regions or types each of its other tables lists.
 const SHOWN_MEMORY: usize = 20;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -227,6 +229,105 @@ impl Memory {
     }
 }
 
+/// One type's drops (T-0515).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drops {
+    pub ty: String,
+    pub file: String,
+    pub line: u64,
+    pub drops: u64,
+    /// Less the drops of other types inside it, and with them.
+    pub self_ns: u64,
+    pub total_ns: u64,
+}
+
+/// What was waited for at one line of the program (T-0515).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wait {
+    /// What for: `mutex`, `once`, `channel`, `region`, `receive` or `parallel`.
+    pub what: String,
+    pub function: String,
+    pub file: String,
+    pub line: u64,
+    /// How many times it was locked, or asked for, and how many of those had to wait.
+    pub times: u64,
+    pub waited: u64,
+    pub wait_ns: u64,
+    pub longest_ns: u64,
+    /// The threads that had to wait, by number.
+    pub threads: BTreeSet<u64>,
+}
+
+impl Wait {
+    /// What it was waiting for, as the table says it.
+    fn for_what(&self) -> &str {
+        match self.what.as_str() {
+            "mutex" => "a Mutex",
+            "once" => "a Once",
+            "channel" => "a channel's lock",
+            "region" => "a shared region",
+            "receive" => "a message",
+            "parallel" => "the other jobs",
+            other => other,
+        }
+    }
+}
+
+/// The threads one line started (T-0515).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Starts {
+    /// `spawn`, or `parallel` for the workers its first use starts.
+    pub by: String,
+    pub function: String,
+    pub file: String,
+    pub line: u64,
+    pub threads: u64,
+    /// How long the line that started them was held up, and how long each took to begin.
+    pub spawn_ns: u64,
+    pub start_ns: u64,
+    pub longest_start_ns: u64,
+    pub run_ns: u64,
+    pub joined: u64,
+    /// How long the joins waited, and how much of that was after the thread's work was done.
+    pub join_ns: u64,
+    pub join_end_ns: u64,
+    pub longest_join_end_ns: u64,
+}
+
+fn rows<'v, T>(v: &'v Value, key: &str, row: impl Fn(&Row<'v>) -> T) -> Vec<T> {
+    let all = v.get(key).and_then(Value::as_array).into_iter().flatten();
+    all.map(|r| row(&Row(r))).collect()
+}
+
+/// A row of one of the report's lists: what it does not have is empty, or 0.
+struct Row<'v>(&'v Value);
+
+impl Row<'_> {
+    fn text(&self, key: &str) -> String {
+        self.0.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
+    }
+
+    fn n(&self, key: &str) -> u64 {
+        self.0.get(key).and_then(Value::as_u64).unwrap_or(0)
+    }
+}
+
+/// Rows of the same `key` made one by `add`, in the order each was first met.
+fn merged<T, K: Eq + Hash>(rows: Vec<T>, key: impl Fn(&T) -> K, add: impl Fn(&mut T, T)) -> Vec<T> {
+    let mut by: HashMap<K, usize> = HashMap::new();
+    let mut out: Vec<T> = Vec::new();
+    for r in rows {
+        match by.get(&key(&r)) {
+            Some(&i) => add(&mut out[i], r),
+            None => {
+                by.insert(key(&r), out.len());
+                out.push(r);
+            }
+        }
+    }
+    out
+}
+
 /// Where a table's row is in the program.
 fn place(function: &str, file: &str, line: u64) -> String {
     if file.is_empty() {
@@ -264,6 +365,11 @@ pub struct Report {
     pub runs: u64,
     pub functions: Vec<Function>,
     pub memory: Memory,
+    /// Drops timed, each at the cost of a call.
+    pub timed_drops: u64,
+    pub drops: Vec<Drops>,
+    pub waits: Vec<Wait>,
+    pub thread_starts: Vec<Starts>,
 }
 
 impl Report {
@@ -283,6 +389,45 @@ impl Report {
             runs: 1,
             functions: Vec::new(),
             memory: v.get("memory").map(Memory::parse).unwrap_or_default(),
+            timed_drops: n("timed_drops"),
+            drops: rows(&v, "drops", |d| Drops {
+                ty: d.text("type"),
+                file: d.text("file"),
+                line: d.n("line"),
+                drops: d.n("drops"),
+                self_ns: d.n("self_ns"),
+                total_ns: d.n("total_ns"),
+            }),
+            waits: rows(&v, "waits", |w| Wait {
+                what: w.text("for"),
+                function: w.text("function"),
+                file: w.text("file"),
+                line: w.n("line"),
+                times: w.n("times"),
+                waited: w.n("waited"),
+                wait_ns: w.n("wait_ns"),
+                longest_ns: w.n("longest_ns"),
+                threads: rows(w.0, "by_thread", |t| (t.n("thread"), t.n("waited")))
+                    .into_iter()
+                    .filter(|(_, waited)| *waited != 0)
+                    .map(|(thread, _)| thread)
+                    .collect(),
+            }),
+            thread_starts: rows(&v, "thread_starts", |t| Starts {
+                by: t.text("by"),
+                function: t.text("function"),
+                file: t.text("file"),
+                line: t.n("line"),
+                threads: t.n("threads"),
+                spawn_ns: t.n("spawn_ns"),
+                start_ns: t.n("start_ns"),
+                longest_start_ns: t.n("longest_start_ns"),
+                run_ns: t.n("run_ns"),
+                joined: t.n("joined"),
+                join_ns: t.n("join_ns"),
+                join_end_ns: t.n("join_end_ns"),
+                longest_join_end_ns: t.n("longest_join_end_ns"),
+            }),
         };
         for f in v.get("functions").and_then(Value::as_array).into_iter().flatten() {
             let s = |key: &str| f.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
@@ -300,25 +445,54 @@ impl Report {
         Ok(r)
     }
 
-    /// Each function once: a generic's instances, which share its name and line, added up.
+    /// Each function once: a generic's instances, which share its name and line, added up. And
+    /// each type, and each line that waited or started a thread, once.
     fn merge_instances(&mut self) {
-        let mut by: std::collections::HashMap<(String, String, u64), usize> =
-            std::collections::HashMap::new();
-        let mut out: Vec<Function> = Vec::new();
-        for f in self.functions.drain(..) {
-            match by.get(&(f.name.clone(), f.file.clone(), f.line)) {
-                Some(&i) => {
-                    out[i].calls += f.calls;
-                    out[i].self_ns += f.self_ns;
-                    out[i].total_ns += f.total_ns;
-                }
-                None => {
-                    by.insert((f.name.clone(), f.file.clone(), f.line), out.len());
-                    out.push(f);
-                }
-            }
-        }
-        self.functions = out;
+        self.functions = merged(
+            std::mem::take(&mut self.functions),
+            |f| (f.name.clone(), f.file.clone(), f.line),
+            |to, f| {
+                to.calls += f.calls;
+                to.self_ns += f.self_ns;
+                to.total_ns += f.total_ns;
+            },
+        );
+        // A type's runs, added up.
+        self.drops = merged(
+            std::mem::take(&mut self.drops),
+            |d| (d.ty.clone(), d.file.clone(), d.line),
+            |to, d| {
+                to.drops += d.drops;
+                to.self_ns += d.self_ns;
+                to.total_ns += d.total_ns;
+            },
+        );
+        self.waits = merged(
+            std::mem::take(&mut self.waits),
+            |w| (w.what.clone(), w.file.clone(), w.line),
+            |to, w| {
+                to.times += w.times;
+                to.waited += w.waited;
+                to.wait_ns += w.wait_ns;
+                to.longest_ns = to.longest_ns.max(w.longest_ns);
+                to.threads.extend(w.threads);
+            },
+        );
+        self.thread_starts = merged(
+            std::mem::take(&mut self.thread_starts),
+            |t| (t.by.clone(), t.file.clone(), t.line),
+            |to, t| {
+                to.threads += t.threads;
+                to.spawn_ns += t.spawn_ns;
+                to.start_ns += t.start_ns;
+                to.longest_start_ns = to.longest_start_ns.max(t.longest_start_ns);
+                to.run_ns += t.run_ns;
+                to.joined += t.joined;
+                to.join_ns += t.join_ns;
+                to.join_end_ns += t.join_end_ns;
+                to.longest_join_end_ns = to.longest_join_end_ns.max(t.longest_join_end_ns);
+            },
+        );
     }
 
     /// Another run's report added to this one: `dz test`'s, one run per test.
@@ -334,8 +508,12 @@ impl Report {
                 / calls as f64;
         }
         self.timed_calls = calls;
+        self.timed_drops += other.timed_drops;
         self.runs += other.runs;
         self.functions.extend(other.functions);
+        self.drops.extend(other.drops);
+        self.waits.extend(other.waits);
+        self.thread_starts.extend(other.thread_starts);
         self.merge_instances();
         self.memory.add(other.memory);
     }
@@ -359,8 +537,9 @@ impl Report {
         );
         let _ = writeln!(
             out,
-            "{} calls timed, each costing its caller about {:.1} ns, which the times leave out",
-            self.timed_calls, self.call_cost_ns
+            "{} calls and {} drops timed, each costing its caller about {:.1} ns, which the times \
+             leave out",
+            self.timed_calls, self.timed_drops, self.call_cost_ns
         );
         out.push_str(
             "a function of under 40 expressions, or `#[inline]`, is counted in its caller's time, \
@@ -372,15 +551,118 @@ impl Report {
         let mut by_total: Vec<&Function> = self.functions.iter().collect();
         by_total.sort_by(|a, b| b.total_ns.cmp(&a.total_ns).then(a.name.cmp(&b.name)));
         self.table(&mut out, "by time with what they call", &by_total);
+        self.drops_text(&mut out);
+        self.waits_text(&mut out);
+        self.threads_text(&mut out);
         self.memory.text(&mut out);
         out
     }
 
-    /// How long the run would have taken untimed: its wall time less what timing each call
-    /// cost, and never less than the longest a function took. The tables' percentages are
+    /// The types whose drops took the most, by their own time.
+    fn drops_text(&self, out: &mut String) {
+        if self.drops.is_empty() {
+            return;
+        }
+        let mut by: Vec<&Drops> = self.drops.iter().collect();
+        by.sort_by(|a, b| b.self_ns.cmp(&a.self_ns).then(a.ty.cmp(&b.ty)));
+        let _ = writeln!(out, "\ndrops, by type, their own time and with the drops inside them:");
+        let _ = writeln!(out, "  {:>10} {:>10} {:>11}  type", "own", "total", "drops");
+        for d in by.iter().take(SHOWN_MEMORY) {
+            let _ = writeln!(
+                out,
+                "  {:>10} {:>10} {:>11}  {}",
+                ms(d.self_ns),
+                ms(d.total_ns),
+                d.drops,
+                d.ty
+            );
+        }
+        more(out, by.len());
+    }
+
+    /// The lines that waited the longest, and how much was locked with no wait.
+    fn waits_text(&self, out: &mut String) {
+        let locks = |w: &&Wait| !matches!(w.what.as_str(), "receive" | "parallel");
+        let (times, waited, wait_ns) = (self.waits.iter().filter(locks))
+            .fold((0, 0, 0), |a, w| (a.0 + w.times, a.1 + w.waited, a.2 + w.wait_ns));
+        if times != 0 {
+            let _ = writeln!(
+                out,
+                "\nlocks: {times} taken, {waited} after a wait, {} waited in all",
+                ms(wait_ns)
+            );
+        }
+        let mut by: Vec<&Wait> = self.waits.iter().filter(|w| w.waited != 0).collect();
+        by.sort_by_key(|w| std::cmp::Reverse(w.wait_ns));
+        if by.is_empty() {
+            return;
+        }
+        let _ = writeln!(out, "\nwaited, by line, every thread's added up:");
+        let _ = writeln!(
+            out,
+            "  {:>11} {:>10} {:>9} {:>10} {:>7}  {:<16}  line",
+            "waited", "longest", "waits", "of", "threads", "for"
+        );
+        for w in by.iter().take(SHOWN_MEMORY) {
+            let _ = writeln!(
+                out,
+                "  {:>11} {:>10} {:>9} {:>10} {:>7}  {:<16}  {}",
+                ms(w.wait_ns),
+                ms(w.longest_ns),
+                w.waited,
+                w.times,
+                w.threads.len(),
+                w.for_what(),
+                place(&w.function, &w.file, w.line),
+            );
+        }
+        more(out, by.len());
+    }
+
+    /// The lines that started threads, and what a thread cost each: to start, and to join once
+    /// its work was done.
+    fn threads_text(&self, out: &mut String) {
+        if self.thread_starts.is_empty() {
+            return;
+        }
+        let mut by: Vec<&Starts> = self.thread_starts.iter().collect();
+        by.sort_by_key(|t| std::cmp::Reverse(t.spawn_ns + t.start_ns + t.join_end_ns));
+        let _ = writeln!(
+            out,
+            "\nthreads, by the line that started them, each one's time on average and the longest:"
+        );
+        let _ = writeln!(
+            out,
+            "  {:>7} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10}  line",
+            "threads", "to spawn", "to begin", "longest", "ran", "to join", "longest"
+        );
+        for t in by.iter().take(SHOWN_MEMORY) {
+            let each = |ns: u64, of: u64| match ns.checked_div(of) {
+                Some(ns) => us(ns),
+                None => "-".to_owned(),
+            };
+            let _ = writeln!(
+                out,
+                "  {:>7} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10}  {}{}",
+                t.threads,
+                each(t.spawn_ns, t.threads),
+                each(t.start_ns, t.threads),
+                us(t.longest_start_ns),
+                each(t.run_ns, t.threads),
+                each(t.join_end_ns, t.joined),
+                if t.joined == 0 { "-".to_owned() } else { us(t.longest_join_end_ns) },
+                place(&t.function, &t.file, t.line),
+                if t.by == "parallel" { ", `parallel`'s workers" } else { "" },
+            );
+        }
+        more(out, by.len());
+    }
+
+    /// How long the run would have taken untimed: its wall time less what timing each call and
+    /// drop cost, and never less than the longest a function took. The tables' percentages are
     /// of it, so a function that took all of the program's own time shows 100%.
     pub fn untimed_ns(&self) -> u64 {
-        let cost = (self.timed_calls as f64 * self.call_cost_ns) as u64;
+        let cost = ((self.timed_calls + self.timed_drops) as f64 * self.call_cost_ns) as u64;
         let longest = self.functions.iter().map(|f| f.total_ns).max().unwrap_or(0);
         self.wall_ns.saturating_sub(cost).max(longest)
     }
@@ -416,6 +698,15 @@ impl Report {
 
 fn ms(ns: u64) -> String {
     format!("{:.2} ms", ns as f64 / 1e6)
+}
+
+/// A thread's times, some of a few microseconds.
+fn us(ns: u64) -> String {
+    if ns < 10_000_000 {
+        format!("{:.1} us", ns as f64 / 1e3)
+    } else {
+        ms(ns)
+    }
 }
 
 fn bytes(n: u64) -> String {
@@ -472,6 +763,11 @@ pub fn write_text(r: &Report, json: &Path, program: &str) {
     let top: Vec<&str> = text.lines().take(3 + 3 + 5).collect();
     let memory = text.lines().find(|l| l.starts_with("memory: ")).unwrap_or("");
     eprintln!("{}\n  …\n\n{memory}", top.join("\n"));
+    if r.waits.iter().any(|w| w.waited != 0) {
+        if let Some(locks) = text.lines().find(|l| l.starts_with("locks: ")) {
+            eprintln!("{locks}");
+        }
+    }
     if !r.memory.ended_early {
         let leaked: u64 = r.memory.lines.iter().map(|l| l.held_at_end).sum();
         if leaked != 0 {
@@ -604,6 +900,52 @@ mod tests {
         let load = &r.memory.lines[0];
         assert_eq!((load.heap_allocations, load.held_at_peak, load.held_at_end), (6, 5500, 200));
         assert_eq!((r.memory.regions[0].opened, r.memory.regions[0].held_at_peak), (2, 500));
+    }
+
+    const THREADS: &str = r#"{
+  "dz_profile": 1, "wall_ns": 90000000, "timed_drops": 7, "functions": [],
+  "drops": [
+    {"type": "game::Enemy", "file": "src/enemy.dz", "line": 4, "drops": 2, "self_ns": 1000000, "total_ns": 5000000},
+    {"type": "std::String", "file": "<std>/text/string.dz", "line": 9, "drops": 5, "self_ns": 4000000, "total_ns": 4000000}
+  ],
+  "waits": [
+    {"for": "mutex", "function": "game::add", "file": "src/main.dz", "line": 7, "times": 90, "waited": 3, "wait_ns": 6000000, "longest_ns": 5000000, "by_thread": [{"thread": 2, "times": 50, "waited": 3, "wait_ns": 6000000}, {"thread": 3, "times": 40, "waited": 0, "wait_ns": 0}]},
+    {"for": "mutex", "function": "game::add", "file": "src/main.dz", "line": 7, "times": 10, "waited": 1, "wait_ns": 1000000, "longest_ns": 1000000, "by_thread": [{"thread": 4, "times": 10, "waited": 1, "wait_ns": 1000000}]},
+    {"for": "region", "function": "game::free", "file": "src/main.dz", "line": 9, "times": 5, "waited": 0, "wait_ns": 0, "longest_ns": 0, "by_thread": [{"thread": 1, "times": 5, "waited": 0, "wait_ns": 0}]},
+    {"for": "receive", "function": "game::main", "file": "src/main.dz", "line": 20, "times": 1, "waited": 1, "wait_ns": 9000000, "longest_ns": 9000000, "by_thread": [{"thread": 1, "times": 1, "waited": 1, "wait_ns": 9000000}]}
+  ],
+  "thread_starts": [
+    {"by": "spawn", "function": "game::main", "file": "src/main.dz", "line": 18, "threads": 2, "spawn_ns": 60000, "start_ns": 200000, "longest_start_ns": 150000, "run_ns": 4000000, "joined": 1, "join_ns": 3000000, "join_end_ns": 40000, "longest_join_end_ns": 40000, "each": []},
+    {"by": "parallel", "function": "game::main", "file": "src/main.dz", "line": 25, "threads": 7, "spawn_ns": 7, "start_ns": 7, "longest_start_ns": 1, "run_ns": 7, "joined": 0, "join_ns": 0, "join_end_ns": 0, "longest_join_end_ns": 0, "each": []}
+  ]
+}"#;
+
+    #[test]
+    fn drops_waits_and_threads_are_told() {
+        let r = Report::parse(THREADS).unwrap();
+        assert_eq!((r.waits.len(), r.waits[0].threads.len()), (3, 2), "{r:?}");
+        let text = r.text("game");
+        for expected in [
+            "drops, by type, their own time and with the drops inside them:\n",
+            "\n     4.00 ms    4.00 ms           5  std::String\n     1.00 ms    5.00 ms           2  game::Enemy\n",
+            "\nlocks: 105 taken, 4 after a wait, 7.00 ms waited in all\n",
+            "\n      9.00 ms    9.00 ms         1          1       1  a message         game::main  src/main.dz:20\n",
+            "\n      7.00 ms    5.00 ms         4        100       2  a Mutex           game::add  src/main.dz:7\n",
+            "\n        2    30.0 us   100.0 us   150.0 us  2000.0 us    40.0 us    40.0 us  game::main  src/main.dz:18\n",
+            "-          -  game::main  src/main.dz:25, `parallel`'s workers\n",
+        ] {
+            assert!(text.contains(expected), "no {expected:?} in\n{text}");
+        }
+        assert!(!text.contains("a shared region"), "a lock nobody waited for is a row\n{text}");
+    }
+
+    #[test]
+    fn drops_waits_and_threads_of_runs_add_up() {
+        let mut r = Report::parse(THREADS).unwrap();
+        r.add(Report::parse(THREADS).unwrap());
+        assert_eq!((r.timed_drops, r.drops[0].drops, r.drops[0].total_ns), (14, 4, 10000000));
+        assert_eq!((r.waits[0].waited, r.waits[0].longest_ns), (8, 5000000));
+        assert_eq!((r.thread_starts[0].threads, r.thread_starts[0].longest_start_ns), (4, 150000));
     }
 
     #[test]

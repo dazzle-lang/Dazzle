@@ -7587,6 +7587,35 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     // --- calls -------------------------------------------------------------------------------
 
+    /// The native a profiled build calls for `native`, one that may wait (T-0515): it does the
+    /// same, and says how long it waited and for what, which is told here by whose lock it is.
+    /// `std` is as it is in any other build, so the other's C has nothing of this in it.
+    fn timed_wait(&mut self, native: String) -> String {
+        if self.g.profile.is_none() {
+            return native;
+        }
+        let timed = match native.as_str() {
+            "dz_native_signal_wait" => "profile_signal_wait",
+            "dz_native_mutex_lock" => {
+                let of = match &self.body.owner {
+                    BodyOwner::Fn(s) | BodyOwner::Method { owner: s, .. } => {
+                        self.g.res.symbol(*s).name.as_str()
+                    }
+                    _ => "",
+                };
+                match of {
+                    "Once" => "profile_lock_once",
+                    "channel_lock" => "profile_lock_channel",
+                    "SharedArena" => "profile_lock_region",
+                    _ => "profile_lock_mutex",
+                }
+            }
+            _ => return native,
+        };
+        self.g.natives.insert(timed.to_owned());
+        format!("dz_native_{timed}")
+    }
+
     fn call(&mut self, e: ExprId, callee: &hir::Callee, args: &[ExprId], ty: &Ty) -> Expr {
         use hir::Callee as C;
         // Only this call's argument types, not those of a call among its arguments.
@@ -7601,7 +7630,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 C::Fn { sym, type_args } => {
                     let f = self.g.fn_name(*sym, type_args);
                     let b = self.g.fn_body(*sym, type_args);
-                    (f, None, b)
+                    (f.map(|f| self.timed_wait(f)), None, b)
                 }
                 C::Ctor { owner, index } => {
                     let oargs = match ty {
