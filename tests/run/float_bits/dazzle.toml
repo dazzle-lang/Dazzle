@@ -1,0 +1,6 @@
+[module]
+name    = "float_bits"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

@@ -2344,6 +2344,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/math/constants.dz", include_str!("std/math/constants.dz")),
     ("<std>/math/depth_range.dz", include_str!("std/math/depth_range.dz")),
     ("<std>/math/float.dz", include_str!("std/math/float.dz")),
+    ("<std>/math/float_bits.dz", include_str!("std/math/float_bits.dz")),
     ("<std>/math/integer.dz", include_str!("std/math/integer.dz")),
     ("<std>/math/mat4.dz", include_str!("std/math/mat4.dz")),
     ("<std>/math/number.dz", include_str!("std/math/number.dz")),

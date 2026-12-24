@@ -1,0 +1,49 @@
+/// A float as the bits it is held in, and back (spec §14.4): for a binary file, a checksum over
+/// numbers, or two runs compared bit by bit. Only `f32` and `f64` implement it.
+///
+/// ```dz
+/// let bits = 1.0.to_bits()             // 0x3ff0000000000000
+/// let half = f32::from_bits(0x3f000000)  // 0.5
+/// ```
+pub trait FloatBits {
+    /// `u32` for an `f32`, `u64` for an `f64`.
+    type Bits
+
+    /// The bits of `self`, IEEE 754's: the sign highest, then the exponent, then the fraction.
+    /// Two floats that are `==` may have different bits, `0.0` and `-0.0`, and a NaN has the
+    /// same bits as itself.
+    fn to_bits(&self) -> Bits
+    /// The float held in `bits`. Every value is one: a NaN for many.
+    /// @param bits the bits, as `to_bits` gives them
+    fn from_bits(bits: Bits) -> Self
+}
+
+impl FloatBits for f32 {
+    type Bits = u32
+
+    fn to_bits(&self) -> u32 {
+        let value: f32 = self
+        let at: ^f32 = &value
+        return unsafe { (at as ^u32)^ }
+    }
+
+    fn from_bits(bits: u32) -> f32 {
+        let at: ^u32 = &bits
+        return unsafe { (at as ^f32)^ }
+    }
+}
+
+impl FloatBits for f64 {
+    type Bits = u64
+
+    fn to_bits(&self) -> u64 {
+        let value: f64 = self
+        let at: ^f64 = &value
+        return unsafe { (at as ^u64)^ }
+    }
+
+    fn from_bits(bits: u64) -> f64 {
+        let at: ^u64 = &bits
+        return unsafe { (at as ^f64)^ }
+    }
+}

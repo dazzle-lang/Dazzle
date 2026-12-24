@@ -1,0 +1,24 @@
+// A float's bits and back (spec §14.4), of both types and through a bound.
+struct Bits<T: FloatBits> {
+    pub of: T
+
+    pub fn back(&self) -> T {
+        return T::from_bits(of.to_bits())
+    }
+}
+
+fn main() {
+    println!("{:x} {:x}", (1.0 as f32).to_bits(), 1.0.to_bits())
+    println!("{:x} {:x}", (-0.0 as f32).to_bits(), (-2.5).to_bits())
+    println!("{} {}", f32::from_bits(0x3f000000), f64::from_bits(0x4059000000000000))
+    println!("{} {}", f32::from_bits(0x7f800000), f64::from_bits(0xfff0000000000000))
+    println!("{:x}", f32::from_bits(0x7fc00000).to_bits())
+    println!("{} {}", Bits<f32>{ of: 1.5 }.back(), Bits<f64>{ of: -0.1 }.back())
+    let mut same = true
+    for i in 0..1000 {
+        let bits = (i as u32).wrapping_mul(4289999)
+        let x = f32::from_bits(bits)
+        same = same && (x.is_nan() || x.to_bits() == bits)
+    }
+    println!("{}", same)
+}

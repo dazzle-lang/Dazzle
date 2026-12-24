@@ -203,6 +203,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/fallible_main`, `tests/errors/main_*.dz` | " | a `main` that can fail and does not; one that fails is `a_main_that_fails_says_so_and_exits_with_1`; and the forms `main` may not have (T-1000) |
 | `tests/run/type_groups` | " | `(T)` as `T` in every place a type is written, and `(T,)` (T-1004) |
 | `tests/run/float_words` | " | every float `{}` writes read back, `inf`, `-inf` and `NaN` too (T-1007) |
+| `tests/run/float_bits` | " | a float's bits and back, both types and through a bound (T-1010) |
 | `tests/errors/{cast_after_or_jump,borrow_before_or,mut_in_a_tuple,brace_too_many_in_a_method,brace_too_many_in_a_function}.dz` | `dz_driver/tests/errors.rs` | one mistake that was two or three errors (T-1002, T-1003) |
 | `tests/run/lent_in_conditions` | " | a value lent on the right of `&&` and `\|\|`, made only when it runs, and dropped once at the block's end (T-0994) |
 | `tests/run/names_called` | " | a call through a parameter, a local or a field runs what it holds, not the module's function of its name (T-0996) |

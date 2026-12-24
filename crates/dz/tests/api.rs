@@ -72,7 +72,7 @@ fn std_is_answered_from_anywhere() {
     // (T-0414): `f32`'s `sin` is `Float`'s, `i32`'s `cmp` is `Ord`'s.
     let f32 = prints(&dir, &["api", "f32"]);
     // `Mul`: `std` implements `Mul<Vec2>` and the others for `f32`, `2.0 * v` (T-0753).
-    assert!(f32.contains("\nimplements Eq, Float, Format, Mul, Number, Ord\n"), "{f32}");
+    assert!(f32.contains("\nimplements Eq, Float, FloatBits, Format, Mul, Number, Ord\n"), "{f32}");
     assert!(f32.contains("    fn sin(&self) -> Self\n"), "{f32}");
     assert!(f32.contains("    fn clamp(&self, lo: Self, hi: Self) -> Self\n"), "{f32}");
     assert!(!f32.contains("fn add("), "an operator is written as one: {f32}");

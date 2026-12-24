@@ -489,6 +489,9 @@ the one its bare name means, as for any opened dependency; `std::take` names `st
   wraps on overflow (§5.1), which `hash_combine` relies on; these methods are how a program
   asks for anything else. A method of the wrong kind of number is an error that says which
   kind has it.
+- **`FloatBits`**, implemented by `f32` and `f64`: `x.to_bits()` is the float as the bits it is held
+  in, a `u32` for an `f32` and a `u64` for an `f64`, and `f32::from_bits(n)` the float of those bits.
+  Both are safe, since every pattern of bits is a float.
 - **`Number`**, implemented by every integer and float type, and required by both `Integer`
   and `Float`: the bound for code that works on either kind. `x.to_f64()`, and
   `lo.uniform(hi, bits)`, a value in `[lo, hi)` chosen by 64 random bits — what `Random`
