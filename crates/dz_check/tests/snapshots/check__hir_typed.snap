@@ -33437,6 +33437,77 @@ body fn or_between_optionals -> i32?
       or: i32
         local _0 a: i32?
         local _7 c: i32
+body static EMPTY_NAMES -> void
+  block
+    call-ctor List#0: List<String>
+body field-default KeptLists.0 -> void
+  block
+    call-ctor List#0: List<i32>
+body fn made_where_wanted -> List<i32>?
+  param _0 k: bool
+  block
+    let _1 h: KeptLists
+      struct-lit KeptLists: KeptLists
+        #0 (default)
+        #1
+          call-ctor HashMap#0: HashMap<String, List<i32>>
+    assign =
+      field #0: List<i32>
+        local _1 h: KeptLists
+      call-ctor List#0: List<i32>
+    let _2 small: Box<u8>
+      call-ctor Box#0: Box<u8>
+        int 3: u8
+    let _3 old: List<i32>
+      call replace: List<i32>
+        ref mut: &mut List<i32>
+          field #0: List<i32>
+            local _1 h: KeptLists
+        call-ctor List#0: List<i32>
+    let _4 n: usize
+      binary +: usize
+        binary +: usize
+          call count_of: usize
+            call-ctor List#0: List<String>
+            move: Box<u8>
+              local _2 small: Box<u8>
+          call-method List::len: usize
+            local _3 old: List<i32>
+        call-method List::len: usize
+          static EMPTY_NAMES: List<String>
+    if: void
+      binary ||: bool
+        local _0 k: bool
+        binary >: bool
+          local _4 n: usize
+          int 3: usize
+      block
+        return: !
+          call-ctor List#0: List<i32>
+    return: !
+      if: List<i32>?
+        binary ==: bool
+          local _4 n: usize
+          int 0: usize
+        block
+          call-ctor List#0: List<i32>
+        block
+          block-value: List<i32>?
+            block
+              none: List<i32>?
+body fn count_of -> usize
+  param _0 xs: List<String>
+  param _1 more: Box<u8>
+  block
+    if: void
+      call-method Nullable::is_null: bool
+        local _1 more: Box<u8>
+      block
+        return: !
+          int 0: usize
+    return: !
+      call-method List::len: usize
+        local _0 xs: List<String>
 body fn not_found !-> i32
   param _0 name: &String
   param _1 at: ^i32

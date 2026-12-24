@@ -7,7 +7,7 @@ struct Player {
     pub x: i32
 }
 
-static LIST: List<Player> = List()
+static LIST: List<Player> = HashSet()
 
 fn set(v: i32) {
     self.x = v

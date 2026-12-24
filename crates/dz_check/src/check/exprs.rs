@@ -840,7 +840,7 @@ impl Body<'_, '_> {
                 };
                 match variant {
                     Some(c) => c,
-                    None => self.call(callee, args, e),
+                    None => self.call(callee, args, expected, e),
                 }
             }
             ExprKind::StructLit { path, fields } => {

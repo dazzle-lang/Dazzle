@@ -1,0 +1,154 @@
+// A constructor's type arguments come from the type wanted where its own arguments do not give
+// them (spec §8.1, D-0193).
+
+struct Counted {
+    pub n: i32
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        println!("  drop {}", n)
+    }
+}
+
+static NAMES: List<String> = List()
+
+struct Pair<A, B> {
+    pub a: List<A>
+    pub b: List<B>
+
+    pub Pair() {
+        a = List()
+        b = List()
+    }
+}
+
+struct Cell<T> {
+    pub value: T
+    pub more:  List<T> = List()
+
+    pub Cell(v: T) {
+        value = v
+    }
+}
+
+struct World {
+    pub units: List<Counted> = List()
+    pub by_id: HashMap<i32, List<i32>> = HashMap()
+    pub maybe: List<i32>? = List()
+
+    pub fn reset(&mut self) kills self.units@items, self.units[*] {
+        units = List()
+    }
+}
+
+union Shape {
+    Path { points: List<i32> }
+    Empty {}
+}
+
+fn empty() -> List<Counted> {
+    return List()
+}
+
+fn one(n: i32) -> List<Counted> {
+    let mut xs: List<Counted> = List()
+    xs.push(Counted{ n: n })
+    return xs
+}
+
+fn picked(k: bool) -> List<Counted> {
+    return if k {
+        one(1)
+    } else {
+        List()
+    }
+}
+
+fn found(k: bool) -> List<i32>? {
+    if k {
+        return List()
+    }
+    return none
+}
+
+fn failing(k: bool) !-> List<i32> {
+    if k {
+        return List()
+    }
+    return error("no")
+}
+
+fn count(xs: List<Counted>) -> usize {
+    return xs.len()
+}
+
+fn seen(xs: &List<Counted>) -> usize {
+    return xs.len()
+}
+
+fn generic<T>(xs: &List<T>, x: T) -> usize {
+    let mut spare: List<T> = List()
+    spare.push(x)
+    let n = spare.len()
+    return n + xs.len()
+}
+
+fn main() {
+    let mut xs: List<i32> = List()
+    xs.push(3)
+    println!("let {} {}", xs.len(), xs[0])
+    xs = List()
+    println!("assigned {}", xs.len())
+    println!("static {}", NAMES.len())
+
+    let mut w = World{}
+    w.units.push(Counted{ n: 5 })
+    w.by_id.insert(1, List())
+    println!("fields {} {} {}", w.units.len(), w.by_id.len(), w.maybe != none)
+    w.reset()
+    println!("reset {}", w.units.len())
+    w = World{ units: List(), by_id: HashMap(), maybe: none }
+    println!("literal {}", w.maybe != none)
+
+    println!("return {} {} {}", empty().len(), picked(true).len(), picked(false).len())
+    println!("optional {} {}", found(true) != none, found(false) != none)
+    println!("fallible {}", (failing(true) or List()).len() + (failing(false) or List()).len())
+    println!("argument {} {}", count(List()), seen(&List()))
+    println!("block {}", count({
+        List()
+    }))
+    println!("generic {}", generic(&xs, 4))
+
+    // Replacing drops what was there, once.
+    let mut full = one(7)
+    println!("full {}", count(replace(&mut full, List())))
+    full = one(8)
+    full = List()
+    println!("emptied {}", full.len())
+
+    // What its own arguments say comes first, and a literal takes the type wanted.
+    let small: Cell<u8> = Cell(200)
+    let same = Cell(small.value)
+    let wide: Box<i64> = Box(5_000_000_000)
+    let shared: Rc<List<i32>> = Rc(List())
+    println!("cells {} {} {} {}", small.value, same.value, wide or 0, (shared or unreachable).len())
+    let p: Pair<i32, String> = Pair()
+    println!("pair {} {}", p.a.len(), p.b.len())
+    let nested: [2]List<i32> = [List(), List()]
+    let mut lists: List<List<i32>> = List()
+    lists.push(List())
+    println!("nested {} {} {}", nested.len, nested[1].len(), lists[0].len())
+    let t: (List<i32>, i32) = (List(), 1)
+    println!("tuple {} {}", t.0.len(), t.1)
+    let s: Shape = .Path{ points: List() }
+    switch s {
+        case Path(&path) {
+            println!("payload {}", path.points.len())
+        }
+        case Empty {}
+    }
+    let make: view fn() -> List<i32> = fn() -> List<i32> { return List() }
+    println!("closure {}", make().len())
+    println!("end")
+}

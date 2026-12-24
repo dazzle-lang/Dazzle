@@ -57,6 +57,14 @@ tests/run/consumed_tuples
   src/main.dz:94:16 note  heap: consumed by a `for` (line 96)
   src/main.dz:94:30 note  heap: consumed by a `for` (line 96)
   src/main.dz:112:18 String  heap: assigned to `a.name` on every pass of a loop
+tests/run/ctor_wanted
+  src/main.dz:14:30 List<String>  heap: a static's value
+  src/main.dz:41:17 List<Counted>  heap: assigned to `self.units`, which is not a local of this body nor a field of one
+  src/main.dz:115:32 found  heap: used by an operator
+  src/main.dz:115:53 found  heap: used by an operator
+  src/main.dz:125:50 List<Counted>  heap: handed on by `replace` from `full`
+  src/main.dz:134:33 Rc<List<i32>>  heap: a `Weak` can outlive the scope
+  src/main.dz:134:36 List<i32>  heap: passed to `Rc<List<i32>>`
 tests/run/default_bodies
   src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
   src/main.dz:160:40 String  heap: returned
@@ -885,4 +893,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-290 programs, 42 importing C++ or fetching with git left out
+291 programs, 42 importing C++ or fetching with git left out

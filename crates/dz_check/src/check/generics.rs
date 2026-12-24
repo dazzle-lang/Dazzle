@@ -10,6 +10,11 @@ impl Body<'_, '_> {
     /// because definition-site checking has already done the hard part: the body was
     /// verified against the bounds, so all that is left here is to pick the types and check
     /// they satisfy those bounds.
+    ///
+    /// `made` is a constructor's own generic type and the type wanted of the call, `Ty::Error`
+    /// where none is: what the arguments leave open is read off that (D-0193). A literal
+    /// argument leaves its parameter open, since it takes whatever type is wanted of it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn solve_call(
         &mut self,
         sig: &FnSig,
@@ -18,6 +23,7 @@ impl Body<'_, '_> {
         span: Span,
         name: &str,
         handle: bool,
+        made: Option<(Ty, Ty)>,
     ) -> (FnSig, Vec<Ty>) {
         let mut map: HashMap<u32, Ty> = HashMap::new();
 
@@ -58,6 +64,9 @@ impl Body<'_, '_> {
             }
         } else if sig.pack_param().is_some() || self.has_tuple_spread(args) {
             self.unify_args(sig, args, &mut map);
+            if let Some((own, wanted)) = &made {
+                unify(own, wanted, &mut map);
+            }
         } else {
             // Each argument is checked once, without an expected type, and its type is
             // matched against the parameter's to solve for the parameters it mentions.
@@ -66,6 +75,7 @@ impl Body<'_, '_> {
             // its body, `it.map(fn(x) { return x * 2 })` solving `U` (spec §7.8, §8.1).
             let is_closure = |a: &Expr| matches!(a.kind, ExprKind::Closure(_));
             let paired = paired_args(sig, args);
+            let mut open = Vec::new();
             for &(a, k) in &paired {
                 let p = &sig.params[k];
                 if !p.ty.has_params() || is_closure(a) {
@@ -81,7 +91,20 @@ impl Body<'_, '_> {
                         actual = (**inner).clone();
                     }
                 }
+                // `replace(&mut xs, List())`: a constructor whose own arguments nothing here
+                // gives has them from the parameter, once the others have said what that is.
+                let literal = matches!(actual, Ty::IntLit | Ty::FloatLit);
+                if actual.mentions_error() || (literal && made.is_some()) {
+                    open.push((k, actual));
+                    continue;
+                }
                 unify(&p.ty, &actual.defaulted(), &mut map);
+            }
+            if let Some((own, wanted)) = &made {
+                unify(own, wanted, &mut map);
+            }
+            for (k, actual) in open {
+                unify(&sig.params[k].ty, &actual.defaulted(), &mut map);
             }
             for &(a, k) in &paired {
                 let p = &sig.params[k];
@@ -107,7 +130,13 @@ impl Body<'_, '_> {
                     span,
                     format!("cannot infer `{t}` in this call to `{name}`"),
                     format!("`{t}` is not determined by any argument"),
-                    format!("write it out: `{name}<{t}>(…)` (spec §8.1)"),
+                    match made {
+                        Some(_) => format!(
+                            "write it out, `{name}<…>(…)`, or give what holds it a type, `let x: \
+                             {name}<…> = {name}(…)` (spec §8.1)"
+                        ),
+                        None => format!("write it out: `{name}<{t}>(…)` (spec §8.1)"),
+                    },
                 );
             }
         }
@@ -264,7 +293,7 @@ impl Body<'_, '_> {
                 &bare
             }
         };
-        self.solve_call(&sig, seg, args, span, name, false)
+        self.solve_call(&sig, seg, args, span, name, false, None)
     }
 
     /// Does the type chosen for a parameter satisfy the parameter's bounds (spec §8.1)? Each

@@ -3,13 +3,19 @@
 use super::*;
 
 impl Body<'_, '_> {
-    pub(super) fn call(&mut self, callee: &Expr, args: &[Expr], e: &Expr) -> Checked {
+    pub(super) fn call(
+        &mut self,
+        callee: &Expr,
+        args: &[Expr],
+        expected: Option<&Ty>,
+        e: &Expr,
+    ) -> Checked {
         let span = e.span;
         // `f::Type::zero()`, `f::Type` being what a `#for` calls its field's type (§13.6).
         if let ExprKind::Path(p) = &callee.kind {
             if let Some(p) = self.field_type_path(p) {
                 let callee = Expr { span: callee.span, kind: ExprKind::Path(p) };
-                return self.call(&callee, args, e);
+                return self.call(&callee, args, expected, e);
             }
         }
         // A method call parses as a call on a field access.
@@ -525,7 +531,7 @@ impl Body<'_, '_> {
             if let Some(sym) = self.path_symbol(p) {
                 if self.cx.res.symbol(sym).kind == SymbolKind::Struct {
                     let last = p.segments.last().expect("a path has segments");
-                    if let Some(c) = self.ctor_call(sym, last, callee.span, args, e) {
+                    if let Some(c) = self.ctor_call(sym, last, callee.span, args, expected, e) {
                         return c;
                     }
                 }
@@ -545,7 +551,8 @@ impl Body<'_, '_> {
                     let mut type_args = Vec::new();
                     if sig.is_generic() {
                         let last = p.segments.last().expect("a path has segments");
-                        let (solved, targs) = self.solve_call(&sig, last, args, span, &name, false);
+                        let (solved, targs) =
+                            self.solve_call(&sig, last, args, span, &name, false, None);
                         sig = solved;
                         type_args = targs;
                     }
@@ -790,7 +797,8 @@ impl Body<'_, '_> {
     }
 
     /// `Buffer(8)`: a call of one of `sym`'s constructors, `last` the path's segment that
-    /// may write its type arguments. `None` where no constructor was picked, which
+    /// may write its type arguments, and `expected` the type wanted there, which gives those
+    /// neither it nor the arguments do. `None` where no constructor was picked, which
     /// `pick_ctor` has reported.
     fn ctor_call(
         &mut self,
@@ -798,6 +806,7 @@ impl Body<'_, '_> {
         last: &dz_ast::PathSegment,
         callee_span: Span,
         args: &[Expr],
+        expected: Option<&Ty>,
         e: &Expr,
     ) -> Option<Checked> {
         let span = e.span;
@@ -809,8 +818,9 @@ impl Body<'_, '_> {
         // its values only through its own functions (spec §4).
         self.check_member_visible(sym, &name, sig.vis, sig.span, callee_span, "constructor");
         // A generic struct's parameters are solved exactly as a generic function's are:
-        // written (`Buffer<f32>(8)`) or inferred from the arguments (spec §8.1). The result
-        // is the instantiation.
+        // written (`Buffer<f32>(8)`) or inferred from the arguments (spec §8.1), and what is
+        // left from the type wanted, `let xs: List<i32> = List()` (D-0193). The result is the
+        // instantiation.
         let (sig, ty) = if self.cx.table.is_generic(sym) && last.name.name == "Self" {
             // `Self(8)` in `Buffer<T>` makes one of the same `T`, whatever it is given.
             let args = self.owner_args(sym, last);
@@ -818,7 +828,15 @@ impl Body<'_, '_> {
         } else if self.cx.table.is_generic(sym) {
             let generic = FnSig { generics: self.cx.table.type_params(sym).to_vec(), ..sig };
             let handle = self.cx.is_prelude_handle(sym);
-            let (solved, targs) = self.solve_call(&generic, last, args, span, &name, handle);
+            let own = generic.generics.iter().map(|d| Ty::Param(d.param.clone())).collect();
+            // A `T?` is filled from a `T`.
+            let wanted = match expected.map(|t| self.subst(t)) {
+                Some(Ty::Optional(inner)) => (*inner).clone(),
+                Some(t) => t,
+                None => Ty::Error,
+            };
+            let made = Some((Ty::Named { sym, args: own }, wanted));
+            let (solved, targs) = self.solve_call(&generic, last, args, span, &name, handle, made);
             (solved, Ty::Named { sym, args: targs })
         } else {
             (sig, Ty::plain(sym))
@@ -905,7 +923,7 @@ impl Body<'_, '_> {
             self.expect(&carried_ty, &c.ty, args[0].span);
             c
         } else {
-            match self.ctor_call(carried, last, last.span, args, e) {
+            match self.ctor_call(carried, last, last.span, args, None, e) {
                 Some(c) => c,
                 None => {
                     for a in args {

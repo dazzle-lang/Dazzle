@@ -3506,3 +3506,25 @@ error[DZ0510]: this fallback can fail too, and its failure is not consumed
      │                           ^^^^^^^^^^ this may fail
      │
      = help: give it a clause of its own: `a() or { b() or <fallback> }` (spec §9.4)
+
+error[DZ0534]: cannot infer `T` in this call to `List`
+     ┌─ typeerrors/src/errors.dz:2925:13
+     │
+2925 │     let a = List()             // DZ0534
+     │             ^^^^^^ `T` is not determined by any argument
+     │
+     = help: write it out, `List<…>(…)`, or give what holds it a type, `let x: List<…> = List(…)` (spec §8.1)
+
+error[DZ0534]: cannot infer `T` in this call to `List`
+     ┌─ typeerrors/src/errors.dz:2926:23
+     │
+2926 │     let b: Box<i32> = List()   // DZ0534
+     │                       ^^^^^^ `T` is not determined by any argument
+     │
+     = help: write it out, `List<…>(…)`, or give what holds it a type, `let x: List<…> = List(…)` (spec §8.1)
+
+error[DZ0501]: expected `List<i32>`, found `Box<i32>`
+     ┌─ typeerrors/src/errors.dz:2927:24
+     │
+2927 │     let c: List<i32> = Box(1)  // DZ0501
+     │                        ^^^^^^ this is `Box<i32>`

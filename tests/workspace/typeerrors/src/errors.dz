@@ -2919,3 +2919,11 @@ fn or_chains_that_are_not(a: i32?, n: i64?) {
     let y = a or n                        // DZ0523
     let z = may_fail() or may_fail() or 0 // DZ0510
 }
+
+// D-0193: with no type wanted, or another one, a constructor's arguments are still to be said.
+fn constructors_with_nothing_wanted() -> i32 {
+    let a = List()             // DZ0534
+    let b: Box<i32> = List()   // DZ0534
+    let c: List<i32> = Box(1)  // DZ0501
+    return 0
+}

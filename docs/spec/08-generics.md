@@ -40,6 +40,29 @@ generic is reported in the generic.
   (§22.8).
 - The bounds **`Send`** and **`Share`** say a `T` may cross to another thread (§22.2).
 
+**A constructor's type arguments come from its own arguments, then from the type wanted of
+it**, wherever one is: a binding's or a `static`'s type, a field's, what is assigned to, a
+parameter's, a function's result. They are written where neither says (`DZ0534`).
+
+```dz
+struct Party {
+    pub names: List<String> = List()              // a `List<String>`
+    pub hp: HashMap<i32, i32> = HashMap()
+}
+
+fn main() {
+    let mut xs: List<i32> = List()
+    xs.push(1)
+    xs = List()                                   // as `xs` is
+    let b: Box<i64> = Box(5)                      // a literal takes the type wanted
+    let c = Box(2.5)                              // its argument says `Box<f64>`
+    let p = Party{}
+    println!("{} {}", xs.len(), p.names.len())
+}
+```
+
+(D-0193)
+
 ### Methods with type parameters of their own
 
 **A method may have type parameters of its own**, beside its type's:
