@@ -3550,3 +3550,11 @@ error[DZ0531]: `T` does not implement `Send`
      │                                        ^ `OnlySends`'s `S` is bounded by `Send`
      │
      = help: `T` may be any type its own bounds allow, so bound it too: `T: Send` (spec §8.1)
+
+error[DZ0531]: `Nests<Nests<Rc<i32>>>` does not implement `Send`
+     ┌─ typeerrors/src/errors.dz:2954:30
+     │
+2954 │ fn nests_an_rc(n: &OnlySends<Nests<Nests<Rc<i32>>>>) { // DZ0531
+     │                              ^^^^^^^^^^^^^^^^^^^^^^ `OnlySends`'s `S` is bounded by `Send`
+     │
+     = help: its field `t.t` holds an `Rc<i32>`, whose count is not atomic, so two threads would race on it: a type is `Send` exactly when everything it holds is, and a raw pointer that is not `own`, a view, an `Rc` or a value whose drop is the main thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)

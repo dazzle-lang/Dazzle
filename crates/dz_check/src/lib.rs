@@ -45,6 +45,7 @@ mod sigs;
 pub mod storage;
 mod threads;
 pub mod ties;
+pub mod walk;
 
 /// The type model lives in `dz_hir`, since the HIR stores a `Ty` on every node and
 /// `dz_hir` sits below this crate. Re-exported so `dz_check::ty::Ty` keeps working.
@@ -55,6 +56,7 @@ pub use threads::SharedCounts;
 
 use check::plural;
 use ty::{FloatTy, FnKills, IntTy, Ty};
+use walk::{Step, Walk};
 
 // ---------------------------------------------------------------------------
 // signatures
@@ -651,7 +653,7 @@ thread_local! {
     /// again from an empty stack, forever, and the compiler overflowed its own stack (T-0173).
     /// Kept here rather than in the table, which is shared between threads and asked through
     /// `&self`.
-    static COPY_STACK: std::cell::RefCell<Vec<SymbolId>> = const { std::cell::RefCell::new(Vec::new()) };
+    static COPY_STACK: std::cell::RefCell<Walk> = std::cell::RefCell::default();
 }
 
 impl TypeTable {
@@ -1400,7 +1402,12 @@ impl TypeTable {
         // Asked again from inside `copyable_guarded`, through an `impl Copy`'s bounds, it
         // carries on with that question's stack: see `COPY_STACK`.
         let mut stack = COPY_STACK.with(|s| s.borrow().clone());
-        self.copyable_guarded(ty, &mut stack)
+        let inside = !stack.is_empty();
+        let answer = self.copyable_guarded(ty, &mut stack);
+        if inside {
+            COPY_STACK.with(|s| *s.borrow_mut() = stack);
+        }
+        answer
     }
 
     /// Is this plain data, which copies by itself (spec §6.3, D-0106)? A type that is
@@ -1410,7 +1417,8 @@ impl TypeTable {
     /// only by `a.clone()`. A type parameter is never plain, whatever its bounds: a generic
     /// body moves a `T`, so it means one thing for every instance (D-0033).
     pub fn plain(&self, ty: &Ty) -> bool {
-        self.copyable(ty) && !self.clones_itself(ty, &mut Vec::new())
+        // The second alone walks a type to its end, and the first most often settles it.
+        !self.clones_itself(ty, &mut Walk::default()) && self.copyable(ty)
     }
 
     /// Whether some bit pattern of `ty`'s size is no value of it: a `bool`, a `char`, an
@@ -1418,19 +1426,20 @@ impl TypeTable {
     /// A number never is, nor is a C union, whose members are each checked where they are
     /// read (spec §15.2, T-0380).
     pub fn has_invalid_values(&self, ty: &Ty) -> bool {
-        self.invalid_values(ty, &mut Vec::new())
+        self.invalid_values(ty, &mut Walk::default())
     }
 
-    fn invalid_values(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+    fn invalid_values(&self, ty: &Ty, stack: &mut Walk) -> bool {
         match ty {
             Ty::Int(_) | Ty::Float(_) | Ty::IntLit | Ty::FloatLit | Ty::Void | Ty::Error => false,
             Ty::Array { elem, .. } => self.invalid_values(elem, stack),
             Ty::Tuple(parts) => parts.iter().any(|t| self.invalid_values(t, stack)),
             Ty::Named { sym, args } => {
-                if stack.contains(sym) {
-                    return false;
+                match stack.enter(ty) {
+                    Step::Inside => {}
+                    Step::Met => return false,
+                    Step::Endless => return true,
                 }
-                stack.push(*sym);
                 let answer = match self.get(*sym) {
                     Some(ItemSig::Struct(s)) if s.is_union => false,
                     Some(ItemSig::Struct(s)) => self
@@ -1439,7 +1448,7 @@ impl TypeTable {
                         .any(|t| self.invalid_values(t, stack)),
                     _ => true,
                 };
-                stack.pop();
+                stack.leave(ty, !answer);
                 answer
             }
             _ => true,
@@ -1448,16 +1457,17 @@ impl TypeTable {
 
     /// Whether some part of `ty` is copied by code, an `impl Clone`'s, or may be: a type
     /// parameter.
-    fn clones_itself(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+    fn clones_itself(&self, ty: &Ty, stack: &mut Walk) -> bool {
         match ty {
             Ty::Param(_) | Ty::Assoc(_) => true,
             Ty::Array { elem: inner, .. } | Ty::Optional(inner) => self.clones_itself(inner, stack),
             Ty::Tuple(parts) => parts.iter().any(|t| self.clones_itself(t, stack)),
             Ty::Named { sym, args } => {
-                if stack.contains(sym) {
-                    return false;
+                match stack.enter(ty) {
+                    Step::Inside => {}
+                    Step::Met => return false,
+                    Step::Endless => return true,
                 }
-                stack.push(*sym);
                 let answer = match self.get(*sym) {
                     Some(ItemSig::Struct(s)) => {
                         s.copy.is_some()
@@ -1477,7 +1487,7 @@ impl TypeTable {
                     Some(ItemSig::Trait(_)) => true,
                     _ => false,
                 };
-                stack.pop();
+                stack.leave(ty, !answer);
                 answer
             }
             _ => false,
@@ -1507,7 +1517,7 @@ impl TypeTable {
         self.copy_trait
     }
 
-    fn copyable_guarded(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+    fn copyable_guarded(&self, ty: &Ty, stack: &mut Walk) -> bool {
         match ty {
             // An `own ^T` *value* is one pointer, and reading it is a bit-copy like any
             // other. What `own` makes move-only is the **struct that declares it**, which
@@ -1520,12 +1530,13 @@ impl TypeTable {
             Ty::Optional(inner) => self.copyable_guarded(inner, stack),
             Ty::Tuple(parts) => parts.iter().all(|t| self.copyable_guarded(t, stack)),
             Ty::Named { sym: id, args } => {
-                // A struct cannot contain itself by value (`contain.rs`), so a cycle here means the
-                // program is already ill-formed; stop rather than recurse forever.
-                if stack.contains(id) {
-                    return true;
+                // A struct cannot contain itself by value (`contain.rs`), so one met inside itself
+                // is behind an `impl Clone`'s bound, or the program is already ill-formed.
+                match stack.enter(ty) {
+                    Step::Inside => {}
+                    Step::Met => return true,
+                    Step::Endless => return false,
                 }
-                stack.push(*id);
                 let answer = match self.get(*id) {
                     Some(ItemSig::Struct(s)) => {
                         // A handle has no size here, so there is nothing to copy.
@@ -1537,9 +1548,10 @@ impl TypeTable {
                             // not `Buffer<File>`, which is move-only (spec §6.1, §8.2).
                             match self.copy_impls.get(id) {
                                 Some(&i) => {
-                                    let saved = COPY_STACK.with(|s| s.replace(stack.clone()));
+                                    let saved =
+                                        COPY_STACK.with(|s| s.replace(std::mem::take(stack)));
                                     let applies = self.impl_applies(&self.impls[i], ty).is_some();
-                                    COPY_STACK.with(|s| *s.borrow_mut() = saved);
+                                    *stack = COPY_STACK.with(|s| s.replace(saved));
                                     applies
                                 }
                                 None => true,
@@ -1570,7 +1582,7 @@ impl TypeTable {
                     }),
                     _ => true,
                 };
-                stack.pop();
+                stack.leave(ty, answer);
                 answer
             }
             // An unbounded `T` may be *moved* and nothing more (spec §8.2). Treating it as

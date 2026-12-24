@@ -1,0 +1,52 @@
+// A generic inside itself (T-1086): moved and dropped once where what is at the bottom owns
+// something, copied where it is plain, cloned element by element, and sent to a thread.
+
+struct Wrap<T> {
+    pub t: T
+}
+
+struct Loud {
+    pub n: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+struct Tree<T> {
+    pub t:    T
+    pub kids: List<Tree<T>>
+}
+
+fn total(t: Tree<Wrap<Wrap<i32>>>) {
+    let mut n = t.t.t.t
+    for &k in t.kids {
+        n += k.t.t.t
+    }
+    println!("total {}", n)
+}
+
+fn main() {
+    let a = Wrap<Wrap<Loud>>{ t: Wrap<Loud>{ t: Loud{ n: 1 } } }
+    let b = a
+    println!("moved {}", b.t.t.n)
+
+    let p = Wrap<Wrap<i32>>{ t: Wrap<i32>{ t: 2 } }
+    let mut q = p
+    q.t.t = 3
+    println!("copied {} {}", p.t.t, q.t.t)
+
+    let mut rows: List<List<String>> = List()
+    rows.push(List())
+    rows[0].push(String("one"))
+    let mut more = rows.clone()
+    more[0][0].push_str(" more")
+    println!("cloned {} {}", rows[0][0], more[0][0])
+
+    let mut tree = Tree<Wrap<Wrap<i32>>>{ t: p, kids: List() }
+    tree.kids.push(Tree<Wrap<Wrap<i32>>>{ t: q, kids: List() })
+    let mut t = spawn(total, tree)
+    t.join()
+}

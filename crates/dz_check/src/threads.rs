@@ -5,6 +5,7 @@ use dz_hir::ty::Ty;
 use dz_hir::{BlockId, Body, ExprId, ExprKind, Hir, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 
+use crate::walk::{Step, Walk};
 use crate::{ItemSig, TypeTable};
 
 /// Which `Rc` and `Weak` counts code running at the same time may touch (spec §22.4,
@@ -322,8 +323,7 @@ impl CountWalk<'_> {
 thread_local! {
     /// The types a `Send` (index 0) or `Share` (index 1) question is already working out,
     /// while it asks an implementation's bounds (see `crosses_from_here`).
-    static CROSS_STACK: std::cell::RefCell<[Vec<SymbolId>; 2]> =
-        const { std::cell::RefCell::new([Vec::new(), Vec::new()]) };
+    static CROSS_STACK: std::cell::RefCell<[Walk; 2]> = std::cell::RefCell::default();
     /// Set while asking what crosses into a `parallel` block or a `parallel for`, where an
     /// `Rc` or a `Weak` crosses as its value does (see `parallel_crossing_blocker`). It is a
     /// flag rather than a parameter so that it reaches the bounds of `std`'s own `impl Send`,
@@ -430,11 +430,11 @@ impl TypeTable {
     /// elements are behind a raw pointer: a `List<Rc<Texture>>` reaches `Rc<Texture>`.
     pub fn handles_reached(&self, ty: &Ty) -> Vec<Ty> {
         let mut found = Vec::new();
-        self.collect_handles(ty, &mut found, &mut Vec::new());
+        self.collect_handles(ty, &mut found, &mut Walk::default());
         found
     }
 
-    fn collect_handles(&self, ty: &Ty, found: &mut Vec<Ty>, stack: &mut Vec<SymbolId>) {
+    fn collect_handles(&self, ty: &Ty, found: &mut Vec<Ty>, stack: &mut Walk) {
         match ty {
             Ty::OwnPtr { inner, .. }
             | Ty::Ptr { inner, .. }
@@ -452,10 +452,9 @@ impl TypeTable {
                 }
             }
             Ty::Named { sym, args } => {
-                if stack.contains(sym) {
+                if stack.enter(ty) != Step::Inside {
                     return;
                 }
-                stack.push(*sym);
                 for a in args {
                     self.collect_handles(a, found, stack);
                 }
@@ -478,7 +477,6 @@ impl TypeTable {
                     }
                     _ => {}
                 }
-                stack.pop();
             }
             _ => {}
         }
@@ -520,10 +518,10 @@ impl TypeTable {
     /// `Share`, and a function that makes one or takes one by value is the main thread's,
     /// so it only ever dies there. Through a reference or a raw pointer, nothing dies.
     pub fn dies_on_main_thread(&self, ty: &Ty) -> bool {
-        self.dies_on_main_thread_guarded(ty, &mut Vec::new())
+        self.dies_on_main_thread_guarded(ty, &mut Walk::default())
     }
 
-    fn dies_on_main_thread_guarded(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+    fn dies_on_main_thread_guarded(&self, ty: &Ty, stack: &mut Walk) -> bool {
         match ty {
             Ty::OwnPtr { inner, .. }
             | Ty::Optional(inner)
@@ -531,16 +529,16 @@ impl TypeTable {
             | Ty::Array { elem: inner, .. } => self.dies_on_main_thread_guarded(inner, stack),
             Ty::Tuple(parts) => parts.iter().any(|t| self.dies_on_main_thread_guarded(t, stack)),
             Ty::Named { sym, args } => {
-                if stack.contains(sym) {
-                    return false;
-                }
                 if self.own_drop_on_main_thread(*sym) {
                     return true;
                 }
                 if self.derived_from(*sym).iter().any(|(d, _)| self.own_drop_on_main_thread(*d)) {
                     return true;
                 }
-                stack.push(*sym);
+                // One without end has no value to die, and is told of as such (`DZ0536`).
+                if stack.enter(ty) != Step::Inside {
+                    return false;
+                }
                 let answer = match self.get(*sym) {
                     Some(ItemSig::Struct(_)) => self.with_bases(*sym).into_iter().any(|owner| {
                         let Some(s) = self.struct_sig(owner) else { return false };
@@ -556,7 +554,7 @@ impl TypeTable {
                     }),
                     _ => false,
                 };
-                stack.pop();
+                stack.leave(ty, !answer);
                 answer
             }
             _ => false,
@@ -614,7 +612,12 @@ impl TypeTable {
     /// instead of forever: see `CROSS_STACK`, and `COPY_STACK`, which does the same for `Clone`.
     fn crosses_from_here(&self, ty: &Ty, which: Crossing) -> bool {
         let mut stack = CROSS_STACK.with(|s| s.borrow()[which as usize].clone());
-        self.crosses(ty, which, &mut stack)
+        let inside = !stack.is_empty();
+        let answer = self.crosses(ty, which, &mut stack);
+        if inside {
+            CROSS_STACK.with(|s| s.borrow_mut()[which as usize] = stack);
+        }
+        answer
     }
 
     /// Whether a type synchronises by itself, as `Mutex` and the atomics do, which `std`
@@ -643,10 +646,10 @@ impl TypeTable {
     /// writes what it captures, so code that runs at once is taken to (spec §22.7, T-0470).
     /// A container holds one when its type arguments do.
     pub fn holds_view_fn(&self, ty: &Ty) -> bool {
-        self.holds_view_fn_in(ty, &mut Vec::new())
+        self.holds_view_fn_in(ty, &mut Walk::default())
     }
 
-    fn holds_view_fn_in(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+    fn holds_view_fn_in(&self, ty: &Ty, stack: &mut Walk) -> bool {
         match ty {
             Ty::Fn { view, .. } => *view,
             Ty::OwnPtr { inner, .. }
@@ -658,13 +661,14 @@ impl TypeTable {
             }
             Ty::Tuple(parts) => parts.iter().any(|t| self.holds_view_fn_in(t, stack)),
             Ty::Named { sym, args } => {
-                if stack.contains(sym) {
-                    return false;
-                }
                 if args.iter().any(|t| self.holds_view_fn_in(t, stack)) {
                     return true;
                 }
-                stack.push(*sym);
+                match stack.enter(ty) {
+                    Step::Inside => {}
+                    Step::Met => return false,
+                    Step::Endless => return true,
+                }
                 let held = self.with_bases(*sym).into_iter().any(|owner| {
                     let Some(s) = self.struct_sig(owner) else { return false };
                     let own_args = self.args_as(*sym, args, owner);
@@ -672,14 +676,14 @@ impl TypeTable {
                         .iter()
                         .any(|t| self.holds_view_fn_in(t, stack))
                 });
-                stack.pop();
+                stack.leave(ty, !held);
                 held
             }
             _ => false,
         }
     }
 
-    fn crosses(&self, ty: &Ty, which: Crossing, stack: &mut Vec<SymbolId>) -> bool {
+    fn crosses(&self, ty: &Ty, which: Crossing, stack: &mut Walk) -> bool {
         match ty {
             // What a raw pointer points at may be anyone's, so the compiler cannot say who
             // else reaches it. `own` says the struct owns it, so it is what it points at.
@@ -718,7 +722,7 @@ impl TypeTable {
     /// Why `ty` is not `Send` or not `Share`: the innermost field that is not, with the
     /// path to it, or the type itself where nothing inside is to blame.
     pub fn crossing_blocker(&self, ty: &Ty, which: Crossing) -> Option<Blocker> {
-        if self.crosses(ty, which, &mut Vec::new()) {
+        if self.crosses(ty, which, &mut Walk::default()) {
             return None;
         }
         let mut path = Vec::new();
@@ -749,7 +753,7 @@ impl TypeTable {
                 let own_args = self.args_as(*sym, args, owner);
                 let types = self.field_types(owner, &own_args, &s.fields);
                 for (f, t) in s.fields.iter().zip(types) {
-                    if !self.crosses(&t, which, &mut Vec::new()) {
+                    if !self.crosses(&t, which, &mut Walk::default()) {
                         // A field `std` keeps to itself, a `Box`'s `m_ptr`, is no name the
                         // program knows: what it holds is said, at the place the program does.
                         let unseen = self.std_structs.contains(&owner)
@@ -770,7 +774,7 @@ impl TypeTable {
                 .derived_from(*sym)
                 .into_iter()
                 .map(|(d, args)| Ty::Named { sym: d, args })
-                .find(|t| !self.crosses(t, which, &mut Vec::new()));
+                .find(|t| !self.crosses(t, which, &mut Walk::default()));
             if let Some(t) = hidden {
                 derived = Some(t.clone());
                 at = t;
@@ -789,16 +793,30 @@ impl TypeTable {
         self.hand_impl(sym, t)
     }
 
+    /// `ask`, which may come back to `which` through `crosses_from_here` and then carries on
+    /// from `stack`.
+    fn aside(&self, which: Crossing, stack: &mut Walk, ask: impl FnOnce() -> bool) -> bool {
+        let swap =
+            |to| CROSS_STACK.with(|s| std::mem::replace(&mut s.borrow_mut()[which as usize], to));
+        let saved = swap(std::mem::take(stack));
+        let answer = ask();
+        *stack = swap(saved);
+        answer
+    }
+
     fn reference_crosses(
         &self,
         mutable: bool,
         inner: &Ty,
         which: Crossing,
-        stack: &mut Vec<SymbolId>,
+        stack: &mut Walk,
     ) -> bool {
         match (which, mutable) {
             (Crossing::Send, true) => self.crosses(inner, Crossing::Send, stack),
-            (_, false) => self.crosses(inner, Crossing::Share, stack),
+            (Crossing::Share, false) => self.crosses(inner, Crossing::Share, stack),
+            // Another question, with a walk of its own: a type met on the way here was asked
+            // whether it is `Send`, and says nothing yet of being shared.
+            (Crossing::Send, false) => self.aside(which, stack, || self.shareable(inner)),
             (Crossing::Share, true) => false,
         }
     }
@@ -809,13 +827,8 @@ impl TypeTable {
         args: &[Ty],
         ty: &Ty,
         which: Crossing,
-        stack: &mut Vec<SymbolId>,
+        stack: &mut Walk,
     ) -> bool {
-        // A struct cannot contain itself by value; through `own` it can (a list's node),
-        // and the answer for the cycle is the one being worked out.
-        if stack.contains(&sym) {
-            return true;
-        }
         // Into parallel code, a handle crosses as its value (see `parallel_crossing_blocker`).
         if self.is_handle(sym) && HANDLES_CROSS.with(std::cell::Cell::get) {
             return args.first().is_none_or(|value| self.crosses(value, which, stack));
@@ -828,16 +841,19 @@ impl TypeTable {
         if self.own_drop_on_main_thread(sym) {
             return false;
         }
+        // A struct cannot contain itself by value; through `own` it can (a list's node),
+        // and the answer for the cycle is the one being worked out.
+        match stack.enter(ty) {
+            Step::Inside => {}
+            Step::Met => return true,
+            Step::Endless => return false,
+        }
         if let Some(i) = trait_sym.and_then(|t| self.hand_impl(sym, t)) {
-            let mut inner = stack.clone();
-            inner.push(sym);
-            let saved =
-                CROSS_STACK.with(|s| std::mem::replace(&mut s.borrow_mut()[which as usize], inner));
-            let applies = self.impl_applies(&self.impls[i], ty).is_some();
-            CROSS_STACK.with(|s| s.borrow_mut()[which as usize] = saved);
+            let applies =
+                self.aside(which, stack, || self.impl_applies(&self.impls[i], ty).is_some());
+            stack.leave(ty, applies);
             return applies;
         }
-        stack.push(sym);
         let answer = match self.get(sym) {
             Some(ItemSig::Struct(s)) if s.opaque || s.cpp_owned => false,
             Some(ItemSig::Struct(_)) => {
@@ -866,7 +882,7 @@ impl TypeTable {
             }
             _ => true,
         };
-        stack.pop();
+        stack.leave(ty, answer);
         answer
     }
 }

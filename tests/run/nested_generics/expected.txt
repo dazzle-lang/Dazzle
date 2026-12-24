@@ -1,0 +1,5 @@
+moved 1
+copied 2 3
+cloned one one more
+total 5
+drop 1

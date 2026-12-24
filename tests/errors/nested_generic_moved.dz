@@ -1,0 +1,16 @@
+// A `Wrap<Wrap<T>>` is moved where a `Wrap<T>` is (spec §6.2, T-1086). It was copied whatever `T`
+// was, so a `String` in two of them was freed twice.
+// expect: DZ0401, DZ0401
+
+struct Wrap<T> {
+    pub t: T
+}
+
+fn main() {
+    let a = Wrap<Wrap<String>>{ t: Wrap<String>{ t: String("one") } }
+    let b = a
+    println!("{} {}", a.t.t, b.t.t) // DZ0401
+    let c: (Wrap<Wrap<Wrap<List<i32>>>>)? = none
+    let d = c
+    println!("{} {}", c == none, d == none) // DZ0401
+}

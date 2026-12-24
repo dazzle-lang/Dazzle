@@ -438,6 +438,10 @@ tests/run/logging
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
+tests/run/nested_generics
+  src/main.dz:43:18 String  heap: passed to `rows[…].push`
+  src/main.dz:48:55 List<Tree<Wrap<Wrap<i32>>>>  heap: passed to `spawn` (line 50)
+  src/main.dz:49:55 List<Tree<Wrap<Wrap<i32>>>>  heap: stored in `tree`: passed to `spawn` (line 50)
 tests/run/null_defaults
   src/main.dz:30:40 Rc<i32>  heap: a `Weak` can outlive the scope
 tests/run/optional_asked
@@ -897,4 +901,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-301 programs, 43 importing C++ or fetching with git left out
+302 programs, 43 importing C++ or fetching with git left out

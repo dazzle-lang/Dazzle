@@ -1,0 +1,59 @@
+// A generic inside itself has an answer of its own (spec §22.2, §7.6, T-1086): the inner
+// `List<Rc<i32>>` of a `List<List<Rc<i32>>>` was taken for the outer one met again, whose answer
+// was still being worked out, and so for `Send`, `Share` or `Clone`.
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531
+
+struct Wrap<T> {
+    pub t: T
+}
+
+union Maybe<T> {
+    Some { t: T }
+    None {}
+}
+
+// It holds itself with an ever larger argument, so nothing says it ends in a `Send`.
+struct Grows<T> {
+    pub t:    T
+    pub kids: List<Grows<Wrap<T>>>
+}
+
+struct Once {
+    pub n: i32
+}
+
+impl Drop for Once {
+    fn drop(&mut self) {}
+}
+
+fn sent<T: Send>(_t: T) {}
+
+fn shared<T: Share>(_t: &T) {}
+
+fn cloned<T: Clone>(_t: &T) {}
+
+fn all(
+    a: Wrap<Wrap<Rc<i32>>>,
+    b: List<List<Rc<i32>>>,
+    c: Box<Box<Rc<i32>>>,
+    d: HashMap<i32, HashMap<i32, Rc<i32>>>,
+    e: Maybe<Maybe<Rc<i32>>>,
+    f: List<Wrap<List<Rc<i32>>>>,
+    g: Grows<i32>
+) {
+    sent(a) // DZ0531
+    sent(b) // DZ0531
+    sent(c) // DZ0531
+    sent(d) // DZ0531
+    sent(e) // DZ0531
+    sent(f) // DZ0531
+    sent(g) // DZ0531
+}
+
+fn lent(a: &Wrap<Wrap<Rc<i32>>>, b: &Wrap<Wrap<Once>>, c: &List<List<Once>>) {
+    shared(a) // DZ0531
+    cloned(b) // DZ0531
+    cloned(c) // DZ0531
+}
+
+fn main() {}

@@ -1,0 +1,24 @@
+// A generic inside itself, and a type that holds itself, are plain, `Clone` or `Send` as what they
+// hold is (T-1086). Everything here must type-check.
+
+pub struct Nest<T> {
+    pub t: T
+}
+
+pub struct Branch<T> {
+    pub t:    T
+    pub kids: List<Branch<Nest<i32>>>
+    pub same: List<Branch<T>>
+}
+
+fn needs_send<T: Send>(_t: T) {}
+
+pub fn nests(a: Nest<Nest<i32>>, b: Branch<Nest<String>>) -> i32 {
+    let c = a
+    needs_send(b)
+    return a.t.t + c.t.t
+}
+
+pub fn nested_lists(rows: &List<List<String>>) -> List<List<String>> {
+    return rows.clone()
+}

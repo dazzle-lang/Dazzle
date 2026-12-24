@@ -35765,6 +35765,39 @@ body fn crossing_lists -> usize
       call-method List::len: usize
         field #0: List<T>
           local _0 c: &Crossing<List<T>>
+body field-default Branch.1 -> void
+  block
+    call-ctor List#0: List<Branch<Nest<i32>>>
+body field-default Branch.2 -> void
+  block
+    call-ctor List#0: List<Branch<T>>
+body fn needs_send -> void
+  param _0 _t: T
+  block
+    (empty)
+body fn nests -> i32
+  param _0 a: Nest<Nest<i32>>
+  param _1 b: Branch<Nest<String>>
+  block
+    let _2 c: Nest<Nest<i32>>
+      local _0 a: Nest<Nest<i32>>
+    call needs_send: void
+      move: Branch<Nest<String>>
+        local _1 b: Branch<Nest<String>>
+    return: !
+      binary +: i32
+        field #0: i32
+          field #0: Nest<i32>
+            local _0 a: Nest<Nest<i32>>
+        field #0: i32
+          field #0: Nest<i32>
+            local _2 c: Nest<Nest<i32>>
+body fn nested_lists -> List<List<String>>
+  param _0 rows: &List<List<String>>
+  block
+    return: !
+      deref: List<List<String>>
+        local _0 rows: &List<List<String>>
 body field-default Point2.0 -> void
   block
     int 0: i32

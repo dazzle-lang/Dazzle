@@ -1,0 +1,9 @@
+[module]
+name    = "nested_generics"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

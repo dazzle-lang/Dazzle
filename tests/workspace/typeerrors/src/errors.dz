@@ -2945,3 +2945,11 @@ struct HoldsAnRc {
 
 fn names_it_unbounded<T>(h: &OnlySends<T>) { // DZ0531
 }
+
+// T-1086: the inner of two of one generic has its own answer.
+struct Nests<T> {
+    pub t: T
+}
+
+fn nests_an_rc(n: &OnlySends<Nests<Nests<Rc<i32>>>>) { // DZ0531
+}
