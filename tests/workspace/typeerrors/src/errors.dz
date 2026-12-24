@@ -2953,3 +2953,12 @@ struct Nests<T> {
 
 fn nests_an_rc(n: &OnlySends<Nests<Nests<Rc<i32>>>>) { // DZ0531
 }
+
+// T-1087: an associated type's choice meets the bounds it is declared with (spec §8.5).
+trait ChoosesSend {
+    type Item : Send
+}
+
+impl ChoosesSend for i32 {
+    type Item = Rc<i32> // DZ0531
+}

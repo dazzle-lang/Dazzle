@@ -1,0 +1,32 @@
+// The type chosen for an associated type meets the bounds it is declared with (spec §8.5, T-1087):
+// by itself, by the implementation's own bounds, or as the trait's own choice. Everything here
+// must type-check.
+
+pub trait Gives {
+    type Given: Clone + Send
+    type Counted: Clone = i32
+
+    fn give(&self) -> Given
+}
+
+impl Gives for i32 {
+    type Given = String
+
+    fn give(&self) -> String {
+        return String("given")
+    }
+}
+
+pub struct GivesOwn<T> {
+    pub t: T
+}
+
+impl<T: Clone + Send> Gives for GivesOwn<T> {
+    type Given = List<T>
+
+    fn give(&self) -> List<T> {
+        let mut xs: List<T> = List()
+        xs.push(t.clone())
+        return xs
+    }
+}

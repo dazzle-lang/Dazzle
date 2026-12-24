@@ -114,6 +114,12 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
         ItemKind::Trait(t) => {
             let Some(sym) = cx.symbol_of(it) else { return };
             cx.push_declared_params(sym);
+            // A type the trait chooses itself meets the bounds it writes beside it (spec §8.5).
+            let own = cx.table.type_params(sym).iter().map(ParamDef::as_arg).collect();
+            let own = TraitRef { trait_sym: sym, args: own, span: t.name.span };
+            for chosen in cx.table.assoc_decls.get(&sym).cloned().unwrap_or_default() {
+                cx.check_assoc_choice(&own, &chosen, &chosen);
+            }
             let keys = cx.table.struct_sig(sym).map(|s| s.method_keys.clone()).unwrap_or_default();
             let fns = t.items.iter().filter_map(|m| match &m.kind {
                 MemberKind::Fn(f) => Some(f),

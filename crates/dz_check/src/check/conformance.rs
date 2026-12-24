@@ -360,6 +360,7 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
             );
             continue;
         };
+        cx.check_assoc_choice(r, declared, chosen);
         // Whether a choice may be a view is the trait's to say (spec §6.7).
         if chosen.is_view {
             cx.error_help(

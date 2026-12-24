@@ -301,7 +301,7 @@ answer and inference always succeeds. **Generic parameters are inputs; associate
 outputs.**
 
 **An associated type may carry bounds**, `type Item : Format`, which the implementer's choice
-must satisfy.
+must satisfy (`DZ0531`), and so must a type the trait itself chooses.
 
 **Each implementation chooses its own.** A type that implements one trait at several
 arguments answers for each separately: `impl Mul<Vec4> for Mat4` has `type Output = Vec4`, and

@@ -272,6 +272,38 @@ impl Ctx<'_> {
         ok
     }
 
+    /// Does the type chosen for a trait's associated type meet the bounds the trait declares it
+    /// with, `type Item : Send` (spec §8.5)? A generic body may do with `T::Item` what those
+    /// bounds say, and is checked once, so nothing after this asks again. `r` is the trait with
+    /// its arguments, `declared` what it declares, and `chosen` what an implementation, or the
+    /// trait itself, chose.
+    pub(crate) fn check_assoc_choice(
+        &mut self,
+        r: &TraitRef,
+        declared: &AssocType,
+        chosen: &AssocType,
+    ) {
+        let Some(ty) = chosen.ty.as_ref().filter(|_| !declared.bounds.is_empty()) else { return };
+        let map = subst_map(r, self.table.type_params(r.trait_sym));
+        // `Self` in such a bound is the type chosen: `type Item : Mul` is `Item: Mul<Item>`.
+        let bounds = declared.bounds.iter().map(|b| TraitRef {
+            args: b.args.iter().map(|a| self.table.subst_with(a, &map, Some(ty))).collect(),
+            ..b.clone()
+        });
+        let bounds = bounds.collect();
+        // Named in the message alone: the bounds are of the type chosen already.
+        let param = ty::Param {
+            id: u32::MAX,
+            name: declared.name.as_str().into(),
+            view: declared.is_view,
+            pack: false,
+            reference: false,
+            bounds: None,
+        };
+        let def = ParamDef { param, bounds, default: None, span: declared.span };
+        self.check_bounds(&def, ty, &HashMap::new(), chosen.span, Some(r.trait_sym));
+    }
+
     /// The help for a type nobody has chosen yet, which is what its own bounds say and no more:
     /// the bound to add. `None` for any other type.
     fn unbounded_help(&self, t: &Ty, wanted: &str) -> Option<String> {

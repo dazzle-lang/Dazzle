@@ -1,0 +1,69 @@
+// The type an implementation chooses for an associated type meets the bounds the trait gives it
+// (spec §8.5, T-1087). Nothing asked, and a generic body relies on them: `sends(h.make())` moved an
+// `Rc` to another thread through an `Item : Send`.
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0531
+
+struct State {
+    pub n: Rc<i32>
+}
+
+trait Has {
+    type Item: Send
+
+    fn make(&self) -> Item
+}
+
+impl Has for State {
+    type Item = Rc<i32> // DZ0531
+
+    fn make(&self) -> Rc<i32> {
+        return n.clone()
+    }
+}
+
+struct Pair<T> {
+    pub t: T
+}
+
+trait Cloned {
+    type Item: Clone
+}
+
+impl<T> Cloned for Pair<T> {
+    type Item = T // DZ0531
+}
+
+trait Chosen {
+    type Item: Send = State  // DZ0531
+}
+
+struct Row {
+    pub n: i32
+}
+
+impl Iterable for Row {
+    type Iter = i32 // DZ0531
+
+    fn iter(&self) -> i32 {
+        return n
+    }
+}
+
+// Two bounds, and neither is met.
+trait Both {
+    type Item: Send + Clone
+}
+
+struct Held {
+    pub b: Box<Rc<i32>>
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {}
+}
+
+impl Both for Row {
+    type Item = Held // DZ0531, DZ0531
+}
+
+fn main() {}
