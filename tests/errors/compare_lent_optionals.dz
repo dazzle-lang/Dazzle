@@ -1,0 +1,22 @@
+// Two optionals are not compared, through a reference either (spec §9.4, T-0988): these reached the C
+// backend, which does not build them.
+// expect: DZ0514
+// expect: DZ0514
+
+fn same(a: &String?, b: &String?) -> bool {
+    return a == b
+}
+
+fn differ(a: &i32?, b: &i32?) -> bool {
+    return a != b
+}
+
+fn empty(a: &String?) -> bool {
+    return a == none
+}
+
+fn main() {
+    let a: String? = String("a")
+    let n: i32? = 1
+    println!("{} {} {}", same(&a, &a), differ(&n, &n), empty(&a))
+}

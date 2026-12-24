@@ -165,7 +165,9 @@ impl Body<'_, '_> {
                 let is_none = |x: &Expr| {
                     matches!(x.kind, ExprKind::None) || (text && matches!(x.kind, ExprKind::Null))
                 };
-                let optional = matches!(a.ty, Ty::Optional(_)) || matches!(b.ty, Ty::Optional(_));
+                // Through a reference too, which compares what it refers to (T-0988).
+                let is_optional = |t: &Ty| matches!(t.peeled_refs(), Ty::Optional(_));
+                let optional = is_optional(&a.ty) || is_optional(&b.ty);
                 // `wielded == slot`: an optional against a value of what it holds, equal
                 // when it holds that value (spec §9.4, D-0132). Where the payload compares as
                 // the machine does; a struct's `Eq` takes its value out first, with `or`.
