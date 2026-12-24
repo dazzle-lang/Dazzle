@@ -1,0 +1,79 @@
+// A field assigned in a value that was moved (spec §6.4, T-1116). It made the whole value readable
+// again, so `x.call(4)` below called a null function, and what was assigned was never dropped.
+// expect: DZ0401, DZ0401, DZ0401, DZ0401, DZ0401
+
+struct Name {
+    pub text: String
+    pub call: fn(i32) -> i32
+}
+
+struct Pair {
+    pub a: Name
+    pub b: Name
+}
+
+fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+fn name() -> Name {
+    return Name{ text: String("a"), call: twice }
+}
+
+fn eat(_n: Name) {}
+
+fn text(n: Name) -> String {
+    return n.text.clone()
+}
+
+fn after_a_move() -> i32 {
+    let mut x = name()
+    eat(x)
+    x.text = String("b") // DZ0401
+    return x.call(4)
+}
+
+fn in_the_same_line() {
+    let mut x = name()
+    x.text = text(x) // DZ0401
+}
+
+fn on_some_paths(gone: bool) {
+    let mut x = name()
+    if gone {
+        eat(x)
+    }
+    x.call = twice // DZ0401
+}
+
+fn on_the_next_pass() {
+    let mut x = name()
+    for _ in 0..2 {
+        x.text = String("c") // DZ0401
+        eat(x)
+    }
+}
+
+fn of_a_field_that_moved() {
+    let mut p = Pair{ a: name(), b: name() }
+    eat(p.a)
+    p.a.text = String("d") // DZ0401
+}
+
+// Given back whole, or field by field where it was the fields that moved.
+fn given_back() -> i32 {
+    let mut x = name()
+    eat(x)
+    x = name()
+    x.text = String("e")
+    let mut p = Pair{ a: name(), b: name() }
+    eat(p.a)
+    p.b.text = String("f")
+    p.a = name()
+    p.a.text = String("g")
+    let t = x.text
+    x.text = t
+    eat(x)
+    eat(p.a)
+    return p.b.call(2)
+}

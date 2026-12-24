@@ -277,6 +277,10 @@ right to reset what is behind a `&` or a `^`, a `static`, or an array element. S
 whose fix writes `.clone()`. A local, a by-value parameter, and a field of either are fine,
 and a field moved out of a local is tracked field by field.
 
+**A moved value is given back whole.** `x = …` makes `x` usable again after it moved, and
+`x.name = …` does so for a field that moved. A field of an `x` that is gone cannot be assigned
+(`DZ0401`): the other fields would still be missing.
+
 **`take` and `replace` move out of a place behind `&mut`.** `std`'s `take(&mut x)` hands back
 the value `x` holds and leaves `x` at its defaults, as a moved-from local is left.
 `replace(&mut x, v)` hands it back and puts `v` in its place. A level put away is

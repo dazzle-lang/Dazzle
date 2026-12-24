@@ -633,6 +633,7 @@ impl<'a> Flow<'a> {
                 if *op == dz_hir::AssignOp::Assign {
                     self.kept_view(*value);
                     if let Denotes::Owned(p) = self.denotes(*target) {
+                        self.check_owner_there(&p, self.body.expr(*target).span);
                         self.revive(&p);
                         return diverges;
                     }
@@ -1272,6 +1273,28 @@ impl<'a> Flow<'a> {
 
     fn revive(&mut self, p: &Place) {
         self.moved.retain(|q, _| !p.is_prefix_of(q) && !q.is_prefix_of(p));
+    }
+
+    /// Report a field assigned in a value that was moved: one field does not give the others
+    /// back, and `x.n = 2` after `eat(x)` made the whole of `x` readable again, a function it
+    /// held null (spec §6.4, T-1116).
+    fn check_owner_there(&mut self, p: &Place, span: Span) {
+        let gone =
+            self.moved.iter().find(|(q, _)| q.path.len() < p.path.len() && q.is_prefix_of(p));
+        let Some((q, at)) = gone.map(|(q, s)| (q.clone(), *s)) else { return };
+        let owner = self.field_path(&q);
+        self.error(
+            Diagnostic::error(
+                codes::USE_AFTER_MOVE,
+                format!("`{owner}` was moved, so it has no field to assign"),
+            )
+            .at(self.file, span, "a field of what is gone")
+            .with_secondary(self.file, at, "moved here")
+            .with_help(format!(
+                "one field does not bring the others back: give `{owner}` a whole new value, \
+                 `{owner} = …`, or move only the field you want out of it (spec §6.4)"
+            )),
+        );
     }
 
     /// Report if `p`, anything containing it, or anything inside it has been moved.
