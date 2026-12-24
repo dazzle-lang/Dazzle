@@ -2195,3 +2195,20 @@ fn completion_knows_a_field_loop() {
     // What the loop's bound gives, on the field itself.
     assert!(labels("#").contains(&"for".to_owned()));
 }
+
+/// A `switch` on a C type with a tag offers the members its recipe names, and `other` (spec
+/// §15.2, D-0237).
+#[test]
+fn completion_offers_a_tagged_c_union_s_members() {
+    let a =
+        analyse(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/c_tagged_union"));
+    if a.diags.iter().any(|d| d.code == Some(dz_diag::codes::CPP_UNAVAILABLE)) {
+        return; // no libclang here
+    }
+    let f = main_file(&a);
+    let text = a.map.get(f).text().replacen("        case motion(m) {", "        case \n    {", 1);
+    let offset = text.find("        case \n").unwrap() + "        case ".len();
+    let got = ide::complete(None, Some((&a, f)), &text, offset);
+    let labels: Vec<&str> = got.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(labels, ["motion", "other"]);
+}

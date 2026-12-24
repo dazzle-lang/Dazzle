@@ -160,7 +160,7 @@ impl Walker {
         let loc = Loc { end: loc.start + name.len() as u32, ..loc };
         let mut fields = Vec::new();
         let cpp = self.qualified(&name);
-        self.collect_fields(c, &name, Some(&cpp), &mut fields);
+        self.collect_fields(c, &name, Some(&cpp), false, &mut fields);
         let is_union = clang_getCursorKind(c) == CXCursor_UnionDecl;
         let (mut methods, move_only) = self.collect_methods(c, &name);
         let consts = self.collect_consts(c, &name);
@@ -513,7 +513,7 @@ impl Walker {
             // What a base would record about itself, it records where it is imported.
             let (skipped, operators) = (self.skipped.len(), self.operators.len());
             let mut own_fields = Vec::new();
-            self.collect_fields(def, owner, None, &mut own_fields);
+            self.collect_fields(def, owner, None, false, &mut own_fields);
             let mut own_methods = Vec::new();
             for m in children(def) {
                 if clang_getCursorKind(m) != CXCursor_CXXMethod
@@ -579,12 +579,14 @@ impl Walker {
     /// struct — `event.key` — so its members are collected here too (spec §15.2).
     ///
     /// `owner_cpp` is how C++ spells the owner, which a field of an unnamed struct type
-    /// needs to name that type (see [`Walker::unnamed_field_type`]).
+    /// needs to name that type (see [`Walker::unnamed_field_type`]). `in_union`: `c` is an
+    /// anonymous union of the owner's, or inside one, so what it holds shares its bytes.
     pub(super) unsafe fn collect_fields(
         &mut self,
         c: CXCursor,
         owner: &str,
         owner_cpp: Option<&str>,
+        in_union: bool,
         out: &mut Vec<Field>,
     ) {
         for f in children(c) {
@@ -593,7 +595,8 @@ impl Walker {
                 CXCursor_StructDecl | CXCursor_UnionDecl
                     if clang_Cursor_isAnonymousRecordDecl(f) != 0 =>
                 {
-                    self.collect_fields(f, owner, owner_cpp, out);
+                    let shares = in_union || clang_getCursorKind(f) == CXCursor_UnionDecl;
+                    self.collect_fields(f, owner, owner_cpp, shares, out);
                     continue;
                 }
                 _ => continue,
@@ -680,6 +683,7 @@ impl Walker {
                     bitfield,
                     width,
                     read_only,
+                    in_union,
                     // A number under another C type than Dazzle has for it, `char`, is the same
                     // value, and its address another pointer (T-0970). A bit-field has none.
                     c_cast: self
@@ -719,7 +723,7 @@ impl Walker {
         self.anon_names.insert(key.clone(), name.clone());
         self.anon_fields.insert(key, cpp.clone());
         let mut fields = Vec::new();
-        self.collect_fields(decl, &name, Some(&cpp), &mut fields);
+        self.collect_fields(decl, &name, Some(&cpp), false, &mut fields);
         let is_union = clang_getCursorKind(decl) == CXCursor_UnionDecl;
         let kind = DeclKind::Struct {
             fields,

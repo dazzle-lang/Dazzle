@@ -91,8 +91,8 @@ keeps a label: `outer: while true {` becomes `outer: loop {`. (D-0102)
 
 ## 10.3 `switch`
 
-`switch` picks the one arm that matches a value: a variant of an enum or union, or a
-constant.
+`switch` picks the one arm that matches a value: a variant of an enum or union, a member of a C
+union whose recipe names its tag (§15.2), or a constant.
 
 ```dz
 switch state {

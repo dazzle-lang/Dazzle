@@ -167,10 +167,13 @@ impl Reader {
         for m in ws.modules() {
             let Some(foreign) = &m.foreign else { continue };
             for (cpp, l) in &foreign.header.layouts {
-                let Some(name) = cpp.strip_prefix("::") else { continue };
-                if name.contains("::") || name.contains('<') {
-                    continue;
-                }
+                let names = match cpp.strip_prefix("::") {
+                    Some(name) if name.contains("::") || name.contains('<') => continue,
+                    Some(name) => {
+                        vec![name.to_owned(), format!("struct {name}"), format!("union {name}")]
+                    }
+                    None => crate::types::c_struct_name(&foreign.header, cpp).into_iter().collect(),
+                };
                 let layout = Layout {
                     size: l.size,
                     align: l.align,
@@ -183,7 +186,7 @@ impl Reader {
                         })
                         .collect(),
                 };
-                for c in [name.to_owned(), format!("struct {name}"), format!("union {name}")] {
+                for c in names {
                     self.known.entry(c).or_insert_with(|| layout.clone());
                 }
             }
@@ -450,6 +453,17 @@ fn lex(line: &str, out: &mut Vec<Tok>) {
             let s = i;
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                 i += 1;
+            }
+            // `__typeof__((…)->u)`, a struct C has no name for, is one word.
+            if &line[s..i] == "__typeof__" {
+                let mut depth = 0;
+                while i < b.len() {
+                    depth += i32::from(b[i] == b'(') - i32::from(b[i] == b')');
+                    i += 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
             }
             out.push(Tok::Word(line[s..i].to_owned()));
             continue;

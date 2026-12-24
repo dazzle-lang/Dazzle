@@ -26,6 +26,7 @@ impl<'a> Ctx<'a> {
             bitfield: false,
             bit_width: 0,
             read_only: false,
+            in_union: false,
             declared_in: None,
             // Filled in from the struct's `tie` declarations, once they are all read.
             tie: None,

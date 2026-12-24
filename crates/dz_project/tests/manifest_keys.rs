@@ -69,13 +69,14 @@ fn a_misspelled_key_or_table_is_an_error_that_names_the_one_meant() {
     assert!(said[0].contains("did you mean `[dependencies]`?"), "{said:?}");
 }
 
-/// `language` is a word of a short list, and `rename` a table of names Dazzle can write (spec
-/// §15.1). Whether the header has them is asked once it is read.
+/// `language` is a word of a short list, `rename` a table of names Dazzle can write, and `tags` one
+/// of tables (spec §15.1). Whether the header has them is asked once it is read.
 #[test]
 fn a_recipes_language_and_names_are_checked() {
     let recipe = |lines: &str| format!("{MODULE}{DEPS}[cpp.libs.k]\nsources = []\n{lines}\n");
     let ok = recipe(
-        "language = \"objective-c\"\nrename = { match = \"match_\", \"Style.in\" = \"in_\" }\n\
+        "tags = { \"Ev.type\" = {\n  key = [\"DOWN\", 3],\n  \"u.b\" = -1,\n} }\n\
+         language = \"objective-c\"\nrename = { match = \"match_\", \"Style.in\" = \"in_\" }\n\
          [cpp.libs.k.target.macos]\nlanguage = \"objective-c\"",
     );
     assert_eq!(said("recipe_ok", &ok), Vec::<String>::new());
@@ -86,6 +87,10 @@ fn a_recipes_language_and_names_are_checked() {
         ("rename = { match = \"a::b\" }", "a name Dazzle can write"),
         ("rename = { match = \"\" }", "a name Dazzle can write"),
         ("rename = { match = true }", "a name Dazzle can write"),
+        ("tags = [\"Ev.type\"]", "a table of tags"),
+        ("tags = { \"Ev.type\" = 1 }", "a table of members"),
+        ("tags = { \"Ev.type\" = { key = true } }", "a constant of the header's"),
+        ("tags = { \"Ev.type\" = { key = [] } }", "at least one value"),
     ];
     for (i, (lines, what)) in cases.iter().enumerate() {
         let said = said(&format!("recipe{i}"), &recipe(lines));

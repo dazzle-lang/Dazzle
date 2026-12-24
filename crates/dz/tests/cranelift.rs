@@ -21,6 +21,7 @@ const REFUSED: &[&str] = &[
     "c_number_names",
     "c_only",
     "c_renamed",
+    "c_tagged_union",
     "c_untagged",
     "cinterop",
     "cinterop_header",

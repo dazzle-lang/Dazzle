@@ -87,6 +87,7 @@ impl<'a> Loader<'a> {
             "static_text",
             "owns",
             "send",
+            "tags",
             "rename",
             "cmake",
             "options",
@@ -112,6 +113,7 @@ impl<'a> Loader<'a> {
             "static_text",
             "owns",
             "send",
+            "tags",
             "rename",
         ];
         const MANIFEST_DIR: &str = "the directory holding dazzle.toml";
@@ -382,6 +384,7 @@ impl<'a> Loader<'a> {
                     static_text: l.static_text,
                     owns: l.owns,
                     send: l.send,
+                    tags: l.tags,
                     rename: l.rename,
                     uses: l.uses,
                     // Where it builds is the root project's to say, so it is placed when the
@@ -397,6 +400,57 @@ impl<'a> Loader<'a> {
                     link_flags: Vec::new(),
                 })
                 .collect(),
+        }
+    }
+
+    /// `tags`: a table of tags, each with a table of the members its values say are there. One
+    /// target's entry for a tag replaces the base table's, since the values may be its own.
+    fn tags_key(&mut self, file: FileId, table: &Table, value: &Value, out: &mut Lists) {
+        let shape = "a table of tags, `{ \"SDL_Event.type\" = { key = \"SDL_EVENT_KEY_DOWN\" } }`";
+        let Value::InlineTable(tags, _) = value else {
+            self.type_error(file, value, &format!("{}.tags", table.name), shape);
+            return;
+        };
+        for tag in tags {
+            let of = format!("{}.tags.{}", table.name, tag.key);
+            let Value::InlineTable(entries, _) = &tag.value else {
+                self.type_error(file, &tag.value, &of, "a table of members and the values of each");
+                continue;
+            };
+            let mut members = Vec::new();
+            for m in entries {
+                let given: &[Value] = match &m.value {
+                    Value::Array(items, _) => items,
+                    one => std::slice::from_ref(one),
+                };
+                let mut values = Vec::new();
+                for v in given {
+                    match v {
+                        Value::Str(name, span) => {
+                            values.push((TagValue::Name(name.clone()), *span))
+                        }
+                        Value::Int(n, span) => values.push((TagValue::Int(*n), *span)),
+                        other => self.type_error(
+                            file,
+                            other,
+                            &format!("{of}.{}", m.key),
+                            "a constant of the header's, an integer, or a list of them",
+                        ),
+                    }
+                }
+                if given.is_empty() {
+                    self.type_error(
+                        file,
+                        &m.value,
+                        &format!("{of}.{}", m.key),
+                        "at least one value: a member no value has is not named",
+                    );
+                    continue;
+                }
+                members.push(TagKeyMember { path: m.key.clone(), span: m.key_span, values });
+            }
+            out.tags.retain(|t| t.path != tag.key);
+            out.tags.push(TagKey { path: tag.key.clone(), span: tag.key_span, members });
         }
     }
 
@@ -517,6 +571,12 @@ impl<'a> Loader<'a> {
                     out.options.retain(|(k, _)| *k != option.key);
                     out.options.push((option.key.clone(), value));
                 }
+                continue;
+            }
+            // `tags = { "SDL_Event.type" = { key = ["SDL_EVENT_KEY_DOWN"] } }`, checked against
+            // the header once it is read (`tagged`).
+            if key == "tags" {
+                self.tags_key(file, table, &entry.value, out);
                 continue;
             }
             // `rename = { match = "match_" }`, checked against the header once it is read

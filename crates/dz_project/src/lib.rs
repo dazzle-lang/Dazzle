@@ -243,6 +243,9 @@ pub struct CppLib {
     /// `send = ["SDL_AudioStream"]`: the library's types that may be given to another thread,
     /// so a struct that owns one behind a pointer is `Send` (spec §15.1, §22.2, D-0236).
     pub send: Vec<(String, Span)>,
+    /// `tags = { "SDL_Event.type" = { key = ["SDL_EVENT_KEY_DOWN"] } }`: which member of a C
+    /// union its tag says is there (spec §15.1, D-0237).
+    pub tags: Vec<TagKey>,
     /// `rename = { match = "match_", "Style.in" = "in_" }`: what Dazzle calls a name of the
     /// header's that it cannot write, or that a program would rather not (spec §15.1, T-1036).
     /// The recipe's other keys, and every program, use the new name.
@@ -896,6 +899,56 @@ pub struct Trust {
     /// `send`: types, as Dazzle names them, that may be given to another thread (spec
     /// §15.1, D-0236).
     pub send: Vec<String>,
+    /// `tags`: the C types a `switch` reads by their tag (spec §15.1, D-0237).
+    pub tags: Vec<Tagged>,
+}
+
+/// An entry of a recipe's `tags` as it is written: the tag's path, `SDL_Event.type`, and the
+/// values each member goes with, until [`tagged`] reads them by the header.
+#[derive(Debug, Clone)]
+pub struct TagKey {
+    pub path: String,
+    pub span: Span,
+    pub members: Vec<TagKeyMember>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TagKeyMember {
+    pub path: String,
+    pub span: Span,
+    pub values: Vec<(TagValue, Span)>,
+}
+
+#[derive(Debug, Clone)]
+pub enum TagValue {
+    Int(i64),
+    /// A constant of the header's, as Dazzle names it.
+    Name(String),
+}
+
+/// A C type a recipe gives a tag: a union whose own members hold it, `SDL_Event`, or a struct
+/// with one beside a union (spec §15.2, D-0237).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tagged {
+    /// The type, by [`dz_cppimport::Decl::cpp`].
+    pub cpp: String,
+    /// The fields from a value of it to its tag.
+    pub tag: Vec<String>,
+    pub members: Vec<TaggedMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaggedMember {
+    /// The fields from a value of the type to the member. The last is the name of its `case`.
+    pub path: Vec<String>,
+    /// The tag's values that say the member is there, at least one.
+    pub values: Vec<i128>,
+}
+
+impl TaggedMember {
+    pub fn name(&self) -> &str {
+        self.path.last().map_or("", String::as_str)
+    }
 }
 
 impl Trust {
@@ -945,6 +998,11 @@ impl Trust {
                 if !ours.contains(&f) {
                     ours.push(f);
                 }
+            }
+        }
+        for t in theirs.tags {
+            if !self.tags.iter().any(|u| u.cpp == t.cpp) {
+                self.tags.push(t);
             }
         }
     }
@@ -1785,6 +1843,148 @@ fn unknown_types(
     }
 }
 
+/// A recipe's `tags`, read by the header: the type, its tag, and which of the tag's values say
+/// which member is there. Every name is held to the header, and every value to the tag's type, as
+/// a wrong one would let a `switch` read a member that is not there (spec §15.1, D-0237).
+fn tagged(
+    header: &dz_cppimport::Header,
+    entries: &[TagKey],
+    file: FileId,
+    diags: &mut Diagnostics,
+) -> Vec<Tagged> {
+    let mut out: Vec<Tagged> = Vec::new();
+    let mut bad = |span: Span, message: String, label: &str, help: &str| {
+        diags.push(
+            Diagnostic::error(codes::MANIFEST_BAD_VALUE, message)
+                .at(file, span, label.to_owned())
+                .with_help(format!("{help} (spec §15.1)")),
+        );
+    };
+    for entry in entries {
+        let steps = |path: &str| path.split('.').map(str::to_owned).collect::<Vec<_>>();
+        let (name, tag) = entry.path.split_once('.').unwrap_or((&entry.path, ""));
+        let Some(cpp) = header.type_named(name) else {
+            bad(
+                entry.span,
+                format!(
+                    "`tags` names `{name}`, which is no struct or union of the library's headers"
+                ),
+                "no type by this name",
+                "an entry names a type and the field that is its tag, `\"SDL_Event.type\"`",
+            );
+            continue;
+        };
+        let tag = steps(tag);
+        let Some(of) = header.member(cpp, &tag).and_then(|f| header.tag_type(&f.ty)) else {
+            bad(
+                entry.span,
+                format!("`tags` names `{}`, which is no integer or enum in `{name}`", entry.path),
+                "not a tag",
+                "an entry names a type and the field that is its tag, `\"SDL_Event.type\"`",
+            );
+            continue;
+        };
+        if out.iter().any(|t| t.cpp == cpp) {
+            bad(
+                entry.span,
+                format!("`tags` gives `{name}` a tag twice"),
+                "it has one above",
+                "a type has one tag",
+            );
+            continue;
+        }
+        let mut members: Vec<TaggedMember> = Vec::new();
+        for m in &entry.members {
+            let path = steps(&m.path);
+            let last = path.last().cloned().unwrap_or_default();
+            // One whose name is taken has no `case`; one the header has not still has, so what
+            // names it is not a second mistake.
+            let named = last != OTHER_CASE && !members.iter().any(|x| x.name() == last);
+            match header.member(cpp, &path) {
+                None => bad(
+                    m.span,
+                    format!("`{name}` has no member `{}`", m.path),
+                    "no such member",
+                    "name each member as Dazzle does, and one inside another by its path, `\"u.key\"`",
+                ),
+                Some(f) if f.bitfield => bad(
+                    m.span,
+                    format!("`{}` is a bit-field, which no `case` can refer to", m.path),
+                    "a few bits of another member",
+                    "name the member that holds it",
+                ),
+                Some(_) if path == tag => bad(
+                    m.span,
+                    format!("`{}` is the tag itself", m.path),
+                    "says which member is there",
+                    "a `case other(t)` gives the tag for the values no member has",
+                ),
+                Some(_) if last == OTHER_CASE => bad(
+                    m.span,
+                    format!("a member called `{OTHER_CASE}` has the name of the `case` for every other value"),
+                    "taken",
+                    "give the member another name with `rename`",
+                ),
+                Some(_) if members.iter().any(|x| x.name() == last) => bad(
+                    m.span,
+                    format!("two members are called `{last}`, and a `case` names one"),
+                    "named above",
+                    "give one of them another name with `rename`",
+                ),
+                Some(_) => {}
+            }
+            let mut values: Vec<i128> = Vec::new();
+            for (v, span) in &m.values {
+                let (v, text) = match v {
+                    TagValue::Int(n) => (i128::from(*n), n.to_string()),
+                    TagValue::Name(n) => match header.constant(n) {
+                        Some(v) => (v, n.clone()),
+                        None => {
+                            bad(
+                                *span,
+                                format!("the library's headers have no constant `{n}`"),
+                                "no number by this name",
+                                "a value is an integer, or an enumerator or a macro of the header's",
+                            );
+                            continue;
+                        }
+                    },
+                };
+                let (min, max) = match of.signed {
+                    true => (-(1i128 << (of.bits - 1)), (1i128 << (of.bits - 1)) - 1),
+                    false => (0, (1i128 << of.bits) - 1),
+                };
+                if v < min || v > max {
+                    bad(
+                        *span,
+                        format!("`{text}` is {v}, which the tag `{}` never is", entry.path),
+                        "does not fit its type",
+                        "a value is one the tag's own type holds",
+                    );
+                } else if values.contains(&v) || members.iter().any(|x| x.values.contains(&v)) {
+                    bad(
+                        *span,
+                        format!("`{text}` is {v}, which is given to a member already"),
+                        "given twice",
+                        "each value says one member is there",
+                    );
+                } else {
+                    values.push(v);
+                }
+            }
+            if named {
+                members.push(TaggedMember { path, values });
+            }
+        }
+        out.push(Tagged { cpp: cpp.to_owned(), tag, members });
+    }
+    out
+}
+
+/// The `case` of a `switch` on a tagged C type for every value its recipe gives no member (spec
+/// §15.2, D-0237).
+pub const OTHER_CASE: &str = "other";
+
 /// Whether a C type is a pointer to C's text: `const char *`, or a pointer to bytes, `const
 /// unsigned char *` or `char *` (spec §15.1, T-0421).
 pub fn text_pointer(ty: &dz_cppimport::CType) -> bool {
@@ -2195,6 +2395,9 @@ fn import_headers(
                             recipe.static_text.iter().map(|(n, _)| n.clone()).collect();
                         let owns = recipe.owns.iter().map(|(n, _)| n.clone()).collect();
                         let send = recipe.send.iter().map(|(n, _)| n.clone()).collect();
+                        let mut sink = Diagnostics::default();
+                        let report = if first { &mut *diags } else { &mut sink };
+                        let tags = tagged(&h, &recipe.tags, pf_file, report);
                         let same_thread =
                             recipe.same_thread.iter().map(|(n, _)| n.clone()).collect();
                         let trust = Trust {
@@ -2207,6 +2410,7 @@ fn import_headers(
                             static_text,
                             owns,
                             send,
+                            tags,
                         };
                         let flags = flags.clone();
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust, flags });
@@ -2732,6 +2936,7 @@ struct Lists {
     static_text: Vec<(String, Span)>,
     owns: Vec<(String, Span)>,
     send: Vec<(String, Span)>,
+    tags: Vec<TagKey>,
     rename: Vec<Rename>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,

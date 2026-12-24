@@ -1,0 +1,26 @@
+[module]
+name    = "c_tagged_union"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+pad = { cpp = "pad" }
+std = { open = true }
+
+# `tags` says which member of a C union its tag's values mean (spec §15.1, D-0237): a union whose
+# first member is the tag, a struct with a tag beside an anonymous union, and one beside a union
+# with a name.
+[cpp.libs.pad]
+root         = "vendor/pad"
+sources      = ["pad.c"]
+include_dirs = ["."]
+import       = ["pad.h"]
+keeps        = []
+thread_safe  = true
+tags         = {                 # which member the value of each tag means
+    "PadEvent.type" = {
+        key    = ["PAD_EVENT_KEY_DOWN", "PAD_EVENT_KEY_UP"],
+        motion = "PadEventType::PAD_EVENT_MOTION",
+    },
+    "PadValue.kind" = { whole = "VALUE_WHOLE", real = 2, flag = "VALUE_FLAG" },
+    "PadShape.tag"  = { "u.circle" = "SHAPE_CIRCLE", "u.box" = [1, 2] },
+}

@@ -83,6 +83,37 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             return Expr::raw(name);
         }
+        // A C union with a tag, or what holds one, is zeroed whole, and what the literal names is
+        // set over that: C's `{ 0 }` zeroes a union's first member, and gcc 15 leaves the bytes
+        // past it as they were, which a `switch` on the tag would read (spec §15.2, D-0237).
+        if foreign && self.g.table.holds_tag(ty) {
+            let mut sets = Vec::new();
+            for (i, f) in fields.iter().enumerate() {
+                let Some(e) = f else { continue };
+                let v = vals.next().unwrap_or(Expr::raw("0"));
+                let et = self.ty(*e).clone();
+                let v = self.coerce(v, &et, &field_tys[i]);
+                let v = if v.is_simple() { v } else { self.temp_of(&field_tys[i], v) };
+                sets.push((i, v));
+            }
+            let made = self.g.default_value(ty);
+            if sets.is_empty() {
+                return made;
+            }
+            let name = self.fresh("lit");
+            self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(made) });
+            for (i, v) in sets {
+                let member = Expr::raw(name.clone()).field(names[i].clone());
+                if matches!(field_tys[i], Ty::Array { .. }) {
+                    let size = Expr::raw(format!("sizeof {}", member.text()));
+                    let from = vec![member.addr(), v.field("v"), size];
+                    self.push(Stmt::Expr(Expr::call("memcpy", from)));
+                } else {
+                    self.push(Stmt::Assign { place: member, op: "=", value: v });
+                }
+            }
+            return Expr::raw(name);
+        }
         // A C header's array member is the C array itself, which Dazzle's array struct cannot
         // initialise: it is left out of the compound literal, so C zeroes it, and its value
         // is copied in after, out of the struct's `v` (spec §15.2, T-0744).

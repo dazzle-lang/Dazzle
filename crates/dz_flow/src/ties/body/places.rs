@@ -149,10 +149,13 @@ impl Analysis<'_> {
         };
         let sym = &sym;
         let field_ty = self.table.field_types(*sym, args, std::slice::from_ref(field)).remove(0);
+        // A member the tag of a C type says is there is a payload: the tag may change (D-0237).
+        let member = self.table.tag_vouches_for(*sym, &field.name);
         let places = self
             .targets(base, &value)
             .iter()
             .map(|o| {
+                let o = if member { o.payload() } else { o.clone() };
                 o.field(Step::Field(crate::ties::canonical_field(self.table, *sym, &field.name)))
             })
             .collect::<Vec<_>>();

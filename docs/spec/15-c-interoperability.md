@@ -82,7 +82,8 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   build makes. A library's target section takes `sources`, `include_dirs`, `defines`,
   `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`, and
   what a recipe vouches for (below): `keeps`, `thread_safe`, `frees`, `spans`,
-  `same_thread`, `static_text`, `owns`, `send` and `rename`. Lists add to the base table's.
+  `same_thread`, `static_text`, `owns`, `send`, `tags` and `rename`. Lists add to the base
+  table's, and an entry of `tags` replaces the base table's for the same tag.
   `thread_safe = true` or `false` replaces what the base table says.
 - **A system library belongs in a target section**, never in the base table: `opengl32`
   exists only on Windows, and naming it at the top makes a recipe that cannot link anywhere
@@ -321,6 +322,17 @@ not declare is an error.
   value, whichever it is, and not that two may at once: the type is no more `Share` for it. The
   functions called there are `thread_safe`'s to vouch for. An entry names a struct, a union or
   a handle, or a typedef of one; anything else is an error. (D-0236)
+- **`tags`** says which member of a C union is there, by the value of its tag, so that a
+  `switch` reads it with no `unsafe` (§15.2). An entry is a type and the field that is its
+  tag, `"SDL_Event.type"`, or a path to one inside it, `"Msg.head.kind"`, with each member and
+  the values that say it is there: a constant of the header's, an enumerator or a macro, by
+  the name Dazzle gives it, an integer, or a list of them. A member inside another, as in a
+  struct whose union has a name, is written by its path, `"u.circle"`, and its last name is
+  its `case`'s. A member no value is given is not named, and no `case` reads it. The type and
+  the members are held to the header; a tag must be an integer or an enum, each value one it
+  can hold, and no value may be given to two members. What the recipe says of them the
+  library must keep to: a value given the wrong member has a `switch` read bytes that are
+  something else. (D-0237)
 - **`rename`** gives a name of the header's another in Dazzle, `rename = { match = "match_",
   "Style.in" = "in_" }`, where the header's is a word Dazzle keeps (§2.7), which no Dazzle
   source can write, or one a program would rather not. An entry names a function, a type, a
@@ -344,6 +356,9 @@ spans        = ["fill_n(out, n)"]         # void fill_n(int* out, size_t n, int 
 same_thread  = ["people_desc.on_tick"]    # people_run calls it before it returns
 static_text  = ["people_version"]         # const char* people_version(void);
 send         = ["Person"]                 # a Person may go to another thread
+tags         = {                          # which member of a Change its `kind` means
+    "Change.kind" = { age = "CHANGE_AGE", name = ["CHANGE_NAME", "CHANGE_NICK"] },
+}
 ```
 
 ```dz
@@ -573,7 +588,8 @@ A C `union` is a type whose members are the same memory, as in C. It is not a Da
 
 - A literal sets one member; setting more is `DZ0705`, since all but the last would be
   overwritten.
-- Any member may be written, and a number member read, since every bit pattern is a number.
+- Any member may be written, and a number member read, since every bit pattern is a number,
+  but for what a tag vouches for (below).
 - **Reading a member whose type has bit patterns that are no value is `unsafe`**
   (`DZ0528`): a `bool`, an enum, any pointer, `^cstr`, a function, or a struct or array
   holding one. Nothing records which member was written last, and a `bool` holding 2, or a
@@ -581,6 +597,44 @@ A C `union` is a type whose members are the same memory, as in C. It is not a Da
   the member holds one.
 - A number inside such a struct member, `ev.key.code`, is safe to read, since only it is
   read.
+- The members of an anonymous `union { … };` in a C struct are the struct's own, and share
+  their bytes: each is read as a union's member is.
+
+**One with a tag is read by `switch`**, as a Dazzle union is (§10.3), where its recipe names the
+tag, `tags` (§15.1): a union whose first member is the tag, as SDL's events are, a struct with a
+tag beside an anonymous union, or one beside a union with a name. (D-0237)
+
+```dz
+// tags = { "SDL_Event.type" = { key    = ["SDL_EVENT_KEY_DOWN", "SDL_EVENT_KEY_UP"],
+//                               motion = "SDL_EVENT_MOUSE_MOTION" } }
+let mut ev = sdl::SDL_Event{}
+while sdl::SDL_PollEvent(&mut ev) {
+    switch ev {
+        case key(&k)   { press(k.scancode, k.down) }    // a `bool`, with no `unsafe`
+        case motion(m) { look(m.xrel, m.yrel) }         // a copy
+        case other(t)  { ignored(t) }                   // `t` is the tag
+    }
+}
+```
+
+- **It is C's type still**: the same bytes, passed to C and back, kept in a list or a struct as
+  any other. A `case` refers to the member where it is, or copies it, and converts nothing.
+- **`case other(t)` is every value the recipe gives no member**, which C may add to at any
+  time, and `t` is the tag, a number: an enum's as the integer it is held in, since it may be
+  none of the enum's names. A `switch` with no `default` names every member and `other`.
+- **Writing the tag, or what shares its bytes or its members', is `unsafe`** (`DZ0528`), in a
+  literal too, since the two go together: after `ev.type = SDL_EVENT_KEY_DOWN` a `switch`
+  reads a `key` nothing wrote. Assigning a whole value is safe, and so is C's writing one, `&mut
+  ev`. `case real(&mut r)` writes the member its tag says is there, so it is safe where the tag
+  is beside the union, and `unsafe` where the tag is among the member's own bytes, as in SDL's.
+  Where every member the recipe names is made of numbers alone, any bits are one, and nothing
+  asks for `unsafe`.
+- **A reference to a member ends when the whole is written**, as one to a union's payload does
+  (§6.7): `k`, above, is not used after a call given `&mut ev`. So a function that writes one
+  behind a `&mut` says `kills`.
+- The `switch`'s subject is a place with a name, `ev`, `self.last`, `events[i]` or `p^`, since
+  its arms refer into it. What a call returns is given a `let` first.
+- Outside a `switch` its members are read as any C union's are.
 
 ### Function pointers
 

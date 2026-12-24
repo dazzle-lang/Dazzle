@@ -1,0 +1,18 @@
+key 65 true
+motion 1.5 -2
+key 66 false
+other 32775
+4 seen, code -1
+other 0
+a key, 7
+no key
+a key, 8
+8 up
+key 9 true
+10
+0.5 5
+12
+1
+-100
+12 12
+12 12

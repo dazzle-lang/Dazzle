@@ -1586,3 +1586,170 @@ fn a_recipes_send_reaches_its_own_types_alone() {
     assert!(!there.contains("error["), "{there}");
     refused(said("host", web, "", "", "Send", false), "DZ0531", "`Stream`");
 }
+
+/// The headers a recipe's `tags` is read against: a union whose first member is its tag, a struct
+/// with a tag beside an anonymous union, and one of numbers alone.
+const TAGGED_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
+    typedef enum EventKind { EV_KEY = 768, EV_KEY_UP, EV_MOVE = 1024 } EventKind;\n\
+    #define EV_BIG 5000000000\n\
+    typedef struct KeyEvent { uint32_t type; bool down; int32_t code; } KeyEvent;\n\
+    typedef struct MoveEvent { uint32_t type; float x; } MoveEvent;\n\
+    typedef union Event { uint32_t type; KeyEvent key; MoveEvent drag; uint8_t pad[64]; } Event;\n\
+    bool poll(Event *e);\nEvent make(int32_t code);\nint32_t code_of(const Event *e);\n\
+    typedef enum ValueKind { VALUE_INT = 1, VALUE_FLAG } ValueKind;\n\
+    typedef struct Value { int32_t id; ValueKind kind; union { int32_t whole; bool flag; }; \
+    int32_t other; unsigned bits : 3; } Value;\n\
+    typedef struct Nums { int16_t tag; union { struct { float r; } a; struct { float r; } b; \
+    int32_t n; } u; } Nums;\n";
+
+/// `dz check` of a program using `TAGGED_H` with the recipe's `keys`; what it printed.
+fn tagged_check(test: &str, keys: &str, program: &str) -> String {
+    let dir = scratch(
+        &format!("dz_import_tags_{test}"),
+        &format!(
+            "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = \
+             true }}\napi = {{ cpp = \"api\" }}\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = \
+             [\"api.h\"]\nkeeps = []\nthread_safe = true\n{keys}\n"
+        ),
+        program,
+    );
+    std::fs::write(dir.join("api.h"), TAGGED_H).unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    String::from_utf8_lossy(&out.stderr).to_string()
+}
+
+const TAGS: &str = "tags = { \"Event.type\" = { key = [\"EV_KEY\", \"EV_KEY_UP\"], drag = \
+    \"EventKind::EV_MOVE\" }, \"Value.kind\" = { whole = \"VALUE_INT\", flag = 2 }, \"Nums.tag\" = \
+    { \"u.a\" = -1, \"u.b\" = [1, 2] } }";
+
+/// A C type its recipe gives a tag is read in a `switch`, which the tag decides, and what would
+/// leave the two apart is written in `unsafe` (spec §15.2, D-0237).
+#[test]
+fn a_tagged_c_union_is_switched_on_by_its_tag() {
+    let said = |test: &str, body: &str| {
+        let program = format!(
+            "struct Held {{\n    pub ev: api::Event\n}}\n\nfn \
+             bump(_n: &mut i32) {{\n}}\n\nfn f(ev: &mut api::Event, v: &mut api::Value, n: &mut \
+             api::Nums, h: &mut Held) kills ev, v, h.ev {{\n{body}\n}}\n\nfn main() {{\n    let mut \
+             ev = api::Event{{}}\n    let mut v = api::Value{{}}\n    let mut n = api::Nums{{}}\n    \
+             let mut h = Held{{}}\n    f(&mut ev, &mut v, &mut n, &mut h)\n}}\n"
+        );
+        tagged_check(&format!("use_{test}"), TAGS, &program)
+    };
+    let first = said("whole", "    switch ev {\n        case key(&k) { println!(\"{}\", k.down) }\n        case drag(m) { println!(\"{}\", m.x) }\n        case other(t) { println!(\"{}\", t) }\n    }");
+    if first.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(!first.contains("error["), "{first}");
+    // What needs no `unsafe`: a `default`, a member of a struct whose tag is beside it written in
+    // its own arm, numbers alone in any way, a whole value, and C's own writes.
+    for (test, body) in [
+        ("default", "    switch ev {\n        case drag(_) {}\n        default {}\n    }"),
+        ("beside", "    switch v {\n        case flag(&mut b) { b = !b }\n        default {}\n    }"),
+        ("numbers", "    n.tag = 1\n    n.u.a.r = 2.0\n    println!(\"{}\", n.u.b.r)"),
+        ("numbers_mut", "    switch n {\n        case a(&mut a) { a.r = 1.0 }\n        default {}\n    }"),
+        ("literal", "    n = api::Nums{ tag: 2 }"),
+        ("assigned", "    ev = api::make(3)\n    h.ev = ev"),
+        ("polled", "    while api::poll(&mut ev) {}"),
+        ("elsewhere", "    v.id = 4\n    v.other = 5"),
+        ("in_unsafe", "    unsafe {\n        ev.type = 768\n        ev.key.down = true\n    }"),
+        ("read_number", "    println!(\"{} {}\", ev.type, ev.key.code)"),
+        (
+            "again",
+            "    switch ev {\n        case key(&k) {\n            println!(\"{}\", k.code)\n            \
+             ev = api::make(3)\n        }\n        default {}\n    }",
+        ),
+    ] {
+        let ok = said(test, body);
+        assert!(!ok.contains("error["), "{test}: {ok}");
+    }
+    let stale = |change: &str| {
+        format!(
+            "    switch ev {{\n        case key(&k) {{\n            {change}\n            \
+             println!(\"{{}}\", k.down)\n        }}\n        default {{}}\n    }}"
+        )
+    };
+    let rest = "default {}";
+    for (test, body, code, what) in [
+        ("missing", "    switch ev {\n        case key(_) {}\n    }".to_owned(), "DZ0513", "`drag`, `other`"),
+        ("unknown", format!("    switch ev {{\n        case kee(_) {{}}\n        {rest}\n    }}"), "DZ0505", "`kee`"),
+        ("number", format!("    switch ev {{\n        case 768 {{}}\n        {rest}\n    }}"), "DZ0547", "names one of its members"),
+        ("twice", format!("    switch ev {{\n        case key {{}}\n        case key {{}}\n        {rest}\n    }}"), "DZ0548", "`key`"),
+        ("useless", format!("    switch ev {{\n        case key, drag, other {{}}\n        {rest}\n    }}"), "DZ0548", "never runs"),
+        ("both", format!("    switch ev {{\n        case key, drag(m) {{ println!(\"{{}}\", m.x) }}\n        {rest}\n    }}"), "DZ0547", "`m`"),
+        ("tag_ref", format!("    switch ev {{\n        case other(&t) {{ println!(\"{{}}\", t) }}\n        {rest}\n    }}"), "DZ0547", "the tag"),
+        ("made", format!("    switch api::make(1) {{\n        case key(k) {{ println!(\"{{}}\", k.code) }}\n        {rest}\n    }}"), "DZ0501", "a place with a name"),
+        ("write", "    ev.key.down = true".into(), "DZ0528", "writing `key`"),
+        ("write_tag", "    ev.type = 768".into(), "DZ0528", "writing `type`"),
+        ("write_more", "    ev.type += 1".into(), "DZ0528", "writing `type`"),
+        ("write_byte", "    ev.pad[4] = 7".into(), "DZ0528", "writing `pad`"),
+        ("write_loop", "    for &mut b in ev.pad {\n        b = 1\n    }".into(), "DZ0507", "`&mut`"),
+        ("write_ref", "    bump(&mut ev.key.code)".into(), "DZ0528", "writing `key`"),
+        ("write_held", "    h.ev.key.code = 4".into(), "DZ0528", "writing `key`"),
+        ("write_kind", "    v.kind = .VALUE_FLAG".into(), "DZ0528", "writing `kind`"),
+        ("write_anonymous", "    v.whole = 9".into(), "DZ0528", "writing `whole`"),
+        ("literal_tag", "    ev = api::Event{ type: 768 }".into(), "DZ0528", "writing `type`"),
+        ("literal_member", "    v = api::Value{ id: 1, whole: 9 }".into(), "DZ0528", "writing `whole`"),
+        ("in_arm", format!("    switch ev {{\n        case key(&mut k) {{ k.code = 1 }}\n        {rest}\n    }}"), "DZ0528", "`key`"),
+        // A member of an anonymous union shares its bytes as a union's does.
+        ("read_anonymous", "    println!(\"{}\", v.flag)".into(), "DZ0528", "`flag`"),
+        ("polled_after", stale("api::poll(&mut ev)"), "DZ0413", "`ev.key`"),
+        ("assigned_after", stale("ev = api::make(2)"), "DZ0413", "`ev.key`"),
+    ] {
+        let said = said(test, &body);
+        assert_eq!(said.matches("error[").count(), 1, "{test}: {said}");
+        assert!(said.contains(&format!("error[{code}]")) && said.contains(what), "{test}: {said}");
+    }
+}
+
+/// Each name and value of a recipe's `tags` is held to the header (spec §15.1, D-0237).
+#[test]
+fn a_recipes_tags_are_checked_against_the_header() {
+    let program = "fn main() {\n    let ev = api::Event{}\n    println!(\"{}\", ev.type)\n}\n";
+    let first = tagged_check("keys_ok", TAGS, program);
+    if first.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert!(!first.contains("error["), "{first}");
+    for (test, entry, what) in [
+        ("type", "\"Evnt.type\" = { key = 768 }", "no struct or union"),
+        ("alone", "\"Event\" = { key = 768 }", "no integer or enum"),
+        ("tag", "\"Event.kind\" = { key = 768 }", "no integer or enum"),
+        ("float", "\"MoveEvent.x\" = { type = 1 }", "no integer or enum"),
+        ("member", "\"Event.type\" = { kye = 768 }", "no member `kye`"),
+        ("itself", "\"Event.type\" = { type = 768 }", "the tag itself"),
+        ("other", "\"Value.kind\" = { other = 1 }", "called `other`"),
+        ("bits", "\"Value.kind\" = { bits = 1 }", "bit-field"),
+        ("same", "\"Nums.tag\" = { \"u.a\" = { x = 1 } }", "a constant of the header's"),
+        (
+            "named",
+            "\"Event.type\" = { key = 1, \"key.code\" = 2, \"drag.type\" = 3, \"key.type\" = 4 }",
+            "two members are called `type`",
+        ),
+        ("value", "\"Event.type\" = { key = \"EV_KYE\" }", "no constant `EV_KYE`"),
+        ("fits", "\"Event.type\" = { key = \"EV_BIG\" }", "never is"),
+        ("negative", "\"Event.type\" = { key = -1 }", "never is"),
+        (
+            "again",
+            "\"Event.type\" = { key = 768, drag = [1024, \"EV_KEY\"] }",
+            "given to a member already",
+        ),
+        ("none", "\"Event.type\" = { key = [] }", "at least one value"),
+        ("table", "\"Event.type\" = \"key\"", "a table of members"),
+    ] {
+        let said = tagged_check(&format!("keys_{test}"), &format!("tags = {{ {entry} }}"), program);
+        assert_eq!(said.matches("error[").count(), 1, "{test}: {said}");
+        assert!(said.contains("error[DZ0004]") && said.contains(what), "{test}: {said}");
+    }
+    // One target's entry stands in place of the library's for the same tag.
+    let web = "tags = { \"Event.type\" = { key = 1 } }\n\n[cpp.libs.api.target.windows]\ntags = { \
+               \"Event.type\" = { key = 768, drag = 1024 } }\n\n[cpp.libs.api.target.linux]\ntags = { \
+               \"Event.type\" = { key = 768, drag = 1024 } }\n\n[cpp.libs.api.target.macos]\ntags = { \
+               \"Event.type\" = { key = 768, drag = 1024 } }";
+    let uses =
+        "fn main() {\n    let ev = api::make(1)\n    switch ev {\n        case key(_) {}\n        \
+                case drag(_) {}\n        case other(_) {}\n    }\n}\n";
+    let there = tagged_check("keys_target", web, uses);
+    assert!(!there.contains("error["), "{there}");
+}

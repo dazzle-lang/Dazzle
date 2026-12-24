@@ -52,6 +52,16 @@ impl Body<'_, '_> {
         if wanted {
             self.pending_nones.push(Vec::new());
         }
+        if !self.cx.table.foreign_tags.is_empty() {
+            let ty = self.expr_quiet(&s.subject);
+            let tagged = ty
+                .peeled()
+                .named()
+                .and_then(|s| self.cx.table.foreign_tags.get(&s).map(|t| (s, t.clone())));
+            if let Some((sym, tagged)) = tagged {
+                return self.tagged_switch(s, e, expected, wanted, &ty, sym, &tagged);
+            }
+        }
         let subject = self.expr(&s.subject, None);
         let peeled = subject.ty.peeled().clone();
         // A combination of flags matches no arm (D-0175).
@@ -252,17 +262,7 @@ impl Body<'_, '_> {
 
         let mut default = None;
         if let Some(d) = &s.default {
-            for again in &s.again {
-                self.cx.diags.push(
-                    Diagnostic::error(codes::DUPLICATE_CASE, "this `switch` has a `default` already")
-                        .at(self.cx.file, again.at, "a second `default`")
-                        .with_secondary(self.cx.file, d.at, "the first is here")
-                        .with_help(
-                            "a `default` runs for whatever no `case` matched, so there is one: put \
-                             what both do in it, or give one of them the `case` it is for (spec §10.3)",
-                        ),
-                );
-            }
+            self.no_second_default(s, d);
             let c = self.block_valued(&d.body, expected, wanted);
             default = Some(c.id);
             result = Some(match result {
@@ -349,6 +349,20 @@ impl Body<'_, '_> {
         let kind = hir::ExprKind::Switch { subject: subject.id, arms: hir_arms, default };
         let c = self.mk(e, ty, kind);
         self.settle_pending_nones(wanted, c, e.span)
+    }
+
+    pub(super) fn no_second_default(&mut self, s: &SwitchExpr, first: &SwitchDefault) {
+        for again in &s.again {
+            self.cx.diags.push(
+                Diagnostic::error(codes::DUPLICATE_CASE, "this `switch` has a `default` already")
+                    .at(self.cx.file, again.at, "a second `default`")
+                    .with_secondary(self.cx.file, first.at, "the first is here")
+                    .with_help(
+                        "a `default` runs for whatever no `case` matched, so there is one: put \
+                         what both do in it, or give one of them the `case` it is for (spec §10.3)",
+                    ),
+            );
+        }
     }
 
     /// `else { none }`: the block's value waits for its type with the `none` that ends it.
@@ -548,7 +562,7 @@ impl Body<'_, '_> {
     /// The type of a `case` payload binding, which follows the `for` rules exactly (spec
     /// §10.3, 18.43): `case Circle(c)` is a copy that cannot be changed, `&c` a read-only
     /// reference, and `&mut c` a writable one — which needs the union itself to be writable.
-    fn case_binding_type(
+    pub(super) fn case_binding_type(
         &mut self,
         pat: &VariantPat,
         payload: Ty,
@@ -659,7 +673,7 @@ impl Body<'_, '_> {
 
     /// `case A` twice in one `switch`, or by another name of its value. The second arm could
     /// never run.
-    fn note_duplicate_variant(
+    pub(super) fn note_duplicate_variant(
         &mut self,
         covered: &[String],
         aliased: &[(String, String)],

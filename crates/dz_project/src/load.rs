@@ -98,6 +98,7 @@ impl<'a> Loader<'a> {
                     spans: Vec::new(),
                     same_thread: Vec::new(),
                     send: Vec::new(),
+                    tags: Vec::new(),
                     static_text: Vec::new(),
                     owns: Vec::new(),
                     rename: Vec::new(),

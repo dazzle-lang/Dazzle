@@ -807,7 +807,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 - **Writing a place kills what the old value owned, and its payload.** Assigning over a value
   ends every view into memory it owned, a `String`'s text or a `List`'s array. For a tagged
   union or an optional, it also ends every reference into its payload, since the variant may
-  change. A plain value is overwritten where it is, so a reference into it stays valid, as it
+  change, and so for a C union with a tag and its members (§15.2). A plain value is overwritten where it is, so a reference into it stays valid, as it
   does after `p.x += 1`:
 
   ```dz

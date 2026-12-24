@@ -162,6 +162,9 @@ pub struct FieldSig {
     /// An imported `const` member: a literal sets it, and nothing writes it after (spec
     /// §15.2, T-0384).
     pub read_only: bool,
+    /// A member of an anonymous `union` inside an imported C struct: it shares its bytes with
+    /// the others, as a member of a C union does (spec §15.2, D-0237).
+    pub in_union: bool,
     /// The tie that stands for this whole field, without the `@`: `items` for `m_data`
     /// after `tie @items = m_data` (spec §6.7). Fields under one tie are one span of
     /// validity. A tie whose paths go further into a field leaves this `None`; those are
@@ -585,6 +588,9 @@ pub struct TypeTable {
     /// The imported types a recipe's `send` names, which may be given to another thread (spec
     /// §15.1, §22.2, D-0236).
     pub foreign_send: HashSet<SymbolId>,
+    /// The imported types a recipe's `tags` names, which a `switch` reads by their tag (spec
+    /// §15.2, D-0237).
+    pub foreign_tags: HashMap<SymbolId, dz_project::Tagged>,
     /// Imported variadic functions of `printf`'s kind, whose last argument is a text the call
     /// passes after a `"%s"` format (spec §15.2, T-0008).
     pub printf_fns: HashSet<SymbolId>,
@@ -823,6 +829,7 @@ impl TypeTable {
                     f.bitfield
                         || s.packed
                         || f.read_only
+                        || f.in_union
                         || (f.foreign && matches!(f.ty, Ty::Array { .. }))
                 });
                 if s.opaque || s.cpp_owned {
@@ -1450,7 +1457,7 @@ impl TypeTable {
                     Step::Endless => return true,
                 }
                 let answer = match self.get(*sym) {
-                    Some(ItemSig::Struct(s)) if s.is_union => false,
+                    Some(ItemSig::Struct(s)) if s.is_union => self.tag_members(*sym, stack),
                     Some(ItemSig::Struct(s)) => self
                         .field_types(*sym, args, &s.fields)
                         .iter()
@@ -1462,6 +1469,83 @@ impl TypeTable {
             }
             _ => true,
         }
+    }
+
+    /// Whether a `switch` on the C type `sym` reads a member some bits are no value of, which
+    /// is what its tag vouches for (spec §15.2, D-0237).
+    fn tag_members(&self, sym: SymbolId, stack: &mut Walk) -> bool {
+        let Some(tagged) = self.foreign_tags.get(&sym) else { return false };
+        tagged
+            .members
+            .iter()
+            .any(|m| self.member_type(sym, &m.path).is_some_and(|t| self.invalid_values(&t, stack)))
+    }
+
+    /// Whether `sym` is a C type a `switch` reads by its tag, some member of which some bits are
+    /// no value of: writing over one ends the views of its members, as a union's variant may
+    /// change (spec §6.7, D-0237).
+    pub fn tag_guards(&self, sym: SymbolId) -> bool {
+        self.tag_members(sym, &mut Walk::default())
+    }
+
+    /// Whether a `ty` is, or holds, a C type with a tag.
+    pub fn holds_tag(&self, ty: &Ty) -> bool {
+        self.holds_tag_within(ty, 0)
+    }
+
+    fn holds_tag_within(&self, ty: &Ty, depth: usize) -> bool {
+        if self.foreign_tags.is_empty() || depth > 16 {
+            return !self.foreign_tags.is_empty();
+        }
+        match ty {
+            Ty::Array { elem, .. } => self.holds_tag_within(elem, depth + 1),
+            Ty::Named { sym, args } => {
+                self.foreign_tags.contains_key(sym)
+                    || self.struct_sig(*sym).is_some_and(|s| {
+                        self.field_types(*sym, args, &s.fields)
+                            .iter()
+                            .any(|t| self.holds_tag_within(t, depth + 1))
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    /// The type of what `path` leads to from an imported struct or union, by its fields.
+    pub fn member_type(&self, sym: SymbolId, path: &[String]) -> Option<Ty> {
+        let (first, rest) = path.split_first()?;
+        let field = self.struct_sig(sym)?.fields.iter().find(|f| f.name == *first)?;
+        match rest {
+            [] => Some(field.ty.clone()),
+            _ => self.member_type(field.ty.named()?, rest),
+        }
+    }
+
+    /// Whether writing the field `name` of the imported type `sym` may leave its tag saying a
+    /// member is there that is not: the tag, or a member that shares its bytes. Not where every
+    /// member the recipe names is a number, or made of them, since any bits are one (spec §15.2,
+    /// D-0237).
+    pub fn tag_vouches_for(&self, sym: SymbolId, name: &str) -> bool {
+        let (Some(tagged), Some(sig)) = (self.foreign_tags.get(&sym), self.struct_sig(sym)) else {
+            return false;
+        };
+        let part = sig.is_union
+            || sig.fields.iter().any(|f| f.name == name && f.in_union)
+            || tagged.tag.first().is_some_and(|t| t == name)
+            || tagged.members.iter().any(|m| m.path.first().is_some_and(|p| p == name));
+        part && self.tag_members(sym, &mut Walk::default())
+    }
+
+    /// Whether the tag of the imported type `sym` is among the bytes of its members, as SDL's
+    /// is, so that writing a member may change it.
+    pub fn tag_inside(&self, sym: SymbolId) -> bool {
+        let (Some(tagged), Some(sig)) = (self.foreign_tags.get(&sym), self.struct_sig(sym)) else {
+            return false;
+        };
+        let first = tagged.tag.first();
+        sig.is_union
+            || sig.fields.iter().any(|f| Some(&f.name) == first && f.in_union)
+            || tagged.members.iter().any(|m| m.path.first() == first)
     }
 
     /// Whether some part of `ty` is copied by code, an `impl Clone`'s, or may be: a type
@@ -2030,6 +2114,7 @@ impl<'a> Ctx<'a> {
                 kept: Default::default(),
                 foreign_ints: HashMap::new(),
                 foreign_send: HashSet::new(),
+                foreign_tags: HashMap::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),
                 param_bounds: HashMap::new(),
@@ -2285,6 +2370,11 @@ impl Ctx<'_> {
                 let cpp = f.header.type_named(name);
                 self.table.foreign_send.extend(cpp.and_then(|c| self.res.foreign(module.id, c)));
             }
+            for tagged in &f.trust.tags {
+                if let Some(sym) = self.res.foreign(module.id, &tagged.cpp) {
+                    self.table.foreign_tags.entry(sym).or_insert_with(|| tagged.clone());
+                }
+            }
             for (index, d) in f.header.decls.iter().enumerate() {
                 let Some(sym) = self.res.foreign_decl.get(&(module.id, index)).copied() else {
                     continue;
@@ -2416,6 +2506,7 @@ impl Ctx<'_> {
                                     bitfield: x.bitfield,
                                     bit_width: x.width,
                                     read_only: x.read_only,
+                                    in_union: x.in_union,
                                     declared_in: None,
                                     tie: None,
                                     c_cast: x.c_cast.clone(),

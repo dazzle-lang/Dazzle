@@ -136,6 +136,17 @@ impl Body<'_, '_> {
                  (spec §15.2)",
             );
         }
+        for (i, f) in fields.iter().enumerate() {
+            let name = f.name.as_ref().map_or_else(
+                || instantiated.get(i).map(|x| x.name.clone()),
+                |n| Some(n.name.clone()),
+            );
+            if let Some(name) = name.filter(|n| self.cx.table.tag_vouches_for(sym, n)) {
+                let at = f.name.as_ref().map_or(f.value.span, |n| n.span);
+                let help = super::places::tagged_write_help(&owner);
+                self.require_unsafe_because(at, &format!("writing `{name}`"), help);
+            }
+        }
         let values = self.field_values(&instantiated, Some(sym), &owner, fields, span);
         for f in fields {
             let Some(name) = &f.name else { continue };

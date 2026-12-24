@@ -260,32 +260,7 @@ impl Gen<'_> {
     pub fn foreign_c_name(&self, sym: SymbolId) -> Option<String> {
         let symbol = self.res.symbol(sym);
         let foreign = self.ws.module(symbol.module).foreign.as_ref()?;
-        let cpp = self.res.cpp_path(sym)?;
-        let name = cpp.strip_prefix("::")?;
-        if name.contains("::") || name.contains('(') || name.contains('<') {
-            return None;
-        }
-        let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp)?;
-        let dz_cppimport::DeclKind::Struct { is_union, methods, opaque, .. } = &decl.kind else {
-            return None;
-        };
-        // A C++ header is not C's to include: what it defines is laid out by the C output
-        // itself (`wrap.rs`), and only a handle keeps the tag C knows it by.
-        if !methods.is_empty() || (foreign.header.cpp && !*opaque) {
-            return None;
-        }
-        // What a `va_list` parameter decays to on x86-64, `^mut __va_list_tag`: GCC's record
-        // is built in and has no tag at file scope, so `struct __va_list_tag` there declares
-        // another, and a warning says so. The type is named through `va_list`, which the
-        // header saying it has included <stdarg.h> for. (MSVC's `va_list` is a `char*`.)
-        if name == "__va_list_tag" {
-            return Some("__typeof__((*(va_list*)0)[0])".to_owned());
-        }
-        if foreign.header.typedef_named.iter().any(|n| n == name) {
-            Some(name.to_owned())
-        } else {
-            Some(format!("{} {name}", if *is_union { "union" } else { "struct" }))
-        }
+        c_struct_name(&foreign.header, self.res.cpp_path(sym)?)
     }
 
     /// An enum an imported C header declares, as C names it: `enum Mode`, or `SDL_BlendMode`
@@ -754,5 +729,49 @@ pub fn field_name(f: &dz_check::FieldSig) -> String {
         names::foreign_field(f.header_name())
     } else {
         names::field(&f.name)
+    }
+}
+
+/// What C calls the struct or union `cpp` of `header`, a C one's: `struct Thing`, or `Vector2`
+/// where a typedef names one with no name of its own. One that has none, a field's `struct { …
+/// } playback;`, is the type of the field: C has no other word for it, and a struct of the
+/// output's own, laid out the same, is another type.
+pub(crate) fn c_struct_name(header: &dz_cppimport::Header, cpp: &str) -> Option<String> {
+    if let Some(field) = cpp.strip_prefix("decltype(").and_then(|c| c.strip_suffix(')')) {
+        if header.cpp {
+            return None;
+        }
+        let (owner, field) = field.rsplit_once("::")?;
+        let owner = c_struct_name(header, owner)?;
+        // A field of one of these is reached from the struct with a name.
+        return Some(match owner.strip_suffix(')') {
+            Some(outer) => format!("{outer}.{field})"),
+            None => format!("__typeof__((({owner}*)0)->{field})"),
+        });
+    }
+    let name = cpp.strip_prefix("::")?;
+    if name.contains("::") || name.contains('(') || name.contains('<') {
+        return None;
+    }
+    let decl = header.decls.iter().find(|d| d.cpp == cpp)?;
+    let dz_cppimport::DeclKind::Struct { is_union, methods, opaque, .. } = &decl.kind else {
+        return None;
+    };
+    // A C++ header is not C's to include: what it defines is laid out by the C output
+    // itself (`wrap.rs`), and only a handle keeps the tag C knows it by.
+    if !methods.is_empty() || (header.cpp && !*opaque) {
+        return None;
+    }
+    // What a `va_list` parameter decays to on x86-64, `^mut __va_list_tag`: GCC's record
+    // is built in and has no tag at file scope, so `struct __va_list_tag` there declares
+    // another, and a warning says so. The type is named through `va_list`, which the
+    // header saying it has included <stdarg.h> for. (MSVC's `va_list` is a `char*`.)
+    if name == "__va_list_tag" {
+        return Some("__typeof__((*(va_list*)0)[0])".to_owned());
+    }
+    if header.typedef_named.iter().any(|n| n == name) {
+        Some(name.to_owned())
+    } else {
+        Some(format!("{} {name}", if *is_union { "union" } else { "struct" }))
     }
 }

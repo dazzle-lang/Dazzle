@@ -46,6 +46,7 @@ mod paths;
 mod patterns;
 mod places;
 mod stmts;
+mod tagged;
 mod trait_calls;
 
 use self::args::{paired_args, renamed_positional};

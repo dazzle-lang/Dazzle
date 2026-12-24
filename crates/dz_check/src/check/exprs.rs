@@ -777,19 +777,34 @@ impl Body<'_, '_> {
                 if !written
                     && !reached
                     && self.cx.table.has_invalid_values(&ty)
-                    && self.in_c_union(base, &b.ty)
+                    && self.in_c_union(base, &b.ty, &name.name)
                 {
                     let n = self.cx.name_of(&ty);
-                    self.require_unsafe_because(
-                        e.span,
-                        &format!("reading `{}`, a `{n}` in a C union,", name.name),
-                        format!(
+                    // One with a tag is read by it (D-0237).
+                    let tagged = b.ty.peeled().named().is_some_and(|s| {
+                        self.cx.table.foreign_tags.get(&s).is_some_and(|t| {
+                            t.members.iter().any(|m| m.path == [name.name.as_str()])
+                        })
+                    });
+                    let help = match tagged {
+                        true => format!(
+                            "a `{n}` has bit patterns that are no value, and the tag says whether \
+                             one is there: read it in a `switch` on the whole, `case {0}(m) {{ … }}`, \
+                             or in `unsafe {{ … }}` where the program knows `{0}` is (spec §15.2)",
+                            name.name
+                        ),
+                        false => format!(
                             "a `{n}` has bit patterns that are no value, and nothing records \
                              which member was written last. Wrap the read in `unsafe {{ … }}` \
                              where the program knows `{}` holds one; a number member is safe \
                              to read (spec §15.2)",
                             name.name
                         ),
+                    };
+                    self.require_unsafe_because(
+                        e.span,
+                        &format!("reading `{}`, a `{n}` in a C union,", name.name),
+                        help,
                     );
                 }
                 // A view's `&mut` field reached through a `&` reads as `&` (spec §5.2).

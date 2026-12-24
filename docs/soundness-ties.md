@@ -27,7 +27,8 @@ the promise ends:
   `spans` and `keeps` (§15.1), and an `extern fn` result's elided `in`, which is anywhere in
   its one view input. A call with no clause to read kills everything reachable through its
   `&mut` and `^mut` arguments, which is sound only if C does not keep what it was given.
-  Keeping it is what `keeps` must say.
+  Keeping it is what `keeps` must say. `tags` is believed too: a member it gives a value of the
+  tag is there when the tag has it, and a write of either is `unsafe` (§15.2, D-0237).
 - **A3. Moves are checked** (§6.4): no use after a move, no double drop. That is a check of
   its own; this argument rests on it.
 - **A4. Placement keeps a region for as long as anything placed in it lives** (§14.6).

@@ -770,7 +770,11 @@ impl<'a> Gen<'a> {
             Ty::Array { elem, .. } => self.default_is_zero(elem),
             Ty::Tuple(parts) => parts.iter().all(|p| self.default_is_zero(p)),
             Ty::Named { sym, args } => match self.table.get(*sym) {
-                Some(ItemSig::Struct(_)) => self.foreign_c_name(*sym).is_some(),
+                // C's `{ 0 }` for one with a tag may leave the bytes past a union's first
+                // member as they were (D-0237).
+                Some(ItemSig::Struct(_)) => {
+                    self.foreign_c_name(*sym).is_some() && !self.table.holds_tag(t)
+                }
                 Some(ItemSig::Union { variants, .. }) => variants.first().is_none_or(|v| {
                     v.carries.is_none()
                         && !v.fields.iter().any(|f| f.has_default)

@@ -282,6 +282,44 @@ impl Header {
         })
     }
 
+    /// The field `path` leads to from the struct or union `cpp`, through the structs and unions
+    /// it holds by value: `["common", "type"]`.
+    pub fn member(&self, cpp: &str, path: &[String]) -> Option<&Field> {
+        let (first, rest) = path.split_first()?;
+        let DeclKind::Struct { fields, .. } = &self.decl_by_cpp(cpp)?.kind else { return None };
+        let field = fields.iter().find(|f| f.name == *first)?;
+        match &field.ty {
+            _ if rest.is_empty() => Some(field),
+            CType::Named(inner) => self.member(inner, rest),
+            _ => None,
+        }
+    }
+
+    /// The integer a `case` compares a tag of this type with: a number's own, or an enum's.
+    pub fn tag_type(&self, ty: &CType) -> Option<CInt> {
+        match ty {
+            CType::Int(i) => Some(*i),
+            CType::Named(cpp) => match &self.decl_by_cpp(cpp)?.kind {
+                DeclKind::Enum { backing, .. } => Some(*backing),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The value of the constant Dazzle code names `name`: an enumerator, an integer macro or a
+    /// `const` of the header's.
+    pub fn constant(&self, name: &str) -> Option<i128> {
+        self.decls.iter().find_map(|d| match &d.kind {
+            DeclKind::Const { value: ConstValue::Int(v), .. } if d.qualified() == name => Some(*v),
+            DeclKind::Enum { variants, .. } => {
+                let v = name.strip_prefix(&d.qualified())?.strip_prefix("::")?;
+                variants.iter().find(|x| x.name == v).map(|x| x.value)
+            }
+            _ => None,
+        })
+    }
+
     /// `param`: `ty` is a parameter's own type, not a field's, an element's or an alias's.
     fn is_value(&self, ty: &CType, seen: &mut Vec<String>, param: bool) -> bool {
         match ty {
@@ -618,6 +656,11 @@ pub struct Field {
     /// nothing writes it after, since writing a `const` object is undefined (T-0384).
     #[serde(default)]
     pub read_only: bool,
+    /// A member of an anonymous `union` written in the struct, `struct { int kind; union { … };
+    /// }`, which C makes a member of the struct: it shares its bytes as a union's does (spec
+    /// §15.2, D-0237).
+    #[serde(default)]
+    pub in_union: bool,
     /// The header's spelling of a pointer Dazzle spells as another C type, `char **` for
     /// `^mut ^mut i8`, as [`Param::c_cast`]: the field is read and written cast to Dazzle's.
     #[serde(default)]

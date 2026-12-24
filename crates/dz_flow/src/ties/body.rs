@@ -1766,7 +1766,7 @@ fn may_hold(table: &TypeTable, outer: &Ty, inner: &Ty) -> bool {
 
 /// Whether writing over a value of `ty` can end a view: the old value owns memory (it has
 /// a `drop`, or a tied pointer), or it holds a union's or an optional's payload, whose
-/// variant may change. A plain value is overwritten in place (spec §6.7). An untied
+/// variant may change, as the tag of a C type a recipe gives one may (D-0237). A plain value is overwritten in place (spec §6.7). An untied
 /// pointer is unchecked, so it counts only through its owner's `drop`.
 pub(super) fn moves_memory(ty: &Ty, table: &TypeTable) -> bool {
     fn go(ty: &Ty, table: &TypeTable, depth: usize) -> bool {
@@ -1778,6 +1778,7 @@ pub(super) fn moves_memory(ty: &Ty, table: &TypeTable) -> bool {
             Ty::Array { elem, .. } => go(elem, table, depth + 1),
             Ty::Tuple(parts) => parts.iter().any(|p| go(p, table, depth + 1)),
             Ty::Named { sym, args } => match table.get(*sym) {
+                Some(ItemSig::Struct(_)) if table.tag_guards(*sym) => true,
                 Some(ItemSig::Struct(s)) => {
                     s.drop.is_some()
                         || s.fields.iter().zip(table.field_types(*sym, args, &s.fields)).any(

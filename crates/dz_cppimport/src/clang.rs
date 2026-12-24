@@ -1098,7 +1098,7 @@ unsafe fn instantiate(
         let mut fields = Vec::new();
         // No C++ spelling for the owner: a template instance's unnamed member structs stay
         // unnamed, and fields of them are left out as before.
-        w.collect_fields(source, name, None, &mut fields);
+        w.collect_fields(source, name, None, false, &mut fields);
         let (methods, move_only) = w.collect_methods(source, name);
         let consts = w.collect_consts(source, name);
         w.anchor = None;

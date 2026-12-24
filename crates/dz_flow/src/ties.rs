@@ -1225,6 +1225,10 @@ fn collect_ties(scope: &Scope<'_>, place: &Place, ty: &Ty, out: &mut Vec<Place>,
                     out.push(place.clone());
                 }
             }
+            // So may the member of a C type its tag says is there (D-0237).
+            Some(dz_check::ItemSig::Struct(_)) if scope.table.tag_guards(*sym) => {
+                out.push(place.clone());
+            }
             Some(dz_check::ItemSig::Struct(s)) => {
                 let types = scope.table.field_types(*sym, args, &s.fields);
                 // A `drop` freeing memory behind an untied `own` pointer owns something no

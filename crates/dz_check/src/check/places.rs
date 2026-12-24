@@ -10,7 +10,7 @@ impl Body<'_, '_> {
     /// Report if `e` is not something that can be assigned to.
     pub(super) fn require_mutable(&mut self, e: &Expr) {
         self.parallel_write(e);
-        if self.refuse_const_member(e) {
+        if self.refuse_const_member(e) || self.refuse_tagged_write(e) {
             return;
         }
         if let ExprKind::Field { base, .. } = &e.kind {
@@ -79,10 +79,19 @@ impl Body<'_, '_> {
                 Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => Some(mutable),
                 _ => Some(false),
             },
-            ExprKind::Field { base, .. } => {
+            ExprKind::Field { base, name, .. } => {
                 // A view struct's reference field is written through, as the reference
                 // allows, whatever holds it (spec 5.2, 6.7).
                 let base_ty = self.expr_quiet(base);
+                // What a C type's tag vouches for is written in `unsafe` alone (D-0237).
+                if self.unsafe_depth == 0
+                    && base_ty
+                        .peeled()
+                        .named()
+                        .is_some_and(|s| self.cx.table.tag_vouches_for(s, &name.name))
+                {
+                    return Some(false);
+                }
                 if let Ty::Ref { mutable, .. } = self.expr_quiet(e) {
                     // A tuple's `&T` part is replaced when it is assigned (§5.2, T-0916).
                     let replaced = self.writing_part
@@ -209,6 +218,9 @@ impl Body<'_, '_> {
         if let Some(help) = self.read_only_view_help(e) {
             return ("memory behind a read-only reference".to_owned(), help);
         }
+        if let Some((name, help)) = self.tagged_member(e).filter(|_| self.unsafe_depth == 0) {
+            return (format!("`{name}` outside `unsafe`"), help);
+        }
         match &e.kind {
             ExprKind::Path(p) if p.segments.len() == 1 => {
                 let name = p.segments[0].name.name.clone();
@@ -276,24 +288,24 @@ impl Body<'_, '_> {
         }
     }
 
-    /// Is this member access a C array member of an imported struct (spec §15.2)?
-    /// Whether a member of `base`, of type `base_ty`, is part of one of an imported C
-    /// union's members: `u.b`, or `u.key.down` (spec §15.2, T-0380). A pointer or a
-    /// reference leads to another object, whose own members decide.
-    pub(super) fn in_c_union(&mut self, base: &Expr, base_ty: &Ty) -> bool {
+    /// Whether the member `name` of `base`, of type `base_ty`, is part of one of an imported C
+    /// union's members: `u.b`, or `u.key.down` (spec §15.2, T-0380), an anonymous union's in a
+    /// struct included. A pointer or a reference leads to another object, whose own members
+    /// decide.
+    pub(super) fn in_c_union(&mut self, base: &Expr, base_ty: &Ty, name: &str) -> bool {
         let union = base_ty
             .peeled_refs()
             .named()
             .and_then(|sym| self.cx.table.struct_sig(sym))
-            .is_some_and(|s| s.is_union);
+            .is_some_and(|s| s.is_union || s.fields.iter().any(|f| f.in_union && f.name == name));
         if union {
             return true;
         }
         match (&base.kind, base_ty) {
             (_, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) => false,
-            (ExprKind::Field { base: inner, .. }, _) => {
+            (ExprKind::Field { base: inner, name, .. }, _) => {
                 let inner_ty = self.expr_quiet(inner);
-                self.in_c_union(inner, &inner_ty)
+                self.in_c_union(inner, &inner_ty, &name.name)
             }
             _ => false,
         }
@@ -341,6 +353,43 @@ impl Body<'_, '_> {
         }
     }
 
+    /// The tag, or a member the tag says is there, that the place `e` is in, `ev.key` for
+    /// `ev.key.down`, and how it is written (spec §15.2, D-0237).
+    fn tagged_member(&mut self, e: &Expr) -> Option<(String, String)> {
+        match &e.kind {
+            ExprKind::Field { base, name, .. } => {
+                let base_ty = self.expr_quiet(base);
+                if let Some(sym) = base_ty.peeled().named() {
+                    if self.cx.table.tag_vouches_for(sym, &name.name) {
+                        let t = self.cx.name_of(base_ty.peeled());
+                        return Some((name.name.clone(), tagged_write_help(&t)));
+                    }
+                }
+                match base_ty {
+                    Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => None,
+                    _ => self.tagged_member(base),
+                }
+            }
+            ExprKind::Index { base, .. } => match self.expr_quiet(base) {
+                Ty::Array { .. } => self.tagged_member(base),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Asks `unsafe` of a write to a C type's tag, or to a member the tag vouches for: after it
+    /// a `switch`, which needs none, could read a member that is not there (spec §15.2, D-0237).
+    /// `true` where it was refused.
+    fn refuse_tagged_write(&mut self, e: &Expr) -> bool {
+        if self.unsafe_depth > 0 || self.cx.table.foreign_tags.is_empty() {
+            return false;
+        }
+        let Some((name, help)) = self.tagged_member(e) else { return false };
+        self.require_unsafe_because(e.span, &format!("writing `{name}`"), help);
+        true
+    }
+
     /// The imported `const` member place `e` is, or is a part of, by its name: `k.k`, or
     /// `k.inner.x` where `inner` is one. A place reached through a reference or a pointer
     /// is another object, whose own members decide.
@@ -370,7 +419,7 @@ impl Body<'_, '_> {
 
     /// Refuses a write to an imported `const` member, which C++ makes undefined (spec
     /// §15.2, T-0384): `true` where it did.
-    fn refuse_const_member(&mut self, e: &Expr) -> bool {
+    pub(super) fn refuse_const_member(&mut self, e: &Expr) -> bool {
         let Some(name) = self.const_member(e) else { return false };
         self.cx.error_help(
             codes::CONST_MEMBER_WRITE,
@@ -560,7 +609,7 @@ impl Body<'_, '_> {
     pub(super) fn require_mutable_receiver(&mut self, base: &Expr, base_ty: &Ty, method: &str) {
         self.parallel_write(base);
         if !matches!(base_ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
-            && self.refuse_const_member(base)
+            && (self.refuse_const_member(base) || self.refuse_tagged_write(base))
         {
             return;
         }
@@ -633,4 +682,13 @@ pub(super) fn read_only_view(ty: &Ty) -> Option<Ty> {
 /// that names its third parameter `arg2` is taken to have named none.
 pub(super) fn unnamed_in_c(sig: &FnSig, k: usize) -> bool {
     sig.kills_unknown && sig.params[k].name == format!("arg{k}")
+}
+
+/// Why a part of the C type `t`, whose tag a `switch` trusts, is written in `unsafe`.
+pub(super) fn tagged_write_help(t: &str) -> String {
+    format!(
+        "a `switch` on a `{t}` reads the member its tag says is there, so a write that leaves the \
+         two apart would have it read one that is not. Wrap it in `unsafe {{ … }}`, having set \
+         both; assigning a whole `{t}` needs none (spec §15.2)"
+    )
 }

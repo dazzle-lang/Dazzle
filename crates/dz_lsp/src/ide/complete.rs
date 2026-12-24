@@ -251,13 +251,30 @@ impl<'a> Query<'a> {
             return false;
         }
         let Some(hir) = self.hir else { return false };
-        let subject = hir
+        let written: Vec<_> = hir
             .bodies_and_closures()
             .map(|(_, b)| b)
             .filter(|b| b.file == file)
             .flat_map(|b| b.exprs.iter().map(move |e| (b, e)))
             .filter(|(_, e)| start <= e.span.start && e.span.end <= end && !e.span.is_empty())
-            .max_by_key(|(_, e)| e.span.len());
+            .collect();
+        // A C type with a tag has the members its recipe names, and `other` (spec §15.2): the
+        // `switch` reads its tag, so the type is that of a part of the subject.
+        let tagged = self.table.and_then(|t| {
+            let whole = written.iter().filter(|(_, e)| e.span.end == end);
+            whole
+                .filter_map(|(_, e)| e.ty.peeled().named())
+                .find_map(|s| t.foreign_tags.get(&s).map(|tags| (s, tags)))
+        });
+        if let Some((sym, tags)) = tagged {
+            let owner = &self.res.symbol(sym).name;
+            let names = tags.members.iter().map(|m| m.name()).chain([dz_project::OTHER_CASE]);
+            for name in names.filter(|n| !arm.given.iter().any(|g| g == n)) {
+                out.push(name, CompletionKind::Variant, Some(format!("{owner}, by its tag")));
+            }
+            return true;
+        }
+        let subject = written.into_iter().max_by_key(|(_, e)| e.span.len());
         let Some((body, e)) = subject else { return false };
         let Some(Adt::Struct(sym)) = self.adt_in(body, &e.ty) else { return false };
         let Some(variants) = self.variants(sym) else { return false };
