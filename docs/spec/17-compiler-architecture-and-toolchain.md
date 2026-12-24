@@ -32,6 +32,7 @@ crates/
   dz_mono        which generic instances exist, and a concrete body for each (§8.4)
   dz_c           C11 emission, the runtime, `#line` mapping, and the C side of the
                  wrappers over C++ headers (§16, §15.6)
+  dz_clif        the Cranelift backend, being built (§16): not in a released `dz`
   dz_cppimport   reads a C or C++ header with libclang, loaded at run time, into plain
                  declarations that become a module of their own (§15)
   dz_driver      the analysis pipeline as a library, shared by the CLI and the language
@@ -42,8 +43,8 @@ crates/
 
 `dz_c` lowers each body to an intermediate form held as data, shaped like the source (every
 drop a statement at the exit it runs on, every temporary a named local, every call a call of
-one concrete function), and prints C from that. The planned Cranelift backend (§16) is to
-read the same form.
+one concrete function), and prints C from that. The Cranelift backend being built (§16) works
+from what the same lowering gives, one function, type or table at a time.
 
 ## 17.2 Pipeline
 

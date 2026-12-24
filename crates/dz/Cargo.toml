@@ -26,7 +26,12 @@ dz_mono.workspace = true
 dz_c.workspace = true
 dz_driver.workspace = true
 dz_lsp.workspace = true
+dz_clif = { workspace = true, optional = true }
 serde_json.workspace = true
+
+[features]
+# `--backend cranelift` (T-0343). Off by default: what it adds to `dz` is in D-0221.
+cranelift = ["dep:dz_clif"]
 
 # Its C does not build for the web, where `dz` runs on what WASI gives.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

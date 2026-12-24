@@ -26,6 +26,7 @@ to `status: done` in `docs/tasks/`.
 | `m18-web.md` | the web (0.5): targets, `--target web`, `OS_WEB` and the pointer-width flags |
 | `r258-findings.md` | what the specification's rewrite (r258) found running its samples, T-0568 to T-0605, fixed in 0.5 |
 | `m21-msvc.md` | MSVC (0.3): the runtime without builtins, wrapping and empty loops without flags, `dz` driving `cl.exe` |
+| `cranelift.md` | the Cranelift backend beside C, stage by stage (T-0343) |
 | `tooling.md` | build modes, `dz test` (M14), `dz bench` (M15), CI, the parallel suite, `--format=json`, `dz fix`, `dz explain`, `--no-line-directives`, the WebAssembly build, the whole-program benchmarks against C++, the C backend prototype (T-0338), and releases with their installers and `dz new` |
 
 **Where things stand (2026-10-21):** M0–M8, M10, M11, M14 and M15 are done; M7 is done

@@ -1,0 +1,451 @@
+//! Everything reached from what the runtime calls, compiled into one object. Functions are
+//! lowered one after another, as each may ask for more, and compiled on the other cores.
+
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+use cranelift_codegen::control::ControlPlane;
+use cranelift_codegen::ir;
+use cranelift_codegen::isa::{CallConv, OwnedTargetIsa};
+use cranelift_codegen::settings::{self, Configurable};
+use cranelift_codegen::Context;
+use cranelift_frontend::FunctionBuilderContext;
+use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleReloc};
+use cranelift_object::object::write::Relocation;
+use cranelift_object::object::{elf, RelocationFlags, SectionKind};
+use cranelift_object::{ObjectBuilder, ObjectModule, ObjectProduct};
+use target_lexicon::{BinaryFormat, Triple};
+
+use crate::abi::{self, Abi};
+use crate::ast::{Body, Expr};
+use crate::data::{self, Const, Leaf, Target};
+use crate::lower;
+use crate::program::{Entity, Global, Program};
+use crate::read::Reader;
+use crate::token::{FastMap, Sym};
+use crate::types::{FnTy, Kind};
+use crate::Refused;
+
+/// What the runtime calls by name, and `WinMain`, by which a program with no console starts.
+const ROOTS: &[&str] = &["main", "dz_thread_statics_drop", "dz_reflect_entry", "WinMain"];
+
+/// How many bytes of statics a thread has (`rt.c`).
+const THREAD_BYTES: u64 = 8192;
+
+#[derive(Clone)]
+pub struct Known {
+    pub id: FuncId,
+    pub ty: Rc<FnTy>,
+    pub abi: Rc<Abi>,
+    pub noreturn: bool,
+}
+
+pub struct Emit<'p> {
+    pub prog: Program<'p>,
+    pub module: ObjectModule,
+    pub conv: CallConv,
+    funcs: FastMap<Sym, Known>,
+    data: FastMap<Sym, DataId>,
+    texts: FastMap<u32, DataId>,
+    /// Asked for and not yet made.
+    todo: Vec<Sym>,
+    todo_data: Vec<Sym>,
+    /// Where each static of a thread's own is among them, and what each starts as.
+    threads: FastMap<Sym, u64>,
+    thread_size: u64,
+    thread_order: Vec<Sym>,
+}
+
+fn backend(e: impl std::fmt::Display) -> Refused {
+    Refused::new(format!("Cranelift says: {e}"))
+}
+
+/// The machine code is for: the host, in the object format TCC links.
+fn target(optimize: bool) -> Result<OwnedTargetIsa, Refused> {
+    let mut triple = Triple::host();
+    // The bundled TCC reads ELF alone, whatever the system's own objects are.
+    triple.binary_format = BinaryFormat::Elf;
+    let mut flags = settings::builder();
+    for (name, value) in [
+        ("opt_level", if optimize { "speed" } else { "none" }),
+        // A frame of more than a page is touched a page at a time, so that running out of
+        // stack is found at its end (T-0393).
+        ("enable_probestack", "true"),
+        ("probestack_strategy", "inline"),
+        ("enable_verifier", if cfg!(debug_assertions) { "true" } else { "false" }),
+        ("is_pic", "false"),
+        ("unwind_info", "false"),
+        ("preserve_frame_pointers", "true"),
+    ] {
+        flags.set(name, value).map_err(backend)?;
+    }
+    if let Ok(more) = std::env::var("DZ_CLIF_FLAGS") {
+        for pair in more.split_whitespace() {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, "true"));
+            flags.set(name, value).map_err(backend)?;
+        }
+    }
+    let isa = cranelift_codegen::isa::lookup(triple).map_err(backend)?;
+    isa.finish(settings::Flags::new(flags)).map_err(backend)
+}
+
+/// A function's code, ready for the object.
+struct Code {
+    id: FuncId,
+    align: u64,
+    bytes: Vec<u8>,
+    relocs: Vec<ModuleReloc>,
+}
+
+pub struct Made {
+    pub object: Vec<u8>,
+    pub functions: usize,
+    pub code_bytes: usize,
+}
+
+pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made, Refused> {
+    let isa = target(optimize)?;
+    let builder =
+        ObjectBuilder::new(isa.clone(), "dazzle", cranelift_module::default_libcall_names())
+            .map_err(backend)?;
+    let mut em = Emit {
+        prog,
+        module: ObjectModule::new(builder),
+        conv: lower::convention(windows),
+        funcs: FastMap::default(),
+        data: FastMap::default(),
+        texts: FastMap::default(),
+        todo: Vec::new(),
+        todo_data: Vec::new(),
+        threads: FastMap::default(),
+        thread_size: 0,
+        thread_order: Vec::new(),
+    };
+    for r in ROOTS {
+        let s = em.prog.names.sym(r);
+        if *r != "WinMain" || em.prog.entities.contains_key(&s) {
+            em.func(s)?;
+        }
+    }
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let (send, take) = mpsc::channel::<(FuncId, ir::Function)>();
+    let take = Arc::new(Mutex::new(take));
+    let codes = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let (take, isa) = (take.clone(), isa.clone());
+                scope.spawn(move || {
+                    let mut made: Vec<Result<Code, Refused>> = Vec::new();
+                    let mut ctx = Context::new();
+                    loop {
+                        let next = take.lock().map(|t| t.recv());
+                        let Ok(Ok((id, func))) = next else { return made };
+                        ctx.clear();
+                        ctx.func = func;
+                        made.push(compile(&mut ctx, id, &isa));
+                    }
+                })
+            })
+            .collect();
+        let lowered = em.lower_all(&send);
+        drop(send);
+        let mut codes = Vec::new();
+        for h in handles {
+            codes.extend(h.join().map_err(|_| Refused::new("a function Cranelift stopped at"))?);
+        }
+        lowered.map(|()| codes)
+    })?;
+    let mut codes = codes.into_iter().collect::<Result<Vec<_>, _>>()?;
+    // The same object for the same program, whichever core was first.
+    codes.sort_unstable_by_key(|c| c.id.as_u32());
+    let mut code_bytes = 0;
+    for c in &codes {
+        code_bytes += c.bytes.len();
+        em.module.define_function_bytes(c.id, c.align, &c.bytes, &c.relocs).map_err(backend)?;
+    }
+    let mut product = em.module.finish();
+    if windows {
+        unwinding(&mut product, &codes)?;
+    }
+    let object = product.emit().map_err(backend)?;
+    Ok(Made { object, functions: codes.len(), code_bytes })
+}
+
+/// How every function here begins, as `preserve_frame_pointers` has it: `push rbp; mov rbp, rsp`.
+const START: &[u8] = &[0x55, 0x48, 0x89, 0xe5];
+
+/// That, as Windows asks to be told it (`UNWIND_INFO`): version 1, 4 bytes, two codes, the frame
+/// in `rbp`; at 4 the frame was set, at 1 `rbp` was pushed.
+const UNWIND: &[u8] = &[1, 4, 2, 5, 4, 3, 1, 5 << 4];
+
+/// `.pdata`: Windows calls the runtime's handler of a stack overflow (T-0393) only once it has
+/// walked the stack to its end, and it walks by these. The registers a function saves are left
+/// out: nothing is ever resumed at the end of such a walk.
+fn unwinding(p: &mut ObjectProduct, codes: &[Code]) -> Result<(), Refused> {
+    // TCC's linker reads this one as an offset from the start of the program.
+    const FROM_IMAGE: RelocationFlags = RelocationFlags::Elf { r_type: elf::R_X86_64_RELATIVE };
+    let o = &mut p.object;
+    let info = o.add_section(Vec::new(), b".xdata".to_vec(), SectionKind::ReadOnlyData);
+    o.append_section_data(info, UNWIND, 4);
+    let info = o.section_symbol(info);
+    let table = o.add_section(Vec::new(), b".pdata".to_vec(), SectionKind::ReadOnlyData);
+    for c in codes.iter().filter(|c| c.bytes.starts_with(START)) {
+        let f = p.functions[c.id].ok_or_else(|| Refused::new("a function with no symbol"))?.0;
+        let Some((text, from)) = o.symbol_section_and_offset(f) else { continue };
+        let at = o.append_section_data(table, &[0; 12], 4);
+        let to = from + c.bytes.len() as u64;
+        for (offset, symbol, addend) in [(at, text, from), (at + 4, text, to), (at + 8, info, 0)] {
+            let r = Relocation { offset, symbol, addend: addend as i64, flags: FROM_IMAGE };
+            o.add_relocation(table, r).map_err(backend)?;
+        }
+    }
+    Ok(())
+}
+
+fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code, Refused> {
+    if let Err(e) = ctx.compile(&**isa, &mut ControlPlane::default()) {
+        return Err(backend(format!("{:?}", e.inner)));
+    }
+    let Some(code) = ctx.compiled_code() else { return Err(backend("no code")) };
+    let relocs =
+        code.buffer.relocs().iter().map(|r| ModuleReloc::from_mach_reloc(r, &ctx.func, id));
+    Ok(Code {
+        id,
+        align: u64::from(code.buffer.alignment),
+        bytes: code.buffer.data().to_vec(),
+        relocs: relocs.collect(),
+    })
+}
+
+impl Emit<'_> {
+    fn lower_all(&mut self, send: &mpsc::Sender<(FuncId, ir::Function)>) -> Result<(), Refused> {
+        let mut ctx = FunctionBuilderContext::new();
+        loop {
+            if let Some(s) = self.todo.pop() {
+                let name = self.prog.names.name(s).clone();
+                let func = self.function(s, &mut ctx).map_err(|r| r.within(&name))?;
+                // A compiler thread that stopped says why when it is joined.
+                let _ = send.send(func);
+            } else if let Some(s) = self.todo_data.pop() {
+                let name = self.prog.names.name(s).clone();
+                self.define(s).map_err(|r| r.within(&name))?;
+            } else {
+                break;
+            }
+        }
+        self.thread_statics()?;
+        // What the threads' statics start as may name more.
+        if self.todo.is_empty() && self.todo_data.is_empty() {
+            return Ok(());
+        }
+        Err(Refused::new("a thread's static that starts as a function's address"))
+    }
+
+    fn function(
+        &mut self,
+        s: Sym,
+        ctx: &mut FunctionBuilderContext,
+    ) -> Result<(FuncId, ir::Function), Refused> {
+        let known = self.func(s)?;
+        let Entity::Func(f) = self.prog.entity(s)? else { return Err(Refused::new("no body")) };
+        let Some((toks, at, params)) = &f.body else { return Err(Refused::new("no body")) };
+        let body = Reader::new(&mut self.prog, toks.clone(), *at).function(s, &f.ty, params)?;
+        let mut func = ir::Function::with_name_signature(
+            ir::UserFuncName::user(0, known.id.as_u32()),
+            ir::Signature::new(self.conv),
+        );
+        lower::lower(self, &mut func, ctx, &body, &f.ty)?;
+        if std::env::var_os("DZ_CLIF_DUMP").is_some() {
+            eprintln!("; {}\n{func}", self.prog.names.name(s));
+        }
+        Ok((known.id, func))
+    }
+
+    /// The function `s`, made if it is the program's.
+    pub fn func(&mut self, s: Sym) -> Result<Known, Refused> {
+        if let Some(k) = self.funcs.get(&s) {
+            return Ok(k.clone());
+        }
+        let name = self.prog.names.name(s).clone();
+        let Entity::Func(f) = self.prog.entity(s)? else {
+            return Err(Refused::new(format!("`{name}` as a function")));
+        };
+        let abi = Rc::new(abi::of(&mut self.prog, &f.ty, self.conv)?);
+        let linkage = match f.body {
+            None => Linkage::Import,
+            Some(_) if ROOTS.contains(&&*name) => Linkage::Export,
+            Some(_) => Linkage::Local,
+        };
+        let id = self.module.declare_function(&name, linkage, &abi.signature).map_err(backend)?;
+        let known = Known { id, ty: f.ty.clone(), abi, noreturn: f.noreturn };
+        self.funcs.insert(s, known.clone());
+        if f.body.is_some() {
+            self.todo.push(s);
+        }
+        Ok(known)
+    }
+
+    pub fn global(&mut self, s: Sym) -> Result<DataId, Refused> {
+        if let Some(d) = self.data.get(&s) {
+            return Ok(*d);
+        }
+        let name = self.prog.names.name(s).clone();
+        let Entity::Global(g) = self.prog.entity(s)? else {
+            return Err(Refused::new(format!("`{name}` as a global")));
+        };
+        let linkage = if g.external { Linkage::Import } else { Linkage::Local };
+        let id = self.module.declare_data(&name, linkage, g.writable, false).map_err(backend)?;
+        self.data.insert(s, id);
+        if !g.external {
+            self.todo_data.push(s);
+        }
+        Ok(id)
+    }
+
+    /// A string literal's bytes, and the zero after them.
+    pub fn text(&mut self, n: u32) -> Result<DataId, Refused> {
+        if let Some(d) = self.texts.get(&n) {
+            return Ok(*d);
+        }
+        let mut bytes = self.prog.names.texts[n as usize].to_vec();
+        bytes.push(0);
+        let id = self.module.declare_anonymous_data(false, false).map_err(backend)?;
+        let mut d = DataDescription::new();
+        d.define(bytes.into());
+        self.module.define_data(id, &d).map_err(backend)?;
+        self.texts.insert(n, id);
+        Ok(id)
+    }
+
+    /// Where the static `s` of a thread's own is among the thread's.
+    pub fn thread_local(&mut self, s: Sym, g: &Global) -> Result<u64, Refused> {
+        if let Some(at) = self.threads.get(&s) {
+            return Ok(*at);
+        }
+        let (size, align) = self.prog.size_align(g.ty)?;
+        let at = self.thread_size.next_multiple_of(align.max(g.align));
+        if at + size > THREAD_BYTES || align > 16 {
+            return Err(Refused::new("a `#[thread_local]` too large, or aligned past 16 bytes"));
+        }
+        self.thread_size = at + size;
+        self.threads.insert(s, at);
+        self.thread_order.push(s);
+        Ok(at)
+    }
+
+    /// What every thread's statics start as, which `rt.c` copies for each thread.
+    fn thread_statics(&mut self) -> Result<(), Refused> {
+        let size = self.thread_size.max(8);
+        let mut bytes = vec![0; size as usize];
+        let mut d = DataDescription::new();
+        for s in std::mem::take(&mut self.thread_order) {
+            let Entity::Global(g) = self.prog.entity(s)? else { continue };
+            self.write(&g, self.threads[&s], &mut bytes, &mut d)?;
+        }
+        d.define(bytes.into());
+        d.set_align(16);
+        self.keep("dz_clif_thread_start", &d)?;
+        let mut n = DataDescription::new();
+        n.define(size.to_le_bytes().into());
+        self.keep("dz_clif_thread_size", &n)
+    }
+
+    /// Data `rt.c` names.
+    fn keep(&mut self, name: &str, d: &DataDescription) -> Result<(), Refused> {
+        let id = self.module.declare_data(name, Linkage::Export, false, false).map_err(backend)?;
+        self.module.define_data(id, d).map_err(backend)
+    }
+
+    fn define(&mut self, s: Sym) -> Result<(), Refused> {
+        let Entity::Global(g) = self.prog.entity(s)? else { return Ok(()) };
+        let (size, align) = self.prog.size_align(g.ty)?;
+        let mut d = DataDescription::new();
+        d.set_align(align.max(g.align));
+        let size = usize::try_from(size).map_err(backend)?;
+        if g.init.is_none() {
+            d.define_zeroinit(size.max(1));
+        } else {
+            let mut bytes = vec![0; size];
+            self.write(&g, 0, &mut bytes, &mut d)?;
+            d.define(bytes.into());
+        }
+        let id = self.global(s)?;
+        self.module.define_data(id, &d).map_err(backend)
+    }
+
+    /// Writes what `g` starts as into `bytes` at `base`, and its addresses into `d`.
+    fn write(
+        &mut self,
+        g: &Global,
+        base: u64,
+        bytes: &mut [u8],
+        d: &mut DataDescription,
+    ) -> Result<(), Refused> {
+        let Some((toks, at)) = &g.init else { return Ok(()) };
+        let mut r = Reader::new(&mut self.prog, toks.clone(), *at);
+        let init = r.init()?;
+        let body: Body = r.body;
+        let mut leaves: Vec<Leaf> = Vec::new();
+        data::plan(&mut self.prog, &body, g.ty, base, &init, &mut leaves)?;
+        for (at, ty, e) in leaves {
+            let at = at as usize;
+            let mut put = |v: &[u8]| -> Result<(), Refused> {
+                let to = bytes.get_mut(at..at + v.len());
+                to.ok_or_else(|| Refused::new("a value past the end"))?.copy_from_slice(v);
+                Ok(())
+            };
+            if self.prog.types.is_aggregate(ty) {
+                let Expr::Text(s) = *body.expr(e) else {
+                    return Err(Refused::new("a struct that is not a constant"));
+                };
+                let text = self.prog.names.texts[s as usize].clone();
+                let room = self.prog.types.size(ty) as usize;
+                put(&text[..text.len().min(room)])?;
+                continue;
+            }
+            let (c, from) = data::constant(&mut self.prog, &body, e)?;
+            let odd = || Refused::new("a constant of another type");
+            match (c, self.prog.types.kind(ty).clone()) {
+                (Const::Int(v), Kind::Bool) => put(&[u8::from(v != 0)])?,
+                (Const::Int(v), Kind::Int(n, _)) => put(&v.to_le_bytes()[..n as usize])?,
+                (Const::Int(v), Kind::Ptr(_)) => put(&v.to_le_bytes())?,
+                (Const::Int(v), Kind::F64) if self.prog.types.is_signed(from) => {
+                    put(&(v as i64 as f64).to_le_bytes())?
+                }
+                (Const::Int(v), Kind::F32) if self.prog.types.is_signed(from) => {
+                    put(&(v as i64 as f32).to_le_bytes())?
+                }
+                (Const::F32(v), Kind::F32) => put(&v.to_le_bytes())?,
+                (Const::F64(v), Kind::F32) => put(&(v as f32).to_le_bytes())?,
+                (Const::F64(v), Kind::F64) => put(&v.to_le_bytes())?,
+                (Const::F32(v), Kind::F64) => put(&f64::from(v).to_le_bytes())?,
+                (Const::Addr(t, by), Kind::Ptr(_) | Kind::Int(8, _)) => {
+                    let is_func = match t {
+                        Target::Name(n) => matches!(self.prog.entity(n)?, Entity::Func(_)),
+                        Target::Text(_) => false,
+                    };
+                    let at = u32::try_from(at).map_err(backend)?;
+                    match t {
+                        Target::Name(n) if is_func && by == 0 => {
+                            let id = self.func(n)?.id;
+                            let f = self.module.declare_func_in_data(id, d);
+                            d.write_function_addr(at, f);
+                        }
+                        Target::Name(_) if is_func => return Err(odd()),
+                        _ => {
+                            let id = match t {
+                                Target::Name(n) => self.global(n)?,
+                                Target::Text(s) => self.text(s)?,
+                            };
+                            let v = self.module.declare_data_in_data(id, d);
+                            d.write_data_addr(at, v, by);
+                        }
+                    }
+                }
+                _ => return Err(odd()),
+            }
+        }
+        Ok(())
+    }
+}

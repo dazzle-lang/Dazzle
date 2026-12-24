@@ -180,6 +180,8 @@ crates/
   dz_mono/            monomorphization: which instances each module needs (spec §8.4)
   dz_c/               C11 emission, the runtime, and the C side of the C++ wrappers (spec §16,
                       §15.6)
+  dz_clif/            the Cranelift backend being built beside it (T-0343), `--backend cranelift`
+                      in a `dz` with the feature `cranelift`: it reads `dz_c`'s pieces
   dz_cppimport/       `import cpp`: libclang (loaded at run time) reads a header into plain
                       declarations, which become a module of their own (spec §15)
   dz_driver/          the analysis pipeline as a library, shared by the CLI and the LSP;

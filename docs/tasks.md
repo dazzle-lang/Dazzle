@@ -558,7 +558,7 @@ milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-0957](tasks/T-0957-a-fetched-package-s-flags-can.md)** A fetched package's `flags` can run a command and write outside the project · bug, packaging
 
-## none — not scheduled (29 open)
+## none — not scheduled (36 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -589,3 +589,10 @@ milestones' open tasks come after.
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
 - **[T-0995](tasks/T-0995-high-priority-triage-what-game-finds.md)** High priority: triage what a game written in Dazzle finds wrong · bug, language
+- **[T-1061](tasks/T-1061-cranelift-calls-into-c-libraries.md)** Cranelift backend: calls into C libraries · feature, codegen
+- **[T-1062](tasks/T-1062-cranelift-recompiles-only-what-changed.md)** Cranelift backend: an edit compiles only what it changed · feature, codegen
+- **[T-1063](tasks/T-1063-cranelift-debug-information.md)** Cranelift backend: debug information · feature, codegen
+- **[T-1064](tasks/T-1064-cranelift-on-linux-and-macos.md)** Cranelift backend on Linux and macOS, x86-64 and aarch64 · feature, codegen
+- **[T-1065](tasks/T-1065-cranelift-jit-hot-reload.md)** Cranelift JIT: a rebuilt function swapped into a running program · feature, codegen
+- **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
+- **[T-1067](tasks/T-1067-cranelift-code-as-fast-as-tccs.md)** Cranelift backend: small functions inlined, and thread statics by a register · feature, codegen

@@ -52,10 +52,22 @@ mod types;
 mod wrap;
 
 pub use layout::Layout;
-pub use pieces::Pieces;
-use pieces::{FnPiece, Helper, Program};
+use pieces::Program;
+pub use pieces::{FnPiece, Helper, Pieces, Program as ProgramText};
+pub use types::TypeDef;
 use types::Types;
 pub use wrap::{units as wrapper_units, wrapped_elsewhere, Unit as WrapperUnit};
+
+/// The runtime's header and its source, which the Cranelift backend reads and has compiled
+/// (T-0343, `dz_clif`).
+pub fn runtime_header() -> &'static str {
+    runtime::RT_H
+}
+
+/// See [`runtime_header`].
+pub fn runtime_source() -> &'static str {
+    runtime::RT_C
+}
 
 /// A region's site, as the region stack sees it (`ScopeArena::m_site`): a hash of `key`,
 /// `module:path/in/module:line:column` of where the region's block starts, odd so it is never
@@ -740,6 +752,22 @@ impl Lowered {
     /// signatures.
     pub fn facts(&self) -> &[(ModuleId, u64)] {
         &self.facts
+    }
+
+    /// Everything lowered, by name, and what the program has around it: what a backend that
+    /// writes no C builds from (T-0343).
+    pub fn pieces(&self) -> &Pieces {
+        &self.fresh
+    }
+
+    /// See [`Lowered::pieces`].
+    pub fn program(&self) -> &ProgramText {
+        &self.program
+    }
+
+    /// Why the program cannot be built ([`Emitted::diagnostics`]).
+    pub fn diagnostics(&self) -> &dz_diag::Diagnostics {
+        &self.diagnostics
     }
 
     /// The program reads the type table, whose numbering is the whole program's.

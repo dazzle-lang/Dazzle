@@ -11,6 +11,8 @@ mod bind;
 mod build;
 mod cbuild;
 mod checked;
+#[cfg(feature = "cranelift")]
+mod clif;
 mod dlls;
 mod doc;
 mod files;
@@ -857,7 +859,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     while let Some(a) = rest.next() {
         match a.as_str() {
             "--backend" => {
-                if let Err(code) = backend(rest.next()) {
+                if let Err(code) = backend(rest.next(), false) {
                     return code;
                 }
             }
@@ -1160,6 +1162,8 @@ struct BuildArgs {
     /// `--timings`: how long each phase took, on standard error once the command is done.
     timings: bool,
     cc: Option<String>,
+    /// `--backend cranelift`, for `dz build` and `dz run` (T-0343).
+    cranelift: bool,
     /// `dz placements --heap`: only the sites on the heap or in a shared region.
     heap: bool,
     /// `dz run`, after `--`: what the program is given.
@@ -1189,6 +1193,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         line_directives: true,
         timings: false,
         cc: None,
+        cranelift: false,
         heap: false,
         program_args: Vec::new(),
     };
@@ -1217,7 +1222,9 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--heap" if args[0] == "placements" => out.heap = true,
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
-            "--backend" => backend(rest.next())?,
+            "--backend" => {
+                out.cranelift = backend(rest.next(), matches!(args[0].as_str(), "build" | "run"))?;
+            }
             "--cc" => match rest.next() {
                 Some(c) => out.cc = Some(c.clone()),
                 None => {
@@ -1296,34 +1303,47 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
-        Ok(b) => cbuild::cmd(cbuild::CArgs {
-            entry: &b.path,
-            options: &b.options,
-            compilers: b.compilers(),
-            run: stage == Stage::Run,
-            line_directives: b.line_directives,
-            timings: b.timings,
-            emit_only: stage == Stage::C,
-            program_args: &b.program_args,
-        }),
+        Ok(b) => {
+            let cargs = cbuild::CArgs {
+                entry: &b.path,
+                options: &b.options,
+                compilers: b.compilers(),
+                run: stage == Stage::Run,
+                line_directives: b.line_directives,
+                timings: b.timings,
+                emit_only: stage == Stage::C,
+                program_args: &b.program_args,
+            };
+            #[cfg(feature = "cranelift")]
+            if b.cranelift {
+                return clif::cmd(&cargs);
+            }
+            cbuild::cmd(cargs)
+        }
         Err(code) => code,
     }
 }
 
-/// `--backend`: `c`, the only one there is. The flag stays for the Cranelift backend
-/// (T-0343); `cpp` was the C++ output, removed in 0.4 (D-0145, T-0342).
-fn backend(value: Option<&String>) -> Result<(), ExitCode> {
-    match value.map(String::as_str) {
-        Some("c") => Ok(()),
-        Some("cpp") => {
-            eprintln!("error: the C++ backend is gone: Dazzle's output is C (D-0145)");
-            Err(ExitCode::FAILURE)
+/// `--backend`: `c`, which is what a build uses without it, or `cranelift`, for `dz build`
+/// and `dz run` alone while it is being built (T-0343): whether it is that one. `cpp` was the
+/// C++ output, removed in 0.4 (D-0145, T-0342).
+fn backend(value: Option<&String>, builds: bool) -> Result<bool, ExitCode> {
+    let why = match value.map(String::as_str) {
+        Some("c") => return Ok(false),
+        Some("cranelift") if !cfg!(feature = "cranelift") => {
+            "this `dz` is built without the Cranelift backend, which is not finished (`cargo build \
+             -p dz --features cranelift` builds one with it)"
         }
+        Some("cranelift") if builds => return Ok(true),
+        Some("cranelift") => "`--backend cranelift` is for `dz build` and `dz run` alone so far",
+        Some("cpp") => "the C++ backend is gone: Dazzle's output is C (D-0145)",
         _ => {
             eprintln!("error: `--backend` is `c`\n{HELP}");
-            Err(ExitCode::FAILURE)
+            return Err(ExitCode::FAILURE);
         }
-    }
+    };
+    eprintln!("error: {why}");
+    Err(ExitCode::FAILURE)
 }
 
 /// Analyse one build: its mode and flags decide which `#if` branches exist (spec §12.10).

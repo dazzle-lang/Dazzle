@@ -1,0 +1,18 @@
+[package]
+name = "dz_clif"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The Cranelift backend of the Dazzle compiler (T-0343)"
+
+[dependencies]
+dz_c.workspace = true
+
+# One release of Cranelift, exactly: its crates only work with each other's same version, and
+# its interface changes in each. The newest whose `rust-version` is this workspace's (1.88).
+cranelift-codegen = { version = "=0.125.4", default-features = false, features = ["std", "host-arch"] }
+cranelift-frontend = { version = "=0.125.4", default-features = false, features = ["std"] }
+cranelift-module = { version = "=0.125.4", default-features = false, features = ["std"] }
+cranelift-object = "=0.125.4"
+target-lexicon = "=0.13.6"

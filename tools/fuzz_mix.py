@@ -19,6 +19,7 @@ code, to look for valid programs among them.
     python3 tools/fuzz_mix.py --count=50                    # what is installed of the four compilers
     python3 tools/fuzz_mix.py --seed=41 --print             # one program, as it is run
     python3 tools/fuzz_mix.py --seed=41 --cut               # one that fails, cut down
+    python3 tools/fuzz_mix.py --count=50 --on=tcc,clif      # the Cranelift backend against C
 
 A failure is written to `target/fuzz_mix/findings/<seed>/`, with what each compiler printed.
 """
@@ -1289,7 +1290,11 @@ CONFIGS = {
     "tcc": ([], {}),
     "gcc": (["--cc", "gcc", "--release"], {"DZ_CFLAGS": WARN}),
     "cl": (["--cc", "cl", "--release"], {"DZ_CFLAGS": "/WX"}),
+    # A `dz` built with the feature `cranelift` alone has it (T-1060): only where `--on` names it.
+    "clif": (["--backend", "cranelift"], {}),
+    "clif2": (["--backend", "cranelift", "--release"], {}),
 }
+NAMED = ("clif", "clif2")
 
 
 def environment(work):
@@ -1479,7 +1484,7 @@ def main():
         print(bad or program(fns)[0])
         return
     need = {"asan": "clang", "heap": "clang", "tcc": None, "gcc": "gcc", "cl": None}
-    configs = [c for c in (a.on.split(",") if a.on else CONFIGS)]
+    configs = [c for c in (a.on.split(",") if a.on else CONFIGS) if a.on or c not in NAMED]
     if not a.on:
         configs = [c for c in configs if need[c] is None or shutil.which(need[c])]
         if os.name != "nt":
