@@ -1,6 +1,7 @@
 /// Where a `Format` implementation writes, and how the placeholder it was given asks for the
 /// value: `{:x}` and `{:X}` in hex, `{:.N}` with `N` digits after the point, `{:N}` in at
-/// least `N` characters and `{:0N}` with zeros (spec §12.9).
+/// least `N` characters, `{:<N}` and `{:>N}` at the left or the right of them, and `{:0N}`
+/// with zeros (spec §12.9).
 ///
 /// It appends to a `String` that outlives it — what `format!` builds — or writes to
 /// standard output or standard error, for `print!` and `eprint!`. An implementation only
@@ -36,6 +37,12 @@ pub struct Formatter {
     m_precision: u32? = none
     m_width: u32? = none
     m_zero: bool = false
+    /// `<` or `>` for `{:<N}` and `{:>N}`: at the left or the right of the width, whatever is
+    /// written. 0 for a width with neither.
+    m_side: u8 = 0
+    /// Where an argument under `{:>N}` starts, in `m_out` or `m_buf`, for what is put before it:
+    /// one more than that, and 0 for none.
+    m_from: usize = 0
     /// While an argument with a width is written: how many characters it has written so
     /// far, so what falls short of the width can be made up after it.
     m_counting: bool = false
@@ -172,7 +179,20 @@ pub struct Formatter {
         if m_width != none {
             m_counting = true
             m_written = 0
+            m_from = 0
+            if m_side == '>' as u8 {
+                self.mark_start()
+            }
         }
+    }
+
+    /// Where an argument at the right of its width starts, for `pad_before`: on a stream, with
+    /// the buffer empty, so all of it is there while it may still need padding.
+    fn mark_start(&mut self) {
+        if m_stream != 2 {
+            self.flush()
+        }
+        m_from = (if m_stream < 0 { unsafe { m_out.byte_len() } } else { m_used }) + 1
     }
 
     /// The end of an argument: what its width still asks for.
@@ -228,6 +248,11 @@ pub struct Formatter {
     /// and the value as a whole is padded.
     /// @param text the number's text: its sign, if any, then its digits
     pub(module) fn write_number(&mut self, text: &str) {
+        // At the left of a width a number is padded after it, as text is.
+        if m_side == '<' as u8 {
+            self.write_str(text)
+            return
+        }
         if m_counting && m_written == 0 && m_held_len == 0 && text.byte_len <= 64 {
             let bytes = text as &[]u8
             for i in 0..bytes.len {
@@ -268,6 +293,8 @@ pub struct Formatter {
             if m_written < width {
                 if m_long > 0 {
                     self.pad_long(width)
+                } else if m_from > 0 {
+                    self.pad_before(m_from - 1, width - m_written)
                 } else {
                     self.write_fill(' ', width - m_written)
                 }
@@ -279,6 +306,30 @@ pub struct Formatter {
         let n = m_held_len
         m_held_len = 0
         self.write_padded(unsafe { held[0..n] as &str }, width)
+    }
+
+    /// `count` spaces before what was written from `at` on, for `{:>N}` of anything but a number.
+    /// On a stream it is all in the buffer still: what fills the 512 bytes is over 128
+    /// characters, and a width after `>` is at most that (spec §12.9).
+    fn pad_before(&mut self, at: usize, count: usize) {
+        if m_stream < 0 {
+            let mut left = count
+            while left > 0 {
+                let n = if left < 16 { left } else { 16 }
+                unsafe { m_out.insert_str_at(at, sub("                ", 0, n), m_loc) }
+                left -= n
+            }
+            return
+        }
+        let held = m_buf
+        let end = m_used
+        // A panic's message is cut where its buffer ends.
+        if end < at || (m_stream == 2 && end + count > 512) {
+            return
+        }
+        m_used = at
+        self.write_fill(' ', count)
+        self.write_str(unsafe { held[at..end] as &str })
     }
 
     /// The number `write_long` wrote, which nothing followed, right-aligned in `width`.
@@ -432,17 +483,22 @@ pub struct Formatter {
 
     /// Ask for what a placeholder's spec asks for. The formatting macros call this before
     /// each argument; an implementation may call it to write a part of itself differently.
-    /// @param spec the spec as it is written after the colon: an optional `0` and width, `N`
-    /// or `0N`, then `x`, `X` or `.N`, or empty for `{}`
+    /// @param spec the spec as it is written after the colon: an optional `<` or `>`, `0` and
+    /// width, `N` or `0N`, then `x`, `X` or `.N`, or empty for `{}`
     #[inline]
     pub fn set_spec(&mut self, spec: &str) kills self@spec {
         m_width = none
         m_zero = false
         let bytes = spec as &[]u8
         let mut at: usize = 0
-        if bytes.len > 1 && bytes[0] == '0' as u8 {
-            m_zero = true
+        m_side = 0
+        if bytes.len > 0 && (bytes[0] == '<' as u8 || bytes[0] == '>' as u8) {
+            m_side = bytes[0]
             at = 1
+        }
+        if bytes.len > at + 1 && bytes[at] == '0' as u8 {
+            m_zero = true
+            at += 1
         }
         let start = at
         while at < bytes.len && bytes[at] >= '0' as u8 && bytes[at] <= '9' as u8 {

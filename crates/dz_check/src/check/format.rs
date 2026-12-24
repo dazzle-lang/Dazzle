@@ -644,6 +644,11 @@ impl Body<'_, '_> {
             // `precision`, so it decides what `{:x}` means for it — and so does whatever a
             // type parameter turns out to be; the built-in kinds' answers are known here.
             if matches!(inner, Ty::Named { .. } | Ty::Param(_) | Ty::Assoc(_)) {
+                // But where it goes in its width is the formatter's.
+                if let Err(why) = alignment_fits(spec, false) {
+                    self.misfit(spec, *span, inner, why);
+                    ok = false;
+                }
                 continue;
             }
             ok &= self.check_spec(spec, *span, inner);
@@ -707,6 +712,12 @@ impl Body<'_, '_> {
     /// it does not (spec §12.9).
     fn check_spec(&mut self, spec: &str, here: Span, t: &Ty) -> bool {
         let Err(why) = spec_fits(spec, t) else { return true };
+        self.misfit(spec, here, t, why);
+        false
+    }
+
+    /// `{:spec}` at `here` is not one for a value of type `t`, for the reason `why`.
+    fn misfit(&mut self, spec: &str, here: Span, t: &Ty, why: &'static str) {
         // `{:p}` is about the pointer itself; every other spec about what it points at.
         let shown = if spec_kind(spec) == "p" {
             self.cx.name_of(t.peeled_refs())
@@ -719,10 +730,10 @@ impl Body<'_, '_> {
             format!("`{{:{spec}}}` does not suit `{shown}`"),
             why,
             "`{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, \
-             `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a \
-             number with zeros, as in `{:08x}` (spec §12.9)",
+             `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with \
+             `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in \
+             `{:08x}` (spec §12.9)",
         );
-        false
     }
 
     /// One argument per placeholder, or an error at the format string saying how many of
@@ -934,8 +945,33 @@ pub(super) fn format_literal(fmt: &Expr) -> Option<&str> {
     }
 }
 
+/// The most columns `{:>N}` puts anything but a number at the right of. What pads it goes before
+/// it, so it is kept in the formatter's buffer of 512 bytes until it ends, and 128 characters
+/// may take that many.
+const MOST_RIGHT: u32 = 128;
+
+/// Whether a spec's `<` or `>` has the width it needs: `Err` carries the label. `number`: what
+/// is written is known to be one.
+fn alignment_fits(spec: &str, number: bool) -> Result<(), &'static str> {
+    let Some(rest) = spec.strip_prefix(['<', '>']) else { return Ok(()) };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let width = &rest[..digits];
+    if width.is_empty() {
+        return Err("a `<` or `>` needs a width after it");
+    }
+    if spec.starts_with('<') && width.starts_with('0') {
+        return Err("zeros go before a number, so there are none at the left of a width");
+    }
+    let too_wide = width.parse::<u32>().map_or(true, |w| w > MOST_RIGHT);
+    if spec.starts_with('>') && !number && too_wide {
+        return Err("only a number goes to the right of more than 128 characters");
+    }
+    Ok(())
+}
+
 /// What a spec asks to be written, its width left out: `""`, `"x"`, `".2"`, `"p"`.
 fn spec_kind(spec: &str) -> &str {
+    let spec = spec.strip_prefix(['<', '>']).unwrap_or(spec);
     let after_zero = spec.strip_prefix('0').filter(|_| spec.len() > 1).unwrap_or(spec);
     after_zero.trim_start_matches(|c: char| c.is_ascii_digit())
 }
@@ -975,9 +1011,12 @@ fn format_piece(raw: &str, raw_string: bool) -> String {
 
 /// Does a `{:spec}` suit its argument? `Err` carries the label for the diagnostic.
 ///
-/// A spec is an optional width — `N`, or `0N` to fill a number with zeros — then what the
-/// value is written as: nothing, `x`/`X`, or `.N`. A width suits anything.
+/// A spec is an optional width — `N`, `<N` or `>N` to say which side of it, or `0N` to fill a
+/// number with zeros — then what the value is written as: nothing, `x`/`X`, or `.N`. A width
+/// suits anything.
 fn spec_fits(spec: &str, t: &Ty) -> Result<(), &'static str> {
+    alignment_fits(spec, matches!(t.peeled(), Ty::Int(_) | Ty::Float(_)))?;
+    let spec = spec.strip_prefix(['<', '>']).unwrap_or(spec);
     let pointer = matches!(t.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. });
     if spec_kind(spec) == "p" {
         // An address is a pointer's alone, and has no sign for zeros to follow.

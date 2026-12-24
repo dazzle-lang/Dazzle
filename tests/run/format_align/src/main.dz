@@ -1,0 +1,40 @@
+// `{:<N}` and `{:>N}` (spec §12.9): at the left or the right of a width, for every kind of value, into
+// a `String`, to standard output and into a value's own `Format`.
+struct Point {
+    pub x: f32
+    pub y: f32
+}
+
+impl Format for Point {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("(")
+        x.format(f)
+        f.write_str(", ")
+        y.format(f)
+        f.write_char(')')
+    }
+}
+
+fn row<view T: Format>(x: &T) {
+    println!("[{:<9}][{:>9}][{:9}]", x, x, x)
+}
+
+fn main() {
+    row(&42)
+    row(&-1.5)
+    row(&"héllo")
+    row(&'é')
+    row(&true)
+    row(&Point{ x: 1, y: -2 })
+    println!("[{:<8.2}][{:>8.2}][{:8.2}]", 3.14159, 3.14159, 3.14159)
+    println!("[{:<8x}][{:>8X}][{:>08x}]", 255, 255, 255)
+    // Longer than its width: written whole.
+    println!("[{:<3}][{:>3}]", "longer", "longer")
+    println!("[{:>3}][{:<3}]", 123456, 123456)
+    let made = format!("{:>5}|{:<5}|{:>12}|{:>6}", "ab", "cd", Point{ x: 1, y: 2 }, 7)
+    println!("{}|", made)
+    println!("{:>20}{:>128}|", "far", "farther")
+    println!("[{:<70}]", 1e60)
+    // One after another, with text between: each is padded from its own start.
+    println!("a{:>4}b{:>4}c{:<4}d{:>4}e", "é", "éé", "ééé", "éééé")
+}

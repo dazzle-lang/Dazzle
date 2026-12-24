@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r390 | 2026-12-24 | **`{:<N}` and `{:>N}` say which side of a width a value goes** (§12.9, D-0212, T-1011), alone or with what follows a width: `{:<8}`, `{:>8.2}`, `{:<6x}`. A width by itself still puts numbers at the right and the rest at the left. |
 | r389 | 2026-12-24 | **A float's bits and back, with no `unsafe`** (§14.4, T-1010): `x.to_bits()`, a `u32` for an `f32` and a `u64` for an `f64`, and `f32::from_bits(n)`. They are the trait `FloatBits`, for a bound. |
 | r388 | 2026-12-24 | **`parse_f32` and `parse_f64` read back `inf`, `-inf` and `NaN`** (§12.9, §14.4, T-1007), as `{}` writes them and no other way. They gave `none`. |
 | r387 | 2026-12-24 | **`(T)` is `T`, and a tuple of one type is `(T,)`** (§5.4, T-1004). §5.4 said that parentheses around one type group it, and it was so before a `?` alone: elsewhere `(usize?)` was a tuple of one, and what was then wrong was said of something else. |

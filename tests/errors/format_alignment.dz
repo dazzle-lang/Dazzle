@@ -1,0 +1,26 @@
+// `{:<N}` and `{:>N}` need a width (spec §12.9), a zero fill goes before a number, and only a number
+// goes to the right of more than 128 characters.
+// expect: DZ0526
+// expect: DZ0526
+// expect: DZ0526
+// expect: DZ0526
+// expect: DZ0526
+
+struct Point {
+    pub x: i32
+}
+
+impl Format for Point {
+    fn format(&self, f: &mut Formatter) {
+        x.format(f)
+    }
+}
+
+fn main() {
+    println!("{:<}", 1)
+    println!("{:>x}", 1)
+    println!("{:<08}", 1)
+    println!("{:>129}", "far")
+    println!("{:>400}", Point{ x: 1 })
+    println!("{:>400}", 1)
+}

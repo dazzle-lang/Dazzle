@@ -1,0 +1,6 @@
+[module]
+name    = "format_align"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

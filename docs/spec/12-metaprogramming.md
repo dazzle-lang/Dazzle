@@ -551,6 +551,7 @@ println!("player {} has {} hp", name, hp)
 println!("{:.2}", elapsed)          // 2 decimal places
 println!("{:x}", flags)             // hex
 println!("{:6} {:08x}", score, id)  // 6 columns; 8 hex digits, zero-filled
+println!("{:<8}{:>8.2}", name, price)  // at the left of 8 columns; at the right, with decimals
 println!("{{literal braces}}")
 ```
 
@@ -569,6 +570,7 @@ the error says to write `println!`.
 | `{:x}` / `{:X}` | hex, lower / upper case | integers |
 | `{:.N}` | `N` digits after the point | floats |
 | `{:N}` | at least `N` characters, padded with spaces | anything formattable |
+| `{:<N}` / `{:>N}` | the same, at the left / at the right of them | anything formattable |
 | `{:0N}` | at least `N` characters, padded with zeros after the sign | numbers |
 | `{:p}` | the address, in hex after `0x` | pointers |
 | `{{` / `}}` | a literal brace | — |
@@ -588,7 +590,9 @@ writes them. An `f32` is written as an `f32`, so one that holds 0.1 is `0.1`, no
 - A number is right-aligned in it, and anything else left-aligned, which is what a column of
   names and scores wants.
 - A width of `0` is an error, and so is a `0` with no width after it, `{:0x}` (DZ0526).
-- Alignment of one's own choosing, `{:<8}` or `{:>8}`, is not part of the set.
+- `<` and `>` before the width choose the side, `{:<8.2}`, `{:>8}`, and need a width after them.
+  Zeros go before a number, so `{:<08}` is an error, while `{:>08}` is `{:08}`. What is not a number
+  goes to the right of at most 128 characters, since it is kept until its length is known. (D-0212)
 
 ```dz
 println!("{:10}{:6}", "ada", 1250)      // "ada         1250"

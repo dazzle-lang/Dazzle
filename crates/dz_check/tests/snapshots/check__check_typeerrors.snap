@@ -555,7 +555,7 @@ error[DZ0526]: `{:x}` does not suit `f32`
 490 │     println!("{:x}", f)
     │               ^^^^ hex needs an integer
     │
-    = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
+    = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: `{:08}` does not suit `&str`
     ┌─ typeerrors/src/errors.dz:495:15
@@ -563,7 +563,7 @@ error[DZ0526]: `{:08}` does not suit `&str`
 495 │     println!("{:08}", s)
     │               ^^^^^ a zero fill needs a number
     │
-    = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
+    = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: the format string must be a string literal
     ┌─ typeerrors/src/errors.dz:499:14
@@ -1358,7 +1358,7 @@ error[DZ0526]: `{:x}` does not suit `f64`
 1180 │     let c = format!("{:x}", 1.5)
      │                      ^^^^ hex needs an integer
      │
-     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
+     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0527]: `Unwritten` does not implement `Format`
      ┌─ typeerrors/src/errors.dz:1181:27
@@ -1374,7 +1374,7 @@ error[DZ0526]: `{:p}` does not suit `i32`
 1195 │     println!("{:p} {:08p}", n, p)
      │               ^^^^ an address needs a pointer
      │
-     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
+     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: `{:08p}` does not suit `^i32`
      ┌─ typeerrors/src/errors.dz:1195:20
@@ -1382,7 +1382,7 @@ error[DZ0526]: `{:08p}` does not suit `^i32`
 1195 │     println!("{:p} {:08p}", n, p)
      │                    ^^^^^^ an address is padded with spaces, not zeros
      │
-     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
+     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, at the left with `{:<N}` and at the right with `{:>N}`, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0527]: `Shade` does not implement `Format`
      ┌─ typeerrors/src/errors.dz:1200:26
@@ -3528,3 +3528,9 @@ error[DZ0501]: expected `List<i32>`, found `Box<i32>`
      │
 2927 │     let c: List<i32> = Box(1)  // DZ0501
      │                        ^^^^^^ this is `Box<i32>`
+
+error[DZ0501]: expected `i32`, found `(i32,)`
+     ┌─ typeerrors/src/errors.dz:2934:12
+     │
+2934 │     return t
+     │            ^ this is `(i32,)`
