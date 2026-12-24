@@ -1,0 +1,19 @@
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0517, DZ0531
+// `from_value` takes a value of an integer type and of no other (spec §7.4, D-0231).
+
+enum Foot : u8 {
+    Left
+    Right
+}
+
+fn any<E: Enum, T>(n: T) -> E? {
+    return E::from_value(n)
+}
+
+fn main() {
+    let a = Foot::from_value(1.0)
+    let b = Foot::from_value(true)
+    let c = Foot::from_value('a')
+    let d = Foot::from_value("Left")
+    let e = Foot::from_value(Foot::Right)
+}

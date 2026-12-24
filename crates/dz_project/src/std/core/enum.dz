@@ -13,9 +13,10 @@
 /// not a set of named numbers.
 pub trait Enum {
     /// The variant that has a value. Where two variants share it, the first declared.
-    /// @param value the number to look for
-    /// @return the variant, or `none` when no variant has the value
-    fn from_value(value: i64) -> Self?
+    /// @param value the number to look for, of any integer type
+    /// @return the variant, or `none` when no variant has the value, one no variant could have
+    /// included
+    fn from_value<N: Integer>(value: N) -> Self?
 
     /// The variant that has a name.
     /// @param name the variant's name, exactly as it is declared

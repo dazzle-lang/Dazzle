@@ -2471,7 +2471,7 @@ fn lending_into_a_quiet_list() {
 struct NotAnEnum {}
 
 impl Enum for NotAnEnum {
-    fn from_value(value: i64) -> NotAnEnum? {
+    fn from_value<N: Integer>(value: N) -> NotAnEnum? {
         return none
     }
 

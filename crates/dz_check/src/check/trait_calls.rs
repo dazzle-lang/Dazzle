@@ -436,12 +436,45 @@ impl Body<'_, '_> {
             self.require_unsafe_call(span, &sig, &name.name);
         }
         let shown = format!("{shown}::{}", name.name);
+        let number = self.enum_number(trait_sym, seg, args);
+        let seg = number.as_ref().unwrap_or(seg);
         let (sig, method_args) = self.solve_method(sig, Some(seg), args, span, &shown);
         let checked_args = self.check_args(&sig, args, span, &name.name);
         let ret = fallible_result(&sig, self.subst(&sig.ret));
         let callee =
             hir::Callee::TraitFn { trait_sym, self_ty: ty, name: name.name.clone(), method_args };
         Some(self.mk(e, ret, hir::ExprKind::Call { callee, args: checked_args }))
+    }
+
+    /// `Kind::from_value(n)` with the type of the number written in it, `from_value<u8>(n)`, as
+    /// what it is given says: a reference to a number is read, as for any parameter that is a
+    /// number, and a literal is an `i64`, which holds more of them than the `i32` one is alone
+    /// (spec §7.4, D-0231). `None` for any other call, and for what is no number, which is left to
+    /// the bound to refuse.
+    fn enum_number(
+        &mut self,
+        trait_sym: SymbolId,
+        seg: &PathSegment,
+        args: &[Expr],
+    ) -> Option<PathSegment> {
+        let [n] = args else { return None };
+        if seg.name.name != "from_value"
+            || !seg.generics.is_empty()
+            || self.cx.table.prelude_names_of(trait_sym) != Some("Enum")
+        {
+            return None;
+        }
+        let given = self.expr_quiet(n);
+        let ty = match self.subst(&given).peeled_refs() {
+            Ty::Int(i) => Ty::Int(*i),
+            Ty::IntLit => Ty::Int(IntTy::I64),
+            _ => return None,
+        };
+        let span = seg.span;
+        let name = Ident { name: self.cx.name_of(&ty), span };
+        let path = Path { span, segments: vec![PathSegment { span, name, generics: Vec::new() }] };
+        let generics = vec![Type { span, kind: TypeKind::Path(path) }];
+        Some(PathSegment { generics, ..seg.clone() })
     }
 
     /// `Vec2::eq(self, rhs)`: a trait's method with a receiver, named through a concrete

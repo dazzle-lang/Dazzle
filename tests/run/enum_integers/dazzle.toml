@@ -1,0 +1,10 @@
+[module]
+name    = "enum_integers"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+

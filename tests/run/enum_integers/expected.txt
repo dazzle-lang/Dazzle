@@ -1,0 +1,17 @@
+Right Left
+Right Right Right
+none none
+none none
+Below Lowest
+none none
+none none
+Zero
+Top Half
+none none
+Small Small
+Bottom none
+Near none
+Right none
+Right none
+Left Right none Right
+none Right

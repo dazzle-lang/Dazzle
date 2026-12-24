@@ -1,0 +1,68 @@
+// `from_value` takes a number of any integer type (spec §7.4, D-0231): one that is out of the
+// enum's range is `none`, and is never cut to one that a variant has.
+
+enum Foot : u8 {
+    Left
+    Right = 200
+}
+
+enum Signed : i8 {
+    Below = -1
+    Zero
+    Lowest = -128
+}
+
+enum Wide : u64 {
+    Small = 1
+    Top = 18446744073709551615
+    Half = 9223372036854775808
+}
+
+enum Deep : i64 {
+    Bottom = -9223372036854775808
+    Near = -1
+}
+
+fn say<E: Enum>(e: E?) -> String {
+    let e = e or return String("none")
+    return String(e.name())
+}
+
+/// The signature generic code had, from before.
+fn parse<E: Enum>(n: i64) -> E? {
+    return E::from_value(n)
+}
+
+fn any<E: Enum, N: Integer>(n: N) -> E? {
+    return E::from_value(n)
+}
+
+fn main() {
+    println!("{} {}", say(Foot::from_value(200u8)), say(Foot::from_value(0u8)))
+    println!("{} {} {}", say(Foot::from_value(200i16)), say(Foot::from_value(200usize)), say(Foot::from_value(200)))
+    // 256 and 456 are 0 and 200 in a `u8`.
+    println!("{} {}", say(Foot::from_value(256i32)), say(Foot::from_value(456u16)))
+    println!("{} {}", say(Foot::from_value(-56i8)), say(Foot::from_value(4294967296u64)))
+
+    println!("{} {}", say(Signed::from_value(-1i8)), say(Signed::from_value(-128)))
+    // The largest of each unsigned type is -1 in the signed one of its width.
+    println!("{} {}", say(Signed::from_value(u8::MAX)), say(Signed::from_value(u64::MAX)))
+    println!("{} {}", say(Signed::from_value(u32::MAX)), say(Signed::from_value(128u8)))
+    println!("{}", say(Signed::from_value(0u8)))
+
+    println!("{} {}", say(Wide::from_value(u64::MAX)), say(Wide::from_value(9223372036854775808u64)))
+    println!("{} {}", say(Wide::from_value(-1i64)), say(Wide::from_value(i64::MIN)))
+    println!("{} {}", say(Wide::from_value(1i8)), say(Wide::from_value(1u64)))
+    println!("{} {}", say(Deep::from_value(i64::MIN)), say(Deep::from_value(9223372036854775808u64)))
+    println!("{} {}", say(Deep::from_value(-1isize)), say(Deep::from_value(u64::MAX)))
+
+    println!("{} {}", say(parse<Foot>(200)), say(parse<Foot>(456)))
+    println!("{} {}", say(any<Foot, u8>(200)), say(any<Signed, u64>(u64::MAX)))
+    // An element, a reference and a literal past an `i32`.
+    let read = [0u8, 200u8, 7u8]
+    for &n in read {
+        print!("{} ", say(Foot::from_value(n)))
+    }
+    println!("{}", say(Foot::from_value(read[1])))
+    println!("{} {}", say(Foot::from_value(5_000_000_000)), say(Foot::from_value(value: read[1])))
+}

@@ -562,18 +562,21 @@ let t = Sprite::from_name("Pressed") or Sprite::None                            
 for &v in Sprite::variants() {                                                  // in order
     println!("{} = {}", v.name(), v as u16)                                     // "Selected = 2"
 }
-fn parse<E: Enum>(n: i64) -> E? { return E::from_value(n) }
+fn parse<E: Enum>(n: i64) -> E? { return E::from_value(n) }                     // of any enum
 ```
 
 - **`as` refuses to turn an integer into an enum** (`DZ0511`), since a number may name no
   variant (D-0094). `from_value` is the checked way, and says so with `none`.
+- **`from_value` takes a value of any integer type**, so a `u8` read from a file needs no cast. It
+  is compared as the number it is, never cut to the enum's backing type: 256 is `none` for an enum
+  over `u8` that has a 0, and `u64::MAX` is `none` for one that has a -1. (D-0231)
 - **Where two variants share a value, `from_value` gives the first declared.**
 - **`from_name` matches the declared name exactly.**
 - **`k.name()` is the variant's name; `Kind::name`, without a call, is the type's** (§5.5).
 - **No `impl Enum` may be written**, for an enum or anything else (`DZ0908`).
 - **An enum declared by a C or C++ header (§15) has none of these functions.**
 
-See D-0130.
+See D-0130 and D-0231.
 
 **A variant may be written `.Selected` wherever the enum is already known**, which is most
 places worth writing one:

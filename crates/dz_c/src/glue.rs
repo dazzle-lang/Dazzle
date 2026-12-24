@@ -985,13 +985,19 @@ impl<'a> Gen<'a> {
     /// `from_name`, each testing the variants in order, so where two share a value the first
     /// wins; `variants`, in the order they are declared; and `name`, a variant's, the first
     /// declared answering for a value two share. `ret` is the call's type.
-    pub fn enum_fn(&mut self, t: &Ty, which: &str, ret: &Ty) -> Option<String> {
+    ///
+    /// `from_value` is written once for the signed integers and once for the unsigned (D-0231):
+    /// each takes the widest of its kind, so no value given is cut to one a variant has, and
+    /// tests only the variants whose value that type holds. `given` is the value's type.
+    pub fn enum_fn(&mut self, t: &Ty, which: &str, ret: &Ty, given: Option<&Ty>) -> Option<String> {
         let Ty::Named { sym, .. } = t else { return None };
         let sym = *sym;
         if !matches!(which, "from_value" | "from_name" | "variants" | "name") {
             return None;
         }
-        let name = format!("dz_enum_{which}__{}", self.mangle(t));
+        let unsigned = matches!(given, Some(Ty::Int(i)) if !i.is_signed());
+        let kind = if which == "from_value" && unsigned { "_unsigned" } else { "" };
+        let name = format!("dz_enum_{which}{kind}__{}", self.mangle(t));
         if !self.helpers.insert(name.clone()) {
             return Some(name);
         }
@@ -1041,14 +1047,23 @@ impl<'a> Gen<'a> {
         }
         let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
         // An enum with no variants tests nothing against it.
-        let param =
-            if which == "from_value" { "DZ_UNUSED int64_t v" } else { "DZ_UNUSED dz_str s" };
+        let param = match which {
+            "from_value" if unsigned => "DZ_UNUSED uint64_t v",
+            "from_value" => "DZ_UNUSED int64_t v",
+            _ => "DZ_UNUSED dz_str s",
+        };
         let _ = writeln!(self.helper_protos, "static {opt} {name}({param});");
         let mut body = format!("    {opt} r;\n    memset(&r, 0, sizeof r);\n");
         for (i, text) in names.iter().enumerate() {
             let v = self.enum_value(sym, i).text();
             let test = if which == "from_value" {
-                format!("v == (int64_t)({v})")
+                let n = self.table.enum_value(sym, i).unwrap_or(i as i128);
+                let held =
+                    if unsigned { u64::try_from(n).is_ok() } else { i64::try_from(n).is_ok() };
+                if !held {
+                    continue;
+                }
+                format!("v == {v}")
             } else {
                 let lit = self.string_literal(text);
                 format!("dz_str_eq(s, dz_str_of({lit}, {}))", text.len())
@@ -1452,7 +1467,14 @@ impl<'a> Gen<'a> {
     }
 
     pub fn enum_value(&mut self, owner: SymbolId, index: usize) -> Expr {
-        Expr::raw(format!("{}", self.table.enum_value(owner, index).unwrap_or(index as i128)))
+        let value = self.table.enum_value(owner, index).unwrap_or(index as i128);
+        // The two ends C has no plain number for: a decimal one past the largest signed type is
+        // a warning, and `-9223372036854775808` is the minus of such a one.
+        Expr::raw(match (i64::try_from(value), u64::try_from(value)) {
+            (Ok(i64::MIN), _) => "INT64_MIN".to_owned(),
+            (Err(_), Ok(n)) => format!("UINT64_C({n})"),
+            _ => value.to_string(),
+        })
     }
 
     /// A `static`, as a C global set before `main` runs (spec §7.7), by the function its

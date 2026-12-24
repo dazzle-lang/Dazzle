@@ -62,7 +62,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         && self.g.table.is_dazzle_enum(&recv_ty)
                         && self.g.table.prelude_names_of(*owner) == Some("Enum")
                     {
-                        let Some(f) = self.g.enum_fn(&recv_ty, name, ty) else {
+                        let Some(f) = self.g.enum_fn(&recv_ty, name, ty, None) else {
                             return self.unsupported(format!("`Enum::{name}`"));
                         };
                         let r = self.expr(*recv);
@@ -213,7 +213,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if self.g.table.is_dazzle_enum(self_ty)
                         && self.g.table.prelude_names_of(*trait_sym) == Some("Enum") =>
                 {
-                    let Some(f) = self.g.enum_fn(self_ty, name, ty) else {
+                    let given = args.first().map(|a| self.ty(*a).peeled_refs().clone());
+                    let Some(f) = self.g.enum_fn(self_ty, name, ty, given.as_ref()) else {
                         return self.unsupported(format!("`Enum::{name}`"));
                     };
                     let vals = self.args_in_order(args);

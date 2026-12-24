@@ -38,6 +38,9 @@ So `Kind::from_value(n)`, `Kind::from_name(s)`, `Kind::variants()` and `k.name()
 - **`Kind::name` without a call is still the type's name** (§5.5's query); `k.name()` is the
   variant's. They differ by `::` against `.`, as everywhere else (§3.3).
 
-**Not done.** `from_value` takes an `i64`, so a `u64` past `i64`'s range must be cast; no
-enum the corpus has needs it. A union's `kind()` and `Shape::Kind`, which §7.5 describes,
+**Changed by D-0231** (2026-12-24): `from_value` takes a value of any integer type,
+`fn from_value<N: Integer>(value: N) -> Self?`, where it took the `i64` above, so a `u64` past
+`i64`'s range needs no cast either.
+
+**Not done.** A union's `kind()` and `Shape::Kind`, which §7.5 describes,
 are a separate gap ([T-0319](../tasks/T-0319-union-kind-its-kind-enum-which.md)).

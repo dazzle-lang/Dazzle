@@ -44333,13 +44333,13 @@ body fn gate_from -> E?
   param _0 n: i64
   block
     return: !
-      call-trait-fn Enum::from_value for E: E?
+      call-trait-fn Enum::from_value<i64> for E: E?
         local _0 n: i64
 body fn enum_both_ways -> usize
   block
     let _0 g: Gate
       or: Gate
-        call-trait-fn Enum::from_value for Gate: Gate?
+        call-trait-fn Enum::from_value<i64> for Gate: Gate?
           int 2: i64
         enum-variant Gate#0: Gate
     let _1 h: Gate

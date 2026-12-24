@@ -208,7 +208,7 @@ impl Gen<'_> {
             let mut text = format!("typedef {} {c};\n", int_name(*backing));
             let names: Vec<String> = variants.iter().map(|v| v.name.clone()).collect();
             for (i, v) in names.iter().enumerate() {
-                let value = self.enum_value(e, i).text().parse().unwrap_or(i as i128);
+                let value = self.table.enum_value(e, i).unwrap_or(i as i128);
                 let _ = writeln!(text, "#define {c}_{v} (({c}){})", constant(value));
             }
             out.push('\n');

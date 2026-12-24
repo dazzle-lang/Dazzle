@@ -2248,8 +2248,8 @@ struct Grid {
 }
 
 impl Enum for Grid {
-    fn from_value(value: i64) -> Grid? {
-        return Grid{ w: value as i32 }
+    fn from_value<N: Integer>(_value: N) -> Grid? {
+        return Grid{ w: 0 }
     }
 
     fn from_name(name: &str) -> Grid? {

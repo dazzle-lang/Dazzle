@@ -365,7 +365,7 @@ fn main() {
     let s = Shape::Rect{ w: 2.0, h: 3.0 }
     println!("{}", area(&s))
     // `as` turns an enum into a number; every enum has the way back, and its names.
-    let back = Team::from_value(1) or Team::Red        // `none` when no variant has it
+    let back = Team::from_value(1) or Team::Red        // any integer type; `none` when no variant has it
     println!("{} {}", back.name(), color(back))        // also Team::from_name, Team::variants()
 }
 ```
