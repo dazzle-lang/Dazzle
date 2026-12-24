@@ -359,8 +359,15 @@ impl Body<'_, '_> {
                     }
                     // `&[1, 2]` where a `&[]u32` is wanted is two `u32`s, as `[1, 2]` is
                     // there: the literal reads its element type from the slice (T-0764).
+                    // `&[]` refers to an array of none, which is not what `[]` is there.
                     Some(want) if matches!(expr.kind, ExprKind::ArrayLit(_)) => {
-                        Some(self.subst(want)).filter(|t| matches!(t, Ty::Slice { .. }))
+                        match self.subst(want) {
+                            Ty::Slice { elem, .. } if matches!(&expr.kind, ExprKind::ArrayLit(xs) if xs.is_empty()) => {
+                                Some(Ty::Array { len: 0, elem })
+                            }
+                            t @ Ty::Slice { .. } => Some(t),
+                            _ => None,
+                        }
                     }
                     _ => None,
                 };

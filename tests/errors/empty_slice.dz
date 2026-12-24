@@ -1,0 +1,12 @@
+// expect: DZ0507, DZ0521
+// `[]` is a slice of nothing where a slice is wanted (spec §5.3, D-0228), and only there: an array
+// with elements is still a temporary, and with no type wanted nothing says what `[]` holds.
+
+fn one(xs: &[]i32) -> &[]i32 in xs {
+    let _s: &[]i32 = [1]
+    return []
+}
+
+fn main() {
+    let _unknown = []
+}

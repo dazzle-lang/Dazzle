@@ -5146,3 +5146,7 @@ Decided for what is stored the same, a pointer and a `Box` named among them. Nei
 ## `destroy` then `construct` through a reference (T-1135; 2026-12-24)
 
 The ties walk refused it for the right reason: after a drop, a reference to what was dropped refers to nothing. What it cannot say is that the reference is still good for one thing, being filled. That is a question of what has gone and come back on each path, which the walk that follows moves already answers, joins, loops and `defer`s included, so the place is "moved" there until it is filled.
+
+## `[]` is a slice of nothing (T-1122, D-0228; 2026-12-24)
+
+The error said the array does not outlive the statement, of an array with nothing in it to outlive. Allowing the conversion for a length of zero would have left the slice pointing at a C temporary; giving the literal the slice's own type leaves no array to point at.

@@ -461,6 +461,20 @@ impl Body<'_, '_> {
         expected: Option<&Ty>,
     ) -> Checked {
         let want = expected.map(|t| self.subst(t));
+        // `[]` where a slice is wanted is a slice of nothing, not of an array that is about to
+        // go: it views no memory, so it may be kept and returned (spec §5.3, D-0228).
+        if elems.is_empty() {
+            let slice = match &want {
+                Some(Ty::Optional(inner)) => Some(&**inner),
+                t => t.as_ref(),
+            };
+            if let Some(Ty::Slice { elem, .. } | Ty::ConstSlice(elem)) = slice {
+                if !elem.is_wildcard() {
+                    let ty = slice.expect("matched above").clone();
+                    return self.mk(e, ty, hir::ExprKind::ArrayLit(Vec::new()));
+                }
+            }
+        }
         let want_elem = match &want {
             Some(Ty::Array { elem, .. } | Ty::Slice { elem, .. }) => Some((**elem).clone()),
             _ => None,

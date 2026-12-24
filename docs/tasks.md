@@ -543,7 +543,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (13 open)
+## M22 — Placement finished (12 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -552,7 +552,6 @@ milestones' open tasks come after.
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-1121](tasks/T-1121-error-for-drop-x-names-let.md)** The error for `drop(x)` names `let _ = x` · feature, checker
-- **[T-1122](tasks/T-1122-where-slice-wanted-empty-slice.md)** `[]` where a slice is wanted is an empty slice · feature, checker
 - **[T-1123](tasks/T-1123-let-mut-b-f.md)** `let (a, mut b) = f()` · feature, language
 - **[T-1124](tasks/T-1124-lending-what-may-not-be-replaced.md)** Lending what may not be replaced is a `view struct` · feature, checker
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement

@@ -483,6 +483,9 @@ Three rules, each of which keeps the literal readable rather than clever:
   (`DZ0507`): the array is a temporary, so the slice would point at storage that is already
   gone. Passing one is fine, `f([1, 2, 3])` on an `fn f(xs: &[]i32)`, because the temporary
   outlives the call. This is not lifetime analysis; it is one rule about one certain mistake.
+- **`[]` where a slice is wanted is an empty slice**, `return []` from a function that gives a
+  `&[]T` included. There is no array behind it, so nothing it could outlive: it may be stored,
+  returned and kept anywhere. `&[]` is still a reference to an array of none. (D-0228)
 
 The element type comes from the annotation when there is one, so `[4]f32 = [1, 2, 3, 4]`
 gives four `f32`s rather than four `i32`s converted (there are no implicit conversions,

@@ -1,0 +1,94 @@
+// `[]` where a slice is wanted is an empty slice (spec §5.3, D-0228). It views nothing, so it is
+// kept, returned and stored where a slice of an array written there is not.
+
+struct Named {
+    pub name: String
+}
+
+struct World {
+    pub units: List<Named>
+
+    // A slice of nothing needs no world to be in.
+    pub fn found(&self, any: bool) -> &[]Named in self.units@items {
+        if !any {
+            return []
+        }
+        return units[..]
+    }
+
+    pub fn maybe(&self, n: i32) -> (&[]Named)? in self.units@items {
+        if n == 0 {
+            return none
+        }
+        if n == 1 {
+            return []
+        }
+        return units[..]
+    }
+}
+
+view struct Page {
+    pub rows:  &[]i32 = []
+    pub marks: &mut []u8
+}
+
+fn nothing() -> const &[]i32 {
+    return []
+}
+
+fn count(xs: &[]String) -> usize {
+    return xs.len
+}
+
+fn total<T>(xs: &[]T) -> usize {
+    return xs.len
+}
+
+fn clear(xs: &mut []i32) {
+    for &mut x in xs {
+        x = 0
+    }
+}
+
+const NONE: &[]i32 = []
+
+fn main() {
+    let w = World{ units: List<Named>() }
+    println!("{} {}", w.found(false).len, w.found(true).len)
+    for n in 0..3 {
+        if let some = w.maybe(n) {
+            println!("{} {}", n, some.len)
+        } else {
+            println!("{} none", n)
+        }
+    }
+
+    // Kept, then written over.
+    let mut s: &[]i32 = []
+    println!("{} {}", s.len, s.is_empty())
+    let xs = [1, 2, 3]
+    s = xs[..]
+    println!("{}", s.len)
+    s = []
+    for x in s {
+        println!("never {}", x)
+    }
+
+    let p = Page{ marks: [] }
+    println!("{} {}", p.rows.len, p.marks.len)
+    println!("{} {} {}", nothing().len, NONE.len, count([]))
+    println!("{}", total<Named>([]))
+    clear([])
+    let either: &[]i32 = if xs[0] == 1 {
+        []
+    } else {
+        xs[..]
+    }
+    println!("{}", either.len)
+    let of_optionals: &[]i32? = []
+    println!("{}", of_optionals.len)
+
+    // An array of none, where an array is what is wanted.
+    let none_of_them: [0]i32 = []
+    println!("{}", none_of_them.len)
+}
