@@ -45,6 +45,13 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran |
 | [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran |
 | [GAME-20](#game-20) | low | `format!` cannot align left, nor give a width together with decimals | missing | Ran |
+| [GAME-21](#game-21) | medium | Manifests in one folder overwrite each other's `dazzle.lock`, and a pin is lost | bug or design | Ran |
+| [GAME-22](#game-22) | medium | A C function pointer cannot be given another type | missing | Ran |
+| [GAME-23](#game-23) | low | One `}` too many in a method, and a second error at the end of the struct | error message | Ran |
+| [GAME-24](#game-24) | low | `(T?)` is a tuple of one, and the errors speak of something else | error message | Ran |
+| [GAME-25](#game-25) | low | `File::write(&path, …)`: the help does not name `write_text` | error message | Ran |
+| [GAME-26](#game-26) | low | A helper method needs `pub` for the type beside it, a helper function does not | design | Ran |
+| [GAME-27](#game-27) | low | No way from an `f32` to its bits and back without `unsafe` | missing | Ran |
 
 ## The entries
 
@@ -428,6 +435,125 @@ With `enum Foot : u8`, `Foot::from_value(n)` refuses a `u8`: it takes `i64`. The
 ### GAME-20: columns of text
 
 `{:<8}` and `{:>8.2}` are DZ0526. `{:N}` pads and `{:.N}` gives decimals, but not both at once, and there is no way to say left or right. A table of numbers takes a `format!` inside a `print!`.
+
+<a id="game-21"></a>
+### GAME-21: one lock for all manifests
+
+A folder with two manifests, `one.toml` and `two.toml`, each with its own program. `one.toml` has a git source with a `rev`; `two.toml` fetches nothing. The game keeps its programs like this, since they share one tree of modules.
+
+**Got.** `dz check one.toml` writes `dazzle.lock` with the pin. `dz check two.toml` writes the same file again without it, and says "check it in". The next build of `one.toml` resolves anew. With a `version` instead of a `rev`, that can be another commit, without a word; and git shows a changed file after each build of another program.
+
+**Expected.** A lock for each manifest (`one.lock`), or entries that another manifest of the folder needs stay.
+
+**Way round.** The game copies what it uses into its own tree and fetches nothing.
+
+<a id="game-22"></a>
+### GAME-22: a C function pointer of another type
+
+```dazzle
+fn plain() {
+}
+
+fn main() {
+    let f: fn() = plain
+    let g = unsafe { f as fn(i32) -> i32 }
+    println!("{}", unsafe { g(1) })
+}
+```
+
+**Got.** DZ0511, "cannot cast `fn() -> void` to `fn(i32) -> i32`".
+
+**Why it matters.** C libraries that look functions up by name (`SDL_GL_GetProcAddress`, `dlsym`, OpenGL's own loaders) all return one plain function pointer, which the caller gives its real type. In C that is a cast.
+
+**Expected.** The cast inside `unsafe`, or a help that names what to use.
+
+**Way round.** An array of one function pointer, its `.ptr` cast to a pointer to the other type, read back.
+
+<a id="game-23"></a>
+### GAME-23: one brace too many
+
+```dazzle
+struct A {
+    n: i32
+
+    fn one(&self) -> i32 {
+        if n > 0 {
+            return 1
+        }}
+        return 2
+    }
+
+    fn two(&self) -> i32 {
+        return n
+    }
+}
+
+fn main() {
+}
+```
+
+**Got.** DZ0202 at `return 2`, "expected a member, found keyword `return`", which is right, and a second DZ0202 at the struct's last `}`, "expected a declaration", which is a consequence. Neither speaks of the brace. In a long file the second one is a screen away and looks like a fault of its own.
+
+**Expected.** One error; best with a note at the `}` that closed the method.
+
+<a id="game-24"></a>
+### GAME-24: brackets around an optional type
+
+```dazzle
+fn first(a: &[3](usize?)) -> usize {
+    return a[0] or 7
+}
+
+fn main() {
+    let a: [3](usize?) = [none, none, none]
+    println!("{}", first(&a))
+}
+```
+
+**Got.** Four errors: "`or` needs something that can fail, found `(usize?)`", and three times "`none` needs an optional type here". Nothing says that `(usize?)` is a tuple with one part. `[3]usize?` is what was meant.
+
+**Expected.** An error or a warning at the type: a tuple of one is nearly always brackets.
+
+<a id="game-25"></a>
+### GAME-25: writing a text file
+
+`File::write(&Path("x.txt"), "hello")` gives DZ0501, "`&Path` does not inherit from `File`", with a help about calling it on something that inherits. The static function is `File::write_text`. A help that names it would do, as other wrong names already get one.
+
+<a id="game-26"></a>
+### GAME-26: helpers of a type, in one file
+
+```dazzle
+struct A {
+    pub n: i32
+
+    fn hidden(&self) -> i32 {
+        return n
+    }
+}
+
+fn loose(a: i32) -> i32 {
+    return a
+}
+
+struct B {
+    pub fn sum(&self, a: &A) -> i32 {
+        return a.hidden() + loose(1)
+    }
+}
+
+fn main() {
+    println!("{}", B{}.sum(&A{ n: 1 }))
+}
+```
+
+**Got.** DZ0506 for `a.hidden()`; `loose(1)` is fine. So a helper that only the neighbour in the same file needs is marked `pub` when it is a method and not when it is a function, or becomes a function for no other reason.
+
+**Expected.** Perhaps nothing: this is the rule of §4. It is here because it came up in several files of the game, and `pub(module)` was not found by those who met it until the help named it.
+
+<a id="game-27"></a>
+### GAME-27: the bits of a number
+
+`x.to_bits()` on an `f32` is DZ0505, and there is no other name for it. Writing a binary file, a checksum over numbers, or comparing two runs bit by bit each take a pointer cast inside `unsafe`. Wanted: `to_bits` and `from_bits` on `f32` and `f64`, safe.
 
 ## What the game wants from tasks that are open
 
