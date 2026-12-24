@@ -5020,3 +5020,13 @@ code as the base table's. A recipe that imports for another target only was take
 **A web link is a compile too** (T-1097). A desktop link takes no level unless it does link-time
 optimisation, and the web's was written as one without it. Emscripten's link runs an optimiser over the whole
 module, and Asyncify's rewriting of every function is what it has most to clean up after.
+
+## What a real game found, the messages (2026-12-24)
+
+GAME-35, 39, 41, 42, 43 and 49 of `docs/audit-game-2026-12-24.md`: each a mistake whose message said what
+the compiler had met and not what to write.
+
+
+**A value ended early** (T-1099): `drop(xs)` was asked whether it meant `Drop`. It is one of the habits
+`unresolved` answers now, with the block and the function that do it. Whether `std` has a name for it is the
+user's to say.

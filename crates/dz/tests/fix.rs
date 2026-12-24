@@ -1409,3 +1409,33 @@ fn a_fix_that_only_trades_one_error_for_another_is_not_offered() {
     assert!(fixed.contains("let n = switch e { case A { 1 } }"), "{fixed}");
     assert!(fixed.contains("case B {}"), "{fixed}");
 }
+
+/// The one error `text` gives, as its code, message, and helps and notes.
+fn said(name: &str, text: &str) -> String {
+    let dir = project(name, text);
+    let v = json(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(v["errors"], 1, "{v:#}");
+    let errors = v["diagnostics"].as_array().unwrap().iter();
+    let d = errors.clone().find(|d| d["severity"] == "error").unwrap();
+    format!("{}: {} {} {}", d["code"], d["message"], d["help"], d["notes"])
+}
+
+/// `text` after `dz fix`, which leaves no error in it.
+fn fixed(name: &str, text: &str) -> String {
+    let dir = project(name, text);
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let (after, v) = (source(&dir), json(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(v["errors"], 0, "{after}\n{v:#}");
+    after
+}
+
+/// `drop(xs)`, Rust's, is told how a value is ended here, and not `Drop`, the trait whose name is
+/// near (T-1099).
+#[test]
+fn dropping_a_value_by_name_is_told_how_one_ends() {
+    let s = said("drop", "fn main() {\n    let xs = List<i32>()\n    drop(xs)\n}\n");
+    assert!(s.contains("DZ0301") && s.contains("a block of its own"), "{s}");
+    assert!(!s.contains("did you mean"), "{s}");
+}

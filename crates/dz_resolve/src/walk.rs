@@ -2186,6 +2186,12 @@ fn habit(name: &str, use_kind: PathUse) -> Option<(&'static str, Option<&'static
         ("Err", PathUse::Value) => {
             ("a function marked `!-> T` fails with `return error(\"…\")` (spec §9.1)", None)
         }
+        // Not `Drop`, the trait, which is the nearest name (T-1099).
+        ("drop", PathUse::Value) => (
+            "a value ends with the block it is in: give it a block of its own, `{ let lock = … }`, \
+             or pass it by value to a function, `fn end<T>(_x: T) {}`, which ends it (spec §6.5)",
+            None,
+        ),
         _ => return None,
     })
 }

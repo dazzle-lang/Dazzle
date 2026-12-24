@@ -65,7 +65,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-32](#game-32) | medium | A C handle can never be `Send`, even with `thread_safe = true` | missing | Ran | Open |
 | [GAME-33](#game-33) | medium | A function that takes a `T?` is refused where one that takes a `T` is wanted | design | Ran | Open |
 | [GAME-34](#game-34) | medium | `println!` into a pipe is held back until the program ends | design | Ran | Open |
-| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | Open |
+| [GAME-35](#game-35) | medium | No name for ending a value early, and the help for `drop(x)` says `Drop` | missing, error message | Ran | T-1099; the name is for the user |
 | [GAME-36](#game-36) | medium | What a careful binding cannot say in its signatures | missing | Met | Open |
 | [GAME-37](#game-37) | low | A C union's member is read only in `unsafe`, though its `type` was tested | missing | Ran | Open |
 | [GAME-38](#game-38) | low | A `^cstr` casts to no other pointer, not even in `unsafe` | missing | Ran | Open |
