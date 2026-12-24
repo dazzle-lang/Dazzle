@@ -2,7 +2,7 @@
 
 A large game is being written in Dazzle from its first line: a simulation that must play the same from the same seed, an OpenGL picture, tools, and a new SDL 3 binding beside it. Whoever works on it writes down everything in Dazzle that is wrong or in the way. This file holds all of it, in one place.
 
-**It is not triaged.** Nothing here is a task or a decision yet. T-0942 is the task to go through it: which entry becomes a bug, which a design question for the user, which is refused with a reason. It grows while the game is written; new entries go at the end of the table with the next number.
+**It is not triaged.** Nothing here is a task or a decision yet. T-0995 is the task to go through it: which entry becomes a bug, which a design question for the user, which is refused with a reason. It grows while the game is written; new entries go at the end of the table with the next number.
 
 **The short version**, at `04a41ce` (compiler 0.5.0, spec r358): the first day of the game found no safe code that reads the wrong memory. It found
 

@@ -20,7 +20,7 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
-**High priority (2026-12-24): triage what a game finds**, T-0942. A large game is being
+**High priority (2026-12-24): triage what a game finds**, T-0995. A large game is being
 written in Dazzle, and all it finds wrong or in the way is in
 `docs/audit-game-2026-12-24.md`: 20 entries on the first day, none a task or a decision yet.
 GAME-15 is critical: a call goes to the wrong function.

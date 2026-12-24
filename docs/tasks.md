@@ -9,7 +9,7 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
-**High priority (2026-12-24): triage what a game finds**, T-0942. A large game is being
+**High priority (2026-12-24): triage what a game finds**, T-0995. A large game is being
 written in Dazzle, and all it finds wrong or in the way is in
 `docs/audit-game-2026-12-24.md`: 20 entries on the first day, none a task or a decision yet.
 GAME-15 is critical: a call goes to the wrong function.
@@ -589,4 +589,4 @@ milestones' open tasks come after.
 - **[T-0881](tasks/T-0881-sizes-at-edge.md)** Sizes at the edge · feature, testing
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
-- **[T-0942](tasks/T-0942-high-priority-triage-what-game-finds.md)** High priority: triage what a game written in Dazzle finds wrong · bug, language
+- **[T-0995](tasks/T-0995-high-priority-triage-what-game-finds.md)** High priority: triage what a game written in Dazzle finds wrong · bug, language
