@@ -14,6 +14,10 @@ fn over(x: f64) -> f64 {
     return x / (0.0 as f64)
 }
 
+fn same<T: Ord>(a: &T) -> bool {
+    return a.cmp(a) == Ordering::Equal
+}
+
 fn main() {
     println!("{}", at_least_none(3))
     let tiny: f32 = 1e-50
@@ -28,4 +32,5 @@ fn main() {
     if c == 4 {
         never(1)
     }
+    println!("{} {}", same(&3), same(&2.5))
 }

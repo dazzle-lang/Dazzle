@@ -488,6 +488,8 @@ pub fn build(
         flags.push("-Wno-missing-braces".into());
         // `k = k` does nothing, in a program or where a macro made it.
         flags.push("-Wno-self-assign".into());
+        // `a.cmp(a)` compares a value with itself, the same (T-0991).
+        flags.push("-Wno-tautological-compare".into());
         // GCC notes that a C type aligned past 16 bytes, passed by value, is passed another way
         // than GCC 4.6 passed it: nothing to do about in a program (T-0864).
         if crate::build::is_gcc(&cc) {

@@ -4,3 +4,4 @@ inf inf
 inf -inf
 true
 44
+true true
