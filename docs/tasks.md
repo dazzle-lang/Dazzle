@@ -11,8 +11,8 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 **High priority (2026-12-24): triage what a game finds**, T-0995. A large game is being
 written in Dazzle, and all it finds wrong or in the way is in
-`docs/audit-game-2026-12-24.md`: 20 entries on the first day, none a task or a decision yet.
-GAME-15 is critical: a call goes to the wrong function.
+`docs/audit-game-2026-12-24.md`: 43 entries so far. GAME-15 is fixed (T-0996). GAME-28 is
+critical: a struct's bound is not checked, so safe code moves an `Rc` to another thread.
 
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day
