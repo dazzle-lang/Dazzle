@@ -1,0 +1,15 @@
+// expect: DZ0201
+//
+// Two attributes in one pair of brackets (spec §12.8): each has its own. Both are read, so
+// nothing is said of the static `tick` touches (T-1103).
+
+static total: i32 = 0
+
+#[inline, main_thread]
+fn tick() {
+    total += 1
+}
+
+fn main() {
+    tick()
+}

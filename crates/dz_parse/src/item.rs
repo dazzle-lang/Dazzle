@@ -286,13 +286,50 @@ impl<'a> Parser<'a> {
             if !(self.at(TokenKind::Hash) && self.peek_at(1) == TokenKind::LBracket) {
                 break;
             }
-            let start = self.start();
+            let mut start = self.start();
             self.bump(); // `#`
             self.bump(); // `[`
-            let name = self.parse_ident_or_error();
-            let args = if self.at(TokenKind::LParen) { self.parse_attr_args() } else { Vec::new() };
+                         // `#[test, main_thread]`: said once, and every one of them read (T-1103).
+            let (first, mut spans, mut said) = (self.start(), Vec::new(), None);
+            loop {
+                let own = self.start();
+                let name = self.parse_ident_or_error();
+                let args =
+                    if self.at(TokenKind::LParen) { self.parse_attr_args() } else { Vec::new() };
+                spans.push(self.span_from(own));
+                attrs.push(Attr { span: self.span_from(start), name, args });
+                if !(self.at(TokenKind::Comma) && self.peek_at(1) == TokenKind::Ident) {
+                    break;
+                }
+                if said.is_none() {
+                    let reported = self.report_help(
+                        codes::EXPECTED_TOKEN,
+                        self.peek_token().span,
+                        "each attribute has brackets of its own",
+                        "a second attribute in one pair of brackets",
+                        "write each on a line of its own, `#[test]` and then `#[main_thread]` \
+                         (spec §12.8)",
+                    );
+                    said = Some((reported, self.diags.len()));
+                }
+                self.bump(); // `,`
+                start = self.start();
+            }
+            let all = self.span_from(first);
             self.expect_in(TokenKind::RBracket, "to close the attribute");
-            attrs.push(Attr { span: self.span_from(start), name, args });
+            // The last one's brackets are the whole of `#[…]`, as the only one's are.
+            if let Some(last) = attrs.last_mut() {
+                last.span = self.span_from(start);
+            }
+            if let Some((_, reports)) = said.filter(|(reported, _)| *reported) {
+                let line = self.src.get(..first as usize).unwrap_or_default();
+                let line = &line[line.rfind('\n').map_or(0, |i| i + 1)..];
+                let indent: String = line.chars().take_while(|c| matches!(c, ' ' | '\t')).collect();
+                let each: Vec<&str> =
+                    spans.iter().map(|s| self.src.get(s.range()).unwrap_or_default()).collect();
+                let text = each.join(&format!("]\n{indent}#["));
+                self.fix_after(reports, "give each its own brackets", all, &text);
+            }
         }
         attrs
     }

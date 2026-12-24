@@ -1477,3 +1477,21 @@ fn a_struct_literal_in_a_condition_is_given_parentheses() {
     assert!(s.contains("needs parentheses"), "{s}");
     assert_eq!(fixed("literal_in_if_fixed", &program("V{ x: 2 }")), program("(V{ x: 2 })"));
 }
+
+/// `#[inline, main_thread]` is told that each has brackets of its own, which `dz fix` writes
+/// (spec §12.8, T-1103).
+#[test]
+fn attributes_in_one_bracket_are_given_their_own() {
+    let program = |a: &str| {
+        format!(
+            "static total: i32 = 0\n\nstruct S {{\n    pub x: i32\n\n    {a}\n    pub fn tick(&self) {{\n        total \
+             += x\n    }}\n}}\n\nfn main() {{\n    let s = S{{ x: 1 }}\n    s.tick()\n}}\n"
+        )
+    };
+    let s = said("attributes", &program("#[inline, main_thread]"));
+    assert!(s.contains("a line of its own"), "{s}");
+    assert_eq!(
+        fixed("attributes_fixed", &program("#[inline, main_thread]")),
+        program("#[inline]\n    #[main_thread]")
+    );
+}

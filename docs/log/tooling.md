@@ -5042,3 +5042,6 @@ and goes on. `V{}` and `V{ 1, 2 }` could be blocks, and are read as before.
 **One name twice** (T-1102). The checker finds an item's symbol by its name, so the second `apart` put its
 signature over the first's, and the first's body and every call were checked against it. The second has no
 symbol now, and a call to such a name says nothing, since it may mean either.
+
+**Two attributes in one pair of brackets** (T-1103), as Rust's `derive` is a list and C#'s attributes are, are
+each read and told of once, and the fix writes them on lines of their own.
