@@ -956,6 +956,7 @@ impl<'a> Parser<'a> {
                     );
                 }
                 let pat = self.parse_pat();
+                self.refuse_second_mut(mutable, &pat);
                 let name = dz_ast::Ident { span: pat.span, name: dz_ast::IF_LET_WHOLE.to_owned() };
                 (name, Some(pat))
             } else if self.at_variant_in_if_let() {

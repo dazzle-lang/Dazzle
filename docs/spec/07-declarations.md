@@ -15,6 +15,9 @@ const MAX_ENTITIES = 4096     // compile-time constant, no storage
 let _ = returns_something()   // explicitly discard
 ```
 
+- **A tuple is taken apart by a pattern** (§5.4), and its names take `mut` one by one: `let (a, mut
+  b) = f()` lets `b` change and not `a`. `let mut (a, b)` marks them all, so the two are not
+  written together (`DZ0207`). (D-0229)
 - **A `let` without an initialiser needs a type**, and holds that type's default (§6.2):
   `let n: i32` is 0.
 - **A `const` takes its type from its value where that says it**: a value made of literals,

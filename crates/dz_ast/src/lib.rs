@@ -951,7 +951,21 @@ impl AssignOp {
 #[derive(Clone, Debug)]
 pub struct Pat {
     pub span: Span,
+    /// `mut` before this one name of a tuple, `let (a, mut b) = …` (spec §7.1, D-0229). What
+    /// is before the whole pattern, `let mut (a, b)`, is the statement's.
+    pub mutable: bool,
     pub kind: PatKind,
+}
+
+impl Pat {
+    /// The first name in the pattern with a `mut` of its own.
+    pub fn marked(&self) -> Option<&Pat> {
+        match &self.kind {
+            _ if self.mutable => Some(self),
+            PatKind::Tuple(elems) => elems.iter().find_map(Pat::marked),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -959,7 +973,7 @@ pub enum PatKind {
     Ident(Ident),
     /// `_`
     Wild,
-    /// `let (x, y) = point()`
+    /// `let (x, y) = point()`, `let (x, mut y) = point()`
     Tuple(Vec<Pat>),
     Error,
 }

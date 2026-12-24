@@ -1028,14 +1028,16 @@ pub fn sends_in(sends: &[Send], in_type: bool) -> String {
 }
 
 pub fn pat_str(p: &Pat) -> String {
-    match &p.kind {
+    let marked = if p.mutable { "mut " } else { "" };
+    let written = match &p.kind {
         PatKind::Ident(i) => i.name.clone(),
         PatKind::Wild => "_".to_owned(),
         PatKind::Tuple(elems) => {
             format!("({})", elems.iter().map(pat_str).collect::<Vec<_>>().join(", "))
         }
         PatKind::Error => "<error pat>".to_owned(),
-    }
+    };
+    format!("{marked}{written}")
 }
 
 /// `#for f: Serialize in Self::fields`, as written, for the formatter to reuse.

@@ -17,6 +17,9 @@ fn bindings()
     let (a, b)
       call
         path point
+    let ((c, mut e), mut d)
+      call
+        path nested
     let ((c, _), d)
       call
         path nested

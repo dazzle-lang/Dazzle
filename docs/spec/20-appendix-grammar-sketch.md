@@ -159,7 +159,8 @@ statement     = ( let_stmt | assign | expr | while_stmt | loop_stmt | for_stmt
 
 let_stmt      = "let" [ "mut" ] pattern [ ":" type ] [ "=" expr ] ;
                 (* a type, a value or both, §7.1 *)
-pattern       = ident | "_" | "(" [ pattern { "," pattern } [ "," ] ] ")" ;
+pattern       = ident | "_" | "(" [ part { "," part } [ "," ] ] ")" ;
+part          = [ "mut" ] ident | pattern ;                    (* `(a, mut b)`, §7.1 *)
 assign        = expr assign_op expr ;           (* a statement, never an expression, §11.1 *)
 assign_op     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^^=" | "<<=" | ">>=" ;
 while_stmt    = [ label ] "while" expr block ;                (* §10.2 *)

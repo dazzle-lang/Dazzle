@@ -5150,3 +5150,7 @@ The ties walk refused it for the right reason: after a drop, a reference to what
 ## `[]` is a slice of nothing (T-1122, D-0228; 2026-12-24)
 
 The error said the array does not outlive the statement, of an array with nothing in it to outlive. Allowing the conversion for a length of zero would have left the slice pointing at a C temporary; giving the literal the slice's own type leaves no array to point at.
+
+## `mut` on one name (T-1123, D-0229; 2026-12-24)
+
+T-1003 had taught the parser to read `let (a, mut b)` only to say it was wrong, so the name was already found. It carries the word now.

@@ -1105,7 +1105,7 @@ fn split_nested_lets(b: &Block) -> Option<Block> {
                     }],
                 }),
             };
-            outer.push(dz_ast::Pat { span: e.span, kind: PatKind::Ident(name) });
+            outer.push(dz_ast::Pat { span: e.span, mutable: false, kind: PatKind::Ident(name) });
             // Its own nesting is taken apart when this one comes round in its turn.
             inner.push(Stmt {
                 span: e.span,
@@ -1120,7 +1120,7 @@ fn split_nested_lets(b: &Block) -> Option<Block> {
             });
         }
         let mut first = l.clone();
-        first.pat = dz_ast::Pat { span: l.pat.span, kind: PatKind::Tuple(outer) };
+        first.pat = dz_ast::Pat { span: l.pat.span, mutable: false, kind: PatKind::Tuple(outer) };
         out.push(Stmt { span: s.span, docs: s.docs.clone(), kind: StmtKind::Let(first) });
         for (i, st) in inner.into_iter().enumerate() {
             todo.insert(i, st);

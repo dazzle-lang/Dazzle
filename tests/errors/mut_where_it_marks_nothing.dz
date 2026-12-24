@@ -1,0 +1,18 @@
+// `mut` stands before a whole pattern or before one name of a tuple, once (spec §7.1, D-0229).
+// Each is one error, and what follows is still a pattern.
+// expect: DZ0207, DZ0207, DZ0207, DZ0207, DZ0207
+
+fn both() -> (i32, i32) {
+    return (1, 2)
+}
+
+fn main() {
+    let mut (a, mut b) = both()
+    let (c, mut _) = both()
+    let mut mut d = 1
+    let (mut (e, f), g) = ((1, 2), 3)
+    for mut i in 0..3 {
+        println!("{}", i)
+    }
+    println!("{} {} {} {} {} {} {}", a, b, c, d, e, f, g)
+}

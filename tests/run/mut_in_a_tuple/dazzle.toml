@@ -1,0 +1,9 @@
+[module]
+name    = "mut_in_a_tuple"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

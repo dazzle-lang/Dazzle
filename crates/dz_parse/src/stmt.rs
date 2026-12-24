@@ -456,6 +456,7 @@ impl<'a> Parser<'a> {
         self.bump(); // `let`
         let mutable = self.eat(TokenKind::Mut);
         let pat = self.parse_pat();
+        self.refuse_second_mut(mutable, &pat);
         let ty = if self.eat(TokenKind::Colon) { Some(self.parse_type()) } else { None };
         let init = if self.eat(TokenKind::Eq) { Some(self.parse_expr()) } else { None };
 
@@ -471,6 +472,41 @@ impl<'a> Parser<'a> {
         }
 
         LetStmt { span: self.span_from(start), mutable, pat, ty, init }
+    }
+
+    /// `let mut (a, mut b)`: the first `mut` is every name's already (spec §7.1).
+    pub(crate) fn refuse_second_mut(&mut self, mutable: bool, pat: &Pat) {
+        let Some(name) = pat.marked().filter(|_| mutable) else { return };
+        self.error_help(
+            codes::EXPECTED_PATTERN,
+            name.span,
+            "this name is `mut` already",
+            "the `mut` before the whole pattern marks it too",
+            "write one or the other: `let mut (a, b)`, where every name can be changed, or \
+             `let (a, mut b)`, where one can (spec §7.1)",
+        );
+    }
+
+    /// One name or part of a tuple pattern, which may be `mut` by itself: `mut b` in `(a, mut b)`
+    /// (spec §7.1, D-0229).
+    fn parse_pat_element(&mut self) -> Pat {
+        let marked = self.at(TokenKind::Mut).then(|| self.bump().span);
+        let mut pat = self.parse_pat();
+        let Some(span) = marked else { return pat };
+        match pat.kind {
+            PatKind::Ident(_) => pat.mutable = true,
+            // Reported where it was read.
+            PatKind::Error => {}
+            PatKind::Wild | PatKind::Tuple(_) => self.error_help(
+                codes::EXPECTED_PATTERN,
+                span,
+                "`mut` marks one name",
+                "no name follows",
+                "inside a tuple `mut` is written before each name that can be changed: `let (a, \
+                 (mut b, c)) = …` (spec §7.1)",
+            ),
+        }
+        pat
     }
 
     pub(crate) fn parse_pat(&mut self) -> Pat {
@@ -496,7 +532,7 @@ impl<'a> Parser<'a> {
                     if self.stalled() {
                         continue;
                     }
-                    elems.push(self.parse_pat());
+                    elems.push(self.parse_pat_element());
                     if !self.eat(TokenKind::Comma) {
                         break;
                     }
@@ -523,17 +559,18 @@ impl<'a> Parser<'a> {
                 );
                 PatKind::Error
             }
-            // `let (a, mut b)`: Rust's, one name of several (T-1003). The name is read as it
-            // stands, so what follows is still a pattern.
+            // `for mut x in xs`: the name is read as it stands, so what follows is still a
+            // pattern (T-1003).
             TokenKind::Mut => {
                 let span = self.bump().span;
                 self.error_help(
                     codes::EXPECTED_PATTERN,
                     span,
-                    "`mut` is written once, before the whole pattern",
-                    "not before one name of it",
-                    "write `let mut (a, b) = …`, where every name can be changed, or bind the one \
-                     that must change again: `let mut b = b` (spec §7.1)",
+                    "`mut` is not written here",
+                    "not before this name",
+                    "it follows `let`, or stands before one name of a tuple there, `let (a, mut b) \
+                     = …`; a `for` binds a name that cannot be changed, so bind it again: `let mut \
+                     x = x` (spec §7.1, §10.4)",
                 );
                 return self.parse_pat();
             }
@@ -549,7 +586,7 @@ impl<'a> Parser<'a> {
                 PatKind::Error
             }
         };
-        Pat { span: self.span_from(start), kind }
+        Pat { span: self.span_from(start), mutable: false, kind }
     }
 
     fn parse_while(&mut self, label: Option<Ident>) -> WhileStmt {

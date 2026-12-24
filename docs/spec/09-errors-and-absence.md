@@ -272,7 +272,7 @@ if let &mut v = p { … }     // v: &mut T, and writes land there
   a place that may be written, such as a `let mut` or a field through `&mut self` (`DZ0507`).
 
 **The binding is a pattern, as `let`'s is** (§10.1): a tuple of names taken apart, `_` for a
-part not wanted, a tuple inside a tuple, and `mut` before it for every name. `if let (name,
+part not wanted, a tuple inside a tuple, and `mut` before it for every name or before one. `if let (name,
 args) = line.split_once(" ") { … }` takes the command and its arguments out of the `(&str,
 &str)?` in one step. A pattern takes its parts by value. `&` and `&mut` name one value, so `if
 let &(a, b)` is refused (`DZ0207`); refer to the whole instead, `if let &p = … { p.0 }`. A

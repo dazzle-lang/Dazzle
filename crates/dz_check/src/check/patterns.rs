@@ -14,7 +14,7 @@ impl Body<'_, '_> {
     ) -> Vec<Option<LocalId>> {
         match &p.kind {
             PatKind::Ident(i) => {
-                vec![Some(self.bind(&i.name, ty.clone(), mutable, kind, p.span))]
+                vec![Some(self.bind(&i.name, ty.clone(), mutable || p.mutable, kind, p.span))]
             }
             PatKind::Tuple(elems) => match ty {
                 Ty::Tuple(parts) if parts.len() == elems.len() => {

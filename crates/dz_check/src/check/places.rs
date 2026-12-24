@@ -397,7 +397,10 @@ impl Body<'_, '_> {
                 } else if local.is_some() {
                     (
                         format!("`{name}`"),
-                        format!("declare it as `let mut {name}` to change it (spec §7.1)"),
+                        format!(
+                            "declare it as `let mut {name}` to change it, or `mut {name}` where a \
+                             tuple is taken apart (spec §7.1)"
+                        ),
                     )
                 } else {
                     (

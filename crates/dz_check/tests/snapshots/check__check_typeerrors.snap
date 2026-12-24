@@ -137,7 +137,7 @@ error[DZ0507]: cannot assign to `total`
 100 │     total = 2
     │     ^^^^^ not mutable
     │
-    = help: declare it as `let mut total` to change it (spec §7.1)
+    = help: declare it as `let mut total` to change it, or `mut total` where a tuple is taken apart (spec §7.1)
 
 error[DZ0505]: `Vec3` has no field `w`
     ┌─ typeerrors/src/errors.dz:108:36

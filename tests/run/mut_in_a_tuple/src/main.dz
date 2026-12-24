@@ -1,0 +1,57 @@
+// `mut` before one name of a tuple, `let (a, mut b) = …`, marks that name alone, beside `let mut
+// (a, b)`, which marks them all (spec §7.1, D-0229).
+
+fn both() -> (i32, String) {
+    return (1, String("two"))
+}
+
+fn deep() -> ((i32, i32), i32) {
+    return ((1, 2), 3)
+}
+
+fn found(any: bool) -> (i32, i32)? {
+    if !any {
+        return none
+    }
+    return (4, 5)
+}
+
+fn left() -> i32 {
+    return 6
+}
+
+fn right() -> i32 {
+    return 7
+}
+
+fn main() {
+    let (a, mut b) = both()
+    b.push_str("!")
+    println!("{} {}", a, b)
+
+    let (mut n, _) = both()
+    n += 1
+    println!("{}", n)
+
+    let ((mut x, y), mut z) = deep()
+    x += y
+    z += x
+    println!("{} {} {}", x, y, z)
+
+    if let (p, mut q) = found(true) {
+        q += p
+        println!("{} {}", p, q)
+    }
+
+    let mut (c, d) = (1, 2)
+    c += 1
+    d += c
+    println!("{} {}", c, d)
+
+    parallel {
+        let l = left()
+        let mut r = right()
+    }
+    r += l
+    println!("{} {}", l, r)
+}
