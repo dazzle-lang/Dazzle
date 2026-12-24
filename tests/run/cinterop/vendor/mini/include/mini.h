@@ -161,6 +161,11 @@ int mini_frames_seen(void);
 typedef long MiniOffset;
 MiniOffset mini_offset(MiniOffset from);
 
+/* Text the caller gives back to be freed, through a `void *`, as SDL's `SDL_free` takes it. */
+const char *mini_copy_text(const char *text);
+void mini_release(void *memory);
+int mini_texts_out(void);
+
 #ifdef __cplusplus
 }
 

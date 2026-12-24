@@ -372,6 +372,11 @@ compilers on IEEE hardware define it so.
 whatever was stored there (§16.5's `-fno-strict-aliasing`). That it is aligned for that type,
 and holds a valid value of it, is for the `unsafe` block to vouch for.
 
+**C's own text is a pointer among them**: `text as ^void` takes a `^cstr` to any other pointer type,
+in `unsafe`, as `^u8` goes to `^cstr`. A library that gives text for the caller to free, through a
+function taking a `void *`, is called so: `sdl::SDL_free(text as ^mut void)`. A `&cstr` borrows, and
+converts to no pointer. (D-0238)
+
 **A function and an address convert in `unsafe`.** `p as fn(i32) -> i32` takes a raw pointer
 as the function at that address, as a loader's result is: `dlsym`'s, `GetProcAddress`'s, or
 SDL's `SDL_GL_GetProcAddress`. `f as ^void` is a function's address. Either is the

@@ -30,3 +30,12 @@ pub fn made_hooks() -> Hooks {
     fs.push(plain)
     return Hooks{ on_tick: fs[0], on_draw: at_least }
 }
+
+// C's text as another pointer, to be freed through a `void *` (spec §10.6, D-0238).
+fn text_elsewhere(text: ^cstr, free: unsafe fn(^mut void)) {
+    unsafe {
+        let bytes = text as ^u8
+        let same = bytes as ^cstr
+        free(same as ^mut void)
+    }
+}

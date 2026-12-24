@@ -202,6 +202,14 @@ fn main() {
     // (D-0239), so a cast to it is right for every compiler.
     let from = 40
     println!("offset {}", mini::mini_offset(from as mini::MiniOffset))
+
+    // C's text for the caller to free, through a `void *` (spec §10.6, D-0238).
+    let text = mini::mini_copy_text("borrowed text")
+    let said = unsafe { String(text as &str) }
+    let first = unsafe { (text as ^u8)^ }
+    let out = mini::mini_texts_out()
+    mini::mini_release(unsafe { text as ^mut void })
+    println!("{}, {} out, first byte {}, {} left", said, out, first, mini::mini_texts_out())
 }
 
 /// Both texts' lengths, as C measures them.

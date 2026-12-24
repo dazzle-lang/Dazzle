@@ -647,6 +647,13 @@ impl Body<'_, '_> {
                     self.require_unsafe(span, "reading C's `^cstr` as text");
                     true
                 }
+                // C's text is a pointer to `char`s, which its library may ask back as a
+                // `void *`, to free (D-0238). Not one to a trait's object, which is made of a
+                // type that implements the trait, and a `char` has no name here.
+                (Ty::RawCStr, Ty::Ptr { inner, .. }) if !self.names_trait(inner) => {
+                    self.require_unsafe(span, "a pointer cast");
+                    true
+                }
                 _ => false,
             };
         // A function to and from a raw pointer, `dlsym`'s or `GetProcAddress`'s: the
@@ -690,6 +697,10 @@ impl Body<'_, '_> {
             }
             _ => false,
         }
+    }
+
+    fn names_trait(&self, t: &Ty) -> bool {
+        matches!(t, Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Trait)
     }
 
     /// `as` between types that neither the language nor an `As<T>` converts (spec §10.6).

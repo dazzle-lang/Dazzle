@@ -2979,3 +2979,8 @@ fn calls_through_unsafe_fn(f: unsafe fn(i32) -> i32) -> i32 {
 fn unsafe_fn_as_a_safe_one(f: unsafe fn(i32) -> i32) -> fn(i32) -> i32 {
     return f // DZ0501
 }
+
+// T-1133: C's text as another pointer, outside `unsafe` (spec §10.6, D-0238).
+fn text_as_a_pointer(text: ^cstr) -> ^void {
+    return text as ^void // DZ0528
+}

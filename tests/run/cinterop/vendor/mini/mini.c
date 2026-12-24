@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifndef MINI_SCALE
 #error "MINI_SCALE comes from the recipe's `defines` in dazzle.toml"
@@ -192,6 +193,27 @@ int mini_table[3] = {1, 2, 3};
 int mini_frames_seen(void) { return mini_frames + mini_table[1]; }
 
 MiniOffset mini_offset(MiniOffset from) { return from + 1; }
+
+static int texts_out;
+
+const char *mini_copy_text(const char *text) {
+    size_t n = strlen(text) + 1;
+    char *copy = malloc(n);
+    if (copy) {
+        memcpy(copy, text, n);
+        texts_out++;
+    }
+    return copy;
+}
+
+void mini_release(void *memory) {
+    if (memory) {
+        texts_out--;
+        free(memory);
+    }
+}
+
+int mini_texts_out(void) { return texts_out; }
 
 static unsigned int mini_glyph_rows[8] = {1, 2, 3, 4, 10, 20, 30, 40};
 

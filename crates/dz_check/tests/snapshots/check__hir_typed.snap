@@ -45508,6 +45508,22 @@ body fn made_hooks -> Hooks
               int 0: usize
         #1
           fn-item at_least: unsafe fn(i32) -> i32
+body fn text_elsewhere -> void
+  param _0 text: ^cstr
+  param _1 free: unsafe fn(^mut void) -> void
+  block
+    block-value: void
+      block
+        let _2 bytes: ^u8
+          cast: ^u8
+            local _0 text: ^cstr
+        let _3 same: ^cstr
+          cast: ^cstr
+            local _2 bytes: ^u8
+        call-value: void
+          local _1 free: unsafe fn(^mut void) -> void
+          cast: ^mut void
+            local _3 same: ^cstr
 body const LAST_ID -> void
   block
     binary -: i32

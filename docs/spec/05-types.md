@@ -613,7 +613,7 @@ Only `&str` may follow `const`: `const i32` is `DZ0569`. (D-0092, D-0093)
 - `const &cstr` is a literal's, which never dies and may be stored.
 - `^cstr` is C's own pointer, untied and possibly null: what a C function returns, and what a
   C `const char*` parameter takes, from any of the three. `or` turns a `^cstr` into a
-  `&cstr`, and `null` empties one.
+  `&cstr`, and `null` empties one. In `unsafe` it casts to any other pointer type (§10.6).
 
 The spellings `cstr`, `const cstr`, `&mut cstr` and `^mut cstr` are `DZ0578`, which `dz fix`
 respells.

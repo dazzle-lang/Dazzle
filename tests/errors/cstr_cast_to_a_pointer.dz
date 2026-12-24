@@ -1,0 +1,20 @@
+// C's own pointer to text casts to any other pointer in `unsafe`, and outside it to none. A `&cstr`
+// casts to none at all, since it borrows, nor a `^cstr` to a trait's object (spec §10.6, D-0238).
+// expect: DZ0528, DZ0528, DZ0511, DZ0511
+
+trait Named {
+    fn name(&self) -> i32
+}
+
+fn go(text: ^cstr, borrowed: &cstr) {
+    let a = text as ^void
+    let b = text as ^mut u8
+    let c = unsafe { borrowed as ^u8 }
+    let d = unsafe { text as ^Named }
+    let bytes = unsafe { text as ^u8 }
+    println!("{}", unsafe { bytes^ })
+}
+
+fn main() {
+    go("a", "b")
+}

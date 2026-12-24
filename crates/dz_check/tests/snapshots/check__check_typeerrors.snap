@@ -3590,3 +3590,11 @@ error[DZ0501]: expected `fn(i32) -> i32`, found `unsafe fn(i32) -> i32`
      │            ^ a function that is unsafe to call
      │
      = help: a call through a `fn(i32) -> i32` needs no `unsafe`, and one through this does: C gave the pointer, which may be of another type than C declares, or it is an `unsafe fn`. Write the type `unsafe fn(…)`; or, where you know what the function is, say so once, `f as ^void as fn(i32) -> i32` in `unsafe`; or give a function of your own that calls it (spec §5.4, §15.2)
+
+error[DZ0528]: a pointer cast is unsafe
+     ┌─ typeerrors/src/errors.dz:2985:12
+     │
+2985 │     return text as ^void // DZ0528
+     │            ^^^^^^^^^^^^^ outside an `unsafe` block
+     │
+     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
