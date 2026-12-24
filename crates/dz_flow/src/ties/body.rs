@@ -1294,8 +1294,15 @@ pub(crate) fn analyse_regions(
     };
     // A `drop` or an operator of a value here may take what these are in, with no call to see.
     if regions.refused.iter().any(Option::is_none) && staying.taken_unseen(body, table) {
+        let up = crate::placement::value_parents(body);
         for (i, slot) in regions.refused.iter_mut().enumerate() {
             let site = regions.sites[i].0;
+            // An error's message is out of reach of both: it goes from `error(…)` straight to
+            // the caller, which keeps it where it placed the call and frees it there, never
+            // on the heap (T-1094).
+            if regions.results[i] && crate::placement::is_error_message(body, res, &up, site) {
+                continue;
+            }
             let at = body.exprs.get(site.0 as usize).map_or(body.span, |e| e.span);
             let why = Refusal::Unfollowed("near a value whose `drop` takes what it holds");
             slot.get_or_insert(RegionRefusal { why, at });

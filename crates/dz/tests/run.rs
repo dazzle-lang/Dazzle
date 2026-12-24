@@ -1044,6 +1044,7 @@ const WARNING_CLEAN: &[&str] = &[
     "last_statement_drops",
     "exits_drop_in_order",
     "endless_loops",
+    "error_messages_freed",
 ];
 
 /// The C compilers the warning checks use: every one of clang and gcc present.

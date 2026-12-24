@@ -301,6 +301,30 @@ pub(crate) fn held_top(
     e
 }
 
+/// Whether `site` makes the message of an `error(…)`, which only the `return` it is in ever
+/// holds (spec §9.2).
+pub(crate) fn is_error_message(
+    body: &Body,
+    res: &Resolution,
+    up: &HashMap<ExprId, (ExprId, bool)>,
+    site: ExprId,
+) -> bool {
+    if site.0 as usize >= body.exprs.len() {
+        return false;
+    }
+    let mut e = formatted_by(body, site).unwrap_or(site);
+    while let Some(&(p, valued)) = up.get(&e) {
+        if matches!(&body.expr(p).kind, hir::ExprKind::Builtin { name, .. } if name == "error") {
+            return true;
+        }
+        if !valued && !holds_part(body, res, p, e) {
+            return false;
+        }
+        e = p;
+    }
+    false
+}
+
 /// Whether `e` is a field of `self`, by fields alone: `m_items`, `self.a.b`. What a
 /// constructor builds there lives where the value it makes is placed.
 pub(crate) fn self_field(body: &Body, e: ExprId) -> bool {

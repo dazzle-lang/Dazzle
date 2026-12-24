@@ -1,0 +1,183 @@
+// An error's message lies where the caller keeps the error, and is freed there, however the
+// function that failed made it and however the handler is left (spec §9.2, T-1094). Tracked, as
+// every program here is, a message nothing frees is a leak.
+
+struct Item {
+    pub n: i32
+}
+
+/// Its `drop` moves what it holds into memory of its own, so what is built in a body that has one
+/// goes on the heap. An error's message does not: nothing but the `return` ever holds it.
+struct Pool {
+    pub list: List<Box<Item>>
+    pub n:    u32
+}
+
+impl Drop for Pool {
+    fn drop(&mut self) {
+        let last = list.pop() or return
+        let mut raw = [0 as u64]
+        unsafe {
+            let at: ^mut u64 = &mut raw[0]
+            let to = at as ^mut Box<Item>
+            construct(to[0], last)
+            let back = move_out(to[0])
+            if let &item = back {
+                println!("  drop {}", item.n)
+            }
+        }
+    }
+}
+
+fn pool(n: i32) -> Pool {
+    let mut list = List<Box<Item>>()
+    list.push(Box<Item>(Item{ n: n }))
+    return Pool{ list: list, n: n as u32 }
+}
+
+fn fails(n: u32) !-> u32 {
+    let p = pool(n as i32)
+    if p.n > 0 {
+        return error("a message long enough to need memory of its own, from {}", n)
+    }
+    return n
+}
+
+fn fails_in_a_loop(n: u32) !-> u32 {
+    let p = pool(n as i32)
+    for i in 0..9 as u32 {
+        if i == p.n {
+            return error(7, "a message long enough to need memory of its own, at pass {}", i)
+        }
+    }
+    return n
+}
+
+fn passes_it_on(n: u32) !-> u32 {
+    let p = pool(n as i32 + 10)
+    let v = fails(n) or return
+    return v + p.n
+}
+
+fn says_it_again(n: u32) !-> u32 {
+    let p = pool(n as i32 + 20)
+    let v = fails(n) or { e ->
+        return error(e.code, "{}, and again from {}", e.message, p.n)
+    }
+    return v
+}
+
+/// `return g()` hands on what `g` gave, its error too.
+fn returns_the_call(n: u32) !-> u32 {
+    let p = pool(n as i32 + 30)
+    if p.n == 0 {
+        return 0
+    }
+    return fails(n)
+}
+
+/// A closure's error is on the heap, wherever the caller wants it.
+fn from_closures(n: u32) !-> u32 {
+    let passes = fn(k: u32) !-> u32 {
+        let v = fails(k) or return
+        return v
+    }
+    let v = passes(n) or { e ->
+        println!("{}", e.message)
+        n
+    }
+    let made = fn(k: u32) !-> u32 { return error("a message of a closure's own, long enough too, {}", k) }
+    return made(v)
+}
+
+fn from_a_function_value(f: fn(u32) !-> u32, n: u32) !-> u32 {
+    let v = f(n) or return
+    return v
+}
+
+static SHARED: Pool = Pool{ list: List<Box<Item>>(), n: 0 }
+
+#[main_thread]
+fn fails_by_a_static() !-> u32 {
+    SHARED.n += 1
+    if SHARED.n > 0 {
+        return error("a message long enough to need memory of its own, call {}", SHARED.n)
+    }
+    return 0
+}
+
+fn returns(n: u32) -> u32 {
+    let v = fails(n) or { e ->
+        println!("{}", e.message)
+        return 1
+    }
+    return v
+}
+
+fn gives_a_value(n: u32) -> u32 {
+    return passes_it_on(n) or { e ->
+        println!("{}", e.message)
+        2
+    }
+}
+
+fn breaks_and_continues(n: u32) -> u32 {
+    let mut count: u32 = 0
+    for i in 0..4 as u32 {
+        let v = fails_in_a_loop(n + i) or { e ->
+            println!("{}", e.message)
+            if i == 2 {
+                break
+            }
+            count += 1
+            continue
+        }
+        count += v
+    }
+    return count
+}
+
+fn one_in_another(n: u32) -> u32 {
+    let v = fails(n) or { e ->
+        let w = says_it_again(n + 1) or { f ->
+            println!("{}; {}", e.message, f.message)
+            return 3
+        }
+        w
+    }
+    return v
+}
+
+fn unread(n: u32) -> u32 {
+    fails(n) or ignore
+    return passes_it_on(n) or 4
+}
+
+#[main_thread]
+fn main() {
+    println!("{}", returns(1))
+    println!("{}", gives_a_value(2))
+    println!("{}", breaks_and_continues(3))
+    println!("{}", one_in_another(4))
+    println!("{}", unread(5))
+    let six = returns_the_call(6) or { e ->
+        println!("{}", e.message)
+        6
+    }
+    let seven = from_closures(7) or { e ->
+        println!("{}", e.message)
+        7
+    }
+    let eight = from_a_function_value(fails, 8) or { e ->
+        println!("{}", e.message)
+        8
+    }
+    println!("{} {} {}", six, seven, eight)
+    for _ in 0..2 {
+        let v = fails_by_a_static() or { e ->
+            println!("{}", e.message)
+            continue
+        }
+        println!("{}", v)
+    }
+}

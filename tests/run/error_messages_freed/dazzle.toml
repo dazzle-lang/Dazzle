@@ -1,0 +1,9 @@
+[module]
+name    = "error_messages_freed"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

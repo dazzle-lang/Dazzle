@@ -5075,3 +5075,10 @@ that. The value inside is checked as any returned value is now, and wrapped for 
 What follows such a loop is not reached, and the C said otherwise in two ways: a success after it in a
 `!-> void` function marked `noreturn`, and a `return` with no value where the loop was inside another block of
 a function that promises one, which C compilers refuse. One question is asked at both ends of a body now.
+
+## An error's message is where the caller keeps it (T-1094; 2026-12-24)
+
+A caller that placed a failing call in a region drops no error, so one message on the heap is one leak. Three
+places broke that promise: the rule that sends a body's values to the heap because a `drop` there may take them,
+`return g()`, and closures. The report blamed the handler's `return`; a handler that ends leaked as well, and
+every way out was right once everything was on the heap, which is what pointed at the callee.

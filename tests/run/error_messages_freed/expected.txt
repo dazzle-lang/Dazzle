@@ -1,0 +1,34 @@
+  drop 1
+a message long enough to need memory of its own, from 1
+1
+  drop 2
+  drop 12
+a message long enough to need memory of its own, from 2
+2
+  drop 3
+a message long enough to need memory of its own, at pass 3
+  drop 4
+a message long enough to need memory of its own, at pass 4
+  drop 5
+a message long enough to need memory of its own, at pass 5
+2
+  drop 4
+  drop 5
+  drop 25
+a message long enough to need memory of its own, from 4; a message long enough to need memory of its own, from 5, and again from 25
+3
+  drop 5
+  drop 5
+  drop 15
+4
+  drop 6
+  drop 36
+a message long enough to need memory of its own, from 6
+  drop 7
+a message long enough to need memory of its own, from 7
+a message of a closure's own, long enough too, 7
+  drop 8
+a message long enough to need memory of its own, from 8
+6 7 8
+a message long enough to need memory of its own, call 1
+a message long enough to need memory of its own, call 2

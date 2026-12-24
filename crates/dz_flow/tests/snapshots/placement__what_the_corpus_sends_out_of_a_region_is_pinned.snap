@@ -186,6 +186,18 @@ tests/run/empty_containers
   src/main.dz:144:16 String  heap: handed on by `take` from `map` (line 145)
   src/main.dz:156:21 String  heap: handed on by `take` from `deque` (line 157)
   src/main.dz:173:27 String  heap: handed on by `take` from `full` (line 176)
+tests/run/error_messages_freed
+  src/main.dz:33:20 List<Box<Item>>  heap: near a value whose `drop` takes what it holds
+  src/main.dz:34:15 Box<Item>  heap: near a value whose `drop` takes what it holds
+  src/main.dz:39:13 pool  heap: near a value whose `drop` takes what it holds
+  src/main.dz:47:13 pool  heap: near a value whose `drop` takes what it holds
+  src/main.dz:57:13 pool  heap: near a value whose `drop` takes what it holds
+  src/main.dz:58:13 fails  heap: near a value whose `drop` takes what it holds
+  src/main.dz:63:13 pool  heap: near a value whose `drop` takes what it holds
+  src/main.dz:64:13 fails  heap: near a value whose `drop` takes what it holds
+  src/main.dz:72:13 pool  heap: near a value whose `drop` takes what it holds
+  src/main.dz:76:12 fails  heap: near a value whose `drop` takes what it holds
+  src/main.dz:98:35 List<Box<Item>>  heap: a static's value
 tests/run/error_owned
   src/main.dz:44:17 word  heap: not kept by `let`
   src/main.dz:44:28 String::from  heap: not kept by `let`
@@ -906,4 +918,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-305 programs, 43 importing C++ or fetching with git left out
+306 programs, 43 importing C++ or fetching with git left out

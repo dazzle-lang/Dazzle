@@ -168,11 +168,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             let at = self.body.expr(operand).span;
             // The error owns its message (T-0617): a clause that neither keeps it nor passes
             // it on drops it first, unless the region the call was placed in frees it whole.
-            let freed = self
-                .placement
-                .as_ref()
-                .and_then(|p| p.region_for(operand))
-                .is_some_and(|(_, b)| self.regions.contains(&b));
+            let freed = self.region_frees_error(operand);
             let rehome = self.error_elsewhere(operand);
             let bad = self.nested(|l| {
                 l.error_freed = freed;
@@ -232,10 +228,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let rehome = self.error_elsewhere(operand);
         // As above: a call through a function value gives its error with its result, and that one
         // owns its message as well (T-0951).
-        let freed = names_place(self.body, operand)
-            || (self.placement.as_deref())
-                .and_then(|p| p.region_for(operand))
-                .is_some_and(|(_, b)| self.regions.contains(&b));
+        let freed = names_place(self.body, operand) || self.region_frees_error(operand);
         let bad = self.nested(|l| {
             l.error_freed = freed;
             l.error_rehome = rehome;
@@ -307,17 +300,32 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Whether a region this body opens frees the error of a failed `call`, which needs no drop
+    /// then. Not where a function value is called: it may be a closure, which builds on the heap
+    /// whatever placement it is passed (T-1094).
+    fn region_frees_error(&self, call: ExprId) -> bool {
+        !self.calls_a_value(call)
+            && (self.placement.as_deref())
+                .and_then(|p| p.region_for(call))
+                .is_some_and(|(_, b)| self.regions.contains(&b))
+    }
+
+    fn calls_a_value(&self, call: ExprId) -> bool {
+        matches!(&self.body.expr(call).kind, ExprKind::Call { callee: hir::Callee::Value(_), .. })
+    }
+
     /// Whether the error of a failed `call`, handed on by `or return`, is somewhere other than
     /// where this body's caller keeps it: anywhere but this body's own result placement. In
     /// memory this body frees ([`Self::placed_here`], T-0617), and on the heap too, where a
     /// call placed nowhere made it: the caller keeps errors where it placed this body's call,
     /// a region it frees whole, which never frees the heap's (T-0638). With regions off,
     /// everything is on the heap, the caller's errors too, and so it is for a body that takes
-    /// no result placement, a closure's: its caller keeps what it returns on the heap.
-    fn error_elsewhere(&self, call: ExprId) -> bool {
+    /// no result placement, a closure's: its caller keeps what it returns on the heap. A
+    /// function value's may be on the heap wherever it was placed (T-1094).
+    pub(super) fn error_elsewhere(&self, call: ExprId) -> bool {
         use dz_flow::placement::Placed;
         match self.placed(call).map(|(_, p)| p) {
-            Some(Placed::Result) => false,
+            Some(Placed::Result) => self.calls_a_value(call),
             Some(_) => self.placed_here(call),
             None => self.g.placements.is_some() && self.g.takes_result(&self.body.owner),
         }
@@ -326,7 +334,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// The error at `place`, its message copied into this body's result placement, where
     /// the caller keeps the error `or return` hands it, and the one in memory this body frees
     /// dropped (spec §9.2, T-0617).
-    fn rehome_error(&mut self, place: Expr) {
+    pub(super) fn rehome_error(&mut self, place: Expr) {
         let Some(sym) = self.g.res.lookup(self.g.res.prelude, "passed_message") else { return };
         let Some(copy) = self.g.fn_name(sym, &[]) else { return };
         let string = self.g.res.lookup(self.g.res.prelude, "String");

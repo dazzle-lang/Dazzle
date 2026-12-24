@@ -49,7 +49,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if self.body.fallible
                     && matches!(&vty, Ty::Fallible(i) if !matches!(**i, Ty::Never))
                 {
-                    self.return_passed(x, &vty);
+                    self.return_passed(v, x, &vty);
                     return;
                 }
                 let ret = self.body.ret.clone();
@@ -114,9 +114,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         Expr::raw(name)
     }
 
-    /// Returns what the fallible call `x`, of type `ty`, gave: its error as this body's, or its
-    /// value as this body's success.
-    fn return_passed(&mut self, x: Expr, ty: &Ty) {
+    /// Returns what the fallible `call`, lowered to `x` and of type `ty`, gave: its error as this
+    /// body's, where this body's caller keeps it, or its value as this body's success.
+    fn return_passed(&mut self, call: ExprId, x: Expr, ty: &Ty) {
         let r = self.temp_of(ty, x);
         let Ty::Fallible(given) = ty else { unreachable!("a call that may fail") };
         let void = matches!(**given, Ty::Void);
@@ -129,7 +129,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 l.return_result(v, false);
             }
         });
-        let bad = self.nested(|l| l.return_result(r.clone().field("error"), true));
+        let rehome = self.error_elsewhere(call);
+        let bad = self.nested(|l| {
+            let error = r.clone().field("error");
+            if rehome {
+                l.rehome_error(error.clone());
+            }
+            l.return_result(error, true)
+        });
         self.push(Stmt::If { cond: r.field("ok"), then: good, els: bad });
     }
 

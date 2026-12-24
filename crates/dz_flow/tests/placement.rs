@@ -545,12 +545,15 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// its `t_c_list_swap`. `kept_out_of_sight` hands values to functions that keep them where no
 /// clause can say, which the check reads from their bodies (T-0997), and `field_for_kept` does
 /// so by `#for`. `array_for_moves_on` takes a value out of an array through a `for` (T-1068).
+/// `error_messages_freed` fails in bodies with a value whose `drop` takes what it holds, where
+/// an error's message is all that keeps its place (T-1094).
 const CHECK_REFUSES: &[&str] = &[
     "taken_from_regions",
     "drop_ledger",
     "kept_out_of_sight",
     "field_for_kept",
     "array_for_moves_on",
+    "error_messages_freed",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose
