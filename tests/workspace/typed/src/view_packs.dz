@@ -1,0 +1,14 @@
+// A pack declared `view` takes views, and one that is not takes the rest (spec §6.7, §8.7, T-1088).
+// Everything here must type-check.
+
+pub view struct Seen<view ..A> {
+    pub all: (..A)
+}
+
+pub struct Kept<..A> {
+    pub all: (..A)
+}
+
+pub fn seen(s: &Seen<&str, i32>, k: &Kept<String, i32>) -> i32 {
+    return s.all.1 + k.all.1
+}

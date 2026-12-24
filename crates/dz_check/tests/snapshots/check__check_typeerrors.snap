@@ -3566,3 +3566,11 @@ error[DZ0531]: `Rc<i32>` does not implement `Send`
      │          ^^^^ `ChoosesSend`'s `Item` is bounded by `Send`
      │
      = help: it is an `Rc<i32>`, whose count is not atomic, so two threads would race on it: a type is `Send` exactly when everything it holds is, and a raw pointer that is not `own`, a view, an `Rc` or a value whose drop is the main thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)
+
+error[DZ0517]: `&str` is a view, and `KeepsAll`'s `..A` is not a `view` parameter
+     ┌─ typeerrors/src/errors.dz:2971:33
+     │
+2971 │ fn keeps_text(k: &KeepsAll<i32, &str>) { // DZ0517
+     │                                 ^^^^ a view given where it could be stored
+     │
+     = help: a view lives only where a reference does, never in another value's field or a plain type argument; keep it in a local, or declare the parameter `view ..A` where `KeepsAll` only passes it on or holds it as `List` does (spec §6.7)

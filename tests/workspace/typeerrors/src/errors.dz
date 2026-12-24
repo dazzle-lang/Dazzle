@@ -2962,3 +2962,11 @@ trait ChoosesSend {
 impl ChoosesSend for i32 {
     type Item = Rc<i32> // DZ0531
 }
+
+// T-1088: a view given to a pack that is not `view` (spec §6.7, §8.7).
+struct KeepsAll<..A> {
+    pub all: (..A)
+}
+
+fn keeps_text(k: &KeepsAll<i32, &str>) { // DZ0517
+}

@@ -837,6 +837,12 @@ impl<'a> Ctx<'a> {
             for ((def, arg), written) in params.iter().zip(&args).zip(&seg.generics).take(fixed) {
                 self.check_view_arg(sym, def, arg, written.span);
             }
+            // The pack's are its types', each as a parameter's own would be.
+            let mut one = params[fixed].clone();
+            one.param.name = format!("..{}", one.param.name).into();
+            for (arg, written) in args.iter().zip(&seg.generics).skip(fixed) {
+                self.check_view_arg(sym, &one, arg, written.span);
+            }
             let mut grouped = args[..fixed].to_vec();
             grouped.push(Ty::Tuple(args[fixed..].to_vec()));
             let given = seg.generics.iter().enumerate().map(|(i, t)| Given {
