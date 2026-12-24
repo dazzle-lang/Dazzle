@@ -269,7 +269,7 @@ pub struct Wait {
 
 impl Wait {
     /// What it was waiting for, as the table says it.
-    fn for_what(&self) -> &str {
+    pub fn for_what(&self) -> &str {
         match self.what.as_str() {
             "mutex" => "a Mutex",
             "once" => "a Once",
@@ -380,11 +380,19 @@ pub struct Report {
     pub drops: Vec<Drops>,
     pub waits: Vec<Wait>,
     pub thread_starts: Vec<Starts>,
+    /// How many of the trace's earliest calls, zones and lines of the log were let go, to keep
+    /// it in bounds (T-0514).
+    pub trace_left_out: u64,
 }
 
 impl Report {
     pub fn parse(text: &str) -> Result<Report, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("not a profile: {e}"))?;
+        if v.get("traceEvents").is_some() {
+            return Err("this is a run's trace, which https://ui.perfetto.dev opens; its profile \
+                        is the file beside it, without `.trace`"
+                .to_owned());
+        }
         if v.get("dz_profile").and_then(Value::as_u64) != Some(1) {
             return Err("not a profile written by a Dazzle program".to_owned());
         }
@@ -415,6 +423,7 @@ impl Report {
                 .collect(),
             memory: v.get("memory").map(Memory::parse).unwrap_or_default(),
             timed_drops: n("timed_drops"),
+            trace_left_out: n("trace_left_out"),
             drops: rows(&v, "drops", |d| Drops {
                 ty: d.text("type"),
                 file: d.text("file"),
@@ -752,7 +761,7 @@ impl Report {
     }
 }
 
-fn ms(ns: u64) -> String {
+pub fn ms(ns: u64) -> String {
     format!("{:.2} ms", ns as f64 / 1e6)
 }
 
@@ -765,7 +774,7 @@ fn us(ns: u64) -> String {
     }
 }
 
-fn bytes(n: u64) -> String {
+pub fn bytes(n: u64) -> String {
     match n {
         0..=9999 => format!("{n} B"),
         10_000..=10_239_999 => format!("{:.1} KiB", n as f64 / 1024.0),
@@ -773,7 +782,7 @@ fn bytes(n: u64) -> String {
     }
 }
 
-fn mib(kib: u64) -> String {
+pub fn mib(kib: u64) -> String {
     format!("{:.1} MiB", kib as f64 / 1024.0)
 }
 
@@ -801,9 +810,28 @@ pub fn after_run(json: &Path, program: &str) {
         Err(e) => Err(format!("cannot read {}: {e}", json.display())),
     };
     match report {
-        Ok(r) => write_text(&r, json, program),
+        Ok(r) => {
+            write_text(&r, json, program);
+            let trace = trace_for(json);
+            if trace.exists() {
+                eprintln!("trace written to {}, for https://ui.perfetto.dev", trace.display());
+                if r.trace_left_out != 0 {
+                    eprintln!(
+                        "it has the end of the run: {} earlier calls, zones and lines of the log \
+                         were let go",
+                        r.trace_left_out
+                    );
+                }
+            }
+        }
         Err(e) => eprintln!("profile: {e}"),
     }
+}
+
+/// The trace a program writes beside its report (T-0514): `game.trace.json`.
+pub fn trace_for(json: &Path) -> PathBuf {
+    let path = json.to_string_lossy();
+    PathBuf::from(format!("{}.trace.json", path.strip_suffix(".json").unwrap_or(&path)))
 }
 
 /// `r` written as text beside `json`, and the top of it on standard error.
@@ -833,18 +861,40 @@ pub fn write_text(r: &Report, json: &Path, program: &str) {
     eprintln!("profile written to {}", txt.display());
 }
 
-/// `dz profile <file.json>`: a profile read again and printed as text.
+/// The report in `file`.
+fn read(file: &str) -> Result<Report, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
+    Report::parse(&text).map_err(|e| format!("{file}: {e}"))
+}
+
+/// `dz profile <file.json>`: a profile read again and printed as text; and `dz profile diff`,
+/// what changed from one to another.
 pub fn command(args: &[String]) -> std::process::ExitCode {
     let Some(file) = args.first() else {
         eprintln!("error: `dz profile` needs a profile: `dz profile build/profile/game.json`");
         return std::process::ExitCode::FAILURE;
     };
+    if file == "diff" {
+        let [_, a, b] = args else {
+            eprintln!("error: `dz profile diff` needs two profiles, the one before first");
+            eprintln!("  = help: `dz profile diff before.json after.json` (spec §16.7)");
+            return std::process::ExitCode::FAILURE;
+        };
+        return match (read(a), read(b)) {
+            (Ok(ra), Ok(rb)) => {
+                print!("{}", crate::profile_diff::text(&ra, &rb, [a, b]));
+                std::process::ExitCode::SUCCESS
+            }
+            (ra, rb) => {
+                for e in [ra.err(), rb.err()].into_iter().flatten() {
+                    eprintln!("error: {e}");
+                }
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     let path = Path::new(file);
-    let report = match std::fs::read_to_string(path) {
-        Ok(text) => Report::parse(&text),
-        Err(e) => Err(format!("cannot read {file}: {e}")),
-    };
-    match report {
+    match read(file) {
         Ok(r) => {
             let program = path.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
             print!("{}", r.text(program));

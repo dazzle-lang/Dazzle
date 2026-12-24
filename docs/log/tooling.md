@@ -4945,3 +4945,18 @@ by the thread that is telling of its panic is tried for a second and then given 
 the Windows lock one relaxed load, and the others nothing until a lock is contended.
 
 **The lines a profile keeps** are a ring of 8192, for the program to read and for the trace.
+
+## A trace, and two profiles compared (T-0514, M14, r383; 2026-12-24)
+
+`<name>.trace.json` beside the report, in the "trace event" JSON that Perfetto and Chrome read, and
+`dz profile diff` (D-0199).
+
+**Bounded, and cheap where nothing is slow.** A timed call compares what it took with 100
+microseconds in ticks, a number the first slow calls work out, since how long a tick is takes the
+clock a while to say. Only a slow one is written down, in a ring shared by the threads.
+
+**Events must nest.** The viewer draws a thread's events by their times alone, and one that begins in
+another and ends after it is drawn wrongly. A zone can do that, being a value a function may
+return, so the events are sorted and such a one is written as an "async" pair, with its own track.
+
+**A diff matches by name, not line**, or every function below an edit would be one gone and one new.

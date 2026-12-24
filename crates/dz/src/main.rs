@@ -20,6 +20,7 @@ mod fresh;
 mod library;
 mod native;
 mod profile;
+mod profile_diff;
 mod project;
 mod query;
 mod reuse;
@@ -70,6 +71,7 @@ usage:
     dz explain <code>...        what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
     dz profile <file.json>      a `--profile` run's report, as text
+    dz profile diff <a> <b>     what got slower, bigger or more frequent from one to the other
     dz bind  <key>              a first draft of a binding for a C library the project imports
     dz api   [name]             the signatures and comments of std, the dependencies
                                 and the project; `dz api search <words>` finds one
@@ -114,7 +116,8 @@ and build flags, which `#if` reads (spec §12.10):
     --flag engine::NAME         turn on a dependency's flag
     --track-memory              record every allocation; report leaks and bad frees
     --profile                   time every function; the report is written at exit,
-                                to build/profile/ (`dz profile` reads it again)
+                                to build/profile/ (`dz profile` reads it again), with
+                                a trace beside it for https://ui.perfetto.dev
     --log LEVEL                 the least the program's log says: `debug`, `info` (without
                                 this), `warn` or `error`. A call below it is not built
 

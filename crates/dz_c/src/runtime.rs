@@ -475,6 +475,9 @@ uint32_t dz_prof_drop_register(dz_prof_site* type);
 void dz_prof_drop_grow(dz_prof_thread* t, uint32_t id);
 void dz_prof_finish(void);
 void dz_prof_begin(void);
+/* The trace (T-0514): a call that took this many ticks, 100 microseconds, goes on it. */
+extern uint64_t dz_prof_slow;
+void dz_prof_slow_call(uint32_t id, uint64_t start, uint64_t end);
 uint64_t dz_native_monotonic_nanos(void);
 
 /* The line of the program this thread is at (T-0511), which memory is charged to: set before
@@ -552,6 +555,9 @@ static DZ_INLINE void dz_prof_exit(void) {
     caller->child += spent;
     caller->below += f->below + 1;
     caller->direct += 1;
+    if (spent >= *(volatile uint64_t*)&dz_prof_slow) {
+        dz_prof_slow_call(f->id, f->start, now);
+    }
 }
 
 /* Whether a value is nothing but zeros, as a move leaves it: of a type whose drop is all
@@ -4815,6 +4821,10 @@ static void dz_prof_memory(uint64_t* peak_kib, uint64_t* faults) {
 static void dz_prof_json_string(FILE* f, const char* s) {
     fputc('"', f);
     for (; s && *s; s++) {
+        if ((unsigned char)*s < 0x20) {
+            fprintf(f, "\\u%04x", (unsigned)(unsigned char)*s);
+            continue;
+        }
         if (*s == '"' || *s == '\\') {
             fputc('\\', f);
         }
@@ -4828,22 +4838,22 @@ static void dz_prof_json_string(FILE* f, const char* s) {
    `_wfsopen`: MSVC's runtime deprecates `getenv` and `fopen`, a warning in generated code
    (invariant 7), and a path outside ASCII opens. */
 #if defined(_WIN32)
-static FILE* dz_prof_open(const char** path) {
+static const char* dz_prof_path(void) {
     struct opt_str env = dz_native_process_env(dz_str_of("DZ_PROFILE_OUT", 14));
-    *path = env.has && env.value.len != 0 ? (const char*)env.value.ptr : DZ_PROFILE_PATH;
-    DZ_WITH_WPATH(dz_str_of(*path, strlen(*path)), L"", w);
+    return env.has && env.value.len != 0 ? (const char*)env.value.ptr : DZ_PROFILE_PATH;
+}
+static FILE* dz_prof_open(const char* path) {
+    DZ_WITH_WPATH(dz_str_of(path, strlen(path)), L"", w);
     FILE* f = _wfsopen(w, L"wb", _SH_DENYNO);
     DZ_WPATH_DONE(w);
     return f;
 }
 #else
-static FILE* dz_prof_open(const char** path) {
-    *path = getenv("DZ_PROFILE_OUT");
-    if (*path == NULL || (*path)[0] == '\0') {
-        *path = DZ_PROFILE_PATH;
-    }
-    return fopen(*path, "wb");
+static const char* dz_prof_path(void) {
+    const char* path = getenv("DZ_PROFILE_OUT");
+    return path != NULL && path[0] != '\0' ? path : DZ_PROFILE_PATH;
 }
+static FILE* dz_prof_open(const char* path) { return fopen(path, "wb"); }
 #endif
 
 /* What a running program reads (T-0512): the tables' sums over the threads, row by row. A row's
@@ -5059,8 +5069,56 @@ static uint32_t dz_prof_zone_id(dz_str name) {
     return id;
 }
 
+/* The trace (T-0514): the zones and the slow calls, each on its thread's track, the latest of
+   them, since a program may run for hours: `DZ_PROF_TRACED` of each, 4 MiB. A thread takes the
+   next place with one atomic addition and no lock. `turn` is that place's number once it is
+   written, so one being written as the trace is, is left out. */
+enum { DZ_PROF_TRACED = 1 << 17, DZ_PROF_SLOW_NS = 100000, DZ_PROF_FOREIGN = 1 << 30 };
+typedef struct dz_prof_event {
+    _Atomic uint64_t turn; _Atomic uint64_t start; _Atomic uint64_t end; _Atomic uint64_t what;
+} dz_prof_event;
+typedef struct dz_prof_ring { _Atomic uint64_t next; dz_prof_event events[DZ_PROF_TRACED]; } dz_prof_ring;
+static dz_prof_ring dz_prof_slow_calls;
+static dz_prof_ring dz_prof_zones_done;
+
+/* This thread's track: its number, or for one a C library started, one of its own. */
+static uint32_t dz_prof_track(void) {
+    static _Atomic uint32_t foreign;
+    static _Thread_local uint32_t mine;
+    if (dz_prof_number != 0) { return dz_prof_number; }
+    if (mine == 0) { mine = (uint32_t)DZ_PROF_FOREIGN + atomic_fetch_add(&foreign, 1) + 1; }
+    return mine;
+}
+
+static void dz_prof_traced(dz_prof_ring* ring, uint32_t id, uint64_t start, uint64_t end) {
+    const uint64_t n = atomic_fetch_add_explicit(&ring->next, 1, memory_order_relaxed);
+    dz_prof_event* e = &ring->events[n % DZ_PROF_TRACED];
+    atomic_store(&e->turn, 0);
+    atomic_store_explicit(&e->start, start, memory_order_relaxed);
+    atomic_store_explicit(&e->end, end, memory_order_relaxed);
+    atomic_store_explicit(&e->what, (uint64_t)dz_prof_track() << 32 | id, memory_order_relaxed);
+    atomic_store(&e->turn, n + 1);
+}
+
+/* How long a tick is takes a while to know, so until then this is less than 100 microseconds
+   of any clock, and `dz_prof_slow_call` says which calls took that long. */
+uint64_t dz_prof_slow = 2000;
+
+void dz_prof_slow_call(uint32_t id, uint64_t start, uint64_t end) {
+    const uint64_t wall = dz_native_monotonic_nanos() - dz_prof_start_ns;
+    const double ns = dz_prof_ns_per_tick();
+    if (wall > 10000000 && *(volatile uint64_t*)&dz_prof_slow == 2000) {
+        const uint64_t slow = (uint64_t)((double)DZ_PROF_SLOW_NS / ns);
+        *(volatile uint64_t*)&dz_prof_slow = slow != 2000 ? slow : 2001;
+    }
+    if ((double)(end - start) * ns >= (double)DZ_PROF_SLOW_NS) {
+        dz_prof_traced(&dz_prof_slow_calls, id, start, end);
+    }
+}
+
 void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
-    uint64_t spent = dz_prof_ticks() - start;
+    const uint64_t end = dz_prof_ticks();
+    uint64_t spent = end - start;
     dz_prof_table* t = dz_prof_my_table != NULL ? dz_prof_my_table : dz_prof_table_start();
     dz_prof_zone* z = atomic_load_explicit(&t->zones, memory_order_relaxed);
     while (z != NULL && !(z->key == (const char*)name.ptr && z->len == name.len)) {
@@ -5075,6 +5133,7 @@ void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
         z->next = atomic_load_explicit(&t->zones, memory_order_relaxed);
         atomic_store(&t->zones, z);
     }
+    dz_prof_traced(&dz_prof_zones_done, z->id, start, end);
     uint64_t made = dz_native_profile_zone_calls();
     /* Fewer than at its start is another thread's count: it was sent to this one. */
     calls = made > calls ? made - calls : 0;
@@ -5093,7 +5152,7 @@ void dz_native_profile_zone_end(dz_str name, uint64_t start, uint64_t calls) {
    is worked out, and a line would seem to be before the one above it. */
 enum { DZ_PROF_LOGGED = 8192, DZ_PROF_LOGGED_BYTES = 4 << 20, DZ_PROF_LOGGED_TEXT = 4096 };
 typedef struct dz_prof_logged {
-    uint64_t at; uint64_t ns; dz_loc where; char* text; uint32_t len; uint32_t thread; uint32_t level;
+    uint64_t at; uint64_t ns; dz_loc where; char* text; uint32_t len; uint32_t thread; uint32_t track; uint32_t level;
 } dz_prof_logged;
 static dz_prof_logged dz_prof_log_lines[DZ_PROF_LOGGED];
 /* The number of the first still kept, and of the next. */
@@ -5115,6 +5174,7 @@ static void dz_prof_log(uint32_t level, dz_str text, dz_loc where) {
     line.where = where;
     line.len = (uint32_t)len;
     line.thread = dz_prof_number;
+    line.track = dz_prof_track();
     line.level = level;
     dz_prof_lock();
     /* Under the lock, so the lines are in the order of their times. */
@@ -5423,6 +5483,208 @@ static void dz_prof_write_starts(FILE* f, uint64_t now, double ns_per_tick) {
     fprintf(f, "\n  ]");
 }
 
+/* What goes on the trace: a call, a zone or a line of the log. */
+enum { DZ_PROF_ON_CALL, DZ_PROF_ON_ZONE, DZ_PROF_ON_LINE };
+typedef struct dz_prof_mark { uint64_t start; uint64_t end; uint32_t track; uint32_t kind; uint64_t id; } dz_prof_mark;
+
+/* By thread, then by start, what holds another before it. */
+static int dz_prof_mark_order(const void* a, const void* b) {
+    const dz_prof_mark* x = (const dz_prof_mark*)a;
+    const dz_prof_mark* y = (const dz_prof_mark*)b;
+    if (x->track != y->track) { return x->track < y->track ? -1 : 1; }
+    if (x->start != y->start) { return x->start < y->start ? -1 : 1; }
+    if (x->end != y->end) { return x->end > y->end ? -1 : 1; }
+    return (x->kind > y->kind) - (x->kind < y->kind);
+}
+
+static size_t dz_prof_marks_of(dz_prof_mark* out, dz_prof_ring* ring, uint32_t kind) {
+    const uint64_t next = atomic_load(&ring->next);
+    size_t n = 0;
+    for (uint64_t i = next > DZ_PROF_TRACED ? next - DZ_PROF_TRACED : 0; i < next; i++) {
+        dz_prof_event* e = &ring->events[i % DZ_PROF_TRACED];
+        if (atomic_load(&e->turn) != i + 1) { continue; }
+        const uint64_t what = atomic_load_explicit(&e->what, memory_order_relaxed);
+        const uint32_t id = (uint32_t)what;
+        dz_prof_mark m = {
+            atomic_load_explicit(&e->start, memory_order_relaxed), atomic_load_explicit(&e->end, memory_order_relaxed),
+            (uint32_t)(what >> 32), kind, id,
+        };
+        if (atomic_load(&e->turn) != i + 1) { continue; }
+        if (kind == DZ_PROF_ON_CALL && (dz_prof_functions.sites[id] == &dz_prof_cal_outer || dz_prof_functions.sites[id] == &dz_prof_cal_inner)) {
+            continue;
+        }
+        out[n++] = m;
+    }
+    return n;
+}
+
+/* How many of the trace's events were let go to keep it in bounds: the earliest. */
+static uint64_t dz_prof_left_out(void) {
+    const uint64_t calls = atomic_load(&dz_prof_slow_calls.next);
+    const uint64_t zones = atomic_load(&dz_prof_zones_done.next);
+    return (calls > DZ_PROF_TRACED ? calls - DZ_PROF_TRACED : 0) + (zones > DZ_PROF_TRACED ? zones - DZ_PROF_TRACED : 0)
+        + dz_prof_log_first;
+}
+
+/* `"ts": 12.345`: microseconds since the start, whose point no locale changes. */
+static void dz_prof_trace_time(FILE* f, const char* key, double ns) {
+    const unsigned long long n = ns > 0.0 ? (unsigned long long)ns : 0;
+    fprintf(f, ", \"%s\": %llu.%03u", key, n / 1000, (unsigned)(n % 1000));
+}
+
+static void dz_prof_trace_place(FILE* f, const char* file, uint32_t line) {
+    char at[1024];
+    snprintf(at, sizeof at, "%s:%u", file, (unsigned)line);
+    dz_prof_json_string(f, at);
+}
+
+/* A thread's name on the trace, and its place among the others. */
+static void dz_prof_trace_thread(FILE* f, uint32_t track, const char* name) {
+    fprintf(f, ",\n{\"ph\": \"M\", \"pid\": 1, \"tid\": %u, \"name\": \"thread_name\", \"args\": {\"name\": ", (unsigned)track);
+    dz_prof_json_string(f, name);
+    fprintf(f, "}},\n{\"ph\": \"M\", \"pid\": 1, \"tid\": %u, \"name\": \"thread_sort_index\", \"args\": {\"sort_index\": %u}}",
+            (unsigned)track, (unsigned)track);
+}
+
+/* Whether anything is on `track`: the marks are sorted by it. */
+static bool dz_prof_track_used(const dz_prof_mark* marks, size_t n, uint32_t track) {
+    size_t from = 0;
+    size_t to = n;
+    while (from < to) {
+        const size_t mid = from + (to - from) / 2;
+        if (marks[mid].track < track) { from = mid + 1; } else { to = mid; }
+    }
+    return from < n && marks[from].track == track;
+}
+
+static void dz_prof_trace_line(FILE* f, const dz_prof_logged* l) {
+    static const char* const levels[] = {"debug", "info", "warn", "error", "panic"};
+    const char* level = levels[l->level < 5 ? l->level : 4];
+    /* Its first line is what the timeline shows; the whole of it is with it. */
+    char* end = strchr(l->text, '\n');
+    if (end != NULL) { *end = 0; }
+    const size_t len = strlen(l->text) + 16;
+    char* name = (char*)malloc(len);
+    if (name != NULL) { snprintf(name, len, "%s: %s", level, l->text); }
+    if (end != NULL) { *end = '\n'; }
+    fprintf(f, "\"i\", \"s\": \"t\", \"cat\": \"log\", \"name\": ");
+    dz_prof_json_string(f, name != NULL ? name : level);
+    free(name);
+    fprintf(f, ", \"args\": {\"level\": \"%s\", \"text\": ", level);
+    dz_prof_json_string(f, l->text);
+    fprintf(f, ", \"at\": ");
+    dz_prof_trace_place(f, l->where->file, l->where->line);
+    fputc('}', f);
+}
+
+/* The trace, beside the report: `game.trace.json`, in the form Chrome's trace viewer and
+   Perfetto read. Times are as they were, with the timing of what was called in them. */
+static void dz_prof_write_trace(const char* report, double ns_per_tick) {
+    const size_t len = strlen(report);
+    const size_t stem = len > 5 && strcmp(report + len - 5, ".json") == 0 ? len - 5 : len;
+    char* path = (char*)malloc(stem + 12);
+    const uint64_t lines = dz_prof_log_next - dz_prof_log_first;
+    dz_prof_mark* marks = (dz_prof_mark*)malloc(((size_t)DZ_PROF_TRACED * 2 + (size_t)lines + 1) * sizeof *marks);
+    if (path == NULL || marks == NULL) {
+        free(path);
+        free(marks);
+        fprintf(stderr, "profile: no memory to write the trace\n");
+        return;
+    }
+    memcpy(path, report, stem);
+    memcpy(path + stem, ".trace.json", 12);
+    FILE* f = dz_prof_open(path);
+    if (f == NULL) {
+        fprintf(stderr, "profile: could not write %s\n", path);
+        free(path);
+        free(marks);
+        return;
+    }
+    size_t n = dz_prof_marks_of(marks, &dz_prof_slow_calls, DZ_PROF_ON_CALL);
+    n += dz_prof_marks_of(marks + n, &dz_prof_zones_done, DZ_PROF_ON_ZONE);
+    for (uint64_t i = dz_prof_log_first; i < dz_prof_log_next; i++) {
+        const dz_prof_logged* l = &dz_prof_log_lines[i % DZ_PROF_LOGGED];
+        dz_prof_mark m = {l->at, l->at, l->track, DZ_PROF_ON_LINE, i};
+        marks[n++] = m;
+    }
+    qsort(marks, n, sizeof *marks, &dz_prof_mark_order);
+    /* When what is open at a mark ends, innermost last. */
+    uint64_t* open = (uint64_t*)malloc((n + 1) * sizeof *open);
+    size_t depth = 0;
+    const char* name = path + stem;
+    while (name > path && name[-1] != '/' && name[-1] != '\\') { name--; }
+    fprintf(f, "{\"displayTimeUnit\": \"ms\", \"otherData\": {\"calls_from_us\": %d, \"earlier_events_left_out\": %llu},\n\"traceEvents\": [\n"
+            "{\"ph\": \"M\", \"pid\": 1, \"tid\": 1, \"name\": \"process_name\", \"args\": {\"name\": ",
+            DZ_PROF_SLOW_NS / 1000, (unsigned long long)dz_prof_left_out());
+    path[stem] = 0;
+    dz_prof_json_string(f, name);
+    fprintf(f, "}}");
+    if (dz_prof_track_used(marks, n, 1)) { dz_prof_trace_thread(f, 1, "main"); }
+    for (dz_prof_started* s = dz_prof_first_started; s != NULL; s = s->next) {
+        if (!dz_prof_track_used(marks, n, s->number)) { continue; }
+        char who[1024];
+        if (s->worker) {
+            snprintf(who, sizeof who, "parallel worker %u", (unsigned)s->number);
+        } else if (s->at != NULL) {
+            snprintf(who, sizeof who, "thread %u, from %s:%u", (unsigned)s->number, s->at->file, (unsigned)s->at->line);
+        } else {
+            snprintf(who, sizeof who, "thread %u", (unsigned)s->number);
+        }
+        dz_prof_trace_thread(f, s->number, who);
+    }
+    for (size_t i = 0; i < n; i++) {
+        const dz_prof_mark* m = &marks[i];
+        if (i == 0 || m->track != marks[i - 1].track) {
+            depth = 0;
+            if (m->track > DZ_PROF_FOREIGN) { dz_prof_trace_thread(f, m->track, "a thread not Dazzle's"); }
+        }
+        const double at = m->start > dz_prof_start_ticks ? (double)(m->start - dz_prof_start_ticks) * ns_per_tick : 0.0;
+        fprintf(f, ",\n{\"pid\": 1, \"tid\": %u", (unsigned)m->track);
+        dz_prof_trace_time(f, "ts", at);
+        fprintf(f, ", \"ph\": ");
+        if (m->kind == DZ_PROF_ON_LINE) {
+            dz_prof_trace_line(f, &dz_prof_log_lines[m->id % DZ_PROF_LOGGED]);
+            fputc('}', f);
+            continue;
+        }
+        const double spent = (double)(m->end - m->start) * ns_per_tick;
+        const bool zone = m->kind == DZ_PROF_ON_ZONE;
+        const dz_prof_site* site = (zone ? &dz_prof_zone_names : &dz_prof_functions)->sites[m->id];
+        while (open != NULL && depth != 0 && open[depth - 1] <= m->start) { depth--; }
+        /* On a thread's track one thing is inside another or beside it. A zone that ends after
+           what it began in, returned from a function or sent to another thread, is neither, and
+           has a track of its own. */
+        const bool apart = open != NULL && depth != 0 && open[depth - 1] < m->end;
+        if (open != NULL && !apart) { open[depth++] = m->end; }
+        fprintf(f, "\"%s\"", apart ? "b" : "X");
+        if (apart) {
+            fprintf(f, ", \"id\": %llu", (unsigned long long)i);
+        } else {
+            dz_prof_trace_time(f, "dur", spent);
+        }
+        fprintf(f, ", \"cat\": \"%s\", \"name\": ", zone ? "zone" : "call");
+        dz_prof_json_string(f, site->name);
+        if (!zone) {
+            fprintf(f, ", \"args\": {\"at\": ");
+            dz_prof_trace_place(f, site->file, site->line);
+            fputc('}', f);
+        }
+        fputc('}', f);
+        if (apart) {
+            fprintf(f, ",\n{\"pid\": 1, \"tid\": %u", (unsigned)m->track);
+            dz_prof_trace_time(f, "ts", at + spent);
+            fprintf(f, ", \"ph\": \"e\", \"id\": %llu, \"cat\": \"%s\", \"name\": ", (unsigned long long)i, zone ? "zone" : "call");
+            dz_prof_json_string(f, site->name);
+            fputc('}', f);
+        }
+    }
+    fprintf(f, "\n]}\n");
+    fclose(f);
+    free(open);
+    free(marks);
+    free(path);
+}
+
 /* Adds every thread's table up and writes the report, once: at exit, or at a panic, so the
    run that crashed is the one reported. A call still on this thread's stack is ended now, so
    `main`'s time is counted when the program exits from below it. Another thread's table is
@@ -5464,8 +5726,8 @@ void dz_prof_finish(void) {
     double ns_per_tick = ticks != 0 ? (double)wall / (double)ticks : 1.0;
     /* In hundredths, since `%.2f` writes the point of whatever locale the program set. */
     const double cost = (double)dz_prof_cost * ns_per_tick * 100.0;
-    const char* path;
-    FILE* f = dz_prof_open(&path);
+    const char* path = dz_prof_path();
+    FILE* f = dz_prof_open(path);
     if (f == NULL) {
         fprintf(stderr, "profile: could not write %s\n", path);
         dz_prof_unlock();
@@ -5533,8 +5795,9 @@ void dz_prof_finish(void) {
     dz_prof_write_drops(f, ns_per_tick);
     dz_prof_write_waits(f, ns_per_tick);
     dz_prof_write_starts(f, now, ns_per_tick);
-    fprintf(f, "\n}\n");
+    fprintf(f, ",\n  \"trace_left_out\": %llu\n}\n", (unsigned long long)dz_prof_left_out());
     fclose(f);
+    dz_prof_write_trace(path, ns_per_tick);
     dz_prof_unlock();
 }
 #endif

@@ -1,10 +1,10 @@
 ---
 id: D-0199
-title: The log: its default level, its sink, and what a panic does with it
-status: open
+title: The log, the trace and comparing profiles: what was chosen where nothing was settled
+status: decided
 ---
 
-**Open: the user has not confirmed these.** The user settled the four macros, `--log`, that a call
+**Decided by the user, 2026-12-23**, as built. The user had settled the four macros, `--log`, that a call
 below the level compiles to nothing, a sink the program may replace, standard error by default, and
 that `panic!` goes through the log above `error` and reaches standard error whatever the sink is
 (T-0442, T-0445, 2026-12-09). What T-0513 chose, to build it, each with what else it could be:
@@ -32,3 +32,17 @@ that `panic!` goes through the log above `error` and reaches standard error what
   does can lose it. A sink that waits more than a second for a lock is given up.
 - **The profile keeps the last 8192 lines, or 4 MiB**, and 4096 bytes of each; `Profile::log(most)`
   reads them, where `Profile::tables()` could have had one more list.
+
+And what T-0514 chose, for the trace and `dz profile diff`:
+
+- **A slow call is one of 100 microseconds**, fixed. An option would let a program that is all short
+  calls show them, and fill the trace sooner.
+- **The trace is written on every `--profile` run**, beside the report as `<name>.trace.json`, and
+  not by an option of its own.
+- **The latest events are kept, not the first**: 131,072 calls and as many zones. A game slows
+  down as it is played, and a run that panics is about its end.
+- **A trace's times are not corrected** for what timing the calls inside cost, as the report's are:
+  the calls would no longer fit in what called them.
+- **`dz profile diff` ranks by the size of the change**, better and worse together, with a sign, and
+  leaves out a change of time under 10 microseconds. It does not fail when a run got slower, so it
+  is no test for CI; an exit code past a percentage would be one.

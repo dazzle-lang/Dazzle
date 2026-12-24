@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.5 (released 2026-12-17), revision 382
+**Version:** 0.5 (released 2026-12-17), revision 383
 **Status:** Dazzle programs compile to C and run, on the desktop and, through Emscripten, in
 a browser. They own, move and drop their resources
 deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,

@@ -20,8 +20,8 @@ sink is replaced. This one changes the language's spelling: a §21 row.
 
 ## What was done
 
-Built as above (spec §12.9, §9.8, §16.7, §17.3, r382). What nothing had settled is D-0199, open for
-the user.
+Built as above (spec §12.9, §9.8, §16.7, §17.3, r382). What nothing had settled is D-0199,
+which the user has since approved.
 
 - **The level is `std`'s**, a constant chosen by its flags `LOG_DEBUG` to `LOG_ERROR`, which `--log`
   turns on as `--profile` turns on `PROFILE`. The checker reads the constant and lowers a call to an

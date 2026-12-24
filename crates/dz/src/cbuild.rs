@@ -111,6 +111,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             // (T-0510).
             if args.options.profile {
                 let _ = std::fs::remove_file(&profile);
+                let _ = std::fs::remove_file(crate::profile::trace_for(&profile));
             }
             let code = crate::run_program(exe, args.program_args);
             if args.options.profile {

@@ -43,7 +43,10 @@ fn report(dir: &Path) -> Value {
     let path = std::fs::read_dir(dir.join("build/profile"))
         .unwrap()
         .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|e| e == "json"))
+        .find(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            name.ends_with(".json") && !name.ends_with(".trace.json")
+        })
         .expect("a profile");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("no profile at {}: {e}", path.display()));
@@ -517,4 +520,157 @@ fn profiled_programs_print_what_they_print_and_compile_warning_clean() {
         assert!(!stderr.contains("leaked"), "{name}: {stderr}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// The trace beside a report (T-0514), and each of its events that are not names.
+fn trace(dir: &Path) -> (Value, Vec<Value>) {
+    let path = dir.join("build/profile/prof.trace.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("no trace at {}: {e}", path.display()));
+    let v: Value =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("not JSON ({e}):\n{text}"));
+    let events: Vec<Value> =
+        v["traceEvents"].as_array().unwrap().iter().filter(|e| e["ph"] != "M").cloned().collect();
+    // On one thread, what begins in something ends in it: a viewer nests them by their times
+    // alone. The last digit is rounded.
+    let mut open: std::collections::HashMap<u64, Vec<f64>> = std::collections::HashMap::new();
+    for e in events.iter().filter(|e| e["ph"] == "X") {
+        let (from, long) = (e["ts"].as_f64().unwrap(), e["dur"].as_f64().unwrap());
+        let open = open.entry(e["tid"].as_u64().unwrap()).or_default();
+        open.retain(|end| *end > from + 0.002);
+        assert!(open.last().is_none_or(|end| from + long <= end + 0.002), "{e} is half in another");
+        open.push(from + long);
+    }
+    (v, events)
+}
+
+/// The names of the trace's threads.
+fn track_names(trace: &Value) -> Vec<(u64, String)> {
+    let all = trace["traceEvents"].as_array().unwrap().iter();
+    all.filter(|e| e["name"] == "thread_name")
+        .map(|e| (e["tid"].as_u64().unwrap(), e["args"]["name"].as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// `--profile` writes a trace beside the report (T-0514): zones, calls of 100 microseconds or
+/// more and the log's lines, each on its thread, in the form Perfetto and Chrome open.
+#[test]
+fn a_profiled_run_writes_a_trace() {
+    let dir = project(
+        "trace",
+        "fn slow(n: i32) -> i32 {\n    Time::sleep(Duration::from_millis(2))\n    \
+         return work(n) + work(n + 1) + work(n + 2) + work(n + 3) + work(n + 4) + work(n + 5) + work(n + 6) \
+         + work(n + 7) + work(n + 8) + work(n + 9) + work(n + 10)\n}\n\n\
+         fn begin() -> ProfileZone {\n    return Profile::zone(\"across \\\"calls\\\"\")\n}\n\n\
+         fn on_a_thread(n: i32) {\n    let _z = Profile::zone(\"job\")\n    \
+         log_warn!(\"job {}\", slow(n))\n}\n\n\
+         fn main() {\n    {\n        let _frame = Profile::zone(\"frame\")\n        \
+         let _inner = Profile::zone(\"inner\")\n        slow(1)\n        \
+         log_info!(\"two\\nlines, a \\\"quote\\\", a \\\\ and a \\t tab\")\n    }\n    \
+         let mut t = spawn(on_a_thread, 5)\n    t.join()\n    let mut held: ProfileZone? = none\n    {\n        \
+         let _short = Profile::zone(\"short\")\n        Time::sleep(Duration::from_millis(1))\n        \
+         held = begin()\n        Time::sleep(Duration::from_millis(1))\n    }\n    \
+         Time::sleep(Duration::from_millis(1))\n    held = none\n}\n",
+    );
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("prof.trace.json, for https://ui.perfetto.dev"), "{stderr}");
+    assert!(!stderr.contains("let go"), "{stderr}");
+    assert_eq!(report(&dir)["trace_left_out"], 0);
+    let (all, events) = trace(&dir);
+    assert_eq!(all["otherData"]["earlier_events_left_out"], 0);
+    let names = track_names(&all);
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(names[0], (1, "main".to_owned()));
+    assert!(names[1].1.starts_with("thread 2, from ") && names[1].1.contains("main.dz:"));
+    let of = |cat: &str, name: &str| -> Vec<&Value> {
+        events.iter().filter(|e| e["cat"] == cat && e["name"] == name).collect()
+    };
+    let slow = of("call", "prof::slow");
+    assert_eq!(slow.iter().map(|e| e["tid"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2]);
+    assert!(slow.iter().all(|e| e["dur"].as_f64().unwrap() >= 1000.0), "{slow:?}");
+    assert!(slow[0]["args"]["at"].as_str().unwrap().contains("main.dz:"), "{slow:?}");
+    assert_eq!(of("call", "prof::main").len(), 1);
+    assert!(of("call", "prof::work").len() < 22, "every call is on it, and not the slow ones");
+    let (frame, inner) = (of("zone", "frame")[0], of("zone", "inner")[0]);
+    assert!(frame["ts"].as_f64() <= inner["ts"].as_f64(), "{frame} {inner}");
+    assert_eq!(of("zone", "job")[0]["tid"], 2);
+    // One that ends after what it began in has a track of its own.
+    let across = of("zone", "across \"calls\"");
+    assert_eq!(across.iter().map(|e| e["ph"].as_str().unwrap()).collect::<Vec<_>>(), ["b", "e"]);
+    assert!(across[1]["ts"].as_f64().unwrap() - across[0]["ts"].as_f64().unwrap() >= 1900.0);
+    let line = of("log", "info: two")[0];
+    assert_eq!(line["args"]["text"], "two\nlines, a \"quote\", a \\ and a \t tab");
+    let within = |outer: &Value, at: &Value| {
+        let (from, at) = (outer["ts"].as_f64().unwrap(), at["ts"].as_f64().unwrap());
+        from <= at && at <= from + outer["dur"].as_f64().unwrap()
+    };
+    assert!(within(frame, line), "{frame} {line}");
+    let warned = events.iter().find(|e| e["args"]["level"] == "warn").unwrap();
+    assert!(within(of("zone", "job")[0], warned) && warned["tid"] == 2, "{warned}");
+
+    // `dz profile` says what the file is.
+    let out = dz(&dir, &["profile", "build/profile/prof.trace.json"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && stderr.contains("this is a run's trace"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A program that runs for hours keeps the end of it, in a file of a bounded size, and one that
+/// panics has its trace too.
+#[test]
+fn a_trace_is_bounded_and_written_at_a_panic() {
+    let dir = project(
+        "trace-end",
+        "fn main() {\n    for i in 0..200000 {\n        let _z = Profile::zone(\"tick\")\n        \
+         if i < 10000 {\n            log_info!(\"tick {}\", i)\n        }\n    }\n    \
+         if work(1) != 0 {\n        panic!(\"over {}\", work(1))\n    }\n}\n",
+    );
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    // 200,000 zones and 10,001 lines, the panic's among them.
+    let left_out = 200000 - (1 << 17) + 10001 - 8192;
+    assert_eq!(report(&dir)["trace_left_out"], left_out);
+    assert!(stderr.contains(&format!("{left_out} earlier calls, zones and lines")), "{stderr}");
+    let (_, events) = trace(&dir);
+    assert_eq!(events.iter().filter(|e| e["cat"] == "zone").count(), 1 << 17);
+    assert_eq!(events.iter().filter(|e| e["cat"] == "log").count(), 8192);
+    assert!(events.iter().any(|e| e["cat"] == "call" && e["name"] == "prof::main"));
+    let last = events.iter().rfind(|e| e["cat"] == "log").unwrap();
+    assert!(last["name"].as_str().unwrap().starts_with("panic: over "), "{last}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz profile diff` compares two runs of one program, an edit between them (T-0514). How it
+/// ranks and matches rows is `profile_diff.rs`'s.
+#[test]
+fn two_profiles_are_compared() {
+    let source = |times: i32| {
+        format!("fn main() {{\n    let mut t = 0\n    for i in 0..{times} {{\n        t = work(i)\n    }}\n    println!(\"{{}}\", t)\n}}\n")
+    };
+    let dir = project("diff", &source(10));
+    assert!(dz(&dir, &["run", "--profile"]).status.success());
+    std::fs::copy(dir.join("build/profile/prof.json"), dir.join("before.json")).unwrap();
+    let text = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+    let edited = format!("// Moved.\n{}", text.replace("0..10 ", "0..25 "));
+    std::fs::write(dir.join("src/main.dz"), edited).unwrap();
+    assert!(dz(&dir, &["run", "--profile"]).status.success());
+    let out = dz(&dir, &["profile", "diff", "before.json", "build/profile/prof.json"]);
+    let text = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.starts_with("from before.json to build/profile/prof.json"), "{text}");
+    let often = text.split("by how often they are called:\n").nth(1).unwrap();
+    let first = often.lines().nth(1).unwrap();
+    let row: Vec<&str> = first.split_whitespace().collect();
+    assert_eq!(row[..5], ["+15", "+150.0%", "10", "25", "prof::work"], "{text}");
+    assert!(row[5].ends_with("main.dz:2"), "{text}");
+    for args in
+        [&["profile", "diff", "before.json"][..], &["profile", "diff", "before.json", "none.json"]]
+    {
+        let out = dz(&dir, args);
+        assert!(!out.status.success() && !out.stderr.is_empty(), "{args:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

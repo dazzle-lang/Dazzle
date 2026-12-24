@@ -99,6 +99,7 @@ dz expand <file.dz>        print the file with every macro invocation expanded (
 dz fmt [path...]           format in place: the files and projects given, or the project here
 dz explain [code...]       what a diagnostic means, with a wrong and a right program
 dz profile <file.json>     a --profile run's report, as text (§16.7)
+dz profile diff <a> <b>    what got slower, bigger or more frequent from one run to another
 dz api [name]              signatures and comments of std, the dependencies and the project
 dz bind <key>              a binding for a C library the project imports: a first draft, or
                            what its header added and changed since (§15.2)

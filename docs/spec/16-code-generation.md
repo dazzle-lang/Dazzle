@@ -541,3 +541,16 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   ranked by own time and by total, and print the top of it. `dz profile <file.json>` prints
   one again. `dz test` adds up the profiles of its tests, each a run of its own; what was held
   at the peak is then the test's that held the most.
+- **The trace.** Beside the report is `<name>.trace.json`, which https://ui.perfetto.dev and
+  Chrome's `chrome://tracing` open: a timeline for each thread of the program's zones, its calls
+  of 100 microseconds or more, and the log's lines (§12.9). A zone that ends after what it began
+  in, returned from a function or sent to another thread, has a track of its own. The latest
+  131,072 zones, as many calls and 8192 lines are kept, so a program that runs for hours has the
+  end of its run, and `dz run` says how much was let go. Its times still have the timing of
+  what was called in them. `dz test` leaves each test's beside its own report, in
+  `build/profile/test/`.
+- **Two runs compared.** `dz profile diff before.json after.json` prints what got slower, bigger
+  or more frequent from one to the other, and what got better: the run's totals, then its
+  functions by time and by calls, zones, memory by line, regions, drops and waits, in each table
+  the largest change first. A function or a type is the same one by its name and file, wherever an edit
+  moved it, and a line by its function. (D-0199)
