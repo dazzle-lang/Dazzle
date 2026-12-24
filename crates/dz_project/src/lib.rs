@@ -1222,6 +1222,25 @@ fn check_uses(modules: &[Module], diags: &mut Diagnostics) {
     }
 }
 
+/// `dz run lone.dz`: a source file where a project goes. Read as a manifest it gave an error for
+/// each of its lines, about a `[module]` table nobody left out.
+fn source_for_a_project(file: &Path) -> Diagnostic {
+    let project = std::path::absolute(file).ok().and_then(|f| {
+        f.ancestors().skip(1).find(|d| d.join("dazzle.toml").is_file()).map(normalize)
+    });
+    let help = match project {
+        Some(folder) => format!("give the folder of its project: {}", folder.display()),
+        None => "`dz new <name>` makes a project: the file goes in its `src` folder, and the \
+                 folder is what `dz` takes (spec §3.1)"
+            .to_owned(),
+    };
+    Diagnostic::error(
+        codes::MANIFEST_MISSING,
+        format!("{} is a source file, and `dz` takes a project's folder", file.display()),
+    )
+    .with_help(help)
+}
+
 /// [`load`] for one build. `optimize` overrides every manifest's `[build] optimize`, since
 /// one command builds one program, and `target` the root manifest's `[build] target`: what
 /// it is built for, the host when neither names one. `prepare` runs once every manifest has been read and
@@ -1242,6 +1261,10 @@ pub fn load_for(
 ) -> Option<Workspace> {
     let manifest_path =
         normalize(&if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() });
+    if manifest_path.extension().is_some_and(|e| e == "dz") && manifest_path.is_file() {
+        diags.push(source_for_a_project(&manifest_path));
+        return None;
+    }
     let target = target.unwrap_or_else(|| manifest_target(&manifest_path));
 
     let mut loader = Loader {

@@ -67,6 +67,26 @@ fn fmt_takes_folders() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `dz run lone.dz` read the program as a manifest, with an error for each of its lines.
+#[test]
+fn a_source_file_is_not_a_project() {
+    let dir = two_projects("lone");
+    std::fs::write(dir.join("lone.dz"), "fn main() {\n    let x = 1\n}\n").unwrap();
+    for command in ["run", "check", "build", "test"] {
+        let out = dz(&[command, "lone.dz"], &dir);
+        assert!(!out.status.success(), "{command}");
+        let said = errors(&out);
+        assert_eq!(said.matches("error[").count(), 1, "{command}: {said}");
+        assert!(said.contains("lone.dz is a source file") && said.contains("dz new"), "{said}");
+    }
+    // One of a project's own names the project.
+    let said = errors(&dz(&["run", "a/src/main.dz"], &dir));
+    assert_eq!(said.matches("error[").count(), 1, "{said}");
+    let folder = dir.join("a").display().to_string();
+    assert!(said.contains(&folder), "{folder} in {said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn explain_takes_several_codes() {
     let here = Path::new(".");
