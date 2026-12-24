@@ -2,7 +2,7 @@
 id: T-0957
 title: A fetched package's `flags` can run a command and write outside the project
 milestone: M22
-status: open
+status: done
 kind: bug
 area: packaging
 filed: 2026-12-23
@@ -10,7 +10,26 @@ filed: 2026-12-23
 
 From the audit of 2026-12-23, B6 and B8: **high**. The programs that show it and the cause, where it was found, are in [the audit](../audit-2026-12-23.md).
 
-What `flags` may hold is a question for the user: a list of allowed ones, or a stated trust.
+**Done** (2026-12-24, the user's call). A package fetched with `git` gives no `flags`: an error naming the
+package and the flag, in every section of its recipes, whichever system it is for. A project's own recipes and
+its `path` dependencies' keep them. What a package needed one for is a key of its own,
+`language = "objective-c"`, on any recipe, or `"objective-c++"`. `flags = ["-x", "objective-c"]`, exactly, is read as that, since the
+published raylib binding has it. The two examples that had it say `language` now.
+
+Not covered: a fetched recipe with `cmake` still runs the library's own build, which is code of the
+library's, as §15.1 says. And MSVC's `cl` is given `-x objective-c` as before, which it does not
+know: `language` belongs in `target.macos`.
+
+Test: `crates/dz_driver/tests/git_sources.rs`, `a_fetched_module_gives_the_compiler_no_flags`;
+`crates/dz_project/tests/manifest_keys.rs`, `a_recipes_language_and_names_are_checked`.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| the refusal | `crates/dz_project/src/lib.rs`, `flags_are_its_own` |
+| `language` | `crates/dz_project/src/lib.rs`, `LANGUAGES`, in the reading of a recipe's keys |
+| which folder is a checkout | `crates/dz_project/src/fetch.rs`, `checkout_of` |
 
 ## What uses `flags` now
 

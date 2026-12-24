@@ -183,13 +183,14 @@ pub struct CppLib {
     pub link_libs: Vec<String>,
     /// See [`CppConfig::frameworks`].
     pub frameworks: Vec<String>,
-    /// `flags = ["-x", "objective-c"]` — passed to the compiler for **this library's**
-    /// sources, after the ones `dz` chooses, so a recipe can say something `defines` and
-    /// `include_dirs` cannot (spec §15.1).
+    /// `flags = ["-mavx2"]`, passed to the compiler for **this library's** sources, after the
+    /// ones `dz` chooses, so a recipe can say something `defines` and `include_dirs` cannot
+    /// (spec §15.1); never a fetched package's (`flags_are_its_own`).
     ///
-    /// The case that forced it: raylib's `rglfw.c` includes GLFW's Cocoa backend, which is
-    /// Objective-C, so on macOS that one translation unit has to be compiled as Objective-C
-    /// even though it is named `.c`. raylib's own Makefile does the same thing.
+    /// `language = "objective-c"` is here too, as the `-x objective-c` it is. raylib's
+    /// `rglfw.c` includes GLFW's Cocoa backend, which is Objective-C, so on macOS that one
+    /// translation unit has to be compiled as Objective-C even though it is named `.c`.
+    /// raylib's own Makefile does the same thing.
     ///
     /// Only a vendored library's, never the generated code's: invariant 7 says Dazzle's own
     /// output must compile warning-clean under a fixed set of flags, and that is not
@@ -1802,6 +1803,7 @@ fn import_headers(
     // A recipe two modules import is checked once, so a wrong `keeps` entry is one error.
     let mut checked_keeps: std::collections::HashSet<(FileId, Span)> = Default::default();
     let mut checked_params: std::collections::HashSet<(FileId, Span)> = Default::default();
+    let mut checked_names: std::collections::HashSet<(FileId, Span)> = Default::default();
 
     for &id in ids {
         let module = ws.module(id);
@@ -2845,6 +2847,41 @@ impl<'a> Loader<'a> {
             .with_help(
                 "a fetched module is its commit and nothing else: keep what it needs in its \
                  repository, or depend on it by `git` (spec §3.2)",
+            ),
+        );
+        false
+    }
+
+    /// Whether a recipe in `file` may give the compiler these `flags`: any of a project's own
+    /// manifest and its `path` dependencies', and none of a package fetched with git. A flag can
+    /// run a command, load a plugin or write a file anywhere, and building a package is not
+    /// agreeing to that (spec §15.1, T-0957). The one set of them any package had before there
+    /// was `language` is taken as it.
+    fn flags_are_its_own(&mut self, file: FileId, entry: &toml::Entry) -> bool {
+        let path = normalize(self.map.get(file).path());
+        let Some(checkout) = fetch::checkout_of(&path) else { return true };
+        let Value::Array(items, _) = &entry.value else { return true };
+        let given: Vec<&str> = items.iter().filter_map(as_str).collect();
+        if matches!(given[..], ["-x", "objective-c"]) {
+            return true;
+        }
+        let Some(first) = items.first() else { return true };
+        let package = checkout.file_name().map(|n| n.to_string_lossy().into_owned());
+        let package = package.unwrap_or_default();
+        let package = package.rsplit_once('-').map_or(&*package, |(name, _)| name);
+        let flag = given.first().copied().unwrap_or_default();
+        self.diags.push(
+            Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                format!(
+                    "`{package}` was fetched with git, and may not give the C compiler `{flag}`"
+                ),
+            )
+            .at(file, first.span(), "a flag of a fetched package")
+            .with_help(
+                "a flag can run a program or write a file, so only a project's own recipes and \
+                 its `path` dependencies' have `flags`; a package says what its sources are \
+                 with `language = \"objective-c\"`, and the rest with `defines` (spec §15.1)",
             ),
         );
         false
@@ -3973,6 +4010,7 @@ impl<'a> Loader<'a> {
             "lib_dirs",
             "link_libs",
             "frameworks",
+            "language",
             "flags",
             "import",
             "keeps",
@@ -3994,6 +4032,7 @@ impl<'a> Loader<'a> {
             "lib_dirs",
             "link_libs",
             "frameworks",
+            "language",
             "flags",
             "import",
         ];
@@ -4238,7 +4277,13 @@ impl<'a> Loader<'a> {
                     lib_dirs: l.lib_dirs,
                     link_libs: l.link_libs,
                     frameworks: l.frameworks,
-                    flags: l.flags,
+                    // After `language`, so that a project's own flags may say otherwise.
+                    flags: l
+                        .language
+                        .into_iter()
+                        .flat_map(|x| ["-x".to_owned(), x])
+                        .chain(l.flags)
+                        .collect(),
                     import: l.import,
                     keeps: l.keeps,
                     thread_safe: l.thread_safe,
@@ -4288,13 +4333,36 @@ impl<'a> Loader<'a> {
             }
             if matches!(
                 key,
-                "root" | "sources" | "header" | "include_dirs" | "defines" | "lib_dirs" | "flags"
+                "root"
+                    | "sources"
+                    | "header"
+                    | "include_dirs"
+                    | "defines"
+                    | "lib_dirs"
+                    | "language"
+                    | "flags"
             ) {
                 out.compile_keys.push((key.to_owned(), entry.key_span));
             }
             // Where the source comes from: read in a pass of its own, before any path is
             // resolved. A new `version` changes `root`, so it needs no compile key of its own.
             if matches!(key, "root" | "git" | "version" | "rev") {
+                continue;
+            }
+            // `language = "objective-c"`: what the sources are written in, where their names
+            // do not say (spec §15.1, T-0957).
+            if key == "language" {
+                match &entry.value {
+                    Value::Str(s, _) if LANGUAGES.contains(&s.as_str()) => {
+                        out.language = Some(s.clone())
+                    }
+                    other => {
+                        self.enum_error(file, other, &format!("{}.{key}", table.name), LANGUAGES)
+                    }
+                }
+                continue;
+            }
+            if key == "flags" && !self.flags_are_its_own(file, entry) {
                 continue;
             }
             // `cmake = "vendor/SDL"`: a library built by its own CMake (spec §15.1, D-0090).
@@ -4644,6 +4712,17 @@ fn unknown_key(file: FileId, entry: &toml::Entry, table: &str) -> Diagnostic {
     .at(file, entry.key_span, "not a key of this table")
 }
 
+/// What a recipe's `language` may be: what no file name `dz` compiles says (spec §15.1).
+const LANGUAGES: &[&str] = &["objective-c", "objective-c++"];
+
+/// Whether Dazzle source can use `s` as a name (spec §2.3, §2.7).
+fn is_a_name(s: &str) -> bool {
+    s.starts_with(|c: char| c == '_' || c.is_alphabetic())
+        && s.chars().all(|c| c == '_' || c.is_alphanumeric())
+        && dz_lex::keyword(s).is_none()
+        && !dz_lex::RESERVED.contains(&s)
+}
+
 /// The lists one C++ table contributes, gathered before they become a [`CppConfig`].
 #[derive(Default)]
 struct Lists {
@@ -4654,6 +4733,7 @@ struct Lists {
     lib_dirs: Vec<PathBuf>,
     link_libs: Vec<String>,
     frameworks: Vec<String>,
+    language: Option<String>,
     flags: Vec<String>,
     import: Vec<(String, Span)>,
     keeps: Option<Vec<(String, Span)>>,

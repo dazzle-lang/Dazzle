@@ -114,6 +114,62 @@ fn git_sources() {
     a_lockfile_that_pins_nothing_is_an_error_and_is_kept();
     a_fetched_module_names_nothing_outside_its_checkout();
     a_fetched_module_reads_nothing_outside_its_checkout();
+    a_fetched_module_gives_the_compiler_no_flags();
+}
+
+/// A flag can run a program or write a file, so a package fetched with git has none (T-0957):
+/// `language` says what one was needed for. A project's own recipes, and its `path`
+/// dependencies', are its to write.
+fn a_fetched_module_gives_the_compiler_no_flags() {
+    let s = Sandbox::new("flags");
+    let refused = "`greet` was fetched with git, and may not give the C compiler `";
+    let native = "\n[cpp.libs.tiny]\nsources = [\"tiny.c\"]\n";
+    let plugin = "flags = [\"-fplugin=x.so\"]\n";
+    let cases = [
+        (plugin.to_owned(), Some("-fplugin=x.so")),
+        ("flags = [\"-x\", \"objective-c\"]\n".to_owned(), None),
+        ("flags = [\"-x\", \"objective-c\", \"-o\", \"x\"]\n".to_owned(), Some("-x")),
+        ("language = \"objective-c\"\n".to_owned(), None),
+        ("flags = []\n".to_owned(), None),
+        // A section for another system is checked on this one.
+        (format!("[cpp.libs.tiny.target.web]\n{plugin}"), Some("-fplugin=x.so")),
+        (format!("[cpp.libs.tiny.target.linux]\n{plugin}"), Some("-fplugin=x.so")),
+    ];
+    for (i, (lines, flag)) in cases.iter().enumerate() {
+        let tag = format!("v{}.0.0", i + 1);
+        let manifest = format!("{LIB_MANIFEST}{native}{lines}");
+        let files = [
+            ("dazzle.toml", manifest.as_str()),
+            ("src/lib.dz", "pub fn hello() {}\n"),
+            ("tiny.c", "int tiny;\n"),
+        ];
+        s.repo("greet", &files, &tag);
+        let dep =
+            format!("greet = {{ git = \"{}\", version = \"{}.0.0\" }}", s.url("greet"), i + 1);
+        let app = s.app(&dep, "", "fn main() {\n    greet::hello()\n}\n");
+        let a = s.analyse(&app, dz_driver::Mode::Build);
+        let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+        match flag {
+            Some(flag) => {
+                assert_eq!(errors(&a), ["DZ0004"], "{lines}: {rendered}");
+                assert!(rendered.contains(&format!("{refused}{flag}`")), "{lines}: {rendered}");
+            }
+            None => assert!(!a.diags.has_errors(), "{lines}: {rendered}"),
+        }
+    }
+    // The same text in the project's manifest, and in one it names by `path`.
+    std::fs::create_dir_all(s.dir.join("app/near/src")).unwrap();
+    let near = s.dir.join("app/near");
+    std::fs::write(near.join("dazzle.toml"), format!("{LIB_MANIFEST}{native}{plugin}")).unwrap();
+    std::fs::write(near.join("src/lib.dz"), "pub fn hello() {}\n").unwrap();
+    for dir in [&near, &s.dir.join("app")] {
+        std::fs::write(dir.join("tiny.c"), "int tiny;\n").unwrap();
+    }
+    let mine = format!("[cpp.libs.mine]\nsources = [\"tiny.c\"]\n{plugin}");
+    let app = s.app("greet = { path = \"near\" }", &mine, "fn main() {\n    greet::hello()\n}\n");
+    let a = s.analyse(&app, dz_driver::Mode::Build);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    assert!(!a.diags.has_errors(), "{rendered}");
 }
 
 /// Its commit is all it is: what a path climbs out to is this machine's, not the package's

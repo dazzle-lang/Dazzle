@@ -51,5 +51,5 @@ link_libs = ["kernel32", "user32", "shell32", "gdi32"]
 link_libs = ["X11", "Xi", "Xcursor", "GL", "dl", "pthread", "m"]
 
 [cpp.libs.sokol.target.macos]
-flags      = ["-x", "objective-c"]
+language   = "objective-c"
 frameworks = ["Cocoa", "QuartzCore", "OpenGL"]

@@ -47,5 +47,5 @@ link_libs = ["X11", "Xi", "Xcursor", "GL", "dl", "pthread", "m"]
 # On macOS the implementation is Objective-C, as sokol's own documentation says, whatever
 # its file is called.
 [cpp.libs.sokol.target.macos]
-flags      = ["-x", "objective-c"]
+language   = "objective-c"
 frameworks = ["Cocoa", "QuartzCore", "OpenGL"]

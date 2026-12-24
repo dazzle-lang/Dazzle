@@ -78,19 +78,27 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   `--target` names, else the host (§12.10), so a web build on Windows reads `target.web`.
   Every section is checked on every platform, so a recipe that is wrong for another platform
   says so here too. A library's target section takes `sources`, `include_dirs`, `defines`,
-  `lib_dirs`, `link_libs`, `frameworks`, `flags`, `import` and `options`.
+  `lib_dirs`, `link_libs`, `frameworks`, `language`, `flags`, `import` and `options`.
 - **A system library belongs in a target section**, never in the base table: `opengl32`
   exists only on Windows, and naming it at the top makes a recipe that cannot link anywhere
   else.
 - **`link_libs`** are passed as `-l<name>`. **`frameworks`** is the macOS counterpart,
   passed as `-framework <name>`, because a macOS system library is a framework and `-l`
   does not find one. It belongs in a `target.macos` section, and is ignored elsewhere.
+- **`language = "objective-c"`** says what this library's sources are written in where their
+  names do not: raylib's `rglfw.c` includes GLFW's Cocoa backend, so on macOS that file is
+  Objective-C despite its `.c` name. It belongs in a `target.macos` section. The other
+  language it takes is `"objective-c++"`.
 - **`flags`** are passed to the compiler for this library's sources, after the ones `dz`
-  chooses, so a recipe can override one. It is for what a define cannot say. For example,
-  raylib's `rglfw.c` includes GLFW's Cocoa backend, so on macOS that file is Objective-C
-  despite its `.c` name, and needs `flags = ["-x", "objective-c"]`. `flags` reach a
-  **library's** sources only: Dazzle's own output must compile under the fixed set of
-  §16.5, and a manifest does not get to weaken that.
+  chooses, so a recipe can override one. It is for what a define cannot say, `flags =
+  ["-mavx2"]`. `flags` reach a **library's** sources only: Dazzle's own output must compile
+  under the fixed set of §16.5, and a manifest does not get to weaken that.
+- **A package fetched with `git` may give no `flags`**, in any of its sections: a flag can run
+  a program, load a plugin or write a file anywhere, and depending on a package is not
+  agreeing to that. It is an error naming the package and the flag. A project's own recipes
+  have them, and those of its `path` dependencies. The one flag packages did need is
+  `language`; `flags = ["-x", "objective-c"]`, how they wrote it before, is read as that.
+  (T-0957)
 - **A module's include dirs**, its `[cpp]`'s and every vendored library's, and **the defines
   of its `[cpp]`**, apply to its own generated C, to the headers it imports, and to every
   module that depends on it. A header means what these shared defines say, so everything
@@ -140,7 +148,7 @@ import       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "so
 
 **`cmake`** names the folder of a library that has a CMake build. It replaces every key that
 says how to compile the library: `root`, `sources`, `header`, `include_dirs`, `defines`,
-`lib_dirs` and `flags`, any of which beside it is an error. (D-0090)
+`lib_dirs`, `language` and `flags`, any of which beside it is an error. (D-0090)
 
 ```toml
 [cpp.libs.sdl3]

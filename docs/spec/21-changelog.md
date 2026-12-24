@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r377 | 2026-12-24 | **A package fetched with `git` may not give the C compiler `flags`, and a recipe has a `language`** (§15.1; the user's call, T-0957): `language = "objective-c"` is what packages needed one for. `flags` in a fetched package is an error, since a flag can run a program; `["-x", "objective-c"]` is still read, as `language`. A project's own recipes and its `path` dependencies' keep `flags`. |
 | r376 | 2026-12-24 | **`#if` stands around the cases of a `switch`** (§12.10; GAME-07, the user's call, T-1035): `#if TOOLS { case Force(&f) { … } } #else { … }`, nested and with an `#else #if` as elsewhere. The cases of the branch kept are the switch's, and are what must cover the subject. |
 | r375 | 2026-12-24 | **A constructor's type arguments come from the type wanted of it** (§8.1; D-0193, the user's call, T-1034): `static NAMES: List<String> = List()`, `let xs: List<i32> = List()`, `xs = List()`, a field's default, a `return`, an argument. They had to be written, `List<i32>()`, which still works. |
 | r374 | 2026-12-24 | **`a or b` between two optionals is one, and `or` chains** (§9.4, §11.1; GAME-12, the user's call, D-0215, T-1033): `near or seen` is a `T?` where both are, and `near or seen or 0` is a `T`, taking the first that holds a value. `or` reads from the left, where a second one in a row was always `DZ0211`; that is left for a chain whose first `or` has given a value already. |
