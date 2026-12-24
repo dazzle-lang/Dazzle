@@ -714,7 +714,12 @@ impl Body<'_, '_> {
         // Only a type someone declares can be given a conversion (spec §7.6), and a parameter
         // has the ones its bounds say. No number implements `As`, whose casts are built in, so
         // a bound on a number would be met by nothing meant.
-        let help = if ty::is_abstract(&source) && !to.is_numeric() {
+        let help = if matches!((&source, to), (Ty::Fn { .. }, Ty::Fn { .. })) {
+            format!(
+                "one function type becomes another through its address: `f as ^void as {b}`, \
+                 inside `unsafe` (spec §10.6)"
+            )
+        } else if ty::is_abstract(&source) && !to.is_numeric() {
             let s = self.cx.name_of(&source);
             format!("`{s}` has only what its bounds give it: bound it, `{s}: As<{b}>` (spec §10.6)")
         } else if matches!(source, Ty::Named { .. }) || matches!(to, Ty::Named { .. }) {

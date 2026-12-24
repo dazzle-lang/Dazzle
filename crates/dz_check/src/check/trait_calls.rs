@@ -570,6 +570,29 @@ impl Body<'_, '_> {
         call
     }
 
+    /// The function of `owner` with no receiver whose name starts as `method` does and which
+    /// takes arguments of these types: `File::write_text` for `File::write(&path, "text")`.
+    fn function_for_args(&self, owner: SymbolId, method: &str, given: &[Ty]) -> Option<String> {
+        let sig = self.cx.table.methods_sig(owner)?;
+        let start = format!("{method}_");
+        let mut found: Vec<&String> = sig
+            .overloads
+            .iter()
+            .filter(|(name, _)| name.starts_with(&start))
+            .filter(|(_, keys)| {
+                keys.iter().filter_map(|k| sig.methods.get(k)).any(|m| {
+                    m.takes_self.is_none()
+                        && m.vis == Vis::Public
+                        && m.params.len() == given.len()
+                        && m.params.iter().zip(given).all(|(p, g)| p.ty.peeled() == g.peeled())
+                })
+            })
+            .map(|(name, _)| name)
+            .collect();
+        found.sort();
+        found.first().map(|f| (*f).clone())
+    }
+
     /// `UiElement::draw(self, …)` — a base's version of a method (spec §7.3, 18.32).
     ///
     /// The receiver is the first argument, as it is for a trait's qualified call. The
@@ -605,20 +628,29 @@ impl Body<'_, '_> {
         };
         if !ok {
             let shown = self.cx.name_of(&recv.ty);
+            let mut given = vec![recv.ty.clone()];
+            for a in rest {
+                given.push(self.expr(a, None).ty);
+            }
+            let help = match self.function_for_args(base, &method.name, &given) {
+                Some(f) => format!(
+                    "`{}` is a method of a `{bname}`; what takes these arguments is \
+                     `{bname}::{f}`",
+                    method.name
+                ),
+                None => format!(
+                    "`{bname}::{}` is called on a `{bname}` or on something that inherits \
+                     from one (spec §7.3)",
+                    method.name
+                ),
+            };
             self.cx.error_help(
                 codes::TYPE_MISMATCH,
                 first.span,
                 format!("`{shown}` does not inherit from `{bname}`"),
                 format!("not a `{bname}`"),
-                format!(
-                    "`{bname}::{}` is called on a `{bname}` or on something that inherits \
-                     from one (spec §7.3)",
-                    method.name
-                ),
+                help,
             );
-            for a in rest {
-                self.expr(a, None);
-            }
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         }
 

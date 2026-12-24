@@ -1,0 +1,10 @@
+// One function type becomes another through its address (spec §10.6), which the help writes.
+// expect: DZ0511
+
+fn plain() {}
+
+fn main() {
+    let f: fn() = plain
+    let g = unsafe { f as fn(i32) -> i32 }
+    println!("{}", unsafe { g(1) })
+}

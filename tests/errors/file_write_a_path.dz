@@ -1,0 +1,7 @@
+// `File::write` is a method of an open file; the function that takes a path and a text is
+// `File::write_text`, and the help names it (spec §14.4).
+// expect: DZ0501
+
+fn main() {
+    File::write(&Path("x.txt"), "hello") or ignore
+}
