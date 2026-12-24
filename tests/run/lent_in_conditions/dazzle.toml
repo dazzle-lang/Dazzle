@@ -1,0 +1,6 @@
+[module]
+name    = "lent_in_conditions"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

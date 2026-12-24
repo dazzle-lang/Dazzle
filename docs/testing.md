@@ -193,6 +193,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/macro_impls` | " | one macro invocation that expands to `impl`s of two traits, for several types (T-0990) |
 | `tests/errors/{compare_lent_optionals,self_outside_a_type}.dz` | `dz_driver/tests/errors.rs` | `==` of two `&T?`, and `Self` where there is no type (T-0988, T-0989) |
 | `tests/run/self_members`, `tests/errors/self_members_missing.dz` | " | `Self::` on a type's own functions, constants, variants and constructors, in the type, an `impl`, and one for `Pair<i32>` (T-0993) |
+| `tests/run/lent_in_conditions` | " | a value lent on the right of `&&` and `\|\|`, made only when it runs, and dropped once at the block's end (T-0994) |
 | `tests/run/quiet_c` | " | correct programs a C compiler warns of, or in MSVC's case refuses, unless told not to: `n >= 0` unsigned, a number too small for an `f32`, a cast zero as a divisor (T-0964, T-0972) |
 | `tests/run/stack_over_aligned` | " | types aligned past 16 bytes, at their alignment on the stack; the bundled TCC hands such a program to another compiler (T-0967), and so does MinGW's GCC where none is named, `mingw_gives_way_for_a_value_aligned_past_16` (T-0983) |
 | `tests/run/view_places` | " | a text or a slice changed through a `&mut` of the place that keeps it: elements, fields, parameters, optionals, unions, `virtual` methods, a `Box`, `replace`; and read through one (T-0815, T-0912) |

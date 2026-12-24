@@ -1,0 +1,79 @@
+either 6
+  yes
+1
+either 4
+  make 4
+  make 5
+  yes
+  drop 5
+  drop 4
+1
+either 2
+  make 2
+  make 3
+  make 10
+  make 11
+  between
+  drop 11
+  drop 10
+  after
+  drop 3
+  drop 2
+0
+either 0
+  make 0
+  make 1
+  no
+  after
+  drop 1
+  drop 0
+0
+in a let 1
+  make 1
+  make 1
+  make 2
+  make 2
+  make 3
+  drop 1
+  both true
+  drop 3
+  drop 2
+  drop 2
+  drop 1
+true
+in a let 2
+  make 2
+  drop 2
+  both false
+false
+returned 0
+false
+returned 1
+  make 1
+  make 2
+  drop 2
+  drop 1
+true
+returned 2
+  make 2
+  make 3
+  make 2
+  make 3
+  drop 3
+  drop 2
+  drop 3
+  drop 2
+true
+in a loop
+  pass 0
+  pass 1
+  make 2
+  make 3
+  pass 2
+  drop 3
+  drop 2
+  make 3
+  make 4
+  drop 4
+  drop 3
+3

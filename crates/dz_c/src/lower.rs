@@ -6593,14 +6593,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         if matches!(op, BinaryOp::And | BinaryOp::Or) {
             let a = self.expr(lhs);
-            let before = self.out.last().map_or(0, Vec::len);
             let drops_before = self.stmt_drops.len();
+            // In a list of its own from the start, so a value lent in it knows it is made on a
+            // branch, and is declared above it (`held`, T-0994).
+            self.out.push(Vec::new());
             let b = self.expr(rhs);
-            if self.out.last().map_or(0, Vec::len) == before {
+            let lifted = self.out.pop().expect("the list just pushed");
+            if lifted.is_empty() {
                 return Expr::binary(if op == BinaryOp::And { "&&" } else { "||" }, a, b);
             }
             // The right side lifted work: it may run only when the left side says so.
-            let lifted: Vec<Stmt> = self.out.last_mut().unwrap().drain(before..).collect();
             let t = self.temp_of(&Ty::Bool, a);
             let mut then = lifted;
             then.push(Stmt::Assign { place: t.clone(), op: "=", value: b });
