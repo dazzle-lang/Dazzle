@@ -700,13 +700,30 @@ impl Body<'_, '_> {
                 if name == "error" {
                     return self.error_call(e, args, span);
                 }
-                let checked: Vec<Checked> = args.iter().map(|a| self.expr(a, None)).collect();
-                // What they write has to be writable: a `^T` promises its pointee is only
-                // read (spec §5.2).
+                let mut checked: Vec<Checked> = Vec::with_capacity(args.len());
                 if matches!(name.as_str(), "construct" | "destroy" | "move_out") {
-                    if let Some(dst) = args.first() {
-                        self.require_writable(dst, &name);
+                    let dst = self.storage(&args[0]);
+                    let place = dst.ty.clone();
+                    checked.push(dst);
+                    // What `construct` stores is of the storage's type, as what an assignment
+                    // does is (spec §14.3, T-1110).
+                    if let Some(value) = args.get(1) {
+                        let v = self.expr(value, Some(&place));
+                        if self.stored_in_a_pointer(&args[0], &place, &v.ty) {
+                            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                        }
+                        self.expect(&place, &v.ty, value.span);
+                        self.own_store(&place, value, v.id);
+                        self.reject_temporary_slice(&place, value, &v.ty);
+                        checked.push(v);
                     }
+                    // What they write has to be writable: a `^T` promises its pointee is only
+                    // read (spec §5.2).
+                    if !matches!(checked[0].ty, Ty::Error) {
+                        self.require_writable(&args[0], &name);
+                    }
+                } else {
+                    checked.extend(args.iter().map(|a| self.expr(a, None)));
                 }
                 if name == "memcpy" || name == "memmove" {
                     if let (Some(dst), Some(c)) = (args.first(), checked.first()) {
@@ -729,17 +746,9 @@ impl Body<'_, '_> {
                 // `blackbox` hands back exactly what it was given (spec §19 M15). Its type
                 // cannot come from the fixed table: the whole point is that the value
                 // survives, and a benchmark passes whatever it is measuring.
-                // `move_out(p[i])` hands back the value that was in the storage (spec §14.3):
-                // through a reference, `move_out(x)` on an `x: &mut T`, the `T` it refers to,
-                // as the storage a reference names is its referent's (D-0141).
-                let ty = if name == "blackbox" {
+                // `move_out(p[i])` hands back the value that was in the storage (spec §14.3).
+                let ty = if matches!(name.as_str(), "blackbox" | "move_out") {
                     checked.first().map(|c| c.ty.clone()).unwrap_or(Ty::Void)
-                } else if name == "move_out" {
-                    match checked.first().map(|c| &c.ty) {
-                        Some(Ty::Ref { inner, .. }) => (**inner).clone(),
-                        Some(t) => t.clone(),
-                        None => Ty::Void,
-                    }
                 } else {
                     builtin_call_type(&name)
                 };
@@ -947,6 +956,41 @@ impl Body<'_, '_> {
             whole: true,
         };
         self.mk(e, union_ty, kind)
+    }
+
+    /// The storage `construct`, `destroy` or `move_out` is given (spec §14.3). A reference names
+    /// its referent's, as the target of an assignment does (spec §5.2, D-0141): `construct(r, v)`
+    /// on an `r: &mut T` stores the `T`. One reached by an index or `^` is a slot that holds a
+    /// reference, a container's element, and is itself the storage.
+    fn storage(&mut self, dst: &Expr) -> Checked {
+        let c = self.expr(dst, None);
+        match (&dst.kind, self.subst(&c.ty)) {
+            (ExprKind::Path(_) | ExprKind::Field { .. }, Ty::Ref { inner, .. }) => {
+                self.hir.expr(dst.span, (*inner).clone(), hir::ExprKind::Deref(c.id))
+            }
+            _ => c,
+        }
+    }
+
+    /// Whether `construct(p, v)` was given the pointer to where `v` goes rather than the place,
+    /// `p[0]`, having said so.
+    fn stored_in_a_pointer(&mut self, dst: &Expr, place: &Ty, value: &Ty) -> bool {
+        let Ty::Ptr { inner, .. } = self.subst(place) else { return false };
+        let value = self.subst(value);
+        let holds = |t: &Ty| !matches!(t, Ty::Error) && assignable(t, &value);
+        if value.is_wildcard() || assignable(place, &value) || !holds(&inner) {
+            return false;
+        }
+        let pointer = self.cx.name_of(place);
+        let text = self.cx.text(dst.span).unwrap_or("p");
+        self.cx.error_help(
+            codes::TYPE_MISMATCH,
+            dst.span,
+            "`construct` stores a value in a place, and this is a pointer to one",
+            format!("this is a `{pointer}`"),
+            format!("name the place it points to: `construct({text}[0], …)` (spec §14.3)"),
+        );
+        true
     }
 
     /// `error(code?, "…", args…)` (spec §9.1, §9.2): the `Error` it builds, a literal of

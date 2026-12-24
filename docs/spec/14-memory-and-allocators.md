@@ -420,6 +420,9 @@ destroy(dst)              // run dst's drop, leave the storage raw
 move_out(dst)             // the value, moved out; the storage is left raw, as after destroy
 ```
 
+`dst` is a place, `m_data[i]` or `p^`, and `value` is of its type, as in an assignment. A reference names
+what it refers to: `construct(at, v)` on an `at: &mut T` stores the `T`. (T-1110)
+
 A constructor's arguments make the value `construct` is given: `construct(m_data[i], T(a,
 b))`. In the C the compiler emits, `construct` stores the value into the storage, `destroy` calls
 the type's drop (nothing, for a type with none), and `move_out` reads the value out and

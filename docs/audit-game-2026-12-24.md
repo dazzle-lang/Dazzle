@@ -80,9 +80,9 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | T-1097 |
 | [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | T-1096 |
 | [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met | T-1104 |
-| [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | Open |
+| [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | T-1094 |
 | [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | For the user |
-| [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran | Open |
+| [GAME-52](#game-52) | medium | `construct` through a `&mut` pointer passes `check` and fails in the C compiler | bug | Ran | T-1110 |
 | [GAME-53](#game-53) | low | `return []` as an empty slice | missing | Ran | For the user |
 | [GAME-54](#game-54) | medium | No way to lend a `&mut T` that the borrower cannot replace | missing | Met | For the user |
 | [GAME-55](#game-55) | low | Building for the web with an empty Emscripten cache, and what a failed CMake says | error message | Met | T-1104 |

@@ -5082,3 +5082,8 @@ A caller that placed a failing call in a region drops no error, so one message o
 places broke that promise: the rule that sends a body's values to the heap because a `drop` there may take them,
 `return g()`, and closures. The report blamed the handler's `return`; a handler that ends leaked as well, and
 every way out was right once everything was on the heap, which is what pointed at the callee.
+
+## `construct` checks what it stores (T-1110; 2026-12-24)
+
+Its arguments were checked with nothing expected of them, so any value went into any place and C had the last
+word. It is held to the place's type now, and a reference is the place it refers to.

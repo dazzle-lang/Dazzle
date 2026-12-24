@@ -1,0 +1,68 @@
+// `construct` given a reference stores what it refers to, as an assignment does, and what it
+// stores is made the storage's type (spec §14.3, T-1110).
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+view struct Slot {
+    pub at: &mut Loud
+}
+
+fn loud(name: &str) -> Loud {
+    return Loud{ name: String(name) }
+}
+
+fn fill(at: &mut Loud, name: &str) {
+    unsafe {
+        construct(at, loud(name))
+    }
+}
+
+fn fill_a_field(slot: Slot) {
+    unsafe {
+        construct(slot.at, loud("through a field"))
+    }
+}
+
+/// Raw memory, reached by a reference once it is known not to be null.
+fn raw() {
+    let mut memory = [0 as u64, 0, 0, 0, 0, 0, 0, 0]
+    unsafe {
+        let start: ^mut u64 = &mut memory[0]
+        let p = start as ^mut Loud
+        let at = p or return
+        construct(at, loud("from a pointer"))
+        println!("{}", at.name)
+        destroy(p[0])
+        fill(at, "through a parameter")
+        println!("{}", at.name)
+        destroy(p[0])
+        fill_a_field(Slot{ at: at })
+        println!("{}", at.name)
+        destroy(p[0])
+    }
+}
+
+fn numbers(at: &mut i64, maybe: &mut i32?, p: ^mut i32?) {
+    unsafe {
+        construct(at, 7)
+        construct(maybe, 8)
+        construct(p[0], 9)
+    }
+}
+
+fn main() {
+    raw()
+    let mut n: i64 = 0
+    let mut x: i32? = none
+    let mut y: i32? = none
+    numbers(&mut n, &mut x, &mut y)
+    println!("{} {} {}", n, x or 0, y or 0)
+}

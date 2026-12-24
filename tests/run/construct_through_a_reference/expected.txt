@@ -1,0 +1,7 @@
+from a pointer
+  drop from a pointer
+through a parameter
+  drop through a parameter
+through a field
+  drop through a field
+7 8 9

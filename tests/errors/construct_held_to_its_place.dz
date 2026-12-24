@@ -1,0 +1,46 @@
+// What `construct` stores is of the type of the place it is stored in, as what an assignment
+// does is, and it wants the place, not the pointer to it (spec §14.3, T-1110).
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0507, DZ0301
+
+unsafe fn another_type(p: ^mut String, n: ^mut i64) {
+    unsafe {
+        construct(p[0], 7)
+        construct(n[0], 7.5)
+    }
+}
+
+unsafe fn a_pointer_to_it(p: ^mut String) {
+    unsafe {
+        construct(p, String("a"))
+    }
+}
+
+unsafe fn another_type_by_reference(r: &mut String) {
+    unsafe {
+        construct(r, 7)
+    }
+}
+
+unsafe fn read_only(r: &String) {
+    unsafe {
+        construct(r, String("a"))
+    }
+}
+
+fn main() {
+    let mut s = String("s")
+    let mut n: i64 = 0
+    unsafe {
+        another_type(&mut s, &mut n)
+        a_pointer_to_it(&mut s)
+        another_type_by_reference(&mut s)
+        read_only(&s)
+    }
+}
+
+// A name that is not there is one mistake.
+fn missing() {
+    unsafe {
+        construct(nothing, 1) // DZ0301
+    }
+}

@@ -20,7 +20,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             match name {
                 "construct" => {
                     let v = match args.get(1) {
-                        Some(&v) => self.expr(v),
+                        Some(&v) => {
+                            let given = self.ty(v).clone();
+                            let x = self.expr(v);
+                            self.coerce(x, &given, &ty)
+                        }
                         None => self.g.default_built(&ty, None),
                     };
                     // `std::replace`, and `take` through it, fill a place a reference named,

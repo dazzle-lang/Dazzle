@@ -38,6 +38,10 @@ tests/run/clauses_place
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
+tests/run/construct_through_a_reference
+  src/main.dz:24:23 loud  heap: passed to `construct`
+  src/main.dz:30:28 loud  heap: passed to `construct`
+  src/main.dz:41:23 loud  heap: passed to `construct`
 tests/run/consumed_tuples
   src/main.dz:28:16 note  heap: consumed by a `for` (line 29)
   src/main.dz:28:30 note  heap: consumed by a `for` (line 29)
@@ -918,4 +922,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-306 programs, 43 importing C++ or fetching with git left out
+307 programs, 43 importing C++ or fetching with git left out

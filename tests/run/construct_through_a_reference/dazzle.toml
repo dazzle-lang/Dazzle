@@ -1,0 +1,9 @@
+[module]
+name    = "construct_through_a_reference"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

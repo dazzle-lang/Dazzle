@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r400 | 2026-12-24 | **`construct` holds its value to the type of the place** (§14.3, T-1110), as an assignment does: another type is `DZ0501`, where an `i32` in an `i64`'s place was converted unsaid, and a `T` is wrapped for a `T?`. **Given a reference it stores what the reference refers to**, `construct(at, v)` on an `at: &mut T`, and `destroy` and `move_out` read one the same way. |
 | r399 | 2026-12-24 | **`return g()` of a call that may fail is held to the function's type** (§9.5, T-1092), as `return` of any value is: what `g` gives where it succeeds must be what the function gives, or `T` where that is `T?`. A `!-> i32` passed on from a `!-> i64` was converted unsaid, and a `!-> void` from a `!-> T` gave whatever was in memory. |
 | r398 | 2026-12-24 | **An early exit drops in the order the end of the block does** (§6.5, T-1091): a `return`, `break`, `continue` or `or return` inside `if let &x = make() { … }` or a `switch` on a value drops the branch's locals first, then what was looked into. It was the other way round, so a local whose `drop` reads `x` read memory already freed. |
 | r397 | 2026-12-24 | **A field of a value that was moved cannot be assigned** (§6.4, T-1116), `DZ0401`: after `eat(x)`, `x.n = 2` made the whole of `x` usable again, and reading a function it had held crashed a safe program. Give the value back whole, `x = …`, or move only the field you want out of it, which `x.name = …` gives back as before. |
