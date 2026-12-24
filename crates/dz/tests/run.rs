@@ -2866,6 +2866,32 @@ fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
     assert!(stdout.contains("2 passed, 1 failed"), "{stdout}");
 }
 
+/// What a failing test printed is shown under it, before why it failed, and a passing one's is
+/// not (T-1008).
+#[test]
+fn a_failing_test_shows_what_it_printed() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_test_printed",
+        "[module]\nname = \"printed\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        "#[test]\nfn quiet() {\n    println!(\"nobody reads this\")\n}\n\n\
+         #[test]\nfn fails() {\n    println!(\"the number was {}\", 41)\n    \
+         print!(\"no line break\")\n    panic!(\"on purpose\")\n}\n\nfn main() {}\n",
+    );
+    let out = Command::new(dz()).arg("test").arg(&dir).output().expect("failed to run dz");
+    let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+    assert!(!out.status.success(), "{stdout}");
+    assert!(!stdout.contains("nobody reads this"), "{stdout}");
+    let at = |s: &str| stdout.find(s).unwrap_or_else(|| panic!("no `{s}` in\n{stdout}"));
+    assert!(at("FAIL  printed::fails") < at("the number was 41"), "{stdout}");
+    assert!(at("the number was 41") < at("no line break"), "{stdout}");
+    assert!(at("no line break") < at("on purpose"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `dz bench` times `#[bench]` functions and reports ns/iter (spec §19 M15).
 ///
 /// The comparison suite itself is not asserted on — a number from one machine is not a

@@ -1129,10 +1129,12 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             Ok(o) => {
                 println!("  {:<6}{name}", if benching { "FAILED" } else { "FAIL" });
                 // The panic message is the code's own report of what went wrong, so it
-                // goes through rather than being summarised away.
-                let stderr = String::from_utf8_lossy(&o.stderr);
-                for line in stderr.lines() {
-                    println!("          {line}");
+                // goes through rather than being summarised away, and before it what the test
+                // printed on its way there.
+                for said in [&o.stdout, &o.stderr] {
+                    for line in String::from_utf8_lossy(said).lines() {
+                        println!("          {line}");
+                    }
                 }
                 if let Some(what) = build::crash(o.status) {
                     println!("          crashed: {what}");
