@@ -360,7 +360,9 @@ takes the heap chunks of section 7 from the start: `SCOPE_RESERVES` is false, an
 `has_stack` and `take_slot` answer no without calling `pages_reserve`. **The web is one**:
 WebAssembly's memory only grows, with no holes, and Emscripten's `mmap` is `malloc` and a
 zeroing, so a reservation would take and zero all of it at once (the user's call,
-2026-12-09). Nothing runs the 32-bit sizes yet: the run corpus on the web (T-0502) is the
+2026-12-09). Nor can it give pages back, so `pages_discard` and `pages_decommit` do nothing there: a
+large hole's pages stay the program's, and the hole is used again as anywhere. Emscripten answers
+`madvise` with "unsupported syscall" on the console, four times for a list of 200,000 strings (T-1096). Nothing runs the 32-bit sizes yet: the run corpus on the web (T-0502) is the
 first 32-bit build, and the web does not use them; a 32-bit Linux build would.
 
 ## 9. What it costs
@@ -441,6 +443,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A big array in a long-lived region grows in a slot, so a list rebuilt every frame stays bounded (section 4) | `region_stack`: "a long-lived region keeps a list rebuilt every frame bounded" |
 | In a region that recurs and holds a big hole, a big array grows in a slot, so a queue taken every frame stays bounded (section 4) | `region_stack`: "a recurring region keeps a queue taken every frame bounded" |
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
+| A page of the web asks the system for none of this (section 8) | `a_page_with_a_large_list_says_nothing_of_its_memory` in `crates/dz/tests/run/web.rs`, and `every_program_runs_on_the_web`, which fails a program Emscripten warns of |
 | A shared region, grown by sixteen threads at once, holds what each built and frees it all (section 11) | `shared_region`: every line |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
 | The kept reservations, `DZ_PAGES_CACHED` | `foreign_thread_regions`: "reservations kept under three stacks" |

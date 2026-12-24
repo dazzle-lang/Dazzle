@@ -5000,7 +5000,7 @@ Whole functions moved and none changed, so a program's C is what it was. The run
 strings for `crates/dz_c/src/runtime/*.c`, which an editor reads as C; they are included as text, so
 `.gitattributes` keeps their line endings.
 
-## What a real game found, recipes and pages (T-1095; 2026-12-24)
+## What a real game found, recipes and pages (T-1095, T-1096; 2026-12-24)
 
 GAME-44, 45, 47 and 48 of `docs/audit-game-2026-12-24.md`, all met when one program was built for the
 desktop and for a browser.
@@ -5008,3 +5008,7 @@ desktop and for a browser.
 **A target's folders are its build's to look for** (T-1095). Every table of a recipe is checked on every
 platform, which finds a mistake where it is made. A folder can be a build's output, though, so its
 absence is no mistake on a machine that does not make that build. Sources stay checked: they are written.
+
+**The web has no pages to give back** (T-1096). T-0479 took the region stack off the web, and what is left,
+heap chunks, still gave a large hole's pages back. Emscripten links `madvise` and warns when it is called, so
+no build failed, and the corpus compared only what a program printed. It reads the other stream now too.

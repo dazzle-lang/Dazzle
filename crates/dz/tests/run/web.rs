@@ -106,6 +106,10 @@ fn web_run(name: &str, dir: &Path) -> Result<(), String> {
         .ok_or_else(|| format!("{name}: still running on the web after two minutes"))?;
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    // Emscripten's word for a call of the run-time's that a page does not have (T-1096).
+    if stderr.contains("unsupported syscall") {
+        return Err(format!("{name}: a call the web does not have\n{stderr}"));
+    }
     let result = match expected.strip_prefix("panic!\n") {
         Some(body) => {
             let missing: Vec<&str> = body
@@ -234,6 +238,28 @@ fn a_web_build_without_asyncify_is_smaller() {
     let (with, without) = (size("dz_asyncify_on", ""), size("dz_asyncify_off", "asyncify = false"));
     eprintln!("wasm with Asyncify {with} bytes, without {without}");
     assert!(without < with, "without Asyncify {without} bytes, with it {with}");
+}
+
+/// A region gives a large hole's pages back, which a page has no way to do: it does not ask, and
+/// nothing is said on the console (`docs/memory.md` section 8, T-1096).
+#[test]
+#[ignore]
+fn a_page_with_a_large_list_says_nothing_of_its_memory() {
+    let dir = web_project("dz_web_large_list", "");
+    let main = "fn main() {\n    let mut xs = List<String>()\n    for _ in 0..200000 {\n        \
+                xs.push(String(\"a string too long to be kept inside its handle\"))\n    }\n    \
+                println!(\"{}\", xs.len())\n}\n";
+    std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    let out = Command::new(dz())
+        .args(["build", "--release", "--target", "web", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let run =
+        Command::new("node").arg(dir.join("build/web/dz_web_large_list.js")).output().unwrap();
+    assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "200000");
+    assert_eq!(String::from_utf8_lossy(&run.stderr), "");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A web debug build's page keeps its functions' names, which a panic's stack shows, and no

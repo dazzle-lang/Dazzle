@@ -78,7 +78,7 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-45](#game-45) | medium | A recipe's part for one target cannot say `same_thread` | missing | Ran | Open |
 | [GAME-46](#game-46) | medium | A C typedef of a number has no name, and its width differs on the web | missing | Ran | Open |
 | [GAME-47](#game-47) | low | A web release is linked without `-O` | missing | Ran | Open |
-| [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | Open |
+| [GAME-48](#game-48) | low | A page with some memory prints "unsupported syscall: __syscall_madvise" | bug | Ran | T-1096 |
 | [GAME-49](#game-49) | low | Three small things of a program that is built for the desktop and the web | missing, error message | Met | Open |
 | [GAME-50](#game-50) | high | `or { e -> ...; return }` never drops `e`: a leak | bug | Ran | Open |
 | [GAME-51](#game-51) | high | A guard's slice in a `pub` field can be kept after the guard's `drop`, without a word | design | Ran | Open |

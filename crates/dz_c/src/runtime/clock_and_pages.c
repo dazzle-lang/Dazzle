@@ -268,9 +268,13 @@ static uint8_t* dz_pages_map(size_t size) {
 // `MADV_FREE_REUSE` puts them back in before they are used again (`pages_commit`,
 // `pages_reuse`). Their contents may be kept or lost; a page written to before the system
 // takes it is kept. It fails on a range the kernel will not make reusable, where
-// `MADV_DONTNEED` is still the hint it was.
+// `MADV_DONTNEED` is still the hint it was. A page of the web has nowhere to give them: its memory
+// only grows, and Emscripten answers `madvise` with a warning on the console (T-1096).
 static void dz_pages_give_back(uint8_t* p, size_t size) {
-#if defined(__APPLE__)
+#if defined(__EMSCRIPTEN__)
+    (void)p;
+    (void)size;
+#elif defined(__APPLE__)
     if (madvise(p, size, MADV_FREE_REUSABLE) != 0) { madvise(p, size, MADV_DONTNEED); }
 #else
     madvise(p, size, MADV_DONTNEED);
