@@ -137,6 +137,19 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn expr_inner(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+        if std::mem::take(&mut self.arm_value) {
+            return self.expr_kind(e, expected);
+        }
+        // `(if a { none } else { none }) or b` inside an arm: the arm's value is the `or`'s, so
+        // these `none`s are not the arm's to type. They were, the `or` had no type, and its
+        // value was never stored (T-1115).
+        let outer = std::mem::take(&mut self.pending_nones);
+        let checked = self.expr_kind(e, expected);
+        self.pending_nones = outer;
+        checked
+    }
+
+    fn expr_kind(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
         match &e.kind {
             ExprKind::Int(text) => {
                 let mut ty = Ty::IntLit;
@@ -921,12 +934,7 @@ impl Body<'_, '_> {
                     }
                 }
                 let block = self.mk(e, c.ty, hir::ExprKind::Block(c.id));
-                // `else { none }`: the block's value waits for its type with the `none`.
-                if ty::is_pending_none(&block.ty) {
-                    if let Some(scope) = self.pending_nones.last_mut() {
-                        scope.push((block.id, e.span));
-                    }
-                }
+                self.wait_with_arm(&block, e.span);
                 block
             }
             // Past checking, an `unsafe` block is an ordinary block: the permission it
@@ -939,7 +947,9 @@ impl Body<'_, '_> {
                 let c = self.block_valued(b, expected, wanted);
                 self.unsafe_depth -= 1;
                 self.hir.mark_unsafe(c.id);
-                self.mk(e, c.ty, hir::ExprKind::Block(c.id))
+                let block = self.mk(e, c.ty, hir::ExprKind::Block(c.id));
+                self.wait_with_arm(&block, e.span);
+                block
             }
             ExprKind::If(i) => {
                 // `if let name = value` (spec §9.4): `name` holds what `or` would produce
@@ -1062,6 +1072,7 @@ impl Body<'_, '_> {
                     Some(else_expr) => {
                         // Handed on to the `else` block or `else if`, which read it on entry.
                         self.stmt_position = !wanted;
+                        self.arm_value = wanted;
                         let other = self.expr(else_expr, expected);
                         // The parser only ever produces a block or another `if` here, and
                         // both are single expressions, so the branch is one HIR block.

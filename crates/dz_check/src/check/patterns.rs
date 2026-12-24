@@ -351,6 +351,15 @@ impl Body<'_, '_> {
         self.settle_pending_nones(wanted, c, e.span)
     }
 
+    /// `else { none }`: the block's value waits for its type with the `none` that ends it.
+    pub(super) fn wait_with_arm(&mut self, block: &Checked, span: Span) {
+        if ty::is_pending_none(&block.ty) {
+            if let Some(scope) = self.pending_nones.last_mut() {
+                scope.push((block.id, span));
+            }
+        }
+    }
+
     /// Give the `none` arms of the `if` or `switch` just built the type its arms joined to
     /// (spec §9.1, 18.53). When they are all `none`, the enclosing arm may still decide, so
     /// they wait there; with nothing enclosing, the function's `T?` return type decides, as

@@ -1,0 +1,9 @@
+[module]
+name    = "none_in_an_arm"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

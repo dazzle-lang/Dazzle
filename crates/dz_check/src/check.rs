@@ -144,6 +144,10 @@ struct Body<'a, 'c> {
     /// `none` arms still waiting for one: `if alive { 100 } else { none }` learns that the
     /// `none` is an `i32?` only from its sibling (spec §9.1, 18.53).
     pending_nones: Vec<Vec<(hir::ExprId, Span)>>,
+    /// Whether the expression about to be checked is the value of an arm in `pending_nones`,
+    /// so its `none`s may wait with that arm's. Taken on entry to [`Self::expr_inner`]: anything
+    /// else, an operand or a `let`'s value, is typed on its own (T-1115).
+    arm_value: bool,
     /// The locals `if let` bound, so a write to one is explained as an `if let`'s, not a
     /// loop's (spec §9.4).
     if_let_bindings: Vec<hir::LocalId>,
@@ -333,6 +337,7 @@ impl<'a, 'c> Body<'a, 'c> {
             fallible: false,
             stmt_position: false,
             pending_nones: Vec::new(),
+            arm_value: false,
             if_let_bindings: Vec::new(),
             literal_typed: HashMap::new(),
             literal_types: HashMap::new(),

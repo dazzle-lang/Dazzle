@@ -201,6 +201,7 @@ impl Body<'_, '_> {
                         }
                         c
                     } else {
+                        self.arm_value = wanted;
                         self.expr(e, expected)
                     };
                     self.stmt_position = false;

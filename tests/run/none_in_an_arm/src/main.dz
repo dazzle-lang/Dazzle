@@ -1,0 +1,152 @@
+fn odd(n: i32) -> i32? {
+    if n % 2 == 0 {
+        return none
+    }
+    return n
+}
+
+// The `or`'s value is the arm's: the two `none`s before it are not.
+fn if_arm(n: i32) -> i32? {
+    return if n == 1 {
+        if n == 2 {
+            none
+        } else {
+            none
+        } or odd(7)
+    } else {
+        none
+    }
+}
+
+fn switch_arm(n: i32) -> i32? {
+    return switch n {
+        case 1 {
+            if n == 2 {
+                none
+            } else {
+                none
+            } or (odd(4) or odd(9))
+        }
+        default { none }
+    }
+}
+
+fn a_let(n: i32) -> i32? {
+    return if n == 1 {
+        let x = if n == 2 {
+            none
+        } else {
+            none
+        }
+        if x == none {
+            11
+        } else {
+            none
+        }
+    } else {
+        none
+    }
+}
+
+fn a_condition(n: i32) -> i32? {
+    return if n == 1 {
+        if if n == 2 {
+            none
+        } else {
+            none
+        } == none {
+            13
+        } else {
+            0
+        }
+    } else {
+        none
+    }
+}
+
+fn a_subject(n: i32) -> i32? {
+    return if n == 1 {
+        switch if n == 2 {
+            none
+        } else {
+            none
+        } or 3 {
+            case 3 { 15 }
+            default { none }
+        }
+    } else {
+        none
+    }
+}
+
+fn a_text(n: i32) -> String? {
+    return if n == 1 {
+        let x = if n == 2 {
+            none
+        } else {
+            none
+        }
+        if x == none {
+            String("seventeen")
+        } else {
+            none
+        }
+    } else {
+        none
+    }
+}
+
+// The arm's own value still waits for the other arm, through a block, an `unsafe` one or an `if`.
+fn waits(n: i32) {
+    let a = if n == 1 {
+        19
+    } else {
+        if n == 2 {
+            none
+        } else {
+            none
+        }
+    }
+    let b = if n == 2 {
+        {
+            none
+        }
+    } else {
+        21
+    }
+    let c = if n == 2 {
+        unsafe {
+            none
+        }
+    } else {
+        23
+    }
+    let d = if n == 1 {
+        odd(2) or {
+            none
+        }
+    } else {
+        odd(3)
+    }
+    let e = switch n {
+        case 2 {
+            if n == 3 {
+                none
+            } else {
+                {
+                    none
+                }
+            }
+        }
+        default { 25 }
+    }
+    println!("{} {} {} {} {}", a or 0, b or 0, c or 0, d == none, e or 0)
+}
+
+fn main() {
+    println!("{} {}", if_arm(1) or 0, if_arm(2) == none)
+    println!("{} {}", switch_arm(1) or 0, switch_arm(2) == none)
+    println!("{} {} {}", a_let(1) or 0, a_condition(1) or 0, a_subject(1) or 0)
+    println!("{}", a_text(1) or String("nothing"))
+    waits(1)
+}
