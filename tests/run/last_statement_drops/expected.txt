@@ -46,9 +46,9 @@ once each
   read outer
   read asked
   read inner
+  drop asked
   drop inner
   drop outer
-  drop asked
   read in a zone
   drop in a zone
   only
@@ -69,8 +69,8 @@ way 1
 way 2
   read looked into
   handled too
-  drop looked into
   drop lent in a branch
+  drop looked into
   drop held beside a lent one
   left too
 way 3

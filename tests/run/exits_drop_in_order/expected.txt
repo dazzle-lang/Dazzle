@@ -1,0 +1,89 @@
+0
+  the eye saw an optional
+  drop an optional
+  the eye saw a union
+  drop a union
+  the eye saw the inner
+  drop the inner
+  drop the branch's
+  the eye saw the outer
+  drop the outer
+  drop the function's
+1
+  the eye saw an optional
+  drop an optional
+  the eye saw a union
+  drop a union
+  the eye saw the inner
+  drop the inner
+  drop the branch's
+  the eye saw the outer
+  drop the outer
+  drop the function's
+2
+  the eye saw an optional
+  drop an optional
+  told an optional
+  the eye saw a union
+  drop a union
+  told a union
+  the eye saw the inner
+  drop the inner
+  drop the branch's
+  the eye saw the outer
+  drop the outer
+  drop the function's
+  no way
+3
+  the eye saw an optional
+  drop an optional
+  no way
+  the eye saw a union
+  drop a union
+  no way
+  the eye saw the inner
+  drop the inner
+  drop the branch's
+  the eye saw the outer
+  drop the outer
+  drop the function's
+  no way
+early: true
+  the eye saw a number's
+  drop a number's
+  10
+  the eye saw beside an owned
+  drop beside an owned
+  drop owned
+  the eye saw an optional number's
+  drop an optional number's
+  20
+  the eye saw a deferred look's
+  deferred, at a deferred look's
+  drop a deferred look's
+early: false
+  the eye saw a number's
+  drop a number's
+  0
+  the eye saw beside an owned
+  drop beside an owned
+  not beside an owned
+  drop instead
+  the eye saw an optional number's
+  drop an optional number's
+  0
+  the eye saw a deferred look's
+  deferred, at a deferred look's
+  drop a deferred look's
+ pass 0
+  the eye saw a pass's
+  drop a pass's
+ pass 1
+  the eye saw a pass's
+  drop a pass's
+  the eye saw one
+  the eye saw two
+  drop two
+  drop one
+  the eye saw around the loop
+  drop around the loop

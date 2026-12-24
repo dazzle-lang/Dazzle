@@ -1,0 +1,209 @@
+// A `return`, a `break`, a `continue` and a failure drop what they leave in the order the end of
+// the block does, the last made first (spec §6.5, T-1091): a local of a branch before the value
+// the branch looks into. An `Eye` reads that value as it is dropped, which was after it.
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+view struct Eye {
+    pub at: &Loud
+}
+
+impl Drop for Eye {
+    fn drop(&mut self) {
+        println!("  the eye saw {}", at.name)
+    }
+}
+
+union Found {
+    Nothing {}
+    One { it: Loud }
+}
+
+fn eye(a: &Loud) -> Eye in a@* {
+    return Eye{ at: a }
+}
+
+fn make(name: &str) -> Loud {
+    return Loud{ name: String(name) }
+}
+
+fn maybe(name: &str) -> Loud? {
+    return make(name)
+}
+
+fn found(name: &str) -> Found {
+    return Found::One{ it: make(name) }
+}
+
+fn fails(name: &str) !-> void {
+    return error("no {}", name)
+}
+
+// How a branch is left.
+enum Way {
+    End
+    Return
+    Fail
+    Pass
+}
+
+fn if_let(way: Way) !-> void {
+    if let &x = maybe("an optional") {
+        let _e = eye(x)
+        switch way {
+            case Return {
+                return
+            }
+            case Fail {
+                return error("told {}", x.name)
+            }
+            case Pass {
+                fails("way") or return
+            }
+            case End {}
+        }
+    }
+}
+
+fn in_a_switch(way: Way) !-> void {
+    switch found("a union") {
+        case One(&o) {
+            let _e = eye(&o.it)
+            switch way {
+                case Return {
+                    return
+                }
+                case Fail {
+                    return error("told {}", o.it.name)
+                }
+                case Pass {
+                    fails("way") or return
+                }
+                case End {}
+            }
+        }
+        case Nothing {}
+    }
+}
+
+fn nested(way: Way) !-> void {
+    let _first = make("the function's")
+    if let &x = maybe("the outer") {
+        let _e = eye(x)
+        let _second = make("the branch's")
+        if let &y = maybe("the inner") {
+            let _f = eye(y)
+            if way == Way::Return {
+                return
+            }
+            if way != Way::End {
+                fails("way") or return
+            }
+        }
+    }
+}
+
+fn a_number(early: bool) -> usize {
+    if let &x = maybe("a number's") {
+        let e = eye(x)
+        if early {
+            return e.at.name.len()
+        }
+    }
+    return 0
+}
+
+fn an_owned(early: bool) !-> Loud {
+    if let &x = maybe("beside an owned") {
+        let _e = eye(x)
+        if early {
+            return make("owned")
+        }
+        return error("not {}", x.name)
+    }
+    return make("never")
+}
+
+fn an_optional(early: bool) -> usize? {
+    if let &x = maybe("an optional number's") {
+        let e = eye(x)
+        if early {
+            return e.at.name.len()
+        }
+        return none
+    }
+    return 0
+}
+
+fn in_a_loop() {
+    for i in 0..3 {
+        println!(" pass {}", i)
+        if let &x = maybe("a pass's") {
+            let _e = eye(x)
+            if i == 0 {
+                continue
+            }
+            if i == 1 {
+                break
+            }
+        }
+    }
+}
+
+fn from_a_loop_in_a_branch() {
+    if let &x = maybe("around the loop") {
+        let _e = eye(x)
+        for &y in [make("one"), make("two")] {
+            let _f = eye(y)
+            if y.name.as_str() == "one" {
+                continue
+            }
+            return
+        }
+    }
+}
+
+fn with_a_defer(early: bool) {
+    if let &x = maybe("a deferred look's") {
+        defer println!("  deferred, at {}", x.name)
+        let _e = eye(x)
+        if early {
+            return
+        }
+    }
+}
+
+fn main() {
+    for way in [Way::End, Way::Return, Way::Fail, Way::Pass] {
+        println!("{}", way as i32)
+        if_let(way) or { e ->
+            println!("  {}", e.message)
+        }
+        in_a_switch(way) or { e ->
+            println!("  {}", e.message)
+        }
+        nested(way) or { e ->
+            println!("  {}", e.message)
+        }
+    }
+    for early in [true, false] {
+        println!("early: {}", early)
+        println!("  {}", a_number(early))
+        an_owned(early) or { e ->
+            println!("  {}", e.message)
+            make("instead")
+        }
+        println!("  {}", an_optional(early) or 0)
+        with_a_defer(early)
+    }
+    in_a_loop()
+    from_a_loop_in_a_branch()
+}

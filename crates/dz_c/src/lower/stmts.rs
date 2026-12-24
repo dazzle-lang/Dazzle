@@ -111,7 +111,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let cond = *cond;
                 let body = *body;
                 let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+                    l.open_scope(Some(info));
                     let outer = std::mem::replace(&mut l.in_while_cond, true);
                     let c = l.expr(cond);
                     l.in_while_cond = outer;
@@ -148,7 +148,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             StmtKind::For { bindings, subject, body, shape, label, parallel } => {
                 // The loop sits in a scope of its own, which drops the temporaries its subject
                 // made once the loop is over (`for x in make_list()`).
-                self.scopes.push(Scope { drops: Vec::new(), lp: None });
+                self.open_scope(None);
                 if *parallel {
                     self.parallel_for(bindings, *subject, *body, *shape);
                 } else {
@@ -161,7 +161,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             StmtKind::Defer(inner) => {
                 let inner = *inner;
                 let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    l.open_scope(None);
                     l.stmt(inner);
                     l.end_scope();
                 });

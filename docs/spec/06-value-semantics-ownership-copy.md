@@ -322,6 +322,10 @@ A type's `drop` runs deterministically, at these points:
   reaches the place finds the new value (D-0179);
 - when the value's owner is dropped, its fields in reverse declaration order.
 
+**However a scope is left, the order is the same**: the last made goes first. A `return`, a `break`, a
+`continue` or an `or return` inside `if let &x = make() { … }` drops the branch's locals, then what
+`make()` gave, and then the locals around. So a local whose `drop` reads `x` finds it there. (T-1091)
+
 It never runs on a moved-from value, a returned local included, nor on a field moved out of
 its owner (§6.4). (T-0618)
 

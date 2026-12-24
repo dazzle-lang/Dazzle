@@ -251,6 +251,9 @@ struct Scope {
     /// What the scope drops when it ends, in the order declared: each a pointer to the
     /// value and its drop function.
     drops: Vec<(Expr, String)>,
+    /// How many of `stmt_drops` were there when it opened: the temporaries of the statements
+    /// around it, which outlive what it drops (`Lower::drop_on_exit`).
+    temps: usize,
     /// A loop's id, for `break` and `continue` (`LoopLabel::id`), and its labels if a jump
     /// from further in has needed them.
     lp: Option<LoopInfo>,
@@ -1000,7 +1003,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut args = Vec::new();
         // The parameters taken by value that the body drops.
         let mut owned = Vec::new();
-        self.scopes.push(Scope { drops: Vec::new(), lp: None });
+        self.open_scope(None);
         let is_ctor = matches!(body.owner, BodyOwner::Ctor { .. });
         let self_behind = self_behind_pointer(body);
         for (i, &p) in body.params.iter().enumerate() {
@@ -1204,7 +1207,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         } else if matches!(body.ret, Ty::Void) && !body.fallible && !value_body {
             self.block_stmts(root, Dest::None);
-            self.drop_scopes_from(0);
+            self.drop_on_exit(0, 0);
         } else if let Some(init) = in_place {
             // A constant array C can write out is one object, as the C++ output's `inline
             // const` is, not built again at every use. Its function gives its address, which

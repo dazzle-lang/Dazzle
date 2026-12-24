@@ -153,8 +153,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // which only its `return` is left of.
                 OutValue::InPlace => {
                     if matches!(dest, Dest::Return) {
-                        l.drop_temps_on_exit(0);
-                        l.drop_scopes_from(0);
+                        l.drop_on_exit(0, 0);
                         l.push(Stmt::Return(Some(Expr::raw("true"))));
                     }
                 }
@@ -444,8 +443,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             }
                             match err {
                                 OutError::Passed => {
-                                    self.drop_temps_on_exit(0);
-                                    self.drop_scopes_from(0);
+                                    self.drop_on_exit(0, 0);
                                     self.push(Stmt::Return(Some(Expr::raw("false"))));
                                 }
                                 OutError::Local(e) => {
@@ -479,7 +477,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let freed =
                     std::mem::take(&mut self.error_freed) && !writes_local(self.g, self.body, b);
                 let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    l.open_scope(None);
                     let ty = l.body.local(b).ty.clone();
                     if let (false, Some(glue)) = (freed, l.g.drop_glue(&ty)) {
                         let place = Expr::raw(l.names[b.index()].clone()).addr();

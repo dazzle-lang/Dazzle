@@ -1042,6 +1042,7 @@ const WARNING_CLEAN: &[&str] = &[
     "staying_across_modules",
     "fallible_returns",
     "last_statement_drops",
+    "exits_drop_in_order",
 ];
 
 /// The C compilers the warning checks use: every one of clang and gcc present.

@@ -6,7 +6,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// The statements of block `id` in a scope of their own, its value going to `dest`.
     pub(super) fn block_into(&mut self, id: BlockId, dest: Dest) {
         let stmts = self.nested(|l| {
-            l.scopes.push(Scope { drops: Vec::new(), lp: None });
+            l.open_scope(None);
             l.block_stmts(id, dest);
             l.end_scope();
         });
@@ -46,12 +46,28 @@ impl<'g, 'a> Lower<'g, 'a> {
         Stmt::Expr(Expr::call(glue.to_owned(), vec![place.clone()]))
     }
 
-    /// Drops every scope from `depth` out, innermost first, without ending them: what a
-    /// `return`, `break` or `continue` runs before it jumps.
-    pub(super) fn drop_scopes_from(&mut self, depth: usize) {
+    /// Opens a scope inside the ones there are.
+    pub(super) fn open_scope(&mut self, lp: Option<LoopInfo>) {
+        self.scopes.push(Scope { drops: Vec::new(), temps: self.stmt_drops.len(), lp });
+    }
+
+    /// Before a jump out of the statements being lowered, a `return`, a `break` or a
+    /// `continue`: drops every scope from `depth` in and the temporaries from `from` up,
+    /// without ending them. The last made goes first, as it does where the end is reached: a
+    /// scope's locals before the temporaries of the statement around it, `if let &x = make()
+    /// { let v = view(x); return }`, whose `v` may read what `x` is in as it is dropped
+    /// (T-1091). Temporaries below the current branch's mark stay listed, since the path that
+    /// does not jump still drops them where their statement ends.
+    pub(super) fn drop_on_exit(&mut self, depth: usize, from: usize) {
         let kept = self.returned_local.take();
         let mut calls = Vec::new();
+        let mut end = self.stmt_drops.len();
+        let from = from.min(end);
         for scope in self.scopes[depth..].iter().rev() {
+            // What a statement of this scope has made so far, later than all its locals.
+            let at = scope.temps.clamp(from, end);
+            calls.extend(self.stmt_drops[at..end].iter().rev().map(|(p, g)| self.drop_stmt(p, g)));
+            end = at;
             for (place, glue) in scope.drops.iter().rev() {
                 if kept.as_ref().is_some_and(|k| *k == place.text()) {
                     continue;
@@ -59,9 +75,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 calls.push(self.drop_stmt(place, glue));
             }
         }
+        calls.extend(self.stmt_drops[from..end].iter().rev().map(|(p, g)| self.drop_stmt(p, g)));
         for c in calls {
             self.push(c);
         }
+        self.stmt_drops.truncate(self.stmt_mark.max(from).min(self.stmt_drops.len()));
     }
 
     /// The statements of block `id` in the current scope; a final expression's value goes
@@ -349,9 +367,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             return;
         };
         let temps = self.scopes[depth].lp.as_ref().map_or(0, |info| info.temps);
-        self.drop_temps_on_exit(temps);
         // The loop's own scope holds the bindings of one pass; a `continue` drops them too.
-        self.drop_scopes_from(depth + 1);
+        self.drop_on_exit(depth + 1, temps);
         let innermost = self.scopes[depth + 1..].iter().all(|s| s.lp.is_none());
         let c_switches = self.c_switches;
         let info = self.scopes[depth].lp.as_mut().unwrap();
@@ -366,17 +383,5 @@ impl<'g, 'a> Lower<'g, 'a> {
             let l = info.cont.clone();
             self.push(Stmt::Goto(l));
         }
-    }
-
-    /// Before a jump out of the statements being lowered (a `return`, a `break`): drops the
-    /// temporaries from `from` up. Those below the current branch's mark stay listed, since
-    /// the path that does not jump still drops them where their statement ends.
-    pub(super) fn drop_temps_on_exit(&mut self, from: usize) {
-        let from = from.min(self.stmt_drops.len());
-        let drops: Vec<_> = self.stmt_drops[from..].to_vec();
-        for (place, glue) in drops.into_iter().rev() {
-            self.push(Stmt::Expr(Expr::call(glue, vec![place])));
-        }
-        self.stmt_drops.truncate(self.stmt_mark.max(from).min(self.stmt_drops.len()));
     }
 }

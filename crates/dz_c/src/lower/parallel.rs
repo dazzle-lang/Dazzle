@@ -315,8 +315,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             };
             let body_stmts = l.nested(|l| {
-                l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
-                l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                l.open_scope(Some(info));
+                l.open_scope(None);
                 l.bind_pass(bindings, shape, pass, count.as_deref());
                 l.block_into(body, Dest::None);
                 l.end_scope();

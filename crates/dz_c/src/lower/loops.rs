@@ -39,7 +39,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             self.keep_subject_temps();
             let stmts = self.nested(|l| {
-                l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+                l.open_scope(Some(info));
                 l.block_into(body, Dest::None);
                 let scope = l.scopes.pop().unwrap();
                 l.out_loop_labels = Some(scope.lp.unwrap());
@@ -280,10 +280,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         self.keep_subject_temps();
         let stmts = self.nested(|l| {
-            l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+            l.open_scope(Some(info));
             // A pass's bindings are a scope inside the loop's, so a `break` or `continue`
             // drops them as it drops the body's locals.
-            l.scopes.push(Scope { drops: Vec::new(), lp: None });
+            l.open_scope(None);
             if let Some(n) = taken {
                 l.push(Stmt::Expr(Expr::raw(format!("{n}++"))));
             }

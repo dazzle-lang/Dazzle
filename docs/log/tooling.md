@@ -5058,3 +5058,9 @@ A `!-> void` body's end is inside the last statement's branches, and that one wa
 others: it dropped the scopes and not the temporaries around them, so `if let &mut h = rc.clone()` leaked. All
 the ways out go through `finish_return` now. The fuzzer had not met it, since every function it writes ends in
 a `return` of a value; a script that puts each construct last in each kind of function found it at once.
+
+## An early exit drops in order (T-1091; 2026-12-24)
+
+Temporaries and scopes were two lists, and an exit emptied one and then the other. That is right only while no
+scope opens inside a statement that holds a temporary, which every `if let` and `switch` does. A scope records
+how many temporaries it opened over, and the exit walks the two lists as one.

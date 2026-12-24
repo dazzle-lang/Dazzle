@@ -65,8 +65,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return;
                 }
                 let x = self.held_past_drops(x);
-                self.drop_temps_on_exit(0);
-                self.drop_scopes_from(0);
+                self.drop_on_exit(0, 0);
                 self.push(Stmt::Return(Some(x)));
             }
             Some(v) => {
@@ -88,8 +87,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.return_out_value(none);
                     return;
                 }
-                self.drop_temps_on_exit(0);
-                self.drop_scopes_from(0);
+                self.drop_on_exit(0, 0);
                 self.push(Stmt::Return(Some(none)));
             }
             None => self.finish_return(),
@@ -133,8 +131,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     pub(super) fn finish_return(&mut self) {
-        self.drop_temps_on_exit(0);
-        self.drop_scopes_from(0);
+        self.drop_on_exit(0, 0);
         if let Some(v) = self.ctor_ret.clone() {
             self.push(Stmt::Return(Some(v)));
         } else if self.body.fallible {
@@ -152,8 +149,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if x.text() != place.text() {
             self.push(Stmt::Assign { place, op: "=", value: x });
         }
-        self.drop_temps_on_exit(0);
-        self.drop_scopes_from(0);
+        self.drop_on_exit(0, 0);
         self.push(Stmt::Return(None));
     }
 
@@ -180,8 +176,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             } else {
                 self.push(Stmt::Assign { place, op: "=", value: x });
             }
-            self.drop_temps_on_exit(0);
-            self.drop_scopes_from(0);
+            self.drop_on_exit(0, 0);
             self.push(Stmt::Return(Some(Expr::raw(if is_error { "false" } else { "true" }))));
             return;
         }
@@ -203,8 +198,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             x
         };
-        self.drop_temps_on_exit(0);
-        self.drop_scopes_from(0);
+        self.drop_on_exit(0, 0);
         self.push(Stmt::Return(Some(x)));
     }
 

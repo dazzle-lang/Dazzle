@@ -31,8 +31,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return;
                 }
                 let x = self.held_past_drops(v);
-                self.drop_temps_on_exit(0);
-                self.drop_scopes_from(0);
+                self.drop_on_exit(0, 0);
                 self.push(Stmt::Return(Some(x)));
             }
         }
@@ -90,7 +89,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     && !self.in_guard_scope
                 {
                     let stmts = self.nested(|l| {
-                        l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                        l.open_scope(None);
                         l.in_guard_scope = true;
                         l.value_into(e, dest.clone());
                         l.in_guard_scope = false;
@@ -173,7 +172,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => None,
                 };
                 let t = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    l.open_scope(None);
                     l.push(Stmt::Decl { ty: bc, name: name.clone(), init: Some(value) });
                     if let Some(glue) = drop {
                         l.drop_local(binding, Expr::raw(name).addr(), glue);
