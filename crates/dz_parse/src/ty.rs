@@ -122,6 +122,7 @@ impl<'a> Parser<'a> {
             TokenKind::LParen => {
                 self.bump();
                 let mut elems = Vec::new();
+                let mut comma = false;
                 loop {
                     self.skip_terminators();
                     if self.at(TokenKind::RParen) || self.at_end() {
@@ -131,12 +132,31 @@ impl<'a> Parser<'a> {
                         continue;
                     }
                     elems.push(self.parse_type());
-                    if !self.eat(TokenKind::Comma) {
+                    comma = self.eat(TokenKind::Comma);
+                    if !comma {
                         break;
                     }
                 }
                 self.expect_in(TokenKind::RParen, "to close a tuple type");
-                TypeKind::Tuple(elems)
+                // `(T)` is `T`, as `(x)` is `x`; a tuple of one has a comma, and a pack's types,
+                // `(..A)`, are a tuple however many they are (spec §5.4, T-1004).
+                match elems.pop() {
+                    Some(one)
+                        if elems.is_empty()
+                            && !comma
+                            && !matches!(one.kind, TypeKind::Expand(..)) =>
+                    {
+                        if self.at(TokenKind::Question) || matches!(one.kind, TypeKind::Fn { .. }) {
+                            TypeKind::Group(Box::new(one))
+                        } else {
+                            one.kind
+                        }
+                    }
+                    last => {
+                        elems.extend(last);
+                        TypeKind::Tuple(elems)
+                    }
+                }
             }
             // `#[main_thread] fn(w: &World)`: a function type that may hold a function that
             // runs on the main thread only (spec §22.5). No other attribute applies to a type.

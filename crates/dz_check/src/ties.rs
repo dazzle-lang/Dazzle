@@ -1659,6 +1659,7 @@ fn fn_types(
     if depth > MAX_DEPTH {
         return;
     }
+    let ast = ast.map(dz_ast::Type::ungrouped);
     let mut inner = |t: &Ty, a: Option<&dz_ast::Type>| {
         fn_types(table, res, module, t, a, span, found, depth + 1)
     };

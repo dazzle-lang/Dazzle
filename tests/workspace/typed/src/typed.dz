@@ -4172,3 +4172,14 @@ fn float_remainders(t: f32) -> f64 {
     angle %= 90.0
     return remainder_of(angle as f64, 2.5)
 }
+
+// Parentheses around one type group it, and a tuple of one has a comma (spec §5.4, T-1004).
+fn grouped_types(xs: &[](usize?), one: (i32,)) -> (usize) {
+    let first: (usize?) = xs[0]
+    return (first or 0) + one.0 as usize
+}
+
+fn grouped_types_called() -> usize {
+    let xs: [2](usize?) = [none, 3]
+    return grouped_types(&xs, (4,))
+}

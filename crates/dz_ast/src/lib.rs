@@ -711,6 +711,16 @@ pub struct Type {
     pub kind: TypeKind,
 }
 
+impl Type {
+    /// This type without the brackets around it.
+    pub fn ungrouped(&self) -> &Type {
+        match &self.kind {
+            TypeKind::Group(inner) => inner.ungrouped(),
+            _ => self,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum TypeKind {
     Path(Path),
@@ -743,7 +753,11 @@ pub enum TypeKind {
         mutable: bool,
         elem: Box<Type>,
     },
+    /// `(A, B)`, and `(A,)` for a tuple of one.
     Tuple(Vec<Type>),
+    /// `(T)`, brackets around one type, which is that type (spec §5.4). Kept where leaving them
+    /// out would read as another type: before a `?`, `(&T)?`, and around a function type.
+    Group(Box<Type>),
     /// `..T`: a pack's types, spliced into the list it is written in — a tuple's elements, a
     /// function type's parameters, a generic's arguments (spec §8.7). Parsed anywhere a type
     /// is; the checker refuses it outside a list. With `per P`, `..usize per A`, the type is

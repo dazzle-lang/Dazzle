@@ -1,0 +1,37 @@
+// Parentheses around one type group it, and a tuple of one type is `(T,)` (spec §5.4).
+struct Found {
+    pub at: (usize?)
+    pub one: (i32,)
+}
+
+fn find(xs: &[]i32, x: i32) -> (usize?) {
+    for i in 0..xs.len {
+        if xs[i] == x {
+            return i
+        }
+    }
+    return none
+}
+
+fn first(t: (i32,)) -> i32 {
+    return t.0
+}
+
+fn twice(f: (fn(i32) -> i32), n: (i32)) -> ((i32)) {
+    return f(f(n))
+}
+
+fn next(n: i32) -> i32 {
+    return n + 1
+}
+
+fn main() {
+    let xs = [4, 5, 6]
+    let at: (usize?) = find(&xs, 6)
+    println!("{} {}", at or 9, find(&xs, 7) or 9)
+    let f = Found{ at: find(&xs, 5), one: (7,) }
+    println!("{} {} {}", f.at or 9, f.one.0, first((8,)))
+    println!("{}", twice(next, 1))
+    let r: (&(i32)) = &xs[0]
+    println!("{}", r)
+}

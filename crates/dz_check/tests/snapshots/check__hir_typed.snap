@@ -42597,7 +42597,7 @@ body fn start_with -> Thread
     return: !
       call spawn: Thread
         local _0 entry: fn(T) -> void
-        tuple: (T)
+        tuple: (T,)
           move: T
             local _1 value: T
 body fn threads -> void
@@ -42614,7 +42614,7 @@ body fn threads -> void
     let _1 first: Thread
       call spawn: Thread
         fn-item run_job: fn(Job) -> void
-        tuple: (Job)
+        tuple: (Job,)
           move: Job
             local _0 job: Job
     let _2 second: Thread
@@ -43599,7 +43599,7 @@ body fn uses_more_packs -> usize
           float 2.5: f64
     call framed_pack: void
       fn-item three_of: fn(i32, f64, bool) -> void
-      tuple: (f64)
+      tuple: (f64,)
         float 2.5: f64
     return: !
       binary +: usize
@@ -43607,7 +43607,7 @@ body fn uses_more_packs -> usize
           call-method PackLength::length: usize
             local _0 p: PackPair<f64, bool>
           call lengths: usize
-            tuple: (PackPair<f64, bool>)
+            tuple: (PackPair<f64, bool>,)
               local _0 p: PackPair<f64, bool>
         cast: usize
           or: i32
@@ -44994,6 +44994,34 @@ body fn float_remainders -> f64
         cast: f64
           local _1 angle: f32
         float 2.5: f64
+body fn grouped_types -> usize
+  param _0 xs: &[]usize?
+  param _1 one: (i32,)
+  block
+    let _2 first: usize?
+      index: usize?
+        local _0 xs: &[]usize?
+        int 0: usize
+    return: !
+      binary +: usize
+        or: usize
+          local _2 first: usize?
+          int 0: usize
+        cast: usize
+          tuple-index #0: i32
+            local _1 one: (i32,)
+body fn grouped_types_called -> usize
+  block
+    let _0 xs: [2]usize?
+      array: [2]usize?
+        none: usize?
+        int 3: usize
+    return: !
+      call grouped_types: usize
+        ref: &[2]usize?
+          local _0 xs: [2]usize?
+        tuple: (i32,)
+          int 4: i32
 body const LAST_ID -> void
   block
     binary -: i32

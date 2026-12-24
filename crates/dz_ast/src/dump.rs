@@ -880,7 +880,13 @@ pub fn type_str(t: &Type) -> String {
         TypeKind::Slice { mutable, elem } => {
             format!("[]{}{}", if *mutable { "mut " } else { "" }, type_str(elem))
         }
+        TypeKind::Group(inner) => format!("({})", type_str(inner)),
         TypeKind::Tuple(elems) => {
+            if let [one] = &elems[..] {
+                if !matches!(one.kind, TypeKind::Expand(..)) {
+                    return format!("({},)", type_str(one));
+                }
+            }
             format!("({})", elems.iter().map(type_str).collect::<Vec<_>>().join(", "))
         }
         TypeKind::Expand(inner, per) => match per {

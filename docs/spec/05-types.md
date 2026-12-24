@@ -636,7 +636,8 @@ a container, `(xs[0], xs[1])`, holds their values, as `let x = xs[0]` does (§11
 
 Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional function, as
 `(&T)?` is an optional reference, since a `?` after a function type belongs to its result
-(§20). (D-0160)
+(§20). (D-0160) So `(usize?)` is `usize?`, wherever it is written, and a tuple of one type has a
+comma, `(i32,)`, as its value `(7,)` does.
 
 **Two plain function values compare with `==` and `!=`**, and are equal when they name the
 same function. A function value is never null, so it has no default and must be given (§6.2,

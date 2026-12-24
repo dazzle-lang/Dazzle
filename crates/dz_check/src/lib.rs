@@ -3097,6 +3097,15 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         }
         Ty::ConstSlice(elem) => format!("const &[]{}", name_of(elem)),
         Ty::Range(e) => format!("{}..{}", name_of(e), name_of(e)),
+        // A tuple of one has a comma, as it is written (spec §5.4); a pack, which is any
+        // number, has none.
+        Ty::Tuple(elems)
+            if elems.len() == 1
+                && !matches!(&elems[0], Ty::Each(_))
+                && !matches!(&elems[0], Ty::Param(p) if p.pack) =>
+        {
+            format!("({},)", name_of(&elems[0]))
+        }
         Ty::Tuple(elems) => {
             format!("({})", elems.iter().map(&name_of).collect::<Vec<_>>().join(", "))
         }
@@ -3911,8 +3920,10 @@ impl<'a> Ctx<'a> {
                 Ty::Str
             }
             // `(&str)?` is text that may be absent; `str?` is that, misspelt (T-0323).
-            TypeKind::Optional(i) if is_bare_str_type(grouped(i)) || is_str_ref(grouped(i)) => {
-                if is_bare_str_type(grouped(i)) {
+            TypeKind::Optional(i)
+                if is_bare_str_type(i.ungrouped()) || is_str_ref(i.ungrouped()) =>
+            {
+                if is_bare_str_type(i.ungrouped()) {
                     self.str_spelling(
                         t.span,
                         "str?",
@@ -3926,8 +3937,8 @@ impl<'a> Ctx<'a> {
             // reference is, where `^T` is C's pointer, read only in `unsafe` (T-0305 row 1,
             // T-0323). `(&[]T)?` is the slice's, as it always was, and `(&cstr)?` a C string or
             // nothing, C's `NULL` (T-0712).
-            TypeKind::Optional(i) if matches!(grouped(i).kind, TypeKind::Ref { .. }) => {
-                let inner = self.lower_type_inner(grouped(i));
+            TypeKind::Optional(i) if matches!(i.ungrouped().kind, TypeKind::Ref { .. }) => {
+                let inner = self.lower_type_inner(i.ungrouped());
                 match inner {
                     Ty::Ref { .. } | Ty::Slice { .. } | Ty::CStr => Ty::Optional(Rc::new(inner)),
                     _ => Ty::Error,
@@ -4044,7 +4055,7 @@ impl<'a> Ctx<'a> {
             // `(fn(i32) -> bool)?`: the parentheses group what the `?` applies to, as they do
             // for `(&T)?` above, rather than making a tuple of one (spec §20, T-0094).
             TypeKind::Optional(i) => {
-                let inner = self.lower_type_inner(grouped(i));
+                let inner = self.lower_type_inner(i.ungrouped());
                 // Whether `inner` is `Nullable` waits for every `impl` to be collected
                 // ([`Ctx::refuse_optional_nullables`]), which refuses a pointer's there too.
                 if matches!(
@@ -4075,6 +4086,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             TypeKind::Tuple(elems) => Ty::Tuple(self.lower_type_list(elems)),
+            TypeKind::Group(inner) => self.lower_type_inner(inner),
             TypeKind::Expand(inner, _) => {
                 let shown = dz_ast::dump::type_str(inner);
                 self.error_help(
@@ -6233,6 +6245,7 @@ pub(crate) fn names_in_type(t: &Type, out: &mut Vec<String>) {
         | TypeKind::Ref { inner, .. }
         | TypeKind::Optional(inner)
         | TypeKind::Const(inner)
+        | TypeKind::Group(inner)
         | TypeKind::Expand(inner, None) => names_in_type(inner, out),
         TypeKind::Expand(inner, Some(per)) => {
             names_in_type(inner, out);
@@ -6270,14 +6283,6 @@ fn is_bare_str_type(t: &Type) -> bool {
 /// `&str`.
 fn is_str_ref(t: &Type) -> bool {
     matches!(&t.kind, TypeKind::Ref { inner, .. } if is_bare_str_type(inner))
-}
-
-/// `(T)`, which parses as a tuple of one, read as the `T` it groups.
-fn grouped(t: &Type) -> &Type {
-    match &t.kind {
-        TypeKind::Tuple(parts) if parts.len() == 1 => &parts[0],
-        _ => t,
-    }
 }
 
 /// Field visibility comes from the member, not the field node, so it is patched in after

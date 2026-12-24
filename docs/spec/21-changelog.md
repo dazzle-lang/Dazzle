@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r387 | 2026-12-24 | **`(T)` is `T`, and a tuple of one type is `(T,)`** (§5.4, T-1004). §5.4 said that parentheses around one type group it, and it was so before a `?` alone: elsewhere `(usize?)` was a tuple of one, and what was then wrong was said of something else. |
 | r386 | 2026-12-24 | **Each manifest of a folder has its own lockfile** (§3.2, D-0211, T-1001): `one.toml` has `one.lock`, and `dazzle.toml` still has `dazzle.lock`. They shared `dazzle.lock`, and each build dropped what the other had pinned. A manifest with no lockfile yet starts from what `dazzle.lock` records. |
 | r385 | 2026-12-24 | **What `main` may be is said** (§3.1, D-0210, T-1000). `fn main() !-> void` works: a `main` that fails prints its error and where it was made to standard error, and the program exits with 1. It passed `dz check` and failed in the C compiler. A `main` with arguments, a result or type parameters is `DZ0546`, where it failed there too or its value was ignored, and so is a library's that can fail. |
 | r384 | 2026-12-24 | **`#profile("physics") { … }` times a block of the program** (§12.7, §16.7; D-0198, T-0442): with `--profile` it has a row of its own in the report and a bar on the trace, whether the block is left at its end or by `return`, `or return`, `break` or `continue`; without, it is the plain block. It is a statement and gives no value (`DZ0203`, `DZ0603`). A macro may no longer be called `profile` (`DZ0607`). |

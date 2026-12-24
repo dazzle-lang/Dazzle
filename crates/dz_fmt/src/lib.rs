@@ -1167,7 +1167,13 @@ impl<'a> Printer<'a> {
                 Some(p) => format!("..{} per {}", self.ty(i), self.ty(p)),
                 None => format!("..{}", self.ty(i)),
             },
+            TypeKind::Group(inner) => format!("({})", self.ty(inner)),
             TypeKind::Tuple(elems) => {
+                if let [one] = &elems[..] {
+                    if !matches!(one.kind, TypeKind::Expand(..)) {
+                        return format!("({},)", self.ty(one));
+                    }
+                }
                 format!("({})", elems.iter().map(|e| self.ty(e)).collect::<Vec<_>>().join(", "))
             }
             TypeKind::Fn {

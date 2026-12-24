@@ -1,0 +1,6 @@
+[module]
+name    = "type_groups"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

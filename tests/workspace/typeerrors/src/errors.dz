@@ -2927,3 +2927,9 @@ fn constructors_with_nothing_wanted() -> i32 {
     let c: List<i32> = Box(1)  // DZ0501
     return 0
 }
+
+// T-1004: `(i32,)` is a tuple of one and `(i32)` is an `i32` (spec §5.4), so neither is the
+// other (DZ0501).
+fn takes_one(t: (i32,)) -> (i32) {
+    return t
+}

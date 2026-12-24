@@ -240,6 +240,7 @@ pub(crate) fn ty<H: Hooks>(h: &mut H, t: &mut Type) {
             ty(h, elem);
         }
         TypeKind::Slice { elem, .. } => ty(h, elem),
+        TypeKind::Group(inner) => ty(h, inner),
         TypeKind::Tuple(ts) => {
             for t in ts {
                 ty(h, t);

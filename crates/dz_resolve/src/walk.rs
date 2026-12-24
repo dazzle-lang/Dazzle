@@ -974,6 +974,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.ty(elem);
             }
             TypeKind::Slice { elem, .. } => self.ty(elem),
+            TypeKind::Group(inner) => self.ty(inner),
             TypeKind::Tuple(elems) => {
                 for e in elems {
                     self.ty(e);
