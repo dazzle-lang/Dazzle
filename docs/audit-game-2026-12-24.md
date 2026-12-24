@@ -6,6 +6,7 @@ A large game is being written in Dazzle from its first line: a simulation that m
 
 **The short version**, at `04a41ce` (compiler 0.5.0, spec r358): the first day of the game found no safe code that reads the wrong memory. It found
 
+- a call that goes to the wrong function, with a warning but no error ([GAME-15](#game-15));
 - one program that `dz check` accepts and the C compiler refuses ([GAME-01](#game-01));
 - plain arithmetic that gives another result with another C compiler, which a program that replays from a seed can't live with ([GAME-02](#game-02));
 - the rest are things missing, and errors that send you the wrong way.
@@ -16,7 +17,7 @@ None of them stops the game: each has a way round, named in its entry.
 
 Every entry stands alone. Unless it says otherwise, make a project with `std = { open = true }` and put the program in `src/main.dz`.
 
-**Severity**, as in [the audit of 2026-12-22](audit-2026-12-22.md): *high*: ordinary code fails in the C compiler, or results differ where they should not. *Medium*: something a game needs is missing, or an error misleads. *Low*: small. These are the reporter's; triage may change them.
+**Severity**, as in [the audit of 2026-12-22](audit-2026-12-22.md): *critical*: safe code silently gets wrong values. *High*: ordinary code fails in the C compiler, or results differ where they should not. *Medium*: something a game needs is missing, or an error misleads. *Low*: small. These are the reporter's; triage may change them.
 
 **How sure.** *Ran*: the program in the entry was run on `04a41ce`, on Linux, and gave what the entry says. *Met*: it happened in the game's code and was not cut down to a program of its own.
 
@@ -38,6 +39,12 @@ Every entry stands alone. Unless it says otherwise, make a project with `std = {
 | [GAME-12](#game-12) | low | `a or b` where both are `T?` is refused | design | Ran |
 | [GAME-13](#game-13) | low | C's constants become `i32` in an array loop, where the same constant passes as `u32` | design | Ran |
 | [GAME-14](#game-14) | low | A struct's first `List` changes the signatures of other modules | note | Ran, in part |
+| [GAME-15](#game-15) | **critical** | Calling a parameter or local that holds a function calls the module's function of the same name | bug | Ran |
+| [GAME-16](#game-16) | medium | `f(&g() or return)`: the second of two errors sends you the wrong way | error message | Ran |
+| [GAME-17](#game-17) | medium | `dz run file.dz` reads the program as a manifest | missing, error message | Ran |
+| [GAME-18](#game-18) | low | `==` for a struct of plain fields is written by hand, and a new field is forgotten silently | design | Ran |
+| [GAME-19](#game-19) | low | `Enum::from_value` wants an `i64` from an enum over `u8` | design | Ran |
+| [GAME-20](#game-20) | low | `format!` cannot align left, nor give a width together with decimals | missing | Ran |
 
 ## The entries
 
@@ -129,7 +136,7 @@ fn main() {
 
 **The question.** `Man` owns nothing, so nothing is freed. What can go wrong is a reference into the optional that is `none` afterwards. Could the clause be left out when no such reference can leave the type, as here, where the field is private and no method hands out a view of it?
 
-**Way round.** The clauses are written. In the game's viewer that is a `tie` and a clause on three functions, for "follow the next one".
+**Way round.** The clauses are written. In the game's viewer that is a `tie` and a clause on three functions, for "follow the next one". A second case: a list kept in a private field as a cache, two types down, took five signatures, and the errors name one level a run, so it took three runs to get through (met).
 
 <a id="game-05"></a>
 ### GAME-05: cloning what holds a `Box`
@@ -278,7 +285,7 @@ fn main() {
 
 **Got.** DZ0207, "expected a binding name, found keyword `mut`", and then DZ0201, "expected `}` to close a block, found end of file", which is not true.
 
-**Two things.** The second error should not be there, whatever is decided about the first. And could the names of a tuple take `mut`, one by one?
+**Two things.** The second error should not be there, whatever is decided about the first. And could the names of a tuple take `mut`, one by one? `let (mut a, mut b)` gives the same two errors.
 
 **Way round.** `let mut c = b` on the next line.
 
@@ -344,6 +351,84 @@ When `Book` gets its first `List`, `build` no longer checks: DZ0421, write `in b
 
 **The question.** Could `check` name all the functions of the chain at once, or `dz fix` go on until it is done? Otherwise only a note on what a small change in a library does to the code that uses it.
 
+<a id="game-15"></a>
+### GAME-15: the wrong function is called
+
+```dazzle
+fn act(n: i32) -> i32 {
+    return n + 1
+}
+
+fn twice(n: i32) -> i32 {
+    return n * 2
+}
+
+fn ask(act: fn(i32) -> i32) -> i32 {
+    return act(10)
+}
+
+fn main() {
+    println!("parameter: {}", ask(twice))
+    let act = twice
+    println!("local: {}", act(10))
+}
+```
+
+**Got.** `parameter: 11` and `local: 11`, in debug and in release. Both calls go to the module's `act`. The only sign is a warning that the parameter and the local are never used, whose help says to rename or remove them.
+
+**Expected.** 20 and 20. A parameter or a local may hide a name of the module (§7.1), and it does everywhere but in a call.
+
+**More.** When the two functions take different arguments, it is an error about the number of arguments, which points at the wrong function too.
+
+**Way round.** Another name for the parameter.
+
+<a id="game-16"></a>
+### GAME-16: a reference to a call that may fail
+
+```dazzle
+fn g() !-> String {
+    return String("x")
+}
+
+fn f(s: &String) -> usize {
+    return s.len()
+}
+
+fn run() !-> usize {
+    return f(&g() or return)
+}
+
+fn main() {
+    println!("{}", run() or 0)
+}
+```
+
+**Got.** DZ0525, "`or` needs something that can fail, found `&!-> String`", and then DZ0516, "an absence is not a failure to pass on", which advises `or return error("…")`. That does not help: the `&` was taken before the `or`.
+
+**Expected.** One error that says so: write `&(g() or return)`, or a `let` first.
+
+<a id="game-17"></a>
+### GAME-17: running one file
+
+`dz run lone.dz` on a program of three lines gives six errors, all DZ0003 "manifest has no `[module]` table", pointing at `fn main()`.
+
+**Expected.** Either it runs the file, which is what most would try first, or one error that says `dz run` takes a project's folder.
+
+<a id="game-18"></a>
+### GAME-18: comparing plain structs
+
+`a == b` on a struct of plain fields is DZ0531, and the help says to write `impl Eq`. By hand that is a comparison for each field (13 in one place of the game), and a field added later is left out without a word. Near T-0029, with which it could be written once.
+
+<a id="game-19"></a>
+### GAME-19: an enum from its number
+
+With `enum Foot : u8`, `Foot::from_value(n)` refuses a `u8`: it takes `i64`. The number read from a file has the enum's own type, so every such line needs `as i64`.
+
+<a id="game-20"></a>
+### GAME-20: columns of text
+
+`{:<8}` and `{:>8.2}` are DZ0526. `{:N}` pads and `{:.N}` gives decimals, but not both at once, and there is no way to say left or right. A table of numbers takes a `format!` inside a `print!`.
+
 ## What the game wants from tasks that are open
 
 Not new; here so that triage can weigh them.
@@ -353,6 +438,7 @@ Not new; here so that triage can weigh them.
 | T-0474, how many workers | several programs share one machine, and tests of threads |
 | T-0889, arguments through `dz run` | every tool of the game takes some |
 | T-0891, renaming files and running programs in `std` | safe saves (write beside, then rename) and piping a film to ffmpeg |
+| T-0887, numbers from text in every type | data files; `parse_i32` was looked for and not there |
 | T-0874, T-0876, tests of containers and of threads | the engine leans on both |
 
 Also wanted, with no task yet: `sin`, `cos`, `exp` and `atan2` that give the same bits on every machine. They come from the system's C library today and differ from one library to the next, so the game has its own. That belongs with [GAME-02](#game-02).
