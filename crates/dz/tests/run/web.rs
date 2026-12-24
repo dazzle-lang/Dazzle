@@ -262,6 +262,35 @@ fn a_page_with_a_large_list_says_nothing_of_its_memory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An optimised web build is optimised as it is linked too (spec §16.5, T-1097): less than half of
+/// what the same objects make without it, and the same output.
+#[test]
+#[ignore]
+fn an_optimised_web_build_is_optimised_at_its_link() {
+    let dir = web_project("dz_web_link_level", "");
+    let page = |mode: &str, ldflags: Option<&str>| {
+        let _ = std::fs::remove_dir_all(dir.join("build/web"));
+        let mut c = Command::new(dz());
+        c.args(["build", mode, "--target", "web", dir.to_str().unwrap()]).env_remove("DZ_LDFLAGS");
+        if let Some(f) = ldflags {
+            c.env("DZ_LDFLAGS", f);
+        }
+        let out = c.output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let file = |e: &str| dir.join(format!("build/web/dz_web_link_level.{e}"));
+        let run = Command::new("node").arg(file("js")).output().unwrap();
+        assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "100", "{mode}");
+        ["js", "wasm"].map(|e| std::fs::metadata(file(e)).unwrap().len())
+    };
+    let plain = page("--release", Some("-O0"));
+    for mode in ["--release", "--shipping"] {
+        let [js, wasm] = page(mode, None);
+        eprintln!("{mode}: js {js}, wasm {wasm}; linked at -O0: {plain:?}");
+        assert!(js * 2 < plain[0] && wasm * 4 < plain[1] * 3, "{mode}: {js}, {wasm}, {plain:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A web debug build's page keeps its functions' names, which a panic's stack shows, and no
 /// DWARF: Asyncify rewrites the DWARF with every function, which was two thirds of an edit's
 /// rebuild of a 3D game (T-0710).

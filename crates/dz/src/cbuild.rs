@@ -1730,6 +1730,9 @@ const WEB_SAVES: &str = include_str!("web_saves.js");
 /// - In a debug build, `STACK_OVERFLOW_CHECK=2`: WebAssembly has no guard page, so every
 ///   function checks its frame, and an overflow is reported, not a corruption of the data
 ///   below the stack (spec §1.1).
+/// - In an optimised build, the level its C is compiled at: Emscripten's link has work of its own
+///   there, on the module and its JavaScript, and without it keeps its checks and long names
+///   (T-1097). `DZ_LDFLAGS` come after, and may name another.
 fn web_link_flags(optimize: Optimize, asyncify: bool) -> Vec<String> {
     let mut flags: Vec<String> =
         ["-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=1MB", "-sEXIT_RUNTIME=1"]
@@ -1739,8 +1742,10 @@ fn web_link_flags(optimize: Optimize, asyncify: bool) -> Vec<String> {
     if asyncify {
         flags.push("-sASYNCIFY=1".into());
     }
-    if optimize == Optimize::Debug {
-        flags.push("-sSTACK_OVERFLOW_CHECK=2".into());
+    match optimize {
+        Optimize::Debug => flags.push("-sSTACK_OVERFLOW_CHECK=2".into()),
+        Optimize::Release => flags.push("-O2".into()),
+        Optimize::Shipping => flags.push("-O3".into()),
     }
     flags
 }

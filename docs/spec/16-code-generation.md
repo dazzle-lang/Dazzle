@@ -344,7 +344,8 @@ code for a small program. A debug build checks each
 function's frame against the stack's end, so an overflow is reported, and its page keeps its
 functions' names, which a panic's stack shows, but not the C's debug information: Asyncify
 rewrites that with every function, which tripled an edit's rebuild, and lines are debugged
-in the desktop build. **`dz run --target web`
+in the desktop build. An optimised build is optimised as it is linked too, at the level its C
+is, which halves a page or better. **`dz run --target web`
 serves the page** on `127.0.0.1`, from port 8000, and opens it in the system's browser. The
 page's `.js` runs under Node too, which is how a program's output is tested.
 
