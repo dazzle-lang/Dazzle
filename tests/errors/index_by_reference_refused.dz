@@ -1,0 +1,14 @@
+// expect: DZ0501, DZ0501, DZ0501
+// An index read through a reference (spec §5.2, T-1207) is still an integer.
+
+fn main() {
+    let xs = [1, 2, 3]
+    let b = true
+    let r = &b
+    println!("{}", xs[r])
+    let f = 1.5
+    let g = &f
+    println!("{}", xs[g])
+    let s = "a"
+    println!("{}", xs[&s])
+}

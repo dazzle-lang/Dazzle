@@ -1,0 +1,39 @@
+// `xs[i]` with `i` a `&i32`, as a loop by reference gives it: the number it refers to, for an
+// array, a slice, a `List`, text and a pointer, read and written, and as a range's ends (spec
+// §5.2, §5.3, T-1207).
+
+struct Grid {
+    pub cells: [4]i32
+    pub at: usize
+    pub fn here(&self) -> i32 {
+        let at = &self.at
+        return cells[at]
+    }
+}
+
+fn main() {
+    let xs = [10, 20, 30, 40]
+    let order = [3, 0, 2]
+    for i in &order {
+        print!("{} ", xs[i])
+    }
+    println!("")
+    let s = xs[1..]
+    let mut one = 1 as usize
+    let by = &one
+    println!("{} {}", s[by], xs[by..].len)
+    let mut ys = [1, 2, 3]
+    let at = &order[2]
+    ys[at] = 9
+    ys[at] += 1
+    println!("{}", ys[2])
+    let w = &mut one
+    println!("{}", xs[w])
+    let mut list: List<i32> = List()
+    list.push(5)
+    list.push(6)
+    println!("{}", list[by])
+    let p: ^i32 = xs.ptr
+    println!("{}", unsafe { p[by] })
+    println!("{}", Grid{ cells: xs, at: 3 }.here())
+}

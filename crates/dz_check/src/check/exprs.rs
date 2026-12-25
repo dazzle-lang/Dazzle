@@ -676,7 +676,12 @@ impl Body<'_, '_> {
                         }
                     }
                 }
-                let i = self.expr(index, Some(&want));
+                let mut i = self.expr(index, Some(&want));
+                // `xs[i]` with `i` a `&i32`, as a loop by reference binds it: the number it
+                // refers to, as an operator's operand is (spec §5.2, D-0132).
+                if !by_impl {
+                    i = self.read_operand(i, index);
+                }
                 if !by_impl && !i.ty.is_wildcard() && !i.ty.is_integral() {
                     let n = self.cx.name_of(&i.ty);
                     self.cx.error(
