@@ -483,6 +483,10 @@ impl Body<'_, '_> {
                 {
                     t.ty = (**inner).clone();
                 }
+                // What a C global holds is C's to call (spec §22.5, D-0260).
+                if let Some(any_thread) = self.hook_type(t.id, &t.ty) {
+                    t.ty = any_thread;
+                }
                 // `out += format!(…)` on a type that is not a number: its `AddAssign`, in
                 // place (spec §11.2, D-0131).
                 if *op != AssignOp::Assign

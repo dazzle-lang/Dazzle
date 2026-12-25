@@ -366,8 +366,8 @@ impl Body<'_, '_> {
                      that touches a plain static or C that needs the main thread cannot be one; \
                      hand it a function that runs anywhere, or, if the library calls it back \
                      only on the thread that called the library, name the function that takes \
-                     it or the field that holds it in the recipe's `same_thread` (spec §15.1, \
-                     §22.5)"
+                     it, or the field or the global that holds it, in the recipe's `same_thread` \
+                     (spec §15.1, §22.5)"
                 } else {
                     "a function type without `#[main_thread]` may be called on any thread, so a \
                      function that touches a plain static or C that needs the main thread cannot \

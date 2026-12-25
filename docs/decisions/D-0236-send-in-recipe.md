@@ -21,8 +21,6 @@ status: decided
   whatever pointers were in it, and a copy given to a thread wrote through the same ones as the first: a race
   with no `unsafe`. So `send` reaches a type only in a struct's field that owns one, `own ^mut c::Block`; a bare
   one, one in a tuple, a list, an array, an optional, a union or a `Box`, or one lent as `&mut`, is refused
-  unless its fields all cross. **Open, to be relaxed**: this is the stricter reading. A struct that holds one by
-  value and frees it in its `drop` is as safe where nothing else kept a copy, which nothing checks today; and so
-  is a C++ class that is only moved.
+  unless its fields all cross. **The owner's call, 2026-12-24**, of the two readings asked about.
 - **An entry names a struct, a union or a handle**, or a typedef of one. A number or an enum crosses already,
   so naming one is an error, as a misspelt name is.

@@ -376,6 +376,9 @@ impl Body<'_, '_> {
                         self.require_mutable(expr);
                     }
                 }
+                if *mutable && self.hook_type(inner.id, &inner.ty).is_some() {
+                    self.refuse_hook_lent(e.span);
+                }
                 // A bit-field is a few bits inside a larger member: C++ has no pointer or
                 // reference to one, so neither has Dazzle (spec §15.2). A member of a packed
                 // class may sit at any byte, and a reference to it would be misaligned.

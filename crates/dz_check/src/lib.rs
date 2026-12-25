@@ -585,6 +585,9 @@ pub struct TypeTable {
     /// The imported types a recipe's `send` names, which may be given to another thread (spec
     /// §15.1, §22.2, D-0236).
     pub foreign_send: HashSet<SymbolId>,
+    /// The C globals that hold a function pointer, which the library may call on any thread: all
+    /// but those a recipe's `same_thread` names (spec §22.5, D-0260).
+    pub foreign_hooks: HashSet<SymbolId>,
     /// The imported types a recipe's `tags` names, which a `switch` reads by their tag (spec
     /// §15.2, D-0237).
     pub foreign_tags: HashMap<SymbolId, dz_project::Tagged>,
@@ -2116,6 +2119,7 @@ impl<'a> Ctx<'a> {
                 kept: Default::default(),
                 foreign_ints: HashMap::new(),
                 foreign_send: HashSet::new(),
+                foreign_hooks: HashSet::new(),
                 foreign_tags: HashMap::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),
@@ -2610,7 +2614,13 @@ impl Ctx<'_> {
                     }),
                     // A global variable: a static C++ owns, touched on the main thread (T-0364).
                     DeclKind::Static { ty } => {
-                        ItemSig::Static(loader_fn(self.foreign_ty(module.id, ty)))
+                        let mut ty = self.foreign_ty(module.id, ty);
+                        if f.trust.same_thread.contains(&d.qualified()) {
+                            ty = same_thread_fn(ty);
+                        } else if matches!(&ty, Ty::Optional(i) if matches!(**i, Ty::Fn { .. })) {
+                            self.table.foreign_hooks.insert(sym);
+                        }
+                        ItemSig::Static(loader_fn(ty))
                     }
                     // A struct's or an enum's second name already leads to its symbol.
                     DeclKind::Alias { .. } => continue,
@@ -2963,6 +2973,10 @@ fn same_thread_fn(ty: Ty) -> Ty {
     };
     match &ty {
         Ty::Optional(inner) => on_main(inner).map(|f| Ty::Optional(Rc::new(f))).unwrap_or(ty),
+        // A global table of them, `extern Hook hooks[4];`.
+        Ty::Array { len, elem } => {
+            Ty::Array { len: *len, elem: Rc::new(same_thread_fn((**elem).clone())) }
+        }
         other => on_main(other).unwrap_or(ty),
     }
 }
@@ -2972,9 +2986,10 @@ fn same_thread_fn(ty: Ty) -> Ty {
 /// plain `fn`, called as a function is, rather than `fn(…)?` at every OpenGL call: the user
 /// is to decide whether it is (T-0381).
 fn loader_fn(ty: Ty) -> Ty {
-    // Dazzle calls it, and never hands it to C: on the main thread, as it was before a C
-    // function pointer became a plain `fn` (D-0151).
-    let ty = same_thread_fn(ty);
+    // Read, it is Dazzle's to call, on the main thread, as it was before a C function pointer
+    // became a plain `fn` (D-0151). What is stored in one is C's to call, wherever that is
+    // (`TypeTable::foreign_hooks`).
+    let ty = if matches!(ty, Ty::Array { .. }) { ty } else { same_thread_fn(ty) };
     match ty {
         Ty::Optional(inner) if matches!(*inner, Ty::Fn { .. }) => (*inner).clone(),
         other => other,

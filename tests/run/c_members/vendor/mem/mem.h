@@ -103,6 +103,14 @@ uint32_t mem_bmp_sum(MemBmp b);
 MemTight *mem_tight(uint32_t last);
 uint32_t mem_tight_last(const MemTight *t);
 
+/* Functions the library calls: on any thread, or, by its recipe, on the caller's alone. */
+typedef void (*MemHook)(int);
+extern MemHook mem_hook;
+extern MemHook mem_hooks[2];
+extern MemHook mem_here;
+extern MemHook mem_all_here[2];
+void mem_run_hooks(void);
+
 MemVal mem_flag(bool b);
 MemVal mem_whole(int64_t n);
 

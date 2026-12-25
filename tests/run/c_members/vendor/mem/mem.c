@@ -61,3 +61,17 @@ double mem_row_sum(const MemRow *r) {
     return r->tag + r->n + r->d + r->xs[0] + r->xs[1] + r->xs[2] + r->grid[1][2] + r->dots[1].x +
            r->dots[1].hits[1];
 }
+
+MemHook mem_hook;
+MemHook mem_hooks[2];
+MemHook mem_here;
+MemHook mem_all_here[2];
+
+void mem_run_hooks(void) {
+    MemHook all[] = {mem_hook, mem_hooks[1], mem_here, mem_all_here[1]};
+    for (int i = 0; i < 4; i++) {
+        if (all[i]) {
+            all[i](i);
+        }
+    }
+}

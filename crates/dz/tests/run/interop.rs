@@ -1149,13 +1149,14 @@ fn a_c_struct_literal_gives_its_array_member_a_value() {
 fn a_recipe_same_thread_names_what_the_header_declares() {
     let dir = scratch(
         "dz_import_same_thread",
-        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nsame_thread = [\"run_cb\", \"run_cbs\", \"Hooks.on_main\", \"Hooks.count\", \"Hook.on_main\"]\n",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nsame_thread = [\"run_cb\", \"run_cbs\", \"Hooks.on_main\", \"Hooks.count\", \"Hook.on_main\", \"g_cb\", \"g_cbs\", \"g_count\"]\n",
         "fn main() {\n}\n",
     );
     std::fs::write(
         dir.join("api.h"),
         "#pragma once\nint run_cb(int (*cb)(int), int x);\n\
-         typedef struct Hooks { int (*on_main)(int); int count; } Hooks;\n",
+         typedef struct Hooks { int (*on_main)(int); int count; } Hooks;\n\
+         extern int (*g_cb)(int);\nextern int (*g_cbs[2])(int);\nextern int g_count;\n",
     )
     .unwrap();
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
@@ -1164,8 +1165,8 @@ fn a_recipe_same_thread_names_what_the_header_declares() {
     if stderr.contains("DZ0703") {
         return; // no libclang here
     }
-    assert_eq!(stderr.matches("error[DZ0004]").count(), 3, "expected three errors:\n{stderr}");
-    assert_eq!(stderr.matches("error[").count(), 3, "{stderr}");
+    assert_eq!(stderr.matches("error[DZ0004]").count(), 4, "expected four errors:\n{stderr}");
+    assert_eq!(stderr.matches("error[").count(), 4, "{stderr}");
 }
 
 /// A callback that needs the main thread is told of its recipe's `same_thread` where it lacks

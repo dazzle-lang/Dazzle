@@ -25,3 +25,7 @@ index 2
 10
 flag true
 5
+hook 0
+hook 1
+hook 1
+seen 10

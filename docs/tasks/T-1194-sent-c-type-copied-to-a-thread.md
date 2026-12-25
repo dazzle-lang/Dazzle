@@ -25,6 +25,6 @@ only what an `owns` function made, so no copy shares its pointer (§6.3). Held a
 an optional, a union, or lent to a pass, it crosses as its fields do, so a struct of plain numbers still does. A `Box<Block>`
 does not cross: `std` fills it from a value, which may be a copy.
 
-The strict reading is recorded in D-0236 as open to be relaxed.
+The strict reading is the owner's call, 2026-12-24 (D-0236).
 
 Tests: `tests/run/foreign_send`; `tests/run/interop.rs`, `a_sent_c_type_held_by_value_stays`.

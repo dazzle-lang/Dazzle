@@ -280,10 +280,35 @@ fn packed_members() {
     println!("{}", bits[0].level)
 }
 
+static SEEN: i32 = 0
+
+#[main_thread]
+fn seen(n: i32) {
+    SEEN += n
+}
+
+fn anywhere(n: i32) {
+    println!("hook {}", n)
+}
+
+/// A function in a C global is C's to call: any thread may, unless the recipe says otherwise.
+#[main_thread]
+fn hooks() kills mem::mem_hooks[*], mem::mem_all_here[*] {
+    mem::mem_hook = anywhere
+    mem::mem_hooks[1] = anywhere
+    mem::mem_here = seen
+    mem::mem_all_here[1] = seen
+    mem::mem_run_hooks()
+    mem::mem_hook = none
+    mem::mem_run_hooks()
+    println!("seen {}", SEEN)
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
     found_once()
     packed_to_two()
     packed_members()
+    hooks()
 }

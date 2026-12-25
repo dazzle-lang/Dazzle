@@ -31,7 +31,11 @@ const LIB_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
      typedef struct Four { uint32_t a; uint64_t b; double d; } Four;\n\
      #pragma pack(pop)\n\
      typedef struct Page { int n; Four f; } Page;\n\
-     Bitty bitty(void);\n";
+     Bitty bitty(void);\n\
+     typedef void (*Tick)(int);\n\
+     typedef struct Hooks { Tick tick; Tick many[2]; } Hooks;\n\
+     extern Tick g_tick, g_same, g_all[2], g_same_all[2];\n\
+     extern Hooks g_hooks;\n";
 
 /// The codes `dz check` gives a program over [`LIB_H`], sorted; `None` with no libclang.
 fn codes(test: &str, program: &str) -> Option<Vec<String>> {
@@ -39,7 +43,7 @@ fn codes(test: &str, program: &str) -> Option<Vec<String>> {
         &format!("dz_c_members_{test}"),
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = \
          true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = \
-         [\"lib.h\"]\nkeeps = []\nthread_safe = true\ntags = { \"Val.kind\" = { whole = \
+         [\"lib.h\"]\nkeeps = []\nthread_safe = true\nsame_thread = [\"g_same\", \"g_same_all\"]\ntags = { \"Val.kind\" = { whole = \
          \"K_INT\", flag = \"K_FLAG\" }, \"Num.tag\" = { a = 1, b = 2 }, \"Msg.kind\" = { \
          \"u.disc\" = 1, \"u.n\" = 2 } }\n",
         program,
@@ -254,4 +258,40 @@ fn nothing_takes_the_address_of_a_packed_member() {
     let cases: Vec<(&str, &str, &str)> =
         cases.iter().zip(&programs).map(|((t, code, _), p)| (*t, *code, p.as_str())).collect();
     refused("taken", &cases);
+}
+
+/// A function that needs the main thread is refused wherever C may call it with no function of
+/// C's handed it: in a global, an element of one, a field, a struct assigned whole (D-0260).
+#[test]
+fn a_main_thread_function_is_refused_in_what_c_calls() {
+    let main = |body: &str| {
+        format!(
+            "static N: i32 = 0\n\n#[main_thread]\nfn on(x: i32) {{\n    N += x\n}}\n\nfn put<T>(slot: \
+             &mut T, v: T) kills slot sends v to slot {{\n    slot = v\n}}\n\nmacro hook -> stmt {{\n    \
+             pattern {{ ($a: expr) }}\n    expand {{ $a = on }}\n}}\n\nfn main() {{\n    {body}\n}}\n"
+        )
+    };
+    let cases = [
+        ("global", "c::g_tick = on"),
+        ("element", "c::g_all[0] = on"),
+        ("field", "c::g_hooks.tick = on"),
+        ("field_element", "c::g_hooks.many[1] = on"),
+        ("whole", "c::g_hooks = c::Hooks{ tick: on }"),
+        ("filled", "let mut h = c::Hooks{}\n    h.many[0] = on\n    c::g_hooks = h"),
+        ("closure", "let f = fn() {\n        c::g_tick = on\n    }\n    f()"),
+        ("lent", "let r = &mut c::g_tick\n    r = c::g_same"),
+        ("generic", "put(&mut c::g_tick, on)"),
+        ("generic_field", "put(&mut c::g_hooks.tick, on)"),
+        ("macro", "hook!(c::g_tick)"),
+        ("from_another", "c::g_tick = c::g_same"),
+        ("loop", "for &mut f in c::g_all {\n        f = on\n    }"),
+    ];
+    let programs: Vec<String> = cases.iter().map(|(_, body)| main(body)).collect();
+    let cases: Vec<(&str, &str, &str)> =
+        cases.iter().zip(&programs).map(|((t, _), p)| (*t, "DZ0594", p.as_str())).collect();
+    refused("hook", &cases);
+    let ok = main("c::g_same = on\n    c::g_same_all[1] = on\n    put(&mut c::g_same, on)");
+    if let Some(codes) = codes("hook_ok", &ok) {
+        assert!(codes.is_empty(), "{codes:?}");
+    }
 }

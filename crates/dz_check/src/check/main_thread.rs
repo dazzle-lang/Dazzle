@@ -3,6 +3,38 @@
 use super::*;
 
 impl Body<'_, '_> {
+    /// The type of what may be stored in `e`, a C global of type `ty` that holds a function
+    /// pointer its recipe's `same_thread` does not name: a function any thread may call, though
+    /// one read from it is called on the main thread (spec §22.5, D-0260).
+    pub(super) fn hook_type(&self, e: hir::ExprId, ty: &Ty) -> Option<Ty> {
+        let hir::ExprKind::Static(sym) = self.hir.kind(e) else { return None };
+        let Ty::Fn { params, ret, kills, is_unsafe, view, .. } = ty else { return None };
+        self.cx.table.foreign_hooks.contains(sym).then(|| {
+            // An optional, as a C function pointer is anywhere else, and as `none` clears it.
+            Ty::Optional(Rc::new(Ty::Fn {
+                params: params.clone(),
+                ret: ret.clone(),
+                kills: kills.clone(),
+                main_thread: MainThread(false),
+                is_unsafe: *is_unsafe,
+                view: *view,
+            }))
+        })
+    }
+
+    /// `&mut c::g_tick`: what is written through it is no longer known to be written there.
+    pub(super) fn refuse_hook_lent(&mut self, span: Span) {
+        self.cx.error_help(
+            codes::MAIN_THREAD_FN_VALUE,
+            span,
+            "the library may call the function in this C global on any thread",
+            "lent to be written",
+            "assign the global itself, `c::on_tick = f`, so that `f` is held to running anywhere; \
+             or, if the library calls it only on the thread that called the library, name the \
+             global in the recipe's `same_thread` (spec §15.1, §22.5)",
+        );
+    }
+
     /// Something this body does outside `unsafe` that only the main thread may do: touch a
     /// plain static, or call a `#[main_thread]` function or C that is not thread-safe.
     pub(super) fn needs_main_thread(&mut self, span: Span, why: String) {

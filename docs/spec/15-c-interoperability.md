@@ -295,12 +295,12 @@ not declare is an error.
   pointer. A function, a parameter or a pair the header does not have is an error. (D-0094)
 - **`same_thread`** names the callbacks the library calls only on the thread that called
   it, during the call. An entry names the function that takes the callback,
-  `glfwSetKeyCallback` or `hz::call_twice`, or the field that holds it,
-  `sapp_desc.frame_userdata_cb`. Every other C function pointer is an `unsafe fn(…)`, which a
+  `glfwSetKeyCallback` or `hz::call_twice`, or the field or the global variable that holds it,
+  `sapp_desc.frame_userdata_cb` or `on_tick`. Every other C function pointer is an `unsafe fn(…)`, which a
   library may call on a thread of its own, so a `#[main_thread]` function handed to it is
-  refused where it is handed over (`DZ0594`, §22.5). One `same_thread` names is a
+  refused where it is handed over or stored (`DZ0594`, §22.5). One `same_thread` names is a
   `#[main_thread] unsafe fn(…)`, which any function fits. A field that holds no callback is an
-  error. (D-0151)
+  error. (D-0151, D-0260)
 - **`static_text`** names the functions whose text lives as long as the program and never
   changes, `glGetString` or `SDL_GetPlatform`. Each returns a `const &str` (§5.3), measured
   once where it is returned, which may be kept and returned with no copy and no `unsafe`.

@@ -394,9 +394,11 @@ that no program names.
 - **A callback handed to C.** A C function pointer is not a `#[main_thread]` one, since the library may call
   it on a thread of its own, as miniaudio's audio thread calls its data callback. So a
   `#[main_thread]` function is refused where it is handed to C, unless the recipe's
-  `same_thread` names the function that takes the callback or the field that holds it
-  (§15.1, D-0151), which makes it a `#[main_thread] fn`. A function pointer a global or a
-  macro holds, a loader's, is Dazzle's to call, and stays a `#[main_thread] unsafe fn`.
+  `same_thread` names the function that takes the callback, or the field or the global that
+  holds it (§15.1, D-0151), which makes it a `#[main_thread] fn`. A global is C's to call as a
+  field is: `c::on_tick = f` asks that `f` run anywhere, and `&mut c::on_tick` is refused
+  (D-0260). A function pointer read from a global or a macro, a loader's, is Dazzle's to call,
+  and is a `#[main_thread] unsafe fn`.
 - **Traits and overrides.** A method that implements a trait's, or overrides a `virtual` one,
   may need the main thread only where the method it implements says `#[main_thread]`, since a
   call through the trait or the base may run anywhere (DZ0595). A `virtual` method and a

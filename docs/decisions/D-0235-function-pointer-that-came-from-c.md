@@ -24,7 +24,7 @@ was chosen:
   same hole, without C. So is a C function that `keeps`, `frees`, is given text it may keep, or has a
   `nonnull` parameter.
 
-**Open, for the owner:** should a cast to a header's typedef, `unsafe { p as gl::PFNGLCLEARPROC }`, be the
-one time it is vouched for, and give a function that is safe to call? A loader written in Dazzle would
-then hold typed functions with no signature written by hand. It needs the typedef to name another type
-than the one C's own declarations have, and is refused until it is asked for.
+**The owner said yes, 2026-12-24, for later** (T-1196): a cast to a header's typedef, `unsafe { p as gl::PFNGLCLEARPROC }`, is
+the one time it is vouched for, and gives a function that is safe to call. A loader written in Dazzle then holds typed functions
+with no signature written by hand. The typedef has to name another type there than the one C's own declarations have. Until it is
+built the cast gives an `unsafe fn(…)`.

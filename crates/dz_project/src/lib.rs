@@ -2006,8 +2006,20 @@ fn unknown_callbacks(
     diags: &mut Diagnostics,
 ) {
     use dz_cppimport::{CType, DeclKind};
+    fn callback(ty: &CType) -> bool {
+        match ty {
+            CType::Fn { .. } => true,
+            CType::Array { elem, .. } => callback(elem),
+            _ => false,
+        }
+    }
+    let global = |name: &str| {
+        header.decls.iter().any(|d| {
+            matches!(&d.kind, DeclKind::Static { ty } if callback(ty)) && d.qualified() == name
+        })
+    };
     let functions: Vec<(String, Span)> =
-        entries.iter().filter(|(n, _)| !n.contains('.')).cloned().collect();
+        entries.iter().filter(|(n, _)| !n.contains('.') && !global(n)).cloned().collect();
     unknown_names(header, "same_thread", &functions, file, diags);
     for (entry, span) in entries.iter().filter(|(n, _)| n.contains('.')) {
         let (owner, field) = entry.rsplit_once('.').unwrap_or_default();
