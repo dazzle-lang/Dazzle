@@ -1,0 +1,244 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0424, DZ0424
+// A view of a local that holds views reaches what that local holds when the view is used, not
+// what it held when the view was taken (spec §6.7, T-1219).
+
+view struct Look {
+    pub text: &str
+
+    pub fn beside(&self, b: &mut String) kills b@text {
+        b.push_str(", grown well past what it had")
+        println!("{}", text)
+    }
+}
+
+view struct Two {
+    pub look: &mut Look
+}
+
+trait Shown {
+    fn shown(&self)
+}
+
+impl Shown for Look {
+    fn shown(&self) {
+        println!("{}", text)
+    }
+}
+
+fn show(look: &Look) -> usize {
+    return look.text.len()
+}
+
+fn show_any(look: &Shown) {
+    look.shown()
+}
+
+fn first(words: &[]&str) -> usize {
+    return words[0].len()
+}
+
+fn call(f: view fn() -> usize) -> usize {
+    return f()
+}
+
+fn grow(b: &mut String) kills b@text {
+    b.push_str(", grown well past what it had")
+}
+
+fn by_ref(look: &Look, b: &mut String) kills b@text {
+    grow(b)
+    println!("{}", look.text)
+}
+
+fn by_mut(look: &mut Look, b: &mut String) kills b@text {
+    grow(b)
+    println!("{}", look.text)
+}
+
+fn by_words(words: &mut List<&str>, b: &mut String) kills b@text {
+    grow(b)
+    println!("{}", words[0])
+}
+
+fn by_closure(f: view fn() -> usize, b: &mut String) kills b@text {
+    grow(b)
+    println!("{}", f())
+}
+
+fn a_reference() {
+    let mut look = Look{ text: "a" }
+    let at = &look
+    {
+        let b = String("a text that is on the heap")
+        look = Look{ text: b.as_str() }
+    }
+    show(at)
+}
+
+fn an_object() {
+    let mut look = Look{ text: "a" }
+    let at: &Shown = &look
+    {
+        let b = String("a text that is on the heap")
+        look.text = b.as_str()
+    }
+    show_any(at)
+}
+
+fn one_in_a_view_struct() {
+    let mut look = Look{ text: "a" }
+    let two = Two{ look: &mut look }
+    {
+        let b = String("a text that is on the heap")
+        two.look.text = b.as_str()
+    }
+    println!("{}", two.look.text)
+}
+
+fn a_slice() {
+    let mut words: [2]&str = ["a", "b"]
+    let at = words[..]
+    {
+        let b = String("a text that is on the heap")
+        words[1] = b.as_str()
+    }
+    println!("{}", first(at))
+}
+
+fn a_list() {
+    let mut words = List<&str>()
+    words.push("a")
+    let at = &words
+    {
+        let b = String("a text that is on the heap")
+        words[0] = b.as_str()
+    }
+    println!("{}", at.len())
+}
+
+fn a_closure() {
+    let mut look = Look{ text: "a" }
+    let f: view fn() -> usize = fn() { return look.text.len() }
+    {
+        let b = String("a text that is on the heap")
+        look = Look{ text: b.as_str() }
+    }
+    println!("{}", f())
+}
+
+fn a_closure_over_a_text() {
+    let mut text = "a"
+    let f: view fn() -> usize = fn() { return text.len() }
+    let mut b = String("a text that is on the heap")
+    text = b.as_str()
+    grow(&mut b)
+    println!("{}", f())
+}
+
+fn a_closure_in_a_closure() {
+    let mut look = Look{ text: "a" }
+    let f: view fn() -> usize = fn() { return look.text.len() }
+    let g: view fn() -> usize = fn() { return f() }
+    {
+        let b = String("a text that is on the heap")
+        look = Look{ text: b.as_str() }
+    }
+    println!("{}", call(g))
+}
+
+fn the_next_pass() {
+    let mut look = Look{ text: "a" }
+    let at = &look
+    for _i in 0..2 {
+        show(at)
+        let b = String("a text that is on the heap")
+        look = Look{ text: b.as_str() }
+    }
+}
+
+// Beside a call that ends what it leads to, which the callee cannot see.
+fn beside() {
+    let mut b = String("a text that is on the heap")
+    let mut look = Look{ text: "a" }
+    let at = &look
+    look = Look{ text: b.as_str() }
+    by_ref(at, &mut b)
+    let mut again = Look{ text: b.as_str() }
+    by_mut(&mut again, &mut b)
+    let mut words = List<&str>()
+    words.push(b.as_str())
+    by_words(&mut words, &mut b)
+    let mut last = Look{ text: b.as_str() }
+    by_closure(fn() { return last.text.len() }, &mut b)
+    let held = Look{ text: b.as_str() }
+    held.beside(&mut b)
+}
+
+// And at the same time as one.
+fn at_once() {
+    let mut b = String("a text that is on the heap")
+    let mut look = Look{ text: "a" }
+    let at = &look
+    let f: view fn() -> usize = fn() { return look.text.len() }
+    look = Look{ text: b.as_str() }
+    parallel {
+        let n = show(at)
+        grow(&mut b)
+    }
+    look = Look{ text: b.as_str() }
+    parallel {
+        let m = call(f)
+        grow(&mut b)
+    }
+    println!("{} {}", n, m)
+}
+
+// A parameter holds what this body gave it, as its `sends` says.
+fn given(look: &mut Look, b: &mut String) kills b@text sends b to look {
+    look.text = b.as_str()
+    grow(b)
+    println!("{}", look.text)
+}
+
+fn given_and_copied(look: &mut Look, b: &mut String) kills b@text sends b to look {
+    look.text = b.as_str()
+    let text = look.text
+    grow(b)
+    println!("{}", text)
+}
+
+fn given_each_pass(text: &mut &str, b: &mut String) kills b@text sends b to text {
+    for _i in 0..2 {
+        println!("{}", text)
+        text = b.as_str()
+        grow(b)
+    }
+}
+
+fn given_and_beside(look: &mut Look, b: &mut String) kills b@text sends b to look {
+    look.text = b.as_str()
+    by_ref(look, b)
+}
+
+fn main() {
+    a_reference()
+    an_object()
+    one_in_a_view_struct()
+    a_slice()
+    a_list()
+    a_closure()
+    a_closure_over_a_text()
+    a_closure_in_a_closure()
+    the_next_pass()
+    beside()
+    at_once()
+    let mut b = String("a text that is on the heap")
+    let mut look = Look{ text: "a" }
+    let mut text = "a"
+    given(&mut look, &mut b)
+    look = Look{ text: "a" }
+    given_and_copied(&mut look, &mut b)
+    look = Look{ text: "a" }
+    given_and_beside(&mut look, &mut b)
+    given_each_pass(&mut text, &mut b)
+}

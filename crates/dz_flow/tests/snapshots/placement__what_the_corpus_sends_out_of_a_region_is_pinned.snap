@@ -932,4 +932,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-327 programs, 47 importing C++ or fetching with git left out
+328 programs, 47 importing C++ or fetching with git left out

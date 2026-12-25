@@ -1,0 +1,10 @@
+put right
+put right
+9
+kept
+4
+2
+5 3
+11 11
+kept 37
+kept

@@ -45,7 +45,11 @@ impl Analysis<'_> {
 
     fn leads(&self, ty: &Ty, written: bool, inside: &mut Vec<Ty>) -> bool {
         let to = |this: &Self, mutable: bool, inner: &Ty, inside: &mut Vec<Ty>| {
-            (mutable || !written) && (this.is_view(inner) || this.leads(inner, written, inside))
+            // What a trait object refers to may be a view struct, whose fields its type cannot say.
+            let any = matches!(inner, Ty::Named { sym, .. }
+                if matches!(this.table.get(*sym), Some(ItemSig::Trait(_))));
+            (mutable || !written)
+                && (any || this.is_view(inner) || this.leads(inner, written, inside))
         };
         match ty {
             Ty::Ref { mutable, inner } | Ty::Ptr { mutable, inner } => {

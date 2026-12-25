@@ -1,0 +1,9 @@
+[module]
+name    = "view_of_a_view_holder"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

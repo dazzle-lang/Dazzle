@@ -1,0 +1,70 @@
+// A view of a local that holds views is judged by what the local holds when it is used (spec
+// §6.7, T-1219): these are the programs that are right. `tests/errors/view_of_a_view_holder.dz`
+// has the others.
+
+view struct Look {
+    pub text: &str
+    pub n:    i32
+}
+
+fn show(look: &Look) {
+    println!("{}", look.text)
+}
+
+fn width(look: &mut Look) -> usize {
+    return look.text.len()
+}
+
+// What it was given is another's than what is grown.
+fn retell(look: &mut Look, b: &String, log: &mut String) kills log@text sends b to look {
+    look.text = b.as_str()
+    log.push_str(", and more than there was room for")
+    println!("{} {}", look.text, log.byte_len())
+}
+
+fn main() {
+    // What it held in between is dead, and is not there any more.
+    let mut look = Look{ text: "a", n: 5 }
+    let at = &look
+    let f: view fn() -> usize = fn() { return look.text.len() }
+    {
+        let b = String("gone")
+        look = Look{ text: b.as_str(), n: 5 }
+    }
+    look = Look{ text: "put right", n: 5 }
+    show(at)
+    show(&look)
+    println!("{}", f())
+
+    // Used while what it holds lives.
+    let b = String("kept")
+    look = Look{ text: b.as_str(), n: 5 }
+    show(at)
+    println!("{}", f())
+
+    // A view of a part that holds no view reaches none.
+    let n = &look.n
+    let xs = [3, 4]
+    let x = &xs[0]
+    let mut row: [1]&[]i32 = [xs[..]]
+    {
+        let ys = [1, 2]
+        row[0] = ys[..]
+        println!("{}", row[0].len)
+    }
+    println!("{} {}", n, x)
+
+    // Two that hold the same text are read at once.
+    let shared = String("a long text")
+    let mut one = Look{ text: shared.as_str(), n: 1 }
+    let mut two = Look{ text: shared.as_str(), n: 2 }
+    parallel {
+        let w = width(&mut one)
+        let v = width(&mut two)
+    }
+    println!("{} {}", w, v)
+
+    let mut log = String("log")
+    retell(&mut look, &b, &mut log)
+    println!("{}", look.text)
+}

@@ -1054,7 +1054,9 @@ array when dropped and reads nothing it holds, so it may be made before the text
 **So does a view struct, or an array, a tuple or an optional of views**: what is stored in a part
 of one, `h.text = s`, `row[0] = s`, or either through a `&mut`, is held by the whole from then on,
 and a kill of it ends the whole. A new view replaces the old where no other part can hold one. A
-view copied out, `let first = row[0]`, points where the part did, and outlives the array. A
+view copied out, `let first = row[0]`, points where the part did, and outlives the array. **A
+view of one leads to what it holds when that view is used**, not as it was taken: `let at = &h`
+is dead while `h` holds a dead text (`DZ0413`), and alive again once `h` is given another. A
 function that stores one in what it was lent says `sends s to h`, as for a container.
 
 **A view read through a reference is what is kept there at that point**, not what was there when the
