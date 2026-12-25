@@ -37,7 +37,9 @@ const RENAME_USAGE: &str = "usage:
 
     <target> as `dz query` takes it. The renamed program is checked first, and nothing is
     written when it would have errors the program does not have now. Comments, and `#if`
-    branches this build leaves out, are not read: search for the old name there.
+    branches this build leaves out, are not read: search for the old name there. Only the
+    project's own files and those of what it depends on are: a project that depends on this
+    one is renamed in from there.
 
     --path <dir>                   the project (default: here)";
 

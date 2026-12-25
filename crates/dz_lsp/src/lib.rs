@@ -87,7 +87,8 @@ pub fn run() -> Result<(), BoxError> {
     let params = connection.initialize(serde_json::to_value(capabilities())?)?;
     let shown = hints_shown(&params);
     let snippets = takes_snippets(&params);
-    Server { shown, snippets, ..Server::new(connection) }.main_loop()?;
+    let folders = folders_opened(&params);
+    Server { shown, snippets, folders, ..Server::new(connection) }.main_loop()?;
     writer.join().map_err(|_| "the thread that writes to the client panicked")??;
     Ok(())
 }
@@ -102,6 +103,20 @@ fn hints_shown(initialize: &Value) -> ide::HintsShown {
         shown.drops = drops;
     }
     shown
+}
+
+/// The projects the editor opened a folder at: the `dazzle.toml` in each.
+fn folders_opened(initialize: &Value) -> Vec<PathBuf> {
+    let named = initialize.get("workspaceFolders").and_then(Value::as_array);
+    let mut uris: Vec<&Value> = named.into_iter().flatten().filter_map(|f| f.get("uri")).collect();
+    if uris.is_empty() {
+        uris.extend(initialize.get("rootUri"));
+    }
+    uris.into_iter()
+        .filter_map(|u| Url::parse(u.as_str()?).ok()?.to_file_path().ok())
+        .map(|dir| dir.join("dazzle.toml"))
+        .filter(|m| m.is_file())
+        .collect()
 }
 
 /// Whether the editor's completion takes snippets, with tab stops to fill in: the `///`
@@ -186,19 +201,34 @@ struct Project {
     /// The latest analysis in which everything parsed. Completion falls back on it when the
     /// line being typed has broken the code around it.
     clean: Option<Rc<Analysis>>,
-    /// Every document whose last published diagnostics were not empty, so they can be
-    /// cleared; the rest already show none, and are not told so again (T-0289).
-    published: HashSet<Url>,
+    /// What this project says of each document it says something of. Another project may say
+    /// something of the same one, a library's, so what the editor is told is every project's
+    /// ([`Server::publish_of`]). A document that had none and still has none is not told so
+    /// again (T-0289).
+    published: HashMap<Url, Vec<lsp_types::Diagnostic>>,
+    /// The manifests of the modules in it, by [`path_key`]: a change to one of them is a change
+    /// to it.
+    modules: HashSet<String>,
 }
 
 impl Project {
     fn new(manifest: PathBuf) -> Project {
-        Project { manifest, dirty: true, current: None, clean: None, published: HashSet::new() }
+        Project {
+            manifest,
+            dirty: true,
+            current: None,
+            clean: None,
+            published: HashMap::new(),
+            modules: HashSet::new(),
+        }
     }
 }
 
 struct Server {
     conn: Connection,
+    /// The manifests of the folders the editor opened: each is a project the user has at hand,
+    /// with a file of it open or not.
+    folders: Vec<PathBuf>,
     /// Open buffers, by [`path_key`].
     docs: HashMap<String, Doc>,
     /// Projects, by the [`path_key`] of their manifest.
@@ -277,6 +307,7 @@ impl Server {
     fn new(conn: Connection) -> Server {
         Server {
             conn,
+            folders: Vec::new(),
             docs: HashMap::new(),
             projects: HashMap::new(),
             loose: HashSet::new(),
@@ -370,8 +401,23 @@ impl Server {
         let Ok(path) = uri.to_file_path() else { return };
         let key = path_key(&path);
         let manifest = find_manifest(&path);
+        let in_project = manifest.is_some();
         self.docs.insert(key.clone(), Doc { uri, path, text, manifest });
         self.mark(&key);
+        if in_project {
+            self.mark_folders();
+        }
+    }
+
+    /// The folder that is open may be of an application, and the files open its library's: what
+    /// an edit of them does to it is shown too, and a rename reaches it (T-1168).
+    /// [`Server::release`] lets go of one they are no part of.
+    fn mark_folders(&mut self) {
+        for folder in self.folders.clone() {
+            if !self.projects.contains_key(&path_key(&folder)) {
+                self.mark_project(&folder);
+            }
+        }
     }
 
     fn change(&mut self, uri: &Url, text: String) {
@@ -405,6 +451,9 @@ impl Server {
             }
             self.mark(&key);
         }
+        if self.docs.values().any(|d| d.manifest.is_some()) {
+            self.mark_folders();
+        }
         for p in self.projects.values_mut() {
             p.dirty = true;
         }
@@ -420,11 +469,14 @@ impl Server {
         }
     }
 
+    /// The project at `manifest` is to be checked again, and so is every one that depends on
+    /// it: an application's errors follow from its library's text (T-1168).
     fn mark_project(&mut self, manifest: &Path) {
-        self.projects
-            .entry(path_key(manifest))
-            .or_insert_with(|| Project::new(manifest.to_owned()))
-            .dirty = true;
+        let key = path_key(manifest);
+        for p in self.projects.values_mut() {
+            p.dirty |= p.modules.contains(&key);
+        }
+        self.projects.entry(key).or_insert_with(|| Project::new(manifest.to_owned())).dirty = true;
     }
 
     // --- analysis ----------------------------------------------------------------------
@@ -440,14 +492,24 @@ impl Server {
         if self.docs.values().any(shows_std) {
             return;
         }
-        let used: HashSet<String> =
+        let mut used: HashSet<String> =
             self.docs.values().filter_map(|d| d.manifest.as_deref().map(path_key)).collect();
+        // Nor of a folder that is open and has nothing to do with them.
+        let around: Vec<String> = (self.folders.iter().map(|f| path_key(f)))
+            .filter(|f| {
+                let project = self.projects.get(f);
+                project.is_some_and(|p| {
+                    p.current.is_none() && p.dirty || p.modules.iter().any(|m| used.contains(m))
+                }) && !used.is_empty()
+            })
+            .collect();
+        used.extend(around);
         let unused: Vec<String> =
             self.projects.keys().filter(|k| !used.contains(*k)).cloned().collect();
         for key in unused {
             let Some(project) = self.projects.remove(&key) else { continue };
-            for uri in project.published {
-                self.publish(uri, Vec::new());
+            for uri in project.published.into_keys() {
+                self.publish_of(uri);
             }
         }
     }
@@ -460,6 +522,8 @@ impl Server {
         for key in dirty {
             self.analyse(&key);
         }
+        // Whether a folder has to do with the open files is known only now.
+        self.release();
         for key in std::mem::take(&mut self.loose) {
             if let Some(doc) = self.docs.get(&key) {
                 let (uri, diags) = (doc.uri.clone(), syntax_diagnostics(doc));
@@ -541,21 +605,33 @@ impl Server {
         // among them — is not told so again on every keystroke (T-0289).
         by_uri.retain(|_, diags| !diags.is_empty());
         let Some(project) = self.projects.get_mut(key) else { return };
-        let stale: Vec<Url> =
-            project.published.iter().filter(|u| !by_uri.contains_key(*u)).cloned().collect();
-        project.published = by_uri.keys().cloned().collect();
+        let mut told: Vec<Url> = by_uri.keys().cloned().collect();
+        told.extend(project.published.keys().filter(|u| !by_uri.contains_key(*u)).cloned());
+        project.published = by_uri;
         project.dirty = false;
+        let modules = analysis.ws.iter().flat_map(|ws| ws.modules());
+        project.modules = (modules.filter(|m| !m.embedded && m.foreign.is_none()))
+            .map(|m| path_key(&m.manifest_path))
+            .collect();
         if analysis.parsed_cleanly {
             project.clean = Some(analysis.clone());
         }
         project.current = Some(analysis);
 
-        for uri in stale {
-            self.publish(uri, Vec::new());
+        for uri in told {
+            self.publish_of(uri);
         }
-        for (uri, diags) in by_uri {
-            self.publish(uri, diags);
+    }
+
+    /// Tell the editor what every project says of `uri`, each thing once.
+    fn publish_of(&self, uri: Url) {
+        let mut all: Vec<lsp_types::Diagnostic> = Vec::new();
+        for d in self.projects.values().filter_map(|p| p.published.get(&uri)).flatten() {
+            if !all.contains(d) {
+                all.push(d.clone());
+            }
         }
+        self.publish(uri, all);
     }
 
     /// The latest analysis of the document's project, however old, and the document's file
@@ -602,6 +678,66 @@ impl Server {
         let analysis = self.projects.get(&pk)?.current.clone()?;
         let file = file_in(&analysis, &key)?;
         Some((analysis, file))
+    }
+
+    /// The up-to-date analyses of the other projects that one of `places` of `analysis`, a file
+    /// and an offset in it, is a part of, with the first that is. A library's own project does not know who uses it: they
+    /// do (T-1168).
+    fn others_at(
+        &mut self,
+        analysis: &Analysis,
+        places: &[(FileId, u32)],
+    ) -> Vec<(Rc<Analysis>, FileId, u32)> {
+        // One to a file; and `std`'s sources are in every project, and no project's.
+        let mut files: Vec<(String, &str, u32)> = Vec::new();
+        for (file, offset) in places {
+            let source = analysis.map.get(*file);
+            let key = path_key(source.path());
+            let embedded = source.path().to_string_lossy().starts_with('<');
+            if !embedded && !files.iter().any(|(k, _, _)| *k == key) {
+                files.push((key, source.text(), *offset));
+            }
+        }
+        if files.is_empty() {
+            return Vec::new();
+        }
+        let own = analysis.ws.as_ref().map(|ws| path_key(&ws.module(ws.root).manifest_path));
+        let mut manifests: Vec<PathBuf> =
+            self.projects.values().map(|p| p.manifest.clone()).collect();
+        manifests.sort();
+        let mut out = Vec::new();
+        for manifest in manifests {
+            let at = path_key(&manifest);
+            if own.as_ref() == Some(&at) {
+                continue;
+            }
+            if self.projects.get(&at).is_none_or(|p| p.dirty) {
+                self.mark_project(&manifest);
+                self.analyse(&at);
+            }
+            let Some(other) = self.projects.get(&at).and_then(|p| p.current.clone()) else {
+                continue;
+            };
+            let found = files.iter().find_map(|(key, text, offset)| {
+                let file = file_in(&other, key)?;
+                (other.map.get(file).text() == *text).then_some((file, *offset))
+            });
+            out.extend(found.map(|(file, offset)| (other, file, offset)));
+        }
+        out
+    }
+
+    /// [`Server::others_at`], for the name at `offset`: at it, or at its declaration or a use.
+    fn others_with(
+        &mut self,
+        analysis: &Analysis,
+        file: FileId,
+        offset: u32,
+    ) -> Vec<(Rc<Analysis>, FileId, u32)> {
+        let mut places = vec![(file, offset)];
+        let named = ide::references(analysis, file, offset, true);
+        places.extend(named.into_iter().map(|(f, s)| (f, s.start)));
+        self.others_at(analysis, &places)
     }
 
     /// The editor's text for a document, or the file on disk when it is not open.
@@ -750,8 +886,18 @@ impl Server {
         let at = p.text_document_position;
         let (analysis, file) = self.analysis_for(&at.text_document.uri)?;
         let offset = convert::offset(analysis.map.get(file), at.position);
-        let spans = ide::references(&analysis, file, offset, p.context.include_declaration);
-        Some(self.locations(&analysis, spans))
+        let declared = p.context.include_declaration;
+        let spans = ide::references(&analysis, file, offset, declared);
+        let mut found = self.locations(&analysis, spans);
+        for (other, file, offset) in self.others_with(&analysis, file, offset) {
+            let spans = ide::references(&other, file, offset, declared);
+            for place in self.locations(&other, spans) {
+                if !found.contains(&place) {
+                    found.push(place);
+                }
+            }
+        }
+        Some(found)
     }
 
     /// A trait's `impl`s, a trait function's implementations, a struct's derived structs, a
@@ -760,8 +906,15 @@ impl Server {
         let at = p.text_document_position_params;
         let (analysis, file) = self.analysis_for(&at.text_document.uri)?;
         let offset = convert::offset(analysis.map.get(file), at.position);
-        let spans = ide::implementations(&analysis, file, offset);
-        Some(GotoDefinitionResponse::Array(self.locations(&analysis, spans)))
+        let mut found = self.locations(&analysis, ide::implementations(&analysis, file, offset));
+        for (other, file, offset) in self.others_with(&analysis, file, offset) {
+            for place in self.locations(&other, ide::implementations(&other, file, offset)) {
+                if !found.contains(&place) {
+                    found.push(place);
+                }
+            }
+        }
+        Some(GotoDefinitionResponse::Array(found))
     }
 
     fn call_item(&self, a: &Analysis, item: &ide::CallItem) -> Option<CallHierarchyItem> {
@@ -807,20 +960,20 @@ impl Server {
         p: CallHierarchyIncomingCallsParams,
     ) -> Option<Vec<CallHierarchyIncomingCall>> {
         let (analysis, file, offset) = self.item_at(&p.item)?;
-        let calls = ide::incoming_calls(&analysis, file, offset);
-        Some(
-            calls
-                .into_iter()
-                .filter_map(|(from, spans)| {
-                    let source = analysis.map.get(from.file);
-                    let from_ranges = spans.iter().map(|s| convert::range(source, *s)).collect();
-                    Some(CallHierarchyIncomingCall {
-                        from: self.call_item(&analysis, &from)?,
-                        from_ranges,
-                    })
-                })
-                .collect(),
-        )
+        let mut asked = vec![(analysis.clone(), file, offset)];
+        asked.extend(self.others_with(&analysis, file, offset));
+        let mut found: Vec<CallHierarchyIncomingCall> = Vec::new();
+        for (analysis, file, offset) in asked {
+            for (from, spans) in ide::incoming_calls(&analysis, file, offset) {
+                let source = analysis.map.get(from.file);
+                let from_ranges = spans.iter().map(|s| convert::range(source, *s)).collect();
+                let Some(from) = self.call_item(&analysis, &from) else { continue };
+                if !found.iter().any(|c| c.from == from) {
+                    found.push(CallHierarchyIncomingCall { from, from_ranges });
+                }
+            }
+        }
+        Some(found)
     }
 
     fn outgoing_calls(
@@ -885,11 +1038,27 @@ impl Server {
             return Err("fix the syntax errors first: a rename could miss uses of the name in code that does not parse".to_owned());
         }
         let offset = convert::offset(analysis.map.get(file), at.position);
-        let spans = ide::rename(&analysis, file, offset, &p.new_name)?;
-        self.try_rename(&at.text_document.uri, &analysis, &spans, &p.new_name)?;
+        let mut asked = vec![(analysis.clone(), file, offset)];
+        asked.extend(self.others_with(&analysis, file, offset));
         let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
-        for loc in self.locations(&analysis, spans) {
-            changes.entry(loc.uri).or_default().push(TextEdit::new(loc.range, p.new_name.clone()));
+        // Each project that has the name is renamed in and checked: a library's own knows
+        // nothing of the applications that use it.
+        for (analysis, file, offset) in asked {
+            if !analysis.parsed_cleanly {
+                return Err(format!(
+                    "fix the syntax errors in {} first: it uses this file, and a rename could \
+                     miss uses of the name in code that does not parse",
+                    project_name(&analysis)
+                ));
+            }
+            let spans = ide::rename(&analysis, file, offset, &p.new_name)?;
+            self.try_rename(&analysis, &spans, &p.new_name)?;
+            for loc in self.locations(&analysis, spans) {
+                let edits = changes.entry(loc.uri).or_default();
+                if !edits.iter().any(|e| e.range == loc.range) {
+                    edits.push(TextEdit::new(loc.range, p.new_name.clone()));
+                }
+            }
         }
         Ok(Some(WorkspaceEdit::new(changes)))
     }
@@ -898,7 +1067,6 @@ impl Server {
     /// the program would not check, or would mean something else (T-0829).
     fn try_rename(
         &mut self,
-        uri: &Url,
         analysis: &Analysis,
         spans: &[(FileId, Span)],
         new: &str,
@@ -916,9 +1084,8 @@ impl Server {
                 ));
             }
         }
-        let manifest = key_of(uri)
-            .and_then(|k| self.docs.get(&k)?.manifest.clone())
-            .or_else(|| find_manifest(&uri.to_file_path().ok()?))
+        let manifest = (analysis.ws.as_ref())
+            .map(|ws| ws.module(ws.root).manifest_path.clone())
             .ok_or("the file belongs to no project")?;
         let docs = &self.docs;
         let overlay = |p: &Path| {
@@ -1261,6 +1428,12 @@ fn token_type(c: ide::TokenClass) -> SemanticTokenType {
 
 fn key_of(uri: &Url) -> Option<String> {
     uri.to_file_path().ok().map(|p| path_key(&p))
+}
+
+/// A project as an editor's message names it.
+fn project_name(a: &Analysis) -> String {
+    let name = a.ws.as_ref().map(|ws| ws.module(ws.root).name.clone());
+    name.map_or_else(|| "a project".to_owned(), |n| format!("`{n}`"))
 }
 
 /// The nearest `dazzle.toml` in or above the file's directory.
@@ -1628,10 +1801,142 @@ mod tests {
         server.open(uri.clone(), std::fs::read_to_string(&main).unwrap());
         server.flush();
         assert_eq!(server.projects.len(), 1);
-        assert!(server.projects.values().all(|p| p.published.contains(&uri)));
+        assert!(server.projects.values().all(|p| p.published.contains_key(&uri)));
         server.close(&uri);
         server.flush();
         assert!(server.projects.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two applications and the library they share, each a project of its own, and one that
+    /// has nothing to do with them.
+    fn family(tag: &str) -> (PathBuf, impl Fn(&str) -> (Url, String)) {
+        let dir = std::env::temp_dir().join(format!("dz_lsp_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let put = |project: &str, deps: &str, file: &str, text: &str| {
+            let at = dir.join(project);
+            std::fs::create_dir_all(at.join("src")).unwrap();
+            let toml = format!(
+                "[module]\nname = \"{project}\"\nsources = [\"src/**/*.dz\"]\n\n\
+                 [dependencies]\nstd = {{ open = true }}\n{deps}"
+            );
+            std::fs::write(at.join("dazzle.toml"), toml).unwrap();
+            std::fs::write(at.join("src").join(file), text).unwrap();
+        };
+        let items = "items = { path = \"../items\", open = true }\n";
+        put("items", "", "items.dz", ITEMS);
+        for app in ["shop", "stall"] {
+            put(app, items, "main.dz", "fn main() {\n    println!(\"{}\", cheap().price)\n}\n");
+        }
+        put("other", "", "main.dz", "fn main() {}\n");
+        let at = dir.clone();
+        let of = move |file: &str| {
+            let path = at.join(file);
+            (Url::from_file_path(&path).unwrap(), std::fs::read_to_string(&path).unwrap())
+        };
+        (dir, of)
+    }
+
+    const ITEMS: &str = "pub struct Item {\n    pub price: i32\n}\n\n\
+        pub fn cheap() -> Item {\n    return Item{ price: 1 }\n}\n";
+
+    /// The place of `word` in `text`, for a request.
+    fn asked(uri: &Url, text: &str, word: &str) -> TextDocumentPositionParams {
+        let at = text.find(word).unwrap();
+        let line = text[..at].matches('\n').count() as u32;
+        let column = at - text[..at].rfind('\n').map_or(0, |i| i + 1);
+        TextDocumentPositionParams {
+            text_document: lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+            position: Position::new(line, column as u32),
+        }
+    }
+
+    fn codes_in(server: &Server, project: &Path, uri: &Url) -> Vec<String> {
+        let project = &server.projects[&path_key(&project.join("dazzle.toml"))];
+        let said = project.published.get(uri).into_iter().flatten();
+        said.filter_map(|d| match d.code.as_ref()? {
+            NumberOrString::String(s) => Some(s.clone()),
+            NumberOrString::Number(n) => Some(n.to_string()),
+        })
+        .collect()
+    }
+
+    /// An application's errors follow from its library's text: an edit of the library shows
+    /// them, and putting it right takes them away (T-1168).
+    #[test]
+    fn an_edit_of_a_library_checks_the_applications_open_beside_it() {
+        let (dir, of) = family("dependents");
+        let (conn, client) = Connection::memory();
+        let mut server = Server::new(conn);
+        let ((app, app_text), (lib, lib_text)) = (of("shop/src/main.dz"), of("items/src/items.dz"));
+        server.open(app.clone(), app_text);
+        server.open(lib.clone(), lib_text.clone());
+        server.flush();
+        let last_told = |uri: &Url| {
+            let mut last = None;
+            while let Ok(Message::Notification(n)) = client.receiver.try_recv() {
+                if let Ok(p) = serde_json::from_value::<PublishDiagnosticsParams>(n.params) {
+                    last = if p.uri == *uri { Some(p.diagnostics.len()) } else { last };
+                }
+            }
+            last
+        };
+        assert_eq!(codes_in(&server, &dir.join("shop"), &app), [""; 0]);
+        last_told(&app);
+        server.change(&lib, lib_text.replace("price", "cost"));
+        server.flush();
+        assert_eq!(codes_in(&server, &dir.join("shop"), &app), ["DZ0505"]);
+        assert_eq!(last_told(&app), Some(1));
+        server.change(&lib, lib_text);
+        server.flush();
+        assert_eq!(codes_in(&server, &dir.join("shop"), &app), [""; 0]);
+        assert_eq!(last_told(&app), Some(0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rename and "references" in a library's file reach every application that is open, one
+    /// opened as a folder too, and one from an application reaches the others (T-1168).
+    #[test]
+    fn a_name_of_a_library_is_followed_into_every_open_application() {
+        let (dir, of) = family("renamed");
+        let (conn, _client) = Connection::memory();
+        let folders = ["shop", "other"].map(|p| dir.join(p).join("dazzle.toml"));
+        let mut server = Server { folders: folders.to_vec(), ..Server::new(conn) };
+        let (lib, lib_text) = of("items/src/items.dz");
+        let (stall, stall_text) = of("stall/src/main.dz");
+        let shop = of("shop/src/main.dz").0;
+        server.open(lib.clone(), lib_text.clone());
+        server.open(stall.clone(), stall_text.clone());
+        server.flush();
+        // The folder that has nothing to do with them is let go of.
+        assert_eq!(server.projects.len(), 3);
+
+        let mut places = |uri: &Url, text: &str, word: &str| {
+            let at = asked(uri, text, word);
+            let params = ReferenceParams {
+                text_document_position: at.clone(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: lsp_types::ReferenceContext { include_declaration: true },
+            };
+            let found = server.references(params).unwrap();
+            let edits = RenameParams {
+                text_document_position: at,
+                new_name: "renamed".to_owned(),
+                work_done_progress_params: Default::default(),
+            };
+            let changes = server.rename(edits).unwrap().unwrap().changes.unwrap();
+            let count = |uri: &Url| {
+                let (found, edits) =
+                    (found.iter().filter(|l| l.uri == *uri).count(), changes.get(uri));
+                assert_eq!(found, edits.map_or(0, Vec::len), "{word} in {uri}");
+                found
+            };
+            [count(&lib), count(&shop), count(&stall)]
+        };
+        assert_eq!(places(&lib, &lib_text, "price"), [2, 1, 1]);
+        assert_eq!(places(&lib, &lib_text, "cheap"), [1, 1, 1]);
+        assert_eq!(places(&stall, &stall_text, "price"), [2, 1, 1]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

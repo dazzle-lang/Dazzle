@@ -5112,3 +5112,10 @@ object compiled once too often costs less than one that is wrong.
 
 `dz fix` counted the diagnostics it could not fix and showed none, so its reader ran `dz check` to learn which. They are printed after the count
 now. It checks that each file can be written before it applies anything: a fix may edit two files, and half of one is a different program.
+
+## A library and the applications open beside it (T-1168; 2026-12-25)
+
+The server keeps a project to a manifest, and a file is its nearest one's. That is right for what a library's file means, and wrong for who uses
+it. A server with one project for the whole workspace was weighed: a workspace may hold programs that have nothing to do with each other, with
+different flags and targets. So the projects stay apart, each knows the manifests of the modules in it, and a question about a name goes to
+each that has the file.
