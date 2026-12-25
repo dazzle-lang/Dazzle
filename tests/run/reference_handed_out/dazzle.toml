@@ -1,0 +1,9 @@
+[module]
+name    = "reference_handed_out"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

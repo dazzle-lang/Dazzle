@@ -304,10 +304,13 @@ impl Analysis<'_> {
                     } else if moves_memory(written, self.table) {
                         // The slot itself stays where it is: a view of it, or of another
                         // element, survives, and only what the old value owned dies.
+                        self.through =
+                            self.written_through(target).map(|l| (0, l)).into_iter().collect();
                         for place in &destination.places {
                             let (target, layers) = (place.target.clone(), place.layers());
                             self.kill_spelt(target, layers, None, node.span, KillKind::Assign);
                         }
+                        self.through.clear();
                         if destination.places.is_empty() {
                             self.incomplete(node.span, "assignment through unknown storage");
                         }

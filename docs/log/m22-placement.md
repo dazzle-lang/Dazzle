@@ -6,6 +6,13 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A change through a reference does not end that reference (T-1229; 2026-12-25)
+
+Where a reference may be anywhere under a value, a change through it kills the value whole, and the
+reference was one of its views. What the change frees is owned by what it refers to, so it stays: `Analysis::through` holds the
+local each input is reached through, and only for the kill that the clause names by that input. A static killed by the same
+call, or another argument's kill, ends it as before.
+
 ## A `Box` an index reached is a place (T-1228; 2026-12-25)
 
 `units[0]`, a `Box<Unit>`, was no place to `box_handle`, so what `if let &mut u = units[0]` bound was somewhere in the box, and each write

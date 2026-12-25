@@ -154,6 +154,11 @@ The induction runs over the run-time stack, not over the call graph. That is why
 recursive function may assume its own clause while its body is checked: every actual event
 sits at some finite depth.
 
+**A change through a reference whose place is not known** kills the whole of what it is somewhere in, and ends
+every view there but the reference itself (T-1229). What the change frees is owned by what the reference refers to, and no value
+owns itself, so where it points stays: a cycle needs an `Rc`, whose kills are of its shared root. A
+reference to what may hold a view is not spared, since that view may be of what is freed.
+
 **Calls whose body is not known statically.** For trait methods, overrides, function-type
 values and closures, the analysis reads the declared clause. Every body such a call can
 reach has a clause covered by it: an implementation by its trait's (`DZ0573`), an override

@@ -1,0 +1,88 @@
+// A reference a function hands out of a value it is lent, `in self`, may be anywhere there. What is
+// changed through it ends every other view into the value, and not the reference itself (spec §6.7,
+// T-1229).
+struct Bag {
+    pub name:  String
+    pub coins: List<i32>
+}
+
+struct Hero {
+    bag:  Bag
+    rows: List<List<i32>>
+
+    pub fn pack(&mut self) -> &mut Bag in self {
+        return &mut bag
+    }
+
+    pub fn coins(&mut self) -> &mut List<i32> in self {
+        return &mut bag.coins
+    }
+
+    pub fn table(&mut self) -> &mut List<List<i32>> in self {
+        return &mut rows
+    }
+}
+
+struct Holder {
+    pub list: List<i32>
+}
+
+union Slot {
+    Holder
+    Empty {}
+}
+
+fn held(s: &mut Slot) -> (&mut List<i32>)? in s {
+    switch s {
+        case Holder(&mut h) {
+            return &mut h.list
+        }
+        default {
+            return none
+        }
+    }
+}
+
+fn add(xs: &mut List<i32>, n: i32) kills xs@items {
+    xs.push(n)
+}
+
+fn main() {
+    let mut h = Hero{}
+    let coins = h.coins()
+    for i in 0..40 {
+        coins.push(i)
+    }
+    add(coins, 40)
+    add(coins, 41)
+    coins.remove_at(0)
+    println!("{} {}", coins.len(), coins[40])
+
+    let pack = h.pack()
+    pack.coins.clear()
+    pack.coins.push(7)
+    pack.name = String("a sack, whose name is too long to be kept in place")
+    pack.name.push_str(", and more")
+    pack.coins = List<i32>()
+    pack.coins.push(8)
+    println!("{}: {}", pack.name, pack.coins[0])
+
+    let table = h.table()
+    table.push(List<i32>())
+    table[0].push(1)
+    table[0].push(2)
+    table.push(List<i32>())
+    table[1] = List<i32>()
+    println!("{} {}", table.len(), table[0].len())
+    let row = &mut table[0]
+    row.push(3)
+    row.push(4)
+    println!("{}", row.len())
+
+    let mut s = Slot::Holder(Holder{})
+    if let &mut q = held(&mut s) {
+        q.push(5)
+        q.push(6)
+        println!("{}", q.len())
+    }
+}

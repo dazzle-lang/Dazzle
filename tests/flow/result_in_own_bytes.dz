@@ -1,11 +1,12 @@
 // Spec §6.7, D-0155, T-0460: a result's `in` names its place's own bytes, not what the place
 // owns, so a change made through the result does not end it. Legal: a push through a field
-// handed out, through a list handed back, and through a view struct's accessor, each used
-// again after. Refused: an element of what the result owns, held across a push, which moves
-// it; a result `in` a wider place than its own, which a caller cannot place, so a change
-// through it ends every view into that place, the result itself and a sibling's text among
-// them; `@*`, which says the same of itself; and a string's text, after it grows.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// handed out, through a list handed back, through a view struct's accessor, and through a
+// result `in` a wider place than its own, each used again after. Refused: an element of what
+// the result owns, held across a push, which moves it; a sibling's text after a change through
+// a result `in` a wider place, which a caller cannot place, so it ends every other view into
+// that place (T-1229); `@*`, which says the same of itself; and a string's text, after it
+// grows.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
 
 struct Actor {
     pub hp:   i32       = 0

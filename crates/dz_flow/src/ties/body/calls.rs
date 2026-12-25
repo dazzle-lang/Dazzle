@@ -243,8 +243,18 @@ impl Analysis<'_> {
             self.hold_sent(&signature, recv.as_ref(), &values, span);
             let handles = self.handles_of(callee, args);
             let opened = self.opened(&handles, callee, args);
+            let receiver = match callee {
+                Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => Some(*recv),
+                _ => None,
+            };
+            let lent = std::iter::once(receiver).chain(args.iter().copied().map(Some));
+            self.through = lent
+                .enumerate()
+                .filter_map(|(i, e)| Some((i, self.written_through(e?)?)))
+                .collect();
             let mut result =
                 self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span);
+            self.through.clear();
             // What an `in self@home` result takes out of a container of views points where
             // it did, not into the container.
             let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
@@ -1154,7 +1164,23 @@ impl Analysis<'_> {
                 .min()
                 .filter(|_| kill == exact)
                 .unwrap_or(0);
+            // Of the references lent, only one the clause names this kill through is what the
+            // change goes through: another argument, or a static the callee kills, may own
+            // what this one refers to (T-1229).
+            let lent = std::mem::take(&mut self.through);
+            let named = |input: usize| {
+                let (root, origins) = match input.checked_sub(1) {
+                    None => (dz_check::ties::Root::SelfValue, &receiver),
+                    Some(i) => match params.get(i) {
+                        Some(origins) => (dz_check::ties::Root::Param(i), origins),
+                        None => return false,
+                    },
+                };
+                owner(root, origins).is_some()
+            };
+            self.through = lent.iter().copied().filter(|(i, _)| named(*i)).collect();
             self.kill_spelt(kill.clone(), layers, also, span, KillKind::Call);
+            self.through = lent;
         }
         // Trusted whatever was known of the inputs: the callee's body is held to the tie its
         // signature declares, `in` or elided to its one view input (T-0114).

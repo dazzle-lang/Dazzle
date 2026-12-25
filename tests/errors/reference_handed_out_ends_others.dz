@@ -1,0 +1,64 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/reference_handed_out`: every other view into the value ends as something is
+// changed through the reference, one taken from it included, and the reference ends when what it
+// is in is changed otherwise (spec §6.7, T-1229).
+struct Bag {
+    pub name:  String
+    pub coins: List<i32>
+}
+
+struct Hero {
+    bag: Bag
+
+    pub fn pack(&mut self) -> &mut Bag in self {
+        return &mut bag
+    }
+
+    pub fn coins(&mut self) -> &mut List<i32> in self {
+        return &mut bag.coins
+    }
+}
+
+fn main() {
+    let mut h = Hero{}
+    h.coins().push(1)
+    let a = h.coins()
+    let first = &a[0]
+    a.push(2)
+    println!("{}", first)
+
+    let b = h.coins()
+    let c = h.coins()
+    c.push(2)
+    println!("{}", b.len())
+
+    let pack = h.pack()
+    let name = pack.name.as_str()
+    pack.name = String("another")
+    println!("{}", name)
+
+    let d = h.coins()
+    d.push(3)
+    h = Hero{}
+    d.push(4)
+
+    let mut heroes = List<Hero>()
+    heroes.push(Hero{})
+    let e = heroes[0].coins()
+    e.push(5)
+    heroes.push(Hero{})
+    e.push(6)
+
+    let f = h.coins()
+    f.push(7)
+    let moved = h
+    f.push(8)
+
+    let mut g = Hero{}
+    let whole = g.pack()
+    let inner = &mut whole.coins
+    inner.push(9)
+    inner.push(10) // fine, and `whole` ends
+    whole.coins.push(11)
+}

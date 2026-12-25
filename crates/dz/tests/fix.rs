@@ -523,9 +523,9 @@ fn take(dir: &Path, fix: &serde_json::Value) {
 /// A result with no `in` is tied to its whole input, so a kill of anything in the world
 /// ends the hero (spec §6.7). Where the function returns a view of less and saying so would
 /// mend the use, the help names the clause and the editor offers it (T-0308, row 2); where
-/// it would not, the hero's own list growing, nothing is offered; the boss, which a push into
-/// its pack ended, is kept by `in self.boss` (D-0155). A result with no `in` is an error
-/// now, and `dz fix` writes the clauses the help named (T-0463).
+/// it would not, the hero's own list growing, nothing is offered. The boss is kept across a push
+/// into its pack, which goes through it, wherever it is (D-0155, T-1229). A result with no
+/// `in` is an error now, and `dz fix` writes the narrowest clauses (T-0463).
 #[test]
 fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let dir = project(
@@ -560,10 +560,9 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let v = json(&dir);
     let found = uses(&v);
     let lines: Vec<u64> = found.iter().map(|(l, _)| *l).collect();
-    // The use after the log grew, the one after the hero's own list did, and the boss
-    // after its own pack did.
+    // The use after the log grew, and the one after the hero's own list did.
     let hit = line("world.log.add") + 1;
-    assert_eq!(lines, [hit, line("world.actors.push(Actor{ hp: 1") + 1, line("boss.hp -= 1")]);
+    assert_eq!(lines, [hit, line("world.actors.push(Actor{ hp: 1") + 1]);
     let (_, mended) = &found[0];
     assert!(
         mended["help"][0].as_str().unwrap().contains("write `in self.actors@items`"),
@@ -575,14 +574,10 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let (_, moved) = &found[1];
     assert!(moved["fix"].is_null(), "{moved}");
     assert!(!moved["help"][0].as_str().unwrap().contains("says no `in`"), "{moved}");
-    // A view of the boss died with a kill made through it, to its pack. `in self.boss` is the
-    // `Actor`'s own bytes, which a push into its pack leaves where they are (D-0155).
-    let (_, boss) = &found[2];
-    assert_eq!(boss["fix"]["title"], "write `in self.boss` on `boss_mut`", "{boss}");
 
     // A result that says no `in` is refused since D-0155 (`DZ0439`), and `dz fix` writes the
-    // narrowest each body returns: the two clauses the help named, which keep the hero
-    // across the log's growth and the boss across its pack's.
+    // narrowest each body returns: for the hero the clause the help named, which keeps it
+    // across the log's growth.
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     let text = source(&dir);
     assert!(

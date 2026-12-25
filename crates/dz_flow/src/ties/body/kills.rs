@@ -154,7 +154,17 @@ impl Analysis<'_> {
         let killed = BodyKill { place, span, kind };
         let reach = killed.kind.reach();
         let statics = self.statics_a_parameter_may_be(&killed.place);
-        for value in self.state.values_mut().chain(&mut self.held) {
+        // What is written through a reference is owned by what it refers to, which cannot own
+        // itself: where the reference may be anywhere under a value, and the kill is of that
+        // value whole, it ends every other view there and not it (spec §6.7, T-1229).
+        let itself = |local: Option<&LocalId>| {
+            reach == Reach::Owned && local.is_some_and(|l| self.through.iter().any(|(_, t)| t == l))
+        };
+        let held = self.held.iter_mut().map(|v| (None, v));
+        for (local, value) in self.state.iter_mut().map(|(l, v)| (Some(l), v)).chain(held) {
+            if itself(local) {
+                continue;
+            }
             for origin in value.origins_mut() {
                 let ended = origin.ended_within(&killed.place, layers, reach)
                     || also.is_some_and(|p| origin.ended_within(p, layers, reach))
@@ -169,6 +179,45 @@ impl Analysis<'_> {
         let vouched = self.unsafe_depth > 0 && crate::ties::static_of(killed.place.local).is_some();
         if !vouched && !self.result.kills.contains(&killed) {
             self.result.kills.push(killed);
+        }
+    }
+
+    /// The local `&mut` that `e`, a place written or lent, is reached through: `q` of `q`,
+    /// `q.names`, `q[0]`. None where what it refers to may hold a view, which may be of the
+    /// memory the write frees, and none past a pointer, which may lead back to what owns it.
+    pub(super) fn written_through(&self, e: ExprId) -> Option<LocalId> {
+        let mut at = e;
+        loop {
+            at = match &self.body.expr(at).kind {
+                hir::ExprKind::Local(l) => {
+                    let Ty::Ref { mutable: true, inner } = &self.body.local(*l).ty else {
+                        return None;
+                    };
+                    let views = crate::ties::points(inner)
+                        || matches!(**inner, Ty::OwnPtr { .. })
+                        || crate::ties::contains_views(inner, self.table)
+                        || self.holds_views(inner);
+                    return (!views).then_some(*l);
+                }
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Index { base, .. }
+                | hir::ExprKind::Ref { place: base, .. }
+                | hir::ExprKind::Deref(base)
+                | hir::ExprKind::Move(base) => {
+                    let ty = self.body.ty(*base).peeled_refs();
+                    if matches!(ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                        return None;
+                    }
+                    *base
+                }
+                hir::ExprKind::Call { callee: Callee::Method { recv, owner, .. }, .. }
+                    if self.table.prelude_trait_named("IndexMut") == Some(*owner) =>
+                {
+                    *recv
+                }
+                _ => return None,
+            };
         }
     }
 

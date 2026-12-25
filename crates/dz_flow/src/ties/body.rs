@@ -874,6 +874,10 @@ struct Analysis<'a> {
     /// The birthplaces this body's guards have put under each root of [`Self::shared`]
     /// (T-0543): only views of those can be ended by a call that writes through an `Rc`.
     shared_births: HashMap<LocalId, crate::births::BirthSet>,
+    /// The references that what is being written, or lent to the call being followed, is
+    /// reached through ([`Self::written_through`]), each with the input it is lent as: 0 for
+    /// the receiver and what is assigned to, then the arguments.
+    through: Vec<(usize, LocalId)>,
     /// The call of a `parallel` block being walked, and what its arguments reach, filled in
     /// by [`Self::call_inner`] for that call alone, not for calls inside its arguments.
     parallel: Option<(ExprId, Vec<Access>)>,
@@ -1370,6 +1374,7 @@ fn analyse_assuming(
         contents: Vec::new(),
         shared: Vec::new(),
         shared_births: HashMap::new(),
+        through: Vec::new(),
         regions,
         seen: Vec::new(),
         homes,
