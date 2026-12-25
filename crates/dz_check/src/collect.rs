@@ -736,7 +736,19 @@ impl<'a> Ctx<'a> {
                     self.table.not_inherited.insert(sym);
                 }
                 self.push_declared_params(sym);
-                let sig = self.collect_struct(sym, &t.items);
+                let mut bad = false;
+                for m in &t.items {
+                    bad |= self.refuse_in_trait(m, "a trait");
+                }
+                let sig = if bad {
+                    // Its methods are read all the same, so that what uses them is not told too.
+                    let methods = t.items.iter().filter(|m| {
+                        matches!(m.kind, MemberKind::Fn(_) | MemberKind::TypeAlias { .. })
+                    });
+                    self.collect_struct(sym, &methods.cloned().collect::<Vec<_>>())
+                } else {
+                    self.collect_struct(sym, &t.items)
+                };
                 self.table.sigs.insert(sym, ItemSig::Trait(sig));
                 self.pop_params();
             }

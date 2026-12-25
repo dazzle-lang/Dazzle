@@ -1,0 +1,30 @@
+// expect: DZ0533, DZ0533, DZ0533, DZ0533, DZ0533, DZ0533, DZ0533, DZ0533, DZ0533, DZ0533
+// A trait, and an `impl` of one, hold methods, functions and associated types (spec §7.6). What
+// else was written in either was taken in silence, and nothing could name it (T-1206).
+
+trait Shape {
+    const SIDES: i32 = 3
+    size: i32
+    Shape() {}
+    tie @a = size
+    virtual fn draw(&self)
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+impl Shape for Square {
+    const SIDES: i32 = 4
+    n: i32
+    tie @b = n
+    virtual fn draw(&self) {}
+    override fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+fn main() {
+    println!("{}", Square{ side: 2 }.area())
+}

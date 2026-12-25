@@ -116,6 +116,9 @@ fn main() {}
 An implementation's method has exactly the trait method's signature — the same receiver,
 parameters and return type — since callers were checked against the trait's (spec §7.6).
 
+A trait and an implementation of one hold methods, functions and associated types only: a constant or a
+field there is this error too.
+
 ```dz
 trait Shape {
     fn area(&self) -> f32

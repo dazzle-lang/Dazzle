@@ -787,7 +787,9 @@ meaning (§15.2). Should Dazzle code ever need one of its own, it would be a sep
 ## 7.6 Traits
 
 A trait names a set of methods and functions a type may implement. A generic bound asks for
-it (§8), and a trait object calls it at run time.
+it (§8), and a trait object calls it at run time. Beside those it declares associated types (§8.5), and
+nothing else: a constant, a field, a constructor, a `tie` or a `virtual` method in a trait or in an
+`impl` of one is `DZ0533`.
 
 ```dz
 pub trait Shape {

@@ -266,51 +266,84 @@ impl Ctx<'_> {
         self.push_impl_scope(idx);
         let empty = HashMap::new();
         for m in &i.items {
-            match &m.kind {
-                MemberKind::Fn(f) => {
-                    // A method of an implementation is as visible as the trait it belongs to.
-                    let mut s = self.fn_sig(f, &m.attrs, Vis::Public, None);
-                    for p in &mut s.params {
-                        p.ty = ty::substitute_with(&p.ty, &empty, Some(&self_ty));
-                    }
-                    s.ret = ty::substitute_with(&s.ret, &empty, Some(&self_ty));
-                    let name = f.name.name.clone();
-                    if self.table.impls[idx].methods.contains_key(&name) {
-                        self.error_help(
-                            codes::DUPLICATE_METHOD,
-                            f.name.span,
-                            format!("`{name}` is implemented twice"),
-                            "declared again here",
-                            "an implementation has one method per trait method (spec §7.6)",
-                        );
-                        continue;
-                    }
-                    let imp = &mut self.table.impls[idx];
-                    imp.method_order.push(name.clone());
-                    imp.methods.insert(name, s);
-                }
-                MemberKind::Field(f) => self.error_help(
-                    codes::TRAIT_MEMBER_MISMATCH,
-                    f.name.span,
-                    format!("`{}` is a field, and an implementation has none", f.name.name),
-                    "not allowed in an `impl`",
-                    "an `impl` holds the trait's methods and its associated-type choices; \
-                     fields belong to the struct (spec §7.6)",
-                ),
-                MemberKind::Tie(t) => self.error_help(
-                    codes::TRAIT_MEMBER_MISMATCH,
-                    t.span,
-                    "a tie is declared by the struct whose memory it names",
-                    "not allowed in an `impl`",
-                    "write `tie` among the struct's members, beside the fields it names \
-                     (spec §6.7)",
-                ),
-                // A constructor was reported by the parser; an associated type was
-                // collected with the header.
-                _ => {}
+            self.refuse_in_trait(m, "an implementation");
+            // An associated type was collected with the header; the rest are refused above.
+            let MemberKind::Fn(f) = &m.kind else { continue };
+            // A method of an implementation is as visible as the trait it belongs to.
+            let mut s = self.fn_sig(f, &m.attrs, Vis::Public, None);
+            for p in &mut s.params {
+                p.ty = ty::substitute_with(&p.ty, &empty, Some(&self_ty));
             }
+            s.ret = ty::substitute_with(&s.ret, &empty, Some(&self_ty));
+            let name = f.name.name.clone();
+            if self.table.impls[idx].methods.contains_key(&name) {
+                self.error_help(
+                    codes::DUPLICATE_METHOD,
+                    f.name.span,
+                    format!("`{name}` is implemented twice"),
+                    "declared again here",
+                    "an implementation has one method per trait method (spec §7.6)",
+                );
+                continue;
+            }
+            let imp = &mut self.table.impls[idx];
+            imp.method_order.push(name.clone());
+            imp.methods.insert(name, s);
         }
         self.pop_params();
+    }
+
+    /// Refuse what neither a trait nor an implementation of one may declare, and say whether `m`
+    /// is that. Both hold methods, functions and associated types and nothing else (spec §7.6):
+    /// a constant or a field written there was taken in silence, and nothing could name it
+    /// (T-1206).
+    pub(crate) fn refuse_in_trait(&mut self, m: &Member, place: &str) -> bool {
+        let (span, what, help) = match &m.kind {
+            MemberKind::Const(c) => (
+                c.name.span,
+                format!("`{}` is a constant", c.name.name),
+                format!(
+                    "a type declares its constants in its body (spec §7.3); what each type that \
+                     has the trait answers for itself is a function, `fn {}() -> …`, called on the \
+                     type (spec §7.6)",
+                    c.name.name.to_lowercase()
+                ),
+            ),
+            MemberKind::Field(f) => (
+                f.name.span,
+                format!("`{}` is a field", f.name.name),
+                "fields belong to the struct; a trait asks for a method that gives the value \
+                 (spec §7.6)"
+                    .to_owned(),
+            ),
+            // One in an `impl` was reported by the parser.
+            MemberKind::Ctor(f) if place == "a trait" => (
+                f.name.span,
+                format!("`{}` is a constructor", f.name.name),
+                "constructors belong to the struct; a trait asks for a function that makes one, \
+                 `fn make() -> Self` (spec §7.6)"
+                    .to_owned(),
+            ),
+            MemberKind::Tie(t) => (
+                t.span,
+                "a tie is declared by the struct whose memory it names".to_owned(),
+                "write `tie` among the struct's members, beside the fields it names (spec §6.7)"
+                    .to_owned(),
+            ),
+            MemberKind::Fn(f) if f.dispatch != Dispatch::Static => (
+                f.name.span,
+                format!("`{}` is `virtual` or an `override`", f.name.name),
+                "those are a struct's, for the structs that inherit from it (spec §7.3): a \
+                 trait's methods are already each type's own, so leave the word out"
+                    .to_owned(),
+            ),
+            _ => return false,
+        };
+        let message = format!("{what}, which {place} does not hold");
+        let label =
+            format!("not allowed in {}", if place == "a trait" { place } else { "an `impl`" });
+        self.error_help(codes::TRAIT_MEMBER_MISMATCH, span, message, label, help);
+        true
     }
 
     /// The implementation's parameters and its associated-type choices, in scope for its
