@@ -340,6 +340,51 @@ pub enum Crossing {
     Share,
 }
 
+/// A [`Blocker`] as a help says it: "its field `m_header` is a raw pointer".
+pub fn describe_blocker(res: &Resolution, table: &TypeTable, b: &Blocker) -> String {
+    let name_of = |t: &Ty| crate::type_name(res, t);
+    {
+        let what = match &b.ty {
+            Ty::Ptr { .. } | Ty::RawCStr => {
+                "a raw pointer, which may point at anyone's memory".to_owned()
+            }
+            Ty::Ref { mutable: true, .. } | Ty::Slice { mutable: true, .. } => {
+                "a `&mut`".to_owned()
+            }
+            Ty::Ref { .. } | Ty::Slice { .. } => "a view".to_owned(),
+            Ty::Fn { main_thread, .. } if main_thread.0 => "a `#[main_thread] fn`".to_owned(),
+            Ty::Fn { .. } => "a closure, whose type does not say what it captured".to_owned(),
+            Ty::Param(_) | Ty::Assoc(_) => {
+                format!("`{}`, whose bounds do not say so", name_of(&b.ty))
+            }
+            Ty::Named { sym, .. } if table.is_handle(*sym) => {
+                let name = name_of(&b.ty);
+                let a = if name.starts_with('R') { "an" } else { "a" };
+                format!("{a} `{name}`, whose count is not atomic, so two threads would race on it")
+            }
+            Ty::Named { .. } if table.dies_on_main_thread(&b.ty) => {
+                format!("a `{}`, whose drop runs on the main thread only", name_of(&b.ty))
+            }
+            t => format!("a `{}`, which stays with one thread", name_of(t)),
+        };
+        let its = if b.in_value { "its value's" } else { "its" };
+        let said = match (b.path.is_empty(), b.in_value) {
+            (true, false) => format!("it is {what}"),
+            (true, true) => format!("its value is {what}"),
+            (false, _) => format!("{its} field `{}` holds {what}", b.path.join(".")),
+        };
+        match &b.derived {
+            Some(d) => {
+                format!(
+                    "{said}, in `{}`, a struct inheriting it that may be what is held",
+                    name_of(d)
+                )
+            }
+            None => said,
+        }
+    }
+}
+
 impl crate::Ctx<'_> {
     /// What to do where `b` is a library's type its recipe's `send` names, held where it may be
     /// a copy.
@@ -355,45 +400,8 @@ impl crate::Ctx<'_> {
         ))
     }
 
-    /// A [`Blocker`] as a help says it: "its field `m_header` is a raw pointer".
     pub(crate) fn describe_blocker(&self, b: &Blocker) -> String {
-        let what = match &b.ty {
-            Ty::Ptr { .. } | Ty::RawCStr => {
-                "a raw pointer, which may point at anyone's memory".to_owned()
-            }
-            Ty::Ref { mutable: true, .. } | Ty::Slice { mutable: true, .. } => {
-                "a `&mut`".to_owned()
-            }
-            Ty::Ref { .. } | Ty::Slice { .. } => "a view".to_owned(),
-            Ty::Fn { .. } => "a `#[main_thread] fn`".to_owned(),
-            Ty::Param(_) | Ty::Assoc(_) => {
-                format!("`{}`, whose bounds do not say so", self.name_of(&b.ty))
-            }
-            Ty::Named { sym, .. } if self.table.is_handle(*sym) => {
-                let name = self.name_of(&b.ty);
-                let a = if name.starts_with('R') { "an" } else { "a" };
-                format!("{a} `{name}`, whose count is not atomic, so two threads would race on it")
-            }
-            Ty::Named { .. } if self.table.dies_on_main_thread(&b.ty) => {
-                format!("a `{}`, whose drop runs on the main thread only", self.name_of(&b.ty))
-            }
-            t => format!("a `{}`", self.name_of(t)),
-        };
-        let its = if b.in_value { "its value's" } else { "its" };
-        let said = match (b.path.is_empty(), b.in_value) {
-            (true, false) => format!("it is {what}"),
-            (true, true) => format!("its value is {what}"),
-            (false, _) => format!("{its} field `{}` holds {what}", b.path.join(".")),
-        };
-        match &b.derived {
-            Some(d) => {
-                format!(
-                    "{said}, in `{}`, a struct inheriting it that may be what is held",
-                    self.name_of(d)
-                )
-            }
-            None => said,
-        }
+        describe_blocker(self.res, &self.table, b)
     }
 }
 
@@ -683,13 +691,23 @@ impl TypeTable {
                     Step::Met => return false,
                     Step::Endless => return true,
                 }
-                let held = self.with_bases(*sym).into_iter().any(|owner| {
-                    let Some(s) = self.struct_sig(owner) else { return false };
-                    let own_args = self.args_as(*sym, args, owner);
-                    self.field_types(owner, &own_args, &s.fields)
-                        .iter()
-                        .any(|t| self.holds_view_fn_in(t, stack))
-                });
+                let held = match self.get(*sym) {
+                    Some(ItemSig::Union { variants, .. }) => variants.iter().any(|v| {
+                        let parts = self.payload_types(*sym, args, v);
+                        parts.iter().any(|t| self.holds_view_fn_in(t, stack))
+                    }),
+                    _ => {
+                        self.with_bases(*sym).into_iter().any(|owner| {
+                            let Some(s) = self.struct_sig(owner) else { return false };
+                            let own_args = self.args_as(*sym, args, owner);
+                            self.field_types(owner, &own_args, &s.fields)
+                                .iter()
+                                .any(|t| self.holds_view_fn_in(t, stack))
+                        }) || self.derived_from(*sym).into_iter().any(|(d, args)| {
+                            self.holds_view_fn_in(&Ty::Named { sym: d, args }, stack)
+                        })
+                    }
+                };
                 stack.leave(ty, !held);
                 held
             }
@@ -713,8 +731,12 @@ impl TypeTable {
                 self.crosses(inner, which, stack)
             }
             Ty::Tuple(parts) => parts.iter().all(|t| self.crosses(t, which, stack)),
-            // A function on the main thread only is never run anywhere else (§22.5).
-            Ty::Fn { main_thread, .. } => !main_thread.0,
+            // A function on the main thread only is never run anywhere else (§22.5). What a
+            // closure captured its type does not say, so it is nothing a bound may promise; one
+            // given to parallel code is asked of the closure itself (§22.7, `dz_flow::given`).
+            Ty::Fn { main_thread, view, .. } => {
+                !main_thread.0 && (!view || HANDLES_CROSS.with(std::cell::Cell::get))
+            }
             Ty::Param(_) | Ty::Assoc(_) => {
                 let Some(want) = (match which {
                     Crossing::Send => self.send_trait,
@@ -758,12 +780,20 @@ impl TypeTable {
             if self.is_handle(*sym) {
                 break;
             }
-            if self.own_drop_on_main_thread(*sym) || self.hand_impl_for(*sym, which).is_some() {
+            if self.own_drop_on_main_thread(*sym) {
                 break;
             }
             // Its recipe's `send` names it, and it is not owned: a pointer in it is not to blame.
             if self.foreign_send.contains(sym) {
                 break;
+            }
+            // What a container holds is what stops it, where one of its types does.
+            if self.hand_impl_for(*sym, which).is_some() {
+                let held = args.iter().find(|a| !self.crosses(a, which, &mut Walk::default()));
+                let Some(held) = held.cloned() else { break };
+                in_value |= path.is_empty();
+                at = held;
+                continue 'down;
             }
             let Some(ItemSig::Struct(_)) = self.get(*sym) else { break };
             for owner in self.with_bases(*sym) {

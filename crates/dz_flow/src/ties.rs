@@ -19,7 +19,8 @@ pub use body::{
     BodyKill, Called, HomesFound, Incomplete, InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{
-    analyse_leaving, analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal,
+    analyse_leaving, analyse_regions, call_signature, lend_keeps, sends_to_self, Refusal,
+    RegionRefusal,
 };
 pub use body::{clause_paths, declared};
 pub(crate) use held::with_held;

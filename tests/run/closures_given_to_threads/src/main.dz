@@ -1,0 +1,119 @@
+// Closures that may run on another thread: they read what is `Share`, write what no other call
+// reaches, and touch nothing of the main thread's (spec §22.7, T-1162).
+
+static COUNT: i32 = 0
+
+struct Counter {
+    pub n: i32 = 0
+
+    pub fn up(&mut self) lends self {
+        go(fn() { self.n += 1 })
+    }
+}
+
+// Through a `&mut` it captured, which is its own way to the caller's.
+fn twice(n: &mut i32) lends n {
+    go(fn() { n += 1 })
+    let again = fn() { n += 1 }
+    parallel {
+        idle()
+        again()
+    }
+}
+
+view struct Job {
+    pub f: view fn()
+}
+
+fn idle() {}
+
+fn go(f: view fn()) lends f {
+    parallel {
+        idle()
+        f()
+    }
+}
+
+fn further(f: view fn()) lends f {
+    go(f)
+}
+
+fn call(j: &Job) {
+    let f = j.f
+    f()
+}
+
+fn work(j: Job) lends j {
+    parallel {
+        idle()
+        call(&j)
+    }
+}
+
+fn named() {
+    TOTAL.add(1000)
+}
+
+static TOTAL: Atomic<i32> = Atomic<i32>(0)
+
+struct Raw {
+    pub p: ^mut i32 = null
+}
+
+fn main() {
+    let xs = [1, 2, 3, 4]
+    let mut n = 0
+    go(fn() { n += xs[0] })
+    further(fn() { n += xs[1] })
+    println!("{}", n)
+
+    let mut c = Counter{}
+    let add = fn() { c.n += 5 }
+    parallel {
+        idle()
+        add()
+    }
+    c.up()
+    twice(&mut c.n)
+    println!("{}", c.n)
+
+    let mut held = 0
+    work(Job{ f: fn() { held += 7 } })
+    println!("{}", held)
+
+    // By name, it captures nothing.
+    go(named)
+    // A closure that only reads, by every pass.
+    let first = fn() { TOTAL.add(xs[0]) }
+    parallel for _ in 0..10 {
+        first()
+    }
+    // A closure made in a pass, of what is the pass's own, a raw pointer too.
+    parallel for i in 0..4 {
+        let mut mine = Raw{}
+        let mine_only = fn() {
+            if mine.p == null {
+                TOTAL.add(xs[i])
+            }
+        }
+        mine_only()
+        let _ = &mut mine
+    }
+    println!("{}", TOTAL.load())
+
+    // One that needs the main thread stays on it, beside parallel code that is given others.
+    let here = fn() { COUNT += 1 }
+    here()
+    let through = fn() { here() }
+    through()
+    println!("{}", COUNT)
+
+    // An `Rc` crosses as its value does.
+    let shared = Rc<Counter>(Counter{ n: 3 })
+    go(fn() {
+        if let &s = shared {
+            TOTAL.add(s.n)
+        }
+    })
+    println!("{}", TOTAL.load())
+}

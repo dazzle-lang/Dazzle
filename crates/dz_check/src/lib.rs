@@ -52,7 +52,7 @@ pub mod walk;
 pub use dz_hir::ty;
 pub use dz_hir::ty::TraitRef;
 pub use export::crossing;
-pub use threads::SharedCounts;
+pub use threads::{describe_blocker, Blocker, Crossing, SharedCounts};
 
 use check::plural;
 use ty::{FloatTy, FnKills, IntTy, Ty};

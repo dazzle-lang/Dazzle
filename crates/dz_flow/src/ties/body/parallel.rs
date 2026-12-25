@@ -52,8 +52,16 @@ impl Analysis<'_> {
         if let (Some(value), Callee::Method { recv: r, .. } | Callee::BaseMethod { recv: r, .. }) =
             (recv, callee)
         {
-            let write = signature.as_ref().is_none_or(|s| s.sig.takes_self != Some(false));
-            let origins = if value.places.is_empty() { &value.views } else { &value.places };
+            // A closure it holds may write what it captured, however the receiver is lent.
+            let closure = self.table.holds_view_fn(self.body.ty(*r));
+            let write =
+                closure || signature.as_ref().is_none_or(|s| s.sig.takes_self != Some(false));
+            let mut origins =
+                if value.places.is_empty() { value.views.clone() } else { value.places.clone() };
+            if closure {
+                self.with_captured(&mut origins);
+            }
+            let origins = &origins;
             let grows =
                 may_grow(self.table, self.body.ty(*r)) && may_kill(dz_check::ties::Root::SelfValue);
             let at = self.body.expr(*r).span;
@@ -118,13 +126,18 @@ impl Analysis<'_> {
             // Replacing or dropping a handle writes the place that holds it, seen above as
             // the argument's own, and lowers a count that is atomic here (D-0154).
             found.extend(self.handle_accesses(*arg, false, *span));
+            let mut captured = value.views.clone();
             let (origins, write) = match ty {
+                // A view closure whose captures are not known here, or a value holding one, lent
+                // or not: it may write any of them. Before the views below, which only read
+                // (T-0929, T-1162).
+                t if self.table.holds_view_fn(t) => {
+                    self.with_captured(&mut captured);
+                    (&captured, true)
+                }
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
                     (&value.views, *mutable && !param_reads)
                 }
-                // A view closure whose captures are not known here, or a value holding one: it
-                // may write any of them. Before the views below, which only read (T-0929).
-                t if self.table.holds_view_fn(t) => (&value.views, true),
                 t if crate::ties::points(t) => (&value.views, false),
                 t if self.table.placed_as_view(t) => (&value.views, !self.table.shareable(t)),
                 // Moved, where the checker wrapped it so: its place is written. Otherwise a
@@ -200,6 +213,24 @@ impl Analysis<'_> {
         }
         if let Some((_, accesses)) = &mut self.parallel {
             accesses.extend(found);
+        }
+    }
+
+    /// Adds what each place of `origins` that may hold a closure views itself: what a closure in
+    /// `s` captured, for `&s`.
+    fn with_captured(&self, origins: &mut Vec<Origin>) {
+        let mut seen: Vec<LocalId> = Vec::new();
+        let mut i = 0;
+        while let Some(o) = origins.get(i) {
+            i += 1;
+            let local = o.target.local;
+            if seen.contains(&local) {
+                continue;
+            }
+            seen.push(local);
+            if let Some(held) = self.state.get(&local) {
+                origins.extend(held.held_views());
+            }
         }
     }
 

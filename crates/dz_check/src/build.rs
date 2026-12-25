@@ -520,6 +520,7 @@ impl BodyBuilder {
             closures: self.closures,
             captures: self.captures,
             closure_kills: self.closure_kills,
+            main_thread_need: None,
             copies: Default::default(),
         }
     }

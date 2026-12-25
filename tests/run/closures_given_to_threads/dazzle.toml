@@ -1,0 +1,9 @@
+[module]
+name    = "closures_given_to_threads"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

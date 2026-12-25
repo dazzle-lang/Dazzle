@@ -286,6 +286,9 @@ pub struct Body {
     /// is the most it may kill through its own parameters (spec §7.8); and the names that
     /// type gives them, which the clause's paths are rooted at.
     pub closure_kills: Option<ty::FnKills>,
+    /// For a closure's body, the first thing in it that needs the main thread, and what: such a
+    /// closure may not be given to another (spec §22.7).
+    pub main_thread_need: Option<(Span, String)>,
     /// In a body copied for an instance, what the copies of a `#for`'s block were made from
     /// (spec §13.6). Empty in what the checker builds.
     pub copies: unroll::Copies,
@@ -385,6 +388,7 @@ impl Body {
                 .chain(self.blocks.iter().map(|b| b.span))
                 .chain(arms.map(|a| a.span))
                 .chain(self.labels.iter().map(|l| l.span))
+                .chain(self.main_thread_need.iter().map(|(s, _)| *s))
                 .chain(self.closures.iter().flat_map(|c| c.spans())),
         )
     }
@@ -424,6 +428,9 @@ impl Body {
         }
         for l in &mut self.labels {
             l.span = at(l.span);
+        }
+        if let Some((s, _)) = &mut self.main_thread_need {
+            *s = at(*s);
         }
         for s in &mut self.stmts {
             s.span = at(s.span);

@@ -34,6 +34,7 @@ pub mod arenas;
 pub mod births;
 pub mod cache;
 pub(crate) mod drop_points;
+pub mod given;
 pub(crate) mod implicit;
 pub mod no_heap;
 pub mod placement;
@@ -251,6 +252,10 @@ fn check_body(
         ends: None,
     };
     cx.body();
+    // The closures it gives to another thread, those of its closures with its own (§22.7).
+    if !matches!(body.owner, hir::BodyOwner::Closure { .. }) {
+        given::check(body, table, res, diags);
+    }
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
     let walked = ties::with_held(body, hir, table, map);

@@ -20,6 +20,29 @@ pub fn block_exprs(body: &Body, b: BlockId) -> Vec<ExprId> {
     under(body, vec![Next::Block(b)])
 }
 
+/// Every statement of the block `b`, those of the blocks in it included.
+pub fn block_stmts(body: &Body, b: BlockId) -> Vec<StmtId> {
+    let mut blocks = vec![b];
+    blocks.extend(block_exprs(body, b).into_iter().flat_map(|e| blocks_of(body, e)));
+    let mut out = Vec::new();
+    while let Some(b) = blocks.pop() {
+        for &s in &body.block(b).stmts {
+            let mut s = s;
+            out.push(s);
+            while let StmtKind::Defer(inner) = &body.stmt(s).kind {
+                s = *inner;
+                out.push(s);
+            }
+            if let StmtKind::While { body: b, .. } | StmtKind::For { body: b, .. } =
+                &body.stmt(s).kind
+            {
+                blocks.push(*b);
+            }
+        }
+    }
+    out
+}
+
 /// Every expression of the statement `s`.
 pub fn stmt_exprs(body: &Body, s: StmtId) -> Vec<ExprId> {
     under(body, vec![Next::Stmt(s)])

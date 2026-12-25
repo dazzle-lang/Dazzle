@@ -1,0 +1,138 @@
+// expect: DZ0424, DZ0599, DZ0599, DZ0598, DZ0598, DZ0598, DZ0598, DZ0598, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599
+//
+// A closure that code on another thread runs is held to what it captured and to what it does,
+// however it got there: its type says neither (spec §22.7, T-1162).
+
+static COUNT: i32 = 0
+
+struct Window {
+    pub n: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        COUNT += 1
+    }
+}
+
+struct Raw {
+    pub p: ^mut i32 = null
+}
+
+view struct Holder {
+    pub f: view fn()
+}
+
+fn idle() {}
+
+fn go(f: view fn()) lends f {
+    parallel {
+        idle()
+        f()
+    }
+}
+
+fn further(f: view fn()) lends f {
+    go(f)
+}
+
+fn call(h: &Holder) {
+    let f = h.f
+    f()
+}
+
+fn work(h: Holder) lends h {
+    parallel {
+        idle()
+        call(&h)
+    }
+}
+
+// Lent as `&`, no clause has the callers asked.
+fn by_reference(h: &Holder) {
+    parallel {
+        idle()
+        call(h) // error
+    }
+}
+
+// Nor has a closure a clause of its own.
+fn in_a_closure(f: view fn()) {
+    let g = fn() {
+        parallel {
+            idle()
+            f() // error
+        }
+    }
+    g()
+}
+
+#[main_thread]
+fn needs_main() {
+    go(fn() { COUNT += 1 }) // error
+    further(fn() {
+        let w: Window // error
+        let _ = &w
+    })
+    let f = fn() { COUNT += 1 } // error
+    parallel {
+        idle()
+        f()
+    }
+    work(Holder{ f: fn() { COUNT += 1 } }) // error
+    let mut later = Holder{ f: fn() {} }
+    later.f = fn() { COUNT += 1 } // error
+    let beside = later.f
+    go(beside)
+}
+
+fn made(r: &Raw) -> view fn() in r {
+    return fn() { let _ = r.p }
+}
+
+fn put(h: &mut Holder) {
+    h.f = fn() {}
+}
+
+fn captures(raw: Raw) {
+    go(fn() { let _ = raw.p }) // error
+    let f = fn() { let _ = raw.p } // error
+    parallel for _ in 0..10 {
+        f()
+    }
+    let (tx, rx) = channel<i32>()
+    tx.send(1)
+    go(fn() { let _ = rx.try_recv() }) // error
+    let m = Mutex<i32>(1)
+    let mut g = m.lock()
+    go(fn() { // error
+        let n = g.get_mut()
+        n += 1
+    })
+    let kept = fn() { let _ = raw.p }
+    // One closure through another.
+    go(fn() { kept() }) // error
+    // Made in another function, which alone shows what it captured.
+    go(made(&raw)) // error
+    let mut h = Holder{ f: fn() {} }
+    put(&mut h) // error
+    work(h)
+}
+
+fn both() {
+    let mut n = 0
+    let h = Holder{ f: fn() { n += 1 } }
+    parallel {
+        call(&h)
+        call(&h) // error: both write `n`
+    }
+}
+
+fn main() {
+    needs_main()
+    captures(Raw{})
+    both()
+    in_a_closure(fn() {})
+    by_reference(&Holder{ f: fn() {} })
+}

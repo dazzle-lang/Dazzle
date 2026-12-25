@@ -1521,3 +1521,11 @@ several may read. So it has the two `impl`s written by hand. "Never" is an `impl
 than a new form for a negative `impl`, since `std` alone needs it, here.
 
 It is `Share` still where `T` is: a thread that holds a lock for a whole `parallel for` over what it guards is ordinary code.
+
+## What a closure on another thread captured, and does (T-1162; 2026-12-25)
+
+§22.7 had both rules and nothing asked them, since every check of what crosses reads a type, and a `view fn`'s says nothing. Three
+answers were weighed. A `Send` in the function type, as Rust has, would be written on every `view fn` a job system takes. Refusing
+every closure in parallel code would refuse the ones that are right, which is most. So the closure is found: `lends` already puts
+the caller in charge of what a function gives a thread, so the body that writes the closure is always the one that is asked. What
+that leaves is a closure that comes out of another function, which is refused.

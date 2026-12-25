@@ -189,6 +189,12 @@ impl Body<'_, '_> {
         let mut body = own.finish(root, fallible);
         super::places::refuse_addresses(self.cx, &body);
         crate::moves::insert(&mut body, &self.cx.table);
+        // Looked for by where it is: one met before, as this was checked for a call's other
+        // overload, is not noted again.
+        let inside = |s: &Span| e.span.start <= s.start && s.end <= e.span.end;
+        body.main_thread_need = (self.main_thread_needs.iter().chain(&self.parallel_needs))
+            .find(|(s, _)| inside(s))
+            .cloned();
 
         // The environment, built here, in the body around the closure: a reference to each
         // place captured, in the order of the closure's parameters for them.

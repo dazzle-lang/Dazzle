@@ -55,7 +55,8 @@ The compiler works both out from a type's fields, as it works out whether a type
   `Send` where the rest of it is, whatever the `T` holds, and `Share` no more than before. (D-0236)
 - A type whose `drop` is `#[main_thread]` (§22.5) is neither, and neither is anything holding
   one, so it only ever dies on the main thread.
-- A `#[main_thread] fn` is neither; a plain `fn` is both.
+- A `#[main_thread] fn` is neither; a plain `fn` is both. A `view fn` is neither, since its type
+  does not say what the closure captured; parallel code takes one as §22.7 says.
 - A struct with a `virtual` method may, behind a `Box` or a pointer, be any struct that
   inherits it (§7.3). So it is `Send`, `Share` and free of a main-thread drop only if every
   one of them is too. (D-0125)
@@ -449,6 +450,13 @@ call, a captured `&` only if it is `Share`.
   are refused as two calls writing `n` are (DZ0424).
 - **In a `parallel for`**, a closure made in a pass that writes a place from outside the loop
   writes it on every pass, as the pass writing it itself would (DZ0430).
+- **Anywhere one is given to another thread**, by a call in a `parallel` block, by a pass that uses
+  one from outside the loop, or by a function that `lends` it (§22.12), what it captured to read is
+  `Share` and what it captured to write is `Send` (DZ0599), and its body needs nothing of the main
+  thread (DZ0598, §22.5).
+- **Which closure it is must be known there.** It is followed through locals, fields and what
+  `std`'s functions are given. One that another function of the program returned, or put in a value
+  it was lent, is refused (DZ0599): only that function's body says what it captured.
 
 ```dz error=DZ0424
 fn run(f: view fn()) {
@@ -483,7 +491,7 @@ fn main() {
 **A closure bound once to a local**, `let f = fn() { … }`, is checked as the closure itself
 is. Any other closure's type does not say whether it writes what it captures: a `view fn`
 parameter, say, or a value holding one, as a view struct may. Given to code that runs at
-once, or called there, such a value is taken to write everything it views. So two calls of a
+once, by `&` too, or called there, such a value is taken to write everything it views. So two calls of a
 `parallel` block may not both be given one that reaches the same place, a pass of a `parallel
 for` may not use one from outside the loop, and a function that gives its own `view fn`
 parameter to such code says `lends` for it (§22.12).

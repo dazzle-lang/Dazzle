@@ -1883,8 +1883,8 @@ fn merge_state(to: &mut State, from: &State) {
 }
 
 #[derive(Clone)]
-pub(super) struct Signature {
-    pub(super) sig: FnSig,
+pub(crate) struct Signature {
+    pub(crate) sig: FnSig,
     module: ModuleId,
     pub(super) name: String,
     self_ty: Option<Ty>,
@@ -2143,7 +2143,7 @@ pub fn arrays_sliced(body: &Body, table: &TypeTable, res: &Resolution) -> HashSe
     out
 }
 
-pub(super) fn call_signature(
+pub(crate) fn call_signature(
     body: &Body,
     callee: &Callee,
     args: &[ExprId],
