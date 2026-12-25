@@ -1,0 +1,9 @@
+[module]
+name    = "tied_pointer_is_a_view"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

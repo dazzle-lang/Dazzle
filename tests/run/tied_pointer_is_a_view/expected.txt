@@ -1,0 +1,13 @@
+one is a text long enough to be on the heap 3
+two is a text long enough to be on the heap
+3 4
+three is a text long enough to be on the heap 1
+two is a text long enough to be on the heap 6
+one is a text long enough to be on the heap 6
+one is a text long enough to be on the heap 1
+two is a text long enough to be on the heap 1
+made
+freed
+made
+freed
+7

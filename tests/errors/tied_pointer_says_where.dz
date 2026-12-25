@@ -1,0 +1,83 @@
+// Spec §6.7, T-1137: a function that gives a view struct over a tied raw pointer says where it points, as
+// one that gives a reference does, whatever holds it, and one that keeps one says so.
+// expect: DZ0571, DZ0439, DZ0570
+
+struct Device {
+    pub text: String
+    pub n:    i32
+}
+
+view struct Lent {
+    raw: ^mut Device
+    tie @list = raw
+
+    pub Lent(list: &mut Device into @list) {
+        raw = list
+    }
+
+    pub fn show(&self) {
+        if let &d = raw {
+            println!("{} {}", d.text, d.n)
+        }
+    }
+
+    pub fn add(&mut self, n: i32) {
+        if let &mut d = raw {
+            d.n += n
+        }
+    }
+
+    pub fn device(&self) -> &Device in self@list {
+        return unsafe {
+            &raw^
+        }
+    }
+}
+
+fn dev(s: &str) -> Device {
+    return Device{ text: format!("{} is a text long enough to be on the heap", s), n: 1 }
+}
+
+fn lend() -> Lent {
+    let mut d = dev("two")
+    return Lent(&mut d)
+}
+
+fn returned_from_the_function_that_owns_it() {
+    lend().show()
+}
+
+trait Lends {
+    fn lend(&mut self) -> Lent
+}
+
+impl Lends for Device {
+    fn lend(&mut self) -> Lent {
+        return Lent(&mut self)
+    }
+}
+
+fn through_a_trait() {
+    let mut e = dev("one")
+    let mut o = e.lend()
+    {
+        let mut d = dev("two")
+        o = d.lend()
+    }
+    o.show()
+}
+
+fn lend_two(d: &mut Device, e: &mut Device) -> Lent {
+    return Lent(&mut e)
+}
+
+fn which_of_two() {
+    let mut e = dev("one")
+    lend_two(&mut e, &mut e).show()
+}
+
+fn main() {
+    returned_from_the_function_that_owns_it()
+    through_a_trait()
+    which_of_two()
+}

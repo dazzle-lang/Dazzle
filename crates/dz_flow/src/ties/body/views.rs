@@ -102,7 +102,11 @@ impl Analysis<'_> {
         // What the field views stands for the field, so the rest of the path goes on from
         // there: since T-0460 a view at a place is its own bytes, and stopping at the list
         // would let a push through the field leave an element of it alive.
-        let rest = &normalized.steps[1..];
+        let mut rest = &normalized.steps[1..];
+        // What a raw pointer refers to is its storage, which is the place it was made from.
+        if matches!(field_ty, Ty::Ptr { .. }) && rest.first() == Some(&Step::Storage) {
+            rest = &rest[1..];
+        }
         Some(
             held.into_iter()
                 .map(|o| {

@@ -2795,3 +2795,11 @@ apart from what an input is.
 
 `dz placements` and the homes are walked by the same code and must not be given these: a view that is read
 through a reference moves nothing. `follows_views` is what tells the two apart.
+
+## A tied raw pointer is a view (T-1137; 2026-12-24)
+
+`dz_check` asks a type whether it holds a view and skipped raw pointers in fields, rightly: nothing is known
+of one. A `tie` on the field is that knowledge, and `std` never met the gap because its view structs hold
+slices and references. T-1124 had just told the authors of bindings to write this very shape, without
+the `tie`, so its page was teaching the hole. It has the `tie` now, and whether one without it should be
+allowed is asked in D-0240.

@@ -16,4 +16,6 @@ The owner asked how; no feature is needed. A `view struct` over the raw pointer,
 
 §15.2, "A binding for a library with handles", says it, with the `view struct` over a raw pointer written out. `tests/run/lent_handle` runs that shape: two lent handles, one assigned over the other, nothing freed; `tests/errors/lent_handle_not_replaced.dz` holds `replace` and `take` to `DZ0517`.
 
+T-1137 found that this advice, with no `tie`, let a program keep the `view struct` past what lent it, with nothing checked. The section, the test and the error it names have one now; whether one with none should be allowed is D-0240.
+
 The website's page on wrapping a C library is in its own repository, and still to say it.

@@ -566,16 +566,25 @@ fn holds(
         Ty::Optional(t) | Ty::Array { elem: t, .. } => inner(t),
         // A list of views holds them behind its pointer, as no field shows (T-0313).
         Ty::Named { sym, args } if table.view_by_args(*sym, args) => args.iter().any(inner),
+        // A raw pointer in a field says nothing of what it views, except in a view struct that
+        // names it in a tie: every value of that one is made in what the tie says (T-1137).
         Ty::Named { sym, args } => table.struct_sig(*sym).is_some_and(|s| {
-            table
-                .field_types(*sym, args, &s.fields)
-                .iter()
-                .any(|f| !matches!(f, Ty::Ptr { .. } | Ty::OwnPtr { .. }) && inner(f))
+            let tied = |i: usize| table.is_view_struct(*sym) && names_field(s, i);
+            table.field_types(*sym, args, &s.fields).into_iter().enumerate().any(|(i, f)| match f {
+                Ty::Ptr { mutable, inner } if tied(i) => leaf(&Ty::Ref { mutable, inner }),
+                Ty::Ptr { .. } | Ty::OwnPtr { .. } => false,
+                f => inner(&f),
+            })
         }),
         Ty::Param(p) => generic || (view_params && p.view),
         Ty::Assoc(_) => view_params && table.placed_as_view(t),
         _ => leaf(t),
     }
+}
+
+/// Whether a tie of `s` says what its field `i` refers to, `tie @list = raw`.
+fn names_field(s: &crate::StructSig, i: usize) -> bool {
+    s.ties.iter().flat_map(|t| &t.paths).any(|p| p.root.name == s.fields[i].name)
 }
 
 /// A result that holds a view and says nothing of where: wrong unless there is exactly one

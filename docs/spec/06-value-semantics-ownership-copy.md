@@ -1102,6 +1102,11 @@ A view struct names a tie for each thing it views, and lives while every one of 
 adapters declare theirs: `SliceIter`'s `@items`, `Split`'s `@text` and `@separator`, `Map`'s
 `@inner` and `@f`, and those of the map iterators, which hold a reference.
 
+**A raw pointer that a view struct ties is a view too** (T-1137). `raw: ^mut Device` with `tie @list =
+raw` stands for what the constructor's `into @list` filled it from, so the struct is placed, returned
+and ended as if `raw` were a `&mut Device`: a function that returns one says `in d`. A raw pointer that
+no tie names says nothing of where it points, and is checked by nobody (§15.2, D-0240).
+
 **A view struct may hold a reference**, `&T` or `&mut T`, and is placed as a reference is, so
 the reference still lives only where references live. A reference has no zero value, so such a
 struct has no defaults (§6.2):

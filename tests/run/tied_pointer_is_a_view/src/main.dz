@@ -1,0 +1,231 @@
+// What T-1137 leaves valid (spec §6.7, §15.2): a view struct over a tied raw pointer, lent by a function,
+// a method and a list, used while its owner lives, and again after another was put in its place.
+
+struct Device {
+    pub text: String
+    pub n:    i32
+}
+
+view struct Lent {
+    raw: ^mut Device
+    tie @list = raw
+
+    pub Lent(list: &mut Device into @list) {
+        raw = list
+    }
+
+    pub fn show(&self) {
+        if let &d = raw {
+            println!("{} {}", d.text, d.n)
+        }
+    }
+
+    pub fn add(&mut self, n: i32) {
+        if let &mut d = raw {
+            d.n += n
+        }
+    }
+
+    pub fn device(&self) -> &Device in self@list {
+        return unsafe {
+            &raw^
+        }
+    }
+}
+
+fn dev(s: &str) -> Device {
+    return Device{ text: format!("{} is a text long enough to be on the heap", s), n: 1 }
+}
+
+struct Raw {
+    pub drawn: u32
+}
+
+unsafe fn frame_commands(raw: ^mut Raw) -> ^mut Raw in raw {
+    return raw
+}
+
+fn cmd_draw(raw: ^mut Raw, n: u32) {
+    unsafe {
+        raw^.drawn += n
+    }
+}
+
+view struct Commands {
+    raw: ^mut Raw
+    tie @list = raw
+
+    pub(module) Commands(list: &mut Raw into @list) {
+        raw = list
+    }
+
+    pub fn draw(&mut self, vertices: u32) {
+        cmd_draw(raw, vertices)
+    }
+}
+
+struct Frame {
+    m_raw:  Raw = Raw{ drawn: 0 }
+    handle: ^mut Raw = null
+
+    pub fn drawn(&self) -> u32 {
+        return m_raw.drawn
+    }
+
+    pub fn point(&mut self) {
+        handle = &mut m_raw
+    }
+
+    pub fn commands(&mut self) -> Commands in self {
+        return unsafe {
+            Commands(&mut frame_commands(handle)^)
+        }
+    }
+}
+
+fn lend(d: &mut Device) -> Lent in d {
+    return Lent(&mut d)
+}
+
+fn lent_used_and_used_again() {
+    let mut e = dev("one")
+    let mut f = dev("two")
+    {
+        let mut l = lend(&mut e)
+        l.add(2)
+        l.show()
+        l = lend(&mut f)
+        l.add(3)
+        println!("{}", l.device().text.as_str())
+    }
+    println!("{} {}", e.n, f.n)
+    e = dev("three")
+    lend(&mut e).show()
+}
+
+struct Owner {
+    pub a: Device
+    pub b: Device
+
+    pub fn first(&mut self) -> Lent in self.a {
+        return Lent(&mut a)
+    }
+    pub fn second(&mut self) -> Lent in self.b {
+        return Lent(&mut b)
+    }
+}
+
+fn use_it(l: &mut Lent) {
+    l.add(5)
+}
+
+fn an_owner_lends_one_of_two() {
+    let mut o = Owner{ a: dev("one"), b: dev("two") }
+    {
+        let mut l = o.first()
+        use_it(&mut l)
+        l = o.second()
+        use_it(&mut l)
+        l.show()
+    }
+    o.first().show()
+}
+
+fn a_list_of_them() {
+    let mut d = dev("one")
+    let mut e = dev("two")
+    let mut l = List<Lent>()
+    l.push(Lent(&mut d))
+    l.push(Lent(&mut e))
+    for x in l {
+        x.show()
+    }
+}
+
+struct OwnerPtr4 {
+    pub handle: own ^mut i32 = null
+
+    pub fn frame(&mut self) -> Lent2 in self {
+        return unsafe {
+            Lent2(&mut handle^)
+        }
+    }
+}
+
+impl Drop for OwnerPtr4 {
+    fn drop(&mut self) {
+        println!("freed")
+    }
+}
+
+view struct Lent2 {
+    pub raw: ^mut i32
+    tie @list = raw
+    pub(module) Lent2(list: &mut i32 into @list) {
+        raw = list
+    }
+    pub fn add(&mut self) {
+        unsafe {
+            raw^ += 1
+        }
+    }
+}
+
+fn a_pointer_from_the_library_vouched_for_whole() {
+    let _o = OwnerPtr4{}
+    println!("made")
+}
+
+struct OwnerPtr5 {
+    pub handle: own ^mut i32 = null
+    tie @handle = handle
+
+    pub fn frame(&mut self) -> Lent2Ptr5 in self@handle {
+        return Lent2Ptr5(unsafe {
+            &mut handle^
+        })
+    }
+}
+
+impl Drop for OwnerPtr5 {
+    fn drop(&mut self) {
+        println!("freed")
+    }
+}
+
+view struct Lent2Ptr5 {
+    pub raw: ^mut i32
+    tie @list = raw
+    pub(module) Lent2Ptr5(list: &mut i32 into @list) {
+        raw = list
+    }
+    pub fn add(&mut self) {
+        unsafe {
+            raw^ += 1
+        }
+    }
+}
+
+fn a_tied_handle() {
+    let _o = OwnerPtr5{}
+    println!("made")
+}
+
+fn the_shape_of_the_documentation() {
+    let mut f = Frame{}
+    f.point()
+    let mut c = f.commands()
+    c.draw(3)
+    c = f.commands()
+    c.draw(4)
+    println!("{}", f.drawn())
+}
+
+fn main() {
+    lent_used_and_used_again()
+    an_owner_lends_one_of_two()
+    a_list_of_them()
+    a_pointer_from_the_library_vouched_for_whole()
+    a_tied_handle()
+    the_shape_of_the_documentation()
+}

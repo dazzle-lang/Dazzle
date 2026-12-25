@@ -1,5 +1,5 @@
 // What a binding lends and must not lose is a `view struct` over the raw pointer, with methods of
-// its own (spec §15.2, T-1124). One assigned over another only changes which one the name refers
+// its own and a `tie` that says what it is lent from (spec §15.2, T-1124, T-1137). One assigned over another only changes which one the name refers
 // to: nothing is freed, and the lender still has both. `replace` and `take` are refused one,
 // `tests/errors/lent_handle_not_replaced.dz`.
 
@@ -16,12 +16,12 @@ struct Device {
         return Device{ m_frame: CommandList{ drawn: 0 }, m_upload: CommandList{ drawn: 0 } }
     }
 
-    pub fn frame(&mut self) -> Commands {
-        return Commands::over(&mut m_frame)
+    pub fn frame(&mut self) -> Commands in self {
+        return Commands(&mut m_frame)
     }
 
-    pub fn upload(&mut self) -> Commands {
-        return Commands::over(&mut m_upload)
+    pub fn upload(&mut self) -> Commands in self {
+        return Commands(&mut m_upload)
     }
 
     pub fn report(&self) {
@@ -37,9 +37,10 @@ impl Drop for Device {
 
 view struct Commands {
     raw: ^mut CommandList
+    tie @list = raw
 
-    pub fn over(list: ^mut CommandList) -> Commands {
-        return Commands{ raw: list }
+    pub Commands(list: &mut CommandList into @list) {
+        raw = list
     }
 
     pub fn draw(&mut self, vertices: u32) {

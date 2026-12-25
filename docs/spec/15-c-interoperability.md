@@ -848,11 +848,17 @@ impl Drop for Window {
 **What the binding lends and must not lose is a `view struct`.** A `&mut Window` given to the program
 is one it may write a whole new `Window` over, or hand to `replace`, which takes yours out. Where the
 library or the binding still needs the handle, a frame's command list or a body that belongs to its
-world, lend a `view struct` over the raw pointer instead, with methods of its own:
+world, lend a `view struct` over the raw pointer instead, with methods of its own and a `tie` that says
+what it is lent from:
 
 ```dz sketch
 pub view struct Commands {
     raw: ^mut gpu::CommandList    // not `own`: the frame's, which frees it
+    tie @list = raw
+
+    pub(module) Commands(list: &mut gpu::CommandList into @list) {
+        raw = list
+    }
 }
 
 impl Commands {
@@ -860,11 +866,23 @@ impl Commands {
         gpu::cmd_draw(raw, vertices)
     }
 }
+
+impl Frame {
+    pub fn commands(&mut self) -> Commands in self {
+        return unsafe { Commands(&mut gpu::frame_commands(handle)^) }
+    }
+}
 ```
 
 `replace` and `take` refuse it (`DZ0517`), since it is a view, and one assigned over another frees
 nothing: only which list the name refers to changes. Its pointer is private, so a program reaches the
 handle through the methods alone. (T-1124)
+
+**The `tie` is what keeps it from outliving the frame.** A raw pointer says nothing of what it points
+into, so a view struct that holds only one, and no `tie`, may be kept past what lent it and nothing is
+checked. With the tie it holds a view as a `&mut` does: a function that returns one says what it is
+`in`, `commands` above, and one used after the frame is gone is `DZ0413`. The `unsafe` is where the
+binding vouches that the pointer the library gave is into the frame. (T-1137)
 
 A binding for a library that is not `thread_safe` marks these `#[main_thread]` (§15.1), as
 SDL's must be. A raw handle passed through the program's own functions instead, `fn

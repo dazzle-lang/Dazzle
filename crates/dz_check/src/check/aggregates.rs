@@ -475,6 +475,11 @@ impl Body<'_, '_> {
                 }
             }
         }
+        if let (true, Some(t)) = (elems.is_empty(), &want) {
+            if self.no_empty_array(t, e) {
+                return self.mk(e, Ty::Error, hir::ExprKind::ArrayLit(Vec::new()));
+            }
+        }
         let want_elem = match &want {
             Some(Ty::Array { elem, .. } | Ty::Slice { elem, .. }) => Some((**elem).clone()),
             _ => None,
@@ -564,6 +569,35 @@ impl Body<'_, '_> {
 
         let ty = Ty::Array { len, elem: Rc::new(elem) };
         self.mk(e, ty, hir::ExprKind::ArrayLit(ids))
+    }
+
+    /// `[]` where a type that is no array is wanted, `let xs: List<i32> = []`: the one mistake is
+    /// the type, and not also that nothing says what an element is. Whether it is one.
+    fn no_empty_array(&mut self, want: &Ty, e: &Expr) -> bool {
+        let inner = match want {
+            Ty::Optional(t) => &**t,
+            t => t,
+        };
+        let holds = match inner {
+            Ty::Named { .. } => crate::ties::path_element(&self.cx.table, inner).is_some(),
+            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Str | Ty::Tuple(_) => false,
+            _ => return false,
+        };
+        let (want, made) = (self.cx.name_of(want), self.cx.name_of(inner));
+        let help = match holds {
+            true => {
+                format!("an empty one is `{made}()`; `[]` is an empty array or slice (spec §5.3)")
+            }
+            false => "`[]` is an empty array or slice (spec §5.3)".to_owned(),
+        };
+        self.cx.error_help(
+            codes::TYPE_MISMATCH,
+            e.span,
+            format!("expected `{want}`, found an empty array"),
+            "this is an empty array",
+            help,
+        );
+        true
     }
 
     /// An array that is not a place cannot be *stored* as a slice (spec §5.3).

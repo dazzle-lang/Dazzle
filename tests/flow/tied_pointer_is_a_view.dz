@@ -1,0 +1,383 @@
+// Spec §6.7 and §15.2, T-1137: a raw pointer that a view struct ties is a view of what the constructor
+// was given, so one kept past it is refused however it was handed on, and so is what is read through it.
+// expect: DZ0439, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0439, DZ0413, DZ0413, DZ0439, DZ0413, DZ0413, DZ0413, DZ0439, DZ0421, DZ0413, DZ0421, DZ0415, DZ0413, DZ0414, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Device {
+    pub text: String
+    pub n:    i32
+}
+
+view struct Lent {
+    raw: ^mut Device
+    tie @list = raw
+
+    pub Lent(list: &mut Device into @list) {
+        raw = list
+    }
+
+    pub fn show(&self) {
+        if let &d = raw {
+            println!("{} {}", d.text, d.n)
+        }
+    }
+
+    pub fn add(&mut self, n: i32) {
+        if let &mut d = raw {
+            d.n += n
+        }
+    }
+
+    pub fn device(&self) -> &Device in self@list {
+        return unsafe {
+            &raw^
+        }
+    }
+}
+
+fn dev(s: &str) -> Device {
+    return Device{ text: format!("{} is a text long enough to be on the heap", s), n: 1 }
+}
+
+view struct LentHeld {
+    pub raw: ^mut Device
+    tie @list = raw
+
+    pub LentHeld(list: &mut Device into @list) {
+        raw = list
+    }
+
+    pub fn device(&self) -> &Device in self@list {
+        return unsafe {
+            &raw^
+        }
+    }
+}
+
+struct Raw {
+    pub drawn: u32
+}
+
+unsafe fn frame_commands(raw: ^mut Raw) -> ^mut Raw in raw {
+    return raw
+}
+
+fn cmd_draw(raw: ^mut Raw, n: u32) {
+    unsafe {
+        raw^.drawn += n
+    }
+}
+
+view struct Commands {
+    raw: ^mut Raw
+    tie @list = raw
+
+    pub(module) Commands(list: &mut Raw into @list) {
+        raw = list
+    }
+
+    pub fn draw(&mut self, vertices: u32) {
+        cmd_draw(raw, vertices)
+    }
+}
+
+struct Frame {
+    m_raw:  Raw = Raw{ drawn: 0 }
+    handle: ^mut Raw = null
+
+    pub fn drawn(&self) -> u32 {
+        return m_raw.drawn
+    }
+
+    pub fn point(&mut self) {
+        handle = &mut m_raw
+    }
+
+    pub fn commands(&mut self) -> Commands in self {
+        return unsafe {
+            Commands(&mut frame_commands(handle)^)
+        }
+    }
+}
+
+fn lend(d: &mut Device) -> Lent {
+    return Lent(&mut d)
+}
+
+fn a_result_that_says_nothing_of_one_input() {
+    let mut e = dev("one")
+    let mut o = lend(&mut e)
+    {
+        let mut d = dev("two")
+        o = lend(&mut d)
+    }
+    o.show()
+}
+
+fn lend_say(d: &mut Device) -> Lent in d {
+    return Lent(&mut d)
+}
+
+fn says_it_kept_past_a_block() {
+    let mut e = dev("one")
+    let mut o = lend_say(&mut e)
+    {
+        let mut d = dev("two")
+        o = lend_say(&mut d)
+    }
+    o.show()
+}
+
+struct Owner {
+    pub d: Device
+
+    pub fn lend(&mut self) -> Lent in self.d {
+        return Lent(&mut d)
+    }
+}
+
+fn a_method_that_says_it() {
+    let mut e = dev("one")
+    let mut o = Lent(&mut e)
+    {
+        let mut w = Owner{ d: dev("two") }
+        o = w.lend()
+    }
+    o.show()
+}
+
+struct OwnerMethmove {
+    pub d: Device
+
+    pub fn lend(&mut self) -> Lent in self.d {
+        return Lent(&mut d)
+    }
+}
+
+fn the_owner_moved() {
+    let mut w = OwnerMethmove{ d: dev("two") }
+    let o = w.lend()
+    let mut v = w
+    v.d = dev("three")
+    o.show()
+}
+
+fn lend_opt(d: &mut Device) -> Lent? in d {
+    return Lent(&mut d)
+}
+
+fn in_an_optional() {
+    let mut o: Lent? = none
+    {
+        let mut d = dev("two")
+        o = lend_opt(&mut d)
+    }
+    if let l = o {
+        l.show()
+    }
+}
+
+fn in_a_list() {
+    let mut l = List<Lent>()
+    {
+        let mut d = dev("two")
+        l.push(Lent(&mut d))
+    }
+    l[0].show()
+}
+
+fn lend_tup(d: &mut Device) -> (Lent, i32) {
+    return (Lent(&mut d), 1)
+}
+
+fn in_a_tuple_a_function_returns() {
+    let mut e = dev("one")
+    let mut o = lend_tup(&mut e)
+    {
+        let mut d = dev("two")
+        o = lend_tup(&mut d)
+    }
+    o.0.show()
+}
+
+fn in_an_array() {
+    let mut e = dev("one")
+    let mut l = [Lent(&mut e)]
+    {
+        let mut d = dev("two")
+        l[0] = Lent(&mut d)
+    }
+    l[0].show()
+}
+
+view struct Two {
+    pub l: Lent
+}
+
+fn lend_nest(d: &mut Device) -> Two {
+    return Two{ l: Lent(&mut d) }
+}
+
+fn in_another_view_struct() {
+    let mut e = dev("one")
+    let mut o = lend_nest(&mut e)
+    {
+        let mut d = dev("two")
+        o = lend_nest(&mut d)
+    }
+    o.l.show()
+}
+
+fn text_got_from_it() {
+    let mut s: &str = "abc"
+    {
+        let mut d = dev("two")
+        let l = Lent(&mut d)
+        s = l.device().text.as_str()
+    }
+    println!("{}", s)
+}
+
+fn the_text_assigned_over() {
+    let mut d = dev("two")
+    let l = Lent(&mut d)
+    let s = l.device().text.as_str()
+    d.text = String("another text long enough to be on the heap")
+    println!("{}", s)
+}
+
+fn same<view T>(t: T) -> T {
+    return t
+}
+
+fn through_a_generic_function() {
+    let mut e = dev("one")
+    let mut o = same(Lent(&mut e))
+    {
+        let mut d = dev("two")
+        o = same(Lent(&mut d))
+    }
+    o.show()
+}
+
+fn put(l: &mut List<Lent>, d: &mut Device) {
+    l.push(Lent(&mut d))
+}
+
+fn sent_into_a_list() {
+    let mut l = List<Lent>()
+    {
+        let mut d = dev("two")
+        put(&mut l, &mut d)
+    }
+    l[0].show()
+}
+
+view struct Bare {
+    pub raw: ^mut Device
+    tie @list = raw
+    pub fn show(&self) {
+        if let &d = raw {
+            println!("{}", d.text)
+        }
+    }
+}
+
+fn lend_lit(d: &mut Device) -> Bare in d {
+    return Bare{ raw: &mut d }
+}
+
+fn a_literal_leaves_the_tie_out() {
+    let mut e = dev("one")
+    let mut o = lend_lit(&mut e)
+    {
+        let mut d = dev("two")
+        o = lend_lit(&mut d)
+    }
+    o.show()
+}
+
+fn lend_wrong(d: &mut Device, e: &mut Device) -> Lent in d {
+    return Lent(&mut e)
+}
+
+fn says_the_wrong_one() {
+    let mut e = dev("one")
+    let mut f = dev("one")
+    lend_wrong(&mut e, &mut f).show()
+}
+
+fn tied_pointer_the_text_assigned_over() {
+    let mut d = dev("two")
+    let l = LentHeld(&mut d)
+    let x = l.device()
+    let s = x.text.as_str()
+    d.text = String("another text long enough to be on the heap")
+    println!("{}", s)
+}
+
+fn tied_pointer_all_of_it_assigned_over() {
+    let mut d = dev("two")
+    let l = LentHeld(&mut d)
+    let x = l.device()
+    let s = x.text.as_str()
+    d = dev("three")
+    println!("{}", s)
+}
+
+fn a_tied_pointer_s_own_field() {
+    let mut d = dev("two")
+    let l = LentHeld(&mut d)
+    let mut o: (&str)? = none
+    if let &x = l.raw {
+        o = x.text.as_str()
+    }
+    d.text = String("another text long enough to be on the heap")
+    if let s = o {
+        println!("{}", s)
+    }
+}
+
+fn kept_past_its_frame() {
+    let mut e = Frame{}
+    e.point()
+    let mut c = e.commands()
+    {
+        let mut f = Frame{}
+        f.point()
+        c = f.commands()
+    }
+    c.draw(3)
+}
+
+fn kept_past_its_frame_one_of_a_list() {
+    let mut fs = List<Frame>()
+    fs.push(Frame{})
+    fs[0].point()
+    let mut c = fs[0].commands()
+    fs.shrink_to_fit()
+    fs = List<Frame>()
+    c.draw(3)
+}
+
+fn main() {
+    a_result_that_says_nothing_of_one_input()
+    says_it_kept_past_a_block()
+    a_method_that_says_it()
+    the_owner_moved()
+    in_an_optional()
+    in_a_list()
+    in_a_tuple_a_function_returns()
+    in_an_array()
+    in_another_view_struct()
+    text_got_from_it()
+    the_text_assigned_over()
+    through_a_generic_function()
+    sent_into_a_list()
+    a_literal_leaves_the_tie_out()
+    says_the_wrong_one()
+    tied_pointer_the_text_assigned_over()
+    tied_pointer_all_of_it_assigned_over()
+    a_tied_pointer_s_own_field()
+    kept_past_its_frame()
+    kept_past_its_frame_one_of_a_list()
+}

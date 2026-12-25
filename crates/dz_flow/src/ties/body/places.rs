@@ -205,7 +205,17 @@ impl Analysis<'_> {
             || maybe && in_view
         {
             if field.tie.is_some() && matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
-                views = places.iter().map(storage_of).collect();
+                // A view struct's own is what its views point into, as a reference it keeps is:
+                // `l.raw` after `Lent(&mut d into @list)` is `d` (T-1137).
+                let of_view = in_view && matches!(field_ty, Ty::Ptr { .. });
+                let targets = self.targets(base, &value);
+                let held = targets.iter().map(|o| self.kept_in(o).filter(|_| of_view));
+                let held: Vec<_> = held.collect();
+                views = places
+                    .iter()
+                    .zip(held)
+                    .flat_map(|(o, held)| held.unwrap_or_else(|| vec![storage_of(o)]))
+                    .collect();
             } else if in_view && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                 // A view field of a view struct points where the struct's views do (D-0093).
                 // A local's are in its state; a parameter's or `self`'s are the field itself,
