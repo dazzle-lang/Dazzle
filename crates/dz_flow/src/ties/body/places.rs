@@ -15,6 +15,31 @@ impl Analysis<'_> {
         Some(Origin::at(Place::local(local)))
     }
 
+    /// Where the closure `e` keeps its `captures`, when one is a view: the closure is in what that
+    /// views, which may outlive the local captured, and never outlives the local either (spec
+    /// §7.8, T-1214). So it ends with the innermost block one is declared in, and with the
+    /// function when each is a parameter.
+    pub(super) fn captures_of(&mut self, e: ExprId, captures: &[ExprId]) -> Option<Origin> {
+        let (_, local) = *self.body.held.iter().find(|(at, _)| *at == e)?;
+        let innermost = self.scopes.len().checked_sub(1)?;
+        let mut scope = 0;
+        for &capture in captures {
+            let hir::ExprKind::Ref { place, .. } = self.body.expr(capture).kind else { continue };
+            let hir::ExprKind::Local(l) = self.body.expr(place).kind else { continue };
+            let ends = |s: &Vec<Exit>| s.contains(&Exit::Drop(l));
+            scope = scope.max(match self.scopes.iter().rposition(ends) {
+                Some(at) => at,
+                None if self.body.params.contains(&l) || self.body.local(l).name == "self" => 0,
+                // Bound by a loop over a temporary, and another on each pass.
+                None => innermost,
+            });
+        }
+        if !self.scopes[scope].contains(&Exit::Drop(local)) {
+            self.scopes[scope].push(Exit::Drop(local));
+        }
+        Some(Origin::at(Place::local(local)))
+    }
+
     /// The same of a temporary that holds `held`, `&[s.as_str()]` or a slice of it: what is read
     /// out of it points there.
     pub(super) fn temporary_holding(&mut self, e: ExprId, held: &[Origin]) -> Option<Origin> {

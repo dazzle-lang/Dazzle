@@ -1,0 +1,9 @@
+[module]
+name    = "closure_outlives_its_block"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

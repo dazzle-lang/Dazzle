@@ -877,7 +877,10 @@ impl Analysis<'_> {
                     }
                 }
                 self.closure_envs.insert(id, values.clone());
-                self.aggregate(&node.ty, values, node.span)
+                let captures: Vec<ExprId> = values.iter().map(|(e, _)| *e).collect();
+                let mut value = self.aggregate(&node.ty, values, node.span);
+                value.views.extend(self.captures_of(id, &captures));
+                value
             }
             hir::ExprKind::ArrayLit(parts) => {
                 // An array is in every view its elements hold, taken as one: a kill of what

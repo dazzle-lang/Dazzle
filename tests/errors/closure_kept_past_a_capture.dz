@@ -1,0 +1,59 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// A closure is never kept past what it captures (spec §7.8, T-1214), and a local that is itself a view
+// is captured as any is. Each of these compiled: the first three called what a later pass had captured,
+// and the rest a dead frame.
+
+struct P {
+    pub x: i32
+
+    pub fn reader(&self) -> K in self {
+        return K{ f: fn() { return self.x } }
+    }
+}
+
+view struct K {
+    pub f: view fn() -> i32
+}
+
+fn reader(p: &P) -> K in p {
+    return K{ f: fn() { return p.x } }
+}
+
+fn held(p: &P) -> K in p {
+    let k = K{ f: fn() { return p.x } }
+    return k
+}
+
+fn main() {
+    let a = 1
+    let b = 2
+    let mut f: view fn() -> i32 = fn() { return 0 }
+    for i in 0..2 {
+        let p = if i == 0 { &a } else { &b }
+        let g: view fn() -> i32 = fn() { return p }
+        if i == 0 {
+            f = g
+        }
+    }
+    println!("{}", f())
+
+    let xs = [1, 2, 3]
+    let mut h: view fn() -> i32 = fn() { return 0 }
+    for &x in xs {
+        let g: view fn() -> i32 = fn() { return x }
+        if x == 1 {
+            h = g
+        }
+    }
+    println!("{}", h())
+
+    let some: (&i32)? = &a
+    let mut k: view fn() -> i32 = fn() { return 0 }
+    if let q = some {
+        k = fn() { return q }
+    }
+    println!("{}", k())
+
+    let p = P{ x: 5 }
+    println!("{} {} {}", (reader(&p).f)(), (held(&p).f)(), (p.reader().f)())
+}

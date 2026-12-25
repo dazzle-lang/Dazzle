@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r445 | 2026-12-24 | **A closure over a local that is itself a reference is never kept past that local** (§7.8, T-1214), as over any other: past the block a `let p = &a` is in, or returned in a `view struct` over a parameter `p: &P`, it is `DZ0413`. It compiled, and called through storage that was gone. A closure given out of an `if`'s arm or a block, while what it captured lives, is as valid as it was and works in an optimised GCC build |
 | r444 | 2026-12-24 | **A view of what an `if let`, a `for`, a `case` or an `or` binds ends with their block** (§6.7, T-1215), as one of a local of the block does: `for i in 0..3 { o = &i }` and then `o` is `DZ0413`. It compiled, and read a stack slot used again. What a binding itself views may be kept as before |
 | r443 | 2026-12-24 | **A bare number waits for the typed arguments of a generic call** (§8.1, D-0250, the owner's call, T-1212). `max(0, n)` with `n: usize` is of `usize`, as `max(n, 0)` was; `T` takes the number's default only where every argument for it is a bare number. No program that compiled changes. **And `T` is read off the arguments of a variadic `xs: ..T`**, which had to be written, `show<u8>(…)` |
 | r442 | 2026-12-24 | **A `&Derived` converts where a `(&Base)?` is wanted** (§7.3, T-1208), and a reference to what implements a trait where a `(&Shape)?` is, as each does without the `?` |

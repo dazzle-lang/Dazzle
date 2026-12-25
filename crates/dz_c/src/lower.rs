@@ -280,6 +280,9 @@ struct Lower<'g, 'a> {
     /// Every local's C name, which no temporary takes (`fresh`).
     local_set: std::collections::HashSet<String>,
     out: Vec<Vec<Stmt>>,
+    /// The arrays of captures of the closures made in an inner block, declared where the
+    /// function starts ([`Lower::closure`], T-1214).
+    envs: Vec<Stmt>,
     scopes: Vec<Scope>,
     /// Temporaries made in the statement being lowered that must be dropped when it ends.
     stmt_drops: Vec<(Expr, String)>,
@@ -502,6 +505,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         names,
         local_set,
         out: vec![Vec::new()],
+        envs: Vec::new(),
         scopes: Vec::new(),
         stmt_drops: Vec::new(),
         held_roots: HashMap::new(),
@@ -1266,6 +1270,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             let slot = self.nrv.map(|_| OUT_VALUE);
             crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot, self.g.scrub);
         }
+        stmts.splice(0..0, std::mem::take(&mut self.envs));
         // The line memory is charged to is the caller's again at each way out (T-0511).
         if let Some(lines) = self.profile_lines.take() {
             crate::ir::drop_idle_lines(&mut stmts);

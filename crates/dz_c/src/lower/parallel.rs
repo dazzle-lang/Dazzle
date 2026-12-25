@@ -233,6 +233,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
         let saved_switches = std::mem::replace(&mut self.c_switches, 0);
         let saved_trace = std::mem::replace(&mut self.trace, false);
+        // What a closure made in the pass keeps (`closure`) is the pass function's own.
+        let saved_envs = std::mem::take(&mut self.envs);
         let n_captured = captured.len();
         let stmts = self.nested(|l| {
             l.stmt_out_depth = l.out.len();
@@ -349,6 +351,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.trace = saved_trace;
 
         let mut stmts = stmts;
+        stmts.splice(0..0, std::mem::replace(&mut self.envs, saved_envs));
         self.at_the_head(&mut stmts);
         // A pass reads what the subject left only as far as it needs: not a range's end.
         let (text, _) = print_marked(&mut stmts, &[], &self.unread());

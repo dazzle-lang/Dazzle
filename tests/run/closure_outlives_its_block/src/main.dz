@@ -1,0 +1,74 @@
+// A closure made in a block and called after it, while what it captured lives (spec §7.8, T-1214): its
+// captures were in a C local of that block, which an optimised GCC build had given to something else.
+
+struct Point {
+    pub x: i32
+}
+
+view struct Kept {
+    pub f: view fn(i32) -> i32
+}
+
+fn double(x: i32) -> i32 {
+    return x * 2
+}
+
+fn main() {
+    let by = 10
+    let other = 100
+    let text = String("four")
+    // An arm's value.
+    for i in 0..3 {
+        let f: view fn(i32) -> i32 = if i == 0 { double } else if i == 1 { fn(x) { return x + by } } else { fn(x) { return x - by } }
+        print!("{} ", f(1))
+    }
+    let g: view fn(i32) -> i32 = switch by {
+        case 10 { fn(x) { return x + by + other } }
+        default { fn(x) { return x } }
+    }
+    let busy = [7i64, 8, 9]
+    println!("{} {}", g(1), busy[2])
+
+    // Stored from an inner block, and from a loop's one pass.
+    let mut kept: view fn(i32) -> i32 = double
+    {
+        let z = by * 2
+        kept = fn(x) { return x + by }
+        print!("{} ", z)
+    }
+    {
+        let more = [1i64, 2, 3]
+        print!("{} ", more[1])
+    }
+    println!("{}", kept(1))
+    for i in 0..3 {
+        if i == 1 {
+            kept = fn(x) { return x * other }
+        }
+    }
+    println!("{}", kept(3))
+
+    // A block's value, an `or`'s, and one held in a view struct.
+    let b: view fn(i32) -> i32 = {
+        let z = 3
+        print!("{} ", z)
+        fn(x) { return x + other }
+    }
+    let nothing: (view fn(i32) -> i32)? = none
+    let o = nothing or fn(x) { return x - other }
+    let mut h = Kept{ f: double }
+    {
+        h = Kept{ f: fn(x) { return x + by * 3 } }
+    }
+    let again = [4i64, 5, 6]
+    println!("{} {} {} {}", b(1), o(1), (h.f)(1), again[1])
+
+    // What it captures by value in C: text, a slice and a reference.
+    let word = text.as_str()
+    let p = &Point{ x: 6 }
+    let xs = [1, 2, 3]
+    let part = xs[1..]
+    let size: view fn() -> usize = if by == 10 { fn() { return word.byte_len + part.len + p.x as usize } } else { fn() { return 0 } }
+    let last = [1i64, 1, 1]
+    println!("{} {}", size(), last[0])
+}

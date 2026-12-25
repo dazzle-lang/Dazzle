@@ -4,8 +4,13 @@ use super::*;
 
 impl<'g, 'a> Lower<'g, 'a> {
     /// A closure (spec §7.8): its body a C function of its own, written before this one, and
-    /// its value that function with the address of an array of its captures' addresses. The
-    /// array is a local of the block the closure is made in, which a view never outlives.
+    /// its value that function with the address of an array of its captures' addresses.
+    ///
+    /// The value may outlive the block it is made in, as an `if`'s does its arm, and be called
+    /// as long as what it captured lives. So the array is the function's, not a C local of that
+    /// block, whose storage GCC gives to others once it ends (T-1214). Two values one closure
+    /// makes in a loop share it, and hold the same: what differs between passes is a local of
+    /// the pass, which no closure over it outlives (`dz_flow`'s `captures_of`).
     pub(super) fn closure(&mut self, index: usize, env: &[ExprId]) -> Expr {
         let parent: &'g Body = self.body;
         let body = &parent.closures[index];
@@ -14,6 +19,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let env = if env.is_empty() {
             Expr::raw("NULL")
         } else {
+            let inner = self.out.len() > 1;
             let mut vals = Vec::new();
             for &e in env {
                 let c = self.g.c_ty(self.ty(e));
@@ -27,13 +33,30 @@ impl<'g, 'a> Lower<'g, 'a> {
                     // A view C holds by value, `&str` or a slice, is no address: the array
                     // holds the address of a copy, a local beside it (T-0450).
                     let held = self.fresh("dz_held");
-                    self.push(Stmt::Decl { ty: c, name: held.clone(), init: Some(v) });
+                    if inner {
+                        self.envs.push(Stmt::Decl { ty: c, name: held.clone(), init: None });
+                        let place = Expr::raw(held.clone());
+                        self.push(Stmt::Assign { place, op: "=", value: v });
+                    } else {
+                        self.push(Stmt::Decl { ty: c, name: held.clone(), init: Some(v) });
+                    }
                     vals.push(Expr::cast("void*", Expr::raw(format!("&{held}"))));
                 }
             }
             let n = self.fresh("dz_env");
-            let array = Expr::Compound(format!("void*[{}]", vals.len()), vals);
-            self.push(Stmt::Decl { ty: "void**".to_owned(), name: n.clone(), init: Some(array) });
+            let array = |vals: Vec<Expr>| {
+                let array = Expr::Compound(format!("void*[{}]", vals.len()), vals);
+                Stmt::Decl { ty: "void**".to_owned(), name: n.clone(), init: Some(array) }
+            };
+            if inner {
+                self.envs.push(array(vec![Expr::raw("NULL"); vals.len()]));
+                for (i, value) in vals.into_iter().enumerate() {
+                    let place = Expr::raw(format!("{n}[{i}]"));
+                    self.push(Stmt::Assign { place, op: "=", value });
+                }
+            } else {
+                self.push(array(vals));
+            }
             Expr::raw(n)
         };
         Expr::Compound("dz_view_fn".into(), vec![code, env])

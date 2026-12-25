@@ -48,6 +48,11 @@ pub fn with_held<'a>(
             {
                 root(id)
             }
+            // The captures of a closure, where one is a view, which the closure is in what it
+            // views through and not in the local (T-1214).
+            ExprKind::Closure { ref env, .. } if env.iter().any(|c| captures_view(body, *c)) => {
+                Some(id)
+            }
             _ => None,
         };
         // A constant is held where it is named, whatever views it.
@@ -86,6 +91,15 @@ pub fn with_held<'a>(
         body.made.push((value, id));
     }
     Cow::Owned(body)
+}
+
+/// Whether the capture `e`, the reference a closure keeps, is of a view, or of a place reached
+/// through one: `self.x`, or what a closure around it captured.
+pub(super) fn captures_view(body: &Body, e: ExprId) -> bool {
+    let ExprKind::Ref { place, .. } = body.expr(e).kind else { return true };
+    let ExprKind::Local(local) = body.expr(place).kind else { return true };
+    // `self` is typed as the value and is always lent (spec §7.3).
+    body.local(local).name == "self" || super::points(body.ty(place))
 }
 
 /// The values `body` calls a method on, takes a part of, binds a part of by reference,
