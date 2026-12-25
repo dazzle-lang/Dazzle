@@ -275,16 +275,28 @@ impl Analysis<'_> {
                 };
                 self.lent_apart(&signature, recv.as_ref(), recv_at, args, &values, &handles, span);
             }
-            if let Callee::Method { owner, .. } = callee {
+            if let Callee::Method { owner, recv: indexed, .. } = callee {
                 let index = self.table.prelude_trait_named("Index") == Some(*owner)
                     || self.table.prelude_trait_named("IndexMut") == Some(*owner);
-                if index {
+                // A program's own `Index` hands back what its body says, at any index: the
+                // result is where its signature puts it, `s.items[*]`, and no two indices are
+                // apart (spec §6.7, D-0272, T-1233). Only `std`'s are known to give the
+                // element they are asked for.
+                let (own, given) = match self.body.ty(*indexed).peeled_refs() {
+                    Ty::Named { sym, .. } => {
+                        let std = self.res.symbol(*sym).module == self.res.prelude;
+                        (!std, std)
+                    }
+                    _ => (false, false),
+                };
+                if index && !own {
                     if let Some(recv) = &recv {
                         let parents =
                             if recv.places.is_empty() { &recv.views } else { &recv.places };
                         // `xs[1]` on a `List` is this call; its argument may say which element.
                         let element = args
                             .first()
+                            .filter(|_| given)
                             .and_then(|a| self.index_key(*a))
                             .map_or(Step::Elements, Step::Element);
                         let mut elements = Vec::new();

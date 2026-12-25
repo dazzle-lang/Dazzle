@@ -273,7 +273,9 @@ any path since the view was made has been applied to them:
   64 places, is marked incomplete, and incomplete safe code is refused (`DZ0436`) rather
   than accepted. A `for`'s own iterator is read again at the head of each pass, so a body
   that kills what it iterates is caught on the next pass.
-- **Indices are told apart only when they provably differ.** Two literals that differ, or
+- **Indices are told apart only when they provably differ**, and only of an array or a container of
+  `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
+  gives is where its signature says (D-0272). Two literals that differ, or
   one non-`mut` local plus two different constants. Such a local keeps its value until its
   binding runs again, at which point every index naming it is forgotten (T-0168).
   Arithmetic wraps (§5.1), so an offset is used only below half the index type's range,

@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A program's own `Index` is a function (T-1233, D-0272; 2026-12-25)
+
+`xs[i]` was given the place `xs[i]` for any `xs`, true of a container whose elements are its own. Of a program's type the
+place is what `index`'s signature says, `r.items[*]`, and a kill of `r.items` never reached a view under `r[0]`. It was there
+from the start.
+
 ## `self` is a parameter and not an argument (T-1227; 2026-12-25)
 
 `births.rs` paired a call's arguments with the body's parameters from the first, and a method's first is `self`: each argument's

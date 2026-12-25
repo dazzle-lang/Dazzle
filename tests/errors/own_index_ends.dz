@@ -1,0 +1,63 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// What a program's own `Index` hands back is where its signature says, whatever the index: it ends
+// with the list it is in, and two indices are not known apart, since `index` may give one element
+// for both (spec §6.7, D-0272, T-1233).
+struct Rows {
+    pub items: List<List<i32>>
+}
+
+impl Index<usize> for Rows {
+    type Output = List<i32>
+
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &List<i32> in self.items@items {
+        return &items[i]
+    }
+}
+
+impl IndexMut<usize> for Rows {
+    type Output = List<i32>
+
+    fn index_mut(
+        &mut self,
+        i: usize,
+        loc: SourceLocation = #location
+    ) -> &mut List<i32> in self.items@items {
+        return &mut items[i % 2]
+    }
+}
+
+fn rows() -> Rows {
+    let mut r = Rows{}
+    r.items.push(List<i32>())
+    r.items.push(List<i32>())
+    r.items[0].push(1)
+    return r
+}
+
+fn main() {
+    let mut r = rows()
+    let a = &r[0][0]
+    r.items.clear()
+    println!("{}", a)
+
+    r = rows()
+    let b = &r[0][0]
+    r.items[0].clear()
+    println!("{}", b)
+
+    r = rows()
+    let c = &r[0][0]
+    r[2] = List<i32>()
+    println!("{}", c)
+
+    r = rows()
+    let d = &r[0][0]
+    r[2].push(4)
+    println!("{}", d)
+
+    r = rows()
+    let e = &r[0]
+    r.items = List<List<i32>>()
+    println!("{}", e.len())
+}
