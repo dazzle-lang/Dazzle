@@ -1356,6 +1356,54 @@ class Gen:
             lambda: [f"let {w} = Slot{{ at: {view}[{at}..] }}", f"see(&{w}.at[0])"],
         ])()
 
+    def kept(self):
+        """A reference kept in something, and read by one of several ways after what it refers to may have
+        been freed, by its own name, through a list of `&mut` or in the same expression (T-1343)."""
+        r = self.r
+        xs, ys, h, o, x = (self.fresh(n) for n in "xyhox")
+        i, j = r.randrange(3), r.randrange(3)
+        of = f"&{xs}[{i}]"
+        other = f"&{r.choice([xs, ys])}[{j}]"
+        make, one, uses, beside = r.choice([
+            ([f"let {h} = [{of}, {other}]"], f"{h}[0]", [f"first_of({h})"], "grown_beside_two"),
+            ([f"let {h} = ({of}, {j})"], f"{h}.0", [f"see(same_view({h}).0)"], "grown_beside_pair"),
+            ([f"let mut {h} = List<&Loud>()", f"{h}.push({of})", f"{h}.push({other})"], f"{h}[0]",
+             [f"see({h}[{h}.len() - 1])"], None),
+            ([f"let {h}: (&Loud)? = {of}"], None, [f"maybe_of({h})"], "grown_beside_maybe"),
+            ([f"let {h} = Kept{{ at: {of} }}"], f"{h}.at", [f"{h}.seen()", f"see({h}.it())"], None),
+            ([f"let {h} = [Kept{{ at: {of} }}, Kept{{ at: {other} }}]"], f"{h}[0].at",
+             [f"{h}[0].seen()", f"see({h}[0].it())"], None),
+            ([f"let {h} = (Kept{{ at: {of} }}, {j})"], f"{h}.0.at", [f"{h}.0.seen()"], None),
+            ([f"let mut {h} = List<Kept>()", f"{h}.push(Kept{{ at: {of} }})"], f"{h}[0].at",
+             [f"{h}[0].seen()"], None),
+        ])
+        head = [f"let mut {xs} = some_list(3)", f"let mut {ys} = some_list(3)"]
+        ends = [f"{xs}.push(mk())", f"{xs}.clear()", f"{xs} = some_list(1)", f"grown(&mut {xs}, 0)",
+                f"{ys}.push(mk())", f"{xs}[{j}] = mk()"]
+        if r.random() < 0.5:
+            # The list is reached through references kept in another.
+            head += r.choice([[f"let mut {o} = List<&mut List<Loud>>()", f"{o}.push(&mut {xs})"],
+                              [f"let {o} = [&mut {xs}]"]])
+            w = self.fresh("w")
+            ends += [f"{o}[0].push(mk())", f"{o}[0].clear()", f"{o}[0] = some_list(1)",
+                     f"grown({o}[0], 0)", f"for {w} in {o} {{\n    {w}.push(mk())\n    {w}.push(mk())\n}}"]
+        out = head + make
+        if one and r.random() < 0.5:
+            out.append(f"let {x} = {one}")
+            uses = [f"see({x})"]
+        elif one:
+            uses.append(f"see({one})")
+        use, end = r.choice(uses), r.choice(ends)
+        if beside and r.random() < 0.2:
+            return out + [f"{beside}(&mut {r.choice([xs, ys])}, {h})"]
+        if r.random() < 0.2:
+            return out + [f"tap({use} + (grown(&mut {xs}, 0) as i32) + {use})"]
+        if r.random() < 0.2:
+            return out + ["for _ in 0..2 {", f"    {use}", *("    " + l for l in end.split("\n")), "}"]
+        # Often with the end after the use, which is right: such a program must run.
+        both = [end, use] if r.random() < 0.35 else [use, end]
+        return out + both
+
     def moved_about(self):
         """A view into one element, kept while the elements change places and one is replaced (T-1138)."""
         r = self.r
@@ -1406,6 +1454,7 @@ class Gen:
             (1, self.stored),
             (0.5, self.moved_about),
             (1.5, self.one_expression),
+            (1, self.kept),
             (1, self.apart),
             (1, self.set_call),
             (1, lambda: ["{"] + self.body(self.few()) + ["}"]),
@@ -1434,6 +1483,50 @@ def functions(seed, cases, size):
 
 LISTS = """view struct Slot {
     pub at: &[]Loud
+}
+
+view struct Kept {
+    pub at: &Loud
+
+    pub fn seen(&self) -> i32 {
+        return see(self.at)
+    }
+
+    pub fn it(&self) -> &Loud in self.at {
+        return self.at
+    }
+}
+
+fn first_of(h: [2]&Loud) -> i32 {
+    return see(h[0])
+}
+
+fn maybe_of(h: (&Loud)?) -> i32 {
+    if let x = h {
+        return see(x)
+    }
+    return 0
+}
+
+fn same_view<view T>(v: T) -> T in v {
+    return v
+}
+
+/// What is kept in `h` must not be of `xs`, which only the caller can see.
+fn grown_beside_pair(xs: &mut List<Loud>, h: (&Loud, i32)) -> i32 kills xs {
+    xs.push(mk())
+    xs.reserve(100)
+    return see(h.0)
+}
+
+fn grown_beside_two(xs: &mut List<Loud>, h: [2]&Loud) -> i32 kills xs {
+    xs.clear()
+    return see(h[1])
+}
+
+fn grown_beside_maybe(xs: &mut List<Loud>, h: (&Loud)?) -> i32 kills xs {
+    xs = some_list(1)
+    return maybe_of(h)
 }
 
 fn put_view(to: &mut &[]Loud, v: &[]Loud) sends v to to {
