@@ -6,6 +6,16 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Every place a body starts from is walked (T-1221; 2026-12-25)
+
+A constructor's `: Base(l)` and a parameter's default are expressions of the function's body that its
+block does not reach, and the moves, the drop flags, the ties, `#[no_heap]` and placement all began at
+the block. So the base kept `l` and the constructor dropped it, and a default's block was checked for
+nothing. `Body::roots` lists where a walk starts, by a pattern that names every field of `Body`, and
+`every_root_of_a_body_is_checked` puts the same mistakes in each. A default is checked as a field's is,
+through `lift::default_values`, which makes a body of it. What a base's arguments make cannot go in the
+body's own region, which opens after them: it goes where the value being built does, or on the heap.
+
 ## A call inside a literal is seen by what orders a call's arguments (T-1220; 2026-12-24)
 
 C runs a call's arguments in any order, so `args_as_listed` puts one in a local when a later one has

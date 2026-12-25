@@ -25,6 +25,7 @@ impl<'a> Cx<'a> {
             match self.up.get(&e)? {
                 Up::Expr(p) => e = *p,
                 Up::Stmt(s) => return Some(*s),
+                Up::BaseInit => return None,
             }
         }
     }
@@ -502,6 +503,9 @@ impl<'a> Cx<'a> {
             }
         }
         match *up {
+            // Moved into the fields the base declares, of the value this body returns.
+            Up::BaseInit if self.returns_result && !copy => Escape::Returned,
+            Up::BaseInit => leaves("kept by the base".to_owned(), span(e)),
             Up::Stmt(s) => {
                 let stmt = self.body.stmt(s);
                 match &stmt.kind {

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use dz_diag::codes::UNUSED_VARIABLE;
 use dz_diag::Diagnostics;
+use dz_hir as hir;
 use dz_project::ModuleId;
 use dz_span::SourceMap;
 
@@ -249,4 +250,91 @@ fn a_missing_clause_is_labelled_where_its_path_is_killed() {
         "the label is not under the assignment:\n{}",
         outcome.rendered
     );
+}
+
+/// A program whose `host` runs `block`, an `i32`, from `root`. `None` for a root that can hold
+/// no such block.
+fn hosted_in(root: hir::BodyRoot, block: &str) -> Option<String> {
+    let host = match root {
+        hir::BodyRoot::Root(_) => format!("fn host() -> i32 {{ return {block} }}"),
+        hir::BodyRoot::BaseInit(_) => format!(
+            "struct Base {{\n    pub n: i32\n    pub Base(m: i32) {{ n = m }}\n}}\n\
+             struct Derived : Base {{\n    pub Derived() : Base({block}) {{}}\n}}\n\
+             fn host() -> i32 {{ return Derived().n }}"
+        ),
+        hir::BodyRoot::ParamDefault(..) => format!(
+            "fn taking(n: i32 = {block}) -> i32 {{ return n }}\n\
+             fn host() -> i32 {{ return taking() }}"
+        ),
+        hir::BodyRoot::Closure(_) => format!(
+            "fn host() -> i32 {{\n    let f = fn() -> i32 {{ return {block} }}\n    return f()\n}}"
+        ),
+        // Built from constants alone, so it moves, kills and allocates nothing.
+        hir::BodyRoot::Lifted(_) => return None,
+    };
+    Some(format!(
+        "fn made() -> String {{ return String(\"text too long to be kept in place\") }}\n{host}\n\
+         #[no_heap]\nfn quiet() -> i32 {{ return host() }}\n\
+         fn main() {{ println!(\"{{}}\", host() + quiet()) }}\n"
+    ))
+}
+
+/// Every place a body starts from is held to every rule: one mistake of each kind is found in
+/// each, once, and a block with none is not refused. The moves of a base's arguments and all
+/// that a parameter's default does were followed by nothing (T-1221), as each walk began at the
+/// body's block alone. A new kind of root does not compile until it is said here how a program
+/// reaches it.
+#[test]
+fn every_root_of_a_body_is_checked() {
+    use hir::BodyRoot;
+    let roots = [
+        BodyRoot::Root(hir::BlockId(0)),
+        BodyRoot::BaseInit(hir::ExprId(0)),
+        BodyRoot::ParamDefault(0, hir::ExprId(0)),
+        BodyRoot::Closure(0),
+        BodyRoot::Lifted(0),
+    ];
+    // The rule, the walk that has it, and a block that breaks it.
+    let mistakes = [
+        ("DZ0401", "{ let a = made(); let b = a; let c = a; b.byte_len() as i32 + c.byte_len() as i32 }"),
+        ("DZ0402", "{ let a = [made(), made()]; let b = &a; let c = b[0]; c.byte_len() as i32 }"),
+        ("DZ0413", "{ let mut a = List<String>(); a.push(made()); let b = a[0].as_str(); a.clear(); b.byte_len as i32 }"),
+        ("DZ0406", "{ let a = 4; 5 }"),
+        ("DZ0437", "{ let a = Rc<i32>(5); if a.is_null() { 1 } else { 2 } }"),
+        ("", "{ let a = made(); let b = a; let mut c = List<String>(); c.push(b); let d = c[0].as_str(); d.byte_len as i32 }"),
+    ];
+    let check = |hir: &hir::Hir, table: &_, res: &_, map: &_| {
+        let mut diags = dz_flow::check(hir, table, res, map);
+        let placed = dz_flow::placement::place(hir, table, res);
+        diags.extend(dz_flow::no_heap::check(hir, table, res, &placed, true));
+        diags
+    };
+    let mut wrong = String::new();
+    for root in roots {
+        for (code, block) in mistakes {
+            let Some(source) = hosted_in(root, block) else { continue };
+            let dir = std::env::temp_dir().join(format!("dz_flow_roots_{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+            std::fs::write(
+                dir.join("dazzle.toml"),
+                "[module]\nname = \"flow\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+            )
+            .unwrap();
+            std::fs::write(dir.join("src/main.dz"), &source).unwrap();
+            let got = analyse_with(&dir, check);
+            let _ = std::fs::remove_dir_all(&dir);
+            // What allocates is told of apart from the rest: a function value may do anything,
+            // and a default is given no place to build in, so there `made()` does.
+            let mut codes = got.codes.clone();
+            if code != "DZ0437" {
+                codes.retain(|c| *c != "DZ0437");
+            }
+            let want: &[&str] = if code.is_empty() { &[] } else { &[code] };
+            if codes != want {
+                wrong += &format!("{root:?}: wanted {want:?}, got {codes:?}\n{}\n", got.rendered);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
 }

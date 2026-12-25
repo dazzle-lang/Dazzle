@@ -2318,6 +2318,8 @@ enum Kind {
 enum Up {
     Expr(ExprId),
     Stmt(StmtId),
+    /// A constructor's `: Base(…)`, whose value becomes the fields it inherits.
+    BaseInit,
 }
 
 /// One of a body's ids, which number its expressions, statements and blocks from zero.
@@ -2494,7 +2496,19 @@ impl<'a> Cx<'a> {
                 cx.uses.entry(l).or_default().push(ExprId(i as u32));
             }
         }
-        cx.walk_block(body.root, Kind::Root, None, None);
+        for root in body.roots() {
+            match root {
+                hir::BodyRoot::Root(b) => cx.walk_block(b, Kind::Root, None, None),
+                // Run before the block's region is opened, so what it makes goes where the
+                // value being built does or to the heap ([`Self::propose`]).
+                hir::BodyRoot::BaseInit(e) => cx.walk_expr(e, Up::BaseInit, body.root),
+                // Emitted as a function of its own, which is told no place to build in: what
+                // it makes keeps the heap, as what the walk has no entry for does.
+                hir::BodyRoot::ParamDefault(..) => {}
+                // Bodies of their own.
+                hir::BodyRoot::Closure(_) | hir::BodyRoot::Lifted(_) => {}
+            }
+        }
         cx
     }
 

@@ -275,6 +275,8 @@ impl Analysis<'_> {
         let block = regions.sites[site].1;
         let span = self.body.expr(call).span;
         match regions.active.get(&block).copied() {
+            // A result's placement is there before the body's block is, for `: Base(…)`.
+            None if regions.results[site] => {}
             None => self.refuse(&[site], Refusal::Unfollowed("outside its region's block"), span),
             Some(frame) => {
                 if self.loops.last().is_some_and(|l| frame < l.scope_depth)
@@ -291,6 +293,20 @@ impl Analysis<'_> {
         }
         value.owned.push(site);
         value
+    }
+
+    /// `: Base(…)`: its value becomes the fields `self` inherits, so what it is built in
+    /// is what `self` holds from then on, as [`Self::region_assign`] says of a field a
+    /// constructor builds. Only the result's placement lives where `self` does.
+    pub(super) fn base_init(&mut self, init: ExprId) {
+        let value = self.expr(init);
+        let Some(regions) = &self.regions else { return };
+        let (kept, lost): (Vec<usize>, Vec<usize>) =
+            value.all_owned().into_iter().partition(|s| regions.results[*s]);
+        self.lost(&lost, "kept by the base", self.body.expr(init).span);
+        if let Some(me) = self.self_local().filter(|_| !kept.is_empty()) {
+            self.state.entry(me).or_default().owned.extend(kept);
+        }
     }
 
     /// `target = value`: a region may go only into a place rooted at a local declared

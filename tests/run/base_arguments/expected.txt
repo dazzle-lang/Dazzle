@@ -1,0 +1,51 @@
+whole
+  make 1
+  body
+  drop 1 the text of number 1, too long to be kept in place
+either
+  make 1
+  make 2
+  body
+  drop 2 the text of number 2, too long to be kept in place
+  drop 1 the text of number 1, too long to be kept in place
+  make 3
+  make 4
+  body
+  drop 3 the text of number 3, too long to be kept in place
+  drop 4 the text of number 4, too long to be kept in place
+or made
+  make 1
+  body
+  drop 1 the text of number 1, too long to be kept in place
+  make 9
+  body
+  drop 9 the text of number 9, too long to be kept in place
+parts
+  make 1
+  make 2
+  body
+  drop 1 the text of number 1, too long to be kept in place
+  drop 2 the text of number 2, too long to be kept in place
+one part
+  make 1
+  make 2
+  body
+  drop 1 the text of number 1, too long to be kept in place
+  drop 2 the text of number 2, too long to be kept in place
+deep
+  make 1
+  make 2
+  body
+  drop 2 the text of number 2, too long to be kept in place
+  drop 1 the text of number 1, too long to be kept in place
+the text of number 1, too long to be kept in place
+the text of number 1, too long to be kept in place
+the text of number 2, too long to be kept in place
+defaults
+1 the text of number 5, too long to be kept in place
+2 the text of number 6, too long to be kept in place
+  make 7
+  drop 7 the text of number 7, too long to be kept in place
+  make 8
+  drop 8 the text of number 8, too long to be kept in place
+50 100

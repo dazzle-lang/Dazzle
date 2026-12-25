@@ -1,0 +1,25 @@
+// expect: DZ0437
+//
+// The arguments a constructor gives its base's run in it, so what they allocate is its own
+// (spec §7.3, §14.6, T-1221).
+struct Base {
+    pub n: i32
+
+    pub Base(s: String) {
+        n = s.byte_len() as i32
+    }
+}
+
+struct Derived : Base {
+    pub Derived(n: i32) : Base(format!("text numbered {}, too long to be kept in place", n)) {}
+}
+
+#[no_heap]
+fn quiet() -> i32 {
+    let d = Derived(4)
+    return d.n
+}
+
+fn main() {
+    println!("{}", quiet())
+}

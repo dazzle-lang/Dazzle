@@ -305,7 +305,70 @@ pub struct ArgLabel {
     pub span: Span,
 }
 
+/// One place a walk of a [`Body`] starts from: what is reached from none of the others.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum BodyRoot {
+    /// The function's own block.
+    Root(BlockId),
+    /// A constructor's `: Base(…)`, which runs before the block and shares its parameters.
+    BaseInit(ExprId),
+    /// A parameter's default, by its slot: run by a caller, with none of the body's locals.
+    ParamDefault(usize, ExprId),
+    /// A closure's body, by its index, with locals of its own.
+    Closure(usize),
+    /// A value lifted out of a constant or a default, by its index: a body of the program's
+    /// own once it is in [`Hir`].
+    Lifted(usize),
+}
+
 impl Body {
+    /// Every place a walk of this body has to start from. A walk that takes the block alone
+    /// is blind to what the rest does, which was three holes at once (T-1221), so one either
+    /// goes over this or says why a kind is not its concern, and `dz_flow`'s
+    /// `every_root_of_a_body_is_checked` holds each to it. The pattern names every field, so
+    /// one more is asked about here.
+    pub fn roots(&self) -> Vec<BodyRoot> {
+        let Body {
+            root,
+            base_init,
+            param_defaults,
+            closures,
+            lifted,
+            // Not roots: the arenas, what is said of them, and the signature.
+            owner: _,
+            file: _,
+            span: _,
+            params: _,
+            ret: _,
+            fallible: _,
+            locals: _,
+            exprs: _,
+            stmts: _,
+            blocks: _,
+            unsafe_blocks: _,
+            clones: _,
+            method_keys: _,
+            arg_orders: _,
+            labels: _,
+            held: _,
+            made: _,
+            pack_param: _,
+            captures: _,
+            closure_kills: _,
+            main_thread_need: _,
+            copies: _,
+        } = self;
+        let defaults = param_defaults.iter().enumerate();
+        base_init
+            .iter()
+            .map(|e| BodyRoot::BaseInit(*e))
+            .chain([BodyRoot::Root(*root)])
+            .chain(defaults.filter_map(|(i, d)| Some(BodyRoot::ParamDefault(i, (*d)?))))
+            .chain((0..closures.len()).map(BodyRoot::Closure))
+            .chain((0..lifted.len()).map(BodyRoot::Lifted))
+            .collect()
+    }
+
     /// The order the arguments of the call `e` run in, when it is not the order they are
     /// passed in ([`Body::arg_orders`]).
     pub fn arg_order(&self, e: ExprId) -> Option<&[u32]> {

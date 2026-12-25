@@ -1558,7 +1558,7 @@ fn analyse_assuming(
         cx.incomplete(body.span, "this body has no callable signature");
     }
     if let Some(init) = body.base_init {
-        cx.expr(init);
+        cx.base_init(init);
     }
     // Not where memory is placed, which reads the block the value is in.
     let handed_back =

@@ -70,6 +70,7 @@ impl<'a> Cx<'a> {
         loop {
             match self.up.get(&at)? {
                 Up::Expr(parent) => at = *parent,
+                Up::BaseInit => return None,
                 Up::Stmt(s) => {
                     return matches!(self.body.stmt(*s).kind, hir::StmtKind::Parallel { .. })
                         .then_some(at);
@@ -142,7 +143,30 @@ impl<'a> Cx<'a> {
         }
     }
 
-    fn walk_expr(&mut self, e: ExprId, up: Up, b: BlockId) {
+    /// Whether `e` is in `: Base(…)`, in a block of it or not.
+    fn in_base_init(&self, mut e: ExprId) -> bool {
+        loop {
+            let block = match self.up.get(&e) {
+                Some(Up::BaseInit) => return true,
+                Some(Up::Expr(p)) => {
+                    e = *p;
+                    continue;
+                }
+                Some(Up::Stmt(s)) => self.stmt_block.get(s),
+                None => None,
+            };
+            let mut at = block.and_then(|b| self.blocks.get(b));
+            e = loop {
+                match at {
+                    Some((_, _, Some(by))) => break *by,
+                    Some((_, Some(parent), None)) => at = self.blocks.get(parent),
+                    _ => return false,
+                }
+            };
+        }
+    }
+
+    pub(super) fn walk_expr(&mut self, e: ExprId, up: Up, b: BlockId) {
         self.up.insert(e, up);
         self.expr_block.insert(e, b);
         let here = Up::Expr(e);
@@ -273,7 +297,13 @@ impl<'a> Cx<'a> {
     /// thread that started the loop or of an outer pass's worker, in the function's result
     /// or in a container's home, keeps the heap.
     pub(super) fn propose(&self, e: ExprId, c: &Callable, proposer: Proposer) -> Proposal {
-        let proposal = self.propose_anywhere(e, c, proposer);
+        let proposal = match self.propose_anywhere(e, c, proposer) {
+            // `: Base(…)` runs before the body's block, and so before its region.
+            Ok(Target::Block(b)) if b == self.body.root && self.in_base_init(e) => {
+                Err(("given to the base's constructor, before the body".to_owned(), None))
+            }
+            other => other,
+        };
         let Some(&block) = self.expr_block.get(&e) else { return proposal };
         let Some((pass, at)) = self.pass_block(block) else { return proposal };
         match proposal {
@@ -470,7 +500,7 @@ impl<'a> Cx<'a> {
                 }
                 _ => false,
             },
-            None => false,
+            Some(Up::BaseInit) | None => false,
         }
     }
 

@@ -33,8 +33,15 @@ use crate::TypeTable;
 /// Write a `Move` around every by-value read of an owned place whose type is not plain.
 pub(crate) fn insert(body: &mut hir::Body, table: &TypeTable) {
     let mut w = Walk { body, table, wrap: Vec::new() };
-    let root = w.body.root;
-    w.block(root);
+    for root in w.body.roots() {
+        match root {
+            hir::BodyRoot::Root(b) => w.block(b),
+            // Its value becomes the inherited fields, and a default's is the argument.
+            hir::BodyRoot::BaseInit(e) | hir::BodyRoot::ParamDefault(_, e) => w.value(e),
+            // A body of its own, whose moves were written as it was made.
+            hir::BodyRoot::Closure(_) | hir::BodyRoot::Lifted(_) => {}
+        }
+    }
     // Wrapped last, so the walk above reads the tree as it was built.
     for e in std::mem::take(&mut w.wrap) {
         let node = w.body.exprs[e.index()].clone();

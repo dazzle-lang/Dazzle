@@ -235,6 +235,29 @@ fn check_body(
     writes: &std::rc::Rc<rc_writes::RcWrites>,
     diags: &mut Diagnostics,
 ) {
+    check_own(hir, body, table, res, map, writes, diags);
+    // A parameter's default is run by a caller, before the function and with none of its
+    // locals, so it is checked as a field's default is: a body that hands its value back.
+    for value in dz_check::lift::default_values(body, table) {
+        check_own(hir, &value, table, res, map, writes, diags);
+    }
+    // A closure's body is checked as a function's, its captures its first parameters
+    // (spec §7.8).
+    for c in &body.closures {
+        check_body(hir, c, table, res, map, writes, diags);
+    }
+}
+
+/// [`check_body`] of what `body`'s own block and its `: Base(…)` do.
+fn check_own(
+    hir: &Hir,
+    body: &hir::Body,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    writes: &std::rc::Rc<rc_writes::RcWrites>,
+    diags: &mut Diagnostics,
+) {
     let mut cx = Flow {
         body,
         table,
@@ -263,19 +286,9 @@ fn check_body(
     ties::report(hir, &walked, table, res, map, &analysis, diags);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
     report_dying_views(body, &analysis.dying_views, diags);
-    for value in dz_check::lift::default_values(body, table) {
-        let walked = ties::with_held(&value, hir, table, map);
-        let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
-        report_dying_views(&value, &analysis.dying_views, diags);
-    }
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);
-    // A closure's body is checked as a function's, its captures its first parameters
-    // (spec §7.8).
-    for c in &body.closures {
-        check_body(hir, c, table, res, map, writes, diags);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +426,10 @@ impl<'a> Flow<'a> {
     }
 
     fn body(&mut self) {
+        // `: Base(…)` runs first, and what it takes is gone in the block (spec §7.3).
+        if let Some(init) = self.body.base_init {
+            self.value(init);
+        }
         let diverges = self.block(self.body.root);
         // Spec §7.2: a function that promises a value has to produce one on every path.
         // A fallible signature is included — `!-> void` still has to say it succeeded,

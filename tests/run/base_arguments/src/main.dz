@@ -1,0 +1,219 @@
+// What a constructor gives its base's, `B(…) : A(…)`, and what a parameter's default makes, are
+// moved, dropped and placed as a body's own values are (spec §6.4, §7.2, §7.3, T-1221). Each
+// `Loud` says when it is made and when it is dropped, so one dropped twice or never shows.
+struct Loud {
+    pub id:   i32
+    pub text: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if id != 0 {
+            println!("  drop {} {}", id, text)
+        }
+    }
+}
+
+fn loud(id: i32) -> Loud {
+    println!("  make {}", id)
+    return Loud{ id: id, text: long(id) }
+}
+
+fn long(id: i32) -> String {
+    return format!("the text of number {}, too long to be kept in place", id)
+}
+
+/// Fills the memory given back, so that what still reads it prints something else.
+fn stomp() {
+    let mut l = List<String>()
+    for i in 0..60 {
+        l.push(format!("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX{}", i))
+    }
+}
+
+struct Base {
+    pub kept: Loud
+
+    pub Base(l: Loud) {
+        kept = l
+    }
+}
+
+// A parameter moved whole into the base.
+struct Whole : Base {
+    pub Whole(l: Loud) : Base(l) {
+        println!("  body")
+    }
+}
+
+// One of two parameters, chosen as it runs, the other dropped with the parameters.
+struct Either : Base {
+    pub Either(a: Loud, b: Loud, first: bool) : Base(if first {
+    a
+} else {
+    b
+}) {
+        println!("  body")
+    }
+}
+
+// A parameter's value, or one made for want of it.
+struct OrMade : Base {
+    pub OrMade(l: Loud?) : Base(l or loud(9)) {
+        println!("  body")
+    }
+}
+
+struct Pair {
+    pub a: Loud
+    pub b: Loud
+}
+
+// A part to the base, the other to a field.
+struct Parts : Base {
+    pub other: Loud
+
+    pub Parts(p: Pair) : Base(p.b) {
+        other = p.a
+        println!("  body")
+    }
+}
+
+// A part to the base, the rest dropped with the parameter.
+struct OnePart : Base {
+    pub OnePart(p: Pair) : Base(p.b) {
+        println!("  body")
+    }
+}
+
+// Two levels, each giving on what it was given.
+struct Deep : Whole {
+    pub also: Loud
+
+    pub Deep(l: Loud, m: Loud) : Whole(l) {
+        also = m
+    }
+}
+
+fn droppings() {
+    println!("whole")
+    let _ = Whole(loud(1))
+    println!("either")
+    let _ = Either(loud(1), loud(2), true)
+    let _ = Either(loud(3), loud(4), false)
+    println!("or made")
+    let _ = OrMade(loud(1))
+    let _ = OrMade(none)
+    println!("parts")
+    let _ = Parts(Pair{ a: loud(1), b: loud(2) })
+    println!("one part")
+    let _ = OnePart(Pair{ a: loud(1), b: loud(2) })
+    println!("deep")
+    let _ = Deep(loud(1), loud(2))
+}
+
+struct Named {
+    pub name: String
+
+    pub Named(n: String) {
+        name = n
+    }
+}
+
+// The base's string is made here, and is the value's: not a buffer of the constructor's own.
+struct Made : Named {
+    pub Made(id: i32) : Named(long(id)) {}
+}
+
+struct Text : Named {
+    pub Text(
+        id: i32
+    ) : Named({
+    let mut l = List<String>()
+    for i in 0..id {
+        l.push(long(i))
+    }
+    l.swap_remove_at(1)
+}) {}
+}
+
+struct Generic<T> {
+    pub v: T
+
+    pub Generic(n: T) {
+        v = n
+    }
+}
+
+struct Two<T> : Generic<T> {
+    pub w: List<T>
+
+    pub Two(n: T, m: T) : Generic(n) {
+        w = List<T>()
+        w.push(m)
+    }
+}
+
+fn placed() {
+    let mut names = List<String>()
+    {
+        let mut m = Made(1)
+        names.push(take(&mut m.name))
+        let mut t = Text(4)
+        names.push(take(&mut t.name))
+        let two = Two<String>(long(2), long(3))
+        names.push(two.v)
+    }
+    stomp()
+    for &n in names {
+        println!("{}", n)
+    }
+}
+
+fn wide(id: i32, name: String = {
+    let a = long(5)
+    let b = a
+    b
+}) -> String {
+    return format!("{} {}", id, name)
+}
+
+struct Counted {
+    pub size: usize
+
+    // What the block made is dropped as it ends, once.
+    pub Counted(n: usize = {
+    let l = loud(7)
+    l.text.byte_len()
+}) {
+        size = n
+    }
+
+    pub fn more(
+        &self,
+        by: usize = {
+    let l = loud(8)
+    let m = l
+    m.text.byte_len()
+}
+    ) -> usize {
+        return size + by
+    }
+}
+
+fn defaults() {
+    println!("defaults")
+    let a = wide(1)
+    let b = wide(2, long(6))
+    stomp()
+    println!("{}", a)
+    println!("{}", b)
+    let c = Counted()
+    println!("{} {}", c.size, c.more())
+}
+
+fn main() {
+    droppings()
+    placed()
+    defaults()
+}

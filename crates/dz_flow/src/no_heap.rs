@@ -614,8 +614,21 @@ impl<'a> Cx<'a> {
             },
             by_value: Vec::new(),
         };
-        let mut r = reader();
-        r.bind(body.root);
+        // Bound throughout, the defaults' own locals too: [`Reader::drops`] asks of each.
+        let bound = || {
+            let mut r = reader();
+            for root in body.roots() {
+                match root {
+                    hir::BodyRoot::Root(b) => r.bind(b),
+                    hir::BodyRoot::BaseInit(e) | hir::BodyRoot::ParamDefault(_, e) => {
+                        r.bind_expr(e)
+                    }
+                    hir::BodyRoot::Closure(_) | hir::BodyRoot::Lifted(_) => {}
+                }
+            }
+            r
+        };
+        let mut r = bound();
         // The default of each field a constructor builds before its own statements.
         if let BodyOwner::Ctor { owner, .. } = &body.owner {
             let built = self.defaults(|d, b| d.at_ctor(*owner, b));
@@ -623,6 +636,9 @@ impl<'a> Cx<'a> {
             r.implicit(at, "the default of a field".to_owned(), built.bodies, Root::default());
             // Each is built where the value is, which its caller places.
             r.facts.edges.iter_mut().for_each(|e| e.in_result = true);
+        }
+        if let Some(init) = body.base_init {
+            r.expr(init);
         }
         r.block(body.root, false);
         r.copies();
@@ -634,7 +650,7 @@ impl<'a> Cx<'a> {
             if self.allocator.is_some_and(|a| body.ty(d).peeled().named() == Some(a)) {
                 continue;
             }
-            let mut read = reader();
+            let mut read = bound();
             read.by_value.push(d);
             read.expr(d);
             read.copies();

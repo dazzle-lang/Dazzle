@@ -1,0 +1,51 @@
+// expect: DZ0401, DZ0401, DZ0413
+//
+// What is moved into a base's constructor is gone from the body after it, and a parameter's default
+// is held to the same rules as a body: it was read by neither check (spec §6.4, §7.3, T-1221).
+struct Base {
+    pub text: String
+
+    pub Base(s: String) {
+        text = s
+    }
+}
+
+struct Twice : Base {
+    pub again: String
+
+    pub Twice(s: String) : Base(s) {
+        again = s
+    }
+}
+
+fn made() -> String {
+    return String("text too long to be kept in place")
+}
+
+fn moves_twice(
+    n: usize = {
+    let a = made()
+    let b = a
+    let c = a
+    b.byte_len() + c.byte_len()
+}
+) -> usize {
+    return n
+}
+
+fn views_what_is_gone(
+    n: usize = {
+    let mut l = List<String>()
+    l.push(made())
+    let v = l[0].as_str()
+    l.clear()
+    v.byte_len
+}
+) -> usize {
+    return n
+}
+
+fn main() {
+    let _ = Twice(made())
+    println!("{} {}", moves_twice(), views_what_is_gone())
+}
