@@ -230,7 +230,10 @@ pub struct List<view T> {
         self.show(m_len, m_len + n)
         // Moved, not copied: `other` forgets them, so their bytes may go (D-0105).
         if T::is_relocatable {
-            unsafe { memcpy(&mut m_data[m_len], &other.m_data[0], n * sizeof(T)) }
+            unsafe {
+                let to = m_data as ^mut u8
+                memcpy(&mut to[m_len * sizeof(T)], other.m_data, n * sizeof(T))
+            }
         } else {
             for i in 0..n {
                 unsafe { construct(m_data[m_len + i], move_out(other.m_data[i])) }
@@ -272,8 +275,13 @@ pub struct List<view T> {
         }
         if T::is_relocatable {
             // A value's bytes can move anywhere, so the whole tail goes in one overlapping
-            // copy, and the gap it leaves is raw (D-0105).
-            unsafe { memmove(&mut m_data[at + n], &m_data[at], (m_len - at) * sizeof(T)) }
+            // copy, and the gap it leaves is raw (D-0105). Counted in bytes: `&m_data[i]` in a
+            // list of references is the reference itself, not where the list keeps it (T-1234).
+            unsafe {
+                let all = m_data as ^mut u8
+                let (from, to) = (at * sizeof(T), (at + n) * sizeof(T))
+                memmove(&mut all[to], &all[from], (m_len - at) * sizeof(T))
+            }
             return
         }
         let mut j = m_len
@@ -290,7 +298,11 @@ pub struct List<view T> {
             return
         }
         if T::is_relocatable {
-            unsafe { memmove(&mut m_data[from - n], &m_data[from], (m_len - from) * sizeof(T)) }
+            unsafe {
+                let all = m_data as ^mut u8
+                let (tail, to) = (from * sizeof(T), (from - n) * sizeof(T))
+                memmove(&mut all[to], &all[tail], (m_len - from) * sizeof(T))
+            }
             return
         }
         for j in from..m_len {

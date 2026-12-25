@@ -212,11 +212,13 @@ pub struct Deque<view T> {
                     m_len
                 }
                 unsafe {
-                    memcpy(&mut fresh[0], &m_data[m_head], first * sizeof(T))
+                    let old = m_data as ^u8
+                    memcpy(fresh, &old[m_head * sizeof(T)], first * sizeof(T))
                 }
                 if m_len > first {
                     unsafe {
-                        memcpy(&mut fresh[first], &m_data[0], (m_len - first) * sizeof(T))
+                        let to = fresh as ^mut u8
+                        memcpy(&mut to[first * sizeof(T)], m_data, (m_len - first) * sizeof(T))
                     }
                 }
             }

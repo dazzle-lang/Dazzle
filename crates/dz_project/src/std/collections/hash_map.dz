@@ -443,12 +443,14 @@ pub struct HashMap<view K: Hash + Eq, view V> {
                 // Moved as bytes when they may be, with no reset of the old (D-0105).
                 unsafe {
                     if K::is_relocatable {
-                        memcpy(&mut m_keys[slot], &old_keys[i], sizeof(K))
+                        let (to, from) = (m_keys as ^mut u8, old_keys as ^u8)
+                        memcpy(&mut to[slot * sizeof(K)], &from[i * sizeof(K)], sizeof(K))
                     } else {
                         construct(m_keys[slot], move_out(old_keys[i]))
                     }
                     if V::is_relocatable {
-                        memcpy(&mut m_values[slot], &old_values[i], sizeof(V))
+                        let (to, from) = (m_values as ^mut u8, old_values as ^u8)
+                        memcpy(&mut to[slot * sizeof(V)], &from[i * sizeof(V)], sizeof(V))
                     } else {
                         construct(m_values[slot], move_out(old_values[i]))
                     }

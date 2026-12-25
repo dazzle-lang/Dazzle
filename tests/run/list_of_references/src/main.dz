@@ -1,0 +1,77 @@
+// A container of references moves where it keeps them, never what they refer to (spec §6.7, T-1234).
+// `&data[i]` in one is the reference kept there, not its place, so what copied elements by that
+// address copied the numbers instead.
+struct Unit {
+    pub id:   i32
+    pub name: String
+}
+
+fn show(what: &str, xs: &List<&i32>) {
+    print!("{}:", what)
+    for &x in xs {
+        print!(" {}", x)
+    }
+    println!("")
+}
+
+fn main() {
+    let mut numbers = List<i32>()
+    for i in 0..12 {
+        numbers.push(i * 10)
+    }
+    let mut a = List<&i32>()
+    for i in 0..6 {
+        a.push(&numbers[i])
+    }
+    a.insert_at(0, &numbers[11])
+    show("insert_at", &a)
+    a.remove_at(1)
+    show("remove_at", &a)
+    a.swap_remove_at(0)
+    show("swap_remove_at", &a)
+    a.remove_range(1, 3)
+    show("remove_range", &a)
+    let mut b = List<&i32>()
+    for i in 6..10 {
+        b.push(&numbers[i])
+    }
+    a.append(&mut b)
+    show("append", &a)
+    a.reverse()
+    show("reverse", &a)
+    let c = a.clone()
+    show("clone", &c)
+
+    let mut ring = Deque<&i32>()
+    for i in 0..9 {
+        ring.push_back(&numbers[i])
+        ring.push_front(&numbers[i])
+    }
+    print!("deque:")
+    for &x in ring {
+        print!(" {}", x)
+    }
+    println!("")
+
+    let mut units = List<Unit>()
+    for i in 0..40 {
+        units.push(Unit{ id: i, name: format!("unit {}, too long to be in place", i) })
+    }
+    let mut by_id = HashMap<i32, &Unit>()
+    let mut names = HashMap<&str, i32>()
+    for i in 0..40 {
+        by_id.insert(i as i32, &units[i])
+        names.insert(units[i].name.as_str(), i as i32)
+    }
+    let mut right = 0
+    for i in 0..40 {
+        if let &u = by_id.get(&(i as i32)) {
+            if let &n = names.get(&u.name.as_str()) {
+                if u.id == i as i32 && n == i as i32 {
+                    right += 1
+                }
+            }
+        }
+    }
+    println!("map: {} of 40", right)
+}

@@ -1261,17 +1261,19 @@ body method Deque::grow_to -> void
                         local _0 self: Deque<T>
             block-value: void
               block
+                let _8 old: ^u8
+                  cast: ^u8
+                    field #0: own ^mut T
+                      local _0 self: Deque<T>
                 builtin memcpy: void
-                  ref mut: &mut T
-                    index: T
-                      local _6 fresh: ^mut T
-                      int 0: usize
-                  ref: &T
-                    index: T
-                      field #0: own ^mut T
-                        local _0 self: Deque<T>
-                      field #1: usize
-                        local _0 self: Deque<T>
+                  local _6 fresh: ^mut T
+                  ref: &u8
+                    index: u8
+                      local _8 old: ^u8
+                      binary *: usize
+                        field #1: usize
+                          local _0 self: Deque<T>
+                        type-query T::size: usize
                   binary *: usize
                     local _7 first: usize
                     type-query T::size: usize
@@ -1283,16 +1285,18 @@ body method Deque::grow_to -> void
               block
                 block-value: void
                   block
+                    let _9 to: ^mut u8
+                      cast: ^mut u8
+                        local _6 fresh: ^mut T
                     builtin memcpy: void
-                      ref mut: &mut T
-                        index: T
-                          local _6 fresh: ^mut T
-                          local _7 first: usize
-                      ref: &T
-                        index: T
-                          field #0: own ^mut T
-                            local _0 self: Deque<T>
-                          int 0: usize
+                      ref mut: &mut u8
+                        index: u8
+                          local _9 to: ^mut u8
+                          binary *: usize
+                            local _7 first: usize
+                            type-query T::size: usize
+                      field #0: own ^mut T
+                        local _0 self: Deque<T>
                       binary *: usize
                         binary -: usize
                           field #2: usize
@@ -1302,7 +1306,7 @@ body method Deque::grow_to -> void
       block
         block-value: void
           block
-            for _8 i
+            for _10 i
               range: usize..usize
                 int 0: i32
                 field #2: usize
@@ -1313,14 +1317,14 @@ body method Deque::grow_to -> void
                     builtin construct: void
                       index: T
                         local _6 fresh: ^mut T
-                        local _8 i: usize
+                        local _10 i: usize
                       builtin move_out: T
                         index: T
                           field #0: own ^mut T
                             local _0 self: Deque<T>
                           call-method Deque::slot: usize
                             local _0 self: Deque<T>
-                            local _8 i: usize
+                            local _10 i: usize
     if: void
       binary !=: bool
         field #0: own ^mut T
@@ -1787,16 +1791,19 @@ body impl#11 method insert_slice_at -> void
       block
         block-value: void
           block
+            let _8 to: ^mut u8
+              cast: ^mut u8
+                field #0: own ^mut T
+                  local _0 self: List<T>
             builtin memcpy: void
-              ref mut: &mut T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
-                  local _1 i: usize
-              ref: &T
-                index: T
-                  local _2 xs: &[]T
-                  int 0: usize
+              ref mut: &mut u8
+                index: u8
+                  local _8 to: ^mut u8
+                  binary *: usize
+                    local _1 i: usize
+                    type-query T::size: usize
+              data-ptr: ^T
+                local _2 xs: &[]T
               binary *: usize
                 len: usize
                   local _2 xs: &[]T
@@ -1804,7 +1811,7 @@ body impl#11 method insert_slice_at -> void
       block
         block-value: void
           block
-            for _8 k
+            for _9 k
               range: usize..usize
                 int 0: i32
                 len: usize
@@ -1818,10 +1825,10 @@ body impl#11 method insert_slice_at -> void
                           local _0 self: List<T>
                         binary +: usize
                           local _1 i: usize
-                          local _8 k: usize
+                          local _9 k: usize
                       index: T
                         local _2 xs: &[]T
-                        local _8 k: usize
+                        local _9 k: usize
     assign +=
       field #1: usize
         local _0 self: List<T>
@@ -3111,16 +3118,26 @@ body method HashMap::grow_to -> void
                 if: void
                   type-query K::is_relocatable: bool
                   block
-                    builtin memcpy: void
-                      ref mut: &mut K
-                        index: K
+                    let (_19 to, _20 from)
+                      tuple: (^mut u8, ^u8)
+                        cast: ^mut u8
                           field #1: own ^mut K
                             local _0 self: HashMap<K, V>
-                          local _18 slot: usize
-                      ref: &K
-                        index: K
+                        cast: ^u8
                           local _12 old_keys: ^mut K
-                          local _16 i: usize
+                    builtin memcpy: void
+                      ref mut: &mut u8
+                        index: u8
+                          local _19 to: ^mut u8
+                          binary *: usize
+                            local _18 slot: usize
+                            type-query K::size: usize
+                      ref: &u8
+                        index: u8
+                          local _20 from: ^u8
+                          binary *: usize
+                            local _16 i: usize
+                            type-query K::size: usize
                       type-query K::size: usize
                   block
                     block-value: void
@@ -3137,16 +3154,26 @@ body method HashMap::grow_to -> void
                 if: void
                   type-query V::is_relocatable: bool
                   block
-                    builtin memcpy: void
-                      ref mut: &mut V
-                        index: V
+                    let (_21 to, _22 from)
+                      tuple: (^mut u8, ^u8)
+                        cast: ^mut u8
                           field #2: own ^mut V
                             local _0 self: HashMap<K, V>
-                          local _18 slot: usize
-                      ref: &V
-                        index: V
+                        cast: ^u8
                           local _13 old_values: ^mut V
-                          local _16 i: usize
+                    builtin memcpy: void
+                      ref mut: &mut u8
+                        index: u8
+                          local _21 to: ^mut u8
+                          binary *: usize
+                            local _18 slot: usize
+                            type-query V::size: usize
+                      ref: &u8
+                        index: u8
+                          local _22 from: ^u8
+                          binary *: usize
+                            local _16 i: usize
+                            type-query V::size: usize
                       type-query V::size: usize
                   block
                     block-value: void
@@ -5007,25 +5034,27 @@ body method List::append -> void
       block
         block-value: void
           block
+            let _4 to: ^mut u8
+              cast: ^mut u8
+                field #0: own ^mut T
+                  local _0 self: List<T>
             builtin memcpy: void
-              ref mut: &mut T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
-                  field #1: usize
-                    local _0 self: List<T>
-              ref: &T
-                index: T
-                  field #0: own ^mut T
-                    local _1 other: &mut List<T>
-                  int 0: usize
+              ref mut: &mut u8
+                index: u8
+                  local _4 to: ^mut u8
+                  binary *: usize
+                    field #1: usize
+                      local _0 self: List<T>
+                    type-query T::size: usize
+              field #0: own ^mut T
+                local _1 other: &mut List<T>
               binary *: usize
                 local _3 n: usize
                 type-query T::size: usize
       block
         block-value: void
           block
-            for _4 i
+            for _5 i
               range: usize..usize
                 int 0: i32
                 local _3 n: usize
@@ -5039,12 +5068,12 @@ body method List::append -> void
                         binary +: usize
                           field #1: usize
                             local _0 self: List<T>
-                          local _4 i: usize
+                          local _5 i: usize
                       builtin move_out: T
                         index: T
                           field #0: own ^mut T
                             local _1 other: &mut List<T>
-                          local _4 i: usize
+                          local _5 i: usize
     assign +=
       field #1: usize
         local _0 self: List<T>
@@ -5122,19 +5151,29 @@ body method List::shift_up -> void
       block
         block-value: void
           block
-            builtin memmove: void
-              ref mut: &mut T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
+            let _3 all: ^mut u8
+              cast: ^mut u8
+                field #0: own ^mut T
+                  local _0 self: List<T>
+            let (_4 from, _5 to)
+              tuple: (usize, usize)
+                binary *: usize
+                  local _1 at: usize
+                  type-query T::size: usize
+                binary *: usize
                   binary +: usize
                     local _1 at: usize
                     local _2 n: usize
-              ref: &T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
-                  local _1 at: usize
+                  type-query T::size: usize
+            builtin memmove: void
+              ref mut: &mut u8
+                index: u8
+                  local _3 all: ^mut u8
+                  local _5 to: usize
+              ref: &u8
+                index: u8
+                  local _3 all: ^mut u8
+                  local _4 from: usize
               binary *: usize
                 binary -: usize
                   field #1: usize
@@ -5142,16 +5181,16 @@ body method List::shift_up -> void
                   local _1 at: usize
                 type-query T::size: usize
         return: !
-    let _3 j: usize
+    let _6 j: usize
       field #1: usize
         local _0 self: List<T>
     while
       binary >: bool
-        local _3 j: usize
+        local _6 j: usize
         local _1 at: usize
       block
         assign -=
-          local _3 j: usize
+          local _6 j: usize
           int 1: usize
         block-value: void
           block
@@ -5160,13 +5199,13 @@ body method List::shift_up -> void
                 field #0: own ^mut T
                   local _0 self: List<T>
                 binary +: usize
-                  local _3 j: usize
+                  local _6 j: usize
                   local _2 n: usize
               builtin move_out: T
                 index: T
                   field #0: own ^mut T
                     local _0 self: List<T>
-                  local _3 j: usize
+                  local _6 j: usize
 body method List::shift_down -> void
   param _0 self: List<T>
   param _1 from: usize
@@ -5184,19 +5223,29 @@ body method List::shift_down -> void
       block
         block-value: void
           block
-            builtin memmove: void
-              ref mut: &mut T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
+            let _3 all: ^mut u8
+              cast: ^mut u8
+                field #0: own ^mut T
+                  local _0 self: List<T>
+            let (_4 tail, _5 to)
+              tuple: (usize, usize)
+                binary *: usize
+                  local _1 from: usize
+                  type-query T::size: usize
+                binary *: usize
                   binary -: usize
                     local _1 from: usize
                     local _2 n: usize
-              ref: &T
-                index: T
-                  field #0: own ^mut T
-                    local _0 self: List<T>
-                  local _1 from: usize
+                  type-query T::size: usize
+            builtin memmove: void
+              ref mut: &mut u8
+                index: u8
+                  local _3 all: ^mut u8
+                  local _5 to: usize
+              ref: &u8
+                index: u8
+                  local _3 all: ^mut u8
+                  local _4 tail: usize
               binary *: usize
                 binary -: usize
                   field #1: usize
@@ -5204,7 +5253,7 @@ body method List::shift_down -> void
                   local _1 from: usize
                 type-query T::size: usize
         return: !
-    for _3 j
+    for _6 j
       range: usize..usize
         local _1 from: usize
         field #1: usize
@@ -5217,13 +5266,13 @@ body method List::shift_down -> void
                 field #0: own ^mut T
                   local _0 self: List<T>
                 binary -: usize
-                  local _3 j: usize
+                  local _6 j: usize
                   local _2 n: usize
               builtin move_out: T
                 index: T
                   field #0: own ^mut T
                     local _0 self: List<T>
-                  local _3 j: usize
+                  local _6 j: usize
 body method List::swap_remove_at -> T
   param _0 self: List<T>
   param _1 i: usize

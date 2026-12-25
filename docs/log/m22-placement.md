@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## `&m_data[i]` is no address in a container of references (T-1234; 2026-12-25)
+
+There is no reference to a reference, so in `List<&i32>` the generic body's `&m_data[at]` is the element. What moves elements as
+bytes needs where the list keeps them, and counts it in bytes. A body in `std`, or in a program's `unsafe`, that gives `&p[i]` to C or
+to `memcpy` for a `view T` has the same trap.
+
 ## What a constructor keeps, its value views (T-1231; 2026-12-25)
 
 A `view struct`'s constructor says `into` for what it keeps, and its body is held to it. Two ways to keep a view went round that:
