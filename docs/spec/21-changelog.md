@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r471 | 2026-12-25 | **A bare `case` finds a constant of its block, and one of the module whose macro wrote it** (§7.1, §10.3, §12.4, T-1286): after `const QUIT = 5` in a function, `case QUIT` never matched, or matched a constant of the module's with that name, and nothing was said |
 | r470 | 2026-12-25 | **A `case` takes any constant, and no name that nothing has** (§10.3, T-1282): `case Limit::LOW`, a constant declared in a type, `case Key::Up as i32` and `case SIZES.len` were refused as computed at run time (`DZ0547`), and a `static` could not start as the first two (§7.7). `case LIMTI` on a number, a text, a `char` or a `bool`, with nothing of that name, was accepted and its arm never ran: it is `DZ0301` |
 | r469 | 2026-12-25 | **A local in an array's length is refused where it hides a constant** (§5.3, `DZ0501`, T-1218): after `const N = 3`, `fn f(N: usize) { let a: [N]i32 }` made 3 elements, though `N` is the parameter in every other expression there. The same for `xs.len` of a local `xs`, a field in a method and a name bound by a pattern |
 | r468 | 2026-12-25 | **A closure over a text or a slice sees what the local holds as it is called** (§7.8, T-1280), as over any other local: `let f = fn() { return word.byte_len }`, `word = "bcd"`, `f()` is 3. It read the old one, except when made in an inner block of a loop |

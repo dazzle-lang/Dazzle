@@ -35,6 +35,14 @@ pub struct Path {
     pub segments: Vec<PathSegment>,
 }
 
+/// The path that is one name.
+impl From<Ident> for Path {
+    fn from(name: Ident) -> Path {
+        let span = name.span;
+        Path { span, segments: vec![PathSegment { span, name, generics: Vec::new() }] }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PathSegment {
     pub span: Span,
@@ -1304,6 +1312,10 @@ pub struct VariantPat {
     pub binding: Option<Ident>,
     /// `case Circle(&mut c)` makes that reference writable (spec §10.3).
     pub mode: BindMode,
+    /// The constant a bare name is, where that is not the one called `name`: a block's own,
+    /// lifted to its module, or one of the module of the macro that wrote the `case`. Whether the
+    /// name is a constant or a variant depends on what is switched on, so both are kept (T-1286).
+    pub constant: Option<Path>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

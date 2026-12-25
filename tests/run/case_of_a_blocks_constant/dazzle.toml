@@ -1,0 +1,10 @@
+[module]
+name    = "case_of_a_blocks_constant"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std  = { open = true }
+keys = { path = "libs/keys" }
+
+[build]
+output = "executable"

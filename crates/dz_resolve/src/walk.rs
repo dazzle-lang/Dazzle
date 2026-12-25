@@ -1321,7 +1321,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                                 match &v.binding {
                                     Some(b) if bound(&b.name) => {}
                                     Some(b) => self.bind(&b.name, b.span),
-                                    None => self.use_case_constant(&v.name),
+                                    None => self.use_case_constant(v),
                                 }
                             }
                             // `case 1`, `case lib::MAX` — an ordinary expression. A bare
@@ -1846,8 +1846,17 @@ impl<'a, 'w> Walker<'a, 'w> {
     /// A bare `case MAX` that may name a constant brought in from another module: the import is
     /// used, whatever the checker makes of the name. It was reported as unused, and taking it
     /// away, as the report says to, broke the program (T-1282).
-    fn use_case_constant(&mut self, name: &Ident) {
+    fn use_case_constant(&mut self, v: &VariantPat) {
         let is_const = |w: &Self, sym: SymbolId| w.r.symbol(sym).kind == crate::SymbolKind::Const;
+        let name = &v.name;
+        if let Some(p) = &v.constant {
+            let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+            let found = self.r.path_item(self.module, self.file, &names);
+            if found.is_some_and(|(sym, _)| is_const(self, sym)) {
+                self.path(p, PathUse::Value);
+            }
+            return;
+        }
         if self.is_local(&name.name) || self.r.lookup(self.module, &name.name).is_some() {
             return;
         }

@@ -13,6 +13,8 @@ pub(crate) trait Hooks {
     fn binder(&mut self, _id: &mut Ident) {}
     /// A path in expression position, `x` or `engine::Thing`.
     fn value_path(&mut self, _p: &mut Path) {}
+    /// A `case` that is one name, a variant or a constant.
+    fn bare_case(&mut self, _v: &mut VariantPat) {}
     /// A path in type position.
     fn type_path(&mut self, _p: &mut Path) {}
     /// The parameter a function's tie path starts from: `world` in `kills world.enemies@items`
@@ -352,11 +354,10 @@ fn switch_arm<H: Hooks>(h: &mut H, arm: &mut SwitchArm) {
     h.open();
     for p in &mut arm.patterns {
         match p {
-            CasePat::Variant(v) => {
-                if let Some(b) = &mut v.binding {
-                    h.binder(b);
-                }
-            }
+            CasePat::Variant(v) => match &mut v.binding {
+                Some(b) => h.binder(b),
+                None => h.bare_case(v),
+            },
             CasePat::Value(v) => expr(h, v),
         }
     }

@@ -216,6 +216,14 @@ impl Hooks for Rename<'_> {
         self.qualify(p);
     }
 
+    fn bare_case(&mut self, v: &mut VariantPat) {
+        let mut p = Path::from(v.name.clone());
+        self.qualify(&mut p);
+        if p.segments.len() > 1 {
+            v.constant = Some(p);
+        }
+    }
+
     fn type_path(&mut self, p: &mut Path) {
         self.qualify(p);
     }

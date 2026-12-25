@@ -1,0 +1,110 @@
+// A bare `case` label that names a constant of the block (D-0172), or one of the module whose macro
+// wrote it (spec §12.4, T-1286). Neither was found, so the arm never ran, with nothing said.
+
+const N: i32 = 1
+
+const UP: i32 = 50
+
+enum State {
+    Idle
+    Walking
+}
+
+union Shape {
+    Circle
+    Square
+}
+
+struct Circle {
+    pub r: i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+fn blocks(x: i32) -> const &str {
+    const N: i32 = 2
+    const LIMIT: i32 = N + 1
+    if x > 100 {
+        const N: i32 = 200
+        return switch x {
+            case N { "the inner one" }
+            case LIMIT { "never" }
+            default { "far" }
+        }
+    }
+    return switch x {
+        case N { "the block's" }
+        case LIMIT, 4 { "the limit" }
+        default { "neither" }
+    }
+}
+
+// In a declaration of the block, and in a closure there.
+fn nested(x: i32) -> i32 {
+    const DEEP: const &str = "deep"
+    const TOP: i32 = 7
+    fn inner(s: &str) -> i32 {
+        switch s {
+            case DEEP {
+                return 10
+            }
+            default {
+                return 0
+            }
+        }
+    }
+    let of = fn(n: i32) -> i32 {
+        switch n {
+            case TOP {
+                return 1
+            }
+            default {
+                return 0
+            }
+        }
+    }
+    return inner("deep") + of(x)
+}
+
+// A variant is still one, though a constant or a type of the block has its name.
+fn variants(s: State, shape: Shape) -> i32 {
+    const Idle: i32 = 5
+    let first = switch s {
+        case Idle { Idle }
+        case Walking { 6 }
+    }
+    switch shape {
+        case Circle(c) {
+            return first + c.r
+        }
+        case Square {
+            return first
+        }
+    }
+}
+
+fn main() {
+    println!("{} | {} | {} | {}", blocks(1), blocks(2), blocks(3), blocks(4))
+    println!("{} | {}", blocks(200), blocks(300))
+    println!("{} {}", nested(7), nested(8))
+    println!("{} {}", variants(State::Idle, Shape::Circle{ r: 100 }), variants(State::Walking, Shape::Square{ side: 1 }))
+    println!("{} | {} | {}", keys::key_name!(1), keys::key_name!(3), keys::key_name!(50))
+    switch 50 {
+        case UP {
+            println!("this module's")
+        }
+        default {
+            println!("wrong")
+        }
+    }
+    switch N {
+        case keys::UP {
+            println!("one")
+        }
+        default {
+            println!("wrong")
+        }
+    }
+}

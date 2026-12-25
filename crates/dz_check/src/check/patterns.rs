@@ -730,9 +730,10 @@ impl Body<'_, '_> {
     /// Whether a bare `case` label names anything, having said so where it does not: resolution
     /// leaves such a name to whoever knows what the subject is, and an arm of a number with a
     /// name nothing has was built, and never ran (T-1282).
-    fn names_a_value(&mut self, name: &Ident) -> bool {
-        let n = name.name.as_str();
-        if self.local(n).is_some()
+    fn names_a_value(&mut self, v: &VariantPat) -> bool {
+        let (name, n) = (&v.name, v.name.name.as_str());
+        if v.constant.is_some()
+            || self.local(n).is_some()
             || self.cx.res.path_item(self.cx.module, self.cx.file, &[n]).is_some()
         {
             return true;
@@ -769,7 +770,7 @@ impl Body<'_, '_> {
     ) -> Option<hir::ExprId> {
         let synthetic;
         if let CasePat::Variant(v) = pat {
-            if v.binding.is_none() && !self.names_a_value(&v.name) {
+            if v.binding.is_none() && !self.names_a_value(v) {
                 return None;
             }
         }
@@ -791,14 +792,9 @@ impl Body<'_, '_> {
                 // A bare name is a constant here, not a variant.
                 synthetic = Expr {
                     span: v.span,
-                    kind: ExprKind::Path(Path {
-                        span: v.span,
-                        segments: vec![PathSegment {
-                            span: v.name.span,
-                            name: v.name.clone(),
-                            generics: Vec::new(),
-                        }],
-                    }),
+                    kind: ExprKind::Path(
+                        v.constant.clone().unwrap_or_else(|| Path::from(v.name.clone())),
+                    ),
                 };
                 &synthetic
             }

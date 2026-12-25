@@ -772,6 +772,12 @@ impl Hooks for Hoist<'_> {
         }
     }
 
+    fn bare_case(&mut self, v: &mut VariantPat) {
+        if let Some((_, Some(l))) = self.find(&v.name.name, false, true) {
+            v.constant = Some(Path::from(Ident::new(v.name.span, &l.hidden)));
+        }
+    }
+
     fn self_type(&mut self, span: Span) {
         self.check_self(span);
     }

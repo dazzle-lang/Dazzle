@@ -1108,6 +1108,7 @@ impl<'a> Parser<'a> {
                 name,
                 binding,
                 mode,
+                constant: None,
             }));
             if !self.eat(TokenKind::Comma) {
                 break;

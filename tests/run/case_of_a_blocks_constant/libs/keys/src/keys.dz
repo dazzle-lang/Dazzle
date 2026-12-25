@@ -1,0 +1,17 @@
+pub const UP: i32 = 1
+
+pub const DOWN: i32 = 2
+
+/// What a key is called. Its labels are this module's, whatever the caller has of the name.
+pub macro key_name -> expr {
+    pattern { ( $key: expr ) }
+    expand {
+        switch $key {
+            case UP { "up" }
+            case DOWN, LEFT { "down or left" }
+            default { "other" }
+        }
+    }
+}
+
+pub const LEFT: i32 = 3
