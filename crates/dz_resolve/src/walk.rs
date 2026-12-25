@@ -730,34 +730,42 @@ impl<'a, 'w> Walker<'a, 'w> {
         self.decl_by_path(p).filter(|s| self.r.symbol(*s).kind == crate::SymbolKind::Struct)
     }
 
+    /// The declaration `p` names, quietly: modules, a declaration, then a C++ namespace or
+    /// class per segment, `c::q::V`, as [`crate::Resolution::path_item`] walks it (T-1192).
     fn decl_by_path(&self, p: &Path) -> Option<SymbolId> {
-        let sym = match p.segments.as_slice() {
-            [one] => {
-                let name = &one.name.name;
-                self.r
-                    .lookup(self.module, name)
-                    .or_else(|| self.unqualified.get(name).map(|(s, _)| *s))
-                    .or_else(|| {
-                        self.r.names.get(&self.module).and_then(|n| n.picks.get(name)).copied()
-                    })
-                    .or_else(|| {
-                        match self.r.find_opened(self.module, &self.opened_modules(), name) {
-                            crate::Opened::One(s) => Some(s),
-                            _ => None,
-                        }
-                    })?
-            }
-            [first, ..] => {
-                let mut at = self.module_named(&first.name.name)?;
-                let (last, middle) = p.segments[1..].split_last()?;
-                for seg in middle {
-                    at = *self.r.names.get(&at)?.public.get(&seg.name.name)?;
+        let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
+        let first = *names.first()?;
+        let module = if names.len() > 1 { self.module_named(first) } else { None };
+        let (mut sym, mut used) = match module {
+            Some(mut at) => {
+                let mut used = 1;
+                loop {
+                    let name = *names.get(used)?;
+                    used += 1;
+                    match self.r.lookup(at, name) {
+                        Some(sym) => break (sym, used),
+                        None => at = *self.r.names.get(&at)?.public.get(name)?,
+                    }
                 }
-                self.r.lookup(at, &last.name.name)?
             }
-            [] => return None,
+            None => (self.decl_by_name(first)?, 1),
         };
+        while let Some(name) = names.get(used) {
+            sym = self.r.inner(sym, name)?;
+            used += 1;
+        }
         Some(sym)
+    }
+
+    fn decl_by_name(&self, name: &str) -> Option<SymbolId> {
+        self.r
+            .lookup(self.module, name)
+            .or_else(|| self.unqualified.get(name).map(|(s, _)| *s))
+            .or_else(|| self.r.names.get(&self.module).and_then(|n| n.picks.get(name)).copied())
+            .or_else(|| match self.r.find_opened(self.module, &self.opened_modules(), name) {
+                crate::Opened::One(s) => Some(s),
+                _ => None,
+            })
     }
 
     fn fields_of_type(&self, t: &Type) -> Vec<String> {

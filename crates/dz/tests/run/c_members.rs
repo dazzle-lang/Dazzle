@@ -428,3 +428,63 @@ fn a_c_function_with_a_types_name_is_told_of() {
     assert!(!stderr.contains("`solo` too"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A trait's method on a type of a C++ namespace, or one inside a class, names its fields bare,
+/// and its base's, as one on any other type does; each is held to the member's rules (spec
+/// §7.3, T-1192).
+#[test]
+fn a_type_in_a_cpp_namespace_has_its_fields_bare() {
+    let dir = scratch(
+        "dz_ns_bare",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\n",
+        "fn main() {}\n",
+    );
+    std::fs::write(
+        dir.join("c.h"),
+        "#pragma once\nnamespace q {\nstruct V { int x; int y; };\nstruct Base { int base = 6; };\nstruct Der : Base { int der = 7; };\n\
+         struct Out { struct In { int z; }; int o; };\nstruct Con { const int k; int m; };\nstruct Bits { unsigned a : 3; };\n\
+         struct Un { int kind; union { bool b; int n; }; };\nnamespace r { struct D { int d; }; }\n}\n",
+    )
+    .unwrap();
+    let run = |command: &str, body: &str| {
+        let text = format!(
+            "trait Go {{\n    fn go(&mut self) -> i32\n}}\n\nfn set(_x: &mut u32) {{}}\n\n{body}\n"
+        );
+        std::fs::write(dir.join("src/main.dz"), text).unwrap();
+        let out = Command::new(dz()).args([command, dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        (normalise(&String::from_utf8_lossy(&out.stdout)), stderr)
+    };
+    let of = |ty: &str, body: &str| {
+        format!("impl Go for c::q::{ty} {{\n    fn go(&mut self) -> i32 {{\n        {body}\n    }}\n}}\n")
+    };
+    let good = [
+        of("V", "x += 1\n        return x * 10 + y"),
+        of("Der", "return base * 10 + der"),
+        of("Out::In", "return z"),
+        of("r::D", "let x = d\n        return x"),
+        of("Con", "m = k + 1\n        return m"),
+    ]
+    .concat();
+    let main =
+        "fn main() {\n    let mut v = c::q::V{ x: 3, y: 1 }\n    let mut e = c::q::Der{}\n    \
+                let mut i = c::q::Out::In{ z: 8 }\n    let mut d = c::q::r::D{ d: 9 }\n    \
+                let mut c = c::q::Con{ k: 4 }\n    \
+                println!(\"{} {} {} {} {}\", v.go(), e.go(), i.go(), d.go(), c.go())\n}";
+    let (said, stderr) = run("run", &format!("{good}\n{main}"));
+    if stderr.contains("DZ0703") || c_compiler().is_none() {
+        return; // no libclang, or no C compiler, here
+    }
+    assert_eq!(said, "41 67 8 9 5", "{stderr}");
+    for (ty, body, code) in [
+        ("Con", "k = 9\n        return 0", "DZ0711"),
+        ("Bits", "set(&mut a)\n        return 0", "DZ0706"),
+        ("Un", "return if b { 1 } else { 0 }", "DZ0528"),
+        ("V", "return z", "DZ0301"),
+    ] {
+        let (_, stderr) = run("check", &format!("{}\nfn main() {{}}", of(ty, body)));
+        assert_eq!(stderr.matches("error[").count(), 1, "{ty}: {stderr}");
+        assert!(stderr.contains(&format!("error[{code}]")), "{ty}: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
