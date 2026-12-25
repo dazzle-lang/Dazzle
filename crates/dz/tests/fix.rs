@@ -1431,6 +1431,80 @@ fn fixed(name: &str, text: &str) -> String {
     after
 }
 
+/// A file keeps its line ends: a fix of several lines had put `\n` in one of `\r\n` (T-1167).
+#[test]
+fn a_fix_is_written_with_the_files_line_ends() {
+    let text = "enum E { A, B }\n\nfn main() {\n    let e = E::B\n    switch e {\n        \
+                case A { println!(\"a\") }\n    }\n}\n";
+    for ends in ["\n", "\r\n"] {
+        let dir = project("line_ends", &text.replace('\n', ends));
+        let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let after = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+        assert!(after.contains(&format!("{ends}        case B {{}}{ends}")), "{after:?}");
+        assert_eq!(after.replace("\r\n", "").contains('\n'), ends == "\n", "{after:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Nothing is said to be applied to a file that cannot be written, and what is left is said, not
+/// only counted (T-1167).
+#[test]
+fn what_dz_fix_leaves_is_said() {
+    let text = "fn main() {\n    let count = 1\n}\n";
+    let dir = project("read_only", text);
+    let file = dir.join("src/main.dz");
+    let read_only = |on: bool| {
+        let mut p = std::fs::metadata(&file).unwrap().permissions();
+        p.set_readonly(on);
+        std::fs::set_permissions(&file, p).unwrap();
+    };
+    read_only(true);
+    // Whoever may write any file, as a container's `root`, may write this one.
+    if std::fs::OpenOptions::new().write(true).open(&file).is_err() {
+        let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+        let (told, said) =
+            (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
+        assert!(!out.status.success());
+        assert!(told.contains("applied 0 fixes; 1 diagnostic not fixed"), "{told}");
+        assert!(!told.contains("again"), "{told}");
+        assert_eq!(said.matches("cannot write").count(), 1, "{said}");
+        assert!(said.contains("DZ0406"), "{said}");
+    }
+    read_only(false);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = project("left", "fn main() {\n    println!(\"{}\", cuont)\n}\n");
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(!out.status.success() && said.contains("cuont"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// No clause may name what a view taken by value ends (`DZ0564`), so none is written, and a clause
+/// that is needed beside it is written without it (T-1167).
+#[test]
+fn a_kill_no_clause_can_name_is_offered_none() {
+    let types = "view struct Write {\n    pub(module) items: &mut List<i32>\n}\n\n";
+    let main = "\nfn main() {\n    let mut xs = List<i32>()\n    let mut ys = List<i32>()\n    \
+                grow(Write{ items: &mut xs }, &mut ys)\n}\n";
+    for (name, body, clause) in [
+        ("view_kill", "    w.items.push(2)\n    println!(\"{}\", ys.len())\n", None),
+        ("view_kill_and", "    w.items.push(2)\n    ys.push(2)\n", Some("kills ys@items {")),
+    ] {
+        let grow = format!("fn grow(w: Write, ys: &mut List<i32>) {{\n{body}}}\n");
+        let dir = project(name, &format!("{types}{grow}{main}"));
+        Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+        let (after, v) = (source(&dir), json(&dir));
+        let codes: Vec<_> =
+            v["diagnostics"].as_array().unwrap().iter().map(|d| &d["code"]).collect();
+        assert_eq!(codes, ["DZ0415"], "{v:#}");
+        assert!(!after.contains("kills w"), "{after}");
+        assert_eq!(after.contains("kills"), clause.is_some_and(|c| after.contains(c)), "{after}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// `drop(xs)`, Rust's, is told how a value is ended here, and not `Drop`, the trait whose name is
 /// near (T-1099).
 #[test]

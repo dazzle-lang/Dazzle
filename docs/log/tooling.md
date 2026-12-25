@@ -5107,3 +5107,8 @@ for a hundred modules, against 22 for one).
 TCC names its inputs in Windows' code page, and `dz` read the file as UTF-8. The failure was taken for "nothing else was read", so under a folder
 named `café` a changed header was never seen. It is read in that code page now, and whatever still cannot be followed leaves no stamp: an
 object compiled once too often costs less than one that is wrong.
+
+## `dz fix` says what it leaves (T-1167; 2026-12-25)
+
+`dz fix` counted the diagnostics it could not fix and showed none, so its reader ran `dz check` to learn which. They are printed after the count
+now. It checks that each file can be written before it applies anything: a fix may edit two files, and half of one is a different program.

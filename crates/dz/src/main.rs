@@ -501,7 +501,7 @@ fn cmd_fix(
     // run until one has nothing to apply, which a chain of calls six deep used to leave to
     // six runs by hand (T-0308). The bound is for a fix that would undo another.
     let mut total = 0;
-    let mut last = FixPass { applied: 0, left: 0, errors: false, failed: false };
+    let mut last = FixPass::default();
     let mut written = Written::default();
     for _ in 0..FIX_PASSES {
         last = fix_pass(entry, options, compilers, dry_run, &mut written);
@@ -516,12 +516,16 @@ fn cmd_fix(
         if total == 1 { "" } else { "es" },
         last.left,
         if last.left == 1 { "" } else { "s" },
-        if last.applied > 0 && !dry_run {
+        if last.applied > 0 && !dry_run && !last.failed {
             " — run `dz fix` again: there was more to fix than its passes reached"
         } else {
             ""
         }
     );
+    // What is left is the reader's to do, so it is said, as `dz check` says it.
+    if let Some((map, left)) = &last.rest {
+        dz_diag::emit_to_stderr(map, left);
+    }
     if last.failed || (last.left > 0 && last.errors) {
         ExitCode::FAILURE
     } else {
@@ -534,11 +538,14 @@ const FIX_PASSES: usize = 32;
 
 /// What one pass of `dz fix` did: the fixes it applied, the diagnostics it left, whether
 /// any of those is an error, and whether a file could not be written.
+#[derive(Default)]
 struct FixPass {
     applied: usize,
     left: usize,
     errors: bool,
     failed: bool,
+    /// The diagnostics no fix was applied for, and the text they are of.
+    rest: Option<(SourceMap, dz_diag::Diagnostics)>,
 }
 
 /// The text `dz fix` has inserted in this run, as byte ranges in each file as it now is on
@@ -599,6 +606,23 @@ fn fix_pass(
     let mut by_file: std::collections::BTreeMap<FileId, Vec<&dz_diag::Edit>> =
         std::collections::BTreeMap::new();
     let mut applied: Vec<(&dz_diag::Diagnostic, &dz_diag::Fix)> = Vec::new();
+    let mut left = dz_diag::Diagnostics::new();
+    // A file that cannot be written is found before anything is: a fix that edits it is not
+    // applied, there or anywhere else.
+    let mut closed: std::collections::BTreeMap<FileId, String> = std::collections::BTreeMap::new();
+    let mut open: std::collections::BTreeSet<FileId> = std::collections::BTreeSet::new();
+    let mut can_write = |file: FileId| {
+        if open.contains(&file) || closed.contains_key(&file) {
+            return open.contains(&file);
+        }
+        match std::fs::OpenOptions::new().write(true).open(map.get(file).path()) {
+            Ok(_) => open.insert(file),
+            Err(e) => {
+                closed.insert(file, e.to_string());
+                false
+            }
+        }
+    };
     for d in analysis.diags.iter() {
         let own = |f: &dz_diag::Fix| {
             f.revises_fix
@@ -606,7 +630,10 @@ fn fix_pass(
                     map.try_get(e.file).is_some_and(|file| written.holds(file.path(), e.span))
                 })
         };
-        let Some(fix) = d.fix.as_ref().filter(|f| f.certain || own(f)) else { continue };
+        let Some(fix) = d.fix.as_ref().filter(|f| f.certain || own(f)) else {
+            left.push(d.clone());
+            continue;
+        };
         // A fix whose edits cannot all be taken is not taken at all: half a fix is a
         // different program.
         let clashes = fix.edits.iter().any(|e| {
@@ -622,7 +649,8 @@ fn fix_pass(
         // and known by their commit (T-0782).
         let ours = |path: &Path| path.is_file() && !dz_project::fetch::is_pinned_checkout(path);
         let ours = fix.edits.iter().all(|e| map.try_get(e.file).is_some_and(|f| ours(f.path())));
-        if clashes || !ours {
+        if clashes || !ours || !fix.edits.iter().all(|e| can_write(e.file)) {
+            left.push(d.clone());
             continue;
         }
         for e in &fix.edits {
@@ -631,6 +659,9 @@ fn fix_pass(
         applied.push((d, fix));
     }
 
+    for (file, why) in &closed {
+        eprintln!("error: cannot write {}: {why}", map.get(*file).path().display());
+    }
     for (d, fix) in &applied {
         let at = d
             .primary_span()
@@ -644,19 +675,20 @@ fn fix_pass(
         println!("{at}: {code} {would}{}", fix.title);
     }
 
-    let mut failed = false;
+    let mut failed = !closed.is_empty();
     if !dry_run {
         for (file, mut edits) in by_file {
             let source = map.get(file);
             let mut text = source.text().to_owned();
             edits.sort_by_key(|e| std::cmp::Reverse((e.span.start, e.span.end)));
             for e in edits {
-                text.replace_range(e.span.range(), &e.text);
+                let new = with_the_files_line_ends(&e.text, source.text());
+                text.replace_range(e.span.range(), &new);
                 written.follow(
                     source.path(),
                     e.span.start as usize,
                     e.span.end as usize,
-                    e.text.len(),
+                    new.len(),
                 );
             }
             if let Err(e) = std::fs::write(source.path(), text) {
@@ -666,16 +698,20 @@ fn fix_pass(
         }
     }
 
-    let n = applied.len();
-    // What is left is counted after the edits: a fix applied is a diagnostic gone. A note is
-    // about the others, and nothing to fix.
-    let notes = analysis.diags.iter().filter(|d| d.severity == dz_diag::Severity::Note).count();
-    FixPass {
-        applied: n,
-        left: analysis.diags.len() - notes - n,
-        errors: analysis.diags.has_errors(),
-        failed,
+    let applied = applied.len();
+    // A fix applied is a diagnostic gone. A note is about the others, and nothing to fix.
+    let count = left.iter().filter(|d| d.severity != dz_diag::Severity::Note).count();
+    let errors = left.has_errors();
+    FixPass { applied, left: count, errors, failed, rest: Some((analysis.map, left)) }
+}
+
+/// A fix's text with the line ends of the file it goes into, whose own may be `\r\n`.
+fn with_the_files_line_ends<'a>(new: &'a str, file: &str) -> std::borrow::Cow<'a, str> {
+    let ends = file.find('\n').is_some_and(|at| file[..at].ends_with('\r'));
+    if !ends || !new.contains('\n') {
+        return new.into();
     }
+    new.replace("\r\n", "\n").replace('\n', "\r\n").into()
 }
 
 /// `dz placements`: where each allocation goes, a scope's region, the caller's result

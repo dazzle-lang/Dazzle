@@ -788,6 +788,14 @@ pub fn report(
         }
         out
     };
+    // What is ended through a view taken by value has no path a clause may start with
+    // (`DZ0564`), so it is left out of the one written, and there may be nothing left to write
+    // (T-1167).
+    let (unnamed, needed): (Vec<Place>, Vec<Place>) =
+        needed.into_iter().partition(|p| taken_view(body, table, p.local));
+    let nothing_to_write = !unnamed.is_empty()
+        && needed.len() == a.declared.len()
+        && needed.iter().all(|p| a.declared.contains(p));
     let mut paths: Vec<String> = Vec::new();
     // A path through a field some caller cannot see is not a clause the function may write
     // (§6.7): the type must declare a tie for the field first. `ties` is that tie for each
@@ -835,7 +843,10 @@ pub fn report(
         }
         (None, None) => None,
     };
-    let Some((title, edit)) = write(&clause) else { return };
+    let written = write(&clause);
+    if written.is_none() && !nothing_to_write {
+        return;
+    }
     // With a hidden field, the fix declares the tie and writes the clause that names it.
     // The tie's name is the author's choice, so it is only offered; without one to
     // declare, the clause as it stands is offered, and the help says what is missing.
@@ -868,11 +879,18 @@ pub fn report(
                 ),
             })
         }
-        (None, _, false) => d.with_fix(title.clone(), vec![edit.clone()]),
+        _ if nothing_to_write => d,
+        (None, _, false) => match &written {
+            Some((title, edit)) => d.with_fix(title.clone(), vec![edit.clone()]),
+            None => d,
+        },
         (Some(_), Some((title, edits, _)), false) => {
             d.with_suggestion(title.clone(), edits.clone())
         }
-        (Some(_), None, false) => d.with_suggestion(title.clone(), vec![edit.clone()]),
+        (Some(_), None, false) => match &written {
+            Some((title, edit)) => d.with_suggestion(title.clone(), vec![edit.clone()]),
+            None => d,
+        },
     };
     let wanted = match (&clause, &hidden, &declaring) {
         (Some(c), None, _) => format!("the body needs `{c}`"),
