@@ -1,0 +1,78 @@
+// expect: DZ0422, DZ0422, DZ0421, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/virtual_sends`: what a `virtual` method's `sends` promises for its
+// overrides holds for an override and a caller (spec §6.7, D-0271). A `Bookcase` is refused twice:
+// where it is read, and as its `drop` may read its views.
+view struct Shelf {
+    pub n: i32
+
+    pub virtual fn keep(&mut self, _s: &str) kills self sends _s to self {
+        n += 1
+    }
+
+    // Its own body is not held to sending; it is held to saying what it does send.
+    pub virtual fn store(
+        &mut self,
+        _s: String,
+        t: String,
+        all: &mut List<String>
+    ) kills self, all@items sends _s to self {
+        all.push(t)
+    }
+
+    // A plain method's clause says exactly what its body does.
+    pub fn plain(&mut self, _s: String) kills self sends _s to self {}
+}
+
+view struct Bookcase : Shelf {
+    pub books: List<&str>
+
+    pub override fn keep(&mut self, s: &str) kills self sends s to self {
+        books.push(s)
+    }
+}
+
+struct Crate {
+    pub n: i32
+
+    pub virtual fn keep(&mut self, _s: String) kills self sends _s to self {
+        n += 1
+    }
+}
+
+struct Shut : Crate {
+    // An override's clause says exactly what its body does, too.
+    pub override fn keep(&mut self, _s: String) kills self sends _s to self {
+        n += 2
+    }
+}
+
+// Through the base the argument is held, whatever the value behind the reference is: a local is not
+// for the caller's `shelf` to keep, nor to be written over while `shelf` views it.
+fn through_a_reference(shelf: &mut Shelf) kills shelf {
+    let mut line = String("a line too long to be kept in place")
+    shelf.keep(line.as_str())
+    line = String("another")
+    shelf.n += 1
+}
+
+fn main() {
+    let mut line = String("a line too long to be kept in place")
+    let mut plain = Shelf{ n: 0 }
+    plain.keep(line.as_str())
+    line = String("another")
+    println!("{}", plain.n)
+
+    let mut shelves = Bookcase{}
+    shelves.keep(line.as_str())
+    line = String("a third")
+    println!("{}", shelves.books[0])
+
+    let mut other = Bookcase{}
+    {
+        let base: &mut Shelf = &mut other
+        base.keep(line.as_str())
+    }
+    line = String("a fourth")
+    println!("{}", other.books[0])
+}

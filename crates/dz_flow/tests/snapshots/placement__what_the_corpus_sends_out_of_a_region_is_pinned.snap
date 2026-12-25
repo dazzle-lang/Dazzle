@@ -970,6 +970,14 @@ tests/run/view_struct_ties
   src/main.dz:124:24 String  heap: passed to `e.lines().push`
 tests/run/virtual_home
   src/main.dz:46:25 String  heap: stored in `boxed`, which is stored in turn
+tests/run/virtual_sends
+  src/main.dz:40:20 String  heap: passed to `shelf.keep` (line 41)
+  src/main.dz:46:29 Box<Bookcase>  heap: kept as `Box<Shelf>`
+  src/main.dz:46:43 Bookcase{…}  heap: kept as `Box<Shelf>`
+  src/main.dz:49:16 String  heap: passed to `b.keep`
+  src/main.dz:80:20 String  heap: passed to `b.keep`
+  src/main.dz:85:29 Rc<Bookcase>  heap: a `Weak` can outlive the scope
+  src/main.dz:85:42 Bookcase{…}  heap: passed to `Rc<Bookcase>`
 tests/run/workers
   src/main.dz:14:21 Seen{…}  heap: a static's value
 tests/run/written_as
@@ -997,4 +1005,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-316 programs, 47 importing C++ or fetching with git left out
+317 programs, 47 importing C++ or fetching with git left out

@@ -1,4 +1,4 @@
-// expect: DZ0424, DZ0599, DZ0599, DZ0598, DZ0598, DZ0598, DZ0598, DZ0598, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599
+// expect: DZ0413, DZ0424, DZ0599, DZ0599, DZ0598, DZ0598, DZ0598, DZ0598, DZ0598, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599, DZ0599
 //
 // A closure that code on another thread runs is held to what it captured and to what it does,
 // however it got there: its type says neither (spec §22.7, T-1162).
@@ -87,8 +87,9 @@ fn needs_main() {
     go(beside)
 }
 
+// What a closure captured is kept where the closure is made, so none that captures is returned.
 fn made(r: &Raw) -> view fn() in r {
-    return fn() { let _ = r.p }
+    return fn() { let _ = r.p } // error: DZ0413
 }
 
 fn put(h: &mut Holder) {

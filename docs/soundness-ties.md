@@ -166,7 +166,10 @@ by the method it overrides (`DZ0909`), a stored function by its function type (`
 Covering is transitive. A result's `in self@home` in such a clause is the receiver's home,
 which the caller knows from where it placed the value, never from the value's fields, so a
 base that owns no memory may name it for an override that does (D-0170), as a trait may for
-an implementation; placement (A4) is held to it at both ends. A clause cannot be widened by passing through a container, because
+an implementation; placement (A4) is held to it at both ends. A `sends` in one is a promise too, where
+the `virtual` method's own body sends nothing (D-0271): a caller through the base places the value, and
+ties what holds it to what it views, where the clause says, whichever body runs, and an override may send
+no more than the clause (`DZ0909`). A clause cannot be widened by passing through a container, because
 a function type inside a generic argument or behind `&mut` must match exactly (r169), so
 `List<fn(…) kills l.lines>` is not a `List<fn(…)>`. A call into C reads its recipe, or
 kills everything reachable through its pointers (A2).

@@ -6,6 +6,11 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## `sends` on a `virtual` method is a promise (T-1232, D-0271; 2026-12-25)
+
+The base's body is let off sending, and nothing else changes: placement and the ties already read a `virtual` method's clauses and
+never its body, since an abstract base has none. `dz fix` for a body that sends more keeps the promised pairs.
+
 ## What `append` hands over is the elements (T-1230; 2026-12-25)
 
 `sends other[*] to self` held `self` to `&mut other`'s own view, `other`, where what goes over are the views kept in

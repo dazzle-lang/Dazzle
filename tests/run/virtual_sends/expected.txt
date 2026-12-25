@@ -1,0 +1,7 @@
+bookcase: made nearby, too long to be kept in place book number 0, too long to be kept in place book number 1, too long to be kept in place book number 2, too long to be kept in place
+shelf 3
+shelf 129
+bookcase: book number 10, too long to be kept in place book number 11, too long to be kept in place book number 12, too long to be kept in place one more, too long to be kept in place
+shelf 1
+bookcase: book number 10, too long to be kept in place book number 11, too long to be kept in place book number 12, too long to be kept in place one more, too long to be kept in place the last, too long to be kept in place
+bookcase: book number 20, too long to be kept in place book number 21, too long to be kept in place book number 22, too long to be kept in place

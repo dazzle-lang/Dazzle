@@ -24,3 +24,28 @@ pub struct Chest : Fixture {
 pub fn opened(f: &mut Fixture) -> usize {
     return f.open().len()
 }
+
+// A base that keeps nothing may say `sends` for an override that does (D-0271, spec §6.7).
+pub struct Peg {
+    pub taken: i32
+
+    pub virtual fn keep(&mut self, s: String) kills self sends s to self {
+        taken += 1
+    }
+}
+
+pub struct FullPeg : Peg {
+    pub items: List<String>
+
+    pub override fn keep(&mut self, s: String) kills self sends s to self {
+        items.push(s)
+    }
+}
+
+pub struct ShutPeg : Peg {
+    pub override fn keep(&mut self, s: String) kills self {}
+}
+
+pub fn keep_one(r: &mut Peg, n: i32) kills r {
+    r.keep(format!("number {}", n))
+}

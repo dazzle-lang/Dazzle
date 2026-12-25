@@ -2138,9 +2138,19 @@ pub fn report_homes(
         homes.push((l, p.span));
     }
     let name = &signature.name;
-    // The clause the body needs: every pair it does, in the order it first does them.
+    // So is `sends` (D-0271): the base's body is not held to sending what an override may.
+    let for_overrides = sig.dispatch == dz_ast::Dispatch::Virtual;
+    // The clause the body needs: every pair it does, in the order it first does them, after
+    // those promised for the overrides.
+    let mut needed: Vec<(dz_hir::LocalId, dz_hir::LocalId)> = Vec::new();
+    let promises = declared.iter().filter(|_| for_overrides).map(|(f, t, _)| (*f, *t));
+    for pair in promises.chain(found.sent.iter().map(|(f, t, _)| (*f, *t))) {
+        if !needed.contains(&pair) {
+            needed.push(pair);
+        }
+    }
     let pairs: Vec<String> =
-        found.sent.iter().map(|(f, t, _)| format!("{} to {}", what_of(*f), name_of(*t))).collect();
+        needed.iter().map(|(f, t)| format!("{} to {}", what_of(*f), name_of(*t))).collect();
     let clause = if pairs.is_empty() { None } else { Some(format!("sends {}", pairs.join(", "))) };
     let fix = match (&clause, sig.sends_span) {
         (Some(c), Some(at)) => {
@@ -2197,7 +2207,8 @@ pub fn report_homes(
         !dz_check::ties::owns_memory(table, &ty)
     };
     if let Some((w, t, at)) = declared.iter().find(|(w, t, _)| {
-        !only_views(*w)
+        !for_overrides
+            && !only_views(*w)
             && !found.sent.iter().any(|(f, d, _)| f == w && d == t)
             && !view_sends.iter().any(|(f, d, _)| f == w && d == t)
     }) {

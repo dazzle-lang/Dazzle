@@ -1265,7 +1265,9 @@ function type's say the most a function stored in it may. A call through the tra
 bound or through a value of the type places by those alone. So:
 
 - an implementation's own may say no more than its trait's (`DZ0573`);
-- an override's no more than the method it overrides (`DZ0909`);
+- an override's no more than the method it overrides (`DZ0909`). So `sends` on a `virtual` method is a
+  promise for its overrides, though it has a body, which is not held to sending it (D-0271): the
+  base's `virtual fn keep(&mut self, s: String) sends s to self {}` lets an override keep `s`;
 - a function fits a function type only when the type's cover its own (`DZ0584` for `sends`,
   `DZ0572` for `in`).
 

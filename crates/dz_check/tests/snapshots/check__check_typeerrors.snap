@@ -3598,3 +3598,14 @@ error[DZ0528]: a pointer cast is unsafe
      │            ^^^^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
+
+error[DZ0909]: `FullRack::keep` sends `s to self`, and `Rack::keep` does not say so
+     ┌─ typeerrors/src/errors.dz:2996:65
+     │
+2990 │     pub virtual fn keep(&mut self, s: String) kills self {}
+     │                    ---- the clauses a call through a `&Rack` reads
+     ·
+2996 │     pub override fn keep(&mut self, s: String) kills self sends s to self { // DZ0909
+     │                                                                 ^^^^^^^^^ sends what the method it overrides does not
+     │
+     = help: a call through a `&Rack` places what it hands `keep` by the base's clause: send no more, or add `sends s to self` to `Rack::keep` (spec §6.7)

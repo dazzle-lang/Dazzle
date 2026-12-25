@@ -1,0 +1,93 @@
+// A `virtual` method with a body may say `sends` for its overrides (spec §6.7, §7.3, D-0271): a call
+// through the base places the argument where the clause says, though the base's body keeps nothing.
+struct Shelf {
+    pub n: i32
+
+    pub virtual fn keep(&mut self, _s: String) kills self sends _s to self {
+        n += 1
+    }
+
+    pub virtual fn show(&self) {
+        println!("shelf {}", n)
+    }
+}
+
+struct Bookcase : Shelf {
+    pub books: List<String>
+
+    pub override fn keep(&mut self, s: String) kills self sends s to self {
+        books.push(s)
+    }
+
+    pub override fn show(&self) {
+        print!("bookcase:")
+        for &b in books {
+            print!(" {}", b)
+        }
+        println!("")
+    }
+}
+
+struct Sealed : Shelf {
+    pub override fn keep(&mut self, s: String) kills self {
+        n += s.byte_len() as i32
+    }
+}
+
+// The argument is made in a scope of its own, which ends before the shelf does.
+fn fill(shelf: &mut Shelf, from: i32) kills shelf {
+    for i in from..from + 3 {
+        let text = format!("book number {}, too long to be kept in place", i)
+        shelf.keep(text)
+    }
+}
+
+fn boxed() -> Box<Shelf> {
+    let mut s: Box<Shelf> = Box<Bookcase>(Bookcase{})
+    if let &mut b = s {
+        fill(b, 10)
+        b.keep(String("one more, too long to be kept in place"))
+    }
+    return s
+}
+
+fn main() {
+    let mut shelves = Bookcase{}
+    {
+        let near = String("made nearby, too long to be kept in place")
+        shelves.keep(near)
+        fill(&mut shelves, 0)
+    }
+    shelves.show()
+
+    let mut plain = Shelf{ n: 0 }
+    fill(&mut plain, 0)
+    plain.show()
+
+    let mut sealed = Sealed{ n: 0 }
+    fill(&mut sealed, 0)
+    sealed.show()
+
+    if let &b = boxed() {
+        b.show()
+    }
+
+    let mut all = List<Box<Shelf>>()
+    all.push(Box<Shelf>(Shelf{ n: 0 }))
+    all.push(boxed())
+    for &mut s in all {
+        if let &mut b = s {
+            b.keep(String("the last, too long to be kept in place"))
+            b.show()
+        }
+    }
+
+    let shared: Rc<Shelf> = Rc<Bookcase>(Bookcase{})
+    let mut other = shared.clone()
+    if let &mut b = other {
+        fill(b, 20)
+    }
+    if let &b = shared {
+        b.show()
+    }
+}

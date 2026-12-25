@@ -2984,3 +2984,16 @@ fn unsafe_fn_as_a_safe_one(f: unsafe fn(i32) -> i32) -> fn(i32) -> i32 {
 fn text_as_a_pointer(text: ^cstr) -> ^void {
     return text as ^void // DZ0528
 }
+
+// D-0271: a `virtual` method's `sends` is a promise for its overrides, and an override sends no more.
+pub struct Rack {
+    pub virtual fn keep(&mut self, s: String) kills self {}
+}
+
+pub struct FullRack : Rack {
+    pub items: List<String>
+
+    pub override fn keep(&mut self, s: String) kills self sends s to self { // DZ0909
+        items.push(s)
+    }
+}
