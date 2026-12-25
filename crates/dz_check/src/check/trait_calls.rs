@@ -304,9 +304,10 @@ impl Body<'_, '_> {
         // A builtin is named as itself: `str` alone is not a type a value has (§5.3).
         let ty = match (builtin && !alias).then(|| crate::builtin_type(&head.name.name)).flatten() {
             Some(t) => t,
-            None => self
-                .cx
-                .lower_type(&Type { span: prefix.span, kind: TypeKind::Path(prefix.clone()) }),
+            None => self.cx.lower_type_inner(&Type {
+                span: prefix.span,
+                kind: TypeKind::Path(prefix.clone()),
+            }),
         };
         let ty = self.subst(&ty);
         if ty.is_wildcard() {

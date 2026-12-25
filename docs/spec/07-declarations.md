@@ -932,6 +932,10 @@ See D-0123.
 **Static dispatch** happens whenever the trait is a generic bound (§8): the call is
 monomorphized and direct.
 
+**A trait is no type of a value.** It is held only behind a `&` or a `^`, and a trait where a value
+would be, `List<Shape>`, `[2]Shape`, `Shape?`, a parameter `s: Shape`, is `DZ0545`: write `&Shape`, or
+take the type as a parameter, `T: Shape`.
+
 **Dynamic dispatch** happens through `^Trait` or `&Trait`, which is a **fat pointer**, two
 words:
 

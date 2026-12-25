@@ -34,7 +34,9 @@ D-0006 gets a "revised since" line.
    pointers and references take `dyn` (`own ^mut dyn T` with them); `Box<dyn T>` and
    `Rc<dyn T>` are refused as not built yet, as §14.5 says, and spelled with `dyn` when
    they are; `Box<T>` with a bare trait is the same missing-`dyn` error. **The user: "Refuse
-   them for now".**
+   them for now".** *That refusal is built (T-1202, 2026-12-24)*, for the spelling there is today:
+   `Box<Shape>`, `Rc<Shape>` and `Weak<Shape>` are `DZ0801`, and a trait held by value anywhere else
+   `DZ0545`. The rest of this task is open.
 2. **`^mut Allocator`** is one word, not two (D-0103). It is `std`'s alone since r251, so no
    program writes it (29 places in `std`). Spell it `^mut dyn Allocator` for consistency,
    though it is not fat, or leave it bare as `std`'s one exception? Recommended: `dyn` there

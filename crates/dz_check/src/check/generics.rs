@@ -438,7 +438,15 @@ impl Body<'_, '_> {
             let (ty, open) = match self.open_generic(&seg.generics[0]) {
                 Some(sym) => (Ty::plain(sym), true),
                 None => {
-                    let ty = self.cx.lower_type(&seg.generics[0]);
+                    // A trait has a `Type` too, with no value of it needed.
+                    let named = match &seg.generics[0].kind {
+                        TypeKind::Path(p) => self.path_symbol(p),
+                        _ => None,
+                    };
+                    let ty = match named.map(|s| self.cx.res.symbol(s).kind) {
+                        Some(SymbolKind::Trait) => self.cx.lower_type_inner(&seg.generics[0]),
+                        _ => self.cx.lower_type(&seg.generics[0]),
+                    };
                     (self.subst(&ty), false)
                 }
             };

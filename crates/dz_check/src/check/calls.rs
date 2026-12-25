@@ -298,6 +298,14 @@ impl Body<'_, '_> {
                         .struct_sig(sym)
                         .map(|s| s.fields.iter().any(|f| f.name == name.name))
                         .unwrap_or(false);
+                    // A type argument that was refused says nothing of what the type has: one
+                    // mistake (invariant 6).
+                    if !sig_has_field && peeled.mentions_error() {
+                        for a in args {
+                            self.expr(a, None);
+                        }
+                        return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                    }
                     // A generic implementation would provide it, but the arguments miss its
                     // bound: `List<Plain>.sort()` wants `Plain: Ord` (spec §7.6, §8.1).
                     if !sig_has_field {

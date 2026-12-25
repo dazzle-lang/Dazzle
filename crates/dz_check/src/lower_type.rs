@@ -44,6 +44,9 @@ impl<'a> Ctx<'a> {
                 );
             }
         }
+        if self.refuse_trait_value(&ty, t.span, behind_handle) {
+            return Ty::Error;
+        }
         if let Some(sym) = self.opaque_by_value(&ty) {
             let name = self.res.symbol(sym).name.clone();
             let why = self.why_handle(sym);
@@ -69,6 +72,64 @@ impl<'a> Ctx<'a> {
             );
         }
         ty
+    }
+
+    /// A trait where a value's type is wanted. A trait is held only by a reference or a pointer,
+    /// which carries the table of its functions (spec §7.6); a `Box`, an `Rc` or a `Weak` of one
+    /// would own what it points at, and is not built yet (§14.5, D-0062). The C had no type for
+    /// either (T-1202).
+    fn refuse_trait_value(&mut self, ty: &Ty, span: Span, behind_handle: bool) -> bool {
+        let Some(sym) = self.trait_by_value(ty) else { return false };
+        let name = self.res.symbol(sym).name.clone();
+        if behind_handle && matches!(ty, Ty::Named { .. }) {
+            self.error_help(
+                codes::CODEGEN_UNSUPPORTED,
+                span,
+                format!("a `Box`, `Rc` or `Weak` of the trait `{name}` is not built yet"),
+                "a trait",
+                format!(
+                    "own the values as one type: a `union` of the types that are `{name}`, or a \
+                     struct with `virtual` methods that they inherit from, `Box<Base>`; and lend \
+                     them as `&{name}`, or a `List<&{name}>` of them (spec §7.6, §14.5)"
+                ),
+            );
+        } else {
+            self.error_help(
+                codes::ABSTRACT_TYPE,
+                span,
+                format!("`{name}` is a trait, so there is no value of it"),
+                "a trait by value",
+                format!(
+                    "write `&{name}` for any value that is `{name}`, or take its type as a \
+                     parameter, `T: {name}` (spec §7.6)"
+                ),
+            );
+        }
+        true
+    }
+
+    /// The first trait inside `t` that no reference or pointer is to. Not inside a type
+    /// argument, as [`Self::abstract_by_value`] says.
+    fn trait_by_value(&self, t: &Ty) -> Option<SymbolId> {
+        let is_trait = |s: SymbolId| self.res.symbol(s).kind == dz_resolve::SymbolKind::Trait;
+        match t {
+            Ty::Named { sym, .. } => is_trait(*sym).then_some(*sym),
+            Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } | Ty::Ref { inner, .. } => {
+                match &**inner {
+                    Ty::Named { .. } => None,
+                    inner => self.trait_by_value(inner),
+                }
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => {
+                self.trait_by_value(elem)
+            }
+            Ty::Optional(i) | Ty::Fallible(i) | Ty::Range(i) => self.trait_by_value(i),
+            Ty::Tuple(parts) => parts.iter().find_map(|p| self.trait_by_value(p)),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().chain(std::iter::once(&**ret)).find_map(|p| self.trait_by_value(p))
+            }
+            _ => None,
+        }
     }
 
     /// The first abstract struct inside `t` that is not behind a pointer or a reference.
@@ -198,7 +259,7 @@ impl<'a> Ctx<'a> {
         same.then(|| Edit { file: self.file, span: at, text: wanted.to_owned() })
     }
 
-    fn lower_type_inner(&mut self, t: &Type) -> Ty {
+    pub(crate) fn lower_type_inner(&mut self, t: &Type) -> Ty {
         match &t.kind {
             // Text is borrowed: `&str`, never a bare `str` (spec §5.3, D-0093).
             TypeKind::Path(p) if is_bare_str(p) => {

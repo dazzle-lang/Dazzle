@@ -1,0 +1,78 @@
+// What a trait may be instead of a value (spec §7.6, T-1202): lent, in a list, an optional, a
+// field and a pointer; a parameter's bound; and owned as a base with a `virtual` method.
+
+trait Shape {
+    fn area(&self) -> i32
+    fn twice(&self) -> i32 {
+        return self.area() * 2
+    }
+}
+
+struct Square {
+    pub side: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+struct Circle {
+    pub r: i32
+}
+
+impl Shape for Circle {
+    fn area(&self) -> i32 {
+        return 3 * r * r
+    }
+}
+
+view struct Holds {
+    pub shape: &Shape
+    pub other: (&Shape)?
+}
+
+struct Base {
+    pub n: i32 = 1
+    pub virtual fn value(&self) -> i32 {
+        return n
+    }
+}
+
+struct Derived : Base {
+    pub override fn value(&self) -> i32 {
+        return n + 10
+    }
+}
+
+fn total(shapes: &[]&Shape) -> i32 {
+    let mut sum = 0
+    for s in shapes {
+        sum += s.area()
+    }
+    return sum
+}
+
+fn boxed<T: Shape>(b: &Box<T>) -> i32 {
+    return if let &s = b { s.twice() } else { 0 }
+}
+
+fn main() {
+    let s = Square{ side: 2 }
+    let c = Circle{ r: 1 }
+    let mut all: List<&Shape> = List()
+    all.push(&s)
+    all.push(&c)
+    println!("{}", total(all.as_slice()))
+    let h = Holds{ shape: &s, other: &c }
+    println!("{}", h.shape.area())
+    let p: ^Shape = &s
+    println!("{}", unsafe { p^.area() })
+    println!("{}", boxed(&Box(Circle{ r: 2 })))
+    let owned: Box<Base> = Box(Derived{})
+    if let &b = owned {
+        println!("{}", b.value())
+    }
+    println!("{} {}", Shape::twice(&s), typeof<Shape>().name())
+}

@@ -1,0 +1,54 @@
+// expect: DZ0801, DZ0801, DZ0801, DZ0801, DZ0801, DZ0545, DZ0545, DZ0545, DZ0545, DZ0545, DZ0545, DZ0545, DZ0545, DZ0545, DZ0801
+// A trait is no type of a value: it is lent, `&Shape`, or bounds a parameter (spec §7.6). A
+// `Box`, an `Rc` or a `Weak` of one would own what it points at, and is not built (T-0644). Each
+// passed the checker and gave C that failed (T-1202).
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+struct Holds {
+    boxed: Box<Shape>
+    shared: Rc<Shape>?
+    weak: List<Weak<Shape>>
+}
+
+fn boxed(b: &Box<Shape>) -> i32 {
+    return b.area()
+}
+
+fn made() -> Rc<Shape> {
+    return Rc(Square{ side: 2 })
+}
+
+struct Whole {
+    shape: Shape
+    several: List<Shape>
+    fixed: [2]Shape
+    maybe: Shape?
+}
+
+fn by_value(s: Shape, t: (Shape, i32), f: fn(Shape) -> i32) -> i32 {
+    let given: &[]Shape = f
+    return 0
+}
+
+fn id<T>(x: T) -> T in x@home {
+    return x
+}
+
+fn main() {
+    let n = id<Shape>
+    let s = Square{ side: 2 }
+    let b: Box<Shape> = Box(s)
+}

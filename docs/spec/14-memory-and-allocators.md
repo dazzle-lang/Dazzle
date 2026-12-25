@@ -927,7 +927,9 @@ when `UiElement` has a `virtual` method**, its own or a base's (`DZ0588`): with 
 dropping it would free only a `UiElement`. An `Rc` keeps the type its value was made as in
 its allocation, and converts to any base. (D-0104)
 
-A handle to a trait object is not supported yet. (D-0062)
+**A handle to a trait object is not built yet** (D-0062): `Box<Shape>`, `Rc<Shape>` and `Weak<Shape>`, for a
+trait `Shape`, are `DZ0801`. Own the values as one type, a `union` of them or a base with `virtual`
+methods, and lend them as `&Shape`.
 
 **A cycle of `Rc`s leaks, and that is safe.** Two values whose `Rc`s point at each other keep
 each other's count above zero, so neither is dropped. That is a leak, not undefined

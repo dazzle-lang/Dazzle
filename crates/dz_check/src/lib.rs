@@ -2251,7 +2251,9 @@ impl<'a> Ctx<'a> {
                 );
                 continue;
             }
-            if !bound.as_ref().is_some_and(|b| self.table.implements(&inner, b)) {
+            if inner.mentions_error()
+                || !bound.as_ref().is_some_and(|b| self.table.implements(&inner, b))
+            {
                 continue;
             }
             let shown = self.name_of(&inner);

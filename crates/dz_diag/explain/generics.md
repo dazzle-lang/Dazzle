@@ -518,6 +518,9 @@ A `virtual fn` without a body makes its type abstract: there is nothing to call,
 of it can exist (spec §7.3). Make a derived type that overrides it, and refer to that through
 a `&Base` or `^Base`.
 
+A trait has no value of its own either, so `List<Shape>`, `Shape?` and a parameter `s: Shape` are this
+error: write `&Shape`, or take the type as a parameter, `T: Shape` (spec §7.6).
+
 ```dz
 struct Widget {
     pub virtual fn draw(&self)
