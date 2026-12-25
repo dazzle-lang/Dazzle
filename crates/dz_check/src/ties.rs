@@ -572,13 +572,24 @@ fn holds(
             let tied = |i: usize| table.is_view_struct(*sym) && names_field(s, i);
             table.field_types(*sym, args, &s.fields).into_iter().enumerate().any(|(i, f)| match f {
                 Ty::Ptr { mutable, inner } if tied(i) => leaf(&Ty::Ref { mutable, inner }),
-                Ty::Ptr { .. } | Ty::OwnPtr { .. } => false,
+                Ty::OwnPtr { .. } => false,
+                // So of an array of them, `[4]^mut c::Buffer` (T-1150).
+                f if !tied(i) && only_pointers(&f) => false,
                 f => inner(&f),
             })
         }),
         Ty::Param(p) => generic || (view_params && p.view),
         Ty::Assoc(_) => view_params && table.placed_as_view(t),
         _ => leaf(t),
+    }
+}
+
+/// Whether `t` is a raw pointer, or an array of them.
+fn only_pointers(t: &Ty) -> bool {
+    match t {
+        Ty::Ptr { .. } | Ty::OwnPtr { .. } => true,
+        Ty::Array { elem, .. } => only_pointers(elem),
+        _ => false,
     }
 }
 

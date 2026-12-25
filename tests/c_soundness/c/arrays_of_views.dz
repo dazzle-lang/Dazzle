@@ -1,0 +1,25 @@
+// Spec §6.7, T-1150: an array of references in a field is of what they refer to, beside one of raw
+// pointers, which is not.
+// expect: DZ0413, DZ0413
+
+view struct Refs {
+    pub raw: [2]^mut c::Obj
+    pub ns:  [2]&i32
+}
+
+fn a_part_of_it_dies() -> i32 {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = Refs{ raw: [null, null], ns: [&xs[0], &xs[0]] }
+    xs.push(2)
+    return r.ns[1]
+}
+
+fn it_is_returned(p: ^mut c::Obj) -> Refs in p {
+    let n = 3
+    return Refs{ raw: [p, p], ns: [&n, &n] }
+}
+
+fn main() {
+    println!("{}", a_part_of_it_dies())
+}

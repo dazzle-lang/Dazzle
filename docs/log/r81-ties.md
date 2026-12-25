@@ -2839,3 +2839,9 @@ Making a call into C kill every static some callback of the program kills was th
 give C a callback once at the start and never think of it again, at calls that have nothing to do with it, and it would have
 to be said in the `kills` of every function that calls C. A callback that empties a list from inside C is a mistake in most libraries
 anyway, and the way round, note it and do it after, is what their manuals say.
+
+## An array of handles in a struct (T-1150; 2026-12-25)
+
+`holds` leaves out a field that is a raw pointer, and asked an array field for what its elements are, which for `^mut c::Obj` alone is a
+pointer. A struct with `[2]^mut c::Buffer`, which a renderer has, could be made only as a literal of literals and only with no `drop`. It is left
+out at any depth of array now.

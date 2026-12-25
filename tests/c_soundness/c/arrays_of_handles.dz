@@ -1,0 +1,62 @@
+// Spec §6.7, T-1150: an array of raw pointers in a field says nothing of what they point at, as one
+// pointer in a field does, so a struct that keeps some is made, returned and kept as any other.
+// prints: true
+// prints: 2 true
+// prints: g true
+
+struct Pair {
+    pub two: [2]^mut c::Obj
+
+    pub Pair() {
+        two[0] = c::obj_new()
+        two[1] = c::obj_new()
+    }
+}
+
+impl Drop for Pair {
+    fn drop(&mut self) {
+        c::obj_free(two[0])
+        c::obj_free(two[1])
+    }
+}
+
+struct Grid {
+    pub cells: [2][2]^mut c::Obj
+    pub names: List<String>
+}
+
+impl Drop for Grid {
+    fn drop(&mut self) {
+        for i in 0..2 {
+            for j in 0..2 {
+                c::obj_free(cells[i][j])
+            }
+        }
+    }
+}
+
+fn pair() -> Pair {
+    return Pair()
+}
+
+fn grid(name: &str) -> Grid {
+    let mut g = Grid{}
+    for &mut row in g.cells {
+        for &mut o in row {
+            o = c::obj_new()
+        }
+    }
+    g.names.push(String(name))
+    return g
+}
+
+fn main() {
+    let p = pair()
+    println!("{}", c::obj_get(p.two[1]) > 0)
+    let mut all = List<Pair>()
+    all.push(p)
+    all.push(pair())
+    println!("{} {}", all.len(), c::obj_get(all[0].two[0]) > 0)
+    let g = grid("g")
+    println!("{} {}", g.names[0], c::obj_get(g.cells[1][0]) > 0)
+}
