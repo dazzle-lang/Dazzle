@@ -542,11 +542,18 @@ pub(crate) fn write_stamp_of(
     began: std::time::SystemTime,
     counts: impl Fn(&Path) -> bool,
 ) {
-    let mut inputs = listed(&object.with_extension("d")).unwrap_or_default();
-    if !inputs.iter().any(|p| p == source) {
-        inputs.insert(0, source.to_path_buf());
-    }
-    match stamp_lines(&inputs, began, counts) {
+    // What a depfile that cannot be read says is not known, so nothing is recorded and the
+    // object is made again: taken as "nothing else", a header's change was never seen (T-1166).
+    // An assembler writes no depfile, having no `#include`.
+    let assembled = source.extension().is_some_and(|e| e == "s" || e == "asm");
+    let named = listed(&object.with_extension("d")).or(assembled.then(Vec::new));
+    let lines = named.and_then(|mut inputs| {
+        if !inputs.iter().any(|p| p == source) {
+            inputs.insert(0, source.to_path_buf());
+        }
+        stamp_lines(&inputs, began, counts)
+    });
+    match lines {
         Some(lines) => put_stamp(object, &lines),
         None => {
             let _ = std::fs::remove_file(object.with_extension("stamp"));
@@ -556,19 +563,69 @@ pub(crate) fn write_stamp_of(
 
 /// The files a depfile lists, or `None` when it cannot be read.
 pub(crate) fn listed(depfile: &Path) -> Option<Vec<PathBuf>> {
-    let text = std::fs::read_to_string(depfile).ok()?;
+    let text = match String::from_utf8(std::fs::read(depfile).ok()?) {
+        Ok(text) => text,
+        Err(e) => in_code_page(e.as_bytes())?,
+    };
     Some(crate::toolchain::json_dependencies(&text).unwrap_or_else(|| depfile_inputs(&text)))
 }
 
+/// Text in the system's code page, which TCC names files in on Windows: `C:\Users\José` is not
+/// UTF-8 there (T-1166).
+#[cfg(windows)]
+fn in_code_page(text: &[u8]) -> Option<String> {
+    use std::os::raw::c_int;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MultiByteToWideChar(
+            page: u32,
+            flags: u32,
+            text: *const u8,
+            len: c_int,
+            out: *mut u16,
+            room: c_int,
+        ) -> c_int;
+    }
+    /// The system's own.
+    const CP_ACP: u32 = 0;
+    const MB_ERR_INVALID_CHARS: u32 = 8;
+    let len = c_int::try_from(text.len()).ok()?;
+    let convert = |out: &mut [u16]| {
+        let room = c_int::try_from(out.len()).unwrap_or(0);
+        // SAFETY: `text` and `out` are as long as said; with no room at all, only the length the
+        // text would need is worked out, and nothing is written.
+        let made = unsafe {
+            MultiByteToWideChar(
+                CP_ACP,
+                MB_ERR_INVALID_CHARS,
+                text.as_ptr(),
+                len,
+                out.as_mut_ptr(),
+                room,
+            )
+        };
+        usize::try_from(made).ok().filter(|n| *n > 0)
+    };
+    let mut wide = vec![0; convert(&mut [])?];
+    let made = convert(&mut wide)?;
+    String::from_utf16(&wide[..made]).ok()
+}
+
+/// A name that is not UTF-8 is a file's own business elsewhere, and no stamp can hold one.
+#[cfg(not(windows))]
+fn in_code_page(_: &[u8]) -> Option<String> {
+    None
+}
+
 /// What a stamp says of those of `inputs` that `counts` says, as they are now, or `None` when
-/// one was edited after `began`, when what was made from them began to be.
+/// one was edited after `began`, when what was made from them began to be, or cannot be read.
 pub(crate) fn stamp_lines(
     inputs: &[PathBuf],
     began: std::time::SystemTime,
     counts: impl Fn(&Path) -> bool,
 ) -> Option<String> {
     let inputs = inputs.iter().filter(|p| counts(p)).map(|p| crate::fresh::absolute(p));
-    let inputs: Vec<Input> = inputs.filter_map(|p| Input::of(&p)).collect();
+    let inputs: Vec<Input> = inputs.map(|p| Input::of(&p)).collect::<Option<_>>()?;
     // A time still to come is no edit: a file unpacked from an archive may have one.
     let (began, now) = (nanos(began)?, nanos(std::time::SystemTime::now())?);
     if inputs.iter().any(|i| i.modified > began && i.modified <= now) {
@@ -1321,6 +1378,8 @@ mod tests {
             f.set_modified(SystemTime::now() - age).unwrap();
         };
 
+        std::fs::write(object.with_extension("d"), "a.o:\n").unwrap();
+
         // Just written: its time is too close to the stamp's to trust, so it is hashed.
         std::fs::write(&source, "int a = 1;").unwrap();
         write_stamp(&source, &object, SystemTime::now());
@@ -1404,6 +1463,7 @@ mod tests {
         let time = |t: SystemTime| {
             std::fs::File::options().write(true).open(&source).unwrap().set_modified(t).unwrap()
         };
+        std::fs::write(object.with_extension("d"), "a.o:\n").unwrap();
         let now = SystemTime::now();
         let second = Duration::from_secs(1);
         // Compiled over the last ten seconds, and edited before, in the middle, or in a year.
@@ -1415,6 +1475,33 @@ mod tests {
         time(now + 365 * 24 * 60 * 60 * second);
         write_stamp(&source, &object, now - 10 * second);
         assert!(up_to_date(&object), "a time to come was taken for an edit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-1166: what the compiler read is not known where its depfile is not there, or names a
+    /// file that is not, so nothing says that the object is up to date.
+    #[test]
+    fn a_depfile_that_cannot_be_followed_leaves_no_stamp() {
+        let dir = std::env::temp_dir().join(format!("dz_stamp_unread_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (source, object) = (dir.join("a.c"), dir.join("a.o"));
+        std::fs::write(&source, "int a = 1;").unwrap();
+        std::fs::write(&object, "object").unwrap();
+        let depfile = object.with_extension("d");
+        let stamped = || {
+            write_stamp(&source, &object, SystemTime::now());
+            object.with_extension("stamp").exists()
+        };
+        std::fs::write(&depfile, "a.o:\n").unwrap();
+        assert!(stamped());
+        std::fs::remove_file(&depfile).unwrap();
+        assert!(!stamped(), "no depfile");
+        std::fs::write(&depfile, "a.o: no_such_header.h\n").unwrap();
+        assert!(!stamped(), "a header that is not there");
+        // A name in no UTF-8, as TCC writes it for `é` in a Western code page.
+        std::fs::write(&depfile, b"a.o: no_such_\xe9.h\n").unwrap();
+        assert!(!stamped(), "a header with a name in no UTF-8");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

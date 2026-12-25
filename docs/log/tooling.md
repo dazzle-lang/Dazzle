@@ -5102,3 +5102,8 @@ are generated, and each names what it uses. Two answers, since the first can mis
 for what it reaches through kept ones, and a lookup that finds nothing makes every module's instances and
 lowers again. The second alone would have been right, and slower at every edit of a large program (630 ms
 for a hundred modules, against 22 for one).
+## A depfile that cannot be read means "build again" (T-1166; 2026-12-25)
+
+TCC names its inputs in Windows' code page, and `dz` read the file as UTF-8. The failure was taken for "nothing else was read", so under a folder
+named `café` a changed header was never seen. It is read in that code page now, and whatever still cannot be followed leaves no stamp: an
+object compiled once too often costs less than one that is wrong.

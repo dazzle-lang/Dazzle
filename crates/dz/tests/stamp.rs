@@ -191,6 +191,19 @@ fn an_edited_c_header_builds_again() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The same under a folder whose name is not all ASCII, which TCC names in the system's code
+/// page (T-1166).
+#[test]
+fn an_edited_c_header_builds_again_under_any_name() {
+    let dir = with_library("caf\u{e9}");
+    built(&dir);
+    std::fs::write(dir.join("value.h"), "#define VALUE 600000\n").unwrap();
+    let out = dz(&dir, &["run"], &[]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "600000");
+    assert!(skipped(&dz(&dir, &["build"], &[])));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `from` into `to`, without its `build/`.
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
