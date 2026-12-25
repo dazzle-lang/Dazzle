@@ -12,3 +12,42 @@ pub struct Kept<..A> {
 pub fn seen(s: &Seen<&str, i32>, k: &Kept<String, i32>) -> i32 {
     return s.all.1 + k.all.1
 }
+
+// A struct over a base that is a view is one (T-1231, spec §7.3); one over a `Cell<T>` is a view only
+// where its `T` is.
+view struct Subtitle {
+    pub text: &str
+    tie @text = text
+
+    pub Subtitle(text: &str into @text) {
+        self.text = text
+    }
+}
+
+view struct NumberedSubtitle : Subtitle {
+    pub n: i32
+
+    pub NumberedSubtitle(text: &str into @text, n: i32) : Subtitle(text) {
+        self.n = n
+    }
+}
+
+struct Cell<view T> {
+    pub value: T
+}
+
+struct NumberedCell<view T> : Cell<T> {
+    pub n: i32
+}
+
+view struct TextCell : Cell<&str> {
+    pub n: i32
+}
+
+fn captions(line: &str) -> usize {
+    let label = NumberedSubtitle(line, 1)
+    let cell = NumberedCell<&str>{ value: line, n: 2 }
+    let text = TextCell{ value: line, n: 3 }
+    let number = NumberedCell<i32>{ value: 4, n: 5 }
+    return label.text.byte_len + cell.value.byte_len + text.value.byte_len + number.value as usize
+}

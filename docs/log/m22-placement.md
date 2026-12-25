@@ -6,6 +6,13 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## What a constructor keeps, its value views (T-1231; 2026-12-25)
+
+A `view struct`'s constructor says `into` for what it keeps, and its body is held to it. Two ways to keep a view went round that:
+through the base's constructor, whose own `into` nobody read, and in a plain struct's field of a `view T`, where no `into` is asked. The first
+is held to the rule as a field of its own is. For the second the caller assumes the most: `Kept<&str>(a, &b)` is in everything given
+of a type that names `T`. A plain struct whose base is a view was one no rule placed as a view; it must now be a `view struct`.
+
 ## `sends` on a `virtual` method is a promise (T-1232, D-0271; 2026-12-25)
 
 The base's body is let off sending, and nothing else changes: placement and the ties already read a `virtual` method's clauses and

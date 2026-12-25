@@ -542,7 +542,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (16 open)
+## M22 — Placement finished (15 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -559,7 +559,6 @@ milestones' open tasks come after.
 - **[T-1135](tasks/T-1135-destroy-at-then-construct-at-through.md)** `destroy(at)` then `construct(at, …)` through a `&mut T` · feature, checker
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
-- **[T-1231](tasks/T-1231-a-view-given-to-a-constructor-is-kept-unseen.md)** A view a constructor keeps through its base or a `view T` field is followed by nothing · bug, flow
 
 ## none — not scheduled (35 open)
 

@@ -298,7 +298,9 @@ any path since the view was made has been applied to them:
   is held to it (`DZ0414`), and a caller ties the result to the substituted places. `@*`
   means anywhere under a place, and is taken that way. A view struct names a tie for each
   thing it views, and a constructor fills each with `into @t`. A struct over an argument
-  with no `into` is `DZ0414`.
+  with no `into` is `DZ0414`. What a base's constructor keeps by its `into`, the derived struct's keeps, and says
+  so. A plain struct is a view only by a `view T` given a view, and says no `into`: its value is in all its
+  constructor was given of a type that names `T` (T-1231).
 - **A drop reads views.** A value whose `drop` may read its views uses them where it is
   dropped or overwritten, so a view struct with a `drop` outliving what it views is
   `DZ0413`.

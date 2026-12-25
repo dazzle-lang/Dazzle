@@ -263,6 +263,43 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Whether a value of `ty`, written in the struct `sym`, holds a view whatever `sym`'s own
+    /// type parameters are given: one that holds a view only as `T` does is no fault of the
+    /// declaration, since `T` is a view where the instance is one.
+    fn always_a_view(&self, sym: SymbolId, ty: &Ty) -> bool {
+        let plain: HashMap<u32, Ty> =
+            self.table.type_params(sym).iter().map(|p| (p.param.id, Ty::Int(IntTy::I32))).collect();
+        self.table.stored_as_view(&self.table.subst(ty, &plain))
+    }
+
+    /// A base that holds a view makes the struct one, as a field does (spec §6.7, §7.3): its
+    /// constructor would keep what it views and its caller be told nothing (T-1231).
+    pub(super) fn check_base_view(&mut self, item: &Item) {
+        let ItemKind::Struct(s) = &item.kind else { return };
+        let (Some(base), Some(sym)) = (&s.base, self.symbol_of(item)) else { return };
+        let Some(sig) = self.table.struct_sig(sym) else { return };
+        let Some(base_sym) = sig.base else { return };
+        let ty = Ty::Named { sym: base_sym, args: sig.base_args.clone() };
+        if self.table.is_view_struct(sym) || !self.always_a_view(sym, &ty) {
+            return;
+        }
+        let shown = self.name_of(&ty);
+        let owner = self.res.symbol(sym).name.clone();
+        self.error_help(
+            codes::REF_IN_FIELD,
+            base.span,
+            format!(
+                "`{owner}` cannot inherit from `{shown}`, which {}",
+                self.table.stored_view_word(&ty)
+            ),
+            "a view lives only where a reference does",
+            format!(
+                "declare `{owner}` a `view struct`, which is itself placed as a reference is \
+                 (spec §6.7, §7.3)"
+            ),
+        );
+    }
+
     /// Pass 2c: copy each base's fields into the types that inherit them (18.32).
     ///
     /// The base's fields come first and the type's own follow, so a field index means the
@@ -1015,13 +1052,12 @@ impl<'a> Ctx<'a> {
                     // Visibility lives on the member, not the field node.
                     field.vis = m.vis;
                     // A view lives only where a reference does, so only a `view struct`,
-                    // placed as a reference is, may hold one (spec §6.7, D-0093). A struct
-                    // with a `view` parameter has been told so at the parameter already.
-                    let told = self.table.type_params(sym).iter().any(|p| p.param.view);
+                    // placed as a reference is, may hold one (spec §6.7, D-0093). A field that
+                    // holds one only as a `view T` of the struct's own does is fine: the
+                    // instance is a view where `T` is.
                     if !self.table.is_view_struct(sym)
-                        && !told
                         && !matches!(field.ty, Ty::Ref { .. })   // a bare `&T` has its own message below
-                        && self.table.stored_as_view(&field.ty)
+                        && self.always_a_view(sym, &field.ty)
                     {
                         let shown = self.name_of(&field.ty);
                         let owner = self.res.symbol(sym).name.clone();

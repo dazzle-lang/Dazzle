@@ -440,7 +440,10 @@ name means one thing in a type, whichever declaration it came from.
 
 - **A base with a constructor must be built through it**, written after the derived
   constructor's parameters: `Button(r: Rect, text: const &str) : UiElement(r) { … }`.
-  Leaving it out is an error (`DZ0543`).
+  Leaving it out is an error (`DZ0543`). A view the base keeps, by an `into` of its constructor's, is
+  kept by the derived struct, whose constructor says `into` too (§6.7).
+- **A base that is a view makes the struct one**, so only a `view struct` inherits from a `view struct`
+  or from a `Panel<&str>` (`DZ0517`).
 - **A base without a constructor is default-initialised** (§6.2) and needs nothing written,
   though `: Base()` may be written to say so. A field of it whose type has no default is assigned
   by the derived constructor, as its own is (`DZ0590`).

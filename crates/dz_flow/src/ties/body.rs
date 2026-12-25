@@ -2258,7 +2258,7 @@ pub(crate) fn call_signature(
         Callee::Ctor { owner, index } => (
             {
                 let mut sig = Cow::Borrowed(table.struct_sig(*owner)?.ctors.get(*index)?);
-                if table.is_view_struct(*owner) {
+                if table.is_view_struct(*owner) || table.placed_as_view(body.ty(expression)) {
                     sig.to_mut().ret = body.ty(expression).clone();
                 }
                 sig
@@ -2266,7 +2266,14 @@ pub(crate) fn call_signature(
             *owner,
             None,
             res.symbol(*owner).name.clone(),
-            Vec::new(),
+            // A `T` that is given a view makes its struct one, and what the parameters of that
+            // type take is a view too (T-1231).
+            match body.ty(expression) {
+                t @ Ty::Named { sym, args } if sym == owner && table.placed_as_view(t) => {
+                    args.clone()
+                }
+                _ => Vec::new(),
+            },
             Vec::new(),
         ),
         Callee::Value(value) => {

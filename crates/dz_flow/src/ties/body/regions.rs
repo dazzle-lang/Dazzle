@@ -299,7 +299,15 @@ impl Analysis<'_> {
     /// is what `self` holds from then on, as [`Self::region_assign`] says of a field a
     /// constructor builds. Only the result's placement lives where `self` does.
     pub(super) fn base_init(&mut self, init: ExprId) {
+        let args = match &self.body.expr(init).kind {
+            hir::ExprKind::Call { args, .. } => args.clone(),
+            _ => Vec::new(),
+        };
+        let first = self.seen.len();
+        self.seen.extend(args.iter().map(|a| (*a, None)));
         let value = self.expr(init);
+        let given = self.seen.split_off(first);
+        self.kept_in_base(init, given);
         let Some(regions) = &self.regions else { return };
         let (kept, lost): (Vec<usize>, Vec<usize>) =
             value.all_owned().into_iter().partition(|s| regions.results[*s]);
@@ -695,6 +703,54 @@ impl Analysis<'_> {
             e = base;
         }
         let Some(field) = field else { return };
+        self.keep(&field, value, span);
+    }
+
+    /// What the base's constructor keeps of what it was given, `: Base(s)`, is kept in the
+    /// fields its `into` names, and so in this struct's (spec §6.7, §7.3, T-1231).
+    fn kept_in_base(&mut self, init: ExprId, given: Vec<(ExprId, Option<Value>)>) {
+        let BodyOwner::Ctor { owner, .. } = self.body.owner else { return };
+        let hir::ExprKind::Call { callee: Callee::Ctor { owner: base, index }, .. } =
+            self.body.expr(init).kind
+        else {
+            return;
+        };
+        let table = self.table;
+        let Some(sig) = table.struct_sig(base) else { return };
+        if !table.is_view_struct(owner) {
+            return;
+        }
+        let Some(ctor) = sig.ctors.get(index) else { return };
+        let ties = dz_check::ties::tie_decls(table, base);
+        for ((arg, value), param) in given.into_iter().zip(&ctor.params) {
+            let Some(value) = value else { continue };
+            let fields: Vec<String> = match &param.into {
+                Some(t) => ties
+                    .iter()
+                    .filter(|d| d.name.as_deref() == Some(t.name.as_str()))
+                    .flat_map(|d| d.paths.iter().map(|p| p.root.name.clone()))
+                    .collect(),
+                // Of a `view T`, which its constructor may keep in any field of that type.
+                None if param.ty.has_params() => sig
+                    .fields
+                    .iter()
+                    .filter(|f| f.ty.has_params())
+                    .map(|f| f.name.clone())
+                    .collect(),
+                None => Vec::new(),
+            };
+            let at = self.body.expr(arg).span;
+            if !fields.is_empty() && value.unknown {
+                self.unchecked(at, "what the base keeps is not known");
+            }
+            for field in fields {
+                self.keep(&field, &value, at);
+            }
+        }
+    }
+
+    /// `value` is kept in `field` of the view struct this constructor builds.
+    fn keep(&mut self, field: &str, value: &Value, span: Span) {
         let Some(me) = self.self_local() else { return };
         let inputs: Vec<LocalId> = self.body.params.iter().copied().filter(|p| *p != me).collect();
         for origin in &value.views {
@@ -704,7 +760,7 @@ impl Analysis<'_> {
             let owned = origin.broad
                 || origin.payload.is_some()
                 || origin.target.steps.iter().any(|s| !matches!(s, Step::Field(_)));
-            let kept = Kept { span, param, field: field.clone(), owned };
+            let kept = Kept { span, param, field: field.to_owned(), owned };
             if !self.result.kept.contains(&kept) {
                 self.result.kept.push(kept);
             }

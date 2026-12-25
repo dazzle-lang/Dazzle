@@ -2997,3 +2997,29 @@ pub struct FullRack : Rack {
         items.push(s)
     }
 }
+
+// T-1231: a struct whose base is a view is one, and must say so (spec §6.7, §7.3).
+view struct Label {
+    pub text: &str
+}
+
+struct Cell<view T> {
+    pub value: T
+}
+
+pub struct RowOverALabel : Label { // DZ0517
+    pub n: i32
+}
+
+pub struct RowOverText : Cell<&str> { // DZ0517
+    pub n: i32
+}
+
+pub struct GenericRow<view T> : Cell<&str> { // DZ0517
+    pub item: T
+}
+
+pub struct GenericText<view T> {
+    pub item: T
+    pub text: &str // DZ0517
+}

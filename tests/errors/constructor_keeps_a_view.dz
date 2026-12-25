@@ -1,0 +1,66 @@
+// expect: DZ0414, DZ0414, DZ0414, DZ0413, DZ0413, DZ0413
+//
+// A view that a constructor hands to its base's, or keeps in a field of a `view T`, is followed: the
+// first is said with `into`, as one kept in a field of its own is, and the second is tied to
+// all the constructor was given of a `T` (spec §6.7, §7.3, T-1231).
+view struct Name {
+    pub text: &str
+
+    pub Name(text: &str into @text) {
+        self.text = text
+    }
+
+    tie @text = text
+}
+
+view struct Owns : Name {
+    pub Owns(s: String) : Name(s.as_str()) {} // dies with the constructor
+}
+
+view struct Element : Name {
+    pub Element(names: &List<String>) : Name(names[0].as_str()) {} // and no `into`
+}
+
+view struct Unsaid : Name {
+    pub Unsaid(s: &str) : Name(s) {}
+}
+
+view struct Said : Name {
+    pub Said(s: &str into @text) : Name(s) {}
+}
+
+struct Kept<view T> {
+    pub value: T
+
+    pub Kept(value: T) {
+        self.value = value
+    }
+}
+
+struct Derived<view T> : Kept<T> {
+    pub n: i32
+
+    pub Derived(value: T) : Kept(value) {
+        n = 1
+    }
+}
+
+fn main() {
+    let mut names = List<String>()
+    names.push(String("a name too long to be kept in place"))
+    let said = Said(names[0].as_str())
+    names.clear()
+    println!("{}", said.text)
+
+    names.push(String("a name too long to be kept in place"))
+    let kept = Kept<&str>(names[0].as_str())
+    names.clear()
+    println!("{}", kept.value)
+
+    names.push(String("a name too long to be kept in place"))
+    let derived = Derived<&str>(names[0].as_str())
+    let number = Derived<i32>(names.len() as i32)
+    names.clear()
+    println!("{}", number.value) // fine: a number views nothing
+    println!("{}", derived.value)
+}

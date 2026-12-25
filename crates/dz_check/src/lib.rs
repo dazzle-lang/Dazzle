@@ -2342,6 +2342,7 @@ impl<'a> Ctx<'a> {
         // before any body is checked (spec §7.3, 18.32).
         run(self, &|cx, it| cx.collect_base(it));
         self.flatten_bases(&in_layer);
+        run(self, &|cx, it| cx.check_base_view(it));
         // Every field is known, and nothing has yet asked what a type holds.
         let types = self.table.sigs.iter().filter(|(sym, sig)| {
             matches!(sig, ItemSig::Struct(_) | ItemSig::Union { .. })

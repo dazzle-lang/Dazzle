@@ -35,7 +35,9 @@ generic is reported in the generic.
 **Other kinds of parameter** say what they take:
 
 - **`view T`** may be given a view (§6.7). A plain struct given one is then a view where it
-  is given one, as `List<&str>` is.
+  is given one, as `List<&str>` is, and is in everything its constructor was given of a type that
+  names `T`, unless an `into` says less. A field that holds a view whatever `T` is needs a
+  `view struct` still (`DZ0517`).
 - **`ref A`** takes only a `&T` or a `&mut T`, and names the type it points at as `A::Target`
   (§22.8).
 - The bounds **`Send`** and **`Share`** say a `T` may cross to another thread (§22.2).

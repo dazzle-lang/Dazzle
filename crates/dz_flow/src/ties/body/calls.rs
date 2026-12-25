@@ -977,6 +977,24 @@ impl Analysis<'_> {
             // Given only literals, it views exactly nothing that dies.
             value.exact = true;
         }
+        // What a constructor is given of a `view T` it may keep in a field of `T`, and nothing
+        // holds it to saying so: the value is in all of it (spec §6.7, T-1231).
+        for i in self.given_of_a_view_param(signature) {
+            let Some(arg) = args.get(i) else { continue };
+            value.unknown |= arg.unknown;
+            for origin in params.get(i).into_iter().flatten() {
+                let held = self
+                    .kept_in(origin)
+                    .or_else(|| self.what_it_views(origin))
+                    .unwrap_or_else(|| vec![origin.clone()]);
+                for o in held {
+                    let o = Origin { dead: None, unsaid: None, ..o };
+                    if !value.views.contains(&o) {
+                        value.views.push(o);
+                    }
+                }
+            }
+        }
         // What the call binds is spelt in the callee's frame, or in that of the type whose
         // method produced it (`List::index`'s `self@items` bound to `w.b`), so each place is
         // made canonical in this one before it meets this body's own: a tie standing for
@@ -1209,6 +1227,34 @@ impl Analysis<'_> {
         }
         self.foreign = outer_foreign;
         value
+    }
+
+    /// The parameters of a constructor whose declared type names a type parameter this call
+    /// gives a view, and that say no `into`.
+    fn given_of_a_view_param(&self, signature: &Signature) -> Vec<usize> {
+        let (Some(owner), Which::Ctor(index)) = (signature.owner, signature.which) else {
+            return Vec::new();
+        };
+        let Ty::Named { sym, args } = signature.sig.ret.peeled_refs() else { return Vec::new() };
+        if *sym != owner || !self.table.view_by_args(owner, args) {
+            return Vec::new();
+        }
+        let views: Vec<u32> = self
+            .table
+            .type_params(owner)
+            .iter()
+            .zip(args)
+            .filter(|(p, a)| p.param.view && self.table.stored_as_view(a))
+            .map(|(p, _)| p.param.id)
+            .collect();
+        let Some(declared) = self.table.struct_sig(owner).and_then(|s| s.ctors.get(index)) else {
+            return Vec::new();
+        };
+        let params = declared.params.iter().enumerate();
+        params
+            .filter(|(_, p)| p.into.is_none() && views.iter().any(|v| p.ty.mentions_param(*v)))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Adds to `scopes` each temporary a branch held for the statement around it, which

@@ -3609,3 +3609,36 @@ error[DZ0909]: `FullRack::keep` sends `s to self`, and `Rack::keep` does not say
      │                                                                 ^^^^^^^^^ sends what the method it overrides does not
      │
      = help: a call through a `&Rack` places what it hands `keep` by the base's clause: send no more, or add `sends s to self` to `Rack::keep` (spec §6.7)
+
+error[DZ0517]: `RowOverALabel` cannot inherit from `Label`, which is a view
+     ┌─ typeerrors/src/errors.dz:3010:28
+     │
+3010 │ pub struct RowOverALabel : Label { // DZ0517
+     │                            ^^^^^ a view lives only where a reference does
+     │
+     = help: declare `RowOverALabel` a `view struct`, which is itself placed as a reference is (spec §6.7, §7.3)
+
+error[DZ0517]: `RowOverText` cannot inherit from `Cell<&str>`, which is a view
+     ┌─ typeerrors/src/errors.dz:3014:26
+     │
+3014 │ pub struct RowOverText : Cell<&str> { // DZ0517
+     │                          ^^^^^^^^^^ a view lives only where a reference does
+     │
+     = help: declare `RowOverText` a `view struct`, which is itself placed as a reference is (spec §6.7, §7.3)
+
+error[DZ0517]: `GenericRow` cannot inherit from `Cell<&str>`, which is a view
+     ┌─ typeerrors/src/errors.dz:3018:33
+     │
+3018 │ pub struct GenericRow<view T> : Cell<&str> { // DZ0517
+     │                                 ^^^^^^^^^^ a view lives only where a reference does
+     │
+     = help: declare `GenericRow` a `view struct`, which is itself placed as a reference is (spec §6.7, §7.3)
+
+error[DZ0517]: a struct field cannot hold `&str`, which is a view
+     ┌─ typeerrors/src/errors.dz:3024:15
+     │
+3024 │     pub text: &str // DZ0517
+     │               ^^^^ a view lives only where a reference does
+     │
+     = help: text that never dies, a literal's or a constant's, is `const &str`, which a field may hold (spec §5.3)
+     = help: otherwise store a `String`, declare `GenericText` a `view struct`, which is itself placed as a reference is, or keep the text in a local (spec §6.7)
