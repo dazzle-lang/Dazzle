@@ -1,0 +1,9 @@
+[module]
+name    = "read_only_pointer_formatted"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

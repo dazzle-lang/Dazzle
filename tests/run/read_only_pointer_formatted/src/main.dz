@@ -1,0 +1,38 @@
+// What is read through a `^T` given to a format (spec §12.9, T-1285): C has the pointee `const`,
+// which the argument's type is not, and clang and gcc warned. With `-Werror`, as CI builds,
+// it did not compile.
+
+struct Inner {
+    pub k: i32
+}
+
+struct Whole {
+    pub n:     i32
+    pub inner: Inner
+    pub text:  String
+    pub list:  [2]i32
+    pub const ROOT: ^i32 = unsafe {
+    &SEVEN
+}
+}
+
+static SEVEN: i32 = 7
+
+static AT: ^Inner = null
+
+fn shown<T: Format>(value: &T) -> String {
+    return format!("<{}>", value)
+}
+
+fn main() {
+    let w = Whole{ n: 1, inner: Inner{ k: 2 }, text: String("three"), list: [4, 5] }
+    let p: ^Whole = &w
+    let kept = Inner{ k: 6 }
+    unsafe {
+        AT = &kept
+        println!("{} {} {}", p.n, p^.n, p.inner.k)
+        println!("{} {} {:>3}", p.text, p.list[1], AT.k)
+        println!("{} {}", Whole::ROOT^, shown(&p.n))
+        AT = null
+    }
+}

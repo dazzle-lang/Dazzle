@@ -343,6 +343,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if self.formatted_copies.remove(&e) && is_lvalue(&v) {
                         return self.hold(v, &pty).addr();
                     }
+                    // A format's argument too, `{}` of `p.value`, as below (T-1285).
+                    if self.through_read_only(place) {
+                        return Expr::Cast(self.g.c_ty(&ty), Box::new(v.addr()));
+                    }
                     return v.addr();
                 }
                 self.hold_root(place, false);
