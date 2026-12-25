@@ -1,0 +1,9 @@
+[module]
+name    = "append_through_a_guard"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

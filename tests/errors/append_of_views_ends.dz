@@ -1,0 +1,42 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/append_through_a_guard`: where what is handed over holds views, what it is
+// handed to ends with what they view (spec §6.7, T-1230).
+view struct Word {
+    pub text: &str
+}
+
+fn main() {
+    let mut line = String("some text too long to be kept in place")
+    let mut words = List<&str>()
+    let mut more = List<&str>()
+    more.push(line.as_str())
+    words.append(&mut more)
+    line = String("another")
+    println!("{}", words[0])
+
+    let mut kept = List<Word>()
+    let mut new = List<Word>()
+    new.push(Word{ text: line.as_str() })
+    kept.append(&mut new)
+    line = String("a third")
+    println!("{}", kept[0].text)
+
+    let mut numbers = List<i32>()
+    numbers.push(1)
+    let mut refs = List<&i32>()
+    let mut others = List<&i32>()
+    others.push(&numbers[0])
+    refs.append(&mut others)
+    numbers.clear()
+    println!("{}", refs[0])
+
+    // A reference handed over whole is itself the view.
+    numbers.push(1)
+    let mut one = List<&i32>()
+    one.push(&numbers[0])
+    let mut last = List<&i32>()
+    last.push(one[0])
+    numbers.clear()
+    println!("{}", last[0])
+}

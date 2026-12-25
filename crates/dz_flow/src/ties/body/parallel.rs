@@ -737,6 +737,21 @@ impl Analysis<'_> {
         for s in &signature.sig.sends {
             let Some(from) = param_at(&s.what.root.name) else { continue };
             let Some(value) = values.get(from) else { continue };
+            // What is behind the reference holds no view, so neither does what is handed over
+            // of it, `other[*]` of `append` (T-1230).
+            let plain = match &signature.sig.params[from].ty {
+                Ty::Ref { inner, .. } if !s.what.steps.is_empty() => {
+                    !inner.has_params()
+                        && !matches!(**inner, Ty::Error)
+                        && !self.table.stored_as_view(inner)
+                        && !self.holds_views(inner)
+                        && !crate::ties::contains_views(inner, self.table)
+                }
+                _ => false,
+            };
+            if plain {
+                continue;
+            }
             let to = match (s.to.root.name == "self", recv) {
                 (true, Some(r)) => Some(r),
                 _ => param_at(&s.to.root.name).and_then(|i| values.get(i)),
@@ -744,8 +759,20 @@ impl Analysis<'_> {
             let Some(to) = to else { continue };
             // Held broad: what `sends s to xs` hands over may point anywhere under `s`, so a
             // kill of `s@text` ends it as much as one of `s`.
-            let sent: Vec<Origin> =
-                value.held_views().into_iter().map(|o| Origin { broad: true, ..o }).collect();
+            // The contents of what a reference refers to, `other[*]`, hold the views kept there:
+            // the reference itself is not handed over (T-1230).
+            let inside =
+                !s.what.steps.is_empty() && matches!(signature.sig.params[from].ty, Ty::Ref { .. });
+            let mut sent: Vec<Origin> = Vec::new();
+            for o in value.held_views() {
+                let kept = if inside { self.kept_in(&o) } else { None };
+                for o in kept.unwrap_or_else(|| vec![o]) {
+                    let o = Origin { broad: true, ..o };
+                    if !sent.contains(&o) {
+                        sent.push(o);
+                    }
+                }
+            }
             let lost = value.unknown || (sent.is_empty() && !value.exact);
             for h in self.kept_by(to) {
                 if lost {

@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## What `append` hands over is the elements (T-1230; 2026-12-25)
+
+`sends other[*] to self` held `self` to `&mut other`'s own view, `other`, where what goes over are the views kept in
+the elements, and none where they can hold none. A first version asked it of the parameter's peeled type and lost `push(refs[0])`, where the
+reference is what is given: `tests/errors/append_of_views_ends.dz` ends with it.
+
 ## A change through a reference does not end that reference (T-1229; 2026-12-25)
 
 Where a reference may be anywhere under a value, a change through it kills the value whole, and the

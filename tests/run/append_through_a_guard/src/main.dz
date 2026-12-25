@@ -1,0 +1,50 @@
+// What `append` hands over holds no view, so the list it was given is free after, though what it was
+// handed to is reached through a view: a lock's guard, a `view struct` (spec §6.7, T-1230).
+view struct Lent<view T> {
+    items: &mut List<T>
+
+    pub Lent(items: &mut List<T> into @items) {
+        self.items = items
+    }
+
+    tie @items = items
+
+    pub fn get(&mut self) -> &mut List<T> in self {
+        return items
+    }
+}
+
+fn give(
+    from: &mut List<String>,
+    to: &mut List<String>
+) kills from@items, from[*], to@items sends from[*] to to {
+    to.append(from)
+}
+
+fn main() {
+    let shared = Mutex<List<i32>>(List<i32>())
+    let mut found = List<i32>()
+    found.push(1)
+    {
+        let mut g = shared.lock()
+        let all = g.get_mut()
+        all.append(&mut found)
+        all.push(2)
+    }
+    found.push(3)
+    let g = shared.lock()
+    println!("{} {}", g.get().len(), found.len())
+
+    let mut kept = List<String>()
+    let mut names = List<String>()
+    names.push(String("a name too long to be kept in place"))
+    {
+        let mut lent = Lent<String>(&mut kept)
+        lent.get().append(&mut names)
+        names.push(String("another name, as long as the first one"))
+        give(&mut names, lent.get())
+        names.clear()
+        println!("{} {}", lent.get().len(), names.len())
+    }
+    println!("{}, {}", kept[0], kept[1])
+}

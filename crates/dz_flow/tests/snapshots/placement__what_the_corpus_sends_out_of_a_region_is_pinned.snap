@@ -2,6 +2,11 @@
 source: crates/dz_flow/tests/placement.rs
 expression: out
 ---
+tests/run/append_through_a_guard
+  src/main.dz:25:35 List<i32>  heap: passed to `Mutex<List<i32>>`
+  src/main.dz:39:21 List<String>  heap: lent to `give`, which may build in it, and its elements sent on by `lent.get().append` (line 43)
+  src/main.dz:40:16 String  heap: handed on by `lent.get().append` from `names` (line 43)
+  src/main.dz:44:20 String  heap: handed on by `lent.get().append` from `names` (line 43)
 tests/run/array_for_moves_on
   src/main.dz:10:57 List<String>  heap: a static's value
   src/main.dz:22:32 mk  heap: passed to `shelve` (line 25)
@@ -992,4 +997,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-315 programs, 47 importing C++ or fetching with git left out
+316 programs, 47 importing C++ or fetching with git left out
