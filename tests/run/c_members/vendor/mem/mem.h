@@ -111,6 +111,10 @@ extern MemHook mem_here;
 extern MemHook mem_all_here[2];
 void mem_run_hooks(void);
 
+typedef uint8_t MemByte;
+typedef long MemLong;
+typedef int64_t MemId;
+
 MemVal mem_flag(bool b);
 MemVal mem_whole(int64_t n);
 

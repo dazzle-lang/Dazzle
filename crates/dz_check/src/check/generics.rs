@@ -352,9 +352,11 @@ impl Body<'_, '_> {
             let symbol = self.cx.res.symbol(sym);
             let is_type =
                 matches!(symbol.kind, SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum);
-            if !is_type
-                || symbol.member(&q.name).is_some()
-                || hir::TypeQuery::from_name(&q.name).is_none()
+            // A header's name for a number answers all the number does (§15.2, D-0239).
+            if symbol.kind != SymbolKind::TypeAlias
+                && (!is_type
+                    || symbol.member(&q.name).is_some()
+                    || hir::TypeQuery::from_name(&q.name).is_none())
             {
                 return None;
             }

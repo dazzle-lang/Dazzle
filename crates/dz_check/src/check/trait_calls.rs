@@ -276,8 +276,10 @@ impl Body<'_, '_> {
         let single = prefix.segments.len() == 1;
         let is_param = single && self.cx.param_in_scope(&head.name.name).is_some();
         let declared = if is_param { None } else { self.path_symbol(prefix) };
+        // A header's name for a number is the number (spec §15.2, D-0239).
+        let alias = declared.is_some_and(|s| self.cx.res.symbol(s).kind == SymbolKind::TypeAlias);
         let builtin =
-            single && declared.is_none() && crate::builtin_type(&head.name.name).is_some();
+            alias || single && declared.is_none() && crate::builtin_type(&head.name.name).is_some();
         let concrete_type = declared.filter(|s| {
             matches!(
                 self.cx.res.symbol(*s).kind,
@@ -300,7 +302,7 @@ impl Body<'_, '_> {
             }
         }
         // A builtin is named as itself: `str` alone is not a type a value has (§5.3).
-        let ty = match builtin.then(|| crate::builtin_type(&head.name.name)).flatten() {
+        let ty = match (builtin && !alias).then(|| crate::builtin_type(&head.name.name)).flatten() {
             Some(t) => t,
             None => self
                 .cx

@@ -32,6 +32,8 @@ const LIB_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\n\
      #pragma pack(pop)\n\
      typedef struct Page { int n; Four f; } Page;\n\
      Bitty bitty(void);\n\
+     typedef unsigned char Byte;\n\
+     typedef float Real;\n\
      typedef void (*Tick)(int);\n\
      typedef struct Hooks { Tick tick; Tick many[2]; } Hooks;\n\
      extern Tick g_tick, g_same, g_all[2], g_same_all[2];\n\
@@ -294,4 +296,19 @@ fn a_main_thread_function_is_refused_in_what_c_calls() {
     if let Some(codes) = codes("hook_ok", &ok) {
         assert!(codes.is_empty(), "{codes:?}");
     }
+}
+
+/// A header's name for a number has the number's limits and queries, and nothing else (T-1185).
+#[test]
+fn a_named_c_number_answers_what_the_number_does() {
+    refused(
+        "named",
+        &[
+            ("fits", "DZ0501", "fn main() {\n    let x: i8 = c::Byte::MAX\n    let _ = x\n}\n"),
+            ("real", "DZ0505", "fn main() {\n    println!(\"{}\", c::Real::MAX)\n}\n"),
+            ("other", "DZ0505", "fn main() {\n    println!(\"{}\", c::Byte::MOX)\n}\n"),
+            ("called", "DZ0503", "fn main() {\n    println!(\"{}\", c::Byte::MAX())\n}\n"),
+            ("callback", "DZ0505", "fn main() {\n    println!(\"{}\", c::Tick::MAX)\n}\n"),
+        ],
+    );
 }

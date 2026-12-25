@@ -54,7 +54,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             ExprKind::Path(p) => {
-                if let Some((_, v)) = self.limit_named(p) {
+                if let Some((_, v)) = self.limit_named(p, module, file) {
                     return Some(v);
                 }
                 if let Some(v) = self.foreign_const(p, module, file) {
@@ -69,10 +69,22 @@ impl<'a> Ctx<'a> {
     }
 
     /// The integer type and the value that `i32::MAX` or `u8::MIN` names (spec §5.1, D-0230).
-    /// No declaration takes a built-in type's name, so where it is written does not matter.
-    fn limit_named(&self, p: &Path) -> Option<(IntTy, i128)> {
-        let [ty, limit] = &p.segments[..] else { return None };
-        let i = IntTy::from_name(&ty.name.name)?;
+    /// No declaration takes a built-in type's name, so where it is written does not matter; a
+    /// header's name for one, `c::GLint::MAX`, is found from the file (D-0239).
+    fn limit_named(&self, p: &Path, module: ModuleId, file: FileId) -> Option<(IntTy, i128)> {
+        let (limit, ty) = p.segments.split_last()?;
+        let named = match ty {
+            [ty] => IntTy::from_name(&ty.name.name),
+            _ => None,
+        };
+        let i = named.or_else(|| {
+            let names: Vec<&str> = ty.iter().map(|s| s.name.name.as_str()).collect();
+            let (sym, used) = self.res.path_item(module, file, &names)?;
+            match self.table.get(sym)? {
+                ItemSig::TypeAlias(Ty::Int(i)) if used == names.len() => Some(*i),
+                _ => None,
+            }
+        })?;
         Some((i, int_limit(i, &limit.name.name, self.ws.target.pointer_bits())?))
     }
 
@@ -142,7 +154,7 @@ impl<'a> Ctx<'a> {
                 }
             },
             ExprKind::Path(p) => {
-                if let Some((i, _)) = self.limit_named(p) {
+                if let Some((i, _)) = self.limit_named(p, module, file) {
                     return Ty::Int(i);
                 }
                 if let Some(sym) = self.foreign_const(p, module, file) {

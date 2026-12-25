@@ -29,3 +29,7 @@ hook 0
 hook 1
 hook 1
 seen 10
+0 255 5
+9223372036854775807 8
+true 0
+not the top

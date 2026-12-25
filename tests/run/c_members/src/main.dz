@@ -304,6 +304,34 @@ fn hooks() kills mem::mem_hooks[*], mem::mem_all_here[*] {
     println!("seen {}", SEEN)
 }
 
+trait Zero {
+    fn zero() -> Self
+}
+
+impl Zero for mem::MemId {
+    fn zero() -> Self {
+        return 0
+    }
+}
+
+const TOP: u8 = mem::MemByte::MAX - 250
+
+/// A header's name for a number answers what the number does.
+fn named_numbers() {
+    let few: [TOP]mem::MemByte
+    println!("{} {} {}", mem::MemByte::MIN, mem::MemByte::MAX, few.len)
+    println!("{} {}", mem::MemId::MAX, mem::MemId::size)
+    println!("{} {}", mem::MemLong::MIN < 0, mem::MemId::zero())
+    switch few[0] {
+        case mem::MemByte::MAX {
+            println!("top")
+        }
+        default {
+            println!("not the top")
+        }
+    }
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
@@ -311,4 +339,5 @@ fn main() {
     packed_to_two()
     packed_members()
     hooks()
+    named_numbers()
 }

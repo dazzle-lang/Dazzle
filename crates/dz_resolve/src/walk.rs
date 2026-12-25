@@ -1813,6 +1813,11 @@ impl<'a, 'w> Walker<'a, 'w> {
                 current = id;
                 continue;
             }
+            // A header's name for a number answers what the number does, `c::GLint::MAX`, which
+            // the checker knows (spec §15.2, D-0239).
+            if symbol.kind == crate::SymbolKind::TypeAlias {
+                return;
+            }
             if !symbol.kind.has_members() {
                 let kind = symbol.kind.describe();
                 let owner = symbol.name.clone();
