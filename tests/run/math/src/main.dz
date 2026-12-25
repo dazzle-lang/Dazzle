@@ -130,7 +130,37 @@ fn literal_receivers() {
     println!("suffixes {} {} {}", n.wrapping_add(255), 5u8.wrapping_add(255), (-128i8).wrapping_sub(1))
 }
 
+fn far(v: Vec3, to: Vec3) -> f32 {
+    return (v - to).length()
+}
+
+/// Directions and rotations nearly equal, or nearly opposite, whose product is 1 or -1 to the last
+/// bit: each was taken for the same, or for half a turn (T-1261).
+fn small_angles() {
+    let mut arcs: f32 = 0
+    let mut angles: f32 = 0
+    let mut lengths: f32 = 0
+    for k in 0..40 {
+        // From a tenth of a radian down to a millionth.
+        let small = (10 as f32).pow(-1 - k as f32 / 8)
+        let axis = Vec3{ x: 0.36, y: -0.48, z: 0.8 }
+        let a = axis.cross(Vec3::X).normalized()
+        let b = a * small.cos() + axis.cross(a) * small.sin()
+        arcs = arcs.max(far(Quat::from_rotation_arc(a, b) * a, b))
+        arcs = arcs.max(far(Quat::from_rotation_arc(a, -b) * a, -b))
+        let q = Quat::from_axis_angle(axis, 1)
+        let r = q * Quat::from_axis_angle(axis, small)
+        angles = angles.max((q.angle_to(r) - small).abs())
+        angles = angles.max((r.angle_to(-q) - small).abs())
+        lengths = lengths.max((a.slerp(b * 3, 0.5).length() - 2).abs())
+    }
+    println!("small angles {} {} {}", arcs < 0.000001, angles < 0.000001, lengths < 0.000001)
+    let q = Quat::from_axis_angle(Vec3::Y, 2)
+    println!("angle to itself {} and half a turn {}", q.angle_to(q), near(q.angle_to(q * Quat::from_axis_angle(Vec3::X, PI)), PI))
+}
+
 fn main() {
+    small_angles()
     literal_receivers()
     floats()
     integers()

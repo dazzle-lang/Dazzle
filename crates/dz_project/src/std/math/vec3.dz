@@ -114,13 +114,16 @@ pub struct Vec3 {
         }
         let a = self / from_len
         let b = to / to_len
-        let d = a.dot(b).clamp(-1, 1)
-        if d > 0.9995 {
-            return self.lerp(to, t)
-        }
+        let d = a.dot(b)
         // Across from `a`, in the plane of the two; any such direction when they are opposite.
         let mut across = b - a * d
-        if across.length_squared() < 0.000001 {
+        // The angle's sine, which `atan2` reads it from where its cosine is 1 or -1 to the last
+        // bit (T-1261).
+        let sine = across.length()
+        if sine < 0.00001 {
+            if d > 0 {
+                return self.lerp(to, t)
+            }
             across = if a.x.abs() < 0.9 {
                 a.cross(Vec3::X)
             } else {
@@ -128,7 +131,7 @@ pub struct Vec3 {
             }
         }
         across = across.normalized()
-        let theta = d.acos() * t
+        let theta = sine.atan2(d) * t
         return (a * theta.cos() + across * theta.sin()) * from_len.lerp(to_len, t)
     }
 

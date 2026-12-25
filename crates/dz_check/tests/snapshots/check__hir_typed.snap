@@ -15508,28 +15508,19 @@ body method Quat::from_rotation_arc -> Quat
   param _0 from: Vec3
   param _1 to: Vec3
   block
-    let _2 d: f32
-      call-method Vec3::dot: f32
+    let _2 sum: Vec3
+      call-method Add::add: Vec3
         local _0 from: Vec3
         local _1 to: Vec3
-    if: void
-      binary >: bool
-        local _2 d: f32
-        float 0.999999: f32
-      block
-        return: !
-          struct-lit Quat: Quat
-            #0 (default)
-            #1 (default)
-            #2 (default)
-            #3 (default)
+    let _3 len2: f32
+      call-method Vec3::length_squared: f32
+        local _2 sum: Vec3
     if: void
       binary <: bool
-        local _2 d: f32
-        unary -: f32
-          float 0.999999: f32
+        local _3 len2: f32
+        float 0.000000000001: f32
       block
-        let _3 axis: Vec3
+        let _4 axis: Vec3
           if: Vec3
             binary <: bool
               call-method Float::abs: f32
@@ -15548,28 +15539,28 @@ body method Quat::from_rotation_arc -> Quat
                     const Vec3::Y: Vec3
         return: !
           call-assoc Quat::from_axis_angle: Quat
-            local _3 axis: Vec3
+            local _4 axis: Vec3
             const PI: f32
-    let _4 c: Vec3
+    let _5 c: Vec3
       call-method Vec3::cross: Vec3
         local _0 from: Vec3
-        local _1 to: Vec3
+        local _2 sum: Vec3
     return: !
       call-method Quat::normalized: Quat
         struct-lit Quat: Quat
           #0
             field #0: f32
-              local _4 c: Vec3
+              local _5 c: Vec3
           #1
             field #1: f32
-              local _4 c: Vec3
+              local _5 c: Vec3
           #2
             field #2: f32
-              local _4 c: Vec3
+              local _5 c: Vec3
           #3
-            binary +: f32
-              float 1: f32
-              local _2 d: f32
+            binary *: f32
+              local _3 len2: f32
+              float 0.5: f32
 body method Quat::from_mat4 -> Quat
   param _0 m: Mat4
   block
@@ -16125,16 +16116,70 @@ body method Quat::angle_to -> f32
   param _0 self: Quat
   param _1 to: Quat
   block
+    let _2 apart: f32
+      call-method Quat::length: f32
+        struct-lit Quat: Quat
+          #0
+            binary -: f32
+              field #0: f32
+                local _0 self: Quat
+              field #0: f32
+                local _1 to: Quat
+          #1
+            binary -: f32
+              field #1: f32
+                local _0 self: Quat
+              field #1: f32
+                local _1 to: Quat
+          #2
+            binary -: f32
+              field #2: f32
+                local _0 self: Quat
+              field #2: f32
+                local _1 to: Quat
+          #3
+            binary -: f32
+              field #3: f32
+                local _0 self: Quat
+              field #3: f32
+                local _1 to: Quat
+    let _3 sum: f32
+      call-method Quat::length: f32
+        struct-lit Quat: Quat
+          #0
+            binary +: f32
+              field #0: f32
+                local _0 self: Quat
+              field #0: f32
+                local _1 to: Quat
+          #1
+            binary +: f32
+              field #1: f32
+                local _0 self: Quat
+              field #1: f32
+                local _1 to: Quat
+          #2
+            binary +: f32
+              field #2: f32
+                local _0 self: Quat
+              field #2: f32
+                local _1 to: Quat
+          #3
+            binary +: f32
+              field #3: f32
+                local _0 self: Quat
+              field #3: f32
+                local _1 to: Quat
     return: !
       binary *: f32
-        float 2: f32
-        call-method Float::acos: f32
+        float 4: f32
+        call-method Float::atan2: f32
           call-method Float::min: f32
-            call-method Float::abs: f32
-              call-method Quat::dot: f32
-                local _0 self: Quat
-                local _1 to: Quat
-            float 1: f32
+            local _2 apart: f32
+            local _3 sum: f32
+          call-method Float::max: f32
+            local _2 apart: f32
+            local _3 sum: f32
 body method Quat::rotate_towards -> Quat
   param _0 self: Quat
   param _1 to: Quat
@@ -18477,35 +18522,33 @@ body method Vec3::slerp -> Vec3
         local _1 to: Vec3
         local _4 to_len: f32
     let _7 d: f32
-      call-method Float::clamp: f32
-        call-method Vec3::dot: f32
-          local _5 a: Vec3
-          local _6 b: Vec3
-        unary -: f32
-          float 1: f32
-        float 1: f32
-    if: void
-      binary >: bool
-        local _7 d: f32
-        float 0.9995: f32
-      block
-        return: !
-          call-method Vec3::lerp: Vec3
-            local _0 self: Vec3
-            local _1 to: Vec3
-            local _2 t: f32
+      call-method Vec3::dot: f32
+        local _5 a: Vec3
+        local _6 b: Vec3
     let _8 across: Vec3
       call-method Sub::sub: Vec3
         local _6 b: Vec3
         call-method Mul::mul: Vec3
           local _5 a: Vec3
           local _7 d: f32
+    let _9 sine: f32
+      call-method Vec3::length: f32
+        local _8 across: Vec3
     if: void
       binary <: bool
-        call-method Vec3::length_squared: f32
-          local _8 across: Vec3
-        float 0.000001: f32
+        local _9 sine: f32
+        float 0.00001: f32
       block
+        if: void
+          binary >: bool
+            local _7 d: f32
+            float 0: f32
+          block
+            return: !
+              call-method Vec3::lerp: Vec3
+                local _0 self: Vec3
+                local _1 to: Vec3
+                local _2 t: f32
         assign =
           local _8 across: Vec3
           if: Vec3
@@ -18528,9 +18571,10 @@ body method Vec3::slerp -> Vec3
       local _8 across: Vec3
       call-method Vec3::normalized: Vec3
         local _8 across: Vec3
-    let _9 theta: f32
+    let _10 theta: f32
       binary *: f32
-        call-method Float::acos: f32
+        call-method Float::atan2: f32
+          local _9 sine: f32
           local _7 d: f32
         local _2 t: f32
     return: !
@@ -18539,11 +18583,11 @@ body method Vec3::slerp -> Vec3
           call-method Mul::mul: Vec3
             local _5 a: Vec3
             call-method Float::cos: f32
-              local _9 theta: f32
+              local _10 theta: f32
           call-method Mul::mul: Vec3
             local _8 across: Vec3
             call-method Float::sin: f32
-              local _9 theta: f32
+              local _10 theta: f32
         call-method Float::lerp: f32
           local _3 from_len: f32
           local _4 to_len: f32

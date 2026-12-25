@@ -1,3 +1,5 @@
+small angles true true true
+angle to itself 0 and half a turn true
 literals 1.5 3 true true
 suffixes 4 4 127
 sqrt 1.4142135 floor 2 ceil 3 round -3
