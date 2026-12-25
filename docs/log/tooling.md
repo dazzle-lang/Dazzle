@@ -5093,3 +5093,12 @@ word. It is held to the place's type now, and a reference is the place it refers
 A generator finds what it writes, and this one wrote no function without a value and none that may fail, so
 a clean run said nothing of either. Worth asking of each bug found by hand: could the generator have written
 it? Its new endings were tried on the compiler from before the fixes first, which showed that they can.
+
+## A kept library's instances (T-1141; 2026-12-25)
+
+The build after an edit made the instances of the modules it lowered, and a program that left a library's
+field at its default used one only the library asks for. The edit corpus had no such program: its libraries
+are generated, and each names what it uses. Two answers, since the first can miss a way in: the module asks
+for what it reaches through kept ones, and a lookup that finds nothing makes every module's instances and
+lowers again. The second alone would have been right, and slower at every edit of a large program (630 ms
+for a hundred modules, against 22 for one).

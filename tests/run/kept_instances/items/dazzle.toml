@@ -1,0 +1,6 @@
+[module]
+name    = "items"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

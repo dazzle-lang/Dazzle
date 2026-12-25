@@ -1,0 +1,53 @@
+// Instances only this module asks for, each reached by the program without a word of its own
+// that names them: an edit of the program keeps this module, and must still find them (T-1141).
+
+pub struct Bus {
+    pub queue: List<i32>
+    pub names: HashMap<String, Deque<i64>>
+    pub n: i32
+}
+
+pub struct Depot {
+    pub bus: Bus
+    pub spare: Bus?
+    pub slots: [2]List<u8>
+}
+
+pub struct Vehicle {
+    pub seats: BinaryHeap<i16>
+    pub wheels: i32 = 4
+}
+
+pub struct Tram : Vehicle {
+    pub line: SlotMap<i32>
+}
+
+pub union Cargo {
+    Empty {}
+    Crates { items: Deque<u16> }
+}
+
+pub fn no_cargo() -> Cargo { return .Crates{} }
+
+pub trait Named {
+    fn name(&self) -> String
+    fn short(&self) -> String {
+        let mut parts = List<String>()
+        parts.push(self.name())
+        return parts[0].clone()
+    }
+    fn longer(&self, times: i32 = 2) -> i32 { return times * self.name().len() as i32 }
+    fn all<T>(&self, x: T) -> List<T> in x@home {
+        let mut out = List<T>()
+        out.push(x)
+        return out
+    }
+}
+
+pub struct Word { pub text: String }
+impl Named for Word {
+    fn name(&self) -> String { return text.clone() }
+}
+
+pub struct Pair<T> { pub a: T  pub b: List<T> }
+pub struct Held { pub pair: Pair<i32> }

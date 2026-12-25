@@ -1,0 +1,20 @@
+fn told(n: &Named) -> String { return n.short() }
+
+fn main() {
+    let bus = Bus{ n: 3 }
+    println!("{} {} {}", bus.n, bus.queue.len(), bus.names.len())
+    let depot: Depot
+    println!("{} {} {}", depot.bus.n, depot.spare == none, depot.slots[1].len())
+    let tram = Tram{}
+    println!("{} {} {}", tram.wheels, tram.seats.len(), tram.line.len())
+    let cargo = no_cargo()
+    switch cargo {
+        case Crates(&c) { println!("{}", c.items.len()) }
+        case Empty { println!("empty") }
+    }
+    let word = Word{ text: String("tram") }
+    println!("{} {} {}", word.short(), word.longer(), told(&word))
+    println!("{}", word.all(2.5).len())
+    let held: Held
+    println!("{} {}", held.pair.a, held.pair.b.len())
+}

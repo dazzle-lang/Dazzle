@@ -1591,38 +1591,15 @@ impl<'a> Gen<'a> {
             return Some(name);
         }
         let body = if !method_args.is_empty() {
-            let mi = self.mono.module(sig.module).and_then(|m| {
-                m.impl_methods.iter().find(|i| {
-                    i.imp == imp
-                        && i.name == method
-                        && i.impl_args == impl_args
-                        && i.args == method_args
-                })
-            });
-            let mi = match mi {
-                Some(mi) => mi,
-                None => {
-                    self.mono.by_module.values().flat_map(|m| m.impl_methods.iter()).find(|i| {
-                        i.imp == imp
-                            && i.name == method
-                            && i.impl_args == impl_args
-                            && i.args == method_args
-                    })?
-                }
-            };
-            &mi.body
+            let of = (imp, sig.module);
+            &self.mono.impl_method_instance(of, &impl_args, method, method_args)?.body
         } else if sig.generics.is_empty() {
             let hir = self.hir;
             match hir.find(&owner) {
                 // The checker's own body, so that `request` takes it for its module's.
                 Some(b) => return Some(self.request(name, what, b)),
                 // A default the implementation inherits from its trait (spec §7.6).
-                None => self
-                    .mono
-                    .by_module
-                    .values()
-                    .flat_map(|m| m.defaults.iter())
-                    .find(|b| b.owner == owner)?,
+                None => self.mono.inherited(&owner)?,
             }
         } else {
             self.mono.impl_instance(imp, &impl_args)?.find(&owner)?

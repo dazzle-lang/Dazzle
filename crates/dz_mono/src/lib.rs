@@ -117,6 +117,10 @@ pub struct Mono {
     /// instance a call reaches without scanning every module's: that scan, for each body
     /// emitted, grew with the square of the program (T-0187).
     index: Index,
+    /// Only some modules were instantiated.
+    partial: bool,
+    /// What codegen asked for was not among them ([`Mono::missed`]).
+    missed: std::sync::atomic::AtomicBool,
 }
 
 /// An instance of a function or type: its arguments, its module, whether it is a type, and
@@ -169,21 +173,61 @@ impl Mono {
         self.by_module.get(&m)
     }
 
+    /// Whether an instance was asked for and not found while only some modules were
+    /// instantiated: it may be one of another module's, so what was lowered from these is
+    /// wrong or missing something, and is lowered again from every module's (T-1141).
+    pub fn missed(&self) -> bool {
+        self.missed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// `found`, noted if there is none ([`Mono::missed`]).
+    fn noted<T>(&self, found: Option<T>) -> Option<T> {
+        if found.is_none() && self.partial {
+            self.missed.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        found
+    }
+
     /// The instance of generic function or type `sym` at `args`, from whichever module asked
     /// for it.
     pub fn instance(&self, sym: SymbolId, args: &[Ty]) -> Option<&Instance> {
-        let (_, m, is_type, i) =
-            self.index.instances.get(&sym)?.iter().find(|(a, ..)| a == args)?;
+        let at = self.index.instances.get(&sym);
+        let at = self.noted(at.and_then(|at| at.iter().find(|(a, ..)| a == args)));
+        let (_, m, is_type, i) = at?;
         let mi = &self.by_module[m];
         Some(if *is_type { &mi.types[*i] } else { &mi.fns[*i] })
     }
 
     /// The instance of implementation `imp` at `args`.
     pub fn impl_instance(&self, imp: usize, args: &[Ty]) -> Option<&ImplInstance> {
-        self.index.impls.get(&imp)?.iter().find_map(|&(m, i)| {
+        let mut at = self.index.impls.get(&imp).into_iter().flatten();
+        self.noted(at.find_map(|&(m, i)| {
             let inst = &self.by_module[&m].impls[i];
             (inst.args == args).then_some(inst)
-        })
+        }))
+    }
+
+    /// The instance of implementation `imp`'s generic method `name`, the implementation at
+    /// `impl_args` and the method at `args`: from the implementation's module if it has one.
+    pub fn impl_method_instance(
+        &self,
+        (imp, home): (usize, ModuleId),
+        impl_args: &[Ty],
+        name: &str,
+        args: &[Ty],
+    ) -> Option<&ImplMethodInstance> {
+        let of = |m: &&ImplMethodInstance| {
+            m.imp == imp && m.name == name && m.impl_args == impl_args && m.args == args
+        };
+        let own = self.module(home).and_then(|m| m.impl_methods.iter().find(of));
+        let any = || self.by_module.values().flat_map(|m| &m.impl_methods).find(of);
+        self.noted(own.or_else(any))
+    }
+
+    /// The body `owner`, a method an implementation that is not generic inherits from its
+    /// trait.
+    pub fn inherited(&self, owner: &BodyOwner) -> Option<&Body> {
+        self.noted(self.by_module.values().flat_map(|m| &m.defaults).find(|b| b.owner == *owner))
     }
 
     /// The instance of `owner`'s generic method `name`, the type at `owner_args` and the
@@ -195,11 +239,12 @@ impl Mono {
         name: &str,
         args: &[Ty],
     ) -> Option<&MethodInstance> {
-        self.index.methods.get(&owner)?.iter().find_map(|&(m, i)| {
+        let mut at = self.index.methods.get(&owner).into_iter().flatten();
+        self.noted(at.find_map(|&(m, i)| {
             let inst = &self.by_module[&m].methods[i];
             (inst.name == name && inst.owner_args == owner_args && inst.args == args)
                 .then_some(inst)
-        })
+        }))
     }
 }
 
@@ -313,6 +358,9 @@ fn monomorphize_with(
             members: &members,
             impl_members: &impl_members,
             called: (m != res.prelude).then_some(&called),
+            only,
+            outside: HashSet::new(),
+            outside_impls: HashSet::new(),
             out: ModuleInstances::default(),
             requested: Vec::new(),
             requested_by: HashMap::new(),
@@ -381,7 +429,8 @@ fn monomorphize_with(
     }
 
     let index = Index::of(&by_module);
-    Mono { by_module, diagnostics, called, index }
+    let partial = only.is_some();
+    Mono { by_module, diagnostics, called, index, partial, missed: Default::default() }
 }
 
 /// Which methods of generic structs the program calls (T-0199).
@@ -700,6 +749,12 @@ struct Worklist<'a> {
     impl_members: &'a HashMap<usize, Vec<&'a Body>>,
     /// Which methods an instance has; `None` for every method, in `std`.
     called: Option<&'a Called>,
+    /// The modules instantiated, when not every module is.
+    only: Option<&'a HashSet<ModuleId>>,
+    /// The types of modules left out of `only` whose fields were visited here, and the
+    /// implementations of theirs whose inherited methods were ([`Worklist::left_out`]).
+    outside: HashSet<SymbolId>,
+    outside_impls: HashSet<usize>,
     out: ModuleInstances,
     /// Everything ever asked for, so each instance is produced once. `Ty` has no `Hash`,
     /// and a module has few instances, so a list is the simple answer.
@@ -1189,7 +1244,12 @@ impl Worklist<'_> {
         };
         let imp = &self.table.impls()[idx];
         if imp.generics.is_empty() {
-            return; // emitted with the module that declares it
+            // Emitted with the module that declares it, which has the bodies it inherits,
+            // unless it is left out.
+            if self.left_out(imp.module) && self.outside_impls.insert(idx) {
+                self.inherited(idx);
+            }
+            return;
         }
         let args: Vec<Ty> = imp
             .generics
@@ -1220,6 +1280,14 @@ impl Worklist<'_> {
 
     fn visit_ty(&mut self, t: &Ty, at: (FileId, Span)) {
         match t {
+            // Its own module asks for what its fields need, unless it is left out.
+            Ty::Named { sym, args }
+                if args.is_empty()
+                    && self.left_out(self.res.symbol(*sym).module)
+                    && self.outside.insert(*sym) =>
+            {
+                self.visit_fields(*sym)
+            }
             Ty::Named { sym, args } if !args.is_empty() => {
                 for a in args {
                     self.visit_ty(a, at);
@@ -1247,6 +1315,49 @@ impl Worklist<'_> {
                 self.visit_ty(ret, at);
             }
             _ => {}
+        }
+    }
+
+    /// Whether module `m` is not instantiated in a build that goes on to codegen: what a
+    /// kept module would ask for, and one lowered now uses through it, is asked for here
+    /// (T-1141).
+    fn left_out(&self, m: ModuleId) -> bool {
+        self.memo.is_none() && self.only.is_some_and(|only| !only.contains(&m))
+    }
+
+    /// What a concrete type holds: a struct with a `Buffer<f32>` needs that instance declared
+    /// whether or not any body touches it.
+    fn visit_fields(&mut self, sym: SymbolId) {
+        let s = self.res.symbol(sym);
+        let at = (s.file, s.span);
+        match s.kind {
+            SymbolKind::Struct => {
+                if let Some(sig) = self.table.struct_sig(sym) {
+                    for f in &sig.fields {
+                        self.visit_ty(&f.ty, at);
+                    }
+                    // `Button : Panel<i32>` holds a `Panel<i32>` as its first part.
+                    if let Some(base) = sig.base {
+                        self.visit_ty(&Ty::Named { sym: base, args: sig.base_args.clone() }, at);
+                    }
+                }
+            }
+            SymbolKind::Union => {
+                if let Some(dz_check::ItemSig::Union { variants, .. }) = self.table.get(sym) {
+                    for f in variants.iter().flat_map(|v| &v.fields) {
+                        self.visit_ty(&f.ty, at);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The methods implementation `idx`, which is not generic, inherits from its trait.
+    fn inherited(&mut self, idx: usize) {
+        for b in impl_defaults(self.table, self.hir, idx, &HashMap::new()) {
+            let b = self.visit_whole(Cow::Owned(b)).into_owned();
+            self.out.defaults.push(b);
         }
     }
 
@@ -1335,45 +1446,14 @@ impl Worklist<'_> {
         // ...the defaults its concrete implementations inherit...
         for (idx, imp) in self.table.impls().iter().enumerate() {
             if imp.module == m && imp.generics.is_empty() {
-                for b in impl_defaults(self.table, self.hir, idx, &HashMap::new()) {
-                    let b = self.visit_whole(Cow::Owned(b)).into_owned();
-                    self.out.defaults.push(b);
-                }
+                self.inherited(idx);
             }
         }
-        // ...and every field of every concrete type it declares, since a struct holding a
-        // `Buffer<f32>` needs that instance declared whether or not any body touches it.
+        // ...and every field of every concrete type it declares.
         for (i, s) in self.res.symbols.iter().enumerate() {
             let sym = SymbolId(i as u32);
-            if s.module != m || self.table.is_generic(sym) {
-                continue;
-            }
-            let at = (s.file, s.span);
-            match s.kind {
-                SymbolKind::Struct => {
-                    if let Some(sig) = self.table.struct_sig(sym) {
-                        for f in &sig.fields {
-                            self.visit_ty(&f.ty, at);
-                        }
-                        // `Button : Panel<i32>` holds a `Panel<i32>` as its first part.
-                        if let Some(base) = sig.base {
-                            self.visit_ty(
-                                &Ty::Named { sym: base, args: sig.base_args.clone() },
-                                at,
-                            );
-                        }
-                    }
-                }
-                SymbolKind::Union => {
-                    if let Some(dz_check::ItemSig::Union { variants, .. }) = self.table.get(sym) {
-                        for v in variants {
-                            for f in &v.fields {
-                                self.visit_ty(&f.ty, at);
-                            }
-                        }
-                    }
-                }
-                _ => {}
+            if s.module == m && !self.table.is_generic(sym) {
+                self.visit_fields(sym);
             }
         }
     }

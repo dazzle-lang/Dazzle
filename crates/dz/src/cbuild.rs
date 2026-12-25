@@ -1289,6 +1289,15 @@ pub fn write(
             break dz_c::put_together(ws, lower_with(mono, None), None);
         };
         let lowered = lower_with(mono, Some(chosen));
+        // Something these modules use only a kept module asks for: the same modules, with
+        // every module's instances (T-1141).
+        if mono.missed() {
+            if r.verify {
+                eprintln!("note: DZ_INCREMENTAL=verify: every module's instances were made");
+            }
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        }
         if lowered.reflects() {
             lower = None;
             again = Some(dz_mono::monomorphize_only(res, table, hir, None));

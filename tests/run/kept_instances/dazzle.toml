@@ -1,0 +1,10 @@
+[module]
+name    = "kept_instances"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std   = { open = true }
+items = { path = "items", open = true }
+
+[build]
+output = "executable"

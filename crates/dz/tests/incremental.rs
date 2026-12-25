@@ -527,6 +527,15 @@ const SCENARIOS: &[Scenario] = &[
         )],
         ..ONE_EDIT
     },
+    // An edit of a program whose library keeps instances only it asks for: a field left to
+    // its default, a base's, a payload's, and methods a type inherits from its trait (T-1141).
+    Scenario {
+        name: "kept_library_instances",
+        project: Run("kept_instances"),
+        setup: &[],
+        edit: &[Replace("src/main.dz", "Bus{ n: 3 }", "Bus{ n: 5 }")],
+        ..ONE_EDIT
+    },
     // The first `parallel` that reaches an `Rc<Texture>` makes its counts atomic, in `std` and
     // in every module with an instance of one (spec §22.4), though no module's own code
     // changed but the one the block is in.
