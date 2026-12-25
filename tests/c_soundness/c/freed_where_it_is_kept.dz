@@ -1,0 +1,273 @@
+// Spec §15.1, T-1145: a pointer given to a function the recipe's `frees` names is gone from where it was
+// read. A place lent to the function has to be given another before every way out, and one that cannot be
+// followed, an element, a static, what a `&` refers to, is refused.
+// expect: DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0401, DZ0401, DZ0401, DZ0413, DZ0402, DZ0401, DZ0401, DZ0402, DZ0401, DZ0401, DZ0401, DZ0401, DZ0401, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0402, DZ0440, DZ0440, DZ0413, DZ0413
+
+struct Plain {
+    pub o: ^mut c::Obj = null
+}
+
+struct Two {
+    pub a: Plain
+    pub b: Plain
+}
+
+struct Held {
+    pub o: own ^mut c::Obj = null
+
+    pub Held() {
+        o = c::obj_new()
+    }
+
+    pub fn get(&self) -> i32 {
+        return c::obj_get(o)
+    }
+
+    pub fn left_freed(&mut self) {
+        c::obj_free(o)
+    }
+
+    pub fn on_one_path(&mut self, b: bool) {
+        if b {
+            c::obj_free(self.o)
+        }
+    }
+
+    pub fn left_by_a_return(&mut self, stop: bool) {
+        c::obj_free(o)
+        if stop {
+            return
+        }
+        o = c::obj_new()
+    }
+
+    pub fn left_by_a_failure(&mut self) !-> i32 {
+        c::obj_free(o)
+        let n = maybe(true) or return
+        o = c::obj_new()
+        return n
+    }
+
+    pub fn left_by_a_break(&mut self) {
+        for i in 0..3 {
+            c::obj_free(o)
+            if i == 1 {
+                break
+            }
+            o = c::obj_new()
+        }
+    }
+
+    pub fn by_a_defer(&mut self) {
+        defer c::obj_free(o)
+    }
+
+    pub fn in_the_next_pass(&mut self) {
+        for i in 0..2 {
+            c::obj_free(o)
+        }
+        o = c::obj_new()
+    }
+
+    pub fn used_by_a_method_between(&mut self) {
+        c::obj_free(o)
+        println!("{}", self.get())
+        o = c::obj_new()
+    }
+
+    pub fn handed_on_between(&mut self) {
+        c::obj_free(o)
+        println!("{}", look(&self))
+        o = c::obj_new()
+    }
+
+    pub fn read_through_a_reference(&mut self) -> i32 {
+        let r = &o
+        c::obj_free(o)
+        let n = c::obj_get(r)
+        o = c::obj_new()
+        return n
+    }
+
+    pub fn taken_out_after(&mut self) -> i32 {
+        c::obj_free(o)
+        let old = replace(&mut self.o, c::obj_new())
+        return c::obj_get(old)
+    }
+
+    pub fn the_whole_given_another(&mut self) kills self {
+        c::obj_free(o)
+        self = Held()
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        c::obj_free(o)
+    }
+}
+
+trait Ends {
+    fn end(&mut self)
+}
+
+impl Ends for Held {
+    fn end(&mut self) {
+        c::obj_free(o)
+    }
+}
+
+struct Twice {
+    pub o: own ^mut c::Obj = null
+}
+
+impl Drop for Twice {
+    fn drop(&mut self) {
+        c::obj_free(o)
+        c::obj_free(o)
+    }
+}
+
+struct Many {
+    pub os: List<^mut c::Obj>
+    pub ps: List<Two>
+    pub by: HashMap<i32, ^mut c::Obj>
+}
+
+impl Drop for Many {
+    fn drop(&mut self) {
+        c::obj_free(os[0])
+        c::obj_free(os[0])
+        for &p in ps {
+            c::obj_free(p.a.o)
+            println!("{}", c::obj_get(p.a.o))
+        }
+        println!("{}", c::obj_get(ps[1].a.o))
+        for k in 0..2 {
+            for _, &o in by {
+                c::obj_free(o)
+            }
+        }
+    }
+}
+
+struct Around {
+    pub h: Held
+}
+
+impl Drop for Around {
+    fn drop(&mut self) {
+        c::obj_free(h.o)
+    }
+}
+
+view struct Lent {
+    pub p: &mut Plain
+}
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        c::obj_free(p.o)
+    }
+}
+
+static S: Plain = Plain{}
+
+fn maybe(b: bool) !-> i32 {
+    if b {
+        return error("no")
+    }
+    return 1
+}
+
+fn look(h: &Held) -> i32 {
+    return c::obj_get(h.o)
+}
+
+fn what_a_reference_refers_to(o: &mut ^mut c::Obj) {
+    c::obj_free(o)
+}
+
+fn a_field_of_it(p: &mut Plain) {
+    c::obj_free(p.o)
+}
+
+fn a_field_of_a_field(t: &mut Two) {
+    c::obj_free(t.a.o)
+    t.b.o = null
+}
+
+fn through_a_read_only_one(p: &Plain) {
+    c::obj_free(p.o)
+}
+
+fn through_a_pointer(p: ^mut Plain) {
+    unsafe {
+        c::obj_free(p.o)
+    }
+}
+
+fn an_element() {
+    let mut xs = List<^mut c::Obj>()
+    xs.push(c::obj_new())
+    c::obj_free(xs[0])
+    println!("{}", c::obj_get(xs[0]))
+}
+
+fn a_field_of_an_element() {
+    let mut xs = List<Plain>()
+    xs.push(Plain{ o: c::obj_new() })
+    c::obj_free(xs[0].o)
+}
+
+fn each_by_a_reference() {
+    let mut xs = List<^mut c::Obj>()
+    xs.push(c::obj_new())
+    for &x in xs {
+        c::obj_free(x)
+    }
+}
+
+fn in_a_box() {
+    let b = Box<Plain>(Plain{ o: c::obj_new() })
+    if let &p = b {
+        c::obj_free(p.o)
+    }
+}
+
+fn a_tuple_s_part_by_a_reference() {
+    let t = (c::obj_new(), 1)
+    let r = &t
+    c::obj_free(r.0)
+}
+
+#[main_thread]
+fn a_static_s() {
+    S.o = c::obj_new()
+    c::obj_free(S.o)
+}
+
+fn a_field_of_one_with_a_drop() {
+    let h = Held()
+    c::obj_free(h.o)
+}
+
+fn of_what_a_call_made() {
+    c::obj_free(Held().o)
+}
+
+fn read_by_a_reference_made_before() {
+    let p = c::obj_new()
+    let r = &p
+    c::obj_free(p)
+    println!("{}", c::obj_get(r))
+}
+
+fn read_in_what_it_is_in() {
+    let mut p = Plain{ o: c::obj_new() }
+    let q = &p
+    c::obj_free(p.o)
+    println!("{}", c::obj_get(q.o))
+}
+
+fn main() {}

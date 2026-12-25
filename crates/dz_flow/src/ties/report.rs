@@ -64,6 +64,7 @@ fn got_from_ended(body: &Body, u: &InvalidUse, lender: &str, killed: &str) -> Di
         KillKind::Call => format!("this call ends `{killed}`"),
         KillKind::Assign => format!("`{killed}` is written over here, which drops it"),
         KillKind::Move => format!("`{killed}` is moved here"),
+        KillKind::Free => format!("what `{killed}` points at is freed here"),
         KillKind::Drop => format!("`{killed}` ends here"),
     };
     // One a call made and nothing named ends with its statement.
@@ -300,6 +301,7 @@ pub fn report(
             KillKind::Call => "this call kills",
             KillKind::Assign => "this write kills",
             KillKind::Move => "this move kills",
+            KillKind::Free => "this call frees",
             KillKind::Drop => "this drop kills",
         };
         // The loop itself, going on over what its body moved: no use is written there.

@@ -25,7 +25,8 @@ the promise ends:
 - **A1. `std`'s hand-written clauses are true.** The containers' `kills`, `in` and `sends`
   are written over `unsafe` bodies. A debug build checks them at run time (T-0116); nothing
   proves them.
-- **A2. The C and C++ a program calls do what their recipes say.** That covers `frees`,
+- **A2. The C and C++ a program calls do what their recipes say.** That covers `frees`
+  (of the pointer given, and of the place it was read from, `dz_flow/src/freed.rs`; a copy of it is T-0378's),
   `spans` and `keeps` (§15.1), and an `extern fn` result's elided `in`, which is anywhere in
   its one view input. A call with no clause to read kills everything reachable through its
   `&mut` and `^mut` arguments, which is sound only if C does not keep what it was given.

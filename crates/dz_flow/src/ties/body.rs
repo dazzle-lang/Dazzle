@@ -45,6 +45,8 @@ pub enum KillKind {
     Assign,
     Move,
     Drop,
+    /// A pointer given to a C function that frees it, by the recipe's `frees` (T-1145).
+    Free,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -471,7 +473,7 @@ enum Reach {
 impl KillKind {
     fn reach(self) -> Reach {
         match self {
-            KillKind::Drop | KillKind::Move => Reach::All,
+            KillKind::Drop | KillKind::Move | KillKind::Free => Reach::All,
             KillKind::Assign | KillKind::Call => Reach::Owned,
         }
     }

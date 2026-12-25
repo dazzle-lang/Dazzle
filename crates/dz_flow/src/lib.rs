@@ -34,6 +34,7 @@ pub mod arenas;
 pub mod births;
 pub mod cache;
 pub(crate) mod drop_points;
+mod freed;
 pub mod given;
 pub mod implicit;
 pub mod no_heap;
@@ -200,6 +201,10 @@ pub fn moved_at_block_ends(
         cloneable: std::collections::HashSet::new(),
         freed: std::collections::HashSet::new(),
         emptied: std::collections::HashSet::new(),
+        lent: std::collections::HashSet::new(),
+        owed: std::collections::HashSet::new(),
+        freed_by: HashMap::new(),
+        not_asked: None,
         quiet: true,
         loops: Vec::new(),
         defers: Vec::new(),
@@ -279,6 +284,10 @@ fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut 
         cloneable: std::collections::HashSet::new(),
         freed: std::collections::HashSet::new(),
         emptied: std::collections::HashSet::new(),
+        lent: std::collections::HashSet::new(),
+        owed: std::collections::HashSet::new(),
+        freed_by: HashMap::new(),
+        not_asked: None,
         quiet: false,
         loops: Vec::new(),
         defers: Vec::new(),
@@ -366,6 +375,15 @@ struct Flow<'a> {
     /// reference's local is in `moved` from there to the `construct(at, …)`, since the place
     /// is empty, and the value it belongs to is someone else's, so no way out may leave it so.
     emptied: std::collections::HashSet<Span>,
+    /// The ones in `freed` whose pointer was in a place lent to this body, a field of `self`, and
+    /// among them those that place must be given another value for (T-1145, [`mod@freed`]).
+    lent: std::collections::HashSet<Span>,
+    owed: std::collections::HashSet<Span>,
+    /// By what each element in `freed` was found, its index's locals and a loop's names, which are
+    /// others in the next pass.
+    freed_by: HashMap<Span, Vec<LocalId>>,
+    /// What the next read is of a part of, or only the length of, and so is not asked about.
+    not_asked: Option<ExprId>,
     /// Set while replaying a loop body to find what it moves. The replay must not report,
     /// or every diagnostic inside a loop would appear twice.
     quiet: bool,
@@ -634,7 +652,11 @@ impl<'a> Flow<'a> {
         if !diverges {
             self.run_defers(self.defers.len() - 1);
             let at = self.body.block(id).span;
-            self.leaves_empty(&empty, Span { start: at.end.max(at.start + 1) - 1, end: at.end });
+            let end = Span { start: at.end.max(at.start + 1) - 1, end: at.end };
+            self.leaves_empty(&empty, end);
+            if id == self.body.root {
+                self.leaves_freed(end);
+            }
             if let Some(ends) = &mut self.ends {
                 ends.entry(id).or_default().extend(self.moved.keys().map(|p| p.local));
             }
@@ -685,7 +707,9 @@ impl<'a> Flow<'a> {
                         self.revive(&p);
                         return diverges;
                     }
-                    self.place_only(*target);
+                    if !self.fills_lent(*target) {
+                        self.place_only(*target);
+                    }
                     return diverges;
                 }
                 self.read(*target) || diverges
@@ -780,6 +804,7 @@ impl<'a> Flow<'a> {
         };
         revive_fresh(self);
         let entry = self.moved.clone();
+        let before = self.elements_freed();
         let was_quiet = std::mem::replace(&mut self.quiet, true);
         self.loops.push(frame());
         let diverges = self.block(body);
@@ -796,6 +821,7 @@ impl<'a> Flow<'a> {
         }
         let again = self.moved.clone();
         revive_fresh(self);
+        self.other_elements(&before, fresh, body);
         self.loops.push(frame());
         let diverges = self.block(body);
         let second = self.loops.pop().expect("pushed above");
@@ -937,13 +963,20 @@ impl<'a> Flow<'a> {
                 self.walk_place_bases(base)
             }
             hir::ExprKind::Index { base, index } => {
+                self.element_read(e, true);
                 self.place_only(base);
                 self.value(index);
                 false
             }
-            hir::ExprKind::Deref(inner) => self.place_only(inner),
+            hir::ExprKind::Deref(inner) => {
+                if self.element_read(inner, true) {
+                    return self.walk_call(inner);
+                }
+                self.place_only(inner)
+            }
             hir::ExprKind::Local(_) => false,
             // The value a part is read of, `make(s).name`: what makes it runs here (T-0785).
+            _ if self.element_read(e, true) => self.walk_call(e),
             _ => self.place_only(e),
         }
     }
@@ -961,10 +994,13 @@ impl<'a> Flow<'a> {
                     self.check_live(&p, span);
                 } else if let Some(at) = self.emptied_reference(e) {
                     self.check_live(&at, span);
+                } else {
+                    self.check_lent(e);
                 }
                 self.walk_place_bases(e)
             }
             hir::ExprKind::Index { base, index } => {
+                self.element_read(e, false);
                 self.place_only(base);
                 self.value(index);
                 false
@@ -1088,48 +1124,18 @@ impl<'a> Flow<'a> {
                 false
             }
 
-            hir::ExprKind::Call { callee, args } => {
-                // A base-qualified call borrows its receiver exactly as `recv.m()` does
-                // (spec §7.3, 18.32).
-                if let hir::Callee::Method { recv, .. } | hir::Callee::BaseMethod { recv, .. } =
-                    &callee
-                {
-                    self.place_only(*recv);
-                } else if let hir::Callee::Value(v) = &callee {
-                    self.value(*v);
-                }
-                // A pointer the recipe's `frees` says the call frees is gone after it, as a
-                // moved value is: using the handle again is a use after move (T-0378).
-                let freed = match &callee {
-                    hir::Callee::Fn { sym, .. } => match self.table.get(*sym) {
-                        Some(dz_check::ItemSig::Fn(sig)) => sig.params.iter().position(|p| p.frees),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                // In the order they run, which a call passing some by name may not pass them
-                // in (spec §7.2).
-                let ran: Vec<(usize, ExprId)> = match self.body.arg_order(e) {
-                    Some(order) if order.len() == args.len() => {
-                        order.iter().map(|&k| (k as usize, args[k as usize])).collect()
-                    }
-                    _ => args.into_iter().enumerate().collect(),
-                };
-                for (i, a) in ran {
-                    self.value(a);
-                    if freed == Some(i) {
-                        if let Denotes::Owned(p) = self.denotes(a) {
-                            let span = self.body.expr(a).span;
-                            self.freed.insert(span);
-                            self.moved.insert(p, span);
-                        }
-                    }
-                }
-                false
+            hir::ExprKind::Call { ref callee, .. } => {
+                self.element_read(e, false);
+                self.elements_not_read(callee);
+                self.walk_call(e)
             }
             // Asking a container its length reads nothing out of it, so the container is a
             // place here — `.len` on an array of move-only elements is not a copy.
-            hir::ExprKind::Len(base) | hir::ExprKind::DataPtr(base) => self.place_only(base),
+            hir::ExprKind::Len(base) => {
+                self.len_read(base);
+                self.place_only(base)
+            }
+            hir::ExprKind::DataPtr(base) => self.place_only(base),
             // `construct(dst, …)` and `destroy(dst)` act on `dst` in place (spec §14.3): it is
             // storage being initialised or torn down, not a value being read, so it is
             // neither copied nor moved out of — the same as a method receiver. Treating it as
@@ -1267,6 +1273,7 @@ impl<'a> Flow<'a> {
                 // The value is made first; then every scope of the function is left.
                 self.run_defers(0);
                 self.leaves_empty(&[], span);
+                self.leaves_freed(span);
                 true
             }
             // A jump diverges: what it moved goes to the loop it names, the innermost or the
@@ -1303,6 +1310,44 @@ impl<'a> Flow<'a> {
             // `panic!(...)` never comes back, which is what its `Never` type says.
             _ => matches!(self.body.ty(e), Ty::Never),
         }
+    }
+
+    /// What the call `e` is given, in the order it runs.
+    fn walk_call(&mut self, e: ExprId) -> bool {
+        let hir::ExprKind::Call { callee, args } = self.body.expr(e).kind.clone() else {
+            return self.place_only(e);
+        };
+        // A base-qualified call borrows its receiver exactly as `recv.m()` does
+        // (spec §7.3, 18.32).
+        if let hir::Callee::Method { recv, .. } | hir::Callee::BaseMethod { recv, .. } = &callee {
+            self.place_only(*recv);
+        } else if let hir::Callee::Value(v) = &callee {
+            self.value(*v);
+        }
+        // A pointer the recipe's `frees` says the call frees is gone after it, as a
+        // moved value is: using the handle again is a use after move (T-0378).
+        let freed = match &callee {
+            hir::Callee::Fn { sym, .. } => match self.table.get(*sym) {
+                Some(dz_check::ItemSig::Fn(sig)) => sig.params.iter().position(|p| p.frees),
+                _ => None,
+            },
+            _ => None,
+        };
+        // In the order they run, which a call passing some by name may not pass them
+        // in (spec §7.2).
+        let ran: Vec<(usize, ExprId)> = match self.body.arg_order(e) {
+            Some(order) if order.len() == args.len() => {
+                order.iter().map(|&k| (k as usize, args[k as usize])).collect()
+            }
+            _ => args.into_iter().enumerate().collect(),
+        };
+        for (i, a) in ran {
+            self.value(a);
+            if freed == Some(i) {
+                self.frees(a, &callee);
+            }
+        }
+        false
     }
 
     /// Analyse alternative paths from one state and merge the results.
@@ -1467,10 +1512,14 @@ impl<'a> Flow<'a> {
                  may read it, write it or refer to it: read what is needed before the `destroy` \
                  (spec §14.3)",
             )
-        } else if whole && self.freed.contains(&at) {
+        } else if self.freed.contains(&at) && (whole || self.lent.contains(&at)) {
+            let freed = self.field_path(&q);
             Diagnostic::error(
                 codes::USE_AFTER_MOVE,
-                format!("{name} was freed and cannot be used again"),
+                match whole {
+                    true => format!("`{freed}` was freed and cannot be used again"),
+                    false => format!("{name} holds a pointer that was freed, `{freed}`"),
+                },
             )
             .at(self.file, span, "used here after it was freed")
             .with_secondary(self.file, at, "freed here")
@@ -1537,6 +1586,16 @@ impl<'a> Flow<'a> {
         let mut out = self.body.local(p.local).name.clone();
         let mut ty = self.body.local(p.local).ty.clone();
         for index in &p.path {
+            if let Some(n) = freed::element_step(*index) {
+                out.push_str(&n.map_or("[..]".to_owned(), |n| format!("[{n}]")));
+                ty = match ty.peeled() {
+                    Ty::Array { elem, .. } => (**elem).clone(),
+                    Ty::Optional(inner) => (**inner).clone(),
+                    Ty::Named { args, .. } => args.last().cloned().unwrap_or(Ty::Error),
+                    _ => Ty::Error,
+                };
+                continue;
+            }
             let name = match ty.peeled() {
                 Ty::Named { sym, .. } => self
                     .table

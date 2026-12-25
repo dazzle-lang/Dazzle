@@ -287,6 +287,27 @@ not declare is an error.
   after the call, as a moved value is, so using it again is refused (`DZ0401`), and a new
   value assigned to it revives it. An entry names a free function, which frees its first
   pointer parameter, or names the parameter it frees too, `pool_free(obj)`.
+
+  The place the handle was read from still holds it, so what may be given is what the function
+  can answer for:
+
+  | Read from | |
+  |---|---|
+  | a local, or a field of one whose type has no `drop` | gone from here on |
+  | a field of `self` in a `&mut self` method, or what a `&mut` parameter refers to | somebody else's, who will read it: it takes another pointer before every way out, `self.o = null` (`DZ0402`), and is not read before that (`DZ0401`) |
+  | a field of `self` in the type's own `drop`, or an element of one | freed there, once, and not read after (`DZ0401`) |
+  | anywhere else: an element, a `static`, what a `&` refers to, a field of a type that has a `drop` | refused (`DZ0402`, `DZ0440`): take it out first, `c::obj_free(replace(&mut xs[i], null))` |
+
+  ```dz
+  impl Owned {
+      pub fn renew(&mut self) {
+          c::free_person(p)
+          p = c::make_person("Grace", 45)     // without this, `DZ0402`: its `drop` frees `p` again
+      }
+  }
+  ```
+
+  A *copy* of the handle, `let q = p`, is not followed (T-0378).
 - **`spans`** pairs a pointer parameter with the integer parameter that counts what it
   points at, `fill_n(out, n)`. The Dazzle function takes one slice in their place, `&mut
   []i32` for an `int *` and `&[]i32` for a `const int *`, and gives C the slice's address

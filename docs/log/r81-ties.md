@@ -2845,3 +2845,21 @@ anyway, and the way round, note it and do it after, is what their manuals say.
 `holds` leaves out a field that is a raw pointer, and asked an array field for what its elements are, which for `^mut c::Obj` alone is a
 pointer. A struct with `[2]^mut c::Buffer`, which a renderer has, could be made only as a literal of literals and only with no `drop`. It is left
 out at any depth of array now.
+
+## What `frees` is given (T-1145; 2026-12-25)
+
+A recipe's `frees` ended a local and nothing else. The moves pass could name no other place: a field of `self` is borrowed, so it
+is never in the table of what was moved, and the call went by in silence. A wrapper with a `close` method freed twice, which is the
+first thing anybody writes around a C library.
+
+Refusing whatever is not a local was too much. A `renew` that frees and makes another is right, and a `drop` that frees each element of
+a list is what a `drop` is for. So the table took places lent to the function too, marked as such: a read of one of them asks, an assignment
+revives it, and a way out with one left is an error, as `destroy` of a reference's place already was (§14.3).
+
+In a `drop` nobody reads the value after, but the `drop` itself may, so an element became a step of a place like a field: `[0]`
+where the index is a number, and any of them where it is not. A loop's next pass frees another element, which is so only if the index is
+another there: a local the loop binds or assigns. `for k in 0..2 { for &o in os { free(o) } }` is refused by the outer loop, whose
+`k` the element does not depend on.
+
+A reference made before, `let r = &self.o`, is the ties analysis's: a kill of kind `Free`, which ends what refers to the place and what holds
+it, and not a loop over the array it is an element of.

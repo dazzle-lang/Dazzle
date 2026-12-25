@@ -225,6 +225,35 @@ impl Analysis<'_> {
         }
     }
 
+    /// The pointer kept at each of `places` was freed at `span`: a reference to the place, or to a
+    /// value it is in, would read it (T-1145). No clause says it, since the place itself stays,
+    /// and [`mod@crate::freed`] has it given another pointer.
+    ///
+    /// `root` is the name the pointer was read under, `p` of `p.o`: [`mod@crate::freed`] follows
+    /// that one, part by part. Nor does the array of the elements go, so a loop over it goes on.
+    pub(super) fn freed_at(&mut self, places: &[Origin], root: Option<LocalId>, span: Span) {
+        let named = self.body.locals.len();
+        for place in places {
+            let place = self.canonical(place.clone()).target;
+            let killed = BodyKill { place: place.clone(), span, kind: KillKind::Free };
+            for (local, value) in &mut self.state {
+                // The parameter the place is under stands for what it refers to, not for a
+                // reference made here.
+                if *local == place.local || Some(*local) == root || local.index() >= named {
+                    continue;
+                }
+                for origin in value.origins_mut() {
+                    let holds = origin.target.local == place.local
+                        && place.steps.starts_with(&origin.target.steps);
+                    let ended = holds || origin.ended_within(&place, 0, Reach::All);
+                    if origin.dead.is_none() && ended {
+                        origin.dead = Some(killed.clone());
+                    }
+                }
+            }
+        }
+    }
+
     /// Whether a call of `callee`, which may move a container's elements, leaves each at the
     /// index it had. Said here of the methods of `std` that only add or take away at the end: no
     /// clause tells `push` from `swap`, which both kill `self@items` (T-1138).

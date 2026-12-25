@@ -1,0 +1,198 @@
+// Spec §15.1, T-1145: what may be freed where it is kept: a local, a field that is given another pointer,
+// on every path, and in a type's `drop` its own fields and what it keeps.
+// prints: 3 true
+// prints: 0
+// prints: true
+// prints: true
+// prints: 1
+// prints: true
+// prints: 1 0
+// prints: 1
+
+struct Plain {
+    pub o: ^mut c::Obj = null
+}
+
+struct Held {
+    pub o: own ^mut c::Obj = null
+    pub n: i32 = 3
+
+    pub Held() {
+        o = c::obj_new()
+    }
+
+    pub fn anew(&mut self) {
+        c::obj_free(o)
+        o = c::obj_new()
+    }
+
+    pub fn if_there(&mut self) {
+        if o != null {
+            c::obj_free(o)
+        }
+        o = c::obj_new()
+    }
+
+    pub fn on_each_branch(&mut self, b: bool) {
+        c::obj_free(o)
+        if b {
+            o = c::obj_new()
+        } else {
+            o = c::obj_new()
+        }
+    }
+
+    pub fn each_pass(&mut self) {
+        for i in 0..3 {
+            c::obj_free(o)
+            o = c::obj_new()
+            if i == 1 {
+                break
+            }
+        }
+    }
+
+    pub fn by_a_defer(&mut self) {
+        defer o = c::obj_new()
+        c::obj_free(o)
+    }
+
+    pub fn another_field_read(&mut self) -> i32 {
+        c::obj_free(o)
+        let m = n
+        n += 1
+        o = c::obj_new()
+        return m
+    }
+
+    pub fn close(&mut self) {
+        c::obj_free(o)
+        o = null
+    }
+
+    pub fn taken_first(&mut self) {
+        c::obj_free(replace(&mut self.o, null))
+    }
+
+    pub fn get(&self) -> i32 {
+        return if o == null {
+            0
+        } else {
+            c::obj_get(o)
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if o == null {
+            return
+        }
+        c::obj_free(o)
+    }
+}
+
+struct Many {
+    pub os: List<^mut c::Obj>
+    pub ps: List<Plain>
+    pub by: HashMap<i32, ^mut c::Obj>
+}
+
+struct Pair {
+    pub two: [2]^mut c::Obj
+}
+
+impl Drop for Pair {
+    fn drop(&mut self) {
+        c::obj_free(two[0])
+        println!("{}", c::obj_get(two[1]) > 0)
+        c::obj_free(two[1])
+    }
+}
+
+impl Drop for Many {
+    fn drop(&mut self) {
+        for &o in os {
+            c::obj_free(o)
+        }
+        for i in 0..ps.len() {
+            c::obj_free(ps[i].o)
+        }
+        for _, &o in by {
+            c::obj_free(o)
+        }
+        by.clear()
+        println!("{} {}", os.len(), by.len())
+    }
+}
+
+fn through_a_reference(o: &mut ^mut c::Obj) {
+    c::obj_free(o)
+    o = c::obj_new()
+}
+
+fn a_plain_struct_s_whole(p: &mut Plain) {
+    c::obj_free(p.o)
+    p = Plain{}
+}
+
+fn a_parameter(o: own ^mut c::Obj) {
+    c::obj_free(o)
+}
+
+fn fields() {
+    let mut h = Held()
+    h.anew()
+    h.if_there()
+    h.on_each_branch(true)
+    h.on_each_branch(false)
+    h.each_pass()
+    h.by_a_defer()
+    println!("{} {}", h.another_field_read(), h.get() > 0)
+    h.close()
+    h.if_there()
+    h.taken_first()
+    println!("{}", h.get())
+}
+
+fn locals() {
+    let mut o = c::obj_new()
+    through_a_reference(&mut o)
+    println!("{}", c::obj_get(o) > 0)
+    c::obj_free(o)
+    a_parameter(c::obj_new())
+    let mut p = Plain{ o: c::obj_new() }
+    c::obj_free(p.o)
+    p.o = c::obj_new()
+    a_plain_struct_s_whole(&mut p)
+    println!("{}", p.o == null)
+}
+
+fn what_a_drop_keeps() {
+    let mut m = Many{}
+    let mut p = Pair{ two: [null, null] }
+    p.two[0] = c::obj_new()
+    p.two[1] = c::obj_new()
+    m.os.push(c::obj_new())
+    m.ps.push(Plain{ o: c::obj_new() })
+    m.by.insert(1, c::obj_new())
+    println!("{}", m.os.len())
+}
+
+fn what_a_list_gives_up() {
+    let mut xs = List<^mut c::Obj>()
+    xs.push(c::obj_new())
+    xs.push(c::obj_new())
+    if let x = xs.pop() {
+        c::obj_free(x)
+    }
+    c::obj_free(replace(&mut xs[0], null))
+    println!("{}", xs.len())
+}
+
+fn main() {
+    fields()
+    locals()
+    what_a_drop_keeps()
+    what_a_list_gives_up()
+}

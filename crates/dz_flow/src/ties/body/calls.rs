@@ -309,6 +309,12 @@ impl Analysis<'_> {
                     origin.shifted = false;
                 }
             }
+            if let Some(i) = signature.sig.params.iter().position(|p| p.frees) {
+                if let Some(value) = values.get(i) {
+                    let root = args.get(i).and_then(|a| crate::freed::named_by(self.body, *a));
+                    self.freed_at(&value.places.clone(), root, span);
+                }
+            }
             // What an `in self@home` result takes out of a container of views points where
             // it did, not into the container.
             let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
