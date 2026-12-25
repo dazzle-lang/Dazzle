@@ -26,6 +26,7 @@ impl Body<'_, '_> {
         made: Option<(Ty, Ty)>,
     ) -> (FnSig, Vec<Ty>) {
         let mut map: HashMap<u32, Ty> = HashMap::new();
+        let mut from_args = false;
 
         if !seg.generics.is_empty() {
             // A constructor of `Box`, `Rc` or `Weak` may be written of an abstract base,
@@ -71,6 +72,7 @@ impl Body<'_, '_> {
             // types come from where it is passed, and its result, when it writes none, from
             // its body, `it.map(fn(x) { return x * 2 })` solving `U` (spec §7.8, §8.1).
             let is_closure = |a: &Expr| matches!(a.kind, ExprKind::Closure(_));
+            from_args = true;
             let paired = paired_args(sig, args);
             let elem = sig.variadic.zip(sig.variadic_elem());
             let mut told = Vec::new();
@@ -141,6 +143,39 @@ impl Body<'_, '_> {
         }
 
         for def in &sig.generics {
+            // `max(most, v.depth())` with a text in `most`: the number beside it says what `T`
+            // was to be, and the text is the mistake, not that `T` holds no view (T-1244).
+            if from_args && !def.param.view && self.cx.table.stored_as_view(&map[&def.param.id]) {
+                let given: Vec<(Span, Ty)> = paired_args(sig, args)
+                    .into_iter()
+                    .filter(
+                        |&(_, k)| matches!(&sig.params[k].ty, Ty::Param(p) if p.id == def.param.id),
+                    )
+                    .map(|(a, _)| (a.span, self.arg_quiet(a).defaulted()))
+                    .collect();
+                let table = &self.cx.table;
+                let view = given.iter().find(|(_, t)| table.stored_as_view(t)).cloned();
+                let value = given
+                    .iter()
+                    .find(|(_, t)| !t.mentions_error() && !table.stored_as_view(t))
+                    .cloned();
+                if let (Some((at, view)), Some((_, value))) = (view, value) {
+                    if !assignable(&value, view.peeled_refs()) {
+                        let (want, found) = (self.cx.name_of(&value), self.cx.name_of(&view));
+                        let t = def.name();
+                        self.cx.error_help(
+                            codes::TYPE_MISMATCH,
+                            at,
+                            format!("expected `{want}`, found `{found}`"),
+                            format!("another argument of `{name}` is `{want}`"),
+                            format!(
+                                "both are the `{t}` of `{name}`, which is one type (spec §8.1)"
+                            ),
+                        );
+                        map.insert(def.param.id, Ty::Error);
+                    }
+                }
+            }
             let chosen = map[&def.param.id].clone();
             // A type that fails its bound was reported here; the call's result is built of
             // the error type, so nothing later says it again: `Indexed(xs)` of an array is

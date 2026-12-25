@@ -1,0 +1,26 @@
+// expect: DZ0501, DZ0501, DZ0514, DZ0514, DZ0517
+// says: another argument of `max` is `i32`
+// says: a comparison is of two values of one type
+// says: cast one side
+// A text where the other argument is a number is a type mismatch, not a view given to a `T`
+// that holds none, which is said where every argument is one (spec §5.1, §8.1).
+fn max<T : Ord>(a: T, b: T) -> T {
+    return if a > b { a } else { b }
+}
+
+fn depth() -> i32 {
+    return 3
+}
+
+fn main() {
+    let mut most = "none"
+    most = max(most, depth())
+    let k = max(depth(), most)
+    if depth() > most {
+        println!("deep")
+    }
+    if 1.5 > depth() {
+        println!("shallow")
+    }
+    let both = max(most, "a")
+}

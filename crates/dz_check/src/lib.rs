@@ -3645,7 +3645,7 @@ impl<'a> Ctx<'a> {
         let is_ctor = f.self_param.is_none() && sig.takes_self.is_some();
         let mut errors = ties::check(&scope, &f.params);
         errors.extend(ties::check_into(&scope, &f.params, is_ctor));
-        for e in errors {
+        for e in errors.into_iter().filter(|e| !e.message.is_empty()) {
             self.error_help(e.code, e.span, e.message, e.label, e.help);
         }
     }

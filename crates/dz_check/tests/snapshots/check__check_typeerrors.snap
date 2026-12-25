@@ -24,7 +24,7 @@ error[DZ0507]: cannot assign to field `count`
 34 │         count += 1
    │         ^^^^^ not mutable
    │
-   = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
+   = help: this method takes `&self`, so it reads `self` and its fields: make it take `&mut self` to change them (spec §7.3)
 
 error[DZ0501]: expected `i64`, found `i32`
    ┌─ typeerrors/src/errors.dz:39:12
@@ -137,7 +137,7 @@ error[DZ0507]: cannot assign to `total`
 100 │     total = 2
     │     ^^^^^ not mutable
     │
-    = help: declare it as `let mut total` to allow assignment
+    = help: declare it as `let mut total` to change it (spec §7.1)
 
 error[DZ0505]: `Vec3` has no field `w`
     ┌─ typeerrors/src/errors.dz:108:36
@@ -487,7 +487,7 @@ error[DZ0514]: cannot compare `&mut String` with `&Plain`
 431 │     return a == b
     │            ^^^^^^ operands have different types
     │
-    = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
+    = help: a comparison is of two values of one type (spec §11.2)
 
 error[DZ0531]: `+` cannot be applied to `Plain`
     ┌─ typeerrors/src/errors.dz:436:12
@@ -1520,7 +1520,7 @@ error[DZ0514]: cannot compare `i32` with `&str`
 1269 │     return x == "three"
      │            ^^^^^^^^^^^^ operands have different types
      │
-     = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
+     = help: a comparison is of two values of one type (spec §11.2)
 
 error[DZ0531]: `List<Plain>` has `contains` only when `Plain` implements `Eq`
      ┌─ typeerrors/src/errors.dz:1275:20
@@ -1732,7 +1732,7 @@ error[DZ0507]: cannot assign to `self`
 1400 │         self = .Low{}
      │         ^^^^ not mutable
      │
-     = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
+     = help: this method takes `&self`, so it reads `self` and its fields: make it take `&mut self` to change them (spec §7.3)
 
 error[DZ0520]: `Dial` has no method `spin`
      ┌─ typeerrors/src/errors.dz:1405:7
@@ -2260,7 +2260,7 @@ error[DZ0507]: cannot assign to field `c`
 1845 │         c = Crate{}
      │         ^ not mutable
      │
-     = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
+     = help: this method takes `&self`, so it reads `self` and its fields: make it take `&mut self` to change them (spec §7.3)
 
 error[DZ0574]: `ReadOnly` holds a reference, so it has no defaults
      ┌─ typeerrors/src/errors.dz:1850:9
@@ -3462,7 +3462,7 @@ error[DZ0514]: cannot compare `&Box<i32>` with `^mut {unknown}`
 2907 │     return b < null // DZ0514
      │            ^^^^^^^^ operands have different types
      │
-     = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
+     = help: a comparison is of two values of one type (spec §11.2)
 
 error[DZ0523]: this `or` clause produces `String`, but `&String` is needed
      ┌─ typeerrors/src/errors.dz:2912:30

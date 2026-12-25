@@ -1,0 +1,31 @@
+// expect: DZ0301, DZ0301, DZ0505
+// A name or a field that is not found has no type, and nothing more is said of what is made with
+// it: not an overload, a tie path or an `or return`.
+struct Point {
+    pub x: f32
+}
+
+struct Frame {
+    pub names: List<String>
+}
+
+fn go(f: &mut Framex) kills f.names@items, f.names {
+    f.names.clear()
+}
+
+fn find(k: i32) -> i32? {
+    return none
+}
+
+fn pass(k: i32) !-> i32 {
+    let a = finde(k) or return error(1, "no")
+    let b = a.more() or return
+    return b
+}
+
+fn main() {
+    let p = Point{ x: 1 }
+    let v = Vec2{ x: 1, y: 2 }
+    let w = v * p.y
+    println!("{}", w.x)
+}

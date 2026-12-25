@@ -1,0 +1,58 @@
+// expect: DZ0507, DZ0507, DZ0507, DZ0507, DZ0507, DZ0507, DZ0507, DZ0507
+// says: this method takes `&self`, so it reads `self` and its fields: make it take `&mut self`
+// says: `s` is a `&Stack`, and nothing is written through a `&`: take it as `&mut Stack`
+// says: declare it as `mut by` in the signature
+// says: declare it as `let mut t`
+// says: bind it as `&mut x`
+// What is not declared to be written is one mistake, however often it is written: said at the
+// first, once for each variable, parameter or `self` (spec §6.2, §7.3).
+struct Stack {
+    pub xs: List<i32>
+    pub n:  i32
+
+    pub fn push(&mut self, k: i32) {
+        xs.push(k)
+    }
+
+    pub fn four(&self) {
+        self.push(1)
+        xs.push(2)
+        n = 3
+        self.n += 4
+    }
+
+    pub fn another(&self) {
+        n = 1
+    }
+}
+
+fn grow(s: &Stack, by: Stack) {
+    s.push(1)
+    s.n = 1
+    by.push(1)
+    by.n = 2
+}
+
+fn main() {
+    let t = Stack{ n: 1 }
+    t.push(1)
+    t.n = 3
+    t.xs.push(3)
+    for x in t.xs {
+        x += 1
+        x += 2
+    }
+    // Another variable of the same name is another mistake.
+    {
+        let t = Stack{ n: 1 }
+        t.push(1)
+    }
+    let add = fn() {
+        t.push(4)
+    }
+    let u = Stack{ n: 1 }
+    let more = fn() {
+        u.push(4)
+        u.n = 5
+    }
+}

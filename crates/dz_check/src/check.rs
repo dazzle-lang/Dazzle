@@ -143,6 +143,10 @@ struct CaptureSource {
 
 struct Body<'a, 'c> {
     cx: &'c mut Ctx<'a>,
+    /// How many diagnostics there were before this body's.
+    diags_from: usize,
+    /// The variables a write to was refused, each with where the first was.
+    read_only_said: Vec<(LocalId, Span)>,
     scopes: Vec<HashMap<String, Local>>,
     /// Which set of names is in scope, a number no other set has: another after each binding,
     /// and the one before again once a scope closes.
@@ -346,8 +350,11 @@ impl<'a, 'c> Body<'a, 'c> {
     ) -> Body<'a, 'c> {
         let file = cx.file;
         let hir = BodyBuilder::new(owner, file, span, ret.clone());
+        let diags_from = cx.diags.len();
         Body {
             cx,
+            diags_from,
+            read_only_said: Vec::new(),
             scopes: Vec::new(),
             env: 0,
             envs: Vec::new(),

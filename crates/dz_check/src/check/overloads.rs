@@ -29,6 +29,10 @@ impl Body<'_, '_> {
                 return exact[0];
             }
         }
+        // An argument that has no type is the mistake, and is reported (T-1244).
+        if arg.mentions_error() {
+            return fits[0];
+        }
         let shown = self.cx.name_of(arg);
         self.cx.error_help(
             codes::AMBIGUOUS_CALL,

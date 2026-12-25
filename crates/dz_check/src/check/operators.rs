@@ -154,8 +154,12 @@ impl Body<'_, '_> {
                     } else if arrays_apart(&a.ty, &b.ty) {
                         "two arrays are compared where they have one length and one element type \
                          (spec §11.2)"
-                    } else {
+                    } else if [&a.ty, &b.ty].into_iter().all(|t| {
+                        t.is_numeric() || matches!(t, Ty::Char) || self.cx.table.is_enum(t)
+                    }) {
                         "Dazzle has no implicit conversions (spec §5.1) — cast one side"
+                    } else {
+                        "a comparison is of two values of one type (spec §11.2)"
                     };
                     let d = Diagnostic::error(
                         codes::INVALID_OPERANDS,

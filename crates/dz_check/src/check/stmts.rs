@@ -510,6 +510,12 @@ impl Body<'_, '_> {
                 if let Some(any_thread) = self.hook_type(t.id, &t.ty) {
                     t.ty = any_thread;
                 }
+                // `m.get_or_insert(k, 0) += 1`: not a place, whatever its type would take.
+                if !t.ty.is_wildcard() && self.place_mutability(target).is_none() {
+                    self.expr(value, None);
+                    self.require_mutable(target);
+                    break 'assign hir::StmtKind::Error;
+                }
                 // `out += format!(…)` on a type that is not a number: its `AddAssign`, in
                 // place (spec §11.2, D-0131).
                 if *op != AssignOp::Assign

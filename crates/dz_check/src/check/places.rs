@@ -3,10 +3,56 @@
 use super::*;
 
 /// The help for writing `self` or a field of it in a method that takes `&self` (spec §7.3).
-const SELF_FIELD_HELP: &str = "a field is written through `&mut self`, a `let mut` value or a \
-     `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)";
+const SELF_FIELD_HELP: &str = "this method takes `&self`, so it reads `self` and its fields: make \
+     it take `&mut self` to change them (spec §7.3)";
 
 impl Body<'_, '_> {
+    /// What cannot be written, at `span`, reached through `place`. Every such write in a body is
+    /// mended in one place, where the variable, the parameter or the method's `self` that
+    /// `place` begins with is declared, so where the help names it, it is said for the first
+    /// alone (T-1244).
+    fn not_writable(&mut self, place: &Expr, span: Span, msg: String, label: &str, help: String) {
+        let mut root = place;
+        while let ExprKind::Field { base, .. } | ExprKind::Index { base, .. } = &root.kind {
+            root = base;
+        }
+        let root = match &root.kind {
+            _ if help == SELF_FIELD_HELP => Some("self"),
+            ExprKind::Path(p) if p.segments.len() == 1 => {
+                let name = p.segments[0].name.name.as_str();
+                help.contains(&format!("{name}`")).then_some(name)
+            }
+            _ => None,
+        };
+        if let Some(Slot::Local(id)) = root.and_then(|name| self.slot_of(name)) {
+            // What a quiet check said was taken back, so it is looked for, not remembered alone.
+            let said = [format!("help: {help}")];
+            let again = self.read_only_said.iter().any(|(l, at)| {
+                *l == id
+                    && self.cx.diags.iter().skip(self.diags_from).any(|d| {
+                        d.code == Some(codes::NOT_MUTABLE)
+                            && d.notes == said
+                            && d.primary_span().is_some_and(|(_, s)| s == *at)
+                    })
+            });
+            if again {
+                return;
+            }
+            self.read_only_said.push((id, span));
+        }
+        self.cx.error_help(codes::NOT_MUTABLE, span, msg, label, help);
+    }
+
+    /// Where `name` is, a name around a closure being where it is out there.
+    fn slot_of(&self, name: &str) -> Option<Slot> {
+        let mut slot = self.local(name)?.slot;
+        let mut frames = self.closure_frames.iter().rev();
+        while let Slot::Capture(k) = slot {
+            slot = frames.next()?.sources[k].slot;
+        }
+        Some(slot)
+    }
+
     /// `e` as every rule about a member reads it: a field of a C type that its method names
     /// bare, `kind`, is the `self.kind` it stands for, inside a closure too (spec §7.3, §15.2).
     ///
@@ -27,12 +73,7 @@ impl Body<'_, '_> {
         if !seg.generics.is_empty() {
             return None;
         }
-        let mut slot = self.local(&seg.name.name)?.slot;
-        let mut frames = self.closure_frames.iter().rev();
-        while let Slot::Capture(k) = slot {
-            slot = frames.next()?.sources[k].slot;
-        }
-        let Slot::SelfField { .. } = slot else { return None };
+        let Some(Slot::SelfField { .. }) = self.slot_of(&seg.name.name) else { return None };
         let sym = self.local("self")?.ty.peeled().named()?;
         self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.as_ref()?;
         let me = PathSegment {
@@ -69,13 +110,8 @@ impl Body<'_, '_> {
             Some(true) => {}
             Some(false) => {
                 let (desc, help) = self.describe_place(e);
-                self.cx.error_help(
-                    codes::NOT_MUTABLE,
-                    e.span,
-                    format!("cannot assign to {desc}"),
-                    "not mutable",
-                    help,
-                );
+                let msg = format!("cannot assign to {desc}");
+                self.not_writable(e, e.span, msg, "not mutable", help);
             }
             // `(from, to) = pair()`: where a name was not found, that is the error.
             None if matches!(&e.kind, ExprKind::Tuple(_)) => {
@@ -90,6 +126,17 @@ impl Body<'_, '_> {
                     "not a place",
                     "take the parts by new names, `let (a, b) = …`, and assign each on a line of \
                      its own (spec §11.1)",
+                );
+            }
+            // `m.get_or_insert(k, 0) += 1`: what the call gives is written by a name (T-1244).
+            None if matches!(self.expr_quiet(e), Ty::Ref { mutable: true, .. }) => {
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    "cannot assign to this expression",
+                    "a `&mut`, and not a variable",
+                    "give the `&mut` a name first, `let v = …`, and assign to that, `v = …` or \
+                     `v += …` (spec §5.2, §11.1)",
                 );
             }
             None => {
@@ -292,7 +339,7 @@ impl Body<'_, '_> {
                 } else if local.is_some() {
                     (
                         format!("`{name}`"),
-                        format!("declare it as `let mut {name}` to allow assignment"),
+                        format!("declare it as `let mut {name}` to change it (spec §7.1)"),
                     )
                 } else {
                     (
@@ -697,28 +744,20 @@ impl Body<'_, '_> {
             }
         };
         if !ok {
-            let param = match &base.kind {
-                ExprKind::Path(p) if p.segments.len() == 1 => {
-                    self.param_write_help(&p.segments[0].name.name)
+            // What it is called on is what an assignment to it would be of: a variable, a field
+            // of `self`, or what a `&` refers to.
+            let is_self = matches!(&base.kind, ExprKind::Path(p)
+                if p.segments.len() == 1 && p.segments[0].name.name == "self");
+            let help = match (help, self.read_only_view_help(base)) {
+                (_, Some(h)) => h,
+                (Some(h), None) => h.to_owned(),
+                (None, None) if matches!(base_ty, Ty::Ref { .. }) && !is_self => {
+                    self.read_only_ref_help(base)
                 }
-                _ => None,
+                (None, None) => self.describe_place(base).1,
             };
-            let help = match self.read_only_view_help(base).or(param) {
-                Some(h) => h,
-                None => help
-                    .unwrap_or(
-                        "the method takes `&mut self` — bind with `let mut`, or take `&mut` \
-                         here (spec §7.3)",
-                    )
-                    .to_owned(),
-            };
-            self.cx.error_help(
-                codes::NOT_MUTABLE,
-                base.span,
-                format!("`{method}` needs a mutable receiver"),
-                "this is not mutable",
-                help,
-            );
+            let msg = format!("`{method}` needs a mutable receiver");
+            self.not_writable(base, base.span, msg, "this is not mutable", help);
         }
     }
 }

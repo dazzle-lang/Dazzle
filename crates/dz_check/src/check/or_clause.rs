@@ -121,7 +121,10 @@ impl Body<'_, '_> {
             }
             // So is C's `^cstr` to a borrowed `&cstr` (spec §15.2, T-0112).
             Ty::RawCStr => (Ty::CStr, None),
-            t if t.is_wildcard() => (Ty::Error, None),
+            t if t.is_wildcard() => {
+                cannot_fail = matches!(t, Ty::Error);
+                (Ty::Error, None)
+            }
             // `&g() or return`: a prefix binds tighter than `or`, so this refers to the call
             // before its failure is dealt with (T-1002).
             Ty::Ref { mutable, inner } if matches!(**inner, Ty::Fallible(_)) => {

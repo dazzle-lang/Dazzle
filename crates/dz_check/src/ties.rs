@@ -1415,6 +1415,10 @@ impl Walker<'_> {
     /// The type of `ty`'s field `name`, which the path's namer must be able to see.
     fn field(&self, ty: &Ty, name: &str, span: Span) -> Result<Ty, Error> {
         let n = || crate::type_name(self.res, ty.peeled());
+        // A type that is not found was reported where it is written: no message, no report.
+        if matches!(ty.peeled(), Ty::Error) {
+            return Err(error(codes::TIE_PATH_UNRESOLVED, span, String::new(), "", ""));
+        }
         let Ty::Named { sym, args } = ty.peeled() else {
             return Err(error(
                 codes::TIE_PATH_UNRESOLVED,
