@@ -41,6 +41,83 @@ impl Analysis<'_> {
         result
     }
 
+    /// A receiver of type `ty` read from a struct, a tuple or an array is, where it is a reference,
+    /// what that refers to and not where it is kept: `r.t.at()` gives what is in the value `r.t`
+    /// refers to, which goes when that is written, whatever becomes of `r` (T-1151).
+    ///
+    /// What a parameter's refers to when the body begins has no other name than the place it is at.
+    fn receiver_referred_to(&self, ty: &Ty, value: &mut Value) {
+        if !matches!(ty, Ty::Ref { .. }) {
+            return;
+        }
+        let named = value.places.iter().any(|o| self.is_param(o.target.local));
+        if named && !self.may_replace(ty) {
+            return;
+        }
+        let mut to = value.pointed();
+        if to.is_empty() {
+            to = self.load(&value.places);
+            to.retain(|o| !o.lender);
+        }
+        if to.is_empty() {
+            return;
+        }
+        let mut at: Vec<Origin> = Vec::new();
+        for o in &to {
+            for place in &value.places {
+                let found = self.within_a_view(ty, o, &place.target);
+                if !at.contains(&found) {
+                    at.push(found);
+                }
+            }
+        }
+        value.places = if at.is_empty() { to } else { at };
+    }
+
+    /// What the reference of type `ty` at `read` refers to, where a view it is a part of is known to
+    /// be of `o`. With `let x = w`, `w` a view struct taken by value, `x` is of `w` whole, and `x.items`
+    /// refers to what `w.items` does, which a clause names; that it is somewhere in `w` would not say
+    /// it is the caller's.
+    fn within_a_view(&self, ty: &Ty, o: &Origin, read: &Place) -> Origin {
+        let Some(held) = self.place_ty(&o.target) else { return o.clone() };
+        let held = held.peeled_refs();
+        if held == ty.peeled_refs() || !self.table.placed_as_view(held) {
+            return o.clone();
+        }
+        for i in 0..read.steps.len() {
+            let whole = Place { local: read.local, steps: read.steps[..i].to_vec() };
+            if self.place_ty(&whole).is_some_and(|t| t.peeled_refs() == held) {
+                return read.steps[i..].iter().fold(o.clone(), |o, step| o.field(step.clone()));
+            }
+        }
+        o.broadened()
+    }
+
+    /// Whether this body, somewhere, may put another reference where one of type `reference` is
+    /// kept: it writes a value that has one, or sends something to such a value in a call. What
+    /// is stored in a parameter is recorded for the whole of it, so this tells `out.push(w)`, which
+    /// leaves `self.text` as it was, from `self = other`.
+    fn may_replace(&self, reference: &Ty) -> bool {
+        let holds = |ty: &Ty| may_hold(self.table, ty.peeled_refs(), reference);
+        self.body.stmts.iter().any(|s| match &s.kind {
+            hir::StmtKind::Assign { target, value, .. } => {
+                let ty = self.body.ty(*target);
+                holds(ty) || ty == reference && matches!(self.body.ty(*value), Ty::Ref { .. })
+            }
+            _ => false,
+        }) || self.body.exprs.iter().enumerate().any(|(i, e)| {
+            let hir::ExprKind::Call { callee, args } = &e.kind else { return false };
+            let recv = match callee {
+                Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => Some(recv),
+                _ => None,
+            };
+            recv.into_iter().chain(args).any(|a| holds(self.body.ty(*a)))
+                && self
+                    .signature(callee, args, ExprId(i as u32))
+                    .is_none_or(|s| !s.sig.sends.is_empty())
+        })
+    }
+
     /// Whether a call gives a slice of its receiver that starts at the first element: `xs[..n]` and
     /// `xs[..]` of a `List`, and `as_slice`, which are `std`'s.
     fn gives_from_the_first(&self, signature: &Signature, args: &[ExprId]) -> bool {
@@ -68,14 +145,22 @@ impl Analysis<'_> {
         let recv = match callee {
             Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
                 let mut value = self.expr(*recv);
+                let node = self.body.expr(*recv);
                 // A method called through a pointer acts on its pointee, never on the
                 // place holding the pointer: `c.p.add()` must not kill `c`.
                 if matches!(self.body.ty(*recv), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     value.places = value.pointed();
                 }
+                if matches!(
+                    node.kind,
+                    hir::ExprKind::Field { .. }
+                        | hir::ExprKind::TupleIndex { .. }
+                        | hir::ExprKind::Index { .. }
+                ) {
+                    self.receiver_referred_to(&node.ty, &mut value);
+                }
                 // Nor on where a list keeps the `&str` it is called on, `words[1].trim()`: the
                 // text it views is what the result is in (T-0915).
-                let node = self.body.expr(*recv);
                 if matches!(node.kind, hir::ExprKind::Deref(_))
                     && matches!(node.ty, Ty::Ref { .. } | Ty::Str | Ty::CStr | Ty::Slice { .. })
                     && !value.points_nowhere()

@@ -376,6 +376,10 @@ was what the slices view, and a store through the loop's `&mut x` was kept there
 loop refers to something that keeps a view, what the iterator points into is one of the answers now, `m` beside what is
 in it: the first is where a store goes, the second what a read gives. Both are in the set, so both ending is caught.
 
+**A receiver that is a reference is what it refers to** (T-1151). A result `in self@items` is placed by where the receiver is, and for
+`h.k.at()` that was the field `h.k`, which holds the reference and not the value. The kill of `t` met no origin under `t`. A name for a
+reference was always looked through; a field, a part and an element that is one is now as well.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

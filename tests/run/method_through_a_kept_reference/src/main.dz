@@ -1,0 +1,106 @@
+// What a method gives when it is called through a reference kept in a struct, a tuple or an array lives as long
+// as the value it refers to, and so past the struct, and past what is done to another value (spec §6.7, T-1151).
+
+struct Kept {
+    pub xs: List<i32>
+
+    pub fn at(&mut self) -> &mut i32 in self@* {
+        return &mut xs[0]
+    }
+
+    pub fn first(&self) -> &i32 in self@* {
+        return &xs[0]
+    }
+}
+
+view struct Holds {
+    pub k: &mut Kept
+}
+
+view struct Reads {
+    pub k: &Kept
+}
+
+view struct Further {
+    pub h: &Reads
+}
+
+fn kept(n: i32) -> Kept {
+    let mut k = Kept{ xs: List<i32>() }
+    k.xs.push(n)
+    return k
+}
+
+fn past_the_struct() {
+    let mut t = kept(1)
+    let mut u = kept(5)
+    let q = {
+        let h = Holds{ k: &mut t }
+        h.k.at()
+    }
+    q = 7
+    u.xs.push(2)
+    println!("{} {}", q, u.xs.len())
+}
+
+fn another_is_written() {
+    let mut t = kept(3)
+    let mut u = kept(4)
+    let hs = [&mut t, &mut u]
+    println!("{} {}", hs[0].at(), hs[1].at())
+    let h = (&t, 1)
+    let q = h.0.first()
+    u = kept(6)
+    println!("{} {} {}", q, h.1, u.xs[0])
+}
+
+fn asked_again() {
+    let mut t = kept(8)
+    let h = Holds{ k: &mut t }
+    println!("{}", h.k.at())
+    h.k.xs.push(9)
+    println!("{}", h.k.at())
+    h.k = kept(10)
+    println!("{}", h.k.at())
+}
+
+fn through_a_parameter(h: &Holds) -> i32 {
+    return h.k.first() + 1
+}
+
+// A parser that keeps what it reads beside what it was given: a push to one of its lists writes neither.
+view struct Sorter {
+    pub from: &List<&i32>
+    pub k:    &Kept
+    pub to:   &mut List<&i32>
+
+    pub fn go(&mut self) kills self.to@items sends self to self.to {
+        let first = k.first()
+        to.push(first)
+        for i in 0..from.len() {
+            let x = from[i]
+            to.push(x)
+            to.push(k.first())
+            println!("{} {}", x, first)
+        }
+    }
+}
+
+fn a_list_beside_what_is_read() {
+    let n = 4
+    let t = kept(30)
+    let mut from = List<&i32>()
+    from.push(&n)
+    let mut to = List<&i32>()
+    let mut s = Sorter{ from: &from, k: &t, to: &mut to }
+    s.go()
+}
+
+fn main() {
+    a_list_beside_what_is_read()
+    past_the_struct()
+    another_is_written()
+    asked_again()
+    let mut t = kept(20)
+    println!("{}", through_a_parameter(&Holds{ k: &mut t }))
+}

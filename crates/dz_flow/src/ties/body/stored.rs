@@ -22,7 +22,7 @@ impl Analysis<'_> {
         self.regions.is_none() && self.homes.is_none()
     }
 
-    fn is_param(&self, local: LocalId) -> bool {
+    pub(super) fn is_param(&self, local: LocalId) -> bool {
         self.body.params.contains(&local)
     }
 

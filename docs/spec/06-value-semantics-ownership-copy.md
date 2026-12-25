@@ -1078,6 +1078,9 @@ fn main() {
 The name a `for` gives is such a reference too, whatever is walked: `for &mut x in m.values_mut() { x = b[..] }`,
 over a map of slices, puts a view of `b` in `m`, so `m` may not be read once `b` has died (T-1143).
 
+A method called through a reference kept in a struct, a tuple or an array acts on what that refers to: with `h.k` a `&mut t`, `h.k.at()`
+gives a view of `t`, which ends when `t` is written and outlives `h` (T-1151).
+
 A call takes its inputs as separate all the way down: one that leads to a view of what another lets
 the call free, `f(&mut s, &mut b)` with `s` a slice of `b`, is `DZ0413`.
 

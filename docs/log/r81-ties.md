@@ -2891,3 +2891,16 @@ that called `t.clear()`. Both ask for the mark now.
 An object with code in its copy or its destructor is kept where C++ made it, and an assignment puts another in its place. So a `&t.n`, a field of the
 object itself, does not stay as it does for a type of the program's own, and the assignment ends what refers to a part of the object. A `&t` finds the new one, and stays. A method of the
 object's own leaves it where it is.
+
+## A method through a kept reference (T-1151; 2026-12-25)
+
+Found by a probe of T-1147, and nothing to do with C++: `let q = h.k.at()`, `h.k` a `&mut t`, and then `t = kept(2)`. A result `in self@*` is
+put under the receiver's place. For a local `r` that is a reference the place is what it refers to; for `h.k` it was the field, so `q` was a view of
+`h`, which nobody wrote. `h.k.xs[0]`, with no method, was right. A `List<&mut T>` was right too, since its element comes from a call.
+
+The receiver is looked through now where it is a field, a tuple's part or an array's element. It works the other way as well: `q` may outlive `h`.
+
+In a parameter the first try went too far. What a body stores there is recorded for the parameter whole, so `out.push(w)` in a parser with a `text` and an
+`out` looked like a write of what `text` refers to, and a valid program was refused; the placement corpus found it. What `out` refers to has no name
+in the body but the place it is at, until the body puts another reference there, and `may_replace` asks whether it does: an assignment or a call
+that `sends` to a value that holds one.

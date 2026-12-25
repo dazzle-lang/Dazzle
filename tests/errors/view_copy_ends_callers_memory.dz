@@ -1,4 +1,4 @@
-// expect: DZ0415, DZ0415
+// expect: DZ0415, DZ0415, DZ0415, DZ0415
 // A copy of a view taken by value, or a view held in an optional, views the same memory:
 // what is ended through it is ended for the caller, and no clause can say so (spec §6.7).
 
@@ -28,6 +28,16 @@ fn in_an_optional(w: Write?) {
     if let &mut x = held {
         fill(&mut x.items[0].points)
     }
+}
+
+fn an_element_in_a_copy(w: Write) {
+    let x = w
+    x.items[0] = Trail{ points: List<i32>() }
+}
+
+fn an_element_in_a_tuple(w: Write) {
+    let x = (w, 1)
+    x.0.items[0] = Trail{ points: List<i32>() }
 }
 
 fn main() {}

@@ -1,0 +1,129 @@
+// What a method gives when it is called through a reference kept in a struct, a tuple or an array is in
+// the value the reference refers to, `t` for `h.k`, and not in what keeps the reference: it ends when `t` is
+// written, moved or changed, by its own name or by the reference (spec §6.7, T-1151).
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Kept {
+    pub xs: List<i32>
+
+    pub fn at(&mut self) -> &mut i32 in self@* {
+        return &mut xs[0]
+    }
+
+    pub fn first(&self) -> &i32 in self@* {
+        return &xs[0]
+    }
+}
+
+view struct Holds {
+    pub k: &mut Kept
+}
+
+view struct Reads {
+    pub k: &Kept
+}
+
+view struct Further {
+    pub h: &Reads
+}
+
+fn kept(n: i32) -> Kept {
+    let mut k = Kept{ xs: List<i32>() }
+    k.xs.push(n)
+    return k
+}
+
+fn written_by_its_name() {
+    let mut t = kept(1)
+    let h = Holds{ k: &mut t }
+    let q = h.k.at()
+    t = kept(2)
+    println!("{}", q)
+}
+
+fn written_by_the_reference() {
+    let mut t = kept(1)
+    let h = Holds{ k: &mut t }
+    let q = h.k.at()
+    h.k = kept(2)
+    println!("{}", q)
+}
+
+fn changed() {
+    let mut t = kept(1)
+    let h = Holds{ k: &mut t }
+    let q = h.k.at()
+    t.xs.push(2)
+    println!("{}", q)
+}
+
+fn read_only() {
+    let mut t = kept(1)
+    let h = Reads{ k: &t }
+    let q = h.k.first()
+    t.xs.push(2)
+    println!("{}", q)
+}
+
+fn moved() {
+    let mut t = kept(1)
+    let h = Holds{ k: &mut t }
+    let q = h.k.at()
+    let u = t
+    println!("{} {}", q, u.xs.len())
+}
+
+fn in_a_tuple() {
+    let mut t = kept(1)
+    let h = (&mut t, 1)
+    let q = h.0.at()
+    t = kept(2)
+    println!("{}", q)
+}
+
+fn in_an_array() {
+    let mut t = kept(1)
+    let hs = [&mut t]
+    let q = hs[0].at()
+    t = kept(2)
+    println!("{}", q)
+}
+
+fn two_references_in() {
+    let mut t = kept(1)
+    let h = Reads{ k: &t }
+    let f = Further{ h: &h }
+    let q = f.h.k.first()
+    t = kept(2)
+    println!("{}", q)
+}
+
+fn returned(by: &Kept) -> &i32 in by@* {
+    println!("{}", by.xs.len())
+    let mut t = kept(1)
+    let h = Reads{ k: &t }
+    return h.k.first()
+}
+
+fn a_parameter_given_another(h: &mut Reads) {
+    let mut t = kept(1)
+    let before = h.k
+    h = Reads{ k: &t }
+    let q = h.k.first()
+    t = kept(2)
+    println!("{}", q)
+    h = Reads{ k: before }
+}
+
+fn dead_with_its_block() {
+    let q = {
+        let mut t = kept(1)
+        let h = Holds{ k: &mut t }
+        h.k.at()
+    }
+    println!("{}", q)
+}
+
+fn main() {
+    written_by_its_name()
+}
