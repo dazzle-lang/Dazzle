@@ -1,5 +1,6 @@
 //! A call: what it is given, what it kills and what it returns (spec §6.7).
 
+use super::stored::Reached;
 use super::*;
 
 impl Analysis<'_> {
@@ -173,6 +174,7 @@ impl Analysis<'_> {
         if let Some(value) = &recv {
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
                 self.read(value, self.body.expr(*recv).span);
+                self.read_through(*recv, value, self.body.expr(*recv).span);
             }
         }
         let arg_spans: Vec<Span> = args.iter().map(|a| self.body.expr(*a).span).collect();
@@ -182,6 +184,7 @@ impl Analysis<'_> {
         let boxed = self.regions.is_some() && crate::placement::boxes_argument(self.res, callee);
         for (i, (arg, value)) in args.iter().zip(&values).enumerate() {
             self.read(value, self.body.expr(*arg).span);
+            self.read_through(*arg, value, self.body.expr(*arg).span);
             // The homes walk follows what a call keeps in [`Self::homes_call`].
             if self.homes.is_some() {
                 continue;
@@ -268,6 +271,8 @@ impl Analysis<'_> {
             // A default left out is the callee's own expression, which cannot name the
             // caller's places: it kills nothing here, and its provenance is unknown, which
             // `invoke` reports only where a clause or tie depends on that parameter.
+            // What an input leads to as the call starts, before what its `sends` adds.
+            let reached = self.reached_by(&signature, recv.as_ref(), &values);
             self.hold_sent(&signature, recv.as_ref(), &values, span);
             let handles = self.handles_of(callee, args);
             let opened = self.opened(&handles, callee, args);
@@ -281,7 +286,7 @@ impl Analysis<'_> {
                 .filter_map(|(i, e)| Some((i, self.written_through(e?)?)))
                 .collect();
             let mut result =
-                self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span);
+                self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span, reached);
             self.through.clear();
             // What an `in self@home` result takes out of a container of views points where
             // it did, not into the container.
@@ -399,10 +404,12 @@ impl Analysis<'_> {
                 if !signature.sig.lends.is_empty() {
                     self.record_lends(&signature, None, args, bare_values);
                 }
+                let reached = self.reached_by(&signature, None, &values);
                 self.hold_sent(&signature, None, &values, span);
                 let handles = self.handles_of(callee, args);
                 let opened = self.opened(&handles, callee, args);
-                let mut result = self.invoke(&signature, None, &values, &arg_spans, &opened, span);
+                let mut result =
+                    self.invoke(&signature, None, &values, &arg_spans, &opened, span, reached);
                 // A closure that returns a view and takes nothing it could be in hands out what
                 // it captured (spec §7.8), and what that was got from.
                 let given = called.as_ref().map(Value::held_views).unwrap_or_default();
@@ -531,6 +538,7 @@ impl Analysis<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn invoke(
         &mut self,
         signature: &Signature,
@@ -539,6 +547,7 @@ impl Analysis<'_> {
         arg_spans: &[Span],
         handles: &Handles,
         span: Span,
+        reached: Reached,
     ) -> Value {
         // The `in` a help is trying out on this callee ([`analyse_body_assuming`]).
         let names = |who: &Called| {
@@ -613,6 +622,9 @@ impl Analysis<'_> {
             }
         }
         let mut value = Value::default();
+        // Where a result may be, beyond the inputs and what each of them views.
+        let mut led = reached.further.clone();
+        led.extend(reached.params.iter().flatten().cloned());
         let mut kills = Vec::new();
         for bindings in variants {
             match signature.effects(&scope, &bindings) {
@@ -759,7 +771,12 @@ impl Analysis<'_> {
                                     signature.known.one(&scope, p).is_ok_and(|n| n.steps.is_empty())
                                 });
                                 if let Some(held) = whole
-                                    .then(|| self.what_it_views(&Origin::at(place.clone())))
+                                    .then(|| {
+                                        self.in_what_it_views(
+                                            &Origin::at(place.clone()),
+                                            &signature.sig.ret,
+                                        )
+                                    })
                                     .flatten()
                                 {
                                     for origin in held {
@@ -873,7 +890,9 @@ impl Analysis<'_> {
                                 // struct stands for what it views alone (D-0093).
                                 let mut all = Vec::new();
                                 for origin in input {
-                                    if let Some(held) = self.what_it_views(origin) {
+                                    if let Some(held) =
+                                        self.in_what_it_views(origin, &signature.sig.ret)
+                                    {
                                         all.extend(held.iter().map(Origin::broadened));
                                         continue;
                                     }
@@ -925,7 +944,7 @@ impl Analysis<'_> {
                                 }
                                 for origin in &params[i] {
                                     let held = self
-                                        .what_it_views(origin)
+                                        .in_what_it_views(origin, &signature.sig.ret)
                                         .unwrap_or_else(|| vec![origin.clone()]);
                                     for o in held {
                                         if !value.views.contains(&o) {
@@ -954,7 +973,7 @@ impl Analysis<'_> {
                                     // the result, `xs.clear()` ending `xs.filter(keep)`
                                     // (T-0448).
                                     let held = self
-                                        .what_it_views(origin)
+                                        .in_what_it_views(origin, &signature.sig.ret)
                                         .unwrap_or_else(|| vec![origin.broadened()]);
                                     for o in held {
                                         if !value.views.contains(&o) {
@@ -1043,15 +1062,27 @@ impl Analysis<'_> {
             let Some(arg) = args.get(i) else { continue };
             value.unknown |= arg.unknown;
             for origin in params.get(i).into_iter().flatten() {
-                let held = self
-                    .kept_in(origin)
-                    .or_else(|| self.what_it_views(origin))
-                    .unwrap_or_else(|| vec![origin.clone()]);
+                let mut held =
+                    self.kept_in(origin).or_else(|| self.what_it_views(origin)).unwrap_or_default();
+                // One that refers to a view may write it where it is kept, too (T-1136).
+                let leads = self.follows_views() && self.leads_to_views(&signature.sig.ret, false);
+                if held.is_empty() || leads {
+                    held.push(origin.clone());
+                }
                 for o in held {
                     let o = Origin { dead: None, unsaid: None, ..o };
                     if !value.views.contains(&o) {
                         value.views.push(o);
                     }
+                }
+            }
+        }
+        // A result in an input that leads to views may be in any of them: what `h.r[0]` is in,
+        // `h` a view struct whose `r` refers to a slice, is what that slice views.
+        if !led.is_empty() && !value.points_nowhere() && self.is_view(&signature.sig.ret) {
+            for origin in led.iter().filter(|o| !o.lender).map(Origin::broadened) {
+                if !value.views.contains(&origin) {
+                    value.views.push(origin);
                 }
             }
         }
@@ -1153,7 +1184,42 @@ impl Analysis<'_> {
                     }
                 }
             }
+            // What the call may kill, for what its other inputs lead to: through a view's
+            // field, the memory that is.
+            let mut ends = vec![kill.clone(), canonical.clone()];
+            let mut named_ends = ends.clone();
+            if !(reached.recv.is_empty() && reached.params.iter().all(Vec::is_empty)) {
+                ends.extend(self.viewed_through(&kill, false, 0));
+                named_ends.extend(self.viewed_through(&kill, true, 0));
+            }
+            let ended_by = |ends: &[Place], origins: &[Origin]| {
+                let ended =
+                    |o: &&Origin| !o.lender && ends.iter().any(|k| o.ended_by(k, Reach::Owned));
+                origins.iter().find(ended).cloned()
+            };
+            let ended_by_it = |origins: &[Origin]| ended_by(&ends, origins);
+            // Nor may two fields of one view struct be so, `W{ list: &mut xs, cur: xs[..] }`, for a
+            // method that grows `list`: its body takes its fields as separate. Each is taken to be
+            // in the place it names and no deeper, since a struct a call made from `&mut xs` may be
+            // anywhere in it, and that is one view and not two. Nor is a slice ended by what its own
+            // elements lose, `w.items[*].points`.
+            let known = |origins: &[Origin]| {
+                let named = origins.iter().map(|o| Origin { broad: false, ..o.clone() });
+                ended_by(&named_ends, &named.collect::<Vec<_>>())
+            };
+            if receiver_owns_kill {
+                if let Some(origin) = known(&reached.recv) {
+                    self.led_into_a_kill(&origin, &kill, span, span);
+                }
+            }
             if !receiver_owns_kill {
+                // The callee takes its inputs as separate, so what one leads to must not be what
+                // another ends: `f(&mut s, &mut b)`, `s` a slice of `b`, which `f` grows and then
+                // reads `s` (T-1136).
+                if let Some(origin) = ended_by_it(&reached.recv).or_else(|| ended_by_it(&receiver))
+                {
+                    self.led_into_a_kill(&origin, &kill, span, span);
+                }
                 for origin in &receiver {
                     let ended = origin.ended_by(&kill, Reach::Owned)
                         || origin.ended_by(&canonical, Reach::Owned);
@@ -1186,6 +1252,18 @@ impl Analysis<'_> {
                     naming.push((name, arg_spans.get(i).copied()));
                 } else if (holds && reaches(origins)) || through_handle(held) {
                     reaching.push((name, arg_spans.get(i).copied()));
+                }
+                let led = reached.params.get(i).and_then(|r| ended_by_it(r));
+                // Its own too, by a clause that names what a view struct's field refers to.
+                let views = holds || self.table.placed_as_view(&signature.sig.params[i].ty);
+                let own = || ended_by_it(origins).filter(|_| views);
+                let led = match owns_kill {
+                    true => reached.params.get(i).and_then(|r| known(r)),
+                    false => led.or_else(own),
+                };
+                if let Some(origin) = led {
+                    let at = arg_spans.get(i).copied().unwrap_or(span);
+                    self.led_into_a_kill(&origin, &kill, at, span);
                 }
                 if !owns_kill && holds {
                     for origin in origins {
@@ -1340,6 +1418,23 @@ impl Analysis<'_> {
             .filter(|(_, p)| p.into.is_none() && views.iter().any(|v| p.ty.mentions_param(*v)))
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// An input of the call at `call`, given at `at`, leads to `origin`, which the call may end by
+    /// killing `kill`, reached through another input.
+    fn led_into_a_kill(&mut self, origin: &Origin, kill: &Place, at: Span, call: Span) {
+        if origin.dead.is_some() || !self.reported.insert(call) {
+            return;
+        }
+        self.result.invalid_uses.push(InvalidUse {
+            span: at,
+            tie: origin.tie.clone(),
+            next_pass: false,
+            by_drop: false,
+            unsaid: None,
+            guard: false,
+            killed: BodyKill { place: kill.clone(), span: call, kind: KillKind::Call },
+        });
     }
 
     /// Adds to `scopes` each temporary a branch held for the statement around it, which

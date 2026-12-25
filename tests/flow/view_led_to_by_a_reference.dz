@@ -1,0 +1,621 @@
+// Spec §6.7, T-1136: what a reference leads to, read by a name, an index, a method, a loop, a closure
+// and a copy of the reference, and kept through a parameter, a field and a list. Each reads what died.
+// expect: DZ0927, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct One {
+    pub a: &[]i32
+}
+
+view struct H {
+    pub r: &mut &[]i32
+
+    pub fn set(&mut self, v: &[]i32) sends v to self {
+        r = v
+    }
+}
+
+view struct Hs {
+    pub s: &mut String
+}
+
+view struct L {
+    pub xs: List<&[]i32>
+}
+
+fn put(into: &mut &[]i32, v: &[]i32) sends v to into {
+    into = v
+}
+
+fn holding(r: &mut &[]i32) -> H in r {
+    return H{ r: r }
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    for i in 0..1000 {
+        xs.push(i)
+    }
+}
+
+fn f(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p = xs[..]
+    grow(&mut xs)
+    println!("{}", p[0])
+}
+
+fn stored_through_a_parameter_killed_and_read_in_the_body() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut b = made(5)
+    f(&mut s, &mut b)
+}
+
+fn f_param2(p: &mut List<&[]i32>, xs: &mut List<i32>) kills xs@items, p@items sends xs to p {
+    p.push(xs[..])
+    grow(&mut xs)
+    println!("{}", p[0][0])
+}
+
+fn a_list_of_views_lent() {
+    let mut s = List<&[]i32>()
+    let mut b = made(5)
+    f_param2(&mut s, &mut b)
+}
+
+fn f_param3(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p = xs[..]
+    grow(&mut xs)
+}
+
+fn the_caller_reads_what_the_body_stored_and_killed() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut b = made(5)
+    f_param3(&mut s, &mut b)
+    println!("{}", s[0])
+}
+
+fn f_param4(p: &mut One, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p.a = xs[..]
+    grow(&mut xs)
+    println!("{}", p.a[0])
+}
+
+fn a_view_struct_lent() {
+    let a = [7, 7]
+    let mut s = One{ a: a[..] }
+    let mut b = made(5)
+    f_param4(&mut s, &mut b)
+}
+
+fn f_param5(p: &mut List<&[]i32>, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p[0] = xs[..]
+    grow(&mut xs)
+    println!("{}", p[0][0])
+}
+
+fn an_element_of_a_list_lent() {
+    let a = [7, 7]
+    let mut s = List<&[]i32>()
+    s.push(a[..])
+    let mut b = made(5)
+    f_param5(&mut s, &mut b)
+}
+
+fn f_param6(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items sends xs to p {
+    let q = &mut p
+    q = xs[..]
+    grow(&mut xs)
+    println!("{}", q[0])
+}
+
+fn through_another_name_of_the_parameter() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut b = made(5)
+    f_param6(&mut s, &mut b)
+}
+
+fn f_param7(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p = xs[..]
+    let q: &[]i32 = p
+    grow(&mut xs)
+    println!("{}", q[0])
+}
+
+fn copied_out_of_the_parameter_first() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut b = made(5)
+    f_param7(&mut s, &mut b)
+}
+
+view struct V {
+    pub a: &[]i32
+
+    pub fn go(&mut self, xs: &mut List<i32>) kills xs@items sends xs to self {
+        a = xs[..]
+        grow(&mut xs)
+        println!("{}", a[0])
+    }
+}
+
+fn self_s_own_view() {
+    let a = [7, 7]
+    let mut s = V{ a: a[..] }
+    let mut b = made(5)
+    s.go(&mut b)
+}
+
+fn f_alias1(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0])
+}
+
+fn a_reference_to_a_view_of_what_the_call_grows() {
+    let mut b = made(5)
+    let mut s: &[]i32 = b[..]
+    f_alias1(&mut s, &mut b)
+}
+
+fn f_alias2(p: &mut One, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p.a[0])
+}
+
+fn a_view_struct_the_same_way() {
+    let mut b = made(5)
+    let mut s = One{ a: b[..] }
+    f_alias2(&mut s, &mut b)
+}
+
+fn f_alias3(p: &mut List<&[]i32>, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0][0])
+}
+
+fn a_list_of_views_the_same_way() {
+    let mut b = made(5)
+    let mut s = List<&[]i32>()
+    s.push(b[..])
+    f_alias3(&mut s, &mut b)
+}
+
+fn f_alias4(p: &List<&[]i32>, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0][0])
+}
+
+fn a_list_of_views_read_only() {
+    let mut b = made(5)
+    let mut s = List<&[]i32>()
+    s.push(b[..])
+    f_alias4(&s, &mut b)
+}
+
+fn f_alias5(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0])
+}
+
+fn through_a_reference_to_it() {
+    let mut b = made(5)
+    let mut s: &[]i32 = b[..]
+    let q = &mut s
+    f_alias5(q, &mut b)
+}
+
+fn f_alias6(p: H, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p.r[0])
+}
+
+fn through_a_view_struct_holding_the_reference() {
+    let mut b = made(5)
+    let mut s: &[]i32 = b[..]
+    f_alias6(H{ r: &mut s }, &mut b)
+}
+
+fn f_alias7(p: &mut [1]&[]i32, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0][0])
+}
+
+fn an_array_of_views() {
+    let mut b = made(5)
+    let mut s: [1]&[]i32 = [b[..]]
+    f_alias7(&mut s, &mut b)
+}
+
+view struct W {
+    pub a: &[]i32
+
+    pub fn go(&mut self, xs: &mut List<i32>) kills xs@items {
+        grow(&mut xs)
+        println!("{}", a[0])
+    }
+}
+
+fn a_method_on_the_view_struct() {
+    let mut b = made(5)
+    let mut s = W{ a: b[..] }
+    s.go(&mut b)
+}
+
+fn a_reference_to_an_element_got_through_one() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let mut b = made(5)
+    p = &mut b[..]
+    let q = &p[0]
+    grow(&mut b)
+    println!("{}", q)
+}
+
+fn a_slice_got_through_one() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let mut b = made(5)
+    p = &mut b[..]
+    let q = p[0..1]
+    grow(&mut b)
+    println!("{}", q[0])
+}
+
+fn a_slice_of_it() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    {
+        let mut b = made(5)
+        p = &mut b[..]
+    }
+    let q = p[0..1]
+    println!("{}", q[0])
+}
+
+fn a_string_written_through_a_view_struct_s_field() {
+    let mut s = String("a string that is long enough for the heap")
+    let t = s.as_str()
+    let h = Hs{ s: &mut s }
+    h.s = String("x")
+    println!("{}", t)
+}
+
+fn text_by_a_method() {
+    let mut s: &str = "abc"
+    let p = &mut s
+    {
+        let o = String("a string that is long enough for the heap")
+        p = o.as_str()
+    }
+    println!("{}", p.trim())
+}
+
+fn compared() {
+    let mut s: &str = "abc"
+    let p = &mut s
+    {
+        let o = String("a string that is long enough for the heap")
+        p = o.as_str()
+    }
+    println!("{}", p == "abc")
+}
+
+fn printed() {
+    let mut s: &str = "abc"
+    let p = &mut s
+    {
+        let o = String("a string that is long enough for the heap")
+        p = o.as_str()
+    }
+    println!("{}", p)
+}
+
+fn an_owned_copy_of_it() {
+    let mut s: &str = "abc"
+    let p = &mut s
+    {
+        let o = String("a string that is long enough for the heap")
+        p = o.as_str()
+    }
+    let c = String(p)
+    println!("{}", c)
+}
+
+fn given_to_a_slice_s_name() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    {
+        let mut b = made(5)
+        p = &mut b[..]
+    }
+    let q: &mut []i32 = p
+    println!("{}", q[0])
+}
+
+fn given_to_one_that_lives_which_is_read_later() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let mut b = made(5)
+    p = &mut b[..]
+    let q: &mut []i32 = p
+    grow(&mut b)
+    println!("{}", q[0])
+}
+
+fn a_second_name_for_the_reference() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let q = p
+    {
+        let mut b = made(5)
+        p = &mut b[..]
+    }
+    println!("{}", q[0])
+}
+
+fn captured_before_it_dies() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let mut b = made(5)
+    p = &mut b[..]
+    let f = fn() { println!("{}", p[0]) }
+    grow(&mut b)
+    f()
+}
+
+fn captured_before_it_is_stored() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let f = fn() { println!("{}", s[0]) }
+    {
+        let b = made(5)
+        s = b[..]
+    }
+    f()
+}
+
+fn captured_before_it_is_stored_through_a_reference() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let p = &mut s
+    let f = fn() { println!("{}", p[0]) }
+    {
+        let b = made(5)
+        p = b[..]
+    }
+    f()
+}
+
+fn a_reference_in_a_tuple() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let t = (&mut s, 1)
+    {
+        let b = made(5)
+        t.0 = b[..]
+    }
+    println!("{}", s[0])
+}
+
+fn a_reference_in_an_optional() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let o: (&mut &[]i32)? = &mut s
+    {
+        let b = made(5)
+        if let v = o {
+            v = b[..]
+        }
+    }
+    println!("{}", s[0])
+}
+
+fn a_view_struct_a_function_makes() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let h = holding(&mut s)
+    {
+        let b = made(5)
+        h.r = b[..]
+    }
+    println!("{}", s[0])
+}
+
+fn set_by_a_method() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    {
+        let b = made(5)
+        h.set(b[..])
+    }
+    println!("{}", s[0])
+}
+
+fn set_by_a_function_given_the_field() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    {
+        let b = made(5)
+        put(h.r, b[..])
+    }
+    println!("{}", s[0])
+}
+
+fn an_element_s_reference() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    let r = &mut xs[0]
+    {
+        let b = made(5)
+        r = b[..]
+    }
+    println!("{}", xs[0][0])
+}
+
+fn an_element_s_reference_read_by_it() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    let r = &mut xs[0]
+    {
+        let b = made(5)
+        r = b[..]
+    }
+    println!("{}", r[0])
+}
+
+fn an_element_assigned() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    {
+        let b = made(5)
+        xs[0] = b[..]
+    }
+    println!("{}", xs[0][0])
+}
+
+fn a_loop_s_reference() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    {
+        let b = made(5)
+        for &mut e in xs {
+            e = b[..]
+        }
+    }
+    println!("{}", xs[0][0])
+}
+
+fn a_list_in_a_view_struct() {
+    let a = [7, 7]
+    let mut l = L{ xs: List<&[]i32>() }
+    l.xs.push(a[..])
+    {
+        let b = made(5)
+        l.xs.push(b[..])
+    }
+    println!("{}", l.xs[1][0])
+}
+
+fn swapped_by_references() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    {
+        let b = made(5)
+        let mut t: &[]i32 = b[..]
+        let p = &mut s
+        let q = &mut t
+        let keep: &[]i32 = q
+        q = a[..]
+        p = keep
+    }
+    println!("{}", s[0])
+}
+
+fn pick(b: &List<i32>) -> &[]i32 in b {
+    let a = [7, 7]
+    let mut s: &[]i32 = b[..]
+    let p = &mut s
+    p = a[..]
+    return p
+}
+
+fn returned_through_a_reference() {
+    let b = made(1)
+    println!("{}", pick(&b)[0])
+}
+
+fn pick_ret2(b: &List<i32>) -> &[]i32 in b {
+    let a = [7, 7]
+    let mut s: &[]i32 = b[..]
+    let p = &mut s
+    p = a[..]
+    return s
+}
+
+fn returned_by_the_name() {
+    let b = made(1)
+    println!("{}", pick_ret2(&b)[0])
+}
+
+fn stored_on_one_pass_and_read_on_the_next() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    for i in 0..3 {
+        println!("{}", p[0])
+        let mut b = made(i)
+        p = &mut b[..]
+    }
+}
+
+fn on_one_branch() {
+    let mut a = [7, 7]
+    let mut c = [7, 7]
+    let mut p = &mut a[..]
+    if c[0] == 7 {
+        let mut b = made(5)
+        p = &mut b[..]
+    } else {
+        p = &mut c[..]
+    }
+    println!("{}", p[0])
+}
+
+fn main() {
+    stored_through_a_parameter_killed_and_read_in_the_body()
+    a_list_of_views_lent()
+    the_caller_reads_what_the_body_stored_and_killed()
+    a_view_struct_lent()
+    an_element_of_a_list_lent()
+    through_another_name_of_the_parameter()
+    copied_out_of_the_parameter_first()
+    self_s_own_view()
+    a_reference_to_a_view_of_what_the_call_grows()
+    a_view_struct_the_same_way()
+    a_list_of_views_the_same_way()
+    a_list_of_views_read_only()
+    through_a_reference_to_it()
+    through_a_view_struct_holding_the_reference()
+    an_array_of_views()
+    a_method_on_the_view_struct()
+    a_reference_to_an_element_got_through_one()
+    a_slice_got_through_one()
+    a_slice_of_it()
+    a_string_written_through_a_view_struct_s_field()
+    text_by_a_method()
+    compared()
+    printed()
+    an_owned_copy_of_it()
+    given_to_a_slice_s_name()
+    given_to_one_that_lives_which_is_read_later()
+    a_second_name_for_the_reference()
+    captured_before_it_dies()
+    captured_before_it_is_stored()
+    captured_before_it_is_stored_through_a_reference()
+    a_reference_in_a_tuple()
+    a_reference_in_an_optional()
+    a_view_struct_a_function_makes()
+    set_by_a_method()
+    set_by_a_function_given_the_field()
+    an_element_s_reference()
+    an_element_s_reference_read_by_it()
+    an_element_assigned()
+    a_loop_s_reference()
+    a_list_in_a_view_struct()
+    swapped_by_references()
+    returned_through_a_reference()
+    returned_by_the_name()
+    stored_on_one_pass_and_read_on_the_next()
+    on_one_branch()
+}

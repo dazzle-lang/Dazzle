@@ -39,7 +39,10 @@ pub fn with_held<'a>(
         let id = ExprId(i as u32);
         let value = match e.kind {
             // One a formatting macro made ends with its statement, which keeps no view.
-            ExprKind::Ref { place, temporary: false, .. } => root(place),
+            ExprKind::Ref { place, temporary: false, mutable } => {
+                let view = || mutable.then(|| view_made(body, &root, place)).flatten();
+                root(place).or_else(view)
+            }
             ExprKind::SliceRange { base, .. } if matches!(body.ty(base), Ty::Array { .. }) => {
                 root(base)
             }
@@ -102,10 +105,48 @@ pub(super) fn captures_view(body: &Body, e: ExprId) -> bool {
     body.local(local).name == "self" || super::points(body.ty(place))
 }
 
+/// The slice, text or closure `place` makes where a reference to it is taken, `&mut xs[..]` as a
+/// `&mut &mut []T`, or the temporary it is a part of. A view of something else is a value too,
+/// kept in a variable of the C's that the reference refers to, and what is written through the
+/// reference is kept there (T-1136); `temporary_root` tells of what owns its storage alone.
+fn view_made(
+    body: &Body,
+    root: &impl Fn(ExprId) -> Option<ExprId>,
+    place: ExprId,
+) -> Option<ExprId> {
+    let by_value =
+        |e: ExprId| !matches!(body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
+    let view =
+        matches!(body.ty(place), Ty::Slice { .. } | Ty::Str | Ty::CStr | Ty::Fn { view: true, .. });
+    if !view {
+        return None;
+    }
+    match body.expr(place).kind {
+        ExprKind::Field { base, .. }
+        | ExprKind::TupleIndex { base, .. }
+        | ExprKind::Index { base, .. } => {
+            let part = by_value(base) && !matches!(body.ty(base), Ty::Slice { .. });
+            part.then(|| root(base).or_else(|| view_made(body, root, base))).flatten()
+        }
+        ExprKind::SliceRange { .. }
+        | ExprKind::Str(_)
+        | ExprKind::Closure { .. }
+        | ExprKind::Cast { .. }
+        | ExprKind::Call { .. }
+        | ExprKind::Builtin { .. }
+        | ExprKind::Block(_)
+        | ExprKind::If { .. }
+        | ExprKind::IfLet { .. }
+        | ExprKind::Switch { .. }
+        | ExprKind::Or { .. } => Some(place),
+        _ => None,
+    }
+}
+
 /// The values `body` calls a method on, takes a part of, binds a part of by reference,
-/// `if let &x = make()`, or gives a call as a slice, where it makes them: each is a temporary, which what is `in` it dies
-/// with. Not one already `held` to the end of its block,
-/// nor a view, which is no place of its own.
+/// `if let &x = make()`, or gives a call as a slice, where it makes them: each is a temporary,
+/// which what is `in` it dies with. Not one already `held` to the end of its block, nor a view,
+/// which is no place of its own.
 fn used_where_made(
     body: &Body,
     hir: &Hir,
@@ -167,7 +208,20 @@ fn used_where_made(
     });
     // An `if` that only says which array is meant makes none, and the slice is of that one.
     let sliced = sliced.filter(|&a| !hands_on_places(hir, table, body, a, body.expr(a).span));
-    for used in used.chain(walked).chain(sliced) {
+    // One of references, or of view structs, which may hold one, is a place for them (T-1136).
+    let of_refs = |e: ExprId| {
+        let elem = |t: &Ty| match t {
+            Ty::Array { elem, .. } => Some((**elem).clone()),
+            _ => None,
+        };
+        let mut ty = elem(body.ty(e));
+        while let Some(inner) = ty.as_ref().and_then(elem) {
+            ty = Some(inner);
+        }
+        ty.is_some_and(|t| !matches!(t, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::CStr))
+    };
+    let walked: Vec<ExprId> = walked.collect();
+    for used in used.chain(walked.iter().copied()).chain(sliced) {
         let makes = body.is_clone(used)
             || matches!(
                 body.expr(used).kind,
@@ -197,7 +251,9 @@ fn used_where_made(
                     | Ty::ConstStr
                     | Ty::CStr
             )
-            && (table.needs_drop(body.ty(used)) || !table.placed_as_view(body.ty(used)))
+            && (table.needs_drop(body.ty(used))
+                || !table.placed_as_view(body.ty(used))
+                || walked.contains(&used) && of_refs(used))
             && !held.iter().any(|(_, value)| *value == used)
             && !out.contains(&used)
         {

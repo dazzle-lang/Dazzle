@@ -233,11 +233,12 @@ impl Analysis<'_> {
                 // The emitter evaluates the RHS before the destination.
                 let value = self.expr(value_expr);
                 let value = self.passed(value_expr, value);
-                self.kept_in_field(target, &value, node.span);
                 // A constructor binding a reference field: nothing was there to kill, and the
                 // struct being built is in what the constructor's elided result names
                 // (§6.7).
                 if bind {
+                    self.kept_in_field(target, &value, node.span);
+                    self.bound_field(target, &value);
                     self.lost(&value.all_owned(), "a reference field", node.span);
                     return Value::default();
                 }
@@ -291,13 +292,44 @@ impl Analysis<'_> {
                         }
                     }
                 }
+                let given = self.body.ty(value_expr).clone();
+                // As the emitter tells them apart (`assign`): a reference given to a `&T` slot
+                // replaces it, and anything else is written to what the target refers to.
+                let through = match ty {
+                    Ty::Ref { mutable, inner } => {
+                        !matches!(given, Ty::Ref { .. })
+                            || *mutable && matches!(**inner, Ty::Ref { .. })
+                    }
+                    _ => false,
+                };
+                let stores = op == hir::AssignOp::Assign && self.is_view(written);
+                if op == hir::AssignOp::Assign {
+                    self.only_written(target);
+                }
+                // `t.a = v`, `a` all of `t` that holds a view: a dead one there is replaced.
+                if stores && !through && !self.table.needs_drop(written) {
+                    self.replaced_by(target);
+                }
                 let destination = self.expr(target);
-                self.guards_meet_origins(&destination.places, destination.unknown);
-                if op == hir::AssignOp::Assign && self.is_view(written) {
+                let at = self.written_at(target, through, &destination, &given);
+                // Not what is written through a reference the struct holds, which is put there.
+                if at.iter().all(|o| Some(o.target.local) == self.self_local()) {
+                    self.kept_in_field(target, &value, node.span);
+                }
+                // A place reached through a reference must still be there to be written.
+                if self.follows_views() && through {
+                    self.read(&Value { views: at.clone(), ..Value::default() }, node.span);
+                }
+                self.guards_meet_origins(&at, destination.unknown);
+                if stores {
                     if !self.followed(value_expr, &value) {
                         self.unchecked(node.span, "what this view points into is not known");
                     }
-                    self.stored_in_part(target, &destination.places, &value, node.span);
+                    let whole = match destination.unknown {
+                        true => None,
+                        false => self.replaced_whole(target, through, &at),
+                    };
+                    self.stored_in_part(target, &at, whole, &value, node.span);
                 }
                 if op == hir::AssignOp::Assign {
                     if matches!(self.body.expr(target).kind, hir::ExprKind::Field { .. })
@@ -313,12 +345,12 @@ impl Analysis<'_> {
                         // element, survives, and only what the old value owned dies.
                         self.through =
                             self.written_through(target).map(|l| (0, l)).into_iter().collect();
-                        for place in &destination.places {
+                        for place in &at {
                             let (target, layers) = (place.target.clone(), place.layers());
                             self.kill_spelt(target, layers, None, node.span, KillKind::Assign);
                         }
                         self.through.clear();
-                        if destination.places.is_empty() {
+                        if at.is_empty() {
                             self.incomplete(node.span, "assignment through unknown storage");
                         }
                     }
@@ -348,6 +380,8 @@ impl Analysis<'_> {
                 // The regions, or the homes, of what the loop takes its elements out of: each
                 // is where the array was (T-1068).
                 let mut taken = Vec::new();
+                // The type of the elements of an array of references to views.
+                let mut of_refs: Option<Ty> = None;
                 // The guards its elements are got from, the loop's own iterator among them.
                 let mut lenders;
                 let one = match bindings.as_slice() {
@@ -390,10 +424,22 @@ impl Analysis<'_> {
                         lenders = self.lenders_of_elements(subject, &value, one);
                         // `for &mut h in rows` over an array lends its own elements, which
                         // are written there, not what they view.
-                        let lent = matches!(self.body.ty(subject), Ty::Array { .. })
-                            && bindings.iter().flatten().any(|l| {
-                                matches!(self.body.local(*l).ty, Ty::Ref { mutable: true, .. })
-                            });
+                        // So does one over an array of references to views, `[&mut s, &mut t]`:
+                        // what is written through one is kept in `s`, not where `s` points
+                        // (T-1136).
+                        let lent = match self.body.ty(subject) {
+                            Ty::Array { elem, .. } => {
+                                if self.follows_views() && self.leads_to_views(elem, false) {
+                                    of_refs = Some((**elem).clone());
+                                }
+                                of_refs.is_some()
+                                    || bindings.iter().flatten().any(|l| {
+                                        let ty = &self.body.local(*l).ty;
+                                        matches!(ty, Ty::Ref { mutable: true, .. })
+                                    })
+                            }
+                            _ => false,
+                        };
                         let viewed = if lent { None } else { self.iterated_view(subject, &value) };
                         // The elements of an array of views, or of one made here, are followed
                         // as what they view, so a name that refers to one is read through to
@@ -485,11 +531,18 @@ impl Analysis<'_> {
                     }
                 };
                 let iterator = iterator.lent(&lenders);
+                // What each name is copied from, where the elements are such references: it refers
+                // to what the element does, and one that refers to the element, `&p`, to the array.
+                let part = |i: usize| match of_refs.as_ref()? {
+                    Ty::Tuple(parts) if bindings.len() > 1 => parts.get(i),
+                    whole => Some(whole),
+                };
                 let fresh = bindings
                     .iter()
                     .copied()
-                    .flatten()
-                    .map(|local| {
+                    .enumerate()
+                    .filter_map(|(i, local)| Some((i, local?)))
+                    .map(|(i, local)| {
                         // A view struct or a `view T` element is in the same memory as a
                         // reference to one would be (D-0093).
                         let ty = &self.body.local(local).ty;
@@ -514,6 +567,10 @@ impl Analysis<'_> {
                                 if !copied.is_empty() {
                                     let views = self.held_views(&copied);
                                     Value { views, ..Value::default() }
+                                } else if part(i) == Some(ty) {
+                                    let mut views = self.load(&element);
+                                    views.retain(|o| !o.lender);
+                                    Value { views, ..Value::default() }
                                 } else {
                                     Value { views: element.clone(), exact, ..Value::default() }
                                 }
@@ -534,8 +591,8 @@ impl Analysis<'_> {
                 // is dropped with the pass, wherever it came from (D-0226).
                 let stands = |l: &LocalId| {
                     let ty = &self.body.local(*l).ty;
-                    let kept = crate::ties::points(ty)
-                        || self.holds_views(ty) && !self.gives_back(ty);
+                    let kept =
+                        crate::ties::points(ty) || self.holds_views(ty) && !self.gives_back(ty);
                     temporary && kept
                 };
                 let ended = bindings.iter().copied().flatten().filter(|l| !stands(l)).collect();

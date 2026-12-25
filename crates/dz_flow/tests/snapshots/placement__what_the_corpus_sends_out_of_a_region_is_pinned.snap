@@ -901,6 +901,8 @@ tests/run/value_shapes
   src/main.dz:352:61 String  heap: a field's default
 tests/run/view_places
   src/main.dz:147:13 Rc<const &str>  heap: a `Weak` can outlive the scope
+tests/run/view_stored_through_a_reference
+  src/main.dz:159:17 made  heap: stored in `h.list` (line 160)
 tests/run/view_struct_ties
   src/main.dz:117:24 String  heap: passed to `e.lines().push`
   src/main.dz:118:24 String  heap: passed to `e.lines().push`
@@ -934,4 +936,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-319 programs, 47 importing C++ or fetching with git left out
+320 programs, 47 importing C++ or fetching with git left out

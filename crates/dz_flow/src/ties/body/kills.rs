@@ -131,7 +131,7 @@ impl Analysis<'_> {
         kind: KillKind,
     ) {
         if kind == KillKind::Call {
-            for viewed in self.viewed_through(&place, 0) {
+            for viewed in self.viewed_through(&place, false, 0) {
                 self.kill_spelt(viewed, 0, None, span, kind);
             }
         }

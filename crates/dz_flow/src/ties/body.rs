@@ -17,6 +17,7 @@ mod parallel;
 mod places;
 mod regions;
 mod stmts;
+mod stored;
 mod views;
 
 use std::borrow::Cow;
@@ -924,6 +925,16 @@ struct Analysis<'a> {
     /// The names of a loop over an array of views that refer to its elements: each stands for what
     /// the elements view, as they are followed there and not in the array.
     stands_for_views: HashSet<LocalId>,
+    /// What each reference field of the view struct a constructor makes was bound to, by the
+    /// field's name: `r = to` makes it refer to `to`, and `r = v` after it writes there
+    /// (T-1136).
+    bound: HashMap<String, Vec<Origin>>,
+    /// The targets of assignments, and what each is a part of: named to be written, which reads
+    /// no view kept there ([`Self::only_written`]).
+    written_only: HashSet<ExprId>,
+    /// The locals an assignment names to replace all the views they hold, `t.a = v` where `a` is
+    /// all of `t` that holds any.
+    replaced: HashSet<ExprId>,
     /// A drop's reads are being walked ([`Self::drop_reads`]).
     dropping: bool,
     /// What the place a `&` refers to views, by the `Ref` node, where that place is itself a
@@ -1413,6 +1424,9 @@ fn analyse_assuming(
         closure_envs: HashMap::new(),
         closure_locals: HashMap::new(),
         stands_for_views: HashSet::new(),
+        bound: HashMap::new(),
+        written_only: HashSet::new(),
+        replaced: HashSet::new(),
         dropping: false,
         pointees: HashMap::new(),
         elements: HashMap::new(),

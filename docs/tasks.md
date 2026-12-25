@@ -543,7 +543,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (9 open)
+## M22 — Placement finished (10 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -551,6 +551,7 @@ milestones' open tasks come after.
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 - **[T-0651](tasks/T-0651-owner-arenas-beyond-one-case-built.md)** Owner arenas beyond the one case built: containers of owning values emptied all at once · feature, ownership
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
+- **[T-1140](tasks/T-1140-no-in-lets-function-return-reference.md)** No in lets a function return a reference to a view it was given · bug, checker
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
 - **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop

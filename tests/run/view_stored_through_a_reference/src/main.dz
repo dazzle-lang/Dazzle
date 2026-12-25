@@ -1,0 +1,555 @@
+// What stays valid beside T-1136 (spec §6.7): a view stored through a reference and read while it lives,
+// one put back before it is read, a dead one that nothing reads, and the parts of a value kept apart.
+
+view struct One {
+    pub a: &[]i32
+}
+
+fn put(into: &mut &[]i32, v: &[]i32) sends v to into {
+    into = v
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    for i in 0..1000 {
+        xs.push(i)
+    }
+}
+
+view struct HHeld {
+    pub r: &mut &[]i32
+
+    pub fn first(&self) -> &i32 in self {
+        return &r[0]
+    }
+
+    pub fn show(&self) {
+        println!("{}", r[0])
+    }
+
+    pub fn slot(&mut self) -> &mut &[]i32 in self {
+        return r
+    }
+}
+
+view struct G {
+    pub list: &mut List<i32>
+}
+
+view struct Refers {
+    pub r: &mut &[]i32
+
+    pub fn set(&mut self, v: &[]i32) sends v to self {
+        r = v
+    }
+}
+
+view struct Keep {
+    pub a: &[]i32
+}
+
+fn put_back_before_it_is_read() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    let mut b = made(5)
+    p = &mut b[..]
+    println!("{}", p[0])
+    p = &mut a[..]
+    println!("{}", p[0])
+}
+
+fn what_is_replaced_dies_and_is_not_read() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    {
+        let mut b = made(5)
+        p = &mut b[..]
+        println!("{}", p[0])
+        p = &mut a[..]
+    }
+    println!("{}", p[0])
+}
+
+fn the_first_dies_after_it_is_replaced() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    {
+        let b = made(5)
+        s = b[..]
+        let p = &mut s
+        p = a[..]
+    }
+    println!("{}", s[0])
+}
+
+fn a_view_struct() {
+    let a = [7, 7]
+    let c = made(3)
+    let mut t = One{ a: a[..] }
+    let p = &mut t
+    p.a = c[..]
+    println!("{}", p.a[0])
+}
+
+fn a_dead_view_replaced_through_a_field() {
+    let a = [7, 7]
+    let mut t = One{ a: a[..] }
+    {
+        let b = made(5)
+        t.a = b[..]
+    }
+    t.a = a[..]
+    println!("{}", t.a[0])
+}
+
+fn a_dead_view_replaced_through_a_reference_to_a_struct() {
+    let a = [7, 7]
+    let mut t = One{ a: a[..] }
+    let p = &mut t
+    {
+        let b = made(5)
+        p.a = b[..]
+    }
+    p.a = a[..]
+    println!("{}", p.a[0])
+}
+
+fn sent_and_read() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let b = made(5)
+    put(&mut s, b[..])
+    println!("{}", s[0])
+}
+
+fn f(p: &mut &[]i32, xs: &List<i32>) sends xs to p {
+    p = xs[..]
+    println!("{}", p[0])
+}
+
+fn a_parameter_stored_into_and_read() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let b = made(5)
+    f(&mut s, &b)
+    println!("{}", s[0])
+}
+
+fn f_ok9(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items {
+    grow(&mut xs)
+    println!("{}", p[0])
+}
+
+fn a_view_of_one_list_and_a_call_that_grows_another() {
+    let mut b = made(5)
+    let c = made(6)
+    let mut s: &[]i32 = c[..]
+    f_ok9(&mut s, &mut b)
+}
+
+fn a_list_made_in_a_block_and_stored_through_a_field() {
+    let mut s = made(1)
+    {
+        let h = G{ list: &mut s }
+        let t = made(2)
+        h.list = t
+    }
+    println!("{}", s[0])
+}
+
+fn swapped_back() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let h = HHeld{ r: &mut s }
+    {
+        let b = made(5)
+        h.r = b[..]
+        h.show()
+        h.r = a[..]
+    }
+    h.show()
+}
+
+fn f_ok11(p: &mut &[]i32, xs: &mut List<i32>) kills xs@items sends xs to p {
+    p = xs[..]
+    println!("{}", p[0])
+    xs.push(1)
+    p = xs[..]
+    println!("{}", p[0])
+}
+
+fn a_parameter_written_twice() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut b = made(5)
+    f_ok11(&mut s, &mut b)
+}
+
+view struct Walk {
+    pub list: &List<i32>
+    pub at:   usize
+
+    pub fn next(&mut self) -> i32? {
+        if at >= list.len() {
+            return none
+        }
+        at += 1
+        return list[at - 1]
+    }
+}
+
+fn a_view_struct_that_walks_a_list() {
+    let xs = made(5)
+    let mut w = Walk{ list: &xs, at: 0 }
+    println!("{}", w.next() or 0)
+}
+
+fn a_tuple_s_other_part() {
+    let a = [7, 7]
+    let mut t: (&[]i32, &[]i32) = (a[..], a[..])
+    let r = &mut t.1
+    {
+        let b = made(5)
+        t.0 = b[..]
+    }
+    println!("{}", r[0])
+}
+
+view struct N {
+    pub a: &[]i32
+    pub n: i32
+}
+
+fn a_number_in_a_view_struct_whose_view_died() {
+    let a = [7, 7]
+    let mut t = N{ a: a[..], n: 3 }
+    let r = &mut t.n
+    {
+        let b = made(5)
+        t.a = b[..]
+    }
+    r += 1
+    println!("{}", r)
+}
+
+fn text_that_never_dies() {
+    let mut t: &&str = &"abc"
+    let mut o: (&&str)? = none
+    {
+        o = &"abc"
+    }
+    if let v = o {
+        println!("{}", v)
+    }
+    println!("{}", t)
+}
+
+fn first(p: &&[]i32) -> &i32 in p@* {
+    return &p[0]
+}
+
+fn used_in_its_own_block() {
+    let a = [7, 7]
+    let q = first(&a[..])
+    println!("{}", q)
+}
+
+fn first_tmp6(p: &&[]i32) -> &i32 in p@* {
+    return &p[0]
+}
+
+fn what_it_views_outlives_it() {
+    let a = [7, 7]
+    let mut q = &a[1]
+    let mut o: (&i32)? = none
+    {
+        o = first_tmp6(&a[..])
+    }
+    if let v = o {
+        println!("{} {}", v, q)
+    }
+}
+
+view struct Parts {
+    pub rest: &[]i32
+
+    pub fn next(&mut self) -> (&[]i32)? in self.rest {
+        if rest.len < 2 {
+            return none
+        }
+        let w = rest[0..2]
+        rest = rest[2..]
+        return w
+    }
+}
+
+fn a_walk_over_a_slice_that_hands_out_parts_of_it() {
+    let mut xs = made(1)
+    grow(&mut xs)
+    let mut w = Parts{ rest: xs[..] }
+    let a = w.next() or return
+    let b = w.next() or return
+    println!("{} {}", a[1], b[0])
+}
+
+fn one_of_two_both_put_back() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut t: &[]i32 = a[..]
+    let p = if a[0] == 7 {
+        &mut s
+    } else {
+        &mut t
+    }
+    {
+        let b = made(5)
+        p = b[..]
+    }
+    s = a[..]
+    t = a[..]
+    println!("{} {}", s[0], t[0])
+}
+
+fn a_list_of_references() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut s: &[]i32 = a[..]
+    let mut l = List<&mut &[]i32>()
+    l.push(&mut s)
+    for r in l {
+        put(r, b[..])
+    }
+    println!("{}", s[0])
+}
+
+view struct Parser {
+    pub text: &str
+    pub out:  &mut List<&str>
+
+    pub fn go(&mut self) kills self.out@items sends self to self.out {
+        for w in text.split(" ") {
+            out.push(w)
+        }
+    }
+}
+
+fn a_parser_over_text_with_a_scratch_list() {
+    let s = String("a b")
+    let mut out = List<&str>()
+    let mut p = Parser{ text: s.as_str(), out: &mut out }
+    p.go()
+    println!("{}", out[1])
+}
+
+view struct WOk22 {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn go(&mut self) kills self.list@items {
+        grow(&mut list)
+        println!("{}", cur[0])
+    }
+}
+
+fn two_fields_of_two_lists() {
+    let mut xs = made(7)
+    let ys = made(3)
+    let mut w = WOk22{ list: &mut xs, cur: ys[..] }
+    w.go()
+    w.go()
+    println!("{}", xs.len())
+}
+
+view struct Rows {
+    pub rows: &mut []List<i32>
+    pub cur:  &[]i32
+}
+
+fn grow_rows(w: &mut Rows) kills w.rows[*]@items {
+    for i in 0..1000 {
+        w.rows[0].push(i)
+    }
+    println!("{}", w.cur[0])
+}
+
+fn a_slice_of_lists_whose_elements_grow() {
+    let mut xss = List<List<i32>>()
+    xss.push(made(5))
+    let other = made(8)
+    let mut w = Rows{ rows: &mut xss[..], cur: other[..] }
+    grow_rows(&mut w)
+    println!("{}", xss[0].len())
+}
+
+trait Stores {
+    fn store(&mut self, v: Keep) sends v to self
+}
+
+impl Stores for Keep {
+    fn store(&mut self, v: Keep) sends v to self {
+        a = v.a
+    }
+}
+
+fn all_of_it_alive() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut k = Keep{ a: a[..] }
+    let d: &mut Stores = &mut k
+    d.store(Keep{ a: b[..] })
+    let mut s: &[]i32 = a[..]
+    let mut t: &[]i32 = a[..]
+    let (p, q) = (&mut s, &mut t)
+    q = b[..]
+    p = b[..]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    if let p = m.get_mut(&1) {
+        p = b[..]
+    }
+    let mut l = List<Refers>()
+    l.push(Refers{ r: &mut s })
+    l[0].set(a[..])
+    println!("{} {} {} {}", k.a[0], s[0], t[0], l[0].r[0])
+}
+
+fn a_loop_over_an_array_of_references() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut s: &[]i32 = a[..]
+    let mut t: &[]i32 = a[..]
+    for p in [&mut s, &mut t] {
+        println!("{}", p[0])
+        p = b[..]
+        println!("{}", p[0])
+    }
+    println!("{}", t[0])
+}
+
+fn arrays_of_references_and_view_structs_walked() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut s: &[]i32 = a[..]
+    let mut t: &[]i32 = a[..]
+    let ps = [&mut s, &mut t]
+    for p in ps {
+        p = b[..]
+    }
+    for p in ps {
+        println!("{}", p[0])
+    }
+    for h in [Refers{ r: &mut s }, Refers{ r: &mut t }] {
+        h.r = a[..]
+    }
+    for k in [Keep{ a: b[..] }] {
+        println!("{}", k.a[0])
+    }
+    for ps in [[&mut s], [&mut t]] {
+        for p in ps {
+            println!("{}", p[1])
+        }
+    }
+    let mut total = 0
+    for x, n in [(&b[..], 1), (&a[..], 2)] {
+        total += x[0] * n
+    }
+    println!("{} {} {}", s[0], t[0], total)
+}
+
+view struct Con {
+    pub r:     &mut i32
+    pub first: &i32
+    m_all:     &[]i32
+    tie @r = r
+    tie @first = first
+    tie @all = m_all
+
+    pub Con(to: &mut i32 into @r, one: &i32 into @first, all: &[]i32 into @all) {
+        r = to
+        first = one
+        r = 4
+        m_all = all[..]
+        r += m_all[0]
+    }
+}
+
+fn a_constructor_that_writes_a_number_and_reads() {
+    let s = made(5)
+    let mut n = 0
+    {
+        let c = Con(&mut n, &s[0], s[..])
+        println!("{} {}", c.first, c.r)
+    }
+    println!("{}", n)
+}
+
+view struct ConOkc3 {
+    pub r: &mut List<&[]i32>
+    pub v: &[]i32
+    pub n: &mut i32
+    tie @r = r
+    tie @v = v
+    tie @n = n
+
+    pub ConOkc3(to: &mut List<&[]i32> into @r, at: &[]i32 into @v, n0: &mut i32 into @n) {
+        r = to
+        n = n0
+        v = at
+        n = 3
+        if at.len > 0 {
+            n += 1
+        }
+    }
+
+    pub fn add(&mut self, w: &[]i32) kills self@r@items sends w to self {
+        r.push(w)
+    }
+}
+
+fn a_constructor_that_keeps_three() {
+    let b = made(5)
+    let mut s = List<&[]i32>()
+    let mut n = 0
+    {
+        let mut c = ConOkc3(&mut s, b[..], &mut n)
+        println!("{} {}", c.v[0], c.n)
+    }
+    println!("{} {}", s.len(), n)
+}
+
+fn main() {
+    put_back_before_it_is_read()
+    what_is_replaced_dies_and_is_not_read()
+    the_first_dies_after_it_is_replaced()
+    a_view_struct()
+    a_dead_view_replaced_through_a_field()
+    a_dead_view_replaced_through_a_reference_to_a_struct()
+    sent_and_read()
+    a_parameter_stored_into_and_read()
+    a_view_of_one_list_and_a_call_that_grows_another()
+    a_list_made_in_a_block_and_stored_through_a_field()
+    swapped_back()
+    a_parameter_written_twice()
+    a_view_struct_that_walks_a_list()
+    a_tuple_s_other_part()
+    a_number_in_a_view_struct_whose_view_died()
+    text_that_never_dies()
+    used_in_its_own_block()
+    what_it_views_outlives_it()
+    a_walk_over_a_slice_that_hands_out_parts_of_it()
+    one_of_two_both_put_back()
+    a_list_of_references()
+    a_parser_over_text_with_a_scratch_list()
+    two_fields_of_two_lists()
+    a_slice_of_lists_whose_elements_grow()
+    all_of_it_alive()
+    a_loop_over_an_array_of_references()
+    arrays_of_references_and_view_structs_walked()
+    a_constructor_that_writes_a_number_and_reads()
+    a_constructor_that_keeps_three()
+}

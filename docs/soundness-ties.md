@@ -4,7 +4,8 @@ The argument that a program the checker accepts never uses a view after the memo
 into has moved or been freed (spec §6.7). It is a proof sketch, not a mechanised proof. It
 says what each rule is for, what the argument assumes, and where it is thinnest, so that a
 rule changed later can be checked against the reason it exists. Writing it found two holes:
-T-0469 (section 6) and T-0470 (section 8), both closed since. Everything below holds as the
+T-0469 (section 6) and T-0470 (section 8), both closed since. It missed one, which was found by
+running programs: T-1136 (section 7, "A view is a value kept in a place"). Everything below holds as the
 rules are written.
 
 Read §6.7 first. This document cites its rules rather than restating them.
@@ -64,6 +65,11 @@ tree under each root. What a place owns is under it, in two kinds of memory:
 For `&xs[i]` the target is `xs[*]` but the tie is `xs@items`, since the element lives in the
 array. A later view of what the element owns follows the target: `xs[i].as_str()` of a long
 string is in `xs[*]@text`, which survives the array growing.
+
+**A view is also a value, kept in a place.** A local, a view struct's field, a tuple's part, an
+element of a `List<&[]T>`, or a slice made at `&mut xs[..]` that has no name, all hold one, and a
+`&mut` to any of them can put another there. So a view got by reading a place is what the place
+holds *at that moment*, not what it held when a reference to it was made (T-1136).
 
 **Events.** A run changes what memory is valid only through these primitive events at a
 place `Q`:
@@ -212,6 +218,15 @@ refused, and so is `&ys[0]` beside `&mut ys` when `ys@items` dies. By Lemma 2, w
 callee kills through `p` is within its clause on `p`, so no view the callee holds through
 another parameter `q` is in it. The callee's assumption holds for every caller.
 
+**Reachable is every step**, not only the first. An argument that is a reference to a view, or
+holds one, reaches what that view points into, and so on: with `s` a slice of `b`, `f(&mut s, &mut
+b)` gives `f` two ways to what `b` owns, though neither argument points where the other does. Until
+T-1136 only where an argument itself pointed was compared, so `f` grew `b` and read `s`. What an
+input leads to is now followed until nothing is added (`led_to`), and a call that may end any of it
+through another input is `DZ0413`. A view struct's own fields are apart to its methods too, so
+`W{ list: &mut xs, cur: xs[..] }` cannot be given to one that grows `list`. Calls that run at once
+are compared the same way (`DZ0424`, section 8).
+
 **Statics.** The callee's roots include the statics it names, so Lemma 3 must keep arguments
 apart from those as well as from each other. Section 6 says how, and how it failed until
 T-0469.
@@ -294,6 +309,23 @@ any path since the view was made has been applied to them:
   owned under it is not told apart further, and a clause can only say `x`. The block is walked as a
   loop's, since a copy follows a copy. Only the names of the fields differ between the copies, so
   what holds for any field holds for each.
+- **What is kept in a place is a may-set of its own** (T-1136, `ties/body/stored.rs`). Four things
+  make it one:
+  - *Every place that can keep a view has a name here.* A local has its own. A slice, a `&str` or a
+    closure made at a `&mut` is given one, as other temporaries are (section 4), so that `let mut p =
+    &mut a[..]` is a reference to it and not to `a`. A parameter's contents, which the caller owns,
+    are given one for as long as the body runs. An array of references a loop walks, `[&mut s, &mut
+    t]`, has one, and so its element is a reference to `s`, not what `s` views. In a constructor a
+    reference field stands for what it was bound to.
+  - *A write reaches every place it may.* `p = v`, a field or an element of what `p` refers to, a
+    call that `sends`, a closure's: each adds `v`'s places to every place `p` may refer to, through
+    as many references as there are. Only a write to one whole local, that no other place could be
+    meant by, takes the old ones out; any other leaves them.
+  - *A read is of what is there.* A view read through a reference, `p[0]`, `p.len`, `for x in p`, `let
+    s: &[]T = p`, or by a call given `p`, has the origins its place holds now, and a dead one among
+    them is `DZ0413`. A load whose place is replaced whole reads nothing.
+  - *A result may be any view its input leads to*, where its type can hold one, whatever the `in` it is
+    `in` names: the callee may have read it from there.
 - **Results say where they point.** Every result that points says `in` (`DZ0439`). The body
   is held to it (`DZ0414`), and a caller ties the result to the substituted places. `@*`
   means anywhere under a place, and is taken that way. A view struct names a tie for each
@@ -323,6 +355,14 @@ any path since the view was made has been applied to them:
     base has not, so the type at the place counts beside the expression's.
   - *Which one it is.* An element may change places with no kill (`swap` kills nothing, T-0456),
     so one in a list, an array or behind an index is the whole list, ended by any of them ending.
+
+**Why T-1136 was missed here.** This section said that the set of origins of a view includes every
+place it could point into, and gave the reasons for joins, loops and indices. It never asked where
+the set comes from when the view is *read through a reference*. The walk took it from the reference,
+as it was made, and the sentence was false for one spelling: a `&mut` whose referent the walk had no
+name for. The tests had each half, a store through `&mut s` and a read of `s`, and none a referent
+with no name. The question to ask of any new way to hold a view is the one above: what place keeps it,
+who can write there, and does a read look there.
 
 **Putting it together.** Suppose a view `v` is used at a point where its memory has died.
 By Lemma 0, some event `e` at a place covering `v`'s tie caused it. Either `e` is in the

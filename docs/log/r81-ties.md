@@ -2773,3 +2773,25 @@ whose result type is inferred returned a view tied to nothing.
 The programs written to try T-1136 found C that did not compile: a `&mut &[]T` field read through `&self`.
 A `&` of a view is the view itself in C, and the emitter took every field behind a `&` for one, the ones that
 keep a pointer to a view included. What a field keeps is now asked of its declared type (`keeps_pointer`).
+
+## A view kept where a reference refers (T-1136; 2026-12-24)
+
+`let mut p = &mut a[..]` is a reference to a slice that has no name. The walk keeps what each local
+views, so with no local for the slice it took `p` for a view of `a`, and `p = &mut b[..]` was kept
+nowhere. The program read freed memory in five lines of safe code.
+
+Giving the slice a made-up local, as other temporaries have, closed the spelling and not the class. The
+fault was in reading: a view reached through a reference was what it had been when the reference was made.
+So `stored.rs` asks one thing wherever a view is read, *what is kept there now*, and one wherever one is
+written, *what are all the places this may be*. Each new spelling tried after that was refused by those two,
+except where a place had no name at all: a parameter's contents, which got one, an array of references
+walked by a loop, and a reference field in the constructor that binds it.
+
+The other half was calls. A callee takes its inputs as separate, and the check compared where each of them
+points. `f(&mut s, &mut b)` with `s` a slice of `b` has two that point apart and lead to one place. The
+first form followed every input as far as it led and refused a program that locks a `Mutex` in a static and
+pushes to what it holds, since a guard leads to the static in two ways. What a result may be is now kept
+apart from what an input is.
+
+`dz placements` and the homes are walked by the same code and must not be given these: a view that is read
+through a reference moves nothing. `follows_views` is what tells the two apart.

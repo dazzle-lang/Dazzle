@@ -81,6 +81,9 @@ impl Analysis<'_> {
             if let Some(tys) = self.drops.as_ref().and_then(|d| d.after.get(&id)).cloned() {
                 self.dropped(&tys, self.body.expr(id).span, &mut value);
             }
+            if self.live {
+                self.read_through(id, &value, self.body.expr(id).span);
+            }
         }
         value
     }
@@ -106,7 +109,10 @@ impl Analysis<'_> {
                 } else {
                     value.places = vec![Origin::at(Place::local(local))];
                 }
-                self.read(&value, node.span);
+                // What is only written may hold what ended: this may be what replaces it.
+                if !self.replaced.contains(&id) {
+                    self.read(&value, node.span);
+                }
                 value
             }
             hir::ExprKind::Ref { place, mutable, .. } => {
@@ -131,8 +137,12 @@ impl Analysis<'_> {
                     false => Vec::new(),
                 };
                 let lenders = value.lenders();
+                // One held in a temporary has a place after all, which nothing names: what is
+                // stored through the reference is kept there, and what it views is read from
+                // there (T-1136).
+                let named = self.follows_views() && self.is_held(id);
                 let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
-                    value.views
+                    if named { value.lenders() } else { value.views }
                 } else if !mutable
                     && self.table.placed_as_view(place_ty)
                     && !self.element_of_container(place)
@@ -196,6 +206,15 @@ impl Analysis<'_> {
                             }
                         }
                     }
+                }
+                // A view read through a reference to where it is kept, as it is there now.
+                let by_reference = matches!(self.body.ty(inner), Ty::Ref { .. });
+                if views.is_empty()
+                    && by_reference
+                    && self.is_view(&node.ty)
+                    && self.follows_views()
+                {
+                    views = self.load(&value.pointed());
                 }
                 let lenders = value.lenders();
                 let places = value.pointed();

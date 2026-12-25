@@ -51,6 +51,11 @@ impl Analysis<'_> {
         Some(at)
     }
 
+    /// Whether `e` takes a view of a temporary that has a local of its own ([`hir::Body::held`]).
+    pub(super) fn is_held(&self, e: ExprId) -> bool {
+        self.body.held.iter().any(|(at, _)| *at == e)
+    }
+
     /// `value`, of the expression `e`, given a place of its own when it is a temporary used where
     /// it is made ([`hir::Body::made`]): a view of it is in that place, and dies with it.
     pub(super) fn made_here(&mut self, e: ExprId, value: &mut Value) {
@@ -142,7 +147,7 @@ impl Analysis<'_> {
         // the memory behind it, never the field holding it.
         let ty = self.body.ty(expression);
         if crate::ties::points(ty) || matches!(ty, Ty::OwnPtr { .. }) {
-            value.pointed()
+            self.viewed_at(ty, value)
         } else {
             value.places.clone()
         }
@@ -200,26 +205,7 @@ impl Analysis<'_> {
             || maybe && in_view
         {
             if field.tie.is_some() && matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
-                views = places
-                    .iter()
-                    .map(|o| {
-                        if o.anywhere() {
-                            return o.clone();
-                        }
-                        let place = o.target.followed_by(&[Step::Storage]);
-                        Origin {
-                            target: place.clone(),
-                            tie: place,
-                            broad: false,
-                            // What a pointer owns is not inline in a payload: dropping
-                            // the payload ends it as owned memory instead.
-                            payload: None,
-                            dead: o.dead.clone(),
-                            unsaid: None,
-                            lender: false,
-                        }
-                    })
-                    .collect();
+                views = places.iter().map(storage_of).collect();
             } else if in_view && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                 // A view field of a view struct points where the struct's views do (D-0093).
                 // A local's are in its state; a parameter's or `self`'s are the field itself,
@@ -227,7 +213,15 @@ impl Analysis<'_> {
                 // `tie @items = m_slice`, so `&m_slice[i]` is in `self@items`.
                 let targets = self.targets(base, &value);
                 for (o, field_place) in targets.iter().zip(&places) {
-                    let held = self.kept_in(o).unwrap_or_else(|| vec![field_place.clone()]);
+                    let bound = || {
+                        let own =
+                            o.target.steps.is_empty() && Some(o.target.local) == self.self_local();
+                        self.bound.get(&field.name).filter(|_| own).cloned()
+                    };
+                    let mut held =
+                        self.kept_in(o).or_else(bound).unwrap_or_else(|| vec![field_place.clone()]);
+                    // And what this body stored in it since.
+                    held.extend(self.contents(o.target.local));
                     for h in held {
                         if !views.contains(&h) {
                             views.push(h);
@@ -391,4 +385,15 @@ impl Analysis<'_> {
         let whole: Vec<Origin> = value.views.iter().filter(|o| o.lender).cloned().collect();
         part.lent(&whole)
     }
+}
+
+/// Where what a tied pointer at `o` owns is.
+fn storage_of(o: &Origin) -> Origin {
+    if o.anywhere() {
+        return o.clone();
+    }
+    // What a pointer owns is not inline in a payload: dropping the payload ends it as owned memory
+    // instead.
+    let place = o.target.followed_by(&[Step::Storage]);
+    Origin { dead: o.dead.clone(), ..Origin::at(place) }
 }

@@ -29,7 +29,7 @@ impl Analysis<'_> {
         }
         let local = origin.target.local;
         let value = self.state.get(&local)?;
-        let held = value.held_views();
+        let held = self.held_at(&origin.target);
         // The type last: most locals hold no view, and a large struct is long to walk.
         let known =
             !value.unknown && held.iter().any(|o| !o.lender) && !self.body.params.contains(&local);
@@ -121,8 +121,9 @@ impl Analysis<'_> {
     /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
     /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the
     /// path follows into it; through a slice or a view held as a value, the whole variable
-    /// it views ends, since what the rest would name in it is not known.
-    pub(super) fn viewed_through(&self, place: &Place, depth: usize) -> Vec<Place> {
+    /// it views ends, since what the rest would name in it is not known. With `exact`, what the
+    /// rest names there all the same: the element of the list the slice is of.
+    pub(super) fn viewed_through(&self, place: &Place, exact: bool, depth: usize) -> Vec<Place> {
         let Some(held) = self.state.get(&place.local) else { return Vec::new() };
         let mut ty = crate::ties::root_ty(self.body, self.table, place.local);
         for (i, step) in place.steps.iter().enumerate() {
@@ -169,13 +170,17 @@ impl Analysis<'_> {
                                 let mut viewed = origin.target.clone();
                                 match referent {
                                     Some(_) => viewed = viewed.followed_by(rest),
+                                    None if exact => {
+                                        let at = Origin::at(viewed.followed_by(rest));
+                                        viewed = self.canonical(at).target;
+                                    }
                                     None => viewed = Place::local(local),
                                 }
                                 found.push(viewed);
                             }
                             for viewed in found {
                                 if depth < 8 {
-                                    out.extend(self.viewed_through(&viewed, depth + 1));
+                                    out.extend(self.viewed_through(&viewed, exact, depth + 1));
                                 }
                                 out.push(viewed);
                             }
@@ -186,6 +191,11 @@ impl Analysis<'_> {
                 }
                 Step::Elements | Step::Element(_) => match ty.peeled_refs() {
                     Ty::Array { elem, .. } => (**elem).clone(),
+                    // A list of view structs holds what each of them views (T-1136).
+                    t if self.table.placed_as_view(t) => {
+                        let Some(elem) = dz_check::ties::path_element(self.table, t) else { break };
+                        elem
+                    }
                     _ => break,
                 },
                 // Whichever field it is, what it views is some of what the struct does.
@@ -197,7 +207,7 @@ impl Analysis<'_> {
                     for origin in &held.pointed() {
                         let viewed = Place::local(origin.target.local);
                         if viewed.local != place.local && depth < 8 {
-                            out.extend(self.viewed_through(&viewed, depth + 1));
+                            out.extend(self.viewed_through(&viewed, exact, depth + 1));
                             out.push(viewed);
                         }
                     }
@@ -224,7 +234,7 @@ impl Analysis<'_> {
 
     /// Whether `local` keeps in itself, or in what it refers to, the views written into it: a
     /// view struct, an array of views, a `&mut &str` (spec §6.7, T-0911).
-    fn keeps_views(&self, local: LocalId) -> bool {
+    pub(super) fn keeps_views(&self, local: LocalId) -> bool {
         if local.index() >= self.body.locals.len() {
             return false;
         }
@@ -252,6 +262,17 @@ impl Analysis<'_> {
                 out.push(l);
             }
         }
+        // And in what those refer to, through a `&mut` field: `h.set(v)` may write `h.r = v`, which
+        // is kept in what `r` refers to (T-1136).
+        let written = out.iter().any(|l| self.writes_through(*l));
+        if written || at.iter().any(|o| self.writes_through(o.target.local)) {
+            for origin in self.led_to(at) {
+                let l = origin.target.local;
+                if !origin.lender && self.keeps_views(l) && !out.contains(&l) {
+                    out.push(l);
+                }
+            }
+        }
         for origin in value.places.iter().chain(&pointed) {
             let l = origin.target.local;
             if self.is_view_holder(l) && !out.contains(&l) {
@@ -275,25 +296,28 @@ impl Analysis<'_> {
 
     /// `value`, a view or something holding some, is stored in a part of a local, `h.text = s`,
     /// `row[0] = s` or `r.text = s` through a `&mut`: the local holds what it views from now on
-    /// (T-0911). Beside what its other parts hold, which are not told apart, unless `target` is
-    /// the one part of it that can hold any.
+    /// (T-0911). Beside what its other parts hold, which are not told apart, unless `whole` is that
+    /// local, the one all of whose views are replaced ([`Self::replaced_whole`]).
     pub(super) fn stored_in_part(
         &mut self,
         target: ExprId,
         places: &[Origin],
+        whole: Option<LocalId>,
         value: &Value,
         span: Span,
     ) {
         // A constructor's fields are its struct's to say (`kept_in_field`).
         if matches!(self.body.owner, BodyOwner::Ctor { .. })
             && crate::placement::self_field(self.body, target)
+            && places.iter().all(|o| Some(o.target.local) == self.self_local())
         {
             return;
         }
-        if let Some(only) = self.only_view_part(target) {
-            if let Some(held) = self.state.get_mut(&only) {
-                held.views.clear();
-            }
+        if let Some(held) = whole.and_then(|l| self.state.get_mut(&l)) {
+            held.views.clear();
+            held.parts.clear();
+            held.unknown = false;
+            held.exact = true;
         }
         let mut holders: Vec<LocalId> = Vec::new();
         for origin in places {
@@ -307,25 +331,6 @@ impl Analysis<'_> {
                 self.not_exact(h);
             }
             self.hold(h, &value.held_views(), span);
-        }
-    }
-
-    /// The local `target` is a field path of, by value, where no other part of it can hold a
-    /// view: what is written there replaces all the local held.
-    fn only_view_part(&self, target: ExprId) -> Option<LocalId> {
-        let hir::ExprKind::Field { base, index } = self.body.expr(target).kind else {
-            let hir::ExprKind::Local(local) = self.body.expr(target).kind else { return None };
-            let own = !matches!(self.body.ty(target), Ty::Ref { .. });
-            return (own && !self.body.params.contains(&local)).then_some(local);
-        };
-        let Ty::Named { sym, args } = self.body.ty(base) else { return None };
-        let fields = &self.table.struct_sig(*sym)?.fields;
-        let tys = self.table.field_types(*sym, args, fields);
-        let alone = tys.iter().enumerate().all(|(i, t)| i == index || !self.holds_views(t));
-        if alone {
-            self.only_view_part(base)
-        } else {
-            None
         }
     }
 
@@ -346,7 +351,14 @@ impl Analysis<'_> {
                 if from == holder || from.index() >= self.body.locals.len() {
                     continue;
                 }
-                if origin.lender || !self.body.params.contains(&from) {
+                // A parameter taken by value dies with the call as a local does, unless it is a
+                // view, which stands for what it views.
+                let ty = &self.body.local(from).ty;
+                let own = !self.body.params.contains(&from)
+                    || !crate::ties::points(ty)
+                        && self.body.local(from).name != "self"
+                        && !self.is_view(ty);
+                if origin.lender || own {
                     if !self.result.view_escapes.iter().any(|(f, _, s)| *f == from && *s == span) {
                         self.result.view_escapes.push((from, holder, span));
                     }
@@ -354,6 +366,10 @@ impl Analysis<'_> {
                 {
                     self.result.view_sends.push((from, holder, span));
                 }
+            }
+            // What the body itself reads back out of it is followed here all the same.
+            if self.follows_views() && !views.is_empty() {
+                add(self.state.entry(Self::contents_of(holder)).or_default(), views);
             }
             return;
         }

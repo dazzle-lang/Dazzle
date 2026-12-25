@@ -1,0 +1,435 @@
+// Spec §6.7, T-1136: a call takes its inputs as separate, and so does a method the fields of its
+// view struct, all the way down: one that leads to a view of what another lets the call free would
+// be read after it. A parameter taken by value dies with the call, so no view of it is sent out.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0422, DZ0413, DZ0413, DZ0413, DZ0414, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct One {
+    pub a: &[]i32
+}
+
+view struct H {
+    pub r: &mut &[]i32
+
+    pub fn first(&self) -> &i32 in self {
+        return &r[0]
+    }
+
+    pub fn show(&self) {
+        println!("{}", r[0])
+    }
+
+    pub fn slot(&mut self) -> &mut &[]i32 in self {
+        return r
+    }
+}
+
+view struct J {
+    pub h: &mut H
+}
+
+view struct Hs {
+    pub s: &mut String
+}
+
+view struct W {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn go(&mut self) kills self.list@items {
+        for i in 0..1000 {
+            list.push(i)
+        }
+        println!("{}", cur[0])
+    }
+}
+
+view struct G {
+    pub list: &mut List<i32>
+}
+
+fn put(into: &mut &[]i32, v: &[]i32) sends v to into {
+    into = v
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    for i in 0..1000 {
+        xs.push(i)
+    }
+}
+
+fn a_method_s_result_through_the_field() {
+    let a = [7, 7]
+    let mut b = made(5)
+    let mut s: &[]i32 = a[..]
+    let h = H{ r: &mut s }
+    h.r = b[..]
+    let q = h.first()
+    grow(&mut b)
+    println!("{}", q)
+}
+
+fn a_method_that_reads_it() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let h = H{ r: &mut s }
+    {
+        let b = made(5)
+        s = b[..]
+    }
+    h.show()
+}
+
+fn two_view_structs_deep() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    let j = J{ h: &mut h }
+    {
+        let b = made(5)
+        j.h.r = b[..]
+    }
+    println!("{}", s[0])
+}
+
+fn two_deep_read_by_it() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    let j = J{ h: &mut h }
+    {
+        let b = made(5)
+        s = b[..]
+    }
+    println!("{}", j.h.r[0])
+}
+
+fn two_deep_by_a_call() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    let j = J{ h: &mut h }
+    {
+        let b = made(5)
+        put(j.h.r, b[..])
+    }
+    println!("{}", s[0])
+}
+
+fn a_string_written_through_a_view_struct_s_field() {
+    let mut s = String("a string that is long enough for the heap")
+    let t = s.as_str()
+    let h = Hs{ s: &mut s }
+    h.s = String("x")
+    println!("{}", t)
+}
+
+fn a_string_added_to_through_a_view_struct_s_field() {
+    let mut s = String("a string that is long enough for the heap")
+    let t = s.as_str()
+    let h = Hs{ s: &mut s }
+    for i in 0..100 {
+        h.s.push_str("more of it")
+    }
+    println!("{}", t)
+}
+
+fn a_list_replaced_through_a_view_struct_s_field() {
+    let mut s = made(1)
+    let t = &s[0]
+    let h = G{ list: &mut s }
+    h.list = made(2)
+    println!("{}", t)
+}
+
+fn a_list_in_a_tuple_s_reference() {
+    let mut s = made(1)
+    let t = &s[0]
+    let h = (&mut s, 1)
+    h.0 = made(2)
+    println!("{}", t)
+}
+
+fn one_view_struct_s_two_fields() {
+    let mut xs = made(1)
+    let mut w = W{ list: &mut xs, cur: xs[..] }
+    w.go()
+}
+
+fn f(g: &mut G, s: &[]i32) kills g.list@items {
+    for i in 0..1000 {
+        g.list.push(i)
+    }
+    println!("{}", s[0])
+}
+
+fn a_view_struct_that_ends_what_a_slice_is_in() {
+    let mut xs = made(1)
+    let mut g = G{ list: &mut xs }
+    f(&mut g, xs[..])
+}
+
+fn f_own3(g: &mut G, s: One) kills g.list@items {
+    for i in 0..1000 {
+        g.list.push(i)
+    }
+    println!("{}", s.a[0])
+}
+
+fn a_view_struct_that_ends_what_another_holds() {
+    let mut xs = made(1)
+    let mut g = G{ list: &mut xs }
+    f_own3(&mut g, One{ a: xs[..] })
+}
+
+fn f_own4(g: &mut G, s: &mut &[]i32) kills g.list@items {
+    for i in 0..1000 {
+        g.list.push(i)
+    }
+    println!("{}", s[0])
+}
+
+fn a_view_struct_that_ends_what_a_reference_leads_to() {
+    let mut xs = made(1)
+    let mut s: &[]i32 = xs[..]
+    let mut g = G{ list: &mut xs }
+    f_own4(&mut g, &mut s)
+}
+
+fn an_iterator_over_views_one_of_which_died() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    let mut it = xs.iter()
+    {
+        let b = made(5)
+        xs[0] = b[..]
+    }
+    if it.valid() {
+        println!("{}", it.get()[0])
+    }
+}
+
+fn a_slice_of_views_one_of_which_died() {
+    let a = [7, 7]
+    let mut xs = [a[..], a[..]]
+    let v = xs[..]
+    {
+        let b = made(5)
+        xs[0] = b[..]
+    }
+    println!("{}", v[0][0])
+}
+
+fn a_slice_of_a_list_of_views() {
+    let a = [7, 7]
+    let mut xs = List<&[]i32>()
+    xs.push(a[..])
+    let v = xs[..]
+    {
+        let b = made(5)
+        xs[0] = b[..]
+    }
+    println!("{}", v[0][0])
+}
+
+fn written_through_the_slice() {
+    let a = [7, 7]
+    let mut xs = [a[..], a[..]]
+    let v = &mut xs[..]
+    {
+        let b = made(5)
+        v[0] = b[..]
+    }
+    println!("{}", xs[0][0])
+}
+
+fn written_through_the_slice_read_by_it() {
+    let a = [7, 7]
+    let mut xs = [a[..], a[..]]
+    let v = &mut xs[..]
+    {
+        let b = made(5)
+        v[0] = b[..]
+    }
+    println!("{}", v[0][0])
+}
+
+fn f_param9(p: &mut &str, s: String) sends s to p {
+    p = s.as_str()
+}
+
+fn an_owned_parameter_s_text_sent_to_another() {
+    let mut t: &str = "abc"
+    f_param9(&mut t, String("a string that is long enough for the heap"))
+    println!("{}", t)
+}
+
+fn a_reference_in_an_array() {
+    let a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut t = [&mut s]
+    {
+        let b = made(5)
+        t[0] = b[..]
+    }
+    println!("{}", s[0])
+}
+
+fn put_any<view T>(into: &mut T, v: T) kills into sends v to into {
+    into = v
+}
+
+fn a_generic_function_that_stores_it() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    {
+        let mut b = made(5)
+        put_any(p, &mut b[..])
+    }
+    println!("{}", p[0])
+}
+
+fn slot(xs: &List<i32>) -> &&[]i32 in xs {
+    return &xs[..]
+}
+
+fn a_reference_to_a_slice_made_here_returned() {
+    let b = made(5)
+    let p = slot(&b)
+    println!("{}", p[0])
+}
+
+fn a_reference_to_a_slice_made_in_a_block_kept_past_it() {
+    let mut a = [7, 7]
+    let mut s: &[]i32 = a[..]
+    let mut h = H{ r: &mut s }
+    {
+        let k = H{ r: &mut a[..] }
+        h = k
+    }
+    println!("{}", h.r[0])
+}
+
+view struct Hm {
+    pub r: &mut &mut []i32
+}
+
+fn kept_past_it_directly() {
+    let mut a = [7, 7]
+    let mut h = Hm{ r: &mut a[..] }
+    {
+        h = Hm{ r: &mut a[0..1] }
+    }
+    println!("{}", h.r[0])
+}
+
+view struct WOwn5 {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn go(&mut self) kills self.list@items {
+        grow(&mut list)
+        println!("{}", cur[0])
+    }
+}
+
+fn two_fields_of_a_view_struct_in_a_list() {
+    let mut xs = made(7)
+    let mut l = List<WOwn5>()
+    l.push(WOwn5{ list: &mut xs, cur: xs[..] })
+    l[0].go()
+}
+
+view struct WOwn8 {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn go(&mut self) kills self.list@items {
+        grow(&mut list)
+        println!("{}", cur[0])
+    }
+}
+
+fn two_fields_one_set_later() {
+    let mut xs = made(7)
+    let ys = made(3)
+    let mut w = WOwn8{ list: &mut xs, cur: ys[..] }
+    w.cur = xs[..]
+    w.go()
+}
+
+view struct Rows {
+    pub rows: &mut []List<i32>
+    pub cur:  &[]i32
+}
+
+fn grow_rows(w: &mut Rows) kills w.rows[*]@items {
+    for i in 0..1000 {
+        w.rows[0].push(i)
+    }
+    println!("{}", w.cur[0])
+}
+
+fn two_fields_of_one_a_slice_of_lists_and_a_view_into_one_of_them() {
+    let mut xss = List<List<i32>>()
+    xss.push(made(5))
+    let v = xss[0][..]
+    let mut w = Rows{ rows: &mut xss[..], cur: v }
+    grow_rows(&mut w)
+}
+
+view struct RowsOwn21 {
+    pub rows: &mut []List<i32>
+    pub cur:  &[]i32
+}
+
+fn grow_rows_own21(w: &mut RowsOwn21) kills w.rows[*]@items {
+    for i in 0..1000 {
+        w.rows[0].push(i)
+    }
+    println!("{}", w.cur[0])
+}
+
+fn the_same_of_an_array() {
+    let mut xss = [made(5), made(6)]
+    let v = xss[0][..]
+    let mut w = RowsOwn21{ rows: &mut xss[..], cur: v }
+    grow_rows_own21(&mut w)
+}
+
+fn main() {
+    a_method_s_result_through_the_field()
+    a_method_that_reads_it()
+    two_view_structs_deep()
+    two_deep_read_by_it()
+    two_deep_by_a_call()
+    a_string_written_through_a_view_struct_s_field()
+    a_string_added_to_through_a_view_struct_s_field()
+    a_list_replaced_through_a_view_struct_s_field()
+    a_list_in_a_tuple_s_reference()
+    one_view_struct_s_two_fields()
+    a_view_struct_that_ends_what_a_slice_is_in()
+    a_view_struct_that_ends_what_another_holds()
+    a_view_struct_that_ends_what_a_reference_leads_to()
+    an_iterator_over_views_one_of_which_died()
+    a_slice_of_views_one_of_which_died()
+    a_slice_of_a_list_of_views()
+    written_through_the_slice()
+    written_through_the_slice_read_by_it()
+    an_owned_parameter_s_text_sent_to_another()
+    a_reference_in_an_array()
+    a_generic_function_that_stores_it()
+    a_reference_to_a_slice_made_here_returned()
+    a_reference_to_a_slice_made_in_a_block_kept_past_it()
+    kept_past_it_directly()
+    two_fields_of_a_view_struct_in_a_list()
+    two_fields_one_set_later()
+    two_fields_of_one_a_slice_of_lists_and_a_view_into_one_of_them()
+    the_same_of_an_array()
+}

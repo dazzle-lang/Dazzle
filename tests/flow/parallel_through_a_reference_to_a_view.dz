@@ -1,0 +1,67 @@
+// Spec §22.3, T-1136: two calls of a `parallel` block may not both reach what one of them writes, and
+// a reference to a view reaches what the view points into.
+// expect: DZ0424, DZ0424, DZ0424
+
+view struct G {
+    pub list: &mut List<i32>
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn bump(g: &mut G) {
+    g.list[0] = g.list[0] + 1
+}
+
+fn two_calls_that_write_one_list() {
+    let mut xs = made(1)
+    let mut g = G{ list: &mut xs }
+    let mut h = G{ list: &mut xs }
+    parallel {
+        bump(&mut g)
+        bump(&mut h)
+    }
+    println!("{}", xs[0])
+}
+
+fn set(p: &mut &mut []i32) {
+    p[0] = 3
+}
+
+fn show(xs: &[]i32) {
+    println!("{}", xs[0])
+}
+
+fn one_call_that_writes_the_slice_another_reads() {
+    let mut a = [7, 7]
+    parallel {
+        set(&mut a[..])
+        show(a[..])
+    }
+}
+
+fn set_par3(p: &mut &mut []i32) {
+    p[0] = 3
+}
+
+fn show_par3(xs: &[]i32) {
+    println!("{}", xs[0])
+}
+
+fn the_same_by_a_name() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    parallel {
+        set_par3(p)
+        show_par3(a[..])
+    }
+}
+
+fn main() {
+    two_calls_that_write_one_list()
+    one_call_that_writes_the_slice_another_reads()
+    the_same_by_a_name()
+}

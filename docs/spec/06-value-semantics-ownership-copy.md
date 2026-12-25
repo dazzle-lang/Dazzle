@@ -1052,6 +1052,31 @@ and a kill of it ends the whole. A new view replaces the old where no other part
 view copied out, `let first = row[0]`, points where the part did, and outlives the array. A
 function that stores one in what it was lent says `sends s to h`, as for a container.
 
+**A view read through a reference is what is kept there at that point**, not what was there when the
+reference was made. The reference may be to a slice with no name, `&mut xs[..]`, or be kept in a view
+struct, a tuple or a list itself. So a view that died is `DZ0413` to read whichever way it is read,
+and writing one that lives in its place makes the reading valid again (T-1136):
+
+```dz error=DZ0413
+fn main() {
+    let mut a = [7, 7]
+    let mut p = &mut a[..]
+    {
+        let mut b = List<i32>()
+        b.push(5)
+        p = &mut b[..]
+    }
+    println!("{}", p[0])      // what `p` refers to was in `b`
+}
+```
+
+A call takes its inputs as separate all the way down: one that leads to a view of what another lets
+the call free, `f(&mut s, &mut b)` with `s` a slice of `b`, is `DZ0413`.
+
+A view struct's constructor that has bound a reference field, `r = to`, writes to the caller's `to` when it
+writes through `r`. It has no `sends`, so it may not store a view there (`DZ0421`): the program does that
+after the struct is made, or by a method.
+
 **A view struct's tie on a view field names what the field views**, not the field. So a method
 returning through it gives a result that outlives the view struct, in whatever the struct was
 made from:

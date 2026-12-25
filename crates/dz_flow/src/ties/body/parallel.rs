@@ -70,6 +70,9 @@ impl Analysis<'_> {
             if signature.as_ref().is_none_or(|s| s.sig.takes_self.is_some()) {
                 self.thread_local_lent(&origins.clone(), at);
             }
+            let ty = self.body.ty(*r);
+            let grows = may_kill(dz_check::ties::Root::SelfValue);
+            found.extend(self.led_accesses(ty, value, !write, grows, at));
             // Its handles are read here; what the method writes through them, or any other
             // handle, is its body's, below (spec §22.4, D-0165).
             found.extend(self.handle_accesses(*r, false, at));
@@ -182,6 +185,8 @@ impl Analysis<'_> {
                 }
             }
             found.extend(reached);
+            let grows = i.is_none_or(|i| may_kill(dz_check::ties::Root::Param(i)));
+            found.extend(self.led_accesses(ty, value, param_reads, grows, at));
         }
         // What the callee writes through `Rc`s itself, however it reached the handles: one it
         // was lent through `&` and cloned, one in a `#[thread_local]` (spec §22.4, T-0544).
@@ -229,9 +234,45 @@ impl Analysis<'_> {
             }
             seen.push(local);
             if let Some(held) = self.state.get(&local) {
-                origins.extend(held.held_views());
+                origins.extend(held.held_views().into_iter().filter(|o| !o.lender));
             }
         }
+    }
+
+    /// What a call of a `parallel` block reaches through the views kept where `value`, of type
+    /// `ty`, refers: `&mut xs[..]` given as a `&mut &mut []T` writes `xs`, and so does a `&mut` of
+    /// a view struct that holds one (spec §22.3, T-1136).
+    fn led_accesses(
+        &self,
+        ty: &Ty,
+        value: &Value,
+        reads: bool,
+        grows: bool,
+        at: Span,
+    ) -> Vec<Access> {
+        // A view struct's place holds the views itself; a reference to one leads there.
+        let of = match ty {
+            Ty::Ref { inner, .. } => &**inner,
+            Ty::Slice { elem, .. } => &**elem,
+            ty => ty,
+        };
+        if !self.is_view(of) {
+            return Vec::new();
+        }
+        let mut from = value.pointed();
+        from.extend(value.places.iter().cloned());
+        let shared =
+            matches!(ty, Ty::Ref { mutable: false, .. } | Ty::Slice { mutable: false, .. });
+        let write = !reads && !shared && !self.table.shareable(of);
+        let grows = grows && write && may_grow(self.table, of);
+        let access = |o: Origin| {
+            let place = self.canonical(o).target;
+            let part = crate::ties::access::reads_part(self.table, self.res, of, &place);
+            let (write, grows) = (write && !part, grows && !part);
+            let (place, moves) = (Some(place), false);
+            Access { place, shared: None, births: None, write, moves, grows, at }
+        };
+        self.led_to(&from).into_iter().filter(|o| !o.lender).map(access).collect()
     }
 
     /// `origins` are reached by code on another thread: each that is in a `#[thread_local]`

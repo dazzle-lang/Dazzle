@@ -1249,6 +1249,33 @@ class Gen:
             out += self.stmt()
         return out + [f"see({r})"]
 
+    def stored(self):
+        """A view stored where a reference refers, often of what ends first, and read after (T-1136)."""
+        r = self.r
+        xs, ys, q, p = (self.fresh(x) for x in "xyqp")
+        kind = r.randrange(4)
+        view = lambda of: f"&mut {of}[..]" if kind == 0 else f"{of}[..]"
+        head, at, reads = [
+            # The reference is to a slice with no name.
+            ([f"let mut {p} = &mut {xs}[..]"], p, [p]),
+            ([f"let mut {q}: &[]Loud = {xs}[..]", f"let {p} = &mut {q}"], p, [p, q]),
+            ([f"let mut {q} = ({xs}[..], 1)", f"let {p} = &mut {q}"], f"{p}.0", [f"{p}.0", f"{q}.0"]),
+            ([f"let mut {q} = Slot{{ at: {xs}[..] }}", f"let {p} = &mut {q}"], f"{p}.at", [f"{p}.at", f"{q}.at"]),
+        ][kind]
+        store = f"{at} = {view(ys)}"
+        if kind and r.random() < 0.3:
+            store = f"put_view(&mut {at if kind > 1 else q}, {ys}[..])"
+        make, inside = f"let mut {ys} = some_list({r.randrange(1, 4)})", r.random() < 0.5
+        out = [f"let mut {xs} = some_list(2)"] + ([] if inside else [make]) + head
+        out += ["{"] + ([f"    {make}"] if inside else []) + [f"    {store}"] + self.body(1) + ["}"]
+        after = r.random()
+        if after < 0.3:
+            out.append(f"{at} = {view(xs)}")
+        elif after < 0.6 and not inside:
+            out.append(r.choice([f"{ys}.push({self.value(D)})", f"{ys} = some_list(1)", f"{ys}.clear()"]))
+        read = r.choice(reads)
+        return out + [f"if {read}.len > 0 {{", f"    see(&{read}[0])", "}"]
+
     def apart(self):
         a, b = self.fresh("v"), self.fresh("v")
         t = self.r.choice([DN, DD])
@@ -1286,6 +1313,7 @@ class Gen:
             (2, self.leave),
             (2, self.defer),
             (2, self.view),
+            (1, self.stored),
             (1, self.apart),
             (1, self.set_call),
             (1, lambda: ["{"] + self.body(self.few()) + ["}"]),
@@ -1312,7 +1340,15 @@ def functions(seed, cases, size):
     return [g.function(f"case_{i}", size) for i in range(cases)]
 
 
-LISTS = """fn some_pairs(n: i32) -> List<(Loud, i32)> {
+LISTS = """view struct Slot {
+    pub at: &[]Loud
+}
+
+fn put_view(to: &mut &[]Loud, v: &[]Loud) sends v to to {
+    to = v
+}
+
+fn some_pairs(n: i32) -> List<(Loud, i32)> {
     let mut xs = List<(Loud, i32)>()
     for i in 0..n {
         xs.push((mk(), i))

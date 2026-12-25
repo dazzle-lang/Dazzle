@@ -1,5 +1,6 @@
 //! Elements by index, and what a loop goes over.
 
+use super::stored::Reached;
 use super::*;
 
 impl Analysis<'_> {
@@ -88,8 +89,15 @@ impl Analysis<'_> {
                     self.unchecked(span, "the indexed element's storage is unknown");
                     return Vec::new();
                 };
-                let result =
-                    self.invoke(&signature, Some(value), &[], &[], &Handles::default(), span);
+                let result = self.invoke(
+                    &signature,
+                    Some(value),
+                    &[],
+                    &[],
+                    &Handles::default(),
+                    span,
+                    Reached::default(),
+                );
                 let mut elements = Vec::new();
                 // Each possible receiver has its own result provenance. Keep its
                 // logical element path even when the returned address is @items.
