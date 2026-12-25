@@ -373,6 +373,11 @@ pub fn describe_blocker(res: &Resolution, table: &TypeTable, b: &Blocker) -> Str
             (true, true) => format!("its value is {what}"),
             (false, _) => format!("{its} field `{}` holds {what}", b.path.join(".")),
         };
+        let said = if b.cloned {
+            format!("{said}, which is not `Share`: a handle given may be cloned, and both read it")
+        } else {
+            said
+        };
         match &b.derived {
             Some(d) => {
                 format!(
@@ -413,6 +418,9 @@ pub struct Blocker {
     /// The path starts in the value of an `Rc` or a `Weak`, which crosses into parallel
     /// code as its value does (spec §22.4).
     pub in_value: bool,
+    /// It is `Send` and not `Share`, and in the value of a handle, which the other thread may
+    /// clone.
+    pub cloned: bool,
     /// The path goes on in a struct that inherits one on the way: the one a `Box` of the
     /// base may really hold (spec §22.2).
     pub derived: Option<Ty>,
@@ -764,7 +772,9 @@ impl TypeTable {
         let mut path = Vec::new();
         let mut at = ty.clone();
         let mut in_value = false;
+        let mut cloned = false;
         let mut derived = None;
+        let mut which = which;
         // Down through the first field that does not cross, while one is to blame.
         'down: for _ in 0..16 {
             let Ty::Named { sym, args } = &at else { break };
@@ -772,6 +782,11 @@ impl TypeTable {
             if self.is_handle(*sym) && HANDLES_CROSS.with(std::cell::Cell::get) {
                 let Some(value) = args.first() else { break };
                 in_value |= path.is_empty();
+                // It may move, and is not `Share`, as a value two handles reach must be.
+                if which == Crossing::Send && self.crosses(value, which, &mut Walk::default()) {
+                    which = Crossing::Share;
+                    cloned = true;
+                }
                 at = value.clone();
                 continue 'down;
             }
@@ -830,7 +845,7 @@ impl TypeTable {
             }
             break;
         }
-        Some(Blocker { path, ty: at, in_value, derived })
+        Some(Blocker { path, ty: at, in_value, cloned, derived })
     }
 
     fn hand_impl_for(&self, sym: SymbolId, which: Crossing) -> Option<usize> {
@@ -918,7 +933,13 @@ impl TypeTable {
     ) -> bool {
         // Into parallel code, a handle crosses as its value (see `parallel_crossing_blocker`).
         if self.is_handle(sym) && HANDLES_CROSS.with(std::cell::Cell::get) {
-            return args.first().is_none_or(|value| self.crosses(value, which, stack));
+            // The thread it is given to may clone it and keep the clone, so the value moves there
+            // and is read by both at once (T-1163).
+            return args.first().is_none_or(|value| {
+                self.crosses(value, which, stack)
+                    && (which == Crossing::Share
+                        || self.aside(which, stack, || self.shareable(value)))
+            });
         }
         let trait_sym = match which {
             Crossing::Send => self.send_trait,

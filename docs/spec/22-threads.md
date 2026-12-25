@@ -311,8 +311,8 @@ parallel {
 
 - **A handle crosses as its value does** (§22.2). Lent as `&`, an `Rc<T>`'s `T` must be
   `Share`, since every thread that reaches one may read it. Lent as `&mut` or given by value,
-  `T` must be `Send`, since the call may write the value, or drop it as its last owner
-  (DZ0599). What holds one crosses the same way: a `List<Rc<Texture>>` as `Texture` does.
+  `T` must be `Send` too, since the call may write the value, or drop it as its last owner, and
+  still `Share`, since it may keep a clone of the handle (DZ0599). What holds one crosses the same way: a `List<Rc<Texture>>` as `Texture` does.
 - **Only a body writes an `Rc`'s value.** A handle a call is lent as `&mut`, is given, or
   reaches through what it is lent is only read, unless the function writes through it, which
   the next rule finds. Replacing a handle writes the place that holds it, which the rule

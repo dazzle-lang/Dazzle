@@ -1,0 +1,69 @@
+// expect: DZ0599, DZ0599, DZ0599, DZ0599, DZ0599
+//
+// A handle given to another thread may be cloned there and the clone kept, so its value is read by
+// both at once: it has to be `Share`, where a value of its own has only to be `Send` (spec §22.4,
+// T-1163).
+
+struct Inbox {
+    pub rx: Receiver<i32>
+}
+
+fn next(r: Rc<Inbox>) {
+    if let &i = r {
+        let _ = i.rx.try_recv()
+    }
+}
+
+fn next_of(r: &mut Rc<Inbox>) {
+    if let &i = r {
+        let _ = i.rx.try_recv()
+    }
+}
+
+fn next_of_all(all: &mut List<Rc<Inbox>>) {
+    for &r in all {
+        if let &i = r {
+            let _ = i.rx.try_recv()
+        }
+    }
+}
+
+fn alone(i: Inbox) {
+    let _ = i.rx.try_recv()
+}
+
+fn idle() {}
+
+fn main() {
+    let (tx, rx) = channel<i32>()
+    tx.send(1)
+    let a = Rc<Inbox>(Inbox{ rx: rx })
+    let mut b = a.clone()
+    parallel {
+        next(a.clone()) // error
+        next_of(&mut b) // error
+    }
+    let mut all = List<Rc<Inbox>>()
+    all.push(a.clone())
+    parallel {
+        idle()
+        next_of_all(&mut all) // error
+    }
+    parallel for &mut r in all { // error
+        next_of(r)
+    }
+    let (_, other) = channel<i32>()
+    let w = Weak(&a)
+    parallel {
+        idle()
+        watch(w) // error
+        // Its value on its own is this thread's to give.
+        alone(Inbox{ rx: other })
+    }
+}
+
+fn watch(w: Weak<Inbox>) {
+    if let &i = w {
+        let _ = i.rx.try_recv()
+    }
+}

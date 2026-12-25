@@ -1529,3 +1529,9 @@ answers were weighed. A `Send` in the function type, as Rust has, would be writt
 every closure in parallel code would refuse the ones that are right, which is most. So the closure is found: `lends` already puts
 the caller in charge of what a function gives a thread, so the body that writes the closure is always the one that is asked. What
 that leaves is a closure that comes out of another function, which is refused.
+
+## A handle given to a thread is read by two (T-1163; 2026-12-25)
+
+§22.4 said that an `Rc<T>` crosses as its `T` does, by value where `T` is `Send`. For a value that is right, since who gave it has it
+no more. For a handle it is not: a clone of it may be anywhere. D-0165 had already said that only a body writes an `Rc`'s value;
+it is the reading that needs `Share`.
