@@ -1,0 +1,4 @@
+/// A place with people in it.
+pub struct Town : far::Place {
+    pub people: i64 = 9
+}

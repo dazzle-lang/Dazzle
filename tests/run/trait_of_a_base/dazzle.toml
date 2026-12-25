@@ -1,0 +1,11 @@
+[module]
+name    = "trait_of_a_base"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+far = { path = "libs/far" }
+near = { path = "libs/near" }
+
+[build]
+output = "executable"

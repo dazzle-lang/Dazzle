@@ -1,0 +1,10 @@
+[module]
+name    = "near"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+far = { path = "../far" }
+
+[build]
+output = "static-lib"

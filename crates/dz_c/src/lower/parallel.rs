@@ -30,11 +30,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         enum Head {
             /// Indexed passes, `lo..hi`, each reaching `item`.
             Index(Pass),
-            /// An iterator's part: `part(&it, lo, hi)`, walked with `valid`, `get`, `advance`.
+            /// An iterator's part: `cut`, the call `part(&it, lo, hi)`, which gives an `it_c`,
+            /// walked with `valid`, `get` and `advance`, which take `walked`, its address.
             Part {
                 it_c: String,
-                it: String,
-                part: String,
+                cut: Expr,
+                walked: Expr,
                 valid: String,
                 get: String,
                 advance: String,
@@ -134,7 +135,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let iterated = looked.clone();
                 let walk = self.g.iterate_fns(&iterated);
                 let split = self.g.parallel_iterate_fns(&iterated);
-                let (Some((valid, get, advance)), Some((passes, cut))) = (walk, split) else {
+                let (Some((valid, get, advance, by)), Some((passes, cut, part_ty))) = (walk, split)
+                else {
                     self.unsupported(format!(
                         "a `parallel for` over {}, which is not a `ParallelIterate`",
                         self.g.mangle(&iterated)
@@ -151,14 +153,20 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let it = self.fresh("it");
                 self.push(Stmt::Decl { ty: c.clone(), name: it.clone(), init: Some(v) });
                 held.push((it.clone(), c.clone()));
-                // Each part is an iterator of its own, dropped where it is walked (T-0992).
                 let glue = self.g.drop_glue(&iterated);
-                if let Some(glue) = glue.clone().filter(|_| !matches!(subject_ty, Ty::Ref { .. })) {
+                if let Some(glue) = glue.filter(|_| !matches!(subject_ty, Ty::Ref { .. })) {
                     let at = Expr::raw(it.clone()).addr();
                     self.scopes.last_mut().unwrap().drops.push((at, glue));
                 }
-                let count = Expr::call(passes, vec![Expr::raw(it.clone()).addr()]);
-                (count, Head::Part { it_c: c, it, part: cut, valid, get, advance, item_ty, glue })
+                let whole = self.g.as_implementer(Expr::raw(&it).addr(), &iterated, &part_ty);
+                let count = Expr::call(passes, vec![whole.clone()]);
+                // Each part is an iterator of its own, dropped where it is walked (T-0992).
+                let glue = self.g.drop_glue(&part_ty);
+                let part = Expr::raw("dz_part").addr();
+                let walked = self.g.as_implementer(part, &part_ty, &by);
+                let it_c = self.g.c_ty(&part_ty);
+                let cut = Expr::call(cut, vec![whole, Expr::raw("dz_lo"), Expr::raw("dz_hi")]);
+                (count, Head::Part { it_c, cut, walked, valid, get, advance, item_ty, glue })
             }
             (_, t) => {
                 let t = format!("{t:?}");
@@ -288,16 +296,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                         moved: pass.moved,
                     },
                 ),
-                Head::Part { it_c, it, part, valid, get, advance, item_ty, glue } => {
-                    let p = Expr::raw("dz_part").addr();
+                Head::Part { it_c, cut, walked: p, valid, get, advance, item_ty, glue } => {
                     let owned = !matches!(item_ty, Ty::Ref { .. });
                     let made = Stmt::Decl {
                         ty: it_c.clone(),
                         name: "dz_part".into(),
-                        init: Some(Expr::call(
-                            part.clone(),
-                            vec![Expr::raw(it).addr(), Expr::raw("dz_lo"), Expr::raw("dz_hi")],
-                        )),
+                        init: Some(cut.clone()),
                     };
                     let init = match glue {
                         Some(_) => {
@@ -311,7 +315,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         Expr::call(valid.clone(), vec![p.clone()]),
                         Expr::call(advance.clone(), vec![p.clone()]),
                         Pass {
-                            item: Expr::call(get.clone(), vec![p]),
+                            item: Expr::call(get.clone(), vec![p.clone()]),
                             ty: item_ty.clone(),
                             owned,
                             moved: false,

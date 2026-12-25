@@ -9,6 +9,7 @@
 //! to the implementation as the pointer it takes, since calling a function through a
 //! pointer of another type is undefined in C.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use dz_check::ItemSig;
@@ -137,6 +138,22 @@ impl Gen<'_> {
         (ret, params)
     }
 
+    /// The type implementation `imp` is written for, at `map`: a type's own, or the base it
+    /// inherits the implementation from (spec §7.3), whose functions take a pointer to the
+    /// base. A base's fields begin its derived struct, its table included (`define_named`), so
+    /// the object's address is the base's and only the pointer's type changes (T-1216).
+    pub fn implementer(&self, imp: usize, map: &HashMap<u32, Ty>) -> Ty {
+        self.table.subst(&self.table.impls()[imp].self_ty, map)
+    }
+
+    /// `at`, a pointer to a `from`, as the pointer to `to` that `to`'s implementation takes.
+    pub fn as_implementer(&mut self, at: Expr, from: &Ty, to: &Ty) -> Expr {
+        if from == to {
+            return at;
+        }
+        Expr::Cast(format!("{}*", self.c_ty(to)), Box::new(at))
+    }
+
     /// The table of `concrete`'s implementation of `trait_sym`, defined once.
     pub fn vtable(&mut self, trait_sym: SymbolId, concrete: &Ty) -> String {
         let tname = self.mangle(&Ty::Named { sym: trait_sym, args: Vec::new() });
@@ -163,7 +180,8 @@ impl Gen<'_> {
             let by_ref = body.as_deref().is_none_or(crate::lower::self_behind_pointer);
             let (ret, params) = self.slot_signature(&sig);
             let thunk = format!("{name}__{}", names::method(&m));
-            let c = self.c_ty(concrete);
+            let implementer = self.implementer(imp, &map);
+            let c = self.c_ty(&implementer);
             let mut list = vec!["void* self".to_owned()];
             list.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
             let recv = if by_ref { format!("({c}*)self") } else { format!("*({c}*)self") };

@@ -1,0 +1,294 @@
+// A trait's object made from a struct whose base has the implementation (spec §7.3, §7.6,
+// T-1216): the table passes the object to the base's function as the base. It was passed as
+// the derived struct, which GCC 14 refuses and other compilers warn of.
+
+trait Shape {
+    fn area(&self) -> i32
+    fn grow(&mut self, by: i32)
+
+    // Each implementation's copy of a default body calls its own `area`.
+    fn twice(&self) -> i32 {
+        return self.area() * 2
+    }
+
+    fn labelled(&self, label: &str) -> String {
+        return format!("{} {}", label, self.twice())
+    }
+}
+
+struct A {
+    pub a: i32 = 1
+}
+
+struct B : A {
+    pub b: i32 = 2
+}
+
+struct C : B {
+    pub c: i32 = 3
+}
+
+impl Shape for A {
+    fn area(&self) -> i32 {
+        return a * 100
+    }
+
+    fn grow(&mut self, by: i32) {
+        a += by
+    }
+}
+
+// One that implements it itself, over a base that does too.
+struct Own : A {
+    pub mine: i32 = 7
+}
+
+impl Shape for Own {
+    fn area(&self) -> i32 {
+        return mine
+    }
+
+    fn grow(&mut self, by: i32) {
+        mine += by
+    }
+}
+
+// A generic base, with an implementation for some of its instances: the object is passed as
+// the instance inherited.
+struct Slot<T> {
+    pub value: T
+    pub uses:  i32 = 0
+}
+
+impl Shape for Slot<i64> {
+    fn area(&self) -> i32 {
+        return uses + value as i32
+    }
+
+    fn grow(&mut self, by: i32) {
+        uses += by
+    }
+}
+
+impl Shape for Slot<String> {
+    fn area(&self) -> i32 {
+        return uses + value.byte_len() as i32
+    }
+
+    fn grow(&mut self, by: i32) {
+        uses += by
+    }
+}
+
+struct Number : Slot<i64> {
+    pub extra: i32 = 5
+}
+
+struct Pair<T, U> : Slot<U> {
+    pub other: T
+}
+
+// A base with a table of its own, which begins the struct, and one that adds it, after the
+// fields of the base the implementation is for.
+struct Node {
+    pub id: i32 = 1
+
+    pub virtual fn kind(&self) -> i32 {
+        return 10
+    }
+}
+
+impl Shape for Node {
+    fn area(&self) -> i32 {
+        return id + self.kind()
+    }
+
+    fn grow(&mut self, by: i32) {
+        id += by
+    }
+}
+
+struct Leaf : Node {
+    pub text: String = String("leaf")
+
+    pub override fn kind(&self) -> i32 {
+        return 20
+    }
+}
+
+struct Late : A {
+    pub late: i32 = 8
+
+    pub virtual fn kind(&self) -> i32 {
+        return late
+    }
+}
+
+// Owns something, so a `^Shape`'s object is dropped as what it is.
+struct Loud : A {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+struct Holder {
+    pub shape: ^mut Shape = null
+}
+
+// An iterator whose base has the implementations: `for` and `parallel for` call them too, and
+// a part of it is the base.
+struct Steps {
+    pub at:  usize = 0
+    pub end: usize = 0
+}
+
+impl Iterate for Steps {
+    type Item = usize
+
+    fn valid(&self) -> bool {
+        return at < end
+    }
+
+    fn get(&mut self) -> usize {
+        return at
+    }
+
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+impl ParallelIterate for Steps {
+    fn passes(&self) -> usize {
+        return end - at
+    }
+
+    unsafe fn part(&self, start: usize, stop: usize) -> Steps {
+        return Steps{ at: at + start, end: at + stop }
+    }
+}
+
+struct Noted : Steps {
+    pub note: String
+}
+
+// One that adds no field, so it has its base's `Eq` and `Ord`, which take a `&Key`.
+struct Key {
+    pub n: i32 = 1
+}
+
+struct NamedKey : Key {}
+
+impl Eq for Key {
+    fn eq(&self, other: &Key) -> bool {
+        return n == other.n
+    }
+}
+
+impl Ord for Key {
+    fn cmp(&self, other: &Key) -> Ordering {
+        return n.cmp(&other.n)
+    }
+}
+
+fn same<T: Eq>(a: &T, b: &T) -> bool {
+    return a == b
+}
+
+fn measure(s: &Shape) -> i32 {
+    return s.twice()
+}
+
+fn maybe(s: (&Shape)?) -> i32 {
+    if let s = s {
+        return s.area()
+    }
+    return -1
+}
+
+fn enlarge(s: &mut Shape) {
+    s.grow(1)
+}
+
+fn seen(s: &far::Seen) -> i32 {
+    return s.seen()
+}
+
+fn bounded<T: Shape>(s: &T) -> i32 {
+    return s.twice()
+}
+
+fn main() {
+    let mut b = B{ a: 7 }
+    let mut c = C{ a: 8 }
+    println!("{} {}", measure(&b), measure(&c))
+    enlarge(&mut b)
+    enlarge(&mut c)
+    println!("{} {} {} {}", b.a, b.b, c.a, c.c)
+    println!("{} {} {}", maybe(&b), maybe(&c), maybe(none))
+    println!("{} {}", bounded(&b), bounded(&c))
+    let s: &Shape = &c
+    println!("{}", s.labelled("c"))
+
+    let mut o = Own{}
+    enlarge(&mut o)
+    println!("{} {}", measure(&o), o.a)
+
+    let mut n = Number{ value: 6 }
+    enlarge(&mut n)
+    println!("{} {}", measure(&n), n.extra)
+    let mut p = Pair<i32, String>{ value: String("text"), other: 3 }
+    enlarge(&mut p)
+    println!("{} {}", measure(&p), p.other)
+
+    let mut leaf = Leaf{}
+    enlarge(&mut leaf)
+    println!("{} {}", measure(&leaf), leaf.text)
+    let mut late = Late{}
+    enlarge(&mut late)
+    println!("{} {} {}", measure(&late), late.kind(), late.a)
+
+    let loud = Loud{ a: 2, name: String("loud") }
+    println!("{}", measure(&loud))
+
+    let mut holder = Holder{ shape: &mut c }
+    unsafe {
+        holder.shape.grow(10)
+    }
+    println!("{}", c.a)
+
+    let mut all = List<&Shape>()
+    all.push(&b)
+    all.push(&o)
+    all.push(&leaf)
+    let mut sum = 0
+    for &s in all {
+        sum += s.area()
+    }
+    println!("{}", sum)
+
+    let town = near::Town{}
+    println!("{} {}", seen(&town), town.people)
+
+    let noted = Noted{ end: 3, note: String("three") }
+    for x in noted {
+        println!("{}", x)
+    }
+    let total = Atomic<i32>(0)
+    parallel for x in (Noted{ at: 1, end: 101, note: String("a hundred") }) {
+        total.add(x as i32)
+    }
+    println!("{}", total.load())
+
+    let mut keys = List<NamedKey>()
+    keys.push(NamedKey{ n: 3 })
+    keys.push(NamedKey{ n: 2 })
+    keys.sort()
+    println!("{} {}", keys[0].n, keys[1].n)
+    println!("{} {}", keys[0] == keys[1], keys[0] < keys[1])
+    println!("{} {}", same(&keys[0], &keys[0]), keys[0] == NamedKey{ n: 2 })
+}

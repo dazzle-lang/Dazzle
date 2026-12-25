@@ -1,0 +1,15 @@
+/// Something that can be measured.
+pub trait Seen {
+    fn seen(&self) -> i32
+}
+
+/// A place, which is `Seen`.
+pub struct Place {
+    pub x: i32 = 4
+}
+
+impl Seen for Place {
+    fn seen(&self) -> i32 {
+        return x + 1
+    }
+}

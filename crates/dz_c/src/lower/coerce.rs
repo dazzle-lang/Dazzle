@@ -345,11 +345,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.viewed(v, from)
                 }
                 // The element of a `let mut` list of references, `let x = xs[i]`: C has the
-                // slot it is in, and the reference is what is read there (T-0915).
-                Ty::Ref { .. }
+                // slot it is in, and the reference is what is read there (T-0915), which may be
+                // to a struct derived from what is wanted: `a == b` between two `&T`, whose
+                // `Eq` is a base's (T-1216).
+                Ty::Ref { inner, .. }
                     if matches!(to, Ty::Ref { .. }) && self.pointers(from) > self.pointers(to) =>
                 {
-                    v.deref()
+                    self.coerce(v.deref(), inner, to)
+                }
+                // The same operand where the slot is only read: C has one pointer for a `&&T`.
+                Ty::Ref { inner, .. }
+                    if matches!(to, Ty::Ref { .. })
+                        && self.g.ref_to_ref(from)
+                        && !self.g.ref_to_ref(to) =>
+                {
+                    self.coerce(v, inner, to)
                 }
                 Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => v,
                 // A value lent where a reference is wanted, `a == b` calling `eq(&self,
@@ -363,6 +373,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     } else {
                         self.temp_of(from, v).addr()
                     }
+                }
+                // The same of a value derived from what is wanted, `a == Named{…}` whose `Eq`
+                // is a base's: lent as itself, then as the base (T-1216).
+                Ty::Named { sym, .. }
+                    if matches!(to, Ty::Ref { inner, .. }
+                        if matches!(**inner, Ty::Named { sym: b, .. }
+                            if b != *sym && self.g.table.with_bases(*sym).contains(&b))) =>
+                {
+                    let at = if is_lvalue(&v) { v.addr() } else { self.temp_of(from, v).addr() };
+                    self.coerce(at, &Ty::reference(false, from.clone()), to)
                 }
                 _ => v,
             },

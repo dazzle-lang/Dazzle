@@ -248,7 +248,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // An `Iterate`: the loop's own copy of the iterator, since `advance` changes
                 // it (spec §10.4).
                 let iterated = subject_ty.peeled_refs().clone();
-                let Some((valid, get, advance)) = self.g.iterate_fns(&iterated) else {
+                let Some((valid, get, advance, by)) = self.g.iterate_fns(&iterated) else {
                     self.unsupported(format!(
                         "a `for` over a type that is not an iterator ({})",
                         self.g.mangle(&iterated)
@@ -266,7 +266,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let it_ptr = Expr::raw(it.clone()).addr();
                 // What `get` hands out by value is the pass's own.
                 let owned = !matches!(item_ty, Ty::Ref { .. });
-                let item = Expr::call(get, vec![it_ptr.clone()]);
+                let walked = self.g.as_implementer(it_ptr.clone(), &iterated, &by);
+                let item = Expr::call(get, vec![walked.clone()]);
                 let pass = Pass { item, ty: item_ty, owned, moved: false };
                 let made = Stmt::Decl { ty: c, name: it, init: Some(s) };
                 // The loop took it, and drops it once over, however the loop is left (T-0992).
@@ -279,8 +280,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     None => made,
                 };
-                let valid = Expr::call(valid, vec![it_ptr.clone()]);
-                (init, valid, Expr::call(advance, vec![it_ptr]), pass)
+                let valid = Expr::call(valid, vec![walked.clone()]);
+                (init, valid, Expr::call(advance, vec![walked]), pass)
             }
             t => {
                 let t = format!("{t:?}");

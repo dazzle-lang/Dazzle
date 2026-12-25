@@ -1737,23 +1737,25 @@ impl<'a> Gen<'a> {
         Some((f, ty, in_place))
     }
 
-    /// `t`'s `Iterate` methods: `valid`, `get` and `advance` (spec §10.4).
-    pub fn iterate_fns(&mut self, t: &Ty) -> Option<(String, String, String)> {
+    /// `t`'s `Iterate` methods: `valid`, `get` and `advance` (spec §10.4), and the type they
+    /// are written for, a base of `t` or `t`.
+    pub fn iterate_fns(&mut self, t: &Ty) -> Option<(String, String, String, Ty)> {
         let tr = self.table.prelude_trait_named("Iterate")?;
         let (imp, map) = self.table.resolve_impl(tr, t, "valid", None, None)?;
         let valid = self.impl_fn_name(imp, &map, "valid", &[])?;
         let get = self.impl_fn_name(imp, &map, "get", &[])?;
         let advance = self.impl_fn_name(imp, &map, "advance", &[])?;
-        Some((valid, get, advance))
+        Some((valid, get, advance, self.implementer(imp, &map)))
     }
 
-    /// `ParallelIterate`'s `passes` and `part` for iterator `t` (spec §22.3).
-    pub fn parallel_iterate_fns(&mut self, t: &Ty) -> Option<(String, String)> {
+    /// `ParallelIterate`'s `passes` and `part` for iterator `t` (spec §22.3), and the type
+    /// they are written for, which a part is: a base of `t` or `t`.
+    pub fn parallel_iterate_fns(&mut self, t: &Ty) -> Option<(String, String, Ty)> {
         let tr = self.table.prelude_trait_named("ParallelIterate")?;
         let (imp, map) = self.table.resolve_impl(tr, t, "passes", None, None)?;
         let passes = self.impl_fn_name(imp, &map, "passes", &[])?;
         let part = self.impl_fn_name(imp, &map, "part", &[])?;
-        Some((passes, part))
+        Some((passes, part, self.implementer(imp, &map)))
     }
 
     /// A constant, as the C function to call for it, and whether that gives its address: the
