@@ -19,6 +19,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         matches!(ty, Ty::Named { sym, .. } if self.g.is_poly(*sym))
     }
 
+    /// Says that what an assignment stored is there, for the drop at the end of its block, which
+    /// a move out of the place before it had told to leave it.
+    fn set_live(&mut self, flags: &Option<Vec<(Vec<usize>, String)>>) {
+        for (_, flag) in flags.iter().flatten() {
+            self.push(Stmt::Assign {
+                place: Expr::raw(flag.clone()),
+                op: "=",
+                value: Expr::raw("true"),
+            });
+        }
+    }
+
     fn out_all(&mut self, stmts: impl IntoIterator<Item = Stmt>) {
         for s in stmts {
             self.push(s);
@@ -108,11 +120,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                         true => self.temp_of(&ty, p.clone()),
                         false => p.clone(),
                     });
-                    let mut drop = glue
-                        .zip(old)
-                        .map(|(glue, old)| Stmt::Expr(Expr::call(glue, vec![old.addr()])));
+                    let mut drops = match (glue.zip(old), &flags) {
+                        // What a move took is not dropped again (spec §6.5, T-0618).
+                        (Some((_, old)), Some(parts)) => self.drop_parts(old, &ty, parts),
+                        (Some((glue, old)), None) => {
+                            vec![Stmt::Expr(Expr::call(glue, vec![old.addr()]))]
+                        }
+                        (None, _) => Vec::new(),
+                    };
                     if !seen {
-                        self.out_all(drop.take());
+                        self.out_all(drops.drain(..));
                     }
                     self.put_in(&vt, p.clone().field("value"), v);
                     self.push(Stmt::Assign {
@@ -120,7 +137,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                         op: "=",
                         value: Expr::raw("true"),
                     });
-                    self.out_all(drop);
+                    self.out_all(drops);
+                    // There again after a move out of it, so dropped at the end (T-1223).
+                    self.set_live(&flags);
                 } else if let Some(glue) = match sliced {
                     true => self.g.exact_drop_glue(&ty),
                     false => self.g.drop_glue(&ty),
@@ -150,13 +169,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     self.stored(store, &ty, p, v);
                     self.out_all(drops);
-                    for (_, flag) in flags.iter().flatten() {
-                        self.push(Stmt::Assign {
-                            place: Expr::raw(flag.clone()),
-                            op: "=",
-                            value: Expr::raw("true"),
-                        });
-                    }
+                    self.set_live(&flags);
                 } else {
                     self.stored(store, &ty, place, v);
                 }

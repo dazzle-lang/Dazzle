@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Storing into an optional says that it is there (T-1223; 2026-12-25)
+
+`held = make()`, a `T` into a `T?`, writes the payload in place, and that branch of the assignment did not set the
+flag that says the local is there again after a move out of it. So the value was never dropped. It also asked one flag where the old
+value's parts have their own.
+
 ## A default kills no static (T-1222, D-0270; 2026-12-25)
 
 The ties check takes what a call kills from its signature, and nothing calls a default: `let x: T` in a

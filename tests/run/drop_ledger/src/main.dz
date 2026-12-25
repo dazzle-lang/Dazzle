@@ -1208,6 +1208,100 @@ fn t_x_index(c: i32) {
     let _n = xs[(use2(mk(1), opt(c) or return) - 4) as usize]
 }
 
+struct Held {
+    pub o: Loud?
+    pub n: i32
+}
+
+fn eats(o: Loud?) -> bool {
+    return o == none
+}
+
+fn refilled(mut o: Loud?) {
+    let x = o or mk(2)
+    o = x
+}
+
+// An optional a value was taken out of, then given another (T-1223).
+fn t_again_or() {
+    let mut o: Loud? = mk(1)
+    let x = o or mk(2)
+    o = mk(3)
+}
+
+fn t_again_if_let() {
+    let mut o: Loud? = mk(1)
+    if let x = o {
+        let _ = x.s.byte_len()
+    }
+    o = mk(3)
+}
+
+fn t_again_call() {
+    let mut o: Loud? = mk(1)
+    let _ = eats(o)
+    o = mk(3)
+}
+
+fn t_again_own() {
+    let mut o: Loud? = mk(1)
+    o = o or mk(2)
+}
+
+fn t_again_own_loop() {
+    let mut o: Loud? = none
+    for i in 0..3 {
+        o = o or mk(i)
+    }
+}
+
+fn t_again_taken() {
+    let mut o: Loud? = mk(1)
+    let x = o or mk(2)
+    o = x
+}
+
+fn t_again_field() {
+    let mut h = Held{ o: mk(1), n: 2 }
+    if let x = h.o {
+        let _ = x.s.byte_len()
+    }
+    h.o = mk(3)
+}
+
+fn t_again_tuple() {
+    let mut t: (Loud?, i32) = (mk(1), 2)
+    if let x = t.0 {
+        let _ = x.s.byte_len()
+    }
+    t.0 = mk(3)
+}
+
+fn t_again_some_paths() {
+    for i in 0..4 {
+        let mut o: Loud? = mk(1)
+        if i % 2 == 0 {
+            let _ = eats(o)
+        }
+        if i > 1 {
+            o = mk(3)
+        }
+    }
+}
+
+fn t_again_twice() {
+    let mut o: Loud? = mk(1)
+    for i in 0..3 {
+        let _ = eats(o)
+        o = mk(i)
+        o = mk(i + 1)
+    }
+}
+
+fn t_again_param() {
+    refilled(mk(1))
+}
+
 fn main() {
     t_a_ignored_call()
     tally("ignored_call")
@@ -1545,6 +1639,28 @@ fn main() {
     tally("exit index 0")
     t_x_index(1)
     tally("exit index 1")
+    t_again_or()
+    tally("again or")
+    t_again_if_let()
+    tally("again if let")
+    t_again_call()
+    tally("again call")
+    t_again_own()
+    tally("again own")
+    t_again_own_loop()
+    tally("again own loop")
+    t_again_taken()
+    tally("again taken")
+    t_again_field()
+    tally("again field")
+    t_again_tuple()
+    tally("again tuple")
+    t_again_some_paths()
+    tally("again some paths")
+    t_again_twice()
+    tally("again twice")
+    t_again_param()
+    tally("again param")
     println!("")
     println!("{} right, {} wrong", RIGHT.load(), WRONG.load())
 }

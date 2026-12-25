@@ -204,6 +204,23 @@ tests/run/drop_ledger
   src/main.dz:1127:24 opt  heap: stored in `t.a`
   src/main.dz:1143:28 mk  heap: kept as `Two?`
   src/main.dz:1143:38 opt  heap: kept as `Two?`
+  src/main.dz:1221:18 mk  heap: stored in `o` (line 1222)
+  src/main.dz:1227:24 mk  heap: kept as `Loud?`
+  src/main.dz:1233:24 mk  heap: kept as `Loud?`
+  src/main.dz:1237:9 mk  heap: taken out by `if let` (line 1234)
+  src/main.dz:1241:24 mk  heap: kept as `Loud?`
+  src/main.dz:1247:24 mk  heap: kept as `Loud?`
+  src/main.dz:1259:24 mk  heap: kept as `Loud?`
+  src/main.dz:1260:18 mk  heap: stored in `o` (line 1261)
+  src/main.dz:1265:26 mk  heap: taken out by `if let` (line 1266)
+  src/main.dz:1269:11 mk  heap: taken out by `if let` (line 1266)
+  src/main.dz:1273:32 mk  heap: taken out by `if let` (line 1274)
+  src/main.dz:1277:11 mk  heap: taken out by `if let` (line 1274)
+  src/main.dz:1282:28 mk  heap: kept as `Loud?`
+  src/main.dz:1293:24 mk  heap: kept as `Loud?`
+  src/main.dz:1296:13 mk  heap: assigned to `o` on every pass of a loop
+  src/main.dz:1297:13 mk  heap: assigned to `o` on every pass of a loop
+  src/main.dz:1302:14 mk  heap: passed to `refilled`
 tests/run/drop_reads_container
   src/main.dz:6:27 List<Item>  heap: a static's value
   src/main.dz:9:26 Deque<Item>  heap: a static's value
