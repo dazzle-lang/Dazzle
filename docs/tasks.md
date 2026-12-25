@@ -560,6 +560,7 @@ milestones' open tasks come after.
 - **[T-1135](tasks/T-1135-destroy-at-then-construct-at-through.md)** `destroy(at)` then `construct(at, …)` through a `&mut T` · feature, checker
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
+- **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop
 
 ## none — not scheduled (35 open)
 
