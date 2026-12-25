@@ -518,6 +518,38 @@ impl Body<'_, '_> {
                 return;
             }
         }
+        // One given to C that may end views of a static (spec §6.7, §15.2): a call into C says
+        // nothing of what the functions it was given do, so nobody holding such a view is told.
+        if let (Ty::Fn { kills: FnKills::Unknown, .. }, Ty::Fn { kills, .. }) =
+            (wanted_fn, given_fn)
+        {
+            let mut silent = given_fn.clone();
+            if let Ty::Fn { kills: k, .. } = &mut silent {
+                *k = FnKills::Unknown;
+            }
+            if !kills.kills_no_static() && assignable(wanted_fn, &silent) {
+                let paths = match kills {
+                    FnKills::Known { paths, .. } => &paths[..],
+                    FnKills::Unknown => &[],
+                };
+                let may = paths
+                    .iter()
+                    .map(|p| format!("`{}`", dz_ast::dump::tie_path_str(p)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                self.cx.error_help(
+                    codes::FN_KILLS_TOO_MUCH,
+                    span,
+                    format!("this function kills {may}, and C, which would call it, cannot say so"),
+                    "ends views of a static from inside a call into C",
+                    "C may run it in any later call, and a call into C says nothing of it, so a \
+                     view of the static would not be known to have ended: have it set a flag, or \
+                     add to an array of a fixed length, and do the rest after C returns; or keep \
+                     what it changes in an `Rc` (spec §6.7, §15.2)",
+                );
+                return;
+            }
+        }
         // A function that would fit but for its clauses (spec §6.7): what it kills, or
         // where its result points.
         if let (Ty::Fn { params, ret, kills: wider, .. }, Ty::Fn { kills: narrow, .. }) =
@@ -526,7 +558,8 @@ impl Body<'_, '_> {
             let any = Ty::Fn {
                 params: params.clone(),
                 ret: ret.clone(),
-                kills: FnKills::Unknown,
+                // Its own, which it is always within.
+                kills: narrow.clone(),
                 main_thread: MainThread(true),
                 is_unsafe: ty::Unsafe(true),
                 view: true,

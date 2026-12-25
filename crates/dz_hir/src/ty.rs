@@ -395,10 +395,12 @@ impl FnKills {
     }
 
     /// Whether every path `self` kills is one `wider` names, or under one. Unknown kills
-    /// fit only where nothing can be killed, a type with no `&mut` or `^mut` parameter.
+    /// fit only where nothing can be killed, a type with no `&mut` or `^mut` parameter. A
+    /// pointer C calls stands for a kill of anything its arguments reach, and for none of a
+    /// static, which no call into C says (T-1144).
     pub fn kills_within(&self, wider: &FnKills, params: &[Ty]) -> bool {
         match (self, wider) {
-            (_, FnKills::Unknown) => true,
+            (_, FnKills::Unknown) => self.kills_no_static(),
             (FnKills::Unknown, FnKills::Known { .. }) => !params.iter().any(|p| {
                 matches!(
                     p,
@@ -411,6 +413,12 @@ impl FnKills {
                 covered(self.side(), narrow, wider.side(), broad)
             }
         }
+    }
+
+    /// Whether no path of its `kills` is under a static.
+    pub fn kills_no_static(&self) -> bool {
+        let FnKills::Known { names, paths, statics, .. } = self else { return true };
+        !paths.iter().any(|p| matches!(root_of(names, statics, p), Some(At::Static(_))))
     }
 
     /// Whether everything `self`'s result may point into, by its `in` or by elision, is

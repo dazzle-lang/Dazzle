@@ -14,6 +14,8 @@ mod parallel;
 mod bindings;
 #[path = "run/c_members.rs"]
 mod c_members;
+#[path = "run/c_soundness.rs"]
+mod c_soundness;
 #[path = "run/command.rs"]
 mod command;
 #[path = "run/compilers.rs"]

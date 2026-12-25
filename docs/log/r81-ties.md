@@ -2826,3 +2826,16 @@ that holds a view, and only there, so a loop over words or numbers is followed a
 
 An empty map was its own case. With nothing in it that points anywhere, the loop was taken for one over static text, whose
 items hold nothing that dies.
+
+## What a callback kills (T-1144; 2026-12-25)
+
+The audit of the C interop gave C a `#[main_thread] fn on() kills XS@items`, held `&XS[0]` across the call and read freed
+memory. Every conversion of a function to a function type compares clauses, and one to C's compared nothing: a C function
+pointer has no clause of its own, `FnKills::Unknown`, which was read as "whatever its arguments reach" and so as wide enough for
+anything. It is wide enough for what the parameters reach, since C has those from somewhere the recipe answers for, and not for a
+static, which no parameter leads to.
+
+Making a call into C kill every static some callback of the program kills was the other way. It would end views in programs that
+give C a callback once at the start and never think of it again, at calls that have nothing to do with it, and it would have
+to be said in the `kills` of every function that calls C. A callback that empties a list from inside C is a mistake in most libraries
+anyway, and the way round, note it and do it after, is what their manuals say.

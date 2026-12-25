@@ -685,6 +685,23 @@ Dazzle callback, wherever Dazzle keeps it after. (D-0235)
 - **A C function named as a value** is a plain `fn(…)` where calling it is safe with no more
   asked of each call. One `unsafe` to call, or whose text, whose `frees` or whose `nonnull` is
   checked where it is called, is an `unsafe fn(…)`.
+- **A function whose `kills` names a static is not given to C** (`DZ0568`, §6.7). C may run it in
+  that call or in any later one, and no clause of a call into C says so, so a view of the static
+  would not be known to have ended. An event handler writes a static, or adds to an array of a
+  fixed length, which moves nothing; the program does the rest when C has returned:
+
+  ```dz
+  static EVENTS: [4]i32 = [0, 0, 0, 0]
+  static HAVE: usize = 0
+
+  #[main_thread]
+  fn on_event(n: i32) {
+      if HAVE < 4 {
+          EVENTS[HAVE] = n
+          HAVE += 1
+      }
+  }
+  ```
 - Which thread a callback may run on is the recipe's `same_thread` (§15.1).
 
 ### Enums

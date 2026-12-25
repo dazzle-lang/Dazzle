@@ -1,0 +1,164 @@
+// Spec §6.7, §15.2, T-1144: a function given to C may be run by any later call into it, and no clause
+// of that call says what the function kills. One that kills a static is refused wherever C is given it.
+// expect: DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568, DZ0568
+
+pub static XS: List<i32> = List<i32>()
+
+pub static ITEMS: List<c::Item> = List<c::Item>()
+
+struct Log {
+    pub xs: List<i32>
+
+    pub fn add(&mut self) kills self.xs@items {
+        xs.push(1)
+    }
+}
+
+pub static LOG: Log = Log{ xs: List<i32>() }
+
+struct Hook {
+    pub f: #[main_thread] fn() kills XS@items = grow
+}
+
+struct Names {
+    #[main_thread]
+    pub fn grow_all() kills XS@items {
+        XS.push(1)
+    }
+}
+
+#[main_thread]
+fn grow() kills XS@items {
+    for i in 0..1000 {
+        XS.push(i)
+    }
+}
+
+#[main_thread]
+fn grow_with(n: i32) kills XS@items {
+    XS.push(n)
+}
+
+#[main_thread]
+fn replaced() kills XS {
+    XS = List<i32>()
+}
+
+#[main_thread]
+fn log() kills LOG.xs@items {
+    LOG.add()
+}
+
+#[main_thread]
+fn grow_of<T>() kills XS@items {
+    XS.push(1)
+}
+
+#[main_thread]
+fn by_k(a: ^c::Item, b: ^c::Item) -> i32 kills ITEMS@items {
+    ITEMS.push(c::Item{})
+    return unsafe {
+        a.k - b.k
+    }
+}
+
+fn same<T>(t: T) -> T in t@home {
+    return t
+}
+
+#[main_thread]
+fn given_to_a_call() kills XS@items {
+    XS.push(7)
+    let r = &XS[0]
+    c::call(grow)
+    println!("{}", r)
+}
+
+#[main_thread]
+fn run_by_a_later_call() kills XS@items {
+    XS.push(7)
+    c::later(grow)
+    for &x in XS {
+        c::now()
+        println!("{}", x)
+    }
+}
+
+#[main_thread]
+fn the_slice_the_call_is_lent() kills ITEMS@items {
+    ITEMS.push(c::Item{ k: 2 })
+    c::sort_items(ITEMS.as_mut_slice(), by_k)
+}
+
+#[main_thread]
+fn in_a_struct() {
+    let d = c::Desc{ tick: grow }
+    c::run(&d)
+}
+
+#[main_thread]
+fn assigned_to_its_field() {
+    let mut d = c::Desc{}
+    d.with = grow_with
+    c::run(&d)
+}
+
+#[main_thread]
+fn in_a_c_global() {
+    c::g_tick = grow
+    c::run_g()
+}
+
+#[main_thread]
+fn in_a_c_global_s_field() kills c::g_desc.tick {
+    c::g_desc.tick = grow
+    c::run_g()
+}
+
+#[main_thread]
+fn in_an_element_of_one() kills c::g_descs[*].tick {
+    c::g_descs[1].tick = grow
+    c::run_g()
+}
+
+#[main_thread]
+fn by_a_type_that_says_it(f: #[main_thread] fn() kills XS@items) {
+    c::call(f)
+}
+
+#[main_thread]
+fn in_a_local() {
+    let f = grow
+    c::call(f)
+}
+
+#[main_thread]
+fn an_optional_of_one() {
+    let f: (#[main_thread] fn() kills XS@items)? = grow
+    c::call(f or return)
+}
+
+#[main_thread]
+fn the_static_s_own_field() {
+    c::call(log)
+}
+
+#[main_thread]
+fn an_instance_and_one_handed_on() {
+    c::call(grow_of<i32>)
+    c::call(same(grow))
+}
+
+#[main_thread]
+fn a_field_and_a_function_of_a_type() {
+    let h = Hook{}
+    c::call(h.f)
+    c::call(Names::grow_all)
+}
+
+#[main_thread]
+fn the_whole_static() {
+    c::call(replaced)
+}
+
+fn main() {}

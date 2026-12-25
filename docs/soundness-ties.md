@@ -179,7 +179,11 @@ ties what holds it to what it views, where the clause says, whichever body runs,
 no more than the clause (`DZ0909`). A clause cannot be widened by passing through a container, because
 a function type inside a generic argument or behind `&mut` must match exactly (r169), so
 `List<fn(…) kills l.lines>` is not a `List<fn(…)>`. A call into C reads its recipe, or
-kills everything reachable through its pointers (A2).
+kills everything reachable through its pointers (A2). It may also run any function C was given, in
+that call or before. What such a function kills through its parameters C gave it, which the
+recipe answers for; a static it would kill is named by no clause of the call, so a function that
+kills one is not given to C (`DZ0568`, T-1144). Until then the clause was dropped where the
+function became a C function pointer, which was the one conversion that widened it.
 
 **Statics.** A static is a root every function may name, so its kills are named in the
 clause of every function up to an entry point (D-0094 point 7). A kill of a static is

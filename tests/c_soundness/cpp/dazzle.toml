@@ -1,0 +1,16 @@
+[module]
+name = "cpp_soundness"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c = { cpp = "c" }
+
+[build]
+output = "executable"
+
+[cpp.libs.c]
+include_dirs = ["."]
+import = ["lib.hpp"]
+keeps = []
+thread_safe = true

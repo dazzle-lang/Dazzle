@@ -969,6 +969,10 @@ through a value of the type kills only that (spec §6.7). A function that kills 
 fit: a call through the value would end references the caller was told survive. A function
 type with no clause promises to kill nothing.
 
+A function that kills a `static` is not given to C either (spec §15.2): C may run it in any later
+call, and a call into C says nothing of it. Have it set a flag, or add to an array of a fixed
+length, and do the rest when C has returned.
+
 ```dz
 pub struct Party {
     pub members: List<String>

@@ -803,7 +803,8 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 
   The clause is not part of the type's identity: two function types that differ only in it
   are one type. A pointer to a C function has no clause, and fits only a type with no `&mut`
-  or `^mut` parameter, which can kill nothing.
+  or `^mut` parameter, which can kill nothing. The other way, where C is given a function to
+  call (§15.2), one that kills a static is `DZ0568`: no call into C says that it does.
 - **What holds a function type does not drop its clauses.** A value fits a wider clause only
   where it is copied or read. Inside a generic argument, behind a `&mut` or `^mut`,
   and in a trait method's or an override's parameters and result, the clauses must say the

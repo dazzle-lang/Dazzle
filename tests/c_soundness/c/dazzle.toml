@@ -1,0 +1,22 @@
+[module]
+name = "c_soundness"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c = { cpp = "c" }
+
+[build]
+output = "executable"
+
+[cpp.libs.c]
+include_dirs = ["."]
+import = ["lib.h"]
+sources = ["lib.c"]
+keeps = []
+same_thread = ["g_tick", "call", "call_with", "later", "sort_items", "Desc.tick", "Desc.with"]
+thread_safe = ["obj_new", "obj_free", "obj_get"]
+owns = ["obj_new"]
+frees = ["obj_free"]
+spans = ["sort_items(xs, n)"]
+tags = { "Val.kind" = { whole = 1, flag = 2 } }
