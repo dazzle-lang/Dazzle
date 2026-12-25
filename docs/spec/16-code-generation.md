@@ -185,6 +185,10 @@ division by a constant zero or overflow in a constant that the generated code's 
 rules out. On Linux, GCC and clang also get `-fstack-clash-protection`, so a
 large stack frame faults at the stack's end, where it is reported as an overflow.
 
+**MSVC has a limit of its own on nesting** (its C1061): a function with more than about 120 blocks
+inside each other does not build there, and does with the other compilers. An `else if` chain is not
+nested, however long.
+
 It is standard C11 with no GNU extension it cannot do without, so **TCC builds it too**, with
 its defaults.
 

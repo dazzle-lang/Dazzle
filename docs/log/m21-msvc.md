@@ -238,3 +238,8 @@ for a bare `{`. The tests are `a_float_literal_beside_an_f32_is_an_f32_on_its_ow
 
 `dz_float_cmp` gives an `int32_t` and an `Ordering` is narrower, so a generic that returns `a.cmp(b)` of floats
 warned under `cl /W4` (C4244). The value is cast to the enum's C type.
+
+## MSVC's limit on nested blocks (T-1210; 2026-12-24)
+
+`cl` stops at 123 blocks inside each other (C1061). It is written in §16.5 and not checked: how many C blocks a construct
+opens is the generator's to know.
