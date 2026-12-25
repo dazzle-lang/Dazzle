@@ -36,6 +36,8 @@ pub struct BuildOptions {
     /// `--log debug`: the least the program's log says, which is one of the prelude's `LOG_`
     /// flags (T-0513, spec §12.9). With none, the flags as they are, and so `info`.
     pub log: Option<Log>,
+    /// `dz expand`: keep each file as its macros left it ([`crate::Analysis::expanded`]).
+    pub keep_expanded: bool,
 }
 
 /// The least a program's log says (spec §12.9).

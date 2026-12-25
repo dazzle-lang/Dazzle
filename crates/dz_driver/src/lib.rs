@@ -78,6 +78,10 @@ pub struct Analysis {
     /// The files as resolution saw them: every macro invocation replaced by its expansion
     /// (spec §12.5), and every `#if` by its active branch.
     pub files: HashMap<ModuleId, Vec<ParsedFile>>,
+    /// Each file before the declarations inside its functions were lifted to the module, under
+    /// names no program can write, as they are in `files`. Only for
+    /// [`BuildOptions::keep_expanded`].
+    pub expanded: HashMap<FileId, std::sync::Arc<dz_ast::SourceFileAst>>,
     /// Every invocation that was expanded, and where its macro is declared.
     pub expansions: Vec<dz_macro::Record>,
     pub resolution: Option<Resolution>,
@@ -307,6 +311,7 @@ pub fn analyse_selecting(
             map,
             ws: None,
             files: HashMap::new(),
+            expanded: HashMap::new(),
             expansions: Vec::new(),
             resolution: None,
             hir: None,
@@ -426,6 +431,12 @@ pub fn analyse_selecting(
             dropped.extend(cfg::strip(&ws, flags, *id, parsed, to));
         }
     }
+
+    let expanded = if options.keep_expanded {
+        files.values().flatten().map(|pf| (pf.file, pf.ast.clone())).collect()
+    } else {
+        HashMap::new()
+    };
 
     // Declarations in a body go to module level, once `#if` and macros have written every
     // one there will be, so resolution and everything after see them only there (D-0172).
@@ -676,6 +687,7 @@ pub fn analyse_selecting(
         map,
         ws: Some(ws),
         files,
+        expanded,
         expansions,
         resolution,
         hir,

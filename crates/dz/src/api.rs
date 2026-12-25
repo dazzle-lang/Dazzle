@@ -4,7 +4,6 @@
 //! header as Dazzle sees it) and the project itself. Collected by
 //! `dz_lsp::ide::api_modules`; this file is how a name is asked for and printed.
 
-use std::io::Write;
 use std::process::ExitCode;
 
 use dz_lsp::ide::{api_modules, ApiItem, ApiModule};
@@ -21,13 +20,6 @@ const USAGE: &str = "usage:
 
     --path <dir>                 the project to look from (default: here; without one, `std`)
     --format=json                the same, as JSON";
-
-/// `println!` that a closed pipe ends quietly: `dz api std | head` is the usual way to read.
-macro_rules! say {
-    ($($t:tt)*) => {{
-        let _ = writeln!(std::io::stdout(), $($t)*);
-    }};
-}
 
 /// The most a search or an ambiguous name prints; more is a wall nobody reads.
 const MOST: usize = 30;
@@ -126,9 +118,9 @@ fn left_out(list: &[(String, String)]) {
     if list.is_empty() {
         return;
     }
-    say!("\nleft out of the import:");
+    println!("\nleft out of the import:");
     for (name, why) in list {
-        say!("    {name}  // {why}");
+        println!("    {name}  // {why}");
     }
 }
 
@@ -156,7 +148,7 @@ impl Printer<'_> {
                 .iter()
                 .map(|m| json!({"module": m.key, "own": m.own, "declarations": m.items.len()}))
                 .collect();
-            say!("{}", json!(list));
+            println!("{}", json!(list));
             return ExitCode::SUCCESS;
         }
         for m in modules {
@@ -167,9 +159,9 @@ impl Printer<'_> {
             } else {
                 "a dependency"
             };
-            say!("{:<16} {:>4} declarations, {what}", m.key, m.items.len());
+            println!("{:<16} {:>4} declarations, {what}", m.key, m.items.len());
         }
-        say!("\n{USAGE}");
+        println!("\n{USAGE}");
         ExitCode::SUCCESS
     }
 
@@ -196,7 +188,7 @@ impl Printer<'_> {
             }
             _ if self.as_json => {
                 let list: Vec<Value> = found.iter().map(|f| self.json(f, true)).collect();
-                say!("{}", json!(list));
+                println!("{}", json!(list));
                 ExitCode::SUCCESS
             }
             [one] => {
@@ -209,7 +201,7 @@ impl Printer<'_> {
                     self.brief(f);
                 }
                 if several.len() > MOST {
-                    say!("… and {} more", several.len() - MOST);
+                    println!("… and {} more", several.len() - MOST);
                 }
                 ExitCode::SUCCESS
             }
@@ -226,10 +218,10 @@ impl Printer<'_> {
                     self.json(&Found { path, item }, false)
                 })
                 .collect();
-            say!("{}", json!(list));
+            println!("{}", json!(list));
             return ExitCode::SUCCESS;
         }
-        say!(
+        println!(
             "{}: {} declarations; `dz api {}::<name>` shows one whole, with its members.\n",
             m.key,
             m.items.len(),
@@ -238,7 +230,7 @@ impl Printer<'_> {
         for item in &m.items {
             let gist = gist(&item.docs);
             let gist = if gist.is_empty() { gist } else { format!("  // {gist}") };
-            say!("{}{gist}", one_line(&item.header));
+            println!("{}{gist}", one_line(&item.header));
         }
         left_out(&m.left_out);
         ExitCode::SUCCESS
@@ -246,26 +238,26 @@ impl Printer<'_> {
 
     fn whole(&self, f: &Found) {
         match self.place(f.item) {
-            Some((file, line)) => say!("{}   ({file}:{line})\n", f.path),
-            None => say!("{}\n", f.path),
+            Some((file, line)) => println!("{}   ({file}:{line})\n", f.path),
+            None => println!("{}\n", f.path),
         }
-        say!("{}", f.item.header);
+        println!("{}", f.item.header);
         if !f.item.docs.is_empty() {
-            say!("");
+            println!("");
             for line in f.item.docs.lines() {
-                say!("{}", format!("/// {line}").trim_end());
+                println!("{}", format!("/// {line}").trim_end());
             }
         }
         if !f.item.traits.is_empty() {
-            say!("\nimplements {}", f.item.traits.join(", "));
+            println!("\nimplements {}", f.item.traits.join(", "));
         }
         if !f.item.members.is_empty() {
-            say!("");
+            println!("");
             for c in &f.item.members {
-                say!("    {}", c.header);
+                println!("    {}", c.header);
                 let gist = gist(&c.docs);
                 if !gist.is_empty() {
-                    say!("        // {gist}");
+                    println!("        // {gist}");
                 }
             }
         }
@@ -273,10 +265,10 @@ impl Printer<'_> {
     }
 
     fn brief(&self, f: &Found) {
-        say!("{}\n    {}", f.path, one_line(&f.item.header));
+        println!("{}\n    {}", f.path, one_line(&f.item.header));
         let gist = gist(&f.item.docs);
         if !gist.is_empty() {
-            say!("    // {gist}");
+            println!("    // {gist}");
         }
     }
 
@@ -331,15 +323,15 @@ impl Printer<'_> {
         if self.as_json {
             let list: Vec<Value> =
                 found.iter().take(MOST).map(|(_, _, f)| self.json(f, false)).collect();
-            say!("{}", json!(list));
+            println!("{}", json!(list));
             return ExitCode::SUCCESS;
         }
         if found.is_empty() {
-            say!("nothing says any of those words; `dz doc search` reads the documents");
+            println!("nothing says any of those words; `dz doc search` reads the documents");
             return ExitCode::SUCCESS;
         }
         if most < words.len() {
-            say!(
+            println!(
                 "nothing says all {} of those words; these say {most}, then fewer:\n",
                 words.len()
             );
@@ -348,7 +340,7 @@ impl Printer<'_> {
             self.brief(f);
         }
         if found.len() > MOST {
-            say!("… and {} more; add a word", found.len() - MOST);
+            println!("… and {} more; add a word", found.len() - MOST);
         }
         ExitCode::SUCCESS
     }

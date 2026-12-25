@@ -46,6 +46,12 @@ pub fn resolve(cxx: &str) -> String {
             return tool.path().to_string_lossy().into_owned();
         }
     }
+    // The TCC shipped with `dz` answers to its name where the user has installed none.
+    if matches!(cxx, "tcc" | "tcc.exe") && crate::fresh::which(cxx).is_none() {
+        if let Some(tcc) = bundled_tcc() {
+            return tcc.to_string_lossy().into_owned();
+        }
+    }
     cxx.to_owned()
 }
 

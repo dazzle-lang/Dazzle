@@ -771,6 +771,8 @@ pub fn build(
         })
         .collect();
     let mut failed = false;
+    // Said once, and not of every file.
+    let mut cannot_run = false;
     // What TCC refused of a program whose libraries are DLLs, which another compiler may take.
     let mut refused = String::new();
     for h in handles {
@@ -809,7 +811,13 @@ pub fn build(
                 failed = true;
             }
             Err(e) => {
-                eprintln!("error: cannot run `{cc}`: {e}");
+                if !std::mem::replace(&mut cannot_run, true) {
+                    eprintln!(
+                        "error: cannot run `{cc}`: {e}\n  = help: it is the C compiler that \
+                         `--cc`, `DZ_CC` or `[build] cc` names: install it or put it on the \
+                         `PATH`, or name none and dz chooses one"
+                    );
+                }
                 done.discard();
                 failed = true;
             }

@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[macro_use]
+mod out;
+
 mod agent;
 mod api;
 mod bind;
@@ -1769,16 +1772,26 @@ fn cmd_parse(path: &str) -> ExitCode {
 /// expansion and printed by the formatter (spec §12.6). A name hygiene renamed prints with
 /// its `·N`, which is exactly how it differs from the caller's.
 fn cmd_expand(path: &str) -> ExitCode {
-    let file_path = match std::fs::canonicalize(path) {
+    let real = match std::fs::canonicalize(path) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("error: cannot read {path}: {e}");
             return ExitCode::FAILURE;
         }
     };
-    let Some(manifest) =
-        file_path.ancestors().skip(1).map(|d| d.join("dazzle.toml")).find(|m| m.is_file())
-    else {
+    if real.is_dir() {
+        eprintln!(
+            "error: {path} is a folder, and `dz expand` prints one file: name a `.dz` file in it"
+        );
+        return ExitCode::FAILURE;
+    }
+    // Not `real`, which Windows writes as `//?/C:/…`, as diagnostics then would.
+    let manifest = crate::fresh::absolute(Path::new(path))
+        .ancestors()
+        .skip(1)
+        .map(|d| d.join("dazzle.toml"))
+        .find(|m| m.is_file());
+    let Some(manifest) = manifest else {
         eprintln!("error: {path} is not inside a project: no dazzle.toml above it");
         return ExitCode::FAILURE;
     };
@@ -1786,13 +1799,13 @@ fn cmd_expand(path: &str) -> ExitCode {
         &manifest,
         &|_| None,
         dz_driver::Mode::Editor,
-        &dz_driver::BuildOptions::default(),
+        &dz_driver::BuildOptions { keep_expanded: true, ..Default::default() },
     );
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
     }
     let found = analysis.files.values().flatten().find(|pf| {
-        std::fs::canonicalize(analysis.map.get(pf.file).path()).is_ok_and(|p| p == file_path)
+        std::fs::canonicalize(analysis.map.get(pf.file).path()).is_ok_and(|p| p == real)
     });
     let Some(pf) = found else {
         eprintln!("error: {path} is not one of its project's sources");
@@ -1806,7 +1819,9 @@ fn cmd_expand(path: &str) -> ExitCode {
         .filter(|r| r.file == pf.file)
         .map(|r| r.name_span.start)
         .collect();
-    print!("{}", dz_fmt::format_expanded(file, &pf.ast, &lexed.comments, &synthetic));
+    // As the program writes it: a declaration inside a function stays there (T-1169).
+    let ast = analysis.expanded.get(&pf.file).unwrap_or(&pf.ast);
+    print!("{}", dz_fmt::format_expanded(file, ast, &lexed.comments, &synthetic));
     if analysis.diags.has_errors() {
         ExitCode::FAILURE
     } else {

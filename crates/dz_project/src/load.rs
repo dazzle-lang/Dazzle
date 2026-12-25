@@ -141,7 +141,17 @@ impl<'a> Loader<'a> {
                             .at(file, span, "this dependency's manifest does not exist")
                             .with_help("the path is relative to the manifest that declares it"),
                     ),
-                    None => self.diags.push(Diagnostic::error(codes::MANIFEST_MISSING, msg)),
+                    None => {
+                        let d = Diagnostic::error(codes::MANIFEST_MISSING, msg);
+                        self.diags.push(if e.kind() == std::io::ErrorKind::NotFound {
+                            d.with_help(
+                                "name the folder of a project; `dz new <name>` makes one, and `dz run \
+                                 file.dz` runs a file that is in none (spec §3.1)",
+                            )
+                        } else {
+                            d
+                        });
+                    }
                 }
                 return None;
             }

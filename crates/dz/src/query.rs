@@ -8,7 +8,6 @@
 //! against the checker before a file is written.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -42,12 +41,6 @@ const RENAME_USAGE: &str = "usage:
     one is renamed in from there.
 
     --path <dir>                   the project (default: here)";
-
-macro_rules! say {
-    ($($t:tt)*) => {{
-        let _ = writeln!(std::io::stdout(), $($t)*);
-    }};
-}
 
 struct Args {
     words: Vec<String>,
@@ -300,6 +293,16 @@ pub fn query(args: &[String]) -> ExitCode {
         ["outline", file] => outline(&loaded, file, args.json),
         ["references", asked] => references(&loaded, asked, args.json),
         [asked] if !matches!(*asked, "outline" | "references") => show(&loaded, asked, args.json),
+        ["outline"] => {
+            eprintln!("error: `dz query outline` needs a file: `dz query outline src/main.dz`");
+            return ExitCode::FAILURE;
+        }
+        ["references"] => {
+            eprintln!(
+                "error: `dz query references` needs a name or a place: `dz query references hit`"
+            );
+            return ExitCode::FAILURE;
+        }
         _ => {
             eprintln!("error: ask about one thing\n\n{QUERY_USAGE}");
             return ExitCode::FAILURE;
@@ -333,13 +336,13 @@ fn show(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String> {
             "line": defined.as_ref().map(|d| d.1),
             "column": defined.as_ref().map(|d| d.2),
         });
-        say!("{out}");
+        println!("{out}");
         return Ok(());
     }
     if let Some((file, line, column)) = defined {
-        say!("declared at {file}:{line}:{column}\n");
+        println!("declared at {file}:{line}:{column}\n");
     }
-    say!("{hover}");
+    println!("{hover}");
     Ok(())
 }
 
@@ -370,7 +373,7 @@ fn references(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String>
         })
         .collect();
     if as_json {
-        say!("{}", Value::Array(rows));
+        println!("{}", Value::Array(rows));
         return Ok(());
     }
     for r in &rows {
@@ -380,10 +383,10 @@ fn references(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String>
             _ => String::new(),
         };
         let (file, text) = (r["file"].as_str().unwrap_or(""), r["text"].as_str().unwrap_or(""));
-        say!("{file}:{}:{}{what}\n    {text}", r["line"], r["column"]);
+        println!("{file}:{}:{}{what}\n    {text}", r["line"], r["column"]);
     }
     let n = rows.len();
-    say!("{n} place{}", if n == 1 { "" } else { "s" });
+    println!("{n} place{}", if n == 1 { "" } else { "s" });
     Ok(())
 }
 
@@ -402,14 +405,14 @@ fn outline(loaded: &Loaded, file: &str, as_json: bool) -> Result<(), String> {
     let mut out = Vec::new();
     rows(source, 0, &ide::decls(source.text(), &parsed.ast), &mut out);
     if as_json {
-        say!("{}", Value::Array(out));
+        println!("{}", Value::Array(out));
         return Ok(());
     }
     for r in out {
         let depth = r["depth"].as_u64().unwrap_or(0) as usize;
         let signature = r["signature"].as_str().unwrap_or("");
         let line = r["line"].as_u64().unwrap_or(0);
-        say!("{line:>5}  {}{signature}", "    ".repeat(depth));
+        println!("{line:>5}  {}{signature}", "    ".repeat(depth));
     }
     Ok(())
 }
@@ -497,19 +500,19 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
     for (file, spans) in &by_file {
         for span in spans {
             let (path, line, column) = position(loaded, *file, span.start);
-            say!("{path}:{line}:{column}");
+            println!("{path}:{line}:{column}");
         }
     }
     let places: usize = by_file.values().map(Vec::len).sum();
     let s = if places == 1 { "" } else { "s" };
     let f = if by_file.len() == 1 { "" } else { "s" };
     if dry_run {
-        say!("would change {places} place{s} in {} file{f}", by_file.len());
+        println!("would change {places} place{s} in {} file{f}", by_file.len());
         return Ok(());
     }
     for (path, text) in &texts {
         std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     }
-    say!("changed {places} place{s} in {} file{f}", by_file.len());
+    println!("changed {places} place{s} in {} file{f}", by_file.len());
     Ok(())
 }

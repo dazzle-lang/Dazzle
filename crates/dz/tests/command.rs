@@ -247,3 +247,74 @@ fn an_older_library_that_does_not_build_says_so() {
     assert!(said.contains("warning[") && !said.contains("DZ0012"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `dz hir | head` ended in a panic: whoever reads may stop, and `dz` then stops quietly
+/// (T-1169).
+#[test]
+fn a_reader_that_stops_is_no_error() {
+    let dir = two_projects("pipe");
+    let main = "a/src/main.dz";
+    for args in [
+        &["hir", "a"][..],
+        &["parse", main],
+        &["lex", main],
+        &["expand", main],
+        &["fmt", "--stdout", main],
+        &["query", "outline", main, "--path", "a"],
+        &["api", "std"],
+        &["explain", "DZ0401"],
+        &["--help"],
+        &["--version"],
+    ] {
+        let mut ran = Command::new(env!("CARGO_BIN_EXE_dz"))
+            .args(args)
+            .current_dir(&dir)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(ran.stdout.take());
+        let out = ran.wait_with_output().unwrap();
+        let said = errors(&out);
+        assert!(!said.contains("panicked") && !said.contains("cannot write"), "{args:?}: {said}");
+        assert_ne!(out.status.code(), Some(101), "{args:?}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `dz expand` prints one file, and a declaration inside a function where it was written: it was
+/// printed under the name it is given at module level, which no program can write (T-1169).
+#[test]
+fn expand_prints_a_file_that_parses() {
+    let dir = two_projects("expand");
+    let text = "fn main() {\n    struct Pick {\n        pub n: i32\n    }\n\n    fn twice(n: i32) -> i32 {\n        \
+                return n * 2\n    }\n\n    let p = Pick{ n: twice(2) }\n    println!(\"{}\", p.n)\n}\n";
+    std::fs::write(dir.join("a/src/main.dz"), text).unwrap();
+    let out = dz(&["expand", "a/src/main.dz"], &dir);
+    let printed = String::from_utf8(out.stdout.clone()).unwrap();
+    assert!(out.status.success(), "{}", errors(&out));
+    assert!(printed.contains("    struct Pick {") && !printed.contains("::Pick"), "{printed}");
+    std::fs::write(dir.join("b/src/main.dz"), &printed).unwrap();
+    let parsed = dz(&["parse", "b/src/main.dz"], &dir);
+    assert!(parsed.status.success(), "{printed}\n{}", errors(&parsed));
+
+    let said = errors(&dz(&["expand", "a"], &dir));
+    assert!(said.contains("is a folder"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each says what is missing (T-1169).
+#[test]
+fn a_command_with_nothing_to_work_on_says_what_it_wants() {
+    let dir = two_projects("nothing");
+    let said = errors(&dz(&["query", "outline"], &dir.join("a")));
+    assert!(said.contains(".dz"), "{said}");
+    let said = errors(&dz(&["run"], &dir));
+    assert!(said.contains("dz new") && said.contains("dz run file.dz"), "{said}");
+    let out = dz(&["build", "a", "--cc", "no-such-compiler"], &dir);
+    let said = errors(&out);
+    assert!(!out.status.success());
+    assert_eq!(said.matches("cannot run").count(), 1, "{said}");
+    assert!(said.contains("--cc"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

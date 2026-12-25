@@ -5119,3 +5119,9 @@ The server keeps a project to a manifest, and a file is its nearest one's. That 
 it. A server with one project for the whole workspace was weighed: a workspace may hold programs that have nothing to do with each other, with
 different flags and targets. So the projects stay apart, each knows the manifests of the modules in it, and a question about a name goes to
 each that has the file.
+
+## A reader that stops, and a compiler named (T-1169; 2026-12-25)
+
+`println!` panics when its pipe is closed, and four commands had a macro of their own against it. The whole crate has one now, in the four names
+everyone writes, so a command added later cannot forget it. `dz expand` printed the tree resolution reads, where a declaration inside a function
+has been moved to the module (D-0172); the driver keeps the tree before that move when it is asked to.
