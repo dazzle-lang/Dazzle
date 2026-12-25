@@ -187,12 +187,13 @@ impl Lower<'_, '_> {
         }
         let body = self.body;
         self.stmts(&body.stmts)?;
-        if self.live {
-            if self.abi.ret == Pass::Nothing {
-                self.b.ins().return_(&[]);
-            } else {
-                self.b.ins().trap(NEVER);
-            }
+        // Also where nothing reaches the end: what follows an `if` whose branches both return is
+        // jumped to from what is dead in them, and a block with no instruction is not in the
+        // function, which Cranelift's verifier refuses (T-1240).
+        if self.live && self.abi.ret == Pass::Nothing {
+            self.b.ins().return_(&[]);
+        } else {
+            self.b.ins().trap(NEVER);
         }
         Ok(())
     }

@@ -105,6 +105,8 @@ fn every_program_runs_or_is_refused() {
             .args(["run", "--backend", "cranelift"])
             .arg(&to)
             .env_remove("DZ_REGIONS")
+            // A release build of `dz` leaves Cranelift's verifier out (T-1240).
+            .env("DZ_CLIF_FLAGS", "enable_verifier=true")
             .output()
             .unwrap();
         let _ = std::fs::remove_dir_all(&to);

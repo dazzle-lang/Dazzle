@@ -30,3 +30,9 @@ one description serves them all.
 **Mistakes the corpus found**: parameters kept in the frame shared their room with temporaries from the second
 statement on, as the parameters belonged to no block; and `round` is not in the `msvcrt.dll` TCC links,
 where its header has it inline, so `<math.h>` goes through the shim.
+
+## The verifier runs in every test (T-1240; 2026-12-25)
+
+A debug `dz` refused twelve programs a release one built. Cranelift's verifier was on under `debug_assertions` alone, and it was
+right: the block after an `if` that returns from both branches, at the end of a function, was jumped to by dead code and never had
+an instruction. Cranelift drops dead blocks after verifying, so no machine code was wrong. The test now asks for the verifier.
