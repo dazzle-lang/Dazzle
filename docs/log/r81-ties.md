@@ -2916,3 +2916,12 @@ were tried in every such pair and are held right.
 A `.clone()` is a mark on an expression and no call, which is what lets a copy be made in place. Each check of a call has to be asked of
 the mark too, and D-0185's was not: a `clone` that clears the list it is copied from read freed memory. Code that runs with no
 call written is `implicit.rs`'s list, and what it frees was counted there; what it was given was not.
+
+## No birthplace is not every birthplace (T-1267; 2026-12-25)
+
+`Births` says where a handle may have been made, and a set that is empty by mistake says it was made nowhere, so nothing it writes is seen.
+Two mistakes made such sets: a method's arguments were counted from `self`, and a call of a type's own function was not followed. A function
+goes into `precise` when every call of it is by name, which is a promise that `called` knows every such call: a new kind of `Callee` has to be added there.
+It went too far in a copy of a view parameter as well, `let x = w`: `x` is of `w` whole, and an element of what `x.items` refers to came out as one of
+`w` itself, which no longer said that it was the caller's. A kill of it went unsaid; the `tests/errors` corpus found that. The rest of the path is
+followed in `w` now, `w.items` for `x.items`, which also refuses `x.items[0] = …`, let by until then.

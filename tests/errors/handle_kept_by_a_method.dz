@@ -1,0 +1,104 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0424
+// An `Rc` given to a constructor, a method or a function of a type may be the one its value keeps (§14.5, T-1267): what is
+// written through the value it keeps ends the views taken through the one given.
+
+struct Log {
+    lines: Rc<List<String>> = Rc<List<String>>(List<String>())
+
+    pub Log() {}
+
+    pub Log(lines: &Rc<List<String>>) {
+        self.lines = lines.clone()
+    }
+
+    pub fn keep(&mut self, lines: &Rc<List<String>>) {
+        self.lines = lines.clone()
+    }
+
+    pub fn take(&mut self, _: i32, lines: Rc<List<String>>) sends lines to self {
+        self.lines = lines
+    }
+
+    pub fn of(lines: &Rc<List<String>>) -> Log {
+        let mut made = Log()
+        made.lines = lines.clone()
+        return made
+    }
+
+    pub fn clear(&mut self) {
+        if let &mut xs = lines {
+            xs.clear()
+        }
+    }
+}
+
+fn first(lines: &Rc<List<String>>) {
+    let mut log = Log(lines)
+    if let &xs = lines {
+        let s = xs[0].as_str()
+        log.clear()
+        println!("{}", s)   // error: cleared
+    }
+}
+
+fn kept(lines: &Rc<List<String>>) {
+    let mut log = Log()
+    log.keep(lines)
+    if let &xs = lines {
+        let s = xs[0].as_str()
+        log.clear()
+        println!("{}", s)   // error: cleared
+    }
+}
+
+fn taken(lines: &Rc<List<String>>) {
+    let mut log = Log()
+    log.take(1, lines.clone())
+    if let &xs = lines {
+        let s = xs[0].as_str()
+        log.clear()
+        println!("{}", s)   // error: cleared
+    }
+}
+
+fn made(lines: &Rc<List<String>>) {
+    let mut log = Log::of(lines)
+    if let &xs = lines {
+        let s = xs[0].as_str()
+        log.clear()
+        println!("{}", s)   // error: cleared
+    }
+}
+
+fn side_by_side(lines: &mut Rc<List<String>>) {
+    let mut log = Log(lines)
+    if let &mut xs = lines {
+        parallel {
+            xs.push(String("a"))
+            log.clear()     // error: the same list
+        }
+    }
+}
+
+/// One that keeps a list of its own ends nothing.
+fn apart(lines: &Rc<List<String>>) {
+    let mut log = Log()
+    log.clear()
+    if let &xs = lines {
+        let s = xs[0].as_str()
+        println!("{}", s)
+    }
+}
+
+fn main() {
+    let mut lines = Rc<List<String>>(List<String>())
+    if let &mut xs = lines {
+        xs.push(String("one"))
+    }
+    first(&lines)
+    kept(&lines)
+    taken(&lines)
+    made(&lines)
+    side_by_side(&mut lines)
+    apart(&lines)
+}
