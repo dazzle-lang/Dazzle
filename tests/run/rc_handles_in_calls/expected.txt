@@ -9,3 +9,5 @@ an actor with a name on the heap logged
 an actor with a name on the heap logged
 1
 1 a new label that is on the heap
+2 one
+3 copied one

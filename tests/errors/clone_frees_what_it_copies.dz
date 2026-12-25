@@ -1,0 +1,43 @@
+// expect: DZ0420, DZ0420, DZ0420
+//
+// A `clone` may not free, through an `Rc` it reaches, what is being copied (spec §14.5, D-0185,
+// T-1262): it goes on over memory that is gone, as a method does whose receiver it frees. A copy is
+// no call by name, and only what else was viewed was asked after.
+
+struct Node {
+    pub list: Rc<List<Node>> = null
+    pub text: String
+}
+
+impl Clone for Node {
+    fn clone(&mut self, other: &Self) {
+        let mut h = other.list.clone()
+        if let &mut l = h {
+            l.clear()
+        }
+        text = other.text.clone()
+    }
+}
+
+fn count(xs: List<Node>) -> usize {
+    return xs.len()
+}
+
+fn full() -> Rc<List<Node>> {
+    let mut h = Rc<List<Node>>(List<Node>())
+    let k = h.clone()
+    if let &mut xs = h {
+        xs.push(Node{ list: k, text: String("a text that is long enough for the heap") })
+    }
+    return h
+}
+
+fn main() {
+    let h = full()
+    if let &xs = h {
+        let all = xs.clone()
+        let first = xs[0].clone()
+        println!("{} {}", all.len(), first.text)
+        println!("{}", count(xs.clone()))
+    }
+}

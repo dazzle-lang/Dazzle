@@ -178,6 +178,37 @@ impl Analysis<'_> {
         }
     }
 
+    /// The copy `copy` runs a `clone` that writes `w`: where that frees what is being copied, the
+    /// `clone` goes on over memory that is gone, as a method does whose receiver it frees
+    /// ([`Self::freed_through_an_rc`]). `from` is the value copied (T-1262).
+    pub(super) fn copy_frees_its_source(
+        &mut self,
+        w: &crate::rc_writes::Writes,
+        from: &Value,
+        copy: ExprId,
+    ) {
+        if w.is_empty() {
+            return;
+        }
+        let at = if from.places.is_empty() { &from.views } else { &from.places };
+        let freed = self.places_freed(w);
+        let meets = |f: &&Place| {
+            at.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f))
+        };
+        let Some(killed) = freed.iter().find(meets) else { return };
+        let span = self.body.expr(copy).span;
+        if self.reported.insert(span) {
+            self.result.aliased_kills.push(AliasedKill {
+                span,
+                killed: killed.clone(),
+                through: String::new(),
+                other: "self".into(),
+                other_span: None,
+                by_handle: true,
+            });
+        }
+    }
+
     /// Where the locals not yet bound begin, for a `parallel for _ in …`, which names none of its
     /// own to tell what is from outside it (T-0943): locals are numbered as they are written.
     pub(super) fn next_local(&self) -> usize {

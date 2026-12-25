@@ -76,7 +76,11 @@ impl Analysis<'_> {
             if !self.shared.is_empty() || !self.passes.is_empty() || self.c_may_write() {
                 let w = self.assumed.writes.as_ref();
                 let w = w.map(|w| w.expr_of(self.table, self.res, self.body, id));
-                self.writes_end(w.unwrap_or_default(), self.body.expr(id).span, &mut value);
+                let w = w.unwrap_or_default();
+                if self.body.is_clone(id) {
+                    self.copy_frees_its_source(&w, &value, id);
+                }
+                self.writes_end(w, self.body.expr(id).span, &mut value);
             }
             if let Some(tys) = self.drops.as_ref().and_then(|d| d.after.get(&id)).cloned() {
                 self.dropped(&tys, self.body.expr(id).span, &mut value);

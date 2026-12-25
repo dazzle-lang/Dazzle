@@ -305,6 +305,43 @@ fn visited() {
     }
 }
 
+struct Log {
+    pub lines: List<String>
+}
+
+struct Item {
+    pub log:  Rc<Log> = null
+    pub text: String
+}
+
+impl Clone for Item {
+    fn clone(&mut self, other: &Self) {
+        text = other.text.clone()
+        log = other.log.clone()
+        if let &mut l = log {
+            l.lines.push(format!("copied {}", text))
+        }
+    }
+}
+
+// A `clone` that writes through an `Rc`, though not what is being copied (T-1262).
+fn copied() {
+    let log = Rc<Log>(Log{})
+    let mut items = Rc<List<Item>>(List<Item>())
+    if let &mut xs = items {
+        xs.push(Item{ log: log.clone(), text: String("one") })
+        xs.push(Item{ log: log.clone(), text: String("two") })
+    }
+    if let &xs = items {
+        let all = xs.clone()
+        let one = xs[0].clone()
+        println!("{} {}", all.len(), one.text)
+    }
+    if let &l = log {
+        println!("{} {}", l.lines.len(), l.lines[2])
+    }
+}
+
 fn main() {
     another_field()
     plain_field()
@@ -320,4 +357,5 @@ fn main() {
     added_by_function()
     with_parent()
     visited()
+    copied()
 }

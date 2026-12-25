@@ -646,6 +646,13 @@ tests/run/rc_handles_in_calls
   src/main.dz:242:46 List<Actor>  heap: passed to `Rc<Scene>`
   src/main.dz:242:68 List<String>  heap: passed to `Rc<Scene>`
   src/main.dz:245:36 String  heap: passed to `s.actors.push`
+  src/main.dz:322:26 String  heap: passed to `l.lines.push`
+  src/main.dz:329:15 Rc<Log>  heap: a `Weak` can outlive the scope
+  src/main.dz:329:23 Log{…}  heap: passed to `Rc<Log>`
+  src/main.dz:330:21 Rc<List<Item>>  heap: a `Weak` can outlive the scope
+  src/main.dz:330:36 List<Item>  heap: passed to `Rc<List<Item>>`
+  src/main.dz:332:47 String  heap: passed to `xs.push`
+  src/main.dz:333:47 String  heap: passed to `xs.push`
 tests/run/rc_writes_by_implicit_code
   src/main.dz:23:18 String  heap: assigned to `v.name`, which is not a local of this body nor a field of one
   src/main.dz:122:13 Rc<Node>  heap: a `Weak` can outlive the scope

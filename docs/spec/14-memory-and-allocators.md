@@ -892,7 +892,8 @@ fn main() {
 }
 ```
 
-The same goes for a method that clears the list its own `self` is in. Copy what is read
+The same goes for a method that clears the list its own `self` is in, and for a `clone` that clears
+the one its original is in. Copy what is read
 afterwards first, `let name = self.name.clone()`. A function that frees another part of the
 value is accepted, and views of the rest stay. (D-0185)
 

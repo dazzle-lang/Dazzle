@@ -2911,3 +2911,8 @@ The audit of references and views began with the order things run in. A call hol
 `v.get(more(&mut l))` was refused; the built-in index read `v`, ran the index, and never looked at `v` again. It is as old as the ties
 check. No random program found it, since theirs write an index as a number, a local or a sum. Calls, operators, assignments and literals
 were tried in every such pair and are held right.
+## A copy is asked what a receiver is (T-1262; 2026-12-25)
+
+A `.clone()` is a mark on an expression and no call, which is what lets a copy be made in place. Each check of a call has to be asked of
+the mark too, and D-0185's was not: a `clone` that clears the list it is copied from read freed memory. Code that runs with no
+call written is `implicit.rs`'s list, and what it frees was counted there; what it was given was not.
