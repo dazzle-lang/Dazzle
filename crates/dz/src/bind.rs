@@ -185,6 +185,7 @@ pub fn bind(args: &[String]) -> ExitCode {
             .skipped
             .iter()
             .filter(|s| s.scope.is_empty() && s.split().0.is_none() && s.reason.contains("va_list"))
+            .filter(|s| !s.reason.starts_with(dz_project::cppimport::TYPEDEF))
             .map(|s| s.name.clone())
             .collect(),
         skipped: foreign.header.skipped.iter().map(|s| s.name.as_str()).collect(),

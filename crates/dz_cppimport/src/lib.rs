@@ -834,6 +834,12 @@ pub struct Skipped {
     pub help: Option<String>,
 }
 
+/// How the reason of a typedef that is left out begins.
+pub const TYPEDEF: &str = "it names ";
+
+/// The reason of a macro that takes arguments.
+pub const MACRO_CALL: &str = "it is a macro that takes arguments, text C puts in place of a call";
+
 impl Skipped {
     /// The class it is a member of, and its own name: `(Some("Buffer"), "live")` for
     /// `Buffer::live` or `Buffer.live`, `(None, "greet")` for a free one.

@@ -706,6 +706,16 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             }
         }
         unpackable(&mut w);
+        // What is imported after all is not left out: `#define poll(x) poll(x, 0)` beside the
+        // function, or a macro defined again. And one written twice is left out once.
+        let have: HashSet<(&[String], &str)> =
+            w.decls.iter().map(|d| (&d.scope[..], d.name.as_str())).collect();
+        let mut told = HashSet::new();
+        w.skipped.retain(|s| {
+            !(s.reason == MACRO_CALL || s.reason.starts_with(TYPEDEF))
+                || !have.contains(&(&s.scope[..], s.name.as_str()))
+                    && told.insert((s.scope.clone(), s.name.clone()))
+        });
         let header = Header {
             requested: req.headers.to_vec(),
             paths,
@@ -2516,6 +2526,14 @@ fn refused(ty: &CType, place: Place) -> Option<String> {
     };
     let param = matches!(place, Place::Param(_));
     match ty {
+        // Its spelling is where it is written, a path of this machine's.
+        CType::Unsupported(what) if what.contains("(unnamed") || what.contains("(anonymous") => {
+            let kind = if what.contains("enum") { "an `enum`" } else { "a type" };
+            Some(format!("{at} {kind} with no name"))
+        }
+        CType::Unsupported(what) if what.ends_with("[]") => {
+            Some(format!("{at} `{what}`, an array whose length C does not say"))
+        }
         CType::Unsupported(what) => Some(format!("{at} `{what}`")),
         CType::Std(what) => Some(format!("{at} a `{what}`, which Dazzle does not import (D-0147)")),
         CType::StrView if !param => {

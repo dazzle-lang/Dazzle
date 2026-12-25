@@ -1627,3 +1627,38 @@ typedef struct Point { int x; } Dot;
     let Some(h) = import_text("t1134_cpp", "names.hpp", cpp) else { return };
     assert_eq!(number(&h, "n::Index"), int(16, false));
 }
+
+#[test]
+fn a_name_that_is_left_out_says_why() {
+    // T-1186, spec §15.2: a typedef of what has no name here, and a macro with parameters.
+    let Some(h) = import_text(
+        "left_out_says_why",
+        "left.h",
+        "#pragma once\n#include <stddef.h>\n\
+         typedef wchar_t wide;\ntypedef int *IntP;\ntypedef float vec3[3];\n\
+         typedef void (*VarCb)(const char *, ...);\ntypedef int whole;\n\
+         #define SQ(x) ((x) * (x))\n#define twice(x) twice(x)\nint (twice)(int a);\n\
+         #define AGAIN(x) x\n#undef AGAIN\n#define AGAIN 4\n\
+         struct U { int n; enum { UA, UB } state; int data[]; };\n",
+    ) else {
+        return;
+    };
+    let why = |name: &str| {
+        let s = h.skipped.iter().find(|s| s.name == name);
+        s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
+            .reason
+            .clone()
+    };
+    assert!(why("wide").contains("`wchar_t`"), "{}", why("wide"));
+    assert!(why("IntP").contains("`int *`"), "{}", why("IntP"));
+    assert!(why("vec3").contains("`float[3]`") || why("vec3").contains("`float [3]`"));
+    assert!(why("VarCb").contains("no type for"));
+    assert!(why("SQ").contains("macro that takes arguments"));
+    assert_eq!(why("U.state"), "its type is an `enum` with no name");
+    assert!(why("U.data").contains("length"));
+    // Imported after all, so not left out.
+    for name in ["twice", "AGAIN", "whole"] {
+        assert!(h.decls.iter().any(|d| d.name == name), "{name}");
+        assert!(h.skipped.iter().all(|s| s.name != name), "{:#?}", h.skipped);
+    }
+}

@@ -415,14 +415,18 @@ the name does not exist, and `dz api` lists it after what was imported.
 | a `struct` the header only declares | a **handle**, used behind `^T` and `^mut T` and never by value (D-0040): nothing outside the library knows its size, so a local, field or parameter of it is `DZ0704` |
 | `typedef` of a struct or enum | a second name for the same type |
 | `typedef` of a number, `typedef ptrdiff_t GLsizeiptr` | a name for the type it is on the target, `gl::GLsizeiptr`: `isize` here, and `i32` or `i64` for a `long`, so `n as gl::GLsizeiptr` is right on each. The same type and no new one, as C's is, so an `impl` for it is one for the number. Its name answers what the number's does, `gl::GLint::MAX`. Where a `struct`, `union` or `enum` has the same tag, the name is that type's (D-0239) |
+| `typedef` of anything else, a pointer, an array, `void` | no name: what uses it has the type itself, `^mut i32` for `typedef int *IntP`. A program that writes the name is told what it stands for |
+| `wchar_t` | left out, with what takes, returns or holds one: it is 16 bits on Windows and 32 elsewhere, and in C++ a type of its own. A header only C reads has it as the integer it is there |
 | `typedef` of a function pointer, `typedef int (*AddProc)(int, int)` | a name for its type, `c::AddProc`, which is `(unsafe fn(i32, i32) -> i32)?` as any C function pointer is (D-0160). A variadic one has no `fn` type and is left out |
 | a function pointer, `void (*)(const RGFW_event *)` | `(unsafe fn(^RGFW_event))?`: see "Function pointers" below |
 | a field whose struct has no name, `struct { ma_format format; … } playback;` | an ordinary field, `config.playback.format = …`. Its struct is imported as `ma_device_config_playback`, the owner's name and the field's, and one nested inside it takes the same rule one level down. An anonymous `struct { … };` with no field name is different: its members belong to the enclosing struct |
 | C `union` | a type whose members are the same memory: see "Unions" below |
 | an array member, `float m[16]` | `[16]f32`: indexed, iterated, `.len`, `.ptr`, bounds-checked, and copied, assigned, compared and lent as a slice whole, as any `[16]f32` is (D-0230). Not whole in a packed struct, or inside a member of one, where it may start at any byte (`DZ0707`) |
 | an array parameter, `float col[3]` | `&mut [3]f32`, and `&[3]f32` for `const float col[3]`. C passes a pointer to the first element; Dazzle passes the whole array by reference, so its length is checked at the call. One with no length, `float v[]`, is a pointer |
+| a flexible array member, `int data[];` | left out: its length is C's to know. It takes no room in the struct, and is reached through a function of C's |
 | a bit-field, `unsigned on : 1` | an ordinary member to read and assign. It has no address, so `&` on one is refused (`DZ0706`). A constant assigned to one, or given for it in a literal, must fit its width and signedness, as any constant must fit its type (`DZ0502`): `int s : 3` holds -4 to 3. A value known only as the program runs is truncated to the width, as C does |
 | `enum` | `enum`, and each enumerator is also an untyped integer constant at the header's scope (D-0038), which is all an `enum` with no name gives: see "Enums" below |
+| a member of an enum with no name, `enum { ON, OFF } state;` | left out, as there is no type to give it. The enumerators are constants, and the member keeps its place |
 | `enum class` | `enum`, its enumerators reached only through it |
 | a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: see "C++'s standard library" below |
 
@@ -448,7 +452,7 @@ the name does not exist, and `dz api` lists it after what was imported.
 | `virtual` method | callable normally, through the class's own vtable |
 | template, of a class or a function | not imported unless an instance is named (§15.4) |
 | macro `#define X 1` | a constant, emitted by its own name. An integer is untyped, so it behaves as a literal of its value does (§2.5) and one that does not fit its type is `DZ0502`: `#define MASK 0xFFFFFFFF` needs a type wider than `i32`; a float is `f32` when written with `f` and untyped otherwise (D-0038). A macro whose value is another expression clang can type keeps that type: raylib's `RAYWHITE` is a `Color` |
-| function-like macro | not imported |
+| function-like macro | not imported, since it is text and no function: a program that names one is told so |
 | a `const` or `constexpr` variable of a number, `bool` or enum type, at a namespace's or the file's scope | a constant of the type it is declared with, as a Dazzle `const` is (§7.7), with the value the header gives it: `shapes::LIMIT` is an `i32`, `shapes::RATIO` an `f64`. One whose value the header does not give, or that is a pointer or a string, is left out with the reason |
 | a global variable, `extern int counter;` | a `static` of its type (§7.7): `shapes::counter += 1`. The library owns it, so Dazzle neither builds nor drops it, and its value is what C or C++ gave it. A function touching one is `#[main_thread]`, unless it touches it inside `unsafe` (§22.5). One whose type does not cross, a reference or a C++ standard library type, is left out with the reason. One a header keeps to itself, `static int n;`, is not mentioned |
 

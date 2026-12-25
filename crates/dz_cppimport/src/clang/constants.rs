@@ -190,17 +190,21 @@ impl Walker {
 
     /// A typedef naming a struct or enum under a second name becomes an alias, and one naming a
     /// function pointer or a number a name for that type. One naming anything else needs no
-    /// symbol: every use of it is mapped through to the type itself.
+    /// symbol: every use of it is mapped through to the type itself. Its name is kept with why
+    /// it is not one a program can write (T-1186).
     pub(super) unsafe fn typedef(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let under = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(c));
         // `typedef void (*GLADloadfunc)(const char*)`: the `fn` type it names (T-0094), its
         // parameters as written, so one taking a `va_list` is left out (T-0709).
         if under.kind == CXType_Pointer {
-            if let ty @ CType::Fn { .. } = self.map_type(clang_getTypedefDeclUnderlyingType(c)) {
-                if self.claim(&name) {
-                    self.push_at(c, name, loc, DeclKind::TypeName { ty });
+            match self.map_type(clang_getTypedefDeclUnderlyingType(c)) {
+                ty @ CType::Fn { .. } => {
+                    if self.claim(&name) {
+                        self.push_at(c, name, loc, DeclKind::TypeName { ty });
+                    }
                 }
+                ty => self.nameless(name, loc, c, &ty),
             }
             return;
         }
@@ -218,6 +222,7 @@ impl Walker {
             clang_getCursorKind(decl),
             CXCursor_StructDecl | CXCursor_EnumDecl | CXCursor_ClassDecl | CXCursor_UnionDecl
         ) {
+            self.nameless(name, loc, c, &own);
             return;
         }
         let Some(target) = self.cpp_path(decl) else { return };
@@ -227,11 +232,30 @@ impl Walker {
         self.push_at(c, name, loc, DeclKind::Alias { target });
     }
 
+    /// A typedef, `name`, of what a name is not imported for: a type Dazzle has none of, or one
+    /// with a spelling of its own, a pointer or an array.
+    unsafe fn nameless(&mut self, name: String, loc: Loc, c: CXCursor, ty: &CType) {
+        let written = spelling(clang_getTypedefDeclUnderlyingType(c));
+        let (why, help) = match ty {
+            CType::Unsupported(_) => ("which Dazzle has no type for", None),
+            CType::Std(_) => ("which Dazzle does not import (D-0147)", None),
+            _ => (
+                "and only a struct, a union, an enum, a number and a function pointer have a name \
+                 of the header's here",
+                Some("write the type itself: a pointer is `^mut T` or `^T`, an array `[n]T` (spec §15.2)"),
+            ),
+        };
+        let reason = format!("{TYPEDEF}`{written}`, {why}");
+        self.skip_with(name, loc, reason, help.map(str::to_owned));
+    }
+
     pub(super) unsafe fn macro_def(&mut self, tu: CXTranslationUnit, c: CXCursor, loc: Loc) {
-        if clang_Cursor_isMacroFunctionLike(c) != 0 {
-            return;
-        }
         let name = string(clang_getCursorSpelling(c));
+        if clang_Cursor_isMacroFunctionLike(c) != 0 {
+            let help = "write what it does as a function of your own, or call a C function that \
+                        uses it, in a file the recipe's `sources` build (spec §15.6)";
+            return self.skip_with(name, loc, MACRO_CALL.to_owned(), Some(help.to_owned()));
+        }
         let tokens = tokens(tu, clang_getCursorExtent(c));
         // The first token is the macro's own name; an empty body is an include guard.
         let body: Vec<&str> = tokens.iter().skip(1).map(String::as_str).collect();
