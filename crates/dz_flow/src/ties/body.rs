@@ -1839,7 +1839,9 @@ pub(super) fn moves_memory(ty: &Ty, table: &TypeTable) -> bool {
             Ty::Named { sym, args } => match table.get(*sym) {
                 Some(ItemSig::Struct(_)) if table.tag_guards(*sym) => true,
                 Some(ItemSig::Struct(s)) => {
+                    // What a C++ object owns, no field of it shows (T-1147).
                     s.drop.is_some()
+                        || s.cpp_owned
                         || table.base_has_drop(*sym)
                         || s.fields.iter().zip(table.field_types(*sym, args, &s.fields)).any(
                             |(f, t)| {

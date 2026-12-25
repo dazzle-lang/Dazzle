@@ -1,0 +1,176 @@
+// Spec §6.7, §15.2, T-1147: a C++ object owns memory its fields do not show, and a method's reference may be
+// into it, so assigning over the object ends the reference, as a call that changes it does. The object is kept where
+// C++ made it, so a reference to a field of its own ends too, wherever the object is.
+// expect: DZ0415, DZ0415, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Held {
+    pub t: c::Node
+
+    pub fn again(&mut self) kills self.t {
+        t = c::Node()
+    }
+}
+
+view struct Kept {
+    pub q: &mut i32
+}
+
+view struct Refers {
+    pub t: &mut c::Node
+}
+
+fn put(t: &mut c::Node) kills t {
+    t = c::Node()
+}
+
+fn changes(t: &mut c::Node) {
+    t.grow()
+}
+
+fn unsaid(t: &mut c::Node) {
+    t = c::Node()
+}
+
+fn an_int_in_its_vector() {
+    let mut t = c::Node()
+    let q = t.at()
+    t = c::Node()
+    println!("{}", q)
+}
+
+fn another_object_and_its_own() {
+    let mut t = c::Node()
+    let q = t.child().child()
+    t = c::Node()
+    println!("{}", q.n)
+}
+
+fn by_a_function() {
+    let mut t = c::Node()
+    let q = t.at()
+    put(&mut t)
+    println!("{}", q)
+}
+
+fn an_element() {
+    let mut ts = [c::Node(), c::Node()]
+    let q = ts[0].at()
+    ts[0] = c::Node()
+    println!("{}", q)
+}
+
+fn a_list_s() {
+    let mut ts = List<c::Node>()
+    ts.push(c::Node())
+    let q = ts[0].at()
+    ts[0] = c::Node()
+    println!("{}", q)
+}
+
+fn a_field() {
+    let mut h = Held{ t: c::Node() }
+    let q = h.t.at()
+    h.t = c::Node()
+    println!("{}", q)
+}
+
+fn a_field_by_a_method() {
+    let mut h = Held{ t: c::Node() }
+    let q = h.t.at()
+    h.again()
+    println!("{}", q)
+}
+
+fn what_it_is_in() {
+    let mut h = Held{ t: c::Node() }
+    let q = h.t.at()
+    h = Held{ t: c::Node() }
+    println!("{}", q)
+}
+
+fn a_tuple_s_part() {
+    let mut t = (c::Node(), 1)
+    let q = t.0.at()
+    t.0 = c::Node()
+    println!("{}", q)
+}
+
+fn in_a_box() {
+    let mut b = Box<c::Node>(c::Node())
+    if let &mut t = b {
+        let q = t.child()
+        t = c::Node()
+        println!("{}", q.n)
+    }
+}
+
+fn in_a_later_pass() {
+    let mut t = c::Node()
+    let q = t.at()
+    for i in 0..2 {
+        println!("{} {}", i, q)
+        t = c::Node()
+    }
+}
+
+fn kept_in_a_struct() {
+    let mut t = c::Node()
+    let k = Kept{ q: t.at() }
+    t = c::Node()
+    println!("{}", k.q)
+}
+
+fn its_own_field() {
+    let mut t = c::Node()
+    let n = &t.n
+    t = c::Node()
+    println!("{}", n)
+}
+
+fn a_field_of_what_it_is_in() {
+    let mut h = Held{ t: c::Node() }
+    let n = &h.t.n
+    h = Held{ t: c::Node() }
+    println!("{}", n)
+}
+
+fn its_own_field_in_a_list() {
+    let mut ts = List<c::Node>()
+    ts.push(c::Node())
+    let n = &ts[0].n
+    ts[0] = c::Node()
+    println!("{}", n)
+}
+
+fn its_own_field_in_an_optional() {
+    let mut t: c::Node? = c::Node()
+    if let &o = t {
+        let n = &o.n
+        t = c::Node()
+        println!("{}", n)
+    }
+}
+
+fn its_own_field_by_a_function() {
+    let mut t = c::Node()
+    let n = &t.n
+    put(&mut t)
+    println!("{}", n)
+}
+
+fn through_a_reference_in_a_struct() {
+    let mut t = c::Node()
+    let r = Refers{ t: &mut t }
+    let q = r.t.at()
+    r.t = c::Node()
+    println!("{}", q)
+}
+
+fn replaced() {
+    let mut t = c::Node()
+    let q = t.at()
+    let old = replace(&mut t, c::Node())
+    println!("{} {}", q, old.n)
+}
+
+fn main() {}

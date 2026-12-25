@@ -157,6 +157,10 @@ impl Analysis<'_> {
         }
         let killed = BodyKill { place, span, kind };
         let reach = killed.kind.reach();
+        // A method of the object leaves it where it is, and so what is in it.
+        let replaced = matches!(kind, KillKind::Assign | KillKind::Call) && !self.foreign;
+        let objects = replaced && !self.table.foreign_objects.is_empty();
+        let (body, table) = (self.body, self.table);
         let statics = self.statics_a_parameter_may_be(&killed.place);
         // What is written through a reference is owned by what it refers to, which cannot own
         // itself: where the reference may be anywhere under a value, and the kill is of that
@@ -172,7 +176,12 @@ impl Analysis<'_> {
             for origin in value.origins_mut() {
                 let ended = origin.ended_within(&killed.place, layers, reach)
                     || also.is_some_and(|p| origin.ended_within(p, layers, reach))
-                    || statics.iter().any(|s| origin.ended_by(s, reach));
+                    || statics.iter().any(|s| origin.ended_by(s, reach))
+                    || objects
+                        && !origin.lender
+                        && std::iter::once(&killed.place)
+                            .chain(also)
+                            .any(|p| in_an_object(body, table, p, &origin.target));
                 if origin.dead.is_none() && ended {
                     origin.dead = Some(killed.clone());
                 }
@@ -334,4 +343,37 @@ impl Analysis<'_> {
             }
         }
     }
+}
+
+/// Whether `viewed` is a part of a C++ object that a write of `written` replaces. An object is kept
+/// where C++ made it, so the new one is somewhere else and its plain fields with it, while a
+/// reference to the object whole finds the new one (T-1147).
+fn in_an_object(body: &Body, table: &TypeTable, written: &Place, viewed: &Place) -> bool {
+    if !written.covers(viewed) {
+        return false;
+    }
+    let mut ty = crate::ties::root_ty(body, table, viewed.local);
+    for (i, step) in viewed.steps.iter().enumerate() {
+        let object = match ty.peeled() {
+            Ty::Named { sym, .. } => table.struct_sig(*sym).is_some_and(|s| s.cpp_owned),
+            _ => false,
+        };
+        if object && i >= written.steps.len() {
+            return true;
+        }
+        let next = match (step, ty.peeled()) {
+            (Step::Field(name), _) => crate::ties::part_of(table, &ty, name),
+            // Where a container keeps its elements, whose type the step into one says.
+            (Step::Storage, _) => continue,
+            (_, Ty::Array { elem, .. } | Ty::Slice { elem, .. }) => Some((**elem).clone()),
+            (_, Ty::Optional(inner)) => Some((**inner).clone()),
+            (_, Ty::Named { args, .. }) => args.last().cloned(),
+            _ => None,
+        };
+        match next {
+            Some(t) => ty = t,
+            None => return false,
+        }
+    }
+    false
 }

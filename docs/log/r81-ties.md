@@ -2880,3 +2880,14 @@ is no more ended than a plain field is by an assignment of the whole.
 
 A parameter `v: &c::Val` may be the global, and the function that takes it does not know. So there every call into C ends the members of what
 it refers to, also for a caller that gave a local, who can take the member by value.
+
+## A C++ object is assigned over (T-1147; 2026-12-25)
+
+`moves_memory` says whether writing over a value can end a view, by looking for a `drop`, a tied pointer or a payload in it, and
+`collect_ties` lists what a function that kills must name. An imported C++ class has none of the three: its destructor is a mark on the type,
+`cpp_owned`, and its fields are what C++ shows. So `t = c::Node()` ended nothing, a function that did it had nothing to say, and nor had one
+that called `t.clear()`. Both ask for the mark now.
+
+An object with code in its copy or its destructor is kept where C++ made it, and an assignment puts another in its place. So a `&t.n`, a field of the
+object itself, does not stay as it does for a type of the program's own, and the assignment ends what refers to a part of the object. A `&t` finds the new one, and stays. A method of the
+object's own leaves it where it is.

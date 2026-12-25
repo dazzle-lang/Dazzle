@@ -1249,6 +1249,8 @@ fn collect_ties(scope: &Scope<'_>, place: &Place, ty: &Ty, out: &mut Vec<Place>,
             Some(dz_check::ItemSig::Struct(_)) if scope.table.tag_guards(*sym) => {
                 out.push(place.clone());
             }
+            // What a C++ object owns, no field of it shows (T-1147).
+            Some(dz_check::ItemSig::Struct(s)) if s.cpp_owned => out.push(place.clone()),
             Some(dz_check::ItemSig::Struct(s)) => {
                 let types = scope.table.field_types(*sym, args, &s.fields);
                 // Ending a view struct with a `drop` ends what was got from it, wherever that

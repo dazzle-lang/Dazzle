@@ -1,0 +1,47 @@
+// Spec §15.2, T-1146: a global C++ object may be written by any call into C++, so what one of its methods gave
+// ends there, and one given to a function that makes such a call is refused.
+// expect: DZ0413, DZ0413, DZ0420, DZ0413
+
+fn renews() {
+    c::new_global()
+}
+
+fn reads_after(q: &i32) {
+    renews()
+    println!("{}", q)
+}
+
+#[main_thread]
+fn asked_again() kills c::g_node {
+    let q = c::g_node.at()
+    renews()
+    let r = c::g_node.at()
+    println!("{}", r)
+}
+
+#[main_thread]
+fn by_the_library() kills c::g_node {
+    let q = c::g_node.at()
+    c::new_global()
+    println!("{}", q)
+}
+
+#[main_thread]
+fn by_a_function() kills c::g_node {
+    let q = c::g_node.child()
+    renews()
+    println!("{}", q.n)
+}
+
+#[main_thread]
+fn given_to_one() kills c::g_node {
+    reads_after(c::g_node.at())
+}
+
+fn a_parameter_may_be_it(t: &mut c::Node) kills t {
+    let q = t.at()
+    renews()
+    println!("{}", q)
+}
+
+fn main() {}

@@ -674,6 +674,11 @@ while sdl::SDL_PollEvent(&mut ev) {
 - **A reference to a member ends when the whole is written**, as one to a union's payload does
   (§6.7): `k`, above, is not used after a call given `&mut ev`. So a function that writes one
   behind a `&mut` says `kills`.
+- **A C++ object owns memory no field of it shows**, and a reference a method returned may be into it, so assigning over the
+  object ends the reference, as a call of a method that may change it does (`DZ0413`, T-1147). It ends one to a
+  field of the object too, `&t.n`: the object is kept where C++ made it, and the new one is somewhere else.
+  A reference to the object whole, `&t`, finds the new one. A function that does either to a
+  `&mut` parameter says so, `fn reset(t: &mut c::Node) kills t` (§6.7).
 - **A call into C may write any of the library's globals**, so it ends a reference into one that has a tag, or that
   is a C++ object: `switch c::g_val { case flag(&b) { … } }` reads `b` before the next call into C, by this function or
   by one it calls, a callback C runs included (`DZ0413`, T-1146). So for what a `&c::Val` parameter refers to, which may

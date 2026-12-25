@@ -82,7 +82,7 @@ place `Q`:
 | Event | What dies under `Q` |
 |---|---|
 | a move or a drop of `Q` | everything: its own bytes move or are freed, and so is all it owns |
-| a write of `Q` (assignment) | what the old value owned, and any payload whose variant may change; its plain inline bytes are rewritten in place |
+| a write of `Q` (assignment) | what the old value owned, and any payload whose variant may change; its plain inline bytes are rewritten in place. A C++ object with a destructor owns something, though no field shows it, and is another object after, so what refers to a part of it dies, and what refers to it whole does not (T-1147) |
 | reallocation inside a `std` body | whatever that body's clause names (A1) |
 | a region freed | the values placed in it, each already dropped (A4) |
 

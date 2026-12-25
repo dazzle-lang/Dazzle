@@ -1,0 +1,67 @@
+// Spec §6.7, §15.2, T-1147: what assigning over a C++ object leaves: a reference got after, one into another
+// object, one to the object whole, which finds the new one, a field beside it, a number copied out, and, after a method
+// that changes the object, a field of its own.
+// prints: 5
+// prints: 6
+// prints: 77
+// prints: 5
+// prints: 1
+// prints: 5
+// prints: 1
+// prints: 4
+// prints: 0
+// prints: 1
+
+struct Held {
+    pub t: c::Node
+    pub u: c::Node
+}
+
+struct Beside {
+    pub t: c::Node
+    pub n: i32
+}
+
+fn put(t: &mut c::Node) kills t {
+    t = c::Node()
+}
+
+fn main() {
+    let mut t = c::Node()
+    println!("{}", t.at())
+    t = c::Node()
+    let q = t.at()
+    q = 6
+    println!("{}", q)
+
+    let n = t.child().n
+    put(&mut t)
+    println!("{}", n)
+
+    let mut h = Held{ t: c::Node(), u: c::Node() }
+    let u = h.u.at()
+    h.t = c::Node()
+    println!("{}", u)
+
+    let mine = &t.n
+    t.grow()
+    println!("{}", mine)
+
+    let whole = &mut t
+    whole = c::Node()
+    println!("{}", whole.at())
+    t = c::Node()
+    println!("{}", whole.n)
+
+    let mut b = Beside{ t: c::Node(), n: 3 }
+    let beside = &b.n
+    b = Beside{ t: c::Node(), n: 4 }
+    println!("{}", beside)
+
+    for i in 0..2 {
+        t = c::Node()
+        let k = t.child()
+        k.n = i
+        println!("{}", t.child().n)
+    }
+}

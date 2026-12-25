@@ -19,4 +19,8 @@ struct Node {
         if (xs.empty()) xs.push_back(5);
         return xs[0];
     }
+    void grow() { xs.resize(xs.size() + 1000); }
 };
+
+inline Node g_node;
+inline void new_global() { g_node = Node(); }
