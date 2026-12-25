@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A static is no local of a closure's (T-1235; 2026-12-25)
+
+A place's root may be a static, which has the number of no local, and `body.local` of one panics. The report for a closure
+asked for its name. Whether a closure is in a default is not in its owner, whose parent may be a function with the closure in a
+parameter's default, so `check_body` carries it down.
+
 ## `&m_data[i]` is no address in a container of references (T-1234; 2026-12-25)
 
 There is no reference to a reference, so in `List<&i32>` the generic body's `&m_data[at]` is the element. What moves elements as

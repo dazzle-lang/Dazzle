@@ -1,0 +1,174 @@
+// A closure touches a static by its name, not by a capture (spec §7.8). One written in a default may
+// kill none, as the default may not: DZ0442, in a closure within a closure too, and wherever a
+// default is (T-1235, D-0270). Anywhere else its type says what it may kill: DZ0568, and with a
+// clause it may. One that only reads the static is right everywhere.
+// expect: DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0442, DZ0438, DZ0568, DZ0568, DZ0568
+
+#[thread_local]
+pub static NAMES: List<i32> = List<i32>()
+
+fn wipe() kills NAMES@items {
+    NAMES.clear()
+}
+
+fn call(f: view fn() kills NAMES@items) -> i32 kills NAMES@items {
+    f()
+    return 1
+}
+
+// ---- in a default
+
+struct Field {
+    pub n: i32 = {
+    let f = fn() { NAMES.clear() }
+    f()
+    2
+}                                                       // DZ0442
+}
+
+struct Nested {
+    pub n: i32 = {
+    let f = fn() {
+        let g = fn() { NAMES.clear() }
+        g()
+    }
+    f()
+    2
+}                                                                             // DZ0442
+}
+
+struct Calls {
+    pub n: i32 = {
+    let f = fn() { wipe() }
+    f()
+    2
+}                                                // DZ0442
+}
+
+struct Takes {
+    pub n: i32 = {
+    let f = fn(k: i32) { NAMES.push(k) }
+    f(1)
+    2
+}                                                              // DZ0442
+}
+
+struct Handed {
+    pub n: i32 = call(fn() { NAMES.clear() }) // DZ0442, of `call`
+}
+
+struct Captures {
+    pub n: i32 = {
+    let mut mine = List<i32>()
+    let f = fn() {
+        mine.push(1)  // DZ0438
+        NAMES.push(1) // DZ0442
+    }
+    f()
+    2
+}
+}
+
+union Payload {
+    One { n: i32 = {
+    let f = fn() { NAMES.clear() }
+    f()
+    2
+} }                                                         // DZ0442
+}
+
+fn take(p: Payload) -> i32 {
+    switch p {
+        case One(o) {
+            return o.n
+        }
+    }
+}
+
+fn parameter(n: i32 = {
+    let f = fn() { NAMES.clear() }
+    f()
+    2
+}) -> i32 {                                                                // DZ0442
+    return n
+}
+
+const CONSTANT: i32 = {
+    let f = fn() { NAMES.clear() }
+    f()
+    2
+}                                                                // DZ0442
+
+// ---- anywhere else
+
+fn body() {
+    let f = fn() { NAMES.clear() } // DZ0568
+    f()
+}
+
+fn within() {
+    let f = fn() {
+        let g = fn() { NAMES.clear() }
+        g()
+    }                                                    // DZ0568
+    f()
+}
+
+struct Base {
+    pub n: i32
+
+    pub Base(n: i32) {
+        self.n = n
+    }
+}
+
+struct Derived : Base {
+    pub Derived(k: i32) : Base({
+    let f = fn() { NAMES.clear() }
+    f()
+    k
+}) {}                                                                     // DZ0568
+}
+
+struct Bare : Base {
+    pub Bare() : Base({
+    let f = fn() { NAMES.clear() }
+    f()
+    2
+}) {}                                                            // DZ0442
+}
+
+fn said() kills NAMES@items {
+    call(fn() { NAMES.clear() })
+}
+
+// ---- one that reads
+
+struct Reads {
+    pub n: usize = {
+    let f = fn() -> usize { return NAMES.len() }
+    f()
+}
+}
+
+fn reads(
+    n: usize = {
+    let f = fn() -> usize {
+        let g = fn() -> usize { return NAMES.len() }
+        return g()
+    }
+    f()
+}
+) -> usize {
+    return n
+}
+
+fn main() {
+    body()
+    within()
+    said()
+    let made = (Field{}, Nested{}, Calls{}, Takes{}, Handed{}, Captures{}, Derived(1), Bare(), Reads{})
+    let payload = Payload::One{}
+    println!("{} {} {} {}", made.0.n, take(payload), parameter(), CONSTANT)
+    println!("{}", reads())
+}

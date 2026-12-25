@@ -1048,8 +1048,8 @@ units.sort_by(fn(a, b) { return a.at.distance(target) < b.at.distance(target) })
   captured ends it, as a kill ends a reference.
 - **It kills nothing it captured** (`DZ0438`). A body that would, such as one pushing onto a
   captured list, is an error; a write that kills nothing, `total += x`, is fine. The body's
-  kills through its own parameters are what its type's `kills` clause says, as for a
-  function (§6.7).
+  kills through its own parameters, and of a static, are what its type's `kills` clause says, as
+  for a function (§6.7, `DZ0568`); in a default a closure may kill no static, as the default may not.
 - **Its type is `view fn(…)`**, one type for every closure of that signature, with clauses
   and `#[main_thread]` as a function type has (§6.7, §22.5): `fn sort_by(&mut self, before:
   view fn(a: &T, b: &T) -> bool) kills self@items`. A value of it is a code pointer and the

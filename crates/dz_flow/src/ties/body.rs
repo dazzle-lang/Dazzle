@@ -327,6 +327,9 @@ pub struct BodyAnalysis {
     /// What a constant or a default views and hands back that is gone by then: a value it
     /// computed (spec §5.3, T-0771).
     pub dying_views: Vec<Span>,
+    /// The body is a default, or a closure in one: nothing names it where it runs, so it may
+    /// kill no static (D-0270). Set by who asks for the report.
+    pub in_default: bool,
     pub invalid_uses: Vec<InvalidUse>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,

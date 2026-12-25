@@ -687,21 +687,45 @@ pub fn report(
             }
         }
     }
-    if runs_as_default(body, table) && report_default_kills(body, table, res, a, diags) {
+    let closure = matches!(body.owner, dz_hir::BodyOwner::Closure { .. });
+    if a.in_default && !closure && report_default_kills(body, table, res, a, diags) {
         return;
     }
     if a.mismatches.is_empty() {
         return;
     }
     // A closure has no clause to write: it may kill nothing it captured (spec §7.8).
-    if matches!(body.owner, dz_hir::BodyOwner::Closure { .. }) {
+    if closure {
+        let mut default_said = false;
         let captures = &body.params[..body.captures];
         for Mismatch::Missing { actual } in &a.mismatches {
             let place = &a.actual[*actual];
             let root = super::local_ty(body, table, place.local);
             let shown = show(&canonical_place(table, res, &root, place));
-            let name = body.local(place.local).name.clone();
             let at = a.kills.iter().find(|k| place.covers(&k.place)).map_or(body.span, |k| k.span);
+            // No local of the closure's: a static, which its type may let it kill, and nothing
+            // may in a default (T-1235).
+            if super::static_of(place.local).is_some() {
+                if a.in_default {
+                    default_said = default_said || report_default_kills(body, table, res, a, diags);
+                    continue;
+                }
+                diags.push(
+                    Diagnostic::error(
+                        codes::FN_KILLS_TOO_MUCH,
+                        format!("this closure kills `{shown}`, which its type does not allow"),
+                    )
+                    .at(file, at, format!("kills `{shown}`, a static's"))
+                    .with_help(format!(
+                        "a call through a closure kills what the `kills` clause of its `view fn` \
+                         type says, and its callers rely on that: do this in a function, whose \
+                         own clause says it, or pass the closure as a type that does, `view \
+                         fn() kills {shown}` (spec §6.7, §7.8)"
+                    )),
+                );
+                continue;
+            }
+            let name = body.local(place.local).name.clone();
             if !captures.contains(&place.local) {
                 // Through its own parameter: the most it may kill is what its type says.
                 diags.push(
@@ -981,10 +1005,10 @@ pub fn report(
 /// Whether `body` is run where a value is made at its default, by nothing that names it: a
 /// field's or a payload's default, a parameter's, or the constructor `let x: T` calls, one that
 /// needs no argument (spec §6.2).
-fn runs_as_default(body: &Body, table: &TypeTable) -> bool {
+pub(crate) fn runs_as_default(body: &Body, table: &TypeTable) -> bool {
     match &body.owner {
         BodyOwner::Ctor { owner, index } => (table.struct_sig(*owner))
-            .and_then(|s| s.ctors.get(*index as usize))
+            .and_then(|s| s.ctors.get(*index))
             .is_some_and(|c| c.required() == 0),
         owner => dz_check::lift::is_value(owner),
     }

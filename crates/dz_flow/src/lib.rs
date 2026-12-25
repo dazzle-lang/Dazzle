@@ -103,6 +103,7 @@ fn check_files_with(
 ) -> Diagnostics {
     let writes =
         std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
+    let cx = Program { hir, table, res, map, writes: &writes };
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = unread::Unread::default();
@@ -121,13 +122,13 @@ fn check_files_with(
                 } else {
                     cache.checked += 1;
                     let mut found = Diagnostics::new();
-                    check_body(hir, body, table, res, map, &writes, &mut found);
+                    check_body(&cx, body, false, &mut found);
                     let found: Vec<Diagnostic> = found.iter().cloned().collect();
                     cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
                     diags.extend(found);
                 }
             }
-            _ => check_body(hir, body, table, res, map, &writes, &mut diags),
+            _ => check_body(&cx, body, false, &mut diags),
         }
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6). A function awaiting
@@ -155,10 +156,11 @@ fn check_files_with(
 pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap) -> Diagnostics {
     let prelude = prelude_files(res);
     let writes = std::rc::Rc::new(rc_writes::RcWrites::of(hir, table, res));
+    let cx = Program { hir, table, res, map, writes: &writes };
     let mut diags = Diagnostics::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) {
-            check_body(hir, body, table, res, map, &writes, &mut diags);
+            check_body(&cx, body, false, &mut diags);
         }
     }
     diags.sort_by_position();
@@ -226,38 +228,41 @@ fn report_dying_views(body: &hir::Body, views: &[Span], diags: &mut Diagnostics)
     }
 }
 
-fn check_body(
-    hir: &Hir,
-    body: &hir::Body,
-    table: &TypeTable,
-    res: &Resolution,
-    map: &SourceMap,
-    writes: &std::rc::Rc<rc_writes::RcWrites>,
-    diags: &mut Diagnostics,
-) {
-    check_own(hir, body, table, res, map, writes, diags);
+/// What the checks of every body of a program are given.
+struct Program<'a> {
+    hir: &'a Hir,
+    table: &'a TypeTable,
+    res: &'a Resolution,
+    map: &'a SourceMap,
+    writes: &'a std::rc::Rc<rc_writes::RcWrites>,
+}
+
+/// `in_default` where `body` is a closure written in a default, which nothing names as it runs.
+fn check_body(cx: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
+    let in_default = in_default || ties::runs_as_default(body, cx.table);
+    check_own(cx, body, in_default, diags);
     // A parameter's default is run by a caller, before the function and with none of its
     // locals, so it is checked as a field's default is: a body that hands its value back.
-    for value in dz_check::lift::default_values(body, table) {
-        check_own(hir, &value, table, res, map, writes, diags);
+    for value in dz_check::lift::default_values(body, cx.table) {
+        check_own(cx, &value, true, diags);
     }
+    let defaults: std::collections::HashSet<usize> = (body.param_defaults.iter().flatten())
+        .flat_map(|e| hir::walk::subtree(body, *e))
+        .filter_map(|e| match body.expr(e).kind {
+            hir::ExprKind::Closure { index, .. } => Some(index),
+            _ => None,
+        })
+        .collect();
     // A closure's body is checked as a function's, its captures its first parameters
     // (spec §7.8).
-    for c in &body.closures {
-        check_body(hir, c, table, res, map, writes, diags);
+    for (i, c) in body.closures.iter().enumerate() {
+        check_body(cx, c, in_default || defaults.contains(&i), diags);
     }
 }
 
 /// [`check_body`] of what `body`'s own block and its `: Base(…)` do.
-fn check_own(
-    hir: &Hir,
-    body: &hir::Body,
-    table: &TypeTable,
-    res: &Resolution,
-    map: &SourceMap,
-    writes: &std::rc::Rc<rc_writes::RcWrites>,
-    diags: &mut Diagnostics,
-) {
+fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
+    let Program { hir, table, res, map, writes } = *program;
     let mut cx = Flow {
         body,
         table,
@@ -282,7 +287,8 @@ fn check_own(
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
     let walked = ties::with_held(body, hir, table, map);
-    let analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
+    let mut analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
+    analysis.in_default = in_default;
     ties::report(hir, &walked, table, res, map, &analysis, diags);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
     report_dying_views(body, &analysis.dying_views, diags);
