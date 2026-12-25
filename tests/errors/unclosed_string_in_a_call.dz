@@ -1,0 +1,17 @@
+// expect: DZ0104, DZ0104, DZ0104, DZ0104, DZ0111
+// A string that is not closed takes the brackets after it, which is one mistake (spec §2.6).
+struct P {
+    pub name: String
+}
+
+fn show(s: &str, n: i32) {}
+
+fn main() {
+    show("abc, 1)
+    let xs = ["abc, 1]
+    let p = P{ name: String("abc) }
+    println!("abc)
+    show('a, 1)
+    let y = 2
+    println!("{}", y)
+}

@@ -1,0 +1,10 @@
+// expect: DZ0201
+// The `{` of a function that gives back an optional, whose `?` hides the end of its line.
+fn half(n: i32) -> i32?
+    if n % 2 != 0 {
+        return none
+    }
+    return n / 2
+}
+
+fn main() {}

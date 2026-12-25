@@ -1,0 +1,27 @@
+// expect: DZ0201, DZ0201
+// says: `=>` is Rust's; an arm of a `switch` is a block
+// says: write `case Eq { … }`
+// Rust's arms, said once for each `switch` (spec §10.3).
+enum Op { Eq, Lt, Gt }
+
+fn sign(o: Op) -> i32 {
+    switch o {
+        case Eq => return 0,
+        case Lt => {
+            let n = 1
+            return 0 - n
+        }
+        case Gt => return 1,
+    }
+    return 0
+}
+
+fn small(n: i32) -> bool {
+    switch n {
+        case 1, 2 => { return true }
+        default => return false
+    }
+    return false
+}
+
+fn main() {}

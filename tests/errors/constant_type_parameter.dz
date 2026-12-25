@@ -1,0 +1,19 @@
+// expect: DZ0201, DZ0201, DZ0201
+// says: write the size where it is used
+// A type's parameter is a type, never a number: one error, and the rest is read (spec §8.1).
+pub struct Bag<const N: usize> {
+    pub items: [N]i32
+    pub n: usize
+}
+
+impl<T, const N: usize = 4> Bag<T> {
+    pub fn len(&self) -> usize {
+        return n
+    }
+}
+
+fn sum<const N: usize, T>(xs: [N]T) -> i32 {
+    return 0
+}
+
+fn main() {}

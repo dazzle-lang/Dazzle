@@ -1,0 +1,18 @@
+// expect: DZ0201
+// says: expected `{` to begin a block
+// The `{` of one arm left out: what follows is read as the arm it is (spec §10.3).
+enum Op { Eq, Lt, Gt }
+
+fn sign(o: Op) -> i32 {
+    switch o {
+        case Eq
+            let n = 1
+            return n
+        }
+        case Lt { return 2 }
+        case Gt { return 3 }
+    }
+    return 0
+}
+
+fn main() {}

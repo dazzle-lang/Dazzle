@@ -1,0 +1,22 @@
+// expect: DZ0204, DZ0204
+// says: write `Money`
+// An associated type is written by its name in its trait and in an implementation (spec §8.5).
+trait Priced {
+    type Money : Format
+
+    fn price(&self) -> Self::Money
+}
+
+struct Coin {
+    pub n: i32
+}
+
+impl Priced for Coin {
+    type Money = i32
+
+    fn price(&self) -> Self::Money {
+        return n
+    }
+}
+
+fn main() {}

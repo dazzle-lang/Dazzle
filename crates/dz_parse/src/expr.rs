@@ -56,6 +56,11 @@ fn binary_op(k: TokenKind) -> Option<BinaryOp> {
     })
 }
 
+/// `assert(…)`, whose one argument is a condition.
+fn is_assert(callee: &Expr) -> bool {
+    matches!(&callee.kind, ExprKind::Path(p) if p.segments.len() == 1 && p.segments[0].name.name == "assert")
+}
+
 impl<'a> Parser<'a> {
     pub(crate) fn parse_expr(&mut self) -> Expr {
         self.parse_expr_bp(0)
@@ -65,6 +70,7 @@ impl<'a> Parser<'a> {
     pub(crate) fn parse_expr_no_struct(&mut self) -> Expr {
         self.no_struct_literal += 1;
         let e = self.parse_expr_bp(0);
+        let e = self.not_an_assignment(e);
         self.no_struct_literal -= 1;
         e
     }
@@ -270,8 +276,10 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Return => {
                 self.bump();
-                let value =
-                    if self.starts_expr() { Some(Box::new(self.parse_expr())) } else { None };
+                let value = self.starts_expr().then(|| {
+                    let value = self.parse_expr();
+                    Box::new(self.not_an_assignment(value))
+                });
                 ExprKind::Return(value)
             }
             TokenKind::Break => {
@@ -447,6 +455,7 @@ impl<'a> Parser<'a> {
                 TokenKind::LParen => {
                     let args = match self.parse_type_query_arg(&lhs) {
                         Some(ty) => vec![ty],
+                        None if is_assert(&lhs) => self.parse_args(false),
                         None => self.parse_call_args(),
                     };
                     lhs = Expr {
@@ -585,6 +594,11 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn parse_call_args(&mut self) -> Vec<Expr> {
+        self.parse_args(true)
+    }
+
+    /// `equals_names`: whether `a = b` is an argument given by its name, spelt as it was once.
+    fn parse_args(&mut self, equals_names: bool) -> Vec<Expr> {
         let mut args = Vec::new();
         self.bump(); // `(`
                      // Struct literals are legal again inside parentheses.
@@ -601,7 +615,9 @@ impl<'a> Parser<'a> {
             // field (spec §7.2): no expression begins with an identifier and a `:`.
             // `name = value`, the spelling before (D-0072), is read the same and said, with
             // the fix: assignment is a statement, so it can be nothing else.
-            let named = self.peek_at(1) == TokenKind::Colon || self.peek_at(1) == TokenKind::Eq;
+            // In `assert(a = b)` it is a comparison, mistyped.
+            let named = self.peek_at(1) == TokenKind::Colon
+                || (equals_names && self.peek_at(1) == TokenKind::Eq);
             if self.at(TokenKind::Ident) && named {
                 let start = self.start();
                 let name = self.parse_ident_or_error();
@@ -612,7 +628,8 @@ impl<'a> Parser<'a> {
                         eq,
                         format!("an argument passed by name is written `{}: value`", name.name),
                         "`=` where `:` names the argument",
-                        "write it as a struct literal writes a field, `name: value` (spec §7.2)",
+                        "write it as a struct literal writes a field, `name: value` (spec §7.2); a \
+                         comparison is `==`",
                     ) {
                         self.fix_last("write `:`", eq, ":");
                     }
@@ -624,7 +641,8 @@ impl<'a> Parser<'a> {
                     kind: ExprKind::Named { name, value: Box::new(value) },
                 });
             } else {
-                args.push(self.parse_expr());
+                let arg = self.parse_expr();
+                args.push(self.not_an_assignment(arg));
             }
             self.skip_terminators();
             if !self.eat(TokenKind::Comma) {
@@ -743,7 +761,8 @@ impl<'a> Parser<'a> {
                     if self.stalled() {
                         continue;
                     }
-                    elems.push(self.parse_expr());
+                    let elem = self.parse_expr();
+                    elems.push(self.not_an_assignment(elem));
                     self.skip_terminators();
                     if self.eat(TokenKind::Comma) {
                         trailing_comma = true;
@@ -894,6 +913,7 @@ impl<'a> Parser<'a> {
                 None
             };
             let value = self.parse_expr();
+            let value = self.not_an_assignment(value);
             fields.push(FieldInit { span: self.span_from(f_start), name, value });
             self.skip_terminators();
             if !self.eat(TokenKind::Comma) {
@@ -901,6 +921,10 @@ impl<'a> Parser<'a> {
             }
         }
         self.skip_terminators();
+        if !self.at(TokenKind::RBrace) && self.closed_in_text() {
+            self.no_struct_literal = saved;
+            return fields;
+        }
         self.expect_in(TokenKind::RBrace, "to close a struct literal");
         self.no_struct_literal = saved;
         fields
@@ -934,10 +958,25 @@ impl<'a> Parser<'a> {
                 let pat = self.parse_pat();
                 let name = dz_ast::Ident { span: pat.span, name: dz_ast::IF_LET_WHOLE.to_owned() };
                 (name, Some(pat))
+            } else if self.at_variant_in_if_let() {
+                let span = self.peek_token().span;
+                self.error_help(
+                    codes::EXPECTED_PATTERN,
+                    span,
+                    "`if let` takes a name, not a variant",
+                    "a name for the value goes here",
+                    "`if let x = value` runs where an optional has a value (spec §9.4); which \
+                     variant a union holds is asked by `switch u { case Slain(k) { … } default { } \
+                     }` (spec §10.3)",
+                );
+                self.skip_to_the_value();
+                (Ident::new(span, "_"), None)
             } else {
                 (self.parse_ident_or_error(), None)
             };
-            self.expect_in(TokenKind::Eq, "after the `if let` binding");
+            if !matches!(self.prev_kind(), TokenKind::Eq) {
+                self.expect_in(TokenKind::Eq, "after the `if let` binding");
+            }
             Some(dz_ast::IfBinding { name, pat, mutable, mode })
         } else {
             None
@@ -970,7 +1009,9 @@ impl<'a> Parser<'a> {
         let (mut default, mut again) = (None, Vec::new());
         let mut conditional = Vec::new();
 
-        if self.expect_in(TokenKind::LBrace, "to begin the switch body") {
+        if self.open_brace("to begin the switch body") {
+            let said = std::mem::take(&mut self.said_of_arms);
+            self.switches += 1;
             loop {
                 self.skip_terminators();
                 if self.at(TokenKind::RBrace) || self.at_end() {
@@ -987,6 +1028,8 @@ impl<'a> Parser<'a> {
                     SwitchCase::Error => {}
                 }
             }
+            self.switches -= 1;
+            self.said_of_arms = said;
             self.expect_in(TokenKind::RBrace, "to close the switch body");
         }
 
@@ -1008,18 +1051,21 @@ impl<'a> Parser<'a> {
         if self.at(TokenKind::Ident) && self.cur_text() == "default" {
             let at = self.peek_token().span;
             self.bump();
-            return SwitchCase::Default(SwitchDefault { at, body: self.parse_block() });
+            return SwitchCase::Default(SwitchDefault { at, body: self.parse_arm_body("default") });
         }
         if !self.at(TokenKind::Case) {
             let span = self.peek_token().span;
             let found = self.describe_current();
-            self.error_help(
-                codes::EXPECTED_TOKEN,
-                span,
-                format!("expected `case`, found {found}"),
-                "expected a `case` arm",
-                "arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`",
-            );
+            // Once for a `switch`: its arms are written alike (T-1242).
+            if !std::mem::replace(&mut self.said_of_arms, true) {
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    format!("expected `case`, found {found}"),
+                    "expected a `case` arm",
+                    "arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`",
+                );
+            }
             self.recover_to_statement_end();
             return SwitchCase::Error;
         }
@@ -1066,8 +1112,50 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        let body = self.parse_block();
+        let body = self.parse_arm_body("case Eq");
         SwitchCase::Arm(SwitchArm { span: self.span_from(a_start), patterns, body })
+    }
+
+    /// An arm's block, or `=> value`, Rust's, said once for a `switch` and read past (T-1242).
+    fn parse_arm_body(&mut self, arm: &str) -> Block {
+        if !self.at_fat_arrow() {
+            return self.parse_block();
+        }
+        let start = self.start();
+        let span = Span { start, end: start + 2 };
+        if !std::mem::replace(&mut self.said_of_arms, true) {
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                "`=>` is Rust's; an arm of a `switch` is a block",
+                "Rust's `=>`",
+                format!("write `{arm} {{ … }}`, with no comma after it (spec §10.3)"),
+            );
+        }
+        self.bump(); // `=`
+        self.bump(); // `>`
+        if self.at(TokenKind::LBrace) {
+            let body = self.parse_block();
+            self.eat(TokenKind::Comma);
+            return body;
+        }
+        // `=>` where the `{` was: the arm's `}` is still there.
+        if self.closes_more_than_it_opens() {
+            return self.parse_block_body(start);
+        }
+        self.recover_to_statement_end();
+        Block { span: self.span_from(start), stmts: Vec::new() }
+    }
+
+    /// `News::Slain(k)`, `.Slain(k)` or `Some(x)` after `if let`.
+    fn at_variant_in_if_let(&self) -> bool {
+        match self.peek() {
+            TokenKind::Dot => self.peek_at(1) == TokenKind::Ident,
+            TokenKind::Ident => {
+                matches!(self.peek_at(1), TokenKind::ColonColon | TokenKind::LParen)
+            }
+            _ => false,
+        }
     }
 
     /// `fn(a, b: &Enemy) -> bool { … }`, at its `fn` (spec §7.8). A parameter's type and the

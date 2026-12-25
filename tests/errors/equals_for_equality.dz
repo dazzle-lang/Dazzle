@@ -1,0 +1,35 @@
+// expect: DZ0209, DZ0209, DZ0209, DZ0209, DZ0209, DZ0209, DZ0209, DZ0209, DZ0224
+// says: write `==` to compare
+// says: a comparison is `==`
+// `=` where a value is wanted, once each, in every place that wants one (spec §11.1).
+struct P {
+    pub a:  i32
+    pub on: bool = false
+}
+
+fn same(p: &P, q: &P) -> bool {
+    return p.a = q.a && p.on
+}
+
+fn at(on: bool) {}
+
+fn main() {
+    let mut p = P{ a: 1 }
+    let n = 1
+    if n = 1 {
+        println!("one")
+    }
+    if (n = 1 && p.on) {
+        println!("one")
+    }
+    while p.a = 1 {
+        break
+    }
+    assert(n = 1)
+    let f = fn(x: i32) -> bool { return x = 2 }
+    let q = P{ a: 1, on: n = 1 }
+    if p.a += 1 {
+        println!("two")
+    }
+    at(n = 1)
+}

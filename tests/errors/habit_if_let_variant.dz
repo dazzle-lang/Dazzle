@@ -1,0 +1,24 @@
+// expect: DZ0207, DZ0207, DZ0207
+// says: is asked by `switch u { case Slain(k) { … } default { } }`
+// says: `if let x = value` runs where an optional has a value
+// `if let` takes a name; which variant a union holds is a `switch`'s to ask (spec §9.4, §10.3).
+union News {
+    Slain { who: i32 }
+    Quiet {}
+}
+
+fn main() {
+    let n: News = .Slain{ who: 1 }
+    if let News::Slain(k) = n {
+        println!("{}", k.who)
+    }
+    if let .Slain(k) = n {
+        println!("{}", k.who)
+    } else {
+        println!("quiet")
+    }
+    let o: i32? = 3
+    if let Some(x) = o {
+        println!("{}", x)
+    }
+}

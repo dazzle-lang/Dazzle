@@ -236,6 +236,23 @@ impl<'a> Parser<'a> {
             }
             TokenKind::SelfType => {
                 self.bump();
+                // `Self::Money`: Rust's, and what a bounded parameter's is, `T::Money` (T-1242).
+                if self.at(TokenKind::ColonColon) && self.peek_at(1) == TokenKind::Ident {
+                    let name = self.text_after(1);
+                    let reported = self.report_help(
+                        codes::EXPECTED_TYPE,
+                        self.peek_token().span,
+                        "an associated type of this one is written by its name alone",
+                        "`Self::` is not written here",
+                        format!("write `{name}` (spec §8.5)"),
+                    );
+                    self.bump(); // `::`
+                    self.bump();
+                    if reported {
+                        self.fix_last("write its name alone", self.span_from(start), name);
+                    }
+                    return self.finish_type(start, TypeKind::Error);
+                }
                 TypeKind::SelfType
             }
             // `..T`, a pack's types in a list (spec §8.7).

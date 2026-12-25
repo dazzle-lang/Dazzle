@@ -1,0 +1,15 @@
+// expect: DZ0201
+// says: arms are `case Variant { ... }`
+// Arms written with no `case`, said once (spec §10.3).
+enum Op { Eq, Lt, Gt }
+
+fn sign(o: Op) -> i32 {
+    switch o {
+        Op::Eq => 0,
+        Op::Lt => 1,
+        _ => 2,
+    }
+    return 0
+}
+
+fn main() {}

@@ -282,6 +282,10 @@ pub(crate) struct Parser<'a> {
     last_error_at: Option<usize>,
     /// Guards against a recovery path that fails to consume input.
     fuel: u32,
+    /// Whether the `switch` being read has an arm already said to be written otherwise.
+    pub(crate) said_of_arms: bool,
+    /// How many `switch` bodies are open.
+    pub(crate) switches: u32,
     /// How many expressions, types and statements are open around the current token.
     depth: u32,
     /// An `#if` or a macro invocation was parsed: see [`SourceFileAst::has_cfg_if`].
@@ -318,6 +322,8 @@ impl<'a> Parser<'a> {
             cast_type: false,
             last_error_at: None,
             fuel: 0,
+            said_of_arms: false,
+            switches: 0,
             depth: 0,
             saw_cfg_if: false,
             saw_macro_call: false,
@@ -507,6 +513,67 @@ impl<'a> Parser<'a> {
         self.text_at(self.pos)
     }
 
+    /// The character right after the current token, in the file: none in an expansion.
+    pub(crate) fn after_current(&self) -> Option<char> {
+        let end = self.peek_token().span.end as usize;
+        self.src.get(end..).and_then(|rest| rest.chars().next())
+    }
+
+    /// The `{` of a body. Where it alone is missing, its line ends and the file has a `}` too
+    /// many, the body is read as one all the same, since each of its lines and its `}` would be
+    /// another error (T-1242).
+    pub(crate) fn open_brace(&mut self, context: &str) -> bool {
+        self.expect_in(TokenKind::LBrace, context)
+            || (self.line_ended() && self.closes_more_than_it_opens())
+    }
+
+    /// Whether the line of the token just consumed ended with it.
+    pub(crate) fn line_ended(&self) -> bool {
+        self.at(TokenKind::Terminator) || self.prev_hid_line_end()
+    }
+
+    /// Whether the file has more `}` than `{`, asked once something is wrong.
+    pub(crate) fn closes_more_than_it_opens(&self) -> bool {
+        self.texts.is_none() && self.count(TokenKind::RBrace) > self.count(TokenKind::LBrace)
+    }
+
+    /// The other way round.
+    pub(crate) fn opens_more_than_it_closes(&self) -> bool {
+        self.texts.is_none() && self.count(TokenKind::LBrace) > self.count(TokenKind::RBrace)
+    }
+
+    fn count(&self, kind: TokenKind) -> usize {
+        self.tokens.iter().filter(|t| t.kind == kind).count()
+    }
+
+    /// Whether the line before here ends in a string or a character that is not closed, which
+    /// took a `)` with it (T-1242). What follows is then read from the end of that line.
+    pub(crate) fn closed_in_text(&mut self) -> bool {
+        let Some(at) = self.after_unclosed_text() else { return false };
+        self.pos = at;
+        self.last_error_at = Some(at);
+        true
+    }
+
+    fn after_unclosed_text(&self) -> Option<usize> {
+        if self.texts.is_some() {
+            return None;
+        }
+        let mut at = self.pos;
+        while at > 0 && self.tokens[at - 1].kind == TokenKind::Terminator {
+            at -= 1;
+        }
+        let quote = match self.tokens.get(at.checked_sub(1)?)?.kind {
+            TokenKind::Str => '"',
+            TokenKind::Char => '\'',
+            _ => return None,
+        };
+        let text = self.text_at(at - 1);
+        let inside = text.strip_suffix(quote).filter(|t| !t.is_empty());
+        let escaped = |t: &str| t.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1;
+        inside.is_none_or(escaped).then_some(at)
+    }
+
     /// Whether a line ends between the current token and the next, read from the file: a
     /// token such as `?` keeps the lexer from writing a terminator after it (§2.2). False in
     /// an expansion, whose tokens come from more than one place.
@@ -551,6 +618,11 @@ impl<'a> Parser<'a> {
             }
             _ => false,
         }
+    }
+
+    /// The kind of the token just consumed.
+    pub(crate) fn prev_kind(&self) -> TokenKind {
+        self.tokens.get(self.pos.wrapping_sub(1)).map_or(TokenKind::Eof, |t| t.kind)
     }
 
     /// The text of the token just consumed.
@@ -671,6 +743,11 @@ impl<'a> Parser<'a> {
     pub(crate) fn expect_in(&mut self, kind: TokenKind, context: &str) -> bool {
         if self.eat(kind) {
             return true;
+        }
+        // `show("abc, 1)`: the `)` is in the string, which is reported, and the statement ends
+        // with its line.
+        if matches!(kind, TokenKind::RParen | TokenKind::RBracket) && self.closed_in_text() {
+            return false;
         }
         let found = self.describe_current();
         let span = self.peek_token().span;
@@ -849,20 +926,24 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Whether the token `n` places on can only begin a statement, never a declaration.
+    pub(crate) fn statement_at(&self, n: usize) -> bool {
+        use TokenKind::*;
+        matches!(
+            self.peek_at(n),
+            Return | Let | If | For | While | Switch | Break | Continue | Defer | SelfValue
+        ) || (self.peek_at(n) == Ident
+            && matches!(self.peek_at(n + 1), Eq | Dot | LBracket | PlusEq | MinusEq))
+    }
+
     /// A statement where a declaration or a member belongs, after a body that ended: the body has
     /// a `}` too many, which closed it early (T-1003). Reported here, with the `}` that did, and
     /// the rest of the body read as its statements, up to the `}` meant to close it, so what
     /// follows is read as it was written. Only where the file has more `}` than `{`: a stray
     /// statement in a file whose braces match is not one.
     pub(crate) fn body_closed_early(&mut self, expected: &str, name: &str, body: Span) -> bool {
-        use TokenKind::*;
-        let statement = matches!(
-            self.peek(),
-            Return | Let | If | For | While | Switch | Break | Continue | Defer | SelfValue
-        ) || (self.at(Ident)
-            && matches!(self.peek_at(1), Eq | Dot | LBracket | PlusEq | MinusEq));
-        let count = |k: TokenKind| self.tokens.iter().filter(|t| t.kind == k).count();
-        if !statement || self.texts.is_some() || count(RBrace) <= count(LBrace) {
+        let statement = self.statement_at(0);
+        if !statement || !self.closes_more_than_it_opens() {
             return false;
         }
         let at = self.peek_token().span;

@@ -64,65 +64,68 @@ struct MissingBrace
     block
       let x
         int 1
+struct BadMember
+  field x: i32
   <error member>
-  fn let_with_nothing()
-    block
-      let a
-  fn assignment_is_a_statement()
-    block
-      assign =
+  field y: i32
+fn let_with_nothing()
+  block
+    let a
+fn assignment_is_a_statement()
+  block
+    assign =
+      path a
+      path b
+fn unclosed_call()
+  block
+    call
+      path foo
+      int 1
+      int 2
+fn mut_on_a_fixed_array(a: [N]i32) -> i32
+  block
+    return
+      index
         path a
-        path b
-  fn unclosed_call()
-    block
-      call
-        path foo
-        int 1
-        int 2
-  fn mut_on_a_fixed_array(a: [N]i32) -> i32
-    block
-      return
-        index
-          path a
-          int 0
-  fn break_with_a_value()
-    block
-      while
-        bool true
+        int 0
+fn break_with_a_value()
+  block
+    while
+      bool true
+      block
+        break
+fn last_one_still_parses() -> bool
+  block
+    return
+      bool true
+fn field_loops()
+  block
+    #for x in <error type>::fields
+      block
+        call
+          path first
+    #for f in <error type>::fields
+      block
+        call
+          path second
+    #for f in <error type>::fields
+      block
+        call
+          path third
+    #for <error> in T::fields
+      block
+fn after_the_field_loops() -> bool
+  block
+    return
+      bool true
+fn not_a_case_in_a_cfg_if(n: i32)
+  block
+    switch
+      path n
+      #if DEBUG
+        <error>
+      default
         block
-          break
-  fn last_one_still_parses() -> bool
-    block
-      return
-        bool true
-  fn field_loops()
-    block
-      #for x in <error type>::fields
-        block
-          call
-            path first
-      #for f in <error type>::fields
-        block
-          call
-            path second
-      #for f in <error type>::fields
-        block
-          call
-            path third
-      #for <error> in T::fields
-        block
-  fn after_the_field_loops() -> bool
-    block
-      return
-        bool true
-  fn not_a_case_in_a_cfg_if(n: i32)
-    block
-      switch
-        path n
-        #if DEBUG
-          <error>
-        default
-          block
 
 === DIAGNOSTICS ===
 error[DZ0201]: expected a name, found `{`
@@ -223,11 +226,19 @@ error[DZ0201]: expected end of statement, found `b`
    │
    = help: statements are separated by newlines; `;` is optional (spec §2.2)
 
-error[DZ0202]: expected a member, found keyword `struct`
+error[DZ0201]: expected `}` to close the body, found keyword `struct`
    ┌─ tests/parse/errors.dz:72:1
    │
 72 │ struct BadMember {
-   │ ^^^^^^ expected a field, method or constructor
+   │ ^^^^^^ expected `}` here
+
+error[DZ0202]: expected a member, found `nonsense`
+   ┌─ tests/parse/errors.dz:74:5
+   │
+74 │     nonsense
+   │     ^^^^^^^^ not a field, method or constructor
+   │
+   = help: a field is `name: Type`; a method is `fn name(&self, ...)`
 
 error[DZ0204]: `let` needs a type or an initialiser
    ┌─ tests/parse/errors.dz:79:5
@@ -243,7 +254,7 @@ error[DZ0209]: assignment is not an expression
 83 │     a = b = c
    │           ^ a second assignment cannot appear here
    │
-   = help: assignment is a statement (spec §11.1) — split this into two lines
+   = help: assignment is a statement (spec §11.1) — split this into two lines, or write `==` to compare
 
 error[DZ0201]: expected `)` to close the argument list, found `}`
    ┌─ tests/parse/errors.dz:88:1
@@ -304,9 +315,3 @@ error[DZ0201]: expected `case`, found keyword `let`
     │                     ^^^ expected a `case` arm
     │
     = help: arms are `case Variant { ... }`, `case A, B { ... }`, or `default { ... }`
-
-error[DZ0201]: expected `}` to close the body, found end of file
-    ┌─ tests/parse/errors.dz:131:1
-    │
-131 │ 
-    │ ^ expected `}` here

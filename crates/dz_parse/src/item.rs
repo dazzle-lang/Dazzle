@@ -455,6 +455,35 @@ impl<'a> Parser<'a> {
             if is_ref {
                 self.bump();
             }
+            // `<const N: usize>`: Rust's and C++'s, read as a parameter so the type goes on (T-1242).
+            if self.at(TokenKind::Const) {
+                let span = self.bump().span;
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "a parameter in `<…>` is a type, never a number",
+                    "no constant parameters",
+                    "write the size where it is used, `items: [16]T`, from a `const` if it is \
+                     used twice, or keep a `List<T>`, whose size is known as the program runs \
+                     (spec §8.1)",
+                );
+                self.parse_ident();
+                while !matches!(
+                    self.peek(),
+                    TokenKind::Comma
+                        | TokenKind::Gt
+                        | TokenKind::LBrace
+                        | TokenKind::LParen
+                        | TokenKind::Terminator
+                        | TokenKind::Eof
+                ) {
+                    self.bump();
+                }
+                if !self.eat(TokenKind::Comma) {
+                    break;
+                }
+                continue;
+            }
             // `..T`: a pack (spec §8.7).
             let is_pack = self.eat(TokenKind::DotDot);
             let name = self.parse_ident_or_error();
@@ -510,6 +539,15 @@ impl<'a> Parser<'a> {
     /// Called at `fn` or `unsafe fn`, optionally behind `virtual` or `override` — or at
     /// any of those with the removed `mut` before `fn`; the caller has checked that `fn`
     /// follows the modifiers.
+    /// Whether a function's body follows: a `{`, or, where it was left out, a line that can
+    /// only be a statement (T-1242). A function with no body has a declaration after it.
+    fn at_body(&self) -> bool {
+        self.at(TokenKind::LBrace)
+            || self.line_ended()
+                && self.statement_at(usize::from(self.at(TokenKind::Terminator)))
+                && self.closes_more_than_it_opens()
+    }
+
     pub(crate) fn parse_fn(&mut self) -> FnDecl {
         let start = self.start();
         // `extern fn` (spec §7.2): only ever at module scope, where the item parser checked
@@ -583,7 +621,7 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let body = if self.at(TokenKind::LBrace) { Some(self.parse_block()) } else { None };
+        let body = self.at_body().then(|| self.parse_block());
         FnDecl {
             span: self.span_from(start),
             is_unsafe,
@@ -1011,12 +1049,12 @@ impl Parser<'_> {
     /// a trait's or an implementation's of one.
     fn parse_members(&mut self, struct_name: &str, own_methods: bool) -> Vec<Member> {
         let mut members = Vec::new();
-        if !self.expect_in(TokenKind::LBrace, "to begin the body") {
+        if !self.open_brace("to begin the body") {
             return members;
         }
         loop {
             self.skip_terminators();
-            if self.at(TokenKind::RBrace) || self.at_end() {
+            if self.at(TokenKind::RBrace) || self.at_end() || self.at_next_declaration() {
                 break;
             }
             if self.stalled() {
@@ -1034,6 +1072,21 @@ impl Parser<'_> {
         }
         self.expect_in(TokenKind::RBrace, "to close the body");
         members
+    }
+
+    /// Whether what follows is a declaration no body holds, in a file with a `}` too few: the
+    /// body ends here, and that is the one thing to say of it (T-1242).
+    fn at_next_declaration(&self) -> bool {
+        use TokenKind::*;
+        let mut n = 0;
+        while matches!(self.peek_at(n), DocComment | Terminator) {
+            n += 1;
+        }
+        if self.peek_at(n) == Pub {
+            n += 1;
+        }
+        matches!(self.peek_at(n), Struct | Union | Enum | Trait | Impl | Import | Macro)
+            && self.opens_more_than_it_closes()
     }
 
     /// `fn drop` in a struct's body: a method like any other, which nothing calls when the
@@ -1244,7 +1297,7 @@ impl Parser<'_> {
         } else {
             (Vec::new(), None)
         };
-        let body = if self.at(TokenKind::LBrace) { Some(self.parse_block()) } else { None };
+        let body = self.at_body().then(|| self.parse_block());
         FnDecl {
             span: self.span_from(start),
             is_unsafe: false,
@@ -1365,10 +1418,10 @@ impl Parser<'_> {
         let mut variants = Vec::new();
         let mut methods = Vec::new();
 
-        if self.expect_in(TokenKind::LBrace, "to begin the union body") {
+        if self.open_brace("to begin the union body") {
             loop {
                 self.skip_terminators();
-                if self.at(TokenKind::RBrace) || self.at_end() {
+                if self.at(TokenKind::RBrace) || self.at_end() || self.at_next_declaration() {
                     break;
                 }
                 if self.stalled() {
@@ -1459,10 +1512,10 @@ impl Parser<'_> {
         let backing = if self.eat(TokenKind::Colon) { Some(self.parse_type()) } else { None };
         let mut variants = Vec::new();
 
-        if self.expect_in(TokenKind::LBrace, "to begin the enum body") {
+        if self.open_brace("to begin the enum body") {
             loop {
                 self.skip_terminators();
-                if self.at(TokenKind::RBrace) || self.at_end() {
+                if self.at(TokenKind::RBrace) || self.at_end() || self.at_next_declaration() {
                     break;
                 }
                 if self.stalled() {

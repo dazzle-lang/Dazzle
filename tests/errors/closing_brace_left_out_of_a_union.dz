@@ -1,0 +1,18 @@
+// expect: DZ0201
+// says: found keyword `struct`
+// The `}` of a body left out, said once, at the next declaration.
+union Shape {
+    Round { r: f32 }
+    Flat {}
+
+struct After {
+    pub x: i32
+}
+
+impl Format for After {
+    fn format(&self, f: &mut Formatter) {
+        f.write(x)
+    }
+}
+
+fn main() {}

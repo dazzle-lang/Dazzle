@@ -24,10 +24,80 @@ fn assign_op(k: TokenKind) -> Option<AssignOp> {
     })
 }
 
+/// An operator between two values that begins neither a statement nor a value, `|p| …` aside,
+/// which nothing would call: on a line of its own it was meant to go on with the one before.
+fn goes_on(k: TokenKind) -> bool {
+    use TokenKind::*;
+    matches!(
+        k,
+        AmpAmp
+            | PipePipe
+            | Pipe
+            | CaretCaret
+            | Plus
+            | Slash
+            | Percent
+            | Shl
+            | Shr
+            | EqEq
+            | BangEq
+            | Lt
+            | Gt
+            | LtEq
+            | GtEq
+            | Or
+    )
+}
+
 impl<'a> Parser<'a> {
+    /// `=` where a value is wanted: C's `==` mistyped, or an assignment in an expression. Said
+    /// once, and what follows read as the other side, so nothing after it is out of step (T-1242).
+    pub(crate) fn not_an_assignment(&mut self, lhs: Expr) -> Expr {
+        let Some(op) = assign_op(self.peek()).filter(|_| !self.at_fat_arrow()) else { return lhs };
+        let span = self.peek_token().span;
+        let (label, help) = match op {
+            AssignOp::Assign => (
+                "`=` changes a variable",
+                "write `==` to compare; an assignment is a statement of its own (spec §11.1)",
+            ),
+            _ => (
+                "this changes a variable",
+                "an assignment is a statement of its own: write it on the line before (spec §11.1)",
+            ),
+        };
+        self.error_help(
+            codes::ASSIGN_IN_EXPRESSION,
+            span,
+            "assignment is not an expression",
+            label,
+            help,
+        );
+        self.bump();
+        let rhs = self.parse_expr();
+        let span = Span { start: lhs.span.start, end: rhs.span.end };
+        let kind = ExprKind::Binary { op: BinaryOp::Eq, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+        Expr { span, kind }
+    }
+
+    /// `=>`, which Dazzle has not: two tokens, side by side.
+    pub(crate) fn at_fat_arrow(&self) -> bool {
+        self.at(TokenKind::Eq)
+            && self.peek_at(1) == TokenKind::Gt
+            && self.after_current() == Some('>')
+    }
+
+    /// Past a binding a mistake was reported in, and its `=`.
+    pub(crate) fn skip_to_the_value(&mut self) {
+        use TokenKind::{Eof, Eq, LBrace, Terminator};
+        while !matches!(self.peek(), Eq | LBrace | Terminator | Eof) {
+            self.bump();
+        }
+        self.eat(Eq);
+    }
+
     pub(crate) fn parse_block(&mut self) -> Block {
         let start = self.start();
-        if !self.expect_in(TokenKind::LBrace, "to begin a block") {
+        if !self.open_brace("to begin a block") {
             return Block { span: self.span_from(start), stmts: Vec::new() };
         }
         self.parse_block_body(start)
@@ -41,6 +111,10 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_terminators();
             if self.at(TokenKind::RBrace) || self.at_end() {
+                break;
+            }
+            // The next arm of a `switch`, where this one's `}` is missing: said once below.
+            if self.at(TokenKind::Case) && self.switches > 0 {
                 break;
             }
             if self.stalled() {
@@ -264,6 +338,24 @@ impl<'a> Parser<'a> {
                 }
                 StmtKind::Error
             }
+            // A line that goes on with the one before it: `let ok = a`, then `&& b` (T-1242).
+            k if goes_on(k) => {
+                let span = self.peek_token().span;
+                let op = k.name();
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    format!("a line does not begin with `{op}`"),
+                    "the statement ended with the line before",
+                    format!(
+                        "write `{op}` at the end of the line before: a line that ends with an \
+                         operator goes on to the next (spec §2.2)"
+                    ),
+                );
+                self.bump();
+                self.parse_expr();
+                StmtKind::Error
+            }
             _ => {
                 let expr = self.parse_expr();
                 if let Some(op) = assign_op(self.peek()) {
@@ -341,7 +433,8 @@ impl<'a> Parser<'a> {
                         span,
                         "assignment is not an expression",
                         "a second assignment cannot appear here",
-                        "assignment is a statement (spec §11.1) — split this into two lines",
+                        "assignment is a statement (spec §11.1) — split this into two lines, or \
+                         write `==` to compare",
                     );
                 } else {
                     self.error_help(
@@ -462,6 +555,20 @@ impl<'a> Parser<'a> {
     fn parse_while(&mut self, label: Option<Ident>) -> WhileStmt {
         let start = label.as_ref().map(|l| l.span.start).unwrap_or_else(|| self.start());
         let keyword = self.bump().span; // `while`
+                                        // `while let e = q.pop()`: Rust's and Swift's (T-1242). Its name is read past.
+        if self.at(TokenKind::Let) {
+            let span = self.peek_token().span;
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                "Dazzle has no `while let`",
+                "a loop's condition is a `bool`",
+                "write `loop { let e = q.pop() or break … }`: the loop ends where there is no \
+                 value (spec §9.4, §10.2)",
+            );
+            self.bump();
+            self.skip_to_the_value();
+        }
         let cond = self.parse_expr_no_struct();
         let body = self.parse_block();
         WhileStmt { span: self.span_from(start), label, cond, body, is_loop: false, keyword }

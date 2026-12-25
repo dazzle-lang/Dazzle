@@ -1,0 +1,17 @@
+// expect: DZ0201
+// says: found keyword `case`
+// The `}` of one arm left out, said where the next begins (spec §10.3).
+enum Op { Eq, Lt, Gt }
+
+fn sign(o: Op) -> i32 {
+    switch o {
+        case Eq {
+            let n = 1
+            return n
+        case Lt { return 2 }
+        case Gt { return 3 }
+    }
+    return 0
+}
+
+fn main() {}

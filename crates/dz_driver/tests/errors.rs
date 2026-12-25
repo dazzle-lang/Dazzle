@@ -6,6 +6,9 @@
 //! listed, so one mistake reported twice fails (invariant 6), and so does a mistake that
 //! also drags in an unrelated error.
 //!
+//! `// says: …` holds words the output must have, where what a message tells the reader to
+//! write is the point of the file.
+//!
 //! A file is a program unless `// output: static-lib` at its top says its module builds a
 //! library, which is where the rules of `#[export]` are (spec §15.5).
 //!
@@ -81,6 +84,11 @@ fn every_file_produces_exactly_what_it_expects() {
         // the file is about exactly that.
         if !want.iter().any(|c| c == UNUSED_VARIABLE) {
             got.retain(|c| c != UNUSED_VARIABLE);
+        }
+        for words in source.lines().filter_map(|l| l.strip_prefix("// says:")) {
+            if !rendered.contains(words.trim()) {
+                failures.push(format!("{name}: does not say {:?}\n{rendered}", words.trim()));
+            }
         }
         seen.extend(got.iter().cloned());
         want.sort();
