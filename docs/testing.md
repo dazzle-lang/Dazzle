@@ -312,6 +312,7 @@ a C typedef of a number's limits (T-1185)
 | `tests/run/case_of_any_constant`, `tests/errors/case_that_names_nothing`, `a_case_label_uses_what_brings_its_constant` | `dz/tests/run.rs`, `dz_driver/tests/{errors,opened}.rs` | what a `case` may be (§10.3, T-1282): a type's constant, an enum's number, a length, an `if`; one that nothing has, two of one value; and that a label uses its import |
 | `tests/errors/enum_values_in_a_circle` | `dz_driver/tests/errors.rs` | enum values that need each other are said once a circle (§7.4, T-1283): in one enum, in two, through constants, two circles in one enum, and what only needs one of theirs |
 | `tests/run/read_only_pointer_formatted` | `dz/tests/run.rs` | what a `^T` points at given to a format (§12.9, T-1285), warning-clean under `-Werror` |
+| `crates/dz/tests/relink.rs` | itself | a program is built again while the last one runs, which goes on, and while another process has it open, which is said (T-1284) |
 | `tests/run/optional_asked` | " | `== none` and `!= none` take nothing out (§9.4, T-0816): a local, a field, an element and a tuple's part asked twice and then used, and every drop |
 | `tests/errors/holds_itself_*` | `dz_driver/tests/errors.rs` | a type that holds itself (§7.3, DZ0928, T-0818): through an optional, an array, a tuple, a union, another type, a generic and a base |
 | `tests/run/defaults_in_parts` | " | what a tuple, an array, a generic field and a payload hold at their default, by `let`, a field left out, `take` and `resize` (T-0798) |

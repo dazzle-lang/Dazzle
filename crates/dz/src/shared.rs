@@ -254,6 +254,72 @@ pub fn place(temp: &Path, obj: &Path) -> std::io::Result<()> {
     }
 }
 
+/// The program the last build left, moved out of the way of the link that writes the next one
+/// (T-1284). Windows does not let a linker write over a program that is running, nor over one
+/// that something else, a virus scanner or a copy, has open for a moment, and TCC stopped with
+/// "could not write app.exe"; a program that is running can be renamed all the same. Once the
+/// link is over the old one is deleted, or put back where there is no new one.
+pub struct Aside {
+    exe: PathBuf,
+    old: Option<PathBuf>,
+}
+
+impl Aside {
+    /// Moves `exe` aside if it is there, trying again for up to `RENAME_PATIENCE` while Windows
+    /// refuses it. Where it still does the file stays, and the note says what is wrong before
+    /// the linker says it could not write.
+    pub fn of(exe: &Path) -> Aside {
+        let none = Aside { exe: exe.to_owned(), old: None };
+        if !cfg!(windows) {
+            return none;
+        }
+        let (Some(folder), Some(name)) = (exe.parent(), exe.file_name().and_then(|n| n.to_str()))
+        else {
+            return none;
+        };
+        // Those an earlier build could not delete, since they were still running.
+        let start = format!("{name}{OLD}");
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            if entry.file_name().to_str().is_some_and(|n| n.starts_with(&start)) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        // One nothing has open stays: MSVC's linker, which clang uses too, changes only what an
+        // edit did, and a link without the last program took 100 ms more, 240 for 140.
+        let taken = std::fs::OpenOptions::new().write(true).open(exe).is_err_and(|e| refused(&e));
+        if !taken {
+            return none;
+        }
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let stamp = time.map_or(0, |t| t.as_nanos());
+        let old = folder.join(format!("{start}{}-{stamp:x}", std::process::id()));
+        match rename(exe, &old) {
+            Ok(()) => Aside { exe: exe.to_owned(), old: Some(old) },
+            Err(e) => {
+                eprintln!(
+                    "note: {} cannot be replaced, another program has it open: {e}",
+                    exe.display()
+                );
+                none
+            }
+        }
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        let Some(old) = &self.old else { return };
+        if self.exe.is_file() {
+            let _ = std::fs::remove_file(old);
+        } else {
+            let _ = rename(old, &self.exe);
+        }
+    }
+}
+
+/// What a program moved aside has after its name.
+const OLD: &str = ".old-";
+
 /// Whether `e` is Windows refusing a file another process has open: `ERROR_ACCESS_DENIED`,
 /// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`, which pass when it is closed.
 fn refused(e: &std::io::Error) -> bool {
@@ -290,6 +356,66 @@ pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::time::{Duration, SystemTime};
+
+    /// A program moved aside is gone once there is a new one, back when there is not, and one that
+    /// could not be deleted then is by the next build (T-1284).
+    #[test]
+    #[cfg(windows)]
+    fn a_program_is_moved_aside_for_the_link() {
+        let dir = scratch("aside");
+        let exe = dir.join("app.exe");
+        let names = || {
+            let found = std::fs::read_dir(&dir).unwrap().flatten();
+            let mut names: Vec<_> =
+                found.map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            names
+        };
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        const FILE_SHARE_READ: u32 = 1;
+        const FILE_SHARE_DELETE: u32 = 4;
+        let hold = |share: u32| {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).share_mode(share).open(&exe).unwrap()
+        };
+
+        // One nothing has open is the linker's to change.
+        std::fs::write(&exe, "one").unwrap();
+        let aside = Aside::of(&exe);
+        assert_eq!(names(), ["app.exe"]);
+        drop(aside);
+
+        // One that is running can be renamed and not written, as one held so.
+        let held = hold(FILE_SHARE_READ | FILE_SHARE_DELETE);
+        let aside = Aside::of(&exe);
+        assert!(!exe.exists());
+        drop(aside);
+        assert_eq!(read(&exe), "one", "a link that wrote nothing leaves the last program");
+        let aside = Aside::of(&exe);
+        std::fs::write(&exe, "two").unwrap();
+        drop(aside);
+        drop(held);
+        assert_eq!(read(&exe), "two");
+        assert_eq!(names(), ["app.exe"]);
+
+        // What was still running then.
+        std::fs::write(dir.join("app.exe.old-1-2"), "three").unwrap();
+        std::fs::write(dir.join("app.exe.txt"), "four").unwrap();
+        drop(Aside::of(&exe));
+        assert_eq!(names(), ["app.exe", "app.exe.txt"]);
+
+        // Held open for a moment, as a virus scanner has it, it is waited for.
+        let held = hold(FILE_SHARE_READ);
+        let waited = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        let aside = Aside::of(&exe);
+        assert!(!exe.exists(), "it was not waited for");
+        drop(aside);
+        waited.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("dz_shared_{name}_{}", std::process::id()));

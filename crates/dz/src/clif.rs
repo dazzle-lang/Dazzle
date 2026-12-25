@@ -147,6 +147,7 @@ fn build(
     let started = timings.lap("runtime", started);
     let name = root.name.replace("::", "_");
     let exe = bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let _aside = crate::shared::Aside::of(&exe);
     let mut link = crate::toolchain::command(&tcc.to_string_lossy());
     link.arg("-o").arg(&exe).arg(&program).args(&runtime);
     if cfg!(windows) {

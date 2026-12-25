@@ -858,6 +858,8 @@ pub fn build(
         _ if cfg!(windows) => format!("{name}.exe"),
         _ => name.clone(),
     });
+    // Not a page's, which nothing runs from there, nor an archive's, which is written whole.
+    let _aside = (!web && !archive).then(|| crate::shared::Aside::of(&exe));
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
     let inputs = ws.link_inputs();
