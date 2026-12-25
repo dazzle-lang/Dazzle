@@ -266,7 +266,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::Field { base, index } => {
                 let (base, index) = (*base, *index);
-                self.field(base, index, false)
+                let member = self.field(base, index, false);
+                // A `&mut &[]T` field read through a `&` is a `&&[]T` (spec §6.7), which in C is
+                // the slice itself, where the field is a pointer to it (T-1139).
+                match lends_view(&ty) && self.keeps_pointer(base, index) {
+                    true => member.deref(),
+                    false => member,
+                }
             }
             ExprKind::TupleIndex { base, index } => {
                 let (base, index) = (*base, *index);

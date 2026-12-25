@@ -1,0 +1,9 @@
+[module]
+name    = "reference_to_a_view_in_a_field"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

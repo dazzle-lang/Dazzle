@@ -2767,3 +2767,9 @@ refusal into a hole. `Value::points_nowhere` is that question now.
 Trying to get round it found three holes with no guard in them, closed here too: what an `if let` or
 a `for` takes by value never ended, a literal's parts were not held while the next ran, and a closure
 whose result type is inferred returned a view tied to nothing.
+
+## A `&mut` of a view in a field, in C (T-1139; 2026-12-24)
+
+The programs written to try T-1136 found C that did not compile: a `&mut &[]T` field read through `&self`.
+A `&` of a view is the view itself in C, and the emitter took every field behind a `&` for one, the ones that
+keep a pointer to a view included. What a field keeps is now asked of its declared type (`keeps_pointer`).

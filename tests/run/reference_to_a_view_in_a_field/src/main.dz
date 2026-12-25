@@ -1,0 +1,86 @@
+// A `&mut` of a slice or of text kept in a field, read through a `&` of what holds it (T-1139). A `&` of
+// a view is the view itself in C, and a `&mut` of one a pointer to it, which the field still is.
+
+view struct Held {
+    pub r: &mut &[]i32
+    pub w: &mut &str
+
+    pub fn first(&self) -> i32 {
+        return r[0]
+    }
+
+    pub fn size(&self) -> usize {
+        return r.len + w.byte_len
+    }
+
+    pub fn sum(&self) -> i32 {
+        let mut n = 0
+        for x in r {
+            n += x
+        }
+        return n
+    }
+
+    pub fn rest(&self) -> &[]i32 in self.r {
+        return r[1..]
+    }
+
+    pub fn show(&self) {
+        println!("{} of {}", w, given(r))
+    }
+
+    pub fn turn(&mut self, to: &[]i32) sends to to self {
+        r = to
+    }
+}
+
+view struct Around {
+    pub inner: &Held
+
+    pub fn first(&self) -> i32 {
+        return inner.r[0] + inner.first()
+    }
+}
+
+view struct Writes {
+    pub r: &mut &mut []i32
+
+    pub fn first(&self) -> i32 {
+        return r[0]
+    }
+
+    pub fn raise(&mut self) {
+        r[0] += 1
+    }
+}
+
+fn given(xs: &[]i32) -> i32 {
+    return xs[xs.len - 1]
+}
+
+fn by_reference(h: &Held) -> i32 {
+    let xs: &[]i32 = h.r
+    return xs[0] + h.r[1]
+}
+
+fn main() {
+    let a = [1, 2, 3]
+    let b = [10, 20]
+    let mut s: &[]i32 = a[..]
+    let mut w: &str = "the last"
+    let mut h = Held{ r: &mut s, w: &mut w }
+    println!("{} {} {}", h.first(), h.size(), h.sum())
+    println!("{} {}", h.rest()[0], by_reference(&h))
+    h.show()
+    println!("{}", Around{ inner: &h }.first())
+    h.turn(b[..])
+    h.show()
+    println!("{} {}", h.first(), s[1])
+
+    let mut xs = [7, 8]
+    let mut m = xs[..]
+    let mut v = Writes{ r: &mut m }
+    v.raise()
+    println!("{}", v.first())
+    println!("{}", xs[0])
+}

@@ -230,6 +230,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         member
     }
 
+    /// Whether field `index` of `base` is declared a `&mut` of a view, a pointer in C.
+    pub(super) fn keeps_pointer(&self, base: ExprId, index: usize) -> bool {
+        let Ty::Named { sym, args } = self.ty(base).peeled() else { return false };
+        let Some(s) = self.g.table.struct_sig(*sym) else { return false };
+        let declared = self.g.table.field_types(*sym, args, &s.fields).into_iter().nth(index);
+        declared.is_some_and(|t| matches!(t, Ty::Ref { mutable: true, .. }) && !lends_view(&t))
+    }
+
     pub(super) fn index(&mut self, e: ExprId, base: ExprId, index: ExprId) -> Expr {
         let bty = self.ty(base).clone();
         let steps = self.body.steps_by_pointee(e, base);
