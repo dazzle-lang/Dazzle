@@ -411,6 +411,12 @@ that no program names.
   must be. A value of such a type, or of anything holding one, must die on the main thread.
   It is neither `Send` nor `Share`, and a function that makes one, by a literal or a call, or
   takes one by value, is `#[main_thread]` itself. Lent by `&`, it is no one's to drop.
+- **A generic is held at the types it is used with.** `fn churn<T>() { let x: T }` needs no main
+  thread until `T` is a type that does, so what says it is the code that chose the type:
+  `churn<Window>()` is called from a `#[main_thread]` function (DZ0592), is no call of parallel
+  code (DZ0598), and is a value of a `#[main_thread] fn` type only, so `spawn(churn<Window>)` is
+  refused (DZ0594). The generic itself says nothing. A method that an `impl` or an `override`
+  gives at such a type is refused where the type is chosen (DZ0595).
 - **A field's default** runs wherever its struct is built, so it may need nothing of the main
   thread. A constructor that does is called from a function that is `#[main_thread]`.
 - **A constructor** may be `#[main_thread]`, as a function may.

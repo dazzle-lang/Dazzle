@@ -35,7 +35,7 @@ pub mod births;
 pub mod cache;
 pub(crate) mod drop_points;
 pub mod given;
-pub(crate) mod implicit;
+pub mod implicit;
 pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;

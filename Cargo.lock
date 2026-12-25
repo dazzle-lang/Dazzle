@@ -500,6 +500,7 @@ dependencies = [
  "dz_ast",
  "dz_check",
  "dz_diag",
+ "dz_flow",
  "dz_hir",
  "dz_project",
  "dz_resolve",

@@ -1540,3 +1540,15 @@ it is the reading that needs `Share`.
 
 A `#[thread_local]` static needs no `#[main_thread]` of whoever touches it (§22.5), and nothing asked what it holds. Its value is
 built and dropped by each thread, so it is held where it is declared, as a field's default is.
+
+## The main thread's rule, asked of the instances (T-1160; 2026-12-25)
+
+`spawn(churn<Window>)` dropped a `Window` on another thread: a generic body is checked once and says nothing of its `T`.
+Two other answers were weighed. A bound the generic writes, `T: Send`, would have been asked of every function that has a
+`let x: T`, for the few types whose `drop` is the main thread's. An error in the generic body at its instance would have
+broken the promise that a generic's errors are its caller's to read (principle 4). So the instances are asked, and the
+error is at the text that chose the type.
+
+The pass looks for one thing, a value built at its default, because that is the only way an instance comes by a value of a
+main-thread type that the checker has not already held. It runs only in a program where some type has such a `drop` or
+constructor, and only when the checker had nothing to say of the main thread.

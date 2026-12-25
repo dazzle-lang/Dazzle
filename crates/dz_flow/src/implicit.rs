@@ -23,7 +23,7 @@ use dz_resolve::{Resolution, SymbolId};
 
 /// The methods a `for` calls on what it walks, and that value's type, where it is an iterator
 /// (spec §10.4); a `parallel for` splits it first (§22.3).
-pub(crate) fn loop_methods(body: &Body, s: StmtId) -> Option<(&Ty, &'static [&'static str])> {
+pub fn loop_methods(body: &Body, s: StmtId) -> Option<(&Ty, &'static [&'static str])> {
     let hir::StmtKind::For { subject, parallel, .. } = &body.stmt(s).kind else { return None };
     let ty = body.ty(*subject).peeled_refs();
     let named = matches!(ty, Ty::Named { .. } | Ty::Param(_) | Ty::Assoc(_));
@@ -40,14 +40,25 @@ pub(crate) fn loop_methods(body: &Body, s: StmtId) -> Option<(&Ty, &'static [&'s
 /// What building a type at its default runs (spec §6.2): its constructor that takes no
 /// arguments, or each field's default, and for a type parameter, whatever its type says.
 #[derive(Default)]
-pub(crate) struct Built {
+pub struct Built {
     pub bodies: Vec<BodyOwner>,
+    /// The arguments of the type each of `bodies` is of, in its order.
+    pub args: Vec<Vec<Ty>>,
     pub params: Vec<u32>,
+    /// The structs and unions built, the program's own.
+    pub types: Vec<Ty>,
+}
+
+impl Built {
+    fn run(&mut self, owner: BodyOwner, args: Vec<Ty>) {
+        self.bodies.push(owner);
+        self.args.push(args);
+    }
 }
 
 /// Answers what a default runs. `has` says whether a body is there: a field's default has one
 /// where it is written.
-pub(crate) struct Defaults<'a> {
+pub struct Defaults<'a> {
     pub table: &'a TypeTable,
     pub res: &'a Resolution,
     pub has: &'a dyn Fn(&BodyOwner) -> bool,
@@ -71,12 +82,13 @@ impl Defaults<'_> {
                     if std && matches!(&*symbol.name, "Box" | "Rc" | "Weak") {
                         return;
                     }
+                    out.types.push(ty.clone());
                     if let Some(index) = s.ctors.iter().position(|c| c.required() == 0) {
                         // `std`'s containers start empty, with no memory (`made_empty`).
                         if std {
                             return;
                         }
-                        out.bodies.push(BodyOwner::Ctor { owner: *sym, index });
+                        out.run(BodyOwner::Ctor { owner: *sym, index }, args.clone());
                         return;
                     }
                     for index in 0..s.fields.len() {
@@ -85,6 +97,7 @@ impl Defaults<'_> {
                 }
                 Some(ItemSig::Union { variants, .. }) => {
                     let Some(v) = variants.first() else { return };
+                    out.types.push(ty.clone());
                     if let Some(c) = v.carries {
                         self.built(&Ty::plain(c), out, depth + 1);
                     }
@@ -111,9 +124,10 @@ impl Defaults<'_> {
     ) -> bool {
         let Some(s) = self.table.struct_sig(sym) else { return false };
         let Some(f) = s.fields.get(index) else { return false };
-        let owner = BodyOwner::FieldDefault { owner: f.declared_in.unwrap_or(sym), index };
+        let from = f.declared_in.unwrap_or(sym);
+        let owner = BodyOwner::FieldDefault { owner: from, index };
         if (self.has)(&owner) {
-            out.bodies.push(owner);
+            out.run(owner, self.table.args_as(sym, args, from));
             return true;
         }
         if let Some(t) = self.table.field_types(sym, args, &s.fields).get(index) {
@@ -134,7 +148,7 @@ impl Defaults<'_> {
     ) -> bool {
         let owner = BodyOwner::PayloadDefault { owner: sym, variant, index };
         if (self.has)(&owner) {
-            out.bodies.push(owner);
+            out.run(owner, args.to_vec());
             return true;
         }
         let Some(ItemSig::Union { variants, .. }) = self.table.get(sym) else { return false };
@@ -179,18 +193,23 @@ impl Defaults<'_> {
 
     /// What a constructor runs before its own statements: the default of each field.
     pub fn at_ctor(&self, owner: SymbolId, out: &mut Built) {
-        let Some(s) = self.table.struct_sig(owner) else { return };
         let args: Vec<Ty> =
             self.table.type_params(owner).iter().map(|g| Ty::Param(g.param.clone())).collect();
+        self.at_ctor_of(owner, &args, out);
+    }
+
+    /// The same for the type at `args`.
+    pub fn at_ctor_of(&self, owner: SymbolId, args: &[Ty], out: &mut Built) {
+        let Some(s) = self.table.struct_sig(owner) else { return };
         for index in 0..s.fields.len() {
-            self.field(owner, &args, index, out, 0);
+            self.field(owner, args, index, out, 0);
         }
     }
 }
 
 /// The type an expression is built at its default as: `let x: T`, and what a container
 /// constructs in memory of its own.
-pub(crate) fn default_of(body: &Body, e: ExprId) -> Option<&Ty> {
+pub fn default_of(body: &Body, e: ExprId) -> Option<&Ty> {
     let node = body.expr(e);
     match &node.kind {
         hir::ExprKind::Defaults => Some(&node.ty),

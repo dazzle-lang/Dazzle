@@ -104,6 +104,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             closures: Vec::new(),
             captures: 0,
             closure_kills: None,
+            main_thread_need: None,
             copies: Default::default(),
         };
         Expr::raw(self.lift(&body))

@@ -1,0 +1,174 @@
+// expect: DZ0592, DZ0592, DZ0594, DZ0594, DZ0594, DZ0594, DZ0594, DZ0594, DZ0595, DZ0595, DZ0595, DZ0595, DZ0598, DZ0598, DZ0598, DZ0598
+//
+// A generic body is checked once, not knowing what its `T`'s `drop` needs; the call that chooses a
+// type the main thread owns is where it is said (spec §22.5, T-1160). Each of these built and
+// dropped a `Window` on another thread.
+
+static DROPPED: i32 = 0
+
+struct Window {
+    pub n: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        DROPPED += 1
+    }
+}
+
+// The default's own constructor may be the main thread's too.
+struct Font {
+    pub size: i32 = 12
+
+    #[main_thread]
+    pub Font() {
+        DROPPED += 1
+    }
+}
+
+fn churn<T>() {
+    let x: T
+    let _ = &x
+}
+
+fn grown<T>() {
+    let mut xs = List<T>()
+    xs.resize(3)
+}
+
+fn further<T>() {
+    churn<T>()
+}
+
+struct Maker<T> {
+    pub n: i32 = 0
+
+    pub fn make(_k: i32) {
+        let x: T
+        let _ = &x
+    }
+}
+
+trait Kind {
+    type Made
+}
+
+struct Windows {}
+
+impl Kind for Windows {
+    type Made = Window
+}
+
+fn of_kind<K: Kind>() {
+    let x: K::Made
+    let _ = &x
+}
+
+// Not the function that chose the type, so nothing is said here.
+fn any<T>(value: &T) {
+    let _ = value
+    // error: any thread may run this
+    churn<Window>()
+}
+
+fn threads() {
+    // error: each names a function no other thread may run
+    let mut a = spawn(churn<Window>)
+    let mut b = spawn(further<Window>)
+    let mut c = spawn(grown<Window>)
+    let mut d = spawn(Maker<Window>::make, 3)
+    let mut e = spawn(of_kind<Windows>)
+    let mut f = spawn(churn<Font>)
+    a.join()
+    b.join()
+    c.join()
+    d.join()
+    e.join()
+    f.join()
+}
+
+fn at_once() {
+    parallel {
+        // error: both
+        churn<Window>()
+        further<Window>()
+    }
+    parallel for _ in 0..10 {
+        // error
+        churn<Window>()
+    }
+    // error: a call here, whose passes make one each
+    many<Window>()
+}
+
+fn many<T>() {
+    parallel for _ in 0..10 {
+        let x: T
+        let _ = &x
+    }
+}
+
+// What an `impl`, an `override`, a `clone` and a `drop` do may run anywhere.
+struct Bag<T> {
+    pub n: i32 = 0
+}
+
+impl<T> Clone for Bag<T> {
+    fn clone(&mut self, other: &Self) {
+        churn<T>()
+        n = other.n
+    }
+}
+
+struct Box2<T> {
+    pub n: i32 = 0
+}
+
+impl<T> Drop for Box2<T> {
+    fn drop(&mut self) {
+        churn<T>()
+    }
+}
+
+struct Shown<T> {
+    pub n: i32 = 0
+}
+
+impl<T> Format for Shown<T> {
+    fn format(&self, f: &mut Formatter) {
+        churn<T>()
+        f.write_str("shown")
+    }
+}
+
+struct Base {
+    pub n: i32 = 0
+
+    pub virtual fn go(&self) {}
+}
+
+struct Derived<T> : Base {
+    pub override fn go(&self) {
+        churn<T>()
+    }
+}
+
+fn anywhere() {
+    // error: each, where the type is chosen
+    let bag = Bag<Window>{}
+    let other = bag.clone()
+    let _ = &other
+    let held = Box2<Window>{}
+    let _ = &held
+    println!("{}", Shown<Window>{})
+    let derived = Derived<Window>{}
+    derived.go() // and this function, which calls one
+}
+
+fn main() {
+    threads()
+    at_once()
+    anywhere()
+    any(&1)
+}

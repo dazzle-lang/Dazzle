@@ -260,7 +260,11 @@ impl Body<'_, '_> {
         let speaks_for_others = f.dispatch == Dispatch::Virtual
             || matches!(self.hir.owner(), BodyOwner::Method { owner, .. }
                 if self.cx.res.symbol(*owner).kind == SymbolKind::Trait);
-        if speaks_for_others {
+        // What it gives a generic may need the main thread there, which its instances say: one
+        // that had to be marked for them could not be left unmarked (T-1160).
+        let given = self.hir.types_given();
+        let for_an_instance = given.iter().any(|t| self.cx.table.may_be_built_on_main_thread(t, 0));
+        if speaks_for_others || for_an_instance {
             return;
         }
         let why = if sig.entry_point {

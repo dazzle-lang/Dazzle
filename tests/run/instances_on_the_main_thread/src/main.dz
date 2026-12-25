@@ -1,0 +1,90 @@
+// What the main thread may do with a generic and a type it owns, and what another may do with the
+// same generic and any other type, or with that type and a generic that builds none (spec §22.5,
+// T-1160).
+
+static DROPPED: i32 = 0
+
+static BUILT: Atomic<i32> = Atomic<i32>(0)
+
+struct Window {
+    pub n: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        DROPPED += 1
+    }
+}
+
+struct Plain {
+    pub n: i32 = 0
+}
+
+impl Drop for Plain {
+    fn drop(&mut self) {
+        BUILT.add(1)
+    }
+}
+
+fn churn<T>() {
+    let x: [1]T
+    let _ = &x
+}
+
+fn grown<T>() {
+    let mut xs = List<T>()
+    xs.resize(3)
+}
+
+// Builds no `T`: `none` holds nothing, and neither does an empty list.
+fn empty<T>() {
+    let x: T? = none
+    let _ = &x
+    let xs = List<T>()
+    println!("{}", xs.len())
+}
+
+fn sized<T>() {
+    println!("{}", sizeof(T) > 0)
+}
+
+// Marked for what it does at the type it chose, which only the instance says.
+#[main_thread]
+fn helper() {
+    churn<Window>()
+    grown<Window>()
+}
+
+#[main_thread]
+fn through<T>() {
+    churn<T>()
+}
+
+fn main() {
+    churn<Window>()
+    println!("{}", DROPPED)
+    helper()
+    println!("{}", DROPPED)
+    let f: #[main_thread] fn() = churn<Window>
+    f()
+    through<Window>()
+    println!("{}", DROPPED)
+
+    // The same functions on other threads, at a type any may drop.
+    let mut a = spawn(churn<Plain>)
+    let mut b = spawn(grown<Plain>)
+    a.join()
+    b.join()
+    parallel for _ in 0..10 {
+        churn<Plain>()
+    }
+    println!("{}", BUILT.load())
+
+    // And the main thread's type, where none is built.
+    let mut c = spawn(empty<Window>)
+    c.join()
+    let mut d = spawn(sized<Window>)
+    d.join()
+    println!("{}", DROPPED)
+}

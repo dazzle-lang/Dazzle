@@ -1,0 +1,9 @@
+[module]
+name    = "instances_on_the_main_thread"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

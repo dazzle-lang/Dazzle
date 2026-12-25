@@ -115,6 +115,44 @@ impl BodyBuilder {
         self.ret = ret;
     }
 
+    /// Each type this body gives a generic, or builds a default of: what decides in an instance
+    /// whether it needs the main thread (spec §22.5, T-1160).
+    pub(crate) fn types_given(&self) -> Vec<&Ty> {
+        fn of<'a>(exprs: &'a [hir::Expr], out: &mut Vec<&'a Ty>) {
+            use hir::{Callee, ExprKind};
+            for e in exprs {
+                match &e.kind {
+                    ExprKind::Call { callee, .. } => match callee {
+                        Callee::Fn { type_args, .. } => out.extend(type_args),
+                        Callee::Assoc { type_args, method_args, .. } => {
+                            out.extend(type_args.iter().chain(method_args))
+                        }
+                        Callee::Method { recv, method_args, .. } => {
+                            out.extend(method_args);
+                            out.push(&exprs[recv.index()].ty);
+                        }
+                        Callee::Ctor { .. } | Callee::TraitFn { .. } => out.push(&e.ty),
+                        Callee::BaseMethod { .. } | Callee::Value(_) => {}
+                    },
+                    ExprKind::FnItem { type_args, .. } => out.extend(type_args),
+                    ExprKind::MethodItem { owner_args, method_args, .. } => {
+                        out.extend(owner_args.iter().chain(method_args))
+                    }
+                    ExprKind::Defaults | ExprKind::StructLit { .. } => out.push(&e.ty),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        of(&self.exprs, &mut out);
+        let mut next: Vec<&hir::Body> = self.closures.iter().collect();
+        while let Some(c) = next.pop() {
+            of(&c.exprs, &mut out);
+            next.extend(&c.closures);
+        }
+        out
+    }
+
     /// Record which overload of a method name the call `e` reached (T-0017).
     pub(crate) fn mark_method_key(&mut self, e: ExprId, key: String) {
         self.method_keys.push((e, key));

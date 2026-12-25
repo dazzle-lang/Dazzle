@@ -628,9 +628,34 @@ pub fn analyse_selecting(
                 } else {
                     dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref())
                 };
+                let mut said = m.diagnostics.clone();
+                // What instances build that only the main thread may (spec §22.5, T-1160), asked
+                // where the checker has not already said it of what they are made from.
+                let told = |d: &dz_diag::Diagnostic| {
+                    d.code.is_some_and(|c| {
+                        [
+                            codes::MAIN_THREAD_NOT_DECLARED,
+                            codes::MAIN_THREAD_FN_VALUE,
+                            codes::MAIN_THREAD_NOT_IN_TRAIT,
+                            codes::PARALLEL_MAIN_THREAD,
+                        ]
+                        .contains(&c)
+                    })
+                };
+                if dz_mono::instances_concerned(&r, table)
+                    && !diags.iter().any(told)
+                    && (!diagnostics_only || dz_mono::instances_suspected(&r, table, hir))
+                {
+                    // Its instances are kept only where code is made from them.
+                    let made = diagnostics_only
+                        .then(|| dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref()));
+                    let made = made.as_ref().unwrap_or(&m);
+                    let only = instantiate.as_ref();
+                    said.extend(dz_mono::check_instances(&r, table, hir, made, only));
+                }
                 timings.lap("instantiate generics", lap);
-                flow_diags.extend(m.diagnostics.iter().cloned());
-                diags.extend(m.diagnostics.clone());
+                flow_diags.extend(said.iter().cloned());
+                diags.extend(said);
                 mono = Some(m);
             }
             hir = Some(checked.hir);

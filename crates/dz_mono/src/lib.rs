@@ -36,6 +36,8 @@ use dz_resolve::{Resolution, SymbolId, SymbolKind};
 use dz_span::{FileId, SourceMap, Span};
 
 mod fields;
+mod graph;
+mod main_thread;
 
 use dz_check::walk::endless;
 pub use dz_check::walk::{MAX_DEPTH, MAX_PARTS};
@@ -46,6 +48,8 @@ pub struct Instance {
     pub sym: SymbolId,
     pub args: Vec<Ty>,
     pub bodies: Vec<Body>,
+    /// The program's text that asked for it first, through `std`'s or not.
+    pub at: (FileId, Span),
 }
 
 impl Instance {
@@ -60,6 +64,8 @@ pub struct ImplInstance {
     pub imp: usize,
     pub args: Vec<Ty>,
     pub bodies: Vec<Body>,
+    /// As [`Instance::at`].
+    pub at: (FileId, Span),
 }
 
 impl ImplInstance {
@@ -77,6 +83,8 @@ pub struct MethodInstance {
     pub name: String,
     pub args: Vec<Ty>,
     pub body: Body,
+    /// As [`Instance::at`].
+    pub at: (FileId, Span),
 }
 
 /// A trait's method with type parameters of its own, `fn write<T>(&mut self, v: T)`, as one
@@ -89,6 +97,8 @@ pub struct ImplMethodInstance {
     pub name: String,
     pub args: Vec<Ty>,
     pub body: Body,
+    /// As [`Instance::at`].
+    pub at: (FileId, Span),
 }
 
 #[derive(Default)]
@@ -246,6 +256,30 @@ impl Mono {
                 .then_some(inst)
         }))
     }
+}
+
+/// Whether a rule the checker asks of a generic body once, not knowing its `T`, has to be asked of
+/// the program's instances ([`check_instances`]).
+pub fn instances_concerned(res: &Resolution, table: &TypeTable) -> bool {
+    main_thread::concerns(res, table)
+}
+
+/// Whether the program may have an instance [`check_instances`] would blame. It is a quick look, for
+/// a check that would otherwise write every instance out to ask; a build has them.
+pub fn instances_suspected(res: &Resolution, table: &TypeTable, hir: &Hir) -> bool {
+    main_thread::may_be_chosen(res, table, hir)
+}
+
+/// What only an instance can answer of the thread it runs on (spec §22). `mono` holds every
+/// instance the modules in `only` reach, with its bodies, so it is not [`diagnose_only`]'s.
+pub fn check_instances(
+    res: &Resolution,
+    table: &TypeTable,
+    hir: &Hir,
+    mono: &Mono,
+    only: Option<&HashSet<ModuleId>>,
+) -> Diagnostics {
+    main_thread::check(&graph::Graph::of(res, table, hir, mono, only))
 }
 
 /// Collect every instantiation each module needs (spec §8.4).
@@ -788,6 +822,18 @@ struct Worklist<'a> {
 }
 
 impl Worklist<'_> {
+    /// `p` to be made, for `at`: where that is `std`'s text, for the program's that asked for the
+    /// instance it is in.
+    fn enqueue(&mut self, p: Pending, at: (FileId, Span)) {
+        let asked = self.asked_at.filter(|_| self.std_files.contains(&at.0));
+        self.queue.push((p, asked.unwrap_or(at)));
+    }
+
+    /// Where the instance being made was asked for.
+    fn asked(&self) -> (FileId, Span) {
+        self.asked_at.unwrap_or((FileId(0), Span::DUMMY))
+    }
+
     fn drain(&mut self) {
         while let Some((p, at)) = self.queue.pop() {
             self.asked_at = Some(at);
@@ -820,7 +866,8 @@ impl Worklist<'_> {
         let mut map = self.params_map(owner, &owner_args);
         map.extend(sig.generics.iter().map(|g| g.param.id).zip(args.iter().cloned()));
         if let Some(body) = self.walk(template, &map) {
-            self.out.methods.push(MethodInstance { owner, owner_args, name, args, body });
+            let at = self.asked();
+            self.out.methods.push(MethodInstance { owner, owner_args, name, args, body, at });
         }
     }
 
@@ -872,7 +919,7 @@ impl Worklist<'_> {
         }
         self.requested_impl_methods.push(wanted.clone());
         let (imp, impl_args, name, args) = wanted;
-        self.queue.push((Pending::ImplMethod { imp, impl_args, name, args }, at));
+        self.enqueue(Pending::ImplMethod { imp, impl_args, name, args }, at);
     }
 
     fn instantiate_impl_method(
@@ -901,12 +948,14 @@ impl Worklist<'_> {
             }
         };
         if let Some(body) = body {
+            let at = self.asked();
             self.out.impl_methods.push(ImplMethodInstance {
                 imp: idx,
                 impl_args,
                 name,
                 args,
                 body,
+                at,
             });
         }
     }
@@ -939,7 +988,7 @@ impl Worklist<'_> {
         }
         self.requested_methods.push(wanted.clone());
         let (owner, owner_args, name, args) = wanted;
-        self.queue.push((Pending::Method { owner, owner_args, name, args }, at));
+        self.enqueue(Pending::Method { owner, owner_args, name, args }, at);
     }
 
     fn params_map(&self, sym: SymbolId, args: &[Ty]) -> HashMap<u32, Ty> {
@@ -1013,14 +1062,16 @@ impl Worklist<'_> {
                 self.visit_ty(&Ty::Named { sym: base, args: base_args }, at);
             }
         }
-        self.out.types.push(Instance { sym, args, bodies });
+        let at = self.asked();
+        self.out.types.push(Instance { sym, args, bodies, at });
     }
 
     fn instantiate_fn(&mut self, sym: SymbolId, args: Vec<Ty>) {
         let Some(body) = self.hir.find(&BodyOwner::Fn(sym)) else { return };
         let map = self.params_map(sym, &args);
         if let Some(concrete) = self.walk(body, &map) {
-            self.out.fns.push(Instance { sym, args, bodies: vec![concrete] });
+            let at = self.asked();
+            self.out.fns.push(Instance { sym, args, bodies: vec![concrete], at });
         }
     }
 
@@ -1044,7 +1095,8 @@ impl Worklist<'_> {
             bodies.push(self.visit_whole(Cow::Owned(b)).into_owned());
         }
         if self.memo.is_none() {
-            self.out.impls.push(ImplInstance { imp: idx, args, bodies });
+            let at = self.asked();
+            self.out.impls.push(ImplInstance { imp: idx, args, bodies, at });
         }
     }
 
@@ -1275,7 +1327,7 @@ impl Worklist<'_> {
             self.visit_ty(a, at);
         }
         self.requested_impls.push((idx, args.clone()));
-        self.queue.push((Pending::Impl(idx, args), at));
+        self.enqueue(Pending::Impl(idx, args), at);
     }
 
     fn visit_ty(&mut self, t: &Ty, at: (FileId, Span)) {
@@ -1385,7 +1437,7 @@ impl Worklist<'_> {
         self.requested.push((is_type, sym, args.to_vec()));
         let args = args.to_vec();
         let p = if is_type { Pending::Type(sym, args) } else { Pending::Fn(sym, args) };
-        self.queue.push((p, at));
+        self.enqueue(p, at);
     }
 
     /// The concrete copy of `template` at `map`, walked for what it needs, and kept for

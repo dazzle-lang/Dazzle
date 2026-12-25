@@ -607,12 +607,41 @@ impl TypeTable {
     }
 
     /// Whether `sym`'s own `drop`, or a base's, is written `#[main_thread]`.
-    fn own_drop_on_main_thread(&self, sym: SymbolId) -> bool {
+    pub fn own_drop_on_main_thread(&self, sym: SymbolId) -> bool {
         self.with_bases(sym).into_iter().any(|s| {
             self.drop_impl(s)
                 .and_then(|i| self.impls[i].methods.get("drop"))
                 .is_some_and(|m| m.main_thread)
         })
+    }
+
+    /// Whether the constructor a default of `sym` runs is written `#[main_thread]`.
+    pub fn default_ctor_on_main_thread(&self, sym: SymbolId) -> bool {
+        let ctors = self.struct_sig(sym).map(|s| s.ctors.as_slice()).unwrap_or_default();
+        ctors.iter().find(|c| c.required() == 0).is_some_and(|c| c.main_thread)
+    }
+
+    /// Whether a generic given `ty` may need the main thread to build one at its default, or a
+    /// part of one: what its instances are asked for sure (spec §22.5, T-1160).
+    pub(crate) fn may_be_built_on_main_thread(&self, ty: &Ty, depth: usize) -> bool {
+        let on_main = |t: &Ty| self.may_be_built_on_main_thread(t, depth + 1);
+        // A type nested deeper than this one is asked of its instances all the same.
+        if depth > 16 || ty.has_params() || self.dies_on_main_thread(ty) {
+            return true;
+        }
+        match ty {
+            Ty::Optional(t) | Ty::Fallible(t) | Ty::Array { elem: t, .. } => on_main(t),
+            Ty::Ref { inner: t, .. } | Ty::Slice { elem: t, .. } => on_main(t),
+            Ty::Tuple(parts) => parts.iter().any(on_main),
+            Ty::Named { sym, args } => {
+                self.default_ctor_on_main_thread(*sym)
+                    || args.iter().any(on_main)
+                    || self.struct_sig(*sym).is_some_and(|s| {
+                        self.field_types(*sym, args, &s.fields).iter().any(on_main)
+                    })
+            }
+            _ => false,
+        }
     }
 
     /// Which of §22.2's questions `trait_sym` asks, if it is `Send` or `Share`.

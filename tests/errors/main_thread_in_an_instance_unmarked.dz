@@ -1,0 +1,56 @@
+// expect: DZ0592, DZ0592, DZ0592
+//
+// A function that chooses a type the main thread owns, for a generic that builds one, is the main
+// thread's itself, as one that builds it is (spec §22.5, T-1160).
+
+static DROPPED: i32 = 0
+
+struct Window {
+    pub n: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        DROPPED += 1
+    }
+}
+
+fn churn<T>() {
+    let x: T
+    let _ = &x
+}
+
+fn counted<T>() -> i32 {
+    churn<T>()
+    return 1
+}
+
+fn helper() {
+    churn<Window>() // error
+}
+
+fn with_default(n: i32 = 0) {
+    let k = n + counted<Window>() // error
+    println!("{}", k)
+}
+
+struct Panel {
+    pub n: i32 = 0
+
+    pub fn open(&self) {
+        churn<Window>() // error
+    }
+}
+
+#[main_thread]
+fn right() {
+    churn<Window>()
+}
+
+fn main() {
+    helper()
+    with_default()
+    Panel{}.open()
+    right()
+}
