@@ -494,6 +494,34 @@ fn some_counts(n: i32) -> HashMap<i32, i32> {
     return m
 }
 
+/// An operand that moves what its neighbours may refer to: `at` is an index of every list here.
+fn grown(xs: &mut List<Loud>, at: usize) -> usize kills xs {
+    for _ in 0..9 {
+        xs.push(mk())
+    }
+    return at
+}
+
+fn grown_lists(xs: &mut List<List<Loud>>, at: usize) -> usize kills xs {
+    for _ in 0..9 {
+        xs.push(List<Loud>())
+    }
+    return at
+}
+
+fn replaced(xs: &mut List<Loud>, at: usize) -> usize kills xs {
+    xs = some_list(3)
+    return at
+}
+
+fn part_of(xs: &[]Loud, at: usize) -> i32 {
+    return see(&xs[at])
+}
+
+fn row_of(xs: &[]Loud) -> &[]Loud in xs {
+    return xs
+}
+
 fn some_lists(n: i32) -> List<List<Loud>> {
     let mut xs = List<List<Loud>>()
     for i in 0..n {
@@ -1276,6 +1304,58 @@ class Gen:
         read = r.choice(reads)
         return out + [f"if {read}.len > 0 {{", f"    see(&{read}[0])", "}"]
 
+    def one_expression(self):
+        """What a part of an expression refers to, and another part that may free it (T-1302)."""
+        r = self.r
+        xs, v = self.fresh("x"), self.fresh("v")
+        of_lists = r.random() < 0.3
+        make = "some_lists(3)" if of_lists else "some_list(3)"
+        head = [f"let mut {xs} = {make}"]
+        i = r.randrange(2)
+        if r.random() < 0.2:
+            at = f"(tap({i}) as usize)"
+        elif of_lists:
+            at = f"grown_lists(&mut {xs}, {i})"
+        else:
+            at = f"{r.choice(['grown', 'grown', 'replaced'])}(&mut {xs}, {i})"
+        kind = r.randrange(5)
+        if of_lists:
+            # An element's elements, which are not where the list's are.
+            view = r.choice([f"{xs}[2]", f"{xs}[2][..]", f"row_of({xs}[2][..])"])
+        elif kind == 0:
+            view = xs
+        elif kind == 1:
+            view = f"row_of({xs}[..])"
+        elif kind == 2:
+            head.append(f"let {v} = &mut {xs}[..]")
+            view = v
+        elif kind == 3:
+            head.append(f"let {v} = ({xs}[..], 1)")
+            view = f"{v}.0"
+        else:
+            head.append(f"let {v} = {xs}[..]")
+            view = v
+        w = self.fresh("w")
+        slice = view if "[..]" in view or view.startswith(v) else f"{view}[..]"
+        return head + r.choice([
+            lambda: [f"see(&{view}[{at}])"],
+            lambda: [f"{view}[{at}].seen()"],
+            lambda: [f"tap({view}[{at}].id)"],
+            lambda: [f"see_all({view}[{at}..])"],
+            lambda: [f"see_all({view}[0..{at}])"],
+            lambda: [f"let {w} = {view}[{at}..]", f"see(&{w}[0])"],
+            lambda: [f"let {w} = &{view}[{at}]", f"see({w})"],
+            lambda: [f"part_of({slice}, {at})"],
+            lambda: [f"tap({view}[0].id + ({at} as i32) + {view}[1].id)"],
+            lambda: [f"three({view}[0].id, {at} as i32, {view}[1].id)"],
+            lambda: [f"let {w} = ({slice}, {at})", f"see(&{w}.0[{w}.1])"],
+            lambda: [f"let {w} = [{slice}, {view}[{at}..]]", f"see(&{w}[0][0])"],
+            lambda: [f"for {w} in {at}..{view}.len {{", f"    see(&{view}[{w}])", "}"] if view == v else
+                    [f"for {w} in {at}..2 {{", f"    see(&{view}[{w}])", "}"],
+            lambda: [f"if {view}[{at}].id % 2 == {view}[0].id % 2 {{", "    tap(1)", "}"],
+            lambda: [f"let {w} = Slot{{ at: {view}[{at}..] }}", f"see(&{w}.at[0])"],
+        ])()
+
     def moved_about(self):
         """A view into one element, kept while the elements change places and one is replaced (T-1138)."""
         r = self.r
@@ -1325,6 +1405,7 @@ class Gen:
             (2, self.view),
             (1, self.stored),
             (0.5, self.moved_about),
+            (1.5, self.one_expression),
             (1, self.apart),
             (1, self.set_call),
             (1, lambda: ["{"] + self.body(self.few()) + ["}"]),
