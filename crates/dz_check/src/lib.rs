@@ -2196,6 +2196,8 @@ impl<'a> Ctx<'a> {
             next_param: 0,
             const_decls: Default::default(),
             folded: HashMap::new(),
+            folding: Vec::new(),
+            circles: Vec::new(),
             const_types: HashMap::new(),
             item_type: None,
             impl_params: HashMap::new(),
@@ -3152,6 +3154,10 @@ pub(crate) struct Ctx<'a> {
     const_decls: constants::ConstDecls,
     /// The values of those already asked for, and the types their values gave them.
     folded: HashMap<constants::ConstKey, constants::Folded>,
+    /// The constants being worked out, each needed by the one before.
+    folding: Vec<constants::ConstKey>,
+    /// Those found to need each other (T-1283).
+    circles: Vec<constants::Circle>,
     const_types: HashMap<SymbolId, Ty>,
     /// The struct, union or enum whose declaration is being read, which its `Self` names.
     pub(crate) item_type: Option<SymbolId>,

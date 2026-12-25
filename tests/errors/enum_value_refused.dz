@@ -1,4 +1,4 @@
-// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0502, DZ0502, DZ0580, DZ0929, DZ0929
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0502, DZ0502, DZ0580, DZ0929
 // What an enum's value may not be (spec §7.4, T-1200): no integer, not known while compiling,
 // one its backing type does not hold, a division by zero, or one that needs itself.
 

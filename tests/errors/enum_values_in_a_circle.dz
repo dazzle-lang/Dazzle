@@ -1,0 +1,53 @@
+// expect: DZ0929, DZ0929, DZ0929, DZ0929, DZ0929
+// Values that need each other are one mistake, said once, at the first of them (spec §7.4,
+// T-1283). A value that only needs one of theirs has nothing wrong of its own.
+
+// Declared before what it needs, and never said.
+enum Needs {
+    One = Three::B as i32
+    Two = Needs::One as i32
+}
+
+// 1: three of one enum, and what counts on from them.
+enum Three {
+    A = Three::B as i32
+    B = Three::C as i32
+    C = Three::A as i32
+    D
+}
+
+// 2: two enums.
+enum Left {
+    A = Right::B as i32
+}
+
+enum Right {
+    A = Left::A as i32
+    B
+}
+
+// 3: through constants, one of them a type's.
+const BACK: i32 = Through::B as i32
+
+struct Holds {
+    pub n: i32
+    pub const W: i32 = BACK
+}
+
+enum Through {
+    A = Holds::W
+    B
+}
+
+// 4 and 5: two circles in one enum are two mistakes.
+enum Twice {
+    A = Twice::A as i32
+    B = Twice::B as i32
+    C = Twice::A as i32
+}
+
+fn main() {
+    println!("{} {}", Needs::Two as i32, Three::D as i32)
+    println!("{} {}", Left::A as i32, Right::A as i32)
+    println!("{} {}", Through::A as i32, Twice::C as i32)
+}

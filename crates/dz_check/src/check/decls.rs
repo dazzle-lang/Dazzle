@@ -534,7 +534,7 @@ fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
     // What the next variant is with no `= n`: one more than the one before (spec §7.4), or
     // `None` after one whose value was an error.
     let mut next = Some(0i128);
-    for v in &e.variants {
+    for (index, v) in e.variants.iter().enumerate() {
         let Some(value) = &v.value else {
             if let Some(n) = next.filter(|n| *n > hi) {
                 let (name, shown) = (backing.name(), &v.name.name);
@@ -553,7 +553,7 @@ fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
             next = next.map(|n| n + 1);
             continue;
         };
-        let written = cx.variant_number(value, backing);
+        let written = cx.variant_number((sym, index), value, backing);
         next = written.filter(|n| (lo..=hi).contains(n)).map(|n| n + 1);
         let Some(n) = written else { continue };
         if n < lo || n > hi {

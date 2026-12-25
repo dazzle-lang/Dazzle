@@ -131,8 +131,14 @@ pub(crate) enum ConstKey {
 pub(crate) enum Folded {
     OnTheWay,
     Done(Option<Const>),
-    /// It needs itself, so it has no value.
+    /// It needs itself, or a value that does, so it has no value.
     Itself,
+}
+
+/// Values that need each other, in the order they do, and whether that has been said.
+pub(crate) struct Circle {
+    values: Vec<ConstKey>,
+    said: bool,
 }
 
 /// Where the expression being folded was written, and whether what is wrong in it is for the
@@ -190,7 +196,12 @@ impl<'a> Ctx<'a> {
 
     /// The value `= n` gives a variant of an enum over `backing` (spec §7.4), a number with no
     /// type of its own being one of those. `None`, having said why, where it gives none.
-    pub(crate) fn variant_number(&mut self, value: &Expr, backing: IntTy) -> Option<i128> {
+    pub(crate) fn variant_number(
+        &mut self,
+        (sym, index): (SymbolId, usize),
+        value: &Expr,
+        backing: IntTy,
+    ) -> Option<i128> {
         const HELP: &str = "an enum's value is worked out while compiling, from literals, \
                             `const`s, another enum's variants with `as`, operators, `as` and \
                             `if` (spec §7.4)";
@@ -203,9 +214,58 @@ impl<'a> Ctx<'a> {
             Err(Stop::Unknown(at)) => {
                 self.error_help(codes::TYPE_MISMATCH, at, what, "not known while compiling", HELP)
             }
+            Err(Stop::Itself(at)) => self.report_value_circle(&ConstKey::Variant(sym, index), at),
             Err(stop) => self.report_stop(stop),
         }
         None
+    }
+
+    /// Says that the value `key` needs itself, once for all the values of its circle: each of
+    /// them would say it again. One that only needs a value of a circle, which is no part of it,
+    /// has nothing wrong of its own (T-1283).
+    fn report_value_circle(&mut self, key: &ConstKey, at: Span) {
+        let found = |c: &&mut Circle| c.values.contains(key);
+        let Some(circle) = self.circles.iter_mut().find(found) else { return };
+        if std::mem::replace(&mut circle.said, true) {
+            return;
+        }
+        let mut values = circle.values.clone();
+        let first = values.iter().position(|k| k == key).unwrap_or(0);
+        values.rotate_left(first);
+        let shown: Vec<String> = values.iter().map(|k| self.const_shown(k)).collect();
+        let help = match &shown[1..] {
+            [] => "working it out never ends: give it a value of its own (spec §7.1)".to_owned(),
+            others => format!(
+                "{0} needs {1}, which needs {0}: working one out never ends, so give one of them \
+                 a value of its own (spec §7.1)",
+                shown[0],
+                others.join(", which needs ")
+            ),
+        };
+        self.error_help(
+            codes::VALUE_NEEDS_ITSELF,
+            at,
+            "this value needs itself",
+            "never has a value",
+            help,
+        );
+    }
+
+    /// What a message calls the constant `key`.
+    fn const_shown(&self, key: &ConstKey) -> String {
+        let name = |s: &SymbolId| self.res.symbol(*s).name.clone();
+        match key {
+            ConstKey::Const(sym) => format!("`{}`", name(sym)),
+            ConstKey::Assoc(owner, n) => format!("`{}::{n}`", name(owner)),
+            ConstKey::Variant(sym, at) => {
+                let variant = match self.const_decls.enums.get(sym) {
+                    Some((decl, ..)) => decl.variants.get(*at).map(|v| v.name.name.as_str()),
+                    None => None,
+                };
+                format!("`{}::{}`", name(sym), variant.unwrap_or_default())
+            }
+            ConstKey::Len(of) => format!("the length of {}", self.const_shown(of)),
+        }
     }
 
     /// `e`, which nothing else checks, with an untyped number in it wanted as `default` where
@@ -297,10 +357,18 @@ impl<'a> Ctx<'a> {
     fn named_const(&mut self, key: ConstKey) -> Result<Const, NoValue> {
         match self.folded.get(&key) {
             Some(Folded::Done(v)) => return v.ok_or(NoValue::Unknown),
-            Some(Folded::OnTheWay | Folded::Itself) => return Err(NoValue::Itself),
+            Some(Folded::Itself) => return Err(NoValue::Itself),
+            Some(Folded::OnTheWay) => {
+                if let Some(at) = self.folding.iter().position(|k| *k == key) {
+                    let values = self.folding[at..].to_vec();
+                    self.circles.push(Circle { values, said: false });
+                }
+                return Err(NoValue::Itself);
+            }
             None => {}
         }
         self.folded.insert(key.clone(), Folded::OnTheWay);
+        self.folding.push(key.clone());
         // The declaration's scope has none of the names in scope where it is used, and what is
         // wrong in it is said where it is checked.
         let scopes = std::mem::take(&mut self.param_scopes);
@@ -308,6 +376,7 @@ impl<'a> Ctx<'a> {
         let (item, said) = (self.item_type, self.diags.len());
         let value = self.declared_value(&key);
         self.diags.truncate(said);
+        self.folding.pop();
         self.item_type = item;
         self.param_scopes = scopes;
         self.self_tys = selves;
