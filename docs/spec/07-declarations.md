@@ -378,6 +378,10 @@ It is `.Variant`'s rule (§7.4): where nothing says which type, `let p = .{1, 2}
 wanted it is a set of its flags instead (§7.4). The dot is part of it because a bare `{`
 begins a block. (D-0175)
 
+**A literal names every value or none.** One with no name among named ones, `Hero{ hp, name:
+n }`, is `DZ0558`, as it is among a call's arguments: a field is named even where its value has
+the same name, `hp: hp`.
+
 **An unlisted field takes its default.** That is its own `= …` if it has one, and otherwise
 its type's default where the literal is written, as `let x: T` would build it (§6.2): a
 number is 0, a `List` empty, a `Point` its own defaults. A field whose type has no default

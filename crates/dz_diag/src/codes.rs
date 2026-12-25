@@ -523,7 +523,8 @@ pub const GENERIC_METHOD_NOT_ALLOWED: &str = "DZ0557";
 /// parameter of that name, or one before its variadic parameter, the parameter is given
 /// twice, a positional argument follows it, or what is called has no names: a function
 /// value, a closure, a C parameter its header leaves unnamed (spec §7.2). Also a parameter
-/// after a variadic one left out with no default. `scale = 2` is `DZ0224`.
+/// after a variadic one left out with no default, and a value with no name in a struct's or a
+/// variant's literal that names others (spec §7.3). `scale = 2` is `DZ0224`.
 pub const BAD_NAMED_ARG: &str = "DZ0558";
 /// A union method named `kind`, which every union already has (spec §7.5).
 pub const RESERVED_UNION_METHOD: &str = "DZ0559";

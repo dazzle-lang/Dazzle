@@ -1564,3 +1564,20 @@ fn attributes_in_one_bracket_are_given_their_own() {
         program("#[inline]\n    #[main_thread]")
     );
 }
+
+/// A value with no name among a literal's named ones is given its field's, where it has the same
+/// (spec §7.3, T-1201).
+#[test]
+fn a_value_with_its_fields_name_is_named() {
+    let program = |v: &str| {
+        format!(
+            "struct Hero {{\n    pub hp: i32\n    pub name: String\n}}\n\nfn main() {{\n    let hp = 5\n    let h = \
+             Hero{{ {v}, name: String(\"b\") }}\n    println!(\"{{}} {{}}\", h.hp, h.name)\n}}\n"
+        )
+    };
+    let s = said("unnamed_value", &program("hp"));
+    assert!(s.contains("DZ0558") && s.contains("write `hp: hp`"), "{s}");
+    assert_eq!(fixed("unnamed_value_fixed", &program("hp")), program("hp: hp"));
+    let s = said("unnamed_other", &program("7"));
+    assert!(s.contains("DZ0558") && !s.contains("hp: hp"), "{s}");
+}

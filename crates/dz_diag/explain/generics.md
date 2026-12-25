@@ -870,6 +870,9 @@ after the arguments passed by position (spec §7.2). A function value, a closure
 parameter its header leaves unnamed have no names to pass by. The parameters after a variadic
 one are passed only by name, since a positional argument there would be one more variadic one.
 
+A literal is stricter: every value is named, or none is, so `Hero{ hp, name: n }` is this error too.
+Write `hp: hp` (spec §7.3).
+
 ```dz
 fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
     return x + y * w

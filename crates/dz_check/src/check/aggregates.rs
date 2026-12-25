@@ -199,8 +199,13 @@ impl Body<'_, '_> {
         }
 
         let mut seen: Vec<&str> = Vec::new();
+        let mut mixed = false;
         for f in fields {
             let Some(name) = &f.name else {
+                if !mixed {
+                    self.refuse_unnamed_value(&decl, owner, &f.value);
+                }
+                mixed = true;
                 self.expr(&f.value, None);
                 continue;
             };
@@ -242,6 +247,11 @@ impl Body<'_, '_> {
             if let Some(i) = found {
                 values[i] = Some(c.id);
             }
+        }
+
+        // What the value with no name was for is not known, so nothing is said to be missing.
+        if mixed {
+            return values;
         }
 
         // Anything omitted must have a default: its declared one, or its type's where the
@@ -288,6 +298,41 @@ impl Body<'_, '_> {
             );
         }
         values
+    }
+
+    /// `Hero{ hp, name: n }`: a value with no name among named ones, whose place nothing says
+    /// (spec §7.3, T-1201). A call refuses the same of its arguments.
+    fn refuse_unnamed_value(&mut self, decl: &[crate::FieldSig], owner: &str, value: &Expr) {
+        let mut d = dz_diag::Diagnostic::error(
+            codes::BAD_NAMED_ARG,
+            format!("a value without a name in `{owner}{{ … }}`, whose others have one"),
+        )
+        .at(self.cx.file, value.span, "for which field?");
+        let field = match &value.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 && p.segments[0].generics.is_empty() => {
+                let name = &p.segments[0].name.name;
+                decl.iter().any(|f| f.name == *name).then(|| name.clone())
+            }
+            _ => None,
+        };
+        d = match field {
+            Some(name) => {
+                let named = format!("{name}: {name}");
+                let d = d.with_help(format!(
+                    "write `{named}`: a field is named even where its value has the same name \
+                     (spec §7.3)"
+                ));
+                match self.cx.written_fix(value.span, &name, &named) {
+                    Some(edit) => d.with_fix(format!("write `{named}`"), vec![edit]),
+                    None => d,
+                }
+            }
+            None => d.with_help(
+                "a literal gives every value a name, `x: 1`, or none and lists every field in \
+                 order (spec §7.3)",
+            ),
+        };
+        self.cx.diags.push(d);
     }
 
     /// `Shape::Circle{ radius: 2 }` — a union variant's payload, which is a field list of

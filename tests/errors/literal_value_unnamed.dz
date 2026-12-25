@@ -1,0 +1,45 @@
+// expect: DZ0558, DZ0558, DZ0558, DZ0558, DZ0558, DZ0558, DZ0558, DZ0558
+// A literal names every value or none (spec §7.3, T-1201): one with no name among named ones was
+// left out, and a call written there never ran. Said once of each literal, and no field is then
+// said to be missing.
+
+struct Hero {
+    pub hp: i32
+    pub name: String
+}
+
+union Shape {
+    Circle { r: i32, name: String }
+    Hero
+}
+
+struct Pair<T> {
+    pub a: T
+    pub b: i32
+}
+
+fn made() -> i32 {
+    return 3
+}
+
+macro hero -> expr {
+    pattern { $v:expr }
+    expand { Hero{ $v, name: String("m") } }
+}
+
+fn take(h: Hero) {
+    println!("{}", h.hp)
+}
+
+fn main() {
+    let hp = 5
+    take(Hero{ hp, name: String("b") })
+    take(Hero{ name: String("b"), hp })
+    take(Hero{ made(), name: String("b") })
+    let h: Hero = .{ hp, name: String("b") }
+    let s = Shape::Circle{ hp, name: String("c") }
+    let t = Shape::Hero{ hp, name: String("c") }
+    let p = Pair<i64>{ 1, b: 2 }
+    take(hero!(4))
+    println!("{} {}", h.hp, p.b)
+}

@@ -1,0 +1,9 @@
+[module]
+name    = "literal_named_or_not"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

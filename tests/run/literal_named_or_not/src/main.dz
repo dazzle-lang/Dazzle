@@ -1,0 +1,34 @@
+// A literal gives every value a name, in any order, or none and lists them all (spec §7.3,
+// T-1201), in each of the literals there are.
+
+struct Hero {
+    pub hp: i32
+    pub name: String
+}
+
+union Shape {
+    Circle { r: i32, name: String }
+    Hero
+}
+
+#[flags]
+enum Keys: u8 {
+    Up = 1
+    Down = 2
+}
+
+fn main() {
+    let hp = 5
+    let a = Hero{ hp, String("all") }
+    let b = Hero{ name: String("named"), hp: hp }
+    let c: Hero = .{ hp: hp + 1, name: String("dot") }
+    let d: Hero = .{ hp, String("dots") }
+    println!("{} {} {} {} {} {} {} {}", a.hp, a.name, b.hp, b.name, c.hp, c.name, d.hp, d.name)
+    let s = Shape::Circle{ hp, String("c") }
+    switch s {
+        case Circle(&c) { println!("{} {}", c.r, c.name) }
+        case Hero(&h) { println!("{}", h.hp) }
+    }
+    let k: Keys = .{ .Up, .Down }
+    println!("{}", k.has(Keys::Down))
+}
