@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// How two texts are joined, where `+` was written.
+pub(super) const JOINING_TEXT: &str =
+    "two texts are joined into a new one by `format!(\"{}{}\", a, b)`, \
+     and `s += b` adds `b` at the end of a `String` (spec §12.9, §14.2)";
+
 impl Body<'_, '_> {
     pub(super) fn needs_operator_trait(&self, t: &Ty) -> bool {
         match t {
@@ -372,6 +377,19 @@ impl Body<'_, '_> {
         ) || self.cx.table.is_enum(t)
     }
 
+    /// `name == "key"`: a `String` against a `&str`, which the text in it is viewed as (T-1245).
+    pub(super) fn string_beside_text(&self, a: (&Expr, &Ty), b: (&Expr, &Ty)) -> Option<String> {
+        let text = |t: &Ty| matches!(t.peeled_refs(), Ty::Str | Ty::ConstStr);
+        let string = |t: &Ty| self.is_text(t) && !text(t);
+        let owned = match () {
+            _ if string(a.1) && text(b.1) => a.0,
+            _ if string(b.1) && text(a.1) => b.0,
+            _ => return None,
+        };
+        let written = self.cx.text(owned.span).filter(|w| !w.contains('\n')).unwrap_or("s");
+        Some(format!("compare the text in it: `{written}.as_str()` is a `&str` (spec §5.3)"))
+    }
+
     pub(super) fn operator_needs_trait(&mut self, op: &str, t: &Ty, trait_name: &str, span: Span) {
         let shown = self.cx.name_of(t);
         let skipped = self
@@ -381,6 +399,8 @@ impl Body<'_, '_> {
         // A type parameter is given a trait by its bound, not by an `impl` (T-0593).
         let help = if let Some((tr, base)) = skipped {
             self.cx.not_inherited_help(t, tr, base)
+        } else if op == "+" && self.is_text(t) {
+            JOINING_TEXT.to_owned()
         } else if matches!(t, Ty::Param(_)) {
             format!(
                 "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \

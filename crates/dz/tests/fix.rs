@@ -1581,3 +1581,21 @@ fn a_value_with_its_fields_name_is_named() {
     let s = said("unnamed_other", &program("7"));
     assert!(s.contains("DZ0558") && !s.contains("hp: hp"), "{s}");
 }
+
+/// `Bag.new()` is told that a function with no `self` is called through its type, with the `::`
+/// as its fix (spec §3.3, T-1245). A method, which is called on a value, is not offered one.
+#[test]
+fn a_type_with_a_dot_is_given_its_colons() {
+    let program = |call: &str| {
+        format!(
+            "struct Bag {{\n    pub n: i32\n\n    pub fn new() -> Self {{\n        return Bag{{ n: 1 }}\n    }}\n\n    \
+             pub fn more(&self) -> i32 {{\n        return n\n    }}\n}}\n\nfn main() {{\n    let b = {call}\n    \
+             println!(\"{{}}\", b.more())\n}}\n"
+        )
+    };
+    let s = said("type_dot", &program("Bag.new()"));
+    assert!(s.contains("DZ0503") && s.contains("`Bag::new(…)`"), "{s}");
+    assert_eq!(fixed("type_dot_fixed", &program("Bag.new()")), program("Bag::new()"));
+    let s = said("type_dot_method", &program("Bag.more()"));
+    assert!(s.contains("DZ0503") && !s.contains("Bag::more"), "{s}");
+}

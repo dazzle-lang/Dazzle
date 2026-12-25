@@ -43,6 +43,64 @@ impl Body<'_, '_> {
         self.cx.error_help(codes::NOT_MUTABLE, span, msg, label, help);
     }
 
+    /// How `local`, a `&` made by `init`, would be a `&mut`: `&level` and `level or return` are,
+    /// where `level` is declared `let mut` (T-1245). Of any other `init`, nothing.
+    pub(super) fn lent_by(&self, local: LocalId, init: &Expr) -> Option<String> {
+        if !matches!(self.hir.local_ty(local), Ty::Ref { mutable: false, .. }) {
+            return None;
+        }
+        let name = |e: &Expr| match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => {
+                let name = p.segments[0].name.name.clone();
+                matches!(self.slot_of(&name)?, Slot::Local(id)
+                    if self.hir.local_kind(id) == LocalKind::Let)
+                .then_some(name)
+            }
+            _ => None,
+        };
+        match &init.kind {
+            ExprKind::Ref { mutable: false, expr } => {
+                let of = name(expr)?;
+                Some(format!("write `&mut {of}` there, of a `let mut {of}` (spec §5.2)"))
+            }
+            ExprKind::Or { expr, .. } => {
+                let of = name(expr)?;
+                let ty = self.local(&of).map(|l| l.ty.clone())?;
+                (!matches!(ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. })).then(|| {
+                    format!("an `or` gives a `&mut` where `{of}` is declared `let mut {of}` (spec §14.5)")
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// `at = next`, both a `&Node`: a reference is not pointed elsewhere, so what the assignment
+    /// would do is write through it, and that is not what was meant (spec §5.2, T-1245).
+    pub(super) fn points_elsewhere(&mut self, target: &Expr, value: &Expr) -> bool {
+        let ExprKind::Path(p) = &target.kind else { return false };
+        let [seg] = p.segments.as_slice() else { return false };
+        let name = seg.name.name.clone();
+        let Some(Local { slot: Slot::Local(_), ty, .. }) = self.local(&name) else { return false };
+        let Ty::Ref { mutable: false, inner } = ty.clone() else { return false };
+        if !matches!(self.expr_quiet(value), Ty::Ref { .. }) {
+            return false;
+        }
+        self.expr(value, None);
+        let t = self.cx.name_of(&inner);
+        self.cx.error_help(
+            codes::NOT_MUTABLE,
+            target.span,
+            format!("cannot point `{name}` at another `{t}`"),
+            "a reference refers to one thing for as long as it lives",
+            format!(
+                "for a name that moves from one to the next, declare an optional, `let mut {name}: \
+                 (&{t})? = …`, which is assigned a new `&`, and take the `&` out of it with `or` \
+                 (spec §5.2, §9.4)"
+            ),
+        );
+        true
+    }
+
     /// Where `name` is, a name around a closure being where it is out there.
     fn slot_of(&self, name: &str) -> Option<Slot> {
         let mut slot = self.local(name)?.slot;
@@ -659,7 +717,15 @@ impl Body<'_, '_> {
         let slot = named.as_deref().and_then(|n| self.local(n)).map(|l| l.slot);
         let param =
             matches!(slot, Some(Slot::Local(id)) if self.hir.local_kind(id) == LocalKind::Param);
+        let lent = match slot {
+            Some(Slot::Local(id)) => self.lent.get(&id).cloned(),
+            _ => None,
+        };
         match named {
+            Some(name) if lent.is_some() => format!(
+                "`{name}` is a `&{pointee}`, and nothing is written through a `&`: {}",
+                lent.unwrap_or_default()
+            ),
             Some(name) if matches!(slot, Some(Slot::SelfField { .. })) => format!(
                 "the field `{name}` is a `&{pointee}`, and nothing is written through a `&`: \
                  declare it `&mut {pointee}` (spec §5.2)"

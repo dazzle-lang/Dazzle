@@ -1,0 +1,18 @@
+// expect: DZ0539, DZ0539
+// says: a union is cloned as the variant it holds is
+// says: a union is dropped as the variant it holds is
+// A union is cloned and dropped by its variants, and has no way of its own (spec §7.5, D-0052).
+union Value {
+    Empty {}
+    Text { s: String }
+}
+
+impl Clone for Value {
+    fn clone(&mut self, other: &Self) {}
+}
+
+impl Drop for Value {
+    fn drop(&mut self) {}
+}
+
+fn main() {}

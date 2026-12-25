@@ -146,6 +146,7 @@ impl Body<'_, '_> {
                     // `key == player` with `key` bound `for &key in keys`: a reference to a
                     // value against a value of its type, where no cast helps (T-0327).
                     let referent = |r: &Ty, v: &Ty| matches!(r, Ty::Ref { inner, .. } if assignable(inner, v) && !matches!(v, Ty::Ref { .. }));
+                    let viewed;
                     let help = if referent(&a.ty, &b.ty) || referent(&b.ty, &a.ty) {
                         "one side refers to a value and the other is one: compare like with like, \
                          by binding the value itself where it is plain data (`for key in keys`, \
@@ -159,7 +160,13 @@ impl Body<'_, '_> {
                     }) {
                         "Dazzle has no implicit conversions (spec §5.1) — cast one side"
                     } else {
-                        "a comparison is of two values of one type (spec §11.2)"
+                        match self.string_beside_text((lhs, &a.ty), (rhs, &b.ty)) {
+                            Some(help) => {
+                                viewed = help;
+                                &viewed
+                            }
+                            None => "a comparison is of two values of one type (spec §11.2)",
+                        }
                     };
                     let d = Diagnostic::error(
                         codes::INVALID_OPERANDS,
@@ -409,12 +416,14 @@ impl Body<'_, '_> {
                     if !t.is_wildcard() && !t.is_numeric() {
                         let n = self.cx.name_of(t);
                         let o = op.as_str();
-                        self.cx.error(
-                            codes::INVALID_OPERANDS,
-                            at.span,
-                            format!("`{o}` cannot be applied to `{n}`"),
-                            "not a numeric type",
-                        );
+                        let msg = format!("`{o}` cannot be applied to `{n}`");
+                        let label = "not a numeric type";
+                        if o == "+" && self.is_text(t) {
+                            let help = operator_traits::JOINING_TEXT;
+                            self.cx.error_help(codes::INVALID_OPERANDS, at.span, msg, label, help);
+                        } else {
+                            self.cx.error(codes::INVALID_OPERANDS, at.span, msg, label);
+                        }
                         ty = Some(Ty::Error);
                         break;
                     }

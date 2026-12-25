@@ -321,6 +321,44 @@ impl Body<'_, '_> {
         (found.0 != owner).then_some(found)
     }
 
+    /// `Bag.new()`: a type's own function, called with the `.` of a value (spec §3.3, T-1245).
+    pub(super) fn type_with_a_dot(&mut self, base: &Expr, name: &Ident) -> bool {
+        let ExprKind::Path(p) = &base.kind else { return false };
+        if p.segments.len() == 1 && self.local(&p.segments[0].name.name).is_some() {
+            return false;
+        }
+        let Some((sym, _)) = self.path_head(p) else { return false };
+        let kind = self.cx.res.symbol(sym).kind;
+        if !matches!(kind, SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum)
+            || !self.is_associated_fn(sym, &name.name)
+        {
+            return false;
+        }
+        if self.cx.untold(base.span) {
+            let shown =
+                p.segments.iter().map(|s| s.name.name.as_str()).collect::<Vec<_>>().join("::");
+            let (file, name) = (self.cx.file, name.clone());
+            let dot = Span { start: base.span.end, end: name.span.start };
+            self.cx.diags.push(
+                Diagnostic::error(
+                    codes::NOT_CALLABLE,
+                    format!("`{shown}` is {}, not a value", kind.describe_a()),
+                )
+                .at(file, base.span, "a value is wanted here")
+                .with_help(format!(
+                    "`{n}` takes no `self`, so it is called through the type: `{shown}::{n}(…)` \
+                     (spec §3.3)",
+                    n = name.name
+                ))
+                .with_fix(
+                    format!("write `{shown}::{}`", name.name),
+                    vec![dz_diag::Edit { file, span: dot, text: "::".to_owned() }],
+                ),
+            );
+        }
+        true
+    }
+
     /// `let p = Player`: a path to `what`, a type or a module, where a value is wanted (spec
     /// §3.3, T-0839).
     fn not_a_value(&mut self, p: &Path, span: Span, what: &str) {

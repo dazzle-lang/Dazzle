@@ -23,6 +23,12 @@ impl Body<'_, '_> {
             if let Some(c) = self.field_call(e, base, name, args, None) {
                 return c;
             }
+            if self.type_with_a_dot(base, name) {
+                for a in args {
+                    self.expr(a, None);
+                }
+                return self.mk(e, Ty::Error, hir::ExprKind::Error);
+            }
             let mark = self.hir.mark();
             let mut recv = self.expr(base, None);
             // `5.hash()`, `2.5.sqrt()`: a literal receiver has nothing else to give it a type,

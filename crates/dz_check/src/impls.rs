@@ -162,6 +162,21 @@ impl Ctx<'_> {
         }
         if special {
             if self.special_owner(imp).is_none() {
+                let done = if is_drop { "dropped" } else { "cloned" };
+                let kind = imp.self_ty.named().map(|s| self.res.symbol(s).kind);
+                let help = if kind == Some(dz_resolve::SymbolKind::Union) {
+                    format!(
+                        "a union is {done} as the variant it holds is, each of its fields in turn: \
+                         implement `{trait_name}` for a struct, and hold that in the variant \
+                         (spec §7.5)"
+                    )
+                } else {
+                    format!(
+                        "how a value is {done} is part of its struct's definition, and covers \
+                         every instance — `impl<T> {trait_name} for List<T>`, not one instance \
+                         (spec §6.1)"
+                    )
+                };
                 self.error_help(
                     codes::ORPHAN_IMPL,
                     imp.span,
@@ -169,12 +184,7 @@ impl Ctx<'_> {
                         "`{trait_name}` can only be implemented for a struct, in its own module"
                     ),
                     format!("not allowed for `{me}` here"),
-                    format!(
-                        "`{trait_name}` becomes the struct's C++ {}, so it is part of the \
-                         struct's definition and covers every instance — `impl<T> {trait_name} \
-                         for List<T>`, not one instance (spec §6.1)",
-                        if is_drop { "destructor" } else { "copy constructor" }
-                    ),
+                    help,
                 );
                 return false;
             }

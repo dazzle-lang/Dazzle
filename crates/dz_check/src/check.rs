@@ -147,6 +147,8 @@ struct Body<'a, 'c> {
     diags_from: usize,
     /// The variables a write to was refused, each with where the first was.
     read_only_said: Vec<(LocalId, Span)>,
+    /// How a `let` that holds a `&` would hold a `&mut`, for the help of a write through it.
+    lent: HashMap<LocalId, String>,
     scopes: Vec<HashMap<String, Local>>,
     /// Which set of names is in scope, a number no other set has: another after each binding,
     /// and the one before again once a scope closes.
@@ -355,6 +357,7 @@ impl<'a, 'c> Body<'a, 'c> {
             cx,
             diags_from,
             read_only_said: Vec::new(),
+            lent: HashMap::new(),
             scopes: Vec::new(),
             env: 0,
             envs: Vec::new(),

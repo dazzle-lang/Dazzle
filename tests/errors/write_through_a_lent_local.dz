@@ -1,0 +1,25 @@
+// expect: DZ0507, DZ0507, DZ0507
+// says: an `or` gives a `&mut` where `level` is declared `let mut level`
+// says: write `&mut base` there, of a `let mut base`
+// says: as `get_mut` hands out through a `&mut`
+// The help names what has to be written, which is not the variable the call is on (spec §5.2,
+// §14.5).
+struct Level {
+    pub n: i32
+
+    pub fn grow(&mut self) {
+        n += 1
+    }
+}
+
+fn main() {
+    let level = Rc(Level{ n: 1 })
+    let mut l = level or return
+    l.grow()
+    let base = Level{ n: 1 }
+    let r = &base
+    r.grow()
+    let mut all = List<Level>()
+    let e = all.get(0) or return
+    e.grow()
+}

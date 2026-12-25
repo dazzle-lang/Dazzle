@@ -453,6 +453,11 @@ impl Body<'_, '_> {
                         }
                     }
                 }
+                if let ([Some(local)], Some(init)) = (locals.as_slice(), &l.init) {
+                    if let Some(how) = self.lent_by(*local, init) {
+                        self.lent.insert(*local, how);
+                    }
+                }
                 let depth = self.closure_frames.len();
                 if let (false, [Some(local)], Some(init)) = (l.mutable, locals.as_slice(), init) {
                     if let Some(writes) = self.closure_writes.get(&(depth, init)).copied() {
@@ -524,6 +529,9 @@ impl Body<'_, '_> {
                     && !t.ty.is_numeric()
                 {
                     break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
+                }
+                if *op == AssignOp::Assign && self.points_elsewhere(target, value) {
+                    break 'assign hir::StmtKind::Error;
                 }
                 let v = self.expr(value, Some(&t.ty));
                 self.writing_part = element;

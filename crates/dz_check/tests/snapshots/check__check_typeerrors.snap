@@ -774,7 +774,7 @@ error[DZ0539]: `Drop` can only be implemented for a struct, in its own module
 687 │ impl Drop for f32 {
     │      ^^^^ not allowed for `f32` here
     │
-    = help: `Drop` becomes the struct's C++ destructor, so it is part of the struct's definition and covers every instance — `impl<T> Drop for List<T>`, not one instance (spec §6.1)
+    = help: how a value is dropped is part of its struct's definition, and covers every instance — `impl<T> Drop for List<T>`, not one instance (spec §6.1)
 
 error[DZ0540]: `Same` is implemented twice for `Twin`
     ┌─ typeerrors/src/errors.dz:701:6

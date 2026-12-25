@@ -1,0 +1,18 @@
+// expect: DZ0507
+// says: declare an optional, `let mut at: (&Node)? = …`
+// A walk down a list with a reference, which is never pointed at another thing (spec §5.2).
+struct Node {
+    pub n:    i32
+    pub next: Box<Node>
+}
+
+fn last(from: &Node) -> i32 {
+    let mut at: &Node = from
+    loop {
+        let next = &at.next or break
+        at = next
+    }
+    return at.n
+}
+
+fn main() {}

@@ -455,13 +455,22 @@ impl Body<'_, '_> {
                     t if t.is_wildcard() => Ty::Error,
                     t => {
                         let n = self.cx.name_of(t);
+                        // `x ^= x >> 3`: C's xor in place (T-1245).
+                        let end = e.span.end;
+                        let assigned = self.cx.text(Span { start: end, end: end + 1 });
+                        let help = if t.is_integral() && assigned == Some("=") {
+                            "xor in place is `^^=`, as xor is `^^`; `^` after a pointer follows it, \
+                             `p^ = v` (spec §11.1)"
+                        } else {
+                            "postfix `^` dereferences a `^T`; `.` already reaches through \
+                             pointers on its own (spec §5.2)"
+                        };
                         self.cx.error_help(
                             codes::NOT_DEREFERENCEABLE,
                             e.span,
                             format!("`{n}` cannot be dereferenced"),
                             "not a pointer",
-                            "postfix `^` dereferences a `^T`; `.` already reaches through \
-                             pointers on its own (spec §5.2)",
+                            help,
                         );
                         Ty::Error
                     }
