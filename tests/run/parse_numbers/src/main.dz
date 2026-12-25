@@ -107,6 +107,9 @@ fn numbers() {
     // The sign is kept by what is too small to be other than zero.
     double("-3.278938833036375675e-325", 9223372036854775808)
     double("-0.0", 9223372036854775808)
+    // A zero of many digits, whose sign TCC's `fabs` left on (T-1264).
+    double("-0.0000000000000000000000000", 9223372036854775808)
+    double("-0e30", 9223372036854775808)
 }
 
 fn main() {

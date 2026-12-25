@@ -109,7 +109,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/base_arguments` | " | **what a constructor gives its base's, and what a parameter's default makes** (§6.4, §7.3, T-1221): a parameter moved whole, one of two, a part, an `or`, two levels, generic, a string made there and taken out; each drop printed once |
 | `tests/run/format_argument_order` | " | a formatting macro's arguments, each written as it was where it stands (T-0927) |
 | `tests/run/nested_parts` | " | `t.0.1`, `sizeof` of a type no name spells, and text taken out of a list or map of literals (T-0865); the views it must not lose are `tests/errors/popped_view_outlived.dz` |
-| `tests/run/parse_numbers` | " | text to a float: the nearest `f32` and `f64`, `none` past what each holds, in C's locale and in one whose point is a comma (T-0866) |
+| `tests/run/parse_numbers` | " | text to a float: the nearest `f32` and `f64`, `none` past what each holds, in C's locale and in one whose point is a comma (T-0866); a zero's sign (T-1264) |
 | `tests/run/default_arrays` | " | an array at its default for every kind of element, with no C warning (T-0864) |
 | `tests/run/self_compared` | " | a value compared with itself (T-0622): the answers, a NaN's included, and no C compiler warning; the warning, DZ0923, is `tests/errors/self_compared.dz` |
 | `tests/run/clauses_place` | " | a value given by value to a free function lives where its clauses say (§6.7, T-0579): `sends name to names` into a local list, a result `in (a@home, b@home)`, returned, and pushed from a loop |
@@ -257,6 +257,9 @@ a C typedef of a number's limits (T-1185)
 | `tests/run/format_align`, `tests/errors/format_alignment.dz` | " | `{:<N}`, `{:^N}` and `{:>N}` of each kind of value, into a `String` and to standard output (T-1011, T-1142) |
 | `tests/run/kept_instances` | `dz/tests/run.rs`, `dz/tests/incremental.rs` | instances only a library asks for, reached by the program without naming them: a field, a base's field and a payload left to their defaults, and methods inherited from a trait; then the same after an edit that keeps the library (T-1141) |
 | `tests/errors/{cast_after_or_jump,borrow_before_or,mut_where_it_marks_nothing,brace_too_many_in_a_method,brace_too_many_in_a_function}.dz` | `dz_driver/tests/errors.rs` | one mistake that was two or three errors (T-1002, T-1003) |
+| `tests/run/float_bits` | " | a float's bits and back, both types and through a bound (T-1010); the `abs` of a negative zero (T-1264) |
+| `tests/run/format_align`, `tests/errors/format_alignment.dz` | " | `{:<N}` and `{:>N}` of each kind of value, into a `String` and to standard output (T-1011) |
+| `tests/errors/{cast_after_or_jump,borrow_before_or,mut_in_a_tuple,brace_too_many_in_a_method,brace_too_many_in_a_function}.dz` | `dz_driver/tests/errors.rs` | one mistake that was two or three errors (T-1002, T-1003) |
 | `tests/run/lent_in_conditions` | " | a value lent on the right of `&&` and `\|\|`, made only when it runs, and dropped once at the block's end (T-0994) |
 | `tests/run/names_called` | " | a call through a parameter, a local or a field runs what it holds, not the module's function of its name (T-0996) |
 | `tests/run/kept_out_of_sight` | " | a value a function keeps in a lock's static, a channel, a thread or an `Rc`, by every road, outlives the region its caller would have built it in (T-0997) |

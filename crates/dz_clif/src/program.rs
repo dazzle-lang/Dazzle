@@ -70,6 +70,8 @@ DZ_UNREACHABLE() dz_unreachable()
 DZ_BLACKBOX(p) dz_clif_blackbox((const void*)(p))
 trunc(x) dz_clif_trunc(x)
 truncf(x) dz_clif_truncf(x)
+fabs(x) dz_clif_fabs(x)
+fabsf(x) dz_clif_fabsf(x)
 bool _Bool
 true 1
 false 0

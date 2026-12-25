@@ -14,6 +14,16 @@
 static inline double dz_tcc_trunc(double x) { return x < 0 ? ceil(x) : floor(x); }
 #define trunc(x) dz_tcc_trunc(x)
 #define truncf(x) ((float)dz_tcc_trunc((double)(x)))
+// And its `fabs` is `x < 0 ? -x : x`, which leaves a negative zero as it is (T-1264).
+static inline double dz_tcc_fabs(double x) {
+    uint64_t bits;
+    memcpy(&bits, &x, sizeof bits);
+    bits &= UINT64_MAX >> 1;
+    memcpy(&x, &bits, sizeof x);
+    return x;
+}
+#define fabs(x) dz_tcc_fabs(x)
+#define fabsf(x) ((float)dz_tcc_fabs((double)(x)))
 #endif
 
 typedef struct dz_str { const uint8_t* ptr; size_t len; } dz_str;
