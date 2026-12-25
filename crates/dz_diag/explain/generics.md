@@ -210,9 +210,9 @@ fn main() {
 
 ## DZ0537
 
-A type has one method of a name; there is no overloading (spec §7.2, §18.5). The one
+A type has one method of a name; there is no overloading (spec §7.2, D-0005). The one
 exception is a trait implemented at several arguments — `Mul<f32>` beside `Mul<Vec3>` —
-whose methods share the trait's name (§18.27).
+whose methods share the trait's name (D-0027).
 
 ```dz
 struct Sprite {
@@ -250,7 +250,7 @@ fn main() {}
 
 More than one candidate accepts the call: two implementations of one trait at different
 arguments, both of which an untyped literal fits, or two constructors that both take these
-arguments — counting the ones their defaults supply (spec §7.2, §18.27). Give an argument a
+arguments — counting the ones their defaults supply (spec §7.2, D-0027). Give an argument a
 type, or pass the argument a default would have supplied.
 
 ```dz
@@ -385,7 +385,7 @@ fn main() {}
 
 ## DZ0541
 
-A base is one struct of Dazzle's own (spec §7.3, §18.32): not a trait — implement that with
+A base is one struct of Dazzle's own (spec §7.3, D-0032): not a trait — implement that with
 `impl` — not an enum or union, not an imported C++ class yet, and not the type itself or a
 chain that comes back round to it, which would contain itself.
 
@@ -690,7 +690,7 @@ fn main() {
 ## DZ0551
 
 A union variant written as a bare name carries a value of the struct of that name (spec
-§7.5, §18.45). With no such struct in scope it is an error — a misspelling, often — and a
+§7.5, D-0045). With no such struct in scope it is an error — a misspelling, often — and a
 variant without a payload is written with braces, `Idle {}`.
 
 ```dz
@@ -959,7 +959,7 @@ fn main() {
 
 ## DZ0561
 
-Each implementation of a trait chooses its own associated types (spec §8.5, §18.29), so a
+Each implementation of a trait chooses its own associated types (spec §8.5, D-0029), so a
 parameter bounded by one trait at two arguments has one `Output` for each. `T::Output` does
 not say which it means. Bound the parameter by the one trait whose associated type you use.
 

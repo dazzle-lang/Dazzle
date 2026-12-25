@@ -734,7 +734,7 @@ error[DZ0537]: `Twice` has more than one method named `go`
 634 │     pub fn go(&self) {}
     │            ^^ declared again here
     │
-    = help: a struct declares each method once, in its body or in an `impl` block of its module; to implement one trait at several arguments, like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §7.3, §18.27)
+    = help: a struct declares each method once, in its body or in an `impl` block of its module; to implement one trait at several arguments, like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §7.3, D-0027)
 
 error[DZ0538]: more than one `mul` accepts `{integer}`
     ┌─ typeerrors/src/errors.dz:658:12
@@ -742,7 +742,7 @@ error[DZ0538]: more than one `mul` accepts `{integer}`
 658 │     return w * 3
     │            ^^^^^ ambiguous call
     │
-    = help: give the argument a type — `3 as i64`, say — so that exactly one fits (spec §18.27)
+    = help: give the argument a type — `3 as i64`, say — so that exactly one fits (spec §7.2, D-0027)
 
 error[DZ0539]: `impl Add for i32` belongs with `Add` or with `i32`
     ┌─ typeerrors/src/errors.dz:664:6

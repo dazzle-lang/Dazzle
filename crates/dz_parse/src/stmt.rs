@@ -519,7 +519,7 @@ impl<'a> Parser<'a> {
                     "reference bindings are written in `if let`, `for` and `case`: \
                      `if let &name = value { … } else { … }` refers to the value where it \
                      lives, and its `else` can diverge the way an `or` clause would \
-                     (spec §9.4, §18.61)",
+                     (spec §9.4, D-0061)",
                 );
                 PatKind::Error
             }

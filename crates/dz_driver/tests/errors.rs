@@ -85,6 +85,13 @@ fn every_file_produces_exactly_what_it_expects() {
         if !want.iter().any(|c| c == UNUSED_VARIABLE) {
             got.retain(|c| c != UNUSED_VARIABLE);
         }
+        // The spec had its decisions in a §18 once, and a type that is not known is no type to
+        // name (T-1244, T-1247).
+        for never in ["§18.", "`{unknown}`"] {
+            if rendered.contains(never) {
+                failures.push(format!("{name}: says {never}\n{rendered}"));
+            }
+        }
         for words in source.lines().filter_map(|l| l.strip_prefix("// says:")) {
             if !rendered.contains(words.trim()) {
                 failures.push(format!("{name}: does not say {:?}\n{rendered}", words.trim()));

@@ -434,7 +434,7 @@ fn main() {
 
 ## DZ0517
 
-A struct cannot hold a `&T` (spec §5.2, §18.3): a reference is a borrow for the length of a
+A struct cannot hold a `&T` (spec §5.2, D-0003): a reference is a borrow for the length of a
 call, and a field would outlive it. Hold the value, a handle such as `Rc<T>`, or — where the
 lifetime is managed by hand — a `^T`.
 

@@ -634,7 +634,7 @@ pub(super) fn report_duplicate_methods(cx: &mut Ctx, sym: SymbolId) {
             "declared again here",
             "a struct declares each method once, in its body or in an `impl` block of its \
              module; to implement one trait at several arguments, like `Mul<f32>` and \
-             `Mul<Vec2>`, write one `impl` for each (spec §7.3, §18.27)",
+             `Mul<Vec2>`, write one `impl` for each (spec §7.3, D-0027)",
         );
         cx.file = here;
     }

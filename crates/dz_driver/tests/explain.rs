@@ -38,6 +38,10 @@ fn every_code_is_explained() {
     );
 
     let codes: Vec<&str> = explain::all_codes().into_iter().map(|(c, _, _)| c).collect();
+    // The decisions were the spec's §18 once, and are cited as `D-NNNN` (T-1247).
+    let old: Vec<&&str> =
+        codes.iter().filter(|c| explain::section(c).is_some_and(|s| s.contains("§18."))).collect();
+    assert!(old.is_empty(), "{old:?} cite a §18 the spec no longer has");
     let mut seen = std::collections::HashSet::new();
     for (file, code) in explain::sections() {
         assert!(codes.contains(&code.as_str()), "{file}: `## {code}` is not a diagnostic code");

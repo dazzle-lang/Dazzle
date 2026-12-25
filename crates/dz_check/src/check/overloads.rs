@@ -40,7 +40,7 @@ impl Body<'_, '_> {
             format!("more than one `{name}` accepts `{shown}`"),
             "ambiguous call",
             "give the argument a type — `3 as i64`, say — so that exactly one fits \
-             (spec §18.27)",
+             (spec §7.2, D-0027)",
         );
         fits[0]
     }

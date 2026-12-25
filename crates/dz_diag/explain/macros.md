@@ -295,7 +295,7 @@ fn main() {}
 
 ## DZ0610
 
-A macro's kind decides how it is invoked (spec §12.5, §18.9): an `expr` or `stmt` macro reads
+A macro's kind decides how it is invoked (spec §12.5, D-0009): an `expr` or `stmt` macro reads
 like a call, `twice!(4)`, and a `decl` macro like what it declares, `#constant ANSWER = 42`.
 
 ```dz

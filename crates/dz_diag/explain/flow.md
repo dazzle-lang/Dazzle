@@ -290,7 +290,7 @@ fn main() {
 ## DZ0412
 
 An `own` field declares that the struct is responsible for releasing what it points at
-(spec §6.5, §18.4), so the struct needs an `impl Drop` that does.
+(spec §6.5, D-0004), so the struct needs an `impl Drop` that does.
 
 ```dz
 struct Window {

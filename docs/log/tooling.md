@@ -5125,3 +5125,16 @@ each that has the file.
 `println!` panics when its pipe is closed, and four commands had a macro of their own against it. The whole crate has one now, in the four names
 everyone writes, so a command added later cannot forget it. `dz expand` printed the tree resolution reads, where a declaration inside a function
 has been moved to the module (D-0172); the driver keeps the tree before that move when it is asked to.
+## One mistake, one error (T-1242 to T-1247; 2026-12-25)
+
+The messages of the audit that wrote eight programs and then broke each in twenty ways, one at a time. Counting the errors of a program with
+one thing wrong found more than reading messages did: a `{` left out of an arm gave seventeen, a `mut` left out of `&mut self` twenty-four.
+
+**In the parser** (T-1242) a cascade is a body read as something else. Where a brace is missing, whether the file has more `{` or more `}` says which one it is,
+and the body is then read as the body it is. It is asked only after something was already wrong, so it can be a guess. The rest are habits of other languages that
+are told once and read past: `=>`, `while let`, `if let` of a variant, `=` for `==`.
+
+**In the checker** (T-1244) what repeats is a write to one variable that is not `mut`. It is said once for each variable, by looking for the
+diagnostic itself: a list of what was said would remember what a quiet check said and took back, and a program with a mistake would then get no error at all.
+
+**A name that is assigned** (T-1243) is near only to a variable. **A help** (T-1245) was held to one test: the program it leads to was written and run.

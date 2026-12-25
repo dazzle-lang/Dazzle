@@ -871,7 +871,7 @@ impl<'a> Ctx<'a> {
                     "ambiguous associated type",
                     format!(
                         "each of those implementations chooses its own `{n}`; bound `{shown}` \
-                         by only one trait that declares it (spec §8.5, §18.29)"
+                         by only one trait that declares it (spec §8.5, D-0029)"
                     ),
                 );
                 Ty::Error
