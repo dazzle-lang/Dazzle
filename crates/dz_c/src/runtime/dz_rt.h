@@ -119,6 +119,89 @@ static inline dz_str dz_cstr_as_str(const char* s) {
 #else
 #define DZ_UNUSED
 #endif
+/* Around the headers a program imports: what a compiler warns of in a library's header is not
+   the project's to fix (spec §15.1, T-1187), and `-Wall -Wextra` and `/W4` are for the C this
+   compiler writes. GCC takes no one name for them all, so what those two turn on, and what is on
+   by default, is listed, and one an older GCC does not know is passed over (`-Wpragmas`). */
+#if defined(__TINYC__)
+#define DZ_HEADERS_BEGIN
+#define DZ_HEADERS_END
+#elif defined(__clang__)
+#define DZ_HEADERS_BEGIN _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Weverything\"")
+#define DZ_HEADERS_END _Pragma("clang diagnostic pop")
+#elif defined(_MSC_VER)
+#define DZ_HEADERS_BEGIN __pragma(warning(push, 0))
+#define DZ_HEADERS_END __pragma(warning(pop))
+#elif defined(__GNUC__)
+#define DZ_HEADERS_BEGIN _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wpragmas\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-function\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-variable\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-parameter\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-but-set-variable\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-but-set-parameter\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-const-variable\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-value\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-label\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunused-local-typedefs\"") \
+    _Pragma("GCC diagnostic ignored \"-Wsign-compare\"") \
+    _Pragma("GCC diagnostic ignored \"-Wtype-limits\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmissing-field-initializers\"") \
+    _Pragma("GCC diagnostic ignored \"-Woverride-init\"") \
+    _Pragma("GCC diagnostic ignored \"-Wcomment\"") \
+    _Pragma("GCC diagnostic ignored \"-Wunknown-pragmas\"") \
+    _Pragma("GCC diagnostic ignored \"-Wpragmas\"") \
+    _Pragma("GCC diagnostic ignored \"-Wattributes\"") \
+    _Pragma("GCC diagnostic ignored \"-Wcpp\"") \
+    _Pragma("GCC diagnostic ignored \"-Wimplicit-fallthrough\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmisleading-indentation\"") \
+    _Pragma("GCC diagnostic ignored \"-Wparentheses\"") \
+    _Pragma("GCC diagnostic ignored \"-Wempty-body\"") \
+    _Pragma("GCC diagnostic ignored \"-Wold-style-declaration\"") \
+    _Pragma("GCC diagnostic ignored \"-Wignored-qualifiers\"") \
+    _Pragma("GCC diagnostic ignored \"-Wcast-function-type\"") \
+    _Pragma("GCC diagnostic ignored \"-Wuninitialized\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmaybe-uninitialized\"") \
+    _Pragma("GCC diagnostic ignored \"-Wswitch\"") \
+    _Pragma("GCC diagnostic ignored \"-Wenum-compare\"") \
+    _Pragma("GCC diagnostic ignored \"-Wpointer-sign\"") \
+    _Pragma("GCC diagnostic ignored \"-Wchar-subscripts\"") \
+    _Pragma("GCC diagnostic ignored \"-Wformat\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmultichar\"") \
+    _Pragma("GCC diagnostic ignored \"-Woverflow\"") \
+    _Pragma("GCC diagnostic ignored \"-Wshift-negative-value\"") \
+    _Pragma("GCC diagnostic ignored \"-Wshift-count-overflow\"") \
+    _Pragma("GCC diagnostic ignored \"-Wreturn-type\"") \
+    _Pragma("GCC diagnostic ignored \"-Wint-in-bool-context\"") \
+    _Pragma("GCC diagnostic ignored \"-Wbool-compare\"") \
+    _Pragma("GCC diagnostic ignored \"-Waddress\"") \
+    _Pragma("GCC diagnostic ignored \"-Wnonnull\"") \
+    _Pragma("GCC diagnostic ignored \"-Wexpansion-to-defined\"") \
+    _Pragma("GCC diagnostic ignored \"-Wendif-labels\"") \
+    _Pragma("GCC diagnostic ignored \"-Wtrigraphs\"") \
+    _Pragma("GCC diagnostic ignored \"-Wsequence-point\"") \
+    _Pragma("GCC diagnostic ignored \"-Wabsolute-value\"") \
+    _Pragma("GCC diagnostic ignored \"-Warray-bounds\"") \
+    _Pragma("GCC diagnostic ignored \"-Wstringop-overflow\"") \
+    _Pragma("GCC diagnostic ignored \"-Wrestrict\"") \
+    _Pragma("GCC diagnostic ignored \"-Wpacked-not-aligned\"") \
+    _Pragma("GCC diagnostic ignored \"-Wduplicate-decl-specifier\"") \
+    _Pragma("GCC diagnostic ignored \"-Wdangling-else\"") \
+    _Pragma("GCC diagnostic ignored \"-Wlogical-not-parentheses\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmemset-elt-size\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmemset-transposed-args\"") \
+    _Pragma("GCC diagnostic ignored \"-Wmultistatement-macros\"") \
+    _Pragma("GCC diagnostic ignored \"-Wsizeof-pointer-memaccess\"") \
+    _Pragma("GCC diagnostic ignored \"-Wsizeof-pointer-div\"") \
+    _Pragma("GCC diagnostic ignored \"-Wsizeof-array-argument\"") \
+    _Pragma("GCC diagnostic ignored \"-Wtautological-compare\"") \
+    _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"") \
+    _Pragma("GCC diagnostic ignored \"-Wbuiltin-macro-redefined\"") \
+    _Pragma("GCC diagnostic ignored \"-Wstrict-aliasing\"")
+#define DZ_HEADERS_END _Pragma("GCC diagnostic pop")
+#else
+#define DZ_HEADERS_BEGIN
+#define DZ_HEADERS_END
+#endif
 /* `blackbox(v)` (spec §19 M15): `v`'s address handed to what the optimiser must assume reads
    and writes all memory, so the work that made `v` is kept and what is read back from it is
    not known. Through a pointer and `"memory"`, not a register constraint, so a struct passes

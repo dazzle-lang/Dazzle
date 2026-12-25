@@ -538,3 +538,58 @@ fn a_library_is_built_with_the_cpp_of_what_its_module_depends_on() {
     assert!(out.status.success(), "{stderr}");
     assert_eq!(normalise(&stdout), "14 7");
 }
+
+/// What a compiler warns of in a library's header is not the project's to fix (spec §15.1,
+/// T-1187), and the C after it is held to `-Wall -Wextra` as before.
+#[test]
+fn a_librarys_header_warns_of_nothing_in_a_build() {
+    let dir = scratch(
+        "dz_header_warns",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnoisy = { cpp = \"noisy\" }\n\n[cpp.libs.noisy]\ninclude_dirs = [\".\"]\nimport = [\"noisy.h\"]\nkeeps = []\nthread_safe = true\n",
+        "fn main() {\n    let p = noisy::Pair{ a: 2 }\n    println!(\"{} {}\", noisy::quiet(3), noisy::less(p.a, 5))\n}\n",
+    );
+    std::fs::write(
+        dir.join("noisy.h"),
+        "#pragma once\n#include <stdint.h>\ntypedef struct Flex { int n; int data[]; } Flex;\n\
+         #pragma pack(push, 2)\ntypedef struct Tight { uint8_t a; uint64_t b; uint8_t *c; } Tight;\n\
+         #pragma pack(pop)\ntypedef struct Pair { int a, b; } Pair;\n#pragma something_unknown\n\
+         static int never(int unused, unsigned u) { int left; int i = -1; if (u > i) { return 1; } /* /* */ return 0; }\n\
+         static inline int quiet(int unused) { Pair p = { 1 }; int m = 0; switch (p.a) { case 1: m = 1; case 2: m = 2; } return m; }\n\
+         static inline int less(int a, unsigned b) { return a < b; }\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    if String::from_utf8_lossy(&out.stderr).contains("DZ0703") {
+        return; // no libclang here
+    }
+    let mut compilers = warning_compilers();
+    if cfg!(windows) && find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe").is_some() {
+        compilers.push("cl");
+    }
+    for cc in compilers {
+        let run = ["run", dir.to_str().unwrap(), "--cc", cc];
+        let out = Command::new(dz()).args(run).output().unwrap();
+        let (said, stderr) =
+            (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert_eq!(normalise(&said), "2 1", "{cc}: {stderr}");
+        assert!(!said.contains("warning") && !stderr.contains("warning"), "{cc}: {said}{stderr}");
+        if cc == "cl" {
+            continue;
+        }
+        let c = dir.join("build/c/a.c");
+        let mut text = std::fs::read_to_string(&c).unwrap();
+        text.push_str("\nstatic int own_mistake(int a) { return 1; }\n");
+        let own = dir.join("build/c/own.c");
+        std::fs::write(&own, text).unwrap();
+        let out = Command::new(cc)
+            .args(["-std=c11", "-Wall", "-Wextra", "-fsyntax-only", "-I", dir.to_str().unwrap()])
+            .arg(&own)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("own_mistake"), "{cc}: {stderr}");
+        assert!(!stderr.contains("noisy.h:"), "{cc}: {stderr}");
+        std::fs::remove_file(&own).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

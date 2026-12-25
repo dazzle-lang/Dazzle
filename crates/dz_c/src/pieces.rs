@@ -723,8 +723,12 @@ pub(crate) fn prelude(ws: &Workspace) -> String {
             }
         }
     }
-    for h in &headers {
-        let _ = writeln!(prelude, "#include <{h}>");
+    if !headers.is_empty() {
+        prelude.push_str("DZ_HEADERS_BEGIN\n");
+        for h in &headers {
+            let _ = writeln!(prelude, "#include <{h}>");
+        }
+        prelude.push_str("DZ_HEADERS_END\n");
     }
     // Where the libraries are DLLs, their variables are reached another way, which `dz` says
     // here once the headers have declared them (T-0779, `dlls.rs`).

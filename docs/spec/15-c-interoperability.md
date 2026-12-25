@@ -62,8 +62,8 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   a header it includes, or its flags change, judged by content, as generated C is (§16.6).
 - **A library is compiled with its own `include_dirs` and `defines`**, and with those of its
   module's `[cpp]` and of the `[cpp]` of every module its module depends on, which say what
-  the headers it includes mean, as they do for that module's own C (below). It is built at the build's optimisation level, with warnings off: its
-  warnings are not the project's to fix. A library whose source does not compile is
+  the headers it includes mean, as they do for that module's own C (below). It is built at the build's optimisation level, with warnings off, and its
+  headers warn of nothing where the program's C includes them: its warnings are not the project's to fix. A library whose source does not compile is
   `DZ0701`.
 - **Every path is relative to the manifest**, or to the library's `root` when it has one.
 - **`git`** fetches the library's source instead of keeping it in the repository:
