@@ -1,0 +1,73 @@
+// expect: DZ0547, DZ0547, DZ0547, DZ0547, DZ0547, DZ0547, DZ0547
+//
+// Which payload a name would be depends on the variant, so an arm for several binds none
+// (spec §10.3). Read as another variant's, an `i32` was a `String`.
+
+struct Small {
+    pub x: i32 = 0
+}
+
+struct Text {
+    pub y: String
+}
+
+union Either {
+    Small
+    Text
+}
+
+union Shape {
+    Dot { x: i32 }
+    Same { x: i32 }
+    Nothing {}
+}
+
+enum Mode {
+    On
+    Off
+}
+
+fn main() {
+    let e = Either::Small{ x: 77 }
+    switch e {
+        case Small(_), Text(&t) {
+            println!("{}", t.y.len())
+        }
+    }
+    switch e {
+        case Small(&s), Text(_) {
+            println!("{}", s.x)
+        }
+    }
+
+    let s = Shape::Nothing{}
+    // Beside a variant that has none.
+    switch s {
+        case Nothing, Dot(d) {
+            println!("{}", d.x)
+        }
+        default {}
+    }
+    // Two of one shape are two types still; one mistake, said once.
+    switch s {
+        case Dot(d), Same(d) {
+            println!("{}", d.x)
+        }
+        default {}
+    }
+    switch s {
+        case Dot(a), Same(b) {
+            println!("{} {}", a.x, b.x)
+        }
+        default {}
+    }
+
+    // An enum's variant holds nothing.
+    let m: Mode = .On
+    switch m {
+        case On(x) {
+            println!("{}", x)
+        }
+        case Off(_) {}
+    }
+}

@@ -108,7 +108,10 @@ switch state {
   editor offers a "fill in missing cases" action.
 - **There is no fallthrough, ever.** So `break` and `continue` inside an arm act on the
   enclosing loop: there is nothing in a `switch` to break out of.
-- **`case A, B { ... }` matches several variants**, when none of them binds a payload.
+- **`case A, B { ... }` matches several variants**, when none of them binds a payload. `_` binds
+  nothing, so `case A(_), B(_)` is one, whatever each holds. A name in such an arm is `DZ0547`:
+  which payload it would be depends on the variant. So is a binding of an enum's variant, which
+  holds nothing.
 - **A payload binding holds the payload exactly as a `for` binding holds an element**
   (§10.4). `case Walking(w)` is a copy that cannot be changed, `case Walking(&w)` a read-only
   reference, and `case Falling(&mut f)` a writable one. `&mut` needs the value switched on to

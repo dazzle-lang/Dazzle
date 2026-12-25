@@ -53,7 +53,7 @@ struct Input {
             case key(k) {
                 return k.code
             }
-            case motion, other {
+            case motion(_), other(_) {
                 return -1
             }
         }

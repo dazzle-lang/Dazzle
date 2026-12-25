@@ -1,0 +1,120 @@
+// `case A(_), B(_)`: `_` binds nothing, so the arm reads no payload, whatever each variant
+// holds (spec §10.3, T-1165).
+
+struct Loud {
+    pub n: i32 = 0
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", n)
+    }
+}
+
+union Shape {
+    Dot { x: i32 }
+    Far { y: i64 }
+    Named { name: String }
+    Heard { by: Loud }
+    Owned { at: Box<Small> }
+    Nothing {}
+}
+
+struct Small {
+    pub x: i32 = 0
+}
+
+struct Text {
+    pub y: String
+}
+
+// Each variant carries a struct of its own.
+union Either {
+    Small
+    Text
+}
+
+union Pair<A, B> {
+    Left { a: A }
+    Right { b: B }
+}
+
+fn kind(s: &Shape) -> i32 {
+    return switch s {
+        case Dot(_), Far(_) { 1 }
+        case Named(_), Heard(_), Owned(_) { 2 }
+        case Nothing { 3 }
+    }
+}
+
+fn holds<A, B>(p: &Pair<A, B>) -> bool {
+    switch p {
+        case Left(_), Right(_) {
+            return true
+        }
+    }
+}
+
+fn make() -> Shape {
+    return Shape::Heard{ by: Loud{ n: 4 } }
+}
+
+fn main() {
+    println!("{} {}", kind(&Shape::Dot{ x: 1 }), kind(&Shape::Far{ y: 2 }))
+    println!("{} {}", kind(&Shape::Named{ name: String("a") }), kind(&Shape::Nothing{}))
+
+    // One that only moves is still whole after.
+    let owned = Shape::Owned{ at: Box<Small>(Small{ x: 7 }) }
+    println!("{}", kind(&owned))
+    switch owned {
+        case Owned(&o) {
+            if let &b = o.at {
+                println!("still there: {}", b.x)
+            }
+        }
+        default {}
+    }
+
+    // One with a `drop` is dropped once, where it would be with no `switch`.
+    let heard = Shape::Heard{ by: Loud{ n: 3 } }
+    switch heard {
+        case Dot(_), Heard(_) {
+            println!("heard")
+        }
+        default {}
+    }
+    println!("after heard")
+
+    // A temporary is the `switch`'s own.
+    switch make() {
+        case Heard(_), Named(_) {
+            println!("made")
+        }
+        default {}
+    }
+    println!("after made")
+
+    // By reference, with an empty variant and a bare name beside it.
+    let mut open = Shape::Far{ y: 5 }
+    switch open {
+        case Dot(&mut _), Far(&_), Nothing {
+            println!("by reference")
+        }
+        default {}
+    }
+    switch open {
+        case Far(_), Named(_) {
+            open = Shape::Heard{ by: Loud{ n: 8 } }
+        }
+        default {}
+    }
+
+    switch (Either::Text{ y: String("words") }) {
+        case Small(_), Text(_) {
+            println!("either")
+        }
+    }
+    println!("{}", holds(&Pair<i32, Loud>::Right{ b: Loud{ n: 6 } }))
+    println!("{}", holds(&Pair<i32, String>::Left{ a: 1 }))
+    println!("end")
+}

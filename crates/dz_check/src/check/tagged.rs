@@ -118,6 +118,9 @@ impl Body<'_, '_> {
                     continue;
                 };
                 if arm.patterns.len() > 1 {
+                    if b.name == "_" {
+                        continue;
+                    }
                     self.cx.error_help(
                         codes::BAD_CASE_LABEL,
                         pat.span,

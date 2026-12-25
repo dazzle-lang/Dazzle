@@ -128,6 +128,7 @@ impl Body<'_, '_> {
             let mut indices = Vec::new();
             let mut values = Vec::new();
             let mut binding = None;
+            let mut told = false;
             for pat in &arm.patterns {
                 if let Some(ty) = &scalar {
                     if let Some(v) = self.case_value(pat, ty, &mut seen) {
@@ -181,7 +182,22 @@ impl Body<'_, '_> {
                         if let Some(i) = variants.iter().position(|x| x.name == v.name) {
                             indices.push(i);
                         }
-                        if let Some(b) = &pat.binding {
+                        // Which payload the name would be depends on the variant, so it has
+                        // no type, and reading one as another's is not sound (T-1165).
+                        let several = arm.patterns.len() > 1;
+                        if let Some(b) = pat.binding.as_ref().filter(|b| several && b.name != "_") {
+                            if !std::mem::replace(&mut told, true) {
+                                self.cx.error_help(
+                                    codes::BAD_CASE_LABEL,
+                                    pat.span,
+                                    format!("`{}` is bound in an arm for several variants", b.name),
+                                    "which payload it is depends on the variant",
+                                    "give the variant an arm of its own, or bind nothing with `_` \
+                                     (spec §10.3)",
+                                );
+                            }
+                            self.bind(&b.name, Ty::Error, true, LocalKind::Binding, b.span);
+                        } else if let Some(b) = &pat.binding {
                             // The payload's type is the variant's field list, not the
                             // union — without that, `c.radius` had nothing to resolve
                             // against. `c` copies it, `&c` and `&mut c` refer to it, as a
@@ -200,9 +216,21 @@ impl Body<'_, '_> {
                                 (true, Some(owner), Some(i)) => Ty::Variant(owner, i, args),
                                 _ => Ty::Error,
                             };
+                            if !is_union {
+                                self.cx.error_help(
+                                    codes::BAD_CASE_LABEL,
+                                    b.span,
+                                    format!("`{}` has no payload to bind", v.name),
+                                    "an enum's variant holds nothing",
+                                    format!("write `case {}` (spec §10.3)", v.name),
+                                );
+                            }
                             let ty = self.case_binding_type(pat, payload, &s.subject, &subject.ty);
-                            binding =
-                                Some(self.bind(&b.name, ty, false, LocalKind::Binding, b.span));
+                            // `_` binds nothing, so the arm reads no payload.
+                            if b.name != "_" {
+                                let kind = LocalKind::Binding;
+                                binding = Some(self.bind(&b.name, ty, false, kind, b.span));
+                            }
                         }
                     }
                     None => {

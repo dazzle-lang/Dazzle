@@ -1256,7 +1256,11 @@ impl<'a, 'w> Walker<'a, 'w> {
                     for p in &arm.patterns {
                         match p {
                             CasePat::Variant(v) => {
-                                if let Some(b) = &v.binding {
+                                // A second binding of a name in one arm is the checker's
+                                // mistake to say: an arm for several variants binds nothing.
+                                let bound =
+                                    |n: &str| self.scopes.last().is_some_and(|s| s.contains_key(n));
+                                if let Some(b) = v.binding.as_ref().filter(|b| !bound(&b.name)) {
                                     self.bind(&b.name, b.span);
                                 }
                             }

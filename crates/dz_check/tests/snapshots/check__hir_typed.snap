@@ -36251,7 +36251,7 @@ body fn slot_is_taken -> bool
     return: !
       switch: bool
         local _0 s: &Slot
-        case #0 bind _1 _
+        case #0 bind _
           block
             bool true: bool
         default
@@ -36271,7 +36271,7 @@ body fn fresh_slot_is_taken -> bool
     return: !
       switch: bool
         call taken_slot: Slot
-        case #0 bind _0 _
+        case #0 bind _
           block
             bool true: bool
         default
