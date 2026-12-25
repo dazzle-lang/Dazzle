@@ -202,6 +202,13 @@ static inline dz_str dz_cstr_as_str(const char* s) {
 #define DZ_HEADERS_BEGIN
 #define DZ_HEADERS_END
 #endif
+/* A struct of a header's with a `const` member may be declared here and given its bytes after
+   (`Gen::put`), which a newer clang warns of (T-1190). */
+#if defined(__clang__) && defined(__has_warning)
+#if __has_warning("-Wdefault-const-init-field-unsafe")
+#pragma clang diagnostic ignored "-Wdefault-const-init-field-unsafe"
+#endif
+#endif
 /* `blackbox(v)` (spec §19 M15): `v`'s address handed to what the optimiser must assume reads
    and writes all memory, so the work that made `v` is kept and what is read back from it is
    not known. Through a pointer and `"memory"`, not a register constraint, so a struct passes

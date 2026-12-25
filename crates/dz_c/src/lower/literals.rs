@@ -79,7 +79,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         ));
                     }
                 };
-                self.push(Stmt::Assign { place, op: "=", value: v });
+                self.put_in(&field_tys[i], place, v);
             }
             return Expr::raw(name);
         }
@@ -109,7 +109,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let from = vec![member.addr(), v.field("v"), size];
                     self.push(Stmt::Expr(Expr::call("memcpy", from)));
                 } else {
-                    self.push(Stmt::Assign { place: member, op: "=", value: v });
+                    self.put_in(&field_tys[i], member, v);
                 }
             }
             return Expr::raw(name);

@@ -481,7 +481,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 els: Vec::new(),
             });
         }
-        self.push(Stmt::Assign { place: Expr::raw(name.clone()), op: "=", value: v });
+        self.put_in(&ty, Expr::raw(name.clone()), v);
         if let Some(glue) = glue {
             self.push(Stmt::Assign {
                 place: Expr::raw(flag.clone()),

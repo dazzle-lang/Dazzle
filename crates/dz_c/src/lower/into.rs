@@ -15,7 +15,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             Dest::Var(n, t) => {
                 let v = self.coerce(v, ty, t);
-                self.push(Stmt::Assign { place: Expr::raw(n.clone()), op: "=", value: v })
+                self.put_in(t, Expr::raw(n.clone()), v)
             }
             Dest::Return => {
                 // A constant's or a default's is its value's type, where it is given none.

@@ -2,6 +2,7 @@
 //! and result type the program uses, where `dz_cpp` instantiated the runtime's templates,
 //! written before anything that holds one by value.
 
+use crate::ir::{Expr, Stmt};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
@@ -196,6 +197,53 @@ impl Gen<'_> {
 
     /// The C type of a value of `t`, defining it first if it is one of the program's own.
     pub fn c_ty(&mut self, t: &Ty) -> String {
+        let c = self.c_ty_of(t);
+        if self.table.holds_const(t) && !self.const_stores.contains_key(&c) {
+            let name = format!("dz_put__{}", self.mangle(t));
+            self.const_stores.insert(c.clone(), name);
+        }
+        c
+    }
+
+    /// `value`, of the C type `c`, stored in `place`. C assigns no value with a `const` member,
+    /// a header's `struct Fixed { const int k; int m; }` or anything that holds one, so its
+    /// bytes are copied (spec §15.2, T-1190).
+    pub fn put(&mut self, c: &str, place: Expr, value: Expr) -> Stmt {
+        match self.const_store(c) {
+            Some(f) => Stmt::Expr(Expr::call(f, vec![place.addr(), value])),
+            None => Stmt::Assign { place, op: "=", value },
+        }
+    }
+
+    /// `put`, as text, with no `;`.
+    pub fn put_text(&mut self, c: &str, place: &str, value: &str) -> String {
+        match self.const_store(c) {
+            Some(f) => format!("{f}(&{place}, {value})"),
+            None => format!("{place} = {value}"),
+        }
+    }
+
+    /// `put_text` of a value of type `t`, for the functions written as text: the defaults and
+    /// the copies.
+    pub fn store_text(&mut self, t: &Ty, place: &str, value: &str) -> String {
+        let c = self.c_ty(t);
+        self.put_text(&c, place, value)
+    }
+
+    /// The function that stores a value of the C type `c`, where `=` does not.
+    pub fn const_store(&mut self, c: &str) -> Option<String> {
+        let name = self.const_stores.get(c)?.clone();
+        if self.helpers.insert(name.clone()) {
+            let _ = writeln!(self.helper_protos, "static void {name}({c}* to, {c} v);");
+            let _ = write!(
+                self.helper_defs,
+                "static void {name}({c}* to, {c} v) {{\n    memcpy((void*)to, &v, sizeof v);\n}}\n\n"
+            );
+        }
+        Some(name)
+    }
+
+    fn c_ty_of(&mut self, t: &Ty) -> String {
         match t {
             Ty::Void | Ty::Never => "void".into(),
             Ty::Bool => "bool".into(),

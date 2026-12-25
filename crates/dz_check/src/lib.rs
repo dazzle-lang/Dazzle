@@ -591,6 +591,9 @@ pub struct TypeTable {
     /// The imported types a recipe's `tags` names, which a `switch` reads by their tag (spec
     /// §15.2, D-0237).
     pub foreign_tags: HashMap<SymbolId, dz_project::Tagged>,
+    /// The structs and unions of a C header with a `const` member of their own, which C assigns
+    /// no whole value of (spec §15.2, T-1190).
+    pub foreign_consts: HashSet<SymbolId>,
     /// Imported variadic functions of `printf`'s kind, whose last argument is a text the call
     /// passes after a `"%s"` format (spec §15.2, T-0008).
     pub printf_fns: HashSet<SymbolId>,
@@ -1516,6 +1519,35 @@ impl TypeTable {
         }
     }
 
+    /// Whether a value of `ty` has a `const` member of a C header's in it, at any depth: C
+    /// assigns no such value whole.
+    pub fn holds_const(&self, ty: &Ty) -> bool {
+        !self.foreign_consts.is_empty() && self.holds_const_within(ty, 0)
+    }
+
+    fn holds_const_within(&self, ty: &Ty, depth: usize) -> bool {
+        let all = |tys: &[Ty]| tys.iter().any(|t| self.holds_const_within(t, depth + 1));
+        if depth > 32 {
+            return true;
+        }
+        match ty {
+            Ty::Array { elem, .. } => self.holds_const_within(elem, depth + 1),
+            Ty::Optional(inner) | Ty::Fallible(inner) => self.holds_const_within(inner, depth + 1),
+            Ty::Tuple(parts) => all(parts),
+            Ty::Named { sym, args } => {
+                self.foreign_consts.contains(sym)
+                    || match self.get(*sym) {
+                        Some(ItemSig::Struct(s)) => all(&self.field_types(*sym, args, &s.fields)),
+                        Some(ItemSig::Union { variants, .. }) => {
+                            variants.iter().any(|v| all(&self.payload_types(*sym, args, v)))
+                        }
+                        _ => false,
+                    }
+            }
+            _ => false,
+        }
+    }
+
     /// The type of what `path` leads to from an imported struct or union, by its fields.
     pub fn member_type(&self, sym: SymbolId, path: &[String]) -> Option<Ty> {
         let (first, rest) = path.split_first()?;
@@ -2121,6 +2153,7 @@ impl<'a> Ctx<'a> {
                 foreign_send: HashSet::new(),
                 foreign_hooks: HashSet::new(),
                 foreign_tags: HashMap::new(),
+                foreign_consts: HashSet::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),
                 param_bounds: HashMap::new(),
@@ -2489,6 +2522,9 @@ impl Ctx<'_> {
                                 })
                                 .collect();
                             self.table.type_params.insert(sym, defs);
+                        }
+                        if !f.header.cpp && fields.iter().any(|x| x.read_only) {
+                            self.table.foreign_consts.insert(sym);
                         }
                         let mut sig = StructSig {
                             fields: fields

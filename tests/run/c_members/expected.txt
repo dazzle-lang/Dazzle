@@ -37,4 +37,12 @@ not the top
 255 0
 6 11
 9 6
+9 7 4
+6 5 5
+8 0
+1 2 4 a name too long to be kept in its place
+5 a name too long to be kept in its place
+6 7
+0 0 0 0
+8 9 8 a name too long to be kept in its place
 true 2.5

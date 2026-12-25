@@ -114,7 +114,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if !seen {
                         self.out_all(drop.take());
                     }
-                    self.push(Stmt::Assign { place: p.clone().field("value"), op: "=", value: v });
+                    self.put_in(&vt, p.clone().field("value"), v);
                     self.push(Stmt::Assign {
                         place: p.field("has"),
                         op: "=",
@@ -148,7 +148,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if !seen {
                         self.out_all(drops.drain(..));
                     }
-                    self.push(stored(store, p, v));
+                    self.stored(store, &ty, p, v);
                     self.out_all(drops);
                     for (_, flag) in flags.iter().flatten() {
                         self.push(Stmt::Assign {
@@ -158,7 +158,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         });
                     }
                 } else {
-                    self.push(stored(store, place, v));
+                    self.stored(store, &ty, place, v);
                 }
             }
             _ => {

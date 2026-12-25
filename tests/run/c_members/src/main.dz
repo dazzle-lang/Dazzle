@@ -360,6 +360,139 @@ fn c_fn_values() {
     println!("{} {}", adder.sum(&[4, 5]), apply(mem::mem_sum, &[6]))
 }
 
+static LAST: mem::MemFixed = mem::MemFixed{ k: 1 }
+
+struct Holder {
+    pub fixed: mem::MemFixed
+    pub n:     i32 = 4
+}
+
+union Either {
+    Fixed { it: mem::MemFixed }
+    Number { n: i32 }
+}
+
+fn find(k: i32) -> mem::MemFixed? {
+    if k < 0 {
+        return none
+    }
+    return mem::MemFixed{ k: k }
+}
+
+fn made(k: i32) !-> mem::MemFixed {
+    if k < 0 {
+        return error("below zero")
+    }
+    return mem::MemFixed{ k: k }
+}
+
+/// A C struct with a `const` member is stored whole, wherever a value of it is kept, though
+/// C assigns none.
+#[main_thread]
+fn whole_values() {
+    let mut list = List<mem::MemFixed>()
+    for k in 0..5 {
+        list.push(mem::MemFixed{ k: k as i32 })
+    }
+    list[0] = mem::MemFixed{ k: 9 }
+    list.reverse()
+    let mut maybe = find(-1)
+    maybe = find(6)
+    let mut pair = (mem::MemFixed{ k: 1 }, 2)
+    pair = (mem::MemFixed{ k: 7 }, 3)
+    let mut held = Holder{}
+    held.fixed = list[0]
+    let mut either = Either::Number{ n: 1 }
+    either = Either::Fixed{ it: mem::MemFixed{ k: 8 } }
+    let mut some: [2]mem::MemFixed
+    some[1] = made(5) or list[1]
+    LAST = made(-5) or some[1]
+    let old = std::replace(&mut held, Holder{})
+    println!("{} {} {}", list[4].k, pair.0.k, old.fixed.k)
+    if let m = maybe {
+        println!("{} {} {}", m.k, some[1].k, LAST.k)
+    }
+    switch either {
+        case Fixed(f) {
+            println!("{} {}", f.it.k, held.fixed.k)
+        }
+        case Number {
+            println!("a number")
+        }
+    }
+}
+
+struct Tagged {
+    pub name:  String
+    pub fixed: mem::MemFixed
+}
+
+struct Kept<T> {
+    pub two:  [2]T
+    pub pair: (T, i32)
+    pub one:  T
+}
+
+union Shown {
+    Tagged { it: Tagged, n: i32 }
+    Fixed { it: mem::MemFixed, name: String }
+}
+
+struct Base {
+    pub fixed: mem::MemFixed
+    pub name:  String
+
+    pub Base(k: i32) {
+        fixed = mem::MemFixed{ k: k }
+        name = String("a name too long to be kept in its place")
+    }
+
+    pub virtual fn id(&self) -> i32 {
+        return fixed.k
+    }
+}
+
+struct Over : Base {
+    pub extra: mem::MemFixed
+
+    pub Over(k: i32) : Base(k) {
+        extra = mem::MemFixed{ k: k + 1 }
+    }
+}
+
+fn tagged(k: i32) -> Tagged {
+    return Tagged{ name: String("a name too long to be kept in its place"), fixed: mem::MemFixed{ k: k } }
+}
+
+/// So is one a clone, a default or a base's constructor writes.
+fn whole_in_glue() {
+    let one = tagged(1).clone()
+    let pair = (tagged(2), 0).clone()
+    let two = [tagged(3), tagged(4)].clone()
+    let maybe: Tagged? = tagged(5)
+    let again = maybe.clone()
+    println!("{} {} {} {}", one.fixed.k, pair.0.fixed.k, two[1].fixed.k, two[0].name)
+    if let &m = again {
+        println!("{} {}", m.fixed.k, m.name)
+    }
+    let shown = Shown::Tagged{ it: tagged(6), n: 7 }.clone()
+    switch shown {
+        case Tagged(&s) {
+            println!("{} {}", s.it.fixed.k, s.n)
+        }
+        case Fixed {
+            println!("fixed")
+        }
+    }
+    let empty: Kept<mem::MemFixed>
+    let shut: Kept<Tagged>
+    println!("{} {} {} {}", empty.two[1].k, empty.pair.0.k, shut.two[1].fixed.k, shut.one.fixed.k)
+    let over = Box<Over>(Over(8))
+    if let &o = over {
+        println!("{} {} {} {}", o.fixed.k, o.extra.k, o.id(), o.name)
+    }
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
@@ -370,6 +503,8 @@ fn main() {
     named_numbers()
     lengths()
     c_fn_values()
+    whole_values()
+    whole_in_glue()
     let mut to: [3]f32 = [0, 0, 0]
     let from: f32 = 2.5
     println!("{} {}", mem::mem_at(&mut to, &from), to[2])

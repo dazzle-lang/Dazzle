@@ -256,6 +256,9 @@ pub struct Gen<'a> {
     static_externs: Vec<String>,
     /// The types `typeof` has named, for the type table (spec §13).
     reflect: reflect::Reflection,
+    /// The C types whose values hold a `const` member of a C header's, and the function that
+    /// stores each (`Gen::put`).
+    const_stores: HashMap<String, String>,
     /// Resets being made, and those found to be all zero (`reset_fn`).
     resets_zero: HashSet<String>,
     /// `Allocator`, whose handle is one word (D-0103, `dyns.rs`), and the structs that
@@ -374,6 +377,7 @@ impl<'a> Gen<'a> {
             static_externs: Vec::new(),
             reflect: Default::default(),
             resets_zero: HashSet::new(),
+            const_stores: HashMap::new(),
             thin,
             thin_impls,
             wrapped: wrap::wrapped_symbols(ws, res),
@@ -1769,7 +1773,13 @@ impl<'a> Gen<'a> {
         let (args, unused) = self.forwarded_args(f, list.len(), passes);
         let list = if list.is_empty() { "void".to_owned() } else { list.join(", ") };
         let call = format!("{f}({})", args.join(", "));
-        let value = if matches!(value, Ty::Void) { call } else { format!("dz_r.value = {call}") };
+        let value = match value {
+            Ty::Void => call,
+            _ => {
+                let c = self.c_ty(value);
+                self.put_text(&c, "dz_r.value", &call)
+            }
+        };
         let _ = writeln!(self.helper_protos, "static {ret_c} {name}({list});");
         let _ = write!(
             self.helper_defs,

@@ -770,7 +770,33 @@ fn library_names<'a>(g: &Gen<'a>, body: &Body) -> HashSet<&'a str> {
 impl<'g, 'a> Lower<'g, 'a> {
     // --- output --------------------------------------------------------------------------
 
+    /// Stores `value`, of type `ty`, in `place`, whole.
+    fn put_in(&mut self, ty: &Ty, place: Expr, value: Expr) {
+        let c = self.g.c_ty(ty);
+        let s = self.g.put(&c, place, value);
+        self.push(s);
+    }
+
+    /// `put_in`, by `store`, `Gen::base_store_fn`'s, where there is one.
+    fn stored(&mut self, store: Option<String>, ty: &Ty, place: Expr, v: Expr) {
+        match store {
+            Some(f) => self.push(Stmt::Expr(Expr::call(f, vec![place.addr(), v]))),
+            None => self.put_in(ty, place, v),
+        }
+    }
+
     fn push(&mut self, s: Stmt) {
+        // One that C assigns no value of is stored whole, by its bytes (`Gen::put`).
+        let whole = match &s {
+            Stmt::Assign { value: Expr::Compound(c, _), op: "=", .. } => self.g.const_store(c),
+            _ => None,
+        };
+        let s = match (s, whole) {
+            (Stmt::Assign { place, value, .. }, Some(f)) => {
+                Stmt::Expr(Expr::call(f, vec![place.addr(), value]))
+            }
+            (s, _) => s,
+        };
         let list = self.out.last_mut().expect("an open statement list");
         match s {
             Stmt::Assign { place, op: "=", value } => match union_stores(&place, &value) {
@@ -784,7 +810,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 None => list.push(Stmt::Assign { place, op: "=", value }),
             },
-            Stmt::Decl { ty, name, init: Some(v) } if !ty.starts_with("const ") => {
+            Stmt::Decl { ty, name, init: Some(v) }
+                if !ty.starts_with("const ") && !self.g.const_stores.contains_key(&ty) =>
+            {
                 match union_stores(&Expr::raw(name.clone()), &v) {
                     Some(stores) => {
                         // Filled too, since a variant change is often built here and then
@@ -1180,7 +1208,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             self.push(Stmt::Expr(Expr::call(glue, vec![place.clone().addr()])));
                         }
                         let value = t.clone().field(field_name(f));
-                        self.push(Stmt::Assign { place, op: "=", value });
+                        self.put_in(ft, place, value);
                     }
                 }
             }
@@ -1929,14 +1957,6 @@ fn never_ends(body: &Body, s: StmtId) -> bool {
 /// The C name of a function's hidden result placement: where its caller wants its result
 /// built (spec §14.6, T-0117 stage 2).
 const RESULT_PLACEMENT: &str = "dz_result";
-
-/// `v` stored in `place`: by `store`, `Gen::base_store_fn`'s, where there is one.
-fn stored(store: Option<String>, place: Expr, v: Expr) -> Stmt {
-    match store {
-        Some(f) => Stmt::Expr(Expr::call(f, vec![place.addr(), v])),
-        None => Stmt::Assign { place, op: "=", value: v },
-    }
-}
 
 /// Whether `e` names a place, which reading leaves where it is: a local, a static, a constant,
 /// a field, a tuple part, an element or a dereference. Anything else is a value, owned by what

@@ -166,7 +166,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let at = |a: Expr| Expr::raw(format!("{}[{i}]", a.field("v").text()));
                 let body = self.nested(|l| {
                     let value = l.coerce(at(t.clone()), given, elem);
-                    l.push(Stmt::Assign { place: at(Expr::raw(out.clone())), op: "=", value });
+                    l.put_in(elem, at(Expr::raw(out.clone())), value);
                 });
                 self.push(Stmt::For {
                     init: Box::new(Stmt::Decl {

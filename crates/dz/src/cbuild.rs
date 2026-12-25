@@ -514,6 +514,11 @@ pub fn build(
         if crate::build::is_gcc(&cc) {
             flags.push("-Wno-psabi".into());
         }
+    } else if has_const_member(ws) {
+        // TCC takes a C struct with a `const` member returned, passed or made from another for a
+        // write of the member, "assignment of read-only location", which C allows (T-1190). It
+        // has no flag for that warning alone.
+        flags.push("-w".into());
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
@@ -1927,6 +1932,17 @@ pub(crate) fn cmake_compilers(
     };
     let cxx = cxx_of(&cc, ws, compilers.cxx);
     (cc, cxx)
+}
+
+/// Whether a C header of the program's declares a struct with a `const` member.
+fn has_const_member(ws: &dz_project::Workspace) -> bool {
+    use dz_project::cppimport::DeclKind;
+    ws.modules().filter_map(|m| m.foreign.as_ref()).filter(|f| !f.header.cpp).any(|f| {
+        f.header.decls.iter().any(|d| match &d.kind {
+            DeclKind::Struct { fields, .. } => fields.iter().any(|x| x.read_only),
+            _ => false,
+        })
+    })
 }
 
 /// Why the bundled TCC cannot build this project's libraries, if it cannot: one built by its own

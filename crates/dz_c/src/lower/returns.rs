@@ -158,7 +158,8 @@ impl<'g, 'a> Lower<'g, 'a> {
     pub(super) fn return_out_value(&mut self, x: Expr) {
         let place = Expr::raw(OUT_VALUE).deref();
         if x.text() != place.text() {
-            self.push(Stmt::Assign { place, op: "=", value: x });
+            let ret = self.body.ret.clone();
+            self.put_in(&ret, place, x);
         }
         self.drop_on_exit(0, 0);
         self.push(Stmt::Return(None));
@@ -184,8 +185,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // The local returned is `*dz_out` already (`nrv_local`), and leaves with the
                 // `return`: its drop is not run.
                 self.returned_local = Some(OUT_VALUE.to_owned());
-            } else {
+            } else if is_error {
                 self.push(Stmt::Assign { place, op: "=", value: x });
+            } else {
+                let ret = self.body.ret.clone();
+                self.put_in(&ret, place, x);
             }
             self.drop_on_exit(0, 0);
             self.push(Stmt::Return(Some(Expr::raw(if is_error { "false" } else { "true" }))));

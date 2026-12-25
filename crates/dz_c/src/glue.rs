@@ -78,9 +78,12 @@ impl<'a> Gen<'a> {
         if self.helpers.insert(name.clone()) {
             let c = self.c_ty(t);
             let mut body = String::new();
-            for f in &s.fields {
-                let f = field_name(f);
-                let _ = writeln!(body, "    to->{f} = v.{f};");
+            let Ty::Named { args, .. } = t else { return None };
+            let tys = self.table.field_types(*sym, args, &s.fields);
+            for (f, ft) in s.fields.iter().zip(&tys) {
+                let (f, fc) = (field_name(f), self.c_ty(ft));
+                let put = self.put_text(&fc, &format!("to->{f}"), &format!("v.{f}"));
+                let _ = writeln!(body, "    {put};");
             }
             let _ = writeln!(self.helper_protos, "static void {name}({c}* to, {c} v);");
             let _ = write!(
@@ -515,11 +518,15 @@ impl<'a> Gen<'a> {
                 body.push_str(&self.own_table("v", t).unwrap_or_default());
                 for (f, ft) in s.fields.iter().zip(&fields) {
                     let f = field_name(f);
-                    if let Some(g) = self.placed_copy_glue(ft) {
-                        let _ = writeln!(body, "    v.{f} = {g}(&src->{f}, at);");
+                    let copied = if let Some(g) = self.placed_copy_glue(ft) {
+                        format!("{g}(&src->{f}, at)")
                     } else if let Some(g) = self.copy_glue(ft) {
-                        let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
-                    }
+                        format!("{g}(&src->{f})")
+                    } else {
+                        continue;
+                    };
+                    let put = self.store_text(ft, &format!("v.{f}"), &copied);
+                    let _ = writeln!(body, "    {put};");
                 }
                 for (_, f) in self.arena_fields(*sym) {
                     let _ = writeln!(body, "    v.{} = NULL;", crate::arena_slot(&f));
@@ -572,7 +579,9 @@ impl<'a> Gen<'a> {
                         for (f, ft) in s.fields.iter().zip(&fields) {
                             if let Some(g) = self.copy_glue(ft) {
                                 let f = field_name(f);
-                                let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
+                                let copied = format!("{g}(&src->{f})");
+                                let put = self.store_text(ft, &format!("v.{f}"), &copied);
+                                let _ = writeln!(body, "    {put};");
                             }
                         }
                         // A copy starts with no owner arena: its elements are built
@@ -588,14 +597,20 @@ impl<'a> Gen<'a> {
                     for (i, var) in variants.iter().enumerate() {
                         let tys = self.table.payload_types(*sym, args, var);
                         let mut case = String::new();
-                        if let Some(g) = var.carries.and_then(|c| self.copy_glue(&Ty::plain(c))) {
-                            let _ = writeln!(case, "        v.u.v{i} = {g}(&src->u.v{i});");
+                        let carried = var.carries.map(Ty::plain);
+                        if let Some((ct, g)) =
+                            carried.and_then(|ct| self.copy_glue(&ct).map(|g| (ct, g)))
+                        {
+                            let copied = format!("{g}(&src->u.v{i})");
+                            let put = self.store_text(&ct, &format!("v.u.v{i}"), &copied);
+                            let _ = writeln!(case, "        {put};");
                         }
                         for (f, ft) in var.fields.iter().zip(&tys) {
                             if let Some(g) = self.copy_glue(ft) {
                                 let f = field_name(f);
-                                let _ =
-                                    writeln!(case, "        v.u.v{i}.{f} = {g}(&src->u.v{i}.{f});");
+                                let copied = format!("{g}(&src->u.v{i}.{f})");
+                                let put = self.store_text(ft, &format!("v.u.v{i}.{f}"), &copied);
+                                let _ = writeln!(case, "        {put};");
                             }
                         }
                         if !case.is_empty() {
@@ -608,22 +623,23 @@ impl<'a> Gen<'a> {
             },
             Ty::Optional(inner) => {
                 if let Some(g) = self.copy_glue(inner) {
-                    let _ = writeln!(body, "    if (src->has) {{ v.value = {g}(&src->value); }}");
+                    let put = self.store_text(inner, "v.value", &format!("{g}(&src->value)"));
+                    let _ = writeln!(body, "    if (src->has) {{ {put}; }}");
                 }
             }
             Ty::Tuple(ts) => {
                 for (i, t) in ts.iter().enumerate() {
                     if let Some(g) = self.copy_glue(t) {
-                        let _ = writeln!(body, "    v.v{i} = {g}(&src->v{i});");
+                        let copied = format!("{g}(&src->v{i})");
+                        let put = self.store_text(t, &format!("v.v{i}"), &copied);
+                        let _ = writeln!(body, "    {put};");
                     }
                 }
             }
             Ty::Array { len, elem } => {
                 if let Some(g) = self.copy_glue(elem) {
-                    let _ = writeln!(
-                        body,
-                        "    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {g}(&src->v[i]); }}"
-                    );
+                    let put = self.store_text(elem, "v.v[i]", &format!("{g}(&src->v[i])"));
+                    let _ = writeln!(body, "    for (size_t i = 0; i < {len}; ++i) {{ {put}; }}");
                 }
             }
             _ => self.unsupported(format!("copying a {m}")),
@@ -811,18 +827,16 @@ impl<'a> Gen<'a> {
             match t {
                 Ty::Array { len, elem } => {
                     let e = self.default_built(elem, at);
-                    let _ = writeln!(
-                        body,
-                        "    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {}; }}",
-                        e.text()
-                    );
+                    let put = self.store_text(elem, "v.v[i]", &e.text());
+                    let _ = writeln!(body, "    for (size_t i = 0; i < {len}; ++i) {{ {put}; }}");
                 }
                 Ty::Tuple(parts) => {
                     body.push_str("    memset(&v, 0, sizeof v);\n");
                     for (i, p) in parts.iter().enumerate() {
                         let e = self.default_built(p, at);
                         if !is_zero(&e) {
-                            let _ = writeln!(body, "    v.v{i} = {};", e.text());
+                            let put = self.store_text(p, &format!("v.v{i}"), &e.text());
+                            let _ = writeln!(body, "    {put};");
                         }
                     }
                 }
@@ -890,6 +904,7 @@ impl<'a> Gen<'a> {
         let v = if in_place { "(*p)" } else { "v" };
         let n = s.fields.len();
         let names: Vec<String> = s.fields.iter().map(field_name).collect();
+        let tys = self.table.field_types(sym, args, &s.fields);
         let mut body = if in_place {
             "    memset(p, 0, sizeof *p);\n".to_owned()
         } else {
@@ -929,7 +944,12 @@ impl<'a> Gen<'a> {
                     let _ = writeln!(body, "    {g}__o(&{v}.{f});");
                 }
                 _ => {
-                    let _ = writeln!(body, "    {v}.{f} = {};", d.text());
+                    let place = format!("{v}.{f}");
+                    let put = match tys.get(i) {
+                        Some(ft) => self.store_text(ft, &place, &d.text()),
+                        None => format!("{place} = {}", d.text()),
+                    };
+                    let _ = writeln!(body, "    {put};");
                 }
             }
         }
@@ -969,15 +989,20 @@ impl<'a> Gen<'a> {
         let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n    v.tag = 0;\n");
         if let Some(first) = variants.first().cloned() {
             if let Some(carried) = first.carries {
-                let d = self.default_built(&Ty::plain(carried), None);
-                let _ = writeln!(body, "    v.u.v0 = {};", d.text());
+                let carried = Ty::plain(carried);
+                let d = self.default_built(&carried, None);
+                let put = self.store_text(&carried, "v.u.v0", &d.text());
+                let _ = writeln!(body, "    {put};");
             } else {
-                for (i, f) in first.fields.iter().enumerate() {
+                let tys = self.table.payload_types(sym, args, &first);
+                for (i, (f, ft)) in first.fields.iter().zip(&tys).enumerate() {
                     let d = self.payload_default(sym, args, 0, i);
                     if is_zero(&d) {
                         continue;
                     }
-                    let _ = writeln!(body, "    v.u.v0.{} = {};", field_name(f), d.text());
+                    let place = format!("v.u.v0.{}", field_name(f));
+                    let put = self.store_text(ft, &place, &d.text());
+                    let _ = writeln!(body, "    {put};");
                 }
             }
         }
@@ -1245,7 +1270,8 @@ impl<'a> Gen<'a> {
             Some(ItemSig::Union { variants, .. }) => {
                 if !self.zero_value_is_seen(t) {
                     let d = self.union_default_fn(sym, &args);
-                    format!("    *v = {d}();\n")
+                    let c = self.c_ty(t);
+                    format!("    {};\n", self.put_text(&c, "*v", &format!("{d}()")))
                 } else {
                     let mut cases = String::new();
                     for (vi, var) in variants.iter().enumerate() {
@@ -1272,7 +1298,8 @@ impl<'a> Gen<'a> {
                                         }
                                     } else {
                                         let d = self.payload_default(sym, &args, vi, k);
-                                        format!("    {place} = {};\n", d.text())
+                                        let c = self.c_ty(ft);
+                                        format!("    {};\n", self.put_text(&c, &place, &d.text()))
                                     };
                                     case.push_str(&line.replacen("    ", "        ", 1));
                                 }
@@ -1327,7 +1354,8 @@ impl<'a> Gen<'a> {
         if d.text() == "0" {
             return format!("    memset(&{place}, 0, sizeof {place});\n");
         }
-        format!("    {place} = {};\n", d.text())
+        let c = self.c_ty(ft);
+        format!("    {};\n", self.put_text(&c, place, &d.text()))
     }
 
     fn payload_default_seen(&self, owner: SymbolId, variant: usize, index: usize, ty: &Ty) -> bool {
@@ -1564,10 +1592,11 @@ impl<'a> Gen<'a> {
         // The getter gives the value's own address whichever way it goes, so a body reading it
         // several times sees one place, and the check after the first folds away. At its own
         // line, not the last one written (T-0410).
+        let store = self.put_text(c, name, &format!("{init}()"));
         let line = self.decl_line(body.file, body.span).unwrap_or_default();
         let _ = write!(
             self.helper_defs,
-            "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
+            "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {store};\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
         );
     }
 

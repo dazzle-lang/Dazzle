@@ -293,7 +293,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         if nrv {
             let place = Expr::raw(OUT_VALUE).deref();
-            self.push(Stmt::Assign { place, op: "=", value: v });
+            let s = self.g.put(&c, place, v);
+            self.push(s);
         } else {
             self.push(Stmt::Decl { ty: c, name: name.to_owned(), init: Some(v) });
         }

@@ -426,18 +426,22 @@ impl<'g, 'a> Lower<'g, 'a> {
             let entry = self.g.types.entry(&job);
             entry.def = format!("typedef struct {job} {{{fields} }} {job};\n");
             entry.holds = tys.iter().map(|t| t.trim_end_matches('*').trim().to_owned()).collect();
-            let store = if result.is_some() { "*c->out = " } else { "" };
+            let called = format!("{f}({})", passed.join(", "));
+            let called = match &result {
+                Some((c, _)) => self.g.put_text(c, "*c->out", &called),
+                None => called,
+            };
             let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
             let _ = write!(
                 self.g.helper_defs,
-                "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    (void)c;\n    {store}{f}({});\n}}\n\n",
-                passed.join(", ")
+                "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    (void)c;\n    {called};\n}}\n\n"
             );
             let ctx = self.fresh("job");
             self.push(Stmt::Decl { ty: job.clone(), name: ctx.clone(), init: None });
             for (i, v) in vals.into_iter().enumerate() {
                 let place = Expr::raw(format!("{ctx}.a{i}"));
-                self.push(Stmt::Assign { place, op: "=", value: v });
+                let s = self.g.put(&tys[i], place, v);
+                self.push(s);
             }
             if let Some((_, name)) = result {
                 let place = Expr::raw(format!("{ctx}.out"));
@@ -531,18 +535,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         let entry = self.g.types.entry(&job);
         entry.def = format!("typedef struct {job} {{{fields} }} {job};\n");
         entry.holds = tys.iter().map(|t| t.trim_end_matches('*').trim().to_owned()).collect();
-        let store = if result.is_some() { "*c->out = " } else { "" };
+        let called = match &result {
+            Some((c, _)) => self.g.put_text(c, "*c->out", &called.text()),
+            None => called.text(),
+        };
         let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
         let _ = write!(
             self.g.helper_defs,
-            "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    {store}{};\n}}\n\n",
-            called.text()
+            "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    {called};\n}}\n\n"
         );
         let ctx = self.fresh("job");
         self.push(Stmt::Decl { ty: job.clone(), name: ctx.clone(), init: None });
         for (i, v) in vals.into_iter().enumerate() {
             let place = Expr::raw(format!("{ctx}.a{i}"));
-            self.push(Stmt::Assign { place, op: "=", value: v });
+            let s = self.g.put(&tys[i], place, v);
+            self.push(s);
         }
         if let Some((_, name)) = result {
             let place = Expr::raw(format!("{ctx}.out"));

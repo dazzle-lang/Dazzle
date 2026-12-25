@@ -33,7 +33,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let replace = self.g.res.lookup(self.g.res.prelude, "replace");
                     let refills = matches!(self.body.owner, BodyOwner::Fn(f) if Some(f) == replace);
                     let store = if refills { self.g.base_store_fn(&ty) } else { None };
-                    self.push(stored(store, place, v));
+                    self.stored(store, &ty, place, v);
                     return Expr::raw("0");
                 }
                 "destroy" => {

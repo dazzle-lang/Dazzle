@@ -215,8 +215,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     // A pointer the header spells as another C type, `char **` for Dazzle's
                     // `^mut ^mut i8`, is read and written as Dazzle's, as a parameter is cast
-                    // (spec §15.2): through its address, so it stays a place.
-                    let mismatched = s.fields.get(index).is_some_and(|f| f.c_cast.is_some());
+                    // (spec §15.2): through its address, so it stays a place. So is a `const`
+                    // member, whose address is a `const int *` where Dazzle's is an `int32_t*`
+                    // nothing writes through: the checker refuses that (T-1190).
+                    let mismatched =
+                        s.fields.get(index).is_some_and(|f| f.c_cast.is_some() || f.read_only);
                     if let (true, Some(ft)) = (mismatched, ft) {
                         let c = self.g.c_ty(&ft);
                         return Expr::Cast(format!("{c}*"), Box::new(member.addr())).deref();
