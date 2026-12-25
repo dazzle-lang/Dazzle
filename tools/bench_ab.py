@@ -226,8 +226,8 @@ def main():
     ap.add_argument("--base", default="HEAD", help="a revision or a dz binary (default: HEAD)")
     ap.add_argument("--head", help="a dz binary (default: the working tree's, built --release)")
     ap.add_argument("--runs", type=int, default=7, help="runs of each side (default: 7)")
-    ap.add_argument("--cc", default="clang", choices=["clang", "gcc"],
-                    help="the C compiler both build with (default: clang)")
+    ap.add_argument("--cc", default="clang", choices=["clang", "gcc", "cl"],
+                    help="the C compiler both build with (default: clang; `cl` on Windows)")
     ap.add_argument("--instructions", action="store_true",
                     help="count instructions with callgrind too (Linux, valgrind)")
     ap.add_argument("--all", action="store_true",
@@ -241,7 +241,7 @@ def main():
     base, base_name = compiler(args.base)
     head, head_name = (Path(args.head).resolve(), args.head) if args.head else \
         (cargo_build(ROOT), "the working tree")
-    cxx = {"clang": "clang++", "gcc": "g++"}[args.cc]
+    cxx = {"clang": "clang++", "gcc": "g++", "cl": "cl"}[args.cc]
     measure = bp.build_measure(cxx, WORK)
     # The suite's programs: those with a C++ half print the checksum both sides are held to.
     programs = args.programs or sorted(

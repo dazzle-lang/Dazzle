@@ -340,6 +340,8 @@ def c_compiler(cxx):
         return cxx.replace("clang++", "clang")
     if "g++" in name:
         return cxx.replace("g++", "gcc")
+    if name == "cl":
+        return cxx
     sys.exit(f"no C compiler known for {cxx}")
 
 
@@ -357,7 +359,8 @@ def dz_build(dz, project, cxx, mode, tcc=False, watch=False):
         cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(project)]
         compile_align, link_align = align_flags(cxx, mode)
         env = {**os.environ}
-        flags = [*program_flags(project.name), *compile_align]
+        # `cl` contracts no float unless told to, and takes none of these flags.
+        flags = [] if cxx == "cl" else [*program_flags(project.name), *compile_align]
         if link_align:
             env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
         if flags:
