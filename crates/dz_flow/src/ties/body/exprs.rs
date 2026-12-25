@@ -352,8 +352,8 @@ impl Analysis<'_> {
                 };
                 let bound = self.passed(operand, bound);
                 self.bind(binding, bound);
-                let mut value = self.branches(&[Some(then), else_branch]);
-                self.local_dropped(binding, node.span, &mut value);
+                self.bound_in.insert(then, vec![binding]);
+                let value = self.branches(&[Some(then), else_branch]);
                 // A guarded `if let` is a C++ block of its own, so its guard, and the
                 // reference it keeps valid, end with it (T-0002).
                 self.guard_watch.retain(|w| w.guard != operand);
@@ -376,6 +376,7 @@ impl Analysis<'_> {
                             Value { unknown: value.unknown, ..Value::default() }
                         };
                         self.bind(binding, bound);
+                        self.bound_in.insert(arm.body, vec![binding]);
                     }
                     blocks.push(Some(arm.body));
                 }
@@ -417,6 +418,7 @@ impl Analysis<'_> {
                         if let Some(binding) = binding {
                             let owned = if error { value.owned.clone() } else { Vec::new() };
                             self.bind(binding, Value { owned, ..Value::default() });
+                            self.bound_in.insert(body, vec![binding]);
                         }
                         self.block(body)
                     }

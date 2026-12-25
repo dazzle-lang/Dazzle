@@ -2736,3 +2736,10 @@ argument: the text viewed nothing. Kept in a `let` that was `DZ0436`; returned, 
 nothing ended a view of one: `used_where_made` gives it a local, as it does a method's receiver. A `(&str)?` field of
 a view struct is followed as a `&str` one is: every view in a view struct is into what the struct views, and `none`
 is into nothing.
+
+## A binding ends with its block (T-1215; 2026-12-24)
+
+A block ends the locals declared in it, and an `if let`'s, a `for`'s, a `case`'s and an `or`'s binding is declared before
+the block is walked, so nothing ended it and a view of one lived on. `bound_in` says which block each belongs to, and
+the block's scope starts with them, so a `break` or a `return` ends them too. A `for`'s over a temporary container is
+left out where the binding is a view: it stands for the container, which lives as long as the loop.

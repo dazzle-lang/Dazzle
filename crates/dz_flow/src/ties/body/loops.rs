@@ -93,11 +93,6 @@ impl Analysis<'_> {
             if self.live {
                 self.block(body);
             }
-            if self.live {
-                for (local, _) in fresh {
-                    self.local_dropped(*local, self.body.block(body).span, &mut Value::default());
-                }
-            }
             let mut next = header.clone();
             let mut held_next = held_header.clone();
             if self.live {

@@ -1,0 +1,71 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// What an `if let`, a `for`, a `case` and an `or` bind ends with their block, as its own locals do
+// (spec §6.5, §6.7, T-1215). A view of one was kept past it, into a stack slot used again.
+
+struct P {
+    pub s: String
+}
+
+union U {
+    A { x: i32 }
+    B {}
+}
+
+fn fails() !-> i32 {
+    return error("no")
+}
+
+fn main() {
+    let zero = 0
+    let mut o: (&i32)? = none
+    for i in 0..3 {
+        o = &i
+    }
+    println!("{}", o or &zero)
+
+    let mut a: (&i32)? = none
+    for i in 0..3 {
+        a = &i
+        break
+    }
+    println!("{}", a or &zero)
+
+    let mut before: (&i32)? = none
+    for x in [1, 2, 3] {
+        println!("{}", before or &zero)
+        before = &x
+    }
+
+    let some: i32? = 4
+    let mut b: (&i32)? = none
+    if let x = some {
+        b = &x
+    }
+    println!("{}", b or &zero)
+    let c: &i32 = if let x = some { &x } else { &zero }
+    println!("{}", c)
+
+    let u = U::A{ x: 5 }
+    let mut d: (&i32)? = none
+    switch u {
+        case A(v) { d = &v.x }
+        case B(_) {}
+    }
+    println!("{}", d or &zero)
+
+    let mut f: view fn() -> i32 = fn() { return 0 }
+    for i in 0..3 {
+        let g: view fn() -> i32 = fn() { return i }
+        if i == 1 {
+            f = g
+        }
+    }
+    println!("{}", f())
+
+    let mut e: (&str)? = none
+    let n = fails() or { err ->
+        e = err.message.as_str()
+        1
+    }
+    println!("{} {}", n, e or "none")
+}

@@ -1,0 +1,73 @@
+// Views of what an `if let`, a `for` and a `case` bind, used in their block, and views that a
+// binding is, kept past it (spec §6.7, T-1215): the binding ends with its block, what it views does not.
+
+union Shape {
+    Circle { r: i32 }
+    Named { name: String }
+}
+
+struct Point {
+    pub x: i32
+}
+
+fn longest(text: &str) -> &str in text {
+    let mut best = ""
+    for w in text.split(" ") {
+        if w.byte_len > best.byte_len {
+            best = w
+        }
+    }
+    return best
+}
+
+fn main() {
+    let zero = 0
+    let xs = [3, 1, 2]
+    // Views of a binding, in its block.
+    for x in xs {
+        let v = &x
+        let f: view fn() -> i32 = fn() { return x * 2 }
+        print!("{} {} ", v, f())
+    }
+    println!("")
+    let some: i32? = 4
+    if let x = some {
+        let v = &x
+        print!("{} ", v)
+    }
+    // Views a binding is, past its block.
+    let mut kept: (&i32)? = none
+    for &x in xs {
+        if x > (kept or &zero) {
+            kept = x
+        }
+    }
+    println!("{}", kept or &zero)
+    let near: (&Point)? = none
+    let p = Point{ x: 8 }
+    let there: (&Point)? = &p
+    let mut at: (&Point)? = near
+    if let q = there {
+        at = q
+    }
+    if let q = at {
+        println!("{}", q.x)
+    }
+    let s = Shape::Named{ name: String("ab") }
+    let mut name: (&str)? = none
+    switch s {
+        case Circle(c) { print!("{} ", c.r) }
+        case Named(&n) { name = n.name.as_str() }
+    }
+    println!("{} {}", name or "none", longest("a bcd ef"))
+    // One kept from pass to pass of a loop over what it owns.
+    let words = String("one three two")
+    let mut last = ""
+    for w in words.split(" ") {
+        if last != "" {
+            print!("{}-{} ", last, w)
+        }
+        last = w
+    }
+    println!("{}", last)
+}

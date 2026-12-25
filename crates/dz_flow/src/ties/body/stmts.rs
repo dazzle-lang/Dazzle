@@ -40,7 +40,8 @@ impl Analysis<'_> {
     }
 
     fn block_scope(&mut self, block: BlockId) -> Value {
-        self.scopes.push(Vec::new());
+        let bound = self.bound_in.get(&block).into_iter().flatten();
+        self.scopes.push(bound.map(|l| Exit::Drop(*l)).collect());
         let mut value = Value::default();
         let stmts = self.body.block(block).stmts.clone();
         let taken = self.value_blocks.contains(&block);
@@ -503,6 +504,14 @@ impl Analysis<'_> {
                         (local, value)
                     })
                     .collect::<Vec<_>>();
+                // Each ends with the pass, but for one that stands for the temporary: what is in it
+                // lasts as long as the loop.
+                let stands = |l: &LocalId| {
+                    let ty = &self.body.local(*l).ty;
+                    temporary && (crate::ties::points(ty) || self.holds_views(ty))
+                };
+                let ended = bindings.iter().copied().flatten().filter(|l| !stands(l)).collect();
+                self.bound_in.insert(body, ended);
                 // `parallel for &mut e`: every element is written on some other thread, and
                 // grown there if it may own memory, so what it is in is lent (spec §22.6,
                 // §22.12): on the heap if it is this body's, in `lends` if a parameter's.

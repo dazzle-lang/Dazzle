@@ -828,6 +828,9 @@ struct Analysis<'a> {
     /// The arrays taken as slices with no `&` written, each a view of its own place
     /// (`storage::arrays_viewed`, T-0769).
     arrays_viewed: HashSet<ExprId>,
+    /// The locals a block is given from outside it, an `if let`'s, a `for`'s, a `case`'s and an
+    /// `or`'s, which end with it as its own do (T-1215).
+    bound_in: HashMap<BlockId, Vec<LocalId>>,
     /// The blocks whose last expression is a value something takes. It is part of the
     /// statement the block is in, and what it holds dies with that one; in any other block it
     /// is a statement of its own.
@@ -1394,6 +1397,7 @@ fn analyse_assuming(
         made: Vec::new(),
         own_block: false,
         arrays_viewed: dz_check::storage::arrays_viewed(body, table),
+        bound_in: HashMap::new(),
         value_blocks: HashSet::new(),
         discarded: None,
         guard_watch: Vec::new(),

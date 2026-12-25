@@ -1,0 +1,9 @@
+[module]
+name    = "binding_viewed_in_its_block"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
