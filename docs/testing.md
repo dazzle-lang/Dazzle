@@ -458,6 +458,17 @@ python3 tools/fuzz_mix.py --seed=41 --cut            # one that fails, cut down 
 python3 tools/fuzz_mix.py --count=50 --on=tcc,clif   # the Cranelift backend against C (T-1060)
 ```
 
+**`tools/fuzz_std.py`** (T-1260) is the one for the library. It does things at random to the containers, to text,
+numbers, vectors, quaternions and matrices, and holds each answer to a model in Python. It counts the values
+alive after each operation, and asks that what is out of range panics, at that line. Run it after a change to `std`,
+or to how the C formats, parses or computes numbers.
+
+```bash
+cargo build --release -p dz
+python3 tools/fuzz_std.py --count=100                # a few minutes
+python3 tools/fuzz_std.py --count=50 --only=list,map # those kinds of case alone
+```
+
 Two scripts written for the audit of 2026-12-22 (`docs/audit-2026-12-22.md`), which test
 what two features do when they meet. Run them after a change to placement, to drops or moves
 in the lowering, or to a container. None is in CI yet: each still fails on bugs the audit

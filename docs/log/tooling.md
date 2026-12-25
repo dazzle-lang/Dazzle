@@ -5158,3 +5158,13 @@ T-1003 had taught the parser to read `let (a, mut b)` only to say it was wrong, 
 ## `drop(x)` is told `let _ = x` (T-1121; 2026-12-24)
 
 The help offered a block and a function to write. The owner wants no such function, and the shortest answer was the one it left out.
+
+## A model of the library in Python (T-1260; 2026-12-25)
+
+The random programs of T-0984 need no model, and pay for it: what every compiler gets wrong alike is never seen. `tools/fuzz_std.py` has one,
+which a library allows, since Python has the same containers and rounds the same floats. The model has to be right before
+the library can be wrong: of the first ten findings nine were its own, `%` of a negative number and what a default sorts as among
+them. Tolerances are tight and scaled by what goes in; at a thousandth, the first try, it saw nothing of T-1261.
+
+A program is many cases because a build costs a second and a case a millisecond. What must panic runs apart, once a case. gcc and cl build
+these without optimising, which is all that makes them slow; `--release` is for a change to the C.
