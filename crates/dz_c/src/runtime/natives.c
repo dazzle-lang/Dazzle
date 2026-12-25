@@ -374,7 +374,12 @@ static size_t dz_shortest_fixed(double value, bool single, char* buf, size_t cap
 
 #undef DZ_PUT
 
-#if defined(_WIN32)
+// glibc's `strtod` and Apple's give the nearest double always; every other is checked (`files.c`).
+#if !defined(__GLIBC__) && !defined(__APPLE__)
+#define DZ_STRTOD_MISSES
+#endif
+
+#ifdef DZ_STRTOD_MISSES
 // `%.*f` as glibc and Windows' Universal CRT print it: the double's exact decimal value,
 // rounded half to even. TCC links Windows' own `msvcrt.dll`, whose `printf` gives 17
 // significant digits then zeros and rounds an exact half away from zero ("{:.0}" of 2.5
@@ -492,7 +497,7 @@ static size_t dz_exact_parts(bool negative, uint64_t m, int e, int32_t precision
     return n < room ? n : room;
 }
 
-#if defined(__TINYC__)
+#if defined(__TINYC__) && defined(_WIN32)
 static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t cap) {
     uint64_t m;
     int e;

@@ -562,10 +562,10 @@ static int dz_decimal_compare(const uint8_t* a, size_t an, const uint8_t* b, siz
     }
 }
 
-#if defined(_WIN32)
-// Whether `strtod` may be one double off for this decimal. `msvcrt.dll`'s, which TCC links, reads 17
-// digits and drops the rest; the Universal CRT rounds some exact middles to the odd double, all of
-// them 22 digits or longer (T-0978).
+#ifdef DZ_STRTOD_MISSES
+// Whether `strtod` may not give the nearest double to this decimal. `msvcrt.dll`'s, which TCC links,
+// reads 17 digits and drops the rest; the Universal CRT rounds some exact middles to the odd double,
+// all of them 22 digits or longer (T-0978); musl misses what is just past one of 750 (T-1265).
 static bool dz_strtod_may_miss(const uint8_t* p, size_t len) {
 #if defined(__TINYC__)
     (void)p;
@@ -579,35 +579,43 @@ static bool dz_strtod_may_miss(const uint8_t* p, size_t len) {
 #endif
 }
 
-// The nearest double to a decimal, from one beside it. The text is held against the exact middle on
-// each side, and one just there goes to the even double.
-static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
+// Whether the nearest double to a decimal is this one, by its bits, or one below it: whether the
+// text is under the exact middle between this and the next, or just there and this one even.
+static bool dz_nearest_at_most(const uint8_t* p, size_t len, uint64_t bits) {
     char middle[1500];
-    double v = isinf(beside) ? 1.7976931348623157e308 : fabs(beside);
-    for (int tries = 0; tries < 4; ++tries) {
-        uint64_t m;
-        int e;
-        dz_double_parts(v, &m, &e);
-        size_t n = dz_exact_parts(false, 2 * m + 1, e - 1, e < 1 ? 1 - e : 0, middle, sizeof middle);
-        int side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
-        if (side > 0 || (side == 0 && (m & 1))) {
-            v = nextafter(v, INFINITY);
-            if (isinf(v)) { break; }
-            continue;
+    double v;
+    if (bits >= 0x7ff0000000000000ull) { return true; }
+    memcpy(&v, &bits, sizeof v);
+    uint64_t m;
+    int e;
+    dz_double_parts(v, &m, &e);
+    const size_t n = dz_exact_parts(false, 2 * m + 1, e - 1, e < 1 ? 1 - e : 0, middle, sizeof middle);
+    const int side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
+    return side < 0 || (side == 0 && (bits & 1) == 0);
+}
+
+// The nearest double to a decimal, from one beside it, as a rule: MinGW's `strtod` gives 2^-1022 for
+// some decimals a few steps above 0, and then every double is asked, half of those left at a time
+// (T-1265).
+static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
+    uint64_t at, low = 0, high = 0x7ff0000000000000ull;
+    memcpy(&at, &beside, sizeof at);
+    at &= UINT64_MAX >> 1;
+    for (int tries = 0; tries < 4 && low < high; ++tries) {
+        if (!dz_nearest_at_most(p, len, at)) {
+            low = ++at;
+        } else if (at > low && dz_nearest_at_most(p, len, at - 1)) {
+            high = --at;
+        } else {
+            low = high = at;
         }
-        if (m == 0) { break; }
-        // Below a power of two the doubles are twice as close.
-        const bool power = m == 1ull << 52 && e > -1074;
-        const uint64_t half = power ? 4 * m - 1 : 2 * m - 1;
-        const int he = power ? e - 2 : e - 1;
-        n = dz_exact_parts(false, half, he, he < 0 ? -he : 0, middle, sizeof middle);
-        side = dz_decimal_compare(p, len, (const uint8_t*)middle, n);
-        if (side < 0 || (side == 0 && (m & 1))) {
-            v = nextafter(v, 0.0);
-            continue;
-        }
-        break;
     }
+    while (low < high) {
+        const uint64_t mid = low + (high - low) / 2;
+        if (dz_nearest_at_most(p, len, mid)) { high = mid; } else { low = mid + 1; }
+    }
+    double v;
+    memcpy(&v, &low, sizeof v);
     // The text's sign, which `msvcrt.dll` loses with a number too small for a double (T-0978).
     return p[0] == '-' ? -v : v;
 }
@@ -642,7 +650,7 @@ struct opt_f64 dz_native_text_parse_f64(dz_str text) {
     buf[n] = 0;
     char* end = NULL;
     double v = strtod(buf, &end);
-#if defined(_WIN32)
+#ifdef DZ_STRTOD_MISSES
     if (end == buf + n && dz_strtod_may_miss(text.ptr, text.len)) {
         v = dz_nearest_double(text.ptr, text.len, v);
     }
