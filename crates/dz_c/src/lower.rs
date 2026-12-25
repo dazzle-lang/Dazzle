@@ -1048,13 +1048,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                     args.push(CLOSURE_ENV.to_owned());
                 }
                 let c = self.g.c_ty(&local.ty);
-                // A capture C holds by value, `&str` or a slice, is behind its address.
-                let init = if c.ends_with('*') {
-                    Expr::raw(format!("({c})((void**){CLOSURE_ENV})[{i}]"))
-                } else {
-                    Expr::raw(format!("*({c}*)((void**){CLOSURE_ENV})[{i}]"))
-                };
                 let name = self.names[p.index()].clone();
+                // A local that is a text or a slice, `&str`, whose `&` C holds as the view it is:
+                // the array has the address of the local, read through at each use, since it
+                // may be given another view after the closure is made (T-1280).
+                let c = if lends_view(&local.ty) {
+                    self.names[p.index()] = format!("(*{name})");
+                    format!("{c}*")
+                } else {
+                    c
+                };
+                let init = Expr::raw(format!("({c})((void**){CLOSURE_ENV})[{i}]"));
                 self.push(Stmt::Decl { ty: c, name, init: Some(init) });
                 continue;
             }

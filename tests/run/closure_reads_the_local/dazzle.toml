@@ -1,0 +1,9 @@
+[module]
+name    = "closure_reads_the_local"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,111 @@
+// A closure captures a local as `&`, and nothing is copied (spec §7.8): one that holds a text or a
+// slice may be given another after the closure is made, which then sees it, wherever the closure
+// was written. It had seen the old one outside a loop and the new one in it (T-1280).
+
+view struct Line {
+    pub text: &str
+
+    pub fn retold(&mut self) {
+        let width: view fn() -> usize = fn() { return text.byte_len }
+        let before = width()
+        text = "bcd"
+        println!("a field: {} {}", before, width())
+    }
+}
+
+fn call(f: view fn() -> usize) -> usize {
+    return f()
+}
+
+fn both(text: &str, xs: &[]i32) -> usize {
+    return call(fn() { return text.byte_len + xs.len })
+}
+
+fn main() {
+    let mut word = "a"
+    let straight: view fn() -> usize = fn() { return word.byte_len }
+    let old = word
+    word = "bcd"
+    println!("straight: {} {}", straight(), old.byte_len)
+
+    word = "a"
+    let mut kept: view fn() -> usize = fn() { return 0 }
+    {
+        kept = fn() { return word.byte_len }
+        word = "bcd"
+    }
+    println!("in a block: {}", kept())
+
+    word = "a"
+    print!("in a loop:")
+    for _i in 0..3 {
+        let f: view fn() -> usize = fn() { return word.byte_len }
+        print!(" {}", f())
+        word = "bcd"
+    }
+    println!("")
+
+    word = "a"
+    let arm: view fn() -> usize = if old.byte_len == 1 {
+        fn() { return word.byte_len }
+    } else {
+        fn() { return 9 }
+    }
+    word = "bcd"
+    println!("in an arm: {}", arm())
+
+    let xs = [1, 2, 3]
+    let mut ys = [0, 0]
+    let mut zs = [0, 0, 0, 0]
+    let mut some: &[]i32 = xs[..]
+    let mut all: &mut []i32 = ys[..]
+    let count: view fn() -> usize = fn() { return some.len }
+    let wide: view fn() -> usize = fn() { return all.len }
+    let set: view fn() = fn() { all[0] = 7 }
+    some = xs[..2]
+    all = zs[..]
+    set()
+    println!("a slice: {} {} {}", count(), wide(), zs[0] + ys[0])
+
+    word = "a"
+    let nested: view fn() -> usize = fn() {
+        let f: view fn() -> usize = fn() { return word.byte_len }
+        return f()
+    }
+    let outer: view fn() -> usize = fn() { return nested() }
+    word = "bcd"
+    println!("in a closure: {} {}", nested(), outer())
+
+    word = "a"
+    let write: view fn() = fn() { word = "bcd" }
+    print!("written by one: {}", straight())
+    write()
+    println!(" {} {}", straight(), word.byte_len)
+
+    word = "a"
+    let twice: view fn() = fn() {
+        print!("written in between: {}", word.byte_len)
+        write()
+        println!(" {}", word.byte_len)
+    }
+    twice()
+
+    let mut line = Line{ text: "a" }
+    line.retold()
+
+    println!("passed: {} {}", call(straight), both("abc", &[1, 2]))
+
+    let mut order = "down"
+    let before: view fn(&i32, &i32) -> bool = fn(a, b) {
+        return if order == "down" {
+            b < a
+        } else {
+            a < b
+        }
+    }
+    let mut ns = List<i32>()
+    ns.extend([3, 1, 2])
+    order = "up"
+    ns.sort_by(before)
+    println!("sorted: {} {}", ns[0], ns[2])
+}

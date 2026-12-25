@@ -26,12 +26,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // A capture of a local that is itself a reference, `&centre` of a `&Actor`,
                 // is a `&&Actor`, which C holds as the `Actor*` (`c_ty`, T-0449): the `&`
                 // lowers to the reference, and the array holds it (T-0450).
-                let v = self.expr(e);
-                if c.ends_with('*') {
+                if !lends_view(self.ty(e)) {
+                    let v = self.expr(e);
                     vals.push(Expr::cast("void*", v));
+                } else if let Some(place) = self.captured_place(e) {
+                    let place = self.expr(place);
+                    vals.push(Expr::cast("void*", place.addr()));
                 } else {
-                    // A view C holds by value, `&str` or a slice, is no address: the array
-                    // holds the address of a copy, a local beside it (T-0450).
+                    // One that is never given another view: the array holds the address of a
+                    // copy, a local beside it (T-0450).
+                    let v = self.expr(e);
                     let held = self.fresh("dz_held");
                     if inner {
                         self.envs.push(Stmt::Decl { ty: c, name: held.clone(), init: None });
@@ -145,6 +149,17 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.lifted.push('\n');
         }
         name
+    }
+
+    /// The place the capture `e` refers to, a text or a slice, where it may be given another view
+    /// after the closure is made: what the closure reads is what it holds when it is called
+    /// (spec §7.8, T-1280). `None` for a local that is not `mut`.
+    fn captured_place(&self, e: ExprId) -> Option<ExprId> {
+        let ExprKind::Ref { place, .. } = self.body.expr(e).kind else { return None };
+        match self.body.expr(place).kind {
+            ExprKind::Local(l) => self.body.local(l).mutable.then_some(place),
+            _ => Some(place),
+        }
     }
 
     /// `v`, of type `from`, where a `to` is wanted: a value becomes an optional holding it
