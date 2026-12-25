@@ -8,7 +8,7 @@ use dz_project::{ModuleId, Workspace};
 use dz_span::{FileId, Span};
 
 use crate::{
-    closest, visible_from, MemberSort, ParsedFile, Resolution, SymbolId, BUILTIN_FNS,
+    closest, visible_from, MemberSort, ParsedFile, Resolution, SymbolId, SymbolKind, BUILTIN_FNS,
     BUILTIN_TYPES, STD_BUILTIN_FNS,
 };
 
@@ -57,6 +57,8 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         exported: None,
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
+        assigned: None,
+        undeclared: Vec::new(),
         in_a_type: false,
         self_sym: None,
     };
@@ -101,6 +103,8 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         exported: None,
         self_methods: Vec::new(),
         parallel_results: Vec::new(),
+        assigned: None,
+        undeclared: Vec::new(),
         in_a_type: false,
         self_sym: None,
     };
@@ -115,6 +119,40 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         unqualified: w.unqualified.iter().map(|(k, (s, _))| (k.clone(), *s)).collect(),
     };
     r.imports.insert(pf.file, record);
+}
+
+/// The types of one private dependency in a module's public signatures (spec §3.2, DZ0311).
+#[derive(Clone, Debug)]
+pub(crate) struct Leak {
+    /// The module, and the key of the dependency.
+    at: (ModuleId, String),
+    /// The first declaration with one, and the place in it.
+    decl: String,
+    file: FileId,
+    span: Span,
+    types: Vec<String>,
+}
+
+/// What `Walker::check_exported` found in a module, once all of its files are walked.
+pub(crate) fn report_leaks(r: &mut Resolution) {
+    for Leak { at: (_, key), decl, file, span, types } in std::mem::take(&mut r.leaks) {
+        let ty = &types[0];
+        let names: Vec<String> = types.iter().map(|t| format!("\"{t}\"")).collect();
+        let them = if types.len() == 1 { format!("`{ty}`") } else { "them".to_owned() };
+        r.diagnostics.push(
+            Diagnostic::error(
+                codes::PRIVATE_DEPENDENCY_IN_PUBLIC,
+                format!("`{decl}` is public, but `{ty}` comes from the private dependency `{key}`"),
+            )
+            .at(file, span, "modules that use this one cannot name this type")
+            .with_help(format!(
+                "export it: `export = [{}]` on `{key}` in dazzle.toml makes {them} part of this \
+                 module's interface and nothing else of `{key}`; or mark `{key}` `pub = true` to \
+                 make all of it part, or use a type of the module's own here (spec §3.2)",
+                names.join(", ")
+            )),
+        );
+    }
 }
 
 struct Walker<'a, 'w> {
@@ -143,6 +181,12 @@ struct Walker<'a, 'w> {
     /// binds, with the binding's span, and how many scopes were open around the block. A
     /// line naming one is DZ0324, since its result is there only after the block.
     parallel_results: Vec<(String, Span, usize)>,
+    /// While what an assignment writes is walked: how it is declared, `let line = …`, which is
+    /// what to write where nothing has the name (T-1243).
+    assigned: Option<String>,
+    /// The names this function assigns with nothing declaring them, said where they are
+    /// assigned: a later use is the same mistake.
+    undeclared: Vec<String>,
     /// Inside a type, a trait or an `impl`, where `Self` names something (spec §7.3).
     in_a_type: bool,
     /// The struct, union or enum `Self` is there, whose members `Self::name` names. `None` in a
@@ -921,6 +965,7 @@ impl<'a, 'w> Walker<'a, 'w> {
 
     fn function(&mut self, f: &FnDecl, fields_in_scope: Option<&[String]>) {
         self.push_scope();
+        self.undeclared.clear();
 
         self.bind_generics(&f.generics);
 
@@ -1086,8 +1131,14 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
                 self.bind_pattern(&l.pat);
             }
-            StmtKind::Assign { target, value, .. } => {
+            StmtKind::Assign { target, value, op } => {
+                self.assigned = declaration_of(target, *op);
+                let before = self.r.diagnostics.len();
                 self.expr(target);
+                // `(from, to) = pair()` with no `let` is one mistake, not one for each name.
+                if self.assigned.take().is_some() {
+                    self.r.diagnostics.truncate(before + 1);
+                }
                 self.expr(value);
             }
             StmtKind::Expr(e) => self.expr(e),
@@ -1670,21 +1721,16 @@ impl<'a, 'w> Walker<'a, 'w> {
             .find(|d| d.module == owner)
             .map(|d| d.alias.clone())
             .unwrap_or_else(|| self.ws.module(owner).name.clone());
+        // One word in dazzle.toml mends them all, so they are one error, for the first (T-1243).
         let ty = self.r.symbol(sym).name.clone();
-        let file = self.file;
-        self.error(
-            Diagnostic::error(
-                codes::PRIVATE_DEPENDENCY_IN_PUBLIC,
-                format!("`{decl}` is public, but `{ty}` comes from the private dependency `{key}`"),
-            )
-            .at(file, span, "modules that use this one cannot name this type")
-            .with_help(format!(
-                "export it: `export = [\"{ty}\"]` on `{key}` in dazzle.toml makes `{ty}` part \
-                 of this module's interface and nothing else of `{key}`; or mark `{key}` `pub = \
-                 true` to make all of it part, or use a type of the module's own here (spec \
-                 §3.2)"
-            )),
-        );
+        let at = (self.module, key);
+        if let Some(leak) = self.r.leaks.iter_mut().find(|l| l.at == at) {
+            if !leak.types.contains(&ty) {
+                leak.types.push(ty);
+            }
+            return;
+        }
+        self.r.leaks.push(Leak { at, decl, file: self.file, span, types: vec![ty] });
     }
 
     fn opened_modules(&self) -> Vec<ModuleId> {
@@ -2006,6 +2052,12 @@ impl<'a, 'w> Walker<'a, 'w> {
 
     /// Report a leading segment that resolves to nothing.
     fn unresolved(&mut self, name: &Ident, use_kind: PathUse) {
+        if use_kind == PathUse::Value && self.undeclared.contains(&name.name) {
+            return;
+        }
+        if self.assigned.is_some() {
+            self.undeclared.push(name.name.clone());
+        }
         let what = match use_kind {
             PathUse::Type => "type",
             PathUse::Value => "value",
@@ -2033,6 +2085,11 @@ impl<'a, 'w> Walker<'a, 'w> {
             candidates.extend(BUILTIN_TYPES.iter().map(|s| (*s).to_owned()));
         } else {
             candidates.extend(BUILTIN_FNS.iter().map(|s| (*s).to_owned()));
+        }
+        // Only a variable is assigned, so a trait or a constant near by was not meant (T-1243).
+        if self.assigned.is_some() {
+            // One letter is near every other.
+            candidates = if name.name.len() > 2 { self.variables() } else { Vec::new() };
         }
         let suggestion = closest(&name.name, candidates.iter().map(String::as_str));
 
@@ -2143,12 +2200,35 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
             }
             (None, Some(s)) => d.did_you_mean(&s),
+            (None, None) if self.assigned.is_some() => {
+                let written = self.assigned.clone().unwrap_or_default();
+                d.with_help(format!(
+                    "declare it first: `{written}` (spec §11.1); `=` alone writes to a variable that exists"
+                ))
+            }
             (None, None) => d.with_help(
                 "declare it in this module, or list the module that exports it in dazzle.toml \
                  (spec §3.2)",
             ),
         };
         self.error(d);
+    }
+
+    /// What an assignment can name: the locals and fields in scope, and the module's statics.
+    fn variables(&self) -> Vec<String> {
+        let locals = self
+            .scopes
+            .iter()
+            .flatten()
+            .filter(|(_, span)| !self.generic_spans.contains(span))
+            .map(|(n, _)| n.clone());
+        let statics = self
+            .r
+            .module_items(self.module)
+            .into_iter()
+            .filter(|(_, id)| self.r.symbol(*id).kind == SymbolKind::Static)
+            .map(|(n, _)| n.to_owned());
+        locals.chain(statics).collect()
     }
 
     fn check_item_visible(&mut self, sym: SymbolId, span: Span) -> bool {
@@ -2181,6 +2261,24 @@ enum AttrTarget {
     Static,
     /// Anything else, described for a message.
     Other(&'static str),
+}
+
+/// The declaration to write where `target` is assigned and nothing has its name: of a name, or
+/// of a tuple of names. Of any other target, nothing.
+fn declaration_of(target: &Expr, op: AssignOp) -> Option<String> {
+    let name = |e: &Expr| match &e.kind {
+        ExprKind::Path(p) if p.segments.len() == 1 => Some(p.segments[0].name.name.clone()),
+        _ => None,
+    };
+    let names = match &target.kind {
+        ExprKind::Tuple(parts) => {
+            format!("({})", parts.iter().map(name).collect::<Option<Vec<_>>>()?.join(", "))
+        }
+        _ => name(target)?,
+    };
+    // `n += 1` changes what it was before.
+    let word = if op == AssignOp::Assign { "let" } else { "let mut" };
+    Some(format!("{word} {names} = …"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

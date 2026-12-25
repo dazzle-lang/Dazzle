@@ -620,6 +620,25 @@ impl<'a> Expander<'a> {
                         != Some(MacroKind::Decl);
                     d = d.with_help(format!("did you mean `{}`?", macro_spelling(bang, &near)));
                 }
+                // A dependency's, which `open = true` does not bring in bare (T-1243).
+                let mut has: Vec<(&String, &MacroEntry)> = table
+                    .deps
+                    .get(&self.module)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(key, m)| {
+                        let e = table.macros.get(&(*m, name.to_owned()))?;
+                        (alias.is_none() && e.vis == Vis::Public).then_some((key, e))
+                    })
+                    .collect();
+                has.sort_by_key(|(key, _)| key.as_str());
+                if let Some((key, e)) = has.first() {
+                    d = d.with_help(format!(
+                        "write `{}`: a dependency's macro is written with the dependency's name, \
+                         opened or not (spec §12.5)",
+                        macro_spelling(e.kind != Some(MacroKind::Decl), &format!("{key}::{name}"))
+                    ));
+                }
             }
             self.diags.push(d);
             return None;

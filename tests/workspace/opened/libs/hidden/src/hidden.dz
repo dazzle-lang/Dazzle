@@ -1,3 +1,7 @@
 pub struct Handle {
     pub id: i32
 }
+
+pub struct Kind {
+    pub n: i32
+}

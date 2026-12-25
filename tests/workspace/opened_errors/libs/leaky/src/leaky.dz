@@ -8,7 +8,14 @@ pub struct Wrapper {
     m_handle: hidden::Handle
 }
 
-/// In a `pub` signature it hands users a type they cannot name (DZ0311).
+/// In a `pub` signature it hands users a type they cannot name (DZ0311): said once for the
+/// dependency, wherever its types are, since one word in the manifest mends them all (T-1243).
 pub fn leak() -> hidden::Handle {
     return make_handle()
 }
+
+pub fn again(h: &hidden::Handle) -> hidden::Handle {
+    return leak()
+}
+
+pub fn other(k: hidden::Kind) {}

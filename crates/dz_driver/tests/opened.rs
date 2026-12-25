@@ -78,9 +78,48 @@ fn the_help_writes_the_fix() {
     assert!(!rendered.contains("did you mean `secret`"), "{rendered}");
     assert!(rendered.contains("module `geo` has a `secret`"), "{rendered}");
     // A private dependency's type says how to export it, and which key to make public.
-    assert!(rendered.contains("`export = [\"Handle\"]` on `hidden`"), "{rendered}");
+    assert!(rendered.contains("`export = [\"Handle\", \"Kind\"]` on `hidden`"), "{rendered}");
     assert!(rendered.contains("mark `hidden` `pub = true`"), "{rendered}");
     assert!(rendered.contains("`geo` exports no `Colour`"), "{rendered}");
+}
+
+/// A dependency's `pub macro` is written with the dependency's name, though it is opened, and a
+/// macro that is not found says so (spec §12.5, T-1243).
+#[test]
+fn a_macro_of_an_opened_dependency_is_named_with_it() {
+    let root = std::env::temp_dir().join("dz_driver_macro_of_dep");
+    let _ = std::fs::remove_dir_all(&root);
+    let write = |at: &str, text: &str| {
+        let file = root.join(at);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write(
+        "dazzle.toml",
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nlib = { path = \"lib\", open = true }\n",
+    );
+    write(
+        "lib/dazzle.toml",
+        "[module]\nname = \"lib\"\nsources = [\"src/**/*.dz\"]\n\n[build]\noutput = \"static-lib\"\n",
+    );
+    write(
+        "lib/src/lib.dz",
+        "pub macro twice -> expr {\n    pattern { ( $x: expr ) }\n    expand { $x * 2 }\n}\n\n\
+         pub macro make -> decl {\n    pattern { ( $n: ident ) }\n    expand { pub struct $n {} }\n}\n\n\
+         macro inner -> expr {\n    pattern { ( $x: expr ) }\n    expand { $x }\n}\n",
+    );
+    write(
+        "src/main.dz",
+        "#make(A)\n\nfn main() {\n    let a = twice!(4)\n    let b = inner!(4)\n    let c = lib::twice!(4)\n}\n",
+    );
+    let a = dz_driver::analyse(&root);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(errors_in(&a, "main.dz"), vec![codes::UNKNOWN_MACRO; 3], "{rendered}");
+    assert!(rendered.contains("write `lib::twice!`"), "{rendered}");
+    assert!(rendered.contains("write `#lib::make`"), "{rendered}");
+    // One that is not `pub` is not offered: it could not be written either.
+    assert!(!rendered.contains("lib::inner"), "{rendered}");
 }
 
 /// A dependency nothing names is a warning on its manifest line (spec §3.2) — and one that

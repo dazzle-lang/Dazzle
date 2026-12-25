@@ -77,6 +77,21 @@ impl Body<'_, '_> {
                     help,
                 );
             }
+            // `(from, to) = pair()`: where a name was not found, that is the error.
+            None if matches!(&e.kind, ExprKind::Tuple(_)) => {
+                let ExprKind::Tuple(parts) = &e.kind else { return };
+                if parts.iter().any(|p| matches!(self.expr_quiet(p), Ty::Error)) {
+                    return;
+                }
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    e.span,
+                    "cannot assign to a tuple of variables",
+                    "not a place",
+                    "take the parts by new names, `let (a, b) = …`, and assign each on a line of \
+                     its own (spec §11.1)",
+                );
+            }
             None => {
                 self.cx.error(
                     codes::NOT_MUTABLE,

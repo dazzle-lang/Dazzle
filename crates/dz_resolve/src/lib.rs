@@ -308,6 +308,8 @@ pub struct Resolution {
     /// The symbols whose name another declaration of their module took again (DZ0302). Which of
     /// the two a use means is not known, so nothing more is said of one (T-1102).
     pub redefined: HashSet<SymbolId>,
+    /// What is still to be said of the module being walked: empty between modules.
+    leaks: Vec<walk::Leak>,
     pub diagnostics: Diagnostics,
 }
 
@@ -663,6 +665,7 @@ pub fn resolve_from(
         prelude: ws.prelude,
         unused_deps: Vec::new(),
         redefined: HashSet::new(),
+        leaks: Vec::new(),
         diagnostics: Diagnostics::new(),
     };
 
@@ -725,6 +728,7 @@ pub fn resolve_from(
                 for pf in module_files {
                     walk::resolve_file(&mut r, ws, module.id, pf);
                 }
+                walk::report_leaks(&mut r);
             }
         }
         at = end;
