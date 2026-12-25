@@ -1877,7 +1877,8 @@ fn tagged(
             continue;
         };
         let tag = steps(tag);
-        let Some(of) = header.member(cpp, &tag).and_then(|f| header.tag_type(&f.ty)) else {
+        let field = header.member(cpp, &tag);
+        let Some(mut of) = field.and_then(|f| header.tag_type(&f.ty)) else {
             bad(
                 entry.span,
                 format!("`tags` names `{}`, which is no integer or enum in `{name}`", entry.path),
@@ -1886,6 +1887,10 @@ fn tagged(
             );
             continue;
         };
+        // `unsigned kind : 3` holds what three bits do, whatever its type does (T-1193).
+        if let Some(f) = field.filter(|f| f.bitfield && f.width > 0) {
+            of.bits = f.width.min(of.bits.into()) as _;
+        }
         if out.iter().any(|t| t.cpp == cpp) {
             bad(
                 entry.span,

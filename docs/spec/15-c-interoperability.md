@@ -333,7 +333,7 @@ not declare is an error.
   struct whose union has a name, is written by its path, `"u.circle"`, and its last name is
   its `case`'s. A member no value is given is not named, and no `case` reads it. The type and
   the members are held to the header; a tag must be an integer or an enum, each value one it
-  can hold, and no value may be given to two members. What the recipe says of them the
+  can hold, 0 to 7 for `unsigned kind : 3`, and no value may be given to two members. What the recipe says of them the
   library must keep to: a value given the wrong member has a `switch` read bytes that are
   something else. (D-0237)
 - **`rename`** gives a name of the header's another in Dazzle, `rename = { match = "match_",

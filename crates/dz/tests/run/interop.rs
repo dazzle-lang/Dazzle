@@ -1669,7 +1669,8 @@ const TAGGED_H: &str = "#pragma once\n#include <stdbool.h>\n#include <stdint.h>\
     typedef struct Value { int32_t id; ValueKind kind; union { int32_t whole; bool flag; }; \
     int32_t other; unsigned bits : 3; } Value;\n\
     typedef struct Nums { int16_t tag; union { struct { float r; } a; struct { float r; } b; \
-    int32_t n; } u; } Nums;\n";
+    int32_t n; } u; } Nums;\n\
+    typedef struct Few { unsigned kind : 3; signed int sign : 3; union { int32_t n; float r; }; } Few;\n";
 
 /// `dz check` of a program using `TAGGED_H` with the recipe's `keys`; what it printed.
 fn tagged_check(test: &str, keys: &str, program: &str) -> String {
@@ -1781,6 +1782,14 @@ fn a_recipes_tags_are_checked_against_the_header() {
         return; // no libclang here
     }
     assert!(!first.contains("error["), "{first}");
+    // Each value three bits hold, of either sign.
+    for (test, entry) in [
+        ("bits_ok", "\"Few.kind\" = { n = [0, 7] }"),
+        ("sign_ok", "\"Few.sign\" = { n = [-4, 3] }"),
+    ] {
+        let said = tagged_check(test, &format!("tags = {{ {entry} }}"), program);
+        assert!(!said.contains("error["), "{said}");
+    }
     for (test, entry, what) in [
         ("type", "\"Evnt.type\" = { key = 768 }", "no struct or union"),
         ("alone", "\"Event\" = { key = 768 }", "no integer or enum"),
@@ -1799,6 +1808,8 @@ fn a_recipes_tags_are_checked_against_the_header() {
         ("value", "\"Event.type\" = { key = \"EV_KYE\" }", "no constant `EV_KYE`"),
         ("fits", "\"Event.type\" = { key = \"EV_BIG\" }", "never is"),
         ("negative", "\"Event.type\" = { key = -1 }", "never is"),
+        ("bit_field", "\"Few.kind\" = { n = 8 }", "never is"),
+        ("signed_bits", "\"Few.sign\" = { n = 4 }", "never is"),
         (
             "again",
             "\"Event.type\" = { key = 768, drag = [1024, \"EV_KEY\"] }",
