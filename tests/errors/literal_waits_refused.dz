@@ -1,0 +1,25 @@
+// expect: DZ0502, DZ0502, DZ0501, DZ0501, DZ0502, DZ0501, DZ0501
+// A bare number takes the type the other arguments give `T`, and one that does not fit is an
+// error at the number (spec §8.1, D-0250, T-1212).
+
+fn two<T>(a: T, b: T) {
+}
+
+fn by_slice<T>(a: T, b: &[]T) {
+}
+
+fn each<T>(xs: ..T) {
+}
+
+fn main() {
+    let u: u8 = 1
+    let n: i64 = 2
+    two(300, u)
+    by_slice(-1, [u, u])
+    two(1.5, n)
+    // Two that have a type and differ are a mistake as they were.
+    two(u, n)
+    each(1, u, 256)
+    two(0, "text")
+    two(true, 1)
+}

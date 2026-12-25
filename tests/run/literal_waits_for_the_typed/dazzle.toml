@@ -1,0 +1,9 @@
+[module]
+name    = "literal_waits_for_the_typed"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

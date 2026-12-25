@@ -420,15 +420,16 @@ impl Body<'_, '_> {
             _ => return None,
         };
         let mut map = HashMap::new();
+        let mut told = Vec::new();
         for (i, f) in fields.iter().enumerate() {
             let decl = match &f.name {
                 Some(n) => variant.fields.iter().find(|d| d.name == n.name),
                 None => variant.fields.get(i),
             };
             let Some(decl) = decl else { continue };
-            let actual = self.expr_quiet(&f.value);
-            unify(&decl.ty, &actual.defaulted(), &mut map);
+            told.push((decl.ty.clone(), self.expr_quiet(&f.value)));
         }
+        self.solve_told(&told, &[], None, &mut map);
         params.iter().map(|id| map.get(id).cloned()).collect()
     }
 

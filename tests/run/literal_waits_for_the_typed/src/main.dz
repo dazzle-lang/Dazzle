@@ -1,0 +1,132 @@
+// A bare number waits for the arguments that have a type before `T` is fixed (spec §8.1, D-0250,
+// T-1212), however the type comes: beside it, through a reference, an optional, a slice, a
+// function, a name, a variadic. Alone, it takes its default as before.
+
+struct Box2<T> {
+    pub a: T
+    pub b: T
+    pub Box2(x: T, y: T) {
+        a = x
+        b = y
+    }
+}
+
+union Two<T> {
+    Both { a: T, b: T }
+    Neither {}
+}
+
+struct Bag {
+    pub n: i32
+    pub fn pick<T: Clone>(&self, a: T, b: T) -> T in (a@home, b@home) {
+        return if n > 0 { a } else { b }
+    }
+}
+
+fn kind<T>(_x: T) -> String {
+    return String(T::name)
+}
+
+fn one<T>(_a: T) -> String {
+    return String(T::name)
+}
+
+fn two<T>(_a: T, _b: T) -> String {
+    return String(T::name)
+}
+
+fn by_ref<T>(_a: T, _b: &T) -> String {
+    return String(T::name)
+}
+
+fn by_opt<T>(_a: T, _b: T?) -> String {
+    return String(T::name)
+}
+
+fn by_slice<T>(_a: T, _b: &[]T) -> String {
+    return String(T::name)
+}
+
+fn by_fn<T>(_a: T, _f: fn(T) -> T) -> String {
+    return String(T::name)
+}
+
+fn by_view<T>(_a: T, _f: view fn(T) -> T) -> String {
+    return String(T::name)
+}
+
+fn by_result<T>(_a: T, _f: fn() -> T) -> String {
+    return String(T::name)
+}
+
+fn with_default<T>(_a: T, _b: T, _c: i32 = 4) -> String {
+    return String(T::name)
+}
+
+fn each<T>(_xs: ..T) -> String {
+    return String(T::name)
+}
+
+fn then<T>(_first: T, _rest: ..T) -> String {
+    return String(T::name)
+}
+
+fn named<T>(_xs: ..T, _last: T) -> String {
+    return String(T::name)
+}
+
+fn pack<T, ..A>(_a: T, _b: T, _rest: ..A) -> String {
+    return String(T::name)
+}
+
+fn by_name<T: Format>(a: T, b: T) -> String {
+    return format!("{} {}{}", T::name, a, b)
+}
+
+fn add(x: i64) -> i64 {
+    return x + 1
+}
+
+fn small() -> u8 {
+    return 1
+}
+
+fn main() {
+    let n: usize = 5
+    let u: u8 = 7
+    let f: f32 = 1.5
+    let l: i64 = 9
+    // Alone, and with each other.
+    println!("{} {} {} {}", one(5), one(2.5), two(1, 2), two(1.5, 2))
+    // Beside a typed one, on either side, and negated or worked out.
+    println!("{} {} {} {} {}", two(0, n), two(n, 0), two(1, f), two(-1, l), two(2 + 3, u))
+    println!("{} {}", by_ref(0, &n), by_ref(0, &f))
+    let some: i64? = 4
+    println!("{} {}", by_opt(0, some), by_opt(0, none))
+    let bytes = [1u8, 2]
+    println!("{} {}", by_slice(0, bytes), by_slice(0, bytes[..]))
+    println!("{} {}", by_fn(0, add), by_result(0, small))
+    println!("{}", by_view(0, fn(x: i64) -> i64 { return x }))
+    println!("{} {}", by_name(b: 0, a: n), by_name(b: n, a: 0))
+    println!("{} {}", with_default(0, l), with_default(0, l, 5))
+    println!("{} {}", Bag{ n: 1 }.pick(0, l) == l, kind(Bag{ n: 1 }.pick(0, u)))
+    // What is written wins, and is what the number is held to.
+    println!("{} {}", two<u16>(1, 2), two<f64>(1, 2.5))
+    let b = Box2(0, l)
+    println!("{}", kind(b.a))
+    let c: Box2<i64> = Box2(0, 1)
+    println!("{}", kind(c.a))
+    let t = Two::Both{ a: 0, b: l }
+    switch t {
+        case Both(v) { println!("{}", kind(v.a)) }
+        case Neither(_) {}
+    }
+    // A variadic's own arguments say it too (T-1212).
+    println!("{} {} {} {}", each(u, 2), each(1, u), each(1, 2), each(..bytes))
+    println!("{} {} {}", then(0, l), then(l, 0, 1), named(1, 2, _last: u))
+    println!("{}", pack(0, n, 'a', 2))
+    // A reference beside a number is read, as before.
+    let k = 3
+    let r = &k
+    println!("{} {}", two(0, r), two(4, r))
+}

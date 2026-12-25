@@ -32,6 +32,11 @@ instantiates `max` (`DZ0531`). The reason for checking at the definition: the ed
 exactly what `T` can do inside a generic body, so it can complete there, and every error in a
 generic is reported in the generic.
 
+**A generic call's type arguments come from its arguments**, or are written, `max<i64>(a, b)`. The arguments
+that have a type say them, each one given to a variadic `..T` among them. **A bare number waits for those**:
+`max(0, n)` with `n: usize` is of `usize`, as `[0, n]` is (§5.3), and takes its default (§2.5) only where every
+argument for `T` is a bare number. One that does not fit is an error at the number (`DZ0502`). (D-0250)
+
 **Other kinds of parameter** say what they take:
 
 - **`view T`** may be given a view (§6.7). A plain struct given one is then a view where it

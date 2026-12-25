@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r443 | 2026-12-24 | **A bare number waits for the typed arguments of a generic call** (§8.1, D-0250, the owner's call, T-1212). `max(0, n)` with `n: usize` is of `usize`, as `max(n, 0)` was; `T` takes the number's default only where every argument for it is a bare number. No program that compiled changes. **And `T` is read off the arguments of a variadic `xs: ..T`**, which had to be written, `show<u8>(…)` |
 | r442 | 2026-12-24 | **A `&Derived` converts where a `(&Base)?` is wanted** (§7.3, T-1208), and a reference to what implements a trait where a `(&Shape)?` is, as each does without the `?` |
 | r441 | 2026-12-24 | **An array, a slice and a pointer take a reference to a number as their index** (§5.2, T-1207), as a `List` does: `for i in &order { total += xs[i] }` |
 | r440 | 2026-12-24 | **A trait and an `impl` of one hold methods, functions and associated types, and anything else is an error** (§7.6, `DZ0533`, T-1206). A `const` there compiled and could never be named; so did a field, a constructor and a `tie` in a trait, and `virtual` or `override` in either. A type's constant goes in its body, and what each type answers for itself is a function, `fn sides() -> i32` |

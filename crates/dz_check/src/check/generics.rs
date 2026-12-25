@@ -63,10 +63,7 @@ impl Body<'_, '_> {
                 );
             }
         } else if sig.pack_param().is_some() || self.has_tuple_spread(args) {
-            self.unify_args(sig, args, &mut map);
-            if let Some((own, wanted)) = &made {
-                unify(own, wanted, &mut map);
-            }
+            self.unify_args(sig, args, made.as_ref(), &mut map);
         } else {
             // Each argument is checked once, without an expected type, and its type is
             // matched against the parameter's to solve for the parameters it mentions.
@@ -75,37 +72,39 @@ impl Body<'_, '_> {
             // its body, `it.map(fn(x) { return x * 2 })` solving `U` (spec §7.8, §8.1).
             let is_closure = |a: &Expr| matches!(a.kind, ExprKind::Closure(_));
             let paired = paired_args(sig, args);
-            let mut open = Vec::new();
+            let elem = sig.variadic.zip(sig.variadic_elem());
+            let mut told = Vec::new();
             for &(a, k) in &paired {
                 let p = &sig.params[k];
-                if !p.ty.has_params() || is_closure(a) {
+                if !p.ty.has_params() || is_closure(a) || elem.is_some_and(|(at, _)| at == k) {
                     continue;
                 }
-                let mut actual = self.arg_quiet(a);
-                // `bigger(xs[0], 5)`: plain data read out of a container is a value where the
-                // parameter is one, as it is in a `let` (spec §8.1, §11.2, D-0178).
-                if let (Ty::Param(t), Ty::Ref { inner, .. }) = (&p.ty, &actual) {
-                    let element = matches!(&a.kind, ExprKind::Index { index, .. }
-                        if !matches!(index.kind, ExprKind::Range { .. }));
-                    if element && !t.view && self.cx.table.plain(inner) {
-                        actual = (**inner).clone();
+                let actual = self.arg_quiet(a);
+                told.push((p.ty.clone(), self.read_for_param(a, &p.ty, actual)));
+            }
+            // `xs: ..T`: each argument given to it is a `T`, and `..ys` a slice of them.
+            if let Some((at, elem)) = elem.filter(|(_, e)| e.has_params()) {
+                let given = args.iter().take_while(|a| !matches!(a.kind, ExprKind::Named { .. }));
+                for a in given.skip(at).filter(|a| !is_closure(a)) {
+                    match spread(a) {
+                        Some(inner) => {
+                            let actual = self.arg_quiet(inner).peeled_refs().clone();
+                            told.push((sig.params[at].ty.clone(), actual));
+                        }
+                        None => {
+                            let actual = self.arg_quiet(a);
+                            told.push((elem.clone(), self.read_for_param(a, elem, actual)));
+                        }
                     }
                 }
-                // `replace(&mut xs, List())`: a constructor whose own arguments nothing here
-                // gives has them from the parameter, once the others have said what that is.
-                let literal = matches!(actual, Ty::IntLit | Ty::FloatLit);
-                if actual.mentions_error() || (literal && made.is_some()) {
-                    open.push((k, actual));
-                    continue;
+            }
+            let mut closures = Vec::new();
+            if told.iter().any(|(_, t)| t.is_untyped_literal()) {
+                for &(a, k) in &paired {
+                    self.closure_writes_types(a, &sig.params[k].ty, &mut closures);
                 }
-                unify(&p.ty, &actual.defaulted(), &mut map);
             }
-            if let Some((own, wanted)) = &made {
-                unify(own, wanted, &mut map);
-            }
-            for (k, actual) in open {
-                unify(&sig.params[k].ty, &actual.defaulted(), &mut map);
-            }
+            self.solve_told(&told, &closures, made.as_ref(), &mut map);
             for &(a, k) in &paired {
                 let p = &sig.params[k];
                 if !p.ty.has_params() || !is_closure(a) {
@@ -528,6 +527,91 @@ impl Body<'_, '_> {
         let ty = self.cx.lower_type(&Type { span: tp.span, kind: TypeKind::Path(tp.clone()) });
         let ty = self.subst(&ty);
         Some((query.result(), hir::ExprKind::TypeQuery { ty, query }))
+    }
+
+    /// `bigger(xs[0], 5)`: plain data read out of a container is a value where the parameter
+    /// is one, as it is in a `let` (spec §8.1, §11.2, D-0178).
+    fn read_for_param(&self, a: &Expr, pattern: &Ty, actual: Ty) -> Ty {
+        if let (Ty::Param(t), Ty::Ref { inner, .. }) = (pattern, &actual) {
+            let element = matches!(&a.kind, ExprKind::Index { index, .. }
+                if !matches!(index.kind, ExprKind::Range { .. }));
+            if element && !t.view && self.cx.table.plain(inner) {
+                return (**inner).clone();
+            }
+        }
+        actual
+    }
+
+    /// The types the closure `a` writes for its parameters and its result, each with the part
+    /// of `pattern` it is for: they say what `T` is as a named function's do.
+    fn closure_writes_types(&mut self, a: &Expr, pattern: &Ty, out: &mut Vec<(Ty, Ty)>) {
+        let (ExprKind::Closure(c), Ty::Fn { params, ret, .. }) = (&a.kind, pattern) else {
+            return;
+        };
+        let written = params.iter().zip(&c.params).filter_map(|(p, w)| Some((p, w.ty.as_ref()?)));
+        let written = written.chain(c.ret.as_ref().map(|w| (&**ret, w)));
+        let before = self.cx.diags.len();
+        for (p, w) in written.filter(|(p, _)| p.has_params()) {
+            let t = self.cx.lower_type(w);
+            let t = self.subst(&t);
+            let p = match p {
+                Ty::Fallible(p) if !matches!(t, Ty::Fallible(_)) => &**p,
+                p => p,
+            };
+            out.push((p.clone(), t));
+        }
+        // A type that is wrong is said to be when the closure itself is checked.
+        self.cx.diags.truncate(before);
+    }
+
+    /// Solve a call's type parameters from `told`, each argument's type with its parameter's.
+    /// A bare number waits for the arguments that have a type, `closures` among them, and
+    /// takes its default only where none says what `T` is: `bigger(0, n)` with a `usize` is
+    /// of `usize`, as `[0, n]` is (spec §8.1, D-0250).
+    ///
+    /// Where the number could not be what the others say, `pick(0, &n)`, it is not left to
+    /// wait: `T` is `i32`, and the `&n` is read.
+    pub(super) fn solve_told(
+        &self,
+        told: &[(Ty, Ty)],
+        closures: &[(Ty, Ty)],
+        made: Option<&(Ty, Ty)>,
+        map: &mut HashMap<u32, Ty>,
+    ) {
+        let number = |t: &Ty| t.is_untyped_literal();
+        if told.iter().any(|(_, t)| number(t)) {
+            let mut waited = map.clone();
+            let typed = |(_, t): &&(Ty, Ty)| !number(t) && !t.mentions_error();
+            for (p, t) in told.iter().filter(typed).chain(closures).chain(made) {
+                unify(p, t, &mut waited);
+            }
+            for (p, t) in told.iter().filter(|t| !number(&t.1) && !typed(t)) {
+                unify(p, t, &mut waited);
+            }
+            for (p, t) in told.iter().filter(|t| number(&t.1)) {
+                unify(p, &t.defaulted(), &mut waited);
+            }
+            let fits = told.iter().filter(|t| number(&t.1)).all(|(p, t)| {
+                let want = self.cx.table.subst(p, &waited);
+                want.is_numeric() || assignable(&want, t)
+            });
+            if fits {
+                *map = waited;
+                return;
+            }
+        }
+        // `replace(&mut xs, List())`: a constructor whose own arguments nothing here gives has
+        // them from the parameter, once the others have said what that is.
+        let open = |t: &Ty| t.mentions_error() || (number(t) && made.is_some());
+        for (p, t) in told.iter().filter(|t| !open(&t.1)) {
+            unify(p, &t.defaulted(), map);
+        }
+        if let Some((own, wanted)) = made {
+            unify(own, wanted, map);
+        }
+        for (p, t) in told.iter().filter(|t| open(&t.1)) {
+            unify(p, &t.defaulted(), map);
+        }
     }
 }
 

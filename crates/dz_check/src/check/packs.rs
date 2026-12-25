@@ -20,7 +20,7 @@ use dz_diag::codes;
 use dz_hir::{self as hir, TupleEnd};
 use dz_span::Span;
 
-use super::{plural, spread, unify, Body};
+use super::{plural, spread, Body};
 use crate::build::Checked;
 use crate::ty::{self, Ty};
 use crate::{FnSig, ParamDef};
@@ -446,7 +446,7 @@ impl Body<'_, '_> {
     /// The type a slot gives the list it stands in.
     fn slot_ty(&mut self, s: &Slot) -> Ty {
         match s {
-            Slot::Arg(a) => self.arg_quiet(a).defaulted(),
+            Slot::Arg(a) => self.arg_quiet(a),
             Slot::Elem { ty, .. } | Slot::Run { ty, .. } => ty.clone(),
             Slot::Expand { pattern, names, pack, .. } => {
                 let (pattern, names, pack) = (*pattern, names.clone(), pack.clone());
@@ -518,26 +518,46 @@ impl Body<'_, '_> {
 
     /// Solve a generic's parameters from a call's arguments, where a pack parameter takes the
     /// rest of them and a spread tuple stands for its elements (spec §8.1, §8.7).
-    pub(super) fn unify_args(&mut self, sig: &FnSig, args: &[Expr], map: &mut HashMap<u32, Ty>) {
+    pub(super) fn unify_args(
+        &mut self,
+        sig: &FnSig,
+        args: &[Expr],
+        made: Option<&(Ty, Ty)>,
+        map: &mut HashMap<u32, Ty>,
+    ) {
         let split = args
             .iter()
             .position(|a| matches!(a.kind, ExprKind::Named { .. }))
             .unwrap_or(args.len());
         let slots = self.slots(&args[..split], false);
         let pack = sig.pack_param();
-        let fixed = pack.unwrap_or(sig.params.len()).min(sig.params.len());
+        let fixed = sig.variadic.unwrap_or(sig.params.len()).min(sig.params.len());
+        let mut told = Vec::new();
         for (s, p) in slots.iter().zip(&sig.params[..fixed]) {
             // A pack spread into one parameter says nothing of it: the call is refused.
             if !p.ty.has_params() || s.is_pack() {
                 continue;
             }
-            let actual = self.slot_ty(s);
-            unify(&p.ty, &actual, map);
+            told.push((p.ty.clone(), self.slot_ty(s)));
         }
         if let Some(at) = pack.filter(|&at| slots.len() >= at) {
-            let rest: Vec<Ty> = slots[at..].iter().map(|s| self.slot_ty(s)).collect();
-            unify(&sig.params[at].ty, &Ty::Tuple(rest), map);
+            let rest = slots[at..].iter().map(|s| self.slot_ty(s).defaulted()).collect();
+            told.push((sig.params[at].ty.clone(), Ty::Tuple(rest)));
         }
+        for a in &args[split..] {
+            let ExprKind::Named { name, value } = &a.kind else { continue };
+            let Some(p) = sig.params.iter().find(|p| p.name == name.name) else { continue };
+            if p.ty.has_params() && !matches!(value.kind, ExprKind::Closure(_)) {
+                told.push((p.ty.clone(), self.arg_quiet(value)));
+            }
+        }
+        // `xs: ..T` given a tuple's elements: each is a `T`, as any argument there is.
+        if let Some(elem) = sig.variadic_elem().filter(|e| e.has_params()) {
+            for s in slots.iter().skip(fixed).filter(|s| !s.is_pack()) {
+                told.push((elem.clone(), self.slot_ty(s)));
+            }
+        }
+        self.solve_told(&told, &[], made, map);
     }
 
     /// `countof(A)`: the number of types the pack `A` holds, a query of its tuple that
