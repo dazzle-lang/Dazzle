@@ -42,3 +42,12 @@ impl<T> Drop for MutexGuard<T> {
         }
     }
 }
+
+// A guard gives out `&T`, so two threads that read one guard read the value at once, however the
+// lock is held: it is `Share` only where the value is (spec §22.2). Its fields would say that it is
+// wherever the mutex is, which asks only that the value may move.
+impl<T: Share> Share for MutexGuard<T> {}
+
+// The thread that locked a system's lock is the one that must unlock it, so a guard dies where it
+// was made: no type is `Unlockable`, and so no guard is `Send`.
+impl<T: Unlockable> Send for MutexGuard<T> {}

@@ -1,0 +1,52 @@
+// expect: DZ0599, DZ0599, DZ0599, DZ0599, DZ0599
+//
+// A lock's guard gives out `&T`, so two threads that read one guard read the value at once: only a
+// `Share` value may be read so, and a `Receiver` is not (spec §22.2, T-1161). And the thread that
+// locked must unlock, so a guard is never given away.
+
+struct Inbox {
+    pub rx: Receiver<i32>
+}
+
+fn next(g: &MutexGuard<Inbox>) {
+    let _ = g.get().rx.try_recv()
+}
+
+fn keep(g: MutexGuard<i32>) {
+    let _ = &g
+}
+
+fn raise(g: &mut MutexGuard<i32>) {
+    let n = g.get_mut()
+    n += 1
+}
+
+fn idle() {}
+
+fn main() {
+    let (tx, rx) = channel<i32>()
+    tx.send(1)
+    let inbox = Mutex<Inbox>(Inbox{ rx: rx })
+    let held = inbox.lock()
+    parallel {
+        next(&held) // error: both
+        next(&held)
+    }
+    parallel for _ in 0..10 {
+        let _ = held.get().rx.try_recv() // error
+    }
+
+    let count = Mutex<i32>(1)
+    {
+        let mut g = count.lock()
+        parallel {
+            idle()
+            raise(&mut g) // error
+        }
+    }
+    let g = count.lock()
+    parallel {
+        idle()
+        keep(g) // error
+    }
+}

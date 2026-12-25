@@ -1,0 +1,34 @@
+// A guard of a value that is `Share` is read by several threads at once: the thread that holds the
+// lock lends what it guards, and unlocks it once they are done (spec §22.2, §22.10, T-1161).
+
+fn sum(g: &MutexGuard<List<i32>>, into: &Atomic<i32>) {
+    let mut n = 0
+    for x in g.get() {
+        n += x
+    }
+    into.add(n)
+}
+
+fn main() {
+    let m = Mutex<List<i32>>(List<i32>())
+    let total = Atomic<i32>(0)
+    {
+        let mut g = m.lock()
+        for i in 1..=10 {
+            g.get_mut().push(i)
+        }
+    }
+    {
+        let g = m.lock()
+        parallel {
+            sum(&g, &total)
+            sum(&g, &total)
+        }
+        parallel for i in 0..10 {
+            total.add(g.get()[i])
+        }
+    }
+    println!("{}", total.load())
+    // Unlocked: it is taken again.
+    println!("{}", m.lock().get().len())
+}

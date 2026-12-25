@@ -1,0 +1,9 @@
+[module]
+name    = "guards_read_at_once"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

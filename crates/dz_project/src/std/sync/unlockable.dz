@@ -1,0 +1,3 @@
+/// What a lock another thread took would be, for a `MutexGuard` to be `Send`. Nothing is: Windows',
+/// Linux's and macOS's locks are each unlocked by the thread that locked them (spec §22.10).
+trait Unlockable {}

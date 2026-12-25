@@ -64,6 +64,8 @@ The compiler works both out from a type's fields, as it works out whether a type
 clauses by hand (§6.7):
 
 - `Mutex<T>`, the atomics, `Once<T>` and channels are `Share`.
+- A `MutexGuard<T>` is `Share` where `T` is, since what it gives out is a `&T`. It is never `Send`:
+  the thread that locked is the one that unlocks (§22.10).
 - `List`, `String`, `HashMap` and the other containers are what their elements are. They hold
   `std`'s `^mut Allocator`, a raw pointer, but what a parallel call grows is placed for it
   (§22.6).

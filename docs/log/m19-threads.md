@@ -1512,3 +1512,12 @@ its own, or nothing `parallel`, skips it.
 Its tests showed that a closure called in a `parallel` block was checked against nothing. The
 rule was there in §22.7 for one given to a call, and did not hold either, for a `view fn` parameter:
 `points` was asked before `holds_view_fn`.
+
+## A lock's guard is read where its value may be (T-1161; 2026-12-25)
+
+`MutexGuard<T>` had no `impl` of `Send` or `Share`, so its fields answered, and its field is a `&Mutex<T>`: right for the
+lock and wrong for what the guard gives out. A lock asks that a value may move between threads; a guard gives `&T`, which
+several may read. So it has the two `impl`s written by hand. "Never" is an `impl` bound by a trait that no type has, rather
+than a new form for a negative `impl`, since `std` alone needs it, here.
+
+It is `Share` still where `T` is: a thread that holds a lock for a whole `parallel for` over what it guards is ordinary code.
