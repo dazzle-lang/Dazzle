@@ -362,6 +362,12 @@ any path since the view was made has been applied to them:
   - *Which one it is.* An element may change places with no kill (`swap` kills nothing, T-0456),
     so one in a list, an array or behind an index is the whole list, ended by any of them ending.
 
+**An iterator is a view of what it walks, and its items are references into that** (T-1143). A `for` over
+`m.values_mut()` asks what the iterator views. The answer used to stop at the last view, so for a map of slices it
+was what the slices view, and a store through the loop's `&mut x` was kept there and not in `m`. Where a name of the
+loop refers to something that keeps a view, what the iterator points into is one of the answers now, `m` beside what is
+in it: the first is where a store goes, the second what a read gives. Both are in the set, so both ending is caught.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

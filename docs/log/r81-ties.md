@@ -2815,3 +2815,14 @@ storage forgets the indices, and `std`'s seven methods that keep them are listed
 Looking for what else gives an index the wrong meaning found that a slice did: `s[0]` of `&mut xss[1..]` was
 `xss[0]`. And a write through a slice of a `List` was filed under its storage, where no view of an element
 is, so it ended none, whatever the index.
+
+## A view stored through a loop's name (T-1143; 2026-12-25)
+
+T-1136 asked what each place keeps now, and the review of it found a place that was not asked about: `for &mut x in
+m.values_mut() { x = b[..] }`. The loop took `x` for a reference to what the map's slices view, since that is what following
+an iterator to its end gives, and the end is one step past the map. The loop over `m` itself, and the one written by hand, go
+through the calls' ties and were right. `iterated_view` now gives the map too where a name of the loop refers to something
+that holds a view, and only there, so a loop over words or numbers is followed as it was.
+
+An empty map was its own case. With nothing in it that points anywhere, the loop was taken for one over static text, whose
+items hold nothing that dies.

@@ -1028,6 +1028,7 @@ const WARNING_CLEAN: &[&str] = &[
     "elements_change_places",
     "tied_pointer_is_a_view",
     "view_stored_through_a_reference",
+    "view_stored_through_a_loop_s_name",
     "reference_to_a_view_in_a_field",
     "mut_in_a_tuple",
     "empty_slice",

@@ -187,8 +187,16 @@ impl Analysis<'_> {
 
     /// What a `for` over a view struct walks (spec §6.7, D-0093, T-0206): the memory the
     /// struct views, read from the local holding it or, for a temporary such as `one(xs)`,
-    /// from what the expression carries. `None` for anything else, or a view not known.
-    pub(super) fn iterated_view(&self, subject: ExprId, value: &Value) -> Option<Vec<Origin>> {
+    /// from what the expression carries. `None` for anything else, or a view not known. With
+    /// `refers`, a name of the loop refers to a view kept in what is walked, `&mut x` in
+    /// `m.values_mut()` for a map of slices, so `m` itself is among them: what is written
+    /// through the name is kept there (T-1143).
+    pub(super) fn iterated_view(
+        &self,
+        subject: ExprId,
+        value: &Value,
+        refers: bool,
+    ) -> Option<Vec<Origin>> {
         if !self.table.placed_as_view(self.body.ty(subject).peeled()) || value.unknown {
             return None;
         }
@@ -199,10 +207,19 @@ impl Analysis<'_> {
         let mut of_static = false;
         for origin in value.places.iter().chain(&value.pointed()) {
             let held = match self.what_it_views(origin) {
-                Some(held) => held,
+                Some(mut held) => {
+                    if refers {
+                        held.insert(0, origin.clone());
+                    }
+                    held
+                }
                 None if origin.target.steps.is_empty() && self.views_only_statics(origin) => {
-                    of_static = true;
-                    continue;
+                    // Nothing kept there yet, but what is written through the name will be.
+                    if !refers {
+                        of_static = true;
+                        continue;
+                    }
+                    vec![origin.clone()]
                 }
                 // A view parameter stands for what it views, the caller's (D-0093): its
                 // elements are named under it, as a reference parameter's are.

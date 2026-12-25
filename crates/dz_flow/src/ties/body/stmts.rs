@@ -440,7 +440,15 @@ impl Analysis<'_> {
                             }
                             _ => false,
                         };
-                        let viewed = if lent { None } else { self.iterated_view(subject, &value) };
+                        let refers = self.follows_views()
+                            && bindings
+                                .iter()
+                                .flatten()
+                                .any(|l| self.leads_to_views(&self.body.local(*l).ty, false));
+                        let viewed = match lent {
+                            true => None,
+                            false => self.iterated_view(subject, &value, refers),
+                        };
                         // The elements of an array of views, or of one made here, are followed
                         // as what they view, so a name that refers to one is read through to
                         // there: there is no place between.

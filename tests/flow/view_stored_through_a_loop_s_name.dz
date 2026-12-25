@@ -1,0 +1,426 @@
+// Spec §6.7, T-1143: a `&mut` that a `for` over an iterator gives refers to a view kept in what is
+// walked, a map's value or an element of the program's own container. What is written through it is kept
+// there, so each of these reads what died.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+view struct Holds {
+    pub v: &[]i32
+}
+
+view struct Walks<view T> {
+    pub at: &mut []T
+    pub i:  usize = 0
+    tie @items = at
+}
+
+impl<view T> Iterate for Walks<T> {
+    type Item = &mut T
+
+    fn valid(&self) -> bool {
+        return i < at.len
+    }
+    fn get(&mut self) -> &mut T in self@items {
+        return &mut at[i]
+    }
+    fn advance(&mut self) {
+        i += 1
+    }
+}
+
+fn a_program_s_own_iterator() {
+    let a = [7, 7]
+    let mut m = [a[..], a[..]]
+    {
+        let b = made(5)
+        for &mut x in (Walks<&[]i32>{ at: &mut m[..] }) {
+            x = b[..]
+        }
+    }
+    println!("{}", m[0][0])
+}
+
+fn the_iterator_has_a_name() {
+    let a = [7, 7]
+    let mut m = [a[..], a[..]]
+    {
+        let b = made(5)
+        let mut w = Walks<&[]i32>{ at: &mut m[..] }
+        for &mut x in w {
+            x = b[..]
+        }
+    }
+    println!("{}", m[0][0])
+}
+
+fn a_map_s_pairs() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    {
+        let b = made(5)
+        for _, &mut x in m.iter_mut() {
+            x = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn a_named_walk_of_a_map() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    {
+        let b = made(5)
+        let mut w = m.values_mut()
+        for &mut x in w {
+            x = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn a_slot_map_s_pairs() {
+    let a = [7, 7]
+    let mut m = SlotMap<&[]i32>()
+    let k = m.insert(a[..])
+    {
+        let b = made(5)
+        for _, &mut x in m.iter_mut() {
+            x = b[..]
+        }
+    }
+    if let &y = m.get(k) {
+        println!("{}", y[0])
+    }
+}
+
+fn put(x: &mut &[]i32, v: &[]i32) sends v to x {
+    x = v
+}
+
+fn a_call_writes_it() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            put(&mut x, b[..])
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn read_in_the_next_pass() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    m.insert(2, a[..])
+    let mut last: &[]i32 = a[..]
+    for i in 0..2 {
+        for &mut x in m.values_mut() {
+            println!("{}", x[0])
+            let b = made(i)
+            x = b[..]
+        }
+    }
+}
+
+view struct Table {
+    pub m: HashMap<i32, &[]i32>
+
+    pub fn spoil(&mut self) {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            x = b[..]
+        }
+    }
+}
+
+fn in_a_method_of_a_field() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    let mut t = Table{ m: m }
+    t.spoil()
+    if let &y = t.m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn in_parallel() {
+    let a = [7, 7]
+    let mut m = List<&[]i32>()
+    m.push(a[..])
+    {
+        let b = made(5)
+        parallel for &mut x in m {
+            x = b[..]
+        }
+    }
+    println!("{}", m[0][0])
+}
+
+fn in_parallel_by_a_walk() {
+    let a = [7, 7]
+    let mut m = List<&[]i32>()
+    m.push(a[..])
+    {
+        let b = made(5)
+        parallel for &mut x in m.iter_mut() {
+            x = b[..]
+        }
+    }
+    println!("{}", m[0][0])
+}
+
+fn a_list_in_the_map_is_given_to() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, List<&[]i32>>()
+    m.insert(1, List<&[]i32>())
+    {
+        let b = made(5)
+        for &mut l in m.values_mut() {
+            for &mut x in l {
+                x = b[..]
+            }
+            l.push(b[..])
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0][0])
+    }
+}
+
+fn a_walk_made_of_a_walk() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    let mut ms = [m]
+    {
+        let b = made(5)
+        for &mut m in ms {
+            for &mut x in m.values_mut() {
+                x = b[..]
+            }
+        }
+    }
+    if let &y = ms[0].get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn a_list_that_holds_nothing_yet_is_given_to() {
+    let mut m = HashMap<i32, List<&[]i32>>()
+    m.insert(1, List<&[]i32>())
+    {
+        let b = made(5)
+        for &mut l in m.values_mut() {
+            l.push(b[..])
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0][0])
+    }
+}
+
+fn the_same_walked_by_hand() {
+    let mut m = HashMap<i32, List<&[]i32>>()
+    m.insert(1, List<&[]i32>())
+    {
+        let b = made(5)
+        let mut it = m.values_mut()
+        while it.valid() {
+            it.get().push(b[..])
+            it.advance()
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0][0])
+    }
+}
+
+fn a_view_of_nothing_in_a_map() {
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, [])
+    {
+        let b = made(5)
+        for &mut l in m.values_mut() {
+            l = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn text() {
+    let mut m = HashMap<i32, &str>()
+    m.insert(1, "a")
+    {
+        let b = format!("{} which is long enough to be on the heap", 1)
+        for _, &mut l in m {
+            l = b.as_str()
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y)
+    }
+}
+
+fn the_program_s_own_over_nothing_yet() {
+    let mut m: [2]&[]i32 = [[], []]
+    {
+        let b = made(5)
+        for &mut x in (Walks<&[]i32>{ at: &mut m[..] }) {
+            x = b[..]
+        }
+    }
+    println!("{}", m[0][0])
+}
+
+fn all(m: &mut HashMap<i32, &[]i32>, v: &[]i32) sends v to m {
+    for &mut x in m.values_mut() {
+        x = v
+    }
+}
+
+fn by_a_function_that_walks() {
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, [])
+    {
+        let b = made(5)
+        all(&mut m, b[..])
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn through_a_reference_made_of_the_name() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            let q = &mut x
+            q = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn a_view_struct_s_field_in_a_map() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, Holds>()
+    m.insert(1, Holds{ v: a[..] })
+    {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            x.v = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y.v[0])
+    }
+}
+
+fn a_tuple_s_part_in_a_map() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, (i32, &[]i32)>()
+    m.insert(1, (1, a[..]))
+    {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            x.1 = b[..]
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y.1[0])
+    }
+}
+
+fn the_program_s_own_its_list_read() {
+    let a = [7, 7]
+    let mut m = List<Holds>()
+    m.push(Holds{ v: a[..] })
+    {
+        let b = made(5)
+        for &mut x in (Walks<Holds>{ at: &mut m[..] }) {
+            x.v = b[..]
+        }
+    }
+    println!("{}", m[0].v[0])
+}
+
+fn walked_again() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    {
+        let b = made(5)
+        for &mut x in m.values_mut() {
+            x = b[..]
+        }
+    }
+    for &y in m.values() {
+        println!("{}", y[0])
+    }
+}
+
+fn what_was_in_it_grows_then_it_is_read() {
+    let mut b = made(5)
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, [])
+    for &mut x in m.values_mut() {
+        x = b[..]
+    }
+    for i in 0..1000 {
+        b.push(i)
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn main() {
+    a_program_s_own_iterator()
+    the_iterator_has_a_name()
+    a_map_s_pairs()
+    a_named_walk_of_a_map()
+    a_slot_map_s_pairs()
+    a_call_writes_it()
+    read_in_the_next_pass()
+    in_a_method_of_a_field()
+    in_parallel()
+    in_parallel_by_a_walk()
+    a_list_in_the_map_is_given_to()
+    a_walk_made_of_a_walk()
+    a_list_that_holds_nothing_yet_is_given_to()
+    the_same_walked_by_hand()
+    a_view_of_nothing_in_a_map()
+    text()
+    the_program_s_own_over_nothing_yet()
+    by_a_function_that_walks()
+    through_a_reference_made_of_the_name()
+    a_view_struct_s_field_in_a_map()
+    a_tuple_s_part_in_a_map()
+    the_program_s_own_its_list_read()
+    walked_again()
+    what_was_in_it_grows_then_it_is_read()
+}

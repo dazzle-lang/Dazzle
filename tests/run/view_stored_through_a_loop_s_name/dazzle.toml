@@ -1,0 +1,9 @@
+[module]
+name    = "view_stored_through_a_loop_s_name"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1074,6 +1074,9 @@ fn main() {
 }
 ```
 
+The name a `for` gives is such a reference too, whatever is walked: `for &mut x in m.values_mut() { x = b[..] }`,
+over a map of slices, puts a view of `b` in `m`, so `m` may not be read once `b` has died (T-1143).
+
 A call takes its inputs as separate all the way down: one that leads to a view of what another lets
 the call free, `f(&mut s, &mut b)` with `s` a slice of `b`, is `DZ0413`.
 

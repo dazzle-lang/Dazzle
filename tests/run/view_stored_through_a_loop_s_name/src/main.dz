@@ -1,0 +1,237 @@
+// Spec §6.7, T-1143: a view written through the `&mut` a `for` over an iterator gives, valid programs:
+// what is written lives, is put back before it is read, or is a part of what was there.
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+view struct Walks<view T> {
+    pub at: &mut []T
+    pub i:  usize = 0
+    tie @items = at
+}
+
+impl<view T> Iterate for Walks<T> {
+    type Item = &mut T
+
+    fn valid(&self) -> bool {
+        return i < at.len
+    }
+    fn get(&mut self) -> &mut T in self@items {
+        return &mut at[i]
+    }
+    fn advance(&mut self) {
+        i += 1
+    }
+}
+
+fn put(x: &mut &[]i32, v: &[]i32) sends v to x {
+    x = v
+}
+
+fn they_live_and_are_read_after() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    for &mut x in m.values_mut() {
+        x = b[..]
+    }
+    for &mut x in m.values_mut() {
+        put(&mut x, b[..])
+    }
+    for _, &mut x in m.iter_mut() {
+        x = x[..1]
+    }
+    let mut l = [a[..], a[..]]
+    for &mut x in (Walks<&[]i32>{ at: &mut l[..] }) {
+        x = b[..]
+    }
+    if let &y = m.get(&1) {
+        println!("{} {}", y[0], l[1][0])
+    }
+}
+
+fn a_copy_got_from_a_map_outlives_it() {
+    let a = [7, 7]
+    let mut last: &[]i32 = a[..]
+    {
+        let mut m = HashMap<i32, &[]i32>()
+        m.insert(1, a[1..])
+        for &x in m.values() {
+            last = x
+        }
+        for &mut x in m.values_mut() {
+            last = x
+        }
+    }
+    println!("{}", last[0])
+}
+
+fn put_back_before_the_end() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, i32>()
+    m.insert(1, 3)
+    for &mut x in m.values_mut() {
+        let b = made(5)
+        x = b[0]
+    }
+    let mut cs = [a[..]]
+    for &mut c in cs {
+        println!("{}", c[0])
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y)
+    }
+}
+
+fn words_of_a_text_read_in_a_loop_over_another_map() {
+    let text = String("one two three, which is long enough for the heap")
+    let mut seen = HashMap<&str, &str>()
+    for w in text.split(" ") {
+        seen.insert(w, w)
+    }
+    let mut n: usize = 0
+    for _, &mut v in seen {
+        v = "x"
+        n += v.byte_len
+    }
+    for &v in seen.values() {
+        n += v.byte_len
+    }
+    println!("{}", n)
+}
+
+fn in_parallel() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut m = List<&[]i32>()
+    m.push(a[..])
+    parallel for &mut x in m {
+        x = b[..]
+    }
+    println!("{}", m[0][0])
+}
+
+fn words_of_static_text() {
+    let mut m = HashMap<i32, &str>()
+    m.insert(1, "a")
+    for &mut l in m.values_mut() {
+        l = "b"
+    }
+    let mut n: usize = 0
+    for w in "one two".split(" ") {
+        n += w.byte_len
+    }
+    if let &y = m.get(&1) {
+        println!("{} {}", y, n)
+    }
+}
+
+fn a_shorter_view_of_itself() {
+    let a = [7, 8]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    for &mut x in m.values_mut() {
+        x = x[1..]
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+fn only_looked_at_and_what_it_views_goes_after_the_map() {
+    let b = made(5)
+    let mut n = 0
+    {
+        let mut m = HashMap<i32, &[]i32>()
+        m.insert(1, b[..])
+        for &mut x in m.values_mut() {
+            n += x[0]
+        }
+        for &x in m.values() {
+            n += x[0]
+        }
+        m.clear()
+    }
+    println!("{} {}", n, b[0])
+}
+
+fn a_plain_map() {
+    let a = [7, 7]
+    let b = made(5)
+    let mut t = HashMap<i32, &[]i32>()
+    t.insert(1, a[..])
+    for _, &mut x in t.iter_mut() {
+        x = b[..]
+    }
+    if let &y = t.get(&1) {
+        println!("{}", y[0])
+    }
+}
+
+view struct Named {
+    pub name: &str
+    pub n:    i32
+}
+
+fn fields_that_are_not_views() {
+    let mut m = HashMap<i32, Named>()
+    m.insert(1, Named{ name: "a", n: 1 })
+    for &mut x in m.values_mut() {
+        let t = made(x.n)
+        x.n += t[0]
+    }
+    if let &y = m.get(&1) {
+        println!("{} {}", y.name, y.n)
+    }
+}
+
+fn a_view_that_ends_in_the_loop_beside_it() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    let mut n = 0
+    for &mut x in m.values_mut() {
+        let t = made(x[0])
+        let s = t[..]
+        n += s[0]
+        x = x[1..]
+    }
+    if let &y = m.get(&1) {
+        println!("{} {}", y[0], n)
+    }
+}
+
+fn two_maps_one_written_from_the_other() {
+    let a = [7, 7]
+    let mut m = HashMap<i32, &[]i32>()
+    let mut o = HashMap<i32, &[]i32>()
+    m.insert(1, a[..])
+    o.insert(1, a[1..])
+    for k, &mut x in m {
+        if let &y = o.get(&k) {
+            x = y
+        }
+    }
+    if let &y = m.get(&1) {
+        println!("{}", y.len)
+    }
+}
+
+fn main() {
+    they_live_and_are_read_after()
+    a_copy_got_from_a_map_outlives_it()
+    put_back_before_the_end()
+    words_of_a_text_read_in_a_loop_over_another_map()
+    in_parallel()
+    words_of_static_text()
+    a_shorter_view_of_itself()
+    only_looked_at_and_what_it_views_goes_after_the_map()
+    a_plain_map()
+    fields_that_are_not_views()
+    a_view_that_ends_in_the_loop_beside_it()
+    two_maps_one_written_from_the_other()
+}
