@@ -416,6 +416,10 @@ filed.
   `take` and `pop`, which AUD-01 breaks.
 - **`tools/matrix.py`** runs every operation of every container with every kind of element,
   against a model. A type whose program fails is split, one program for each operation.
+- **`tools/fuzz_layout.py`** (T-1197) writes C headers of random structs, packed ones, arrays and
+  bit-fields among them, and asks C whether each value Dazzle makes, copies and gives to a
+  function or a callback is what was written, and whether `sizeof` and `alignof` are C's. Run it
+  after a change to the importer or to how a C struct is lowered, `--cc=clang,gcc,cl`.
 
 ```bash
 cargo build --release -p dz
