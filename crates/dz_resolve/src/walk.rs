@@ -61,6 +61,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         undeclared: Vec::new(),
         in_a_type: false,
         self_sym: None,
+        in_a_length: false,
     };
     w.imports(&pf.ast);
     let links: Vec<(SymbolId, SymbolId)> = pf
@@ -107,6 +108,7 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         undeclared: Vec::new(),
         in_a_type: false,
         self_sym: None,
+        in_a_length: false,
     };
     w.imports(&pf.ast);
     for item in &pf.ast.items {
@@ -192,6 +194,9 @@ struct Walker<'a, 'w> {
     /// The struct, union or enum `Self` is there, whose members `Self::name` names. `None` in a
     /// trait, whose functions it names instead, and in an `impl` for a type with no members.
     self_sym: Option<SymbolId>,
+    /// Inside the length of an array's type, which is worked out while compiling, so a local
+    /// there has no value (spec §5.3, T-1218).
+    in_a_length: bool,
 }
 
 impl<'a, 'w> Walker<'a, 'w> {
@@ -1023,7 +1028,9 @@ impl<'a, 'w> Walker<'a, 'w> {
             | TypeKind::OwnPtr { inner, .. }
             | TypeKind::Ref { inner, .. } => self.ty(inner),
             TypeKind::Array { size, elem } => {
+                let outer = std::mem::replace(&mut self.in_a_length, true);
                 self.expr(size);
+                self.in_a_length = outer;
                 self.ty(elem);
             }
             TypeKind::Slice { elem, .. } => self.ty(elem),
@@ -1775,6 +1782,9 @@ impl<'a, 'w> Walker<'a, 'w> {
             return Head::Local;
         }
         if !qualified && self.is_local(&name.name) {
+            if self.in_a_length {
+                self.local_in_a_length(name);
+            }
             return Head::Local;
         }
         if let Some((m, idx)) = self.module_aliases.get(&name.name).copied() {
@@ -1829,6 +1839,33 @@ impl<'a, 'w> Walker<'a, 'w> {
         // construct the walker does not model yet; anything else is a real error.
         self.unresolved(name, use_kind);
         Head::Unresolved
+    }
+
+    /// `[N]i32` where `N` is a local that hides a constant `N`: the length is refused, as it is
+    /// where no constant has the name, never the constant's (T-1218). The checker, which reads a
+    /// length with no locals in scope, says the other, so one mistake is one error.
+    fn local_in_a_length(&mut self, name: &Ident) {
+        let hidden = self.r.path_item(self.module, self.file, &[&name.name]);
+        let Some((sym, _)) = hidden else { return };
+        if self.r.symbol(sym).kind != crate::SymbolKind::Const {
+            return;
+        }
+        let at = self.scopes.iter().rev().find_map(|s| s.get(&name.name)).copied();
+        let file = self.file;
+        let mut d = Diagnostic::error(codes::TYPE_MISMATCH, "array length must be a constant").at(
+            file,
+            name.span,
+            "a local, not known while compiling",
+        );
+        // A field has no place of its own here (`function`).
+        if let Some(at) = at.filter(|s| *s != Span::DUMMY) {
+            d = d.with_label(dz_diag::Label::secondary(file, at, "bound here"));
+        }
+        self.error(d.with_help(format!(
+            "`{0}` here is what hides the constant `{0}`: give one of them another name \
+             (spec §5.3, §7.1)",
+            name.name
+        )));
     }
 
     fn check_members(&mut self, sym: SymbolId, rest: &[PathSegment]) {

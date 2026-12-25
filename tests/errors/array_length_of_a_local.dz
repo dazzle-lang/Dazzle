@@ -1,0 +1,74 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// A name in an array's length is the name it is in any expression: a local that hides a constant
+// is not known while compiling (spec §5.3, §7.1, T-1218). It was the constant's length.
+
+const N: usize = 3
+
+const xs: [2]i32 = [1, 2]
+
+// A parameter, for the body and for what is written after it.
+fn parameter(N: usize) -> usize {
+    let a: [N]i32
+    return a.len + N
+}
+
+fn after(N: usize, a: [N]i32) -> usize {
+    return a.len + N
+}
+
+fn generic<N>(a: [N]i32, n: N) -> usize {
+    return a.len
+}
+
+fn size_of<T>() -> usize {
+    return T::size
+}
+
+struct Field {
+    pub N:    usize
+    // A field's type is outside the scope of the fields.
+    pub held: [N]i32
+
+    pub fn in_a_method(&self) -> usize {
+        let a: [N]i32
+        return a.len + N
+    }
+}
+
+fn locals(maybe: usize?) {
+    let xs: [4]i32 = [1, 2, 3, 4]
+    let a: [xs.len]i32
+    {
+        let N = 5
+        let b: [N + 1]i32
+        // In a type inside another, a cast's and an argument's.
+        let c: List<[N]i32>
+        println!("{} {} {} {}", b.len, c.len(), size_of<[N]u8>(), N)
+    }
+    let closure = fn(N: usize) -> usize {
+        let d: [N * 2]i32
+        return d.len + N
+    }
+    for N in 0..2 {
+        let e: [if N > 1 {
+            1
+        } else {
+            2
+        }]i32
+        println!("{} {}", e.len, N)
+    }
+    if let N = maybe {
+        let f: [N as i32]i32
+        println!("{} {}", f.len, N)
+    }
+    // Out of their scopes `N` is the constant again.
+    let g: [N]i32
+    println!("{} {} {}", a.len, closure(1), g.len)
+}
+
+fn main() {
+    println!("{} {}", parameter(5), after(5, [1, 2, 3]))
+    println!("{}", generic([1, 2, 3], 1))
+    locals(4)
+    println!("{}", Field{ N: 9, held: [1, 2, 3] }.in_a_method())
+}

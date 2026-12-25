@@ -367,7 +367,8 @@ usize]i32`, `[if SMALL { 8 } else { 64 }]u8`. It has the value the same expressi
 program runs: each part has its type and wraps as §5.1 says, so after `const N: u16 = 300u16 *
 300u16` an `[N]u8` has 24464 elements. Numbers that nothing gives a type are `isize`. A length
 that is not known while compiling, is no integer, is negative or is more than `isize::MAX` is
-`DZ0501`. `sizeof(T)` and `T::size` are not constants here: they are the C compiler's to say, as
+`DZ0501`. A local is not known while compiling, and hides a constant of its name here as anywhere
+(T-1218). `sizeof(T)` and `T::size` are not constants here: they are the C compiler's to say, as
 is a C header's own size.
 
 ### Slices

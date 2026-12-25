@@ -1,0 +1,40 @@
+// A name in an array's length is found as in any expression (spec §5.3, T-1218): a `const` of a
+// block hides the module's, one of a type is named through it whatever the locals are called, and
+// where a local of the name is out of scope the constant is back.
+
+const N: usize = 3
+
+struct Holds {
+    pub N:    usize
+    pub held: [N]i32
+    pub const M: usize = 7
+}
+
+fn before(a: [N]i32, N: usize) -> usize {
+    return a.len + N
+}
+
+fn main() {
+    let first: [N]i32
+    {
+        const N: usize = 5
+        struct Inner {
+            pub held: [N]i32
+        }
+        let second: [N]i32
+        let inner = Inner{ held: [1, 2, 3, 4, 5] }
+        {
+            const N: usize = 2
+            let third: [N]i32
+            println!("{} {} {}", second.len, third.len, inner.held.len)
+        }
+    }
+    {
+        let N = 9
+        let M = 8
+        let fourth: [Holds::M]i32
+        println!("{} {}", fourth.len, N + M)
+    }
+    let h = Holds{ N: 6, held: [1, 2, 3] }
+    println!("{} {} {}", first.len, h.held.len + h.N, before([1, 2, 3], 10))
+}
