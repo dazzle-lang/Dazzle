@@ -590,13 +590,17 @@ writes them. An `f32` is written as an `f32`, so one that holds 0.1 is `0.1`, no
 - A number is right-aligned in it, and anything else left-aligned, which is what a column of
   names and scores wants.
 - A width of `0` is an error, and so is a `0` with no width after it, `{:0x}` (DZ0526).
-- `<` and `>` before the width choose the side, `{:<8.2}`, `{:>8}`, and need a width after them.
-  Zeros go before a number, so `{:<08}` is an error, while `{:>08}` is `{:08}`. What is not a number
-  goes to the right of at most 128 characters, since it is kept until its length is known. (D-0212)
+- `<`, `^` and `>` before the width put the value at its left, in its middle or at its right,
+  `{:<8.2}`, `{:^8}`, `{:>8}`, and need a width after them. In the middle, a space that cannot be
+  shared goes after the value: `{:^6}` of `"abc"` is `" abc  "`. Zeros go before a number, so
+  `{:<08}` and `{:^08}` are errors, while `{:>08}` is `{:08}`. The width is at most 128 characters
+  under `^`, and under `>` for what is not a number, since the value is kept until its length is
+  known. (D-0212)
 
 ```dz
 println!("{:10}{:6}", "ada", 1250)      // "ada         1250"
 println!("{:06} {:05.1}", -42, 2.25)    // "-00042 002.2"
+println!("[{:<9}][{:^9}][{:>9}]", "ada", "ada", "ada")    // "[ada      ][   ada   ][      ada]"
 ```
 
 **The arguments are evaluated as a call's are** (§7.2): left to right, all of them before

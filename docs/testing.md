@@ -219,7 +219,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/type_groups` | " | `(T)` as `T` in every place a type is written, and `(T,)` (T-1004) |
 | `tests/run/float_words` | " | every float `{}` writes read back, `inf`, `-inf` and `NaN` too (T-1007) |
 | `tests/run/float_bits` | " | a float's bits and back, both types and through a bound (T-1010) |
-| `tests/run/format_align`, `tests/errors/format_alignment.dz` | " | `{:<N}` and `{:>N}` of each kind of value, into a `String` and to standard output (T-1011) |
+| `tests/run/format_align`, `tests/errors/format_alignment.dz` | " | `{:<N}`, `{:^N}` and `{:>N}` of each kind of value, into a `String` and to standard output (T-1011, T-1142) |
 | `tests/run/kept_instances` | `dz/tests/run.rs`, `dz/tests/incremental.rs` | instances only a library asks for, reached by the program without naming them: a field, a base's field and a payload left to their defaults, and methods inherited from a trait; then the same after an edit that keeps the library (T-1141) |
 | `tests/errors/{cast_after_or_jump,borrow_before_or,mut_in_a_tuple,brace_too_many_in_a_method,brace_too_many_in_a_function}.dz` | `dz_driver/tests/errors.rs` | one mistake that was two or three errors (T-1002, T-1003) |
 | `tests/run/lent_in_conditions` | " | a value lent on the right of `&&` and `\|\|`, made only when it runs, and dropped once at the block's end (T-0994) |

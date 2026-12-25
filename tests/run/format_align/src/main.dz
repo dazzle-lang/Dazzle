@@ -1,4 +1,4 @@
-// `{:<N}` and `{:>N}` (spec §12.9): at the left or the right of a width, for every kind of value, into
+// `{:<N}`, `{:^N}` and `{:>N}` (spec §12.9): at the left, in the middle or at the right of a width, for every kind of value, into
 // a `String`, to standard output and into a value's own `Format`.
 struct Point {
     pub x: f32
@@ -16,7 +16,7 @@ impl Format for Point {
 }
 
 fn row<view T: Format>(x: &T) {
-    println!("[{:<9}][{:>9}][{:9}]", x, x, x)
+    println!("[{:<9}][{:^9}][{:>9}][{:9}]", x, x, x, x)
 }
 
 fn main() {
@@ -35,6 +35,12 @@ fn main() {
     println!("{}|", made)
     println!("{:>20}{:>128}|", "far", "farther")
     println!("[{:<70}]", 1e60)
+    println!("[{:^70}][{:^128}]", 1e60, 1e60)
+    // In the middle, a space that cannot be shared goes after, as Rust's does.
+    println!("[{:^6}][{:^7}][{:^3}][{:^2}][{:^1}]", "abc", "abc", "abc", "abc", "")
+    println!("[{:^8.2}][{:^8x}][{:^9.1}]", 3.14159, 255, -2.25)
+    eprint!("{:^5}", 1)
+    println!("{}|", format!("{:^6}{:^7}{:^12}", "ab", 7, Point{ x: 1, y: 2 }))
     // One after another, with text between: each is padded from its own start.
     println!("a{:>4}b{:>4}c{:<4}d{:>4}e", "é", "éé", "ééé", "éééé")
 }

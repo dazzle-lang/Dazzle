@@ -9941,7 +9941,7 @@ body method Formatter::begin_arg -> void
             local _0 self: Formatter
           int 0: usize
         if: void
-          binary ==: bool
+          binary >=: bool
             field #10: u8
               local _0 self: Formatter
             cast: u8
@@ -10111,11 +10111,17 @@ body method Formatter::write_number -> void
   param _1 text: &str
   block
     if: void
-      binary ==: bool
-        field #10: u8
-          local _0 self: Formatter
-        cast: u8
-          char '<': char
+      binary ||: bool
+        binary ==: bool
+          field #10: u8
+            local _0 self: Formatter
+          cast: u8
+            char '<': char
+        binary ==: bool
+          field #10: u8
+            local _0 self: Formatter
+          cast: u8
+            char '^': char
       block
         call-method Formatter::write_str: void
           local _0 self: Formatter
@@ -10278,16 +10284,39 @@ body method Formatter::end_padded -> void
                       local _0 self: Formatter
                     int 0: usize
                   block
+                    let _2 missing: usize
+                      binary -: usize
+                        local _1 width: usize
+                        field #13: usize
+                          local _0 self: Formatter
+                    let _3 before: usize
+                      if: usize
+                        binary ==: bool
+                          field #10: u8
+                            local _0 self: Formatter
+                          cast: u8
+                            char '^': char
+                        block
+                          binary /: usize
+                            local _2 missing: usize
+                            int 2: usize
+                        block
+                          block-value: usize
+                            block
+                              local _2 missing: usize
                     call-method Formatter::pad_before: void
                       local _0 self: Formatter
                       binary -: usize
                         field #11: usize
                           local _0 self: Formatter
                         int 1: usize
+                      local _3 before: usize
+                    call-method Formatter::write_fill: void
+                      local _0 self: Formatter
+                      char ' ': char
                       binary -: usize
-                        local _1 width: usize
-                        field #13: usize
-                          local _0 self: Formatter
+                        local _2 missing: usize
+                        local _3 before: usize
                   block
                     block-value: void
                       block
@@ -10303,10 +10332,10 @@ body method Formatter::end_padded -> void
             local _0 self: Formatter
           int 0: usize
         return: !
-    let _2 held: [64]u8
+    let _4 held: [64]u8
       field #14: [64]u8
         local _0 self: Formatter
-    let _3 n: usize
+    let _5 n: usize
       field #15: usize
         local _0 self: Formatter
     assign =
@@ -10319,9 +10348,9 @@ body method Formatter::end_padded -> void
         block
           cast: &str
             slice: &[]u8
-              local _2 held: [64]u8
+              local _4 held: [64]u8
               int 0: usize
-              local _3 n: usize
+              local _5 n: usize
       local _1 width: usize
 body method Formatter::pad_before -> void
   param _0 self: Formatter
@@ -10881,18 +10910,25 @@ body method Formatter::set_spec -> void
             local _2 bytes: &[]u8
           int 0: usize
         binary ||: bool
+          binary ||: bool
+            binary ==: bool
+              index: u8
+                local _2 bytes: &[]u8
+                int 0: usize
+              cast: u8
+                char '<': char
+            binary ==: bool
+              index: u8
+                local _2 bytes: &[]u8
+                int 0: usize
+              cast: u8
+                char '>': char
           binary ==: bool
             index: u8
               local _2 bytes: &[]u8
               int 0: usize
             cast: u8
-              char '<': char
-          binary ==: bool
-            index: u8
-              local _2 bytes: &[]u8
-              int 0: usize
-            cast: u8
-              char '>': char
+              char '^': char
       block
         assign =
           field #10: u8
