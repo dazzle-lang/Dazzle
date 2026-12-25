@@ -15,6 +15,10 @@ impl Body<'_, '_> {
         name: &str,
     ) -> usize {
         let Some(arg) = arg else { return 0 };
+        // Its own mistake is reported, and one that has no type fits them all (T-1266).
+        if arg.is_error() {
+            return 0;
+        }
         let first = |s: &FnSig| s.params.first().map(|p| p.ty.peeled().clone());
         let fits: Vec<usize> = (0..sigs.len())
             .filter(|&i| first(&sigs[i]).is_some_and(|p| assignable(&p, arg.peeled())))
@@ -174,6 +178,9 @@ impl Body<'_, '_> {
         let exact: Vec<usize> = fitting.iter().copied().filter(|&i| fits(i, true)).collect();
         if let [one] = exact.as_slice() {
             return *one;
+        }
+        if tys.iter().any(Ty::is_error) {
+            return fitting[0];
         }
         let shown: Vec<String> = tys.iter().map(|t| self.cx.name_of(t)).collect();
         self.cx.error_help(

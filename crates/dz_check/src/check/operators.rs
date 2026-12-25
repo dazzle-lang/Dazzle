@@ -290,6 +290,10 @@ impl Body<'_, '_> {
                 };
                 let mut ty = None;
                 for (t, at) in [(&a.ty, lhs), (&b.ty, rhs)] {
+                    // Beside a left operand with a mistake in it, this one may be right (T-1266).
+                    if a.ty.is_error() {
+                        break;
+                    }
                     if !t.is_wildcard() && !t.is_integral() {
                         let n = self.cx.name_of(t);
                         let o = op.as_str();
@@ -413,6 +417,10 @@ impl Body<'_, '_> {
                 };
                 let mut ty = None;
                 for (t, at) in [(&a.ty, lhs), (&b.ty, rhs)] {
+                    // Beside a left operand with a mistake in it, this one may be right (T-1266).
+                    if a.ty.is_error() {
+                        break;
+                    }
                     if !t.is_wildcard() && !t.is_numeric() {
                         let n = self.cx.name_of(t);
                         let o = op.as_str();

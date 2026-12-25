@@ -78,7 +78,14 @@ impl Body<'_, '_> {
         // the only one: the argument check then names both types, the better diagnostic.
         let sigs: Vec<FnSig> = found.iter().map(|(_, s)| s.clone()).collect();
         let i = self.pick_overload(&sigs, arg, span, method);
-        found.into_iter().nth(i)
+        let several = sigs.len() > 1;
+        found.into_iter().nth(i).map(|(r, mut sig)| {
+            // What several give for an operand with a mistake in it is not known (T-1266).
+            if several && arg.is_some_and(Ty::is_error) {
+                sig.ret = Ty::Error;
+            }
+            (r, sig)
+        })
     }
 
     /// A method by name, read through `sym`'s instantiation — and when `sym` has several of

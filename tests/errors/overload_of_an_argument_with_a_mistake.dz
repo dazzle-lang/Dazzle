@@ -1,0 +1,22 @@
+// expect: DZ0301, DZ0301, DZ0301, DZ0301, DZ0538
+// An argument that has a mistake in it is not also told that every overload takes it, nor what
+// comes back from one of them that it is another type (T-1266). Two that do take one are.
+
+struct Meters {
+    pub Meters(whole: i32) {}
+
+    pub Meters(name: &str) {}
+
+    pub Meters(small: i16, by: i32) {}
+
+    pub Meters(small: i32, by: i16) {}
+}
+
+fn main() {
+    let v = Vec3{ x: 1, y: 2, z: 3 }
+    let _ = v * missing + v
+    let _ = missing + v
+    let _: Vec4 = Mat4{} * missing
+    let _ = Meters(missing)
+    let _ = Meters(1, 2)
+}
