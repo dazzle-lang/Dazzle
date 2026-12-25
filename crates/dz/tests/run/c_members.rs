@@ -392,3 +392,39 @@ fn a_cpp_function_is_a_value() {
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "6 5 42");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The name C gives a type and a function, or a variable, is the type's, and calling it says
+/// the function is there and how to reach it (spec §15.2, T-1191).
+#[test]
+fn a_c_function_with_a_types_name_is_told_of() {
+    let dir = scratch(
+        "dz_type_and_fn",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\n",
+        "fn main() {\n    let i = c::info{ size: 1 }\n    let n = c::info(i)\n    let l = c::late(2)\n    \
+         let m = c::mode(1)\n    let v = c::conf.v\n    let s = c::solo(1)\n}\n",
+    );
+    std::fs::write(
+        dir.join("c.h"),
+        "#pragma once\nstruct info { int size; };\nint info(struct info i);\nint late(int n);\nstruct late { int n; };\n\
+         enum mode { OFF, ON };\nenum mode mode(int n);\nstruct conf { int v; };\nextern struct conf conf;\nstruct solo { int n; };\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[DZ0503]").count(), 5, "{stderr}");
+    for told in [
+        "a function `info` too",
+        "`\"struct info\"`",
+        "a function `late` too",
+        "a function `mode` too",
+        "`\"enum mode\"`",
+        "a static `conf` too",
+    ] {
+        assert!(stderr.contains(told), "{told}: {stderr}");
+    }
+    assert!(!stderr.contains("`solo` too"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

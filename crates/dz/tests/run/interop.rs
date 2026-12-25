@@ -232,10 +232,13 @@ fn an_own_field_takes_what_owns_lists() {
 fn a_recipes_rename_is_checked_against_the_header() {
     let header = "#pragma once\n#include <new>\nnamespace mut {\nstruct impl {\n    int in;\n    \
                   int defer(int by) const { return in * by; }\n    static int trait(int n) { return n + 1; }\n};\n\
-                  enum class Kind { match = 3, Other };\ninline int use(Kind k) { return (int)k; }\n}\n\
+                  enum class Kind { match = 3, Other };\ninline int use(Kind k) { return (int)k; }\n\
+                  struct both { int b; int get() const { return b; } };\n\
+                  inline int both(int n) { struct both v = { n }; return v.get() + 1; }\n}\n\
                   inline int plain(int n) { return n; }\ninline int other(int n) { return n; }\n";
     let source = "fn main() {\n    let v = api::m::Impl{ in_: 4 }\n    \
-                  println!(\"{} {} {} {}\", v.later(5), api::m::Impl::kind(6), api::m::use_it(api::m::Kind::Match), api::plain(1))\n}\n";
+                  println!(\"{} {} {} {}\", v.later(5), api::m::Impl::kind(6), api::m::use_it(api::m::Kind::Match), api::plain(1))\n    \
+                  println!(\"{} {}\", api::m::Both{ b: 8 }.get(), api::m::both(8))\n}\n";
     let project = |rename: &str| {
         let dir = scratch(
             "dz_import_rename",
@@ -252,7 +255,8 @@ fn a_recipes_rename_is_checked_against_the_header() {
     };
     // Each by the header's own names, whatever the others give.
     let all = "mut = \"m\", \"mut::impl\" = \"Impl\", \"mut::impl.in\" = \"in_\", \"mut::impl::defer\" = \"later\", \
-               \"mut::impl::trait\" = \"kind\", \"mut::Kind::match\" = \"Match\", \"mut::use\" = \"use_it\"";
+               \"mut::impl::trait\" = \"kind\", \"mut::Kind::match\" = \"Match\", \"mut::use\" = \"use_it\", \
+               \"struct mut::both\" = \"Both\"";
     let dir = project(all);
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -261,10 +265,12 @@ fn a_recipes_rename_is_checked_against_the_header() {
         return;
     }
     let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
-    assert_eq!(stdout, "20 7 3 1\n", "{said}");
+    assert_eq!(stdout, "20 7 3 1\n8 9\n", "{said}");
     for (more, what) in [
         ("plian = \"x\"", "`rename` names `plian`, which"),
         ("\"mut::impl.out\" = \"x\"", "`rename` names `mut::impl.out`, which"),
+        ("\"union mut::both\" = \"x\"", "`rename` names `union mut::both`, which"),
+        ("\"struct plain\" = \"x\"", "`rename` names `struct plain`, which"),
         ("plain = \"other\"", "the header has a `other` already"),
         ("plain = \"p\", other = \"p\"", "the header has a `p` already"),
     ] {

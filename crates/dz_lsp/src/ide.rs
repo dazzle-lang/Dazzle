@@ -1695,7 +1695,9 @@ impl<'a> Query<'a> {
         let cpp = self.res.cpp_path(sym)?.to_owned();
         let symbol = self.res.symbol(sym);
         let module = self.a.ws.as_ref()?.module(symbol.module);
-        let decl = module.foreign.as_ref()?.header.decls.iter().find(|d| d.cpp == cpp)?;
+        let value = symbol.kind.is_value();
+        let mut decls = module.foreign.as_ref()?.header.decls.iter();
+        let decl = decls.find(|d| d.cpp == cpp && d.kind.is_type() != value)?;
 
         let head = match self.table.and_then(|t| t.get(sym)) {
             Some(ItemSig::Fn(sig)) => {

@@ -10,7 +10,7 @@ impl Walker {
         }
         // A second declaration of a name is a redeclaration when clang gives it the same
         // USR, and an overload when it does not; every overload is imported, and the call
-        // chooses among them (spec §15.3). A name a type has already taken stays the type's.
+        // chooses among them (spec §15.3).
         let usr = string(clang_getCursorUSR(c));
         if !self.fn_usrs.insert(usr) {
             return; // a redeclaration

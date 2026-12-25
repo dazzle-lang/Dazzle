@@ -145,7 +145,7 @@ impl Walker {
         }
         // `enum { MAX = 4 };` names no type, and is there for its enumerators (T-0956).
         let name = self.decl_name(c);
-        if name.as_ref().is_some_and(|name| !self.claim(name)) {
+        if name.as_ref().is_some_and(|name| !self.claim_type(name)) {
             return;
         }
         let backing = match self.map_type(clang_getEnumDeclIntegerType(c)) {
@@ -200,7 +200,7 @@ impl Walker {
         if under.kind == CXType_Pointer {
             match self.map_type(clang_getTypedefDeclUnderlyingType(c)) {
                 ty @ CType::Fn { .. } => {
-                    if self.claim(&name) {
+                    if self.claim_type(&name) {
                         self.push_at(c, name, loc, DeclKind::TypeName { ty });
                     }
                 }
@@ -212,7 +212,7 @@ impl Walker {
         // read, so a `size_t` behind it is still one (D-0239).
         let own = self.map_type(clang_getCursorType(c));
         if matches!(own, CType::Bool | CType::Int(_) | CType::Size { .. } | CType::Float { .. }) {
-            if self.claim(&name) {
+            if self.claim_type(&name) {
                 self.push_at(c, name, loc, DeclKind::TypeName { ty: own });
             }
             return;
@@ -226,7 +226,7 @@ impl Walker {
             return;
         }
         let Some(target) = self.cpp_path(decl) else { return };
-        if target == self.qualified(&name) || !self.claim(&name) {
+        if target == self.qualified(&name) || !self.claim_type(&name) {
             return;
         }
         self.push_at(c, name, loc, DeclKind::Alias { target });

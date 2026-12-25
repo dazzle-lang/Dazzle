@@ -136,7 +136,7 @@ impl Walker {
         // functions taking one keep working (spec §15.2, §18.40). A definition elsewhere
         // in the header wins, whichever came first.
         if clang_isCursorDefinition(c) == 0 {
-            if !self.defined.contains(&self.qualified(&name)) && self.claim(&name) {
+            if !self.defined.contains(&self.qualified(&name)) && self.claim_type(&name) {
                 let loc = Loc { end: loc.start + name.len() as u32, ..loc };
                 // `union SDL_Event;` is a union's tag still, which C keeps apart from a
                 // struct's.
@@ -154,7 +154,7 @@ impl Walker {
             }
             return;
         }
-        if !self.claim(&name) {
+        if !self.claim_type(&name) {
             return;
         }
         let loc = Loc { end: loc.start + name.len() as u32, ..loc };
@@ -716,7 +716,7 @@ impl Walker {
         let Some(loc) = self.place(f) else { return };
         let fname = string(clang_getCursorSpelling(f));
         let name = format!("{owner}_{fname}");
-        if !self.claim(&name) {
+        if !self.claim_type(&name) {
             return;
         }
         let cpp = format!("decltype({owner_cpp}::{fname})");

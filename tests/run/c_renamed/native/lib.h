@@ -28,6 +28,16 @@ typedef enum unsafe { UNSAFE_ON = 4 } unsafe;
 
 typedef struct handle_s handle_s;
 
+/* C keeps a type's name apart from a function's and a variable's. */
+struct info { int size; };
+int info(int size, struct info* out);
+int late(int by);
+struct late { int by; };
+struct conf { int level; };
+extern struct conf conf;
+enum mode { MODE_OFF, MODE_ON };
+enum mode mode(int on);
+
 int match(const impl* v, int by);
 impl case_impl(int x);
 Style style_of(int mut);

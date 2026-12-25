@@ -1677,3 +1677,29 @@ fn a_header_only_c_reads_is_c_whatever_its_parameters() {
     };
     assert!(h.cpp);
 }
+
+#[test]
+fn a_type_and_a_function_of_one_name_are_both_imported() {
+    // T-1191: C keeps the two apart, whichever comes first.
+    let text = "#pragma once\nstruct info { int size; };\nint info(struct info i);\n\
+                int late(int n);\nstruct late { int n; };\n";
+    let Some(h) = import_text("type_and_fn", "both.h", text) else { return };
+    let mut h = dz_cppimport::Header::clone(&h);
+    for name in ["info", "late"] {
+        let kinds = h.decls.iter().filter(|d| d.name == name).map(|d| d.kind.is_type());
+        let mut kinds: Vec<bool> = kinds.collect();
+        kinds.sort();
+        assert_eq!(kinds, [false, true], "{name}: {:#?}", h.skipped);
+    }
+    let named = |h: &dz_cppimport::Header, name: &str, ty: bool| {
+        h.decls.iter().any(|d| d.name == name && d.kind.is_type() == ty)
+    };
+    // The plain name is the function's, as in C.
+    assert!(h.rename("info", "get"));
+    assert!(named(&h, "get", false) && named(&h, "info", true));
+    assert!(h.rename("struct late", "Late"));
+    assert!(named(&h, "late", false) && named(&h, "Late", true));
+    assert!(!h.rename("union info", "x") && !h.rename("struct late", "x"));
+    // With one of them left, either way of naming it does.
+    assert!(h.rename("info", "Info") && named(&h, "Info", true));
+}

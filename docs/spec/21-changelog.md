@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r421 | 2026-12-24 | **A C function that shares a type's name can be called** (§15.1, §15.2, T-1191), `struct stat` and `stat`: the name is the type's, calling it says the function is there, and a recipe's `rename` tells the two apart, `stat = "get_stat"` for the function and `"struct stat" = "Stat"` for the type. Whichever came second in the header was left out, and one entry renamed both. |
 | r420 | 2026-12-24 | **A slice too long for the C parameter that counts it is a panic** (§15.1, T-1188): `spans` cut its length to the parameter's type, so a slice of 200 given where C has an `int8_t` had a length of -56, and C read past it. |
 | r419 | 2026-12-24 | **A C typedef of a number answers what the number does** (§15.2, D-0239, T-1185): `gl::GLint::MAX` and `MIN`, `gl::GLint::size`, and a trait's function with no `self`, each refused before. |
 | r418 | 2026-12-24 | **A `#[main_thread]` function stored in a C global asks for the recipe's word** (§15.1, §22.5, D-0260, T-1195): `c::g_tick = on` is refused (`DZ0594`), as handing `on` to a C function is, unless `same_thread = ["g_tick"]` says the library calls it only on the thread that called the library. `&mut c::g_tick` is refused with it. Calling what a global holds is as before, and `c::g_tick = none` clears one. |

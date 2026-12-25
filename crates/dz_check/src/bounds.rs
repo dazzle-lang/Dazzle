@@ -246,7 +246,11 @@ impl Ctx<'_> {
                     let header =
                         &self.ws.module(self.res.symbol(s).module).foreign.as_ref()?.header;
                     let path = self.res.cpp_path(s)?;
-                    let name = header.decls.iter().find(|d| d.cpp == path)?.qualified();
+                    let name = header
+                        .decls
+                        .iter()
+                        .find(|d| d.cpp == path && d.kind.is_type())?
+                        .qualified();
                     Some(format!(
                         "; where the library allows it, its recipe says so, `send = [\"{name}\"]` \
                          (spec §15.1)"

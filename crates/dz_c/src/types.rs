@@ -329,7 +329,7 @@ impl Gen<'_> {
         if name.contains("::") || name.contains('(') || name.contains('<') {
             return None;
         }
-        let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp)?;
+        let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp && d.kind.is_type())?;
         if !matches!(decl.kind, dz_cppimport::DeclKind::Enum { .. }) {
             return None;
         }
@@ -801,7 +801,7 @@ pub(crate) fn c_struct_name(header: &dz_cppimport::Header, cpp: &str) -> Option<
     if name.contains("::") || name.contains('(') || name.contains('<') {
         return None;
     }
-    let decl = header.decls.iter().find(|d| d.cpp == cpp)?;
+    let decl = header.decls.iter().find(|d| d.cpp == cpp && d.kind.is_type())?;
     let dz_cppimport::DeclKind::Struct { is_union, methods, opaque, .. } = &decl.kind else {
         return None;
     };

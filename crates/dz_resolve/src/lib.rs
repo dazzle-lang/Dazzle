@@ -79,6 +79,11 @@ impl SymbolKind {
         format!("{article} {word}")
     }
 
+    /// Whether it names a value: a function, a static or a constant.
+    pub fn is_value(&self) -> bool {
+        matches!(self, SymbolKind::Fn | SymbolKind::Static | SymbolKind::Const)
+    }
+
     /// Can this be named on the left of `::`?
     pub fn has_members(&self) -> bool {
         matches!(
@@ -281,6 +286,9 @@ pub struct Resolution {
     /// An imported C++ overload set: the symbol its name resolves to, and every overload
     /// in the header's order, that one first. A call chooses among them (spec §15.3).
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
+    /// The function, global or constant of a header whose name is a type's too, `stat` beside
+    /// `struct stat`, by that type: the name is the type's (spec §15.2, T-1191).
+    pub behind_type: HashMap<SymbolId, SymbolId>,
     /// What an imported header left out, by where a program would look for it and its
     /// name, with the reason: a lookup that fails there says why rather than only that the
     /// name does not exist (T-0015). With the help, where there is one: for a standard
@@ -643,6 +651,7 @@ pub fn resolve_from(
         foreign_decl: HashMap::new(),
         reviews: HashMap::new(),
         overloads: HashMap::new(),
+        behind_type: HashMap::new(),
         left_out: HashMap::new(),
         names: HashMap::new(),
         used_deps: HashSet::new(),
@@ -1344,6 +1353,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
                 Some(ns) => r.inner(*ns, &d.name),
                 None => scope.items.get(&d.name).copied(),
             };
+            let earlier = earlier.map(|e| r.behind_type.get(&e).copied().unwrap_or(e));
             if let Some(first) = earlier.filter(|e| r.symbol(*e).kind == SymbolKind::Fn) {
                 r.overloads.entry(first).or_insert_with(|| vec![first]).push(id);
                 r.foreign_path.insert(id, d.cpp.clone());
@@ -1351,23 +1361,43 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
             }
         }
         // Inside a namespace it is reached through it, and only through it; at the
-        // header's own scope it is a name of the module (spec §15.2).
-        match namespaces.get(&d.scope) {
-            Some(ns) => {
-                r.inner.entry((*ns, d.name.clone())).or_insert(id);
-                r.symbols[ns.0 as usize].members.push(MemberSymbol {
-                    name: d.name.clone(),
-                    sort: member_sort(kind),
-                    vis: Vis::Public,
-                    span,
-                    takes_self: false,
-                });
-            }
-            None => {
-                scope.items.entry(d.name.clone()).or_insert(id);
+        // header's own scope it is a name of the module (spec §15.2). A name C gives a type
+        // and a value both is the type's, whichever the header has first.
+        let is_type = d.kind.is_type();
+        let first = match namespaces.get(&d.scope) {
+            Some(ns) => r.inner(*ns, &d.name),
+            None => scope.items.get(&d.name).copied(),
+        };
+        let mut names_it = first.is_none();
+        if let Some(first) = first {
+            let value = r.symbol(first).kind.is_value();
+            if is_type && value {
+                names_it = true;
+                r.behind_type.insert(id, first);
+            } else if !is_type && !value {
+                r.behind_type.entry(first).or_insert(id);
             }
         }
-        r.foreign_cpp.entry((module, d.cpp.clone())).or_insert(id);
+        if names_it {
+            match namespaces.get(&d.scope) {
+                Some(ns) => r.inner.insert((*ns, d.name.clone()), id),
+                None => scope.items.insert(d.name.clone(), id),
+            };
+        }
+        if let Some(ns) = namespaces.get(&d.scope) {
+            r.symbols[ns.0 as usize].members.push(MemberSymbol {
+                name: d.name.clone(),
+                sort: member_sort(kind),
+                vis: Vis::Public,
+                span,
+                takes_self: false,
+            });
+        }
+        // By its C++ path a type is looked for, never what else has the name.
+        let known = *r.foreign_cpp.entry((module, d.cpp.clone())).or_insert(id);
+        if is_type && r.symbol(known).kind.is_value() {
+            r.foreign_cpp.insert((module, d.cpp.clone()), id);
+        }
         r.foreign_path.insert(id, d.cpp.clone());
         // A class a type is nested in is the scope that type is reached through.
         let path: Vec<String> = d.scope.iter().cloned().chain([d.name.clone()]).collect();
@@ -1479,6 +1509,11 @@ fn unify_foreign_types(r: &mut Resolution, ws: &Workspace) {
     r.inner.values_mut().for_each(map);
     r.foreign_cpp.values_mut().for_each(map);
     r.foreign_decl.values_mut().for_each(map);
+    for (from, canonical) in &to {
+        if let Some(value) = r.behind_type.remove(from) {
+            r.behind_type.entry(*canonical).or_insert(value);
+        }
+    }
 }
 
 /// How a namespace's member is described when a path names it wrongly.

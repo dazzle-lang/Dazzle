@@ -191,8 +191,17 @@ impl Header {
     /// namespace too; a method or an enumerator as `Type::name`; a struct's field as
     /// `Type.name`. C still has its own name for each, [`Decl::cpp`]. `false` where the header
     /// has no such name.
+    ///
+    /// C lets a type share its name with a function or a global, `struct stat` and `stat`. As
+    /// in C, the plain name is then the other's and `struct stat` the type's (T-1191).
     pub fn rename(&mut self, from: &str, to: &str) -> bool {
         let mut found = false;
+        let (tag, from) = split_tag(from);
+        let is = |d: &Decl, ty: bool| d.kind.is_type() == ty && d.qualified() == from;
+        let shared =
+            self.decls.iter().any(|d| is(d, true)) && self.decls.iter().any(|d| is(d, false));
+        let types = tag.is_some() || !shared;
+        let others = tag.is_none();
         let (scope, name) = match from.rsplit_once("::") {
             Some((scope, name)) => (scope.split("::").collect::<Vec<_>>(), name),
             None => (Vec::new(), from),
@@ -201,12 +210,13 @@ impl Header {
         for d in &mut self.decls {
             let here = d.qualified();
             // What a namespace or a class of this name holds is reached through it.
-            if d.scope.len() > scope.len()
+            if types
+                && d.scope.len() > scope.len()
                 && d.scope[scope.len()] == name
                 && d.scope[..scope.len()] == scope[..]
             {
                 d.scope[scope.len()] = to.to_owned();
-                found = true;
+                found |= others;
             }
             let of_this = scope.join("::") == here;
             match &mut d.kind {
@@ -218,7 +228,7 @@ impl Header {
                         }
                     }
                     for m in methods.iter_mut() {
-                        if m.is_ctor && here == from {
+                        if m.is_ctor && here == from && types {
                             m.name = to.to_owned();
                         } else if of_this && !m.is_ctor && m.op.is_none() && m.name == name {
                             m.cpp_name.get_or_insert(std::mem::replace(&mut m.name, to.to_owned()));
@@ -228,7 +238,7 @@ impl Header {
                 }
                 // C's enumerators are names of the header's own scope, and constants too.
                 DeclKind::Enum { variants, scoped, .. }
-                    if of_this || !*scoped && d.scope == scope =>
+                    if of_this || others && !*scoped && d.scope == scope =>
                 {
                     for v in variants.iter_mut().filter(|v| v.name == name) {
                         v.name = to.to_owned();
@@ -237,13 +247,18 @@ impl Header {
                 }
                 _ => {}
             }
-            if here == from {
+            let meant = match d.kind.is_type() {
+                true => types && tag.is_none_or(|t| d.kind.tag() == Some(t)),
+                false => others,
+            };
+            if here == from && meant {
                 d.name = to.to_owned();
                 found = true;
             }
         }
         for s in &mut self.skipped {
-            if s.scope.len() > scope.len()
+            if types
+                && s.scope.len() > scope.len()
                 && s.scope[scope.len()] == name
                 && s.scope[..scope.len()] == scope[..]
             {
@@ -411,6 +426,31 @@ pub struct Decl {
     /// the header's author wrote, and rewriting them would lose information.
     pub docs: String,
     pub kind: DeclKind,
+}
+
+/// `struct info` as the word it begins with and the name, `info`; any other name whole.
+pub fn split_tag(name: &str) -> (Option<&str>, &str) {
+    match name.split_once(' ') {
+        Some((tag @ ("struct" | "union" | "enum"), rest)) => (Some(tag), rest.trim()),
+        _ => (None, name),
+    }
+}
+
+impl DeclKind {
+    /// Whether it is a type, which C keeps apart from the names of values.
+    pub fn is_type(&self) -> bool {
+        !matches!(self, Self::Fn { .. } | Self::Static { .. } | Self::Const { .. })
+    }
+
+    /// What C writes before the name of such a type, `struct`.
+    pub fn tag(&self) -> Option<&'static str> {
+        match self {
+            Self::Struct { is_union: true, .. } => Some("union"),
+            Self::Struct { .. } => Some("struct"),
+            Self::Enum { .. } => Some("enum"),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -539,6 +539,8 @@ fn a_binding_renames_what_dazzle_cannot_name() {
                   struct Plain { int x; };\n\
                   struct Odd { int in; int x; };\n\
                   int match(int a);\n\
+                  struct stat { int size; };\n\
+                  int stat(int a, struct stat *out);\n\
                   int takes(impl v);\n\
                   int odd(Odd v);\n\
                   int plain(Plain mut, int defer);\n\
@@ -566,9 +568,13 @@ fn a_binding_renames_what_dazzle_cannot_name() {
     let text = std::fs::read_to_string(binding.join("src/k.dz")).unwrap();
     let manifest = std::fs::read_to_string(binding.join("dazzle.toml")).unwrap();
     assert!(!text.contains("// Not bound"), "{text}");
-    for name in
-        ["impl = \"impl_\"", "\"Odd.in\" = \"in_\"", "match = \"match_\"", "\"n::as\" = \"as_\""]
-    {
+    for name in [
+        "stat = \"stat_\"",
+        "impl = \"impl_\"",
+        "\"Odd.in\" = \"in_\"",
+        "match = \"match_\"",
+        "\"n::as\" = \"as_\"",
+    ] {
         assert!(manifest.contains(name), "{name}: {manifest}");
     }
     assert!(text.contains("pub fn takes(v: impl_) -> i32 {"), "{text}");

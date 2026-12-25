@@ -10,7 +10,7 @@ lib = { cpp = "lib" }
 include_dirs = ["native"]
 sources = ["native/lib.c"]
 import = ["lib.h"]
-rename = { match = "match_", impl = "Impl", defer = "DEFER", "Style.in" = "in_", "Style.mut" = "changes", "Word.view" = "whole", OLD_COUNT = "COUNT", unsafe = "Unsafe", Step = "Stage", handle_s = "Handle" }
+rename = { match = "match_", impl = "Impl", defer = "DEFER", "Style.in" = "in_", "Style.mut" = "changes", "Word.view" = "whole", OLD_COUNT = "COUNT", unsafe = "Unsafe", Step = "Stage", handle_s = "Handle", info = "get_info", "struct late" = "Late", conf = "the_conf", mode = "mode_of" }
 keeps = ["match_"]
 same_thread = ["Style.in_"]
 thread_safe = true

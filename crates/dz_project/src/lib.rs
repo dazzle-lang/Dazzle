@@ -1700,8 +1700,9 @@ fn renamed(header: &Shared, names: &[Rename], file: FileId, diags: &mut Diagnost
         std::cmp::Reverse(r.from.split("::").count() * 2 + usize::from(r.from.contains('.')))
     });
     for r in inner_first {
-        let sides = |d: &str| match r.from.rfind(['.', ':']) {
-            Some(at) => format!("{}{d}", &r.from[..=at]),
+        let from = dz_cppimport::split_tag(&r.from).1;
+        let sides = |d: &str| match from.rfind(['.', ':']) {
+            Some(at) => format!("{}{d}", &from[..=at]),
             None => d.to_owned(),
         };
         // Whether the new name is another's already, asked by trying to rename that.
@@ -1728,8 +1729,9 @@ fn renamed(header: &Shared, names: &[Rename], file: FileId, diags: &mut Diagnost
                 .at(file, r.from_span, "nothing by this name")
                 .with_help(
                     "name a function, a type or a constant as the header does, a struct's field \
-                     with its type, `\"Style.in\"`, and a method or an enumerator as \
-                     `\"Type::name\"` (spec §15.1)",
+                     with its type, `\"Style.in\"`, a method or an enumerator as \
+                     `\"Type::name\"`, and a type that shares its name with a function as \
+                     `\"struct info\"` (spec §15.1)",
                 ),
             );
         }

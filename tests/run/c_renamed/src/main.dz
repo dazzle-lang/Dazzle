@@ -15,7 +15,22 @@ fn after(s: lib::Stage) -> const &str {
     }
 }
 
+/// Each of what C has under one name, by its own.
+fn one_name_for_two() {
+    let mut info = lib::info{}
+    let got = lib::get_info(3, &mut info)
+    println!("{} {}", got, info.size)
+    println!("{} {}", lib::late(4), lib::Late{ by: 2 }.by)
+    let level = unsafe {
+        lib::the_conf.level
+    }
+    println!("{} {}", level, lib::conf{ level: 7 }.level)
+    let on: lib::mode = lib::mode_of(1)
+    println!("{} {}", on as i32, lib::mode::MODE_OFF as i32)
+}
+
 fn main() {
+    one_name_for_two()
     let v = lib::case_impl(7)
     println!("{} {}", v.x, unsafe {
         lib::match_(&v, 6)

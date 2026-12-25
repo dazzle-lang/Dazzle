@@ -333,6 +333,32 @@ impl Body<'_, '_> {
             }
             _ => format!("`{shown}` is named where it is used: it holds no value of its own"),
         };
+        // `stat(…)`, which C has beside `struct stat` (spec §15.2, T-1191).
+        let head = self.path_head(p).map(|(sym, _)| sym);
+        let other = head.and_then(|t| Some((t, *self.cx.res.behind_type.get(&t)?)));
+        let help = match other {
+            Some((ty, other)) => {
+                let (name, other) = (&self.cx.res.symbol(ty).name, self.cx.res.symbol(other));
+                // As a recipe names it, `"q::info"`.
+                let path = self.cx.res.cpp_path(ty).unwrap_or(name).trim_start_matches("::");
+                let key = match path.contains("::") {
+                    true => format!("\"{path}\""),
+                    false => path.to_owned(),
+                };
+                let tag = match self.cx.table.get(ty) {
+                    Some(ItemSig::Struct(s)) if s.is_union => "union",
+                    Some(ItemSig::Enum { .. }) => "enum",
+                    _ => "struct",
+                };
+                format!(
+                    "the header has {} `{name}` too, and the name is the type's: give the other \
+                     one of its own in the recipe, `rename = {{ {key} = \"{name}_\" }}`; the \
+                     type is `\"{tag} {path}\"` there (spec §15.1)",
+                    other.kind.describe_a()
+                )
+            }
+            None => help,
+        };
         self.cx.error_help(
             codes::NOT_CALLABLE,
             span,

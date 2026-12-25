@@ -1160,7 +1160,7 @@ unsafe fn instantiate(
             continue;
         }
         found.insert(name.to_owned());
-        if !w.seen.insert(name.to_owned()) {
+        if !w.seen_types.insert(name.to_owned()) {
             continue;
         }
         // libclang exposes no children for an *implicit* specialization — `Pair<int>` is a
@@ -1297,7 +1297,9 @@ unsafe fn base_offsets(w: &mut Walker, index: CXIndex, main: &CString, args: &[C
                 }
             }
             None => {
-                let Some(d) = w.decls.iter_mut().find(|d| d.cpp == cpp) else { continue };
+                let Some(d) = w.decls.iter_mut().find(|d| d.cpp == cpp && d.kind.is_type()) else {
+                    continue;
+                };
                 let DeclKind::Struct { fields, .. } = &mut d.kind else { continue };
                 let Some(i) = fields.iter().position(|f| f.name == field) else { continue };
                 let f = fields.remove(i);
@@ -1513,7 +1515,10 @@ struct Walker {
     file_index: HashMap<String, u32>,
     decls: Vec<Decl>,
     skipped: Vec<Skipped>,
+    /// The names, qualified, that functions, variables and constants hold.
     seen: HashSet<String>,
+    /// And the types', which C keeps apart: `struct stat` and `stat` are two things (T-1191).
+    seen_types: HashSet<String>,
     /// Each function declaration by clang's USR, which a redeclaration shares and an
     /// overload does not (spec §15.3).
     fn_usrs: HashSet<String>,
@@ -1782,6 +1787,10 @@ impl Walker {
 
     fn claim(&mut self, name: &str) -> bool {
         self.seen.insert(self.qualified(name))
+    }
+
+    fn claim_type(&mut self, name: &str) -> bool {
+        self.seen_types.insert(self.qualified(name))
     }
 
     /// Where a declaration actually is, as C++ spells it — read from the declaration rather

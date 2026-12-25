@@ -341,7 +341,9 @@ not declare is an error.
   source can write, or one a program would rather not. An entry names a function, a type, a
   constant or a global as the header does, by its namespaces, `"n::match"`; a namespace; a
   struct's or union's field with its type, `"Style.in"`; or a method or an enumerator,
-  `"Type::name"`. C keeps its own name for each, so nothing changes there. The new name is
+  `"Type::name"`. Where C has a type and a function or a variable of one name (§15.2), the
+  plain name is the other's, `info = "get_info"`, and the type is named with C's word for it,
+  `"struct info" = "Info"`. C keeps its own name for each, so nothing changes there. The new name is
   what every program and the recipe's other keys use, `keeps = ["match_"]`. A name the header
   does not have is an error, and so is a new one that it has already, or that is a keyword.
   (D-0217)
@@ -415,6 +417,7 @@ the name does not exist, and `dz api` lists it after what was imported.
 | `struct` / `class` | `struct`: see "Structs and classes" below |
 | a `struct` the header only declares | a **handle**, used behind `^T` and `^mut T` and never by value (D-0040): nothing outside the library knows its size, so a local, field or parameter of it is `DZ0704` |
 | `typedef` of a struct or enum | a second name for the same type |
+| a type and a function, a variable or a constant of one name, `struct stat` and `stat` | the name is the type's, whichever the header has first. The recipe's `rename` gives either another (§15.1), and a program that calls the type is told so |
 | `typedef` of a number, `typedef ptrdiff_t GLsizeiptr` | a name for the type it is on the target, `gl::GLsizeiptr`: `isize` here, and `i32` or `i64` for a `long`, so `n as gl::GLsizeiptr` is right on each. The same type and no new one, as C's is, so an `impl` for it is one for the number. Its name answers what the number's does, `gl::GLint::MAX`. Where a `struct`, `union` or `enum` has the same tag, the name is that type's (D-0239) |
 | `typedef` of anything else, a pointer, an array, `void` | no name: what uses it has the type itself, `^mut i32` for `typedef int *IntP`. A program that writes the name is told what it stands for |
 | `wchar_t` | left out, with what takes, returns or holds one: it is 16 bits on Windows and 32 elsewhere, and in C++ a type of its own. A header only C reads has it as the integer it is there |

@@ -27,3 +27,19 @@ handle_s* open_it(int n) {
 }
 int read_it(const handle_s* h) { return h->n; }
 void close_it(handle_s* h) { free(h); }
+
+int info(int size, struct info* out) {
+    out->size = size;
+    return 1;
+}
+
+int late(int by) {
+    struct late l = { by };
+    return l.by + 1;
+}
+
+struct conf conf = { 6 };
+
+enum mode mode(int on) {
+    return on ? MODE_ON : MODE_OFF;
+}

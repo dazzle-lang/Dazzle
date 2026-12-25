@@ -231,9 +231,9 @@ pub fn units(module: &str, header: &Header, elsewhere: impl Fn(usize) -> bool) -
                 let sym = static_symbol(module, header, i);
                 // A class kept on the heap is reached through its box (T-0377).
                 let at = if lib.class(ty).is_some_and(|(_, boxed)| boxed) {
-                    format!("dz_cpp_anchor((void*)&{})", d.cpp)
+                    format!("dz_cpp_anchor((void*)&{VALUE}{})", d.cpp)
                 } else {
-                    format!("(void*)&{}", d.cpp)
+                    format!("(void*)&{VALUE}{}", d.cpp)
                 };
                 let text = format!("extern \"C\" void* {sym}(void) {{ return {at}; }}\n");
                 out.push(Unit { name: format!("s{i}"), symbols: vec![sym], text });
@@ -333,7 +333,52 @@ pub fn units(module: &str, header: &Header, elsewhere: impl Fn(usize) -> bool) -
     if !asserts.is_empty() {
         out.push(Unit { name: "layout".to_owned(), symbols: Vec::new(), text: asserts });
     }
+    let shared = shared_names(header);
+    for unit in &mut out {
+        unit.text = apart(&unit.text, &shared);
+    }
     Units { prelude: lib.prelude(), units: out }
+}
+
+/// Before the name of a function or a variable in a wrapper's text, for [`apart`] alone.
+const VALUE: char = '\u{1}';
+
+/// The types whose name a function or a variable of the same scope has too, each with the word
+/// that says the type is meant, `struct` (T-1191).
+fn shared_names(header: &Header) -> Vec<(&str, &'static str)> {
+    let values: HashSet<&str> =
+        header.decls.iter().filter(|d| !d.kind.is_type()).map(|d| d.cpp.as_str()).collect();
+    let tagged = |d: &Decl| d.kind.tag().filter(|_| values.contains(d.cpp.as_str()));
+    let decls = header.decls.iter();
+    decls.filter_map(|d| Some((d.cpp.as_str(), tagged(d)?))).collect()
+}
+
+/// `text` with each type of `shared` written `struct ::q::info`, since to C++ the name alone is
+/// the function's, and with [`VALUE`]'s marks gone. A member's, `::q::info::get`, is found in the
+/// type as it is.
+fn apart(text: &str, shared: &[(&str, &'static str)]) -> String {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = text.to_owned();
+    for (cpp, tag) in shared {
+        let mut done = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(cpp) {
+            let (before, after) = (&rest[..at], &rest[at + cpp.len()..]);
+            done.push_str(before);
+            let longer = after.starts_with(word)
+                || after.starts_with("::")
+                || before.ends_with(|c: char| word(c) || c == VALUE);
+            if !longer {
+                done.push_str(tag);
+                done.push(' ');
+            }
+            done.push_str(cpp);
+            rest = after;
+        }
+        done.push_str(rest);
+        out = done;
+    }
+    out.replace(VALUE, "")
 }
 
 /// What a named type of the header is, to a wrapper.
@@ -577,7 +622,7 @@ impl<'h> Lib<'h> {
         }
         let args = args.join(", ");
         let call = match (target, method, class) {
-            (Target::Fn(i), ..) => format!("{}({args})", self.header.decls[i].cpp),
+            (Target::Fn(i), ..) => format!("{VALUE}{}({args})", self.header.decls[i].cpp),
             // A `static` member function, called through its class with no object.
             (_, Some(m), Some((t, _))) if !m.is_ctor && m.receiver.is_none() => {
                 format!("{t}::{}({args})", m.cpp_name.as_deref().unwrap_or(&m.name))

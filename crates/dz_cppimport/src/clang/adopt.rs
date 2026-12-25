@@ -90,7 +90,8 @@ impl Walker {
         self.adopt_instances();
 
         for (cpp, loc) in behind_pointer {
-            if cpp.contains('<') || by_value.contains(&cpp) || !self.seen.insert(cpp.clone()) {
+            if cpp.contains('<') || by_value.contains(&cpp) || !self.seen_types.insert(cpp.clone())
+            {
                 continue;
             }
             // The path is already qualified — it came from the type, not from the walk.
@@ -196,7 +197,7 @@ impl Walker {
             }
         }
         for (template, n, loc) in order {
-            if !self.seen.insert(template.clone()) {
+            if !self.seen_types.insert(template.clone()) {
                 continue;
             }
             let (scope, name) = split_path(&template);

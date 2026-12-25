@@ -249,7 +249,8 @@ pub fn bind(args: &[String]) -> ExitCode {
     if !renames.is_empty() {
         let names: Vec<String> = renames.iter().map(|(n, to)| format!("`{n}` as `{to}`")).collect();
         println!(
-            "renamed in its manifest, since each is a word Dazzle keeps (spec §2.7): {}",
+            "renamed in its manifest, since each is a word Dazzle keeps (spec §2.7) or a type's \
+             name too (spec §15.2): {}",
             names.join(", ")
         );
     }
@@ -1634,30 +1635,40 @@ fn writable(path: &str) -> bool {
 /// The names `header` declares that are words Dazzle keeps, each with the one the binding's
 /// recipe gives it by its `rename` (spec §15.1, T-1036), `match` as `match_`: a function, a type
 /// or a constant that would be left out of the binding, and a struct's field, which would leave
-/// the struct out of what it copies.
+/// the struct out of what it copies. And the functions and globals that share a type's name,
+/// `stat` beside `struct stat`, which a binding has one declaration for (T-1191).
 fn unwritable_names(header: &dz_project::cppimport::Header) -> Vec<(String, String)> {
     let mut renames: Vec<(String, String)> = Vec::new();
-    let mut spare = |sides: &str, own: &str| {
-        let from = format!("{sides}{own}");
-        if writable(own) || renames.iter().any(|(f, _)| *f == from) {
+    let mut given: HashSet<String> = HashSet::new();
+    let mut spare = |tag: &str, sides: &str, own: &str, shares: bool| {
+        let from = format!("{tag}{sides}{own}");
+        if writable(own) && !shares || renames.iter().any(|(f, _)| *f == from) {
             return;
         }
         let mut to = format!("{own}_");
-        while header.clone().rename(&format!("{sides}{to}"), "_") {
+        while given.contains(&format!("{sides}{to}"))
+            || header.clone().rename(&format!("{sides}{to}"), "_")
+        {
             to.push('_');
         }
+        given.insert(format!("{sides}{to}"));
         renames.push((from, to));
     };
     for d in &header.decls {
         // Its namespaces and itself, each by the header's own names on the way to it.
         let mut sides = String::new();
-        for own in d.scope.iter().chain([&d.name]) {
-            spare(&sides, own);
+        for own in &d.scope {
+            spare("", &sides, own, false);
             sides += &format!("{own}::");
         }
+        let shares = header.decls.iter().any(|o| {
+            o.name == d.name && o.scope == d.scope && o.kind.is_type() != d.kind.is_type()
+        });
+        let tag = d.kind.tag().filter(|_| shares).map(|t| format!("{t} ")).unwrap_or_default();
+        spare(&tag, &sides, &d.name, shares && !d.kind.is_type());
         if let dz_project::cppimport::DeclKind::Struct { fields, .. } = &d.kind {
             for f in fields {
-                spare(&format!("{}.", d.qualified()), &f.name);
+                spare("", &format!("{}.", d.qualified()), &f.name, false);
             }
         }
     }
