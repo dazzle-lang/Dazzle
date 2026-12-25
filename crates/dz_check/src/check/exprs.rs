@@ -1111,7 +1111,15 @@ impl Body<'_, '_> {
                         let ty = if cond_refused && join(&then.ty, &other.ty).is_none() {
                             Ty::Error
                         } else {
-                            self.join_arms(&then.ty, &other.ty, else_expr.span, "if", wanted)
+                            let end = match &else_expr.kind {
+                                ExprKind::Block(b) => ArmEnd::of(b, else_expr.span),
+                                _ => ArmEnd::Value(else_expr),
+                            };
+                            let arms = [
+                                (then.ty.clone(), ArmEnd::of(&i.then, i.then.span)),
+                                (other.ty.clone(), end),
+                            ];
+                            self.join_arms(&arms, expected, "if", wanted)
                         };
                         self.settle_literal_block(then.id, &ty, "arms");
                         self.settle_literal_arm(other.id, &ty, "arms");

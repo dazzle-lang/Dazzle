@@ -1,0 +1,149 @@
+// The type wanted of an `if` or a `switch` is wanted of each arm (spec §10.1, §10.3, D-0251,
+// T-1213), and each arm converts as a `let` of it would: in a `let`, a `return`, an argument, a
+// field, an assignment and nested.
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+struct Circle {
+    pub r: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+impl Shape for Circle {
+    fn area(&self) -> i32 {
+        return 3 * r * r
+    }
+}
+
+struct Base {
+    pub n: i32
+    pub virtual fn value(&self) -> i32 {
+        return n
+    }
+}
+
+struct Left : Base {
+    pub override fn value(&self) -> i32 {
+        return n + 10
+    }
+}
+
+struct Right : Base {
+    pub override fn value(&self) -> i32 {
+        return n + 20
+    }
+}
+
+view struct Holds {
+    pub shape: &Shape
+}
+
+enum Pick {
+    First
+    Second
+    Third
+}
+
+fn choose(k: bool, s: &Square, c: &Circle) -> &Shape in (s, c) {
+    return if k { s } else { c }
+}
+
+fn last(k: bool, s: &Square, c: &Circle) -> (&Shape)? in (s, c) {
+    if k {
+        return none
+    }
+    return switch s.side {
+        case 1 { s }
+        case 2 { none }
+        default { c }
+    }
+}
+
+fn area(s: &Shape) -> i32 {
+    return s.area()
+}
+
+fn sum(xs: &[]i32) -> i32 {
+    let mut t = 0
+    for &x in xs {
+        t += x
+    }
+    return t
+}
+
+fn double(x: i32) -> i32 {
+    return x * 2
+}
+
+fn main() {
+    let sq = Square{ side: 2 }
+    let ci = Circle{ r: 1 }
+    for k in [true, false] {
+        let c: &Shape = if k { &sq } else { &ci }
+        print!("{} ", c.area())
+        print!("{} ", choose(k, &sq, &ci).area())
+        print!("{} ", area(if k { &sq } else { &ci }))
+        let h = Holds{ shape: if k { &sq } else { &ci } }
+        print!("{} ", h.shape.area())
+        let mut again: (&Shape)? = none
+        again = if k { &sq } else { &ci }
+        print!("{} ", if let a = again { a.area() } else { 0 })
+        let nested: &Shape = if k { if sq.side > 5 { &ci } else { &sq } } else { switch ci.r { case 1 { &ci } default { &sq } } }
+        println!("{}", nested.area())
+    }
+    for p in [Pick::First, Pick::Second, Pick::Third] {
+        let s: (&Shape)? = switch p {
+            case First { &sq }
+            case Second { &ci }
+            case Third { none }
+        }
+        print!("{} ", if let s = s { s.area() } else { -1 })
+    }
+    println!("")
+    if let s = last(false, &sq, &ci) { println!("{}", s.area()) } else { println!("none") }
+
+    // A base, by reference and owned.
+    let l = Left{ n: 1 }
+    let r = Right{ n: 2 }
+    for k in [true, false] {
+        let b: &Base = if k { &l } else { &r }
+        let o: Box<Base> = if k { Box(Left{ n: 3 }) } else { Box(Right{ n: 4 }) }
+        let m: (&Base)? = if k { &r } else { none }
+        print!("{} {} {} ", b.value(), if let &o = o { o.value() } else { 0 }, if let m = m { m.value() } else { 0 })
+    }
+    println!("")
+
+    // A slice of arrays that differ in length, an optional, a function or a closure.
+    let two = [1, 2]
+    let three = [3, 4, 5]
+    let mut list: List<i32> = List()
+    list.push(6)
+    list.push(7)
+    for i in 0..3 {
+        let xs: &[]i32 = if i == 0 { two } else if i == 1 { &three } else { list.as_slice() }
+        let by = 10 + i
+        let f: view fn(i32) -> i32 = if i == 0 { double } else { fn(x) { return x + by } }
+        let n: i64? = if i == 0 { 5 } else if i == 1 { none } else { 7 }
+        print!("{} {} {} ", sum(xs), f(1), n or -1)
+    }
+    println!("")
+
+    // An arm that leaves needs no value, and what an arm owns is moved out of it.
+    let kept = String("kept")
+    let s: String? = if list.len() == 2 { kept } else { return }
+    println!("{}", s or String("gone"))
+    // Arms that agree are what they were: the whole is converted.
+    let same: &Shape = if sq.side == 2 { &sq } else { &Square{ side: 9 } }
+    println!("{}", same.area())
+}

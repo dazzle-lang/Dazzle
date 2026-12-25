@@ -3089,15 +3089,12 @@ error[DZ0402]: this value would move a `String` out of an element, which is not 
      = help: a value is moved only out of something the function owns, since the source is reset to its defaults (spec §6.4): refer to the element with `&`, or `&mut` to change it, write `.clone()` where a copy is wanted, or `take(&mut …)` to move it out and leave its defaults
 
 error[DZ0501]: this `if`'s arms disagree: `i32` and `&str`
-     ┌─ typeerrors/src/errors.dz:2569:12
-     │  
-2569 │       } else {
-     │ ╭────────────^
-2570 │ │         "one"
-2571 │ │     }
-     │ ╰─────^ this arm is `&str`
-     │  
-     = help: every arm of an `if` that gives a value gives the same type; write the type it should be, `let x: T = …`, or convert the arm that differs
+     ┌─ typeerrors/src/errors.dz:2570:9
+     │
+2570 │         "one"
+     │         ^^^^^ this arm is `&str`
+     │
+     = help: every arm of an `if` that gives a value gives the same type, or converts to the one wanted of the whole: write that type, `let x: T = …`, or convert the arm that differs, `… as T` (spec §10.1)
 
 error[DZ0910]: the type of `word` is not known here
      ┌─ typeerrors/src/errors.dz:2578:20

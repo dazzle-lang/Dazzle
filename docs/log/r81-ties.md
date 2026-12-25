@@ -2743,3 +2743,9 @@ A block ends the locals declared in it, and an `if let`'s, a `for`'s, a `case`'s
 the block is walked, so nothing ended it and a view of one lived on. `bound_in` says which block each belongs to, and
 the block's scope starts with them, so a `break` or a `return` ends them too. A `for`'s over a temporary container is
 left out where the binding is a view: it stands for the container, which lives as long as the loop.
+
+## Views out of an `if`'s arms that convert (T-1213, D-0251; 2026-12-24)
+
+An arm that converts to the wanted `&Shape` is a view of what it was, and the `if` of both arms': killing either
+ends it. An array at an arm's end where a slice is wanted was already in `arrays_viewed`, whose rule reads the
+type of the whole, so the slice points into the arm's local, or is refused as a temporary's.

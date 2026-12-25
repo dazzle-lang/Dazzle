@@ -2,6 +2,29 @@
 
 use super::*;
 
+/// Where an arm's value is written: the expression that ends it, or the whole arm.
+#[derive(Clone, Copy)]
+pub(super) enum ArmEnd<'e> {
+    Value(&'e Expr),
+    Whole(Span),
+}
+
+impl<'e> ArmEnd<'e> {
+    pub(super) fn of(b: &'e Block, whole: Span) -> Self {
+        match b.stmts.last().map(|s| &s.kind) {
+            Some(StmtKind::Expr(e)) => ArmEnd::Value(e),
+            _ => ArmEnd::Whole(whole),
+        }
+    }
+
+    fn span(self) -> Span {
+        match self {
+            ArmEnd::Value(e) => e.span,
+            ArmEnd::Whole(s) => s,
+        }
+    }
+}
+
 impl Body<'_, '_> {
     /// `while true { … }` is `loop { … }` that definite return cannot see never ends (spec
     /// §10.2, D-0102): a warning, with `while true` rewritten as `loop` (T-0226). Only where
@@ -733,24 +756,68 @@ impl Body<'_, '_> {
         Some(frame.id)
     }
 
-    /// The type an `if` or `switch` takes from the arms so far, `prev`, and the next, `next`,
-    /// at `span`. Arms that disagree give no value, which is all a statement needs; where a
-    /// value is wanted they are an error here, at the arm that disagrees, rather than a
+    /// The type an `if` or `switch` takes from its `arms`, each with its value's type.
+    ///
+    /// Where a type is wanted of the whole it is wanted of each arm (spec §10.1, D-0251):
+    /// arms that would not agree by themselves, or whose own type is not the one wanted, are
+    /// each converted to it as a `let` of it would convert them, and one that does not is an
+    /// error there. Arms that agree and fit are left as they were, and what holds the value
+    /// converts it.
+    ///
+    /// With nothing wanted, arms that disagree give no value, which is all a statement needs;
+    /// where the value is used they are an error, at the arm that disagrees, rather than a
     /// `void` the binding then refuses (T-0493).
     pub(super) fn join_arms(
         &mut self,
-        prev: &Ty,
-        next: &Ty,
-        span: Span,
+        arms: &[(Ty, ArmEnd<'_>)],
+        expected: Option<&Ty>,
         what: &str,
         wanted: bool,
     ) -> Ty {
-        if let Some(t) = join(prev, next) {
+        let Some(((first, _), rest)) = arms.split_first() else { return Ty::Void };
+        let mut joined = Some(first.clone());
+        for (t, _) in rest {
+            joined = joined.and_then(|j| join(&j, t));
+        }
+        let want = expected.filter(|_| wanted).map(|t| self.subst(t));
+        if let Some(want) = want.filter(|w| !w.mentions_error() && !matches!(w, Ty::Void)) {
+            let fits = |t: &Ty| self.converts(&want, t);
+            let whole = joined.as_ref().is_some_and(fits);
+            if !whole && (joined.is_none() || arms.iter().all(|(t, _)| fits(t))) {
+                for (t, end) in arms.iter().filter(|(t, _)| !matches!(t, Ty::Never)) {
+                    self.expect(&want, t, end.span());
+                    if let ArmEnd::Value(e) = end {
+                        self.reject_temporary_slice(&want, e, t);
+                    }
+                }
+                return want;
+            }
+        }
+        if let Some(t) = joined {
             return t;
         }
         if !wanted {
             return Ty::Void;
         }
+        let mut so_far = first.clone();
+        for (t, end) in rest {
+            so_far = match join(&so_far, t) {
+                Some(j) => j,
+                None => return self.arms_disagree(&so_far, t, end.span(), what),
+            };
+        }
+        so_far
+    }
+
+    /// Whether a `got` given to a `let` of the type `want` becomes one by itself.
+    fn converts(&self, want: &Ty, got: &Ty) -> bool {
+        let got = self.subst(got);
+        assignable(want, &got)
+            || self.base_convertible(want, &got)
+            || self.handle_upcast(want, &got)
+    }
+
+    fn arms_disagree(&mut self, prev: &Ty, next: &Ty, span: Span, what: &str) -> Ty {
         // A tuple with a mistake in it was told of there.
         if prev.mentions_error() || next.mentions_error() {
             return Ty::Error;
@@ -763,8 +830,9 @@ impl Body<'_, '_> {
             format!("this `{what}`'s arms disagree: `{a}` and `{b}`"),
             format!("this arm is `{b}`"),
             format!(
-                "every arm of {article} `{what}` that gives a value gives the same type; write \
-                 the type it should be, `let x: T = …`, or convert the arm that differs"
+                "every arm of {article} `{what}` that gives a value gives the same type, or \
+                 converts to the one wanted of the whole: write that type, `let x: T = …`, or \
+                 convert the arm that differs, `… as T` (spec §10.1)"
             ),
         );
         Ty::Error

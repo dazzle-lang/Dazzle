@@ -1,0 +1,54 @@
+// expect: DZ0413, DZ0413, DZ0413
+// An arm converts to the type wanted (spec §10.1, D-0251, T-1213), and what its value views is
+// followed through the conversion: into what an arm made, into either arm's, and past a move.
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+struct Circle {
+    pub r: i32
+    pub name: String
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+impl Shape for Circle {
+    fn area(&self) -> i32 {
+        return r
+    }
+}
+
+fn main() {
+    let k = 2 > 1
+    let sq = Square{ side: 2 }
+    let c: &Shape = if k {
+        let inside = Circle{ r: 1 }
+        &inside
+    } else {
+        &sq
+    }
+    println!("{}", c.area())
+
+    let ci = Circle{ r: 1 }
+    let either: &Shape = if k { &sq } else { &ci }
+    let gone = ci
+    println!("{} {}", either.area(), gone.r)
+
+    let mut last: (&Shape)? = none
+    {
+        let near = Circle{ r: 5 }
+        last = if k { &near } else { &sq }
+    }
+    if let l = last {
+        println!("{}", l.area())
+    }
+}

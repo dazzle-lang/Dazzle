@@ -1,0 +1,49 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// An arm that does not become the type wanted is an error at that arm (spec §10.1, D-0251,
+// T-1213); with nothing wanted the arms agree, as before.
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+struct Circle {
+    pub r: i32
+}
+
+struct Plain {
+    pub n: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side
+    }
+}
+
+impl Shape for Circle {
+    fn area(&self) -> i32 {
+        return r
+    }
+}
+
+fn main() {
+    let sq = Square{ side: 2 }
+    let ci = Circle{ r: 1 }
+    let pl = Plain{ n: 1 }
+    let k = sq.side == 2
+    let a: &Shape = if k { &sq } else { &pl }
+    let b: &mut Shape = if k { &sq } else { &ci }
+    let c: &Shape = switch pl.n {
+        case 1 { &sq }
+        case 2 { 5 }
+        default { &ci }
+    }
+    let d = if k { &sq } else { &ci }
+    let e: i64 = if k { 1i64 } else { pl.n }
+    let f: &Shape = if k { &sq } else { sq }
+    let g: &str = if k { String("a") } else { "b" }
+}

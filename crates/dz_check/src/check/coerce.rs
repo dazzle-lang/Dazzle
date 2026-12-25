@@ -71,7 +71,7 @@ impl Body<'_, '_> {
     /// a handle to a derived struct is a handle to its base, as `&Button` is a `&UiElement`
     /// (spec §14.5, 18.64). The handles keep what they need to drop the value as the type it
     /// was made as, and codegen gives each handle instance a converting constructor.
-    fn handle_upcast(&self, expected: &Ty, actual: &Ty) -> bool {
+    pub(super) fn handle_upcast(&self, expected: &Ty, actual: &Ty) -> bool {
         let (Ty::Named { sym: want, args: wa }, Ty::Named { sym: have, args: ha }) =
             (expected, actual)
         else {

@@ -60,7 +60,7 @@ impl Body<'_, '_> {
             tagged.members.iter().map(TaggedMember::name).chain([OTHER_CASE]).collect();
 
         let mut covered: Vec<String> = Vec::new();
-        let mut result: Option<Ty> = None;
+        let mut ends = Vec::new();
         let mut arms: Vec<hir::Arm> = Vec::new();
         let mut default: Option<BlockId> = None;
         for arm in &s.arms {
@@ -163,10 +163,7 @@ impl Body<'_, '_> {
             if let Some(b) = bound {
                 self.hir.prepend_stmt(body.id, b);
             }
-            result = Some(match result {
-                Some(prev) => self.join_arms(&prev, &body.ty, arm.body.span, "switch", wanted),
-                None => body.ty.clone(),
-            });
+            ends.push((body.ty.clone(), ArmEnd::of(&arm.body, arm.body.span)));
             // An arm for the rest is what the C `switch` does where no value matches, so the
             // values another member of it has need no label.
             if other && default.is_none() {
@@ -194,10 +191,7 @@ impl Body<'_, '_> {
                     format!("`case {OTHER_CASE}` is for the values no member has; keep one of them (spec §15.2)"),
                 );
             }
-            result = Some(match result {
-                Some(prev) => self.join_arms(&prev, &c.ty, d.body.span, "switch", wanted),
-                None => c.ty,
-            });
+            ends.push((c.ty, ArmEnd::of(&d.body, d.body.span)));
             // `other` has the values no member has, and `default` the members with no arm: one
             // C label each, so theirs are spelt.
             match default.replace(c.id) {
@@ -235,8 +229,8 @@ impl Body<'_, '_> {
                     "add the missing arms, or a `default` arm; `case {OTHER_CASE}(t)` is for a tag no \
                      member has, which C may add (spec §15.2)"
                 ));
-                let gives_value =
-                    wanted && !matches!(result, None | Some(Ty::Void | Ty::Never | Ty::Error));
+                let gives_value = wanted
+                    && ends.iter().any(|(t, _)| !matches!(t, Ty::Void | Ty::Never | Ty::Error));
                 let fix = self.cx.insert_inside_braces(s.span, &written);
                 if let Some(edit) = fix.filter(|_| !gives_value) {
                     d = d.with_fix("add the missing arms", vec![edit]);
@@ -244,7 +238,7 @@ impl Body<'_, '_> {
                 self.cx.diags.push(d);
             }
         }
-        let ty = result.unwrap_or(Ty::Void);
+        let ty = self.join_arms(&ends, expected, "switch", wanted);
         for body in arms.iter().map(|a| a.body).chain(default) {
             self.settle_literal_block(body, &ty, "arms");
         }

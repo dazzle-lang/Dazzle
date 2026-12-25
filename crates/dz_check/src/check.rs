@@ -65,7 +65,7 @@ use self::generics::{pointee, spread, unify, value_params};
 use self::literals::{default_literal, report_literals_past_type};
 use self::or_clause::fallible_result;
 use self::places::{read_only_view, unnamed_in_c};
-use self::stmts::needs_context;
+use self::stmts::{needs_context, ArmEnd};
 
 #[derive(Clone)]
 struct Local {

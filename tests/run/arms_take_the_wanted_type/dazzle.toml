@@ -1,0 +1,9 @@
+[module]
+name    = "arms_take_the_wanted_type"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

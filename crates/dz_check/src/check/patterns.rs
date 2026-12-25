@@ -120,7 +120,7 @@ impl Body<'_, '_> {
         let mut aliased: Vec<(String, String)> = Vec::new();
         // Constant labels already seen, by value, for DZ0548.
         let mut seen: Vec<String> = Vec::new();
-        let mut result: Option<Ty> = None;
+        let mut ends = Vec::new();
         let mut hir_arms: Vec<hir::Arm> = Vec::new();
 
         for arm in &s.arms {
@@ -274,10 +274,7 @@ impl Body<'_, '_> {
                 self.cover_aliases(owner, &variants, &indices, &covered, &mut aliased);
             }
             let body = self.block_valued(&arm.body, expected, wanted);
-            result = Some(match result {
-                Some(prev) => self.join_arms(&prev, &body.ty, arm.body.span, "switch", wanted),
-                None => body.ty.clone(),
-            });
+            ends.push((body.ty.clone(), ArmEnd::of(&arm.body, arm.body.span)));
             hir_arms.push(hir::Arm {
                 span: arm.span,
                 variants: indices,
@@ -293,10 +290,7 @@ impl Body<'_, '_> {
             self.no_second_default(s, d);
             let c = self.block_valued(&d.body, expected, wanted);
             default = Some(c.id);
-            result = Some(match result {
-                Some(prev) => self.join_arms(&prev, &c.ty, d.body.span, "switch", wanted),
-                None => c.ty,
-            });
+            ends.push((c.ty, ArmEnd::of(&d.body, d.body.span)));
         } else if !variants.is_empty() {
             let uncovered: Vec<&_> = variants
                 .iter()
@@ -337,8 +331,8 @@ impl Body<'_, '_> {
                 .with_help("add the missing arms, or a `default` arm (spec §10.3)");
                 // An arm with nothing in it gives a value none, which would only be the next
                 // error: where the value is used, the arms are the reader's to write.
-                let gives_value =
-                    wanted && !matches!(result, None | Some(Ty::Void | Ty::Never | Ty::Error));
+                let gives_value = wanted
+                    && ends.iter().any(|(t, _)| !matches!(t, Ty::Void | Ty::Never | Ty::Error));
                 if let Some(edit) = fix.filter(|_| !gives_value) {
                     let what = if arms.len() == 1 { "arm" } else { "arms" };
                     d = d.with_fix(format!("add the missing {what}"), vec![edit]);
@@ -347,7 +341,7 @@ impl Body<'_, '_> {
             }
         }
 
-        let mut ty = result.unwrap_or(Ty::Void);
+        let mut ty = self.join_arms(&ends, expected, "switch", wanted);
         // With no `default`, a constant no label names runs nothing (spec §10.3), so a jump in
         // every arm does not make the `switch` one that never ends: as an `if` with no `else`
         // (T-0786). Two `bool` labels leave no other value.

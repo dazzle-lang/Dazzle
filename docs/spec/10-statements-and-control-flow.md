@@ -28,7 +28,13 @@ if x > 0 {
   `Box`), for the first block only (§9.4, §14.5).
 
 **An `if` with an `else` is a value** where one is wanted: `let s = if k { a } else { b }`.
-Each block's last expression is its arm's value, and the arms must agree on one type.
+Each block's last expression is its arm's value.
+
+**Where a type is wanted of the whole, it is wanted of each arm**, which converts to it as a `let` of that type
+converts its value: `let c: &Shape = if k { &square } else { &circle }`, and so in a `return`, an argument, a field, an
+assignment and an arm of another. An arm that does not is `DZ0501` there. (D-0251)
+
+**Where none is, the arms must agree on one type**:
 
 - An arm that is an untyped literal takes the type of the others, and must fit it as a
   literal written with that type must: `if k { x } else { 300 }` with `x: u8` is `DZ0502`.
@@ -117,7 +123,8 @@ switch state {
   reference, and `case Falling(&mut f)` a writable one. `&mut` needs the value switched on to
   be writable: a `let mut`, a `&mut` or a `^mut`. A payload that cannot be copied is bound
   with `&` or `&mut`. (D-0043)
-- **`switch` is also an expression** when every arm yields the same type.
+- **`switch` is also an expression**, when its arms agree on a type or each converts to the one wanted, as
+  an `if`'s do (§10.1).
 - **Naming the same variant or value in two labels is an error** (`DZ0548`): the later one
   could never match. Labels are compared by the value they have in the subject's type, so for a
   `u8` `case 200u8 + 100u8` is `case 44`.
