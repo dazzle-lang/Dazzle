@@ -347,6 +347,10 @@ pub const MOVE_OUT_OF_DROP: &str = "DZ0440";
 /// thread: it reaches this thread's copy, which this thread goes on writing by name (spec
 /// §22.3, D-0187).
 pub const THREAD_LOCAL_LENT: &str = "DZ0441";
+/// A default that kills what a static owns: a field's, a payload's or a parameter's, or a
+/// constructor that can be called with no arguments, which is its type's default. A default
+/// runs where no signature says so (spec §6.7, D-0270).
+pub const DEFAULT_KILLS_STATIC: &str = "DZ0442";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 

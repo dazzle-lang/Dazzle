@@ -714,6 +714,26 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
   What it builds is not yet anyone's, so it names only what its parameters reach.
+- **A default kills no static** (`DZ0442`): a field's, a payload's or a parameter's, nor does a
+  constructor that can be called with no arguments, which is its type's default (§6.2). A default
+  runs where a value is made or an argument is left out, by `let x: T` in a generic function and
+  by `resize` too, and no signature says so, so a caller could not be told that its references
+  into the static end there. A `drop` is held to the same (`DZ0415`). Do it in a function, or in
+  a constructor that takes an argument, whose clause its callers see. (D-0270)
+
+  ```dz error=DZ0442
+  #[thread_local]
+  static NAMES: List<String> = List<String>()
+
+  fn next_id() -> i32 kills NAMES@items, NAMES[*] {
+      NAMES.clear()
+      return 1
+  }
+
+  struct Unit {
+      pub id: i32 = next_id()          // error[DZ0442]: a default kills `NAMES@items`
+  }
+  ```
 - **Where there is no body to hold it to, the clause is a promise only**: on a trait method
   with no default, an `extern fn`, or a function type. An implementation's own clause is held
   to its body, as anywhere, and may name no more than the trait's. So may its result's `in`,

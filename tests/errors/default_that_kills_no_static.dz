@@ -1,0 +1,47 @@
+// expect: (none)
+//
+// What a default may do still: read a static, write one that owns nothing, kill what it made
+// itself; and a constructor that takes an argument says what it kills (spec §6.7, D-0270, T-1222).
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+#[thread_local]
+pub static LAST: i32 = 0
+
+fn next_id() -> i32 {
+    LAST += 1
+    return LAST
+}
+
+fn counted() -> i32 {
+    let mut l = List<i32>()
+    l.push(1)
+    l.clear()
+    return NAMES.len() as i32 + l.len() as i32
+}
+
+struct Unit {
+    pub id: i32 = next_id()
+    pub n:  i32 = counted()
+}
+
+struct Named {
+    pub at: usize
+
+    pub Named(name: String) kills NAMES {
+        NAMES.push(name.clone())
+        at = NAMES.len() - 1
+    }
+}
+
+fn show(id: i32 = next_id()) {
+    println!("{}", id)
+}
+
+fn main() {
+    let n = Named(String("a name too long to be kept in place"))
+    let first = NAMES[n.at].as_str()
+    let u: Unit
+    show()
+    println!("{} {} {}", first, u.id, u.n)
+}

@@ -206,7 +206,8 @@ rect(y: 2, x: 1, color: RED)          // any order
   these is an error (`DZ0558`): a positional argument after a named one, a name the function
   does not have, and a parameter passed twice, by position and by name or by name twice.
 - **One with a default may be left out**, whichever others are given; its default is
-  evaluated at the call, as any default is. One with no default must be passed, by position
+  evaluated at the call, as any default is, and may kill no static (`DZ0442`, §6.7). One with no
+  default must be passed, by position
   or by name (`DZ0504`). A declaration's defaults are still trailing (`DZ0921`).
 - **Arguments run in the order they are written**, as a struct literal's fields do, and are
   passed in the order of the parameters; a default left out runs after every argument given.

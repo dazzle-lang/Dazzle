@@ -6,6 +6,15 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A default kills no static (T-1222, D-0270; 2026-12-25)
+
+The ties check takes what a call kills from its signature, and nothing calls a default: `let x: T` in a
+generic body, `resize`, a literal and a call that leaves an argument out each run one. So `= next_id()` that
+cleared a thread's list freed what the caller was reading. Following a default's kills to each place its
+value is made cannot be done for a generic, whose `T` it does not know, so a default is refused one instead,
+`DZ0442`, as a `drop` is. The constructor `let x: T` runs, one that needs no argument, was the same hole with
+a clause on it that no caller read.
+
 ## Every place a body starts from is walked (T-1221; 2026-12-25)
 
 A constructor's `: Base(l)` and a parameter's default are expressions of the function's body that its

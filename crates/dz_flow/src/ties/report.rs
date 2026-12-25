@@ -687,6 +687,9 @@ pub fn report(
             }
         }
     }
+    if runs_as_default(body, table) && report_default_kills(body, table, res, a, diags) {
+        return;
+    }
     if a.mismatches.is_empty() {
         return;
     }
@@ -973,6 +976,67 @@ pub fn report(
         }
         diags.push(fix(d.with_help(help)));
     }
+}
+
+/// Whether `body` is run where a value is made at its default, by nothing that names it: a
+/// field's or a payload's default, a parameter's, or the constructor `let x: T` calls, one that
+/// needs no argument (spec §6.2).
+fn runs_as_default(body: &Body, table: &TypeTable) -> bool {
+    match &body.owner {
+        BodyOwner::Ctor { owner, index } => (table.struct_sig(*owner))
+            .and_then(|s| s.ctors.get(*index as usize))
+            .is_some_and(|c| c.required() == 0),
+        owner => dz_check::lift::is_value(owner),
+    }
+}
+
+/// A default that kills a static (D-0270). `let x: T`, `resize` and a call that leaves an
+/// argument out run it where no signature says so, a generic's body among them, so nothing
+/// could end the caller's views into the static; a `drop` is refused for the same reason. Says
+/// whether it reported one.
+fn report_default_kills(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    a: &BodyAnalysis,
+    diags: &mut Diagnostics,
+) -> bool {
+    let of_static = |p: &Place| super::static_of(p.local).is_some();
+    let Some(killed) = a.actual.iter().chain(&a.declared).find(|p| of_static(p)) else {
+        return false;
+    };
+    let signature = body_signature(body, table, res);
+    let sig = signature.as_ref().map(|s| &s.sig);
+    // Where it happens, or the clause that lets it, of a body that does not.
+    let at = (a.kills.iter().find(|k| killed.covers(&k.place)).map(|k| k.span))
+        .or_else(|| {
+            let clauses = sig.map_or(&[][..], |s| &s.kills);
+            let root = |p: &&dz_ast::TiePath| {
+                p.root.name != "self"
+                    && !sig.is_some_and(|s| s.params.iter().any(|q| q.name == p.root.name))
+            };
+            clauses.iter().find(root).map(|p| p.span)
+        })
+        .unwrap_or(body.span);
+    let shown = canonical_place(table, res, &super::local_ty(body, table, killed.local), killed);
+    let shown = render(table, res, body, &shown);
+    let what = match &signature {
+        Some(s) if matches!(body.owner, BodyOwner::Ctor { .. }) => {
+            format!("this constructor makes a `{}` at its default, and", s.name)
+        }
+        _ => "a default".to_owned(),
+    };
+    diags.push(
+        Diagnostic::error(codes::DEFAULT_KILLS_STATIC, format!("{what} kills `{shown}`"))
+            .at(body.file, at, format!("kills `{shown}`, a static's"))
+            .with_help(
+                "a default runs wherever a value is made or an argument is left out, inside a \
+                 generic function too, and no signature says so: a caller could go on reading \
+                 what it freed. Do it in a function, or in a constructor that takes an argument, \
+                 whose `kills` clause its callers see (spec §6.7)",
+            ),
+    );
+    true
 }
 
 /// The trait method `body` implements, `Trait::method`, where its clause does not let the

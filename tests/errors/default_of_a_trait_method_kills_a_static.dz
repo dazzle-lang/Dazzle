@@ -1,0 +1,37 @@
+// expect: DZ0442
+//
+// A trait method's parameter has a default its callers run, and it has no body (spec §6.7, D-0270,
+// T-1222).
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+fn next_id() -> i32 kills NAMES {
+    NAMES.clear()
+    NAMES.shrink_to_fit()
+    return 1
+}
+
+trait Tell {
+    fn tell(&self, id: i32 = next_id()) -> i32
+}
+
+struct Unit {
+    pub id: i32
+}
+
+impl Tell for Unit {
+    fn tell(&self, id: i32) -> i32 {
+        return self.id + id
+    }
+}
+
+fn told<T: Tell>(x: &T) -> i32 {
+    return x.tell()
+}
+
+fn main() {
+    NAMES.push(String("a name too long to be kept in place"))
+    let first = NAMES[0].as_str()
+    let n = told(&Unit{ id: 1 })
+    println!("{} {}", first, n)
+}

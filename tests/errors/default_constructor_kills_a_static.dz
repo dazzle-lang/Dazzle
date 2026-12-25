@@ -1,0 +1,44 @@
+// expect: DZ0442, DZ0442, DZ0442
+//
+// A constructor that can be called with no arguments is what `let x: T` runs, in a generic body
+// and in `resize` too, so it kills no static, whether its parameters have defaults, its base does
+// it, or nothing in its body does what the clause allows (spec §6.2, §6.7, D-0270, T-1222).
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+fn next_id() -> i32 kills NAMES {
+    NAMES.clear()
+    NAMES.shrink_to_fit()
+    return 1
+}
+
+struct Unit {
+    pub id: i32
+
+    pub Unit(n: i32 = 1) kills NAMES {
+        id = next_id() + n
+    }
+}
+
+struct Derived : Unit {
+    pub Derived() : Unit(2) kills NAMES {}
+}
+
+struct Allowed {
+    pub id: i32
+
+    pub Allowed() kills NAMES {
+        id = 1
+    }
+}
+
+fn main() {
+    NAMES.push(String("a name too long to be kept in place"))
+    let first = NAMES[0].as_str()
+    let mut l = List<Unit>()
+    l.resize(3)
+    let mut d = List<Derived>()
+    d.resize(3)
+    let a: [2]Allowed
+    println!("{} {} {} {}", first, l.len(), d.len(), a[0].id)
+}

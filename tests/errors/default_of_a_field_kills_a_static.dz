@@ -1,0 +1,39 @@
+// expect: DZ0442, DZ0442, DZ0442
+//
+// A field's, a payload's or a parameter's default runs where no signature says so, so it kills no
+// static: `first` was freed and then read (spec §6.7, D-0270, T-1222).
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+fn next_id() -> i32 kills NAMES {
+    NAMES.clear()
+    NAMES.shrink_to_fit()
+    return 1
+}
+
+struct Unit {
+    pub id: i32 = next_id()
+}
+
+union Shape {
+    Dot { id: i32 = next_id() }
+    Line { from: i32, to: i32 }
+}
+
+fn show(name: &str, id: i32 = next_id()) {
+    println!("{} {}", name, id)
+}
+
+fn made<T>() -> T {
+    let x: T
+    return x
+}
+
+fn main() {
+    NAMES.push(String("a name too long to be kept in place"))
+    let first = NAMES[0].as_str()
+    let u = made<Unit>()
+    let _s: Shape
+    show(first)
+    println!("{} {}", first, u.id)
+}

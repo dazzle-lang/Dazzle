@@ -1398,3 +1398,51 @@ fn main() {
     }
 }
 ```
+
+## DZ0442
+
+A default is run by nothing that names it: `let x: T` in a generic function, a literal that
+leaves a field out, `resize` on a list and a call that leaves an argument out all run one,
+and no signature between them and the reader says so. If one freed what a static holds, a
+reference into that static would go on being read. So a field's, a payload's and a
+parameter's default kill no static, and nor does a constructor that can be called with no
+arguments, which is what `let x: T` runs (spec §6.7, D-0270). Call the function where the
+value is built: its `kills` clause is seen there.
+
+```dz
+#[thread_local]
+static LOG: List<String> = List<String>()
+
+fn next_id() -> i32 kills LOG {
+    LOG.clear()
+    return 1
+}
+
+struct Unit {
+    pub id: i32 = next_id()
+}
+
+fn main() {
+    let u = Unit{}
+    println!("{}", u.id)
+}
+```
+
+```dz
+#[thread_local]
+static LOG: List<String> = List<String>()
+
+fn next_id() -> i32 kills LOG {
+    LOG.clear()
+    return 1
+}
+
+struct Unit {
+    pub id: i32
+}
+
+fn main() {
+    let u = Unit{ id: next_id() }
+    println!("{}", u.id)
+}
+```
