@@ -6,6 +6,11 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A constructor's clause is checked where a method's is (T-1226; 2026-12-25)
+
+The checker built a constructor's signature anew for its body and left the clause out, so what was wrong with one was found by the
+ties check, which could say only that it cannot follow it.
+
 ## A base's defaults are its constructor's to run (T-1225; 2026-12-25)
 
 A constructor began at every field's default, the base's with them, and `: Base(…)` built those again over the

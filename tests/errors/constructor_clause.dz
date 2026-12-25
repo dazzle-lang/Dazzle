@@ -1,0 +1,37 @@
+// expect: DZ0563, DZ0562, DZ0564
+//
+// A constructor's `kills` clause is held to what a method's is: a static its callers cannot see, a
+// name that is nothing's, a parameter it cannot change (spec §6.7, T-1226). It was told that the
+// ownership check could not follow its paths.
+#[thread_local]
+static LOG: List<i32> = List<i32>()
+
+struct Entry {
+    pub n: i32
+
+    pub Entry(k: i32) kills LOG {
+        LOG.push(k)
+        n = k
+    }
+}
+
+struct Wrong {
+    pub n: i32
+
+    pub Wrong(xs: &mut List<i32>) kills ys {
+        n = xs.len() as i32
+    }
+}
+
+struct Read {
+    pub n: i32
+
+    pub Read(xs: &List<i32>) kills xs {
+        n = xs.len() as i32
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    println!("{} {} {}", Entry(3).n, Wrong(&mut xs).n, Read(&xs).n)
+}

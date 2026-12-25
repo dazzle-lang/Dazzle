@@ -415,8 +415,15 @@ fn check_member(
                 // A constructor runs on the object, so `self` is mutable.
                 let (params, variadic) = cx.param_sigs(&f.params);
                 let marked = m.attrs.iter().find(|a| a.name.name == "main_thread");
+                // Its clause as it was collected, held to what any other's is (spec §6.7): it was
+                // left out here, so one that named nothing was found by the ownership check, which
+                // could not say why (T-1226).
+                let said = cx.table.struct_sig(sym).and_then(|s| s.ctors.get(*ctors)).cloned();
+                let (tie_keys, statics, kills, kills_span) = said
+                    .map(|s| (s.tie_keys, s.statics, s.kills, s.kills_span))
+                    .unwrap_or_default();
                 let sig = FnSig {
-                    tie_keys: Vec::new(),
+                    tie_keys,
                     ret_cast: false,
                     dispatch: Dispatch::Static,
                     variadic,
@@ -429,15 +436,14 @@ fn check_member(
                     foreign_unsafe: None,
                     text_unsafe: None,
                     owns_result: false,
-                    statics: Vec::new(),
+                    statics,
                     vis: m.vis,
                     span: f.name.span,
                     generics: Vec::new(),
                     has_body: f.body.is_some(),
-                    // A constructor returns nothing and kills nothing (spec §6.7).
                     ret_ties: Vec::new(),
-                    kills: Vec::new(),
-                    kills_span: None,
+                    kills,
+                    kills_span,
                     kills_unknown: false,
                     main_thread: marked.is_some(),
                     main_thread_span: marked.map(|a| a.span),
