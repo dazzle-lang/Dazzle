@@ -1,0 +1,12 @@
+AB
+CD
+CD
+none
+take lamp
+lamp
+lamp
+nothing
+lamp
+2
+4
+false

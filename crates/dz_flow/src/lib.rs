@@ -286,7 +286,7 @@ fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut 
     }
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
-    let walked = ties::with_held(body, hir, table, map);
+    let walked = ties::with_held(body, hir, table, res, map);
     let mut analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
     analysis.in_default = in_default;
     ties::report(hir, &walked, table, res, map, &analysis, diags);

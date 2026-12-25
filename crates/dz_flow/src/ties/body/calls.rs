@@ -467,8 +467,14 @@ impl Analysis<'_> {
         values: &mut [Value],
     ) {
         for i in sliced_args(self.body, callee, args, expression, self.table, self.res) {
-            if let Some(value) = values.get_mut(i).filter(|v| v.views.is_empty()) {
-                value.views = value.places.clone();
+            // One made here holds what its elements view, `[s.as_str()]`, and is itself viewed.
+            let made = self.body.made.iter().any(|(e, _)| *e == args[i]);
+            if let Some(value) = values.get_mut(i).filter(|v| made || v.views.is_empty()) {
+                for at in value.places.clone() {
+                    if !value.views.contains(&at) {
+                        value.views.push(at);
+                    }
+                }
             }
         }
     }

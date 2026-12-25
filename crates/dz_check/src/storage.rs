@@ -6,9 +6,11 @@
 //! the other's kind would be read after its storage was gone, so both ask here.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
-use dz_hir::ty::Ty;
+use dz_hir::ty::{IntTy, Ty};
 use dz_hir::{AssignOp, BlockId, Body, BodyOwner, ExprId, ExprKind, Hir, OrClause, StmtKind};
+use dz_span::Span;
 
 use dz_resolve::SymbolId;
 
@@ -203,6 +205,36 @@ pub fn temporary_root(hir: &Hir, table: &TypeTable, body: &Body, place: ExprId) 
     }
 }
 
+/// Whether every value `e` may be is a place that was there before `within`, the whole
+/// expression it is part of: an `if` or a `switch` that only says which array is meant. A slice
+/// of one is of the array it chooses (T-0769), and of a copy, a temporary, otherwise (T-1205).
+pub fn hands_on_places(hir: &Hir, table: &TypeTable, body: &Body, e: ExprId, within: Span) -> bool {
+    let on = |e: ExprId| hands_on_places(hir, table, body, e, within);
+    let tail = |b: BlockId| match body.block(b).stmts.last().map(|s| &body.stmt(*s).kind) {
+        Some(StmtKind::Expr(e)) => on(*e),
+        _ => false,
+    };
+    match &body.expr(e).kind {
+        ExprKind::Block(b) => tail(*b),
+        ExprKind::If { then, else_branch: Some(other), .. } => tail(*then) && tail(*other),
+        ExprKind::Switch { arms, default, .. } => {
+            arms.iter().map(|a| a.body).chain(*default).all(tail)
+        }
+        ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } => on(*base),
+        ExprKind::Index { base, .. } if matches!(body.ty(*base), Ty::Array { .. }) => on(*base),
+        ExprKind::Local(l) => {
+            let at = body.local(*l).span;
+            at.start < within.start || at.start >= within.end
+        }
+        // One computed where it is named is held as a temporary (`dz_flow`'s `held`).
+        ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
+            temporary_root(hir, table, body, e).is_none()
+        }
+        ExprKind::Static(_) | ExprKind::Deref(_) => true,
+        _ => false,
+    }
+}
+
 /// The arrays `body` gives where a slice is wanted, with no `&` written (T-0769).
 ///
 /// `r = xs`, for an array `xs` and a slice `r`, makes `r` a view of `xs` (spec §5.3), and the
@@ -246,6 +278,11 @@ pub fn arrays_viewed(body: &Body, table: &TypeTable) -> HashSet<ExprId> {
     for e in &body.exprs {
         match &e.kind {
             ExprKind::Return(Some(value)) => wanted(*value, &body.ret),
+            // The one builtin that takes a slice and keeps it, in the text it gives back.
+            ExprKind::Builtin { name, args } if name == "str_from_utf8" => {
+                let bytes = Ty::Slice { mutable: false, elem: Rc::new(Ty::Int(IntTy::U8)) };
+                args.iter().for_each(|a| wanted(*a, &bytes));
+            }
             ExprKind::ArrayLit(parts) => {
                 if let Ty::Array { elem, .. } = &e.ty {
                     parts.iter().for_each(|p| wanted(*p, elem));

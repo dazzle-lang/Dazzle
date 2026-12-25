@@ -2727,3 +2727,12 @@ it, so a function checked again takes them with it when it is popped.
 A tuple's slice part had the array's type in the typed tree, so `(1, &[2, 3])` as an
 `(i32, &[]i32)` did not compile in C anywhere, constant or not. The literal has the wanted type
 now.
+
+## Views of an array given to a call, and views that may be absent (T-1205; 2026-12-24)
+
+`str::from_utf8` is a built-in, so the pass that finds arrays taken as slices, which reads signatures, missed its
+argument: the text viewed nothing. Kept in a `let` that was `DZ0436`; returned, it compiled and dangled.
+`arrays_viewed` names it now. An array made in the call had no place in the walk at all, whoever was called, so
+nothing ended a view of one: `used_where_made` gives it a local, as it does a method's receiver. A `(&str)?` field of
+a view struct is followed as a `&str` one is: every view in a view struct is into what the struct views, and `none`
+is into nothing.

@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r439 | 2026-12-24 | **A view into an array made in a call is ended with it** (§6.7, T-1205): `p = first(make())`, where `make()` gives an array and `first` a view of its slice, is `DZ0413` once `p` is read past that block, and so is `return first(make())`. Each compiled, and read a dead frame: bind the array to a `let` first. **`str::from_utf8` of an array is followed**, and so is a `(&str)?` field of a `view struct`: both were `DZ0436` |
 | r438 | 2026-12-24 | **`P::size`, `P::name` and `P::align` are the type's, whatever its fields are called** (§5.5, T-1204). A field of that name made the query an error |
 | r437 | 2026-12-24 | **`Base::method(self)` calls the version `Base` has, its own or one it inherits** (§7.3, T-1203). It was `DZ0305` where a base of `Base` declares the method. A generic base's reads with the type's arguments: `Slot::get(self)` in a `Number : Slot<i64>` is an `i64` |
 | r436 | 2026-12-24 | **A trait held by value is refused where it is written** (§7.6, §14.5, T-1202). `Box<Shape>`, `Rc<Shape>` and `Weak<Shape>` of a trait are `DZ0801`, not built yet; `List<Shape>`, `[2]Shape`, `Shape?`, and a field or a parameter of type `Shape`, are `DZ0545`. Each passed `dz check` and gave C that did not compile, so no program that built changes. Lend a trait, `&Shape`, or own a `union` or a base with `virtual` methods |

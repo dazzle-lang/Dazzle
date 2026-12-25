@@ -14,12 +14,14 @@
 
 use std::borrow::Cow;
 
-use dz_check::storage::temporary_root;
+use dz_check::storage::{hands_on_places, temporary_root};
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, StmtKind};
+use dz_resolve::Resolution;
 use dz_span::SourceMap;
 
+use super::body::sliced_args;
 use crate::drop_points::takes_iterator;
 
 /// `body`, with a local for each temporary it takes a view of. Borrowed where there is none,
@@ -28,6 +30,7 @@ pub fn with_held<'a>(
     body: &'a Body,
     hir: &Hir,
     table: &TypeTable,
+    res: &Resolution,
     map: &SourceMap,
 ) -> Cow<'a, Body> {
     let root = |e: ExprId| temporary_root(hir, table, body, e);
@@ -56,7 +59,7 @@ pub fn with_held<'a>(
             held.push((id, value));
         }
     }
-    let made = used_where_made(body, table, &held);
+    let made = used_where_made(body, hir, table, res, &held);
     if held.is_empty() && made.is_empty() {
         return Cow::Borrowed(body);
     }
@@ -85,11 +88,17 @@ pub fn with_held<'a>(
     Cow::Owned(body)
 }
 
-/// The values `body` calls a method on, takes a part of, or binds a part of by reference,
-/// `if let &x = make()`, where it makes them: each is a temporary, which what is `in` it dies
+/// The values `body` calls a method on, takes a part of, binds a part of by reference,
+/// `if let &x = make()`, or gives a call as a slice, where it makes them: each is a temporary, which what is `in` it dies
 /// with. Not one already `held` to the end of its block,
 /// nor a view, which is no place of its own.
-fn used_where_made(body: &Body, table: &TypeTable, held: &[(ExprId, ExprId)]) -> Vec<ExprId> {
+fn used_where_made(
+    body: &Body,
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    held: &[(ExprId, ExprId)],
+) -> Vec<ExprId> {
     let mut out: Vec<ExprId> = Vec::new();
     let refers = |l: LocalId| matches!(body.local(l).ty, Ty::Ref { .. });
     // An array a `for` walks is its own iterator.
@@ -130,7 +139,21 @@ fn used_where_made(body: &Body, table: &TypeTable, held: &[(ExprId, ExprId)]) ->
         };
         Some(used)
     });
-    for used in used.chain(walked) {
+    // An array made where a call wants a slice, `pick([1, 2])`: what the call gives back may be
+    // into it (T-1205).
+    let sliced = body.exprs.iter().enumerate().flat_map(|(i, e)| match &e.kind {
+        ExprKind::Call { callee, args, .. } => {
+            sliced_args(body, callee, args, ExprId(i as u32), table, res)
+                .into_iter()
+                .map(|a| args[a])
+                .collect()
+        }
+        ExprKind::Builtin { name, args } if name == "str_from_utf8" => args.clone(),
+        _ => Vec::new(),
+    });
+    // An `if` that only says which array is meant makes none, and the slice is of that one.
+    let sliced = sliced.filter(|&a| !hands_on_places(hir, table, body, a, body.expr(a).span));
+    for used in used.chain(walked).chain(sliced) {
         let makes = body.is_clone(used)
             || matches!(
                 body.expr(used).kind,

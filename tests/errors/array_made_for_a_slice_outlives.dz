@@ -1,0 +1,80 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// An array made in a call that wants a slice ends with its block (spec §6.7, T-1205), whatever makes
+// it: an arm's own local, a payload, copied or not, a block, an `or`. Each compiled and read a dead frame.
+
+union U {
+    A { xs: [2]i32 }
+    B {}
+}
+
+struct W {
+    pub xs: [2]i32
+}
+
+fn same(xs: &[]i32, n: i32) -> &[]i32 in xs {
+    let _ = n
+    return xs
+}
+
+fn make() -> [2]i32 {
+    return [1, 2]
+}
+
+fn pick(w: &W, k: bool) -> &[]i32 in w@* {
+    return same(if k { w.xs } else { make() }, 3)
+}
+
+fn main() {
+    let t = [5, 6]
+    let k = t[0] == 5
+    let u = U::A{ xs: [3, 4] }
+    let o: ([2]i32)? = [5, 6]
+
+    let mut a: &[]i32 = t
+    {
+        a = same(if k {
+            let q = [8, 9]
+            q
+        } else { t }, 3)
+    }
+    println!("{}", a[0])
+
+    let mut b: &[]i32 = t
+    {
+        b = same(switch u {
+            case A(p) { p.xs }
+            default { t }
+        }, 3)
+    }
+    println!("{}", b[0])
+
+    let mut f: &[]i32 = t
+    {
+        f = same(switch u {
+            case A(&p) { p.xs }
+            default { t }
+        }, 3)
+    }
+    println!("{}", f[0])
+
+    let mut c: &[]i32 = t
+    {
+        c = same({
+            let q = [8, 1]
+            q
+        }, 3)
+    }
+    println!("{}", c[0])
+
+    let mut d: &[]i32 = t
+    {
+        d = same(o or [1, 2], 3)
+    }
+    println!("{}", d[0])
+
+    let mut e: &[]i32 = t
+    {
+        e = same(if let x = o { x } else { t }, 3)
+    }
+    println!("{} {}", e[0], pick(&W{ xs: t }, false)[0])
+}

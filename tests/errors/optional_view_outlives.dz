@@ -1,0 +1,58 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// A view that may be absent is still a view (spec §6.7, T-1205): the text of an array, and what a
+// `(&str)?` field of a `view struct` holds, are refused past what they are into. The first compiled,
+// and the caller read freed memory.
+
+view struct Sentence {
+    pub verb: &str
+    pub object: (&str)?
+}
+
+fn returned() -> (&str)? {
+    let b = [65u8, 66]
+    return str::from_utf8(b)
+}
+
+fn made(a: i32) -> [2]i32 {
+    return [a, 6]
+}
+
+fn first(xs: &[]i32) -> (&i32)? in xs@* {
+    return &xs[0]
+}
+
+fn sure(xs: &[]i32) -> &i32 in xs@* {
+    return &xs[0]
+}
+
+// An array made where a call wants a slice dies with its block, or its function.
+fn from_made(a: &i32) -> &i32 in a {
+    return sure(made(a + 0))
+}
+
+fn main() {
+    let zero = 0
+    let mut f: (&i32)? = none
+    {
+        f = first(made(5))
+    }
+    println!("{}", f or &zero)
+    println!("{}", returned() or "none")
+    let mut kept: (&str)? = none
+    {
+        let b = [65u8, 66]
+        kept = str::from_utf8(b)
+    }
+    println!("{}", kept or "none")
+    let mut word: (&str)? = none
+    {
+        let line = String("take lamp")
+        let s = Sentence{ verb: "take", object: line.as_str() }
+        word = s.object
+    }
+    println!("{}", word or "none")
+    let mut line = String("take lamp")
+    let s = Sentence{ verb: "take", object: line.as_str() }
+    line.push_str("s")
+    println!("{}", s.object or "none")
+}

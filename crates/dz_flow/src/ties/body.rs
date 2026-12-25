@@ -2113,7 +2113,7 @@ fn made_empty(body: &Body, res: &Resolution, call: ExprId) -> bool {
 }
 
 /// Which of a call's arguments, by index, are arrays given where a slice is wanted (T-0298).
-fn sliced_args(
+pub(super) fn sliced_args(
     body: &Body,
     callee: &Callee,
     args: &[ExprId],

@@ -324,7 +324,13 @@ impl<'g, 'a> Lower<'g, 'a> {
     pub(super) fn sliced_branch(&mut self, e: ExprId) -> Option<Expr> {
         if !self.arrays_sliced.contains(&e)
             || !self.is_control(e)
-            || !self.hands_on_places(e, self.body.expr(e).span)
+            || !storage::hands_on_places(
+                self.g.hir,
+                self.g.table,
+                self.body,
+                e,
+                self.body.expr(e).span,
+            )
         {
             return None;
         }
@@ -335,39 +341,6 @@ impl<'g, 'a> Lower<'g, 'a> {
         let to = Ty::Ref { mutable: false, inner: ty.into() };
         self.value_into(e, Dest::Var(name.clone(), to));
         Some(Expr::raw(name).deref())
-    }
-
-    /// Whether every value `e` may be is a place that was there before `within`, the whole
-    /// expression it is part of.
-    fn hands_on_places(&self, e: ExprId, within: dz_span::Span) -> bool {
-        let body = self.body;
-        let tail = |b: BlockId| match body.block(b).stmts.last().map(|s| &body.stmt(*s).kind) {
-            Some(StmtKind::Expr(e)) => self.hands_on_places(*e, within),
-            _ => false,
-        };
-        match &body.expr(e).kind {
-            ExprKind::Block(b) => tail(*b),
-            ExprKind::If { then, else_branch: Some(other), .. } => tail(*then) && tail(*other),
-            ExprKind::Switch { arms, default, .. } => {
-                arms.iter().map(|a| a.body).chain(*default).all(tail)
-            }
-            ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } => {
-                self.hands_on_places(*base, within)
-            }
-            ExprKind::Index { base, .. } if matches!(body.ty(*base), Ty::Array { .. }) => {
-                self.hands_on_places(*base, within)
-            }
-            ExprKind::Local(l) => {
-                let at = body.local(*l).span;
-                at.start < within.start || at.start >= within.end
-            }
-            // One computed where it is named is held as a temporary (`held`).
-            ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
-                storage::temporary_root(self.g.hir, self.g.table, body, e).is_none()
-            }
-            ExprKind::Static(_) | ExprKind::Deref(_) => true,
-            _ => false,
-        }
     }
 
     pub(super) fn union_lit(

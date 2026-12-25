@@ -36,6 +36,10 @@ impl Analysis<'_> {
             self.state.insert(local, value.clone().held());
         }
         value.places = vec![Origin::at(Place::local(local))];
+        // Taken as a slice, `str::from_utf8([65, 66])`, it is viewed.
+        if self.arrays_viewed.contains(&e) {
+            value.views.append(&mut value.places);
+        }
         if self.own_block || self.table.needs_drop(&self.body.local(local).ty) {
             self.made.push(local);
         } else if let Some(scope) = self.scopes.get_mut(self.held_scope) {
@@ -161,7 +165,13 @@ impl Analysis<'_> {
             .collect::<Vec<_>>();
         let mut views = Vec::new();
         let mut unknown = false;
-        if crate::ties::points(&field_ty) || matches!(field_ty, Ty::OwnPtr { .. }) {
+        let in_view = self.table.placed_as_view(self.body.ty(base).peeled_refs());
+        // `(&str)?`: a view or nothing, which a view struct holds as it holds a view.
+        let maybe = matches!(&field_ty, Ty::Optional(i) if crate::ties::points(i));
+        if crate::ties::points(&field_ty)
+            || matches!(field_ty, Ty::OwnPtr { .. })
+            || maybe && in_view
+        {
             if field.tie.is_some() && matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                 views = places
                     .iter()
@@ -182,9 +192,7 @@ impl Analysis<'_> {
                         }
                     })
                     .collect();
-            } else if self.table.placed_as_view(self.body.ty(base).peeled_refs())
-                && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. })
-            {
+            } else if in_view && !matches!(field_ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                 // A view field of a view struct points where the struct's views do (D-0093).
                 // A local's are in its state; a parameter's or `self`'s are the field itself,
                 // which the struct's tie names: `m_slice` is `self@items` where it declares

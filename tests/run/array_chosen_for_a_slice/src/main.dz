@@ -1,0 +1,57 @@
+// An `if` or a `switch` between arrays, given where a slice is wanted, is viewed where the array it
+// chooses is (spec §5.3, T-0769, T-1205), and so is kept as long as that array is.
+
+union U {
+    A { xs: [2]i32 }
+    B {}
+}
+
+struct T {
+    pub a: [2]i32 = [1, 2]
+    pub b: [2]i32 = [6, 7]
+}
+
+fn same(xs: &[]i32, n: i32) -> &[]i32 in xs {
+    let _ = n
+    return xs
+}
+
+fn pick(t: &T, k: bool) -> &[]i32 in t@* {
+    return same(if k { t.a } else { t.b }, 3)
+}
+
+fn make() -> [2]i32 {
+    return [1, 2]
+}
+
+fn main() {
+    let t = T{}
+    println!("{} {}", pick(&t, true)[0], pick(&t, false)[0])
+
+    let u = U::A{ xs: [3, 4] }
+    let o: ([2]i32)? = [5, 6]
+    let a = [7, 1]
+    let b = [8, 1]
+    let c = [9, 1]
+    let k = b[1]
+    let mut s: &[]i32 = a
+    let left = same(switch u {
+        case A(&p) { p.xs }
+        default { a }
+    }, 3)
+    print!("{} ", left[0])
+    {
+        s = same(if k == 0 { a } else if k == 1 { b } else { c }, 3)
+    }
+    print!("{} ", s[0])
+    print!("{} ", s[0])
+    let right = same(if let &x = o { x } else { a }, 3)
+    println!("{}", right[0])
+
+    // One that is made is there to the end of its own block.
+    for i in 0..2 {
+        let made = same(if i == 0 { a } else { make() }, 3)
+        print!("{} ", made[0])
+    }
+    println!("")
+}

@@ -1,0 +1,9 @@
+[module]
+name    = "array_chosen_for_a_slice"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,63 @@
+// A view that may be absent keeps what it views, wherever it is held (spec §5.3, §6.7, T-1205):
+// the text `str::from_utf8` makes of an array, and a `(&str)?` field of a `view struct`.
+
+view struct Sentence {
+    pub verb: &str
+    pub object: (&str)?
+    pub numbers: (&[]i32)? = none
+
+    pub fn said(&self) -> &str in self {
+        return self.object or "nothing"
+    }
+}
+
+view struct Page {
+    pub first: Sentence
+}
+
+struct Point {
+    pub x: i32
+}
+
+view struct Near {
+    pub at: (&Point)?
+}
+
+fn parse(line: &str) -> Sentence in line {
+    let space = line.find(" ") or {
+        return Sentence{ verb: line, object: none }
+    }
+    return Sentence{ verb: line.cut_bytes(0, space), object: line.cut_bytes(space + 1, line.byte_len) }
+}
+
+fn main() {
+    println!("{}", str::from_utf8([65u8, 66]) or "none")
+    let bytes = [67u8, 68]
+    let text = str::from_utf8(bytes)
+    println!("{}", text or "none")
+    println!("{}", str::from_utf8(&bytes) or "none")
+    println!("{}", str::from_utf8([255u8, 254]) or "none")
+
+    let line = String("take lamp")
+    let s = parse(line.as_str())
+    println!("{} {}", s.verb, s.object or "nothing")
+    let o = s.object
+    if let word = o {
+        println!("{}", word)
+    }
+    println!("{}", s.said())
+    println!("{}", parse("look").said())
+    let page = Page{ first: s }
+    println!("{}", page.first.object or "nothing")
+    let xs = [1, 2, 3]
+    let t = Sentence{ verb: "count", object: none, numbers: xs[1..] }
+    if let ns = t.numbers {
+        println!("{}", ns.len)
+    }
+    let p = Point{ x: 4 }
+    let near = Near{ at: &p }
+    if let at = near.at {
+        println!("{}", at.x)
+    }
+    println!("{}", s.object == none)
+}
