@@ -1,0 +1,6 @@
+60 1106
+widget panel button
+1106
+hi!
+42
+6

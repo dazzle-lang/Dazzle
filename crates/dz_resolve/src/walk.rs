@@ -1864,6 +1864,20 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if is_type && self.r.some_trait_declares(&seg.name.name, end) {
                     return;
                 }
+                // `Base::method(self)`, which `Base` may have from a base of its own: the
+                // checker calls it, or says whose it is (spec §7.3).
+                let inherited = symbol.base.is_some_and(|b| {
+                    self.r.members_with_bases(b).iter().any(|m| {
+                        m.name == seg.name.name
+                            && matches!(
+                                m.sort,
+                                crate::MemberSort::Method | crate::MemberSort::Const
+                            )
+                    })
+                });
+                if inherited {
+                    return;
+                }
                 let owner = symbol.name.clone();
                 let names: Vec<String> = symbol.members.iter().map(|m| m.name.clone()).collect();
                 let suggestion = closest(&seg.name.name, names.iter().map(String::as_str));

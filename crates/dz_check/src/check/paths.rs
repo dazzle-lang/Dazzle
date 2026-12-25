@@ -307,6 +307,20 @@ impl Body<'_, '_> {
         self.mk(e, ty, kind)
     }
 
+    /// The constant or function `name` that `owner` has from a base alone, by which base.
+    fn inherited_member(&self, owner: SymbolId, name: &str) -> Option<(SymbolId, &'static str)> {
+        let bases = self.cx.table.with_bases(owner);
+        let constant = bases.into_iter().find(|s| {
+            let sig = self.cx.table.struct_sig(*s);
+            sig.is_some_and(|s| s.consts.iter().any(|c| c.name == *name))
+        });
+        let found = match constant {
+            Some(by) => (by, "constant"),
+            None => (self.cx.table.method_owner(owner, name)?, "function"),
+        };
+        (found.0 != owner).then_some(found)
+    }
+
     /// `let p = Player`: a path to `what`, a type or a module, where a value is wanted (spec
     /// §3.3, T-0839).
     fn not_a_value(&mut self, p: &Path, span: Span, what: &str) {
@@ -378,6 +392,12 @@ impl Body<'_, '_> {
         // Resolution left `Type::name` here because some trait declares `name` (D-0123).
         // Called, it was a trait's function; as a value it is nothing the type has.
         let symbol = self.cx.res.symbol(owner);
+        if symbol.member(&seg.name.name).is_none() {
+            if let Some((by, what)) = self.inherited_member(owner, &seg.name.name) {
+                self.a_base_declares(owner, by, &seg.name, what);
+                return (Ty::Error, hir::ExprKind::Error);
+            }
+        }
         if symbol.member(&seg.name.name).is_none()
             && !dz_resolve::TYPE_QUERIES.contains(&seg.name.name.as_str())
             && self.cx.res.some_trait_declares(&seg.name.name, self.cx.ws.layer_end(self.cx.module))

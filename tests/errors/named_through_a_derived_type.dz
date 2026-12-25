@@ -1,0 +1,28 @@
+// expect: DZ0305, DZ0305, DZ0305, DZ0305
+// `Button::make()`, where only `Button`'s base has `make`: a call on a value is inherited, a
+// name read off the type is not (spec §7.3), and the message names the base (T-1203).
+
+struct Panel {
+    pub n: i32 = 1
+    pub const WIDTH: i32 = 8
+    pub fn get(&self) -> i32 {
+        return n
+    }
+    pub fn make() -> i32 {
+        return 4
+    }
+}
+
+struct Button : Panel {
+    pub on: bool
+}
+
+struct Toggle : Button {
+}
+
+fn main() {
+    println!("{}", Button::make())
+    println!("{}", Toggle::make())
+    println!("{}", Button::WIDTH)
+    let f = Toggle::get
+}

@@ -408,8 +408,11 @@ impl Body<'_, '_> {
             return Some(self.mk(e, query.result(), hir::ExprKind::TypeQuery { ty, query }));
         }
         if found.is_empty() {
-            // A builtin's own functions, `str::from_utf8`, are found where they always were.
-            if is_param || builtin {
+            // A builtin's own functions, `str::from_utf8`, are found where they always were,
+            // and a base's by the caller (spec §7.3).
+            let inherited =
+                concrete_type.is_some_and(|s| self.cx.table.method_owner(s, &name.name).is_some());
+            if is_param || builtin || inherited {
                 return None;
             }
             self.cx.error(
@@ -669,9 +672,13 @@ impl Body<'_, '_> {
     /// The receiver is the first argument, as it is for a trait's qualified call. The
     /// point is the *static* dispatch: inside `override fn draw`, `UiElement::draw(self)`
     /// runs the base's body, where `self.draw()` would call this one again forever.
+    ///
+    /// `owner` declares the method: `base`, or the nearest of its own bases that does, whose
+    /// version `base` has.
     pub(super) fn qualified_base_call(
         &mut self,
         base: SymbolId,
+        owner: SymbolId,
         method: &Ident,
         args: &[Expr],
         e: &Expr,
@@ -725,7 +732,14 @@ impl Body<'_, '_> {
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         }
 
-        let Some((sig, _)) = self.method_by_args(base, &[], &method.name, rest, span, None) else {
+        // A generic base's method reads with the arguments the receiver's type gives it:
+        // `Panel::get(self)` in a `Button : Panel<i32>` is an `i32`.
+        let given = match &peeled {
+            Ty::Named { sym, args } => self.cx.table.args_as(*sym, args, owner),
+            _ => Vec::new(),
+        };
+        let found = self.method_by_args(owner, &given, &method.name, rest, span, None);
+        let Some((sig, _)) = found else {
             self.cx.error(
                 codes::NO_SUCH_METHOD,
                 method.span,
@@ -737,7 +751,7 @@ impl Body<'_, '_> {
             }
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         };
-        self.check_member_visible(base, &method.name, sig.vis, sig.span, method.span, "method");
+        self.check_member_visible(owner, &method.name, sig.vis, sig.span, method.span, "method");
         if sig.is_mut {
             self.require_mutable_receiver(first, &recv.ty, &method.name);
         }
@@ -746,9 +760,29 @@ impl Body<'_, '_> {
         }
         let args = self.check_args(&sig, rest, span, &method.name);
         let ty = fallible_result(&sig, self.subst(&sig.ret));
-        let callee =
-            hir::Callee::BaseMethod { recv: recv.id, owner: base, name: method.name.clone() };
+        let callee = hir::Callee::BaseMethod { recv: recv.id, owner, name: method.name.clone() };
         self.mk(e, ty, hir::ExprKind::Call { callee, args })
+    }
+
+    /// `Button::make()`, where `Button` has `make` from its base `Panel` alone. Only a call on a
+    /// value is inherited (spec §7.3), so this names the type to write.
+    pub(super) fn a_base_declares(
+        &mut self,
+        named: SymbolId,
+        owner: SymbolId,
+        member: &Ident,
+        what: &str,
+    ) {
+        let (n, o) = (&self.cx.res.symbol(named).name, &self.cx.res.symbol(owner).name);
+        let (message, help) = (
+            format!("`{n}` has no {what} `{}` of its own", member.name),
+            format!(
+                "its base `{o}` declares it, and a type is not asked for its base's: write \
+                 `{o}::{}` (spec §7.3)",
+                member.name
+            ),
+        );
+        self.cx.error_help(codes::NO_SUCH_MEMBER, member.span, message, "a base's", help);
     }
 
     /// `Describe::name(&v, …)` — a trait's method named through the trait, the way to choose

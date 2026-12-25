@@ -493,27 +493,23 @@ impl Body<'_, '_> {
                     // `UiElement::draw(self)` — a base's version, called without virtual
                     // dispatch, which is how an `override` builds on what it replaces
                     // (spec §7.3, 18.32).
-                    if self.cx.res.symbol(tsym).kind == SymbolKind::Struct
-                        && self
-                            .cx
-                            .table
-                            .struct_sig(tsym)
-                            .is_some_and(|s| !s.ctors.is_empty() || !s.method_keys.is_empty())
-                    {
+                    if self.cx.res.symbol(tsym).kind == SymbolKind::Struct {
                         let method = p.segments[p.segments.len() - 1].name.clone();
-                        if self
-                            .cx
-                            .table
-                            .struct_sig(tsym)
-                            .is_some_and(|s| s.overloads.contains_key(&method.name))
-                        {
+                        if let Some(owner) = self.cx.table.method_owner(tsym, &method.name) {
                             // A function with no receiver is the type's own, called with
                             // exactly its arguments (spec §7.3).
-                            if self.is_associated_fn(tsym, &method.name) {
+                            if self.is_associated_fn(owner, &method.name) {
+                                if owner != tsym {
+                                    self.a_base_declares(tsym, owner, &method, "function");
+                                    for a in args {
+                                        self.expr(a, None);
+                                    }
+                                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                                }
                                 let seg = &p.segments[p.segments.len() - 1];
                                 return self.associated_call(tsym, &prefix, seg, args, e);
                             }
-                            return self.qualified_base_call(tsym, &method, args, e);
+                            return self.qualified_base_call(tsym, owner, &method, args, e);
                         }
                     }
                 }

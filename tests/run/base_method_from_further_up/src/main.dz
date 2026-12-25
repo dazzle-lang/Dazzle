@@ -1,0 +1,76 @@
+// `Base::method(self)` where that base has the method from a base of its own (spec §7.3, T-1203):
+// the nearest version is called, whether it is virtual, writes, or is a generic base's.
+
+struct Widget {
+    pub n: i32 = 1
+    pub fn get(&self) -> i32 {
+        return n
+    }
+    pub fn add(&mut self, by: i32) {
+        n += by
+    }
+    pub virtual fn draw(&self) -> i32 {
+        return 100 + n
+    }
+    pub virtual fn name(&self) -> const &str {
+        return "widget"
+    }
+}
+
+struct Panel : Widget {
+    pub override fn name(&self) -> const &str {
+        return "panel"
+    }
+}
+
+struct Button : Panel {
+    pub fn tenfold(&self) -> i32 {
+        return Panel::get(self) * 10
+    }
+    pub override fn draw(&self) -> i32 {
+        return Panel::draw(self) + 1000
+    }
+    pub override fn name(&self) -> const &str {
+        return "button"
+    }
+    pub fn grow(&mut self) {
+        Panel::add(self, 5)
+    }
+    pub fn names(&self) {
+        println!("{} {} {}", Widget::name(self), Panel::name(self), self.name())
+    }
+}
+
+struct Slot<T: Clone> {
+    pub value: T
+    pub fn get(&self) -> T {
+        return value.clone()
+    }
+}
+
+struct Named<U: Clone> : Slot<U> {
+}
+
+struct Text : Named<String> {
+    pub fn loud(&self) -> String {
+        return format!("{}!", Named<String>::get(self))
+    }
+}
+
+struct Number : Slot<i64> {
+    pub fn doubled(&self) -> i64 {
+        return Slot::get(self) * 2
+    }
+}
+
+fn main() {
+    let mut b = Button{}
+    b.grow()
+    println!("{} {}", b.tenfold(), b.draw())
+    b.names()
+    let p: &Widget = &b
+    println!("{}", p.draw())
+    println!("{}", Text{ value: String("hi") }.loud())
+    println!("{}", Number{ value: 21 }.doubled())
+    println!("{}", Panel::get(&b))
+}

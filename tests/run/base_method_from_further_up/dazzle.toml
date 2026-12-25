@@ -1,0 +1,9 @@
+[module]
+name    = "base_method_from_further_up"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

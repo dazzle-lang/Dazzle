@@ -481,7 +481,8 @@ name means one thing in a type, whichever declaration it came from.
   overriding every body-less `virtual` it inherits.
 
 **`Base::method(self, …)` calls the base's version without virtual dispatch.** That is how an
-override builds on what it replaces rather than discarding it. It reaches the base's
+override builds on what it replaces rather than discarding it. `Base` may have the method from a
+base of its own: the call is of the version `Base` has. It reaches the base's
 implementation of a trait's method the same way, `Vec2::eq(self, rhs)`, on a receiver that
 is a `Vec2` or inherits from one (T-0619).
 
