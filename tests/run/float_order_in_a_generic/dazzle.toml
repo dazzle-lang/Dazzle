@@ -1,0 +1,9 @@
+[module]
+name    = "float_order_in_a_generic"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

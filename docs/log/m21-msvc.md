@@ -233,3 +233,8 @@ the C line after it, and the array was the third C statement under it. The print
 that a line becomes, but for what sets the trace frame's line before the next `#line`, and
 for a bare `{`. The tests are `a_float_literal_beside_an_f32_is_an_f32_on_its_own_line` and
 `every_statement_a_line_becomes_is_on_that_line`.
+
+## A generic's order of floats (T-1209; 2026-12-24)
+
+`dz_float_cmp` gives an `int32_t` and an `Ordering` is narrower, so a generic that returns `a.cmp(b)` of floats
+warned under `cl /W4` (C4244). The value is cast to the enum's C type.

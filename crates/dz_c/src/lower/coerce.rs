@@ -467,7 +467,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             });
         }
         if float {
-            return Some(Expr::call("dz_float_cmp", vec![a, b]));
+            let cmp = Expr::call("dz_float_cmp", vec![a, b]);
+            // As the `Ordering` it is, which is narrower: MSVC warns of an `int32_t` made one.
+            return Some(match self.g.res.lookup(self.g.res.prelude, "Ordering") {
+                Some(o) => {
+                    Expr::Cast(self.g.c_ty(&Ty::Named { sym: o, args: Vec::new() }), Box::new(cmp))
+                }
+                None => cmp,
+            });
         }
         // `cmp`: -1, 0 or 1, which is the prelude's `Ordering`; each operand read once.
         let (a, b) = if text {

@@ -1,0 +1,20 @@
+// `a.cmp(b)` of floats in a generic, and through a reversed order (spec §11.2, T-1209): the C
+// gives an `Ordering`, with nothing for a compiler to warn of.
+
+fn sign<T: Ord>(a: T, b: T) -> i32 {
+    switch a.cmp(&b) {
+        case Less { return -1 }
+        case Equal { return 0 }
+        case Greater { return 1 }
+    }
+}
+
+fn main() {
+    println!("{} {} {}", sign(1.5, 2.5), sign(2.0f32, 2.0), sign(3.0, 1.0))
+    println!("{}", sign(0.0 / 0.0, 1.0))
+    let o = (1.0).cmp(&2.0)
+    println!("{}", o == Ordering::Less)
+    let (a, b) = (1.5, 2.5)
+    let (r, s) = (Reverse<f64>{ value: a }, Reverse<f64>{ value: b })
+    println!("{}", sign(r, s))
+}
