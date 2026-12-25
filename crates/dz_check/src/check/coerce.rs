@@ -35,16 +35,19 @@ impl Body<'_, '_> {
         match (want.as_ref(), have.as_ref()) {
             // `&Square` where a `&Shape` is wanted: a fat pointer to it, when `Square`
             // implements `Shape` (spec §7.6, §18.6). A trait object is not converted to
-            // another trait's, even a supertrait's.
+            // another trait's, even a supertrait's. `Self` in a trait's default body is the
+            // implementer: it converts to the trait's object, and no object converts to it.
             (Ty::Named { sym, args }, have)
                 if self.cx.res.symbol(*sym).kind == SymbolKind::Trait
-                    && have.named() != Some(*sym) =>
+                    && (have.named() != Some(*sym) || have.is_own_self()) =>
             {
                 let wanted = TraitRef { trait_sym: *sym, args: args.clone(), span: Span::DUMMY };
-                !have.is_wildcard()
-                    && !have
-                        .named()
-                        .is_some_and(|h| self.cx.res.symbol(h).kind == SymbolKind::Trait)
+                !want.is_own_self()
+                    && !have.is_wildcard()
+                    && (have.is_own_self()
+                        || !have
+                            .named()
+                            .is_some_and(|h| self.cx.res.symbol(h).kind == SymbolKind::Trait))
                     && self.cx.table.implements(have, &wanted)
             }
             (Ty::Named { sym: base, args: ba }, Ty::Named { sym: derived, args: da }) => {

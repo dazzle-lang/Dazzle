@@ -157,17 +157,10 @@ impl Body<'_, '_> {
         }
     }
 
-    /// Is the node `self` in a default body of trait `owner`? There `Self` is spelled as the
-    /// trait, so the receiver's type names the trait without being a trait object.
-    pub(super) fn is_own_self(&self, id: hir::ExprId, owner: SymbolId) -> bool {
-        if self.self_ty != Some(owner) {
-            return false;
-        }
-        match self.hir.kind(id) {
-            hir::ExprKind::Local(l) => self.hir.local_name(*l) == "self",
-            hir::ExprKind::Deref(inner) => self.is_own_self(*inner, owner),
-            _ => false,
-        }
+    /// Is the node a `Self` in a trait's default body, `self` or any other? There `Self` is
+    /// spelled as the trait, so its type names the trait without being a trait object.
+    pub(super) fn is_own_self(&self, id: hir::ExprId) -> bool {
+        self.hir.ty(id).peeled().is_own_self()
     }
 
     /// `list.iter()`, or `list.iter_mut()` when a binding writes: the iterator a `for` walks

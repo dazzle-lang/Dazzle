@@ -190,6 +190,9 @@ pub const ELEMENT: u32 = 1 << 30;
 /// `n | FIELD`, which no other body sees, since a loop's field is named only inside it.
 pub const FIELD: u32 = 1 << 29;
 
+/// The id of the marker [`Ty::own_self`] ends its arguments with. No declaration has it.
+const OWN_SELF: u32 = 1 << 28;
+
 impl Param {
     /// `f::Type` in the body of `#for f: … in T::fields` (spec §13.6), the `n`th such loop of
     /// its function: every field's type in turn, of which only `bounds` are known.
@@ -806,6 +809,28 @@ impl Ty {
         t
     }
 
+    /// `Self` in a default body of trait `sym`: whichever type implements it (spec §7.6). It is
+    /// spelled as the trait, whose methods it has, with one argument more than the trait takes,
+    /// so it is not the trait object a written `&Shape` names there: a `&Self` is one address,
+    /// and a `&Shape` is that and a vtable (T-1217).
+    pub fn own_self(sym: SymbolId, mut args: Vec<Ty>) -> Ty {
+        args.push(Ty::Param(Param {
+            id: OWN_SELF,
+            name: Rc::from("Self"),
+            view: false,
+            pack: false,
+            reference: false,
+            bounds: None,
+        }));
+        Ty::Named { sym, args }
+    }
+
+    /// Whether this is [`Ty::own_self`]'s.
+    pub fn is_own_self(&self) -> bool {
+        matches!(self, Ty::Named { args, .. }
+            if matches!(args.last(), Some(Ty::Param(p)) if p.id == OWN_SELF))
+    }
+
     /// Element type of something indexable.
     pub fn element(&self) -> Option<&Ty> {
         match self.peeled() {
@@ -1128,9 +1153,8 @@ pub fn is_abstract(t: &Ty) -> bool {
 
 /// Replace every occurrence of the type `from` inside `t` with `to`.
 ///
-/// Used where a type stands in for another by position rather than by parameter: inside a
-/// trait's own default body the checker reads `self` through the trait's signature, so
-/// `Self` there is spelled as the trait, and an implementer's copy has to say itself.
+/// Used where a type stands in for another by position rather than by parameter: `Self` in a
+/// trait's own default body is [`Ty::own_self`], and an implementer's copy has to say itself.
 pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
     if t == from {
         return to.clone();

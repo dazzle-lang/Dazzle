@@ -890,7 +890,7 @@ impl Body<'_, '_> {
             self.require_unsafe_call(span, &sig, &method.name);
         }
         // Through a trait object, a generic method has no slot to call (D-0108).
-        if sig.is_generic() && peeled.named() == Some(tsym) && !self.is_own_self(recv.id, tsym) {
+        if sig.is_generic() && peeled.named() == Some(tsym) && !self.is_own_self(recv.id) {
             self.cx.error_help(
                 codes::GENERIC_METHOD_THROUGH_OBJECT,
                 method.span,

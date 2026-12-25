@@ -73,7 +73,7 @@ impl Body<'_, '_> {
             let via_supertrait = match &peeled {
                 Ty::Named { sym, .. } => {
                     self.cx.res.symbol(*sym).kind == SymbolKind::Trait
-                        && self.is_own_self(recv.id, *sym)
+                        && self.is_own_self(recv.id)
                         && !self
                             .cx
                             .table
@@ -246,7 +246,7 @@ impl Body<'_, '_> {
                         // trait's own default body names the trait and is not one.
                         if sig.is_generic()
                             && self.cx.res.symbol(owner).kind == SymbolKind::Trait
-                            && !self.is_own_self(recv.id, owner)
+                            && !self.is_own_self(recv.id)
                         {
                             let tname = self.cx.res.symbol(owner).name.clone();
                             let r = if sig.is_mut { "&mut " } else { "&" };

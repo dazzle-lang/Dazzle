@@ -82,10 +82,8 @@ pub(super) fn is_pack_entry(t: &Ty) -> bool {
 /// How a slot is held to the type its place in the list wants.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Want {
-    /// A named function's parameter: its type, or a conversion to it (§7.2).
+    /// A parameter, a function value's included: its type, or a conversion to it (§7.2).
     Convert,
-    /// A function value's parameter: its type exactly.
-    Exact,
     /// A tuple literal's element: a hint for a literal, checked by whoever wanted the tuple.
     Hint,
 }
@@ -463,13 +461,7 @@ impl Body<'_, '_> {
                 let id = self.argument(a, w);
                 Checked { ty: w.clone(), id }
             }
-            (Slot::Arg(a), Some(w)) => {
-                let c = self.expr(a, Some(w));
-                if how == Want::Exact {
-                    self.expect(w, &c.ty, a.span);
-                }
-                c
-            }
+            (Slot::Arg(a), Some(w)) => self.expr(a, Some(w)),
             (Slot::Arg(a), None) => self.expr(a, None),
             (Slot::Broken(a), _) => self.hir.expr(a.span, Ty::Error, hir::ExprKind::Error),
             (Slot::Expand { spread, pattern, names, pack }, _) => {
@@ -787,7 +779,7 @@ impl Body<'_, '_> {
         }
         let mut ids = Vec::with_capacity(slots.len());
         for (i, s) in slots.iter().enumerate() {
-            ids.push(self.slot_value(s, params.get(i), Want::Exact).id);
+            ids.push(self.slot_value(s, params.get(i), Want::Convert).id);
         }
         ids
     }

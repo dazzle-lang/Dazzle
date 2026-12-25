@@ -1037,8 +1037,9 @@ impl TypeTable {
     /// anything else.
     pub fn self_trait_bounds(&self, t: &Ty) -> Option<Vec<TraitRef>> {
         let Ty::Named { sym, args } = t else { return None };
+        let args = &args[..args.len() - usize::from(t.is_own_self())];
         matches!(self.get(*sym), Some(ItemSig::Trait(_)))
-            .then(|| vec![TraitRef { trait_sym: *sym, args: args.clone(), span: Span::new(0, 0) }])
+            .then(|| vec![TraitRef { trait_sym: *sym, args: args.to_vec(), span: Span::new(0, 0) }])
     }
 
     /// What a type nobody has chosen yet may do — a parameter's bounds, or a projection's
@@ -3424,6 +3425,7 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
             )
         }
         Ty::Builtin(b) => b.name().to_owned(),
+        _ if t.is_own_self() => "Self".to_owned(),
         Ty::Named { sym: id, args } => {
             let own = &res.symbol(*id).name;
             let name = match file {

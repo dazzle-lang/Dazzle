@@ -1,0 +1,9 @@
+[module]
+name    = "argument_conversions"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

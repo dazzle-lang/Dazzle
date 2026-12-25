@@ -98,9 +98,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// What `Self` means inside `sym`'s body: the declaration applied to its own
-    /// parameters, so `Self` inside `Buffer<T>` is `Buffer<T>` and not a bare `Buffer`.
+    /// parameters, so `Self` inside `Buffer<T>` is `Buffer<T>` and not a bare `Buffer`. Inside
+    /// a trait it is whatever implements it, which is not the trait object its name is.
     pub(crate) fn self_type_of(&self, sym: SymbolId) -> Ty {
         let args = self.table.type_params(sym).iter().map(ParamDef::as_arg).collect();
+        if self.res.symbol(sym).kind == SymbolKind::Trait {
+            return Ty::own_self(sym, args);
+        }
         Ty::Named { sym, args }
     }
 

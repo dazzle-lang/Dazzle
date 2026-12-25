@@ -123,12 +123,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         // Arguments left out take the trait's defaults (spec §7.6).
         let defaults = self.trait_body(trait_sym, name);
-        let wanted = self
-            .g
-            .trait_slots(trait_sym)
-            .into_iter()
-            .find(|(m, _)| m == name)
-            .map_or(args.len(), |(_, s)| s.params.len());
+        let slot = self.g.trait_slots(trait_sym).into_iter().find(|(m, _)| m == name);
+        let wanted = slot.as_ref().map_or(args.len(), |(_, s)| s.params.len());
         let calls = defaults.as_ref().is_some_and(|(b, _)| {
             let left = b.param_defaults.iter().take(wanted).skip(args.len());
             left.flatten().any(|d| default_calls(b, *d))
@@ -136,8 +132,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut vals = vec![h.clone().field("data")];
         let outer =
             self.call_defaults.replace(CallDefaults { callee: None, from_trait: defaults.clone() });
-        vals.extend(self.args_before(args, calls));
+        let given = self.args_before(args, calls);
         self.call_defaults = outer;
+        // Each argument as the slot's parameter wants it, as any other call's (T-1217).
+        for (i, (v, item)) in given.into_iter().zip(self.flat_items(args)).enumerate() {
+            let at = self.item_ty(&item);
+            vals.push(match slot.as_ref().and_then(|(_, s)| s.params.get(i)) {
+                Some(p) => self.coerce_arg(item_expr(&item), v, &at, &p.ty),
+                None => v,
+            });
+        }
         let mut left_out = Vec::new();
         if let Some((b, fname)) = defaults {
             for i in args.len()..wanted {
@@ -157,13 +161,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
         vals.extend(self.defaults_in_order(left_out));
-        let passes = self
-            .g
-            .trait_slots(trait_sym)
-            .into_iter()
-            .find(|(m, _)| m == name)
-            .is_some_and(|(_, s)| self.g.passes_result(&s.ret));
-        if passes {
+        if slot.is_some_and(|(_, s)| self.g.passes_result(&s.ret)) {
             let p = self.result_arg();
             vals.push(p);
         }

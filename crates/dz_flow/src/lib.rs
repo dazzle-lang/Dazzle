@@ -452,13 +452,6 @@ impl<'a> Flow<'a> {
     }
 
     fn type_name(&self, t: &Ty) -> String {
-        // A trait is a value only as `Self` in its own default bodies, where it was written
-        // `Self` and means the implementer.
-        if let Ty::Named { sym, .. } = t {
-            if self.res.symbol(*sym).kind == dz_resolve::SymbolKind::Trait {
-                return "Self".to_owned();
-            }
-        }
         dz_check::type_name(self.res, t)
     }
 

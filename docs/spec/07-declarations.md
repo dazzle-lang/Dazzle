@@ -130,7 +130,8 @@ rl::LoadTexture(path)                                                 // a Path,
 ```
 
 - **Only arguments convert**: positional and named ones, and those of a variadic call's
-  fixed part. A `let`, a field, a `return` and an operator's operand never do: the conversion
+  fixed part, whatever the call goes through: a trait object, a `virtual` method or a function
+  value too. A `let`, a field, a `return` and an operator's operand never do: the conversion
   is written there, `let c = name as &cstr`. What
   `convert` borrows, as `as_cstr` borrows a string's bytes, is used by the call and cannot be
   kept past it.
@@ -809,6 +810,11 @@ pub trait Drawable {
     }
 }
 ```
+
+**In a default body `Self` is whichever type implements the trait, and the trait's name is any
+type that does.** In `trait Shape`, `o: &Self` takes another of the implementer's own type and
+`o: &Shape` takes any shape. A `&Self` converts to a `&Shape`, as a `&Circle` does; a `&Shape` is
+no `&Self`.
 
 ### Implementing a trait
 

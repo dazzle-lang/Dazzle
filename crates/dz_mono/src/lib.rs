@@ -1808,10 +1808,8 @@ fn impl_default(
         tmap.extend(table.assoc_bindings(&r, &self_ty));
         tmap.extend(sig.generics.iter().map(|g| g.param.id).zip(method_args.iter().cloned()));
         let body = table_body(table, template, &tmap, Some(&self_ty));
-        // Inside its own default body the checker reads `self` through the trait, so
-        // `Self` there is spelled as the trait applied to its arguments; the copy says the
-        // implementer instead.
-        let as_trait = Ty::Named { sym: r.trait_sym, args: r.args.clone() };
+        // The copy says the implementer where the default body says `Self`.
+        let as_trait = Ty::own_self(r.trait_sym, r.args.clone());
         let mut body = dz_hir::map_body_types(&body, |t| {
             table.normalize(&ty::replace(t, &as_trait, &self_ty))
         });

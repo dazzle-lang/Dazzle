@@ -1,0 +1,366 @@
+// Every conversion an argument has (spec §7.2, §7.3, §7.6), through every kind of call: a function,
+// a trait object, a generic bound, a `virtual` method and a function value (T-1217). A trait
+// object's call passed each argument as it was, so none of these compiled as C, and a function
+// value's converted none by `ImplicitAs`.
+
+trait Other {
+    fn n(&self) -> i32
+}
+
+struct X {
+    pub v: i32 = 5
+}
+
+impl Other for X {
+    fn n(&self) -> i32 {
+        return v
+    }
+}
+
+struct Base {
+    pub b: i32 = 1
+}
+
+struct Derived : Base {
+    pub d: i32 = 2
+}
+
+struct Metres {
+    pub m: i32 = 0
+}
+
+struct Feet {
+    pub f: i32 = 0
+}
+
+impl As<Metres> for Feet {
+    fn convert(&self) -> Metres {
+        return Metres{ m: f * 3 }
+    }
+}
+
+impl ImplicitAs<Metres> for Feet {}
+
+fn double(a: i32) -> i32 {
+    return a * 2
+}
+
+// --- what each takes ---------------------------------------------------------
+
+fn refs(o: &Other, b: &Base, x: &X, w: &mut Other) -> i32 {
+    return o.n() + b.b * 10 + x.v * 100 + w.n() * 1000
+}
+
+fn views(s: &str, xs: &[]i32, os: &[]&Other) -> i32 {
+    return s.byte_len as i32 + xs[0] * 10 + os[1].n() * 100
+}
+
+fn maybe(k: i32?, x: (&X)?, o: (&Other)?) -> i32 {
+    let mut t = k or 1
+    if let p = x {
+        t += p.v * 10
+    }
+    if let p = o {
+        t += p.n() * 100
+    }
+    return t
+}
+
+fn others(m: Metres, f: view fn(i32) -> i32, g: view fn(i32) -> i32) -> i32 {
+    return m.m + f(1) * 10 + g(1) * 100
+}
+
+trait Calls {
+    fn refs(&self, o: &Other, b: &Base, x: &X, w: &mut Other) -> i32
+    fn views(&self, s: &str, xs: &[]i32, os: &[]&Other) -> i32
+    fn maybe(&self, k: i32?, x: (&X)?, o: (&Other)?) -> i32
+    fn others(&self, m: Metres, f: view fn(i32) -> i32, g: view fn(i32) -> i32) -> i32
+
+    // From the trait's own body, and with a default left out beside a converted one.
+    fn left_out(&self, o: &Other, xs: &[]i32 = [], k: i32 = 3) -> i32 {
+        return o.n() + xs.len as i32 * 10 + k * 100
+    }
+}
+
+struct A {
+    pub q: u8 = 1
+}
+
+impl Calls for A {
+    fn refs(&self, o: &Other, b: &Base, x: &X, w: &mut Other) -> i32 {
+        return refs(o, b, x, w)
+    }
+
+    fn views(&self, s: &str, xs: &[]i32, os: &[]&Other) -> i32 {
+        return views(s, xs, os)
+    }
+
+    fn maybe(&self, k: i32?, x: (&X)?, o: (&Other)?) -> i32 {
+        return maybe(k, x, o)
+    }
+
+    fn others(&self, m: Metres, f: view fn(i32) -> i32, g: view fn(i32) -> i32) -> i32 {
+        return others(m, f, g)
+    }
+}
+
+struct V {
+    pub q: u8 = 1
+
+    pub virtual fn refs(&self, o: &Other, b: &Base, x: &X, w: &mut Other) -> i32 {
+        return refs(o, b, x, w) - 1
+    }
+
+    pub virtual fn views(&self, s: &str, xs: &[]i32, os: &[]&Other) -> i32 {
+        return views(s, xs, os) - 1
+    }
+
+    pub virtual fn maybe(&self, k: i32?, x: (&X)?, o: (&Other)?) -> i32 {
+        return maybe(k, x, o) - 1
+    }
+
+    pub virtual fn others(&self, m: Metres, f: view fn(i32) -> i32, g: view fn(i32) -> i32) -> i32 {
+        return others(m, f, g) - 1
+    }
+}
+
+struct W : V {
+    pub override fn refs(&self, o: &Other, b: &Base, x: &X, w: &mut Other) -> i32 {
+        return refs(o, b, x, w)
+    }
+
+    pub override fn views(&self, s: &str, xs: &[]i32, os: &[]&Other) -> i32 {
+        return views(s, xs, os)
+    }
+
+    pub override fn maybe(&self, k: i32?, x: (&X)?, o: (&Other)?) -> i32 {
+        return maybe(k, x, o)
+    }
+
+    pub override fn others(
+        &self,
+        m: Metres,
+        f: view fn(i32) -> i32,
+        g: view fn(i32) -> i32
+    ) -> i32 {
+        return others(m, f, g)
+    }
+}
+
+// --- each kind of call -------------------------------------------------------
+
+fn by_object(c: &Calls) {
+    let mut x = X{ v: 5 }
+    let mut w = X{ v: 1 }
+    let y = X{ v: 6 }
+    let d = Derived{ b: 4 }
+    let s = String("abc")
+    let k = 7
+    let r = c.refs(&y, &d, &y, &mut x)
+    println!("{} {} {}", r, c.refs(&y, &d, &mut x, &mut w), c.views(&s, [8, 9], [&x, &y]))
+    println!("{} {} {}", c.maybe(k, &y, &x), c.maybe(none, none, none), c.maybe(k, none, &y))
+    println!("{}", c.others(Feet{ f: 2 }, double, fn(a) { return a + k }))
+    println!("{} {} {}", c.left_out(&y), c.left_out(&y, [1, 2]), c.left_out(k: 1, o: &y))
+}
+
+fn by_bound<T: Calls>(c: &T) {
+    let mut x = X{ v: 5 }
+    let mut w = X{ v: 1 }
+    let y = X{ v: 6 }
+    let d = Derived{ b: 4 }
+    let s = String("abc")
+    let k = 7
+    let r = c.refs(&y, &d, &y, &mut x)
+    println!("{} {} {}", r, c.refs(&y, &d, &mut x, &mut w), c.views(&s, [8, 9], [&x, &y]))
+    println!("{} {} {}", c.maybe(k, &y, &x), c.maybe(none, none, none), c.maybe(k, none, &y))
+    println!("{}", c.others(Feet{ f: 2 }, double, fn(a) { return a + k }))
+    println!("{} {} {}", c.left_out(&y), c.left_out(&y, [1, 2]), c.left_out(k: 1, o: &y))
+}
+
+fn by_table(c: &V) {
+    let mut x = X{ v: 5 }
+    let mut w = X{ v: 1 }
+    let y = X{ v: 6 }
+    let d = Derived{ b: 4 }
+    let s = String("abc")
+    let k = 7
+    let r = c.refs(&y, &d, &y, &mut x)
+    println!("{} {} {}", r, c.refs(&y, &d, &mut x, &mut w), c.views(&s, [8, 9], [&x, &y]))
+    println!("{} {} {}", c.maybe(k, &y, &x), c.maybe(none, none, none), c.maybe(k, none, &y))
+    println!("{}", c.others(Feet{ f: 2 }, double, fn(a) { return a + k }))
+}
+
+struct Fns {
+    pub refs:   fn(&Other, &Base, &X, &mut Other) -> i32
+    pub views:  fn(&str, &[]i32, &[]&Other) -> i32
+    pub maybe:  fn(i32?, (&X)?, (&Other)?) -> i32
+    pub others: fn(Metres, view fn(i32) -> i32, view fn(i32) -> i32) -> i32
+}
+
+fn by_value(c: &Fns, text: view fn(&str, Metres) -> i32) {
+    let mut x = X{ v: 5 }
+    let mut w = X{ v: 1 }
+    let y = X{ v: 6 }
+    let d = Derived{ b: 4 }
+    let s = String("abc")
+    let k = 7
+    let r = c.refs(&y, &d, &y, &mut x)
+    let q = c.refs(&y, &d, &mut x, &mut w)
+    println!("{} {} {}", r, q, c.views(&s, [8, 9], [&x, &y]))
+    let z = c.maybe(k, none, &y)
+    println!("{} {} {}", c.maybe(k, &y, &x), c.maybe(none, none, none), z)
+    println!("{}", c.others(Feet{ f: 2 }, double, fn(a) { return a + k }))
+    // A `String` is borrowed for the call, and a temporary one lives until it returns.
+    println!("{} {} {}", text(s, Feet{ f: 1 }), text(format!("{}{}", s, k), Metres{ m: 1 }), s)
+}
+
+// --- a trait's own object in its default bodies --------------------------------
+
+// `&Shape` in `trait Shape` is any shape, and `&Self` is one of the implementer's: `&self` is the
+// second, and converts to the first. Both were read as `&Self`.
+trait Named {
+    fn name(&self) -> i32
+}
+
+trait Shape : Named {
+    fn area(&self) -> i32
+    fn grow(&mut self, by: i32)
+
+    fn both(&self, o: &Shape) -> i32 {
+        return self.area() + o.area()
+    }
+
+    fn twice(&self) -> i32 {
+        return self.both(&self) + self.name()
+    }
+
+    fn asked(&self) -> i32 {
+        let me: &Shape = &self
+        return area_of(&self) + name_of(&self) + me.area() + area_of(me)
+    }
+
+    fn many(&self, o: &Shape) -> i32 {
+        let mut all: List<&Shape>
+        all.push(&self)
+        all.push(o)
+        let mut t = 0
+        for &s in all {
+            t += s.area()
+        }
+        return t
+    }
+
+    fn maybe(&self, o: (&Shape)?) -> i32 {
+        if let s = o {
+            return s.area()
+        }
+        return self.maybe(&self)
+    }
+
+    fn larger(&self, o: &Shape) -> &Shape in (self, o) {
+        if self.area() > o.area() {
+            return &self
+        }
+        return o
+    }
+
+    fn feed(&mut self, o: &mut Shape) {
+        o.grow(1)
+        grow_by(&mut self, 10)
+    }
+}
+
+// `&Self`, which takes no object and calls what a trait it requires has.
+trait Alike : Named {
+    fn like(&self, o: &Self) -> i32 {
+        if o.name() > 1000 {
+            return self.name() - o.name()
+        }
+        return o.like_none(&self)
+    }
+
+    fn like_none(&self, o: &Self) -> i32 {
+        return self.name() + o.name() + 1
+    }
+}
+
+impl Alike for Square {}
+
+impl Alike for Long {}
+
+fn area_of(s: &Shape) -> i32 {
+    return s.area()
+}
+
+fn name_of(s: &Named) -> i32 {
+    return s.name()
+}
+
+fn grow_by(s: &mut Shape, by: i32) {
+    s.grow(by)
+}
+
+struct Square {
+    pub side: i32 = 1
+}
+
+struct Long {
+    pub a: i64 = 1
+    pub b: i64 = 1
+}
+
+impl Named for Square {
+    fn name(&self) -> i32 {
+        return 1000
+    }
+}
+
+impl Named for Long {
+    fn name(&self) -> i32 {
+        return 2000
+    }
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+
+    fn grow(&mut self, by: i32) {
+        side += by
+    }
+}
+
+impl Shape for Long {
+    fn area(&self) -> i32 {
+        return (a * b) as i32
+    }
+
+    fn grow(&mut self, by: i32) {
+        a += by as i64
+    }
+}
+
+fn shapes() {
+    let mut a = Square{ side: 3 }
+    let mut b = Long{ a: 2, b: 5 }
+    let s: &Shape = &a
+    println!("{} {} {} {}", a.both(&b), b.both(&a), s.both(s), s.both(&b))
+    println!("{} {} {} {}", a.twice(), s.twice(), b.asked(), s.asked())
+    println!("{} {} {}", a.many(&b), s.many(s), b.maybe(none))
+    println!("{} {}", a.larger(&b).area(), s.larger(s).area())
+    println!("{} {}", a.like(&a), b.like(&b))
+    a.feed(&mut b)
+    let m: &mut Shape = &mut b
+    m.feed(&mut a)
+    println!("{} {}", a.side, b.a)
+}
+
+fn main() {
+    let a = A{ q: 1 }
+    by_object(&a)
+    by_bound(&a)
+    by_table(&W{ q: 1 })
+    by_value(&Fns{ refs: refs, views: views, maybe: maybe, others: others }, fn(s, m) { return s.byte_len as i32 + m.m * 10 })
+    shapes()
+}

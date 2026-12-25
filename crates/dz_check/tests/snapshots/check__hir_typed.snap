@@ -1693,7 +1693,7 @@ body impl#10 method advance -> void
         local _0 self: DequeIter<T>
       int 1: usize
 body defaults Extend::insert_slice_at -> void
-  param _0 self: Extend<T>
+  param _0 self: Self
   param _1 i: usize
   param _2 xs: &[]T
   param _3 loc: SourceLocation
@@ -11132,51 +11132,51 @@ body fn hash_combine -> u64
             local _0 seed: u64
             int 2: u64
 body method Iterable::indexed -> Indexed<Iter>
-  param _0 self: Iterable
+  param _0 self: Self
   block
     return: !
       call-ctor Indexed#0: Indexed<Iter>
         call-method Iterable::iter: Iter
-          local _0 self: Iterable
+          local _0 self: Self
 body method Iterable::map -> Map<Iter, U>
-  param _0 self: Iterable
+  param _0 self: Self
   param _1 f: view fn(Iter::Item) -> U
   block
     return: !
       call-ctor Map#0: Map<Iter, U>
         call-method Iterable::iter: Iter
-          local _0 self: Iterable
+          local _0 self: Self
         local _1 f: view fn(Iter::Item) -> U
 body method Iterable::filter -> Filter<Iter>
-  param _0 self: Iterable
+  param _0 self: Self
   param _1 keep: view fn(Iter::Item) -> bool
   block
     return: !
       call-ctor Filter#0: Filter<Iter>
         call-method Iterable::iter: Iter
-          local _0 self: Iterable
+          local _0 self: Self
         local _1 keep: view fn(Iter::Item) -> bool
 body defaults Index::index -> &Output
-  param _0 self: Index<I>
+  param _0 self: Self
   param _1 i: I
   param _2 loc: SourceLocation
   block
     (empty)
 body defaults IndexMut::index_mut -> &mut Output
-  param _0 self: IndexMut<I>
+  param _0 self: Self
   param _1 i: I
   param _2 loc: SourceLocation
   block
     (empty)
 body defaults Slice::cut -> Output
-  param _0 self: Slice
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize?
   param _3 loc: SourceLocation
   block
     (empty)
 body defaults SliceMut::cut_mut -> Output
-  param _0 self: SliceMut
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize?
   param _3 loc: SourceLocation
@@ -20878,14 +20878,14 @@ body impl#169 method div_assign -> void
           local _0 self: Vec4
         local _1 rhs: f32
 body defaults Allocator::alloc -> ^mut u8
-  param _0 self: Allocator
+  param _0 self: Self
   param _1 size: usize
   param _2 align: usize
   param _3 loc: SourceLocation
   block
     (empty)
 body defaults Allocator::realloc -> ^mut u8
-  param _0 self: Allocator
+  param _0 self: Self
   param _1 p: ^mut u8
   param _2 old_size: usize
   param _3 new_size: usize
@@ -20894,7 +20894,7 @@ body defaults Allocator::realloc -> ^mut u8
   block
     (empty)
 body defaults Allocator::free -> void
-  param _0 self: Allocator
+  param _0 self: Self
   param _1 p: ^mut u8
   param _2 size: usize
   param _3 align: usize
@@ -20902,12 +20902,12 @@ body defaults Allocator::free -> void
   block
     (empty)
 body method Allocator::scoped -> bool
-  param _0 self: Allocator
+  param _0 self: Self
   block
     return: !
       bool false: bool
 body method Allocator::resize_in_place -> bool
-  param _0 self: Allocator
+  param _0 self: Self
   param _1 p: ^mut u8
   param _2 old_size: usize
   param _3 new_size: usize
@@ -31306,12 +31306,12 @@ body fn encode_utf8 -> usize
     return: !
       int 4: usize
 body method Text::starts_with -> bool
-  param _0 self: Text
+  param _0 self: Self
   param _1 prefix: &str
   block
     let _2 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       binary &&: bool
         binary >=: bool
@@ -31327,12 +31327,12 @@ body method Text::starts_with -> bool
               local _1 prefix: &str
           local _1 prefix: &str
 body method Text::ends_with -> bool
-  param _0 self: Text
+  param _0 self: Self
   param _1 suffix: &str
   block
     let _2 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       binary &&: bool
         binary >=: bool
@@ -31352,67 +31352,67 @@ body method Text::ends_with -> bool
               local _2 t: &str
           local _1 suffix: &str
 body method Text::find -> usize?
-  param _0 self: Text
+  param _0 self: Self
   param _1 needle: &str
   block
     return: !
       call find_bytes: usize?
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
         local _1 needle: &str
         int 0: usize
 body method Text::contains -> bool
-  param _0 self: Text
+  param _0 self: Self
   param _1 needle: &str
   block
     return: !
       binary !=: bool
         call-method Text::find: usize?
-          local _0 self: Text
+          local _0 self: Self
           local _1 needle: &str
         none: usize?
 body method Text::rfind -> usize?
-  param _0 self: Text
+  param _0 self: Self
   param _1 needle: &str
   block
     return: !
       call rfind_bytes: usize?
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
         local _1 needle: &str
 body method Text::len -> usize
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call count_chars: usize
         cast: &[]u8
           call-method Text::text: &str
-            local _0 self: Text
+            local _0 self: Self
 body method Text::is_empty -> bool
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       binary ==: bool
         len: usize
           call-method Text::text: &str
-            local _0 self: Text
+            local _0 self: Self
         int 0: usize
 body method Text::as_bytes -> &[]u8
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
 body method Text::byte -> u8
-  param _0 self: Text
+  param _0 self: Self
   param _1 i: usize
   param _2 loc: SourceLocation
   block
     let _3 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     if: void
       binary >=: bool
         local _1 i: usize
@@ -31464,13 +31464,13 @@ body method Text::byte -> u8
         local _3 bytes: &[]u8
         local _1 i: usize
 body method Text::get_byte -> u8?
-  param _0 self: Text
+  param _0 self: Self
   param _1 i: usize
   block
     let _2 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     if: void
       binary >=: bool
         local _1 i: usize
@@ -31484,14 +31484,14 @@ body method Text::get_byte -> u8?
         local _2 bytes: &[]u8
         local _1 i: usize
 body method Text::cut_bytes -> &str
-  param _0 self: Text
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize
   param _3 loc: SourceLocation
   block
     let _4 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       or: &str
         call-method Text::slice_bytes: (&str)?
@@ -31505,14 +31505,14 @@ body method Text::cut_bytes -> &str
             local _4 t: &str
           local _3 loc: SourceLocation
 body method Text::slice_bytes -> (&str)?
-  param _0 self: Text
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize
   block
     let _3 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     if: void
       binary ||: bool
         binary ||: bool
@@ -31544,14 +31544,14 @@ body method Text::slice_bytes -> (&str)?
               local _1 from: usize
               local _2 to: usize
 body method Text::char -> char
-  param _0 self: Text
+  param _0 self: Self
   param _1 n: usize
   param _2 loc: SourceLocation
   block
     return: !
       or: char
         call-method Text::get_char: char?
-          local _0 self: Text
+          local _0 self: Self
           local _1 n: usize
         block-value: !
           block
@@ -31562,7 +31562,7 @@ body method Text::char -> char
               bind _4 arg·
                 ref: &usize
                   call-method Text::len: usize
-                    local _0 self: Text
+                    local _0 self: Self
               bind _5 arg·
                 local _2 loc: SourceLocation
               block
@@ -31594,13 +31594,13 @@ body method Text::char -> char
                     local _6 fmt·: Formatter
                   local _5 arg·: SourceLocation
 body method Text::get_char -> char?
-  param _0 self: Text
+  param _0 self: Self
   param _1 n: usize
   block
     let _2 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     let _3 at: usize
       or: usize
         call char_offset: usize?
@@ -31623,14 +31623,14 @@ body method Text::get_char -> char?
     return: !
       local _4 c: char
 body method Text::cut_chars -> &str
-  param _0 self: Text
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize
   param _3 loc: SourceLocation
   block
     let _4 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       or: &str
         call-method Text::slice_chars: (&str)?
@@ -31690,7 +31690,7 @@ body method Text::cut_chars -> &str
                     local _9 fmt·: Formatter
                   local _8 arg·: SourceLocation
 body method Text::slice_chars -> (&str)?
-  param _0 self: Text
+  param _0 self: Self
   param _1 from: usize
   param _2 to: usize
   block
@@ -31704,7 +31704,7 @@ body method Text::slice_chars -> (&str)?
     let _3 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     let _4 start: usize
       or: usize
         call char_offset: usize?
@@ -31736,12 +31736,12 @@ body method Text::slice_chars -> (&str)?
               local _4 start: usize
               local _6 end: usize
 body method Text::strip_prefix -> (&str)?
-  param _0 self: Text
+  param _0 self: Self
   param _1 prefix: &str
   block
     let _2 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     if: void
       unary !: bool
         call-method Text::starts_with: bool
@@ -31758,12 +31758,12 @@ body method Text::strip_prefix -> (&str)?
         len: usize
           local _2 t: &str
 body method Text::strip_suffix -> (&str)?
-  param _0 self: Text
+  param _0 self: Self
   param _1 suffix: &str
   block
     let _2 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     if: void
       unary !: bool
         call-method Text::ends_with: bool
@@ -31782,12 +31782,12 @@ body method Text::strip_suffix -> (&str)?
           len: usize
             local _1 suffix: &str
 body method Text::split_once -> (&str, &str)?
-  param _0 self: Text
+  param _0 self: Self
   param _1 separator: &str
   block
     let _2 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     let _3 at: usize
       or: usize
         call find_bytes: usize?
@@ -31811,20 +31811,20 @@ body method Text::split_once -> (&str, &str)?
           len: usize
             local _2 t: &str
 body method Text::split_whitespace -> SplitWhitespace
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call-ctor SplitWhitespace#0: SplitWhitespace
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
 body method Text::eq_ignore_ascii_case -> bool
-  param _0 self: Text
+  param _0 self: Self
   param _1 other: &str
   block
     let _2 a: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     let _3 b: &[]u8
       cast: &[]u8
         local _1 other: &str
@@ -31859,13 +31859,13 @@ body method Text::eq_ignore_ascii_case -> bool
     return: !
       bool true: bool
 body method Text::repeat -> String
-  param _0 self: Text
+  param _0 self: Self
   param _1 n: usize
   param _2 loc: SourceLocation
   block
     let _3 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     let _4 out: String
       call-ctor String#0: String
     call-method String::reserve: void
@@ -31887,11 +31887,11 @@ body method Text::repeat -> String
     return: !
       local _4 out: String
 body method Text::trim -> &str
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     let _2 start: usize
       call trim_start_at: usize
         local _1 t: &str
@@ -31911,11 +31911,11 @@ body method Text::trim -> &str
         local _2 start: usize
         local _3 end: usize
 body method Text::trim_start -> &str
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       call sub: &str
         local _1 t: &str
@@ -31924,11 +31924,11 @@ body method Text::trim_start -> &str
         len: usize
           local _1 t: &str
 body method Text::trim_end -> &str
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     return: !
       call sub: &str
         local _1 t: &str
@@ -31936,36 +31936,36 @@ body method Text::trim_end -> &str
         call trim_end_at: usize
           local _1 t: &str
 body method Text::split -> Split
-  param _0 self: Text
+  param _0 self: Self
   param _1 separator: &str
   block
     return: !
       call-ctor Split#0: Split
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
         local _1 separator: &str
 body method Text::lines -> Lines
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call-ctor Lines#0: Lines
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
 body method Text::chars -> Chars
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call-ctor Chars#0: Chars
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
 body method Text::replace -> String
-  param _0 self: Text
+  param _0 self: Self
   param _1 from: &str
   param _2 to: &str
   block
     let _3 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     let _4 out: String
       call-ctor String#0: String
     if: void
@@ -32019,28 +32019,28 @@ body method Text::replace -> String
     return: !
       local _4 out: String
 body method Text::to_ascii_lowercase -> String
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call ascii_case: String
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
         bool true: bool
 body method Text::to_ascii_uppercase -> String
-  param _0 self: Text
+  param _0 self: Self
   block
     return: !
       call ascii_case: String
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
         bool false: bool
 body method Text::parse_i64 -> i64?
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     if: void
       binary ==: bool
         len: usize
@@ -32139,12 +32139,12 @@ body method Text::parse_i64 -> i64?
         local _5 value: i64
         int -1: i64
 body method Text::parse_u64 -> u64?
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
-          local _0 self: Text
+          local _0 self: Self
     if: void
       binary ==: bool
         len: usize
@@ -32193,11 +32193,11 @@ body method Text::parse_u64 -> u64?
     return: !
       local _2 value: u64
 body method Text::parse_f64 -> f64?
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     if: void
       unary !: bool
         call is_decimal_number: bool
@@ -32210,11 +32210,11 @@ body method Text::parse_f64 -> f64?
       call text_parse_f64: f64?
         local _1 t: &str
 body method Text::parse_f32 -> f32?
-  param _0 self: Text
+  param _0 self: Self
   block
     let _1 t: &str
       call-method Text::text: &str
-        local _0 self: Text
+        local _0 self: Self
     if: void
       unary !: bool
         call is_decimal_number: bool
@@ -35011,34 +35011,34 @@ body fn by_hand -> Error
         #2
           intrinsic #location: SourceLocation
 body method Measure::measure -> U
-  param _0 self: Measure<U>
+  param _0 self: Self
   param _1 by: U
   block
     let _2 out: U
       move: U
         local _1 by: U
     while
-      another field of Measure<U>: bool
+      another field of Self: bool
       block
         assign =
           local _2 out: U
           call-method Measure::measure: U
             index: f::Type
-              local _0 self: Measure<U>
+              local _0 self: Self
               field: usize
             move: U
               local _2 out: U
     return: !
       local _2 out: U
 body method Measure::zero -> void
-  param _0 self: Measure<U>
+  param _0 self: Self
   block
     while
-      another field of Measure<U>: bool
+      another field of Self: bool
       block
         call-method Measure::zero: void
           index: f::Type
-            local _0 self: Measure<U>
+            local _0 self: Self
             field: usize
 body impl#270 method measure -> i32
   param _0 self: i32
@@ -37536,12 +37536,12 @@ body fn reads_the_error -> i32
               cast: i32
                 local _1 where_from: u32
 body method Weigh::heavy -> bool
-  param _0 self: Weigh
+  param _0 self: Self
   block
     return: !
       binary >: bool
         call-method Weigh::weight: i32
-          local _0 self: Weigh
+          local _0 self: Self
         int 100: i32
 body ctor Crate#0 -> void
   param _0 self: Crate
@@ -38533,11 +38533,11 @@ body fn scale_by_both_flipped -> void
         local _0 a: &T
         float 2: f32
 body method Label::shout -> const &str
-  param _0 self: Label
+  param _0 self: Self
   block
     return: !
       call-method Label::label: const &str
-        local _0 self: Label
+        local _0 self: Self
 body impl#295 method label -> const &str
   param _0 self: f32
   block
@@ -41744,12 +41744,12 @@ body fn weighed_twice -> f32
           call-method As::convert: Grams
             local _0 s: &S
 body method Heavy::doubled -> f64
-  param _0 self: Heavy
+  param _0 self: Self
   block
     return: !
       binary *: f64
         call-method As::convert: f64
-          local _0 self: Heavy
+          local _0 self: Self
         float 2: f64
 body fn generic_conversions -> f64
   param _0 x: f32
@@ -42783,14 +42783,14 @@ body fn pane_width -> i32
           return: !
             int 0: i32
 body method Recorder::record_twice -> void
-  param _0 self: Recorder
+  param _0 self: Self
   param _1 value: T
   block
     call-method Recorder::record<T>: void
-      local _0 self: Recorder
+      local _0 self: Self
       local _1 value: T
     call-method Recorder::record<T>: void
-      local _0 self: Recorder
+      local _0 self: Self
       move: T
         local _1 value: T
 body field-default Tape.0 -> void
@@ -44256,10 +44256,10 @@ body fn untyped_method_values -> i32
         int 1: i32
 body method Vacant::blank_twice -> Self
   block
-    let _0 first: Vacant
-      call-trait-fn Vacant::blank for Vacant: Vacant
+    let _0 first: Self
+      call-trait-fn Vacant::blank for Self: Self
     return: !
-      local _0 first: Vacant
+      local _0 first: Self
 body field-default VacantSlot.0 -> void
   block
     int 0: i32

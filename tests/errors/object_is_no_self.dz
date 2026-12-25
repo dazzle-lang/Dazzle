@@ -1,0 +1,69 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// In a trait's default body `Self` is whichever type implements it, and the trait's name is any
+// type that does (spec §7.6, T-1217): an object of the trait is not a `Self`, which was read as one
+// type and may be another. The other way round it converts. And a function value's argument
+// converts by `ImplicitAs` or not at all (spec §7.2).
+
+trait Shape {
+    fn area(&self) -> i32
+
+    fn like(&self, o: &Self) -> bool {
+        return self.area() == o.area()
+    }
+
+    fn same(&self, o: &Shape) -> bool {
+        return self.like(o)
+    }
+
+    fn kept(&self, o: &Shape) -> bool {
+        let other: &Self = o
+        return self.like(other)
+    }
+
+    fn fine(&self, o: &Shape) -> bool {
+        let me: &Shape = &self
+        return o.same(me) && self.like(&self)
+    }
+
+    fn first(&self, o: &Shape) -> &Self in o {
+        return o
+    }
+}
+
+struct Circle {
+    pub r: i32
+}
+
+impl Shape for Circle {
+    fn area(&self) -> i32 {
+        return r * r * 3
+    }
+}
+
+struct Square {
+    pub side: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+struct Feet {
+    pub f: i32
+}
+
+fn doubled(n: i32) -> i32 {
+    return n * 2
+}
+
+fn main() {
+    let c = Circle{ r: 1 }
+    let s = Square{ side: 2 }
+    println!("{} {} {}", c.same(&s), c.kept(&s), c.fine(&s))
+    println!("{}", c.first(&c).area())
+    println!("{}", c.like(&s))
+    let f = doubled
+    println!("{}", f(Feet{ f: 1 }))
+}
