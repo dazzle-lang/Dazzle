@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r442 | 2026-12-24 | **A `&Derived` converts where a `(&Base)?` is wanted** (§7.3, T-1208), and a reference to what implements a trait where a `(&Shape)?` is, as each does without the `?` |
 | r441 | 2026-12-24 | **An array, a slice and a pointer take a reference to a number as their index** (§5.2, T-1207), as a `List` does: `for i in &order { total += xs[i] }` |
 | r440 | 2026-12-24 | **A trait and an `impl` of one hold methods, functions and associated types, and anything else is an error** (§7.6, `DZ0533`, T-1206). A `const` there compiled and could never be named; so did a field, a constructor and a `tie` in a trait, and `virtual` or `override` in either. A type's constant goes in its body, and what each type answers for itself is a function, `fn sides() -> i32` |
 | r439 | 2026-12-24 | **A view into an array made in a call is ended with it** (§6.7, T-1205): `p = first(make())`, where `make()` gives an array and `first` a view of its slice, is `DZ0413` once `p` is read past that block, and so is `return first(make())`. Each compiled, and read a dead frame: bind the array to a `let` first. **`str::from_utf8` of an array is followed**, and so is a `(&str)?` field of a `view struct`: both were `DZ0436` |

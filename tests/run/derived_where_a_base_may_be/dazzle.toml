@@ -1,0 +1,9 @@
+[module]
+name    = "derived_where_a_base_may_be"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,34 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501
+// What a `&Derived` where a `(&Base)?` is wanted does not do (spec §7.3, T-1208): gain the right
+// to write, slice a value, or go from a base to what is derived from it.
+
+struct A {
+    pub n: i32
+}
+
+struct B : A {
+    pub m: i32
+}
+
+struct Other {
+    pub n: i32
+}
+
+fn write(a: (&mut A)?) {
+}
+
+fn read(a: (&A)?) {
+}
+
+fn derived(b: (&B)?) {
+}
+
+fn main() {
+    let b = B{ n: 1, m: 2 }
+    let a = A{ n: 1 }
+    let o = Other{ n: 1 }
+    write(&b)
+    read(b)
+    derived(&a)
+    read(&o)
+}

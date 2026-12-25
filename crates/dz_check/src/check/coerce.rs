@@ -11,7 +11,12 @@ impl Body<'_, '_> {
     /// only: a *by-value* `Derived` where a `Base` is wanted would have to drop the
     /// derived half, which is C++'s slicing and is an error here. Not through a slice
     /// either, where the element stride would be the derived type's.
+    ///
+    /// And a `&Derived` where a `(&Base)?` is wanted: the reference converts, and is there.
     pub(super) fn base_convertible(&self, expected: &Ty, actual: &Ty) -> bool {
+        if let (Ty::Optional(want), Ty::Ref { .. }) = (expected, actual) {
+            return matches!(**want, Ty::Ref { .. }) && self.base_convertible(want, actual);
+        }
         let (want_mut, want, have_mut, have) = match (expected, actual) {
             (Ty::Ref { mutable: wm, inner: w }, Ty::Ref { mutable: hm, inner: h })
             | (
@@ -121,6 +126,10 @@ impl Body<'_, '_> {
     /// A trait object needs its implementation's vtable, and only a non-generic
     /// implementation has one yet: `impl<T> Shape for Box<T>` would need one per instance.
     fn refuse_generic_impl_object(&mut self, expected: &Ty, actual: &Ty, span: Span) {
+        let expected = match expected {
+            Ty::Optional(want) => want,
+            t => t,
+        };
         let (Some(want), Some(have)) = (pointee(expected), pointee(actual)) else { return };
         let Ty::Named { sym, args } = want else { return };
         if self.cx.res.symbol(*sym).kind != SymbolKind::Trait {
