@@ -19,12 +19,16 @@
 //! runs with no call written, a `for`'s iterator and a default, is [`crate::implicit`]'s. A
 //! function value `std` is given to call is the caller's to count, as any function value
 //! given to a call is.
+//!
+//! **C is code with no body here.** A call into C or C++ may write any of the library's globals, and
+//! may run any function it was given, then or by an earlier call, so what each function given to a
+//! plain function type writes is written at every such call (T-1146).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use dz_check::{ItemSig, TypeTable};
-use dz_hir::ty::{assignable, Ty};
+use dz_hir::ty::{assignable, FnKills, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
@@ -49,6 +53,8 @@ pub struct Writes {
     opens: Vec<Ty>,
     /// It opens an `Rc` of a type parameter.
     opens_any: bool,
+    /// It may call into C or C++, which may write the library's own globals (T-1146).
+    pub into_c: bool,
 }
 
 /// How long a path in [`Writes::frees`] is kept, and how many for one type: a shorter path, and
@@ -116,6 +122,8 @@ impl Writes {
         }
         changed |= other.opens_any && !self.opens_any;
         self.opens_any |= other.opens_any;
+        changed |= other.into_c && !self.into_c;
+        self.into_c |= other.into_c;
         changed
     }
 
@@ -230,6 +238,12 @@ pub struct RcWrites {
     pub births: Births,
     /// Which parameters each function gives to another thread (T-0897).
     pub(crate) threads: ThreadReads,
+    /// What a call into C may do: write its globals, and run the functions it was given.
+    c_runs: Writes,
+    /// The C globals a view into which may end when C writes them ([`ended_by_c`]).
+    pub(crate) c_globals: Vec<SymbolId>,
+    /// The C++ classes whose destructor is code, which a drop of one runs.
+    destructors: HashSet<SymbolId>,
 }
 
 impl RcWrites {
@@ -277,9 +291,12 @@ impl RcWrites {
         out.threads = ThreadReads::of(&program, table, res);
         // Nothing opens an `Rc` to write, so nothing writes one: most programs.
         let guards: Vec<_> = program.iter().map(|b| guard_writes(b, table, rc_sym)).collect();
-        if guards.iter().all(Vec::is_empty) {
+        let globals = table.foreign_statics.iter().copied();
+        out.c_globals = globals.filter(|g| ended_by_c(table, *g)).collect();
+        if guards.iter().all(Vec::is_empty) && out.c_globals.is_empty() {
             return RcWrites { births: out.births, threads: out.threads, ..RcWrites::default() };
         }
+        out.destructors = table.foreign_objects.iter().copied().collect();
         out.std_impls = std_impls(&std_bodies, table);
         out.std_ops = std_ops(&std_bodies, table, res, &out.std_impls);
         let mut nodes: Vec<(BodyOwner, Node)> = Vec::new();
@@ -331,6 +348,8 @@ impl RcWrites {
                 node.calls.extend(out.of_expr(table, res, body, ExprId(i as u32)));
                 match &e.kind {
                     ExprKind::Call { callee, args } => {
+                        let at = ExprId(i as u32);
+                        node.direct.into_c |= calls_c(table, res, body, callee, args, at);
                         match callee {
                             Callee::Value(f) => match value_called(body, *f, in_closure) {
                                 Called::Body(o) => node.calls.push(o),
@@ -365,9 +384,10 @@ impl RcWrites {
                     _ => {}
                 }
             }
-            if !out.droppers.is_empty() {
+            if !out.droppers.is_empty() || !out.destructors.is_empty() {
                 for ty in DropPoints::of(body, table).types(body) {
                     node.calls.extend(out.dropped(table, ty));
+                    node.direct.into_c |= out.destroyed_by_c(table, ty);
                 }
             }
             node.calls.sort_by_cached_key(|o| format!("{o:?}"));
@@ -378,6 +398,8 @@ impl RcWrites {
         // may run writes. Every set only grows, and is bounded by the program's `Rc` types.
         let mut by_owner: HashMap<BodyOwner, Writes> =
             nodes.iter().map(|(o, n)| (o.clone(), n.direct.clone())).collect();
+        // A closure is no C function pointer (spec §7.8).
+        let given_to_c = |ty: &Ty| matches!(ty, Ty::Fn { view: false, .. });
         loop {
             let mut changed = false;
             for (owner, node) in &nodes {
@@ -396,6 +418,13 @@ impl RcWrites {
                         }
                     }
                 }
+                if node.direct.into_c {
+                    for (o, _) in made_values.iter().filter(|(_, made)| given_to_c(made)) {
+                        if let Some(w) = by_owner.get(o) {
+                            more.add(w);
+                        }
+                    }
+                }
                 if let Some(w) = by_owner.get_mut(owner) {
                     changed |= w.add(&more);
                 }
@@ -405,6 +434,12 @@ impl RcWrites {
             }
         }
         by_owner.retain(|_, w| *w != Writes::default());
+        out.c_runs.into_c = true;
+        for (o, _) in made_values.iter().filter(|(_, made)| given_to_c(made)) {
+            if let Some(w) = by_owner.get(o) {
+                out.c_runs.add(w);
+            }
+        }
         out.made = made_values
             .into_iter()
             .filter_map(|(o, ty)| Some((ty, by_owner.get(&o)?.clone())))
@@ -636,9 +671,23 @@ impl RcWrites {
         found.into_iter().map(BodyOwner::Drop).collect()
     }
 
+    /// Whether dropping a `ty` runs the destructor of a C++ class.
+    fn destroyed_by_c(&self, table: &TypeTable, ty: &Ty) -> bool {
+        !self.destructors.is_empty()
+            && parts(table, ty).syms.iter().any(|s| self.destructors.contains(s))
+    }
+
+    /// Whether what a call into C may do ends any view a body may hold.
+    fn c_ends_views(&self) -> bool {
+        !self.c_globals.is_empty() || !self.c_runs.is_empty()
+    }
+
     /// What dropping a value of type `ty` may write.
     pub fn drop_of(&self, table: &TypeTable, ty: &Ty) -> Writes {
         let mut out = Writes::default();
+        if self.destroyed_by_c(table, ty) {
+            out.add(&self.c_runs);
+        }
         for o in self.dropped(table, ty) {
             if let Some(w) = self.by_owner.get(&o) {
                 out.add(w);
@@ -675,7 +724,9 @@ impl RcWrites {
     /// at otherwise.
     pub fn drops_write(&self) -> bool {
         let writes = |s: &SymbolId| self.by_owner.get(&BodyOwner::Drop(*s));
-        self.droppers.iter().filter_map(writes).any(|w| !w.is_empty())
+        let c = |w: &Writes| w.into_c && !self.c_globals.is_empty();
+        self.droppers.iter().filter_map(writes).any(|w| !w.is_empty() || c(w))
+            || !self.destructors.is_empty() && self.c_ends_views()
     }
 
     /// A method of the program's by name, and every override of it; or, not one this program
@@ -701,10 +752,14 @@ impl RcWrites {
         body: &Body,
         callee: &Callee,
         args: &[ExprId],
+        at: ExprId,
     ) -> Writes {
         let mut out = Writes::default();
         if self.by_owner.is_empty() {
             return out;
+        }
+        if self.c_ends_views() && calls_c(table, res, body, callee, args, at) {
+            out.add(&self.c_runs);
         }
         let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
         let mut add = |this: &Self, called: Called| match called {
@@ -750,12 +805,48 @@ impl RcWrites {
             self.by_owner.iter().map(|(o, w)| format!("{o:?}={w:?}")).collect();
         lines.sort();
         lines.push(format!("made={:?}", self.made));
+        lines.push(format!("c={:?} {:?}", self.c_runs, self.c_globals));
         lines.push(format!("births={}", self.births.fingerprint()));
         lines.push(format!("threads={}", self.threads.fingerprint()));
         let mut h = std::collections::hash_map::DefaultHasher::new();
         lines.hash(&mut h);
         h.finish()
     }
+}
+
+/// Whether a view into the C global `sym` may end when C writes the global: its type has a tag,
+/// so that a member may be there no longer, or it is a C++ object, whose methods give references
+/// into memory it owns. A member of any other is where it was, whatever C wrote.
+fn ended_by_c(table: &TypeTable, sym: SymbolId) -> bool {
+    fn owns(table: &TypeTable, ty: &Ty) -> bool {
+        match ty {
+            Ty::Array { elem, .. } => owns(table, elem),
+            Ty::Named { sym, .. } => {
+                table.struct_sig(*sym).is_some_and(|s| s.cpp_owned || !s.methods.is_empty())
+            }
+            _ => false,
+        }
+    }
+    let ty = crate::ties::static_ty(table, sym);
+    table.holds_tag(&ty) || owns(table, &ty)
+}
+
+/// Whether the call `callee(args)`, the expression `at` of `body`, is of a C or C++ function, by
+/// name or through a pointer to one.
+fn calls_c(
+    table: &TypeTable,
+    res: &Resolution,
+    body: &Body,
+    callee: &Callee,
+    args: &[ExprId],
+    at: ExprId,
+) -> bool {
+    if let Callee::Value(f) = callee {
+        let unsaid = |t: &Ty| matches!(t, Ty::Fn { kills: FnKills::Unknown, .. });
+        return unsaid(body.ty(*f).peeled_refs());
+    }
+    crate::ties::body::call_signature(body, callee, args, at, table, res)
+        .is_some_and(|s| s.sig.kills_unknown)
 }
 
 /// What a call through a function value may run.

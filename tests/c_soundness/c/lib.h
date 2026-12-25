@@ -45,4 +45,7 @@ extern Val g_vals[2];
 extern Pt g_pt;
 void set_whole(int64_t n);
 void set_flag(bool b);
+void set_all(int64_t n);
+void look(const bool *b);
+void look_val(const Val *v);
 #endif

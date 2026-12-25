@@ -31,10 +31,15 @@ impl Analysis<'_> {
     }
 
     /// What the call `callee(args)` writes through `Rc`s in the bodies it runs, worked out
-    /// over the whole program (T-0544); nothing where only signatures are read.
-    pub(super) fn call_writes(&self, callee: &Callee, args: &[ExprId]) -> crate::rc_writes::Writes {
+    /// over the whole program (T-0544); nothing where only signatures are read. `at` is the call.
+    pub(super) fn call_writes(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        at: ExprId,
+    ) -> crate::rc_writes::Writes {
         match &self.assumed.writes {
-            Some(w) => w.call(self.table, self.res, self.body, callee, args),
+            Some(w) => w.call(self.table, self.res, self.body, callee, args, at),
             None => crate::rc_writes::Writes::default(),
         }
     }
@@ -64,10 +69,16 @@ impl Analysis<'_> {
 
     /// Those of `handles` whose values the call may take a view into: it opens one that may
     /// be the same. `push(kid)` opens none (T-0817).
-    pub(super) fn opened(&self, handles: &Handles, callee: &Callee, args: &[ExprId]) -> Handles {
+    pub(super) fn opened(
+        &self,
+        handles: &Handles,
+        callee: &Callee,
+        args: &[ExprId],
+        at: ExprId,
+    ) -> Handles {
         let some = !handles.receiver.is_empty() || handles.params.iter().any(|p| !p.is_empty());
         let known = some && !self.shared.is_empty() && self.assumed.writes.is_some();
-        let w = known.then(|| self.call_writes(callee, args));
+        let w = known.then(|| self.call_writes(callee, args, at));
         let opens = |held: &Vec<Ty>| -> Vec<Ty> {
             let kept = |t: &&Ty| w.as_ref().is_none_or(|w| w.opens(self.table, t));
             held.iter().filter(kept).cloned().collect()
@@ -104,7 +115,7 @@ impl Analysis<'_> {
         values: &[Value],
         expression: ExprId,
     ) {
-        if self.shared.is_empty() || self.assumed.writes.is_none() {
+        if self.shared.is_empty() && !self.c_may_write() || self.assumed.writes.is_none() {
             return;
         }
         // What is given: the receiver, each argument, and a closure called, which hands its
@@ -127,22 +138,36 @@ impl Analysis<'_> {
             given.push(("the closure".into(), Some(at), v.held_views()));
         }
         let shared = |o: &Origin| self.shared.iter().any(|(_, root)| *root == o.target.local);
-        given.retain(|(.., origins)| origins.iter().any(shared));
+        given.retain(|(.., origins)| {
+            origins.iter().any(|o| shared(o) || self.ended_by_c(o).is_some())
+        });
         if given.is_empty() {
             return;
         }
-        let written = self.call_writes(callee, args);
+        // C itself is taken to do what its manual says with what it is given.
+        let is_c = match callee {
+            Callee::Value(f) => matches!(
+                self.body.ty(*f).peeled_refs(),
+                Ty::Fn { kills: dz_hir::ty::FnKills::Unknown, .. }
+            ),
+            _ => names.as_ref().is_some_and(|s| s.sig.kills_unknown),
+        };
+        let written = self.call_writes(callee, args, expression);
         let freed = self.places_freed(&written);
         let span = self.body.expr(expression).span;
         for (other, other_span, origins) in given {
             let meets = |f: &&Place| {
                 origins.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f))
             };
-            let Some(killed) = freed.iter().find(meets) else { continue };
+            let by_c = || match written.into_c && !is_c {
+                true => origins.iter().find_map(|o| self.ended_by_c(o)),
+                false => None,
+            };
+            let Some(killed) = freed.iter().find(meets).cloned().or_else(by_c) else { continue };
             if self.reported.insert(span) {
                 self.result.aliased_kills.push(AliasedKill {
                     span,
-                    killed: killed.clone(),
+                    killed,
                     through: String::new(),
                     other,
                     other_span,
@@ -198,12 +223,12 @@ impl Analysis<'_> {
         args: &[ExprId],
         expression: ExprId,
     ) {
-        if self.shared.is_empty() || self.assumed.freeing {
+        if self.shared.is_empty() && !self.c_may_write() || self.assumed.freeing {
             return;
         }
         // What the callee's body writes, through handles of any kind: one it is lent through
         // `&` and clones, one it reaches through a `#[thread_local]` (T-0544).
-        let written = self.call_writes(callee, args);
+        let written = self.call_writes(callee, args, expression);
         let read_only = |t: &Ty| {
             matches!(
                 t,
@@ -337,6 +362,62 @@ impl Analysis<'_> {
             self.kill(freed, at, KillKind::Call);
         }
         self.now_written(w.rcs.iter().map(|(t, _)| t.clone()));
+        if w.into_c {
+            self.written_by_c(at);
+        }
+    }
+
+    /// Whether a call into C may end a view anywhere: the program names a C global that has a tag
+    /// or is a C++ object.
+    pub(super) fn c_may_write(&self) -> bool {
+        self.assumed.writes.as_ref().is_some_and(|w| !w.c_globals.is_empty())
+    }
+
+    /// The place C may write that ends `origin`: one of the library's globals, or what a
+    /// parameter refers to, which may be one (spec §15.2, T-1146).
+    fn ended_by_c(&self, origin: &Origin) -> Option<Place> {
+        let root = origin.tie.local;
+        let mut may_be = Vec::new();
+        if root.index() < self.body.locals.len() && self.body.params.contains(&root) {
+            let local = self.body.local(root);
+            let to = pointee(&local.ty).or((local.name == "self").then_some(&local.ty));
+            may_be.extend(to.map(|t| (t.clone(), Place::local(root))));
+            // Further in: a member of the `&c::Val` a view struct keeps.
+            if let Some(p) = &origin.payload {
+                may_be.extend(self.place_ty(&p.whole).map(|t| (t, p.whole.clone())));
+            }
+        }
+        self.assumed.writes.as_ref()?.c_globals.iter().find_map(|g| {
+            let global = Place::local(crate::ties::static_local(*g));
+            if origin.ended_within(&global, 0, Reach::Owned) {
+                return Some(global);
+            }
+            let ty = crate::ties::static_ty(self.table, *g);
+            may_be
+                .iter()
+                .filter(|(t, _)| may_hold(self.table, &ty, t.peeled_refs()))
+                .find(|(_, at)| origin.ended_within(at, 0, Reach::Owned))
+                .map(|(_, at)| at.clone())
+        })
+    }
+
+    /// C runs at `at` and may write its globals. No clause says so, and none has to: what it ends
+    /// is followed through the bodies, as what is written through an `Rc` is.
+    fn written_by_c(&mut self, at: Span) {
+        let mut state = std::mem::take(&mut self.state);
+        let mut held = std::mem::take(&mut self.held);
+        for value in state.values_mut().chain(&mut held) {
+            for origin in value.origins_mut() {
+                if origin.dead.is_some() {
+                    continue;
+                }
+                if let Some(place) = self.ended_by_c(origin) {
+                    origin.dead = Some(BodyKill { place, span: at, kind: KillKind::Call });
+                }
+            }
+        }
+        self.state = state;
+        self.held = held;
     }
 
     /// Where, in the values this body has views of, `w` frees something.
@@ -380,7 +461,7 @@ impl Analysis<'_> {
 
     /// Code no line of the program calls by name, a `drop` or a `clone`, writes `w` at `at`.
     pub(super) fn writes_end(&mut self, w: crate::rc_writes::Writes, at: Span, value: &mut Value) {
-        if !w.is_empty() {
+        if !w.is_empty() || w.into_c {
             if !self.passes.is_empty() {
                 if w.every {
                     self.pass_writes_handle(None, at, true);

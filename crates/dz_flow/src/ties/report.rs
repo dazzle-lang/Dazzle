@@ -155,6 +155,22 @@ pub fn report(
                 ("self", _) | (_, None) => k.span,
                 (_, Some(at)) => at,
             };
+            // Nothing of a static is in an `Rc`: C writes this one, or it may be a C global.
+            let in_rc = k.killed.steps.first() == Some(&super::Step::Storage);
+            if !in_rc {
+                diags.push(
+                    Diagnostic::error(
+                        codes::ALIASED_KILL,
+                        format!("this call runs C that may write `{killed}`, and `{other}` points into it"),
+                    )
+                    .at(file, place, format!("`{other}` points into `{killed}`"))
+                    .with_help(format!(
+                        "C may write any of its globals, and then what `{other}` points at may not be \
+                         there: give it a copy of what it reads, or make the call after (spec §15.2)"
+                    )),
+                );
+                continue;
+            }
             let mut d = Diagnostic::error(
                 codes::ALIASED_KILL,
                 format!(

@@ -268,7 +268,7 @@ impl Analysis<'_> {
     }
 
     /// The type of the value at `place`, where fields alone lead to it.
-    fn place_ty(&self, place: &Place) -> Option<Ty> {
+    pub(super) fn place_ty(&self, place: &Place) -> Option<Ty> {
         let mut ty = crate::ties::root_ty(self.body, self.table, place.local);
         for step in &place.steps {
             while let Ty::Optional(inner) = ty.peeled_refs() {

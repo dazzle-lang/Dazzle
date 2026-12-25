@@ -2863,3 +2863,20 @@ another there: a local the loop binds or assigns. `for k in 0..2 { for &o in os 
 
 A reference made before, `let r = &self.o`, is the ties analysis's: a kill of kind `Free`, which ends what refers to the place and what holds
 it, and not a loop over the array it is an element of.
+
+## C writes its globals (T-1146; 2026-12-25)
+
+`case flag(&b)` on `c::g_val`, whose tag a recipe names, and then `c::set_whole(2)`: the member is a number now, and `b` a `bool` that
+holds 2. Assigning the global in Dazzle ended the reference already, since that is a write the program can be seen to make; a call into C is one
+too, of every global the library has, and nothing said so.
+
+A clause was the first idea and a poor one. `kills c::g_val` on every function that calls C, which in a program over SDL is every function, would
+be the same words everywhere and would say nothing. What a call writes through an `Rc` has the same trouble, and is worked out over the
+bodies of the whole program (T-0544), so "it may call into C" became one more fact of that walk, passed up through calls, closures, trait
+methods, drops and callbacks. The walk is skipped as before in a program with no `Rc` it opens and no C global of such a type.
+
+Only what can really go: a member the tag may take away, and what a C++ object owns. `&c::g_pt.x` is where it was whatever C wrote, and
+is no more ended than a plain field is by an assignment of the whole.
+
+A parameter `v: &c::Val` may be the global, and the function that takes it does not know. So there every call into C ends the members of what
+it refers to, also for a caller that gave a local, who can take the member by value.

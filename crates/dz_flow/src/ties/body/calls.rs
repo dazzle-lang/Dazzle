@@ -9,7 +9,7 @@ impl Analysis<'_> {
         if self.live {
             self.rc_values_written(callee, args, expression);
             if !self.passes.is_empty() {
-                let w = self.call_writes(callee, args);
+                let w = self.call_writes(callee, args, expression);
                 let at = self.body.expr(expression).span;
                 if w.every {
                     self.pass_writes_handle(None, at, true);
@@ -291,7 +291,7 @@ impl Analysis<'_> {
             let reached = self.reached_by(&signature, recv.as_ref(), &values);
             self.hold_sent(&signature, recv.as_ref(), &values, span);
             let handles = self.handles_of(callee, args);
-            let opened = self.opened(&handles, callee, args);
+            let opened = self.opened(&handles, callee, args, expression);
             let receiver = match callee {
                 Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => Some(*recv),
                 _ => None,
@@ -434,7 +434,7 @@ impl Analysis<'_> {
                 let reached = self.reached_by(&signature, None, &values);
                 self.hold_sent(&signature, None, &values, span);
                 let handles = self.handles_of(callee, args);
-                let opened = self.opened(&handles, callee, args);
+                let opened = self.opened(&handles, callee, args, expression);
                 let mut result =
                     self.invoke(&signature, None, &values, &arg_spans, &opened, span, reached);
                 // A closure that returns a view and takes nothing it could be in hands out what

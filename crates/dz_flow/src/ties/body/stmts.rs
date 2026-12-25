@@ -156,7 +156,7 @@ impl Analysis<'_> {
 
     /// What the statement `id` writes by what it runs with no call written.
     pub(super) fn stmt_writes(&mut self, id: StmtId, value: &mut Value) {
-        if self.shared.is_empty() && self.passes.is_empty() {
+        if self.shared.is_empty() && self.passes.is_empty() && !self.c_may_write() {
             return;
         }
         let w = self.assumed.writes.as_ref();
@@ -395,7 +395,8 @@ impl Analysis<'_> {
                         if let (hir::ExprKind::Call { callee, args }, Some(writes)) =
                             (&self.body.expr(subject).kind, self.assumed.writes.clone())
                         {
-                            let w = writes.call(self.table, self.res, self.body, callee, args);
+                            let w =
+                                writes.call(self.table, self.res, self.body, callee, args, subject);
                             self.writes_end(w, self.body.expr(subject).span, &mut value);
                         }
                         let element = self.iterated_origins(container, &value, span);

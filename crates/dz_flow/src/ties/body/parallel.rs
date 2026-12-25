@@ -191,7 +191,7 @@ impl Analysis<'_> {
         // What the callee writes through `Rc`s itself, however it reached the handles: one it
         // was lent through `&` and cloned, one in a `#[thread_local]` (spec §22.4, T-0544).
         // Said at the call, which is what writes.
-        let written = self.call_writes(callee, args);
+        let written = self.call_writes(callee, args, expression);
         let at = self.body.expr(expression).span;
         let (write, moves, grows) = (true, false, false);
         for (rc, births) in written.rcs {

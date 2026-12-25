@@ -1,0 +1,293 @@
+// Spec §15.2, T-1146: C may write any of its globals in any call, so a reference to a member that the tag of one
+// says is there ends at a call into C, by this function or by one it calls, however it calls it.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0420, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Calls {
+    pub n: i64
+
+    #[main_thread]
+    pub fn go(&self) {
+        deep(n)
+    }
+
+    #[main_thread]
+    pub fn seen(&self, b: &bool) {
+        deep(n)
+        println!("{} {}", n, b)
+    }
+}
+
+struct Ends {
+    pub n: i64
+}
+
+impl Drop for Ends {
+    #[main_thread]
+    fn drop(&mut self) {
+        c::set_whole(n)
+    }
+}
+
+trait Acts {
+    #[main_thread]
+    fn act(&self)
+}
+
+impl Acts for Ends {
+    #[main_thread]
+    fn act(&self) {
+        c::set_whole(n)
+    }
+}
+
+view struct Holds {
+    pub v: &c::Val
+}
+
+struct Names {
+    pub xs: List<i32>
+}
+
+#[thread_local]
+static R: List<Rc<Names>> = List<Rc<Names>>()
+
+#[main_thread]
+fn deep(n: i64) {
+    c::set_whole(n)
+}
+
+#[main_thread]
+fn writes() {
+    c::set_whole(2)
+}
+
+#[main_thread]
+fn through(f: #[main_thread] fn()) {
+    f()
+}
+
+#[main_thread]
+fn run_it(a: &Acts) {
+    a.act()
+}
+
+fn forgets_the_names() {
+    let mut h = R[0].clone()
+    if let &mut n = h {
+        n.xs = List<i32>()
+    }
+}
+
+fn flag_of(v: &c::Val, or_: &bool) -> &bool in (v, or_) {
+    switch v {
+        case flag(&b) {
+            return b
+        }
+        default {
+            return or_
+        }
+    }
+}
+
+#[main_thread]
+fn by_c_itself() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            c::set_whole(2)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn written_through() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&mut b) {
+            c::set_whole(2)
+            b = !b
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_method_two_calls_down() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            Calls{ n: 2 }.go()
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_function_value() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            through(writes)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_closure() {
+    let f = fn() { c::set_whole(2) }
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            f()
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_trait_s_method() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            run_it(&Ends{ n: 2 })
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_drop() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            {
+                let e = Ends{ n: 2 }
+            }
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn by_a_callback_of_c_s() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            c::call(writes)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn in_the_next_pass() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            for i in 0..2 {
+                println!("{} {}", i, b)
+                c::set_whole(2)
+            }
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn a_copy_of_the_reference() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            let k = &b
+            c::set_whole(2)
+            println!("{}", k)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn given_to_the_call() {
+    c::set_flag(true)
+    switch c::g_val {
+        case flag(&b) {
+            Calls{ n: 2 }.seen(&b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn what_a_function_got_of_it() {
+    c::set_flag(true)
+    let no = false
+    let b = flag_of(&c::g_val, &no)
+    c::set_whole(2)
+    println!("{}", b)
+}
+
+#[main_thread]
+fn an_element_of_one() {
+    for &v in c::g_vals {
+        switch v {
+            case flag(&b) {
+                c::set_all(2)
+                println!("{}", b)
+            }
+            default {}
+        }
+    }
+}
+
+#[main_thread]
+fn a_parameter_may_be_it(v: &c::Val) {
+    switch v {
+        case flag(&b) {
+            c::set_whole(2)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn a_slice_may_be_it(vs: &[]c::Val) {
+    switch vs[0] {
+        case flag(&b) {
+            c::set_all(2)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn a_struct_may_hold_it(s: &Holds) {
+    switch s.v {
+        case flag(&b) {
+            c::set_whole(2)
+            println!("{}", b)
+        }
+        default {}
+    }
+}
+
+#[main_thread]
+fn an_rc_s_value_by_a_callback(rc: &Rc<Names>) {
+    if let &n = rc {
+        let x = &n.xs[0]
+        c::call(forgets_the_names)
+        println!("{}", x)
+    }
+}
+
+fn main() {}

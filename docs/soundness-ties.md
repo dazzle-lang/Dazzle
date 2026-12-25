@@ -32,6 +32,9 @@ the promise ends:
   `&mut` and `^mut` arguments, which is sound only if C does not keep what it was given.
   Keeping it is what `keeps` must say. `tags` is believed too: a member it gives a value of the
   tag is there when the tag has it, and a write of either is `unsafe` (§15.2, D-0237).
+  C writes its own globals as it likes, and is not trusted not to: a call that may reach C, worked out over the whole
+  program with what is written through `Rc`s (`dz_flow/src/rc_writes.rs`, `into_c`), is a write of each global that has a tag or is a
+  C++ object, and of what a parameter of such a type refers to (T-1146). One reached by a raw pointer, `&c::g_ptr^`, is `unsafe`'s.
 - **A3. Moves are checked** (§6.4): no use after a move, no double drop. That is a check of
   its own; this argument rests on it.
 - **A4. Placement keeps a region for as long as anything placed in it lives** (§14.6).

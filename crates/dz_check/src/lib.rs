@@ -582,6 +582,10 @@ pub struct TypeTable {
     /// An imported integer constant's value, by its symbol: it is untyped as a literal is,
     /// so a narrow context checks its range as a literal's (spec §5.1, §15.2, T-0021).
     pub foreign_ints: HashMap<SymbolId, i128>,
+    /// The C and C++ libraries' global variables (T-0364), which their own code writes.
+    pub foreign_statics: Vec<SymbolId>,
+    /// The C++ classes whose destructor is code of their own.
+    pub foreign_objects: Vec<SymbolId>,
     /// The imported types a recipe's `send` names, which may be given to another thread (spec
     /// §15.1, §22.2, D-0236).
     pub foreign_send: HashSet<SymbolId>,
@@ -2150,6 +2154,8 @@ impl<'a> Ctx<'a> {
                 elements: Default::default(),
                 kept: Default::default(),
                 foreign_ints: HashMap::new(),
+                foreign_statics: Vec::new(),
+                foreign_objects: Vec::new(),
                 foreign_send: HashSet::new(),
                 foreign_hooks: HashSet::new(),
                 foreign_tags: HashMap::new(),
@@ -2580,6 +2586,9 @@ impl Ctx<'_> {
                             packed: f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
                             ..StructSig::default()
                         };
+                        if sig.cpp_owned {
+                            self.table.foreign_objects.push(sym);
+                        }
                         sig.foreign_bases = bases
                             .iter()
                             .filter_map(|b| {
@@ -2667,6 +2676,7 @@ impl Ctx<'_> {
                     }),
                     // A global variable: a static C++ owns, touched on the main thread (T-0364).
                     DeclKind::Static { ty } => {
+                        self.table.foreign_statics.push(sym);
                         let mut ty = self.foreign_ty(module.id, ty);
                         if f.trust.same_thread.contains(&d.qualified()) {
                             ty = same_thread_fn(ty);

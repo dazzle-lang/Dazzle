@@ -60,3 +60,11 @@ void set_flag(bool b) {
     g_val.flag = b;
     g_vals[0] = g_val;
 }
+void set_all(int64_t n) {
+    for (int i = 0; i < 2; i++) {
+        g_vals[i].kind = 1;
+        g_vals[i].whole = n;
+    }
+}
+void look(const bool *b) { (void)*b; }
+void look_val(const Val *v) { (void)v->kind; }

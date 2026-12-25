@@ -674,6 +674,12 @@ while sdl::SDL_PollEvent(&mut ev) {
 - **A reference to a member ends when the whole is written**, as one to a union's payload does
   (§6.7): `k`, above, is not used after a call given `&mut ev`. So a function that writes one
   behind a `&mut` says `kills`.
+- **A call into C may write any of the library's globals**, so it ends a reference into one that has a tag, or that
+  is a C++ object: `switch c::g_val { case flag(&b) { … } }` reads `b` before the next call into C, by this function or
+  by one it calls, a callback C runs included (`DZ0413`, T-1146). So for what a `&c::Val` parameter refers to, which may
+  be the global. No clause says it, as none says what is written through an `Rc` (§14.5): the bodies of the whole program do. Take the
+  member by value, `case flag(b)`, or copy the global, `let v = c::g_val`, to hold it longer. A member of a global
+  with no tag stays where it is whatever C writes there.
 - The `switch`'s subject is a place with a name, `ev`, `self.last`, `events[i]` or `p^`, since
   its arms refer into it. What a call returns is given a `let` first. The place is found once,
   whatever finding it runs: a type's `Index`, or `events[next()]`.

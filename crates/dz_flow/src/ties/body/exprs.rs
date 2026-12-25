@@ -73,7 +73,7 @@ impl Analysis<'_> {
                 let into = into.map(|o| self.canonical(o.clone()).target.local).collect();
                 self.homes.as_mut().unwrap().returned_into.insert(id, into);
             }
-            if !self.shared.is_empty() || !self.passes.is_empty() {
+            if !self.shared.is_empty() || !self.passes.is_empty() || self.c_may_write() {
                 let w = self.assumed.writes.as_ref();
                 let w = w.map(|w| w.expr_of(self.table, self.res, self.body, id));
                 self.writes_end(w.unwrap_or_default(), self.body.expr(id).span, &mut value);
