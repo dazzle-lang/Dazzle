@@ -1,0 +1,9 @@
+[module]
+name    = "reference_field_written_over"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

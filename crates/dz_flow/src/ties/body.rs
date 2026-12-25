@@ -1657,7 +1657,24 @@ fn analyse_assuming(
     }
     // What a static loses, a caller sees, unless nothing called this body (D-0094 point 7).
     let entry = entry_point(body, table, res);
-    cx.result.actual = super::minimal(
+    // What the value a `&mut` in a field refers to owns. `self.items = …` ends that, and so says a
+    // clause `kills self.items`: the place is the reference's, which owns nothing (T-1152).
+    let referred_to = |place: &Place| -> Vec<Place> {
+        let mut owned = Vec::new();
+        if place.steps.is_empty() {
+            return owned;
+        }
+        if let (Some(Ty::Ref { mutable: true, inner }), Some(s)) = (cx.place_ty(place), &signature)
+        {
+            super::collect_ties(&s.scope(table, res), place, &inner, &mut owned, 0);
+        }
+        owned
+    };
+    let written_over = |k: &BodyKill| match k.kind {
+        KillKind::Assign if !referred_to(&k.place).is_empty() => referred_to(&k.place),
+        _ => vec![k.place.clone()],
+    };
+    let actual = super::minimal(
         &cx.result
             .kills
             .iter()
@@ -1666,9 +1683,11 @@ fn analyse_assuming(
                     || taken.contains(&k.place.local) && ends_viewed(body, table, k)
                     || !entry && super::static_of(k.place.local).is_some()
             })
-            .map(|k| k.place.clone())
+            .flat_map(written_over)
             .collect::<Vec<_>>(),
     );
+    let said: Vec<Vec<Place>> = cx.result.declared.iter().map(referred_to).collect();
+    cx.result.actual = actual;
     // A body the walk did not follow throughout may make kills it did not find, but a kill it
     // did find is one the body makes: what it found is a lower bound, so one the clause
     // leaves out is one the clause must say (T-0456). So every body is held to its clause
@@ -1687,8 +1706,9 @@ fn analyse_assuming(
                 .map(|p| super::ties(&scope, p, &super::local_ty(body, table, p.local)))
                 .collect::<Vec<_>>()
         };
-        cx.result.mismatches =
-            super::compare_ties(&ties(&cx.result.declared), &ties(&cx.result.actual));
+        let mut declared = ties(&cx.result.declared);
+        declared.extend(said);
+        cx.result.mismatches = super::compare_ties(&declared, &ties(&cx.result.actual));
     }
     if cx.assumed.freeing {
         cx.result.shared_kills = cx.shared_kills();

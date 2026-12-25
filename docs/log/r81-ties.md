@@ -2925,3 +2925,13 @@ goes into `precise` when every call of it is by name, which is a promise that `c
 It went too far in a copy of a view parameter as well, `let x = w`: `x` is of `w` whole, and an element of what `x.items` refers to came out as one of
 `w` itself, which no longer said that it was the caller's. A kill of it went unsaid; the `tests/errors` corpus found that. The rest of the path is
 followed in `w` now, `w.items` for `x.items`, which also refuses `x.items[0] = …`, let by until then.
+
+## What a reference field refers to, written over (T-1152; 2026-12-25)
+
+Found checking T-1151's correction, and older than all of this batch. The walk recorded the kill of `self.items = List()` rightly, at the place
+`self.items`, and the caller's side of a clause that said so was right too. The comparison with the clause, between the two, asks what a place owns by
+its type, and the type there is `&mut List<Trail>`, which owns nothing: so nothing was missing. `self.items.clear()` kills `self.items@items`, a
+place inside, and was compared well. An assignment is taken by what the value referred to owns now, and a clause that ends at such a field as well.
+
+Looking through the reference for every kill, not only an assignment's, was tried. It asks a clause of a function that hands what the field leads to to C, as
+raylib's `gen_tangents` does, which is another question and was left as it is.

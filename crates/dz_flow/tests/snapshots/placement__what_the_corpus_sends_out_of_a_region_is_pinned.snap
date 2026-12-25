@@ -658,6 +658,9 @@ tests/run/rc_writes_by_implicit_code
   src/main.dz:122:13 Rc<Node>  heap: a `Weak` can outlive the scope
   src/main.dz:122:28 String  heap: passed to `Rc<Node>`
   src/main.dz:123:13 Rc<Other>  heap: a `Weak` can outlive the scope
+tests/run/reference_field_written_over
+  src/main.dz:12:17 List<Trail>  heap: assigned to `self.items`, which is not a local of this body nor a field of one
+  src/main.dz:32:28 List<i32>  heap: lent as `&mut` with `ts` (line 33)
 tests/run/region_arena
   src/main.dz:49:20 String  heap: stored in `names` on every pass of a loop
 tests/run/region_defaults
@@ -952,4 +955,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-324 programs, 47 importing C++ or fetching with git left out
+325 programs, 47 importing C++ or fetching with git left out

@@ -1,0 +1,46 @@
+// Spec §6.7, T-1152: a clause that names a `&mut` field says what its value owns, whether the body writes over it or
+// changes it, and a number or a text written through one is no kill.
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Write {
+    pub items: &mut List<Trail>
+
+    pub fn renew(&mut self) kills self.items {
+        items = List<Trail>()
+    }
+
+    pub fn empty(&mut self) kills self.items {
+        items.clear()
+    }
+}
+
+view struct Plain {
+    pub n: &mut i32
+    pub s: &mut &str
+
+    pub fn set(&mut self) {
+        n = 4
+        s = "b"
+    }
+}
+
+fn main() {
+    let mut ts = List<Trail>()
+    ts.push(Trail{ points: List<i32>() })
+    let mut w = Write{ items: &mut ts }
+    println!("{}", w.items.len())
+    w.renew()
+    println!("{}", w.items.len())
+    w.items.push(Trail{ points: List<i32>() })
+    w.empty()
+    println!("{}", w.items.len())
+
+    let mut n = 1
+    let mut s: &str = "a"
+    let mut p = Plain{ n: &mut n, s: &mut s }
+    p.set()
+    println!("{} {}", n, s)
+}

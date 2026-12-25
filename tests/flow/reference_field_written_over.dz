@@ -1,0 +1,38 @@
+// Spec §6.7, T-1152: writing over what a `&mut` in a field refers to ends what the old value owned, as changing it
+// does, so the function says so; and a caller whose function says it reads nothing of it after.
+// expect: DZ0415, DZ0415, DZ0415, DZ0413
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Write {
+    pub items: &mut List<Trail>
+
+    pub fn renew(&mut self) {
+        items = List<Trail>()
+    }
+}
+
+fn unsaid(w: &mut Write) {
+    w.items = List<Trail>()
+}
+
+fn by_value(w: Write) {
+    w.items = List<Trail>()
+}
+
+fn said(w: &mut Write) kills w.items {
+    w.items = List<Trail>()
+}
+
+fn read_after_it() {
+    let mut ts = List<Trail>()
+    ts.push(Trail{ points: List<i32>() })
+    let q = &ts[0]
+    let mut w = Write{ items: &mut ts }
+    said(&mut w)
+    println!("{}", q.points.len())
+}
+
+fn main() {}
