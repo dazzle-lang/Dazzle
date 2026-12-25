@@ -1,0 +1,21 @@
+// expect: DZ0201
+// says: a macro's body is its `syntax` rules, one `pattern` and one `expand`
+// The `{` of an `enum` left out in an `expand`, whose end is then the enum's (spec §12.1).
+macro kinds -> decl {
+    pattern { $kind: ident }
+    expand {
+        pub enum $kind : u8
+            A
+            B
+        }
+
+        const ALL: [2]i32 = [1, 2]
+        const NONE: i32 = 0
+    }
+}
+
+struct After {
+    pub x: i32
+}
+
+fn main() {}

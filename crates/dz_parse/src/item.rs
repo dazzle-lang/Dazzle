@@ -1076,7 +1076,7 @@ impl Parser<'_> {
 
     /// Whether what follows is a declaration no body holds, in a file with a `}` too few: the
     /// body ends here, and that is the one thing to say of it (T-1242).
-    fn at_next_declaration(&self) -> bool {
+    pub(crate) fn at_next_declaration(&self) -> bool {
         use TokenKind::*;
         let mut n = 0;
         while matches!(self.peek_at(n), DocComment | Terminator) {

@@ -1,0 +1,21 @@
+// expect: DZ0201
+// says: found `#`
+// The `}` of a macro's body left out: said where the next declaration begins (spec §12.1).
+macro kinds -> decl {
+    pattern { $kind: ident }
+    expand {
+        pub enum $kind : u8 {
+            A
+            B
+        }
+    }
+
+#kinds(Letter)
+
+#kinds(Other)
+
+struct After {
+    pub x: i32
+}
+
+fn main() {}

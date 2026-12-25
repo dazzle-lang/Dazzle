@@ -350,10 +350,13 @@ impl<'a> Parser<'a> {
         let mut rules = Vec::new();
         let mut pattern = None;
         let mut expand = None;
+        // Whether something that is no part of a macro was met: said once, since what follows it is
+        // out of step with the body in the same way, a brace being missing (T-1248).
+        let mut stray = false;
         if self.expect_in(TokenKind::LBrace, "to begin the macro's body") {
             loop {
                 self.skip_terminators();
-                if self.at(TokenKind::RBrace) || self.at_end() {
+                if self.at(TokenKind::RBrace) || self.at_end() || self.at_next_declaration() {
                     break;
                 }
                 if self.stalled() {
@@ -400,7 +403,9 @@ impl<'a> Parser<'a> {
                             expand = Some(t);
                         }
                     }
+                    _ if stray => self.skip_token_tree(),
                     _ => {
+                        stray = true;
                         let span = self.peek_token().span;
                         let found = self.describe_current();
                         self.error_help(
@@ -415,7 +420,14 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            if self.expect_in(TokenKind::RBrace, "to close the macro's body") {
+            if stray {
+                let extra = self.closes_more_than_it_opens();
+                self.eat(TokenKind::RBrace);
+                if extra {
+                    self.skip_terminators();
+                    self.eat(TokenKind::RBrace);
+                }
+            } else if self.expect_in(TokenKind::RBrace, "to close the macro's body") {
                 if pattern.is_none() {
                     self.error_help(
                         codes::EXPECTED_TOKEN,
