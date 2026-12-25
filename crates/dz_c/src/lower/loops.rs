@@ -452,9 +452,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             // Cast to `void`: a range's item is a pure expression, `(int32_t)(st + k)`, which
             // compilers warn is a statement with no effect (invariant 7).
-            _ if !is_lvalue(&pass.item) => {
-                self.push(Stmt::Expr(Expr::raw(format!("(void)({})", pass.item.text()))))
-            }
+            _ if !is_lvalue(&pass.item) => self.push(Stmt::Expr(Expr::cast("void", pass.item))),
             _ => {}
         }
     }

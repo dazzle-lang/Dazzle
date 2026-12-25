@@ -34,6 +34,7 @@ use dz_hir::ty::Ty;
 use dz_project::ModuleId;
 use dz_resolve::SymbolId;
 
+use crate::ir::Expr;
 use crate::names;
 use crate::Gen;
 
@@ -885,14 +886,14 @@ impl Gen<'_> {
 
     /// A pointer to imported global variable `sym`, as C text (T-0364): the address C++
     /// gives through its wrapper, or a C header's variable by its own name.
-    pub(crate) fn foreign_static(&mut self, sym: SymbolId) -> Option<String> {
+    pub(crate) fn foreign_static(&mut self, sym: SymbolId) -> Option<Expr> {
         if let Some((module, header, i)) = self.wrapped_decl(sym) {
             let name = static_symbol(module, header, i);
             self.declare_wrapper(&name, "void*", &[]);
-            return Some(format!("{name}()"));
+            return Some(Expr::call(name, vec![]));
         }
         let path = self.res.cpp_path(sym)?;
-        Some(format!("&{}", path.trim_start_matches("::")))
+        Some(Expr::raw(format!("&{}", path.trim_start_matches("::"))))
     }
 
     /// The wrapper that turns a pointer to C++ class `derived` into one to its base `base`

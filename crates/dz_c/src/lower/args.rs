@@ -166,7 +166,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         // with a call, is evaluated into a local first, so they run left to right.
         // A value read from memory is held too (`pair(x, bump(&mut x))` reads `x` first), when
         // it is a number or a pointer, which a copy cannot change the meaning of; any other plain
-        // value, an array or a struct, where a later argument may write it.
+        // value, an array or a struct, where a later argument may write it, and one made of such
+        // reads, `K{ n: x }`, the same.
         let last = match calls_follow {
             true => Some(vals.len()),
             // The last call itself is one of them, where a plain value after it reads what
@@ -191,7 +192,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     || (!scalar
                         && is_lvalue(&vals[i])
                         && (self.may_be_written(&items[i..], &tys[i])
-                            || (calls_follow && self.default_may_write(&items[i], &tys[i]))));
+                            || (calls_follow && self.default_may_write(&items[i], &tys[i]))))
+                    || (!scalar
+                        && !is_lvalue(&vals[i])
+                        && !is_constant(&vals[i])
+                        && self.reads_what_is_written_after(i, &items, calls_follow));
                 if held {
                     let ty = tys[i].clone();
                     let v = std::mem::replace(&mut vals[i], Expr::raw("0"));
@@ -284,6 +289,24 @@ impl<'g, 'a> Lower<'g, 'a> {
             Some(l) => self.is_lent(l) && writer(self, false),
             None => writer(self, true),
         })
+    }
+
+    /// Whether `items[i]`, a value made of others, `K{ n: x }` or `(x, 1)`, reads a place an
+    /// item after it may write, or, where a default left out runs after them all, one a default
+    /// may (T-1220).
+    fn reads_what_is_written_after(
+        &mut self,
+        i: usize,
+        items: &[ArgItem],
+        calls_follow: bool,
+    ) -> bool {
+        if self.reads_what_is_written(&items[i], &items[i + 1..]) {
+            return true;
+        }
+        let Some(e) = item_expr(&items[i]).filter(|_| calls_follow) else { return false };
+        let mut places = Vec::new();
+        read_places(self.body, e, &mut places);
+        places.into_iter().any(|p| self.own_place(p).is_none())
     }
 
     /// Whether a parameter's default, which sees nothing of this body's, may write the plain

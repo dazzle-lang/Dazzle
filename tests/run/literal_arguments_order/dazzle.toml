@@ -1,0 +1,6 @@
+[module]
+name    = "literal_arguments_order"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

@@ -1738,7 +1738,9 @@ fn is_zero(d: &Expr) -> bool {
     match d {
         Expr::Compound(_, parts) => match parts.as_slice() {
             [] => true,
-            [Expr::Raw(t)] => t.chars().all(|c| matches!(c, '{' | '}' | '0' | ' ')),
+            [p @ (Expr::Raw(_) | Expr::Braces(_))] => {
+                p.text().chars().all(|c| matches!(c, '{' | '}' | '0' | ' '))
+            }
             _ => false,
         },
         _ => d.text() == "0",

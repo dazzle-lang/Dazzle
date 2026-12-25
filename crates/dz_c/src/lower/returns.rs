@@ -170,7 +170,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.out_form {
             Expr::raw("true")
         } else {
-            Expr::Compound(self.ret_c.clone(), vec![Expr::raw(".ok = true")])
+            Expr::Compound(self.ret_c.clone(), vec![Expr::init(".ok", Expr::raw("true"))])
         }
     }
 
@@ -199,8 +199,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         let x = Expr::Compound(
             self.ret_c.clone(),
             vec![
-                Expr::raw(format!(".{field} = {}", x.text())),
-                Expr::raw(format!(".ok = {}", !is_error)),
+                Expr::init(format!(".{field}"), x),
+                Expr::init(".ok", Expr::raw(if is_error { "false" } else { "true" })),
             ],
         );
         let has_drops =

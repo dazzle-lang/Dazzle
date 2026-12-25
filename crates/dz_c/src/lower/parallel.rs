@@ -71,7 +71,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     format!("({et} > {st} ? (size_t){apart} : 0)")
                 };
                 let item = Expr::raw(format!("({c})({st} + {k})"));
-                (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+                (Expr::raw(count), Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
             }
             (_, Ty::Range(elem)) => {
                 let elem = (**elem).clone();
@@ -85,7 +85,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? ({r}.inclusive ? dz_passes_inclusive((uint64_t){r}.end - (uint64_t){r}.start) : (size_t)((uint64_t){r}.end - (uint64_t){r}.start)) : 0)"
                 );
                 let item = Expr::raw(format!("({c})({r}.start + {k})"));
-                (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+                (Expr::raw(count), Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
             }
             (_, Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. }) => {
                 let elem = (**elem).clone();
@@ -128,7 +128,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // slot needs no reset, as a `for` that may `break` does.
                 let consuming = shape == hir::ForShape::Consuming;
                 let pass = Pass { item, ty: elem, owned: consuming, moved: false };
-                (n, Head::Index(pass))
+                (Expr::raw(n), Head::Index(pass))
             }
             (_, Ty::Named { .. }) => {
                 let iterated = looked.clone();
@@ -157,7 +157,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let at = Expr::raw(it.clone()).addr();
                     self.scopes.last_mut().unwrap().drops.push((at, glue));
                 }
-                let count = format!("{passes}(&{it})");
+                let count = Expr::call(passes, vec![Expr::raw(it.clone()).addr()]);
                 (count, Head::Part { it_c: c, it, part: cut, valid, get, advance, item_ty, glue })
             }
             (_, t) => {
@@ -292,7 +292,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let made = Stmt::Decl {
                         ty: it_c.clone(),
                         name: "dz_part".into(),
-                        init: Some(Expr::raw(format!("{part}(&{it}, dz_lo, dz_hi)"))),
+                        init: Some(Expr::call(
+                            part.clone(),
+                            vec![Expr::raw(it).addr(), Expr::raw("dz_lo"), Expr::raw("dz_hi")],
+                        )),
                     };
                     let init = match glue {
                         Some(_) => {
@@ -356,7 +359,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.lifted.push_str(&def);
         self.push(Stmt::Expr(Expr::call(
             "dz_parallel_range",
-            vec![Expr::raw(count), Expr::raw(fname), Expr::raw(ctx)],
+            vec![count, Expr::raw(fname), Expr::raw(ctx)],
         )));
     }
 

@@ -132,7 +132,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if !crate::effects::expr_effects(l.body, cond)
                         && !crate::effects::block_effects(l.body, body)
                     {
-                        l.push(Stmt::Expr(Expr::raw("DZ_LOOP_ALIVE()")));
+                        l.push(Stmt::Expr(Expr::call("DZ_LOOP_ALIVE", vec![])));
                     }
                     l.block_into(body, Dest::None);
                     let scope = l.scopes.pop().unwrap();

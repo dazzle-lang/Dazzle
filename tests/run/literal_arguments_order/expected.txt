@@ -1,0 +1,27 @@
+1 2 | a struct
+1 2 | an optional
+1 2 | two optionals
+1 2 3 | a literal in a literal
+1 2 | a union
+1 2 | a struct in a union
+1 2 3 | an array
+1 2 3 | a tuple
+1 2 | a generic struct
+1 2 3 | a variadic call
+1 2 | a slice
+1 2 | references
+1 2 | by name
+1 2 3 4 | defaults left out
+1 2 3 | a constructor
+1 2 | an operator
+1 2 | a call that may fail
+1 2 3 | a method
+1 2 | a function's value
+1 2 | a map
+a name too long to be kept in place 1
+a name too long to be kept in place 1
+a name too long to be kept in place 1
+a name too long to be kept in place 1
+1 6
+6 11
+12 16

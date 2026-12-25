@@ -16,7 +16,8 @@ use std::fmt::Write;
 /// lifted into statements before it.
 #[derive(Clone, Debug)]
 pub enum Expr {
-    /// A literal, a name, or anything else already C text.
+    /// A literal, a name, or anything else already C text. Never a call, which text hides from
+    /// what puts calls in order ([`Expr::has_call`]): `raw` checks it.
     Raw(String),
     Field(Box<Expr>, String),
     /// `p->f`.
@@ -35,13 +36,30 @@ pub enum Expr {
     CallPtr(Box<Expr>, Vec<Expr>),
     /// `(T){ a, b }`, a C99 compound literal.
     Compound(String, Vec<Expr>),
+    /// `.f = e`, a designated initialiser: a part of a [`Expr::Compound`] alone. The path has
+    /// its first dot, `.u.v2.text`.
+    Init(String, Box<Expr>),
+    /// `{ a, b }`, the braces of an array within an initialiser.
+    Braces(Vec<Expr>),
     /// `c ? a : b`, only ever over operands with no effects.
     Cond(Box<Expr>, Box<Expr>, Box<Expr>),
 }
 
 impl Expr {
     pub fn raw(s: impl Into<String>) -> Expr {
+        let s = s.into();
+        debug_assert!(!text_calls(&s), "a call hidden in C text: `{s}`");
+        Expr::Raw(s)
+    }
+
+    /// C text that calls something and is no call to what puts them in order: the heap's
+    /// placement, whose function returns the address of a constant.
+    pub fn constant(s: impl Into<String>) -> Expr {
         Expr::Raw(s.into())
+    }
+
+    pub fn init(path: impl Into<String>, e: Expr) -> Expr {
+        Expr::Init(path.into(), Box::new(e))
     }
 
     /// What stands where the compiler knows nothing comes. Written here alone, as what ends a
@@ -91,10 +109,8 @@ impl Expr {
         Expr::Cast(ty.into(), Box::new(e))
     }
 
-    /// Is this a name, a literal or a field of one: something that can be read twice, or
-    /// after other code, and give the same value?
     /// Whether evaluating it calls a function, which may have effects. Text already C
-    /// (`Raw`) is a name or a literal here.
+    /// (`Raw`) is a name or a literal, which `raw` checks.
     pub fn has_call(&self) -> bool {
         match self {
             Expr::Raw(_) => false,
@@ -105,13 +121,16 @@ impl Expr {
             | Expr::Read(b)
             | Expr::Addr(b)
             | Expr::Unary(_, b)
-            | Expr::Cast(_, b) => b.has_call(),
+            | Expr::Cast(_, b)
+            | Expr::Init(_, b) => b.has_call(),
             Expr::Index(a, b) | Expr::Binary(_, a, b) => a.has_call() || b.has_call(),
-            Expr::Compound(_, parts) => parts.iter().any(Expr::has_call),
+            Expr::Compound(_, parts) | Expr::Braces(parts) => parts.iter().any(Expr::has_call),
             Expr::Cond(a, b, c) => a.has_call() || b.has_call() || c.has_call(),
         }
     }
 
+    /// Is this a name, a literal or a field of one: something that can be read twice, or
+    /// after other code, and give the same value?
     pub fn is_simple(&self) -> bool {
         match self {
             Expr::Raw(_) => true,
@@ -188,6 +207,20 @@ impl Expr {
                 }
                 out.push_str(" }");
             }
+            Expr::Init(path, e) => {
+                let _ = write!(out, "{path} = ");
+                e.print(out);
+            }
+            Expr::Braces(parts) => {
+                out.push_str("{ ");
+                for (i, p) in parts.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    p.print(out);
+                }
+                out.push_str(" }");
+            }
             Expr::Cond(c, a, b) => {
                 c.print_operand(out);
                 out.push_str(" ? ");
@@ -226,6 +259,45 @@ impl Expr {
 
 /// The operators whose chains, `a + b + c`, are written with no brackets.
 const CHAINS: &[&str] = &["+", "*", "&&", "||", "&", "|", "^"];
+
+/// What C text may call: a macro or a function with no effect, whose value is the same whenever it
+/// is asked for, and what ends the program.
+const PURE: &[&str] = &[
+    "sizeof",
+    "_Alignof",
+    "INT64_C",
+    "UINT64_C",
+    "dz_str_of",
+    "dz_passes_inclusive",
+    "dz_unreachable",
+    "dz_panic_at",
+];
+
+/// Whether C text has a call in it but one of [`PURE`]: a name with a `(` straight after it. What
+/// is within quotes is text.
+fn text_calls(s: &str) -> bool {
+    let b = s.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut quote = None;
+    let mut i = 0;
+    while i < b.len() {
+        match (quote, b[i]) {
+            (Some(_), b'\\') => i += 1,
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, c @ (b'"' | b'\'')) => quote = Some(c),
+            (None, b'(') if i > 0 && word(b[i - 1]) => {
+                let from = b[..i].iter().rposition(|c| !word(*c)).map_or(0, |p| p + 1);
+                if !PURE.contains(&&s[from..i]) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
 
 fn print_args(out: &mut String, args: &[Expr]) {
     out.push('(');
@@ -316,9 +388,10 @@ pub fn drop_idle_lines(stmts: &mut Vec<Stmt>) {
             | Expr::Read(b)
             | Expr::Addr(b)
             | Expr::Unary(_, b)
-            | Expr::Cast(_, b) => calls(b),
+            | Expr::Cast(_, b)
+            | Expr::Init(_, b) => calls(b),
             Expr::Index(a, b) | Expr::Binary(_, a, b) => calls(a) || calls(b),
-            Expr::Compound(_, parts) => parts.iter().any(calls),
+            Expr::Compound(_, parts) | Expr::Braces(parts) => parts.iter().any(calls),
             Expr::Cond(a, b, c) => calls(a) || calls(b) || calls(c),
         }
     }
@@ -754,7 +827,7 @@ mod tests {
     /// before it: the drops are after the labels, last first.
     #[test]
     fn a_long_chain_drops_what_its_conditions_made() {
-        let call = |n: usize| Stmt::Expr(Expr::raw(format!("drop({n})")));
+        let call = |n: usize| Stmt::Expr(Expr::call("drop", vec![Expr::raw(n.to_string())]));
         let mut els = vec![decl("last")];
         for n in (0..20).rev() {
             let cond = Expr::raw(format!("x == {n}"));
@@ -773,6 +846,34 @@ mod tests {
             // It goes to a label its own drop follows, and the one before it goes past that drop.
             assert!(at(&format!("dz_chain_1_{n}:;")) < at(&format!("drop({n});")));
             assert!(at(&format!("drop({n});")) < at(&format!("dz_chain_1_{}:;", n - 1)));
+        }
+    }
+
+    /// A call anywhere in an initialiser is seen, which text would hide (T-1220).
+    #[test]
+    fn a_call_within_an_initialiser_is_seen() {
+        let call = || Expr::call("f", vec![]);
+        let lit = |v| Expr::Compound("K".into(), vec![Expr::init(".a", v)]);
+        assert!(lit(call()).has_call());
+        assert!(lit(Expr::Braces(vec![Expr::raw("1"), lit(call())])).has_call());
+        assert!(!lit(Expr::Braces(vec![Expr::raw("1")])).has_call());
+        assert_eq!(lit(Expr::Braces(vec![call()])).text(), "(K){ .a = { f() } }");
+    }
+
+    #[test]
+    fn c_text_is_told_from_a_call() {
+        for s in ["f(x)", ".a = f()", "(T){ g(1) }", "a + f (1), f(2)", "'\\'', f()"] {
+            assert!(text_calls(s), "{s}");
+        }
+        for s in [
+            "(int)(x)",
+            "INT64_C(5)",
+            "dz_str_of(\"f()\", 3)",
+            "'(' + x",
+            "sizeof(T)",
+            "\"f(\\\"g(\"",
+        ] {
+            assert!(!text_calls(s), "{s}");
         }
     }
 

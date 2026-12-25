@@ -135,14 +135,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 arrays.push((i, v));
                 continue;
             }
-            parts.push(Expr::raw(format!(".{} = {}", names[i], v.text())));
+            parts.push(Expr::init(format!(".{}", names[i]), v));
         }
         if self.g.is_poly(sym) {
             let table = self.g.poly_table(sym, &args);
-            parts.push(Expr::raw(format!(".dz_vt = &{table}")));
+            parts.push(Expr::init(".dz_vt", Expr::raw(table).addr()));
         }
         if let Some(table) = self.g.thin_table(sym) {
-            parts.push(Expr::raw(format!(".dz_vt = &{table}")));
+            parts.push(Expr::init(".dz_vt", Expr::raw(table).addr()));
         }
         if arrays.is_empty() {
             return Expr::Compound(c, parts);
@@ -288,8 +288,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             return Expr::Compound(
                 c,
                 vec![
-                    Expr::raw(format!(".tag = {index}")),
-                    Expr::raw(format!(".u.v{index} = {}", value.text())),
+                    Expr::init(".tag", Expr::raw(index.to_string())),
+                    Expr::init(format!(".u.v{index}"), value),
                 ],
             );
         }
@@ -298,7 +298,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let field_tys = self.g.table.payload_types(owner, &args, &v);
         let given: Vec<ExprId> = payload.iter().flatten().copied().collect();
         let mut vals = self.as_written(&given).into_iter();
-        let mut parts = vec![Expr::raw(format!(".tag = {index}"))];
+        let mut parts = vec![Expr::init(".tag", Expr::raw(index.to_string()))];
         for (i, f) in payload.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -311,7 +311,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 None => self.g.payload_default(owner, &args, index, i),
             };
-            parts.push(Expr::raw(format!(".u.v{index}.{} = {}", names[i], v.text())));
+            parts.push(Expr::init(format!(".u.v{index}.{}", names[i]), v));
         }
         Expr::Compound(c, parts)
     }

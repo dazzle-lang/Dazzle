@@ -791,7 +791,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     name: was.clone(),
                     init: Some(Expr::raw(at.clone())),
                 });
-                self.guard(format!("{at} != {was}"), &name, &format!("{param}@{tie}"));
+                self.guard(Expr::raw(format!("{at} != {was}")), &name, &format!("{param}@{tie}"));
             }
             // `[*]`: the blocks the elements own, found by walking the tracker's live blocks
             // from the input, must all still be the same allocations when the function ends.
@@ -831,24 +831,30 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.push(Stmt::Decl {
                 ty: "size_t".into(),
                 name: handle.clone(),
-                init: Some(Expr::raw(format!(
-                    "{snap}((size_t){c}, sizeof *{c}, {skip}, {})",
-                    arrays.len()
-                ))),
+                init: Some(Expr::call(
+                    snap,
+                    vec![
+                        Expr::raw(format!("(size_t){c}")),
+                        Expr::raw(format!("sizeof *{c}")),
+                        Expr::raw(skip),
+                        Expr::raw(arrays.len().to_string()),
+                    ],
+                )),
             });
-            self.guard(format!("!{kept}({handle})"), &name, &format!("{param}[*]"));
+            let held = Expr::call(kept, vec![Expr::raw(handle)]);
+            self.guard(Expr::Unary("!", Box::new(held)), &name, &format!("{param}[*]"));
         }
     }
 
     /// A trap if `killed`, run on every way out of the function, after what it declared is dropped.
-    pub(super) fn guard(&mut self, killed: String, function: &str, tie: &str) {
+    pub(super) fn guard(&mut self, killed: Expr, function: &str, tie: &str) {
         let trap = Expr::call(
             "dz_tie_killed".to_owned(),
             vec![Expr::raw(format!("\"{function}\"")), Expr::raw(format!("\"{tie}\""))],
         );
         let k = self.defers.len();
         self.defers.push(vec![Stmt::If {
-            cond: Expr::raw(killed),
+            cond: killed,
             then: vec![Stmt::Expr(trap)],
             els: Vec::new(),
         }]);

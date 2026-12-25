@@ -161,7 +161,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let ty = self.g.c_ty(to);
                 // None to convert: GCC warns of a loop below zero.
                 if *len == 0 {
-                    return Expr::Compound(ty, vec![Expr::raw("{  }")]);
+                    return Expr::Compound(ty, vec![Expr::Braces(Vec::new())]);
                 }
                 self.push(Stmt::Decl { ty, name: out.clone(), init: None });
                 let at = |a: Expr| Expr::raw(format!("{}[{i}]", a.field("v").text()));
@@ -214,7 +214,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(to);
                 Expr::Compound(
                     c,
-                    vec![Expr::raw(".has = true"), Expr::raw(format!(".value = {}", v.text()))],
+                    vec![Expr::init(".has", Expr::raw("true")), Expr::init(".value", v)],
                 )
             }
             // An array, or a reference to one, where a slice is wanted (spec §5.3).

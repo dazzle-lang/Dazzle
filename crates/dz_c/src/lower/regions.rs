@@ -56,7 +56,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.profile_site(&label, line),
                 crate::region_site(&key),
             ));
-            self.push(Stmt::Expr(Expr::raw(format!("dz_prof_region_open(&{region})"))));
+            self.push(Stmt::Expr(Expr::call(
+                "dz_prof_region_open",
+                vec![Expr::raw(region).addr()],
+            )));
         }
         self.push(Stmt::Assign {
             place: Expr::raw(format!("{name}.m_site")),

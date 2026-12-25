@@ -193,7 +193,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // that function takes (spec §14.6): nothing placed a default's value, which
                 // is an argument, so it is the heap's, as for any call the compiler writes.
                 let args = if self.g.takes_result(&callee.owner) {
-                    vec![Expr::raw(self.g.heap_placement_text())]
+                    vec![Expr::constant(self.g.heap_placement_text())]
                 } else {
                     Vec::new()
                 };

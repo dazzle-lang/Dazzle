@@ -1903,7 +1903,7 @@ impl<'a> Gen<'a> {
     /// others, when `f` takes a result placement.
     fn heap_args(&mut self, f: &str) -> Vec<ir::Expr> {
         if self.named_takes_result(f) {
-            vec![ir::Expr::raw(self.heap_placement_text())]
+            vec![ir::Expr::constant(self.heap_placement_text())]
         } else {
             Vec::new()
         }

@@ -563,8 +563,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
 /// Times a function's body for the profiler (T-0510, spec §16.7): `dz_prof_enter` first, and
 /// `dz_prof_exit` before every way out, each `return` and the end of the body.
 fn time_body(stmts: &mut Vec<Stmt>, site: &str, ret: Option<&str>) {
-    let enter = vec![Stmt::Expr(Expr::raw(format!("dz_prof_enter(&{site})")))];
-    wrap_exits(stmts, enter, "dz_prof_exit()", "dz_prof_r", ret);
+    let enter = vec![Stmt::Expr(Expr::call("dz_prof_enter", vec![Expr::raw(site).addr()]))];
+    wrap_exits(stmts, enter, &Expr::call("dz_prof_exit", vec![]), "dz_prof_r", ret);
 }
 
 /// `enter` first, and `exit` before every way out, each `return` and the end of the body, as
@@ -573,12 +573,12 @@ fn time_body(stmts: &mut Vec<Stmt>, site: &str, ret: Option<&str>) {
 /// it makes is still inside: in the function's time, and on its stack if it panics. A body
 /// that ends in a `return`, or in one never returning, gets no `exit` at its end, which C
 /// compilers would call unreachable.
-fn wrap_exits(stmts: &mut Vec<Stmt>, enter: Vec<Stmt>, exit: &str, temp: &str, ret: Option<&str>) {
-    fn exits(stmts: &mut [Stmt], exit: &str, temp: &str, ret: Option<&str>) {
+fn wrap_exits(stmts: &mut Vec<Stmt>, enter: Vec<Stmt>, exit: &Expr, temp: &str, ret: Option<&str>) {
+    fn exits(stmts: &mut [Stmt], exit: &Expr, temp: &str, ret: Option<&str>) {
         for s in stmts {
             match s {
                 Stmt::Return(value) => {
-                    let leave = Stmt::Expr(Expr::raw(exit));
+                    let leave = Stmt::Expr(exit.clone());
                     *s = Stmt::Block(match (value.take(), ret) {
                         (Some(v), Some(ty)) => vec![
                             Stmt::Decl { ty: ty.to_owned(), name: temp.to_owned(), init: Some(v) },
@@ -618,7 +618,7 @@ fn wrap_exits(stmts: &mut Vec<Stmt>, enter: Vec<Stmt>, exit: &str, temp: &str, r
     let falls_off = !ends(stmts);
     exits(stmts, exit, temp, ret);
     if falls_off {
-        stmts.push(Stmt::Expr(Expr::raw(exit)));
+        stmts.push(Stmt::Expr(exit.clone()));
     }
     stmts.splice(0..0, enter);
 }
@@ -1280,7 +1280,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         name: "dz_pa".to_owned(),
                         init: Some(Expr::raw("dz_prof_at")),
                     }];
-                    wrap_exits(&mut stmts, enter, "dz_prof_at = dz_pa", "dz_pa_r", ret.as_deref());
+                    wrap_exits(
+                        &mut stmts,
+                        enter,
+                        &Expr::raw("dz_prof_at = dz_pa"),
+                        "dz_pa_r",
+                        ret.as_deref(),
+                    );
                 }
                 let label = profile_name(self.g, &body.owner).unwrap_or_else(|| name.to_owned());
                 let sites: Vec<String> =
@@ -1315,7 +1321,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 },
                 Stmt::Expr(Expr::raw("dz_trace_top = &dz_tf")),
             ];
-            wrap_exits(&mut stmts, enter, "dz_trace_top = dz_tf.prev", "dz_tr_r", ret.as_deref());
+            wrap_exits(
+                &mut stmts,
+                enter,
+                &Expr::raw("dz_trace_top = dz_tf.prev"),
+                "dz_tr_r",
+                ret.as_deref(),
+            );
             let label = profile_name(self.g, &body.owner).unwrap_or_else(|| name.to_owned());
             self.lifted.push_str(&format!(
                 "static const dz_trace_site {site} = {{\"{}\", \"{}\"}};\n",
@@ -1486,7 +1498,8 @@ fn is_constant(e: &Expr) -> bool {
         }
         Expr::Addr(_) => true,
         Expr::Cast(_, b) | Expr::Unary(_, b) => is_constant(b),
-        Expr::Compound(_, parts) => parts.iter().all(is_constant),
+        Expr::Init(_, b) => is_constant(b),
+        Expr::Compound(_, parts) | Expr::Braces(parts) => parts.iter().all(is_constant),
         _ => false,
     }
 }
@@ -1693,16 +1706,17 @@ fn union_stores(place: &Expr, value: &Expr) -> Option<Vec<Stmt>> {
         .find(|w| !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit()))?;
     let mut stores = Vec::with_capacity(parts.len());
     for (i, p) in parts.iter().enumerate() {
-        let Expr::Raw(text) = p else { return None };
-        let (member, v) = text.split_once(" = ")?;
+        let Expr::Init(member, value) = p else { return None };
         let ok = if i == 0 { member == ".tag" } else { member.starts_with(".u.v") };
-        let reads_place =
-            v.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == root);
+        let reads_place = value
+            .text()
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .any(|w| w == root);
         if !ok || reads_place {
             return None;
         }
         let target = member.split('.').filter(|f| !f.is_empty()).fold(place.clone(), Expr::field);
-        stores.push(Stmt::Assign { place: target, op: "=", value: Expr::raw(v.to_owned()) });
+        stores.push(Stmt::Assign { place: target, op: "=", value: (**value).clone() });
     }
     Some(stores)
 }

@@ -1,0 +1,219 @@
+// An argument that is a literal, or a value put in an optional, is complete before the next one as
+// any other is (spec §7.2, T-1220): a call within it runs in its turn, and what it reads is read
+// before a later argument writes it, whatever the C compiler does with a call's arguments.
+
+struct K {
+    pub n: i32
+
+    pub fn add(&self, m: K, o: i32) -> i32 {
+        return n + m.n + o
+    }
+}
+
+struct Parts {
+    pub k:  K
+    pub o:  K?
+    pub xs: [2]i32
+}
+
+struct Of<T> {
+    pub v: T
+}
+
+struct Made {
+    pub k: K
+    pub m: i32
+
+    pub Made(a: K, b: i32, c: K = K{ n: say(3) }) {
+        k = a
+        m = b
+    }
+}
+
+union Shape {
+    Plain { n: i32 }
+    Whole { k: K }
+}
+
+impl Eq for K {
+    fn eq(&self, r: &Self) -> bool {
+        return n == r.n
+    }
+}
+
+/// Prints the order the calls run in: every row is 1, 2, 3, ….
+fn say(n: i32) -> i32 {
+    print!("{} ", n)
+    return n
+}
+
+fn row(what: &str) {
+    println!("| {}", what)
+}
+
+fn plain(a: K, b: i32) {}
+
+fn optional(a: K?, b: i32) {}
+
+fn twice(a: i32??, b: i32) {}
+
+fn shape(a: Shape, b: i32) {}
+
+fn parts(a: Parts, b: i32) {}
+
+fn array(a: [2]K, b: i32) {}
+
+fn tuple(a: (K, i32?), b: i32) {}
+
+fn any<T>(a: T, b: i32) {}
+
+fn pack(xs: ..K) {}
+
+fn slice(xs: &[]K, b: i32) {}
+
+fn lent(a: &K, b: &K) {}
+
+fn defaults(a: K, b: K = K{ n: say(2) }, c: i32 = say(3), d: K? = K{ n: say(4) }) {}
+
+fn fails(a: K, b: i32) !-> i32 {
+    return b
+}
+
+fn through(f: view fn(K, i32) -> void) {
+    f(K{ n: say(1) }, say(2))
+}
+
+fn order() {
+    plain(K{ n: say(1) }, say(2))
+    row("a struct")
+    optional(K{ n: say(1) }, say(2))
+    row("an optional")
+    twice(say(1), say(2))
+    row("two optionals")
+    parts(Parts{ k: K{ n: say(1) }, o: K{ n: say(2) }, xs: [0, 0] }, say(3))
+    row("a literal in a literal")
+    shape(Shape::Plain{ n: say(1) }, say(2))
+    row("a union")
+    shape(Shape::Whole{ k: K{ n: say(1) } }, say(2))
+    row("a struct in a union")
+    array([K{ n: say(1) }, K{ n: say(2) }], say(3))
+    row("an array")
+    tuple((K{ n: say(1) }, say(2)), say(3))
+    row("a tuple")
+    any(Of<K>{ v: K{ n: say(1) } }, say(2))
+    row("a generic struct")
+    pack(K{ n: say(1) }, K{ n: say(2) }, K{ n: say(3) })
+    row("a variadic call")
+    slice([K{ n: say(1) }], say(2))
+    row("a slice")
+    lent(&K{ n: say(1) }, &K{ n: say(2) })
+    row("references")
+    plain(b: say(1), a: K{ n: say(2) })
+    row("by name")
+    defaults(K{ n: say(1) })
+    row("defaults left out")
+    let _made = Made(K{ n: say(1) }, say(2))
+    row("a constructor")
+    let _same = K{ n: say(1) } == K{ n: say(2) }
+    row("an operator")
+    let _got = fails(K{ n: say(1) }, say(2)) or 0
+    row("a call that may fail")
+    let _sum = K{ n: say(1) }.add(K{ n: say(2) }, say(3))
+    row("a method")
+    through(plain)
+    row("a function's value")
+    let mut m = HashMap<i32, K>()
+    m.insert(say(1), K{ n: say(2) })
+    row("a map")
+}
+
+struct Name {
+    pub text: String
+}
+
+struct Shown {
+    pub fn show(&self, n: Name, k: i32) {
+        println!("{} {}", n.text, k)
+    }
+}
+
+union Held {
+    One { n: Name }
+    Two {}
+}
+
+fn names() -> List<String> {
+    let mut l = List<String>()
+    l.push(String("a name too long to be kept in place"))
+    return l
+}
+
+fn wipe(l: &mut List<String>) -> i32 kills l {
+    l.clear()
+    l.shrink_to_fit()
+    return 1
+}
+
+fn show(n: Name, k: i32) {
+    println!("{} {}", n.text, k)
+}
+
+fn show_optional(n: String?, k: i32) {
+    if let &x = n {
+        println!("{} {}", x, k)
+    }
+}
+
+fn show_union(h: Held, k: i32) {
+    switch h {
+        case One(&w) {
+            println!("{} {}", w.n.text, k)
+        }
+        case Two {
+            println!("none")
+        }
+    }
+}
+
+/// The first argument copies what the second frees.
+fn reads_what_goes() {
+    let mut a = names()
+    let first = a[0].as_str()
+    show(Name{ text: String(first) }, wipe(&mut a))
+    let mut b = names()
+    let second = b[0].as_str()
+    show_optional(String(second), wipe(&mut b))
+    let mut c = names()
+    let third = c[0].as_str()
+    show_union(Held::One{ n: Name{ text: String(third) } }, wipe(&mut c))
+    let mut d = names()
+    let fourth = d[0].as_str()
+    Shown{}.show(Name{ text: String(fourth) }, wipe(&mut d))
+}
+
+fn bump(n: &mut i32) -> i32 {
+    n += 5
+    return n
+}
+
+fn read(k: K, m: i32) {
+    println!("{} {}", k.n, m)
+}
+
+fn read_optional(k: i32?, m: i32) {
+    println!("{} {}", k or 0, m)
+}
+
+/// A literal that reads a number a later argument writes.
+fn reads_what_changes() {
+    let mut n = 1
+    read(K{ n: n }, bump(&mut n))
+    read_optional(n, bump(&mut n))
+    read(K{ n: n + 1 }, bump(&mut n))
+}
+
+fn main() {
+    order()
+    reads_what_goes()
+    reads_what_changes()
+}

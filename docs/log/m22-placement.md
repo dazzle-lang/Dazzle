@@ -6,6 +6,17 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A call inside a literal is seen by what orders a call's arguments (T-1220; 2026-12-24)
+
+C runs a call's arguments in any order, so `args_as_listed` puts one in a local when a later one has
+a call, and it asks `Expr::has_call`. A literal's fields were C text, `.n = say(0)`, and text answered
+no: `show(Name{ text: String(first) }, wipe(&mut names))` ran `wipe` first and printed freed memory,
+with clang and gcc. A designated initialiser and a brace list are now expressions, `Expr::Init` and
+`Expr::Braces`, and `Expr::raw` asserts in a debug build that its text holds no call, which found nine
+more places over the corpus. The assertion is what keeps this from coming back: a new `format!` with a
+call in it fails the first test that reaches it. A literal that reads what a later argument writes was
+wrong too, with no call in it to see, and is put in a local by what it reads.
+
 ## A default's function takes its function's placement (T-0724; 2026-12-16)
 
 A default that is not a literal is emitted as a function of its own, whose body is a copy of

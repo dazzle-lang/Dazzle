@@ -178,7 +178,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some() {
                     let c = self.g.c_ty(&ty);
                     return match self.g.foreign_static(sym) {
-                        Some(at) => Expr::Cast(format!("{c}*"), Box::new(Expr::raw(at))).deref(),
+                        Some(at) => Expr::Cast(format!("{c}*"), Box::new(at)).deref(),
                         None => self.unsupported(format!(
                             "the global variable `{}`",
                             self.g.res.symbol(sym).name
@@ -455,20 +455,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     _ => vals,
                 };
-                let inner: Vec<String> = vals.iter().map(Expr::text).collect();
                 // Typed as a slice, a variadic call's arguments: an array of its own, viewed;
                 // none is no array, since C has none of length zero.
                 if let Ty::Slice { elem, .. } | Ty::ConstSlice(elem) = &ty {
-                    if inner.is_empty() {
+                    if vals.is_empty() {
                         return Expr::Compound(c, vec![Expr::raw("NULL"), Expr::raw("0")]);
                     }
                     let ec = self.g.c_ty(elem);
                     let a = self.fresh("va");
-                    let n = inner.len();
+                    let n = vals.len();
                     self.push(Stmt::Decl {
                         ty: ec,
                         name: format!("{a}[{n}]"),
-                        init: Some(Expr::raw(format!("{{ {} }}", inner.join(", ")))),
+                        init: Some(Expr::Braces(vals)),
                     });
                     // The arguments are the call's, which views them: dropped as the
                     // statement ends, the last first, as an array is.
@@ -479,7 +478,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     return Expr::Compound(c, vec![Expr::raw(a), Expr::raw(format!("{n}"))]);
                 }
-                Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", inner.join(", ")))])
+                Expr::Compound(c, vec![Expr::Braces(vals)])
             }
             ExprKind::EnumVariant { owner, index } => {
                 let (owner, index) = (*owner, *index);
