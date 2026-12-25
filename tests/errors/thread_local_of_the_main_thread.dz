@@ -1,0 +1,49 @@
+// expect: DZ0592, DZ0592, DZ0592
+//
+// Each thread builds its own `#[thread_local]` static as it first touches it, and drops it as the
+// thread ends, so one may hold nothing that only the main thread may build or drop (spec §7.7,
+// §22.5, T-1164).
+
+static DROPPED: i32 = 0
+
+struct Window {
+    pub n: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        DROPPED += 1
+    }
+}
+
+struct Font {
+    pub size: i32 = 12
+
+    #[main_thread]
+    pub Font(n: i32) {
+        DROPPED += n
+    }
+}
+
+#[thread_local]
+static OWN: Window = Window{} // error
+
+#[thread_local]
+static ALL: List<Window> = List<Window>() // error
+
+#[thread_local]
+static FIRST: Font = Font(1) // error
+
+// The main thread's, as every plain static is.
+static MAIN: Window = Window{}
+
+fn touch() {
+    println!("{} {} {}", OWN.n, ALL.len(), FIRST.size)
+}
+
+fn main() {
+    let mut a = spawn(touch)
+    a.join()
+    println!("{}", MAIN.n)
+}

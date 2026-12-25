@@ -379,8 +379,9 @@ already. A `#[main_thread]` function is never run by a parallel loop, a `paralle
 **What needs no `#[main_thread]`:**
 
 - a `const`;
-- a `#[thread_local]` static, of which each thread has its own (§7.7), dropped when its
-  thread ends;
+- a `#[thread_local]` static, of which each thread has its own (§7.7), built when the thread first
+  touches it and dropped when the thread ends. So its value may need nothing of the main thread:
+  one whose initialiser does, or whose type has a `#[main_thread]` drop, is refused (DZ0592);
 - a static whose type synchronises: a `Mutex`, an atomic or a `Once`;
 - a static touched only inside `unsafe`, which vouches for it there, as for a `kills`
   clause. `std`'s heap is such a one, so allocating runs anywhere.

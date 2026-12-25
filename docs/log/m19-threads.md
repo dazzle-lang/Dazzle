@@ -1535,3 +1535,8 @@ that leaves is a closure that comes out of another function, which is refused.
 §22.4 said that an `Rc<T>` crosses as its `T` does, by value where `T` is `Send`. For a value that is right, since who gave it has it
 no more. For a handle it is not: a clone of it may be anywhere. D-0165 had already said that only a body writes an `Rc`'s value;
 it is the reading that needs `Share`.
+
+## A thread's own static of what the main thread owns (T-1164; 2026-12-25)
+
+A `#[thread_local]` static needs no `#[main_thread]` of whoever touches it (§22.5), and nothing asked what it holds. Its value is
+built and dropped by each thread, so it is held where it is declared, as a field's default is.

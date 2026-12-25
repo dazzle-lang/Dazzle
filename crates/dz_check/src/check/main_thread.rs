@@ -297,6 +297,21 @@ impl Body<'_, '_> {
     pub(super) fn settle_main_thread_value(&mut self) {
         let needs = std::mem::take(&mut self.main_thread_needs);
         let Some((span, why)) = needs.into_iter().next() else { return };
+        // Each thread builds its own `#[thread_local]` static when it first touches it, and drops
+        // it as it ends (spec §7.7, T-1164).
+        if matches!(self.hir.owner(), BodyOwner::Static(s) if self.cx.table.is_thread_local(*s)) {
+            self.cx.error_help(
+                codes::MAIN_THREAD_NOT_DECLARED,
+                span,
+                "every thread has its own `#[thread_local]` static, and this one needs the main \
+                 thread",
+                why,
+                "a `#[thread_local]` static is built by each thread that touches it, and dropped \
+                 there as the thread ends, so it may not hold what only the main thread may build \
+                 or drop; use a plain static, which is the main thread's (spec §7.7, §22.5)",
+            );
+            return;
+        }
         if !matches!(
             self.hir.owner(),
             BodyOwner::FieldDefault { .. } | BodyOwner::PayloadDefault { .. }
