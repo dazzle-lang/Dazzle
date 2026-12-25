@@ -1,0 +1,39 @@
+// expect: DZ0406, DZ0406, DZ0406
+// says: name it `_loud`: it stays, since what this function implements has it
+// says: name it `_by`: it stays, since what this function implements has it
+// says: name it `_spare`; otherwise remove it
+// A `virtual fn` with no body has nothing to read its parameters in, and is not told of them. An
+// override's and an implementation's are what they implement has, so neither is told to
+// remove one (spec §7.3, §7.6).
+pub struct Listener {
+    pub n: i32
+
+    pub virtual fn hear(&mut self, loud: i32)
+
+    pub virtual fn seen(&mut self, spare: i32) {
+        n += 1
+    }
+}
+
+pub struct Counter : Listener {
+    pub override fn hear(&mut self, loud: i32) {
+        n += 1
+    }
+}
+
+trait Grow {
+    fn grow(&mut self, by: i32)
+}
+
+impl Grow for Counter {
+    fn grow(&mut self, by: i32) {
+        n += 1
+    }
+}
+
+fn main() {
+    let mut c = Counter{}
+    c.hear(3)
+    c.seen(3)
+    c.grow(1)
+}

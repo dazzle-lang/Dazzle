@@ -176,20 +176,30 @@ fn unused_in(body: &hir::Body, text: &str, names: &Names<'_>, unread: &mut Unrea
         );
         // Another `_x` here would be hidden by this one, or be the same name twice.
         let mut certain = !has_name(text, &format!("_{}", l.name));
+        // One the function is given by what it overrides or implements cannot be removed.
+        let mut given = matches!(body.owner, hir::BodyOwner::ImplMethod { .. });
         if l.kind == hir::LocalKind::Param && !matches!(body.owner, hir::BodyOwner::Closure { .. })
         {
             // A parameter's name is part of its function: its clauses say it, and a call may.
             if let Some((sig, function)) = declared(body, names.table, names.res) {
                 places.extend(in_clauses(&sig, &l.name));
+                given |= sig.dispatch == dz_ast::Dispatch::Override;
                 certain &= sig.vis != Vis::Public && !names.passed_by_name(&function, &l.name);
             }
         }
         places.sort_by_key(|s| s.start);
         places.dedup();
-        let d = d.with_help(format!(
-            "if that is deliberate, name it `_{}`; otherwise remove it",
-            l.name
-        ));
+        given &= l.kind == hir::LocalKind::Param;
+        let d = d.with_help(match given {
+            true => format!(
+                "if that is deliberate, name it `_{}`: it stays, since what this function \
+                 implements has it",
+                l.name
+            ),
+            false => {
+                format!("if that is deliberate, name it `_{}`; otherwise remove it", l.name)
+            }
+        });
         // Written by a macro, or otherwise not the name as it is in the file: no edit here can
         // be right, so the rename is left to the help.
         let d = if places.iter().any(|s| s.len() as usize != l.name.len()) {

@@ -132,10 +132,15 @@ fn check_files_with(
         }
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6). A function awaiting
-        // review has a body that stands in for the one its review writes (D-0173).
+        // review has a body that stands in for the one its review writes (D-0173). A
+        // `virtual fn` with no body has none to read them in (spec §7.3, T-1246).
         let placeholder = match body.owner {
             dz_hir::BodyOwner::TraitDefaults { .. } => true,
             dz_hir::BodyOwner::Fn(sym) => res.reviews.contains_key(&sym),
+            dz_hir::BodyOwner::Method { owner, ref name } => table
+                .methods_sig(owner)
+                .and_then(|s| s.methods.get(name))
+                .is_some_and(|m| !m.has_body && m.dispatch == dz_ast::Dispatch::Virtual),
             _ => false,
         };
         if !placeholder {
