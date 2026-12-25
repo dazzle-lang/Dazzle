@@ -651,7 +651,9 @@ impl Body<'_, '_> {
             | hir::ExprKind::Bool(_)
             | hir::ExprKind::Char(_)
             | hir::ExprKind::Str(_)
-            | hir::ExprKind::Const(_) => true,
+            | hir::ExprKind::Const(_)
+            | hir::ExprKind::AssocConst { .. }
+            | hir::ExprKind::EnumVariant { .. } => true,
             hir::ExprKind::Unary { operand, .. } | hir::ExprKind::Cast { operand, .. } => {
                 self.is_constant(*operand)
             }

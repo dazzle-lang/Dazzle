@@ -131,7 +131,8 @@ switch state {
 
 **An integer, a `char`, a `bool` or a `&str` is matched against constants** instead of
 variants. A label is anything known while compiling, of the subject's type: a literal, a
-`const`, or arithmetic on those. With no matching arm
+`const`, a constant of a type (`Limit::LOW`), an enum's number (`Key::Up as i32`), or arithmetic
+on those. A name that nothing has is `DZ0301`. With no matching arm
 and no `default`, nothing runs. So where the `switch`'s value is used it needs a `default`
 (`DZ0513`), unless it is on a `bool` and has both.
 

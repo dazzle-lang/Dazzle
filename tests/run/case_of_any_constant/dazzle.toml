@@ -1,0 +1,9 @@
+[module]
+name    = "case_of_any_constant"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

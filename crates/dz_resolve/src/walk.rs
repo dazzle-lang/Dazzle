@@ -1318,8 +1318,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                                 // mistake to say: an arm for several variants binds nothing.
                                 let bound =
                                     |n: &str| self.scopes.last().is_some_and(|s| s.contains_key(n));
-                                if let Some(b) = v.binding.as_ref().filter(|b| !bound(&b.name)) {
-                                    self.bind(&b.name, b.span);
+                                match &v.binding {
+                                    Some(b) if bound(&b.name) => {}
+                                    Some(b) => self.bind(&b.name, b.span),
+                                    None => self.use_case_constant(&v.name),
                                 }
                             }
                             // `case 1`, `case lib::MAX` — an ordinary expression. A bare
@@ -1839,6 +1841,26 @@ impl<'a, 'w> Walker<'a, 'w> {
         // construct the walker does not model yet; anything else is a real error.
         self.unresolved(name, use_kind);
         Head::Unresolved
+    }
+
+    /// A bare `case MAX` that may name a constant brought in from another module: the import is
+    /// used, whatever the checker makes of the name. It was reported as unused, and taking it
+    /// away, as the report says to, broke the program (T-1282).
+    fn use_case_constant(&mut self, name: &Ident) {
+        let is_const = |w: &Self, sym: SymbolId| w.r.symbol(sym).kind == crate::SymbolKind::Const;
+        if self.is_local(&name.name) || self.r.lookup(self.module, &name.name).is_some() {
+            return;
+        }
+        if let Some((sym, idx)) = self.unqualified.get(&name.name).copied() {
+            self.used_imports[idx] |= is_const(self, sym);
+            return;
+        }
+        let opened = self.opened_modules();
+        if let crate::Opened::One(sym) = self.r.find_opened(self.module, &opened, &name.name) {
+            if is_const(self, sym) {
+                self.use_opened(sym);
+            }
+        }
     }
 
     /// `[N]i32` where `N` is a local that hides a constant `N`: the length is refused, as it is

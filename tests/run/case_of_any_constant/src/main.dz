@@ -1,0 +1,136 @@
+// A `case` label is anything known while compiling (spec §10.3, T-1282): a constant declared in a
+// type, an enum's number, a constant array's length and an `if` over constants, beside those a
+// module declares.
+
+enum Key {
+    Up = 3
+    Down
+}
+
+const SIZES: [3]u8 = [1, 2, 3]
+
+const BIG = true
+
+struct Limit {
+    pub n: i32
+    pub const LOW: i32 = 40
+    pub const HIGH: i32 = Limit::LOW + 1
+    pub const NAME: const &str = "limit"
+    pub const MARK: char = 'c'
+    pub const FIRST: u8 = 65
+    pub const DOWN: i32 = Key::Down as i32
+
+    pub fn kind(&self) -> i32 {
+        switch n {
+            case Self::LOW {
+                return 1
+            }
+            case Self::HIGH * 2 {
+                return 2
+            }
+            default {
+                return 0
+            }
+        }
+    }
+}
+
+struct Box<T> {
+    pub v: T
+    pub const ROOM: usize = 9
+}
+
+static START: i32 = Limit::HIGH
+
+static DOWN: i32 = Key::Down as i32
+
+fn number(x: i32) -> i32 {
+    switch x {
+        case Limit::LOW {
+            return 1
+        }
+        case Limit::HIGH, i32::MAX {
+            return 2
+        }
+        case Key::Up as i32 {
+            return 3
+        }
+        case Limit::DOWN {
+            return 4
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn text(x: &str) -> i32 {
+    switch x {
+        case Limit::NAME {
+            return 1
+        }
+        case "other" {
+            return 2
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn letter(x: char) -> bool {
+    switch x {
+        case Limit::MARK {
+            return true
+        }
+        default {
+            return false
+        }
+    }
+}
+
+fn byte(x: u8) -> i32 {
+    switch x {
+        case Limit::FIRST {
+            return 1
+        }
+        case Limit::FIRST + 1, 90 {
+            return 2
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn length(x: usize) -> i32 {
+    switch x {
+        case SIZES.len {
+            return 1
+        }
+        case Box<u8>::ROOM {
+            return 2
+        }
+        case if BIG {
+            80
+        } else {
+            90
+        } {
+            return 3
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn main() {
+    println!("{} {} {} {}", number(40), number(41), number(2147483647), number(42))
+    println!("{} {}", number(3), number(4))
+    println!("{} {} {}", text("limit"), text("other"), text("Limit"))
+    println!("{} {}", letter('c'), letter('d'))
+    println!("{} {} {} {}", byte(65), byte(66), byte(90), byte(67))
+    println!("{} {} {} {}", length(3), length(9), length(80), length(90))
+    println!("{} {} {}", Limit{ n: 40 }.kind(), Limit{ n: 82 }.kind(), Limit{ n: 41 }.kind())
+    println!("{} {}", START, DOWN)
+}

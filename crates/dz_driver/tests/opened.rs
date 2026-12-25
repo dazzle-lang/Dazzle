@@ -312,3 +312,37 @@ fn a_names_value_written_as_a_path_is_told_to_use_via() {
     assert!(rendered.contains("`units = { via = \"phys::units\", open = true }`"), "{rendered}");
     assert!(rendered.contains("`Meters = \"units\"`"), "{rendered}");
 }
+
+/// A constant of another module named bare in a `case` alone uses what brought it in, an import
+/// or an opened dependency (T-1282): taking either away, as the warning says to, broke the program.
+#[test]
+fn a_case_label_uses_what_brings_its_constant() {
+    let root = std::env::temp_dir().join("dz_driver_case_label_import");
+    let _ = std::fs::remove_dir_all(&root);
+    for (name, body) in [("keys", "pub const UP: i32 = 1\n"), ("sizes", "pub const BIG: i32 = 2\n")]
+    {
+        let at = root.join(name);
+        std::fs::create_dir_all(at.join("src")).unwrap();
+        let manifest = format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n");
+        std::fs::write(at.join("dazzle.toml"), manifest).unwrap();
+        std::fs::write(at.join("src/lib.dz"), body).unwrap();
+    }
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("dazzle.toml"),
+        "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = { open = true }\nkeys = { path = \"keys\" }\n\
+         sizes = { path = \"sizes\", open = true }\n\n[build]\noutput = \"executable\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/main.dz"),
+        "import keys::{ UP }\n\nfn main() {\n    switch 1 {\n        case UP { println!(\"up\") }\n\
+         \x20       case BIG { println!(\"big\") }\n        default { }\n    }\n}\n",
+    )
+    .unwrap();
+    let a = dz_driver::analyse(&root);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(rendered, "");
+}

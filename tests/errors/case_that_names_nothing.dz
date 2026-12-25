@@ -1,0 +1,99 @@
+// expect: DZ0301, DZ0301, DZ0301, DZ0301, DZ0301, DZ0547, DZ0548, DZ0548, DZ0548
+// A bare name in a `case` of a number, a text, a `char` or a `bool` that nothing has: it was
+// accepted, and its arm never ran (spec §10.3, T-1282).
+
+const LIMIT = 3
+
+enum Key {
+    Up = 7
+    Down
+}
+
+struct Holds {
+    pub n: i32
+    pub const OWN: i32 = 4
+
+    // Its own constant is `Self::OWN` or `Holds::OWN`, here as in any expression (§7.3).
+    pub fn kind(&self) -> i32 {
+        switch n {
+            case OWN {
+                return 1
+            }
+            default {
+                return 0
+            }
+        }
+    }
+}
+
+fn number(x: i32, y: i32) -> i32 {
+    switch x {
+        case LIMTI {
+            return 1
+        }
+        case LIMIT, Missing {
+            return 2
+        }
+        // Known only as it runs.
+        case y {
+            return 3
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn text(x: &str) -> i32 {
+    switch x {
+        case Quit {
+            return 1
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn truth(x: bool) -> i32 {
+    switch x {
+        case Yes {
+            return 1
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+// Twice the same value, whichever way it is known.
+fn twice(x: i32) -> i32 {
+    switch x {
+        case Holds::OWN {
+            return 1
+        }
+        case 4 {
+            return 2
+        }
+        case Key::Up as i32 {
+            return 3
+        }
+        case 7 {
+            return 4
+        }
+        case Holds::OWN + 1 {
+            return 5
+        }
+        case 5 {
+            return 6
+        }
+        default {
+            return 0
+        }
+    }
+}
+
+fn main() {
+    println!("{} {} {}", number(3, 3), text("Quit"), truth(true))
+    println!("{} {}", twice(4), Holds{ n: 4 }.kind())
+}

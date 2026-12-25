@@ -727,6 +727,37 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether a bare `case` label names anything, having said so where it does not: resolution
+    /// leaves such a name to whoever knows what the subject is, and an arm of a number with a
+    /// name nothing has was built, and never ran (T-1282).
+    fn names_a_value(&mut self, name: &Ident) -> bool {
+        let n = name.name.as_str();
+        if self.local(n).is_some()
+            || self.cx.res.path_item(self.cx.module, self.cx.file, &[n]).is_some()
+        {
+            return true;
+        }
+        let near = {
+            let items = self.cx.res.module_items(self.cx.module);
+            let names: Vec<&str> = items.iter().map(|(n, _)| *n).collect();
+            dz_diag::closest(n, names.into_iter())
+        };
+        let help = match near {
+            Some(near) => format!("did you mean `{near}`?"),
+            None => "a label is a literal, a `const`, or arithmetic on those; a type's own \
+                     constant is named through it, `Vec3::ZERO` (spec §7.3, §10.3)"
+                .to_owned(),
+        };
+        self.cx.error_help(
+            codes::UNRESOLVED_NAME,
+            name.span,
+            format!("cannot find value `{n}` in this scope"),
+            "not found",
+            help,
+        );
+        false
+    }
+
     /// One label of a `switch` on an integer, `char`, `bool` or `str` (spec §10.3): a
     /// constant of the subject's type. Returns the checked label, or `None` where it was
     /// not one (already reported).
@@ -737,6 +768,11 @@ impl Body<'_, '_> {
         seen: &mut Vec<String>,
     ) -> Option<hir::ExprId> {
         let synthetic;
+        if let CasePat::Variant(v) = pat {
+            if v.binding.is_none() && !self.names_a_value(&v.name) {
+                return None;
+            }
+        }
         let value: &Expr = match pat {
             CasePat::Value(v) => v,
             CasePat::Variant(v) => {
@@ -774,7 +810,8 @@ impl Body<'_, '_> {
             self.expect(ty, &checked.ty, value.span);
             return None;
         }
-        if !self.is_constant(checked.id) {
+        let known = self.constant(value, Some(ty));
+        if known.is_none() && !self.is_constant(checked.id) {
             self.cx.error_help(
                 codes::BAD_CASE_LABEL,
                 value.span,
@@ -789,13 +826,16 @@ impl Body<'_, '_> {
         // Labels compare by value, so `case 4, 2 + 2` is caught, and a constant beside what it
         // is; text by what was written, which misses only two differently named constants that
         // happen to be equal.
-        let key = match self.constant(value, Some(ty)) {
+        let key = match known {
             Some(Const::Int(n, _)) => Some(format!("int {n}")),
             Some(Const::Char(c)) => Some(format!("char {c}")),
             Some(Const::Bool(b)) => Some(format!("bool {b}")),
             _ => match self.hir.kind(checked.id) {
                 hir::ExprKind::Str(s) => Some(format!("str {s}")),
                 hir::ExprKind::Const(sym) => Some(format!("const {sym:?}")),
+                hir::ExprKind::AssocConst { owner, name } => {
+                    Some(format!("const {owner:?} {name}"))
+                }
                 _ => None,
             },
         };
