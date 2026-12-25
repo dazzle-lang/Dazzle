@@ -1,0 +1,123 @@
+// What a constant is while compiling is what it is when the program runs (spec §5.1, §5.3, §7.4,
+// T-1200): an array's length, an enum's value, a `case` and a divisor are worked out in the type
+// the expression has, and wrap as it does. Each constant is printed beside the length it gives.
+
+const SQUARE: u16 = 300u16 * 300u16
+const SUM: u8 = 200u8 + 100u8
+const BASE: u8 = 200
+const UNSAID = BASE + 100
+const PAST: usize = usize::MAX + 5
+const LEAST: i8 = i8::MIN / -1
+const SHIFTED: i8 = -128 >> 3
+const NEGATED: u8 = -BASE
+const FLIPPED: u8 = ~BASE
+const HALF: u32 = (0u32 - 1u32) / 2
+const NARROWED: u8 = 300 as u8
+
+const BIG = true
+const LETTER = 'a'
+const RATE: f32 = 1.5
+const TABLE: [4]i32 = [1, 2, 3, 4]
+const PICKED: i32 = if BIG && TABLE.len == 4 { 4 } else { 2 }
+
+macro squared -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * $a }
+}
+
+enum Kind { Rock Paper Scissors Count }
+
+const KINDS: usize = Kind::Count as usize
+
+struct Grid {
+    const WIDE: usize = 3
+
+    pub cells: [Self::WIDE * 2]u8
+    pub sums:  [SUM]i32
+}
+
+const FIRST = 5
+
+enum Built {
+    A = FIRST
+    B
+    C = 1 << 3
+    D = Built::C as i32 | Built::A as i32
+    E = squared!(6)
+}
+
+enum Small : u8 {
+    Wrapped = 200u8 + 100u8
+    Picked  = if FIRST == 5 { 1 } else { 2 }
+    Letter  = LETTER as u8
+    All     = ~0
+    Twice   = FIRST * 2
+}
+
+enum Wide : u64 {
+    High = 1 << 40
+    Top  = u64::MAX
+}
+
+#[flags]
+enum Bits : u32 {
+    None
+    Low  = 1 << 0
+    High = 1 << 31
+}
+
+fn wrapped() {
+    let a: [SQUARE]u8
+    let b: [SUM]u8
+    let c: [UNSAID]u8
+    let d: [PAST]u8
+    let e: [NEGATED]u8
+    let f: [FLIPPED]u8
+    println!("{} {}, {} {}, {} {}", SQUARE, a.len, SUM, b.len, UNSAID, c.len)
+    println!("{} {}, {} {}, {} {}", PAST, d.len, NEGATED, e.len, FLIPPED, f.len)
+    println!("{} {} {} {}", LEAST, SHIFTED, HALF, NARROWED)
+}
+
+fn lengths() {
+    let a: [if BIG { 4 } else { 2 }]u8
+    let b: [~2 + 7]u8
+    let c: [TABLE.len]i32
+    let d: [(RATE * 4.0) as usize]u8
+    let e: [Kind::Count as usize]u8
+    let f: [KINDS + 1]u8
+    let g: [Grid::WIDE]u8
+    let h: [LETTER as usize - 90]u8
+    let i: [if KINDS > 3 && !BIG { 1 } else if KINDS == 3 { 9 } else { 2 }]u8
+    let j: [10000000000 / 4294967296]u8
+    let k: [KINDS % 2 | 4 ^^ 1 & 3]u8
+    let l: [squared!(3)]u8
+    let m: [PICKED]u8
+    println!("{} {} {} {} {} {} {}", a.len, b.len, c.len, d.len, e.len, f.len, g.len)
+    println!("{} {} {} {} {} {}", h.len, i.len, j.len, k.len, l.len, m.len)
+    let grid = Grid{}
+    println!("{} {}", grid.cells.len, grid.sums.len)
+}
+
+fn values() {
+    println!("{} {} {} {} {}", Built::A as i32, Built::B as i32, Built::C as i32, Built::D as i32, Built::E as i32)
+    println!("{} {} {} {} {}", Small::Wrapped as u8, Small::Picked as u8, Small::Letter as u8, Small::All as u8, Small::Twice as u8)
+    println!("{} {} {}", Wide::High as u64, Wide::Top as u64, Bits::High as u32)
+}
+
+/// Neither label is the other, though both are 0 cut to 31 bits.
+fn matched(n: u32) -> i32 {
+    switch n {
+        case 0 { return 0 }
+        case HALF { return 1 }
+        default { return 2 }
+    }
+}
+
+fn main() {
+    wrapped()
+    lengths()
+    values()
+    println!("{} {} {}", matched(0), matched(HALF), matched(7))
+    // Neither divisor is zero, though each has a 256 in it.
+    println!("{} {}", 4294967295u32 / HALF, 9u8 / (128u8 + 128u8 + 2))
+}

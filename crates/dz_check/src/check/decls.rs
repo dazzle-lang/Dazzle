@@ -524,17 +524,6 @@ fn const_needs_type(cx: &mut Ctx, c: &dz_ast::ConstDecl, ty: &Ty) {
     );
 }
 
-/// Whether `e` is a whole number, with a `-` or without, past what any integer type holds.
-fn past_any_integer(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Int(text) => {
-            crate::int_literal_has_digits(text) && crate::parse_int_literal(text).is_none()
-        }
-        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => past_any_integer(operand),
-        _ => false,
-    }
-}
-
 fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
     let Some(sym) = cx.symbol_of(it) else { return };
     let backing = match cx.table.get(sym) {
@@ -564,40 +553,18 @@ fn check_enum(cx: &mut Ctx, it: &Item, e: &EnumDecl) {
             next = next.map(|n| n + 1);
             continue;
         };
-        let written = const_int_literal(value);
+        let written = cx.variant_number(value, backing);
         next = written.filter(|n| (lo..=hi).contains(n)).map(|n| n + 1);
-        if written.is_none() && past_any_integer(value) {
+        let Some(n) = written else { continue };
+        if n < lo || n > hi {
             let name = backing.name();
             cx.error_help(
                 codes::LITERAL_OUT_OF_RANGE,
                 value.span,
-                format!("this value does not fit in `{name}`"),
+                format!("`{n}` does not fit in `{name}`"),
                 format!("outside the range of `{name}`"),
                 format!("valid values are {lo} to {hi}"),
             );
-            continue;
-        }
-        let Some(n) = written else {
-            cx.error_help(
-                codes::TYPE_MISMATCH,
-                value.span,
-                "enum values must be integer constants",
-                "not a constant integer",
-                "enums are named integers (spec §7.4)",
-            );
-            continue;
-        };
-        {
-            if n < lo || n > hi {
-                let name = backing.name();
-                cx.error_help(
-                    codes::LITERAL_OUT_OF_RANGE,
-                    value.span,
-                    format!("`{n}` does not fit in `{name}`"),
-                    format!("outside the range of `{name}`"),
-                    format!("valid values are {lo} to {hi}"),
-                );
-            }
         }
     }
 }

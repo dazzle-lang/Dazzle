@@ -1,0 +1,9 @@
+[module]
+name    = "constants_folded"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -384,21 +384,11 @@ impl<'a> Ctx<'a> {
             }
             TypeKind::Array { size, elem } => {
                 let elem = Rc::new(self.lower_type_inner(elem));
-                match self.const_int(size).and_then(|v| u64::try_from(v).ok()) {
+                match self.array_length(size) {
                     Some(len) => Ty::Array { len, elem },
-                    None => {
-                        self.error_help(
-                            codes::TYPE_MISMATCH,
-                            size.span,
-                            "array length must be a constant",
-                            "not a non-negative constant",
-                            "an array length is an integer made of literals, operators and \
-                             other `const`s, folded at compile time (spec §5.3, §8.3)",
-                        );
-                        // Not a slice: an unusable length makes the whole type unusable,
-                        // and `Ty::Error` is what stops the mistake cascading.
-                        Ty::Error
-                    }
+                    // Not a slice: an unusable length makes the whole type unusable, and
+                    // `Ty::Error` is what stops the mistake cascading.
+                    None => Ty::Error,
                 }
             }
             TypeKind::Tuple(elems) => Ty::Tuple(self.lower_type_list(elems)),

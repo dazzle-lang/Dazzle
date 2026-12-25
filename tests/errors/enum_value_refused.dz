@@ -1,0 +1,35 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0502, DZ0502, DZ0580, DZ0929, DZ0929
+// What an enum's value may not be (spec §7.4, T-1200): no integer, not known while compiling,
+// one its backing type does not hold, a division by zero, or one that needs itself.
+
+const MANY = 300
+
+fn count() -> i32 {
+    return 3
+}
+
+enum Sorts {
+    Bool  = true
+    Char  = 'c'
+    Float = 1.5
+    Call  = count()
+}
+
+enum Small : u8 {
+    Literal = 300
+    Named   = MANY
+}
+
+enum Divided {
+    ByZero = 5 / 0
+}
+
+enum Around {
+    A = Around::B as i32
+    B = Around::A as i32
+}
+
+fn main() {
+    println!("{} {}", Sorts::Bool as i32, Small::Named as u8)
+    println!("{} {}", Divided::ByZero as i32, Around::A as i32)
+}

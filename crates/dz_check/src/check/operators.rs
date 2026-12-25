@@ -440,7 +440,7 @@ impl Body<'_, '_> {
                     },
                 };
                 if matches!(op, Div | Rem) && ty.is_integral() {
-                    self.reject_zero_divisor(op.as_str(), rhs);
+                    self.reject_zero_divisor(op.as_str(), rhs, &ty);
                 }
                 (ty, a, b)
             }
@@ -561,8 +561,10 @@ impl Body<'_, '_> {
 
     /// An integer division whose divisor is a constant zero, which would panic every time it
     /// ran (spec §5.1, §11). A float's divides to an infinity or NaN, as IEEE 754 says.
-    pub(super) fn reject_zero_divisor(&mut self, op: &str, divisor: &Expr) {
-        if self.const_int(divisor) == Some(0) {
+    /// `ty` is the type both sides have, which a literal divisor takes: a `u8`'s `128 + 128`
+    /// is 0.
+    pub(super) fn reject_zero_divisor(&mut self, op: &str, divisor: &Expr, ty: &Ty) {
+        if self.const_int(divisor, Some(ty)) == Some(0) {
             self.cx.error_help(
                 codes::DIVISION_BY_ZERO,
                 divisor.span,

@@ -552,7 +552,7 @@ impl Body<'_, '_> {
                         self.expect(&t.ty, &v.ty, value.span);
                     }
                     if matches!(op, AssignOp::Div | AssignOp::Rem) && t.ty.is_integral() {
-                        self.reject_zero_divisor(op.as_str(), value);
+                        self.reject_zero_divisor(op.as_str(), value, &t.ty);
                     }
                 }
                 hir::StmtKind::Assign { target: t.id, op: *op, value: v.id, bind: false }

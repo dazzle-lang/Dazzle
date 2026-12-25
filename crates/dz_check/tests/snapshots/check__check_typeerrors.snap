@@ -529,9 +529,9 @@ error[DZ0501]: array length must be a constant
     ┌─ typeerrors/src/errors.dz:475:13
     │
 475 │     let a: [n]i32
-    │             ^ not a non-negative constant
+    │             ^ not known while compiling
     │
-    = help: an array length is an integer made of literals, operators and other `const`s, folded at compile time (spec §5.3, §8.3)
+    = help: a length is worked out while compiling, from literals, `const`s, an enum's variants with `as`, a constant array's `.len`, operators, `as` and `if` (spec §5.3)
 
 error[DZ0504]: `construct` takes 1 or 2 arguments, found 3
     ┌─ typeerrors/src/errors.dz:481:14

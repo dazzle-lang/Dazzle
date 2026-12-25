@@ -11,12 +11,12 @@ use dz_resolve::{SymbolId, SymbolKind};
 use dz_span::Span;
 
 use crate::build::{BodyBuilder, Checked, CheckedBlock};
-use crate::constants::int_limit;
+use crate::constants::{int_limit, Const};
 use crate::impls::might_overlap;
 use crate::ty::{self, assignable, join, FnKills, IntTy, MainThread, Ty};
 use crate::{
-    const_int_literal, decode_raw_string_literal, decode_string_literal, parse_float_literal,
-    parse_int_literal, type_name, Ctx, FnSig, ForeignUnsafe, ImplSig, ItemSig, ParamDef, TraitRef,
+    decode_raw_string_literal, decode_string_literal, parse_float_literal, parse_int_literal,
+    type_name, Ctx, FnSig, ForeignUnsafe, ImplSig, ItemSig, ParamDef, TraitRef,
 };
 
 mod access;
@@ -643,15 +643,29 @@ impl<'a, 'c> Body<'a, 'c> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
 
-    /// [`Ctx::const_int`] inside a body, where a local is not the constant whose name it
+    /// [`Ctx::const_of`] inside a body, where a local is not the constant whose name it
     /// takes: `5 / N` of a parameter `N` was refused beside a `const N = 0` (T-0949).
-    fn const_int(&self, e: &Expr) -> Option<i128> {
+    fn constant(&mut self, e: &Expr, want: Option<&Ty>) -> Option<Const> {
         fn names_a_local(cx: &Body<'_, '_>, e: &Expr) -> bool {
+            let in_block = |b: &Block| {
+                b.stmts.iter().any(|s| match &s.kind {
+                    StmtKind::Expr(x) => names_a_local(cx, x),
+                    _ => false,
+                })
+            };
             match &e.kind {
                 ExprKind::Unary { operand, .. } => names_a_local(cx, operand),
                 ExprKind::Binary { lhs, rhs, .. } => {
                     names_a_local(cx, lhs) || names_a_local(cx, rhs)
                 }
+                ExprKind::Cast { expr, .. } => names_a_local(cx, expr),
+                ExprKind::Field { base, .. } => names_a_local(cx, base),
+                ExprKind::If(i) => {
+                    names_a_local(cx, &i.cond)
+                        || in_block(&i.then)
+                        || i.else_branch.as_ref().is_some_and(|x| names_a_local(cx, x))
+                }
+                ExprKind::Block(b) => in_block(b),
                 ExprKind::Path(p) => {
                     matches!(&p.segments[..], [one] if cx.local(&one.name.name).is_some())
                 }
@@ -661,7 +675,16 @@ impl<'a, 'c> Body<'a, 'c> {
         if names_a_local(self, e) {
             return None;
         }
-        self.cx.const_int(e)
+        let want = want.map(|t| self.subst(t));
+        self.cx.const_of(e, want.as_ref())
+    }
+
+    /// The integer `e` is where it is a constant, wanted as a `want`.
+    fn const_int(&mut self, e: &Expr, want: Option<&Ty>) -> Option<i128> {
+        match self.constant(e, want)? {
+            Const::Int(v, _) => Some(v),
+            _ => None,
+        }
     }
 
     /// The field of `self` an assignment's target names, `m_map` or `self.m_map`.

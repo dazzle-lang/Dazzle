@@ -80,8 +80,24 @@ impl<'a> Ctx<'a> {
         // Constants are recorded here too: an array length in any signature may name one,
         // and signatures come two passes later.
         if let ItemKind::Const(c) = &item.kind {
-            self.consts.insert(sym, (c.clone(), self.module, self.file));
+            self.const_decls.consts.insert(sym, (c.clone(), self.module, self.file));
             return;
+        }
+        // And what an enum's variants are, and the constants a type declares.
+        if let ItemKind::Enum(e) = &item.kind {
+            self.const_decls.enums.insert(sym, (e.clone(), self.module, self.file));
+            return;
+        }
+        let members: &[Member] = match &item.kind {
+            ItemKind::Struct(s) => &s.members,
+            ItemKind::Union(u) => &u.methods,
+            _ => &[],
+        };
+        for m in members {
+            if let MemberKind::Const(c) = &m.kind {
+                let at = (c.clone(), self.module, m.file.unwrap_or(self.file));
+                self.const_decls.assoc.entry((sym, c.name.name.clone())).or_insert(at);
+            }
         }
         let generics = match &item.kind {
             ItemKind::Struct(s) => &s.generics,
@@ -801,11 +817,7 @@ impl<'a> Ctx<'a> {
                     })
                     .collect();
                 self.variants_named_once(sym, &variants);
-                let values: Vec<Option<i128>> = e
-                    .variants
-                    .iter()
-                    .map(|v| v.value.as_ref().and_then(const_int_literal))
-                    .collect();
+                let values = self.variant_values(sym, e);
                 let flags = item.attrs.iter().any(|a| a.name.name == "flags");
                 if flags {
                     self.flags_variants_are_bits(e, &values);

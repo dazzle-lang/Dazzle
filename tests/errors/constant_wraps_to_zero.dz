@@ -1,0 +1,23 @@
+// expect: DZ0548, DZ0548, DZ0580, DZ0580
+// A constant is what its type holds of it (spec §5.1, T-1200), so one that wraps to 0 is a
+// division by zero, and one that wraps to another label's value is that label again. A `bool`
+// and a `char` that a name holds are compared too.
+
+const ZERO: u8 = 128u8 + 128u8
+const AGAIN: u8 = 200u8 + 100u8
+const LETTER = 'a'
+
+fn main() {
+    let x: u8 = 44
+    println!("{} {}", x / ZERO, x % (200 + 56))
+    switch x {
+        case 44 { println!("44") }
+        case AGAIN { println!("again") }
+        default { println!("other") }
+    }
+    switch 'b' {
+        case 'a' { println!("a") }
+        case LETTER { println!("again") }
+        default { println!("other") }
+    }
+}

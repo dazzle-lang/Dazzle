@@ -792,14 +792,14 @@ impl Body<'_, '_> {
             );
             return None;
         }
-        // Integer labels compare by value, so `case 4, 2 + 2` is caught; the rest by what
-        // was written, which is exact for literals and misses only two differently named
-        // constants that happen to be equal.
-        let key = match self.const_int(value) {
-            Some(n) => Some(format!("int {n}")),
-            None => match self.hir.kind(checked.id) {
-                hir::ExprKind::Char(c) => Some(format!("char {c}")),
-                hir::ExprKind::Bool(b) => Some(format!("bool {b}")),
+        // Labels compare by value, so `case 4, 2 + 2` is caught, and a constant beside what it
+        // is; text by what was written, which misses only two differently named constants that
+        // happen to be equal.
+        let key = match self.constant(value, Some(ty)) {
+            Some(Const::Int(n, _)) => Some(format!("int {n}")),
+            Some(Const::Char(c)) => Some(format!("char {c}")),
+            Some(Const::Bool(b)) => Some(format!("bool {b}")),
+            _ => match self.hir.kind(checked.id) {
                 hir::ExprKind::Str(s) => Some(format!("str {s}")),
                 hir::ExprKind::Const(sym) => Some(format!("const {sym:?}")),
                 _ => None,

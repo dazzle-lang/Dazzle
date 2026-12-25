@@ -493,7 +493,7 @@ impl Body<'_, '_> {
         if w == 0 || w >= 64 {
             return;
         }
-        let Some(n) = self.const_int(value) else { return };
+        let Some(n) = self.const_int(value, Some(&field.ty)) else { return };
         let (lo, hi) = if it.is_signed() {
             (-(1i128 << (w - 1)), (1i128 << (w - 1)) - 1)
         } else {

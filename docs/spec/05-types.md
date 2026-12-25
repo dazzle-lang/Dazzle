@@ -360,6 +360,15 @@ const &[]f32    a slice of elements in static storage, such as reflection's tabl
 [N]T            N may be any compile-time constant expression
 ```
 
+**A length is worked out while compiling**, from literals, `const`s, an enum's variants with
+`as`, a constant array's `.len`, operators, `as` and `if`: `[COLS * ROWS]Tile`, `[Kind::Count as
+usize]i32`, `[if SMALL { 8 } else { 64 }]u8`. It has the value the same expression has when the
+program runs: each part has its type and wraps as §5.1 says, so after `const N: u16 = 300u16 *
+300u16` an `[N]u8` has 24464 elements. Numbers that nothing gives a type are `isize`. A length
+that is not known while compiling, is no integer, is negative or is more than `isize::MAX` is
+`DZ0501`. `sizeof(T)` and `T::size` are not constants here: they are the C compiler's to say, as
+is a C header's own size.
+
 ### Slices
 
 **A slice is borrowed** (D-0093). It views elements something else owns, so it is written as

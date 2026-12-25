@@ -119,7 +119,8 @@ switch state {
   with `&` or `&mut`. (D-0043)
 - **`switch` is also an expression** when every arm yields the same type.
 - **Naming the same variant or value in two labels is an error** (`DZ0548`): the later one
-  could never match.
+  could never match. Labels are compared by the value they have in the subject's type, so for a
+  `u8` `case 200u8 + 100u8` is `case 44`.
 
 **An integer, a `char`, a `bool` or a `&str` is matched against constants** instead of
 variants. A label is anything known while compiling, of the subject's type: a literal, a

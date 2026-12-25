@@ -1968,7 +1968,7 @@ pub struct Layer {
     hir: Hir,
     diags: Diagnostics,
     next_param: u32,
-    consts: HashMap<SymbolId, (ConstDecl, ModuleId, FileId)>,
+    const_decls: constants::ConstDecls,
     impl_params: HashMap<ImplKey, Vec<ParamDef>>,
     impl_at: HashMap<ImplKey, usize>,
     /// The `T?`s the layer's modules wrote, checked once every `impl` is known.
@@ -2187,7 +2187,10 @@ impl<'a> Ctx<'a> {
             named_generics: Vec::new(),
             bounds_known: false,
             next_param: 0,
-            consts: HashMap::new(),
+            const_decls: Default::default(),
+            folded: HashMap::new(),
+            const_types: HashMap::new(),
+            item_type: None,
             impl_params: HashMap::new(),
             impl_at: HashMap::new(),
             written_optionals: Vec::new(),
@@ -2276,7 +2279,7 @@ impl<'a> Ctx<'a> {
             hir: self.hir.clone(),
             diags: self.diags.clone(),
             next_param: self.next_param,
-            consts: self.consts.clone(),
+            const_decls: self.const_decls.clone(),
             impl_params: self.impl_params.clone(),
             impl_at: self.impl_at.clone(),
             written_optionals: self.written_optionals.clone(),
@@ -2291,7 +2294,7 @@ impl<'a> Ctx<'a> {
         self.hir = layer.hir;
         self.diags = layer.diags;
         self.next_param = layer.next_param;
-        self.consts = layer.consts;
+        self.const_decls = layer.const_decls;
         self.impl_params = layer.impl_params;
         self.impl_at = layer.impl_at;
         self.written_optionals = layer.written_optionals;
@@ -2326,6 +2329,12 @@ impl<'a> Ctx<'a> {
                     for pf in module_files {
                         cx.file = pf.file;
                         for item in &pf.ast.items {
+                            cx.item_type = match item.kind {
+                                ItemKind::Struct(_) | ItemKind::Union(_) | ItemKind::Enum(_) => {
+                                    cx.symbol_of(item)
+                                }
+                                _ => None,
+                            };
                             f(cx, item);
                         }
                     }
@@ -2635,8 +2644,13 @@ impl Ctx<'_> {
                     },
                     // A variable keeps the type it is declared with, as a Dazzle `const`
                     // does (T-0359).
-                    DeclKind::Const { ty: Some(t), .. } => {
-                        ItemSig::Const(loader_fn(self.foreign_ty(module.id, t)))
+                    DeclKind::Const { ty: Some(t), value, .. } => {
+                        let ty = loader_fn(self.foreign_ty(module.id, t));
+                        if let (Ty::Int(i), ConstValue::Int(v)) = (&ty, value) {
+                            let value = constants::Const::Int(*v, Some(*i));
+                            self.const_decls.foreign.insert(sym, value);
+                        }
+                        ItemSig::Const(ty)
                     }
                     DeclKind::Const { value, .. } => ItemSig::Const(match value {
                         ConstValue::Int(v) => {
@@ -3119,10 +3133,15 @@ pub(crate) struct Ctx<'a> {
     pub(crate) named_generics: Vec<bounds::NamedGeneric>,
     pub(crate) bounds_known: bool,
     next_param: u32,
-    /// Every module-level `const`: its declaration and where it was written. Kept so array
-    /// lengths and un-annotated constants can be folded before any body is checked, across
-    /// modules and in any declaration order (spec §5.3, §8.3).
-    consts: HashMap<SymbolId, (ConstDecl, ModuleId, FileId)>,
+    /// Every constant declared: kept so array lengths, enum values and un-annotated constants
+    /// can be folded before any body is checked, across modules and in any declaration order
+    /// (spec §5.3, §7.4, §8.3).
+    const_decls: constants::ConstDecls,
+    /// The values of those already asked for, and the types their values gave them.
+    folded: HashMap<constants::ConstKey, constants::Folded>,
+    const_types: HashMap<SymbolId, Ty>,
+    /// The struct, union or enum whose declaration is being read, which its `Self` names.
+    pub(crate) item_type: Option<SymbolId>,
     /// An `impl`'s parameters from pass 0, until pass 1 builds its [`ImplSig`]. An
     /// implementation has no symbol, so it is keyed by where it is written, and what it is.
     pub(crate) impl_params: HashMap<ImplKey, Vec<ParamDef>>,
@@ -3868,10 +3887,6 @@ pub fn language_implements(type_name: &str, trait_name: &str) -> bool {
     builtin_type(type_name).is_some_and(|t| impls::primitive_implements(&t, trait_name, &[]))
 }
 
-/// An integer written as a literal, with an optional leading `-` (spec §7.4).
-///
-/// A signed enum needs `Less = -1`, and unary minus is an *operator* rather than part of
-/// the literal (§2.5), so a bare `ExprKind::Int` match would never see it.
 impl Ctx<'_> {
     /// Each variant of a `#[flags]` enum is zero or a single bit (spec §7.4, D-0175). One
     /// without `= n` is one more than the one before, as in any enum, so `Up, Down, Left` is
@@ -3881,7 +3896,7 @@ impl Ctx<'_> {
         for (v, value) in e.variants.iter().zip(values) {
             let n = match (value, &v.value) {
                 (Some(n), _) => *n,
-                // A value written as more than a literal is not known here: C checks its type.
+                // Its value is an error, which `check_enum` says.
                 (None, Some(_)) => {
                     next = 0;
                     continue;
@@ -3902,14 +3917,6 @@ impl Ctx<'_> {
                 );
             }
         }
-    }
-}
-
-pub(crate) fn const_int_literal(e: &Expr) -> Option<i128> {
-    match &e.kind {
-        ExprKind::Int(text) => parse_int_literal(text),
-        ExprKind::Unary { op: UnaryOp::Neg, operand } => const_int_literal(operand).map(|n| -n),
-        _ => None,
     }
 }
 

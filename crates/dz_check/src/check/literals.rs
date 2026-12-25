@@ -317,7 +317,7 @@ impl Body<'_, '_> {
             return true;
         }
         let scalar = |n: i128| (0..0xD800).contains(&n) || (0xE000..=0x10FFFF).contains(&n);
-        match self.const_int(operand) {
+        match self.const_int(operand, None) {
             Some(n) if scalar(n) => true,
             Some(n) => {
                 self.cx.error_help(
@@ -375,17 +375,7 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
     }
     for (span, by, width, ty) in hir.shifts_past_width(&cx.table.foreign_ints) {
         let name = cx.name_of(&ty);
-        let kept = by.rem_euclid(width as i128);
-        let d = dz_diag::Diagnostic::warning(
-            codes::SHIFT_PAST_WIDTH,
-            format!("this shifts a value of `{name}`, {width} bits wide, by {by}"),
-        )
-        .at(file, span, format!("shifts by {kept}"))
-        .with_help(
-            "a shift takes its count modulo the width: make the value wider first, `(x as i64) << n`, \
-             or write the count meant (spec §5.1)",
-        );
-        cx.diags.push(d);
+        cx.warn_shift(file, span, by, width, &name);
     }
     for (span, v, named) in hir.untyped_past_default(&cx.table.foreign_ints) {
         // A literal another error is about already, a `return 5000000000` where nothing is

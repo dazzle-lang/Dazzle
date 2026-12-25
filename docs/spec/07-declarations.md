@@ -549,6 +549,10 @@ let s = Sprite::Selected
 - **Each variant has a name of its own** (`DZ0302`).
 - **A variant without `= n` is one more than the one before**, and the first is 0. A value the
   backing type does not hold is refused, written or not (`DZ0502`).
+- **A variant's value is any constant an array's length may be** (§5.3): `B = FIRST + 1`, `C =
+  1 << 3`, `D = 'a' as u8`, `Both = Mode::Read as i32 | Mode::Write as i32`. A number nothing gives
+  a type has the backing type. `sizeof(T)` and `T::size` are not constants here either, and a
+  value worked out from itself is `DZ0929`.
 - **An enum starts as its variant that is 0**, wherever that one is declared: `let s: Sprite` is
   `Sprite::None`. One with no such variant, `enum Failure { Odd = 1  Even }`, has no default, so a
   binding, a field and an array of it are given their values, or are optional, `Failure?` (`DZ0590`,

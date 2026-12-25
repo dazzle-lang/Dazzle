@@ -1,0 +1,26 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0502, DZ0514
+// What an array's length may not be (spec §5.3, T-1200): negative, more than an array can have,
+// no integer, or not known while compiling. One mistake each, whatever the length is worked
+// out from.
+
+const FLOAT = 1.5
+
+fn count() -> usize {
+    return 3
+}
+
+fn main() {
+    let a: [-1]u8
+    let b: [2 - 3]u8
+    let c: [usize::MAX]u8
+    let d: [FLOAT]u8
+    let e: [true]u8
+    let f: [count()]u8
+    // `sizeof` is C's to say.
+    let g: [sizeof(u64)]u8
+    let n = 4
+    let h: [n * 2]u8
+    // As in any expression.
+    let i: [300u8]u8
+    let j: [1u8 + 2u16]u8
+}
