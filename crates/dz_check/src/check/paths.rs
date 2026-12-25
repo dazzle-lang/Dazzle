@@ -398,7 +398,7 @@ impl Body<'_, '_> {
                 return (Ty::Error, hir::ExprKind::Error);
             }
         }
-        if symbol.member(&seg.name.name).is_none()
+        if symbol.path_member(&seg.name.name).is_none()
             && !dz_resolve::TYPE_QUERIES.contains(&seg.name.name.as_str())
             && self.cx.res.some_trait_declares(&seg.name.name, self.cx.ws.layer_end(self.cx.module))
         {

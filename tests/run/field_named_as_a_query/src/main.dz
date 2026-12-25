@@ -1,0 +1,41 @@
+// `P::size`, `P::name` and `P::align` are what the type is, whatever its fields are called
+// (spec §13.6, T-1204).
+
+trait Zero {
+    fn zero() -> Self
+}
+
+struct P {
+    pub size: u8
+    pub name: u8
+    pub align: u8
+    pub align_of: u8
+}
+
+impl Zero for P {
+    fn zero() -> P {
+        return P{ size: 7, name: 8, align: 9, align_of: 0 }
+    }
+}
+
+struct Q<T> {
+    pub size: T
+    pub name: String
+}
+
+struct Own {
+    pub n: i32
+    pub const size: usize = 99
+}
+
+fn size_of<T>() -> usize {
+    return T::size
+}
+
+fn main() {
+    println!("{} {} {}", P::size, P::name, P::align)
+    let p = P::zero()
+    println!("{} {} {}", p.size, p.name, p.align)
+    println!("{} {}", Q<i64>::name, Q<i64>::align)
+    println!("{} {}", size_of<P>(), Own::size)
+}

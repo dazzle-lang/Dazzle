@@ -291,7 +291,7 @@ impl Body<'_, '_> {
         }
         // A type's own member of the name is the type's: its function, method or variant.
         if let Some(sym) = concrete_type {
-            if self.cx.res.symbol(sym).member(&name.name).is_some()
+            if self.cx.res.symbol(sym).path_member(&name.name).is_some()
                 || self
                     .cx
                     .table
@@ -415,12 +415,19 @@ impl Body<'_, '_> {
             if is_param || builtin || inherited {
                 return None;
             }
-            self.cx.error(
-                codes::NO_SUCH_MEMBER,
-                name.span,
-                format!("`{shown}` has no member `{}`", name.name),
-                "not found",
-            );
+            // A field's name was refused with the path, unless a trait declares it too.
+            let end = self.cx.ws.layer_end(self.cx.module);
+            let field = concrete_type
+                .is_some_and(|s| self.cx.res.symbol(s).member(&name.name).is_some())
+                && !self.cx.res.some_trait_declares(&name.name, end);
+            if !field {
+                self.cx.error(
+                    codes::NO_SUCH_MEMBER,
+                    name.span,
+                    format!("`{shown}` has no member `{}`", name.name),
+                    "not found",
+                );
+            }
             for a in args {
                 self.expr(a, None);
             }

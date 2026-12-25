@@ -344,7 +344,8 @@ impl Body<'_, '_> {
         };
         let is_builtin = own.is_none() && crate::builtin_type(name).is_some();
         if !is_param && !is_builtin {
-            // A declared type answers only if it has no member of that name.
+            // A declared type answers only if it has no member of that name that a path
+            // reaches: a field called `size` or `name` is a value's.
             let sym = match own {
                 Some(sym) => sym,
                 None => self.cx.res.lookup_in_file(self.cx.module, self.cx.file, name)?,
@@ -355,7 +356,7 @@ impl Body<'_, '_> {
             // A header's name for a number answers all the number does (§15.2, D-0239).
             if symbol.kind != SymbolKind::TypeAlias
                 && (!is_type
-                    || symbol.member(&q.name).is_some()
+                    || symbol.path_member(&q.name).is_some()
                     || hir::TypeQuery::from_name(&q.name).is_none())
             {
                 return None;

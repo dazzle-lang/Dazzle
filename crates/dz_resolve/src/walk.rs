@@ -1847,7 +1847,9 @@ impl<'a, 'w> Walker<'a, 'w> {
                 );
                 return;
             }
-            let Some(member) = symbol.member(&seg.name.name) else {
+            // A field is a value's, and no path reaches it: `P::size` is the query whether or
+            // not a `P` has a `size`, and `P::zero()` a trait's function.
+            let Some(member) = symbol.path_member(&seg.name.name) else {
                 // `Vec3::size` — a type answers the §5.5 queries as well as naming its
                 // members. A member of the same name wins, which is why this comes second.
                 let is_type = matches!(
@@ -1882,6 +1884,25 @@ impl<'a, 'w> Walker<'a, 'w> {
                 let names: Vec<String> = symbol.members.iter().map(|m| m.name.clone()).collect();
                 let suggestion = closest(&seg.name.name, names.iter().map(String::as_str));
                 let file = self.file;
+                if let Some(field) = symbol.member(&seg.name.name) {
+                    if !visible_from(field.vis, symbol.module, self.module) {
+                        let field = field.clone();
+                        self.private_member(current, &field, seg.name.span);
+                        return;
+                    }
+                    let name = &seg.name.name;
+                    let d = Diagnostic::error(
+                        codes::NO_SUCH_MEMBER,
+                        format!("`{name}` is a field, which `{owner}` has no value of its own for"),
+                    )
+                    .at(file, seg.name.span, "a field")
+                    .with_help(format!(
+                        "each value of the type has one: write `x.{name}` for a value `x`, or \
+                         `self.{name}` in a method (spec §7.3)"
+                    ));
+                    self.error(d);
+                    return;
+                }
                 let d = Diagnostic::error(
                     codes::NO_SUCH_MEMBER,
                     format!("`{owner}` has no member `{}`", seg.name.name),
@@ -1913,40 +1934,35 @@ impl<'a, 'w> Walker<'a, 'w> {
             // `Writer::write(&mut log, 1)` must too.
             let member_vis =
                 if symbol.kind == crate::SymbolKind::Trait { symbol.vis } else { member.vis };
-            let member_sort = member.sort;
-            let member_span = member.span;
-            let owner_module = symbol.module;
-            let owner_name = symbol.name.clone();
-            let member_name = member.name.clone();
-
-            if !visible_from(member_vis, owner_module, self.module) {
-                let file = self.file;
-                let sort = member_sort.describe();
-                self.error(
-                    Diagnostic::error(
-                        codes::PRIVATE_ITEM,
-                        format!("{sort} `{owner_name}::{member_name}` is private"),
-                    )
-                    .at(file, seg.name.span, format!("this {sort} is not public"))
-                    .with_label(dz_diag::Label::secondary(
-                        self.r.symbol(current).file,
-                        member_span,
-                        "declared here",
-                    ))
-                    .with_help(format!(
-                        "mark it `pub` to export it from module `{}` (spec §4)",
-                        self.ws.module(owner_module).name
-                    )),
-                );
+            if !visible_from(member_vis, symbol.module, self.module) {
+                let member = member.clone();
+                self.private_member(current, &member, seg.name.span);
                 return;
             }
 
             // Only a nested type could continue the path, and nothing nests yet.
-            if member_sort != MemberSort::Variant {
+            if member.sort != MemberSort::Variant {
                 return;
             }
             current = sym;
         }
+    }
+
+    /// `Type::name`, a member of `owner` this module does not see (spec §4).
+    fn private_member(&mut self, owner: SymbolId, member: &crate::MemberSymbol, at: Span) {
+        let symbol = self.r.symbol(owner);
+        let sort = member.sort.describe();
+        let d = Diagnostic::error(
+            codes::PRIVATE_ITEM,
+            format!("{sort} `{}::{}` is private", symbol.name, member.name),
+        )
+        .at(self.file, at, format!("this {sort} is not public"))
+        .with_label(dz_diag::Label::secondary(symbol.file, member.span, "declared here"))
+        .with_help(format!(
+            "mark it `pub` to export it from module `{}` (spec §4)",
+            self.ws.module(symbol.module).name
+        ));
+        self.error(d);
     }
 
     fn unknown_member_of_module(&mut self, target: ModuleId, name: &str, span: Span) {

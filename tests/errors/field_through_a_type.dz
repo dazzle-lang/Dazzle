@@ -1,0 +1,14 @@
+// expect: DZ0305, DZ0305, DZ0305
+// A field is a value's, and no type has one to give (spec §7.3, T-1204).
+
+struct Hero {
+    pub hp: i32
+    pub fn half(&self) -> i32 {
+        return Hero::hp / 2
+    }
+}
+
+fn main() {
+    println!("{}", Hero::hp)
+    println!("{}", Hero::hp())
+}

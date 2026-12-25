@@ -714,6 +714,8 @@ T::fields                  the fields, only in `#for f in T::fields { … }` (§
 they read better in allocation code, which is where they almost always appear. They take any
 type, one no name spells included: `sizeof(i32?)`, `sizeof([4]f32)`, `sizeof(^Player)`.
 
+A field of one of these names is a value's, `p.size`, and hides nothing: `P::size` is still the query.
+
 Dazzle has no layout model of its own: `T::size` and `T::align` are what the target's C
 compiler says, for a struct laid out as §7.3 describes.
 

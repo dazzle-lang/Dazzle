@@ -166,6 +166,11 @@ pub fn shown(name: &str) -> &str {
 }
 
 impl Symbol {
+    /// The member `Type::name` names: any but a field, which only a value has.
+    pub fn path_member(&self, name: &str) -> Option<&MemberSymbol> {
+        self.members.iter().find(|m| m.name == name && m.sort != MemberSort::Field)
+    }
+
     pub fn member(&self, name: &str) -> Option<&MemberSymbol> {
         self.members.iter().find(|m| m.name == name)
     }
