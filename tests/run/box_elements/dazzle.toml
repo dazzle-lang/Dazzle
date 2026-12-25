@@ -1,0 +1,9 @@
+[module]
+name    = "box_elements"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

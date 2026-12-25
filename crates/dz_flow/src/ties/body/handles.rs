@@ -505,7 +505,8 @@ impl Analysis<'_> {
         }
     }
 
-    pub(super) fn box_handle(&mut self, init: ExprId) -> Option<Vec<Origin>> {
+    /// The `Box` a guard is made on, where it is a place: a local, a field or an element.
+    pub(super) fn box_receiver(&self, init: ExprId) -> Option<ExprId> {
         let hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } =
             &self.body.expr(init).kind
         else {
@@ -517,22 +518,34 @@ impl Analysis<'_> {
         {
             return None;
         }
-        fn place(body: &Body, e: ExprId) -> bool {
-            match body.expr(e).kind {
-                hir::ExprKind::Local(_) => true,
-                hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } => {
-                    place(body, base)
+        let mut at = recv;
+        loop {
+            at = match &self.body.expr(at).kind {
+                hir::ExprKind::Local(_) => return Some(recv),
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Index { base, .. }
+                | hir::ExprKind::Ref { place: base, .. } => *base,
+                // `xs[i]` on a container (spec §11).
+                hir::ExprKind::Call { callee: Callee::Method { recv, owner, .. }, .. }
+                    if ["Index", "IndexMut"]
+                        .iter()
+                        .any(|t| self.table.prelude_trait_named(t) == Some(*owner)) =>
+                {
+                    *recv
                 }
-                _ => false,
-            }
+                _ => return None,
+            };
         }
-        if !place(self.body, recv) {
-            return None;
-        }
-        let value = self.expr(recv);
+    }
+
+    /// Where the value of the `Box` that [`Self::box_receiver`] found is, `value` being what
+    /// the box was evaluated to.
+    pub(super) fn box_handle(&mut self, recv: ExprId, value: &Value) -> Option<Vec<Origin>> {
+        let boxed = self.res.lookup(self.res.prelude, "Box");
         let ptr = Step::Field(crate::ties::canonical_field(self.table, boxed?, "m_ptr"));
         let views: Vec<Origin> = self
-            .targets(recv, &value)
+            .targets(recv, value)
             .into_iter()
             .map(|o| {
                 if o.anywhere() {

@@ -1,0 +1,52 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/box_elements`: a reference into the value of a `Box` that an index reached
+// ends with the box, with the list that holds it, and as the list grows, and a view of what is
+// written ends with the write (spec §6.7, T-1228).
+struct Unit {
+    pub hp:   i32
+    pub name: String
+}
+
+fn unit() -> Box<Unit> {
+    return Box<Unit>(Unit{ hp: 1, name: String("a name too long to be kept in place") })
+}
+
+fn main() {
+    let mut units = List<Box<Unit>>()
+    units.push(unit())
+    units.push(unit())
+    if let &mut u = units[0] {
+        let text = u.name.as_str()
+        u.name = String("Bob")
+        println!("{}", text)
+    }
+    if let &mut u = units[0] {
+        units[0] = unit()
+        println!("{}", u.hp)
+    }
+    if let &mut u = units[0] {
+        units[1] = null
+        println!("{}", u.hp) // fine: another element
+        units.push(unit())
+        println!("{}", u.hp) // fine: the box moves, and what it holds does not
+        units[0] = null
+        println!("{}", u.hp)
+    }
+    if let &u = units[0] {
+        units.clear()
+        println!("{}", u.hp)
+    }
+    let mut two = [unit(), unit()]
+    if let &u = two[1] {
+        let moved = two
+        println!("{}", u.hp)
+    }
+    let mut rows = List<List<Box<Unit>>>()
+    rows.push(List<Box<Unit>>())
+    rows[0].push(unit())
+    if let &u = rows[0][0] {
+        rows[0].clear()
+        println!("{}", u.hp)
+    }
+}

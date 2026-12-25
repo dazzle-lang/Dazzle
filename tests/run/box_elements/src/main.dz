@@ -1,0 +1,82 @@
+// A `Box` reached by an index is written as one in a local is: each write ends what it frees and
+// leaves the reference it goes through (spec §6.7, T-1228).
+struct Unit {
+    pub hp:    i32
+    pub name:  String
+    pub marks: List<i32>
+
+    pub fn show(&self) {
+        println!("{} {} {}", name, hp, marks.len())
+    }
+}
+
+struct World {
+    pub units: List<Box<Unit>>
+
+    pub fn rename(&mut self, i: usize, name: &str) kills self.units[*] {
+        if let &mut u = units[i] {
+            u.name = String(name)
+            u.marks.push(1)
+            u.marks.push(2)
+            u.show()
+        }
+    }
+}
+
+struct Pair {
+    pub left:  Box<Unit>
+    pub right: Box<Unit>
+}
+
+fn unit(hp: i32) -> Box<Unit> {
+    return Box<Unit>(Unit{ hp: hp, name: format!("unit {}, a name too long to be in place", hp) })
+}
+
+fn first(units: &mut List<Box<Unit>>) kills units[*] {
+    let u = &mut units[0] or return
+    u.name = String("the first, by `or return`")
+    u.marks.push(3)
+    u.show()
+}
+
+fn main() {
+    let mut w = World{}
+    w.units.push(unit(1))
+    w.units.push(unit(2))
+    w.rename(0, "Bob, whose name is as long as the other one")
+    w.rename(w.units.len() - 1, "Eve, whose name is as long as the other one")
+    first(&mut w.units)
+
+    let mut two = [unit(3), unit(4)]
+    if let &mut u = two[1] {
+        let old = replace(&mut u.name, String("replaced"))
+        u.show()
+        println!("{}", old)
+        let gone = take(&mut u.name)
+        println!("{} {}", gone, u.name.byte_len())
+    }
+
+    let mut rows = List<List<Box<Unit>>>()
+    rows.push(List<Box<Unit>>())
+    rows[0].push(unit(5))
+    if let &mut u = rows[0][0] {
+        u.marks = List<i32>()
+        u.marks.push(9)
+        u.show()
+    }
+
+    let mut pairs = List<Pair>()
+    pairs.push(Pair{ left: unit(6), right: unit(7) })
+    if let &mut l = pairs[0].left {
+        l.name.push_str(", and more")
+        l.show()
+    }
+    // Two elements at once: what is freed in one is not in the other.
+    if let &mut a = w.units[0] {
+        if let &mut b = w.units[1] {
+            b.name = String("changed beside the first")
+            a.show()
+            b.show()
+        }
+    }
+}

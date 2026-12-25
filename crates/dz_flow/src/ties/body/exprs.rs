@@ -58,6 +58,9 @@ impl Analysis<'_> {
 
     pub(super) fn expr(&mut self, id: ExprId) -> Value {
         let mut value = self.expr_inner(id);
+        for (_, seen) in self.seen.iter_mut().filter(|(e, _)| *e == id) {
+            *seen = Some(value.clone());
+        }
         if self.live {
             self.made_here(id, &mut value);
             if self.homes.as_ref().is_some_and(|h| h.left.is_some())
@@ -663,7 +666,8 @@ impl Analysis<'_> {
                 if let Some(rc) = self.rc_guard_writes.get(&id).cloned() {
                     self.pass_writes_handle(rc, self.body.expr(id).span, false);
                 }
-                let handle = self.box_handle(init_expr);
+                let boxed = self.box_receiver(init_expr);
+                self.seen.extend(boxed.map(|recv| (recv, None)));
                 // A guard on an `Rc` is watched for the rest of its block: if nothing there
                 // kills the handle's place, the handle's own count is enough (T-0002).
                 self.guards_seen.insert(id);
@@ -678,6 +682,8 @@ impl Analysis<'_> {
                     }
                 }
                 let init = self.expr(init_expr);
+                let boxed = boxed.and_then(|_| self.seen.pop());
+                let handle = boxed.and_then(|(recv, value)| self.box_handle(recv, &value?));
                 if self.drops.is_some() {
                     self.guards_open.push((guard, self.scopes.len(), self.written.len()));
                 }

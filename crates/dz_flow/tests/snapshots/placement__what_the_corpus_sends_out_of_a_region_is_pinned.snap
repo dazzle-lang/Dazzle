@@ -60,6 +60,13 @@ tests/run/box_clone
   src/main.dz:97:22 String  heap: passed to `w.names.push`
   src/main.dz:106:20 later  heap: stored in `history` on every pass of a loop
   src/main.dz:122:38 Box<Node>  heap: assigned to `head` on every pass of a loop
+tests/run/box_elements
+  src/main.dz:18:22 String  heap: assigned to `u.name`, which is not a local of this body nor a field of one
+  src/main.dz:37:14 String  heap: assigned to `u.name`, which is not a local of this body nor a field of one
+  src/main.dz:52:40 String  heap: passed to `replace`
+  src/main.dz:61:18 unit  heap: passed to `rows[…].push`
+  src/main.dz:63:19 List<i32>  heap: assigned to `u.marks`, which is not a local of this body nor a field of one
+  src/main.dz:77:22 String  heap: assigned to `b.name`, which is not a local of this body nor a field of one
 tests/run/branch_lent
   src/main.dz:93:18 make  heap: made by a `while` condition, on every pass
   src/main.dz:103:16 make  heap: made by a `while` condition, on every pass (line 102)
@@ -979,4 +986,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-313 programs, 47 importing C++ or fetching with git left out
+314 programs, 47 importing C++ or fetching with git left out

@@ -1,0 +1,10 @@
+Bob, whose name is as long as the other one 1 2
+Eve, whose name is as long as the other one 2 2
+the first, by `or return` 1 3
+replaced 4 0
+unit 4, a name too long to be in place
+replaced 0
+unit 5, a name too long to be in place 5 1
+unit 6, a name too long to be in place, and more 6 0
+the first, by `or return` 1 3
+changed beside the first 2 2

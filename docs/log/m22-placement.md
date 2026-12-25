@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A `Box` an index reached is a place (T-1228; 2026-12-25)
+
+`units[0]`, a `Box<Unit>`, was no place to `box_handle`, so what `if let &mut u = units[0]` bound was somewhere in the box, and each write
+through it ended it. It is `units[*]@value` now. Its value is taken from the one walk of the guard's call: a second
+would have counted the index's own effects twice.
+
 ## A program's own `Index` is a function (T-1233, D-0272; 2026-12-25)
 
 `xs[i]` was given the place `xs[i]` for any `xs`, true of a container whose elements are its own. Of a program's type the

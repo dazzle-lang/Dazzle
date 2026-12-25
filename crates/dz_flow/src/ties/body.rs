@@ -877,6 +877,9 @@ struct Analysis<'a> {
     /// The call of a `parallel` block being walked, and what its arguments reach, filled in
     /// by [`Self::call_inner`] for that call alone, not for calls inside its arguments.
     parallel: Option<(ExprId, Vec<Access>)>,
+    /// Expressions being evaluated inside another, and what each came to: the `Box` whose
+    /// guard is being made ([`Self::box_handle`]), a base's arguments ([`Self::base_init`]).
+    seen: Vec<(ExprId, Option<Value>)>,
     /// Where each `move` walked inside such a call took its value from, by the `Move` node.
     moved_from: HashMap<ExprId, Vec<Origin>>,
     /// Each closure walked, by its node: its captures, each a `&` or a `&mut` of a place,
@@ -1368,6 +1371,7 @@ fn analyse_assuming(
         shared: Vec::new(),
         shared_births: HashMap::new(),
         regions,
+        seen: Vec::new(),
         homes,
         homes_result: Vec::new(),
         parallel: None,
