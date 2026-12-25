@@ -694,7 +694,13 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         // Read as C++, a C header can show C++ of its own — libstdc++'s configuration puts
         // `std::` functions beside `<stdlib.h>`'s — so one that looks C++ is asked of C
         // itself: if C reads it, C includes it (T-0352).
-        if w.cpp && !as_c && parses_as_c(index, &contents, req, args) {
+        //
+        // One only C reads is C's whatever it holds: an array parameter, `float at[3]`, is a
+        // reference here, which had it taken for C++ and its functions looked for by C++'s
+        // names (T-1198).
+        if as_c {
+            w.cpp = false;
+        } else if w.cpp && parses_as_c(index, &contents, req, args) {
             w.cpp = false;
             // What it shows C++ alone is not C's: Box2D's `b2Vec2` has `operator+` and
             // the rest under `#ifdef __cplusplus`, and C, which includes the header, has

@@ -340,4 +340,7 @@ fn main() {
     packed_members()
     hooks()
     named_numbers()
+    let mut to: [3]f32 = [0, 0, 0]
+    let from: f32 = 2.5
+    println!("{} {}", mem::mem_at(&mut to, &from), to[2])
 }

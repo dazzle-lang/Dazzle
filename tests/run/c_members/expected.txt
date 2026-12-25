@@ -33,3 +33,4 @@ seen 10
 9223372036854775807 8
 true 0
 not the top
+true 2.5

@@ -75,3 +75,8 @@ void mem_run_hooks(void) {
         }
     }
 }
+
+_Bool mem_at(float to[3], const float *restrict from) {
+    to[2] = *from;
+    return 1;
+}

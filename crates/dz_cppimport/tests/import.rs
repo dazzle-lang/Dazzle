@@ -1662,3 +1662,18 @@ fn a_name_that_is_left_out_says_why() {
         assert!(h.skipped.iter().all(|s| s.name != name), "{:#?}", h.skipped);
     }
 }
+
+#[test]
+fn a_header_only_c_reads_is_c_whatever_its_parameters() {
+    // T-1198: `restrict` and `_Bool` are C's alone, and an array parameter is a reference here.
+    for own in ["_Bool yes(_Bool b);", "int len(const char *restrict s);"] {
+        let text = format!("#pragma once\n{own}\nvoid at(float to[3]);\n");
+        let Some(h) = import_text("only_c_reads", "onlyc.h", &text) else { return };
+        assert!(h.decls.iter().any(|d| d.name == "at"), "{:#?}", h.skipped);
+        assert!(!h.cpp, "{own}");
+    }
+    let Some(h) = import_text("cpp_reads", "cpps.h", "#pragma once\nvoid at(float &to);\n") else {
+        return;
+    };
+    assert!(h.cpp);
+}

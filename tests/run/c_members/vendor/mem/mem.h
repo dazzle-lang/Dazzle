@@ -111,6 +111,9 @@ extern MemHook mem_here;
 extern MemHook mem_all_here[2];
 void mem_run_hooks(void);
 
+/* C++ reads no `_Bool` or `restrict`, and an array parameter is a reference in Dazzle. */
+_Bool mem_at(float to[3], const float *restrict from);
+
 typedef uint8_t MemByte;
 typedef long MemLong;
 typedef int64_t MemId;
