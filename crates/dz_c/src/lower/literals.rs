@@ -23,12 +23,17 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         let names: Vec<String> = sig.fields.iter().map(field_name).collect();
         let field_tys = self.g.table.field_types(sym, &args, &sig.fields);
-        let given: Vec<ExprId> = fields.iter().flatten().copied().collect();
-        let mut vals = self.as_written(&given).into_iter();
-        let mut parts = Vec::new();
         // A C header's struct leaves the fields a literal does not name to C, which makes
         // them zero (spec §15.2).
         let foreign = self.g.foreign_c_name(sym).is_some() || self.g.wrapped(sym).is_some();
+        let given: Vec<ExprId> = fields.iter().flatten().copied().collect();
+        let left_out = |(i, f): (usize, &Option<ExprId>)| f.is_none().then_some(i);
+        let after = !foreign
+            && (fields.iter().enumerate().filter_map(left_out))
+                .any(|i| !self.g.default_is_quiet(sym, &args, i))
+            && !given.iter().all(|e| self.is_still(*e));
+        let mut vals = self.as_written(&given, after).into_iter();
+        let mut parts = Vec::new();
         // Where the defaults it leaves out are built, when the literal is a placed site: once,
         // before any of them.
         let placed = at.filter(|e| self.placed(*e).is_some());
@@ -118,6 +123,23 @@ impl<'g, 'a> Lower<'g, 'a> {
         // initialise: it is left out of the compound literal, so C zeroes it, and its value
         // is copied in after, out of the struct's `v` (spec §15.2, T-0744).
         let mut arrays = Vec::new();
+        let mut defaults = match foreign {
+            true => Vec::new(),
+            false => fields
+                .iter()
+                .enumerate()
+                .filter_map(left_out)
+                .map(|i| {
+                    let v = self.g.field_default_in(sym, &args, i, place.as_deref());
+                    (v, field_tys[i].clone())
+                })
+                .collect(),
+        };
+        // C leaves a literal's initialisers in no order, so what runs in one is out of it.
+        if after {
+            defaults = self.defaults_held(defaults);
+        }
+        let mut defaults = defaults.into_iter().map(|(v, _)| v);
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -126,7 +148,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.coerce(v, &et, &field_tys[i])
                 }
                 None if foreign => continue,
-                None => self.g.field_default_in(sym, &args, i, place.as_deref()),
+                None => defaults.next().unwrap_or(Expr::raw("0")),
             };
             if foreign && matches!(field_tys[i], Ty::Array { .. }) {
                 // In a local of its own when it is more than a name, before the literal, so
@@ -163,18 +185,105 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// The values of a literal's fields, given in declaration order, evaluated in the order
     /// they are written (`Point{ y: say(1), x: say(2) }` says 1 first), and returned in
-    /// declaration order.
-    fn as_written(&mut self, given: &[ExprId]) -> Vec<Expr> {
+    /// declaration order. `defaults_follow` where a default left out runs code, which it does
+    /// after them all: each is then complete before it (spec §7.3, T-1236).
+    fn as_written(&mut self, given: &[ExprId], defaults_follow: bool) -> Vec<Expr> {
         let mut order: Vec<usize> = (0..given.len()).collect();
         order.sort_by_key(|&i| self.body.expr(given[i]).span.start);
         let written: Vec<ExprId> = order.iter().map(|&i| given[i]).collect();
-        let vals = self.args_in_order(&written);
+        let vals = self.args_before(&written, defaults_follow);
         let vals = self.settle_typed(&written, vals);
         let mut out: Vec<Option<Expr>> = vec![None; given.len()];
         for (k, v) in order.into_iter().zip(vals) {
             out[k] = Some(v);
         }
         out.into_iter().map(|v| v.unwrap_or(Expr::raw("0"))).collect()
+    }
+
+    /// Whether `e`, a value written in a literal, is the same before a default left out runs as
+    /// after it, and runs nothing itself: a constant, what a local of this body holds, or made
+    /// of those. Such a literal is one C expression, whichever C computes first.
+    fn is_still(&self, e: ExprId) -> bool {
+        let body = self.body;
+        let number = |t: &Ty| matches!(t, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char);
+        fn args_of(t: &Ty) -> &[Ty] {
+            match t {
+                Ty::Named { args, .. } => args,
+                _ => &[],
+            }
+        }
+        let through =
+            |e: ExprId| matches!(body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
+        match &body.expr(e).kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Null
+            | ExprKind::NoneOpt
+            | ExprKind::FnItem { .. }
+            | ExprKind::MethodItem { .. }
+            | ExprKind::EnumVariant { .. } => true,
+            ExprKind::Const(sym) => self.g.constant_is_quiet(&BodyOwner::Const(*sym)),
+            ExprKind::AssocConst { owner, name } => {
+                let of = BodyOwner::AssocConst { owner: *owner, name: name.clone() };
+                self.g.constant_is_quiet(&of)
+            }
+            ExprKind::Local(l) => Some(*l) != self.self_ptr,
+            ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } => {
+                !through(*base) && self.is_still(*base)
+            }
+            ExprKind::Move(v) => self.is_still(*v),
+            // An address, whatever is there.
+            ExprKind::Ref { place, .. } => {
+                let mut at = *place;
+                loop {
+                    match &body.expr(at).kind {
+                        ExprKind::Local(_) | ExprKind::Static(_) | ExprKind::Const(_) => {
+                            return true;
+                        }
+                        ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. }
+                            if !through(*base) =>
+                        {
+                            at = *base;
+                        }
+                        ExprKind::Deref(p) => return self.is_still(*p),
+                        _ => return false,
+                    }
+                }
+            }
+            ExprKind::Unary { operand, .. } | ExprKind::Cast { operand, .. } => {
+                number(body.ty(*operand)) && self.is_still(*operand)
+            }
+            ExprKind::Binary { lhs, rhs, .. } => {
+                number(body.ty(*lhs)) && self.is_still(*lhs) && self.is_still(*rhs)
+            }
+            ExprKind::Tuple(parts) | ExprKind::ArrayLit(parts) => {
+                parts.iter().all(|p| self.is_still(*p))
+            }
+            ExprKind::StructLit { ty, fields } => fields.iter().enumerate().all(|(i, f)| match f {
+                Some(v) => self.is_still(*v),
+                None => self.g.default_is_quiet(*ty, args_of(body.ty(e)), i),
+            }),
+            ExprKind::UnionVariant { owner, index, payload, .. } => {
+                payload.iter().enumerate().all(|(i, f)| match f {
+                    Some(v) => self.is_still(*v),
+                    None => {
+                        let args = args_of(body.ty(e));
+                        self.g.payload_default_is_quiet(*owner, args, *index, i)
+                    }
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// The defaults a literal leaves out, in their order, each with its type: what one runs is
+    /// complete before the next, and before the C literal they are put in.
+    fn defaults_held(&mut self, defaults: Vec<(Expr, Ty)>) -> Vec<(Expr, Ty)> {
+        let tys: Vec<Ty> = defaults.iter().map(|(_, t)| t.clone()).collect();
+        self.defaults_in_order(defaults).into_iter().zip(tys).collect()
     }
 
     /// Values printed inside one C expression whose operands' order C leaves open (a
@@ -282,7 +391,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // `Event::Sound(5)` and `Event::Sound(s)` give the struct itself (T-0041).
         if let Some(carried) = v.carries {
             let value = match payload {
-                [Some(e)] if whole => self.as_written(&[*e]).pop().unwrap_or(Expr::raw("0")),
+                [Some(e)] if whole => self.as_written(&[*e], false).pop().unwrap_or(Expr::raw("0")),
                 _ => self.struct_lit(carried, payload, &Ty::plain(carried), None),
             };
             return Expr::Compound(
@@ -297,7 +406,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         let v = v.clone();
         let field_tys = self.g.table.payload_types(owner, &args, &v);
         let given: Vec<ExprId> = payload.iter().flatten().copied().collect();
-        let mut vals = self.as_written(&given).into_iter();
+        let left_out = |(i, f): (usize, &Option<ExprId>)| f.is_none().then_some(i);
+        let after = (payload.iter().enumerate().filter_map(left_out))
+            .any(|i| !self.g.payload_default_is_quiet(owner, &args, index, i))
+            && !given.iter().all(|e| self.is_still(*e));
+        let mut vals = self.as_written(&given, after).into_iter();
+        let mut defaults: Vec<(Expr, Ty)> = (payload.iter().enumerate().filter_map(left_out))
+            .map(|i| (self.g.payload_default(owner, &args, index, i), field_tys[i].clone()))
+            .collect();
+        if after {
+            defaults = self.defaults_held(defaults);
+        }
+        let mut defaults = defaults.into_iter().map(|(v, _)| v);
         let mut parts = vec![Expr::init(".tag", Expr::raw(index.to_string()))];
         for (i, f) in payload.iter().enumerate() {
             let v = match f {
@@ -309,7 +429,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         None => v,
                     }
                 }
-                None => self.g.payload_default(owner, &args, index, i),
+                None => defaults.next().unwrap_or(Expr::raw("0")),
             };
             parts.push(Expr::init(format!(".u.v{index}.{}", names[i]), v));
         }

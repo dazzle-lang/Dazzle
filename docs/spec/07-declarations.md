@@ -102,7 +102,7 @@ The receiver of a method call is evaluated before its arguments. (D-0049)
 - the bounds of a slice or a range;
 - the elements of a tuple or an array literal;
 - the fields of a struct or union literal, **in the order they are written**, whatever order
-  the type declares them in.
+  the type declares them in, and after them the defaults it leaves out (§7.3).
 
 `&&` and `||` still skip their right operand when the left one decides.
 
@@ -383,6 +383,10 @@ its type's default where the literal is written, as `let x: T` would build it (�
 number is 0, a `List` empty, a `Point` its own defaults. A field whose type has no default
 there must be listed (`DZ0512`): a reference, a view struct, a function value, an enum with no
 variant that is 0, and a type whose constructors all take arguments. (D-0132)
+
+**The defaults a literal leaves out run after what it writes**, in the order the type declares them,
+a base's first, as a call's do (§7.2). With `struct Job { pub id: i32 = next(); pub kind: i32 }`, `Job{ kind: read() }` calls
+`read` and then `next`. A union's variant literal is the same.
 
 A type that has a constructor is not built with a literal (`DZ0543`; see Constructors below).
 

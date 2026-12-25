@@ -1453,6 +1453,132 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// Whether what a literal of `owner<args>` that leaves out field `index` puts there
+    /// is the same whenever it is made: it runs no code of the program's and reads nothing the
+    /// program may write. One that is not is made after what the literal writes (T-1236).
+    pub(crate) fn default_is_quiet(&self, owner: SymbolId, args: &[Ty], index: usize) -> bool {
+        let Some(sig) = self.table.struct_sig(owner) else { return false };
+        let Some(field) = sig.fields.get(index) else { return false };
+        let ty = &self.table.field_types(owner, args, &sig.fields)[index];
+        let owner = field.declared_in.unwrap_or(owner);
+        self.quiet_or_of_type(&BodyOwner::FieldDefault { owner, index }, field.has_default, ty)
+    }
+
+    /// [`Self::default_is_quiet`] of field `index` of a union's variant.
+    pub(crate) fn payload_default_is_quiet(
+        &self,
+        owner: SymbolId,
+        args: &[Ty],
+        variant: usize,
+        index: usize,
+    ) -> bool {
+        let Some(ItemSig::Union { variants, .. }) = self.table.get(owner) else { return false };
+        let Some(v) = variants.get(variant) else { return false };
+        if let Some(carried) = v.carries {
+            return self.default_is_quiet(carried, &[], index);
+        }
+        let ty = &self.table.payload_types(owner, args, v)[index];
+        let Some(field) = v.fields.get(index) else { return false };
+        let of = BodyOwner::PayloadDefault { owner, variant, index };
+        self.quiet_or_of_type(&of, field.has_default, ty)
+    }
+
+    fn quiet_or_of_type(&self, of: &BodyOwner, has_default: bool, ty: &Ty) -> bool {
+        match self.hir.find(of) {
+            Some(body) => body_root(body).is_some_and(|v| self.is_quiet(body, v)),
+            None => !has_default && self.type_is_quiet(ty),
+        }
+    }
+
+    /// Whether the default of the type `ty` is one [`Self::default_is_quiet`] speaks of.
+    fn type_is_quiet(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => true,
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Optional(_) => true,
+            Ty::Array { elem, .. } => self.type_is_quiet(elem),
+            Ty::Tuple(parts) => parts.iter().all(|t| self.type_is_quiet(t)),
+            Ty::Named { sym, args } => match self.table.get(*sym) {
+                Some(ItemSig::Enum { .. }) => true,
+                Some(ItemSig::Struct(s)) if s.ctors.is_empty() => {
+                    (0..s.fields.len()).all(|i| self.default_is_quiet(*sym, args, i))
+                }
+                Some(ItemSig::Struct(s)) => s
+                    .ctors
+                    .iter()
+                    .position(|c| c.required() == 0)
+                    .is_some_and(|index| self.ctor_is_quiet(*sym, index)),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether the constructor `index` of `owner`, given nothing, does nothing the program can
+    /// see: one of `std`'s, an empty `List` or `String`, whose own defaults are quiet.
+    fn ctor_is_quiet(&self, owner: SymbolId, index: usize) -> bool {
+        if self.res.symbol(owner).module != self.res.prelude {
+            return false;
+        }
+        let of = BodyOwner::Ctor { owner, index };
+        self.hir.find(&of).is_some_and(|body| {
+            body.param_defaults.iter().all(|d| d.is_some_and(|d| self.is_quiet(body, d)))
+        })
+    }
+
+    /// Whether a constant, which is computed where it is named, runs none of the program's code
+    /// there. One of a C header's has no body.
+    pub(crate) fn constant_is_quiet(&self, of: &BodyOwner) -> bool {
+        match self.hir.find(of) {
+            Some(body) => body_root(body).is_some_and(|v| self.is_quiet(body, v)),
+            None => matches!(of, BodyOwner::Const(_)),
+        }
+    }
+
+    /// Whether `e`, in a default, is the same whenever it is computed.
+    fn is_quiet(&self, body: &Body, e: ExprId) -> bool {
+        let number = |t: &Ty| matches!(t, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char);
+        let quiet = |e: &ExprId| self.is_quiet(body, *e);
+        match &body.expr(e).kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Null
+            | ExprKind::NoneOpt
+            | ExprKind::FnItem { .. }
+            | ExprKind::EnumVariant { .. }
+            | ExprKind::Reflect { .. }
+            | ExprKind::TypeQuery { .. } => true,
+            ExprKind::Const(sym) => self.constant_is_quiet(&BodyOwner::Const(*sym)),
+            ExprKind::AssocConst { owner, name } => {
+                self.constant_is_quiet(&BodyOwner::AssocConst { owner: *owner, name: name.clone() })
+            }
+            ExprKind::Unary { operand, .. } => number(body.ty(*operand)) && quiet(operand),
+            ExprKind::Cast { operand, .. } => quiet(operand),
+            ExprKind::Binary { lhs, rhs, .. } => number(body.ty(*lhs)) && quiet(lhs) && quiet(rhs),
+            ExprKind::Ref { place, .. } => quiet(place),
+            ExprKind::Tuple(parts)
+            | ExprKind::ArrayLit(parts)
+            | ExprKind::Intrinsic { args: parts, .. } => parts.iter().all(quiet),
+            ExprKind::StructLit { ty, fields } => {
+                let args = match body.ty(e) {
+                    Ty::Named { args, .. } => &args[..],
+                    _ => &[],
+                };
+                fields.iter().enumerate().all(|(i, f)| match f {
+                    Some(v) => quiet(v),
+                    None => self.default_is_quiet(*ty, args, i),
+                })
+            }
+            ExprKind::Defaults => self.type_is_quiet(body.ty(e)),
+            ExprKind::Call { callee: dz_hir::Callee::Ctor { owner, index }, args } => {
+                args.is_empty() && self.ctor_is_quiet(*owner, *index)
+            }
+            _ => false,
+        }
+    }
+
     fn default_runs_code(&self, owner: SymbolId, index: usize) -> bool {
         let Some(field) = self.table.struct_sig(owner).and_then(|s| s.fields.get(index)) else {
             return true;

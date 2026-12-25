@@ -145,7 +145,8 @@ struct Gap {
     pub c: Counted = Counted()
 }
 
-// A derived type writing a field of its own; its base is built at its defaults.
+// A derived type writing a field of its own; its base is built at its defaults,
+// after what the literal writes (spec §7.3, T-1236).
 struct PlainBase {
     pub b: Counted = Counted()
 }

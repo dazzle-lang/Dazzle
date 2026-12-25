@@ -1,0 +1,198 @@
+// What a struct or union literal writes runs first, in the order it is written; the defaults it
+// leaves out run after, in the order the type declares them, wherever the literal stands
+// (spec §7.3, T-1236). A value read from a static is read before a default writes it.
+
+#[thread_local]
+static COUNT: i32 = 5
+
+#[thread_local]
+static PLACE: Spot = Spot{ x: 5, y: 5 }
+
+fn say(k: i32) -> i32 {
+    print!("{} ", k)
+    return k
+}
+
+fn count() -> i32 {
+    COUNT += 1
+    PLACE.x += 1
+    return COUNT
+}
+
+fn odd(k: i32) -> i32? {
+    print!("{} ", k)
+    if k % 2 == 0 {
+        return none
+    }
+    return k
+}
+
+struct Spot {
+    pub x: i32
+    pub y: i32
+}
+
+struct Named {
+    pub name: String
+
+    pub Named(s: &str) {
+        print!("made {} ", s)
+        name = String(s)
+    }
+}
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        if name.len() > 0 {
+            print!("drop {} ", name)
+        }
+    }
+}
+
+struct Five {
+    pub a: i32 = say(3)
+    pub b: i32
+    pub c: i32 = say(4)
+    pub d: i32
+    pub e: i32 = say(5)
+}
+
+struct Inner {
+    pub a: i32 = say(2)
+    pub b: i32
+}
+
+struct Outer {
+    pub x:    i32 = say(4)
+    pub part: Inner
+    pub y:    i32
+}
+
+struct Base {
+    pub a: i32 = say(2)
+}
+
+struct Derived : Base {
+    pub b: i32 = say(3)
+    pub c: i32
+}
+
+struct Holder {
+    pub part: Inner = Inner{ b: say(1) }
+}
+
+struct Of<T> {
+    pub a: i32 = say(2)
+    pub v: T
+}
+
+struct Counted {
+    pub n:    i32 = count()
+    pub read: i32
+}
+
+struct Placed {
+    pub n:    i32 = count()
+    pub spot: Spot
+}
+
+struct Owner {
+    pub first:  Named = Named("second")
+    pub second: Named
+}
+
+view struct Window {
+    pub n:    i32 = say(2)
+    pub text: &str
+    pub list: &[]i32
+    tie @all = text, list
+}
+
+union Shape {
+    Plain { a: i32 = say(2), b: i32 }
+    Inner
+}
+
+fn text_of(s: &String) -> &str in s@text {
+    say(0)
+    return s.as_str()
+}
+
+fn both(v: Inner, k: i32) -> i32 {
+    return v.a + v.b + k
+}
+
+fn made() -> Inner {
+    return Inner{ b: say(1) }
+}
+
+fn maybe(k: i32) -> i32? {
+    let v = Inner{ b: odd(k) or return none }
+    return v.a
+}
+
+fn main() {
+    let five = Five{ d: say(1), b: say(2) }
+    println!("| {} {} {} {} {}", five.a, five.b, five.c, five.d, five.e)
+
+    let outer = Outer{ part: Inner{ b: say(1) }, y: say(3) }
+    println!("| {}", outer.x)
+
+    let derived = Derived{ c: say(1) }
+    println!("| {} {}", derived.a, derived.b)
+
+    let holder = Holder{}
+    println!("| {}", holder.part.b)
+
+    let of = Of<i32>{ v: say(1) }
+    println!("| {}", of.v)
+
+    let shape = Shape::Plain{ b: say(1) }
+    let whole = Shape::Inner{ b: say(1) }
+    switch shape {
+        case Plain(p) {
+            print!("| {} {} ", p.a, p.b)
+        }
+        default {
+            print!("no")
+        }
+    }
+    switch whole {
+        case Inner(i) {
+            println!("| {} {}", i.a, i.b)
+        }
+        default {
+            print!("no")
+        }
+    }
+
+    println!("| {}", both(Inner{ b: say(1) }, say(3)))
+    let m = made()
+    println!("| {}", m.a)
+
+    let mut list = List<Inner>()
+    list.push(Inner{ b: say(1) })
+    list[0] = Inner{ b: say(1) }
+    let pair = (Inner{ b: say(1) }, [Inner{ b: say(1) }])
+    println!("| {} {}", list[0].a, pair.1[0].b)
+
+    println!("| {}", maybe(2) or 9)
+    println!("| {}", maybe(1) or 9)
+
+    let counted = Counted{ read: COUNT }
+    println!("{} {}", counted.read, counted.n)
+    let placed = Placed{ spot: PLACE }
+    println!("{} {}", placed.spot.x, placed.n)
+    let part = Placed{ spot: Spot{ x: PLACE.x, y: 0 } }
+    println!("{} {}", part.spot.x, part.n)
+
+    let text = String("text")
+    let window = Window{ list: &[say(8), 9], text: text_of(&text) }
+    println!("| {} {}", window.text, window.list[1])
+
+    {
+        let owner = Owner{ second: Named("first") }
+        print!("| {} ", owner.first.name)
+    }
+    println!("end")
+}

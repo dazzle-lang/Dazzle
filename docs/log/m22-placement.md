@@ -6,6 +6,13 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A literal's defaults run last (T-1236; 2026-12-25)
+
+A literal's values are now lowered as a call's arguments are where defaults follow (`args_before`), and its defaults as a call's
+(`defaults_in_order`). Both hold everything in temporaries, which would have changed the C of every literal with a `List` left out,
+so it is done only where the order can be seen. That was the larger half of the work: whether a default is "quiet" is asked of its
+body, and `runs_code`, which was there, answers for a reset and says yes to `List()`.
+
 ## A static is no local of a closure's (T-1235; 2026-12-25)
 
 A place's root may be a static, which has the number of no local, and `body.local` of one panics. The report for a closure

@@ -1,0 +1,16 @@
+1 2 3 4 5 | 3 2 4 1 5
+1 2 3 4 | 4
+1 2 3 | 2 3
+1 2 | 1
+1 2 | 1
+1 2 1 2 | 2 1 | 2 1
+1 2 3 | 6
+1 2 | 2
+1 2 1 2 1 2 1 2 | 2 1
+2 | 9
+1 2 | 2
+5 6
+6 7
+7 8
+8 0 2 | text 9
+made first made second | second drop first drop second end

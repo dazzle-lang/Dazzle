@@ -48,8 +48,8 @@ a field left out ahead of a written one
   Counted()
   2 1
 derived literal
-  Counted()
   counted(mine)
+  Counted()
   Counted()
   1 1 3
 a constant default comes back, one that runs code does not
