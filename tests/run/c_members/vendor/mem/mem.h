@@ -114,6 +114,10 @@ void mem_run_hooks(void);
 /* C++ reads no `_Bool` or `restrict`, and an array parameter is a reference in Dazzle. */
 _Bool mem_at(float to[3], const float *restrict from);
 
+/* What the recipe's `spans` gives a slice, its length in a type narrower than any slice's. */
+int mem_sum(const int *xs, int8_t n);
+int mem_dot(uint8_t n, const int *a, const int *b, uint16_t m);
+
 typedef uint8_t MemByte;
 typedef long MemLong;
 typedef int64_t MemId;

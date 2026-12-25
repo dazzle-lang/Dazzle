@@ -451,11 +451,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                             Some(given) => self.coerce(v.clone(), given, &p.ty),
                             None => v.clone(),
                         };
-                        let slice =
-                            if value.is_simple() { value } else { self.temp_of(&p.ty, value) };
-                        let c = self.g.c_ty(len_ty);
-                        lengths.push((*at, Expr::Cast(c, Box::new(slice.clone().field("len")))));
-                        *v = slice.field("ptr");
+                        let (ptr, len) = self.span_parts(e, value, &p.ty, len_ty);
+                        lengths.push((*at, len));
+                        *v = ptr;
                     }
                     if let Some(c) = &p.c_cast {
                         if !c.contains("::") {
@@ -512,6 +510,24 @@ impl<'g, 'a> Lower<'g, 'a> {
             return call.deref();
         }
         call
+    }
+
+    /// The pointer and the length C takes for `slice`, a slice the recipe's `spans` made of the
+    /// two (spec §15.1): the length in C's type for it, or a panic where it does not fit.
+    fn span_parts(&mut self, call: ExprId, slice: Expr, ty: &Ty, len_ty: &Ty) -> (Expr, Expr) {
+        let slice = if slice.is_simple() { slice } else { self.temp_of(ty, slice) };
+        let mut len = slice.clone().field("len");
+        let bits = self.g.ws.target.pointer_bits();
+        // No slice in memory is longer than half of it.
+        let whole = dz_check::ty::IntTy::Isize.range(bits).1;
+        if let Ty::Int(i) = len_ty {
+            let max = i.range(bits).1;
+            if max < whole {
+                let at = self.location(self.body.expr(call).span).addr();
+                len = Expr::call("dz_span_len", vec![len, Expr::raw(format!("{max}u")), at]);
+            }
+        }
+        (slice.field("ptr"), Expr::Cast(self.g.c_ty(len_ty), Box::new(len)))
     }
 
     /// A header's function the recipe's `static_text` names returns C's `char *`, and
@@ -609,7 +625,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => return None,
         };
         let ctor = matches!(callee, C::Ctor { .. });
-        let wrapper = target.and_then(|t| self.g.wrapper_of(owner, t, args.len()));
+        // A slice the recipe's `spans` made is a pointer and a length to C++.
+        let spans = sig.params.iter().take(args.len()).filter(|p| p.span_len.is_some()).count();
+        let wrapper = target.and_then(|t| self.g.wrapper_of(owner, t, args.len() + spans));
         let Some(fname) = wrapper else {
             let what = format!("a call of {}", self.g.res.symbol(owner).name);
             return Some(self.unsupported(format!(
@@ -648,10 +666,17 @@ impl<'g, 'a> Lower<'g, 'a> {
             vals.push(p);
         }
         let given = self.args_in_order(args);
+        let (before, mut lengths) = (vals.len(), Vec::new());
         for ((v, a), p) in given.into_iter().zip(args).zip(&sig.params) {
             let at = self.ty(*a).clone();
             let v = self.coerce_arg(Some(*a), v, &at, &p.ty);
-            if self.g.is_class_value(&p.ty) {
+            if let (Some((nth, len_ty)), Ty::Slice { mutable, elem }) = (&p.span_len, &p.ty) {
+                let (ptr, len) = self.span_parts(e, v, &p.ty, len_ty);
+                let to = Ty::Ptr { mutable: *mutable, inner: elem.clone() };
+                params.push(self.g.c_ty(&to));
+                vals.push(ptr);
+                lengths.push((*nth, self.g.c_ty(len_ty), len));
+            } else if self.g.is_class_value(&p.ty) {
                 // Its bytes, which the wrapper moves into the call and then destroys.
                 let t = self.temp_of(&p.ty, v);
                 params.push("void*".into());
@@ -660,6 +685,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 params.push(self.g.c_ty(&p.ty));
                 vals.push(v);
             }
+        }
+        lengths.sort_by_key(|(at, ..)| *at);
+        for (at, c, len) in lengths {
+            let at = (before + at).min(vals.len());
+            params.insert(at, c);
+            vals.insert(at, len);
         }
         // Where the call is, for the panic an exception reaching the wrapper becomes (D-0149).
         params.push("const void*".into());

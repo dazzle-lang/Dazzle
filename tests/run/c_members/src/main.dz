@@ -332,6 +332,17 @@ fn named_numbers() {
     }
 }
 
+/// The longest slice each length can count, and a part of a longer one.
+fn lengths() {
+    let mut ones = List<i32>()
+    for _ in 0..300 {
+        ones.push(1)
+    }
+    let all = ones.as_slice()
+    println!("{} {}", mem::mem_sum(all[0..127]), mem::mem_sum(all[290..300]))
+    println!("{} {}", mem::mem_dot(all[0..255], all), mem::mem_sum(all[0..0]))
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
@@ -340,6 +351,7 @@ fn main() {
     packed_members()
     hooks()
     named_numbers()
+    lengths()
     let mut to: [3]f32 = [0, 0, 0]
     let from: f32 = 2.5
     println!("{} {}", mem::mem_at(&mut to, &from), to[2])

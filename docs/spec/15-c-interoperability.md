@@ -290,8 +290,9 @@ not declare is an error.
 - **`spans`** pairs a pointer parameter with the integer parameter that counts what it
   points at, `fill_n(out, n)`. The Dazzle function takes one slice in their place, `&mut
   []i32` for an `int *` and `&[]i32` for a `const int *`, and gives C the slice's address
-  and its length, converted to the parameter's type. So `c::fill_n(&mut xs, 1)` cannot
-  overrun `xs`. The pointer must be to a type, not `void`, and one length counts one
+  and its length, in the parameter's type. So `c::fill_n(&mut xs, 1)` cannot
+  overrun `xs`. A slice longer than that type can count, 200 where C has an `int8_t`, is a
+  panic at the call. The pointer must be to a type, not `void`, and one length counts one
   pointer. A function, a parameter or a pair the header does not have is an error. (D-0094)
 - **`same_thread`** names the callbacks the library calls only on the thread that called
   it, during the call. An entry names the function that takes the callback,

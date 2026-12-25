@@ -312,3 +312,54 @@ fn a_named_c_number_answers_what_the_number_does() {
         ],
     );
 }
+
+/// A slice longer than the C parameter that counts it can say is a panic, where C would have
+/// been given another length and read past it (spec §15.1, T-1188).
+#[test]
+fn a_slice_too_long_for_its_c_length_panics() {
+    let dir = scratch(
+        "dz_span_len",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\nspans = [\"sum(xs, n)\", \"sumu(xs, n)\", \"two(a, na)\", \"two(b, nb)\"]\n",
+        "fn main() {}\n",
+    );
+    std::fs::write(
+        dir.join("c.h"),
+        "#pragma once\n#include <stdint.h>\n\
+         static inline int sum(const int *xs, int8_t n) { int t = 0; for (int i = 0; i < n; i++) t += xs[i]; return t; }\n\
+         static inline int sumu(uint8_t n, const int *xs) { int t = 0; for (int i = 0; i < n; i++) t += xs[i]; return t; }\n\
+         static inline int two(const int *a, int na, const int *b, uint16_t nb) { return na && nb ? a[0] + b[0] : 0; }\n",
+    )
+    .unwrap();
+    let run = |body: &str| {
+        let text = format!(
+            "fn main() {{\n    let mut xs = List<i32>()\n    for _ in 0..66000 {{\n        xs.push(1)\n    }}\n    \
+             let all = xs.as_slice()\n    println!(\"{{}}\", {body})\n}}\n"
+        );
+        std::fs::write(dir.join("src/main.dz"), text).unwrap();
+        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        (out.status.success(), normalise(&String::from_utf8_lossy(&out.stdout)), stderr)
+    };
+    let (ok, said, stderr) =
+        run("c::sum(all[0..127]) + c::sumu(all[0..255]) + c::two(all, all[0..65535])");
+    if stderr.contains("DZ0703") || c_compiler().is_none() {
+        return; // no libclang, or no C compiler, here
+    }
+    assert!(ok, "{stderr}");
+    assert_eq!(said, "384");
+    for (body, length, most) in [
+        ("c::sum(all[0..128])", 128, 127),
+        ("c::sum(all)", 66000, 127),
+        ("c::sumu(all[0..256])", 256, 255),
+        ("c::two(all, all)", 66000, 65535),
+    ] {
+        let (ok, said, stderr) = run(body);
+        assert!(!ok, "{body}: {said}");
+        let wanted = format!(
+            "a slice of length {length} is too long for the C function, which counts to {most}"
+        );
+        assert!(stderr.contains(&wanted), "{body}: {stderr}");
+        assert!(stderr.contains("main.dz:7"), "{body}: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -287,6 +287,7 @@ DZ_NORETURN void dz_tie_killed(const char* function, const char* tie);
 DZ_NORETURN void dz_panic_str(dz_str message, dz_loc where);
 DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where);
+DZ_NORETURN void dz_panic_span(size_t length, uint64_t max, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
@@ -366,6 +367,13 @@ void dz_process_start_at_home(void);
 DZ_ACCESS size_t dz_index(size_t i, size_t len, const dz_SourceLocation* where) {
     if (i >= len) { dz_panic_bounds(i, len, where); }
     return i;
+}
+
+/// A slice's length where C counts it in a type that ends at `max` (spec §15.1, T-1188): one that
+/// does not fit would reach C as another length.
+DZ_ACCESS size_t dz_span_len(size_t len, uint64_t max, const dz_SourceLocation* where) {
+    if (len > max) { dz_panic_span(len, max, where); }
+    return len;
 }
 
 /// `xs[lo..hi]`'s bounds, checked in every build as an index is (spec §5.3).

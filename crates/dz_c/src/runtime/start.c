@@ -551,6 +551,16 @@ void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where
     dz_abort();
 }
 
+// A slice too long for the C parameter that counts it (spec §15.1, T-1188).
+void dz_panic_span(size_t length, uint64_t max, const dz_SourceLocation* where) {
+    fflush(stdout);
+    dz_say("panic: a slice of length %zu is too long for the C function, which counts to %llu\n", length,
+           (unsigned long long)max);
+    dz_write_location(*where);
+    fflush(stderr);
+    dz_abort();
+}
+
 // A range that starts past its end: `arr[3..1]` (spec §5.3, T-0396). Reported as an index
 // out of bounds, it named the end as the length.
 void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where) {

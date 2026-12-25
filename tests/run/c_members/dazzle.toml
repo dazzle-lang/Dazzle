@@ -13,6 +13,7 @@ include_dirs = ["."]
 import       = ["mem.h"]
 keeps        = []
 thread_safe  = true
+spans        = ["mem_sum(xs, n)", "mem_dot(a, n)", "mem_dot(b, m)"]
 same_thread  = ["mem_here", "mem_all_here", "mem_run_hooks"]
 tags         = {                 # which member each value of the tag means
     "MemVal.kind" = { whole = "MEM_INT", flag = "MEM_FLAG" },

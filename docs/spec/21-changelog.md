@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r420 | 2026-12-24 | **A slice too long for the C parameter that counts it is a panic** (§15.1, T-1188): `spans` cut its length to the parameter's type, so a slice of 200 given where C has an `int8_t` had a length of -56, and C read past it. |
 | r419 | 2026-12-24 | **A C typedef of a number answers what the number does** (§15.2, D-0239, T-1185): `gl::GLint::MAX` and `MIN`, `gl::GLint::size`, and a trait's function with no `self`, each refused before. |
 | r418 | 2026-12-24 | **A `#[main_thread]` function stored in a C global asks for the recipe's word** (§15.1, §22.5, D-0260, T-1195): `c::g_tick = on` is refused (`DZ0594`), as handing `on` to a C function is, unless `same_thread = ["g_tick"]` says the library calls it only on the thread that called the library. `&mut c::g_tick` is refused with it. Calling what a global holds is as before, and `c::g_tick = none` clears one. |
 | r417 | 2026-12-24 | **Nothing takes the address of a packed struct's member** (`DZ0706`; §15.2, T-1184): `for &x` over an array in one, its `.ptr`, `if let &x`, a `case` that binds with `&`, and a method's `self` are refused, as `&p.b` is. What only reads the value, printing it or `for x` say, is given a copy. A row of an array of arrays there is no value, as the array is not (`DZ0707`). |

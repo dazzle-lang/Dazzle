@@ -80,3 +80,19 @@ _Bool mem_at(float to[3], const float *restrict from) {
     to[2] = *from;
     return 1;
 }
+
+int mem_sum(const int *xs, int8_t n) {
+    int sum = 0;
+    for (size_t i = 0; i < (size_t)n; i++) {
+        sum += xs[i];
+    }
+    return sum;
+}
+
+int mem_dot(uint8_t n, const int *a, const int *b, uint16_t m) {
+    int sum = 0;
+    for (int i = 0; i < n && i < m; i++) {
+        sum += a[i] * b[i];
+    }
+    return sum;
+}
