@@ -1,0 +1,9 @@
+[module]
+name    = "text_over_bytes_that_change"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

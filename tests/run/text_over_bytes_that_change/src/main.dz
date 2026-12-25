@@ -1,0 +1,162 @@
+// `str::from_utf8` checks the bytes once, and an array under it may be written after (spec §5.3,
+// T-1281). Such a text is read to its own length and no further, and every character read is one:
+// U+FFFD stands for bytes that are none. A program that read past the end would stop here under
+// AddressSanitizer, and one that gave another character at `legal`.
+struct Rng {
+    pub s: u64 = 1
+    pub fn next(&mut self) -> u64 {
+        s = s * 6364136223846793005 + 1442695040888963407
+        return s >> 33
+    }
+}
+
+fn legal(c: char) -> bool {
+    let n = c as u32
+    return n < 0xD800 || n > 0xDFFF && n <= 0x10FFFF
+}
+
+fn use_all(t: &str, r: &mut Rng) -> u64 {
+    let mut h: u64 = 0
+    let mut n: usize = 0
+    for c in t.chars() {
+        assert(legal(c))
+        n += 1
+        h = h * 31 + c as u32 as u64
+    }
+    assert(n <= t.byte_len)
+    for c in t {
+        h = h * 31 + c as u32 as u64
+    }
+    let mut mine = String::from(t)
+    assert(mine.byte_len() == t.byte_len)
+    h += mine.hash()
+    for i in 0..t.byte_len + 2 {
+        if let c = t.get_char(i) {
+            assert(legal(c))
+            h += c as u32 as u64
+        }
+        if let p = t.slice_bytes(i, t.byte_len) {
+            h += p.len() as u64
+            for c in p {
+                h += c as u32 as u64
+            }
+        }
+        if let p = t.slice_chars(1, i) {
+            h += p.byte_len as u64
+        }
+        if let b = t.get_byte(i) {
+            h += b as u64
+        }
+    }
+    for w in t.split(" ") {
+        h += w.byte_len as u64
+    }
+    for w in t.split("é") {
+        h += w.byte_len as u64
+    }
+    for w in t.split_whitespace() {
+        h += w.byte_len as u64
+    }
+    for w in t.lines() {
+        h += w.byte_len as u64
+    }
+    h += t.trim().byte_len as u64 + t.trim_start().byte_len as u64 + t.trim_end().byte_len as u64
+    h += (t.find("a") or 7) as u64 + (t.rfind("é") or 7) as u64 + (t.find(t) or 9) as u64
+    h += t.replace("a", "ééé").byte_len() as u64 + t.repeat(3).byte_len() as u64
+    h += t.to_ascii_lowercase().byte_len() as u64 + t.to_ascii_uppercase().byte_len() as u64
+    if t.eq_ignore_ascii_case("abc") {
+        h += 1
+    }
+    if let (a, b) = t.split_once("b") {
+        h += a.byte_len as u64 + b.byte_len as u64
+    }
+    if let a = t.strip_prefix("a") {
+        h += a.byte_len as u64
+    }
+    if let a = t.strip_suffix("a") {
+        h += a.byte_len as u64
+    }
+    h += (t.parse_i64() or 1) as u64 + (t.parse_u64() or 1)
+    if let f = t.parse_f64() {
+        h += 1
+        if f == 1.0 {
+            h += 1
+        }
+    }
+    if let f = t.parse_f32() {
+        h += 1
+        if f == 1.0 {
+            h += 1
+        }
+    }
+    h += format!("{}|{:<3}", t, t).byte_len() as u64
+    loop {
+        let at = (r.next() % (mine.byte_len() as u64 + 1)) as usize
+        if at < mine.byte_len() && mine.is_char_boundary(at) {
+            let c = mine.remove_at(at)
+            assert(legal(c))
+        }
+        mine.push(char::from_u32((r.next() % 0x3000) as u32) or 'x')
+        if mine.is_char_boundary(at) && at <= mine.byte_len() {
+            mine.insert_at(at, 'é')
+            mine.insert_str_at(at, t)
+            if mine.is_char_boundary(at) {
+                mine.truncate(at)
+            }
+        }
+        let c = mine.pop() or break
+        assert(legal(c))
+        if mine.byte_len() > 200 || r.next() % 8 == 0 {
+            break
+        }
+    }
+    loop {
+        let c = mine.pop() or break
+        assert(legal(c))
+    }
+    let mut sm: String
+    sm.push_str(t)
+    for c in sm {
+        h += c as u32 as u64
+    }
+    loop {
+        let c = sm.pop() or break
+        assert(legal(c))
+    }
+    let mut m: HashMap<String, i32>
+    m.insert(String::from(t), 1)
+    h += (m.get(&String::from(t)) or 0) as u64
+    return h
+}
+
+fn main() {
+    let mut r = Rng{ s: 88172645463325252 }
+    let heads: [16]u8 = [0xC2, 0xE0, 0xED, 0xF0, 0xF4, 0xF8, 0xFF, 0xC0, 0x80, 0xBF, 0xA0, 0x20, 0x61, 0x62, 0x0A, 0x31]
+    let mut total: u64 = 0
+    for _ in 0..300 {
+        let n = (r.next() % 24) as usize
+        let mut bytes: List<u8>
+        for _ in 0..n {
+            bytes.push(0x61)
+        }
+        let text = str::from_utf8(bytes.as_slice()) or panic!("ascii")
+        let view = &mut bytes
+        for i in 0..n {
+            let k = r.next()
+            if k % 3 != 0 {
+                view[i] = heads[(k >> 8) as usize % 16]
+            } else {
+                view[i] = (k >> 16) as u8
+            }
+        }
+        total += use_all(text, &mut r)
+    }
+    let mut a: [4]u8 = [0x61, 0x61, 0x61, 0x61]
+    let t = str::from_utf8(a) or panic!("ascii")
+    a[3] = 0xF0
+    a[0] = 0xE2
+    for c in t {
+        println!("{}", c as u32)
+    }
+    println!("done {}", total != 0)
+}

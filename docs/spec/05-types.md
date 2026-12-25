@@ -553,7 +553,9 @@ fn main() {
 
 **A `&str` is `{ ptr, byte_len }`**, and `s.ptr` and `s.byte_len` read them. Its bytes are
 `s as &[]u8`. The way back is `str::from_utf8(bytes)`, a `(&str)?` that is `none` when the
-bytes are not well-formed UTF-8. `bytes as &str` skips the check and is `unsafe`, as is `p as
+bytes are not well-formed UTF-8. The bytes stay an array's, and may be written while the text is
+in use: whatever they are then, a `&str` is read to its own length and no further, and `U+FFFD`
+stands for those that are no character (T-1281). `bytes as &str` skips the check and is `unsafe`, as is `p as
 &cstr` for a `^u8`. (D-0050)
 
 **Which form panics, by name.** Every sequence, and every container of `std`, reads a
