@@ -544,14 +544,22 @@ impl Analysis<'_> {
                     if self.state.contains_key(&l) || self.body.params.contains(&l)))
     }
 
+    /// Whether a value of `ty` may change what it refers to: a `&mut`, or something that may hold one.
+    pub(super) fn may_write_through(&self, ty: &Ty) -> bool {
+        crate::ties::mutable_input(ty)
+            || !crate::ties::points(ty) && crate::ties::given_views(ty, self.table)
+    }
+
     /// A struct, union payload or array built of `parts`, each with its value: it holds
     /// every view they hold, and is exact when each part was followed.
     pub(super) fn aggregate(&mut self, ty: &Ty, parts: Vec<(ExprId, Value)>, span: Span) -> Value {
         let mut owned = Vec::new();
         let mut views = Vec::new();
         let mut lost = false;
+        let mut inputs = Vec::new();
         for (e, value) in parts {
             let value = self.passed(e, value);
+            inputs.push((self.may_write_through(self.body.ty(e)), value.held_views()));
             lost |= !self.followed(e, &value);
             for site in value.all_owned() {
                 if !owned.contains(&site) {
@@ -573,7 +581,27 @@ impl Analysis<'_> {
         if lost {
             self.unchecked(span, "aggregate view provenance is not modeled yet");
         }
+        mark_met(&mut views, &inputs);
         let exact = !lost && views.iter().all(|o: &Origin| o.lender);
         Value { owned, views, unknown: lost, exact, ..Value::default() }
+    }
+}
+
+/// Marks each of `views`, what a value made from `inputs` views, that two of them refer to, one at
+/// least by a `&mut` ([`Origin::twice`]). Each input says whether it may write what it refers to.
+pub(super) fn mark_met(views: &mut [Origin], inputs: &[(bool, Vec<Origin>)]) {
+    for (i, (writes, first)) in inputs.iter().enumerate() {
+        for (also, second) in &inputs[i + 1..] {
+            if !writes && !also {
+                continue;
+            }
+            for o in first.iter().filter(|o| !o.lender) {
+                if second.iter().any(|q| !q.lender && q.target == o.target) {
+                    for v in views.iter_mut().filter(|v| !v.lender && v.target == o.target) {
+                        v.twice = true;
+                    }
+                }
+            }
+        }
     }
 }

@@ -564,9 +564,8 @@ impl Analysis<'_> {
                         }
                         let local = self.body.local(origin.target.local);
                         let caller_owned = self.body.params.contains(&origin.target.local)
-                            && (crate::ties::points(&local.ty)
-                                || local.name == "self"
-                                || self.table.placed_as_view(&local.ty));
+                            && (local.name == "self"
+                                || crate::ties::given_views(&local.ty, self.table));
                         if !caller_owned {
                             let killed = BodyKill {
                                 place: Place::local(origin.target.local),

@@ -97,6 +97,8 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/virtual_home` | " | `in self@home` on a virtual method of a base that owns no memory, through `&mut Fixture` and `Box<Fixture>`, a chest and a plain fixture (D-0170) |
 | `tests/run/base_assigned` | " | a base stored, replaced, taken, copied and cloned through a reference to a derived struct: the derived fields, its methods and its drops (T-0807) |
 | `tests/run/reference_elements` | " | a `&T` in an array, a list or a tuple replaced by an assignment, by index and in a loop, and a field read through one (T-0916, T-0912) |
+| `tests/run/references_beside_each_other` | " | references in optionals, tuples, arrays and view structs, given and written through where nothing they refer to ends; its pairs are `tests/errors/references_inside_arguments.dz` and `one_input_beside_another.dz` (T-1343, T-1345) |
+| `tests/run/references_in_containers` | " | what is read, written and called through an element that is itself a reference: methods, a trait's and a `virtual` one, operators, numbers and flags, by `&mut l[i]`, in a loop, and from arrays and maps (T-1340, T-1341) |
 | `tests/run/for_over_a_made_array` | " | a `for` by reference over an array literal or a call's result drops it (T-0642) |
 | `tests/run/void_ends_in_a_value` | " | a `void` or `!-> void` function whose last statement is a call with a value (T-0637) |
 | `tests/run/null_defaults` | " | a `null` default for a `Box` or an `Rc` parameter, left out by a call (T-0636) |

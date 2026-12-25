@@ -1,0 +1,77 @@
+// expect: DZ0420, DZ0420, DZ0420, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/references_beside_each_other`: a function takes its arguments, and a
+// method the fields of a view struct, as separate. So a call that ends what a list owns is given
+// no other way to that list, in whatever the other way is kept (spec §6.7, D-0094, T-1345).
+view struct Source {
+    pub from: &List<i32>
+
+    pub fn copy(&self, to: &mut List<i32>) kills to@items {
+        let first = &self.from[0]
+        to.reserve(1000)
+        to.push(first)
+    }
+}
+
+view struct Both {
+    pub from: &List<i32>
+    pub to: &mut List<i32>
+
+    pub fn copy(&mut self) kills self.to@items {
+        let first = &self.from[0]
+        self.to.reserve(1000)
+        self.to.push(first)
+    }
+}
+
+view struct Later {
+    pub source: Source
+    pub to: &mut List<i32>
+
+    pub fn copy(&mut self) kills self.to@items {
+        let first = &self.source.from[0]
+        self.to.reserve(1000)
+        self.to.push(first)
+    }
+}
+
+fn both(from: &List<i32>, to: &mut List<i32>) -> Both in (from, to) {
+    return Both{ from: from, to: to }
+}
+
+fn from_struct(s: Source, to: &mut List<i32>) kills to@items {
+    let first = &s.from[0]
+    to.reserve(1000)
+    to.push(first)
+}
+
+fn from_two(s: (&List<i32>, i32), to: &mut List<i32>) kills to@items {
+    let first = &s.0[0]
+    to.reserve(1000)
+    to.push(first)
+}
+
+fn from_maybe(s: (&List<i32>)?, to: &mut List<i32>) kills to@items {
+    let list = s or return
+    let first = &list[0]
+    to.reserve(1000)
+    to.push(first)
+}
+
+fn main() {
+    let mut l = List<i32>()
+    l.push(1)
+    from_struct(Source{ from: &l }, &mut l)
+    from_two((&l, 1), &mut l)
+    from_maybe(&l, &mut l)
+    let s = Source{ from: &l }
+    s.copy(&mut l)
+    let mut b = Both{ from: &l, to: &mut l }
+    b.copy()
+    let mut c = both(&l, &mut l)
+    c.copy()
+    let other = List<i32>()
+    let mut d = Later{ source: Source{ from: &other }, to: &mut l }
+    d.source = Source{ from: &l }
+    d.copy()
+}

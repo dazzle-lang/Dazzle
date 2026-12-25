@@ -304,7 +304,7 @@ fn may_grow(table: &TypeTable, ty: &Ty) -> bool {
     match ty {
         Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } => may_grow(table, inner),
         Ty::Slice { elem, .. } => may_grow(table, elem),
-        t if table.placed_as_view(t) => true,
+        t if super::given_views(t, table) => true,
         t => dz_check::ties::owns_memory(table, t),
     }
 }
@@ -459,6 +459,10 @@ struct Origin {
     /// A slice of what is at the target that need not start at its first element, `xs[1..]`, so
     /// that an index into it says nothing of which element of the target it is (T-1138).
     shifted: bool,
+    /// Two parts of one value refer to the same place, one of them by a `&mut`: `W{ all: &xs, to: &mut xs }`,
+    /// whose `views` would otherwise say so once. A method of it takes its fields as separate, so it may
+    /// not kill what that place owns (T-1345).
+    twice: bool,
 }
 
 /// How far a kill reaches. Dropping or moving a place ends every view into it. Writing it,
@@ -490,6 +494,7 @@ impl Origin {
             unsaid: None,
             lender: false,
             shifted: false,
+            twice: false,
         }
     }
 
@@ -1472,14 +1477,11 @@ fn analyse_assuming(
         let l = body.local(*local);
         // A view taken by value is a view input too: what it views is the caller's
         // (spec §6.7, D-0093).
-        // So is a tuple holding one, `(Key<T>, &T)`, which a keyed container's `filter` and
+        // So is a tuple, an array or an optional holding one, `(Key<T>, &T)`, which a keyed container's `filter` and
         // `map` hand a closure: each part views what the whole does (T-0446).
         // A plain `T` in one is never given a view (T-0212), so a pack's tuple is a value, whose
         // return under `in xs@home` is a move (T-0963).
-        let tuple_of_views =
-            matches!(l.ty, Ty::Tuple(_)) && dz_check::ties::holds_view(table, &l.ty, false);
-        if super::points(&l.ty) || l.name == "self" || table.placed_as_view(&l.ty) || tuple_of_views
-        {
+        if l.name == "self" || super::given_views(&l.ty, table) {
             let origin = Origin::at(Place::local(*local));
             cx.state.insert(*local, Value { views: vec![origin], ..Value::default() });
         }
@@ -1516,7 +1518,7 @@ fn analyse_assuming(
         for (i, param) in signature.sig.params.iter().enumerate() {
             if super::mutable_input(&param.ty) {
                 external.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
-            } else if table.placed_as_view(&param.ty) {
+            } else if !super::points(&param.ty) && super::given_views(&param.ty, table) {
                 // A view taken by value too: what it views is the caller's, and what is
                 // ended through it is ended for the caller.
                 taken.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
@@ -1651,7 +1653,7 @@ fn analyse_assuming(
     // a view of its own storage cannot be returned (`own_storage`).
     for local in body.params.iter().rev() {
         let l = body.local(*local);
-        if l.name != "self" && !super::points(&l.ty) && !table.placed_as_view(&l.ty) {
+        if l.name != "self" && !super::given_views(&l.ty, table) {
             cx.kill(Place::local(*local), body.span, KillKind::Drop);
         }
     }
@@ -2577,7 +2579,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
 /// its path goes on through a field that points. The view moved, dropped or rebound whole
 /// does not. A type this cannot look into, a `view` parameter's or a tuple's, may.
 fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
-    if kill.place.steps.is_empty() {
+    if matches!(kill.place.steps.as_slice(), [] | [Step::Storage]) {
         return kill.kind == KillKind::Call;
     }
     let mut ty = super::root_ty(body, table, kill.place.local);

@@ -321,6 +321,19 @@ impl Analysis<'_> {
                     self.read(&Value { views: at.clone(), ..Value::default() }, node.span);
                 }
                 self.guards_meet_origins(&at, destination.unknown);
+                let mut value = value;
+                if stores
+                    && !through
+                    && matches!(self.body.expr(target).kind, hir::ExprKind::Field { .. })
+                {
+                    // Beside what the struct's other fields refer to (T-1345).
+                    let kept: Vec<Origin> = at
+                        .iter()
+                        .flat_map(|o| self.held_at(&Place::local(o.target.local)))
+                        .collect();
+                    let given = value.held_views();
+                    views::mark_met(&mut value.views, &[(true, kept), (true, given)]);
+                }
                 if stores {
                     if !self.followed(value_expr, &value) {
                         self.unchecked(node.span, "what this view points into is not known");
@@ -347,6 +360,22 @@ impl Analysis<'_> {
                             self.written_through(target).map(|l| (0, l)).into_iter().collect();
                         for place in &at {
                             let (target, layers) = (place.target.clone(), place.layers());
+                            // What a tuple or an optional the caller gave refers to has no name but
+                            // the parameter's, and is not the parameter written over (T-1153).
+                            let given =
+                                target.steps.is_empty() && self.body.params.contains(&target.local);
+                            let inside = through
+                                && given
+                                && !crate::ties::points(&self.body.local(target.local).ty);
+                            if inside {
+                                let owned = target.followed_by(&[Step::Storage]);
+                                let kind = KillKind::Call;
+                                self.result.kills.push(BodyKill {
+                                    place: owned,
+                                    span: node.span,
+                                    kind,
+                                });
+                            }
                             self.kill_spelt(target, layers, None, node.span, KillKind::Assign);
                         }
                         self.through.clear();
@@ -492,6 +521,7 @@ impl Analysis<'_> {
                                                 unsaid: None,
                                                 lender: false,
                                                 shifted: true,
+                                                twice: false,
                                             }
                                         }
                                     })

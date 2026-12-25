@@ -192,9 +192,8 @@ impl Analysis<'_> {
         }
         let at = if from.places.is_empty() { &from.views } else { &from.places };
         let freed = self.places_freed(w);
-        let meets = |f: &&Place| {
-            at.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f))
-        };
+        let meets =
+            |f: &&Place| at.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f));
         let Some(killed) = freed.iter().find(meets) else { return };
         let span = self.body.expr(copy).span;
         if self.reported.insert(span) {
@@ -674,6 +673,7 @@ impl Analysis<'_> {
                     unsaid: None,
                     lender: false,
                     shifted: false,
+                    twice: false,
                 };
                 self.canonical(origin)
             })

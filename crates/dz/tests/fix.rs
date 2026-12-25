@@ -1426,6 +1426,19 @@ fn fixed(name: &str, text: &str) -> String {
     after
 }
 
+/// The clause a body over a slice needs names its elements (T-1342): `kills xs` of one names no
+/// memory, and the fix wrote that, which was there already.
+#[test]
+fn a_slices_clause_is_widened_to_its_elements() {
+    let after = fixed(
+        "slice_clause",
+        "fn put(xs: &mut []String, v: String) kills xs sends v to xs { xs[1] = v }\n\n\
+         fn main() {\n    let mut l = [String(\"a\"), String(\"b\")]\n    \
+         put(&mut l, String(\"c\"))\n    println!(\"{}\", l[1])\n}\n",
+    );
+    assert!(after.contains("kills xs[*] sends v to xs"), "{after}");
+}
+
 /// A file keeps its line ends: a fix of several lines had put `\n` in one of `\r\n` (T-1167).
 #[test]
 fn a_fix_is_written_with_the_files_line_ends() {

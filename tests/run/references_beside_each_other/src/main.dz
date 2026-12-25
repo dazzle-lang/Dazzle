@@ -1,0 +1,90 @@
+// The pair of `tests/errors/one_input_beside_another.dz` and `references_inside_arguments.dz`:
+// references in optionals, tuples, arrays and view structs, given where nothing they refer to ends
+// (spec §6.7, T-1343, T-1345).
+view struct Both {
+    pub from: &List<i32>
+    pub to: &mut List<i32>
+
+    pub fn copy(&mut self) kills self.to@items {
+        for &x in self.from {
+            self.to.push(x)
+        }
+    }
+
+    // Two ways to one list are no mistake where nothing it owns ends.
+    pub fn add(&mut self) {
+        self.to[0] += self.from[0]
+    }
+}
+
+view struct Cursor {
+    pub list: &mut List<i32>
+    pub at: usize = 0
+
+    pub fn put(&mut self, n: i32) kills self.list@items {
+        self.list.push(n)
+        at += 1
+    }
+}
+
+fn found(at: (&mut i32)?) -> bool {
+    if let &mut x = at {
+        x = 7
+        return true
+    }
+    return false
+}
+
+fn sum(h: (&i32, i32), all: [2]&i32, maybe: (&i32)?) -> i32 {
+    return h.0 + h.1 + all[0] + all[1] + (maybe or 0)
+}
+
+fn grow(h: (&i32, i32), l: &mut List<i32>) -> i32 kills l {
+    l.reserve(1000)
+    return h.0 + h.1
+}
+
+fn swap_all(a: &mut List<i32>, b: &mut List<i32>, turns: i32) kills a@items, b@items {
+    let mut both = Both{ from: a, to: b }
+    for _ in 0..turns {
+        both.copy()
+    }
+}
+
+fn main() {
+    let mut a = List<i32>()
+    let mut b = List<i32>()
+    a.push(1)
+    b.push(2)
+    let mut n = 0
+    println!("{} {} {}", found(none), found(&mut n), n)
+    println!("{}", sum((&a[0], 1), [&b[0], &n], &a[0]))
+    println!("{}", grow((&b[0], 1), &mut a))
+    let mut w = Both{ from: &a, to: &mut b }
+    w.copy()
+    w.copy()
+    swap_all(&mut a, &mut b, 2)
+    println!("{}", b.len())
+    let mut same = Both{ from: &b, to: &mut b }
+    same.add()
+    println!("{}", b[0])
+    let mut c = Cursor{ list: &mut a }
+    c.put(4)
+    c.put(5)
+    println!("{} {}", c.at, a.len())
+
+    // A reference kept in a list is written through as often as one in a local.
+    let mut kept = List<&mut List<i32>>()
+    kept.push(&mut a)
+    kept.push(&mut b)
+    kept[0].push(1)
+    kept[0].push(2)
+    for x in kept {
+        x.push(3)
+        x.push(4)
+    }
+    let first = &mut kept[1]
+    first.push(5)
+    first.push(6)
+    println!("{} {}", kept[0].len(), kept[1].len())
+}

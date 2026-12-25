@@ -2,7 +2,7 @@
 id: T-1153
 title: Writing over what a reference in a tuple taken by value refers to is not refused
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-25

@@ -106,6 +106,18 @@ impl Value {
         self.views.iter().any(|o| o.lender) || self.parts.iter().any(Value::has_lender)
     }
 
+    /// Where the value and each part of a tuple point, without what they were got from: what an
+    /// argument taken by value reaches (T-1343).
+    pub(super) fn reaches(&self) -> Vec<Origin> {
+        let mut out = self.pointed();
+        for o in self.parts.iter().flat_map(Value::reaches) {
+            if !out.contains(&o) {
+                out.push(o);
+            }
+        }
+        out
+    }
+
     /// Where the value points, without what it was got from.
     pub(super) fn pointed(&self) -> Vec<Origin> {
         self.views.iter().filter(|o| !o.lender).cloned().collect()

@@ -508,10 +508,10 @@ impl Analysis<'_> {
         for (i, p) in signature.sig.params.iter().enumerate() {
             // A value taken by value is copied or moved in before the call starts, so it
             // reaches nothing of the caller's, but the `Rc`s in it still do.
-            let view = crate::ties::points(&p.ty) || self.table.placed_as_view(&p.ty);
+            let view = crate::ties::given_views(&p.ty, self.table);
             let places = match values.get(i) {
                 Some(v) if view => {
-                    v.views.iter().map(|o| self.canonical(o.clone()).target).collect()
+                    v.held_views().iter().map(|o| self.canonical(o.clone()).target).collect()
                 }
                 _ => Vec::new(),
             };
@@ -759,6 +759,26 @@ impl Analysis<'_> {
             .any(|(t, root)| *root == p.local && self.table.handles_meet(t, rc))
     }
 
+    /// Whether a method can do nothing with parameter `i` but keep it, drop it or hand it on: it is
+    /// declared of a type parameter with no bound. Not a trait's or a `virtual` method, whose
+    /// implementation may know the type. A call's own signature has the type it is given instead.
+    fn kept_whole(&self, signature: &Signature, i: usize) -> bool {
+        let Some(owner) = signature.owner.filter(|_| signature.which == Which::Plain) else {
+            return false;
+        };
+        if !matches!(self.table.get(owner), Some(ItemSig::Struct(_))) {
+            return false;
+        }
+        let methods = self.table.methods_sig(owner).map(|s| &s.methods);
+        let Some(sig) = methods.and_then(|m| m.get(&signature.name)) else { return false };
+        let Some(Ty::Param(p)) = sig.params.get(i).map(|p| &p.ty) else { return false };
+        let mut known = sig.generics.iter().chain(self.table.type_params(owner));
+        sig.has_body
+            && sig.dispatch == dz_ast::Dispatch::Static
+            && p.bounds.is_none()
+            && known.any(|d| d.param.id == p.id && d.bounds.is_empty())
+    }
+
     /// The signature a call's clauses are read from: its callee's, or, through a function
     /// value, the function type's, whose `sends` and `in … @home` place a call through it as
     /// a declaration's place a direct call (§6.7, T-0202).
@@ -804,11 +824,15 @@ impl Analysis<'_> {
             // the reference itself is not handed over (T-1230).
             let inside =
                 !s.what.steps.is_empty() && matches!(signature.sig.params[from].ty, Ty::Ref { .. });
+            // But a body that knows nothing of its `T` can only keep the value itself: what
+            // `o.push(&mut l)` keeps refers to `l`, so `o[0].push(1)` ends what `l` owns and not
+            // `l`, and can be written twice (T-1343).
+            let itself = s.what.steps.is_empty() && self.kept_whole(signature, from);
             let mut sent: Vec<Origin> = Vec::new();
             for o in value.held_views() {
                 let kept = if inside { self.kept_in(&o) } else { None };
                 for o in kept.unwrap_or_else(|| vec![o]) {
-                    let o = o.broadened();
+                    let o = if itself { o } else { o.broadened() };
                     if !sent.contains(&o) {
                         sent.push(o);
                     }

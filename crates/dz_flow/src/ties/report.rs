@@ -873,6 +873,12 @@ pub fn report(
     let needed: Vec<Place> = minimal(
         &a.declared
             .iter()
+            // A slice owns nothing, so `kills xs` of one names no memory, and would cover the
+            // `xs[*]` the body needs and be told as what is missing (T-1342).
+            .filter(|d| {
+                !matches!(root(d).peeled(), Ty::Slice { .. })
+                    || !ties(&scope, d, &root(d)).is_empty()
+            })
             .cloned()
             .chain(
                 a.actual
@@ -2428,6 +2434,6 @@ fn taken_view(body: &Body, table: &TypeTable, local: dz_hir::LocalId) -> bool {
     super::static_of(local).is_none()
         && body.params.contains(&local)
         && body.local(local).name != "self"
-        && table.placed_as_view(&body.local(local).ty)
+        && super::given_views(&body.local(local).ty, table)
         && !matches!(body.local(local).ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. })
 }

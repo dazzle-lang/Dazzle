@@ -288,6 +288,7 @@ impl Analysis<'_> {
                     unsaid: None,
                     lender: false,
                     shifted: false,
+                    twice: o.twice,
                 }
             })
             .collect()

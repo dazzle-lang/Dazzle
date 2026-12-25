@@ -1,0 +1,9 @@
+[module]
+name    = "references_beside_each_other"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

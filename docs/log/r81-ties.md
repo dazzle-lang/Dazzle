@@ -2935,3 +2935,27 @@ place inside, and was compared well. An assignment is taken by what the value re
 
 Looking through the reference for every kill, not only an assignment's, was tried. It asks a clause of a function that hands what the field leads to to C, as
 raylib's `gen_tangents` does, which is another question and was left as it is.
+
+## What a container of references gives (T-1340 to T-1342; 2026-12-25)
+
+The audit of references and views asked what happens where a type parameter is itself a reference. `&mut list[i]` of a
+`List<&mut A>` is a place that holds a `&mut A`, and a method called on it was given the place: `x.hit()` wrote over the
+pointer in the list. No test called a method on such a place, and the C compilers' warning went unread, as the corpora's
+warnings are only held to on programs that are in them.
+
+The checker had the other half of it. What spec §5.2 says, that there is no reference to a reference, held for what a
+program writes and not for what a generic makes, so a `&&i32` was refused where a `&i32` is read. Collapsing the type
+where the parameter is replaced was the first idea and is wrong: the ties check reads from it that the element views
+something, and `x = r` needs to know a slot from what it refers to. So the type stays, and every read goes to the end of it.
+
+## References inside arguments (T-1153, T-1343, T-1345; 2026-12-25)
+
+Nine places asked whether an argument stands for what it views, some by `points`, some by `placed_as_view`, and each knew
+fewer kinds than the last audit had found. A tuple, an array and an optional of references were in none. There is one question
+now, `given_views`; a new kind of value that holds a view is added there.
+
+Closing it led to a wider one. `f(&l, &mut l)` is refused where `f` ends what `l` owns, and `f(W{ from: &l }, &mut l)` was
+not: the check asked what each argument *is*, and what it *leads to* only whether that is ended, which `l` is not by a kill of
+`l@items`. The same struct holding both, `W{ from: &l, to: &mut l }`, was invisible, since what a value views is a set. Refusing
+to build such a struct was the first idea, and too much: a method that adds one list's number to the other's is right whether or
+not they are one list. So an origin carries that it was met twice, and only a call that ends something asks.

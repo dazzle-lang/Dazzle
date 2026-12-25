@@ -695,7 +695,7 @@ impl Analysis<'_> {
         let scope = signature.scope(self.table, self.res);
         let origins = |value: &Value, reference: bool| {
             if reference {
-                value.pointed()
+                value.reaches()
             } else {
                 value.places.clone()
             }
@@ -711,7 +711,7 @@ impl Analysis<'_> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let view = crate::ties::points(&p.ty) || self.table.placed_as_view(&p.ty);
+                let view = crate::ties::given_views(&p.ty, self.table);
                 args.get(i).map(|v| origins(v, view)).unwrap_or_default()
             })
             .collect::<Vec<_>>();
@@ -940,6 +940,7 @@ impl Analysis<'_> {
                                         unsaid: None,
                                         lender: false,
                                         shifted: true,
+                                        twice: false,
                                     };
                                     if !value.views.contains(&inside) {
                                         value.views.push(inside);
@@ -986,6 +987,7 @@ impl Analysis<'_> {
                                     unsaid,
                                     lender: false,
                                     shifted: true,
+                                    twice: false,
                                 };
                                 if !value.views.contains(&origin) {
                                     value.views.push(origin);
@@ -1217,6 +1219,14 @@ impl Analysis<'_> {
             }
             views
         };
+        // A view struct made from two inputs in the same place, as a literal of them is (T-1345).
+        if value.views.iter().any(|o| !o.lender) && !crate::ties::points(&signature.sig.ret) {
+            let own = (signature.sig.is_mut, receiver.clone());
+            let given = signature.sig.params.iter().zip(&params);
+            let given = given.map(|(p, o)| (self.may_write_through(&p.ty), o.clone()));
+            let inputs: Vec<_> = std::iter::once(own).chain(given).collect();
+            views::mark_met(&mut value.views, &inputs);
+        }
         // The callee's `kills` paths in its own frame, worked out once for the call: each
         // kill below asks of each of them for each input, and resolving one is most of what
         // a call costs this walk (T-0291). One that does not resolve names nothing.
@@ -1311,7 +1321,30 @@ impl Analysis<'_> {
                     |o: &&Origin| !o.lender && ends.iter().any(|k| o.ended_by(k, Reach::Owned));
                 origins.iter().find(ended).cloned()
             };
-            let ended_by_it = |origins: &[Origin]| ended_by(&ends, origins);
+            // A view of the owner of what dies is ended by none of it, `&xs` by `xs@items`, but the
+            // callee may have got one of that through it: `f(W{ list: &xs }, &mut xs)` (T-1345).
+            let owned = self.owns_memory(&kill);
+            let over = |ends: &[Place], origins: &[Origin]| -> Vec<Origin> {
+                let over = |o: &&Origin| {
+                    owned
+                        && !o.lender
+                        && o.dead.is_none()
+                        && ends.iter().any(|k| o.target.covers(k))
+                };
+                origins.iter().filter(over).cloned().collect()
+            };
+            let ended_by_it = |origins: &[Origin]| {
+                ended_by(&ends, origins).or_else(|| over(&ends, origins).into_iter().next())
+            };
+            // And two such in the input the kill goes through, which has one of its own.
+            // One place of what dies at a time: which field views what is not known of a struct.
+            let doubled = |origins: &[Origin]| {
+                named_ends.iter().find_map(|k| {
+                    let over = over(std::slice::from_ref(k), origins);
+                    let other = |o: &&Origin| o.twice || o.target != over[0].target;
+                    over.iter().find(other).cloned()
+                })
+            };
             // Nor may two fields of one view struct be so, `W{ list: &mut xs, cur: xs[..] }`, for a
             // method that grows `list`: its body takes its fields as separate. Each is taken to be
             // in the place it names and no deeper, since a struct a call made from `&mut xs` may be
@@ -1322,7 +1355,7 @@ impl Analysis<'_> {
                 ended_by(&named_ends, &named.collect::<Vec<_>>())
             };
             if receiver_owns_kill {
-                if let Some(origin) = known(&reached.recv) {
+                if let Some(origin) = known(&reached.recv).or_else(|| doubled(&reached.recv)) {
                     self.led_into_a_kill(&origin, &kill, span, span);
                 }
             }
@@ -1359,7 +1392,7 @@ impl Analysis<'_> {
                     && origins.iter().any(|o| o.target == exact));
                 // A value parameter is a copy made before the callee runs, so where it was
                 // read from cannot dangle inside the call: `counts.insert(*n, 0)`.
-                let holds = crate::ties::points(&signature.sig.params[i].ty);
+                let holds = crate::ties::given_views(&signature.sig.params[i].ty, self.table);
                 let name = signature.sig.params[i].name.clone();
                 let held = handles.params.get(i).map_or(&[][..], Vec::as_slice);
                 if owns_kill {
@@ -1367,12 +1400,21 @@ impl Analysis<'_> {
                 } else if (holds && reaches(origins)) || through_handle(held) {
                     reaching.push((name, arg_spans.get(i).copied()));
                 }
-                let led = reached.params.get(i).and_then(|r| ended_by_it(r));
+                // One that is itself a view of the owner is said as an alias, below.
+                let said = holds && reaches(origins);
+                let led = reached.params.get(i).and_then(|r| match said {
+                    true => ended_by(&ends, r),
+                    false => ended_by_it(r),
+                });
                 // Its own too, by a clause that names what a view struct's field refers to.
-                let views = holds || self.table.placed_as_view(&signature.sig.params[i].ty);
-                let own = || ended_by_it(origins).filter(|_| views);
+                let own = || ended_by(&ends, origins).filter(|_| holds);
+                let apart = !crate::ties::points(&signature.sig.params[i].ty);
                 let led = match owns_kill {
-                    true => reached.params.get(i).and_then(|r| known(r)),
+                    true => {
+                        let further = reached.params.get(i);
+                        let more = further.and_then(|r| known(r).or_else(|| doubled(r)));
+                        more.or_else(|| doubled(origins).filter(|_| apart))
+                    }
                     false => led.or_else(own),
                 };
                 if let Some(origin) = led {

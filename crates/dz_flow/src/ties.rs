@@ -1088,6 +1088,17 @@ fn or_pointer(ty: &Ty) -> bool {
     }
 }
 
+/// Whether an argument of type `ty`, taken by value, stands for what it views, which is the
+/// caller's: a reference, a view struct, or a tuple, an array or an optional holding one, `(&T)?`,
+/// `(&T, i32)`, `[2]&T` (spec §6.7, T-1343). Asked of the caller, of the callee's own body and of
+/// the report alike: each once knew fewer of them, and what one missed was followed by none.
+pub(crate) fn given_views(ty: &Ty, table: &TypeTable) -> bool {
+    points(ty)
+        || table.placed_as_view(ty)
+        || matches!(ty, Ty::Tuple(_) | Ty::Array { .. } | Ty::Optional(_) | Ty::Each(_))
+            && dz_check::ties::holds_view(table, ty, false)
+}
+
 /// Whether a value of `ty` may hold a view somewhere inside it, other than through a
 /// pointer field, which stays unchecked (spec §6.7). A type parameter may.
 pub(crate) fn contains_views(ty: &Ty, table: &TypeTable) -> bool {

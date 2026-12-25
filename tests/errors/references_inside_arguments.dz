@@ -1,0 +1,49 @@
+// expect: DZ0415, DZ0415, DZ0421, DZ0421, DZ0413, DZ0413, DZ0413
+//
+// The pair of `tests/run/references_beside_each_other`: a reference in an optional, a tuple or an
+// array given to a function is the caller's as a plain one is, so what the function ends or keeps
+// through it is what its clauses say, and what a caller ends beside it is refused (spec §6.7,
+// T-1153, T-1343).
+fn grows(g: (&mut List<i32>)?) {
+    if let &mut x = g {
+        x.reserve(1000)
+    }
+}
+
+fn writes_over(w: (&mut List<i32>, i32)) {
+    w.0 = List<i32>()
+}
+
+fn keeps_of_two(h: (&i32, i32), o: &mut List<&i32>) kills o {
+    o.push(h.0)
+}
+
+fn keeps_maybe(h: (&i32)?, o: &mut List<&i32>) kills o {
+    if let x = h {
+        o.push(x)
+    }
+}
+
+fn grows_beside_two(h: (&i32, i32), l: &mut List<i32>) -> i32 kills l {
+    l.reserve(1000)
+    return h.0 + h.1
+}
+
+fn grows_beside_maybe(h: (&i32)?, l: &mut List<i32>) -> i32 kills l {
+    l.reserve(1000)
+    return h or 0
+}
+
+fn same<view T>(x: T) -> T in x@home {
+    return x
+}
+
+fn main() {
+    let mut l = List<i32>()
+    l.push(1)
+    let _ = grows_beside_two((&l[0], 1), &mut l)
+    let _ = grows_beside_maybe(&l[0], &mut l)
+    let g = same((1, l[..]))
+    l.reserve(1000)
+    println!("{}", g.1[0])
+}
