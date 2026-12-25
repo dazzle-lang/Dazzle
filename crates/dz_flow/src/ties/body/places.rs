@@ -142,6 +142,27 @@ impl Analysis<'_> {
         object && !self.body.held.iter().any(|(e, _)| *e == at)
     }
 
+    /// What `base`, indexed or cut by `then`, is once those have run, and what each of them is. It
+    /// is worked out before them (spec §7.2), so one that frees the memory it is in leaves nothing
+    /// to index: `v[add(&mut l)]`, `v` a slice of `l`.
+    pub(super) fn held_while(
+        &mut self,
+        base: ExprId,
+        value: Value,
+        then: &[ExprId],
+    ) -> (Value, Vec<Value>) {
+        let start = self.held.len();
+        self.held.push(value);
+        let values = then.iter().map(|e| self.expr(*e)).collect();
+        let value = self.held.drain(start..).next().unwrap_or_default();
+        if self.live {
+            let span = self.body.expr(base).span;
+            self.read(&value, span);
+            self.read_through(base, &value, span);
+        }
+        (value, values)
+    }
+
     pub(super) fn targets(&self, expression: ExprId, value: &Value) -> Vec<Origin> {
         // An `own` pointer is not a view in a signature, but what it denotes is still
         // the memory behind it, never the field holding it.

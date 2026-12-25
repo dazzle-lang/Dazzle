@@ -2904,3 +2904,10 @@ In a parameter the first try went too far. What a body stores there is recorded 
 `out` looked like a write of what `text` refers to, and a valid program was refused; the placement corpus found it. What `out` refers to has no name
 in the body but the place it is at, until the body puts another reference there, and `may_replace` asks whether it does: an assignment or a call
 that `sends` to a value that holds one.
+
+## An index that frees what it indexes (T-1300; 2026-12-25)
+
+The audit of references and views began with the order things run in. A call holds its receiver while its arguments run, so
+`v.get(more(&mut l))` was refused; the built-in index read `v`, ran the index, and never looked at `v` again. It is as old as the ties
+check. No random program found it, since theirs write an index as a number, a local or a sum. Calls, operators, assignments and literals
+were tried in every such pair and are held right.

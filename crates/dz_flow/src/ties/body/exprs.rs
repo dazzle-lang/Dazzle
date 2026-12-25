@@ -228,7 +228,11 @@ impl Analysis<'_> {
             }
             hir::ExprKind::Index { base, index } => {
                 let value = self.expr(base);
-                let at = self.expr(index);
+                let (value, at) = self.held_while(base, value, &[index]);
+                let at = at.into_iter().next().unwrap_or_default();
+                if !self.live {
+                    return Value::default();
+                }
                 self.sink(index, &at, Refusal::Unfollowed("used as an index"));
                 let of_fields = matches!(self.body.expr(index).kind, hir::ExprKind::FieldIndex(_));
                 let places = if of_fields {
@@ -265,8 +269,10 @@ impl Analysis<'_> {
             }
             hir::ExprKind::SliceRange { base, start, end } => {
                 let value = self.expr(base);
-                for end in [start, end].into_iter().flatten() {
-                    self.expr(end);
+                let ends: Vec<ExprId> = [start, end].into_iter().flatten().collect();
+                let (value, _) = self.held_while(base, value, &ends);
+                if !self.live {
+                    return Value::default();
                 }
                 let mut views = self.targets(base, &value);
                 let first = |e: ExprId| matches!(self.body.expr(e).kind, hir::ExprKind::Int(0));

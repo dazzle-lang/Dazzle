@@ -336,6 +336,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.hold_root(base, true);
         }
         let b = self.expr(base);
+        // What is cut is complete before the bounds run (spec §7.2): `v[{ v = w  1 }..]` cuts what
+        // `v` was.
+        let items: Vec<ArgItem> =
+            [Some(base), start, end].into_iter().flatten().map(ArgItem::Expr).collect();
+        let array = matches!(bty.peeled_refs(), Ty::Array { .. });
+        let rewritten = !array && names_place(self.body, base) && self.may_be_written(&items, &bty);
+        let b = if rewritten { self.hold(b, &bty) } else { b };
         let usize_ty = Ty::Int(IntTy::Usize);
         let (data, len) = match bty.peeled_refs() {
             Ty::Array { len, .. } => {

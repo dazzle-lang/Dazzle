@@ -1,0 +1,61 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// What is indexed or cut is worked out before the index and the bounds (spec §7.2), which may free
+// the memory it is in: a built-in index is held to that as a method's argument is (spec §6.7).
+
+struct Board {
+    pub rows: List<[4]i32>
+}
+
+fn more(l: &mut List<i32>) -> usize kills l {
+    for i in 0..1000 {
+        l.push(i)
+    }
+    return 1
+}
+
+fn add_row(b: &mut Board) -> usize kills b {
+    b.rows.push([1, 2, 3, 4])
+    return 1
+}
+
+fn same(xs: &[]i32) -> &[]i32 in xs {
+    return xs
+}
+
+fn read_and_written(l: &mut List<i32>) kills l {
+    let v = l[..]
+    println!("{}", v[more(&mut l)])
+    let w = &mut l[..]
+    w[more(&mut l)] = 7
+    let x = &mut l[..]
+    x[more(&mut l)] += 7
+}
+
+fn cut(l: &mut List<i32>) kills l {
+    let v = l[..]
+    let from = v[more(&mut l)..]
+    let w = l[..]
+    let to = w[0..more(&mut l)]
+    println!("{} {}", from.len(), to.len())
+}
+
+fn in_a_row(b: &mut Board) kills b {
+    println!("{}", b.rows[0][add_row(&mut b)])
+    b.rows[0][add_row(&mut b)] = 9
+}
+
+fn of_a_call(l: &mut List<i32>) kills l {
+    println!("{}", same(l[..])[more(&mut l)])
+}
+
+// The place itself stays where it is, whatever the index writes in it.
+fn bump(a: &mut [4]i32) -> usize kills a {
+    a[2] = 3
+    return 2
+}
+
+fn stays(l: &mut List<i32>) kills l {
+    let mut a = [0, 0, 0, 0]
+    a[bump(&mut a)] += 1
+    println!("{} {}", a[bump(&mut a)], l[more(&mut l)])
+}

@@ -65,5 +65,19 @@ fn main() {
         return n
     }
     println!("{}", pair(t, set(5)))
-}
 
+    // What is indexed or cut is worked out before the index and the bounds.
+    let few = [1, 2, 3, 4]
+    let others = [7, 8]
+    let mut v = few[..]
+    println!("{}", v[{
+        v = others[..]
+        1
+    }])
+    v = few[..]
+    let part = v[{
+        v = others[..]
+        1
+    }..]
+    println!("{} {}", part[0], part.len())
+}
