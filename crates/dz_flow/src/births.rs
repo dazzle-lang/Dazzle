@@ -465,7 +465,11 @@ fn called(
     let owner = match callee {
         Callee::Fn { sym, .. } => BodyOwner::Fn(*sym),
         Callee::Ctor { owner, index } => BodyOwner::Ctor { owner: *owner, index: *index },
-        Callee::Method { owner, name, .. } => {
+        // A function of a type with no receiver is among the precise ones as a method is, so
+        // what it is given is followed as well (T-1227).
+        Callee::Method { owner, name, .. }
+        | Callee::BaseMethod { owner, name, .. }
+        | Callee::Assoc { owner, name, .. } => {
             let key = body
                 .method_keys
                 .iter()
@@ -631,6 +635,8 @@ impl Walk<'_, '_> {
         let mut used: HashSet<ExprId> = HashSet::new();
         // Locals whose every binding is recorded below.
         let mut known: HashSet<LocalId> = HashSet::new();
+        // `self` has no entry among the defaults.
+        let first = body.params.len().saturating_sub(body.param_defaults.len());
         for (i, p) in body.params.iter().enumerate() {
             let ty = &body.local(*p).ty;
             if !self.births.tracked(ty) {
@@ -639,7 +645,8 @@ impl Walk<'_, '_> {
             if precise {
                 known.insert(*p);
             }
-            if let Some(Some(d)) = body.param_defaults.get(i) {
+            let default = i.checked_sub(first).and_then(|i| body.param_defaults.get(i));
+            if let Some(Some(d)) = default {
                 self.flow(self.local(*p), *d, &mut used);
             }
         }
@@ -852,11 +859,16 @@ impl Walk<'_, '_> {
         }
         let target = called(self.births, self.table, self.body, e, callee)
             .and_then(|o| self.bodies.get(&o).copied());
+        // A method's and a constructor's `self` is no argument: counted as one, each argument
+        // went to the parameter before its own (T-1227).
+        let first = target.map_or(0, |b| {
+            usize::from(b.params.first().is_some_and(|p| b.local(*p).name == "self"))
+        });
         for (j, a) in args.iter().enumerate() {
             if !self.tracked(*a) {
                 continue;
             }
-            let param = target.and_then(|b| Some((b, *b.params.get(j)?)));
+            let param = target.and_then(|b| Some((b, *b.params.get(j + first)?)));
             match param {
                 Some((b, p)) if self.births.tracked(&b.local(p).ty) => {
                     let cell = Cell::Local(b.owner.clone(), p);

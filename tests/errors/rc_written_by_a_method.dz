@@ -1,0 +1,127 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// What a method, a constructor, a base's constructor or a function of a type writes through an `Rc`
+// it is lent ends the views into that value, as a free function's write does (spec §14.5, T-1227).
+// Each argument was taken for the parameter before its own, since `self` was counted as one. Each
+// writes for itself: through one function they share, one call that is followed hides the rest.
+struct Unit {
+    pub name: String
+}
+
+struct Tool {
+    pub n: i32
+
+    pub fn rename(&self, u: &Rc<Unit>) {
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+
+    pub fn second(&self, k: i32, u: &Rc<Unit>) {
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+        println!("{}", k)
+    }
+
+    pub fn make(u: &Rc<Unit>) -> Rc<Unit> {
+        return u.clone()
+    }
+
+    pub fn write(k: i32, u: &Rc<Unit>) {
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+        println!("{}", k)
+    }
+}
+
+struct Made {
+    pub n: i32
+
+    pub Made(k: i32, u: &Rc<Unit>) {
+        n = k
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+}
+
+struct Base {
+    pub n: i32
+
+    pub Base(k: i32, u: &Rc<Unit>) {
+        n = k
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+}
+
+struct Derived : Base {
+    pub Derived(u: &Rc<Unit>) : Base(1, u) {}
+}
+
+struct Keeps {
+    pub unit: Rc<Unit>
+
+    pub Keeps(u: &Rc<Unit>) {
+        unit = u.clone()
+    }
+
+    pub fn write(&self) {
+        let mut h = unit.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+}
+
+fn main() {
+    let rc = Rc<Unit>(Unit{ name: String("a name too long to be kept in place") })
+    let tool = Tool{}
+    let mut made = Tool::make(&rc)
+    let keeps = Keeps(&rc)
+    if let &n = rc {
+        let text = n.name.as_str()
+        tool.rename(&rc)
+        println!("{}", text)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        tool.second(1, &rc)
+        println!("{}", text)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        Tool::write(3, &rc)
+        println!("{}", text)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        if let &mut m = made {
+            m.name = String("another name")
+        }
+        println!("{}", text)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        let m = Made(1, &rc)
+        println!("{} {}", text, m.n)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        let m = Derived(&rc)
+        println!("{} {}", text, m.n)
+    }
+    if let &n = rc {
+        let text = n.name.as_str()
+        keeps.write()
+        println!("{}", text)
+    }
+}

@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## `self` is a parameter and not an argument (T-1227; 2026-12-25)
+
+`births.rs` paired a call's arguments with the body's parameters from the first, and a method's first is `self`: each argument's
+birthplaces went to the parameter before its own, and a view of an `Rc`'s value outlived a write through the last. The defaults of a method's
+parameters were off by one the same way.
+
 ## A constructor's clause is checked where a method's is (T-1226; 2026-12-25)
 
 The checker built a constructor's signature anew for its body and left the clause out, so what was wrong with one was found by the

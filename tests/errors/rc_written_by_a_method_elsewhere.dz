@@ -1,0 +1,47 @@
+// expect: (none)
+//
+// The pair of `rc_written_by_a_method.dz`: a handle of another value, given to the same methods and
+// constructors, ends no view of the first (spec §14.5, T-1227).
+struct Unit {
+    pub name: String
+}
+
+struct Tool {
+    pub n: i32
+
+    pub Tool(k: i32, u: &Rc<Unit>) {
+        n = k
+        self.rename(u)
+    }
+
+    pub fn rename(&self, u: &Rc<Unit>) {
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+
+    pub fn write(u: &Rc<Unit>) {
+        let mut h = u.clone()
+        if let &mut m = h {
+            m.name = String("another name")
+        }
+    }
+}
+
+struct Derived : Tool {
+    pub Derived(u: &Rc<Unit>) : Tool(1, u) {}
+}
+
+fn main() {
+    let rc = Rc<Unit>(Unit{ name: String("a name too long to be kept in place") })
+    let other = Rc<Unit>(Unit{ name: String("another, as long as the first one was") })
+    if let &n = rc {
+        let text = n.name.as_str()
+        let tool = Tool(2, &other)
+        tool.rename(&other)
+        Tool::write(&other)
+        let d = Derived(&other)
+        println!("{} {}", text, d.n)
+    }
+}
