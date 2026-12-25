@@ -614,9 +614,25 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// type `&T` (already a pointer).
     pub(super) fn pointer_to(&mut self, e: ExprId) -> Expr {
         match self.ty(e) {
-            t @ Ty::Ref { .. } if !lends_view(t) => self.expr(e),
+            t @ Ty::Ref { .. } if !lends_view(t) => {
+                let t = t.clone();
+                let v = self.expr(e);
+                self.one_reference(v, &t)
+            }
             _ => self.place(e).addr(),
         }
+    }
+
+    /// `v`, a reference of type `t`, as one to the value at the end of it: the `&mut list[i]` of a
+    /// list of `&mut A` is where the list keeps its reference, and a method of `A` acts on what that
+    /// refers to (spec §5.2, T-1340).
+    pub(super) fn one_reference(&self, v: Expr, t: &Ty) -> Expr {
+        let Ty::Ref { inner, .. } = t else { return v };
+        if !matches!(**inner, Ty::Ref { .. }) || lends_view(inner) {
+            return v;
+        }
+        let read = if self.g.ref_to_ref(t) { v } else { v.deref() };
+        self.one_reference(read, inner)
     }
 
     /// `v`, of type `t`, a slice or a text or a reference to one, as the view itself.

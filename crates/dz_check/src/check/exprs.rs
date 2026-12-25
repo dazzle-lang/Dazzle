@@ -101,19 +101,16 @@ impl Body<'_, '_> {
             // `&` where a `&mut` is wanted, not a copy of the array (T-0581).
             let lends_array = matches!(&value, Ty::Slice { .. })
                 && matches!(&got, Ty::Ref { inner, .. } if matches!(&**inner, Ty::Array { .. }));
-            if let Ty::Ref { inner, .. } = &got {
-                // Or the optional itself, read whole: `return r` from a `&i32?` into an
-                // `i32?` (T-0701), which the value's type alone never fits.
-                if !want.is_wildcard()
-                    && !lends_array
-                    && !assignable(&want, &got)
-                    && (assignable(&value, inner) || assignable(&want, inner))
-                {
-                    return self.hir.expr(
-                        e.span,
-                        (**inner).clone(),
-                        hir::ExprKind::Deref(checked.id),
-                    );
+            // Or the optional itself, read whole: `return r` from a `&i32?` into an
+            // `i32?` (T-0701), which the value's type alone never fits.
+            let fits = |t: &Ty| assignable(&value, t) || assignable(&want, t);
+            if !want.is_wildcard() && !lends_array && !assignable(&want, &got) {
+                let mut behind = &got;
+                while let Ty::Ref { inner, .. } = behind {
+                    behind = inner;
+                    if fits(behind) {
+                        return self.read_to(e.span, checked, fits);
+                    }
                 }
             }
             if let (Ty::Slice { mutable: true, .. }, Ty::Array { .. }) =
@@ -671,6 +668,7 @@ impl Body<'_, '_> {
                 }
                 let reached_into = std::mem::replace(&mut self.reaching_into, true);
                 let b = self.expr(base, None);
+                let b = self.read_to_one(base.span, b);
                 self.reaching_into = reached_into;
                 // A literal index takes the type a user type's `Index` takes, when its
                 // implementations agree on one: `grid[1]` on an `Index<i32>` is an `i32`
@@ -792,6 +790,7 @@ impl Body<'_, '_> {
                     _ => MemberUse::Into,
                 };
                 let b = self.expr(base, None);
+                let b = self.read_to_one(base.span, b);
                 self.reaching_into = reached_into;
                 if called {
                     self.method_callee = Some(e.span);

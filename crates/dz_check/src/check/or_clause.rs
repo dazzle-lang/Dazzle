@@ -336,7 +336,10 @@ impl Body<'_, '_> {
                             let (_, got) = check(self, &wanted);
                             let got = self.subst(&got);
                             let fits = !got.is_wildcard() && assignable(&wanted, &got);
-                            copied = !matches!(got, Ty::Never | Ty::Ref { .. })
+                            let refers =
+                                matches!(got, Ty::Ref { .. }) && !matches!(wanted, Ty::Ref { .. });
+                            copied = !refers
+                                && !matches!(got, Ty::Never)
                                 && (fits || self.cx.diags.len() == from.1);
                         }
                         if copied {
@@ -488,19 +491,31 @@ impl Body<'_, '_> {
         let (Ty::Ref { inner, .. }, got) = (self.subst(success), self.subst(got)) else {
             return None;
         };
+        // A container of `&i32` gives a `&` of one, and a value beside it is the number (T-1341).
+        let inner = match got {
+            Ty::Ref { .. } => (*inner).clone(),
+            _ => inner.peeled_refs().clone(),
+        };
+        // And a `&` beside it is another such reference: the one in the container, read out.
+        if matches!((&inner, &got), (Ty::Ref { mutable: false, .. }, Ty::Ref { .. }))
+            && !assignable(&self.subst(success), &got)
+        {
+            let read = !matches!(subject.ty, Ty::Fallible(_)) && assignable(&inner, &got);
+            return read.then_some(inner);
+        }
         let refers = matches!(&got, Ty::Ref { .. } | Ty::Never) && !failed;
         // A failed call's `Error` is not an absence, and nothing binds it here.
         if refers || matches!(subject.ty, Ty::Fallible(_)) || !self.cx.table.plain(&inner) {
             return None;
         }
         // Text a map of `const &str` gives, or a literal: one that may die is refused as such.
-        let text = matches!((&*inner, &got), (Ty::ConstStr, Ty::Str));
+        let text = matches!((&inner, &got), (Ty::ConstStr, Ty::Str));
         let number = inner.is_numeric() && matches!(got, Ty::IntLit | Ty::FloatLit);
         // `m.get(&k) or spare`, a `(&T)?` and a `T?`: the value, if either has one.
         if matches!(&got, Ty::Optional(held) if assignable(&inner, held)) {
             return Some(got);
         }
-        (text || number || failed || assignable(&inner, &got)).then(|| (*inner).clone())
+        (text || number || failed || assignable(&inner, &got)).then_some(inner)
     }
 
     /// `m.get(&k) or 0`, giving a copy: `if let v = m.get(&k) { v } else { 0 }`, which is what
@@ -520,15 +535,15 @@ impl Body<'_, '_> {
         };
         let through = matches!(bound, Ty::Ref { .. });
         let binding = self.hir.local("_value", bound.clone(), false, at, LocalKind::Let);
-        let mut value = self.hir.expr(at, bound, hir::ExprKind::Local(binding)).id;
+        let mut value = self.hir.expr(at, bound, hir::ExprKind::Local(binding));
         if through {
             let read = match &ty {
                 Ty::Optional(held) => (**held).clone(),
                 t => t.clone(),
             };
-            value = self.hir.expr(at, read, hir::ExprKind::Deref(value)).id;
+            value = self.read_to(at, value, |t| assignable(&read, t));
         }
-        let stmt = self.hir.stmt(at, hir::StmtKind::Expr(value));
+        let stmt = self.hir.stmt(at, hir::StmtKind::Expr(value.id));
         let then = self.hir.block(at, vec![stmt]);
         let other = match clause {
             hir::OrClause::Value(v) => {

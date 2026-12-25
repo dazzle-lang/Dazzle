@@ -328,6 +328,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 {
                     return self.expr(place);
                 }
+                // `&list[i]` of a list of `&T` that may be changed: its `index_mut` gives where the
+                // reference is kept, and a `&` of a reference is that reference (T-1340).
+                if let (Ty::Ref { mutable: true, inner: kept }, Ty::Ref { inner: of, .. }) =
+                    (&pty, &ty)
+                {
+                    let same = self.g.mangle(kept) == self.g.mangle(of);
+                    if same && self.g.ref_to_ref(&ty) {
+                        return self.expr(place).deref();
+                    }
+                }
                 if temporary {
                     let v = self.place(place);
                     if self.formatted_copies.remove(&e) && is_lvalue(&v) {

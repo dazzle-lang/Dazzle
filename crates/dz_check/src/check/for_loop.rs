@@ -41,6 +41,8 @@ impl Body<'_, '_> {
         let endless = (!indexed && f.parallel.is_none()).then_some(subject_ast.span);
         let endless = std::mem::replace(&mut self.endless_head, endless);
         let mut subject = self.expr(subject_ast, None);
+        // An element that is a reference, by a reference: `let z = &mut arrays[0]`, `for &x in z`.
+        subject = self.read_to_one(subject_ast.span, subject);
         self.endless_head = endless;
         self.reaching_into = reached_into;
         // A loop that binds each element of an array it owns by value, when the elements

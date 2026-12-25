@@ -158,6 +158,7 @@ impl Body<'_, '_> {
         let arg_ty = arg.map(|a| a.ty.clone());
         let (r, sig) =
             self.select_operator_impl(trait_name, method, &recv.ty, arg_ty.as_ref(), span)?;
+        let recv = &self.read_to_one(span, recv.clone());
         let trait_sym = r.trait_sym;
         // A C++ operator from a header no recipe vouches for may keep the object it is
         // given, as any C++ method may (spec §15.2, D-0094), and one its recipe does not

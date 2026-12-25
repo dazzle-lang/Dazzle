@@ -1,0 +1,259 @@
+// A container of references gives a place that holds a reference, and there is no reference to a
+// reference (spec §5.2): what is read, written or called through that place is what the reference
+// refers to. A method was given the container's own slot instead, and wrote over the pointer
+// kept there (T-1340); a number could not be read or added to at all (T-1341).
+struct A {
+    pub hp: i32
+    pub name: String
+
+    pub fn hit(&mut self) {
+        hp -= 1
+    }
+
+    pub fn left(&self) -> i32 {
+        return hp
+    }
+}
+
+impl AddAssign<i32> for A {
+    fn add_assign(&mut self, n: i32) {
+        hp += n
+    }
+}
+
+trait Tick {
+    fn tick(&mut self)
+    fn now(&self) -> i32
+}
+
+impl Tick for A {
+    fn tick(&mut self) {
+        hp *= 2
+    }
+
+    fn now(&self) -> i32 {
+        return hp
+    }
+}
+
+struct Base {
+    pub n: i32
+
+    pub virtual fn go(&mut self) {
+        n += 1
+    }
+}
+
+struct Derived : Base {
+    pub override fn go(&mut self) {
+        n += 100
+    }
+}
+
+#[flags]
+enum Bits {
+    One,
+    Two,
+}
+
+fn mk(hp: i32) -> A {
+    return A{ hp: hp, name: String("a name too long to be kept in place") }
+}
+
+fn beat<T: Tick>(t: &mut T) -> i32 {
+    t.tick()
+    return t.now()
+}
+
+fn methods() {
+    let mut a = mk(9)
+    let mut b = mk(20)
+    {
+        let mut o = List<&mut A>()
+        o.push(&mut a)
+        o.push(&mut b)
+        let x = &mut o[0]
+        x.hit()
+        println!("place: {} {}", x.left(), x.name)
+        x.tick()
+        println!("trait: {} {}", x.now(), beat<A>(x))
+        x += 3
+        o[1] += 5
+        o[1].hit()
+        println!("+=: {} {}", o[0].hp, o[1].left())
+        for &mut y in o {
+            y.hit()
+            y.name.push_str("!")
+            y += 1
+        }
+        if let &mut y = o.get_mut(1) {
+            y.hit()
+        }
+        if let &mut y = o.first_mut() {
+            y.hit()
+        }
+    }
+    println!("after: {} {} {} {}", a.hp, a.name, b.hp, b.name)
+    {
+        let mut o = [&mut a, &mut b]
+        for &mut y in o {
+            y.hit()
+        }
+        let y = &mut o[1]
+        y.hit()
+    }
+    {
+        let mut m = HashMap<i32, &mut A>()
+        m.insert(1, &mut a)
+        if let &mut y = m.get_mut(&1) {
+            y.hit()
+        }
+        for &mut y in m.values_mut() {
+            y.hit()
+        }
+        let mut s = SlotMap<&mut A>()
+        let k = s.insert(&mut b)
+        if let &mut y = s.get_mut(k) {
+            y.hit()
+        }
+    }
+    println!("others: {} {}", a.hp, b.hp)
+}
+
+fn text_and_lists() {
+    let mut s = String("x")
+    let mut l = List<i32>()
+    {
+        let mut o = List<&mut String>()
+        o.push(&mut s)
+        for &mut x in o {
+            x += "y"
+            x.push_str("z")
+        }
+        let mut p = List<&mut List<i32>>()
+        p.push(&mut l)
+        for &mut x in p {
+            for i in 0..20 {
+                x.push(i)
+            }
+        }
+        println!("{} {}", o[0].len(), p[0].len())
+    }
+    println!("{} {}", s, l.len())
+}
+
+fn virtual_and_flags() {
+    let mut b = Base{ n: 0 }
+    let mut d = Derived{ n: 0 }
+    let mut f = Bits::One
+    {
+        let mut o = List<&mut Base>()
+        o.push(&mut b)
+        o.push(&mut d)
+        for &mut x in o {
+            x.go()
+        }
+        let x = &mut o[1]
+        x.go()
+        let mut g = List<&mut Bits>()
+        g.push(&mut f)
+        let y = &mut g[0]
+        y.insert(.Two)
+        println!("flags: {} {}", y.has(.One), g[0].has(.Two))
+    }
+    println!("virtual: {} {} {}", b.n, d.n, f.has(.Two))
+}
+
+fn numbers() {
+    let a = [1, 2, 3]
+    let mut l = List<&i32>()
+    l.push(&a[0])
+    l.push(&a[2])
+    let mut n = 0
+    for x in l {
+        n += x
+    }
+    for &x in l {
+        n += x
+        if x == 3 {
+            n += 10
+        }
+    }
+    println!("read: {}", n)
+    if let &x = l.get(0) {
+        n += x
+    }
+    n += l[1]
+    if l[0] == 1 {
+        n += 100
+    }
+    n += l.get(9) or 1000
+    n += l.get(1) or 1000
+    let spare = 40
+    n += l.get(9) or &spare
+    let q = &l[1]
+    n += q
+    let copy: i32 = q
+    println!("read: {} {} {}", n, copy, q + 1)
+    let mut c = 1
+    let mut d = 2
+    {
+        let mut m = List<&mut i32>()
+        m.push(&mut c)
+        m.push(&mut d)
+        for &mut x in m {
+            x += 5
+        }
+        m[0] *= 7
+        let x = &mut m[1]
+        x -= 1
+        println!("written: {} {}", m[0], x)
+    }
+    println!("written: {} {}", c, d)
+}
+
+enum Color {
+    Red
+    Blue
+}
+
+// A value is written to what the kept reference refers to, and a reference takes its place.
+fn assigned() {
+    let mut a = 1
+    let mut b = 2
+    let mut c = 3
+    let mut kept = List<&mut i32>()
+    kept.push(&mut a)
+    let mut pair = [&mut b, &mut c]
+    kept[0] = 5
+    pair[0] = 6
+    let y = &mut kept[0]
+    y = 9
+    y += 1
+    kept[0] = &mut c
+    kept[0] = 7
+    println!("assigned: {} {} {} {}", a, pair[0], pair[1], b)
+    let mut color = Color::Red
+    let mut maybe: i32? = 3
+    let mut text = String("one")
+    let mut colors = List<&mut Color>()
+    let mut maybes = List<&mut i32?>()
+    let mut texts = List<&mut String>()
+    colors.push(&mut color)
+    maybes.push(&mut maybe)
+    texts.push(&mut text)
+    colors[0] = .Blue
+    maybes[0] = none
+    texts[0] = String("two, and too long to be kept in place")
+    let first = &mut texts[0]
+    first = String("three, and too long to be kept in place")
+    println!("assigned: {} {} {}", color == .Blue, maybe or 0, text)
+}
+
+fn main() {
+    methods()
+    text_and_lists()
+    virtual_and_flags()
+    numbers()
+    assigned()
+}

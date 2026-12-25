@@ -66,6 +66,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                             return self.unsupported(format!("`Enum::{name}`"));
                         };
                         let r = self.expr(*recv);
+                        let rt = self.ty(*recv).clone();
+                        let r = self.one_reference(r, &rt);
                         let r = if matches!(self.ty(*recv), Ty::Ref { .. } | Ty::Ptr { .. }) {
                             r.deref()
                         } else {
@@ -84,6 +86,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                         };
                         let by_ref = matches!(self.ty(*recv), Ty::Ref { .. } | Ty::Ptr { .. });
                         let r = self.expr(*recv);
+                        let rt = self.ty(*recv).clone();
+                        let r = self.one_reference(r, &rt);
                         let r = match (name.as_str(), by_ref) {
                             ("has", true) => r.deref(),
                             ("has", false) => r,
@@ -106,6 +110,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                             self.lifted.len(),
                         );
                         let r = self.expr(*recv);
+                        let rt = self.ty(*recv).clone();
+                        let r = self.one_reference(r, &rt);
                         let r =
                             if matches!(self.ty(*recv), Ty::Ref { .. }) { r.deref() } else { r };
                         let mut operands = vec![r];
@@ -325,7 +331,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if is_view(rt.peeled_refs()) {
                         self.viewed(v, &rt)
                     } else if matches!(rt, Ty::Ref { .. }) {
-                        v.deref()
+                        self.one_reference(v, &rt).deref()
                     } else {
                         v
                     }
@@ -650,7 +656,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         if let Some(r) = recv {
             let p = match self.ty(r) {
-                Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => self.expr(r),
+                Ty::Ptr { .. } | Ty::OwnPtr { .. } => self.expr(r),
                 _ => self.pointer_to(r),
             };
             let p = if p.is_simple() {

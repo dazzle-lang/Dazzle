@@ -54,7 +54,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             return self.unsupported("a `virtual` call leaving an argument to its default");
         }
         let table = self.g.poly_table_type(sym, &targs);
-        let p = if matches!(pty, Ty::Named { .. }) {
+        let p = if matches!(pty, Ty::Named { .. } | Ty::Ref { .. }) {
             self.pointer_to(object)
         } else {
             self.expr(object)

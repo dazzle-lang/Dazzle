@@ -1,0 +1,15 @@
+place: 8 a name too long to be kept in place
+trait: 16 32
++=: 35 24
+after: 34 a name too long to be kept in place! 23 a name too long to be kept in place!
+others: 31 20
+3 20
+xyz 20
+flags: true true
+virtual: 1 200 true
+read: 18
+read: 1168 3 4
+written: 42 6
+written: 42 6
+assigned: 10 6 7 6
+assigned: true 0 three, and too long to be kept in place

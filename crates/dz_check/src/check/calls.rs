@@ -47,6 +47,7 @@ impl Body<'_, '_> {
             {
                 recv = self.view_read_out(base, recv);
             }
+            recv = self.read_to_one(base.span, recv);
             let base_ty = recv.ty.clone();
             let peeled = base_ty.peeled().clone();
             if matches!(base_ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {

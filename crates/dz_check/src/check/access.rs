@@ -304,7 +304,7 @@ impl Body<'_, '_> {
     pub(super) fn read_operand(&mut self, c: Checked, at: &Expr) -> Checked {
         let c = self.view_read_out(at, c);
         let Ty::Ref { inner, .. } = self.subst(&c.ty) else { return c };
-        let machine = match &*inner {
+        let machine = match inner.peeled_refs() {
             t if t.is_numeric() => true,
             Ty::Bool | Ty::Char | Ty::Str | Ty::ConstStr => true,
             Ty::Named { sym, .. } => {
@@ -315,7 +315,38 @@ impl Body<'_, '_> {
         if !machine {
             return c;
         }
-        self.hir.expr(at.span, (*inner).clone(), hir::ExprKind::Deref(c.id))
+        self.read_to(at.span, c, |t| !matches!(t, Ty::Ref { .. }))
+    }
+
+    /// `c` as the thing a member is reached on: `x.hit()` where `x` is `&mut list[0]` of a list of
+    /// `&mut A` is called on the `A` the list refers to, not on where the list keeps its reference
+    /// (spec §5.2, T-1340). Written into the tree, so that the ties check follows it there too.
+    pub(super) fn read_to_one(&mut self, span: Span, mut c: Checked) -> Checked {
+        while let Ty::Ref { mutable, inner } = self.subst(&c.ty) {
+            let Ty::Ref { mutable: held, inner: value } = &*inner else { break };
+            // Reached through a `&`, it is read as one, as a view struct's `&mut` field is.
+            let ty = Ty::reference(mutable && *held, (**value).clone());
+            c = self.hir.expr(span, ty, hir::ExprKind::Deref(c.id));
+        }
+        c
+    }
+
+    /// `c`, a reference, read through as often as it takes for its type to be one `stop` takes: the
+    /// `&T` of a container of `&i32` is a `&&i32` to the checker, and there is no reference to a
+    /// reference to who wrote the program (spec §5.2, T-1341).
+    pub(super) fn read_to(
+        &mut self,
+        span: Span,
+        mut c: Checked,
+        stop: impl Fn(&Ty) -> bool,
+    ) -> Checked {
+        while let Ty::Ref { inner, .. } = self.subst(&c.ty) {
+            c = self.hir.expr(span, (*inner).clone(), hir::ExprKind::Deref(c.id));
+            if stop(&inner) {
+                break;
+            }
+        }
+        c
     }
 
     /// `static_slice(p, n)`: the `n` elements `p` points at, as a `const &[]T`, which nothing
@@ -358,6 +389,7 @@ impl Body<'_, '_> {
         end: Option<&Expr>,
     ) -> Checked {
         let b = self.expr(base, None);
+        let b = self.read_to_one(base.span, b);
         let usize_ty = Ty::Int(IntTy::Usize);
         let mut ends = Vec::new();
         for x in [start, end].into_iter().flatten() {

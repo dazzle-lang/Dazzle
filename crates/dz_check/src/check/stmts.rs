@@ -510,6 +510,20 @@ impl Body<'_, '_> {
                 ) = (&target.kind, &t.ty)
                 {
                     t.ty = (**inner).clone();
+                    // `x += 1` where `x` is the place of a `&mut i32` in a container writes the
+                    // number, as a method on it does, and so does `x = 1`; `x = r`, `r` a reference,
+                    // replaces the one kept there (T-1341).
+                    let kept = matches!(self.subst(&t.ty), Ty::Ref { mutable: true, .. });
+                    let replaced = kept
+                        && *op == AssignOp::Assign
+                        && matches!(self.expr_quiet(value), Ty::Ref { .. } | Ty::Never);
+                    while let (false, Ty::Ref { mutable: true, inner }) =
+                        (replaced, self.subst(&t.ty))
+                    {
+                        t.id =
+                            self.hir.expr(target.span, t.ty.clone(), hir::ExprKind::Deref(t.id)).id;
+                        t.ty = (*inner).clone();
+                    }
                 }
                 // What a C global holds is C's to call (spec §22.5, D-0260).
                 if let Some(any_thread) = self.hook_type(t.id, &t.ty) {
