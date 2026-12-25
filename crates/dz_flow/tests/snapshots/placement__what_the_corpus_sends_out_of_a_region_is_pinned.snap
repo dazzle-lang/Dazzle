@@ -221,6 +221,8 @@ tests/run/drop_ledger
   src/main.dz:1296:13 mk  heap: assigned to `o` on every pass of a loop
   src/main.dz:1297:13 mk  heap: assigned to `o` on every pass of a loop
   src/main.dz:1302:14 mk  heap: passed to `refilled`
+  src/main.dz:1355:21 mk  heap: passed to `many`
+  src/main.dz:1355:28 mk  heap: passed to `many`
 tests/run/drop_reads_container
   src/main.dz:6:27 List<Item>  heap: a static's value
   src/main.dz:9:26 Deque<Item>  heap: a static's value

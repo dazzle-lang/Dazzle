@@ -1302,6 +1302,75 @@ fn t_again_param() {
     refilled(mk(1))
 }
 
+struct Pairs {
+    pub a: [2]Loud
+    pub b: Loud
+}
+
+struct Counts {
+    pub n: i32
+    pub fn all(&self, xs: ..Loud) -> i32 {
+        return n + xs.len as i32
+    }
+}
+
+fn spreads(a: [2]Loud) {
+    let _ = many(..a)
+}
+
+// An array spread into a variadic call is lent, so it is its owner's still (T-1224).
+fn t_spread_twice() {
+    let a = [mk(1), mk(2)]
+    let _ = many(..a) + many(..a) + a[0].s.byte_len() as i32
+}
+
+fn t_spread_loop() {
+    let a = [mk(1), mk(2)]
+    for i in 0..3 {
+        let _ = many(..a)
+    }
+}
+
+fn t_spread_param() {
+    spreads([mk(1), mk(2)])
+}
+
+fn t_spread_field() {
+    let p = Pairs{ a: [mk(1), mk(2)], b: mk(3) }
+    let _ = many(..p.a)
+    let _ = many(..p.a)
+}
+
+fn t_spread_tuple() {
+    let t = ([mk(1), mk(2)], 4)
+    let _ = many(..t.0) + t.1
+}
+
+fn t_spread_row() {
+    let rows = [[mk(1), mk(2)], [mk(3), mk(4)]]
+    let _ = many(..rows[1]) + many(..rows[0])
+}
+
+fn t_spread_made() {
+    let _ = many(..[mk(1), mk(2)])
+}
+
+fn t_spread_made_field() {
+    let _ = many(..Pairs{ a: [mk(1), mk(2)], b: mk(3) }.a)
+}
+
+fn t_spread_method() {
+    let a = [mk(1), mk(2)]
+    let c = Counts{ n: 1 }
+    let _ = c.all(..a) + c.all(..a)
+}
+
+fn t_spread_then_moved() {
+    let a = [mk(1), mk(2)]
+    let _ = many(..a)
+    spreads(a)
+}
+
 fn main() {
     t_a_ignored_call()
     tally("ignored_call")
@@ -1661,6 +1730,26 @@ fn main() {
     tally("again twice")
     t_again_param()
     tally("again param")
+    t_spread_twice()
+    tally("spread twice")
+    t_spread_loop()
+    tally("spread loop")
+    t_spread_param()
+    tally("spread param")
+    t_spread_field()
+    tally("spread field")
+    t_spread_tuple()
+    tally("spread tuple")
+    t_spread_row()
+    tally("spread row")
+    t_spread_made()
+    tally("spread made")
+    t_spread_made_field()
+    tally("spread made field")
+    t_spread_method()
+    tally("spread method")
+    t_spread_then_moved()
+    tally("spread then moved")
     println!("")
     println!("{} right, {} wrong", RIGHT.load(), WRONG.load())
 }

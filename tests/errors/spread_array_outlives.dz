@@ -1,0 +1,21 @@
+// expect: DZ0413
+//
+// An array spread into a call is viewed, not moved, so what the function hands back of it ends as
+// the array does (spec §7.2, §6.7, T-1224).
+fn longest(names: ..String) -> &str in names {
+    let mut best = ""
+    for &n in names {
+        if n.byte_len() > best.byte_len {
+            best = n.as_str()
+        }
+    }
+    return best
+}
+
+fn main() {
+    let mut names = [String("ann"), String("a name too long to be kept in place")]
+    let found = longest(..names)
+    println!("{} {}", found, names[0])
+    names[1] = String("bob")
+    println!("{}", found)
+}

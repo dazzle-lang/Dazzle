@@ -167,7 +167,8 @@ sum(..numbers)      // spread: an existing slice or array, passed as it is
 
 - **A function has at most one variadic parameter** (`DZ0554`). It has no default, and its
   arguments come after every fixed one.
-- **`..xs` spreads a slice or an array**, and must then be the only variadic argument
+- **`..xs` spreads a slice or an array**, which is lent and not moved: `names` is its owner's still
+  after `show(..names)`. It must then be the only variadic argument
   (`DZ0554`): `sum(1, ..xs)` is an error, so build the slice you want first. Forwarding is
   `inner(..args)`.
 - **Arguments are evaluated left to right** like any others. Move-only ones are moved into

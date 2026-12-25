@@ -434,7 +434,7 @@ impl Body<'_, '_> {
                 } else {
                     self.expect(&slice_ty, c.ty.peeled_refs(), inner.span);
                 }
-                ids.push(c.id);
+                ids.push(self.lent_array(c, inner.span));
                 return ids;
             }
         }
@@ -475,6 +475,28 @@ impl Body<'_, '_> {
         let at = rest.first().map_or(span, |f| Span { start: f.span.start, end: span.end });
         ids.push(self.hir.expr(at, array_ty, hir::ExprKind::ArrayLit(elems)).id);
         ids
+    }
+
+    /// What `..xs` passes: a place holding an array is viewed, as `..xs[..]` views it, so its
+    /// owner has it after the call and drops it. Passed as a value it was moved, and nothing
+    /// dropped it (spec §7.2, T-1224). An array nothing holds is the statement's already.
+    fn lent_array(&mut self, c: Checked, span: Span) -> hir::ExprId {
+        let Ty::Array { elem, .. } = &c.ty else { return c.id };
+        let place = matches!(
+            self.hir.kind(c.id),
+            hir::ExprKind::Local(_)
+                | hir::ExprKind::Static(_)
+                | hir::ExprKind::Field { .. }
+                | hir::ExprKind::TupleIndex { .. }
+                | hir::ExprKind::Index { .. }
+                | hir::ExprKind::Deref(_)
+        );
+        if !place {
+            return c.id;
+        }
+        let ty = Ty::Slice { mutable: false, elem: elem.clone() };
+        let whole = hir::ExprKind::SliceRange { base: c.id, start: None, end: None };
+        self.hir.expr(span, ty, whole).id
     }
 
     /// The arguments after a variadic call's own, which can only be passed by name —

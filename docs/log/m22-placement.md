@@ -6,6 +6,11 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## An array spread into a call is lent (T-1224; 2026-12-25)
+
+`..names` was the array by value, a move, into a parameter that is a slice and owns nothing: no one dropped it. It is now what `..names[..]`
+is, for any place that holds an array. What it views is followed as any slice is, so a struct that keeps it is held to `names`.
+
 ## Storing into an optional says that it is there (T-1223; 2026-12-25)
 
 `held = make()`, a `T` into a `T?`, writes the payload in place, and that branch of the assignment did not set the
